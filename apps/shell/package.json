@@ -1,6 +1,8 @@
 {
   "name": "@ordo/shell",
   "version": "0.1.0",
+  "description": "ordo shell: a minimal Electron wrapper that loads the client from a hub",
+  "author": "ordo",
   "private": true,
   "type": "module",
   "main": "dist/main.cjs",
@@ -8,10 +10,45 @@
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "electron:install": "node node_modules/electron/install.js",
-    "start": "node build.mjs && node node_modules/electron/install.js && electron ."
+    "start": "node build.mjs && node node_modules/electron/install.js && electron .",
+    "dist": "node build.mjs && electron-builder --publish never"
+  },
+  "build": {
+    "appId": "church.ordo.shell",
+    "productName": "ordo",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/main.cjs",
+      "package.json"
+    ],
+    "artifactName": "ordo-shell-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "ordo-shell"
+    }
   },
   "devDependencies": {
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0"
   }
 }

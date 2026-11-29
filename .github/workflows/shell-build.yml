@@ -1,0 +1,74 @@
+name: Shell build
+
+# The Electron shell (apps/shell) as a Windows download: an unsigned zipped folder (no installer, no auto-update;
+# apps/shell/README.md "Download"). A pull request or a merge that touches the shell, and a run by hand, leave it
+# as the run's artifact; a tag `shell-v<version>` also publishes it as a GitHub Release.
+on:
+  pull_request:
+    paths: ["apps/shell/**", ".github/workflows/shell-build.yml", "pnpm-lock.yaml"]
+  push:
+    branches: [main]
+    paths: ["apps/shell/**", ".github/workflows/shell-build.yml", "pnpm-lock.yaml"]
+    tags: ["shell-v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: shell-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64 (unsigned zip)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # Only the shell's own packages: the hub's native modules are not needed to package it.
+      - run: pnpm install --frozen-lockfile --filter "@ordo/shell..."
+      - name: The tag names the version in apps/shell/package.json
+        if: startsWith(github.ref, 'refs/tags/shell-v')
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/shell/package.json').version")
+          if [ "shell-v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but apps/shell/package.json says $version"
+            exit 1
+          fi
+      - name: Package (electron-builder fetches Electron for Windows itself)
+        run: pnpm --filter @ordo/shell dist --win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ordo-shell-windows-x64
+          path: apps/shell/release/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/shell-v')
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ordo-shell-windows-x64
+          path: release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" release/*.zip
+          --repo "$GITHUB_REPOSITORY"
+          --title "ordo shell ${GITHUB_REF_NAME#shell-v}"
+          --notes "Unsigned Windows build of the ordo shell: unzip anywhere and run ordo.exe. Windows SmartScreen warns on the first start (More info, Run anyway)."

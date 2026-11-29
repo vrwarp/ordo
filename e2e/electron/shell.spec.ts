@@ -23,9 +23,15 @@ const OP = `http://${HUB_ADDRESS}`;
 const PIN = '246810';
 const SHELL_DIR = resolve('apps/shell');
 
+// ORDO_SHELL_APP: the executable of a packaged shell (`pnpm --filter @ordo/shell dist`) to test in place of the
+// build in apps/shell.
+const PACKAGED = process.env.ORDO_SHELL_APP ? resolve(process.env.ORDO_SHELL_APP) : undefined;
+
 const ready =
-  existsSync(join(SHELL_DIR, 'node_modules/electron/dist')) &&
-  existsSync(join(SHELL_DIR, 'dist/main.cjs')) &&
+  (PACKAGED
+    ? existsSync(PACKAGED)
+    : existsSync(join(SHELL_DIR, 'node_modules/electron/dist')) &&
+      existsSync(join(SHELL_DIR, 'dist/main.cjs'))) &&
   (process.platform !== 'linux' || !!process.env.DISPLAY);
 test.skip(
   !ready && !process.env.ORDO_CI,
@@ -57,9 +63,14 @@ async function startShell(saved?: { hub: string; ip?: string }): Promise<Electro
   }
   const app = await _electron.launch({
     cwd: SHELL_DIR,
+    ...(PACKAGED ? { executablePath: PACKAGED } : {}),
     // Software WebGPU as the suite's browsers (no GPU on a runner); no Chromium sandbox on Linux, where a
     // container's root and a runner's AppArmor profile both refuse it.
-    args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...GPU_ARGS],
+    args: [
+      ...(PACKAGED ? [] : ['.']),
+      ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+      ...GPU_ARGS,
+    ],
     // The shell leaves its restart to the test (apps/shell/src/main.ts connect).
     env: { ...process.env, ORDO_SHELL_DATA: profile, ORDO_SHELL_RELAUNCH: 'exit' },
   });

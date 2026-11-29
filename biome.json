@@ -19,7 +19,8 @@
       "!apps/operator/public/demo",
       "!apps/operator/public/output",
       "!apps/operator/public/stage",
-      "!**/tmp"
+      "!**/tmp",
+      "!apps/shell/release"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },

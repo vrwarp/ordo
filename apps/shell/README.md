@@ -31,6 +31,21 @@ The Electron binary (about 100 MB) is downloaded on the first `start`, not by `p
 (`ignoredBuiltDependencies` in `pnpm-workspace.yaml`), so CI and the Docker image do not fetch it.
 "Change hub…" is in the menu (Alt shows it). `ORDO_SHELL_DATA` names another profile directory.
 
+## Download
+
+`.github/workflows/shell-build.yml` packages the shell for Windows x64 as a zipped folder
+(`ordo-shell-<version>-win-x64.zip`): unzip it anywhere and run `ordo.exe`. There is no installer and no
+auto-update, and the build is not signed, so Windows SmartScreen warns on the first start ("More info", "Run
+anyway").
+
+- A pull request or a merge to main that touches the shell, and a run by hand (Actions, "Shell build", Run
+  workflow), leave the zip as the run's artifact `ordo-shell-windows-x64` for 30 days.
+- A tag `shell-v<version>` (the version of `apps/shell/package.json`) also publishes it as a GitHub Release.
+
+`pnpm --filter @ordo/shell dist` builds the same locally into `apps/shell/release/` for the platform it runs on
+(`--win` or `--linux` to name one). `ORDO_SHELL_APP=<path to the packaged executable>` runs the end-to-end tests
+against a packaged shell.
+
 ## Tests
 
 - `apps/shell/test/policy.test.ts` (in `pnpm test`): which URLs are the hub's, the Chromium switches a hub
@@ -59,5 +74,5 @@ skip; CI's job "End-to-end, Electron shell" has both.
 
 ## Not built yet
 
-Packaging, signing and auto-update. The shell pins its own Chromium, so it needs a release now and
+Signing, an installer, auto-update and an icon of its own. The shell pins its own Chromium, so it needs a release now and
 then for engine fixes even though the client comes from the hub.
