@@ -1,7 +1,7 @@
 import { api, upload } from '@ordo/client';
 import type { Presentation } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { loadHubCaps, useHubCaps } from '../../lib/hubCaps.ts';
 import {
@@ -169,6 +169,41 @@ export function PptxImportChoices(props: {
   );
 }
 
+/** A file on its way to the hub: the import job only exists once the whole file has arrived. */
+type Uploading = {
+  key: number;
+  name: string;
+  bytes: number;
+  /** 'Waiting' behind the earlier files of the same drop, 'Reading' while a deck is parsed in the browser. */
+  phase: 'Waiting' | 'Reading' | 'Uploading';
+  frac: number;
+};
+
+function formatBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(0)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+/** An upload's card at the top of the jobs list, until the hub answers with the job that replaces it. */
+export function UploadCard({ u }: { u: Uploading }) {
+  const pct = Math.round(Math.max(0, Math.min(1, u.frac)) * 100);
+  return (
+    <div className="card col" style={{ gap: 6 }} aria-live="polite">
+      <div className="row">
+        <b className="grow ellipsis">{u.name}</b>
+        <span className="tag amber">{u.phase.toLowerCase()}</span>
+      </div>
+      <JobProgress value={u.frac} label={`${u.phase} ${u.name}`} />
+      <span className="muted small">
+        {u.phase === 'Waiting'
+          ? `${formatBytes(u.bytes)}, uploads after the files before it.`
+          : `${u.phase} ${formatBytes(u.bytes)}: ${pct}%. The import starts when the upload finishes.`}
+      </span>
+    </div>
+  );
+}
+
 /** ProPresenter 7, SongSelect and PPTX/PDF imports with job progress and logs (prd/05, design/20). */
 export function ImportTab() {
   const caps = useHubCaps();
@@ -177,7 +212,21 @@ export function ImportTab() {
   const [recent, setRecent] = useState<Job[]>([]);
   const [nasPath, setNasPath] = useState('');
   const [pasted, setPasted] = useState('');
-  const [progress, setProgress] = useState<number>();
+  const [uploads, setUploads] = useState<Uploading[]>([]);
+  const uploadKey = useRef(0);
+  /** Cards for every file of a drop at once; each is uploaded in turn and its card removed when it ends. */
+  const queueUploads = (files: File[]) => {
+    const added = files.map((f): Uploading => {
+      uploadKey.current += 1;
+      return { key: uploadKey.current, name: f.name, bytes: f.size, phase: 'Waiting', frac: 0 };
+    });
+    setUploads((us) => [...added, ...us]);
+    return added.map((u) => u.key);
+  };
+  const patchUpload = (key: number, patch: Partial<Uploading>) =>
+    setUploads((us) => us.map((u) => (u.key === key ? { ...u, ...patch } : u)));
+  const endUpload = (key: number) => setUploads((us) => us.filter((u) => u.key !== key));
+  const progressOf = (key: number) => (frac: number) => patchUpload(key, { frac });
   const jobMap = useLibrary((s) => s.data.jobs);
   const fonts = useLibrary((s) => s.data.fonts);
   const live = useLive((s) => s.state.mode === 'live');
@@ -190,16 +239,18 @@ export function ImportTab() {
   const started = (job: Job, title: string) => setJobs((j) => [{ id: job.id, kind: job.kind, title }, ...j]);
 
   const pro7Upload = async (files: File[]) => {
-    for (const f of files) {
+    const keys = queueUploads(files);
+    for (const [i, f] of files.entries()) {
+      const key = keys[i] as number;
       const fd = new FormData();
       fd.append('file', f, f.name);
       try {
-        setProgress(0);
-        started(await upload<Job>('/import/pro7', fd, setProgress), `ProPresenter: ${f.name}`);
+        patchUpload(key, { phase: 'Uploading' });
+        started(await upload<Job>('/import/pro7', fd, progressOf(key)), `ProPresenter: ${f.name}`);
       } catch (e) {
         toast(`ProPresenter import: ${errorText(e)}`, 'error');
       } finally {
-        setProgress(undefined);
+        endUpload(key);
       }
     }
   };
@@ -240,17 +291,19 @@ export function ImportTab() {
   const documents = async (files: File[]) => {
     // The hub's capabilities decide how a PowerPoint is parsed: a deck dropped before the tab heard them waits
     // briefly for the answer (`importCaps`), never parsed for a LibreOffice the hub turns out not to have.
+    const keys = queueUploads(files);
     const known = files.some((f) => isPptxName(f.name)) ? await importCaps(caps, () => loadHubCaps()) : caps;
-    for (const f of files) {
+    for (const [i, f] of files.entries()) {
+      const key = keys[i] as number;
       const fd = new FormData();
       const fields = documentFields(f.name, choice, known);
       for (const [k, v] of fields) fd.append(k, v);
       try {
-        setProgress(0);
         // Parsed in the import worker whenever the hub imports it natively (a remembered 'Pictures' choice on a
         // hub without LibreOffice too), for the LibreOffice the hub has or lacks (design/27 M9); never while a
         // playlist is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
         const clientNative = fields.some(([k, v]) => k === 'renderer' && v === 'native');
+        patchUpload(key, { phase: clientNative ? 'Reading' : 'Uploading' });
         if (clientNative) {
           const scene = await clientScene({
             file: f,
@@ -261,23 +314,24 @@ export function ImportTab() {
             wholeSlides: keepsSlidesWhole(known),
             fonts,
             live,
-            onProgress: (pct) => setProgress(pct * 0.5),
+            onProgress: (pct) => patchUpload(key, { frac: pct * 0.5 }),
           });
           if (scene) fd.append('clientScene', scene, 'scene.json');
+          patchUpload(key, { phase: 'Uploading', frac: 0.5 });
         }
         fd.append('file', f, f.name);
         started(
           await upload<Job>(
             '/import/document',
             fd,
-            clientNative ? (pct) => setProgress(0.5 + pct * 0.5) : setProgress,
+            clientNative ? (pct) => patchUpload(key, { frac: 0.5 + pct * 0.5 }) : progressOf(key),
           ),
           f.name,
         );
       } catch (e) {
         toast(`${f.name}: ${errorText(e)}`, 'error');
       } finally {
-        setProgress(undefined);
+        endUpload(key);
       }
     }
   };
@@ -379,11 +433,6 @@ export function ImportTab() {
                     onFiles={(f) => void documents(f)}
                   />
                 </div>
-                {progress !== undefined && (
-                  <div className="prop-section">
-                    <JobProgress value={progress} label="Upload progress" />
-                  </div>
-                )}
               </div>
             </div>
           ),
@@ -397,10 +446,17 @@ export function ImportTab() {
             <div className="studio-sidebar">
               <div className="pl-pane-head">
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  Import Jobs ({jobs.length + recent.filter((r) => !jobs.some((j) => j.id === r.id)).length})
+                  Import Jobs (
+                  {uploads.length +
+                    jobs.length +
+                    recent.filter((r) => !jobs.some((j) => j.id === r.id)).length}
+                  )
                 </span>
               </div>
               <div className="pl-pane-scroll col" style={{ padding: 14, gap: 12 }}>
+                {uploads.map((u) => (
+                  <UploadCard key={`upload-${u.key}`} u={u} />
+                ))}
                 {jobs.map((j) => (
                   <ImportJobCard key={j.id} {...j} />
                 ))}
@@ -409,7 +465,7 @@ export function ImportTab() {
                   .map((r) => (
                     <ImportJobCard key={r.id} id={r.id} kind={r.kind} title={importJobTitle(r)} />
                   ))}
-                {!jobs.length && !recent.length && (
+                {!uploads.length && !jobs.length && !recent.length && (
                   <div className="muted small" style={{ padding: 8 }}>
                     No imports yet. Drop a ProPresenter, SongSelect, PowerPoint, or PDF file on the left to
                     track conversion progress and logs here.
