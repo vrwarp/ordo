@@ -9,3 +9,6 @@ onlyBuiltDependencies:
   - better-sqlite3
   - esbuild
   - "@node-rs/argon2"
+# The shell's Electron binary (about 100 MB) is fetched on first `pnpm --filter @ordo/shell start`, not on install.
+ignoredBuiltDependencies:
+  - electron

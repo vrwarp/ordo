@@ -9,6 +9,7 @@ ordo/
     operator/       React, Vite
     output/         Vite, main + workers
     stage/          React, Vite
+    shell/          Electron wrapper for the venue PC (prototype; apps/shell/README.md)
   packages/
     domain/  protocol/  live-state/  renderer/  cache/  audio/  surfaces/  importers/  ui/
   tools/
