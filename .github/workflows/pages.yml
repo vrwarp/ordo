@@ -22,9 +22,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -39,7 +39,7 @@ jobs:
         run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/node24" node@24.22.3
       # The VM build's downloads and its minimal ffmpeg (apps/demo/scripts/build-ffmpeg.sh, about 5 minutes to build),
       # kept between runs; a changed script builds ffmpeg again.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: .cache/vm
           key: vm-${{ hashFiles('apps/demo/scripts/build-ffmpeg.sh', 'pnpm-lock.yaml') }}
@@ -47,10 +47,12 @@ jobs:
       - run: pnpm build:pages
         env:
           ORDO_VM_NODE: ${{ runner.temp }}/node24/node_modules/.bin/node
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+          # From v4 dot files are left out by default; keep the build's .nojekyll as before.
+          include-hidden-files: true
 
   deploy:
     needs: build
@@ -60,4 +62,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
