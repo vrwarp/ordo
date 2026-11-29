@@ -1,0 +1,241 @@
+/**
+ * ordo shell: a minimal Electron wrapper around the apps a hub serves. It asks for a hub once, then loads the
+ * operator from it; the hub keeps serving the current client, so the shell holds no app code and gives pages no
+ * bridge (no preload, no IPC). Everything here is main-process policy:
+ *
+ * - `window.open` from a hub page with the `fullscreen` feature (lib/screens.ts windowFeatures) opens a
+ *   frameless fullscreen window on the display it names, with the opener kept (ADR 0003);
+ * - the hub's origins get the permissions the venue PC sets by Chrome policy in design/22 (Window Management,
+ *   HID, MIDI, fullscreen without a gesture, autoplay with sound, pop-ups), and nothing else loads.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  app,
+  BrowserWindow,
+  type BrowserWindowConstructorOptions,
+  Menu,
+  screen,
+  session,
+  shell,
+  type WebContents,
+  type WindowOpenHandlerResponse,
+} from 'electron';
+import {
+  CONNECT_URL,
+  connectPage,
+  HUB_PERMISSIONS,
+  type HubSite,
+  hubSite,
+  isHubUrl,
+  parseFeatures,
+  type ShellConfig,
+  startupSwitches,
+} from './policy.ts';
+
+// ORDO_SHELL_DATA: a profile of its own (the smoke test, or two shells on one PC).
+if (process.env.ORDO_SHELL_DATA) app.setPath('userData', process.env.ORDO_SHELL_DATA);
+const configFile = () => join(app.getPath('userData'), 'ordo-shell.json');
+
+function readConfig(): ShellConfig | null {
+  try {
+    const c = JSON.parse(readFileSync(configFile(), 'utf8')) as Partial<ShellConfig>;
+    return typeof c.hub === 'string' && hubSite(c.hub) ? { hub: c.hub, ip: c.ip || undefined } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeConfig(c: ShellConfig): void {
+  mkdirSync(app.getPath('userData'), { recursive: true });
+  writeFileSync(configFile(), JSON.stringify(c, null, 2));
+}
+
+let config = readConfig();
+let site: HubSite | null = config ? hubSite(config.hub) : null;
+let mainWin: BrowserWindow | null = null;
+
+// Chromium switches: only read at process start, so they come from the saved hub (a new hub restarts the shell).
+const applied = startupSwitches(config);
+for (const [k, v] of Object.entries(applied)) app.commandLine.appendSwitch(k, v);
+// What design/22 sets by policy or flag on the venue PC: sound without a click, and windows that keep drawing
+// when covered (an output behind another window must not drop frames).
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+
+const WEB_PREFS = {
+  sandbox: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+  backgroundThrottling: false,
+} as const;
+
+function showConnect(error?: string): void {
+  if (!mainWin) return;
+  const html = connectPage({ hub: config?.hub, ip: config?.ip, error });
+  void mainWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+}
+
+function connect(hub: string, ip: string): void {
+  const next: ShellConfig = { hub: hub.trim(), ip: ip.trim() || undefined };
+  const nextSite = hubSite(next.hub);
+  if (!nextSite) {
+    config = next;
+    showConnect('That is not a hub address. Use a name or an IP address, with a port if the hub has one.');
+    return;
+  }
+  writeConfig(next);
+  config = next;
+  if (JSON.stringify(startupSwitches(next)) !== JSON.stringify(applied)) {
+    // ORDO_SHELL_RELAUNCH=exit (the smoke test): leave the restart to whoever started the shell.
+    if (process.env.ORDO_SHELL_RELAUNCH !== 'exit') app.relaunch();
+    app.exit(0);
+    return;
+  }
+  site = nextSite;
+  void mainWin?.loadURL(site.operator);
+}
+
+function createMain(): void {
+  mainWin = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    title: 'ordo',
+    backgroundColor: '#111111',
+    autoHideMenuBar: true,
+    webPreferences: WEB_PREFS,
+  });
+  const win = mainWin;
+  win.on('closed', () => {
+    if (mainWin === win) mainWin = null;
+  });
+  win.webContents.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+    // -3 is ERR_ABORTED (a navigation replaced by another). A hub that cannot be reached brings the form back.
+    if (isMainFrame && code !== -3 && isHubUrl(url, site))
+      showConnect(`Could not reach ${url} (${description}).`);
+  });
+  if (site) void win.loadURL(site.operator);
+  else showConnect();
+}
+
+/** Where a `window.open` from a hub page goes. */
+function openHandler(details: { url: string; features: string }): WindowOpenHandlerResponse {
+  // `window.open('', name)` (Relaunch looking for a window by name, services/outputs.ts reacquire) and the
+  // pop-up test of Setup open about:blank.
+  const blank = details.url === '' || details.url === 'about:blank';
+  if (!blank && !isHubUrl(details.url, site)) {
+    if (/^https?:/i.test(details.url)) void shell.openExternal(details.url);
+    return { action: 'deny' };
+  }
+  const f = parseFeatures(details.features);
+  const options: BrowserWindowConstructorOptions = {
+    autoHideMenuBar: true,
+    backgroundColor: '#000000',
+    webPreferences: WEB_PREFS,
+  };
+  if (f.left !== undefined) options.x = f.left;
+  if (f.top !== undefined) options.y = f.top;
+  if (f.width !== undefined) options.width = f.width;
+  if (f.height !== undefined) options.height = f.height;
+  if (f.fullscreen) {
+    // The display under the middle of the rectangle the operator asked for (a screen of getScreenDetails).
+    const d = screen.getDisplayNearestPoint({
+      x: Math.round((f.left ?? 0) + (f.width ?? 0) / 2),
+      y: Math.round((f.top ?? 0) + (f.height ?? 0) / 2),
+    });
+    Object.assign(options, d.bounds, { frame: false, fullscreen: true });
+  }
+  // outlivesOpener: an output keeps running when the operator window closes or crashes, as in Chrome.
+  return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: options };
+}
+
+function guardNavigation(wc: WebContents, e: { preventDefault(): void }, url: string): void {
+  if (url.startsWith(CONNECT_URL)) {
+    e.preventDefault();
+    // Only the shell's own form may name a hub, never a page a hub served.
+    if (wc === mainWin?.webContents && wc.getURL().startsWith('data:')) {
+      const q = new URL(url).searchParams;
+      connect(q.get('hub') ?? '', q.get('ip') ?? '');
+    }
+    return;
+  }
+  if (isHubUrl(url, site)) return;
+  e.preventDefault();
+  if (/^https?:/i.test(url)) void shell.openExternal(url);
+}
+
+app.on('web-contents-created', (_e, wc) => {
+  wc.setWindowOpenHandler(openHandler);
+  wc.on('will-navigate', (e, url) => guardNavigation(wc, e, url));
+  wc.on('will-redirect', (e, url) => guardNavigation(wc, e, url));
+  wc.on('will-attach-webview', (e) => e.preventDefault());
+  // A renderer that died (out of memory, a GPU fault) comes back by itself; Chrome would show "Aw, Snap!".
+  wc.on('render-process-gone', (_ev, d) => {
+    if (d.reason === 'clean-exit') return;
+    setTimeout(() => {
+      if (!wc.isDestroyed()) wc.reload();
+    }, 1000);
+  });
+});
+
+function installPermissions(): void {
+  const ses = session.defaultSession;
+  const originOk = (origin: string) => !!site && site.origins.includes(origin.replace(/\/$/, ''));
+  ses.setPermissionCheckHandler(
+    (_wc, permission, origin) => HUB_PERMISSIONS.has(permission) && originOk(origin),
+  );
+  ses.setPermissionRequestHandler((_wc, permission, done, details) =>
+    done(HUB_PERMISSIONS.has(permission) && isHubUrl(details.requestingUrl, site)),
+  );
+  // WebHID (the Stream Deck, design/19): the hub's pages may use any HID device. Chrome's chooser has no
+  // counterpart here, so requestDevice() gets the first device that matches the page's filters.
+  ses.setDevicePermissionHandler((d) => d.deviceType === 'hid' && originOk(d.origin));
+  ses.on('select-hid-device', (e, details, done) => {
+    e.preventDefault();
+    done(details.deviceList[0]?.deviceId);
+  });
+}
+
+function installMenu(): void {
+  // No accelerator may take a key from the operator (Ctrl+R during a service): the menu is hidden until Alt.
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: 'ordo',
+        submenu: [
+          { label: 'Change hub…', click: () => (mainWin ? showConnect() : createMain()) },
+          {
+            label: 'Reload this window',
+            click: (_i, w) => (w as BrowserWindow | undefined)?.webContents.reload(),
+          },
+          {
+            label: 'Developer tools',
+            accelerator: 'CmdOrCtrl+Shift+I',
+            click: (_i, w) => (w as BrowserWindow | undefined)?.webContents.toggleDevTools(),
+          },
+          { type: 'separator' },
+          { role: 'quit' },
+        ],
+      },
+    ]),
+  );
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => {
+    if (!mainWin) createMain();
+    else {
+      if (mainWin.isMinimized()) mainWin.restore();
+      mainWin.focus();
+    }
+  });
+  app.on('window-all-closed', () => app.quit());
+  void app.whenReady().then(() => {
+    if (!existsSync(app.getPath('userData'))) mkdirSync(app.getPath('userData'), { recursive: true });
+    installPermissions();
+    installMenu();
+    createMain();
+  });
+}

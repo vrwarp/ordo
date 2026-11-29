@@ -1,0 +1,337 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { _electron, type ElectronApplication, expect, type Page, test } from '@playwright/test';
+import { GPU_ARGS } from '../chromiumargs.ts';
+import { HubProcess } from '../hubproc.ts';
+import { hubApi } from '../linkhelpers.ts';
+import { portOf } from '../ports.ts';
+
+/**
+ * The Electron shell (apps/shell) against a real hub, as the venue would run it: a hub on plain HTTP whose
+ * names (`op.venue.test`, `out1.venue.test`, …) resolve only inside the shell, the operator's own PIN form and
+ * Launch button, and the windows the shell makes of them.
+ *
+ * Every test starts its own shell on a profile of its own; the hub is shared. The project needs the Electron
+ * binary (`pnpm --filter @ordo/shell electron:install`), the shell's build (`pnpm build`) and, on Linux, a
+ * display (`xvfb-run -a pnpm e2e --project=electron-shell`): without them the tests skip, except in CI.
+ */
+const PORT = portOf('electron-shell');
+const DEAD_PORT = portOf('electron-shell', 1);
+const DOMAIN = 'venue.test';
+const HUB_ADDRESS = `op.${DOMAIN}:${PORT}`;
+const OP = `http://${HUB_ADDRESS}`;
+const PIN = '246810';
+const SHELL_DIR = resolve('apps/shell');
+
+// ORDO_SHELL_APP: the executable of a packaged shell (`pnpm --filter @ordo/shell dist`) to test in place of the
+// build in apps/shell.
+const PACKAGED = process.env.ORDO_SHELL_APP ? resolve(process.env.ORDO_SHELL_APP) : undefined;
+
+const ready =
+  (PACKAGED
+    ? existsSync(PACKAGED)
+    : existsSync(join(SHELL_DIR, 'node_modules/electron/dist')) &&
+      existsSync(join(SHELL_DIR, 'dist/main.cjs'))) &&
+  (process.platform !== 'linux' || !!process.env.DISPLAY);
+test.skip(
+  !ready && !process.env.ORDO_CI,
+  'needs the Electron binary (pnpm --filter @ordo/shell electron:install), pnpm build and a display',
+);
+
+type Rect = { x: number; y: number; width: number; height: number };
+type Win = { url: string; pid: number; fullscreen: boolean; bounds: Rect };
+type Out = { id: string; kind: string; enabled: boolean; screen?: unknown };
+
+const hub = HubProcess.fresh(PORT);
+hub.env.ORDO_DOMAIN = DOMAIN;
+const apps: ElectronApplication[] = [];
+
+test.beforeAll(async () => {
+  await hub.start();
+});
+test.afterAll(() => hub.kill());
+test.afterEach(async () => {
+  for (const a of apps.splice(0)) await a.close().catch(() => undefined);
+});
+
+/** Start the shell on this test's profile; `saved` is what an earlier connect would have left there. */
+async function startShell(saved?: { hub: string; ip?: string }): Promise<ElectronApplication> {
+  const profile = test.info().outputPath('profile');
+  if (saved) {
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(join(profile, 'ordo-shell.json'), JSON.stringify(saved));
+  }
+  const app = await _electron.launch({
+    cwd: SHELL_DIR,
+    ...(PACKAGED ? { executablePath: PACKAGED } : {}),
+    // Software WebGPU as the suite's browsers (no GPU on a runner); no Chromium sandbox on Linux, where a
+    // container's root and a runner's AppArmor profile both refuse it.
+    args: [
+      ...(PACKAGED ? [] : ['.']),
+      ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+      ...GPU_ARGS,
+    ],
+    // The shell leaves its restart to the test (apps/shell/src/main.ts connect).
+    env: { ...process.env, ORDO_SHELL_DATA: profile, ORDO_SHELL_RELAUNCH: 'exit' },
+  });
+  apps.push(app);
+  return app;
+}
+
+const connected = () => startShell({ hub: HUB_ADDRESS, ip: '127.0.0.1' });
+
+async function login(page: Page): Promise<void> {
+  const pin = page.locator('input.pin');
+  const launch = page.getByRole('button', { name: /^(Launch outputs|Relaunch)$/ });
+  await expect(pin.or(launch).first()).toBeVisible({ timeout: 30_000 });
+  if (await pin.isVisible()) {
+    await pin.fill(PIN);
+    await page.getByRole('button', { name: 'OK' }).click();
+  }
+  await expect(launch.first()).toBeVisible({ timeout: 30_000 });
+}
+
+const displaysOf = (app: ElectronApplication): Promise<Rect[]> =>
+  app.evaluate(({ screen }) => screen.getAllDisplays().map((d) => d.bounds));
+
+const windowsOf = (app: ElectronApplication): Promise<Win[]> =>
+  app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().map((w) => ({
+      url: w.webContents.getURL(),
+      pid: w.webContents.getOSProcessId(),
+      fullscreen: w.isFullScreen(),
+      bounds: w.getBounds(),
+    })),
+  );
+
+const isOutput = (url: string) => /\/\/out\d+\./.test(url);
+const outputPages = (app: ElectronApplication): Page[] => app.windows().filter((p) => isOutput(p.url()));
+
+/** Two audience outputs enabled, each saved on a display (the second on the second display when there is one). */
+async function placeOutputs(displays: Rect[]): Promise<string[]> {
+  const api = await hubApi(PORT);
+  const outs = (await (await api.get('settings/outputs')).json()) as Out[];
+  const audience = outs.filter((o) => o.kind !== 'stage').slice(0, 2);
+  const next = outs.map((o) => {
+    const d = displays[audience.indexOf(o)] ?? displays[0]!;
+    return audience.includes(o)
+      ? { ...o, enabled: true, screen: { label: '', left: d.x, top: d.y, width: d.width, height: d.height } }
+      : { ...o, enabled: false };
+  });
+  expect((await api.put('settings/outputs', { data: next })).ok()).toBe(true);
+  await api.dispose();
+  return audience.map((o) => o.id);
+}
+
+/** A connected shell, signed in, with its two outputs launched by the operator's own button. */
+async function launched(): Promise<{
+  app: ElectronApplication;
+  op: Page;
+  ids: string[];
+  displays: Rect[];
+}> {
+  const app = await connected();
+  const op = await app.firstWindow();
+  const displays = await displaysOf(app);
+  const ids = await placeOutputs(displays);
+  await login(op);
+  await expect(op.locator('.program .pv').first()).toBeVisible({ timeout: 30_000 });
+  await op.getByRole('button', { name: 'Launch outputs' }).click();
+  await expect.poll(() => outputPages(app).length, { timeout: 30_000 }).toBe(2);
+  return { app, op, ids, displays };
+}
+
+test('the connect form saves a hub, the shell restarts and loads the operator from it', async () => {
+  const first = await startShell();
+  const form = await first.firstWindow();
+  await expect(form.getByRole('heading', { name: 'Connect to a hub' })).toBeVisible();
+  await form.locator('#hub').fill(HUB_ADDRESS);
+  await form.locator('#ip').fill('127.0.0.1');
+  // A plain-HTTP hub on a name to resolve needs Chromium switches, which are read at start: the shell exits.
+  const closed = new Promise<void>((done) => first.once('close', () => done()));
+  await form.getByRole('button', { name: 'Connect' }).click();
+  await closed;
+  const saved = JSON.parse(readFileSync(test.info().outputPath('profile', 'ordo-shell.json'), 'utf8'));
+  expect(saved).toEqual({ hub: HUB_ADDRESS, ip: '127.0.0.1' });
+
+  const app = await startShell();
+  const op = await app.firstWindow();
+  await login(op);
+  expect(op.url()).toBe(`${OP}/`);
+  // What the apps need of a secure context, on plain HTTP and with no hosts file.
+  const caps = await op.evaluate(() => ({
+    secure: isSecureContext,
+    screens: 'getScreenDetails' in window,
+    hid: 'hid' in navigator,
+    serviceWorker: 'serviceWorker' in navigator,
+  }));
+  expect(caps).toEqual({ secure: true, screens: true, hid: true, serviceWorker: true });
+  // Window Management answers without a prompt (the operator places outputs with it).
+  const screens = await op.evaluate(async () => {
+    const w = window as unknown as { getScreenDetails(): Promise<{ screens: unknown[] }> };
+    return (await w.getScreenDetails()).screens.length;
+  });
+  expect(screens).toBe((await displaysOf(app)).length);
+});
+
+test('the connect form refuses what is not an address and comes back when the hub cannot be reached', async () => {
+  const app = await startShell();
+  const form = await app.firstWindow();
+  await form.locator('#hub').fill('file:///etc/passwd');
+  await form.getByRole('button', { name: 'Connect' }).click();
+  await expect(form.locator('.err')).toContainText('not a hub address');
+  expect(existsSync(test.info().outputPath('profile', 'ordo-shell.json'))).toBe(false);
+
+  // A loopback hub needs no switches, so the shell loads it at once; nothing listens there.
+  const dead = `localhost:${DEAD_PORT}`;
+  await form.locator('#hub').fill(dead);
+  await form.getByRole('button', { name: 'Connect' }).click();
+  await expect(form.locator('.err')).toContainText('Could not reach', { timeout: 20_000 });
+  await expect(form.locator('#hub')).toHaveValue(dead);
+});
+
+test('Launch outputs opens each output fullscreen without a click, with its opener, in its own process', async () => {
+  const { app, displays } = await launched();
+  await expect
+    .poll(async () => (await windowsOf(app)).filter((w) => isOutput(w.url) && w.fullscreen).length)
+    .toBe(2);
+  const wins = await windowsOf(app);
+  const outs = wins.filter((w) => isOutput(w.url));
+  const operator = wins.find((w) => w.url.startsWith(OP))!;
+  expect(operator.fullscreen).toBe(false);
+
+  // Each output on the display the operator saved for it. A machine with one display (Xvfb) cannot tell.
+  if (displays.length >= 2) {
+    for (const d of displays.slice(0, 2))
+      expect(
+        outs.some((w) => w.bounds.x === d.x && w.bounds.y === d.y),
+        JSON.stringify(outs),
+      ).toBe(true);
+  } else test.info().annotations.push({ type: 'not checked', description: 'placement on a second display' });
+
+  for (const page of outputPages(app)) {
+    // The output's own requestFullscreen() on load succeeded: no "Enter full screen" button (apps/output main.ts).
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await expect(page.locator('.fs-prompt')).toHaveCount(0);
+    // ADR 0003: the opener is the fallback bus when the hub is away.
+    expect(await page.evaluate(() => !!window.opener)).toBe(true);
+    expect(await page.evaluate(() => isSecureContext)).toBe(true);
+  }
+  // Process isolation between the roles (their own origins, ADR 0003 and 0014).
+  expect(new Set([operator.pid, ...outs.map((w) => w.pid)]).size).toBe(3);
+});
+
+test('after an operator reload the output windows are found again by name, and none is opened', async () => {
+  const { app, op, ids } = await launched();
+  await op.reload();
+  await login(op);
+  // What services/outputs.ts reacquire does: an existing window of another origin throws on location.
+  const found = await op.evaluate(
+    (names) =>
+      names.map((name) => {
+        const w = window.open('', name);
+        if (!w) return 'blocked';
+        try {
+          return w.location.href === 'about:blank' ? 'a new blank window' : 'a window of this origin';
+        } catch {
+          return 'the output';
+        }
+      }),
+    ids.map((id) => `ordo-out-${id}`),
+  );
+  expect(found).toEqual(['the output', 'the output']);
+  expect((await windowsOf(app)).length).toBe(3);
+});
+
+test('outputs outlive the operator window', async () => {
+  const { app, op } = await launched();
+  await op.close();
+  await expect.poll(async () => (await windowsOf(app)).length).toBe(2);
+  // Still there, and still drawing pages of the hub, a moment later.
+  await new Promise((r) => setTimeout(r, 1500));
+  const wins = await windowsOf(app);
+  expect(wins.map((w) => isOutput(w.url))).toEqual([true, true]);
+});
+
+test('an output whose renderer crashed is reloaded in its window', async () => {
+  const { app } = await launched();
+  const before = (await windowsOf(app)).filter((w) => isOutput(w.url));
+  const victim = before[0]!;
+  await app.evaluate(({ BrowserWindow }, url) => {
+    BrowserWindow.getAllWindows()
+      .find((w) => w.webContents.getURL() === url)!
+      .webContents.forcefullyCrashRenderer();
+  }, victim.url);
+  // The same window, the same URL, a new renderer process, and the page answers again.
+  await expect
+    .poll(
+      () =>
+        app.evaluate(async ({ BrowserWindow }, url) => {
+          const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL() === url);
+          if (!w || w.webContents.isCrashed() || w.webContents.isLoading()) return null;
+          const state = await w.webContents.executeJavaScript('document.readyState').catch(() => null);
+          return state === 'complete'
+            ? { pid: w.webContents.getOSProcessId(), fullscreen: w.isFullScreen() }
+            : null;
+        }, victim.url),
+      { timeout: 30_000 },
+    )
+    .toMatchObject({ fullscreen: true });
+  const after = (await windowsOf(app)).filter((w) => isOutput(w.url));
+  expect(after.length).toBe(2);
+  expect(after.find((w) => w.url === victim.url)!.pid).not.toBe(victim.pid);
+});
+
+test('only the hub loads: foreign pages are refused, WebHID needs no chooser, Change hub brings the form back', async () => {
+  const app = await connected();
+  const op = await app.firstWindow();
+  await login(op);
+  // The shell would hand these to the system browser; none may open one on the machine under test.
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async () => undefined;
+  });
+
+  const count = (await windowsOf(app)).length;
+  await op.evaluate(() => void window.open('https://example.com/', '_blank'));
+  await op.evaluate(() => {
+    location.href = 'https://example.com/';
+  });
+  // A name that looks like the hub's is not the hub.
+  await op.evaluate((u) => void window.open(u, '_blank'), `http://op.${DOMAIN}.example.com/`);
+  await new Promise((r) => setTimeout(r, 1000));
+  expect((await windowsOf(app)).length).toBe(count);
+  expect(op.url()).toBe(`${OP}/`);
+
+  // Chrome shows a device chooser for requestDevice(); the shell answers it (no HID device on a runner: none).
+  type Hid = { getDevices(): Promise<unknown[]>; requestDevice(o: unknown): Promise<unknown[]> };
+  await op.evaluate(() => {
+    const hid = (navigator as unknown as { hid: Hid }).hid;
+    (window as unknown as { hidAnswer: Promise<unknown> }).hidAnswer = new Promise((resolve) =>
+      addEventListener(
+        'pointerdown',
+        () =>
+          hid.requestDevice({ filters: [] }).then(
+            (d) => resolve(d.length),
+            (e) => resolve(String(e)),
+          ),
+        { once: true, capture: true },
+      ),
+    );
+  });
+  await op.mouse.click(5, 5);
+  const answer = await Promise.race([
+    op.evaluate(() => (window as unknown as { hidAnswer: Promise<unknown> }).hidAnswer),
+    new Promise((r) => setTimeout(() => r('no answer'), 10_000)),
+  ]);
+  expect(typeof answer, String(answer)).toBe('number');
+
+  // The menu's first entry (hidden until Alt, and without an accelerator a service could press).
+  await app.evaluate(({ Menu }) => {
+    Menu.getApplicationMenu()!
+      .items[0]!.submenu!.items.find((i) => i.label.startsWith('Change hub'))!
+      .click();
+  });
+  await expect(op.getByRole('heading', { name: 'Connect to a hub' })).toBeVisible();
+  await expect(op.locator('#hub')).toHaveValue(HUB_ADDRESS);
+  await expect(op.locator('#ip')).toHaveValue('127.0.0.1');
+});

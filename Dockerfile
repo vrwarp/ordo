@@ -19,7 +19,8 @@ COPY packages ./packages
 COPY tools/soak/package.json tools/soak/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm -r --filter "./apps/*" build
+# The Electron shell (apps/shell) is not part of the image: its dependencies are not installed here.
+RUN pnpm -r --filter "./apps/*" --filter "!@ordo/shell" build
 # Production node_modules for the hub (native deps are external to the bundle).
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm --filter @ordo/hub deploy --prod --legacy /out/hub

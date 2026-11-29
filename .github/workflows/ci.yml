@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Five jobs side by side (design/23 "CI"): lint, types, unit tests and the builds (check, 45 minutes); the
+  # Six jobs side by side (design/23 "CI"): lint, types, unit tests and the builds (check, 45 minutes); the
   # end-to-end suite in two shards (e2e, 90 minutes: its limit counts the set-up of a slow runner, see there) and
-  # the phone and Android tablet projects (e2e-phones, 60 minutes); the renderer goldens in a pinned container
+  # the phone and Android tablet projects (e2e-phones, 60 minutes); the Electron shell against a real hub (e2e-shell); the renderer goldens in a pinned container
   # (goldens); the fidelity ratchets (fidelity).
   check:
     name: Lint, types, unit tests, build
@@ -160,6 +160,46 @@ jobs:
         if: failure()
         with:
           name: playwright-report-phones
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  # The Electron shell (apps/shell, design/23 "Projects"): e2e/electron/ drives the built shell against a hub of
+  # its own. No Playwright browser: the shell brings its Chromium, fetched here and not by `pnpm install`.
+  e2e-shell:
+    name: End-to-end, Electron shell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # The libraries a Chromium needs (the same list as Playwright's own), and Xvfb for a display.
+      - name: System libraries for Chromium, and Xvfb
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          pnpm exec playwright install-deps chromium
+          sudo apt-get install -y --no-install-recommends xvfb
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Electron binary
+        run: pnpm --filter @ordo/shell electron:install
+      - name: End-to-end tests (Electron shell)
+        run: xvfb-run -a pnpm e2e --project=electron-shell
+        env:
+          ORDO_CI: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-shell
           path: |
             playwright-report
             test-results

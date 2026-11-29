@@ -122,13 +122,22 @@ between 16000 and 32767.
 every spec but `e2e/ipad/` and `e2e/phone/`) and, beside it, the tablet and phone projects, each spec on a
 hub of its own in path mode (`http://localhost:<port>/`):
 
-| Project                | Device                                         | Specs              |
-| ---------------------- | ---------------------------------------------- | ------------------ |
-| `webkit-ipad`          | WebKit, iPad Pro 11 landscape, 1194x834        | `e2e/ipad/*.spec`  |
-| `webkit-ipad-portrait` | WebKit, iPad Pro 11, 834x1194                  | `e2e/ipad/*.spec`  |
-| `chromium-tablet`      | Chromium, Galaxy Tab S4, 800x1280              | `e2e/ipad/*.spec`  |
-| `webkit-iphone`        | WebKit, iPhone 13, viewport and screen 390x844 | `e2e/phone/*.spec` |
-| `chromium-android`     | Chromium, Pixel 5, viewport and screen 360x800 | `e2e/phone/*.spec` |
+| Project                | Device                                           | Specs                 |
+| ---------------------- | ------------------------------------------------ | --------------------- |
+| `webkit-ipad`          | WebKit, iPad Pro 11 landscape, 1194x834          | `e2e/ipad/*.spec`     |
+| `webkit-ipad-portrait` | WebKit, iPad Pro 11, 834x1194                    | `e2e/ipad/*.spec`     |
+| `chromium-tablet`      | Chromium, Galaxy Tab S4, 800x1280                | `e2e/ipad/*.spec`     |
+| `webkit-iphone`        | WebKit, iPhone 13, viewport and screen 390x844   | `e2e/phone/*.spec`    |
+| `chromium-android`     | Chromium, Pixel 5, viewport and screen 360x800   | `e2e/phone/*.spec`    |
+| `electron-shell`       | The Electron shell (apps/shell), its own windows | `e2e/electron/*.spec` |
+
+`electron-shell` uses no browser of the suite: `e2e/electron/shell.spec.ts` starts the built shell with Playwright's
+Electron driver (`_electron.launch`), each test on a profile of its own, against one hub on the domain `venue.test`
+over plain HTTP, which only the shell resolves (its row `electron-shell`: 700 the hub, 701 a port nothing listens on).
+It needs the Electron binary (`pnpm --filter @ordo/shell electron:install`; `pnpm install` does not fetch it), `pnpm
+build` and, on Linux, a display (`xvfb-run -a pnpm e2e --project=electron-shell`); without them its tests skip, except
+with `ORDO_CI`, where they run or fail. One display is all Xvfb has, so placement on a second display is checked only
+on a machine with two (the test notes it as not checked otherwise).
 
 The three Chromium projects launch with the suite's switches in the top-level `use.launchOptions` (WebGPU on
 SwiftShader, sRGB, `--font-render-hinting=none`, autoplay, no background throttling): a project's `use`
@@ -500,7 +509,7 @@ golden-pptx and the sermons today.
 
 ## CI
 
-GitHub Actions on every pull request and merge to main (and by hand), `.github/workflows/ci.yml`, in five
+GitHub Actions on every pull request and merge to main (and by hand), `.github/workflows/ci.yml`, in six
 jobs that run side by side (one job took 30 to 45 minutes before); the check job is limited to 45 minutes (its unit
 tests alone took 478 s on four CPUs after sub-wave 2, 299 s before it, and a runner is 1.15 to 1.65 times slower than
 that machine, with 3 to 5 minutes of set-up before them; the wave measured 40, main's PR #31 set 45 for the same slow
@@ -512,6 +521,7 @@ mirror and the larger stands), the two end-to-end jobs to 90 and 60 because thei
 | Lint, types, unit tests, build        | `pnpm lint`, `pnpm typecheck` (tests, specs and tools included), Playwright Chromium, `pnpm test` (`CI` set: timing bounds ×3, golden runs strict, browser tests run or fail), `pnpm build`, `pnpm build:pages`, `pnpm audit` (advisory)                                               | 45 min |
 | End-to-end (2 shards)                 | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --shard=<n>/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait` with `ORDO_CI=1` (retries 1, SwiftShader, so the 100 ms timing bounds above); uploads `playwright-report-<n>` on failure | 90 min |
 | End-to-end, phones and Android tablet | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet` with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                | 60 min |
+| End-to-end, Electron shell            | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                    | 30 min |
 | Goldens (pinned container)            | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                    | 20 min |
 | Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet and the golden-pptx census ratchet; uploads their results on failure                                                                                                                                                                              | 20 min |
 

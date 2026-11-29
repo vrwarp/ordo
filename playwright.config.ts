@@ -46,7 +46,11 @@ export default defineConfig({
   },
   projects: [
     // The venue PC: Chromium desktop, every spec except the iPad and phone ones.
-    { name: 'chromium', testIgnore: /e2e\/(ipad|phone)\// },
+    { name: 'chromium', testIgnore: /e2e\/(ipad|phone|electron)\// },
+    // The Electron shell (apps/shell, design/23 "Projects"): the specs start the shell themselves with
+    // Playwright's Electron driver, on a hub of their own; no browser of the suite is used. They skip without
+    // the Electron binary or a display (CI's job has both and they run or fail there).
+    { name: 'electron-shell', testMatch: /e2e\/electron\/.*\.spec\.ts/ },
     // iPad editing (design/15): WebKit with the iPad Pro 11 descriptor (touch, coarse pointer), both
     // orientations. Each spec starts its own hub; the shared webServer below is not used by them.
     ...(haveWebKit

@@ -9,6 +9,7 @@ ordo/
     operator/       React, Vite
     output/         Vite, main + workers
     stage/          React, Vite
+    shell/          Electron wrapper for the venue PC (prototype; apps/shell/README.md)
   packages/
     domain/  protocol/  live-state/  renderer/  cache/  audio/  surfaces/  importers/  ui/
   tools/
@@ -22,7 +23,7 @@ ordo/
   golden-pptx/      public decks for the census ratchet (sources and takedown notice in its README)
   e2e/              Playwright specs (tsconfig.e2e.json)
   docs/             this suite
-  .github/workflows/ci.yml, docker-pr.yml, docker-publish.yml, pages.yml, audit.yml
+  .github/workflows/ci.yml, docker-pr.yml, docker-publish.yml, pages.yml, audit.yml, shell-build.yml
   pnpm-workspace.yaml  package.json  tsconfig.base.json  biome.json
 ```
 

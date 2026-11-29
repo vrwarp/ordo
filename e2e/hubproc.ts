@@ -69,9 +69,11 @@ export class HubProcess {
         // floor (5 % of the volume, 5 to 25 GiB), whatever the spec is about; the floor has its own tests. A spec of
         // the floor sets its own in `env`.
         ORDO_MIN_FREE_GB: '0',
+        // `env` may name another domain (e2e/electron/shell.spec.ts: one only the shell resolves); the health
+        // check below still reaches the hub on localhost, which every hub serves.
+        ORDO_DOMAIN: 'localhost',
         ...this.env,
         ORDO_DATA: this.dataDir,
-        ORDO_DOMAIN: 'localhost',
         ORDO_PORT: String(this.port),
         ORDO_HOST: '127.0.0.1',
         ORDO_DEV_PIN: '246810',

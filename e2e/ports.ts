@@ -297,6 +297,13 @@ export const PORT_TABLE = {
     spec: 'pptx-raster.spec.ts',
     what: '0 hub without LibreOffice with Chromium and ORDO_PRERENDER=on (the picture of shapes, the screen, Reset slide, Re-import), 1 hub without LibreOffice and without Chromium (the same deck as today, and says so)',
   },
+  // The Electron shell (apps/shell), project electron-shell.
+  'electron-shell': {
+    offset: 700,
+    count: 2,
+    spec: 'electron/shell.spec.ts',
+    what: '0 hub on the domain venue.test over plain HTTP (resolved only inside the shell), 1 nothing listens (a hub that cannot be reached)',
+  },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;
