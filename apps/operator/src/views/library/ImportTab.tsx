@@ -169,6 +169,43 @@ export function PptxImportChoices(props: {
   );
 }
 
+/** A file on its way to the hub: the import job only exists once the whole file has arrived. */
+type Uploading = {
+  section: 'pro7' | 'document';
+  name: string;
+  bytes: number;
+  /** 'Reading' while a deck is parsed in the browser, then 'Uploading'. */
+  phase: 'Reading' | 'Uploading';
+  frac: number;
+  index: number;
+  total: number;
+};
+
+function formatBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(0)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+/** The upload in flight, in its section under the drop zone and at the top of the jobs list. */
+export function UploadStatus({ u, card }: { u: Uploading; card?: boolean }) {
+  const pct = Math.round(Math.max(0, Math.min(1, u.frac)) * 100);
+  const of = u.total > 1 ? ` (${u.index + 1} of ${u.total})` : '';
+  return (
+    <div className={card ? 'card col' : 'col'} style={{ gap: 6 }} aria-live="polite">
+      <div className="row">
+        <b className="grow ellipsis">{u.name}</b>
+        {card && <span className="tag amber">{u.phase.toLowerCase()}</span>}
+      </div>
+      <JobProgress value={u.frac} label={`${u.phase} ${u.name}`} />
+      <span className="muted small">
+        {u.phase} {formatBytes(u.bytes)}: {pct}%{of}.{' '}
+        {u.phase === 'Uploading' && 'The import job starts when the upload finishes.'}
+      </span>
+    </div>
+  );
+}
+
 /** ProPresenter 7, SongSelect and PPTX/PDF imports with job progress and logs (prd/05, design/20). */
 export function ImportTab() {
   const caps = useHubCaps();
@@ -177,7 +214,8 @@ export function ImportTab() {
   const [recent, setRecent] = useState<Job[]>([]);
   const [nasPath, setNasPath] = useState('');
   const [pasted, setPasted] = useState('');
-  const [progress, setProgress] = useState<number>();
+  const [uploading, setUploading] = useState<Uploading>();
+  const progressOf = (frac: number) => setUploading((u) => u && { ...u, frac });
   const jobMap = useLibrary((s) => s.data.jobs);
   const fonts = useLibrary((s) => s.data.fonts);
   const live = useLive((s) => s.state.mode === 'live');
@@ -190,16 +228,24 @@ export function ImportTab() {
   const started = (job: Job, title: string) => setJobs((j) => [{ id: job.id, kind: job.kind, title }, ...j]);
 
   const pro7Upload = async (files: File[]) => {
-    for (const f of files) {
+    for (const [index, f] of files.entries()) {
       const fd = new FormData();
       fd.append('file', f, f.name);
       try {
-        setProgress(0);
-        started(await upload<Job>('/import/pro7', fd, setProgress), `ProPresenter: ${f.name}`);
+        setUploading({
+          section: 'pro7',
+          name: f.name,
+          bytes: f.size,
+          phase: 'Uploading',
+          frac: 0,
+          index,
+          total: files.length,
+        });
+        started(await upload<Job>('/import/pro7', fd, progressOf), `ProPresenter: ${f.name}`);
       } catch (e) {
         toast(`ProPresenter import: ${errorText(e)}`, 'error');
       } finally {
-        setProgress(undefined);
+        setUploading(undefined);
       }
     }
   };
@@ -241,16 +287,23 @@ export function ImportTab() {
     // The hub's capabilities decide how a PowerPoint is parsed: a deck dropped before the tab heard them waits
     // briefly for the answer (`importCaps`), never parsed for a LibreOffice the hub turns out not to have.
     const known = files.some((f) => isPptxName(f.name)) ? await importCaps(caps, () => loadHubCaps()) : caps;
-    for (const f of files) {
+    for (const [index, f] of files.entries()) {
       const fd = new FormData();
       const fields = documentFields(f.name, choice, known);
       for (const [k, v] of fields) fd.append(k, v);
       try {
-        setProgress(0);
         // Parsed in the import worker whenever the hub imports it natively (a remembered 'Pictures' choice on a
         // hub without LibreOffice too), for the LibreOffice the hub has or lacks (design/27 M9); never while a
         // playlist is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
         const clientNative = fields.some(([k, v]) => k === 'renderer' && v === 'native');
+        const base = {
+          section: 'document',
+          name: f.name,
+          bytes: f.size,
+          index,
+          total: files.length,
+        } as const;
+        setUploading({ ...base, phase: clientNative ? 'Reading' : 'Uploading', frac: 0 });
         if (clientNative) {
           const scene = await clientScene({
             file: f,
@@ -261,26 +314,28 @@ export function ImportTab() {
             wholeSlides: keepsSlidesWhole(known),
             fonts,
             live,
-            onProgress: (pct) => setProgress(pct * 0.5),
+            onProgress: (pct) => progressOf(pct * 0.5),
           });
           if (scene) fd.append('clientScene', scene, 'scene.json');
+          setUploading({ ...base, phase: 'Uploading', frac: 0.5 });
         }
         fd.append('file', f, f.name);
         started(
           await upload<Job>(
             '/import/document',
             fd,
-            clientNative ? (pct) => setProgress(0.5 + pct * 0.5) : setProgress,
+            clientNative ? (pct) => progressOf(0.5 + pct * 0.5) : progressOf,
           ),
           f.name,
         );
       } catch (e) {
         toast(`${f.name}: ${errorText(e)}`, 'error');
       } finally {
-        setProgress(undefined);
+        setUploading(undefined);
       }
     }
   };
+  const busy = uploading !== undefined;
 
   return (
     <SplitPane
@@ -309,7 +364,9 @@ export function ImportTab() {
                     label="Drop ProPresenter files or a library .zip"
                     touchLabel="Choose ProPresenter files or a library .zip"
                     onFiles={(f) => void pro7Upload(f)}
+                    disabled={busy}
                   />
+                  {uploading?.section === 'pro7' && <UploadStatus u={uploading} />}
                   <div className="row" style={{ gap: 8 }}>
                     <input
                       className="grow"
@@ -377,13 +434,10 @@ export function ImportTab() {
                       caps && !caps.pdf ? 'Choose PowerPoint files' : 'Choose PowerPoint or PDF files'
                     }
                     onFiles={(f) => void documents(f)}
+                    disabled={busy}
                   />
+                  {uploading?.section === 'document' && <UploadStatus u={uploading} />}
                 </div>
-                {progress !== undefined && (
-                  <div className="prop-section">
-                    <JobProgress value={progress} label="Upload progress" />
-                  </div>
-                )}
               </div>
             </div>
           ),
@@ -401,6 +455,7 @@ export function ImportTab() {
                 </span>
               </div>
               <div className="pl-pane-scroll col" style={{ padding: 14, gap: 12 }}>
+                {uploading && <UploadStatus u={uploading} card />}
                 {jobs.map((j) => (
                   <ImportJobCard key={j.id} {...j} />
                 ))}
@@ -409,7 +464,7 @@ export function ImportTab() {
                   .map((r) => (
                     <ImportJobCard key={r.id} id={r.id} kind={r.kind} title={importJobTitle(r)} />
                   ))}
-                {!jobs.length && !recent.length && (
+                {!uploading && !jobs.length && !recent.length && (
                   <div className="muted small" style={{ padding: 8 }}>
                     No imports yet. Drop a ProPresenter, SongSelect, PowerPoint, or PDF file on the left to
                     track conversion progress and logs here.

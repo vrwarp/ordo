@@ -1083,6 +1083,9 @@ table.list th {
   border-color: var(--accent);
   background: #0c1d3b;
 }
+.drop.disabled {
+  opacity: 0.5;
+}
 
 /* ---- editor ---- */
 .app-route-edit .page {
