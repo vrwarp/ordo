@@ -38,9 +38,12 @@ The Electron binary (about 100 MB) is downloaded on the first `start`, not by `p
 auto-update, and the build is not signed, so Windows SmartScreen warns on the first start ("More info", "Run
 anyway").
 
-- A pull request or a merge to main that touches the shell, and a run by hand (Actions, "Shell build", Run
-  workflow), leave the zip as the run's artifact `ordo-shell-windows-x64` for 30 days.
-- A tag `shell-v<version>` (the version of `apps/shell/package.json`) also publishes it as a GitHub Release.
+- **Latest build:** each merge to main that touches the shell, and a run by hand on main (Actions, "Shell
+  build", Run workflow), replaces the zip of the pre-release `shell-latest`:
+  `https://github.com/vrwarp/ordo/releases/download/shell-latest/ordo-shell-win-x64.zip`. Older builds are not
+  kept.
+- **Any run**, a pull request's included, leaves the zip as the run's artifact `ordo-shell-windows-x64` for 30
+  days.
 
 `pnpm --filter @ordo/shell dist` builds the same locally into `apps/shell/release/` for the platform it runs on
 (`--win` or `--linux` to name one). `ORDO_SHELL_APP=<path to the packaged executable>` runs the end-to-end tests

@@ -1,20 +1,20 @@
 name: Shell build
 
 # The Electron shell (apps/shell) as a Windows download: an unsigned zipped folder (no installer, no auto-update;
-# apps/shell/README.md "Download"). A pull request or a merge that touches the shell, and a run by hand, leave it
-# as the run's artifact; a tag `shell-v<version>` also publishes it as a GitHub Release.
+# apps/shell/README.md "Download"). Every run leaves it as the run's artifact. On main (a merge that touches the shell,
+# or a run by hand) it is also published as the rolling GitHub Release `shell-latest`, replaced by each build.
 on:
   pull_request:
     paths: ["apps/shell/**", ".github/workflows/shell-build.yml", "pnpm-lock.yaml"]
   push:
     branches: [main]
     paths: ["apps/shell/**", ".github/workflows/shell-build.yml", "pnpm-lock.yaml"]
-    tags: ["shell-v*"]
   workflow_dispatch:
 
+# A pull request's newer push cancels its older run; on main runs queue instead, so a release step is never cut short.
 concurrency:
   group: shell-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -25,26 +25,17 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
       # Only the shell's own packages: the hub's native modules are not needed to package it.
       - run: pnpm install --frozen-lockfile --filter "@ordo/shell..."
-      - name: The tag names the version in apps/shell/package.json
-        if: startsWith(github.ref, 'refs/tags/shell-v')
-        shell: bash
-        run: |
-          version=$(node -p "require('./apps/shell/package.json').version")
-          if [ "shell-v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME, but apps/shell/package.json says $version"
-            exit 1
-          fi
       - name: Package (electron-builder fetches Electron for Windows itself)
         run: pnpm --filter @ordo/shell dist --win
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ordo-shell-windows-x64
           path: apps/shell/release/*.zip
@@ -52,23 +43,36 @@ jobs:
           retention-days: 30
 
   release:
-    name: GitHub Release
-    if: startsWith(github.ref, 'refs/tags/shell-v')
+    name: GitHub Release (shell-latest)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: windows
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: ordo-shell-windows-x64
           path: release
+      # One release whose tag follows main: the tag moves to this commit and the zip is replaced, so the download
+      # link stays the same (releases/download/shell-latest/ordo-shell-win-x64.zip). It is never marked the
+      # repository's latest release, which stays the hub's (docker-publish.yml on v* tags).
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" release/*.zip
-          --repo "$GITHUB_REPOSITORY"
-          --title "ordo shell ${GITHUB_REF_NAME#shell-v}"
-          --notes "Unsigned Windows build of the ordo shell: unzip anywhere and run ordo.exe. Windows SmartScreen warns on the first start (More info, Run anyway)."
+          GH_REPO: ${{ github.repository }}
+          TAG: shell-latest
+        run: |
+          set -euo pipefail
+          src=$(ls release/*.zip)
+          zip=release/ordo-shell-win-x64.zip
+          mv "$src" "$zip"
+          notes="Unsigned Windows build of the ordo shell from ${GITHUB_SHA::7} ($(basename "$src")), replaced by each build of main. Unzip anywhere and run ordo.exe. Windows SmartScreen warns on the first start (More info, Run anyway)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release upload "$TAG" "$zip" --clobber
+            gh release edit "$TAG" --notes "$notes" --prerelease --latest=false
+          else
+            gh release create "$TAG" "$zip" --target "$GITHUB_SHA" --title "ordo shell (latest build)" --notes "$notes" --prerelease --latest=false
+          fi

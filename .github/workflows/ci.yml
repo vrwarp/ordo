@@ -28,9 +28,9 @@ jobs:
     # packages to archive.ubuntu.com, away from the regional mirrors that throttle).
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -80,9 +80,9 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -97,7 +97,7 @@ jobs:
         run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/node24" node@24.22.3
       # The VM build's downloads and its minimal ffmpeg (apps/demo/scripts/build-ffmpeg.sh, about 5 minutes to build),
       # kept between runs; a changed script builds ffmpeg again.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: .cache/vm
           key: vm-${{ hashFiles('apps/demo/scripts/build-ffmpeg.sh', 'pnpm-lock.yaml') }}
@@ -115,7 +115,7 @@ jobs:
         env:
           ORDO_CI: "1"
       # Traces, captures and the logs of the hubs the specs own (test-results/hub-<port>.log).
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: playwright-report-${{ matrix.shard }}
@@ -135,9 +135,9 @@ jobs:
     # PR #31 set 45; the larger of the two stays).
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -156,7 +156,7 @@ jobs:
         run: pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet
         env:
           ORDO_CI: "1"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: playwright-report-phones
@@ -172,9 +172,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -186,7 +186,7 @@ jobs:
           sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
           pnpm exec playwright install-deps chromium
           sudo apt-get install -y --no-install-recommends xvfb
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.cache/electron
           key: electron-${{ hashFiles('pnpm-lock.yaml') }}
@@ -196,7 +196,7 @@ jobs:
         run: xvfb-run -a pnpm e2e --project=electron-shell
         env:
           ORDO_CI: "1"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: playwright-report-shell
@@ -210,9 +210,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -228,7 +228,7 @@ jobs:
       - name: golden-pptx census ratchet
         if: success() || failure()
         run: pnpm --filter @ordo/pptx-fidelity census:ratchet
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: fidelity-results
@@ -250,15 +250,15 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
       options: --ipc=host
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # The runner's font list and the faces the golden images were drawn with (golden/expected/meta.json; a
       # missing one fails the run). Keep in step with tools/golden-docker.sh.
       - name: Fonts
         run: |
           sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
           apt-get update && apt-get install -y --no-install-recommends fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter fonts-dejavu-core fonts-freefont-ttf fonts-ipafont-gothic
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -271,7 +271,7 @@ jobs:
       - name: Compositor golden (WebGPU on SwiftShader against Canvas 2D and the scene reference)
         if: success() || failure()
         run: pnpm --filter @ordo/renderer golden:compositor
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: golden-images
