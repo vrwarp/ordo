@@ -31,16 +31,27 @@ The Electron binary (about 100 MB) is downloaded on the first `start`, not by `p
 (`ignoredBuiltDependencies` in `pnpm-workspace.yaml`), so CI and the Docker image do not fetch it.
 "Change hub…" is in the menu (Alt shows it). `ORDO_SHELL_DATA` names another profile directory.
 
-## Smoke test
+## Tests
 
-`pnpm --filter @ordo/shell smoke` starts a real hub on a domain that only resolves inside the shell, over plain
-HTTP, and drives the shell with Playwright: the connect form, PIN login, Launch outputs, an operator reload and
-the operator window closing (`smoke/smoke.ts`). Use `xvfb-run -a` in front on a machine without a display. It is
-not part of CI.
+- `apps/shell/test/policy.test.ts` (in `pnpm test`): which URLs are the hub's, the Chromium switches a hub
+  needs, the window feature string, the connect form.
+- `e2e/electron/shell.spec.ts` (Playwright project `electron-shell`, design/23 "Projects"): the built shell
+  against a real hub on plain HTTP whose names resolve only inside the shell. It covers the connect form, PIN
+  login, Launch outputs (fullscreen without a click, opener kept, a process per role), an operator reload, the
+  operator window closing, a crashed output, foreign pages, WebHID without a chooser and "Change hub…".
+
+```bash
+pnpm build
+pnpm --filter @ordo/shell electron:install
+xvfb-run -a pnpm e2e --project=electron-shell
+```
+
+`xvfb-run -a` is only for a Linux machine without a display. Without the Electron binary or a display the tests
+skip; CI's job "End-to-end, Electron shell" has both.
 
 ## Not verified yet
 
-- **Two displays.** The display check in the smoke test only runs with two real displays; Xvfb has one.
+- **Two displays.** The end-to-end test checks placement only with two real displays; Xvfb and CI have one.
 - **Windows and mixed DPI.** Everything so far ran on Linux. On Windows the rectangle from `getScreenDetails`
   has to land on the right display when displays have different scale factors.
 - **A real Stream Deck.** `requestDevice()` settles without Chrome's chooser (the shell hands over the first
@@ -48,5 +59,5 @@ not part of CI.
 
 ## Not built yet
 
-Packaging, signing, auto-update and a CI job. The shell pins its own Chromium, so it needs a release now and
+Packaging, signing and auto-update. The shell pins its own Chromium, so it needs a release now and
 then for engine fixes even though the client comes from the hub.
