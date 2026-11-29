@@ -111,8 +111,6 @@ export function DropZone(props: {
   label?: string;
   touchLabel?: string;
   touchAccept?: string;
-  /** Busy (an upload in flight): drops and clicks are ignored and the zone is dimmed. */
-  disabled?: boolean;
 }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -120,12 +118,7 @@ export function DropZone(props: {
   if (coarse)
     return (
       <div className="drop touch">
-        <button
-          type="button"
-          className="primary"
-          disabled={props.disabled}
-          onClick={() => input.current?.click()}
-        >
+        <button type="button" className="primary" onClick={() => input.current?.click()}>
           {props.touchLabel ?? 'Choose files'}
         </button>
         <input
@@ -144,22 +137,20 @@ export function DropZone(props: {
     );
   return (
     <div
-      className={`drop ${over && !props.disabled ? 'over' : ''} ${props.disabled ? 'disabled' : ''}`}
-      aria-disabled={props.disabled || undefined}
+      className={`drop ${over ? 'over' : ''}`}
       onDragOver={(e) => {
         e.preventDefault();
-        if (!props.disabled) setOver(true);
+        setOver(true);
       }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        if (props.disabled) return;
         const files = [...e.dataTransfer.files];
         if (files.length) props.onFiles(files);
       }}
-      onClick={() => !props.disabled && input.current?.click()}
-      style={{ cursor: props.disabled ? 'default' : 'pointer' }}
+      onClick={() => input.current?.click()}
+      style={{ cursor: 'pointer' }}
     >
       {props.label ?? 'Drop files here or click to choose'}
       <input
