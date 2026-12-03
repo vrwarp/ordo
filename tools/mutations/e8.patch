@@ -1,0 +1,16 @@
+e8: causal check ignores the coincidence in time: any picture job in the window makes every long wait an offender (the busy loop no longer gives exactly one). Red: e2e/causalcheck.test.ts.
+Run: pnpm mutate e8 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index cc34fe9..da0e201 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -192,7 +192,7 @@ export function causalCheck(
+   }
+   for (const w of checked) {
+     if (!(w.waitMs > frameMs)) continue;
+-    const during = spans.filter((s) => s.key !== w.key && overlap(s, w.sendAt, w.startAt) > 0);
++    const during = spans.filter((s) => s.key !== w.key);
+     const pics = during.filter(isPictureWork);
+     if (pics.length) {
+       offenders.push({

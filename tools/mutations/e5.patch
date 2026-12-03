@@ -1,0 +1,18 @@
+e5: causal check hole 1 reopened: a job span ends at the link's cancel record, not at the worker's real settle (a cancelled in-flight decode stops counting). Red: e2e/causalcheck.test.ts.
+Run: pnpm mutate e5 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index cc34fe9..2c0dd81 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -83,8 +83,8 @@ export function jobSpans(trace: TraceSnapshot): Span[] {
+       const list = open.get(id(r)) ?? [];
+       list.push(s);
+       open.set(id(r), list);
+-    } else if (r.kind === 'jobend') {
+-      const s = open.get(id(r))?.shift();
++    } else if (r.kind === 'jobend' || r.kind === 'fbcancel') {
++      const s = [...open.entries()].find(([k]) => k.endsWith(`|${r.key}`))?.[1].shift();
+       if (s) {
+         s.end = r.mono;
+         s.endedBy = 'jobend';

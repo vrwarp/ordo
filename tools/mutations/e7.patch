@@ -1,0 +1,16 @@
+e7: causal check hole 3 reopened: no wrap guard, a link trace that dropped records (or has a gap) is judged. Red: e2e/causalcheck.test.ts.
+Run: pnpm mutate e7 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index cc34fe9..4c2b9aa 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -176,7 +176,7 @@ export function causalCheck(
+ ): CausalResult {
+   const { arm } = opts;
+   const frameMs = opts.frameMs ?? FRAME_MS_60;
+-  assertNoDrops(trace, 'link trace', arm);
++
+   const spans = jobSpans(trace);
+   const { waits, unstarted } = liveWaits(trace);
+   const skipFirst = opts.skipFirst ?? true;

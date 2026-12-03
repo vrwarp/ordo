@@ -1,0 +1,17 @@
+e6: causal check hole 2 reopened: picture work recognised by the lane name only, so a picture decode outside the picture lanes (or in the general pool) is not attributed. Red: e2e/causalcheck.test.ts.
+Run: pnpm mutate e6 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index cc34fe9..1b549e0 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -53,8 +53,7 @@ export type Span = {
+ 
+ /** Whether a span is picture work (hole 2: by kind or decode pool, never by lane name alone). */
+ export function isPictureWork(s: Pick<Span, 'kind' | 'pool' | 'lane'>): boolean {
+-  if (s.kind !== undefined) return s.kind === 'picture';
+-  return s.pool === 'picture' || (s.lane ?? '').startsWith('picture');
++  return (s.lane ?? '').startsWith('picture');
+ }
+ 
+ /**
