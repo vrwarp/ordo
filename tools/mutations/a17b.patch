@@ -1,0 +1,16 @@
+a17b: the scaled bitmap sample is not clamped to the bitmap's texel centres. Red: packages/renderer/src/gpu.sprites.test.ts (bitmapUv).
+Run: pnpm mutate a17b -- npx vitest run packages/renderer/src/gpu.sprites.test.ts
+
+diff --git a/packages/renderer/src/gpu.ts b/packages/renderer/src/gpu.ts
+index 3093c13..e1de0d6 100644
+--- a/packages/renderer/src/gpu.ts
++++ b/packages/renderer/src/gpu.ts
+@@ -158,7 +158,7 @@ fn frameUv(pos: vec2f, t: texture_2d<f32>) -> vec2f {
+ fn bitmapUv(pos: vec2f, r: vec4f, sc: f32, t: texture_2d<f32>) -> vec2f {
+   let s = max(sc, 1.0);
+   let size = max(r.zw / s, vec2f(1.0));
+-  let p = clamp((pos - r.xy) / s, vec2f(0.5), max(size - vec2f(0.5), vec2f(0.5)));
++  let p = (pos - r.xy) / s;
+   return (r.xy + p) / vec2f(textureDimensions(t));
+ }
+ `;
