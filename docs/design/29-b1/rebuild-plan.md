@@ -262,5 +262,5 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - Q122: one PR (B1 at 0.13.0, the bump as the last commit). Work in progress is pushed to the PR branch after every step.
 - Q120: one switch for all hubs, the demo VM hub included.
 - Q123 (a): watchdog at 120 ms missed heartbeat and a 400 ms hard job limit; the stand-in flips about 450 ms after a stall; this stall path may exceed the 150 ms first-draw bound.
-- Q121: open. The texts of Q98-Q103 are being recovered from the session's own history before contracts are fixed.
+- Q121: Q98-Q103 recovered verbatim from the session history (recovered-history.md): all six concern how arms E and H judge GO timing (samples, medians, rank test, per-GO figure, nightly) and the operator bundle; none governs the fallback chain, the 4K picture size, the switch or the output defaults.
 - Q124, Q125, Q126, Q127: not asked yet.
