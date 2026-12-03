@@ -1,0 +1,16 @@
+e1: classifyLost calls every undrawn GO with a successor superseded (round 8's lax Q109 reading), not only one superseded before its own 150 ms deadline. Red: e2e/flipring.test.ts.
+Run: pnpm mutate e1 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index 2c5802d..9edec85 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -259,7 +259,7 @@ export function classifyLost(input: {
+     const flipAt = flip?.at;
+     let cls: GoClass;
+     let hold: HoldVerdict | undefined;
+-    if (flipAt === undefined) cls = successorAt < go.at + deadlineMs ? 'superseded' : 'unseen';
++    if (flipAt === undefined) cls = Number.isFinite(successorAt) ? 'superseded' : 'unseen';
+     else if (flipAt >= successorAt) cls = 'stale';
+     else {
+       hold = holdVerdict({ holdMs: flipAt - go.at, ...input.holds?.get(go.cue) }, boundMs);

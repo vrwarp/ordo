@@ -1,0 +1,16 @@
+e2: holdVerdict subtracts the lag meter only, not the give-up timer's own lateness (Q116.a removed). Red: e2e/flipring.test.ts.
+Run: pnpm mutate e2 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index 2c5802d..ad42a1a 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -166,7 +166,7 @@ export function holdVerdict(
+   if (!Number.isFinite(hold.holdMs)) reasons.push(`hold is ${hold.holdMs}, not a number of ms`);
+   const lag = finite(hold.lagMs, 'lag meter');
+   const late = finite(hold.giveupLatenessMs, 'give-up lateness');
+-  const subtractedMs = Math.max(lag, late);
++  const subtractedMs = lag;
+   const source = subtractedMs === 0 ? 'none' : late >= lag ? 'timer' : 'lag';
+   const effectiveMs = hold.holdMs - subtractedMs;
+   if (effectiveMs > boundMs) {

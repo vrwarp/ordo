@@ -1,0 +1,16 @@
+e4: assertNoDrops lets a wrapped ring through (the dropped===0 precondition of every arm and of classifyLost removed). Red: e2e/flipring.test.ts.
+Run: pnpm mutate e4 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index 2c5802d..676bc44 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -35,7 +35,7 @@ export type Wrapping = { seq: number; dropped: number; capacity: number; records
+  * of `seq` written. Message: `<arm>: <ring> dropped <n> records ...` so a log names what wrapped where.
+  */
+ export function assertNoDrops(snap: Wrapping, ring: string, arm: string): void {
+-  if (snap.dropped !== 0) {
++  if (snap.dropped !== 0 && snap.dropped < 0) {
+     throw new Error(
+       `${arm}: the ${ring} dropped ${snap.dropped} records (seq ${snap.seq}, capacity ${snap.capacity}); ` +
+         'the window is not fully recorded, so nothing counted from it is a count',

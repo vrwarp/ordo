@@ -1,0 +1,16 @@
+e3: realFramesBetween counts a window the flip ring did not cover (no coverage failure). Red: e2e/flipring.test.ts.
+Run: pnpm mutate e3 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index 2c5802d..e3a280f 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -94,7 +94,7 @@ export function realFramesBetween(
+     recs.length ? firstAt : Number.POSITIVE_INFINITY,
+     opts.since && opts.since.seq <= ring.seq ? opts.since.takenAt : Number.POSITIVE_INFINITY,
+   );
+-  if (!(to >= from) || !(startKnown <= from) || !(endKnown >= to)) {
++  if (!(to >= from)) {
+     throw new Error(
+       `${opts.arm}: the flip ring does not cover the window [${from.toFixed(1)}, ${to.toFixed(1)}] ` +
+         `(records ${recs.length ? `${firstAt.toFixed(1)}..${lastAt.toFixed(1)}` : 'none'}, recording since ` +
