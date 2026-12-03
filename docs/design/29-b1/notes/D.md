@@ -110,3 +110,53 @@ tick checks and the liveSince rule; the 183.3 ms bound; the stalled-worker path 
 classification and the printed residue), with the owner question numbers; §1.7's "A screen fetches only the sizes it
 draws" now says the 1920 copy only (`screenFiles`). It states decisions, not measurements; the tracks building the
 output side (A, B, C1) and Integrate correct it if the built code differs.
+
+## D5 the demo (apps/demo) under Q120 "one switch for all"
+
+Audit (main): two hubs serve the demo (docs/design/26-pages-demo.md). The VM hub is the real hub in an Alpine guest,
+configured only by `VM_GUEST.env` (apps/demo/src/vm-config.ts): ORDO_LIBREOFFICE=off and NO ORDO_PRERENDER, so it is
+`auto` and follows PRERENDER_ON: it answers prerender on after the flip with no demo code change, and as a hub
+without LibreOffice its imports keep heavy slides whole (T4). The service-worker hub (`?hub=legacy`, browsers without
+JSPI; apps/demo/src/hub.ts:654) answers `prerender: {state:'off'}` and has no picture store or routes; it stays off
+(owner question below). Dockerfile, docker-*.yml, ci.yml and playwright.config.ts's shared web server set no
+ORDO_PRERENDER either: after the flip every one of them is on (the e2e shared hub included: Integrate/E should expect
+W33 lines and keys on any spec that goes live with heavy slides). Specs that need a setting already pin it
+(bake.spec.ts, pptx-raster.spec.ts, pptx-prerender-import.spec.ts).
+The operator never bakes in the demo (`canBake`: `input.demo` -> off, before the hub's answer), so on the VM hub a heavy
+slide goes live without a picture: the W33 line shows and the screens draw it live (the fallback), as before the flip.
+Test: apps/hub/test/demo-vm-prerender.test.ts (3): the VM env leaves ORDO_PRERENDER unset and LibreOffice off,
+`prerenderConfig(env)` = auto/PRERENDER_ON/store; a hub started with that config tells the operator
+`{state: PRERENDER_ON ? 'on' : 'off', setting:'auto'}`; the SW hub's /capabilities stays `{state:'off'}`. It reads the
+constant, so it holds both ways and means "on" after the flip (run both ways in D6).
+
+## D8 the hub-side hypothesis for arm H: hub CPU and GO latency at the GO, pictures on vs off, 2 CPUs
+
+Tool: tools/b1/hub-go-cpu.ts (+ hub-go-cpu-matrix.sh). A real hub (supervisor, library and live processes, sources via
+tsx, LibreOffice present) pinned `taskset -c 0,1` under `nice -n 19` and the heavy lock, data seeded once through the
+routes: 20 plain song presentations interleaved with 20 pre-rendered slides (1200+ squares each, slide files) with
+both picture sizes (synthetic, 35 % noisy rows: about 9 MB at 3840 and 2 MB at 1920; 219.8 MB of manifest in all).
+Each window: goLive, then 40 GOs 300 ms apart on the operator's socket; per GO the ack time (operator socket) and the
+delta time (a second socket); the hub process tree's CPU (/proc ticks) over the window. Variants: `on`/`off`
+(ORDO_PRERENDER, same data: off lists no rows) x fill: none, `all` (a screen-like client downloads every manifest file
+from the GO window's start, as a link's cache fill at Go live), `screen` (only `screenFiles(r,1920)`). Three sequential
+rounds of on-none, off-none, on-all, on-screen, off-all (2026-12-03 09:08:45-09:13:04 UTC; raw lines in
+notes/D-hub-go-cpu.jsonl). Other workers' jobs shared the machine (not controlled).
+
+| variant    | rows | fill files / MB / ms          | goLive ms     | hub CPU % of 12.2 s (ms) | delta p50 / p95 / max ms                | GOs > 16.7 ms |
+| ---------- | ---- | ----------------------------- | ------------- | ------------------------ | --------------------------------------- | ------------- |
+| on, none   | 40   | 0                             | 419, 480, 374 | 3, 1, 2 (400, 180, 260)  | 1.3/1.9/2.2; 1.3/2.5/2.6; 1.3/4.5/7.6   | 0, 0, 0       |
+| off, none  | 0    | 0                             | 467, 556, 439 | 1, 1, 2 (150, 160, 270)  | 1.3/2.9/6.2; 1.2/3.3/4.2; 1.2/2.1/2.9   | 0, 0, 0       |
+| on, all    | 40   | 60 / 219.8 / 1173, 1034, 1295 | 465, 558, 426 | 7, 5, 7 (890, 630, 870)  | 1.2/3.5/4.7; 1.1/6.2/19.7; 1.1/5.1/9.9  | 0, 1, 0       |
+| on, screen | 40   | 40 / 44.0 / 581, 375, 271     | 647, 483, 402 | 3, 2, 3 (350, 230, 400)  | 1.3/8.2/16.4; 1.1/5.5/15.1; 1.3/3.4/3.6 | 0, 0, 0       |
+| off, all   | 0    | 20 / 0.0 / 58, 65, 46         | 394, 533, 484 | 1, 1, 2 (170, 170, 270)  | 1.4/2.8/6.9; 1.4/8.2/13.1; 1.3/3.4/8.8  | 0, 0, 0       |
+
+Reading: the hub's own work at a GO does not change with pictures on: the delta reaches a socket in about 1.2 ms
+(p50) in every variant, the worst GO of all 600 was 19.7 ms (on, all, while 220 MB were being served), and goLive
+takes about the same time on and off. Arm H's late plain GOs were 126/188/270 ms, an order of magnitude above anything
+the hub showed here, so the HUB-SIDE hypothesis (goLive rows, W33, prerender.add work at the GO) is not supported:
+no hub fix is proposed. What pictures-on does add is the cache fill: 220 MB with the 3840 copies (hub CPU 5-7 % of
+the window, concentrated in the first 1-1.3 s, i.e. the first 3-4 GOs) against 44 MB with `screenFiles` (-80 %). This
+run measures only the hub serving it; the OUTPUT side of that fill (download, hashing, OPFS writes of 176 MB of 3840
+copies on the same 2 CPUs during the first GOs) is not measured here and is a plausible contributor to late early GOs:
+recommended as an arm H variant (fill with and without the 3840 copies) once C1 applies `screenFiles`.
+Limits: loopback, no browser, nice 19 on a shared machine, per-window CPU only (10 ms ticks), sequential not paired.
