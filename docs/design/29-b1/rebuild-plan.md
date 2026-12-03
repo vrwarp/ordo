@@ -256,3 +256,11 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - Q120 asked now, not default-yes, including demo and shell hub: TOOK (Q120).
 - Shard balance counts and own spec file in the lighter shard: TOOK (section 4 Track E, Phase 0 item 1).
 - CI rule for the branch with no PR: TOOK, adapted: main's ci.yml does not run on other branches, so local typecheck/lint/unit before each push, a nightly local sweep, and a manual ci.yml dispatch on the branch after each merged track.
+
+## Owner answers (2026-12-03)
+
+- Q122: one PR (B1 at 0.13.0, the bump as the last commit). Work in progress is pushed to the PR branch after every step.
+- Q120: one switch for all hubs, the demo VM hub included.
+- Q123 (a): watchdog at 120 ms missed heartbeat and a 400 ms hard job limit; the stand-in flips about 450 ms after a stall; this stall path may exceed the 150 ms first-draw bound.
+- Q121: open. The texts of Q98-Q103 are being recovered from the session's own history before contracts are fixed.
+- Q124, Q125, Q126, Q127: not asked yet.
