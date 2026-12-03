@@ -1,0 +1,16 @@
+e9: sampleMemory waits for a read with no deadline (round 7's arm N hang on the LO hub at 3840). Red: e2e/memsample.test.ts (the hung read times out the test).
+Run: pnpm mutate e9 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index 2640e8c..239198a 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -69,7 +69,7 @@ export async function sampleMemory(
+     const stop = new AbortController();
+     let v: number | typeof TIMEOUT;
+     try {
+-      v = await Promise.race([read(), clock.sleep(left, stop.signal).then((): typeof TIMEOUT => TIMEOUT)]);
++      v = await read();
+     } catch (err) {
+       return { samples, timedOut: false, reason: `sample ${i} failed: ${String(err)}` };
+     } finally {
