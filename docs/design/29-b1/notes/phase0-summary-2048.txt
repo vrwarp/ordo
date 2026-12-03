@@ -1,0 +1,203 @@
+runs: 2; jobs answered: 273
+
+== slide jobs by phase and role at send (ms = worker arrival -> picture sent; linkMs = link send -> done)
+-- before / sent armed
+   linkMs   n 2 p50 1894.5 p95 2275.7 p99 2275.7 max 2275.7
+   ms       n 2 p50 1542 p95 1815 p99 1815 max 1815
+   runMs    n 2 p50 1226.8 p95 1362.1 p99 1362.1 max 1362.1
+   busyMs   n 2 p50 129.3 p95 226.8 p99 226.8 max 226.8
+   rasterMs n 2 p50 63.3 p95 114.7 p99 114.7 max 114.7
+   waitMs   n 2 p50 315.2 p95 452.9 p99 452.9 max 452.9
+   longest  n 2 p50 65.3 p95 115.3 p99 115.3 max 115.3
+-- start / sent armed
+   linkMs   n 2 p50 25.3 p95 27.6 p99 27.6 max 27.6
+   ms       n 2 p50 19 p95 22.3 p99 22.3 max 22.3
+   runMs    n 2 p50 14.5 p95 17.9 p99 17.9 max 17.9
+   busyMs   n 2 p50 17.4 p95 22 p99 22 max 22
+   rasterMs n 2 p50 16.9 p95 20.1 p99 20.1 max 20.1
+   waitMs   n 2 p50 4.4 p95 4.5 p99 4.5 max 4.5
+   longest  n 2 p50 17 p95 20.1 p99 20.1 max 20.1
+-- paced-jump-1500 / sent live
+   linkMs   n 78 p50 586.6 p95 731.9 p99 754.3 max 754.3
+   ms       n 78 p50 582.1 p95 722.1 p99 739.4 max 739.4
+   runMs    n 78 p50 581.6 p95 721.5 p99 739.1 max 739.1
+   busyMs   n 78 p50 36.1 p95 54 p99 72.7 max 72.7
+   rasterMs n 78 p50 17.6 p95 28.1 p99 31.8 max 31.8
+   waitMs   n 78 p50 0.4 p95 8.4 p99 21.2 max 21.2
+   longest  n 78 p50 19.4 p95 31.9 p99 44.1 max 44.1
+-- paced-jump-1500 / sent armed
+   linkMs   n 74 p50 1183 p95 1450.7 p99 1484.4 max 1484.4
+   ms       n 74 p50 620.2 p95 790.2 p99 825.7 max 825.7
+   runMs    n 74 p50 32.8 p95 583.4 p99 800.8 max 800.8
+   busyMs   n 74 p50 38.4 p95 64.3 p99 76.9 max 76.9
+   rasterMs n 74 p50 17.7 p95 31.9 p99 53.4 max 53.4
+   waitMs   n 74 p50 573.2 p95 727.8 p99 743.9 max 743.9
+   longest  n 74 p50 21.3 p95 40.6 p99 54.2 max 54.2
+-- reset / sent live
+   linkMs   n 2 p50 627.7 p95 679.4 p99 679.4 max 679.4
+   ms       n 2 p50 623.8 p95 675.3 p99 675.3 max 675.3
+   runMs    n 2 p50 623.3 p95 675.1 p99 675.1 max 675.1
+   busyMs   n 2 p50 30 p95 36.8 p99 36.8 max 36.8
+   rasterMs n 2 p50 13.6 p95 21.4 p99 21.4 max 21.4
+   waitMs   n 2 p50 0.2 p95 0.5 p99 0.5 max 0.5
+   longest  n 2 p50 15.3 p95 21.4 p99 21.4 max 21.4
+-- reset / sent armed
+   linkMs   n 2 p50 1183.3 p95 1405.6 p99 1405.6 max 1405.6
+   ms       n 2 p50 555.1 p95 729.6 p99 729.6 max 729.6
+   runMs    n 2 p50 -70.9 p95 49.8 p99 49.8 max 49.8
+   busyMs   n 2 p50 35.3 p95 51.5 p99 51.5 max 51.5
+   rasterMs n 2 p50 15 p95 18.5 p99 18.5 max 18.5
+   waitMs   n 2 p50 626 p95 679.8 p99 679.8 max 679.8
+   longest  n 2 p50 19.7 p95 32.2 p99 32.2 max 32.2
+-- paced-next-1500 / sent armed
+   linkMs   n 50 p50 26.6 p95 62.2 p99 113.2 max 113.2
+   ms       n 50 p50 23.5 p95 45.5 p99 104.4 max 104.4
+   runMs    n 50 p50 23.3 p95 45.1 p99 104 max 104
+   busyMs   n 50 p50 23.2 p95 45.1 p99 103.9 max 103.9
+   rasterMs n 50 p50 22.1 p95 44.7 p99 101.7 max 101.7
+   waitMs   n 50 p50 0.2 p95 0.8 p99 1.1 max 1.1
+   longest  n 50 p50 22.7 p95 44.9 p99 101.8 max 101.8
+-- rapid-next-300 / sent armed
+   linkMs   n 4 p50 71.8 p95 1820.5 p99 1820.5 max 1820.5
+   ms       n 4 p50 70.4 p95 1108.1 p99 1108.1 max 1108.1
+   runMs    n 4 p50 70.3 p95 394.3 p99 394.3 max 394.3
+   busyMs   n 4 p50 39.9 p95 158.3 p99 158.3 max 158.3
+   rasterMs n 4 p50 15.9 p95 69.6 p99 69.6 max 69.6
+   waitMs   n 4 p50 0.2 p95 713.8 p99 713.8 max 713.8
+   longest  n 4 p50 25 p95 91.6 p99 91.6 max 91.6
+-- rapid-next-300 / sent armed -> live
+   linkMs   n 11 p50 497.5 p95 1026.3 p99 1026.3 max 1026.3
+   ms       n 11 p50 287.3 p95 687.6 p99 687.6 max 687.6
+   runMs    n 11 p50 71.4 p95 485.8 p99 485.8 max 485.8
+   busyMs   n 11 p50 34.3 p95 68.8 p99 68.8 max 68.8
+   rasterMs n 11 p50 19.3 p95 24.4 p99 24.4 max 24.4
+   waitMs   n 11 p50 309 p95 364 p99 364 max 364
+   longest  n 11 p50 22.9 p95 49.4 p99 49.4 max 49.4
+-- rapid-jump-300 / sent live
+   linkMs   n 17 p50 212.3 p95 454.1 p99 454.1 max 454.1
+   ms       n 17 p50 177.5 p95 399.9 p99 399.9 max 399.9
+   runMs    n 17 p50 140.7 p95 361.5 p99 361.5 max 361.5
+   busyMs   n 17 p50 21.4 p95 135.5 p99 135.5 max 135.5
+   rasterMs n 17 p50 18.6 p95 133.8 p99 133.8 max 133.8
+   waitMs   n 17 p50 38.4 p95 134.1 p99 134.1 max 134.1
+   longest  n 17 p50 18.8 p95 135.1 p99 135.1 max 135.1
+-- rapid-jump-300 / sent live -> undefined
+   linkMs   n 3 p50 343.7 p95 351.9 p99 351.9 max 351.9
+   ms       n 3 p50 315.3 p95 333.1 p99 333.1 max 333.1
+   runMs    n 3 p50 291.8 p95 322.7 p99 322.7 max 322.7
+   busyMs   n 3 p50 36.9 p95 37 p99 37 max 37
+   rasterMs n 3 p50 17.4 p95 24.1 p99 24.1 max 24.1
+   waitMs   n 3 p50 18.9 p95 36.1 p99 36.1 max 36.1
+   longest  n 3 p50 20.5 p95 24.2 p99 24.2 max 24.2
+-- rapid-jump-300 / sent armed
+   linkMs   n 4 p50 278.2 p95 1139 p99 1139 max 1139
+   ms       n 4 p50 211 p95 684.8 p99 684.8 max 684.8
+   runMs    n 4 p50 152.3 p95 252 p99 252 max 252
+   busyMs   n 4 p50 15 p95 35 p99 35 max 35
+   rasterMs n 4 p50 14.7 p95 18 p99 18 max 18
+   waitMs   n 4 p50 58.7 p95 442.5 p99 442.5 max 442.5
+   longest  n 4 p50 14.7 p95 19.6 p99 19.6 max 19.6
+-- rapid-next-150 / sent armed
+   linkMs   n 4 p50 26.8 p95 1828.4 p99 1828.4 max 1828.4
+   ms       n 4 p50 26.2 p95 1468.4 p99 1468.4 max 1468.4
+   runMs    n 4 p50 25.9 p95 1109.7 p99 1109.7 max 1109.7
+   busyMs   n 4 p50 25.8 p95 235 p99 235 max 235
+   rasterMs n 4 p50 25 p95 169.4 p99 169.4 max 169.4
+   waitMs   n 4 p50 0.3 p95 394.3 p99 394.3 max 394.3
+   longest  n 4 p50 25.3 p95 169.5 p99 169.5 max 169.5
+-- rapid-next-150 / sent armed -> live
+   linkMs   n 5 p50 298.2 p95 630.7 p99 630.7 max 630.7
+   ms       n 5 p50 162.2 p95 554.4 p99 554.4 max 554.4
+   runMs    n 5 p50 4.2 p95 498.3 p99 498.3 max 498.3
+   busyMs   n 5 p50 37.3 p95 67.9 p99 67.9 max 67.9
+   rasterMs n 5 p50 23.1 p95 43.7 p99 43.7 max 43.7
+   waitMs   n 5 p50 160.5 p95 281.2 p99 281.2 max 281.2
+   longest  n 5 p50 23.2 p95 43.7 p99 43.7 max 43.7
+-- rapid-next-150 / sent armed -> undefined
+   linkMs   n 3 p50 342.3 p95 449.2 p99 449.2 max 449.2
+   ms       n 3 p50 169.8 p95 277 p99 277 max 277
+   runMs    n 3 p50 14.6 p95 109 p99 109 max 109
+   busyMs   n 3 p50 51 p95 67.2 p99 67.2 max 67.2
+   rasterMs n 3 p50 30.2 p95 32.7 p99 32.7 max 32.7
+   waitMs   n 3 p50 168 p95 187.3 p99 187.3 max 187.3
+   longest  n 3 p50 30.2 p95 35.8 p99 35.8 max 35.8
+-- rapid-jump-150 / sent live
+   linkMs   n 6 p50 80.8 p95 150.7 p99 150.7 max 150.7
+   ms       n 6 p50 24.9 p95 135.5 p99 135.5 max 135.5
+   runMs    n 6 p50 -12.7 p95 132.8 p99 132.8 max 132.8
+   busyMs   n 6 p50 19.4 p95 32.9 p99 32.9 max 32.9
+   rasterMs n 6 p50 17 p95 24.6 p99 24.6 max 24.6
+   waitMs   n 6 p50 29.3 p95 67.5 p99 67.5 max 67.5
+   longest  n 6 p50 17.1 p95 24.7 p99 24.7 max 24.7
+-- rapid-jump-150 / sent live -> undefined
+   linkMs   n 1 p50 158.4 p95 158.4 p99 158.4 max 158.4
+   ms       n 1 p50 147.1 p95 147.1 p99 147.1 max 147.1
+   runMs    n 1 p50 137.6 p95 137.6 p99 137.6 max 137.6
+   busyMs   n 1 p50 26.4 p95 26.4 p99 26.4 max 26.4
+   rasterMs n 1 p50 26.2 p95 26.2 p99 26.2 max 26.2
+   waitMs   n 1 p50 9.5 p95 9.5 p99 9.5 max 9.5
+   longest  n 1 p50 26.2 p95 26.2 p99 26.2 max 26.2
+-- rapid-jump-150 / sent armed
+   linkMs   n 3 p50 726.7 p95 1099.9 p99 1099.9 max 1099.9
+   ms       n 3 p50 676.4 p95 958.6 p99 958.6 max 958.6
+   runMs    n 3 p50 622.7 p95 818.1 p99 818.1 max 818.1
+   busyMs   n 3 p50 41.5 p95 72.3 p99 72.3 max 72.3
+   rasterMs n 3 p50 21.7 p95 71.6 p99 71.6 max 71.6
+   waitMs   n 3 p50 98 p95 140.5 p99 140.5 max 140.5
+   longest  n 3 p50 26.5 p95 72 p99 72 max 72
+-- paced-jump-1500 / sent armed -> undefined
+   linkMs   n 1 p50 799 p95 799 p99 799 max 799
+   ms       n 1 p50 797.7 p95 797.7 p99 797.7 max 797.7
+   runMs    n 1 p50 795.1 p95 795.1 p99 795.1 max 795.1
+   busyMs   n 1 p50 50.5 p95 50.5 p99 50.5 max 50.5
+   rasterMs n 1 p50 29.2 p95 29.2 p99 29.2 max 29.2
+   waitMs   n 1 p50 2.6 p95 2.6 p99 2.6 max 2.6
+   longest  n 1 p50 29.3 p95 29.3 p99 29.3 max 29.3
+-- rapid-next-300 / sent armed -> undefined
+   linkMs   n 1 p50 660 p95 660 p99 660 max 660
+   ms       n 1 p50 234.3 p95 234.3 p99 234.3 max 234.3
+   runMs    n 1 p50 -189.2 p95 -189.2 p99 -189.2 max -189.2
+   busyMs   n 1 p50 49.1 p95 49.1 p99 49.1 max 49.1
+   rasterMs n 1 p50 20 p95 20 p99 20 max 20
+   waitMs   n 1 p50 423.5 p95 423.5 p99 423.5 max 423.5
+   longest  n 1 p50 28.7 p95 28.7 p99 28.7 max 28.7
+
+== every answered job (any kind): run time in the worker (ms - waitMs) and longest slice
+   runMs   n 273 p50 78.9 p95 701.6 p99 1109.7 max 1362.1
+   longest n 273 p50 20.9 p95 44.9 p99 115.3 max 169.5
+   over 400 ms run: 70; over 120 ms slice: 2
+   errors: 0
+
+== per GO: jobs sent, slide jobs, warm jobs, keys cancelled, max jobs in flight (link view)
+-- paced-jump-1500 (80 GOs): jobs n 80 p50 2 p95 2 p99 2 max 2; slide n 80 p50 2 p95 2 p99 2 max 2; warm n 80 p50 1 p95 1 p99 1 max 1; cancelled n 80 p50 1 p95 1 p99 2 max 2; inflight n 80 p50 2 p95 2 p99 2 max 2
+-- paced-next-1500 (50 GOs): jobs n 50 p50 1 p95 1 p99 1 max 1; slide n 50 p50 1 p95 1 p99 1 max 1; warm n 50 p50 1 p95 1 p99 1 max 1; cancelled n 50 p50 0 p95 0 p99 0 max 0; inflight n 50 p50 1 p95 1 p99 1 max 1
+-- rapid-next-300 (80 GOs): jobs n 80 p50 1 p95 1 p99 2 max 2; slide n 80 p50 1 p95 1 p99 2 max 2; warm n 80 p50 1 p95 1 p99 1 max 1; cancelled n 80 p50 2 p95 2 p99 2 max 2; inflight n 80 p50 3 p95 3 p99 3 max 3
+-- rapid-jump-300 (80 GOs): jobs n 80 p50 2 p95 2 p99 2 max 2; slide n 80 p50 2 p95 2 p99 2 max 2; warm n 80 p50 1 p95 1 p99 1 max 1; cancelled n 80 p50 3 p95 3 p99 3 max 3; inflight n 80 p50 4 p95 4 p99 4 max 4
+-- rapid-next-150 (80 GOs): jobs n 80 p50 1 p95 1 p99 2 max 2; slide n 80 p50 1 p95 1 p99 2 max 2; warm n 80 p50 1 p95 1 p99 1 max 1; cancelled n 80 p50 2 p95 2 p99 2 max 2; inflight n 80 p50 3 p95 3 p99 3 max 3
+-- rapid-jump-150 (80 GOs): jobs n 80 p50 2 p95 2 p99 2 max 2; slide n 80 p50 2 p95 2 p99 2 max 2; warm n 80 p50 1 p95 1 p99 1 max 1; cancelled n 80 p50 3 p95 3 p99 3 max 3; inflight n 80 p50 4 p95 4 p99 4 max 4
+
+== jobs in flight when a job is sent (queue depth, link view)
+-- before: n 2 p50 1 p95 1 p99 1 max 1
+-- start: n 2 p50 1 p95 1 p99 1 max 1
+-- paced-jump-1500: n 153 p50 1 p95 2 p99 2 max 2
+-- reset: n 4 p50 1 p95 2 p99 2 max 2
+-- paced-next-1500: n 50 p50 1 p95 1 p99 1 max 1
+-- rapid-next-300: n 78 p50 3 p95 3 p99 3 max 3
+-- rapid-jump-300: n 151 p50 3 p95 4 p99 4 max 4
+-- rapid-next-150: n 79 p50 3 p95 3 p99 3 max 3
+-- rapid-jump-150: n 143 p50 3 p95 4 p99 4 max 4
+
+== flip-ring record rate (stall runs > 25 ms coalesced, plus GO and flip records)
+   {"run":20,"phase":"paced-jump-1500","secs":63.4,"framesSeen":3791,"stalledFrames":11,"stallRuns":9,"maxGap":33.4,"recordsPerS":1.4,"rawPerS":1.4,"peakRunsIn1s":3}
+   {"run":20,"phase":"paced-next-1500","secs":40.7,"framesSeen":2440,"stalledFrames":4,"stallRuns":4,"maxGap":33.4,"recordsPerS":1.3,"rawPerS":1.3,"peakRunsIn1s":1}
+   {"run":20,"phase":"rapid-next-300","secs":15.5,"framesSeen":919,"stalledFrames":13,"stallRuns":9,"maxGap":33.4,"recordsPerS":5.7,"rawPerS":6,"peakRunsIn1s":7}
+   {"run":20,"phase":"rapid-jump-300","secs":15.5,"framesSeen":919,"stalledFrames":13,"stallRuns":12,"maxGap":33.5,"recordsPerS":5.9,"rawPerS":6,"peakRunsIn1s":4}
+   {"run":20,"phase":"rapid-next-150","secs":9.5,"framesSeen":571,"stalledFrames":2,"stallRuns":2,"maxGap":33.4,"recordsPerS":8.6,"rawPerS":8.6,"peakRunsIn1s":1}
+   {"run":20,"phase":"rapid-jump-150","secs":9.7,"framesSeen":492,"stalledFrames":4,"stallRuns":4,"maxGap":33.4,"recordsPerS":8.7,"rawPerS":8.7,"peakRunsIn1s":2}
+   {"run":21,"phase":"paced-jump-1500","secs":63.3,"framesSeen":3799,"stalledFrames":2,"stallRuns":2,"maxGap":33.4,"recordsPerS":1.3,"rawPerS":1.3,"peakRunsIn1s":1}
+   {"run":21,"phase":"paced-next-1500","secs":40.9,"framesSeen":2434,"stalledFrames":21,"stallRuns":19,"maxGap":50,"recordsPerS":1.7,"rawPerS":1.7,"peakRunsIn1s":5}
+   {"run":21,"phase":"rapid-next-300","secs":15.5,"framesSeen":922,"stalledFrames":8,"stallRuns":7,"maxGap":33.4,"recordsPerS":5.6,"rawPerS":5.7,"peakRunsIn1s":2}
+   {"run":21,"phase":"rapid-jump-300","secs":15.4,"framesSeen":923,"stalledFrames":2,"stallRuns":2,"maxGap":33.4,"recordsPerS":5.3,"rawPerS":5.3,"peakRunsIn1s":2}
+   {"run":21,"phase":"rapid-next-150","secs":10.2,"framesSeen":610,"stalledFrames":5,"stallRuns":5,"maxGap":33.4,"recordsPerS":8.3,"rawPerS":8.3,"peakRunsIn1s":2}
+   {"run":21,"phase":"rapid-jump-150","secs":10,"framesSeen":551,"stalledFrames":3,"stallRuns":3,"maxGap":33.4,"recordsPerS":8.3,"rawPerS":8.3,"peakRunsIn1s":2}
+   frames: [{"run":20,"frames":9789,"spanS":164.01010009765625},{"run":21,"frames":9908,"spanS":166.01}]
