@@ -1,25 +1,25 @@
 # Recovered owner decisions Q98-Q103 and B1 contents
 
-
 ## Summary of the decisions
 
-| Q | Asked (created_at) | Header | Chosen option | Answered |
-|---|---|---|---|---|
-| Q98 | 2026-11-27T07:40:40Z | G6 gate | (a) "More samples, then land (Recommended)" | 2026-11-27T08:00:09Z |
-| Q99 | 2026-11-27T07:40:40Z | Bundle | (a) "Lazy-load in B2 (Recommended)" | 2026-11-27T08:00:09Z |
+| Q    | Asked (created_at)   | Header     | Chosen option                                  | Answered             |
+| ---- | -------------------- | ---------- | ---------------------------------------------- | -------------------- |
+| Q98  | 2026-11-27T07:40:40Z | G6 gate    | (a) "More samples, then land (Recommended)"    | 2026-11-27T08:00:09Z |
+| Q99  | 2026-11-27T07:40:40Z | Bundle     | (a) "Lazy-load in B2 (Recommended)"            | 2026-11-27T08:00:09Z |
 | Q100 | 2026-11-27T21:12:56Z | Late flips | (a) "Fix the cause, strict rule (Recommended)" | 2026-11-27T22:49:17Z |
-| Q101 | 2026-11-27T21:12:56Z | CI time | (b) "Move arm E to nightly" | 2026-11-27T22:49:17Z |
-| Q102 | 2026-11-28T00:23:12Z | Arm E rule | (a) "Rank test, stated alpha (Recommended)" | 2026-11-28T00:32:35Z |
-| Q103 | 2026-11-28T08:00:23Z | Q103 arm E | (a) "Per-GO figure, then (a) (Recommended)" | 2026-11-28T09:08:08Z |
+| Q101 | 2026-11-27T21:12:56Z | CI time    | (b) "Move arm E to nightly"                    | 2026-11-27T22:49:17Z |
+| Q102 | 2026-11-28T00:23:12Z | Arm E rule | (a) "Rank test, stated alpha (Recommended)"    | 2026-11-28T00:32:35Z |
+| Q103 | 2026-11-28T08:00:23Z | Q103 arm E | (a) "Per-GO figure, then (a) (Recommended)"    | 2026-11-28T09:08:08Z |
 
 No free-text notes were attached to any of these answers (the tool results quote only the chosen labels).
 
 ## Q98 and Q99 (asked together)
 
 #### Context: orchestrator log of the B1 stop that led to Q98/Q99
+
 - created_at: `2026-11-27T07:40:28.797976Z` (assistant)
 - block: tool_use:Bash
-````
+```
 cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup; cat >> plan.md <<'EOF'
 
 ## 2026-11-27 07:40Z B1 wf_634a8c1b-939 returned: STOPPED at integrate (stopAndAsk)
@@ -30,12 +30,13 @@ cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad
 - Also: outputs-picture worker saw arm E fail 3 of 6 runs on noise (passed at integrate).
 - Review and Land not run. Waiting for owner.
 EOF
-````
+```
 
 #### AskUserQuestion (full options): first question = Q98, second = Q99
+
 - created_at: `2026-11-27T07:40:40.004307Z` (assistant)
 - block: tool_use:AskUserQuestion
-````
+```
 {
   "questions": [
     {
@@ -74,26 +75,29 @@ EOF
     }
   ]
 }
-````
+```
 
 #### Answer
+
 - created_at: `2026-11-27T08:00:09.194695Z` (user)
 - block: tool_result
-````
+```
 Your questions have been answered: "B1 stopped before review: the G6 gate (first GO with no picture must be as on time as with pictures off) failed once on the LibreOffice hub: 2 late flips vs 0 and 0. A re-run on the same code passed (0 vs 1 and 1), and the arm-E GO-timing test failed 3 of 6 runs on one worker's machine from noise alone. How should I treat this?"="More samples, then land (Recommended)", "The operator's first-load bundle is at +7.4% against its 8% budget, so it passes with 0.6 points left. What should happen about that?"="Lazy-load in B2 (Recommended)". You can now continue with these answers in mind.
-````
+```
 
 #### Assistant text right after
+
 - created_at: `2026-11-27T08:01:02.599251Z` (assistant)
 - block: text
-````
+```
 I'm writing a follow-up workflow that harden the two GO-timing tests (more windows and medians, with the same limits), reviews B1 from four angles, and then lands 0.13.0.
-````
+```
 
 #### Recorded as Q98.a / Q99.a in owner-questions.md
+
 - created_at: `2026-11-27T08:02:35.560213Z` (assistant)
 - block: tool_use:Bash
-````
+```
 cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup; cat >> owner-questions.md <<'EOF'
 
 2026-11-27 owner: Q98.a more samples, then land: arms E and H judge over about 5 windows per arm, interleaved, compare medians, every limit kept; re-run gates, then review, 0.13.0, PR, merge on green.
@@ -103,12 +107,13 @@ cat >> plan.md <<'EOF'
 - 2026-11-27 owner answered Q98.a (more samples, medians, limits kept) and Q99.a (lazy-load first in B2).
 - LAUNCHED b1-continue wf_066fb13c-b77 (task w5ul6a21o, Sonnet workers): harden E/H + mutation proof, two skeptics, four-lens review with 2 verifiers per finding, repair, full CI-shaped e2e gates, land 0.13.0 + pr-body.
 EOF
-````
+```
 
 #### Assistant explanation to the owner
+
 - created_at: `2026-11-27T08:02:43.446221Z` (assistant)
 - block: text
-````
+```
 I've started the B1 follow-up run with your two answers. Nothing is pushed yet. Before it was paused, every check had passed: lint, types, 7,068 unit tests, the builds, the bundle check, the 54 phone tests and the 2-minute run with a live change every 5 seconds.
 
 **Your answers, recorded as Q98.a and Q99.a:**
@@ -125,14 +130,15 @@ I've started the B1 follow-up run with your two answers. Nothing is pushed yet. 
 7. **Land:** 0.13.0 as the last commit, plus the PR text.
 
 When it finishes, I'll check the commits in git, push, open the PR, watch CI and merge on green. If it stops early, I'll bring you the measured numbers.
-````
+```
 
 ## Q100 and Q101 (asked together)
 
 #### Context: orchestrator log of the stop that led to Q100/Q101
+
 - created_at: `2026-11-27T21:12:50.090509Z` (assistant)
 - block: tool_use:Bash
-````
+```
 cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup; cat >> plan.md <<'EOF'
 
 ## 2026-11-27 b1-continue wf_066fb13c-b77 STOPPED at Check (skeptic: loosened)
@@ -143,12 +149,13 @@ cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad
 - Review: 1 verified IMPORTANT stale bug (hub prerenders.ts goLive lists an old-media picture as current: fill() INSERT OR IGNORE adds a key beside the old at same rev). Minors: editor GET /capabilities unguarded on light sessions (PR #47 rule); stale PRERENDER_ON-false docs (11,13,29:27,10); checklist sentence embedded not exact; ports.ts order; off-valve still refuses live fix on recorded slides; 20 commits carry Sonnet trailer.
 - Not run: repair, gates, land. Asking owner.
 EOF
-````
+```
 
 #### AskUserQuestion (full options): first question = Q100, second = Q101
+
 - created_at: `2026-11-27T21:12:56.918161Z` (assistant)
 - block: tool_use:AskUserQuestion
-````
+```
 {
   "questions": [
     {
@@ -187,31 +194,34 @@ EOF
     }
   ]
 }
-````
+```
 
 #### Answer
+
 - created_at: `2026-11-27T22:49:17.114103Z` (user)
 - block: tool_result
-````
+```
 Your questions have been answered: "With more windows, B1 found a small real slowdown: with pictures on, a slow software-drawn 4K screen misses its flip frame about 1 extra time per 19 GOs (2 CPUs: 1.7 vs 0.98 per window). The worker's new arm-E rule (median vs the WORST of 10 no-picture windows) passes it, and a skeptic rightly calls that looser than your 'medians, same rule'. A plain median-vs-median rule would fail on this slowdown, as it should. What do you want?"="Fix the cause, strict rule (Recommended)", "The longer arm E adds about 12 to 15 minutes to one CI shard (each test is 5 windows instead of 1). Is that acceptable?"="Move arm E to nightly". You can now continue with these answers in mind.
-````
+```
 
 #### Recorded as Q100.a / Q101.b in owner-questions.md
+
 - created_at: `2026-11-27T22:49:49.318008Z` (assistant)
 - block: tool_use:Bash
-````
+```
 cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup; cat >> owner-questions.md <<'EOF'
 2026-11-27 owner: Q100.a fix the cause of the extra late flips with pictures on; arm E uses the strict rule median vs median of the pooled no-picture windows (like G6).
 2026-11-27 owner: Q101.b move arm E (the long GO-timing arm) to a nightly CI run; PRs keep G5, G6, Hold blank.
 EOF
 echo "- owner: Q100.a fix cause + strict median rule; Q101.b arm E nightly." >> plan.md
 grep -n "^const MODEL\|^const UNIT_SCHEMA\|^const HEAD0\|^const STATE" r2b/b1/b1-cont.js; git -C /home/user/ordo rev-parse b1/integrate
-````
+```
 
 #### Assistant explanation to the owner
+
 - created_at: `2026-11-27T22:51:48.169571Z` (assistant)
 - block: text
-````
+```
 I've started a third B1 run with your two answers: find and fix the extra late flips under the strict median rule (Q100.a), and move the long GO-timing test (arm E) to a nightly CI run (Q101.b). It is running in the background and nothing is pushed yet.
 
 The last run stopped because one checker said arm E's new rule was looser than you asked. It judged the median of 5 windows with pictures against the worst of 10 windows without them, and that hid a small real cost of pictures.
@@ -231,14 +241,15 @@ The last run stopped because one checker said arm E's new rule was looser than y
 6. **Review and land:** a second review from three angles with each finding checked twice, then the full CI-shaped suite, the 2-minute live-change run, and 0.13.0 as the last commit.
 
 The Sonnet co-author lines on the workers' commits are accurate, so I'm leaving them as they are rather than rewriting history. When the run finishes, I'll verify the commits in git, push, open the PR, watch CI and merge on green. If it stops early, I'll come back to you with the numbers.
-````
+```
 
 ## Q102
 
 #### AskUserQuestion (full options) = Q102
+
 - created_at: `2026-11-28T00:23:12.492427Z` (assistant)
 - block: tool_use:AskUserQuestion
-````
+```
 {
   "questions": [
     {
@@ -262,19 +273,21 @@ The Sonnet co-author lines on the workers' commits are accurate, so I'm leaving 
     }
   ]
 }
-````
+```
 
 #### Answer
+
 - created_at: `2026-11-28T00:32:35.504281Z` (user)
 - block: tool_result
-````
+```
 Your questions have been answered: "The false-alarm check came back bad: with pictures OFF on both sides (identical product), the strict 'median of 5 vs median of 10' rule still failed 3 of 4 runs (85% when resampled). That's arithmetic: each figure passes about half the time by chance, and the rule checks four figures. So it can't tell a real slowdown from noise. How should arm E (now nightly) judge?"="Rank test, stated alpha (Recommended)". You can now continue with these answers in mind.
-````
+```
 
 #### Recorded as Q102.a in owner-questions.md, and the RANK text written into b1-fix.js (excerpt: the first lines of the command)
+
 - created_at: `2026-11-28T00:33:10.708832Z` (assistant)
 - block: tool_use:Bash
-````
+```
 cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup; echo "2026-11-28 owner: Q102.a arm E judges by a one-sided rank test (Mann-Whitney) per figure, family false-alarm <=1 % per run, about 15 windows per side on nightly; A/A must show <=5 % false alarms and a mutation must catch the measured +0.7 late flips before use; then fix the cause until it passes." >> owner-questions.md
 cat >> plan.md <<'EOF'
 ## 2026-11-28 b1-fix wf_8f010ebd-c68 STOPPED at Rules: strict median rule A/A false alarm 75 % (85 % resampled)
@@ -284,12 +297,13 @@ cd r2b/b1; python3 - <<'EOF'
 p='b1-fix.js'; s=open(p).read()
 a=s.index("const rules = await agent(`");
 [...]
-````
+```
 
 #### Assistant explanation to the owner
+
 - created_at: `2026-11-28T00:33:36.772810Z` (assistant)
 - block: text
-````
+```
 I've restarted the B1 run with the rank test you chose (Q102.a). Nothing is pushed yet. The review repairs from the last run are kept, so the run picks up at the step that sets the timing rule.
 
 **Already done and committed locally:**
@@ -309,14 +323,15 @@ I've restarted the B1 run with the rank test you chose (Q102.a). Nothing is push
 5. **Final checks and land:** the whole suite as PR CI runs it, the phone job, the nightly run, and the 2-minute run with a live change every 5 seconds. Then 0.13.0 as the last commit, plus the PR text.
 
 When it finishes, I'll check the commits in git, push, open the PR and merge on green.
-````
+```
 
 ## Q103
 
 #### Context and the options as logged to owner-questions.md before asking
+
 - created_at: `2026-11-28T08:00:17.622226Z` (assistant)
 - block: tool_use:Bash
-````
+```
 P=/tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup; cat >> $P/plan.md <<EOF
 ## $(date -u +%FT%TZ) b1-fix wf_8f010ebd-c68 STOPPED at Rules (rank test): A/A ok (1/8 runs, ~0.6 % resampled), power 1/4 mutation (7-12 % resampled; 80 % needs 80-110 windows/side = 2.5-3.3 h/hub job). Real arm passes 3/3. Heads: b1/integrate 0818b34 (4b9a34f rank test, 0818b34 nightly matrix docs). Asking owner Q103.
 EOF
@@ -324,12 +339,13 @@ cat >> $P/owner-questions.md <<'EOF'
 ## Q103 (2026-11-28) arm E rank test has no power at 15 windows a side
 a) keep 15/side as gross-regression gate; cost to venue-PC conformance. b) 80-110/side, split nightly across runners. c) pooled per-GO flip-delay figure, same rank test, own A/A + power check (fallback a).
 EOF
-````
+```
 
 #### AskUserQuestion (full options) = Q103
+
 - created_at: `2026-11-28T08:00:23.458628Z` (assistant)
 - block: tool_use:AskUserQuestion
-````
+```
 {
   "questions": [
     {
@@ -353,35 +369,39 @@ EOF
     }
   ]
 }
-````
+```
 
 #### Answer
+
 - created_at: `2026-11-28T09:08:08.873093Z` (user)
 - block: tool_result
-````
+```
 Your questions have been answered: "B1 stopped at arm E's rank test. False alarms are fine (1 of 8 runs; about 0.6% resampled, limit 5%). But it caught the injected +0.7 late-flip cost in only 1 of 4 runs (7–12% resampled, needs 80%), and the real picture arm passes 3 of 3. Catching it 80% of the time needs 80–110 windows a side (2.5–3.3 h per hub job, over the 90-min nightly limit). How should arm E be judged?"="Per-GO figure, then (a) (Recommended)". You can now continue with these answers in mind.
-````
+```
 
 #### Recorded as Q103.a in owner-questions.md
+
 - created_at: `2026-11-28T09:08:14.247401Z` (assistant)
 - block: tool_use:Bash
-````
+```
 cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup/r2b/b1; echo "- Q103.a: per-GO flip-delay figure by rank test, own A/A + power; fall back to (a) gross gate if no power." >> ../../owner-questions.md; grep -n "RANK\|phase(\|stopAndAsk\|label:" b1-fix.js | head -60; wc -l b1-fix.js
-````
+```
 
 #### The Q102.a RANK constant as it stood in b1-fix.js (excerpt of the tool result)
+
 - created_at: `2026-11-28T09:08:17.785958Z` (user)
 - block: tool_result
-````
+```
 [...]
 const RANK = `Q102.a (owner, 2026-11-28, after the strict median rule failed its A/A check: with both arms ?picture=off it failed 3 of 4 hub runs, 85 % resampled, logs ${SCR}/strict/aa/): arm E judges each figure (late flips per window; per-window p95 flip time over the heavy slides; for each Audience window) by a ONE-SIDED RANK TEST (Mann-Whitney U, exact or with tie correction; alternative: the picture windows are stochastically LARGER than the no-picture windows), with a Bonferroni split so the family of all figures of one run has at most a 1 % false-alarm rate (alpha = 0.01 / number of figures). About 15 windows per side (interleaved, rotated order), on the nightly run. Before use, an A/A check (both arms ?picture=off) must show a family false-alarm rate of 5 % or less, and a mutation that adds the measured cost (about +0.7 late flips per 19 GOs) must be caught. Then the cause is fixed until the real arm passes.`
 [...]
-````
+```
 
 #### Assistant explanation to the owner
+
 - created_at: `2026-11-28T09:09:35.430449Z` (assistant)
 - block: text
-````
+```
 I've restarted B1 with your choice: judge arm E by each GO's flip delay, with the per-window test as the fallback. Nothing is pushed yet.
 
 **Where the last run stopped:**
@@ -401,14 +421,15 @@ Two commits were added there: the rank test (`4b9a34f`) and docs for the nightly
 5. **Then the rest.** Review, the final checks, 0.13.0 as the last commit and the PR text. After that I push, open the PR and merge on green.
 
 The runs alone take about 4–5 hours.
-````
+```
 
 ## Later restatements of Q98-Q103 (for interpretation)
 
 #### Compaction summary (user-role synthetic): decisions and the answer labels
+
 - created_at: `2026-11-28T03:32:51.989693Z` (user)
 - block: text
-````
+```
 [...]
      - **Q98.a:** more samples, then land. Arms E and H judge over about 5 windows per arm, interleaved, with medians; every limit is kept.
      - **Q99.a:** the operator initial bundle (+7.4 % of an 8 % budget) lands as is. Making the picture card and the strip's picture slot lazy is B2's first item.
@@ -439,12 +460,13 @@ The runs alone take about 4–5 hours.
 [...]
    - If Land succeeded, push, open the PR, watch CI and merge on green. This follows the standing Q2.b rule and the owner's Q102.a: "then fix the cause until it passes".
 [...]
-````
+```
 
 #### Compaction summary: Q98-Q103 as listed
+
 - created_at: `2026-11-29T06:02:28.865535Z` (user)
 - block: text
-````
+```
 [...]
      - Q98.a: more samples.
      - Q99.a: the bundle lands as is; the lazy picture card and strip slot come first in B2.
@@ -457,12 +479,13 @@ The runs alone take about 4–5 hours.
 [...]
      - finish the Q103.a rules decision (the remaining power and A/A runs, the current run at 2 CPUs, mode perGo or gross, design 23);
 [...]
-````
+```
 
 #### Workflow brief STATE constant: "THE OWNER'S DECISIONS (2026-11-27)" and B1 merge state (excerpt)
+
 - created_at: `2026-11-29T19:27:27.617430Z` (user)
 - block: tool_result
-````
+```
 [...]
 const HEAD1 = 'e8891a9a51d3818d24c3a275c1b165cc2e670566'
 const STATE = `STATE (read it in git, never trust this summary): b1/integrate is at ${HEAD1}: merges of b1/live-guard, b1/outputs-picture, b1/golive-lines over ${MAIN} db22746; the switch 6537509 (PRERENDER_ON true); digests 8195e3c; e8891a9 'judge the pictures timing arms over five interleaved windows'. APP_VERSION is still 0.12.6. Reports: ${OUT}/integrate.md, ${OUT}/harden.md (READ IT: before/after rates, raw windows, mutations, open points), the unit reports in ${OUT}; the first review's verified findings and the two skeptics' verdicts are in ${OUT}/review-1.json.
@@ -471,12 +494,13 @@ THE OWNER'S DECISIONS (2026-11-27): Q98.a more windows (about 5 per arm), interl
 
 
 [...]
-````
+```
 
 #### Compaction summary: owner decisions list
+
 - created_at: `2026-11-30T11:27:39.976806Z` (user)
 - block: text
-````
+```
 [...]
      - Q98.a: more samples.
      - Q99.a: the bundle lands as is.
@@ -485,21 +509,23 @@ THE OWNER'S DECISIONS (2026-11-27): Q98.a more windows (about 5 per arm), interl
      - Q102.a: a one-sided Mann-Whitney test.
      - Q103.a: per-GO figure first, with fallback.
 [...]
-````
+```
 
 ## "what is expected to be part of this next pr" and the answer (B1 contents)
 
 #### User message
+
 - created_at: `2026-12-01T23:27:28.005833Z` (user)
 - block: text
-````
+```
 what is expected to be part of this next pr
-````
+```
 
 #### Assistant answer (verbatim)
+
 - created_at: `2026-12-01T23:28:00.398721Z` (assistant)
 - block: text
-````
+```
 The next PR is **B1 "Pictures on"**, shipping as version 0.13.0. So far it holds 144 commits across 113 files, about 17,000 added lines (mostly tests and the design notes).
 
 **What changes for the operator and the screens:**
@@ -542,14 +568,15 @@ The next PR is **B1 "Pictures on"**, shipping as version 0.13.0. So far it holds
 - nightly 1080 comparison and power runs;
 - a GO-timing run on the venue's real GPU (Q109.b);
 - the B2–B5 milestones and task #377.
-````
+```
 
 ## B1 tracks and design (b1/live-guard, b1/outputs-picture, b1/editor-light, b1/golive-lines, the switch)
 
 #### Assistant: breadth-first roadmap, B1 contents (before "proceed")
+
 - created_at: `2026-11-27T04:35:37.635240Z` (assistant)
 - block: text
-````
+```
 Yes. I've rewritten [Ordo pre-render roadmap (revised)](https://claude.ai/artifact/QZ6kGVZrkuLnckoVYEzw8V) to work breadth first, and recorded that as a standing rule. Nothing has started or been pushed.
 
 **Breadth pass: every feature gets a working, safe baseline first (about 50–67 hours in all).**
@@ -588,12 +615,13 @@ A baseline means it:
   - **Q97:** a conformance round is about 15–20 hours.
 
 B1 can start on the defaults once you're happy with it.
-````
+```
 
 #### Assistant: B1 launch message listing the units, integrate, switch, gates, review, land
+
 - created_at: `2026-11-27T04:50:33.032213Z` (assistant)
 - block: text
-````
+```
 B1 (0.13.0) is running as workflow `wf_634a8c1b-939`, with all your open questions at their defaults. Every worker is on Sonnet 5.5; I'm orchestrating on Opus 5.5.
 
 **What it does, in order:**
@@ -610,33 +638,36 @@ B1 (0.13.0) is running as workflow `wf_634a8c1b-939`, with all your open questio
 The benches, census and Traffic Dark numbers are deliberately left out of B1. They move to the first conformance round.
 
 When it finishes, I'll check the result in git, push it, open the PR, watch CI and merge on green. The RAM disk was wiped once more before launch, so the workers commit early and often to avoid losing work.
-````
+```
 
 #### STATE: b1/integrate = merges of b1/live-guard, b1/outputs-picture, b1/golive-lines; the switch 6537509 (excerpt)
+
 - created_at: `2026-11-29T19:27:27.617430Z` (user)
 - block: tool_result
-````
+```
 [...]
 const STATE = `STATE (read it in git, never trust this summary): b1/integrate is at ${HEAD1}: merges of b1/live-guard, b1/outputs-picture, b1/golive-lines over ${MAIN} db22746; the switch 6537509 (PRERENDER_ON true); digests 8195e3c; e8891a9 'judge the pictures timing arms over five interleaved windows'. APP_VERSION is still 0.12.6. Reports: ${OUT}/integrate.md, ${OUT}/harden.md (READ IT: before/after rates, raw windows, mutations, open points), the unit reports in ${OUT}; the first review's verified findings and the two skeptics' verdicts are in ${OUT}/review-1.json.
 [...]
-````
+```
 
 #### Compaction summary (user-role synthetic): the B1 build plan per branch (excerpt)
+
 - created_at: `2026-11-27T07:40:07.770989Z` (user)
 - block: text
-````
+```
 [...]
    - **packages/live-state/src/index.ts ~450-462:** editText refuses only `sl.pptx?.class === 'picture'` (verified on main). live-guard extends this to slides with `sl.prerender`.
 [...]
      - Build: b1/live-guard from origin/main; b1/outputs-picture from r2b4/outputs-picture-2; b1/editor-light from r2b4/editor-light, then b1/golive-lines from it. Worktrees under /dev/shm/b1/<key>/wt; heavy runs use flock /dev/shm/b1/heavy.lock.
      - Integrate on b1/integrate: merges, the switch commit (PRERENDER_ON true), digests, bundle check, full checks, the phones job, gates G5/G6 plus the Hold-blank row, the short W5 run. It stops if anything lands in stopAndAsk.
 [...]
-````
+```
 
 #### Assistant Workflow tool_use: the full B1 workflow script b1-pictures-on (the track briefs, verbatim)
+
 - created_at: `2026-11-27T04:50:16.295360Z` (assistant)
 - block: tool_use:Workflow
-````
+```
 export const meta = {
   name: 'b1-pictures-on',
   description: 'Breadth release B1 (0.13.0): pictures on at a safe baseline: live-guard, the screens picture path, the editor Picture card, the Go-live lines; integrate, switch on, one safety review, version last',
@@ -762,4 +793,4 @@ YOUR TASK: land B1 on b1/integrate (/dev/shm/b1/integrate/wt). Read ${OUT}/integ
 
 return { built, integ, review, repair: repair ? String(repair).slice(0, 4000) : null, land: String(land || '').slice(0, 6000) }
 
-````
+```

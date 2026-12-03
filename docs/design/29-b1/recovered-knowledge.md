@@ -228,11 +228,11 @@ Blockers, most important first:
    - Only 3 of the 10 runs per hub were done by any one person. The 10/10 acceptance was never reached.
 
 3. Arm L at 1080 on the LO hub still has the roughly 1-in-10 hold failure. After d0b8c00 it was 185 ms against 183.33 with lag 0, because the first-draw timer fired 35 ms late and the lag meter missed i
-Shell cwd was reset to /home/user/ordo
---- 73 tool_use
-{"command": "cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup/r2b/b1; python3 -c \"\nimport json;o=json.load(open('r8-all.json'));print(o['critic'][2500:])\n\"; python3 -c \"\nimport json;o=json.load(open('r8-all.json'));json.dump({k:o[k] for k in o if k.startswith('verify')},open('r8-verdicts.json','w'),indent=1);open('r8-critic.txt','w').write(o['critic'])\"; cd /home/user/ordo; git cat-file -t 06bc53c; git cat-file -t d0b8c00", "description": "Read the rest of the critic, save verdicts, verify shas"}
---- 74 tool_result
-t, so the Q112.a subtraction was 0. The worker stopped for an owner decision. The round-7 187 ms symptom never reproduced before the fix, so A1 has only unit proof (A1a and A1b red). There is no end-to-end red-to-green. The owner must decide: record the timer's own lateness in the give-up trace for the subtraction, leave the check, or change the bound. The bound must not move silently.
+   Shell cwd was reset to /home/user/ordo
+   --- 73 tool_use
+   {"command": "cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup/r2b/b1; python3 -c \"\nimport json;o=json.load(open('r8-all.json'));print(o['critic'][2500:])\n\"; python3 -c \"\nimport json;o=json.load(open('r8-all.json'));json.dump({k:o[k] for k in o if k.startswith('verify')},open('r8-verdicts.json','w'),indent=1);open('r8-critic.txt','w').write(o['critic'])\"; cd /home/user/ordo; git cat-file -t 06bc53c; git cat-file -t d0b8c00", "description": "Read the rest of the critic, save verdicts, verify shas"}
+   --- 74 tool_result
+   t, so the Q112.a subtraction was 0. The worker stopped for an owner decision. The round-7 187 ms symptom never reproduced before the fix, so A1 has only unit proof (A1a and A1b red). There is no end-to-end red-to-green. The owner must decide: record the timer's own lateness in the give-up trace for the subtraction, leave the check, or change the bound. The bound must not move silently.
 
 4. Arm N (blocking at 1080, no-LO hub) fails every time. 605d348 lowered RING_STALL_MS from 100 to 25 and the ring (4096) wraps (1293 and 1152 dropped in a 222-GO run). The memory figures for S5 are therefore not obtained at head. The wrap was not measured in arm J, K and L windows either, so they may wrap silently, and a wrapped ring undermines the lost-GO counts. Needed: size the ring or the record rate to the longest window (the dropped counter is printed, so assert it is 0 in every arm), then rerun N.
 
@@ -250,13 +250,14 @@ t, so the Q112.a subtraction was 0. The worker stopped for an owner decision. Th
    - S7a's timing bound applies to when sampling began and cannot tell a 150 ms fallback from a 1.5 s one. It goes red only on its error counter.
    - A fallback that also errors is unit-only (Q14).
    - The pictured-cue edit across a 3840 and a 1920 window on one hub has no end-to-end test (unit L6, L6b, L7, A2b, U6 only).
-   These should be listed in the report as pins, not proofs, and as 'unit only'.
+     These should be listed in the report as pins, not proofs, and as 'unit only'.
 
 10. Things that look fine but are weaker than stated:
-   - realFramesBetween (Q111.a) still counts frames under 25 ms as uncovered time divided by 16.7 ms, so it is partly an estimate. State it or tighten it.
-   - 'liveSince' makes a long-live cue whose picture job is sent late (render restart, late rows) give up the picture at once. This is safe but has no end-to-end test.
-   - The A1 repair relies on the link's send order. The stack still evicts an armed GO target when an arm precedes its flip, and only a contract test pins that.
-   - P1 was run once, on the no-LO hub only. It was not run on the LO hub or repeated, and there was no mutation.
+
+- realFramesBetween (Q111.a) still counts frames under 25 ms as uncovered time divided by 16.7 ms, so it is partly an estimate. State it or tighten it.
+- 'liveSince' makes a long-live cue whose picture job is sent late (render restart, late rows) give up the picture at once. This is safe but has no end-to-end test.
+- The A1 repair relies on the link's send order. The stack still evicts an armed GO target when an arm precedes its flip, and only a contract test pins that.
+- P1 was run once, on the no-LO hub only. It was not run on the LO hub or repeated, and there was no mutation.
 
 11. Arms E, J, K, L, M and N are @nightly and do not run in PR CI. Design 29 now states this. The evidence for the PR depends on worker-run logs, not CI, and the PR notes should say so plainly.
 

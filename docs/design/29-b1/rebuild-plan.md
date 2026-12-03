@@ -13,11 +13,13 @@ There is no single messages.ts on main: link<->asset<->render message types are 
 B1 = pictures drawn by the output, safely, with every decision built in from the first commit:
 
 ### 1.1 Picture path and size
+
 - link picks a row from resolved.prerenders / state.prerendered when look is 'authored' (slideContent opts.picture); the link WORKER decides file existence. Chain: picture -> fallback (live draw of the inline slide; PRERENDER_FILES and GOLIVE_SLIDE_PAGES stay false) -> stand-in (resident in the render worker, needs no asset job, verify at Phase 0 audit) -> hold image.
 - Q110.c/Q106: decoded picture never larger than 1920. A 3840 window upscales at composite time (canvas2d drawImage dest rect; gpu rect uniform scale + linear sampler, clamp). `?res=3840x2160` stays an override and uses the 1920 copy. Hub rows/sizes untouched unless the manifest check in D shows the link would prefetch 3840 files (then the link's fill skips them).
 - Q105.a: output default 1080 regardless of dpr (Track C2): 16:9 inside the screen, ?res override and regex kept, raster scale = width/1920; 4K alarms to Diagnostics (Q105.d); bounds gate at 1080, 4K relaxed ceiling; E at 1080 non-blocking plus E4k FYI; 3840 bake later; import sizes unchanged. Shell (#63) and demo (#60/#61) output windows use the same resolution(): see 1.9.
 
 ### 1.2 Race, clock and fallback (Q107 + Q119), one design, Track C1
+
 Clock. The first-draw clock is anchored at the LINK'S LOCAL RECEIPT of the GO (the message that makes the cue live), read from a monotonic clock (performance.now). Hub time is never used for a deadline; Date.now() is kept only as a trace field. due = goReceipt + PICTURE_FIRST_DRAW_MS (150). If the cue is already live when its picture job is first sent (render restart, late rows, take-over, hub restart): due = max(goReceipt, sendAt) + 150, never give up at once (liveSince rule). Blocking e2e in PR CI (no-LO hub): late-send, render restart, take-over, hub restart, each with a live cue mid-flight.
 Timer robustness (Q116). The give-up does not depend on a single setTimeout: the deadline is also checked on every link message and every render tick (held report, frame report), so a 35 ms-late timer cannot by itself make a 185 ms hold; the first check to see now >= due fires it. The give-up record carries its own lateness (fired minus due) from the monotonic clock, plus the Date.now() figure for the trace. Q112.a subtraction = max(link lag meter, that lateness); the lag meter (gaps >= 20 ms only) is never the sole source, so by construction a sub-20 ms gap cannot hide a late timer. The separate check that fails a timer more than 150 ms late is rebuilt as LATE_TIMER_FAIL_MS=150 (its source was not recovered: flagged "reconstruction" in the PR).
 At the GO (cache probe, Q119). Probe says ready (armed in the stack, render-held key, or bitmap ready) -> flip posted, no fallback job (a fast GO adds zero worker work). Not ready -> post the fallback live draw AT THE GO with the newest-GO rank (below). Probe staleness: readiness is REVALIDATED AT FLIP TIME. The render worker answers every flip with ok or `missing(key)`; on `missing` (bitmap evicted between probe and flip) the link starts the fallback at once at the same rank, never waits for the 150 ms give-up. Unit test: evict after the probe, before the flip.
@@ -28,6 +30,7 @@ Picture lands first -> post {t:'cancel', keys:[fbKey]}, bitmap closed on resolve
 Fallback cost: Phase 0 measures the fallback draw at 1080 on 2 CPUs (Round 8 saw 137 ms, leaving about 46 ms inside the 183.3 ms bound). Q119 is locked only after that number exists. If its p95 exceeds 100 ms, the idle-time pre-arm of the NEXT cue's fallback (a GO is then only a flip) is built; that is a shape change to Q119, so it goes to the owner first (Q125). Both cost figures are printed in arm L.
 
 ### 1.3 Asset-worker liveness watchdog (new, Track B emits, Track C1 decides)
+
 Round 8 S1 cue 21 was delivered 10.5 s late after a worker stall; the chain picture -> fallback -> stand-in sits on ONE asset worker, so a stall stalls the safety path too.
 - The asset worker posts a heartbeat every HEARTBEAT_MS and a job-start/job-end trace (key, kind, lane, pool, startedAt, settledAt).
 - The link declares the worker STALLED when (a) a job has been in flight longer than JOB_HARD_LIMIT_MS while a live cue wants a result, or (b) no heartbeat for HEARTBEAT_MISS_MS. Values are proposed in Q123 (recommend 120 ms miss, 400 ms hard limit), derived from the Phase 0 job-length distribution.
@@ -36,27 +39,33 @@ Round 8 S1 cue 21 was delivered 10.5 s late after a worker stall; the chain pict
 - e2e (blocking, both hubs): a chaos hook (test-mode ChaosHooks entry in host-protocol.ts) blocks the asset worker for 10 s during a live cue; the flip ring must show the stand-in flipped within WATCHDOG_BOUND_MS (hard limit + one frame, about 450 ms), asserted at < 1000 ms so the assertion tells 150-450 ms from 10 s; mutation: watchdog disabled -> red (flip at about 10 s).
 
 ### 1.4 Rings and traces (Track A ring, C1 trace)
+
 - Render flip ring records every GO/flip with #seq plus stalled frames (> RING_STALL_MS=25). Consecutive stalled frames are RUN-LENGTH COALESCED into one record {startAt, frames, maxDur, totalDur}, which bounds the record rate and keeps the frame count exact (realFramesBetween sums frames; the time/16.7 estimate is dropped entirely). Backing store: typed array of at least 65536 records, sized in Phase 0 from the stalled-frame record rate MEASURED ON THE LO HUB UNDER LOAD (2 CPUs, rapid GOs), not the no-LO figure; formula: peak records/s x longest arm window x 2, with N's 222-GO window as the worst case.
 - Both rings and the link trace expose seq and `dropped`. EVERY arm, and the causal check, asserts dropped===0 first and fails loud with a message naming the ring and arm. realFramesBetween FAILS the arm if the ring did not cover the window and prints the coverage figure.
 - Link trace ring: seq, dropped, same loud failure; the causal check refuses a wrapped trace.
 
 ### 1.5 Q115.a causal check (Track E helper, trace from B/C1)
+
 Steady-state live send that waited more than one frame fails only if a picture job was running in the asset worker during the wait. Holes closed: (1) a job span ends at the worker's REAL decode settle (createImageBitmap promise settled and bitmap closed), not at the link's cancel/drop record; (2) decodes outside the picture pool are attributed by lane/pool label; (3) wrap guard. Max and p99 waits are printed (Q115). Hard tests: a cancelled in-flight createImageBitmap keeps its span open until it settles. Mutation per hole, COMMITTED as unit tests on synthetic traces (cancel record before decode end; trace with wrap; decode in a non-picture lane), each red with the hole present. Because the check fires only on coincidence, a deliberate busy-loop in the picture lane must produce exactly one offender in unit and in e2e (mutation file committed under e2e/ and tests, never only in a scratch dir).
 Arm I: permit-wait max-vs-max is PRINT ONLY from the first commit (Q117; never write `picturesPermitWaitMax <= offPermitWaitMax + FRAME_MS`); pictureBlockedMs===0 blocking; Q113.a: each window's first live send is skipped from the verdict BUT its figure is printed, and arm E carries a separate non-blocking first-GO number so the cold start is never silently dropped. Q118: known rate on the LO hub is stated in the PR; no loosening, no report-only, no rerun until green.
 
 ### 1.6 Classification (Q109.a, Track E classifyLost)
+
 "Superseded unseen" is strict: (a) a successor GO arrived BEFORE the cue's own 150 ms deadline, and (b) the cue was never drawn. Everything else is a lost GO: a late delivery (10.5 s), a cue delivered 6-26 ms before its successor (it WAS drawn), a cue with its deadline passed before the successor. Unit tests over synthetic traces for each. The S1 residue (cues never drawn with pictures where the off arm draws them) is printed per arm and listed in the PR as known, with the Q119 effect measured before and after Q119 (Q119 off/on build switch in test mode only for this measurement).
 
 ### 1.7 Pre-flip safety and the switch
+
 - The output half can merge before the switch with NO live behaviour change: PRERENDER_ON is false in the hub capability, and under ORDO_PRERENDER=auto rows already exist. Link-level test: with capability off and rows present the output ignores rows and takes the exact base path (message stream byte-identical to base). Also ?picture=off stream identical; plain GO to a cue with no picture row: stream identical (unit invariant C11).
 - The flip = `PRERENDER_ON=true` in ONE commit; hub and output suites are run both ways (constant false then true) and recorded. prerender.test.ts:115 updated; hub tests added with `on:true`.
 - Dormant by design: go-live bake, no-backdrop variant, PRERENDER_ANCHORED, PRERENDER_FILES, GOLIVE_SLIDE_PAGES, 3840 bake, persistent canvas, byte budget, strips.
 
 ### 1.8 Reports and bounds
+
 - Pinned constants, NOT re-derived (owner decisions): PICTURE_FIRST_DRAW_MS=150, hold bound 183.3 ms, LATE_TIMER_FAIL_MS=150. Derivation comment in code: 183.3 = 150 first-draw wait + 2 frames at 60 Hz (33.3). RING_STALL_MS=25 is an engineering choice (documented, may be tuned with Phase 0 data); ring sizes are derived (1.4). A unit test (bounds.test.ts) reads the constants and the numbers in docs/design/29 and fails if either changes without the other.
 - Q108/Q114 report-only ONLY for arms J, K, L, N at 3840 on the 2-CPU LO hub (reportOnlyFor(kind, lo, res)); gatedWith keeps everything else blocking. Q109.b: WebGPU SwiftShader rapid-GO report-only (venue GPU run wanted, stated in PR). A deadline firing on a REPORT-ONLY arm is a printed outcome. A hang or deadline in a BLOCKING arm FAILS it; reportonly.ts has a unit test for both.
 
 ### 1.9 Other surfaces new on main
+
 - Demo VM hub (apps/demo: hub.ts:654 answers prerender off; vm-config.ts, build-vm.ts, e2e/pages-demo*.spec.ts): demo keeps `prerender: {state:'off'}` (decision proposed in Q120); Track D audits that hub.ts shim against the new capability contract (on:true on the real hub), that the demo's output windows with the 1080 default behave (browser-run, possibly small screens), that the output ignores rows when capability is off (1.7 test), and runs apps/demo tests and pages-demo e2e. Check Dockerfile/ORDO_PRERENDER env consistency (grep; docker-pr.yml).
 - Electron shell (#63): its output window runs the same main.ts resolution(); the 1080 default changes what a shell user on a 4K or dpr-2 display gets (an owner-decided effect of Q105). C2 adds a unit test of resolution() at dpr 1/2 and a 4K screen, an assertion in an e2e/electron spec (e2e-shell job, display + Electron present only in CI) that the output canvas is 1920x1080, and a note in apps/shell/README. No shell code change expected; if the audit finds one, it is C2's.
 - CI is Node 22 with actions on Node 24 majors (#65); toolchain unchanged, but the shard times are re-measured on the first staged PR (3).
@@ -85,7 +94,7 @@ None of these is optional; each has a recorded number and decides a constant or 
 4. Worker load on RAPID GOs on the LO hub (not only fast GOs): jobs per GO, queue depth, job lengths; derives HEARTBEAT/hard-limit values (Q123), ring size (1.4), ADMIT_WINDOW_MS input.
 5. Audit: where the message types live (1.), whether the stand-in is resident in the render worker, host.ts worker spawn/respawn, apps/demo shim vs capabilities, shell output window, whether the link's file fill fetches every manifest file.
 6. Arm H investigation (it needs the picture path, so it starts at milestone M1 of C1, see 4); everything else above finishes before T0 freezes.
-The Phase 0 numbers are appended to this plan (section 9) and cited in docs/design/29.
+   The Phase 0 numbers are appended to this plan (section 9) and cited in docs/design/29.
 
 ## 4. Tracks, dependency graph, merge order
 
@@ -94,42 +103,50 @@ Graph: Phase 0 -> T0 (contracts + fakes + stubs + shared-file prep) -> {A, B, C1
 How A, B, C1 stay independent (decision, replacing "C develops against contracts and resolves at rebase"): T0 lands (a) the contract file; (b) FAKE implementations faithful to the contract: fake render side (stack with the eviction semantics, flip ok/missing, ring emitter), fake asset side (picture and fallback jobs with controllable decode time, settle events, cancel), written to be run as test doubles; (c) compile-ready STUBS in the real modules (no-op expectFlip, empty ring, trace emitter, picture job answering `unsupported`), all dormant; (d) ONE shared contract suite (e.g. picture-contract.test.ts) parameterised over {fake, real} implementation per side; A's and B's tracks must make their real implementation pass it; C1's tests run against the fakes. So merge order is a statement about passing contract tests, not about who finishes first. The first test that needs the real pair (C1-int: link-core with the real LayerStack and real asset-lane code in one process, including "GO within 150 ms when the successor arm arrives first" on the real stack) is a small step after A and B merge; C1's own version of that test runs on the fake.
 
 ### T0 Contracts, fakes, stubs (orchestrator, merge first)
+
 Files: apps/output/src/picture-contract.ts (new: types and constants), fake/stub files, the message-union variants (once), e2e/ports.ts + ports.test.ts (rows for prerender LO, prerender no-LO, one spare), docs/b1-contracts.md.
 Contracts: (1) AssetJob 'picture' {key, hash, w, h, cue, role, fallbackFor?, rank, gen}; AssetReport {key, decodeStartAt, decodeEndAt, bytes, gen}; heartbeat {gen, at}; cancel semantic "decode already started is closed on resolve"; (2) render 'flip' {layers:[{layer,key}], at, fadeMs, cue, seq} (ALL layers of a cue in one message, one frame), flip ack ok | missing(key), held report {key, at, seq}, `expectFlip(keys)`; ring record {seq, kind: go|flip|stall-run, at, frames, maxDur, totalDur} and `dropped`; (3) link trace {#seq, t, mono, kind: arm|flip|held|giveup|fbstart|fbcancel|jobstart|jobend|send|stall|respawn, key, cue, lateness?} and `dropped`; (4) switch grammar `?picture=off` (test-mode gated like unitTurnMs; a documented venue switch is an open default, see Q-list note); (5) constants: PICTURE_FIRST_DRAW_MS=150, PICTURE_MAX_WIDTH=1920, RING sizes (from Phase 0), RING_STALL_MS=25, LATE_TIMER_FAIL_MS=150, watchdog constants (placeholders until Q123), HOLD_BOUND_MS=183.3 with the derivation comment; bounds.test.ts.
 Tests: type-level, ports.test.ts, contract suite against the fakes. Acceptance: typecheck/lint/unit green; APP_VERSION stays 0.12.5; no behaviour change; pushed (and in the first staged PR).
 
 ### Track A: renderer (stacks, composite scale, flip ring)
+
 Files: packages/renderer/src/{stacks.ts,stacks.test.ts,engine.ts,gpu.ts,canvas2d.ts, new ring.ts}, apps/output/src/render.worker.ts, golden configs (no re-record unless composite changes pixels at scale 1).
 Work: eviction-safe stack: `expectFlip(keys)` protects the armed GO target of EVERY layer of the cue until its flip (cross-layer flip on one frame), not only flipPending (main stacks.ts:213-222 / stacks.test.ts:112 covers only flipPending); flip ack `missing(key)` when the target was lost; 1920->window scale at composite; coalescing ring with `dropped`.
 Tests (red by temporary revert, mutation patch committed): (1) offer(A); offer(B) before requestFlip(A) keeps A (red at stacks.ts:221), queued B promoted after flip, latest wins; (2) later arm never evicts while expectFlip(A) set; (3) multi-layer cue: arm of next cue between expectFlip and flip evicts none of the layers; flip of all layers in one frame; (4) evict after the probe, before the flip -> `missing`; (5) canvas2d 1920x1080 bitmap onto a 3840x2160 target at dest 3840x2160 (call-trace), gpu rect-uniform scale test and clamp; hot-lint green; (6) ring: GO/flip with #seq, stall runs coalesced with exact frame counts, `dropped` increments exactly on overflow, snapshot ordered, size test derived from the Phase 0 rate; size-256 mutation turns the dropped assertion red; (7) lateFlips unchanged. Acceptance: renderer unit green; contract suite green with the real stack; pixel-identical when bitmap == window size; goldens local compare equal to main (docker unavailable; the PR CI golden job is the real gate, notes say so).
 
 ### Track B: asset worker (picture job, pools, 1920 cap, cancel, heartbeat)
+
 Files: apps/output/src/{asset.worker.ts,lanes.ts,lane-stats.ts,asset.worker.test.ts,lanes.test.ts,asset.lanes.browser.test.ts, new picture-decode.ts}.
 Work: job kind 'picture' (OPFS read, createImageBitmap of the 1920 PNG/WebP, never above 1920; defensively refuses a >1920 row); Lanes named permit pools, `decodePool: job.kind==='picture' ? 'picture' : undefined` (main has one pool, maxDecodes 2 at lanes.ts:155); rank-ordered queue with the admission rule of 1.2 (never start a non-preemptible decode while R0/R1 waits); fallback job as a separate chain; cancel: waiters reject at once, in-flight createImageBitmap closes its bitmap on resolve; job span end = real decode settle; per-job trace to the link (start/end, pool, lane, gen); heartbeat.
 Tests (red first): picture and photo decodes never wait on each other; cancelled in-flight decode closes the bitmap exactly once and span end >= decode end; a cancelled job never reports delivered; rank order and admission (stale-order property test with rank, shared with C1 on the fake); fallback chain does not block the next arm; corrupt picture -> error report/quarantine; heartbeat cadence under a long decode; hot-lint. Microbench: 20 rapid pictures cancelled, bitmaps closed == created. Acceptance: unit + lanes browser test.
 
 ### Track C1: link race and fallback (the single point of risk, now smaller)
+
 Files: apps/output/src/{link-core.ts,link.worker.ts,link-core*.test.ts,host.ts,host-protocol.ts (chaos hook)}.
 Work: everything in 1.2, 1.3 (link side: watchdog, respawn, generation discard), 1.4 (link trace), 1.7 (capability-off base path), liveSince.
 Tests (red first, on the fakes): (1) GO within 150 ms of the GO when the successor arm arrives first; (2) contract pin: message order flip(N) then arm(N+1) per layer; (3) give-up at GO+150 by monotonic clock, not at arm; a timer 35 ms late plus a tick check gives up at the first tick, no 185 ms hold; wall-clock step or hub skew changes nothing; (4) probe ready -> zero fallback jobs; not ready -> fallback at the GO; (5) probe ready then evicted -> `missing` -> fallback started at once; (6) picture first -> fallback cancelled and closed; fallback first -> picture replaces only while live; stale-cue property test with rank; (7) superseded cue's picture and fallback cancelled; (8) liveSince late-send, take-over, hub restart, render restart; (9) Q116 lateness recorded with fake timers; (10) picture error, failing fallback (both fail -> stand-in, no loop), quarantine; (11) neither held at +150 -> stand-in flipped; (12) watchdog cases (1.3); (13) capability-off/?picture=off/plain GO message streams equal to base; (14) trace ring dropped counter and wrap. Acceptance: link-core suites green; bundle check; one local 1080 rapid-GO smoke at taskset 0,1.
 C1-int (after A and B): real-stack version of (1) and (5), cross-layer cue, plus the stall e2e smoke.
 
 ### Track C2: output defaults (nearly independent; ships early as its own PR)
+
 Files: apps/output/src/{main.ts,switches.ts,switches.test.ts,diagnostics.ts,perf-health.ts}, apps/shell/README.md, e2e/electron additions.
 Work: resolution() default 1080 (Q105.a) at dpr 1/2 and on a 4K screen, ?res override and regex kept, header comment, hold-image size, 4K alarms to Diagnostics (Q105.d), `?picture=off` switch parsing (grammar from T0), shell/demo audit result (1.9). It changes behaviour while the picture constant is still false, so it needs its own unit tests, the existing e2e that read output size run locally, the goldens compare, and a review lens; it can be its own small PR before B1 (Q122).
 
 ### Track D: hub, domain, operator gate, demo, docs (flip prepared, not merged)
-Files: packages/domain/src/{prerender.ts,prerender.test.ts,goLive.ts}, apps/hub/{src,test}/prerender-*, golive tests, apps/hub/src/pptx/*, apps/operator/src/{services,lib} gate tests, apps/demo and its tests, docs/design/{29,12,15,11}, apps/hub/src/pptx/README.md.
+
+Files: packages/domain/src/{prerender.ts,prerender.test.ts,goLive.ts}, apps/hub/{src,test}/prerender-_, golive tests, apps/hub/src/pptx/_, apps/operator/src/{services,lib} gate tests, apps/demo and its tests, docs/design/{29,12,15,11}, apps/hub/src/pptx/README.md.
 Work: (1) tests with `prerender:{on:true,store:true}` end to end: goLive rows (3840+1920, stand-by), manifest `files`, W33 critical line, /capabilities and /health, import whole-slide plan on a no-LO hub (Q120), LO hub keeps plan (Q27.b), prerender.add accept/ignore (stale key ignored); (2) manifest handling: if the link's file fill loads every manifest file, the link skips 3840 rows (C1/C2 request through contract) else the hub omits 3840 from `files` only, with a goLive test; (3) e2e seeding helper: PUT API with exact dims, known key, before and during GO (paused_during_service for non-current keys), synthetic fixtures; (4) W33 effect on the operator checklist with fixtures lacking pictures; (5) apps/demo audit and tests (1.9); (6) the flip commit prepared (prerender.test.ts:115, design 29 s1.11/s2.5/s9) and NOT pushed until Integrate, with hub tests run both ways; (7) design 29 s1.6 text; (8) a HUB-SIDE hypothesis for arm H: measure CPU at the GO (goLive rows, W33 judgment) on 2 CPUs, fix belongs to D if it is the cause. Acceptance: hub vitest files, domain tests, `pnpm test` unit green; nothing changes while the constant is false (run before/after).
 
 ### Track E: test infrastructure and arms
-Helpers first (E-helpers, parallel, unit tests on synthetic traces, no browser): e2e/flipring.ts classifyLost (strict 1.6, `dropped===0` precondition, S1 residue print), realFramesBetween on recorded frames only with coverage failure, holdVerdict(hold, 183.3, 150) subtracting max(lag, giveup lateness), causalCheck (1.5, wrap guard, pool-attributed spans, busy-loop mutation test, one offender), memsample.memBounds with deadline, reportonly.ts with the blocking-hang-fails rule, queue permit-wait print-only. 
+
+Helpers first (E-helpers, parallel, unit tests on synthetic traces, no browser): e2e/flipring.ts classifyLost (strict 1.6, `dropped===0` precondition, S1 residue print), realFramesBetween on recorded frames only with coverage failure, holdVerdict(hold, 183.3, 150) subtracting max(lag, giveup lateness), causalCheck (1.5, wrap guard, pool-attributed spans, busy-loop mutation test, one offender), memsample.memBounds with deadline, reportonly.ts with the blocking-hang-fails rule, queue permit-wait print-only.
 Spec layout (to protect shards and avoid serial-mode masking): LO-hub arms live in their OWN file e2e/prerender-lo.spec.ts, no-LO in e2e/prerender.spec.ts; each arm is self-contained (resets its own state), describes use default mode with a beforeAll hub, NOT serial, so one failure never skips the rest; where an arm truly needs order it is placed last in its file (H goes last until closed). Hubs: LO with ORDO_PRERENDER=on, no-LO with ORDO_LIBREOFFICE=off + on. Placement: the LO file goes into the lighter shard, chosen from Phase 0 counts and re-measured after the arms are written, not "check if skews".
 Arms: E (GO timing at 1080 non-blocking plus E4k FYI plus first-GO number), H, I, J, K, L, M (no-LO only), N, P1 (both hubs, repeated, with mutation), Q (3840 cap: ?res=3840x2160 uses the 1920 copy upscaled, fidelity, and a pictured cue edited across a 3840 and a 1920 window on ONE hub: staleness across sizes; mutation), stall/watchdog (1.3), S7 cases: take-over, hub restart, picture error near the bound, fallback that also errors, each measured by flip time from the ring (tells 150 ms from 1.5 s) and each with a mutation (section 6). Tags: @nightly = E, J, K, L, M, N and the LO-hub variants of H and I (Q124 decides); PR CI = no-LO H and I, P1, Q, S7, stall, liveSince, pre-flip safety.
 CI: nightly.yml does not exist on main (workflows: audit, ci, docker-*, pages, pr-preview, shell-build). It is created with schedule + workflow_dispatch, retries 0 (CLI `--retries=0`, ORDO_CI unset), `--grep @nightly`, timeout 120 min as a backstop, trace artifacts. ci.yml's e2e step (`pnpm e2e --shard=k/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait`) gains `--grep-invert @nightly`; shard composition is re-derived from `--list` counts after the change. Because GitHub generally only dispatches a workflow file that exists on the default branch, nightly.yml and the ci.yml change land in the FIRST staged PR (section 8), so it can be dispatched on the later PR branches. Because retries 1 would mask arm failures, CI annotations "flaky" (passed on retry) in any prerender file are treated as a FAIL by the release gate (read the JSON report), and the PR says what the retry does.
 Acceptance: helper unit tests green; arms pass the gate (5).
 
 ### Arm H design (the round-8 open defect: plain GOs flipped 126/188/270 ms late, 3 of 7 at 2 CPUs, off arms 0-1 late, cause unknown)
+
 The commits 1f643a3 and d0b8c00 are LOST, so "against 1f643a3" cannot be run; the equivalent is a set of toggles on the rebuilt code (test-mode switches) whose combinations are compared sequentially: (a) base path (?picture=off), (b) pictures on with flip-before-arm order, (c) pictures on with the next cue's picture job suppressed, (d) pictures on with hub rows absent (hub work at GO), (e) pictures on with the admission rule. Sequence: at milestone M1, run each variant x10 at taskset 0,1 on the LO hub in a SEQUENTIAL off/on layout like the original arm (off window, then on window, separate runs, never paired in one run, so shared noise cannot cancel a defect); use the flip ring to attribute (next cue's decode/upload during the plain GO; hub goLive/W33 at GO; arm/flip reorder). Only then C1b and D fix the cause; the fix may be the admission rule (C1), a hub change (D), or both.
 Gate for H: sequential off/on comparison (pictures-on lateness <= off + one frame for every GO) AND the 30-run acceptance of section 5; plus the unit invariant C11 (plain GO stream equals base, a by-construction guard, not the proof).
 
@@ -145,46 +162,49 @@ Gate fits CI: after the first staged PR, record per-shard minutes on the runner 
 
 Each mutation is a committed patch under tools/mutations/<id>.patch applied by a script; the gate applies each and requires the named test red, then reverts.
 
-| id | test(s) | mutation | expected red |
-|---|---|---|---|
-| m1 | C1 test 2 and C1-int | remove flip-before-arm order | order pin; arm L hold |
-| m2 | A tests 1-3, C1-int | remove expectFlip protection (incl. one layer of a multi-layer cue) | stack unit; cross-layer test |
-| m3 | C1 test 3, arm L | anchor give-up clock at arm instead of GO | give-up test |
-| m4 | C1 test 6 | fallback not cancelled when picture lands | cancel test |
-| m5 | C1 test 6 | later picture replaces a non-live cue | stale-cue property |
-| m6 | C1 test 7, S7b | disable cancelSuperseded | unit AND S7b (e2e must go red) |
-| m7 | C1 test 9, arm L | remove Q116 subtraction / tick check | lateness + hold verdict |
-| m8 | B tests | picture pool merged with photo pool | pool test |
-| m9 | A test 6 | ring size 256 | dropped assertion (every arm) |
-| m10 | C1 test 5 | no revalidation at flip time (probe trusted) | evict-after-probe test |
-| m11 | C1 test 12, stall e2e | watchdog disabled | flip at about 10 s |
-| m12 | rank property, arm L | rank ignored (fallback below next arm) | stale-order property |
-| m13 | arm H unit C11, H | plain GO runs probe/job/timer | stream-equality; H sequential gate |
-| m14 | arm I / causal unit | busy-loop in picture lane; plus one mutation per hole (cancel record before decode end; wrap; non-picture lane decode) | exactly one offender; each hole's synthetic red |
-| m15 | arm I | pictureBlockedMs: picture holds a general permit | pictureBlockedMs>0 |
-| m16 | P1 (both hubs) | picture file missing/corrupt, fallback disabled | P1 red |
-| m17 | Q | upscale removed (3840 window draws 1920 unscaled); stale bitmap after edit across 3840 and 1920 windows | scale pixel check; staleness by pixel/key |
-| m18 | S7a-c | S7a: fallback delayed to 1.5 s; S7b: cancelSuperseded off (m6); S7c: stale picture served after edit (asserted by pixel/key, not "squares or picture drawn") | each red; flip time from ring distinguishes 150 ms vs 1.5 s |
-| m19 | liveSince e2e | give up at once for late-sent job | liveSince/take-over/hub-restart e2e |
-| m20 | S7 fallback-errors | fallback error unhandled | e2e (not unit-only) |
-| m21 | bounds.test.ts | change 150/183.3/150 without the doc | unit red |
-| m22 | pre-flip link test | output reads rows while capability off | stream-equality red |
+| id  | test(s)               | mutation                                                                                                                                                     | expected red                                                |
+| --- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| m1  | C1 test 2 and C1-int  | remove flip-before-arm order                                                                                                                                 | order pin; arm L hold                                       |
+| m2  | A tests 1-3, C1-int   | remove expectFlip protection (incl. one layer of a multi-layer cue)                                                                                          | stack unit; cross-layer test                                |
+| m3  | C1 test 3, arm L      | anchor give-up clock at arm instead of GO                                                                                                                    | give-up test                                                |
+| m4  | C1 test 6             | fallback not cancelled when picture lands                                                                                                                    | cancel test                                                 |
+| m5  | C1 test 6             | later picture replaces a non-live cue                                                                                                                        | stale-cue property                                          |
+| m6  | C1 test 7, S7b        | disable cancelSuperseded                                                                                                                                     | unit AND S7b (e2e must go red)                              |
+| m7  | C1 test 9, arm L      | remove Q116 subtraction / tick check                                                                                                                         | lateness + hold verdict                                     |
+| m8  | B tests               | picture pool merged with photo pool                                                                                                                          | pool test                                                   |
+| m9  | A test 6              | ring size 256                                                                                                                                                | dropped assertion (every arm)                               |
+| m10 | C1 test 5             | no revalidation at flip time (probe trusted)                                                                                                                 | evict-after-probe test                                      |
+| m11 | C1 test 12, stall e2e | watchdog disabled                                                                                                                                            | flip at about 10 s                                          |
+| m12 | rank property, arm L  | rank ignored (fallback below next arm)                                                                                                                       | stale-order property                                        |
+| m13 | arm H unit C11, H     | plain GO runs probe/job/timer                                                                                                                                | stream-equality; H sequential gate                          |
+| m14 | arm I / causal unit   | busy-loop in picture lane; plus one mutation per hole (cancel record before decode end; wrap; non-picture lane decode)                                       | exactly one offender; each hole's synthetic red             |
+| m15 | arm I                 | pictureBlockedMs: picture holds a general permit                                                                                                             | pictureBlockedMs>0                                          |
+| m16 | P1 (both hubs)        | picture file missing/corrupt, fallback disabled                                                                                                              | P1 red                                                      |
+| m17 | Q                     | upscale removed (3840 window draws 1920 unscaled); stale bitmap after edit across 3840 and 1920 windows                                                      | scale pixel check; staleness by pixel/key                   |
+| m18 | S7a-c                 | S7a: fallback delayed to 1.5 s; S7b: cancelSuperseded off (m6); S7c: stale picture served after edit (asserted by pixel/key, not "squares or picture drawn") | each red; flip time from ring distinguishes 150 ms vs 1.5 s |
+| m19 | liveSince e2e         | give up at once for late-sent job                                                                                                                            | liveSince/take-over/hub-restart e2e                         |
+| m20 | S7 fallback-errors    | fallback error unhandled                                                                                                                                     | e2e (not unit-only)                                         |
+| m21 | bounds.test.ts        | change 150/183.3/150 without the doc                                                                                                                         | unit red                                                    |
+| m22 | pre-flip link test    | output reads rows while capability off                                                                                                                       | stream-equality red                                         |
 
 Unit-only items that remain (listed in the PR as pins, not proofs): the contract-order pin between link send order and stack behaviour on the fakes (real pair covered by C1-int), A2b/U6-style stack cases not reproducible end to end, and anything else the review lens 4 finds without an e2e.
 
 ## 7. Review lenses (five reviewers + one critic, each in a clean worktree at head)
+
 1. Correctness/never-stale: stale cue, older cue, edit-while-live, take-over, cross-size edit. 2. Ordering/races/clocks: sync() order, cancel paths, timers vs ticks, monotonic anchor, restart, watchdog. 3. Performance/hot path: hot-lint, bitmap lifetimes, memory (N), rank/admission cost, bundle. 4. Test honesty: every e2e has a mutation in section 6, no assertion weaker than its claim, "unit only" labelled, "reconstructed" labelled, report-only exactly per Q108/Q114/Q109.b, blocking hangs fail. 5. CI/ops/docs/privacy: workflows, shard balance, nightly dispatch evidence, docs match, no sermon names, PR notes accurate (unit counts exact). Critic last, may BLOCK; fix and re-review the blocked lens only.
 
 ## 8. Land: staged PRs (default; Q122)
+
 Only dormant or behaviour-neutral parts are staged against main early; they create real CI and a real backup on origin.
 - PR-1 "test infrastructure": T0 contract/fakes/stubs, e2e/ports rows, helpers + unit tests, mutation tooling, nightly.yml, ci.yml `--grep-invert @nightly` (shard counts re-derived), docs/design/23-testing.md. Behaviour-neutral. First CI timing of the new workflow shape.
 - PR-2 "output defaults": Track C2 (1080 default, Diagnostics alarms, ?picture=off parse), with its e2e/golden/shell evidence. Behaviour change by owner decision Q105.
 - PR-3 "pictures dormant": A + B + C1 (+ C1-int) + D tests, hub side with `PRERENDER_ON=false`; all output code dormant; pre-flip test proves base-path equality.
 - PR-4 "Pictures on" (0.13.0): the flip commit, arms, docs, gate evidence, nightly dispatch green, `chore: bump APP_VERSION to 0.13.0` as the LAST commit.
-Version rule: Q122. Each PR gets the usual release-gate subset: CI green, plus for PR-3 and PR-4 the arms they contain. PR-4's body facts: scope; Q104-Q119 applied; arms and evidence (numbers, counts, mutation proofs); Q118 known arm I LO rate with cause and strips later; @nightly arms (E,J,K,L,M,N and LO H/I) not in PR CI, evidence = nightly dispatch logs and worker-run logs; goldens only in the pinned container in PR CI; WebGPU real-GPU run is an open risk; Q108/Q114 3840 LO memory runaway known and shipped; pptx-media flake pre-exists on main with measured rates (Phase 0 and head); S1 residue printed per arm; reconstructed assertions list; retry-masking statement; unit counts exact.
-Push, open PR via `gh api`, subscribe_pr_activity, merge on green per the rule in section 5.
+  Version rule: Q122. Each PR gets the usual release-gate subset: CI green, plus for PR-3 and PR-4 the arms they contain. PR-4's body facts: scope; Q104-Q119 applied; arms and evidence (numbers, counts, mutation proofs); Q118 known arm I LO rate with cause and strips later; @nightly arms (E,J,K,L,M,N and LO H/I) not in PR CI, evidence = nightly dispatch logs and worker-run logs; goldens only in the pinned container in PR CI; WebGPU real-GPU run is an open risk; Q108/Q114 3840 LO memory runaway known and shipped; pptx-media flake pre-exists on main with measured rates (Phase 0 and head); S1 residue printed per arm; reconstructed assertions list; retry-masking statement; unit counts exact.
+  Push, open PR via `gh api`, subscribe_pr_activity, merge on green per the rule in section 5.
 
 ## 9. Unknowns and how the plan handles them
+
 - Q98.a, Q99.a, Q100.a, Q101.b, Q102.a, Q103.a: contents unknown; the docs on main state none (no Q-numbers in design 29). "Depends on none" was an assumption, not a safety: they were in force and might govern the chain, 3840 rows or the switch. Asked NOW as Q121, before T0 freezes contracts; default on conflict stays the Q104-Q119 text.
 - e2e source not recovered: arm shapes and non-pinned thresholds are reconstructed (flagged in the PR).
 - Link manifest fill of 3840 rows: Phase 0 audit + D step 2.
@@ -215,6 +235,7 @@ Q127. Q116 said the give-up timer's own lateness is recorded "from Date.now()". 
 Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are labelled R1b/R1i, R2b/R2i by order. "Took" means built into the plan above; where I took it partly, the part and the reason are given.
 
 ### R1 blockers
+
 - R1b1 worker stall watchdog: TOOK in full (1.3, Q123): heartbeat, hard limit, stand-in flip, respawn with generation discard, injected-stall e2e with a bound that separates ~450 ms from 10 s, mutation m11. Not taken: "draw the fallback elsewhere" (no other thread on main draws slides; only noted as a Phase 0 audit question about the render worker).
 - R1b2 Q119 ranking starvation: TOOK (1.2): R0 newest live fallback, older cues' jobs cancelled at once, admission rule for non-preemptible decodes, property test with rank (m12), rapid-GO worker load measured on the LO hub (Phase 0 item 4).
 - R1b3 fallback cost vs bound: TOOK (Phase 0 item 3, 1.2): measure before locking Q119; idle pre-arm built only if p95 > 100 ms and only after the owner agrees (Q125, because it changes Q119); stand-in at +150 when nothing is held.
@@ -222,6 +243,7 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - R1b5 stale cache probe: TOOK (1.2, tests): revalidate at flip, `missing` ack, fallback at once, evict-after-probe test (m10), cross-layer protection of the armed target (A test 3, m2).
 - R1b6 Q116 timer/clock: TOOK with one owner-visible deviation: monotonic clock instead of Date.now() (Q127 asks to confirm), local receipt anchor, tick checks, lag-meter gap kept out of subtraction by construction; the 183.3 bound and the 150 ms late-timer check unchanged.
 ### R1 improvements
+
 - Ring sizing/coalescing/dropped in every arm/size-256 mutation: TOOK all (1.4, m9); typed array >= 64k plus coalescing, sized from the LO-under-load rate.
 - Causal check holes, mutation per hole, busy-loop one offender, print max/p99: TOOK all (1.5, m14), mutations committed.
 - Q109.a strict superseded: TOOK (1.6), synthetic unit tests, S1 residue printed and listed, Q119 effect measured before/after via a test-mode switch.
@@ -232,6 +254,7 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - Process: required nightly run at final head, derivations in comments, test that fails when a bound changes: TOOK (section 5, 1.8, m21). Partly: 3840 LO hard deadline is a printed report-only outcome, not a blocking one, per Q108.
 - Hold-bound honesty (drop time/16.7, fail on no coverage, print coverage): TOOK (1.4).
 ### R2 blockers
+
 - R2b1 Track C not independent: TOOK, and chose T0 fakes + stubs + one shared contract suite so A, B, C1 merge in any order (section 4).
 - R2b2 Track C oversized: TOOK: C1 (race, fallback, liveSince, watchdog link side, trace) and C2 (1080, Diagnostics, ?picture=off parse, shell/demo notes).
 - R2b3 file ownership leaks: TOOK: a single-owner list (section 2); design/29 is D only, ports.ts T0 only, design/23 E only, design/24 and digests Integrate only, playwright.config.ts E with default no edit; message types located (inline in link-core/asset.worker/render.worker/host-protocol, no messages.ts) and added once by T0 in a new contract file.
@@ -246,6 +269,7 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - R2b12 release gate vs CI, budget, stop rule: TOOK (section 5): CI is the merge gate, disagreement rules, ordered tiers, a 12-hour ceiling, stop rule.
 - R2b13 bundle budget: TOOK: baseline file read (185256 B), `--check` on main measured in Phase 0 before T0; the Q126 trigger is stated.
 ### R2 improvements
+
 - Dependency graph with stubs: TOOK (section 4).
 - Split C: TOOK (C1/C2); C2 may ship as an early PR (Q122).
 - Earlier dormant PRs: TOOK as the default (section 8, Q122). The "mirror to a second remote or bundle file" idea is NOT taken: the durable place is origin plus main through staged PRs; a local bundle is what was lost.
