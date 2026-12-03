@@ -185,4 +185,9 @@ export type ChaosHooks = {
   killWorker(name: WorkerName): void;
   injectDelta(delta: unknown): void;
   verifyCache(): void;
+  /**
+   * B1 watchdog e2e (`picture-contract.ts` WATCHDOG_E2E_STALL_MS): block the asset worker's thread for `ms` (a
+   * `stall` message to it). Absent until Track C1 wires it in host.ts.
+   */
+  stallAsset?(ms: number): void;
 };

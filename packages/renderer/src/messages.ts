@@ -1,5 +1,13 @@
 import type { Font, Look, Rgba, Slide } from '@ordo/domain';
 import type { RenderTelemetry } from './health.ts';
+import type {
+  FallbackFields,
+  FromAssetPicture,
+  FromRenderPicture,
+  PictureRank,
+  ToAssetPicture,
+  ToRenderPicture,
+} from './picture-contract.ts';
 import type { PropsModel } from './props.ts';
 
 /**
@@ -63,7 +71,9 @@ export type ToRender =
   /** A fresh canvas, sent in answer to `needCanvas`. */
   | { t: 'canvas'; canvas: OffscreenCanvas }
   /** (main → render) New channel ends after a (re)start: bitmaps from the asset worker, commands from the link. */
-  | { t: 'ports'; asset: MessagePort; link: MessagePort };
+  | { t: 'ports'; asset: MessagePort; link: MessagePort }
+  /** B1 pictures (`picture-contract.ts`): a cue's flip on one frame, its armed targets, the flip ring. Dormant. */
+  | ToRenderPicture;
 
 // ---- asset -> render (via MessagePort) ----
 export type AssetToRender = {
@@ -115,7 +125,9 @@ export type FromRender =
    * thread shows the new canvas on the next `ready` or `restored`, and drops it on `canvasUnused`.
    */
   | { t: 'needCanvas' }
-  | { t: 'canvasUnused' };
+  | { t: 'canvasUnused' }
+  /** B1 pictures (`picture-contract.ts`): flip acks, held keys, the flip ring. Dormant. */
+  | FromRenderPicture;
 
 // ---- main -> asset ----
 export type FontLoad = {
@@ -128,7 +140,8 @@ export type FontLoad = {
 };
 
 export type AssetJob =
-  | {
+  /** `FallbackFields` (B1, `picture-contract.ts`): set when the slide is drawn as a picture's fallback. */
+  | ({
       kind: 'slide';
       layer: number;
       key: string;
@@ -156,7 +169,7 @@ export type AssetJob =
        * plain bitmap, the poster included.
        */
       video?: { objectId: string; slot: number; gen: number; w?: number; h?: number };
-    }
+    } & FallbackFields)
   | { kind: 'image'; layer: number; key: string; hash: string; fit: 'contain' | 'cover'; cueIndex?: number }
   | { kind: 'lowerThird'; layer: number; key: string; text: string; look: Look }
   | {
@@ -243,7 +256,8 @@ export type ToAsset =
   /** (main → asset) New channel ends after a (re)start: bitmaps go to `render`, jobs arrive on `link`. */
   | { t: 'ports'; render: MessagePort; link: MessagePort }
   | { t: 'fonts'; fonts: FontLoad[] }
-  | { t: 'job'; job: AssetJob; role?: JobRole }
+  /** `rank` (B1, `picture-contract.ts`): the job's queue rank among picture work; absent on main. */
+  | { t: 'job'; job: AssetJob; role?: JobRole; rank?: PictureRank }
   | { t: 'warm'; warm: WarmJob }
   /** The live playlist's units, made ahead (`WarmUnitsJob`); a newer one replaces it. */
   | { t: 'warmUnits'; warm: WarmUnitsJob }
@@ -271,7 +285,9 @@ export type ToAsset =
    * (main → asset) The window's answer to an `AssetToMain` 'svgRaster' request: the SVG drawn at
    * `svgRasterSizeFor`, or why it could not be (design/14 "Pictures").
    */
-  | { t: 'svgRaster'; id: number; bitmap?: ImageBitmap; error?: string };
+  | { t: 'svgRaster'; id: number; bitmap?: ImageBitmap; error?: string }
+  /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, the stall hook. Dormant. */
+  | ToAssetPicture;
 
 /**
  * Asset worker → the output window (its main thread), beside the supervisor's heartbeats: draw an SVG the
@@ -285,6 +301,8 @@ export type FromAsset =
       t: 'done';
       layer: number;
       key: string;
+      /** B1 (`picture-contract.ts`): the asset worker generation of a job that carried one (a fallback). */
+      gen?: number;
       /** From the job's arrival to its picture sent: reads and decodes included. */
       ms: number;
       /**
@@ -403,7 +421,9 @@ export type FromAsset =
        * failed load was retried: slides drawn in a fallback font for them are drawn again.
        */
       ready?: string[];
-    };
+    }
+  /** B1 pictures (`picture-contract.ts`): picture reports, heartbeats, job spans. Dormant. */
+  | FromAssetPicture;
 
 export function fontLoads(fonts: Font[]): FontLoad[] {
   return fonts.map((f) => ({

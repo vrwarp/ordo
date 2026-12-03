@@ -1,6 +1,7 @@
 import { isControl, startHeartbeat } from '@ordo/client';
 import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
 import { RenderEngine } from '@ordo/renderer/engine.ts';
+import { FlipRing } from '@ordo/renderer/ring.ts';
 import { SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 
 /**
@@ -27,6 +28,8 @@ let early: ToRender[] = [];
 let earlyOffers: { layer: number; c: StackContent<ImageBitmap> }[] = [];
 let linkPort: MessagePort | null = null;
 let assetPort: MessagePort | null = null;
+/** B1 flip ring (T0 stub: empty until Track A fills it). */
+const ring = new FlipRing();
 
 /** To the main thread (canvas, snapshots, lifecycle). */
 function postMain(m: FromRender, transfer: Transferable[] = []): void {
@@ -200,6 +203,16 @@ function handle(m: ToRender): void {
       return;
     case 'frames':
       postLink({ t: 'frames', frames: e.clock.frames() });
+      return;
+    // B1 pictures (picture-contract.ts), T0 stubs: nothing sends these yet. A `flipCue` flips nothing and is
+    // answered 'unsupported'; `expectFlip` protects nothing; the ring is empty. Track A implements them.
+    case 'flipCue':
+      postLink({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'unsupported' });
+      return;
+    case 'expectFlip':
+      return;
+    case 'ring':
+      postLink({ t: 'ring', ring: ring.snapshot() });
       return;
     case 'tick':
     case 'init':

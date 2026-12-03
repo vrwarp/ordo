@@ -42,6 +42,8 @@ const NOT_PIXELS: Record<string, string> = {
   'frame-ring.ts': 'the output frame ring (presentation)',
   'health.ts': 'telemetry',
   'messages.ts': 'worker message types',
+  'picture-contract.ts': 'the B1 picture contract: worker message types and timing constants',
+  'ring.ts': 'the output flip ring (presentation)',
   'timing.ts': 'timing helpers',
   'cache-policy.ts': 'cache policy of the live caches',
   'bitmap-cache.ts': 'a cache of decoded bitmaps',

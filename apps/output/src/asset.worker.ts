@@ -1538,6 +1538,14 @@ function onJobMessage(m: ToAsset): void {
     case 'prune':
       images.prune(new Set(m.keep));
       return;
+    // B1 pictures (picture-contract.ts), T0 stubs: nothing sends these yet. A picture job is answered
+    // 'unsupported' (no decode); `watch` starts no heartbeat or spans; `stall` blocks nothing. Track B implements them.
+    case 'picture':
+      post({ t: 'picture', layer: m.job.layer, key: m.job.key, gen: m.job.gen, outcome: 'unsupported' });
+      return;
+    case 'watch':
+    case 'stall':
+      return;
     default:
       return;
   }

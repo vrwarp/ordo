@@ -224,6 +224,12 @@ export class LayerStack<B> {
     this.dirty = true;
   }
 
+  /**
+   * B1 (`picture-contract.ts` ExpectFlip): `key` is the armed target of a GO on this layer; until its flip no later
+   * offer may evict it. T0 STUB: protects nothing yet (only `flipPending` does, in `offer`); Track A implements it.
+   */
+  expectFlip(_key: string): void {}
+
   requestFlip(key: string, at: number, fadeMs: number, now: number): void {
     if (key === this.liveStack.key && !this.flipPending) return;
     this.flipPending = true;
