@@ -15,6 +15,10 @@
  *   first, and a bulk job's decode starts only while no interactive job is queued or running, so a warm
  *   job that started before a GO pauses at its next decode instead of decoding beside the slide job
  *   (`Steps.decode`).
+ * - **Decode pools (B1).** A job names the permit pool its decodes draw from (`LaneJob.decodePool`): the
+ *   default pool is 'general' (`maxDecodes`), and the asset worker adds 'picture' for the B1 pictures
+ *   (`decodePool: job.kind === 'picture' ? 'picture' : undefined`, design/29 B1): a picture's decode never waits
+ *   for a photo decode of a slide, and a photo decode never waits for a picture's.
  * - **Turns.** A job does its synchronous work (preparing a picture band, drawing the slide) in slices
  *   (`Steps.slice`), and each slice waits for its turn: the most urgent waiting slice runs next, in its own
  *   task, after the messages that arrived meanwhile. A props job that arrives while a slide decodes therefore
@@ -86,8 +90,20 @@ export type LaneJob = {
   rank: number;
   /** Waited for before the job starts: the font loads sent before it, so text never draws without them. */
   gate?: Promise<unknown>;
+  /** The decode permit pool (`LanesOptions.pools`); absent: 'general'. */
+  decodePool?: string;
   run(steps: Steps): Promise<void>;
+  /** Called once, right before `run` (the job really starts: not when it is queued). */
+  started?: () => void;
+  /**
+   * Called once when the job is over: after `run` settled (every decode it started settled with it), or when it was
+   * dropped before it ran. `ran`: `run` was called; `cancelled`: the job was cancelled.
+   */
+  settled?: (r: { ran: boolean; cancelled: boolean }) => void;
 };
+
+/** The default decode pool. */
+export const GENERAL_POOL = 'general';
 
 type Entry = {
   job: LaneJob;
@@ -108,8 +124,15 @@ type Chain = { running?: Entry; queue: Entry[] };
 export type LanesOptions = {
   /** Runs `fn` in a task of its own (default: a MessageChannel message, else setTimeout 0). */
   post?: (fn: () => void) => void;
-  /** Whole-file decodes at once across chains (default 2). */
+  /** Whole-file decodes at once across chains in the 'general' pool (default 2). */
   maxDecodes?: number;
+  /** Further decode pools by name, and how many decodes each runs at once (B1: `{ picture: 1 }`). */
+  pools?: Record<string, number>;
+  /**
+   * Progress (B1 heartbeat, design/29 B1 §1.3): a slice ended (`'slice'`, its duration) or a whole-file decode
+   * settled (`'decode'`). Called on this thread between two pieces of work, never inside one.
+   */
+  onProgress?: (kind: 'slice' | 'decode', ms: number) => void;
   now?: () => number;
   /** A job threw something other than `Cancelled` (its own errors are its business). */
   onError?: (err: unknown, job: LaneJob) => void;
@@ -140,12 +163,14 @@ export class Lanes {
   private pumpPosted = false;
   private seq = 0;
   private idleWaiters: (() => void)[] = [];
-  /** Decodes running, and jobs waiting for a decode permit. */
-  private decoding = 0;
+  /** Decodes running by pool, and jobs waiting for a decode permit. */
+  private decoding = new Map<string, number>();
   private decodeWaiters: Waiter[] = [];
-  /** The most decodes at once so far (tests and the bench). */
-  peakDecodes = 0;
+  private peaks = new Map<string, number>();
+  /** Permits by pool. */
+  private readonly limits = new Map<string, number>();
   readonly maxDecodes: number;
+  private readonly onProgress?: (kind: 'slice' | 'decode', ms: number) => void;
   private readonly post: (fn: () => void) => void;
   private readonly now: () => number;
   private readonly onError: (err: unknown, job: LaneJob) => void;
@@ -153,6 +178,10 @@ export class Lanes {
   constructor(opts: LanesOptions = {}) {
     this.post = opts.post ?? defaultPost();
     this.maxDecodes = Math.max(1, Math.floor(opts.maxDecodes ?? 2));
+    this.limits.set(GENERAL_POOL, this.maxDecodes);
+    for (const [name, n] of Object.entries(opts.pools ?? {}))
+      if (name !== GENERAL_POOL) this.limits.set(name, Math.max(1, Math.floor(n)));
+    this.onProgress = opts.onProgress;
     this.now = opts.now ?? (() => performance.now());
     this.onError = opts.onError ?? ((err) => console.error('[ordo asset]', err));
   }
@@ -184,12 +213,14 @@ export class Lanes {
     const set = new Set(keys);
     if (!set.size) return 0;
     let n = 0;
+    const dropped: Entry[] = [];
     for (const chain of this.chains.values()) {
       const keep: Entry[] = [];
       for (const e of chain.queue) {
         if (set.has(e.job.key)) {
           e.cancelled = true;
           n++;
+          dropped.push(e);
         } else keep.push(e);
       }
       chain.queue = keep;
@@ -212,8 +243,24 @@ export class Lanes {
       else leftDecodes.push(w);
     }
     this.decodeWaiters = leftDecodes;
+    for (const e of dropped) this.ended(e, false);
     this.settle();
     return n;
+  }
+
+  /** The most decodes at once so far in the 'general' pool (tests and the bench). */
+  get peakDecodes(): number {
+    return this.peaks.get(GENERAL_POOL) ?? 0;
+  }
+
+  /** The most decodes at once so far in a pool. */
+  peakOf(pool: string): number {
+    return this.peaks.get(pool) ?? 0;
+  }
+
+  /** Decodes running now in a pool. */
+  decodingIn(pool: string): number {
+    return this.decoding.get(pool) ?? 0;
   }
 
   /** Jobs queued or running. */
@@ -270,7 +317,16 @@ export class Lanes {
     return false;
   }
 
+  private ended(e: Entry, ran: boolean): void {
+    try {
+      e.job.settled?.({ ran, cancelled: e.cancelled });
+    } catch (err) {
+      this.onError(err, e.job);
+    }
+  }
+
   private async exec(chain: Chain, e: Entry): Promise<void> {
+    let ran = false;
     try {
       if (e.job.gate) {
         const t = this.now();
@@ -280,11 +336,14 @@ export class Lanes {
       // The time it spent in its queue.
       e.waited += this.startedAt(e);
       if (e.cancelled) throw new Cancelled();
+      ran = true;
+      e.job.started?.();
       await e.job.run(this.steps(e));
     } catch (err) {
       if (!(err instanceof Cancelled)) this.onError(err, e.job);
     } finally {
       chain.running = undefined;
+      this.ended(e, ran);
       this.start(chain);
       // Bulk work waiting for the interactive jobs may start now, and its decodes.
       for (const c of this.chains.values()) this.start(c);
@@ -326,6 +385,7 @@ export class Lanes {
             e.busy += d;
             e.slices++;
             if (d > e.longest) e.longest = d;
+            this.onProgress?.('slice', d);
           }
         } finally {
           this.release();
@@ -335,12 +395,17 @@ export class Lanes {
         if (e.cancelled) throw new Cancelled();
       },
       decode: async <T>(fn: () => Promise<T>): Promise<T> => {
+        const pool = this.poolOf(e);
         await this.decodePermit(e);
+        const t0 = this.now();
+        let ran = false;
         try {
           if (e.cancelled) throw new Cancelled();
+          ran = true;
           return await fn();
         } finally {
-          this.decoding--;
+          this.decoding.set(pool, this.decodingIn(pool) - 1);
+          if (ran) this.onProgress?.('decode', this.now() - t0);
           this.grantDecodes();
         }
       },
@@ -395,12 +460,23 @@ export class Lanes {
     });
   }
 
-  /** Hand out decode permits: the most urgent waiting job first; a bulk one only while nothing interactive. */
+  /** The pool a job's decodes draw from: its own if this lanes has it, else the general one. */
+  private poolOf(e: Entry): string {
+    const p = e.job.decodePool;
+    return p !== undefined && this.limits.has(p) ? p : GENERAL_POOL;
+  }
+
+  /**
+   * Hand out decode permits, pool by pool: the most urgent waiting job of the pool first; a bulk one only while
+   * nothing interactive. A pool's permits never go to another pool's waiters.
+   */
   private grantDecodes(): void {
-    while (this.decoding < this.maxDecodes && this.decodeWaiters.length) {
+    for (;;) {
       let best = -1;
       for (let i = 0; i < this.decodeWaiters.length; i++) {
         const a = this.decodeWaiters[i]!.e;
+        const pool = this.poolOf(a);
+        if (this.decodingIn(pool) >= (this.limits.get(pool) ?? 1)) continue;
         if (a.job.rank >= RANK.bulk && this.interactiveBusy()) continue;
         const b = best >= 0 ? this.decodeWaiters[best]!.e : undefined;
         if (!b || a.job.rank < b.job.rank || (a.job.rank === b.job.rank && a.seq < b.seq)) best = i;
@@ -408,8 +484,10 @@ export class Lanes {
       if (best < 0) return;
       const w = this.decodeWaiters.splice(best, 1)[0]!;
       w.e.waited += this.now() - w.at;
-      this.decoding++;
-      if (this.decoding > this.peakDecodes) this.peakDecodes = this.decoding;
+      const pool = this.poolOf(w.e);
+      const n = this.decodingIn(pool) + 1;
+      this.decoding.set(pool, n);
+      if (n > (this.peaks.get(pool) ?? 0)) this.peaks.set(pool, n);
       w.resolve();
     }
   }

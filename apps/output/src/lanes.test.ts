@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Cancelled, type LaneJob, Lanes, RANK, type Steps, laneOf } from './lanes.ts';
+import { Cancelled, type LaneJob, Lanes, type LanesOptions, RANK, type Steps, laneOf } from './lanes.ts';
 
 /*
  * The raster lanes with fakes (design/27 §7.5): a task poster whose tasks run only when the test says, a
  * clock the test moves, and jobs whose slices log what ran. A slice's "work" advances the clock.
  */
 
-function harness() {
+function harness(opts: Pick<LanesOptions, 'pools' | 'onProgress'> = {}) {
   let clock = 0;
   const tasks: (() => void)[] = [];
   const errors: unknown[] = [];
@@ -14,6 +14,7 @@ function harness() {
     post: (fn) => tasks.push(fn),
     now: () => clock,
     onError: (err) => errors.push(err),
+    ...opts,
   });
   /** Let every microtask run (job continuations) without running a posted task. */
   const settle = () => new Promise<void>((r) => setImmediate(r));
@@ -435,5 +436,134 @@ describe('raster lanes: decodes across chains', () => {
     await h.drain();
     expect(started).toEqual(['a', 'b']);
     expect(h.lanes.size).toBe(0);
+  });
+});
+
+describe('raster lanes: named decode pools (B1, design/29 B1)', () => {
+  function pending() {
+    let done!: () => void;
+    const p = new Promise<void>((r) => (done = r));
+    return { p, done };
+  }
+
+  it("a picture decode never waits for the general pool's photo decodes, and a photo decode never waits for a picture's", async () => {
+    const h = harness({ pools: { picture: 1 } });
+    const photos = [pending(), pending()];
+    const pic = pending();
+    const started: string[] = [];
+    const dec = (k: string, wait: Promise<void>) => (_: number, s: Steps) =>
+      s.decode(async () => {
+        started.push(k);
+        await wait;
+      });
+    // Two photo decodes fill the general pool (2 permits) ...
+    h.lanes.push(
+      h.job('photo1', { chain: 'layer 1', rank: RANK.live, slices: 2 }, dec('photo1', photos[0]!.p)),
+    );
+    h.lanes.push(
+      h.job('photo2', { chain: 'layer 2', rank: RANK.live, slices: 2 }, dec('photo2', photos[1]!.p)),
+    );
+    // ... and a picture, less urgent, still decodes at once in its own pool.
+    h.lanes.push({
+      ...h.job('pic', { chain: 'picture', rank: RANK.armed, slices: 2 }, dec('pic', pic.p)),
+      decodePool: 'picture',
+    });
+    await h.drain();
+    expect(started).toEqual(['photo1', 'photo2', 'pic']);
+    expect(h.lanes.decodingIn('general')).toBe(2);
+    expect(h.lanes.decodingIn('picture')).toBe(1);
+    // A third photo waits for a general permit, not for the picture; a second picture waits for the picture's.
+    h.lanes.push(
+      h.job('photo3', { chain: 'layer 3', rank: RANK.live, slices: 2 }, dec('photo3', Promise.resolve())),
+    );
+    h.lanes.push({
+      ...h.job('pic2', { chain: 'picture2', rank: RANK.live, slices: 2 }, dec('pic2', Promise.resolve())),
+      decodePool: 'picture',
+    });
+    await h.drain();
+    expect(started).toEqual(['photo1', 'photo2', 'pic']);
+    photos[0]!.done();
+    await h.drain();
+    expect(started).toEqual(['photo1', 'photo2', 'pic', 'photo3']);
+    pic.done();
+    await h.drain();
+    expect(started).toEqual(['photo1', 'photo2', 'pic', 'photo3', 'pic2']);
+    photos[1]!.done();
+    await h.drain();
+    expect(h.lanes.peakDecodes).toBe(2);
+    expect(h.lanes.peakOf('picture')).toBe(1);
+    expect(h.lanes.size).toBe(0);
+  });
+
+  it("a pool this lanes does not have is the general pool's", async () => {
+    const h = harness();
+    const hold = pending();
+    const started: string[] = [];
+    const dec = (k: string) => (_: number, s: Steps) =>
+      s.decode(async () => {
+        started.push(k);
+        await hold.p;
+      });
+    for (const k of ['a', 'b', 'c'])
+      h.lanes.push({ ...h.job(k, { chain: k, slices: 2 }, dec(k)), decodePool: 'picture' });
+    await h.drain();
+    expect(started).toEqual(['a', 'b']);
+    hold.done();
+    await h.drain();
+    expect(started).toEqual(['a', 'b', 'c']);
+  });
+
+  it('started runs once before run; settled once after run settled, or at once for a job dropped before it ran', async () => {
+    const h = harness({ pools: { picture: 1 } });
+    const hold = pending();
+    const events: string[] = [];
+    const mk = (k: string, chain: string, between?: (i: number, s: Steps) => Promise<void>): LaneJob => ({
+      ...h.job(k, { chain, slices: 2 }, between),
+      started: () => events.push(`start ${k}`),
+      settled: (r) => events.push(`end ${k} ran=${r.ran} cancelled=${r.cancelled}`),
+    });
+    h.lanes.push(
+      mk('a', 'x', (_, s) =>
+        s.decode(async () => {
+          events.push('decode a');
+          await hold.p;
+          events.push('decoded a');
+        }),
+      ),
+    );
+    h.lanes.push(mk('b', 'x'));
+    await h.drain();
+    expect(events).toEqual(['start a', 'decode a']);
+    // b, queued, is dropped: settled at once. a, decoding, is cancelled: settled only once its decode settled.
+    h.lanes.cancel(['a', 'b']);
+    expect(events).toEqual(['start a', 'decode a', 'end b ran=false cancelled=true']);
+    hold.done();
+    await h.drain();
+    expect(events).toEqual([
+      'start a',
+      'decode a',
+      'end b ran=false cancelled=true',
+      'decoded a',
+      'end a ran=true cancelled=true',
+    ]);
+  });
+
+  it('reports progress after every slice (its duration) and every settled decode, between pieces of work', async () => {
+    const progress: string[] = [];
+    const h = harness({ onProgress: (k, ms) => progress.push(`${k} ${ms}`) });
+    const hold = pending();
+    h.lanes.push(
+      h.job('a', { slices: 2, ms: 12 }, (_, s) =>
+        s.decode(async () => {
+          h.tick(30);
+          await hold.p;
+        }),
+      ),
+    );
+    await h.drain();
+    expect(progress).toEqual(['slice 12']);
+    hold.done();
+    await h.drain();
+    expect(progress).toEqual(['slice 12', 'decode 30', 'slice 12']);
   });
 });
