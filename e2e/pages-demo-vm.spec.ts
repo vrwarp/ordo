@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { portOf } from './ports.ts';
+import { PRERENDER_ON } from '../packages/domain/src/prerender.ts';
 
 /**
  * The GitHub Pages demo's VM hub (docs/design/26-pages-demo.md, "The VM hub"): the real hub, in a Linux machine
@@ -127,6 +128,8 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
   await expect(page.getByText('Hub connected')).toBeVisible({ timeout: 30_000 });
   const health = await page.evaluate(async () => (await fetch('api/v1/health')).json());
   expect(health).toMatchObject({ ok: true, library: 'up' });
+  // Q120 (one switch for all hubs): the VM hub is on `auto`, so it answers what the release's switch says.
+  expect(health.prerender).toBe(PRERENDER_ON ? 'on' : 'off');
   await page.evaluate(() => {
     location.hash = '#/library';
   });

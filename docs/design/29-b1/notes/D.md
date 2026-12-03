@@ -179,3 +179,18 @@ Both ways, full `vitest run` (taskset 2,3 and 0,1, nice 19, concurrently, 09:15-
   parse fails inside its worker" (21 s, a timing test under nice 19 on 2 shared CPUs; the round-8 notes record review2
   as timing-flaky on main); alone it passes (34 passed with prerender-switch). Not changed.
   The first trial (goLive.prerender, 3 failures) is in D6 prep above.
+
+## D5 continued: the demo VM hub with the flip
+
+Spec: e2e/pages-demo-vm.spec.ts now asserts the VM hub's public /health `prerender` equals `PRERENDER_ON ? 'on' : 'off'`
+right after the first visit (Q120), so with flip.patch applied it asserts `on`.
+Run with the flip (scratch worktree with flip.patch, `pnpm build`, then `pnpm build:pages` with ORDO_VM_NODE=/opt/node24,
+ORDO_VM_CACHE, and ORDO_VM_EXTRA_CA=/root/.ccr/ca-bundle.crt for this container's TLS-inspecting proxy, heavy lock,
+09:37-10:00 UTC): the apps built; the static ffmpeg built and cached; the Alpine system image built (177 MiB); the
+snapshot step FAILED: "the hub in the VM did not become healthy in 600 s" (the guest's process list shows no node
+process; build-vm.ts prints no hub.log, so the cause inside the guest is not visible). The same flipped hub build,
+started on the host with the VM's environment (ORDO_LIBREOFFICE=off, no ORDO_PRERENDER, ORDO_MIN_FREE_GB=0), was healthy
+in under 1 s and answered `"prerender":"on"`, library up. A no-flip VM build for comparison was not run (another 25
+minutes of heavy lock), so whether the guest failure is this container's (likely: proxy, guest downloads) or the flip's
+is OPEN. The pages-demo-vm spec was therefore NOT run. Recommendation: Integrate runs the e2e job that builds the VM in
+CI (pages.yml / e2e) on the PR with the flip, or a local no-flip VM build first to tell the two apart.
