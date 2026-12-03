@@ -297,6 +297,26 @@ export const PORT_TABLE = {
     spec: 'pptx-raster.spec.ts',
     what: '0 hub without LibreOffice with Chromium and ORDO_PRERENDER=on (the picture of shapes, the screen, Reset slide, Re-import), 1 hub without LibreOffice and without Chromium (the same deck as today, and says so)',
   },
+  // B1 "Pictures on" (docs/design/29-b1/rebuild-plan.md, T0): the picture arms on a hub without LibreOffice (PR CI) and
+  // with it (its own file, the LO-hub H and I @nightly, Q124.a), and one spare block for a B1 spec not yet named.
+  prerender: {
+    offset: 600,
+    count: 4,
+    spec: 'prerender.spec.ts',
+    what: '0 hub without LibreOffice and ORDO_PRERENDER=on, 1 the same hub restarted or a second hub (take-over, hub restart), 2 TCP proxy, 3 spare',
+  },
+  'prerender-lo': {
+    offset: 610,
+    count: 4,
+    spec: 'prerender-lo.spec.ts',
+    what: '0 hub with LibreOffice and ORDO_PRERENDER=on, 1 the same hub restarted or a second hub, 2 TCP proxy, 3 spare',
+  },
+  'prerender-spare': {
+    offset: 620,
+    count: 4,
+    spec: 'prerender-spare.spec.ts',
+    what: 'reserved for a B1 spec not yet named (rename the row and its spec together)',
+  },
   // The Electron shell (apps/shell), project electron-shell.
   'electron-shell': {
     offset: 700,
