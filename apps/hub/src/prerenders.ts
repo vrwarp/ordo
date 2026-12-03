@@ -103,15 +103,27 @@ export class PrerenderIndex {
     this.db = db;
   }
 
-  /** The keys of a presentation's current revision. */
+  /**
+   * The key of each slide of a presentation's current revision: the slide's NEWEST row. Rows are additive per revision
+   * (a font or picture change adds the new key beside the old one, prerenderkeys.ts, so a bake that started before the
+   * change still lands), but only the newest is the slide's key: an older one's picture is a stand-by when its stand-by
+   * id is the newest row's (a font upload, W39), else no picture of the slide (a picture file replaced: drawn live).
+   */
+  private currentRows(presentationId: string): { slide_id: string; key: string; standby_id: string }[] {
+    const all = this.db
+      .prepare(
+        `SELECT k.slide_id, k.key, k.standby_id FROM prerender_keys k JOIN presentations p ON p.id = k.presentation_id AND p.rev = k.rev
+         WHERE k.presentation_id = ? ORDER BY k.slide_id, k.created_at DESC, k.rowid DESC`,
+      )
+      .all(presentationId) as { slide_id: string; key: string; standby_id: string }[];
+    const out: { slide_id: string; key: string; standby_id: string }[] = [];
+    for (const r of all) if (out.at(-1)?.slide_id !== r.slide_id) out.push(r);
+    return out;
+  }
+
+  /** The keys of a presentation's current revision: each slide's newest (`currentRows`). */
   keySet(presentationId: string): string[] {
-    return (
-      this.db
-        .prepare(
-          `SELECT DISTINCT k.key FROM prerender_keys k JOIN presentations p ON p.id = k.presentation_id AND p.rev = k.rev WHERE k.presentation_id = ? ORDER BY k.key`,
-        )
-        .all(presentationId) as { key: string }[]
-    ).map((r) => r.key);
+    return [...new Set(this.currentRows(presentationId).map((r) => r.key))].sort();
   }
 
   /** The newest revision of a presentation that has key rows. */
@@ -387,13 +399,9 @@ export class PrerenderIndex {
     presentationId: string,
     file: (hash: string) => FileRef | undefined,
   ): { keys: string[]; rows: PrerenderRow[] } {
-    const cur = this.db
-      .prepare(
-        `SELECT k.slide_id, k.key, k.standby_id FROM prerender_keys k JOIN presentations p ON p.id = k.presentation_id AND p.rev = k.rev WHERE k.presentation_id = ? ORDER BY k.slide_id, k.key`,
-      )
-      .all(presentationId) as { slide_id: string; key: string; standby_id: string }[];
+    const cur = this.currentRows(presentationId);
     if (!cur.length) return { keys: [], rows: [] };
-    const keys = [...new Set(cur.map((r) => r.key))];
+    const keys = [...new Set(cur.map((r) => r.key))].sort();
     const pics = this.db
       .prepare(
         `SELECT key, size, standby_id, hash, created_at FROM prerenders WHERE presentation_id = ? AND size IN (3840, 1920) ORDER BY created_at DESC`,
