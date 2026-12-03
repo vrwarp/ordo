@@ -1,0 +1,16 @@
+b5: no progress beat between pieces of work. Red: apps/output/src/picture-decode.test.ts (beats between pieces of work).
+Run: pnpm mutate b5 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+index ada3117..d8e0c44 100644
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -181,7 +181,7 @@ export class PictureQueue<B extends Bitmap> {
+    */
+   progress(): void {
+     const w = this.watching;
+-    if (w && this.host.now() - this.lastBeatAt >= w.beatMs / 2) this.beat();
++    if (w && false) this.beat();
+   }
+ 
+   /** A span of a job outside this queue (a slide, an image, a warm job), stamped with the watch's generation. */

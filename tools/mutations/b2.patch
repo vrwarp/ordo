@@ -1,0 +1,21 @@
+b2: admission removed: while the most urgent job waits for its slot, a lower rank with a free slot starts. Red: apps/output/src/picture-decode.test.ts (R2 never starts while a live job waits; contract rank property).
+Run: pnpm mutate b2 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+index ada3117..11649a6 100644
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -255,9 +255,10 @@ export class PictureQueue<B extends Bitmap> {
+       let best: Entry | undefined;
+       for (const e of this.waiting) if (!best || order(e, best) < 0) best = e;
+       if (!best) return;
+-      if (this.busy(best.kind) >= this.slots[best.kind]) return;
+-      // Admission, stated once more for the reader: `best` is the most urgent, so no live job waits behind it.
+-      if (!isLiveRank(best.rank) && this.waiting.some((w) => isLiveRank(w.rank))) return;
++      if (this.busy(best.kind) >= this.slots[best.kind]) {
++        best = [...this.waiting].sort(order).find((w) => this.busy(w.kind) < this.slots[w.kind]);
++        if (!best) return;
++      }
+       this.waiting = this.waiting.filter((w) => w !== best);
+       this.start(best);
+     }

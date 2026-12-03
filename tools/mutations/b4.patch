@@ -1,0 +1,16 @@
+b4: no 1920 cap: a row above 1920x1080 is decoded. Red: apps/output/src/picture-decode.test.ts (contract: refuses wider than 1920; taller than 1080).
+Run: pnpm mutate b4 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+index ada3117..2f169a7 100644
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -128,7 +128,7 @@ export class PictureQueue<B extends Bitmap> {
+ 
+   /** A picture job: refused at once above the cap, else queued by rank. */
+   picture(job: PictureJob): void {
+-    if (job.w > PICTURE_MAX_WIDTH || job.h > PICTURE_MAX_HEIGHT || !(job.w > 0) || !(job.h > 0)) {
++    if (!(job.w > 0) || !(job.h > 0)) {
+       this.report(job, { outcome: 'refused' });
+       return;
+     }

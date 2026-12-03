@@ -1,0 +1,16 @@
+m8: the picture decode pool is merged with the photo (general) pool. Red: apps/output/src/asset.worker.test.ts (B1 picture jobs: a picture's decode never waits for the slides' photo decodes).
+Run: pnpm mutate m8 -- npx vitest run apps/output/src/asset.worker.test.ts -t B1
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 770fa31..b0e8cf3 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -198,7 +198,7 @@ const lanes = new Lanes({
+ 
+ /** The decode pool of a lane job: a picture's own, else the general one (design/29 B1, Track B). */
+ function decodePoolOf(job: { kind: string }): string | undefined {
+-  return job.kind === 'picture' ? 'picture' : undefined;
++  return job.kind === 'picture' ? undefined : undefined;
+ }
+ 
+ /**
