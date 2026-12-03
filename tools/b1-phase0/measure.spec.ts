@@ -27,12 +27,14 @@ const OUT = process.env.P0_OUT ?? 'test-results/b1-phase0';
 const PHOTOS = 60;
 const SLIDES = 30;
 const PER_SLIDE = 9; // one full-bleed photo and eight tiles
+/** The photos' size (P0_PHOTO, default a 12 MP phone photo). */
+const PHOTO = process.env.P0_PHOTO ?? '4032x3024';
 
 function makePhotos(dir: string): string[] {
   mkdirSync(dir, { recursive: true });
   const files: string[] = [];
   for (let i = 0; i < PHOTOS; i++) {
-    const f = join(dir, `photo-${i}.jpg`);
+    const f = join(dir, `photo-${PHOTO}-${i}.jpg`);
     execFileSync('ffmpeg', [
       '-y',
       '-loglevel',
@@ -40,7 +42,7 @@ function makePhotos(dir: string): string[] {
       '-f',
       'lavfi',
       '-i',
-      `testsrc2=s=4032x3024:r=1,hue=h=${(i * 37) % 360},noise=alls=35:allf=u:all_seed=${i + 1}`,
+      `testsrc2=s=${PHOTO}:r=1,hue=h=${(i * 37) % 360},noise=alls=35:allf=u:all_seed=${i + 1}`,
       '-frames:v',
       '1',
       '-q:v',
@@ -200,6 +202,7 @@ test('B1 phase 0: live-draw cost and worker load at 1080 on a photo-heavy deck',
       join(OUT, `run-${run}.json`),
       JSON.stringify({
         run,
+        photo: PHOTO,
         hubHealth: health,
         gos,
         phases,
