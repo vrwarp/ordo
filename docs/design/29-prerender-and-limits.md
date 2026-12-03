@@ -650,6 +650,33 @@ stand-in.
 **Hub without its library process**: the live process serves the live service's slide pages and pictures from its
 index (`apps/hub/src/liveproc.ts:227-237`).
 
+<!-- b1:chain -->
+**B1 (0.13.0, "Pictures on"): the chain the outputs ship with.** The owner's decisions Q104-Q119, Q123 and Q127 replace
+the chain above for this release; the slide pages stay unread by screens (`PRERENDER_FILES` and `GOLIVE_SLIDE_PAGES`
+stay false), so step 2 is the live draw of the slide as the presentation stores it, not of its file.
+1. **Picture.** The link worker picks a row of `resolved.prerenders` or `state.prerendered` when the look is
+   `authored`; whether its file is there is the link worker's to know. A screen never decodes a picture wider than 1920
+   (Q110.c): a wider window, `?res=3840x2160` included, upscales the 1920 copy when it composites (Q106), and the link
+   leaves the files only a 3840 row names out of its cache fill (`screenFiles`, `goLive.ts`; the manifest and its id stay
+   the hub's). Outputs default to 1920x1080 whatever the display's pixel ratio (Q105.a); 4K alarms go to Diagnostics.
+2. **Fallback**: the slide drawn live, started AT THE GO when the link's cache probe says the picture is not ready
+   (Q119; a ready picture adds no fallback job). Whichever of picture and fallback is ready first is shown; a later
+   picture replaces the fallback only while that cue is still the live cue, never an older one. The probe is checked
+   again when the flip happens: a picture evicted in between starts the fallback at once.
+3. **Stand-in**, flipped at the give-up if neither is held, then the hold image. The give-up comes 150 ms after the
+   link RECEIVED the GO (`PICTURE_FIRST_DRAW_MS`), on a monotonic clock (Q127; the wall clock only in the trace), checked
+   on every link message and render tick as well as by its timer; a cue already live when its job is first sent (a render
+   restart, late rows, a take-over, a hub restart) gives up 150 ms after that send, never at once. The hold bound the
+   tests apply is 183.3 ms (150 + two frames at 60 Hz), less the timer's own measured lateness (Q112.a, Q116.a).
+4. **A stalled asset worker** (no heartbeat for 120 ms, or a job past 400 ms while a live cue waits, Q123.a): the
+   stand-in or hold image is flipped at once, the worker is replaced, and only the live cue's jobs are sent again; this
+   path may exceed the 150 ms first-draw bound.
+Every GO's older jobs (picture and fallback) are cancelled; the newest live GO's fallback ranks first in the asset
+worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,
+never drawn) is not a lost GO (Q109.a); everything else is. Rapid GOs on a 2-CPU hub with LibreOffice can still leave a
+cue drawn only by its fallback; the residue is printed by the timing arms and listed in the release notes.
+<!-- /b1:chain -->
+
 ### 1.7 Outputs: fetch, cache, fade, overrides
 
 - goLive lists `ResolvedPlaylist.prerenders?: { presentationId, slideId, key, size, file, standby? }[]` (the newest
@@ -659,7 +686,7 @@ index (`apps/hub/src/liveproc.ts:227-237`).
   line, never a refusal. Files are listed in cue order from the first cue; past 20,000 listed files
   (`GOLIVE_GEOM_FILES_MAX`, `goLive.ts:408`, which today skips the rest silently, :429) the rest are not listed and a
   critical line says so (W60).
-- A screen fetches only the sizes it draws: up to 1920 wide the 1920 copy, wider both.
+- A screen fetches only the sizes it draws: the 1920 copy (B1: never a wider one, `screenFiles`; see §1.6).
 - Fill order (`link-core.ts:1692`, today fonts, images, then the rest): fonts, then pictures in cue order from the
   live cue, then the pages of slides that have no picture, then the rest (videos), then the pages of slides that
   have a picture (needed only if a picture fails, or for a background-override cue without its variant), which are

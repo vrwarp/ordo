@@ -89,3 +89,24 @@ The go-live bake gate: `canBake` refuses in the demo (`input.demo`) before anyth
 capabilities.ts:272), so a demo service with heavy slides shows W33 and draws them live (see the owner question below).
 Open: the runbook sentence for pictures in lib/checklist.ts (the owner's exact words, "Q78.a", were in a lost brief;
 not guessed).
+
+## D6 prep: goLive tests made independent of the constant, and an offline W33 defect fixed
+
+Trial flip (PRERENDER_ON=true in a scratch worktree, /home/user/wt/D-flip) of `packages apps/operator apps/output
+apps/demo apps/editor e2e tools` (taskset 2,3): 3 failed | 5656 passed | 1 skipped, all three in
+packages/domain/src/goLive.prerender.test.ts. Two read the default switch while meaning "off" (a missing use; W40 slide
+file); they now pin `prerenderOn: false` (their subject is not W33, which the next assertion tests with `prerenderOn:
+true`; nothing is loosened). The third is a real defect: an OFFLINE resolve (no file index: the operator PC from its
+cache) has no picture rows to read, yet with the switch on it judged every pre-rendered slide pictureless and wrote a
+W33 line. geomFiles now judges only with an index ("nothing is judged missing" offline, as its own comment says). New
+assertion in the offline case: `prerenderOn: true` -> no degraded line. Red: "expected [ { cueIndex: +0, …(2) } ] to be
+undefined", 1 failed | 14 passed. Green: domain 464 passed (incl. operator degraded).
+
+## D7 design 29 §1.6: the B1 chain
+
+A `<!-- b1:chain -->` block in §1.6 states the chain B1 ships (picture at most 1920 and upscaled; fallback live draw at
+the GO when the probe says not ready, revalidated at the flip; stand-in at GO-receipt+150 ms on a monotonic clock with
+tick checks and the liveSince rule; the 183.3 ms bound; the stalled-worker path 120/400 ms; cancel and rank; Q109.a
+classification and the printed residue), with the owner question numbers; §1.7's "A screen fetches only the sizes it
+draws" now says the 1920 copy only (`screenFiles`). It states decisions, not measurements; the tracks building the
+output side (A, B, C1) and Integrate correct it if the built code differs.
