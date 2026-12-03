@@ -160,3 +160,22 @@ run measures only the hub serving it; the OUTPUT side of that fill (download, ha
 copies on the same 2 CPUs during the first GOs) is not measured here and is a plausible contributor to late early GOs:
 recommended as an arm H variant (fill with and without the 3840 copies) once C1 applies `screenFiles`.
 Limits: loopback, no browser, nice 19 on a shared machine, per-window CPU only (10 ms ticks), sequential not paired.
+
+## D6 the flip, prepared as docs/design/29-b1/flip.patch (NOT applied; for Integrate)
+
+Content (made with `git diff` on a scratch worktree at 93812da; `git apply --check` clean on the branch): PRERENDER_ON =
+true with its comment (every hub on auto, the demo VM hub included, Q120); prerender.test.ts's pin (on since B1); design
+29 line 27, §1.11 "true since B1, 0.13.0", §9 r2b.1 "B1 lifted it"; design 11 (two "(false)"), design 12 (auto = on since
+B1). Not in it, for Integrate (not D's files): design 10, 13 and 27 mention the switch as false; the protocol/prerender
+digests; APP_VERSION. The patch does not need any test change: the constant-dependent tests were made independent on
+the branch first (ba400cd: two goLive tests pin `prerenderOn:false`; 93812da: PS5 follows the constant).
+Apply at Integrate: `git apply docs/design/29-b1/flip.patch && git rm docs/design/29-b1/flip.patch` in ONE commit.
+
+Both ways, full `vitest run` (taskset 2,3 and 0,1, nice 19, concurrently, 09:15-09:36 UTC):
+- flip (constant true) at 286877e + patch: 1 failed | 6810 passed | 1 skipped (590 files). The failure was PS5 "a live
+  service without the option is as it was" (it read the default as off); fixed on the branch (93812da), then
+  prerender-switch + review2 with the flip: 34 passed.
+- no flip (constant false) at 286877e: 1 failed | 6810 passed | 1 skipped. The failure: review2.test.ts "item 6: a runaway
+  parse fails inside its worker" (21 s, a timing test under nice 19 on 2 shared CPUs; the round-8 notes record review2
+  as timing-flaky on main); alone it passes (34 passed with prerender-switch). Not changed.
+The first trial (goLive.prerender, 3 failures) is in D6 prep above.
