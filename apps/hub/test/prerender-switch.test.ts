@@ -400,10 +400,10 @@ describe('goLive on an off hub (PS5, PS6, PS7)', () => {
     expect(pictureLines(r)).toEqual([]);
   });
 
-  it('PS5: a live service without the option is as it was', async () => {
+  it('PS5: a live service without the option follows the domain constant (no picture line before the switch commit, W33 after)', async () => {
     const { r } = await resolved(undefined, true);
     expect(r.prerenderKeys).toHaveLength(1);
-    expect(pictureLines(r)).toEqual([]);
+    expect(pictureLines(r)).toHaveLength(PRERENDER_ON ? 1 : 0);
   });
 
   it('PS6: the goLive worker lists none of a bundle that carries rows and keys when it is told pictures are off, and all when it is not told', async () => {
