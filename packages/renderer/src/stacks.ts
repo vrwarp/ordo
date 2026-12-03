@@ -43,6 +43,13 @@ export type StackContent<B> = {
   x?: number;
   y?: number;
   /**
+   * SRC_BITMAP: device px per bitmap px when composited (default 1). A B1 picture is decoded at most 1920 wide
+   * (Q110.c) and a wider window upscales it here, at composite time (Canvas 2D: the drawImage destination size;
+   * WebGPU: the rect uniform and a clamped linear sample), never at decode. Kept in [1, MAX_COMPOSITE_SCALE]: a
+   * window narrower than the bitmap gets a bitmap decoded at its own size (scale 1).
+   */
+  scale?: number;
+  /**
    * `bitmap` is full-frame and opaque (every pixel's alpha is 1): the compositors draw it without blending
    * (WebGPU: the replace pipeline; Canvas 2D: 'copy') and skip the clear and the layers under it while it
    * shows at full weight.
@@ -82,6 +89,8 @@ export class Stack<B> {
   /** See StackContent: the offset of `bitmap` (a tight sprite) and whether it is full-frame and opaque. */
   x = 0;
   y = 0;
+  /** SRC_BITMAP: see StackContent.scale (1: drawn 1:1). */
+  scale = 1;
   opaque = false;
   videoSlot = -1;
   fit = FIT_COVER;
@@ -388,6 +397,7 @@ export class LayerStack<B> {
     live.bitmap = inc.bitmap;
     live.x = inc.x;
     live.y = inc.y;
+    live.scale = inc.scale;
     live.opaque = inc.opaque;
     live.cueIndex = inc.cueIndex;
     live.version = inc.version;
@@ -426,6 +436,7 @@ export class LayerStack<B> {
     a.bitmap = q.bitmap;
     a.x = q.x;
     a.y = q.y;
+    a.scale = q.scale;
     a.opaque = q.opaque;
     a.videoSlot = q.videoSlot;
     a.fit = q.fit;
@@ -454,6 +465,7 @@ export class LayerStack<B> {
     s.kind = SRC_EMPTY;
     s.x = 0;
     s.y = 0;
+    s.scale = 1;
     s.opaque = false;
     s.overX = 0;
     s.overY = 0;
@@ -473,6 +485,7 @@ export class LayerStack<B> {
     s.bitmap = c.bitmap ?? null;
     s.x = offset(c.x);
     s.y = offset(c.y);
+    s.scale = s.kind === SRC_BITMAP ? compositeScale(c.scale) : 1;
     s.opaque = c.opaque === true && s.kind === SRC_BITMAP && s.x === 0 && s.y === 0;
     s.videoSlot = c.videoSlot ?? -1;
     s.fit = c.fit ?? FIT_COVER;
@@ -504,6 +517,14 @@ export class LayerStack<B> {
 export function holdsBitmaps(s: Stack<unknown>): boolean {
   /* @hot */
   return (s.kind === SRC_BITMAP || s.kind === SRC_SCENE) && (s.bitmap !== null || s.over !== null);
+}
+
+/** The largest composite scale (a 1920 picture on a 7680 window is 4; the bound keeps a rect finite). */
+export const MAX_COMPOSITE_SCALE = 8;
+
+/** A composite scale: finite, in [1, MAX_COMPOSITE_SCALE]; anything else is 1. */
+export function compositeScale(v: number | undefined): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.min(v, MAX_COMPOSITE_SCALE) : 1;
 }
 
 /** A sprite offset: whole device px, at least 0, finite (bounded so an offset can never overflow a rect). */

@@ -103,8 +103,8 @@ export function opaqueLive(ls: LayerStack<ImageBitmap>, width: number, height: n
     b !== null &&
     s.x === 0 &&
     s.y === 0 &&
-    b.width >= width &&
-    b.height >= height
+    b.width * s.scale >= width &&
+    b.height * s.scale >= height
   );
 }
 

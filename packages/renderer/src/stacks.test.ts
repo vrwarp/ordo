@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { FIT_CONTAIN, FIT_COVER, LayerStack, SRC_BITMAP, fitRect } from './stacks.ts';
+import { opaqueLive } from './compositor.ts';
+import {
+  FIT_CONTAIN,
+  FIT_COVER,
+  LayerStack,
+  MAX_COMPOSITE_SCALE,
+  SRC_BITMAP,
+  SRC_VIDEO,
+  compositeScale,
+  fitRect,
+} from './stacks.ts';
 
 type B = { id: string; closed: boolean };
 const F = 1000 / 60;
@@ -328,5 +338,43 @@ describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; design/29 B1 §1
     ls.requestFlip('A', 1000, 0, 900);
     ls.tick(1000, F);
     expect([ls.flips, ls.lateFlips]).toEqual([1, 0]);
+  });
+});
+
+describe('LayerStack: composite scale (B1 1920 pictures on a wider window, Q110.c)', () => {
+  it('keeps a bitmap scale in [1, MAX_COMPOSITE_SCALE]; anything else, and every non-bitmap, is 1', () => {
+    expect(
+      [2, 1, 1.5, 0.5, 0, -2, Number.NaN, Number.POSITIVE_INFINITY, undefined, 100].map(compositeScale),
+    ).toEqual([2, 1, 1.5, 1, 1, 1, 1, 1, 1, MAX_COMPOSITE_SCALE]);
+    const { ls } = setup();
+    ls.offer({ key: 'V', kind: SRC_VIDEO, videoSlot: 0, scale: 2 });
+    expect(ls.armedStack.scale).toBe(1);
+  });
+
+  it('carries the scale through the queue, the flip and a clear', () => {
+    const { ls } = setup();
+    ls.offer({ key: 'A', kind: SRC_BITMAP, bitmap: { id: 'a', closed: false } });
+    ls.expectFlip('A');
+    ls.offer({ key: 'P', kind: SRC_BITMAP, bitmap: { id: 'p', closed: false }, scale: 2 });
+    expect(ls.queued.scale).toBe(2);
+    ls.requestFlip('A', 0, 0, 0);
+    ls.tick(0, F);
+    expect([ls.liveStack.scale, ls.armedStack.key, ls.armedStack.scale]).toEqual([1, 'P', 2]);
+    ls.requestFlip('P', 20, 0, 20);
+    ls.tick(20, F);
+    expect(ls.liveStack.scale).toBe(2);
+    ls.requestFlip('', 40, 0, 40);
+    ls.tick(40, F);
+    expect(ls.liveStack.scale).toBe(1);
+  });
+
+  it('a scaled opaque full-frame bitmap hides the layers under it (opaqueLive)', () => {
+    const ls = new LayerStack<ImageBitmap>();
+    const b = { width: 960, height: 540, close: () => undefined } as unknown as ImageBitmap;
+    ls.offer({ key: 'P', kind: SRC_BITMAP, bitmap: b, opaque: true, scale: 2 });
+    ls.requestFlip('P', 0, 0, 0);
+    ls.tick(0, F);
+    expect(opaqueLive(ls, 1920, 1080)).toBe(true);
+    expect(opaqueLive(ls, 3840, 2160)).toBe(false);
   });
 });

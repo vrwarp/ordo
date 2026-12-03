@@ -89,6 +89,11 @@ export type AssetToRender = {
   y?: number;
   /** The full-frame `bitmap` is opaque: drawn without blending, hiding the layers under it (StackContent). */
   opaque?: boolean;
+  /**
+   * SRC_BITMAP: device px per bitmap px at composite time (StackContent.scale; absent: 1). A B1 picture decoded at
+   * 1920 for a wider window carries window width / 1920; the render worker upscales it when it composites.
+   */
+  scale?: number;
   cueIndex?: number;
   /** A fresh copy of content the renderer may already show (a slide re-drawn with an image that arrived). */
   refresh?: boolean;

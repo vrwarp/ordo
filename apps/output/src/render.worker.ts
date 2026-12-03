@@ -156,6 +156,7 @@ function attachAsset(port: MessagePort): void {
             x: a.x,
             y: a.y,
             opaque: a.opaque,
+            scale: a.scale,
             cueIndex: a.cueIndex,
             refresh: a.refresh,
             refreshFadeMs: a.refreshFadeMs,

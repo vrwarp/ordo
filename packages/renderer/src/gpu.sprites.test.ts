@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Compositor, FrameInputs } from './compositor.ts';
 import { RenderEngine } from './engine.ts';
-import { GpuCompositor, U_OVER_A, U_RECT_A, U_RECT_B, UPLOAD_BUDGET_BYTES, UPLOAD_BUDGET_MS } from './gpu.ts';
+import {
+  GpuCompositor,
+  U_OVER_A,
+  U_P,
+  U_RECT_A,
+  U_RECT_B,
+  UPLOAD_BUDGET_BYTES,
+  UPLOAD_BUDGET_MS,
+  pipelineSources,
+} from './gpu.ts';
 import { perfAlarms, perfBudgets } from './health.ts';
 import { PLANE_FLOATS, PLANE_OPACITY } from './scene.ts';
 import { FIT_CONTAIN, LAYERS, LAYER_INDEX, LayerStack, SRC_BITMAP, SRC_SCENE, SRC_VIDEO } from './stacks.ts';
@@ -697,5 +706,87 @@ describe('WebGPU in-place fade of late parts (design/14 "Late units", r2b units-
     expect(dev.log.filter((x) => x.startsWith('copy:'))).toEqual([]);
     expect(dev.log.some((x) => x.startsWith('gpucopy:layer1-fade->'))).toBe(true);
     expect(dev.draws.at(-1)!.pipe).toBe('pair-tt');
+  });
+});
+
+describe('WebGPU composite scale (B1: a 1920 picture on a wider window, Q110.c)', () => {
+  const P = (u: Float32Array, l: number) => [...u.slice(l * 64 + U_P, l * 64 + U_P + 4)];
+
+  it('uploads the bitmap at its own size and draws it over the scaled rect, the scale in the uniform', async () => {
+    const { c, dev } = await gpu();
+    const f = inputs();
+    const ls = f.layers[SLIDE]!;
+    ls.offer({ key: 'P', kind: SRC_BITMAP, bitmap: bitmap('pic', W / 2, H / 2), opaque: true, scale: 2 });
+    ls.requestFlip('P', 0, 0, 0);
+    frame(c, f, 0);
+    expect(dev.copies).toEqual([
+      { bitmap: 'pic', texture: 'layer1-stack1', src: [0, 0], dst: [0, 0], size: [W / 2, H / 2] },
+    ]);
+    expect([...dev.uniform.slice(SLIDE * 64 + U_RECT_A, SLIDE * 64 + U_RECT_A + 4)]).toEqual([0, 0, W, H]);
+    expect(P(dev.uniform, SLIDE)).toEqual([1, 1, 2, 1]);
+    // Opaque and covering the frame once scaled: the replace pipeline over the whole frame.
+    expect(dev.draws).toEqual([{ pipe: 'replace-t', scissor: [0, 0, W, H] }]);
+  });
+
+  it('a crossfade carries each side its own scale (A outgoing, B incoming)', async () => {
+    const { c, dev } = await gpu();
+    const f = inputs();
+    const ls = f.layers[SLIDE]!;
+    ls.offer({ key: 'A', kind: SRC_BITMAP, bitmap: bitmap('a') });
+    ls.requestFlip('A', 0, 0, 0);
+    frame(c, f, 0);
+    ls.offer({ key: 'B', kind: SRC_BITMAP, bitmap: bitmap('b', W / 2, H / 2), scale: 2 });
+    frame(c, f, 16);
+    ls.requestFlip('B', 32, 1000, 32);
+    frame(c, f, 500);
+    expect(ls.fading).toBe(true);
+    expect(P(dev.uniform, SLIDE).slice(2)).toEqual([1, 2]);
+    expect([...dev.uniform.slice(SLIDE * 64 + U_RECT_B, SLIDE * 64 + U_RECT_B + 4)]).toEqual([0, 0, W, H]);
+  });
+
+  it('scale 1 keeps the rect and the uniform of a 1:1 bitmap unchanged', async () => {
+    const { c, dev } = await gpu();
+    const f = inputs();
+    f.layers[SLIDE]!.offer({ key: 'S', kind: SRC_BITMAP, bitmap: bitmap('band', 40, 10), x: 12, y: 20 });
+    f.layers[SLIDE]!.requestFlip('S', 0, 0, 0);
+    frame(c, f, 0);
+    expect([...dev.uniform.slice(SLIDE * 64 + U_RECT_A, SLIDE * 64 + U_RECT_A + 4)]).toEqual([
+      12, 20, 40, 10,
+    ]);
+    expect(P(dev.uniform, SLIDE)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('a bitmap samples through bitmapUv (scaled, clamped to its texel centres); scenes keep frameUv', () => {
+    const src = pipelineSources();
+    const single = src[0]!;
+    expect(single).toContain('fn bitmapUv(pos: vec2f, r: vec4f, sc: f32, t: texture_2d<f32>) -> vec2f');
+    expect(single).toContain(
+      'let p = clamp((pos - r.xy) / s, vec2f(0.5), max(size - vec2f(0.5), vec2f(0.5)));',
+    );
+    expect(single).toContain('bitmapUv(pos, r, sc, srcA)');
+    expect(single).toContain('sample_srcA(pos.xy, u.rectA, u.p.z)');
+    const pairs = src.filter((x) => x.includes('sample_srcB(pos.xy, u.rectB, u.p.w)'));
+    expect(pairs).toHaveLength(9);
+    const scene = src[2]!;
+    expect(scene).toContain('frameUv(pos, srcA_base)');
+  });
+
+  it("the shader's bitmap point is the identity at scale 1 for every fragment centre inside the rect", () => {
+    // The WGSL of bitmapUv, step for step: (r.xy + clamp((pos - r.xy) / s, 0.5, size - 0.5)) at s = 1.
+    const uv = (pos: number, r0: number, rw: number, sc: number) => {
+      const s = Math.max(sc, 1);
+      const size = Math.max(rw / s, 1);
+      return r0 + Math.min(Math.max((pos - r0) / s, 0.5), Math.max(size - 0.5, 0.5));
+    };
+    for (const [r0, rw] of [
+      [0, 1920],
+      [12, 40],
+      [7, 1],
+    ] as const)
+      for (let x = r0 + 0.5; x < r0 + rw; x += 1) expect(uv(x, r0, rw, 1)).toBe(x);
+    // At scale 2 the frame's edge pixels read the bitmap's edge texel centres, never past them.
+    expect(uv(0.5, 0, 3840, 2)).toBe(0.5);
+    expect(uv(3839.5, 0, 3840, 2)).toBe(1919.5);
+    expect(uv(1920.5, 0, 3840, 2)).toBe(960.25);
   });
 });

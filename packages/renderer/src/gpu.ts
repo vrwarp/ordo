@@ -67,7 +67,8 @@ const UNIFORM_SLOT_FLOATS = UNIFORM_SLOT_BYTES / 4;
 /**
  * struct U { rectA, rectB, p, color, planeA: array<vec4f, 4>, planeB: array<vec4f, 4>, overA, overB }:
  * 14 x vec4f. rectA/B: the source's rect (a bitmap's or a scene base's sprite rect, a fitted video);
- * overA/B: a scene's over rect.
+ * overA/B: a scene's over rect. p: x the crossfade mix, y the alpha, z/w the composite scale of source A/B (a
+ * bitmap's `Stack.scale`; 1 otherwise).
  */
 export const UNIFORM_SIZE = 224;
 /** Float offsets inside a layer's uniform slot. */
@@ -149,6 +150,17 @@ fn uvIn(pos: vec2f, r: vec4f) -> vec3f {
 fn frameUv(pos: vec2f, t: texture_2d<f32>) -> vec2f {
   return pos / vec2f(textureDimensions(t));
 }
+
+// A bitmap uploaded at its frame offset r.xy and drawn sc times its size (r.zw is the drawn size; B1 pictures
+// decoded at 1920 on a wider window, Q110.c): the texture point of pos, clamped to the bitmap's texel centres so
+// the linear sample never reads past its edge (the texture is not cleared outside it). At sc 1 a fragment centre
+// inside the rect maps to itself (frameUv), so a 1:1 bitmap samples exactly as before.
+fn bitmapUv(pos: vec2f, r: vec4f, sc: f32, t: texture_2d<f32>) -> vec2f {
+  let s = max(sc, 1.0);
+  let size = max(r.zw / s, vec2f(1.0));
+  let p = clamp((pos - r.xy) / s, vec2f(0.5), max(size - vec2f(0.5), vec2f(0.5)));
+  return (r.xy + p) / vec2f(textureDimensions(t));
+}
 `;
 
 /**
@@ -209,19 +221,22 @@ fn planeSample(pos: vec2f, pl: array<vec4f, 4>) -> vec3f {
 }
 `;
 
-/** WGSL declarations and `sample_<name>(pos, rect)` of one source, from binding `b`. */
+/**
+ * WGSL declarations and `sample_<name>(pos, rect, scale)` of one source, from binding `b`; `scale` (a bitmap's
+ * composite scale, `Stack.scale`) is read by bitmaps only.
+ */
 function sourceDecl(kind: SrcKind, name: string, b: number, plane: string, over: string): string {
   if (kind === 't')
     return `
 @group(0) @binding(${b}) var ${name}: texture_2d<f32>;
-fn sample_${name}(pos: vec2f, r: vec4f) -> vec4f {
+fn sample_${name}(pos: vec2f, r: vec4f, sc: f32) -> vec4f {
   let q = uvIn(pos, r);
-  return textureSampleLevel(${name}, samp, frameUv(pos, ${name}), 0.0) * q.z;
+  return textureSampleLevel(${name}, samp, bitmapUv(pos, r, sc, ${name}), 0.0) * q.z;
 }`;
   if (kind === 'e')
     return `
 @group(0) @binding(${b}) var ${name}: texture_external;
-fn sample_${name}(pos: vec2f, r: vec4f) -> vec4f {
+fn sample_${name}(pos: vec2f, r: vec4f, sc: f32) -> vec4f {
   let q = uvIn(pos, r);
   let c = textureSampleBaseClampToEdge(${name}, samp, q.xy);
   return vec4f(c.rgb * c.a, c.a) * q.z;
@@ -231,7 +246,7 @@ fn sample_${name}(pos: vec2f, r: vec4f) -> vec4f {
 @group(0) @binding(${b}) var ${name}_base: texture_2d<f32>;
 @group(0) @binding(${b + 1}) var ${name}_over: texture_2d<f32>;
 @group(0) @binding(${b + 2}) var ${name}_video: texture_external;
-fn sample_${name}(pos: vec2f, r: vec4f) -> vec4f {
+fn sample_${name}(pos: vec2f, r: vec4f, sc: f32) -> vec4f {
   let q = uvIn(pos, r);
   let pl = u.${plane};
   let flags = u32(pl[3].w + 0.5);
@@ -256,7 +271,7 @@ function singleShader(kind: SrcKind): string {
 @group(0) @binding(1) var samp: sampler;
 ${sourceDecl(kind, 'srcA', 2, 'planeA', 'overA')}
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  return sample_srcA(pos.xy, u.rectA) * u.p.y;
+  return sample_srcA(pos.xy, u.rectA, u.p.z) * u.p.y;
 }`;
 }
 
@@ -266,8 +281,8 @@ function pairShader(a: SrcKind, b: SrcKind): string {
 ${sourceDecl(a, 'srcA', 2, 'planeA', 'overA')}
 ${sourceDecl(b, 'srcB', 2 + BINDINGS[KINDS.indexOf(a)]!, 'planeB', 'overB')}
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let ca = sample_srcA(pos.xy, u.rectA);
-  let cb = sample_srcB(pos.xy, u.rectB);
+  let ca = sample_srcA(pos.xy, u.rectA, u.p.z);
+  let cb = sample_srcB(pos.xy, u.rectB, u.p.w);
   return mix(ca, cb, u.p.x) * u.p.y;
 }`;
 }
@@ -756,6 +771,8 @@ export class GpuCompositor implements Compositor {
       if (!this.scissor(pass)) return;
       u[base + U_P] = ls.refadeWeight(f.now);
       u[base + U_P + 1] = 1;
+      u[base + U_P + 2] = live.scale;
+      u[base + U_P + 3] = inc.scale;
       pass.setPipeline(this.pair[K_T * 3 + K_T]!);
       pass.setBindGroup(0, fade[liveIdx]!);
       pass.draw(3);
@@ -774,6 +791,8 @@ export class GpuCompositor implements Compositor {
       if (!this.scissor(pass)) return;
       u[base + U_P] = w;
       u[base + U_P + 1] = 1;
+      u[base + U_P + 2] = out.scale;
+      u[base + U_P + 3] = live.scale;
       pass.setPipeline(this.pair[ka * 3 + kb]!);
       if (ka === K_T && kb === K_T) pass.setBindGroup(0, this.bgPairTT[l]![outIdx]!);
       else {
@@ -796,6 +815,8 @@ export class GpuCompositor implements Compositor {
     if (!this.scissor(pass)) return;
     u[base + U_P] = 1;
     u[base + U_P + 1] = alpha;
+    u[base + U_P + 2] = s.scale;
+    u[base + U_P + 3] = 1;
     if (replace) {
       // Opaque and covering the frame: written without blending (nothing under it is drawn).
       pass.setPipeline(this.replace);
@@ -914,10 +935,11 @@ export class GpuCompositor implements Compositor {
       return;
     }
     const b = s.bitmap;
+    // A bitmap's drawn rect: its size times its composite scale (1 for a scene's base, `Stack.scale`).
     u[o] = s.x;
     u[o + 1] = s.y;
-    u[o + 2] = b ? b.width : 0;
-    u[o + 3] = b ? b.height : 0;
+    u[o + 2] = b ? b.width * s.scale : 0;
+    u[o + 3] = b ? b.height * s.scale : 0;
     if (s.kind !== SRC_SCENE) return;
     const v = s.over;
     u[ov] = s.overX;
