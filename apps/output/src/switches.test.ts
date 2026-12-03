@@ -55,6 +55,25 @@ describe('output URL switches', () => {
     expect(venue.drawing).toEqual({ late: 'next' });
     expect(venue.refused).toEqual(['unitTurnMs']);
   });
+  it('takes ?picture=off only in test mode, as the exact value off, and refuses it outside test mode (B1)', () => {
+    expect(outputSwitches(q(''), true).picture).toBe('on');
+    expect(outputSwitches(q('picture=off'), true)).toMatchObject({ picture: 'off', refused: [] });
+    // only `off` is the switch (picture-contract.ts grammar); nothing else turns pictures off or is refused
+    for (const v of ['on', 'OFF', 'Off', '0', 'false', 'no', '', 'off ']) {
+      expect(outputSwitches(q(`picture=${encodeURIComponent(v)}`), true), v).toMatchObject({
+        picture: 'on',
+        refused: [],
+      });
+      expect(outputSwitches(q(`picture=${encodeURIComponent(v)}`), false).refused, v).toEqual([]);
+    }
+    // a venue window: refused and said, pictures stay on, the other switches unchanged
+    const venue = outputSwitches(q('picture=off&late=next&renderer=2d'), false);
+    expect(venue).toMatchObject({ picture: 'on', forceCanvas2d: true, drawing: { late: 'next' } });
+    expect(venue.refused).toEqual(['picture']);
+    expect(outputSwitches(q('picture=off&unitTurnMs=5'), false).refused).toEqual(['unitTurnMs', 'picture']);
+    // it is not a drawing switch: the asset worker's init does not carry it
+    expect(outputSwitches(q('picture=off'), true).drawing).toEqual({});
+  });
 });
 
 /*

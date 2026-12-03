@@ -1,4 +1,5 @@
 import type { DrawingSwitches } from '@ordo/renderer';
+import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './picture-contract.ts';
 
 /*
  * The output window's URL switches (main.ts; design/14 "Late units"): venue troubleshooting switches beside
@@ -12,7 +13,10 @@ import type { DrawingSwitches } from '@ordo/renderer';
  * - `?frame=off`: a slide past a count (more than 200 shapes, more than 16 pictures) is drawn cut as before the
  *   underlay frame (design/14 "The underlay frame"); `?effects=base` implies it;
  * - test mode only, `?unitTurnMs=N`: each turn of unit making is followed by an N ms wait (1-5000), so the e2e
- *   can make units slow; refused (and said in the console) outside test mode.
+ *   can make units slow; refused (and said in the console) outside test mode;
+ * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
+ *   with no slide picture, probe, fallback job or give-up timer (the base path); only the value `off` is the
+ *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`.
  */
 
 export type OutputSwitches = {
@@ -20,6 +24,8 @@ export type OutputSwitches = {
   allowFallbackAdapter: boolean;
   /** Carried to the asset worker in its init. */
   drawing: DrawingSwitches;
+  /** `?picture=off` in test mode: 'off' (the base path, no slide pictures); 'on' otherwise. */
+  picture: PictureSwitch;
   /** Switches this window would not take (test-mode ones outside test mode). */
   refused: string[];
 };
@@ -40,10 +46,16 @@ export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwi
       if (Number.isFinite(ms) && ms > 0) drawing.unitTurnMs = Math.min(5000, Math.round(ms));
     }
   }
+  let picture: PictureSwitch = 'on';
+  if (pictureSwitch(q.get(PICTURE_SWITCH_PARAM)) === 'off') {
+    if (testMode) picture = 'off';
+    else refused.push(PICTURE_SWITCH_PARAM);
+  }
   return {
     forceCanvas2d: q.get('renderer') === '2d',
     allowFallbackAdapter: q.get('renderer') === 'webgpu',
     drawing,
+    picture,
     refused,
   };
 }
