@@ -79,20 +79,31 @@ const made = new Map<string, Buffer>();
 
 /**
  * A `w` x `h` opaque PNG of one colour (colour type 2, 8 bits): a picture whose pixels a spec can check on the screen.
- * Kept per size and colour (a 3840 one deflates in about a tenth of a second).
+ * Kept per size, colour and noise (a 3840 one deflates in about a tenth of a second). `noise` (0 to 1) makes that share of
+ * the rows random bytes, for a file of a real picture's size (about 0.35 gives 9 MB at 3840, as a detailed slide's).
  */
 export function picturePng(
   w: number,
   h: number,
   rgb: readonly [number, number, number] = [32, 96, 160],
+  noise = 0,
 ): Buffer {
-  const id = `${w}x${h}:${rgb.join(',')}`;
+  const id = `${w}x${h}:${rgb.join(',')}:${noise}`;
   const hit = made.get(id);
   if (hit) return hit;
   const row = Buffer.alloc(1 + w * 3);
   for (let x = 0; x < w; x++) row.set(rgb, 1 + x * 3);
   const raw = Buffer.alloc(row.length * h);
-  for (let y = 0; y < h; y++) row.copy(raw, y * row.length);
+  let seed = (rgb[0] * 65_536 + rgb[1] * 256 + rgb[2] + 1) >>> 0;
+  const noisy = Math.round(h * Math.min(1, Math.max(0, noise)));
+  for (let y = 0; y < h; y++) {
+    row.copy(raw, y * row.length);
+    if (y >= noisy) continue;
+    for (let x = y * row.length + 1; x < (y + 1) * row.length; x++) {
+      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+      raw[x] = seed >>> 24;
+    }
+  }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
@@ -125,13 +136,18 @@ export async function seedPicture(
     slideId?: string;
     key?: string;
     rgb?: readonly [number, number, number];
+    /** `picturePng`'s noise: 0 (one colour) unless given. */
+    noise?: number;
     madeBy?: string;
   },
 ): Promise<Seeded> {
   const key = opts.key ?? (await keyOf(api, presentationId, opts.slideId));
   const r = await api.put(
     `presentations/${presentationId}/prerenders/${key}?size=${opts.size}&madeBy=${encodeURIComponent(opts.madeBy ?? 'e2e-seed')}`,
-    { data: picturePng(opts.size, heightOf(opts.size), opts.rgb), headers: { 'content-type': 'image/png' } },
+    {
+      data: picturePng(opts.size, heightOf(opts.size), opts.rgb, opts.noise),
+      headers: { 'content-type': 'image/png' },
+    },
   );
   const status = r.status();
   if (status === 200 || status === 201)
@@ -150,7 +166,7 @@ export async function seedPicture(
 export async function seedBothSizes(
   api: SeedApi,
   presentationId: string,
-  opts: { slideId?: string; key?: string; rgb?: readonly [number, number, number] } = {},
+  opts: { slideId?: string; key?: string; rgb?: readonly [number, number, number]; noise?: number } = {},
 ): Promise<{ key: string; files: Record<PictureSize, string> }> {
   const key = opts.key ?? (await keyOf(api, presentationId, opts.slideId));
   const files = {} as Record<PictureSize, string>;

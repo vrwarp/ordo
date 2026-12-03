@@ -60,6 +60,11 @@ describe('the pictures seeding helper of the e2e suite', () => {
     expect(heightOf(3840)).toBe(2160);
     expect(picturePng(1920, 1080)).toBe(png);
     expect(picturePng(1920, 1080, [1, 2, 3]).equals(png)).toBe(false);
+    // noise makes a file of a real picture's size: about 0.35 of the rows gives about 2 MB at 1920
+    const noisy = picturePng(1920, 1080, undefined, 0.35);
+    expect(noisy.length).toBeGreaterThan(1_500_000);
+    expect(noisy.length).toBeLessThan(3_000_000);
+    expect(png.length).toBeLessThan(100_000);
   });
 
   it("seeds both sizes under the hub's own key, and the listing shows them", async () => {
