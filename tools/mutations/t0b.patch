@@ -1,0 +1,16 @@
+t0b: the fake asset side starts jobs in arrival order, ignoring rank and admission. Red: apps/output/src/picture-contract.test.ts (asset side contract: rank order, rank property).
+Run: pnpm mutate t0b -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index 2bfcbd4..342e434 100644
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -327,7 +327,7 @@ export class FakeAssetSide implements AssetSide {
+   /** The order jobs started in (keys), for tests. */
+   readonly started: string[] = [];
+   /** Test switch: start jobs in arrival order, ignoring rank: the contract suite goes red. */
+-  ignoreRank = false;
++  ignoreRank = true;
+ 
+   constructor(o: FakeAssetOptions = {}) {
+     this.clock = o.clock ?? new ManualClock();

@@ -1,0 +1,16 @@
+m21: PICTURE_FIRST_DRAW_MS (owner-pinned 150) changed in the code without the docs. Red: apps/output/src/bounds.test.ts.
+Run: pnpm mutate m21 -- npx vitest run apps/output/src/bounds.test.ts
+
+diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
+index ee56730..0707406 100644
+--- a/apps/output/src/picture-contract.ts
++++ b/apps/output/src/picture-contract.ts
+@@ -15,7 +15,7 @@ export * from '@ordo/renderer/picture-contract.ts';
+  * RECEIVED the GO, on the monotonic clock (Q127.a): due = goReceipt + 150. A cue already live when its job is
+  * first sent (render restart, late rows, take-over, hub restart): due = max(goReceipt, sendAt) + 150, never at once.
+  */
+-export const PICTURE_FIRST_DRAW_MS = 150;
++export const PICTURE_FIRST_DRAW_MS = 160;
+ 
+ /** One frame at 60 Hz. */
+ export const FRAME_MS_60 = 1000 / 60;
