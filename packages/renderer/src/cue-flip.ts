@@ -39,6 +39,8 @@ export class CueFlips<B> {
   private host: CueFlipHost<B>;
   private post: (m: FromRenderPicture) => void;
   private pending: Pending[] = [];
+  /** Cues settled on the current frame (reused: `presented` runs every frame while a cue is pending). */
+  private readonly settled: Pending[] = [];
   private heldSeq = 0;
   private expectCue = -1;
   private lastFrameAt = -1;
@@ -111,7 +113,8 @@ export class CueFlips<B> {
   presented(at: number): void {
     if (this.pending.length === 0) return;
     const layers = this.host.layers;
-    const settled: Pending[] = [];
+    const settled = this.settled;
+    settled.length = 0;
     let keep = 0;
     for (const p of this.pending) {
       let done = true;
@@ -136,5 +139,6 @@ export class CueFlips<B> {
         if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue;
         ls.holdFlip('');
       }
+    settled.length = 0;
   }
 }
