@@ -221,6 +221,57 @@ test('Launch outputs opens each output fullscreen without a click, with its open
   expect(new Set([operator.pid, ...outs.map((w) => w.pid)]).size).toBe(3);
 });
 
+/** The output's render size (the canvas's backing store) and what the page reads of its screen. */
+const canvasOf = (page: Page) =>
+  page.evaluate(() => {
+    const c = document.getElementById('out') as HTMLCanvasElement;
+    return {
+      width: c.width,
+      height: c.height,
+      screen: { width: screen.width, height: screen.height },
+      dpr: window.devicePixelRatio,
+    };
+  });
+
+test('an output draws at 1920x1080 whatever the pixel ratio: on its display, on a 4K panel at 200 % and at 100 % (Q105.a)', async () => {
+  const { app } = await launched();
+  const [page] = outputPages(app);
+  await expect.poll(() => page!.evaluate(() => document.readyState)).toBe('complete');
+  // The display the shell gave it: 16:9 inside the device pixels, never above 1080 (1280x720 on xvfb-run's
+  // 1280x1024; 1920x1080 on a display of 1080 or more, whatever its scale).
+  const own = await canvasOf(page!);
+  const device = { width: own.screen.width * own.dpr, height: own.screen.height * own.dpr };
+  if (device.width >= 1920 && device.height >= 1080) expect(own).toMatchObject({ width: 1920, height: 1080 });
+  else {
+    expect(own.width, JSON.stringify(own)).toBeLessThanOrEqual(Math.min(1920, device.width));
+    expect(own.height, JSON.stringify(own)).toBeLessThanOrEqual(Math.min(1080, device.height));
+    expect(Math.abs(own.width * 9 - own.height * 16), JSON.stringify(own)).toBeLessThan(32);
+  }
+  // A 4K panel at 200 % (main drew 3840x2160 there) and a 4K screen at 100 %: the output page's screen and pixel
+  // ratio emulated (DevTools protocol, kept across its reload), then the page reloaded (its size is read at load).
+  const cdp = await page!.context().newCDPSession(page!);
+  for (const [screenSize, deviceScaleFactor] of [
+    [{ width: 1920, height: 1080 }, 2],
+    [{ width: 3840, height: 2160 }, 1],
+  ] as const) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 0,
+      height: 0,
+      mobile: false,
+      deviceScaleFactor,
+      screenWidth: screenSize.width,
+      screenHeight: screenSize.height,
+    });
+    await page!.reload();
+    await expect.poll(() => page!.evaluate(() => document.readyState)).toBe('complete');
+    const got = await canvasOf(page!);
+    // the emulation reached the page (else this proves nothing)
+    expect(got.screen, JSON.stringify(got)).toEqual(screenSize);
+    expect(got.dpr, JSON.stringify(got)).toBe(deviceScaleFactor);
+    expect(got, JSON.stringify(got)).toMatchObject({ width: 1920, height: 1080 });
+  }
+});
+
 test('after an operator reload the output windows are found again by name, and none is opened', async () => {
   const { app, op, ids } = await launched();
   await op.reload();
