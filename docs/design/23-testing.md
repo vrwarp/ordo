@@ -516,14 +516,14 @@ that machine, with 3 to 5 minutes of set-up before them; the wave measured 40, m
 mirror and the larger stands), the two end-to-end jobs to 90 and 60 because their limit counts a slow runner's set-up
 (below the table; PR #31's 45 for the phones is the smaller and does not stand):
 
-| Job                                   | Runs                                                                                                                                                                                                                                                                                   | Limit  |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Lint, types, unit tests, build        | `pnpm lint`, `pnpm typecheck` (tests, specs and tools included), Playwright Chromium, `pnpm test` (`CI` set: timing bounds ×3, golden runs strict, browser tests run or fail), `pnpm build`, `pnpm build:pages`, `pnpm audit` (advisory)                                               | 45 min |
-| End-to-end (2 shards)                 | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --shard=<n>/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait` with `ORDO_CI=1` (retries 1, SwiftShader, so the 100 ms timing bounds above); uploads `playwright-report-<n>` on failure | 90 min |
-| End-to-end, phones and Android tablet | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet` with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                | 60 min |
-| End-to-end, Electron shell            | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                    | 30 min |
-| Goldens (pinned container)            | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                    | 20 min |
-| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet and the golden-pptx census ratchet; uploads their results on failure                                                                                                                                                                              | 20 min |
+| Job                                   | Runs                                                                                                                                                                                                                                                                                                          | Limit  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Lint, types, unit tests, build        | `pnpm lint`, `pnpm typecheck` (tests, specs and tools included), Playwright Chromium, `pnpm test` (`CI` set: timing bounds ×3, golden runs strict, browser tests run or fail), `pnpm build`, `pnpm build:pages`, `pnpm audit` (advisory)                                                                      | 45 min |
+| End-to-end (2 shards)                 | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --shard=<n>/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert @nightly` with `ORDO_CI=1` (retries 1, SwiftShader, so the 100 ms timing bounds above); uploads `playwright-report-<n>` on failure | 90 min |
+| End-to-end, phones and Android tablet | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet` with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                                       | 60 min |
+| End-to-end, Electron shell            | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                                           | 30 min |
+| Goldens (pinned container)            | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                                           | 20 min |
+| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet and the golden-pptx census ratchet; uploads their results on failure                                                                                                                                                                                                     | 20 min |
 
 The two end-to-end jobs' limits count their set-up (the system packages and both Playwright browsers), which took 26
 to 34 minutes on a runner with a slow mirror: a shard's tests are about 33 minutes on a runner after sub-wave 2 (shard
@@ -532,6 +532,26 @@ to 34 minutes on a runner with a slow mirror: a shard's tests are about 33 minut
 CPUs took 8 to 12 minutes for it), so 35 minutes were spent before the last test and 60 could be; 90 leaves a slow
 set-up 23 minutes of slack, and the phones job (61 tests, about 9 to 10 minutes on a runner, so 35 to 44 minutes
 with that slow set-up) has 60.
+
+**Nightly** (`.github/workflows/nightly.yml`). Tests tagged `@nightly` are left out of the end-to-end shards and run
+here, without retries: the picture arms of B1 (design/29 §1.6) that are long (E, J, K, L, M, N) or sensitive to a
+2-CPU hub (the LibreOffice-hub variants of H and I, owner decision Q124.a; their variants on a hub without
+LibreOffice stay in the shards). Under `ORDO_CI` a failing test is retried once, so a real 1-in-10 failure would pass
+about nine times in ten there; here it fails the run. One job per hub (`e2e/prerender-lo.spec.ts` pinned to two CPUs
+with `taskset -c 0,1`, as the release gate runs it, and `e2e/prerender.spec.ts`), 120 minutes as a backstop (a hang
+fails a blocking arm on its own deadline, `e2e/reportonly.ts`), a list step that fails when the spec has no
+`@nightly` test, and the traces and the JSON and HTML reports uploaded on every run. It runs every night on main, by
+hand (`workflow_dispatch`) on any branch, and on a pull request that changes the picture chain or the arms (its
+`paths`), so the release's own PR gets a run before merge. The release gate also reads the shards' JSON report: a
+prerender test that passed only on its retry counts as a failure.
+
+The arms judge from pure helpers that have unit tests of their own on synthetic data (`e2e/*.test.ts`, run by
+`pnpm test`): `flipring.ts` (no dropped ring records, real stalled frames, the hold verdict of Q112.a/Q116.a, the
+strict lost-GO classes of Q109.a and the S1 residue), `causalcheck.ts` (arm I's causal rule, Q115.a, Q113.a, Q117),
+`memsample.ts` (arm N's memory samples with a deadline), `reportonly.ts` (report-only exactly per Q108, Q114 and
+Q109.b; a blocking arm that hangs fails) and `ranktest.ts` (arm E's one-sided Mann-Whitney test with its A/A and
+power checks, Q102.a, Q103.a; arm E prints it and does not gate, Q105.b). Each rule has a committed mutation under
+`tools/mutations/` that turns its unit test red (`pnpm mutate <id> -- <command>`).
 
 The end-to-end, goldens and fidelity jobs install the image's bundled font packages (Carlito, Caladea,
 Liberation 2, Noto core, Inter) next to ffmpeg, poppler and LibreOffice Impress where they need them, not its CJK

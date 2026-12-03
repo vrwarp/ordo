@@ -110,10 +110,22 @@ jobs:
       # iPad editing (design/15): the webkit-ipad and webkit-ipad-portrait projects run in the same `pnpm e2e`.
       - name: Install Playwright WebKit
         run: pnpm exec playwright install --with-deps webkit
+      # Tests tagged @nightly (the long and the 2-CPU-sensitive picture arms, owner decision Q124.a) run in
+      # nightly.yml with retries 0, not here: under ORDO_CI a failing test is retried once, which would hide a
+      # 1-in-10 failure. Shard counts with the tag left out (re-derived 2026-12-03, before the arms): 93 and 93.
+      # The JSON report is kept on every run: a picture test that passed only on its retry ("flaky") is a failure
+      # for the release gate (design/23 "CI"), and a green run uploads nothing else.
       - name: End-to-end tests (Chromium venue PC, WebKit iPad)
-        run: pnpm e2e --shard=${{ matrix.shard }}/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait
+        run: pnpm e2e --shard=${{ matrix.shard }}/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert @nightly --reporter=list,html,json
         env:
           ORDO_CI: "1"
+          PLAYWRIGHT_JSON_OUTPUT_FILE: e2e-report-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: e2e-report-${{ matrix.shard }}
+          path: e2e-report-${{ matrix.shard }}.json
+          retention-days: 14
       # Traces, captures and the logs of the hubs the specs own (test-results/hub-<port>.log).
       - uses: actions/upload-artifact@v6
         if: failure()

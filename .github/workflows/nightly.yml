@@ -1,0 +1,100 @@
+name: Nightly
+
+# The long and the 2-CPU-sensitive picture arms (tag @nightly; design/23 "CI", design/29 B1): arms E, J, K, L, M
+# and N, and the LibreOffice-hub variants of arms H and I (owner decision Q124.a; their hub-without-LibreOffice
+# variants run in the e2e shards of ci.yml, which leaves every @nightly test out). Retries 0: a retry would hide
+# a 1-in-10 failure (Q124), so a failing arm fails this run.
+#
+# When it runs:
+# - every night on main;
+# - by hand (workflow_dispatch) on any branch, the release's PR branch included: the release gate needs it green
+#   at the final head (rebuild plan section 5);
+# - on a pull request that changes the picture chain or these arms (the paths below): GitHub runs a workflow from
+#   a PR's own branch for its pull_request event, so a PR that adds this file gets a run before it is merged
+#   (owner answer to Q122: the PR states that evidence).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/nightly.yml"
+      - "e2e/prerender*.spec.ts"
+      - "e2e/flipring.ts"
+      - "e2e/causalcheck.ts"
+      - "e2e/memsample.ts"
+      - "e2e/reportonly.ts"
+      - "e2e/ranktest.ts"
+      - "e2e/prerender-seed.ts"
+      - "apps/output/src/link-core.ts"
+      - "apps/output/src/link-trace.ts"
+      - "apps/output/src/asset.worker.ts"
+      - "apps/output/src/render.worker.ts"
+      - "apps/output/src/lanes.ts"
+      - "apps/output/src/picture-*.ts"
+      - "packages/renderer/src/stacks.ts"
+      - "packages/renderer/src/ring.ts"
+      - "packages/renderer/src/picture-contract.ts"
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arms:
+    name: Picture arms @nightly (${{ matrix.hub }})
+    runs-on: ubuntu-24.04
+    # A backstop, not a budget: a hang in a blocking arm fails it on its own deadline (e2e/reportonly.ts), and a
+    # report-only arm's deadline is a printed outcome (Q108, Q114). The set-up takes 3 to 34 minutes (ci.yml).
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The LibreOffice hub's arms run on two CPUs, as the release gate runs them (taskset 0,1).
+          - hub: lo
+            spec: e2e/prerender-lo.spec.ts
+            cpus: "0,1"
+          - hub: no-lo
+            spec: e2e/prerender.spec.ts
+            cpus: ""
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: System tools for the media pipeline and bundled fonts
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      # The run must judge something: no @nightly test in the spec (a renamed tag or file) fails here, not green.
+      - name: The @nightly arms of ${{ matrix.spec }}
+        shell: bash
+        run: |
+          pnpm e2e --list --project=chromium --grep @nightly ${{ matrix.spec }} | tee nightly-list.txt
+          grep -Eq '^Total: [1-9][0-9]* tests? in' nightly-list.txt
+      # ORDO_CI is unset on purpose: the config's retries (1 under ORDO_CI) never apply here; --retries=0 says so too.
+      - name: Arms (retries 0)
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.cpus }}" ]; then PIN="taskset -c ${{ matrix.cpus }}"; else PIN=""; fi
+          $PIN pnpm e2e --project=chromium --grep @nightly --retries=0 --reporter=list,json,html ${{ matrix.spec }}
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/nightly-${{ matrix.hub }}.json
+          PLAYWRIGHT_HTML_OPEN: never
+      # Every run keeps its traces and printed figures (S1 residue, rank test, report-only outcomes): the PR and the
+      # release gate cite them.
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: nightly-${{ matrix.hub }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 14
