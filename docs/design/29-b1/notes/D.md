@@ -194,3 +194,23 @@ in under 1 s and answered `"prerender":"on"`, library up. A no-flip VM build for
 minutes of heavy lock), so whether the guest failure is this container's (likely: proxy, guest downloads) or the flip's
 is OPEN. The pages-demo-vm spec was therefore NOT run. Recommendation: Integrate runs the e2e job that builds the VM in
 CI (pages.yml / e2e) on the PR with the flip, or a local no-flip VM build first to tell the two apart.
+
+## Requests, open items and owner questions (Track D)
+
+Contract requests: (1) C1 (link-core manifest step): fill `screenFiles(state.resolved, PICTURE_MAX_WIDTH)` instead of
+`state.resolved.files`, with a link test (D2). (2) E: an arm H variant with the cache fill with and without the 3840
+copies (D8); expect W33 lines and keys on any spec that goes live with heavy slides once the flip lands (the shared e2e
+hub is on auto). (3) Integrate: apply flip.patch in one commit and delete it; update design 10, 13, 27 and the digests
+where they say the switch is false.
+
+Open: the VM e2e with the flip (above); the runbook sentence for pictures in lib/checklist.ts (owner's words lost);
+docs/design/15 not touched (nothing there names the switch).
+
+Owner questions:
+- QD1 The service-worker demo hub (`?hub=legacy`, browsers without JSPI) has no picture store or routes. Options: (a) it
+  keeps answering prerender off (recommended: nothing there can store or serve a picture; Q120 is met by the VM hub,
+  the real hub); (b) answer on without routes (the operator would be told pictures are on, but nothing can make one).
+- QD2 The operator never bakes in the demo (`canBake` refuses on `demo` first), so on the VM hub a heavy slide goes live
+  with the W33 line and is drawn live by the screens. Options: (a) keep it (recommended: the VM runs in the operator
+  tab with 768 MiB; baking 3840 PNGs there competes with it; the screens' fallback is the tested path); (b) allow the
+  bake in the VM demo (more realistic, heavier, needs its own measurement).
