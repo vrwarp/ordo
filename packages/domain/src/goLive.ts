@@ -263,6 +263,28 @@ export type ResolveOptions = {
 };
 
 /**
+ * The files of a service a screen fetches into its cache (design/29 §1.6, Q110.c): the manifest's `files` without those
+ * only a picture row wider than the screen decodes names. A screen never decodes a picture wider than `maxWidth` (1920:
+ * a 3840 window upscales the 1920 copy at composite time), so a 3840 row's file would only cost the link a download and
+ * a cache slot. A file that a row at most `maxWidth` wide, a medium or a font also names stays. The resolved playlist is
+ * not changed: `files`, `geoms` and the manifest id are the hub's, for every reader. The output's link passes its own
+ * constant (`PICTURE_MAX_WIDTH`).
+ */
+export function screenFiles(
+  resolved: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,
+  maxWidth: number,
+): ManifestFile[] {
+  const wide = new Set<string>();
+  const kept = new Set<string>();
+  for (const r of resolved.prerenders ?? []) (r.size > maxWidth ? wide : kept).add(r.file);
+  for (const f of manifestFiles(Object.values(resolved.media), resolved.fonts)) kept.add(f.hash);
+  const skip = [...wide].filter((x) => !kept.has(x));
+  if (!skip.length) return [...resolved.files];
+  const out = new Set(skip);
+  return resolved.files.filter((f) => !out.has(f.hash));
+}
+
+/**
  * Resolve a playlist into the frozen copy a goLive carries. Every presentation is validated against the
  * schema; what fails is quarantined and listed in `degraded`, and the service still goes live. Missing
  * presentations and media that is not ready still refuse the goLive, except the clips and sounds slides play

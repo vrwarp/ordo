@@ -8,6 +8,7 @@ import {
   localDigest,
   type PrerenderRow,
   resolvePlaylist,
+  screenFiles,
 } from './goLive.ts';
 import { ResolvedPlaylist } from './live.ts';
 import { type FileRef, type Media, type Presentation, type Slide, Slide as SlideSchema } from './schemas.ts';
@@ -359,5 +360,50 @@ describe('goLive: a hub that keeps no pictures (ResolveOptions.pictures: false, 
     const keep = (r: ReturnType<typeof go>) =>
       r.files.map((f) => f.hash).filter((h) => h !== PIC_4K && h !== PIC_1080);
     expect(keep(off)).toEqual(keep(on));
+  });
+});
+
+describe('screenFiles: the files a screen fetches, without pictures wider than it decodes (design/29 §1.6, Q110.c)', () => {
+  const big = () => pres('p', 'Big deck', [standIn('a'), geomSlide('b')]);
+  const resolved = (over: Partial<GoLiveInputs> = {}) =>
+    go(inputs([big()], { prerenders: () => rows('a'), prerenderKeys: () => [KEY], ...over }));
+
+  it('leaves out the files only a 3840 row names, and keeps the 1920 picture, the head, the shapes, media and fonts', () => {
+    const r = resolved();
+    expect(r.files.map((f) => f.hash)).toContain(PIC_4K);
+    const kept = screenFiles(r, 1920).map((f) => f.hash);
+    expect(kept).not.toContain(PIC_4K);
+    expect(kept).toEqual(r.files.map((f) => f.hash).filter((x) => x !== PIC_4K));
+    expect(kept).toEqual(expect.arrayContaining([PIC_1080, HEAD, SHAPE, GEOM, h('c')]));
+  });
+
+  it('keeps a file a 3840 row shares with a 1920 row, a stand-by row or a medium', () => {
+    // the same bytes at both sizes (a picture that never needed more than 1920): the 1920 row needs it
+    const shared = resolved({
+      prerenders: () => [
+        { slideId: 'a', key: KEY, size: 3840, file: fileRef(PIC_1080) },
+        { slideId: 'a', key: KEY, size: 1920, file: fileRef(PIC_1080) },
+      ],
+    });
+    expect(screenFiles(shared, 1920).map((f) => f.hash)).toContain(PIC_1080);
+    // a medium's file that happens to be a 3840 row's too stays: the slide draws it as a medium
+    const r = resolved();
+    const asMedium = { ...r, media: { ...r.media, photo: { ...r.media.photo!, original: fileRef(PIC_4K) } } };
+    expect(screenFiles(asMedium as typeof r, 1920).map((f) => f.hash)).toContain(PIC_4K);
+  });
+
+  it('is the manifest itself for a screen that decodes 3840, and for a service with no picture rows', () => {
+    const r = resolved();
+    expect(screenFiles(r, 3840)).toEqual(r.files);
+    const none = resolved({ prerenders: () => [], prerenderKeys: () => [] });
+    expect(screenFiles(none, 1920)).toEqual(none.files);
+  });
+
+  it('returns a new array and never changes the resolved playlist (the manifest id and the hub list stay)', () => {
+    const r = resolved();
+    const before = JSON.stringify(r);
+    const kept = screenFiles(r, 1920);
+    expect(kept).not.toBe(r.files);
+    expect(JSON.stringify(r)).toBe(before);
   });
 });
