@@ -101,6 +101,10 @@ const GEOM_FILES = new Map([
 ]);
 /** Geometry files the hub serves only once their gate opens (a slow read: a job reading one waits there). */
 const slowGeoms = new Map<string, Promise<void>>();
+/** Files whose decode (createImageBitmap) settles only once their gate opens. */
+const slowDecodes = new Map<string, Promise<void>>();
+/** Every bitmap a decode made, by the file it shows. */
+const bitmapsMade: { tag?: string; closed: boolean }[] = [];
 
 /** A 2D context that logs fillText and drawImage on `rec` (every glyph is 10 device px wide). */
 function fakeCtx(rec: { ops: string[]; drawn: FakeBitmap[] }) {
@@ -270,15 +274,20 @@ beforeAll(async () => {
     async (b: { hash?: string; tag?: string }, o?: { resizeWidth: number; resizeHeight: number }) => {
       if (b.hash) decoded.push(b.hash);
       const tag = b.hash ?? b.tag;
+      const gate = tag ? slowDecodes.get(tag) : undefined;
+      if (gate) await gate;
+      // A file named '@4k' is a 3840x2160 picture (a row that lies about its size).
+      const k4 = tag?.includes('@4k');
       const bmp = {
         tag,
-        width: o?.resizeWidth ?? (tag === 'poster.jpg' ? 400 : 1920),
-        height: o?.resizeHeight ?? (tag === 'poster.jpg' ? 300 : 1080),
+        width: o?.resizeWidth ?? (tag === 'poster.jpg' ? 400 : k4 ? 3840 : 1920),
+        height: o?.resizeHeight ?? (tag === 'poster.jpg' ? 300 : k4 ? 2160 : 1080),
         closed: false,
         close: () => {
           bmp.closed = true;
         },
       };
+      bitmapsMade.push(bmp);
       return bmp;
     },
   );
@@ -2238,5 +2247,208 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
     const after = unitWork();
     await runAs(crowdedJob(s, 'sl|crowd-wu'), 'armed');
     expect(unitWork()).toEqual(after);
+  });
+});
+
+/*
+ * B1 pictures (design/29 B1, Track B, picture-decode.ts). Last in this file: `watch` turns on spans and beats for
+ * the rest of the worker's life, which the cases above do not expect in their replies.
+ */
+describe('asset worker: B1 picture jobs', () => {
+  const send = (m: unknown) => link.onmessage!({ data: m });
+  type Rep = Extract<FromAsset, { t: 'picture' }>;
+  type Span = Extract<FromAsset, { t: 'span' }>;
+  const reps = () => replies.filter((r): r is Rep => r.t === 'picture');
+  const spansOf = () => replies.filter((r): r is Span => r.t === 'span');
+  function gate() {
+    let open!: () => void;
+    const p = new Promise<void>((r) => (open = r));
+    return { p, open };
+  }
+  const pic = (key: string, o: Record<string, unknown> = {}) => ({
+    kind: 'picture',
+    layer: 1,
+    key,
+    hash: `${key}.png`,
+    w: 1920,
+    h: 1080,
+    cue: 4,
+    role: 'live',
+    rank: 1,
+    gen: 3,
+    ...o,
+  });
+
+  beforeAll(() => {
+    rendered.length = 0;
+    replies.length = 0;
+    send({ t: 'watch', gen: 3, beatMs: 40 });
+  });
+
+  it('decodes a picture and sends it to the renderer as the layer content of its cue, reported delivered', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    send({ t: 'picture', job: pic('pa') });
+    await vi.waitFor(() => expect(reps()).toHaveLength(1));
+    expect(reps()[0]).toMatchObject({
+      t: 'picture',
+      layer: 1,
+      key: 'pa',
+      gen: 3,
+      outcome: 'delivered',
+      bytes: 4,
+    });
+    const r = reps()[0]!;
+    expect(r.decodeEndAt!).toBeGreaterThanOrEqual(r.decodeStartAt!);
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0]!.msg).toMatchObject({
+      t: 'content',
+      layer: 1,
+      key: 'pa',
+      kind: SRC_BITMAP,
+      cueIndex: 4,
+    });
+    expect((rendered[0]!.msg as unknown as { bitmap: { tag: string } }).bitmap.tag).toBe('pa.png');
+    expect(rendered[0]!.transfer).toHaveLength(1);
+    expect(spansOf().map((s) => [s.phase, s.key, s.kind, s.lane, s.pool, s.gen])).toEqual([
+      ['start', 'pa', 'picture', 'picture', 'picture', 3],
+      ['end', 'pa', 'picture', 'picture', 'picture', 3],
+    ]);
+  });
+
+  it("a picture's decode never waits for the slides' photo decodes (its own pool)", async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const photos = gate();
+    for (const h of ['ph1.jpg', 'ph2.jpg']) slowDecodes.set(h, photos.p);
+    try {
+      // Two slides whose photo decodes hang hold the general pool's two permits.
+      for (const n of [1, 2])
+        send({
+          t: 'job',
+          job: slideJob({
+            video: undefined,
+            key: `sl|ph${n}`,
+            layer: n + 1,
+            images: { vposter: `ph${n}.jpg` },
+          }),
+          role: 'live',
+        });
+      await vi.waitFor(() => expect(decoded).toEqual(expect.arrayContaining(['ph1.jpg', 'ph2.jpg'])));
+      send({ t: 'picture', job: pic('pb') });
+      await vi.waitFor(() => expect(reps().map((r) => [r.key, r.outcome])).toEqual([['pb', 'delivered']]));
+      expect(replies.filter((r) => r.t === 'done')).toEqual([]);
+    } finally {
+      photos.open();
+      slowDecodes.clear();
+    }
+    await vi.waitFor(() => expect(replies.filter((r) => r.t === 'done')).toHaveLength(2));
+  });
+
+  it('a picture cancelled while it decodes closes its bitmap when the decode settles, ends its span then, never reports', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const g = gate();
+    slowDecodes.set('pc.png', g.p);
+    send({ t: 'picture', job: pic('pc') });
+    await vi.waitFor(() => expect(decoded).toContain('pc.png'));
+    send({ t: 'cancel', keys: ['pc'] });
+    await new Promise((r) => setTimeout(r, 20));
+    // The decode has not settled: the span is still open.
+    expect(spansOf().map((s) => [s.phase, s.key])).toEqual([['start', 'pc']]);
+    const before = bitmapsMade.length;
+    g.open();
+    slowDecodes.clear();
+    await vi.waitFor(() => expect(spansOf()).toHaveLength(2));
+    expect(spansOf()[1]).toMatchObject({ phase: 'end', key: 'pc', cancelled: true });
+    const made = bitmapsMade.slice(before).filter((b) => b.tag === 'pc.png');
+    expect(made).toHaveLength(1);
+    expect(made[0]!.closed).toBe(true);
+    expect(reps()).toEqual([]);
+    expect(rendered).toEqual([]);
+  });
+
+  it('a queued picture behind a live one is dropped by cancel: never decoded, never reported', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const g = gate();
+    slowDecodes.set('pd.png', g.p);
+    send({ t: 'picture', job: pic('pd') });
+    send({ t: 'picture', job: pic('pe', { rank: 2, role: 'armed' }) });
+    send({ t: 'cancel', keys: ['pe'] });
+    g.open();
+    slowDecodes.clear();
+    await vi.waitFor(() => expect(reps()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(reps().map((r) => r.key)).toEqual(['pd']);
+    expect(decoded).not.toContain('pe.png');
+  });
+
+  it('refuses a row above 1920 undecoded, and closes a decode that came out larger than the cap', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    send({ t: 'picture', job: pic('wide', { w: 3840, h: 2160 }) });
+    send({ t: 'picture', job: pic('lies', { hash: 'lies@4k.png' }) });
+    await vi.waitFor(() => expect(reps()).toHaveLength(2));
+    expect(reps().map((r) => [r.key, r.outcome])).toEqual([
+      ['wide', 'refused'],
+      ['lies', 'refused'],
+    ]);
+    expect(decoded).not.toContain('wide.png');
+    expect(bitmapsMade.filter((b) => b.tag === 'lies@4k.png').every((b) => b.closed)).toBe(true);
+    expect(rendered).toEqual([]);
+  });
+
+  it('a picture whose file the hub lacks is an error with its cause', async () => {
+    replies.length = 0;
+    send({ t: 'picture', job: pic('gone', { hash: GEOM_GONE }) });
+    await vi.waitFor(() => expect(reps()).toHaveLength(1));
+    expect(reps()[0]).toMatchObject({ key: 'gone', outcome: 'error', cause: 'missing', gen: 3 });
+  });
+
+  it("a ranked slide job is a picture's fallback: drawn live, 'done' with its generation, spanned as a fallback", async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    send({
+      t: 'job',
+      job: slideJob({ video: undefined, key: 'fb|1', fallbackFor: 'pa', gen: 3 } as Partial<
+        Extract<AssetJob, { kind: 'slide' }>
+      >),
+      role: 'live',
+      rank: 0,
+    });
+    await vi.waitFor(() => expect(replies.some((r) => r.t === 'done')).toBe(true));
+    expect(replies.find((r) => r.t === 'done')).toMatchObject({ key: 'fb|1', gen: 3 });
+    expect(spansOf().map((s) => [s.phase, s.key, s.kind, s.pool, s.lane])).toEqual([
+      ['start', 'fb|1', 'fallback', 'general', 'layer 1'],
+      ['end', 'fb|1', 'fallback', 'general', 'layer 1'],
+    ]);
+    expect(rendered.map((r) => r.msg.key)).toEqual(['fb|1']);
+  });
+
+  it('spans every other lane job too (a slide in the general pool), with the watch generation', async () => {
+    replies.length = 0;
+    send({ t: 'job', job: slideJob({ video: undefined, key: 'sl|spanned' }), role: 'armed' });
+    await vi.waitFor(() => expect(spansOf()).toHaveLength(2));
+    expect(spansOf().map((s) => [s.phase, s.key, s.kind, s.pool, s.lane, s.gen])).toEqual([
+      ['start', 'sl|spanned', 'slide', 'general', 'layer 1', 3],
+      ['end', 'sl|spanned', 'slide', 'general', 'layer 1', 3],
+    ]);
+    // A slide job's 'done' carries no generation (main's).
+    expect((replies.find((r) => r.t === 'done') as { gen?: number }).gen).toBeUndefined();
+  });
+
+  it('beats to the link every beatMs with its generation', () => {
+    replies.length = 0;
+    vi.advanceTimersByTime(200);
+    const beats = replies.filter((r) => r.t === 'beat');
+    expect(beats.length).toBeGreaterThanOrEqual(5);
+    expect(beats.every((b) => b.t === 'beat' && b.gen === 3)).toBe(true);
+  });
+
+  it('a stall blocks the thread for its time', () => {
+    const t0 = realNow();
+    send({ t: 'stall', ms: 30 });
+    expect(realNow() - t0).toBeGreaterThanOrEqual(30);
   });
 });

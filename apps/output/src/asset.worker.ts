@@ -70,7 +70,9 @@ import {
 import { drawnMediaIds, LOGICAL_WIDTH, type Look, type Slide } from '@ordo/domain';
 import { DecodeError, createDecoder } from './decode.ts';
 import { LATE_UNIT, REFRESH_FADE_MS } from './late.ts';
-import { Cancelled, Lanes, RANK, type Steps } from './lanes.ts';
+import { Cancelled, type LaneJob, Lanes, RANK, type Steps } from './lanes.ts';
+import { isLiveRank, type JobSpan, monoNow, type PictureJob } from './picture-contract.ts';
+import { type DecodeResult, PictureQueue } from './picture-decode.ts';
 import { OpaqueFiles } from './opaque.ts';
 import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
@@ -85,7 +87,14 @@ import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } f
  * draws at its offset in the frame, or full-frame where that saves nothing (design/27 §7.3, `drawSprite`).
  * A full-frame bitmap known to be opaque (a cover-fitted JPEG, the props logo) says so. Jobs arrive from
  * the link worker on a port and results go back on it (design/25); the main thread only sends `init` and
- * the channel ends (`ports`). Supervised: heartbeat every 250 ms.
+ * the channel ends (`ports`). Supervised: heartbeat every 250 ms to the main thread; once the link sends `watch`
+ * (B1), a heartbeat to the link every `beatMs` and between two pieces of work, and a span per job (design/29 B1
+ * §1.3, picture-decode.ts).
+ *
+ * B1 pictures (picture-decode.ts, design/29 B1): a picture job reads a 1920 PNG or WebP and decodes it in the
+ * picture decode pool, never in the general one (`decodePoolOf`), and sends it to the render worker; it and the
+ * fallbacks that stand in for pictures wait in one queue by rank, so no decode for a later cue starts while a
+ * live job waits. A row above 1920x1080 is refused undecoded.
  *
  * Jobs run in raster lanes (lanes.ts, design/27 §7.5): props first, then the live cue's layers, then the
  * armed cue's, then late work, and bulk work (the pictures of the cue after the armed one, the live playlist's
@@ -175,7 +184,138 @@ const coverage = new GlyphCoverage((font, text) => {
 }, blank);
 fonts.onChange(() => coverage.reset());
 
-const lanes = new Lanes();
+/**
+ * Decodes at once in the B1 picture pool (design/29 B1): one, so a picture decode once started is the only one
+ * of its kind and the most urgent picture waits for nothing else; the general pool keeps main's two for photos.
+ */
+const PICTURE_DECODES = 1;
+
+const lanes = new Lanes({
+  pools: { picture: PICTURE_DECODES },
+  // B1 heartbeat: a beat between two pieces of work once half a beat has passed (picture-decode.ts `progress`).
+  onProgress: () => pictures.progress(),
+});
+
+/** The decode pool of a lane job: a picture's own, else the general one (design/29 B1, Track B). */
+function decodePoolOf(job: { kind: string }): string | undefined {
+  return job.kind === 'picture' ? 'picture' : undefined;
+}
+
+/**
+ * Queue a lane job that is not a B1 picture or fallback, with its span to the link once `watch` asked for spans
+ * (`JobSpan`, design/29 B1 §1.5: a decode outside the picture pool is attributed to its lane).
+ */
+function push(j: LaneJob, kind: JobSpan['kind']): void {
+  lanes.push({
+    ...j,
+    started: () => pictures.span('start', j.key, kind, j.chain),
+    settled: (r) => {
+      if (r.ran) pictures.span('end', j.key, kind, j.chain, r.cancelled);
+    },
+  });
+}
+
+/** Spin this thread for `ms` (test mode's `stall`, the watchdog's e2e): nothing else runs meanwhile. */
+function block(ms: number): void {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    /* stalled on purpose */
+  }
+}
+
+/**
+ * Read and decode a B1 picture (design/29 B1 §1.1): a 1920 PNG or WebP the link knows is in its cache, read from
+ * OPFS (or the hub while the fill runs) and decoded in the picture pool, never in the general one. Its size is
+ * checked by the queue (`PictureQueue`), which closes a bitmap larger than the cap.
+ */
+function decodePicture(
+  job: PictureJob,
+  run: { started(): void; readonly cancelled: boolean },
+  settled: (r: DecodeResult<ImageBitmap>) => void,
+): void {
+  let told = false;
+  const tell = (r: DecodeResult<ImageBitmap>) => {
+    if (told) {
+      if (r.ok) r.bitmap.close();
+      return;
+    }
+    told = true;
+    settled(r);
+  };
+  lanes.push({
+    key: job.key,
+    chain: 'picture',
+    rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
+    decodePool: decodePoolOf(job),
+    started: () => run.started(),
+    settled: () => tell({ ok: false, cancelled: true }),
+    run: async (steps) => {
+      let decodeStartAt: number | undefined;
+      try {
+        const { blob } = await readFile(job.hash);
+        steps.check();
+        const bitmap = await steps.decode(() => {
+          decodeStartAt = monoNow();
+          return createImageBitmap(blob);
+        });
+        tell({ ok: true, bitmap, decodeStartAt: decodeStartAt!, decodeEndAt: monoNow(), bytes: blob.size });
+      } catch (err) {
+        if (err instanceof Cancelled) tell({ ok: false, cancelled: true });
+        else
+          tell({
+            ok: false,
+            error: (err as Error).message ?? String(err),
+            cause:
+              err instanceof MissingError
+                ? 'missing'
+                : err instanceof UnavailableError
+                  ? 'unavailable'
+                  : 'invalid',
+            ...(decodeStartAt !== undefined ? { decodeStartAt, decodeEndAt: monoNow() } : {}),
+          });
+      }
+    },
+  });
+}
+
+/**
+ * The B1 picture path (picture-decode.ts): picture jobs and the fallbacks that stand in for them, by rank, with the
+ * heartbeat and spans to the link once it sends `watch`.
+ */
+const pictures = new PictureQueue<ImageBitmap>({
+  now: monoNow,
+  every: (ms, fn) => {
+    const id = setInterval(fn, ms);
+    return () => clearInterval(id);
+  },
+  post: (m) => post(m),
+  decode: decodePicture,
+  deliver: (job, bitmap) => {
+    if (!port) throw new UnavailableError('render port not connected');
+    const msg: AssetToRender = {
+      t: 'content',
+      layer: job.layer,
+      key: job.key,
+      kind: SRC_BITMAP,
+      bitmap,
+      cueIndex: job.cue,
+    };
+    port.postMessage(msg, [bitmap]);
+  },
+  fallback: (job, role, r, settled) => {
+    // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation).
+    lanes.push({
+      key: job.key,
+      chain: `layer ${job.layer}`,
+      rank: rankOf(job, role),
+      gate: fonts$,
+      started: () => r.started(),
+      settled: () => settled(),
+      run: (steps) => run(job, steps, role),
+    });
+  },
+  block,
+});
 /**
  * The font loads sent so far, in order: a job waits for those sent before it (text never draws in a fallback
  * for a face that was on its way), a job sent earlier does not.
@@ -741,13 +881,16 @@ async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Ste
 }
 
 function pushLate(job: SlideJob, late: LateJob, scale: number): void {
-  lanes.push({
-    key: lateKey(job.key),
-    chain: 'late',
-    rank: RANK.late,
-    gate: fonts$,
-    run: (s) => lateUnits(job, late, scale, s),
-  });
+  push(
+    {
+      key: lateKey(job.key),
+      chain: 'late',
+      rank: RANK.late,
+      gate: fonts$,
+      run: (s) => lateUnits(job, late, scale, s),
+    },
+    'other',
+  );
 }
 
 /**
@@ -862,19 +1005,22 @@ function queueWarmUnits(): void {
   if (!w || w.stopped || drawing.warm === false || warmQueued) return;
   const n = ++warmSeq;
   warmQueued = n;
-  lanes.push({
-    key: WARM_UNITS_KEY,
-    chain: WARM_UNITS_KEY,
-    rank: RANK.bulk,
-    gate: fonts$,
-    run: async (s) => {
-      try {
-        await warmUnits(w, s);
-      } finally {
-        if (warmQueued === n) warmQueued = 0;
-      }
+  push(
+    {
+      key: WARM_UNITS_KEY,
+      chain: WARM_UNITS_KEY,
+      rank: RANK.bulk,
+      gate: fonts$,
+      run: async (s) => {
+        try {
+          await warmUnits(w, s);
+        } finally {
+          if (warmQueued === n) warmQueued = 0;
+        }
+      },
     },
-  });
+    'warm',
+  );
 }
 
 /** Stop the warm-up's lane job (it stops at its next turn); `queueWarmUnits` goes on from its slide. */
@@ -1337,6 +1483,8 @@ function done(
     t: 'done',
     layer: job.layer,
     key: job.key,
+    // B1: a fallback's generation, echoed (the link discards a result of another generation).
+    ...(job.kind === 'slide' && job.gen !== undefined ? { gen: job.gen } : {}),
     ms,
     rasterMs: round(timing.ms),
     heavy: heavy || undefined,
@@ -1463,25 +1611,36 @@ function onJobMessage(m: ToAsset): void {
         endTurnWaits(rush);
       }
       if (job.kind === 'slide' && (m.role ?? 'armed') === 'armed') armedSlides.set(job.key, job.layer);
+      // B1: a ranked slide job (a picture's fallback) waits in the picture queue by its rank (picture-decode.ts).
+      if (m.rank !== undefined && job.kind === 'slide') {
+        pictures.fallback(job, m.role ?? 'live', m.rank);
+        return;
+      }
       // Each layer is a chain: its content reaches the renderer in the order its stacks expect.
-      lanes.push({
-        key: job.key,
-        chain: `layer ${job.layer}`,
-        rank: rankOf(job, m.role),
-        gate: fonts$,
-        run: (steps) => run(job, steps, m.role),
-      });
+      push(
+        {
+          key: job.key,
+          chain: `layer ${job.layer}`,
+          rank: rankOf(job, m.role),
+          gate: fonts$,
+          run: (steps) => run(job, steps, m.role),
+        },
+        job.kind === 'slide' ? 'slide' : job.kind === 'image' ? 'image' : 'other',
+      );
       return;
     }
     case 'warm': {
       const wj = m.warm;
-      lanes.push({
-        key: wj.key,
-        chain: 'warm',
-        rank: RANK.bulk,
-        gate: fonts$,
-        run: (s) => warmUp(wj, s).finally(() => hurried.delete(wj.key)),
-      });
+      push(
+        {
+          key: wj.key,
+          chain: 'warm',
+          rank: RANK.bulk,
+          gate: fonts$,
+          run: (s) => warmUp(wj, s).finally(() => hurried.delete(wj.key)),
+        },
+        'warm',
+      );
       return;
     }
     case 'warmUnits':
@@ -1510,13 +1669,16 @@ function onJobMessage(m: ToAsset): void {
       lateJobs.set(job.key, late);
       const role = m.role;
       const seq = heldSeq.get(`layer ${job.layer} ${role}`) ?? 0;
-      lanes.push({
-        key: lateKey(job.key),
-        chain: 'late',
-        rank: RANK.late,
-        gate: fonts$,
-        run: (s) => remakeUnits(job, role, late, seq, s),
-      });
+      push(
+        {
+          key: lateKey(job.key),
+          chain: 'late',
+          rank: RANK.late,
+          gate: fonts$,
+          run: (s) => remakeUnits(job, role, late, seq, s),
+        },
+        'other',
+      );
       return;
     }
     case 'hurry': {
@@ -1528,6 +1690,7 @@ function onJobMessage(m: ToAsset): void {
       return;
     }
     case 'cancel':
+      pictures.cancel(m.keys);
       lanes.cancel(m.keys);
       endTurnWaits(m.keys);
       for (const k of m.keys) {
@@ -1538,13 +1701,15 @@ function onJobMessage(m: ToAsset): void {
     case 'prune':
       images.prune(new Set(m.keep));
       return;
-    // B1 pictures (picture-contract.ts), T0 stubs: nothing sends these yet. A picture job is answered
-    // 'unsupported' (no decode); `watch` starts no heartbeat or spans; `stall` blocks nothing. Track B implements them.
+    // B1 pictures (picture-decode.ts): a picture job, the heartbeat and spans, and test mode's stall.
     case 'picture':
-      post({ t: 'picture', layer: m.job.layer, key: m.job.key, gen: m.job.gen, outcome: 'unsupported' });
+      pictures.picture(m.job);
       return;
     case 'watch':
+      pictures.watch(m.gen, m.beatMs);
+      return;
     case 'stall':
+      pictures.stall(m.ms);
       return;
     default:
       return;
