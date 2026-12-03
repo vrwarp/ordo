@@ -671,6 +671,7 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
 4. **A stalled asset worker** (no heartbeat for 120 ms, or a job past 400 ms while a live cue waits, Q123.a): the
    stand-in or hold image is flipped at once, the worker is replaced, and only the live cue's jobs are sent again; this
    path may exceed the 150 ms first-draw bound.
+
 Every GO's older jobs (picture and fallback) are cancelled; the newest live GO's fallback ranks first in the asset
 worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,
 never drawn) is not a lost GO (Q109.a); everything else is. Rapid GOs on a 2-CPU hub with LibreOffice can still leave a
