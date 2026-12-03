@@ -1,0 +1,20 @@
+c2a: the output's default size is capped at 4K again (main's resolution(): 3840x2160 on a 4K or dpr-2 screen, Q105.a undone). Red: apps/output/src/switches.test.ts (output resolution, 4 cases).
+Run: pnpm mutate c2a -- npx vitest run apps/output/src/switches.test.ts
+
+diff --git a/apps/output/src/switches.ts b/apps/output/src/switches.ts
+index 2697f8b..fbab5e2 100644
+--- a/apps/output/src/switches.ts
++++ b/apps/output/src/switches.ts
+@@ -73,10 +73,10 @@ export function outputResolution(
+   const ratio = dpr > 0 ? dpr : 1;
+   const sw = Math.round(screen.width * ratio);
+   const sh = Math.round(screen.height * ratio);
+-  let width = Math.min(OUTPUT_DEFAULT_WIDTH, Math.max(320, sw));
++  let width = Math.min(3840, Math.max(320, sw));
+   let height = Math.round((width * 9) / 16);
+   if (height > sh && sh > 0) {
+-    height = Math.max(180, Math.min(OUTPUT_DEFAULT_HEIGHT, sh));
++    height = Math.max(180, Math.min(2160, sh));
+     width = Math.round((height * 16) / 9);
+   }
+   return { width: width - (width % 2), height: height - (height % 2) };

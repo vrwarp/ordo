@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { outputSwitches } from './switches.ts';
+import { OUTPUT_DEFAULT_HEIGHT, OUTPUT_DEFAULT_WIDTH, outputResolution, outputSwitches } from './switches.ts';
 
 /*
  * The output window's URL switches (main.ts, beside `?renderer=2d`): venue troubleshooting switches for drawing
@@ -54,5 +54,76 @@ describe('output URL switches', () => {
     const venue = outputSwitches(q('unitTurnMs=40&late=next'), false);
     expect(venue.drawing).toEqual({ late: 'next' });
     expect(venue.refused).toEqual(['unitTurnMs']);
+  });
+});
+
+/*
+ * The output's render size (main.ts): 1920x1080 by default whatever the display's pixel ratio (Q105.a; design/29 "B1"),
+ * 16:9 inside the screen's device pixels, and `?res=WxH` as the override (its regex as before).
+ */
+describe('output resolution (Q105.a)', () => {
+  const r = (res: string | null, w: number, h: number, dpr: number) =>
+    outputResolution(res, { width: w, height: h }, dpr);
+  const HD = { width: 1920, height: 1080 };
+
+  it('is 1920x1080 by default', () => {
+    expect({ width: OUTPUT_DEFAULT_WIDTH, height: OUTPUT_DEFAULT_HEIGHT }).toEqual(HD);
+  });
+
+  it('draws 1080 on a 1080 screen at pixel ratio 1 and 2, and on a 4K screen', () => {
+    expect(r(null, 1920, 1080, 1)).toEqual(HD);
+    // a 4K panel at 200 % (screen 1920x1080 CSS px, 3840x2160 device px): main drew 3840x2160
+    expect(r(null, 1920, 1080, 2)).toEqual(HD);
+    // a 4K screen at 100 %
+    expect(r(null, 3840, 2160, 1)).toEqual(HD);
+    // a 4K panel at 150 %, a 1440p screen at 150 %, an ultrawide
+    expect(r(null, 2560, 1440, 1.5)).toEqual(HD);
+    expect(r(null, 2560, 1440, 1)).toEqual(HD);
+    expect(r(null, 3440, 1440, 1)).toEqual(HD);
+    // a 5K panel at 200 %
+    expect(r(null, 2560, 1440, 2)).toEqual(HD);
+  });
+
+  it('keeps 16:9 inside a smaller or narrower screen, as main did', () => {
+    expect(r(null, 1280, 720, 1)).toEqual({ width: 1280, height: 720 }); // the e2e viewport
+    expect(r(null, 1280, 720, 1.5)).toEqual(HD); // its device pixels are 1920x1080
+    expect(r(null, 1366, 768, 1)).toEqual({ width: 1366, height: 768 });
+    expect(r(null, 1024, 768, 1)).toEqual({ width: 1024, height: 576 });
+    expect(r(null, 1280, 1024, 1)).toEqual({ width: 1280, height: 720 }); // xvfb-run's default display
+    // a screen less than 16:9 tall: fitted by its height
+    expect(r(null, 1920, 800, 1)).toEqual({ width: 1422, height: 800 });
+    expect(r(null, 3840, 1600, 1)).toEqual(HD);
+    // floors
+    expect(r(null, 200, 100, 1)).toEqual({ width: 320, height: 180 });
+    // portrait: 16:9 across its width
+    expect(r(null, 1080, 1920, 1)).toEqual({ width: 1080, height: 608 });
+    // a pixel ratio the browser does not give is taken as 1
+    expect(r(null, 1280, 720, 0)).toEqual({ width: 1280, height: 720 });
+  });
+
+  it('never goes above 1920x1080 nor gives an odd side without ?res', () => {
+    for (const [w, h] of [
+      [1920, 1080],
+      [3840, 2160],
+      [1366, 768],
+      [1440, 900],
+      [2048, 1536],
+      [1093, 615],
+    ] as const)
+      for (const dpr of [1, 1.25, 1.5, 2, 3]) {
+        const o = r(null, w, h, dpr);
+        expect(o.width).toBeLessThanOrEqual(1920);
+        expect(o.height).toBeLessThanOrEqual(1080);
+        expect((o.width % 2) + (o.height % 2)).toBe(0);
+      }
+  });
+
+  it('takes ?res=WxH as the override, 4K included, with the regex as before', () => {
+    expect(r('3840x2160', 1920, 1080, 1)).toEqual({ width: 3840, height: 2160 });
+    expect(r('3840x2160', 1920, 1080, 2)).toEqual({ width: 3840, height: 2160 });
+    expect(r('1280x720', 3840, 2160, 2)).toEqual({ width: 1280, height: 720 });
+    // not the grammar: the default
+    for (const bad of ['', '4k', '3840X2160', '3840x', '1x1', '123456x2160', ' 3840x2160', '3840x2160px'])
+      expect(r(bad, 3840, 2160, 2)).toEqual(HD);
   });
 });

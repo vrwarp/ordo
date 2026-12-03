@@ -47,3 +47,37 @@ export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwi
     refused,
   };
 }
+
+/**
+ * The output's default size (Q105.a, design/29 "B1"): 1920x1080, whatever the display's pixel ratio. Venue screens
+ * are 1080 (Q104) and a picture is never decoded above 1920 (Q110.c), so a window on a 4K panel, or on a 1080 panel
+ * at 200 %, draws at 1080 and the browser scales the canvas to the screen. `?res=3840x2160` still asks for 4K.
+ */
+export const OUTPUT_DEFAULT_WIDTH = 1920;
+export const OUTPUT_DEFAULT_HEIGHT = 1080;
+
+/**
+ * The output's render size (main.ts): `?res=WxH` when given (2-5 digits each), else the largest 16:9 that fits
+ * inside the screen's device pixels (screen size x pixel ratio, as main drew before B1), never above 1920x1080 and
+ * never below 320 wide or 180 high, with even sides. A screen smaller than 1080 keeps its own size (no pixels drawn
+ * that it cannot show, and the e2e's 1x1 test marker stays one screen pixel); a larger one, or a high pixel ratio,
+ * gets 1920x1080.
+ */
+export function outputResolution(
+  res: string | null,
+  screen: { width: number; height: number },
+  dpr: number,
+): { width: number; height: number } {
+  const m = /^(\d{2,5})x(\d{2,5})$/.exec(res ?? '');
+  if (m) return { width: Number(m[1]), height: Number(m[2]) };
+  const ratio = dpr > 0 ? dpr : 1;
+  const sw = Math.round(screen.width * ratio);
+  const sh = Math.round(screen.height * ratio);
+  let width = Math.min(OUTPUT_DEFAULT_WIDTH, Math.max(320, sw));
+  let height = Math.round((width * 9) / 16);
+  if (height > sh && sh > 0) {
+    height = Math.max(180, Math.min(OUTPUT_DEFAULT_HEIGHT, sh));
+    width = Math.round((height * 16) / 9);
+  }
+  return { width: width - (width % 2), height: height - (height % 2) };
+}
