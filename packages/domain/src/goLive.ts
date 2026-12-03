@@ -662,7 +662,8 @@ function geomFiles(
           }
         }
       }
-      if (pictures && !pictured && inCue && resolveDraw(s, p.meta) === 'picture')
+      // Offline (no file index: the operator PC from its cache) there are no picture rows to judge by: no line.
+      if (pictures && index && !pictured && inCue && resolveDraw(s, p.meta) === 'picture')
         pictureLess.set(p.id, (pictureLess.get(p.id) ?? 0) + 1);
     }
     for (const ref of new Set([...drawnShapeFileRefs(s), ...(pre?.uses?.files ?? [])])) {

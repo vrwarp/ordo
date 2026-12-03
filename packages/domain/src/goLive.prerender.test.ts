@@ -215,9 +215,14 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
 
   it('notes a missing use instead of refusing the service', () => {
     const p = pres('p', 'Big deck', [standIn('a')]);
-    const r = go(inputs([p], { media: (id) => (id === 'photo' ? media('photo', 'failed') : undefined) }));
+    // the switch pinned off: this case is about the uses, not the picture line (W33, the next case)
+    const off = { prerenderOn: false };
+    const r = go(
+      inputs([p], { media: (id) => (id === 'photo' ? media('photo', 'failed') : undefined) }),
+      off,
+    );
     expect(Object.keys(r.media)).not.toContain('photo');
-    const lost = go(inputs([p], { file: (x) => (x === SHAPE ? undefined : FILES.get(x)) }));
+    const lost = go(inputs([p], { file: (x) => (x === SHAPE ? undefined : FILES.get(x)) }), off);
     const reasons = [...(r.degraded ?? []), ...(lost.degraded ?? [])].map((d) => d.reason);
     expect(reasons).toHaveLength(2);
     expect(degradedKind(reasons[0]!)).toBe('media');
@@ -226,7 +231,9 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
 
   it('marks a missing slide file once per presentation (W40), and pictures not ready while the switch is on', () => {
     const p = pres('p', 'Sunday deck', [standIn('a'), standIn('b'), geomSlide('c')]);
-    const r = go(inputs([p], { file: (x) => (x === HEAD ? undefined : FILES.get(x)) }));
+    const r = go(inputs([p], { file: (x) => (x === HEAD ? undefined : FILES.get(x)) }), {
+      prerenderOn: false,
+    });
     const lines = (r.degraded ?? []).map((d) => d.reason);
     expect(lines).toEqual([
       "2 slides of 'Sunday deck' are missing their full copy on the hub, so the screens show a simplified version (their text and pictures only).",
@@ -236,6 +243,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
       inputs([pres('q', 'Q', [geomSlide('x'), standIn('a')])], {
         file: (x) => (x === HEAD ? undefined : FILES.get(x)),
       }),
+      { prerenderOn: false },
     );
     expect(one.degraded?.map((d) => d.reason)).toEqual([
       "Slide 2 of 'Q' is missing its full copy on the hub, so the screens show a simplified version (its text and pictures only).",
@@ -243,7 +251,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     expect(one.degraded?.[0]?.slideId).toBe('a');
     // Pictures: a line only while the switch is on (the screens draw every slide live while it is off).
     const pics = inputs([p], { prerenders: () => rows('a'), prerenderKeys: () => [KEY] });
-    expect(go(pics).degraded).toBeUndefined();
+    expect(go(pics, { prerenderOn: false }).degraded).toBeUndefined();
     const on = go(pics, { prerenderOn: true }).degraded?.map((d) => d.reason) ?? [];
     expect(on).toEqual([
       '1 slide of "Sunday deck" has no picture yet. Until a picture is ready, the screens draw the slide themselves, so it may appear a moment late.',
@@ -321,6 +329,8 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     expect(noHead.files.map((f) => f.hash)).not.toContain(PAGE_A);
     expect(r).not.toHaveProperty('geoms');
     expect(r.degraded).toBeUndefined();
+    // Offline there are no picture rows to read: no slide is judged pictureless (W33), whatever the switch.
+    expect(go(inputs([p], { file: undefined }), { prerenderOn: true }).degraded).toBeUndefined();
   });
 });
 
