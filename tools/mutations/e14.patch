@@ -1,0 +1,16 @@
+e14: arm E rank test without the Bonferroni split: every figure at the full 1 %, so the family false-alarm rate per run is above Q102.a's 1 %. Red: e2e/ranktest.test.ts.
+Run: pnpm mutate e14 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 2ebd9af..f138ada 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -158,7 +158,7 @@ export type RankGate = {
+ 
+ /** The rank test of one run (Q102.a): every figure one-sided, Bonferroni-split so the family alpha is `familyAlpha`. */
+ export function rankGate(figures: readonly Figure[], familyAlpha = 0.01): RankGate {
+-  const alphaEach = familyAlpha / Math.max(1, figures.length);
++  const alphaEach = familyAlpha;
+   const results = figures.map((f) => {
+     const r = mannWhitneyGreater(f.pictures, f.off);
+     return { ...r, name: f.name, alarm: r.p < alphaEach };

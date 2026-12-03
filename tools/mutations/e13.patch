@@ -1,0 +1,16 @@
+e13: arm E rank test takes the wrong tail (pictures SMALLER than off alarms), so it is not the one-sided test Q102.a set. Red: e2e/ranktest.test.ts.
+Run: pnpm mutate e13 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 2ebd9af..15bd700 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -72,7 +72,7 @@ function exactUpper(n1: number, n2: number, groups: readonly number[], u: number
+   const from = Math.round(2 * u);
+   for (let v = 0; v < width; v++) {
+     total += dist[v]!;
+-    if (v >= from) tail += dist[v]!;
++    if (v <= from) tail += dist[v]!;
+   }
+   return Math.min(1, tail / total);
+ }

@@ -1,0 +1,16 @@
+e15: arm E rank test's normal approximation without the tie correction of the variance (the per-GO figure's flip delays are heavily tied). Red: e2e/ranktest.test.ts.
+Run: pnpm mutate e15 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 2ebd9af..e674ad7 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -138,7 +138,7 @@ export function mannWhitneyGreater(
+     return { n1, n2, u, p: exactUpper(n1, n2, groups, u), method: 'exact' };
+   }
+   const mean = (n1 * n2) / 2;
+-  const variance = ((n1 * n2) / 12) * (N + 1 - tieTerm / (N * (N - 1)));
++  const variance = ((n1 * n2) / 12) * (N + 1);
+   if (variance <= 0) return { n1, n2, u, p: 1, method: 'normal' };
+   const z = (u - mean - 0.5) / Math.sqrt(variance);
+   return { n1, n2, u, p: normalUpper(z), method: 'normal' };
