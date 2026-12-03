@@ -100,6 +100,24 @@ stand-in-specific is built (Q129 is open); see "Stand-in (Q129)" below for how t
   the WebGPU half of the golden cannot run here; the PR CI goldens job (pinned container) is the real gate. Docker
   is unavailable for tools/golden-docker.sh. No golden config changed; no picture re-recorded.
 
+## 3. Canvas 2D composite scale: ready, held (10:12Z)
+
+- The change (canvas2d.ts: drawSource's bitmap destination `b.width * s.scale` x `b.height * s.scale`, the opaque
+  'copy' path the same, `coverOf` the scaled rect) and 4 tests in canvas2d.sprites.test.ts (a 1920x1080 bitmap at
+  scale 2 drawn over 0,0,3840,2160; an opaque scaled picture copied with nothing under it; a crossfade into a scaled
+  picture mixed over the scaled rect; scale 1 is exactly the 1:1 call) are written and run: green with the change,
+  3 of the 4 red without it ("expected [ [ 'clearRect', +0, +0, ...(2) ], ...(2) ] to deeply equal ...").
+- Held, not pushed: canvas2d.ts is a digested source of the picture version, so the guard
+  (packages/renderer/src/prerender-version.test.ts) goes red with "The drawing sources changed (digest
+  d4cd4cd327d05bab93bd0e5bd17d5b83ff2f88bd07b481765661a9686a4a4bcd)" (same pixels at scale 1: record at version 1),
+  and the plan makes that digest Integrate's. The diff is kept outside the branch until the orchestrator answers
+  (stopAndAsk 1); the digest above is valid only on top of 416dc6e's renderer sources.
+
+## 4. Later push (416dc6e)
+
+- CueFlips.presented reuses one settled list (it runs every frame while a cue is pending). Checks at the pushed head
+  after the rebase: typecheck, biome (31 warnings), renderer + output + tools/mutate.test.ts 158 files, 1834 tests.
+
 ## What stays open
 
 - Canvas 2D composite scale: canvas2d.ts is a digested source of the picture version (prerender-version.test.ts);
