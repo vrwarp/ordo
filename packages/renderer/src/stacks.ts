@@ -132,6 +132,9 @@ export class LayerStack<B> {
 
   flipPending = false;
   flipKey = '';
+  /** B1 protected targets (`expectFlip`, `holdFlip`); '' none. */
+  expectKey = '';
+  holdKey = '';
   flipAt = 0;
   flipFadeMs = 0;
   flipRequestedAt = 0;
@@ -212,10 +215,21 @@ export class LayerStack<B> {
       }
     }
     // The armed stack is busy when it is the outgoing side of a fade, or when it holds the content of a
-    // scheduled flip that has not happened yet (the next cue's arm must not evict the GO target).
+    // scheduled flip that has not happened yet (the next cue's arm must not evict the GO target), or a target
+    // protected for a B1 GO (`expectFlip`, `holdFlip`).
+    const armedKey = this.armedStack.key;
     const armedBusy =
-      this.fading || (this.flipPending && this.armedStack.key === this.flipKey && c.key !== this.flipKey);
+      this.fading ||
+      (this.flipPending && armedKey === this.flipKey && c.key !== this.flipKey) ||
+      (this.protects(armedKey) && c.key !== armedKey);
     if (armedBusy) {
+      if (this.hasQueued && this.protects(this.queued.key) && c.key !== this.queued.key) {
+        // The queue holds a protected target (armed during a fade): it is never evicted. The newcomer is let go;
+        // the link sees it is not held (`held`) and arms it again after the flip.
+        if (c.bitmap) this.release(c.bitmap);
+        if (c.over) this.release(c.over);
+        return;
+      }
       this.assign(this.queued, c);
       this.hasQueued = true;
     } else {
@@ -225,10 +239,37 @@ export class LayerStack<B> {
   }
 
   /**
-   * B1 (`picture-contract.ts` ExpectFlip): `key` is the armed target of a GO on this layer; until its flip no later
-   * offer may evict it. T0 STUB: protects nothing yet (only `flipPending` does, in `offer`); Track A implements it.
+   * B1 (`picture-contract.ts` ExpectFlip): `key` is the armed target of the next GO on this layer ('' none); until
+   * it is replaced or cleared no later offer evicts it, from the armed stack or from the queue (`offer`). Content
+   * offered meanwhile queues (latest wins) and is promoted after the flip; while the queue itself holds a protected
+   * target, a newcomer is let go (the link re-arms what it sees is not held).
    */
-  expectFlip(_key: string): void {}
+  expectFlip(key: string): void {
+    this.expectKey = key;
+  }
+
+  /**
+   * B1: `key` is the target of an acknowledged `flipCue` on this layer ('' none): protected as `expectFlip` is,
+   * until the cue presents or is superseded (`CueFlips`). Kept apart from `expectKey`, so the next cue's
+   * `expectFlip` never unprotects a GO that has not presented yet.
+   */
+  holdFlip(key: string): void {
+    this.holdKey = key;
+  }
+
+  /** Whether `key` is a protected B1 target on this layer (`expectFlip`, `holdFlip`). */
+  protects(key: string): boolean {
+    /* @hot */
+    return key !== '' && (key === this.expectKey || key === this.holdKey);
+  }
+
+  /** Whether this layer holds `key` (live, armed or queued): a flip to it can present without a new offer. */
+  holds(key: string): boolean {
+    /* @hot */
+    return (
+      key === this.liveStack.key || key === this.armedStack.key || (this.hasQueued && key === this.queued.key)
+    );
+  }
 
   requestFlip(key: string, at: number, fadeMs: number, now: number): void {
     if (key === this.liveStack.key && !this.flipPending) return;
@@ -333,6 +374,8 @@ export class LayerStack<B> {
     this.hasQueued = false;
     this.fading = false;
     this.flipPending = false;
+    this.expectKey = '';
+    this.holdKey = '';
     this.dirty = true;
   }
 

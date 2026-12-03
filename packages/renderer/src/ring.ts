@@ -1,29 +1,112 @@
-import { FLIP_RING_RECORDS, type RingSnapshot } from './picture-contract.ts';
+import { FLIP_RING_RECORDS, RING_STALL_MS, type RingRecord, type RingSnapshot } from './picture-contract.ts';
+
+const KIND_GO = 0;
+const KIND_FLIP = 1;
+const KIND_STALL = 2;
+const KINDS: RingRecord['kind'][] = ['go', 'flip', 'stall-run'];
 
 /**
- * The render flip ring (design/29 B1 §1.4; contract in `picture-contract.ts`): every GO and flip with its `seq`,
- * and stalled frames (longer than RING_STALL_MS) run-length coalesced, in a typed array of FLIP_RING_RECORDS.
+ * The render flip ring (design/29 B1 §1.4; contract in `picture-contract.ts`): every GO (`flipCue` received) and
+ * flip (the cue presented) with its `seq`, and stalled frames (longer than RING_STALL_MS) run-length coalesced:
+ * consecutive stalled frames are ONE record {at of the first, frames, maxDur, totalDur}, so the record rate is
+ * bounded and the frame count stays exact (a GO, a flip or a frame within RING_STALL_MS ends a run).
  *
- * T0 STUB: records nothing and answers an empty snapshot. Track A replaces the body; the method shapes are the
- * contract the render worker and the e2e helpers code against (`picture-fakes.test-util.ts` FakeRenderSide has a
- * faithful implementation).
+ * Backing store: typed arrays of `capacity` records (FLIP_RING_RECORDS), written in place: no allocation per
+ * record, so `go`, `flip` and `frame` are safe in the frame loop. On overflow the oldest record is overwritten and
+ * `dropped` counts it exactly; every arm asserts `dropped === 0`.
  */
 export class FlipRing {
   readonly capacity: number;
+  private readonly kind: Uint8Array;
+  private readonly cue: Int32Array;
+  private readonly frames: Int32Array;
+  private readonly at: Float64Array;
+  private readonly maxDur: Float64Array;
+  private readonly totalDur: Float64Array;
+  /** Records ever written; the newest is `seq - 1`, at slot `(seq - 1) % capacity`. */
+  private seq = 0;
+  /** The seq of the open stall run (the newest record while stalled frames continue), or -1. */
+  private run = -1;
+
   constructor(capacity = FLIP_RING_RECORDS) {
+    if (!Number.isInteger(capacity) || capacity < 1) throw new Error(`flip ring capacity ${capacity}`);
     this.capacity = capacity;
+    this.kind = new Uint8Array(capacity);
+    this.cue = new Int32Array(capacity);
+    this.frames = new Int32Array(capacity);
+    this.at = new Float64Array(capacity);
+    this.maxDur = new Float64Array(capacity);
+    this.totalDur = new Float64Array(capacity);
   }
 
-  /** A `flipCue` received for `cue` at monotonic time `at`. */
-  go(_cue: number, _at: number): void {}
+  /** Records overwritten so far. */
+  get dropped(): number {
+    return Math.max(0, this.seq - this.capacity);
+  }
 
-  /** `cue` presented at `at`. */
-  flip(_cue: number, _at: number): void {}
+  private write(kind: number, at: number, cue: number, frames: number, dur: number): number {
+    /* @hot */
+    const s = this.seq++;
+    const i = s % this.capacity;
+    this.kind[i] = kind;
+    this.at[i] = at;
+    this.cue[i] = cue;
+    this.frames[i] = frames;
+    this.maxDur[i] = dur;
+    this.totalDur[i] = dur;
+    return s;
+  }
 
-  /** A frame that started at `at` and lasted `dur` ms (only frames past RING_STALL_MS are recorded). */
-  frame(_at: number, _dur: number): void {}
+  /** A `flipCue` received for `cue` at monotonic time `at`. Ends a stall run. */
+  go(cue: number, at: number): void {
+    /* @hot */
+    this.run = -1;
+    this.write(KIND_GO, at, cue, 0, 0);
+  }
 
+  /** `cue` presented on the frame at monotonic time `at`. Ends a stall run. */
+  flip(cue: number, at: number): void {
+    /* @hot */
+    this.run = -1;
+    this.write(KIND_FLIP, at, cue, 0, 0);
+  }
+
+  /**
+   * A frame that started at monotonic `at` and lasted `dur` ms. Only frames longer than RING_STALL_MS are recorded;
+   * one within it ends the open run. A stalled frame extends the open run while that run is the newest record.
+   */
+  frame(at: number, dur: number): void {
+    /* @hot */
+    if (!(dur > RING_STALL_MS)) {
+      this.run = -1;
+      return;
+    }
+    if (this.run >= 0 && this.run === this.seq - 1) {
+      const i = this.run % this.capacity;
+      this.frames[i] = this.frames[i]! + 1;
+      if (dur > this.maxDur[i]!) this.maxDur[i] = dur;
+      this.totalDur[i] = this.totalDur[i]! + dur;
+      return;
+    }
+    this.run = this.write(KIND_STALL, at, -1, 1, dur);
+  }
+
+  /** The records held, oldest first (allocates: called on request, never per frame). */
   snapshot(): RingSnapshot {
-    return { records: [], seq: 0, dropped: 0, capacity: this.capacity };
+    const n = Math.min(this.seq, this.capacity);
+    const records: RingRecord[] = [];
+    for (let s = this.seq - n; s < this.seq; s++) {
+      const i = s % this.capacity;
+      records.push({
+        seq: s,
+        kind: KINDS[this.kind[i]!]!,
+        at: this.at[i]!,
+        cue: this.cue[i]!,
+        frames: this.frames[i]!,
+        maxDur: this.maxDur[i]!,
+        totalDur: this.totalDur[i]!,
+      });
+    }
+    return { records, seq: this.seq, dropped: this.dropped, capacity: this.capacity };
   }
 }

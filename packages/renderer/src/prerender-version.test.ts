@@ -38,6 +38,7 @@ const src = join(root, 'packages/renderer/src');
  */
 const NOT_PIXELS: Record<string, string> = {
   'compositor.ts': 'layer compositing and presentation on a screen',
+  'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
   'gpu.ts': 'the WebGPU presenter',
   'frame-ring.ts': 'the output frame ring (presentation)',
   'health.ts': 'telemetry',

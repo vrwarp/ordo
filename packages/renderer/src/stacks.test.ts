@@ -241,3 +241,92 @@ describe('fitRect', () => {
     expect([...out]).toEqual([0, 0, 1920, 1080]);
   });
 });
+
+describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; design/29 B1 §1.2)', () => {
+  it('offer(A); offer(B) before requestFlip(A) keeps A under expectFlip; B queued, promoted after the flip', () => {
+    const { ls, offer, released } = setup();
+    offer('A');
+    ls.expectFlip('A');
+    offer('B'); // the next cue's arm, before the GO's flip is requested
+    expect(ls.heldKeys()).toEqual({ live: '', armed: 'A', queued: 'B' });
+    expect(released).toEqual([]);
+    ls.requestFlip('A', 100, 0, 50);
+    expect(ls.tick(100, F)).toBe(true);
+    expect(ls.heldKeys()).toEqual({ live: 'A', armed: 'B', queued: '' });
+  });
+
+  it('the latest queued arm wins; the protected target is never evicted', () => {
+    const { ls, offer, released } = setup();
+    offer('A');
+    ls.expectFlip('A');
+    offer('B');
+    offer('C');
+    offer('D');
+    expect(ls.heldKeys()).toEqual({ live: '', armed: 'A', queued: 'D' });
+    expect(released).toEqual(['B', 'C']);
+  });
+
+  it('a later arm never evicts while expectFlip(A) is set, however many arms come', () => {
+    const { ls, offer } = setup();
+    offer('A');
+    ls.expectFlip('A');
+    for (let i = 0; i < 20; i++) {
+      offer(`N${i}`);
+      expect(ls.armedStack.key).toBe('A');
+    }
+    ls.expectFlip('');
+    offer('Z'); // protection lifted: replaces the armed content as on main
+    expect(ls.armedStack.key).toBe('Z');
+  });
+
+  it('a protected target in the queue (armed during a fade) is not evicted: the newcomer is let go', () => {
+    const { ls, offer, released } = setup();
+    offer('L');
+    ls.requestFlip('L', 0, 300, 0);
+    ls.tick(0, F); // fading into L for 300 ms
+    offer('A'); // queued: the armed stack is the outgoing one
+    ls.expectFlip('A');
+    offer('B');
+    expect(ls.heldKeys()).toEqual({ live: 'L', armed: '', queued: 'A' });
+    expect(released).toContain('B');
+    ls.requestFlip('A', 100, 0, 50);
+    expect(ls.tick(100, F)).toBe(true); // the fade ends, A promoted and flipped on one frame
+    expect(ls.liveStack.key).toBe('A');
+  });
+
+  it('holdFlip protects like expectFlip, and the two are independent', () => {
+    const { ls, offer } = setup();
+    offer('A');
+    ls.holdFlip('A');
+    ls.expectFlip('N');
+    offer('N'); // the next cue: queued behind the held GO target
+    expect(ls.heldKeys()).toEqual({ live: '', armed: 'A', queued: 'N' });
+    offer('X'); // the queue holds the protected N: X is let go
+    expect(ls.heldKeys().queued).toBe('N');
+    ls.expectFlip('');
+    expect(ls.protects('A')).toBe(true);
+    expect(ls.protects('N')).toBe(false);
+    expect(ls.protects('')).toBe(false);
+  });
+
+  it('holds() sees live, armed and queued keys; reset clears the protection', () => {
+    const { ls, offer } = setup();
+    offer('A');
+    ls.expectFlip('A');
+    offer('B');
+    expect(['A', 'B', 'C'].map((k) => ls.holds(k))).toEqual([true, true, false]);
+    ls.reset();
+    expect(ls.protects('A')).toBe(false);
+    expect(ls.holds('A')).toBe(false);
+  });
+
+  it('lateFlips is unchanged by the protection (a protected flip on time is not late)', () => {
+    const { ls, offer } = setup();
+    offer('A');
+    ls.expectFlip('A');
+    offer('B');
+    ls.requestFlip('A', 1000, 0, 900);
+    ls.tick(1000, F);
+    expect([ls.flips, ls.lateFlips]).toEqual([1, 0]);
+  });
+});

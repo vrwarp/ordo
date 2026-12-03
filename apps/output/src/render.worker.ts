@@ -1,7 +1,7 @@
 import { isControl, startHeartbeat } from '@ordo/client';
 import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
 import { RenderEngine } from '@ordo/renderer/engine.ts';
-import { FlipRing } from '@ordo/renderer/ring.ts';
+import { CueFlips } from '@ordo/renderer/cue-flip.ts';
 import { SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 
 /**
@@ -28,8 +28,11 @@ let early: ToRender[] = [];
 let earlyOffers: { layer: number; c: StackContent<ImageBitmap> }[] = [];
 let linkPort: MessagePort | null = null;
 let assetPort: MessagePort | null = null;
-/** B1 flip ring (T0 stub: empty until Track A fills it). */
-const ring = new FlipRing();
+/**
+ * B1 pictures (design/29 B1, `picture-contract.ts`): the cue flip, the eviction-safe protection and the flip ring on
+ * the engine's stacks. Every offer goes through it (it reports `pictureHeld`); it sees every frame (`afterFrame`).
+ */
+let cueFlips: CueFlips<ImageBitmap> | null = null;
 
 /** To the main thread (canvas, snapshots, lifecycle). */
 function postMain(m: FromRender, transfer: Transferable[] = []): void {
@@ -50,10 +53,21 @@ function lifecycle(m: FromRender): void {
   postLink(m);
 }
 
-const raf =
+const rafNative =
   typeof scope.requestAnimationFrame === 'function'
     ? (cb: (ts: number) => void) => scope.requestAnimationFrame!(cb)
     : (cb: (ts: number) => void) => setTimeout(() => cb(performance.now()), 16) as unknown as number;
+
+/** The engine's frame loop, followed by the B1 cue flip's frame step (ring frame gaps, presented cues). */
+let engineFrame: ((ts: number) => void) | null = null;
+const afterEngineFrame = (ts: number): void => {
+  engineFrame?.(ts);
+  cueFlips?.afterFrame(performance.timeOrigin + ts);
+};
+const raf = (cb: (ts: number) => void): number => {
+  engineFrame = cb;
+  return rafNative(afterEngineFrame);
+};
 
 const wallNow = () => performance.timeOrigin + performance.now();
 
@@ -88,6 +102,7 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
   );
   if (m.assetPort) attachAsset(m.assetPort);
   try {
+    cueFlips = new CueFlips(e, postLink);
     const r = await e.start();
     engine = e;
     readyMsg = { t: 'ready', compositor: r.kind, note: r.note };
@@ -96,7 +111,7 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
     lifecycle({ t: 'fatal', error: (err as Error).message });
     return;
   }
-  for (const o of earlyOffers) e.offer(o.layer, o.c);
+  for (const o of earlyOffers) cueFlips!.offer(o.layer, o.c);
   earlyOffers = [];
   for (const x of early) handle(x);
   early = [];
@@ -145,7 +160,7 @@ function attachAsset(port: MessagePort): void {
             refresh: a.refresh,
             refreshFadeMs: a.refreshFadeMs,
           };
-    if (engine) engine.offer(a.layer, c);
+    if (engine && cueFlips) cueFlips.offer(a.layer, c);
     else earlyOffers.push({ layer: a.layer, c });
   };
 }
@@ -181,7 +196,7 @@ function handle(m: ToRender): void {
       e.setClear(m.color);
       return;
     case 'content':
-      e.offer(m.layer, {
+      cueFlips!.offer(m.layer, {
         key: m.key,
         kind: m.kind,
         videoSlot: m.videoSlot,
@@ -204,15 +219,15 @@ function handle(m: ToRender): void {
     case 'frames':
       postLink({ t: 'frames', frames: e.clock.frames() });
       return;
-    // B1 pictures (picture-contract.ts), T0 stubs: nothing sends these yet. A `flipCue` flips nothing and is
-    // answered 'unsupported'; `expectFlip` protects nothing; the ring is empty. Track A implements them.
+    // B1 pictures (picture-contract.ts): revalidated cue flips, protected armed targets, the flip ring.
     case 'flipCue':
-      postLink({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'unsupported' });
+      cueFlips!.flipCue(m);
       return;
     case 'expectFlip':
+      cueFlips!.expectFlip(m);
       return;
     case 'ring':
-      postLink({ t: 'ring', ring: ring.snapshot() });
+      cueFlips!.postRing();
       return;
     case 'tick':
     case 'init':
