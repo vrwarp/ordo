@@ -1,0 +1,16 @@
+a4: flipCue trusts the link's probe (no revalidation at flip time: always ok). Red: packages/renderer/src/cue-flip.test.ts (evicted after the probe), apps/output/src/render-side.contract.test.ts (missing cases).
+Run: pnpm mutate a4 -- npx vitest run packages/renderer/src/cue-flip.test.ts apps/output/src/render-side.contract.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index 164b51c..d4d2bbf 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -69,7 +69,7 @@ export class CueFlips<B> {
+     const missing: string[] = [];
+     for (const x of m.layers) {
+       const ls = layers[x.layer];
+-      if (!ls || (x.key !== '' && !ls.holds(x.key))) missing.push(x.key);
++      if (!ls) missing.push(x.key);
+     }
+     if (missing.length) {
+       this.post({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'missing', missing });

@@ -1,0 +1,16 @@
+m2: the stacks protect no B1 target (expectFlip and holdFlip ignored; main's stack). Red: packages/renderer/src/stacks.test.ts (B1 eviction safety), packages/renderer/src/cue-flip.test.ts (multi-layer cue, expectFlip vs held GO), apps/output/src/render-side.contract.test.ts.
+Run: pnpm mutate m2 -- npx vitest run packages/renderer/src/stacks.test.ts packages/renderer/src/cue-flip.test.ts apps/output/src/render-side.contract.test.ts
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index aadda40..1b95270 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -260,7 +260,7 @@ export class LayerStack<B> {
+   /** Whether `key` is a protected B1 target on this layer (`expectFlip`, `holdFlip`). */
+   protects(key: string): boolean {
+     /* @hot */
+-    return key !== '' && (key === this.expectKey || key === this.holdKey);
++    return false && key !== '' && (key === this.expectKey || key === this.holdKey);
+   }
+ 
+   /** Whether this layer holds `key` (live, armed or queued): a flip to it can present without a new offer. */

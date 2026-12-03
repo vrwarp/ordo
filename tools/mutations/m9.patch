@@ -1,0 +1,16 @@
+m9: the flip ring holds 256 records. Red: packages/renderer/src/ring.test.ts (arm N's worst window drops records).
+Run: pnpm mutate m9 -- npx vitest run packages/renderer/src/ring.test.ts
+
+diff --git a/packages/renderer/src/ring.ts b/packages/renderer/src/ring.ts
+index b0a53ae..50ace66 100644
+--- a/packages/renderer/src/ring.ts
++++ b/packages/renderer/src/ring.ts
+@@ -28,7 +28,7 @@ export class FlipRing {
+   /** The seq of the open stall run (the newest record while stalled frames continue), or -1. */
+   private run = -1;
+ 
+-  constructor(capacity = FLIP_RING_RECORDS) {
++  constructor(capacity = 256) {
+     if (!Number.isInteger(capacity) || capacity < 1) throw new Error(`flip ring capacity ${capacity}`);
+     this.capacity = capacity;
+     this.kind = new Uint8Array(capacity);

@@ -1,0 +1,16 @@
+a6: the flip ring does not coalesce stalled frames (one record per stalled frame). Red: packages/renderer/src/ring.test.ts, packages/renderer/src/cue-flip.test.ts (rAF gaps), apps/output/src/render-side.contract.test.ts (coalescing).
+Run: pnpm mutate a6 -- npx vitest run packages/renderer/src/ring.test.ts packages/renderer/src/cue-flip.test.ts apps/output/src/render-side.contract.test.ts
+
+diff --git a/packages/renderer/src/ring.ts b/packages/renderer/src/ring.ts
+index b0a53ae..f07d4ab 100644
+--- a/packages/renderer/src/ring.ts
++++ b/packages/renderer/src/ring.ts
+@@ -81,7 +81,7 @@ export class FlipRing {
+       this.run = -1;
+       return;
+     }
+-    if (this.run >= 0 && this.run === this.seq - 1) {
++    if (false && this.run >= 0 && this.run === this.seq - 1) {
+       const i = this.run % this.capacity;
+       this.frames[i] = this.frames[i]! + 1;
+       if (dur > this.maxDur[i]!) this.maxDur[i] = dur;
