@@ -178,4 +178,4 @@ Both ways, full `vitest run` (taskset 2,3 and 0,1, nice 19, concurrently, 09:15-
 - no flip (constant false) at 286877e: 1 failed | 6810 passed | 1 skipped. The failure: review2.test.ts "item 6: a runaway
   parse fails inside its worker" (21 s, a timing test under nice 19 on 2 shared CPUs; the round-8 notes record review2
   as timing-flaky on main); alone it passes (34 passed with prerender-switch). Not changed.
-The first trial (goLive.prerender, 3 failures) is in D6 prep above.
+  The first trial (goLive.prerender, 3 failures) is in D6 prep above.
