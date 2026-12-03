@@ -1,6 +1,5 @@
-import type { DegradedKind } from '@ordo/domain';
 import { useState } from 'react';
-import { degradedKey, summarizeDegraded } from '../../lib/degraded.ts';
+import { type BannerGroup, degradedKey, summarizeDegraded } from '../../lib/degraded.ts';
 import { useLive } from '../../state/live.ts';
 
 const slides = (n: number) => (n === 1 ? 'One slide' : `${n} slides`);
@@ -10,7 +9,7 @@ const slides = (n: number) => (n === 1 ? 'One slide' : `${n} slides`);
  * clip, sound, background or PowerPoint picture is not ready shows its poster or goes without it, and going
  * live again once it is ready brings it back; a PowerPoint slide LibreOffice is drawing shows what it has.
  */
-const groups: { kind: DegradedKind; title: (n: number) => string; after?: string }[] = [
+const groups: { kind: BannerGroup; title: (n: number) => string; after?: string }[] = [
   {
     kind: 'empty',
     title: (n) =>
@@ -57,7 +56,7 @@ export function DegradedBanner() {
           </div>
         ))}
         {groups.map((g) => {
-          const rows = sum.cues.filter((c) => c.kind === g.kind);
+          const rows = sum.cues.filter((c) => c.group === g.kind);
           if (!rows.length) return null;
           return (
             <div key={g.kind} data-degraded-kind={g.kind}>

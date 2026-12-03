@@ -8,8 +8,21 @@ export type DegradedSummary = {
    * incomplete (a PowerPoint slide LibreOffice is still drawing), with a label the operator recognises and
    * the kind the banner groups them by (`degradedKind`).
    */
-  cues: { cueIndex: number; label: string; reason: string; kind: DegradedKind }[];
+  cues: { cueIndex: number; label: string; reason: string; kind: DegradedKind; group: BannerGroup }[];
 };
+
+/** The groups the live banner shows cue rows in (DegradedBanner.tsx), in its order. */
+export const BANNER_GROUPS = ['empty', 'media', 'drawing', 'other'] as const;
+export type BannerGroup = (typeof BANNER_GROUPS)[number];
+
+/**
+ * The banner group of a row's kind: every kind has one, so no line goLive writes is left out of the banner. A
+ * pre-rendered slide without its picture (W33, design/29 §3: critical, never blocks) and a missing slide file (W40) are
+ * shown with their own words under "went live with a warning".
+ */
+export function bannerGroup(kind: DegradedKind): BannerGroup {
+  return kind === 'picture' || kind === 'slideFile' ? 'other' : kind;
+}
 
 /**
  * What the hub quarantined at goLive (design/25), in the operator's words. Empty when nothing was degraded.
@@ -29,7 +42,8 @@ export function summarizeDegraded(
     .map((d) => {
       const c = cues[d.cueIndex];
       const where = c ? `${c.sectionLabel ? c.sectionLabel + ': ' : ''}${c.label}` : `cue ${d.cueIndex + 1}`;
-      return { cueIndex: d.cueIndex, label: where, reason: d.reason, kind: degradedKind(d.reason) };
+      const kind = degradedKind(d.reason);
+      return { cueIndex: d.cueIndex, label: where, reason: d.reason, kind, group: bannerGroup(kind) };
     });
   return { service, cues: cueRows };
 }

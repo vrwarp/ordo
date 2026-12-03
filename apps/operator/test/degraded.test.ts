@@ -3,13 +3,14 @@ import {
   type Cue,
   DEFAULT_GENERAL,
   DEFAULT_LOOKS,
+  DEFAULT_LYRIC_STYLE,
   FAILED_SLIDE_REASON,
   localDigest,
   PENDING_SLIDE_REASON,
   type ResolvedPlaylist,
   resolvePlaylist,
 } from '@ordo/domain';
-import { degradedKey, summarizeDegraded } from '../src/lib/degraded.ts';
+import { BANNER_GROUPS, bannerGroup, degradedKey, summarizeDegraded } from '../src/lib/degraded.ts';
 
 const cues = [
   { index: 0, itemId: 'i', itemIndex: 0, kind: 'slide', label: 'Amazing grace', sectionLabel: 'Verse 1' },
@@ -152,5 +153,91 @@ describe('degraded summary', () => {
   it('caps the cue list for display', () => {
     const r = resolved(Array.from({ length: 50 }, (_, i) => ({ cueIndex: i, reason: 'x' })));
     expect(summarizeDegraded(r, [], 20).cues).toHaveLength(20);
+  });
+
+  it('shows the W33 line of a pre-rendered slide without its picture in the banner, critical and never blocking (design/29 §3)', () => {
+    // a heavy slide kept whole, no picture row on the hub: the switch on, the service still goes live
+    const h = (c: string) => c.repeat(64);
+    const file = (x: string) => ({ hash: x, bytes: 10, mime: 'application/json', path: `media/${x}` });
+    const standIn = {
+      id: 'heavy',
+      objects: [
+        {
+          id: 'lyric',
+          type: 'text',
+          box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 },
+          text: 'Words',
+          style: DEFAULT_LYRIC_STYLE,
+        },
+      ],
+      lyricObjectId: 'lyric',
+      prerender: { why: ['count'], file: { ref: h('1'), bytes: 500 }, live: ['lyric'] },
+    };
+    const p = {
+      id: 'd',
+      rev: 1,
+      title: 'Synthetic heavy deck',
+      kind: 'slides',
+      meta: { tags: [] },
+      sections: [{ id: 's', label: 'S', short: 'S', slides: [standIn] }],
+      arrangements: [],
+      archived: false,
+    };
+    const r = resolvePlaylist(
+      {
+        playlist: {
+          id: 'pl',
+          rev: 1,
+          name: 'Sunday',
+          items: [{ id: 'i', kind: 'presentation', presentationId: 'd' }],
+        },
+        presentation: () => p,
+        media: () => undefined,
+        fonts: () => [],
+        looks: DEFAULT_LOOKS,
+        general: DEFAULT_GENERAL,
+        file: (x) => (x === h('1') ? file(x) : undefined),
+        slideHead: () => ({ v: 1, pages: [], count: 300 }),
+        prerenders: () => [],
+        prerenderKeys: () => [h('2')],
+      },
+      'pl',
+      { digest: localDigest, prerenderOn: true },
+    );
+    const rows = summarizeDegraded(r, []).cues;
+    expect(rows.map((c) => [c.cueIndex, c.kind])).toEqual([[0, 'picture']]);
+    expect(rows[0]!.reason).toMatch(/^1 slide of "Synthetic heavy deck" has no picture yet\./);
+    // the banner shows it: every row is in one of the banner's groups
+    expect(rows.every((c) => (BANNER_GROUPS as readonly string[]).includes(c.group))).toBe(true);
+    expect(rows[0]!.group).toBe('other');
+    // and with the switch off there is no line at all (what the hub of before tells)
+    const off = resolvePlaylist(
+      {
+        playlist: {
+          id: 'pl',
+          rev: 1,
+          name: 'Sunday',
+          items: [{ id: 'i', kind: 'presentation', presentationId: 'd' }],
+        },
+        presentation: () => p,
+        media: () => undefined,
+        fonts: () => [],
+        looks: DEFAULT_LOOKS,
+        general: DEFAULT_GENERAL,
+        file: (x) => (x === h('1') ? file(x) : undefined),
+        slideHead: () => ({ v: 1, pages: [], count: 300 }),
+        prerenders: () => [],
+        prerenderKeys: () => [h('2')],
+      },
+      'pl',
+      { digest: localDigest, prerenderOn: false },
+    );
+    expect(summarizeDegraded(off, []).cues).toEqual([]);
+  });
+
+  it('gives every kind goLive writes a banner group, so no line is left out', () => {
+    for (const k of ['empty', 'media', 'drawing', 'picture', 'slideFile', 'other'] as const)
+      expect(BANNER_GROUPS, k).toContain(bannerGroup(k));
+    expect(bannerGroup('slideFile')).toBe('other');
   });
 });
