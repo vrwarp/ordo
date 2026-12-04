@@ -1,0 +1,15 @@
+ab43: a fallback's content carries no what/job/gen (its flip records 'other'). Red: apps/output/src/asset.worker.test.ts (a slide job sent with fallback ids is a picture's fallback).
+Run: pnpm mutate ab43 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -1645,7 +1645,7 @@
+   if (job.kind === 'slide' && job.refresh && job.refreshFadeMs) msg.refreshFadeMs = job.refreshFadeMs;
+   // B1: a picture's fallback says so (its `what`, job and generation: pictureHeld and the flip ring echo them).
+   const fb = fallbackIds.get(job);
+-  if (fb) {
++  if (fb && fb.job < 0) {
+     msg.what = 'fallback';
+     msg.job = fb.job;
+     msg.gen = fb.gen;

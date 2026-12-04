@@ -1643,6 +1643,13 @@ function deliver(job: AssetJob, d: Drawn, t0: number): number {
     refresh: job.kind === 'slide' ? job.refresh : undefined,
   };
   if (job.kind === 'slide' && job.refresh && job.refreshFadeMs) msg.refreshFadeMs = job.refreshFadeMs;
+  // B1: a picture's fallback says so (its `what`, job and generation: pictureHeld and the flip ring echo them).
+  const fb = fallbackIds.get(job);
+  if (fb) {
+    msg.what = 'fallback';
+    msg.job = fb.job;
+    msg.gen = fb.gen;
+  }
   if (main.tight) {
     msg.x = main.x;
     msg.y = main.y;

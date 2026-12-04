@@ -2478,6 +2478,7 @@ describe('asset worker: B1 picture jobs', () => {
       ['end', 'fb|1', 'fallback', 'general', 'layer 1', 9, 'live'],
     ]);
     expect(rendered.map((r) => r.msg.key)).toEqual(['fb|1']);
+    expect(rendered[0]!.msg).toMatchObject({ what: 'fallback', job: 9, gen: 3 });
   });
 
   it('spans every other lane job too (a slide in the general pool), with the watch generation', async () => {
@@ -2488,8 +2489,11 @@ describe('asset worker: B1 picture jobs', () => {
       ['start', 'sl|spanned', 'slide', 'general', 'layer 1', 3],
       ['end', 'sl|spanned', 'slide', 'general', 'layer 1', 3],
     ]);
-    // A slide job's 'done' carries no generation (main's).
+    // A slide job's 'done' and content carry no generation and no `what` (main's).
     expect((replies.find((r) => r.t === 'done') as { gen?: number }).gen).toBeUndefined();
+    const content = rendered.find((r) => r.msg.key === 'sl|spanned')!.msg;
+    expect(content).not.toHaveProperty('what');
+    expect(content).not.toHaveProperty('gen');
   });
 
   it('beats to the link every beatMs with its generation', () => {
