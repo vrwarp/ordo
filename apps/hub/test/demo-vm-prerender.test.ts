@@ -10,6 +10,7 @@ import type { HubCapabilities } from '@ordo/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { handle } from '../../demo/src/hub.ts';
 import { VM_GUEST } from '../../demo/src/vm-config.ts';
+import { localResolveCaps } from '../../operator/src/core/localResolve.ts';
 import { prerenderConfig } from '../src/config.ts';
 import { EDIT_PIN, login, startHub, type TestHub } from './helpers.ts';
 
@@ -36,6 +37,15 @@ describe('the demo VM hub and the switch (Q120)', () => {
     const caps = await (await login(hub.url, EDIT_PIN)).json<HubCapabilities>('/capabilities');
     expect(caps.prerender).toEqual({ state: PRERENDER_ON ? 'on' : 'off', setting: 'auto' });
     expect(caps.libreoffice.state).not.toBe('available');
+  });
+
+  it('QD1: the service-worker hub (?hub=legacy) stays off at the flip: its capabilities say off whatever PRERENDER_ON says, and the operator resolves its services without pictures or W33', async () => {
+    const r = await handle(new Request('https://demo.invalid/ordo/api/v1/capabilities'));
+    const caps = (await r.json()) as HubCapabilities;
+    // no setting: it is not the hub's switch (auto would follow the constant), it is "no picture store here"
+    expect(caps.prerender).toStrictEqual({ state: 'off' });
+    // its services are resolved on the operator PC (no hub resolves them): never with pictures or the W33 line
+    expect(localResolveCaps()).toEqual({ prerenderOn: false, pictures: false });
   });
 
   it('the service-worker hub, which stores no pictures, answers off', async () => {
