@@ -1,0 +1,16 @@
+ea31: a sampling stopped by a read error is judged on its samples. Red: e2e/memsample.test.ts 'fails a sampling that stopped on a read error'.
+Run: pnpm mutate ea31 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..6526e4f 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -119,7 +119,7 @@ export function memBounds(
+ ): MemVerdict {
+   const reasons: string[] = [];
+   if (sampling.timedOut) reasons.push(`sampling timed out: ${sampling.reason ?? 'no reason'}`);
+-  else if (sampling.reason) reasons.push(`sampling stopped: ${sampling.reason}`);
++
+   if (!(opts.ceilingBytes > 0) || !(opts.growthRatio >= 1))
+     reasons.push('ceilingBytes > 0 and growthRatio >= 1 are required');
+   const judged = sampling.samples.slice(opts.warmup ?? 0);

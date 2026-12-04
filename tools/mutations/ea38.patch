@@ -1,0 +1,16 @@
+ea38: a bitmap lost between the workers passes. Red: e2e/memsample.test.ts 'fails a bitmap lost between the workers'.
+Run: pnpm mutate ea38 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..54e4961 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -253,7 +253,7 @@ export function bitmapBalance(
+   const aOpen = c.asset.created + c.asset.received - c.asset.closed - c.asset.transferred;
+   if (aOpen !== c.asset.cached)
+     reasons.push(`asset: ${aOpen} bitmaps open by the counters, ${c.asset.cached} cached`);
+-  if (c.asset.transferred !== c.render.received)
++  if (c.asset.transferred < c.render.received)
+     reasons.push(`asset transferred ${c.asset.transferred}, render received ${c.render.received}`);
+   if (c.render.received < opts.minReceived)
+     reasons.push(`render received ${c.render.received} bitmaps, at least ${opts.minReceived} expected`);

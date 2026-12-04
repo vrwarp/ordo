@@ -1,0 +1,16 @@
+ea34: every unreadable process counts 0 (a renderer the reader cannot see looks like a small figure). Red: e2e/memsample.test.ts sumPss renderer case.
+Run: pnpm mutate ea34 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..65f0cac 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -184,7 +184,7 @@ export async function sumPss(
+       text = await readRollup(p.pid);
+     } catch (err) {
+       const code = (err as { code?: string }).code;
+-      if (code === 'ENOENT' || code === 'ESRCH') continue;
++      continue;
+       throw new Error(`PSS of ${p.type} process ${p.pid}: ${String(err)}`);
+     }
+     const b = parsePssKb(text);

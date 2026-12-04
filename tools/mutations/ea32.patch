@@ -1,0 +1,16 @@
+ea32: missing bounds pass (round 8's optional ceiling and ratio). Red: e2e/memsample.test.ts 'needs a ceiling and a ratio'.
+Run: pnpm mutate ea32 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..742c771 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -120,7 +120,7 @@ export function memBounds(
+   const reasons: string[] = [];
+   if (sampling.timedOut) reasons.push(`sampling timed out: ${sampling.reason ?? 'no reason'}`);
+   else if (sampling.reason) reasons.push(`sampling stopped: ${sampling.reason}`);
+-  if (!(opts.ceilingBytes > 0) || !(opts.growthRatio >= 1))
++  if (opts.ceilingBytes <= 0 || opts.growthRatio < 1)
+     reasons.push('ceilingBytes > 0 and growthRatio >= 1 are required');
+   const judged = sampling.samples.slice(opts.warmup ?? 0);
+   const n = judged.length;

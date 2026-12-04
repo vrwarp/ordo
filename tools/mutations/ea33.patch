@@ -1,0 +1,16 @@
+ea33: the PSS line match takes Pss_Anon/Pss_Dirty too (no anchor). Red: e2e/memsample.test.ts parsePssKb.
+Run: pnpm mutate ea33 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..472f5b3 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -162,7 +162,7 @@ export function memBounds(
+ 
+ /** `Pss:   123 kB` of /proc/<pid>/smaps_rollup, in bytes; null when the line is missing. */
+ export function parsePssKb(rollup: string): number | null {
+-  const m = /^Pss:\s+(\d+)\s+kB$/m.exec(rollup);
++  const m = /Pss\w*:\s+(\d+)\s+kB/.exec(rollup.split('\n').reverse().join('\n'));
+   return m ? Number(m[1]) * 1024 : null;
+ }
+ 

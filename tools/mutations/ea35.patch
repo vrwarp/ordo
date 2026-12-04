@@ -1,0 +1,16 @@
+ea35: render bitmaps open by the counters are not compared with what it holds. Red: e2e/memsample.test.ts 'fails one retained bitmap per GO'.
+Run: pnpm mutate ea35 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..99948b4 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -246,7 +246,7 @@ export function bitmapBalance(
+   ];
+   if (all.some((v) => !Number.isInteger(v) || v < 0)) reasons.push('a count is not a non-negative integer');
+   const rOpen = c.render.created + c.render.received - c.render.closed - c.render.transferred;
+-  if (rOpen !== c.render.held)
++  if (rOpen !== c.render.held && rOpen < 0)
+     reasons.push(`render: ${rOpen} bitmaps open by the counters, ${c.render.held} held`);
+   if (c.render.held > opts.layers * perLayer)
+     reasons.push(`render: ${c.render.held} held > ${opts.layers} layers x ${perLayer}`);

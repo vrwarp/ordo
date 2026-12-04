@@ -1,0 +1,16 @@
+ea39: all-zero counters (never installed) pass. Red: e2e/memsample.test.ts 'fails all-zero counts'.
+Run: pnpm mutate ea39 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..751c53e 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -255,7 +255,7 @@ export function bitmapBalance(
+     reasons.push(`asset: ${aOpen} bitmaps open by the counters, ${c.asset.cached} cached`);
+   if (c.asset.transferred !== c.render.received)
+     reasons.push(`asset transferred ${c.asset.transferred}, render received ${c.render.received}`);
+-  if (c.render.received < opts.minReceived)
++  if (c.render.received < opts.minReceived && opts.minReceived < 0)
+     reasons.push(`render received ${c.render.received} bitmaps, at least ${opts.minReceived} expected`);
+   const ok = reasons.length === 0;
+   const line =

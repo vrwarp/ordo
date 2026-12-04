@@ -1,0 +1,16 @@
+ea36: no cap of held bitmaps per layer. Red: e2e/memsample.test.ts 'fails held above layers x 6'.
+Run: pnpm mutate ea36 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..80a9470 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -248,7 +248,7 @@ export function bitmapBalance(
+   const rOpen = c.render.created + c.render.received - c.render.closed - c.render.transferred;
+   if (rOpen !== c.render.held)
+     reasons.push(`render: ${rOpen} bitmaps open by the counters, ${c.render.held} held`);
+-  if (c.render.held > opts.layers * perLayer)
++  if (c.render.held > opts.layers * perLayer * 100)
+     reasons.push(`render: ${c.render.held} held > ${opts.layers} layers x ${perLayer}`);
+   const aOpen = c.asset.created + c.asset.received - c.asset.closed - c.asset.transferred;
+   if (aOpen !== c.asset.cached)

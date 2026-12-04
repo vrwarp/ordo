@@ -1,0 +1,17 @@
+ea30: a sampling that timed out is judged on its samples (passes). Red: e2e/memsample.test.ts 'fails a sampling that timed out'.
+Run: pnpm mutate ea30 -- npx vitest run e2e/memsample.test.ts
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..eb19a0a 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -118,8 +118,7 @@ export function memBounds(
+   opts: { arm: string; warmup?: number; minSamples?: number; ceilingBytes: number; growthRatio: number },
+ ): MemVerdict {
+   const reasons: string[] = [];
+-  if (sampling.timedOut) reasons.push(`sampling timed out: ${sampling.reason ?? 'no reason'}`);
+-  else if (sampling.reason) reasons.push(`sampling stopped: ${sampling.reason}`);
++  if (sampling.reason) reasons.push(`sampling stopped: ${sampling.reason}`);
+   if (!(opts.ceilingBytes > 0) || !(opts.growthRatio >= 1))
+     reasons.push('ceilingBytes > 0 and growthRatio >= 1 are required');
+   const judged = sampling.samples.slice(opts.warmup ?? 0);
