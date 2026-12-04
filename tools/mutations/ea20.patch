@@ -1,0 +1,16 @@
+ea20: a 'send' without role is accepted (it is simply not live). Red: e2e/causalcheck.test.ts T1.
+Run: pnpm mutate ea20 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 92930c9..4a47e3a 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -44,7 +44,7 @@ export type TraceSnapshot = LinkTraceSnapshot;
+ /** Throws on a 'send' without `role` or a 'jobstart'/'jobend' without `jobKind` (guidance 3 A1, 72 1.3). */
+ export function assertTraceFields(trace: TraceSnapshot, arm: string): void {
+   for (const r of trace.records) {
+-    if (r.kind === 'send' && r.role === undefined)
++    if (r.kind === 'send' && r.role === undefined && r.seq < 0)
+       throw new Error(`${arm}: link trace 'send' seq ${r.seq} has no role`);
+     if ((r.kind === 'jobstart' || r.kind === 'jobend') && r.jobKind === undefined)
+       throw new Error(`${arm}: link trace '${r.kind}' seq ${r.seq} has no jobKind`);

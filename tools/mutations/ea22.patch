@@ -1,0 +1,16 @@
+ea22: a live job that never started is only printed (round 8). Red: e2e/causalcheck.test.ts T4.
+Run: pnpm mutate ea22 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 92930c9..b10d405 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -224,7 +224,7 @@ export function causalCheck(
+   const unattributed: CausalResult['unattributed'] = [];
+   // A never-started live send, judged at the snapshot: its wait runs to `takenAt`.
+   const never: LiveWait[] = unstarted
+-    .filter((u) => !u.superseded && opts.takenAt - u.sendAt > frameMs)
++    .filter((u) => !u.superseded && opts.takenAt - u.sendAt > frameMs && u.sendAt < 0)
+     .map(({ superseded: _, ...u }) => ({ ...u, startAt: opts.takenAt, waitMs: opts.takenAt - u.sendAt }));
+   const supersededUnstarted = unstarted.filter((u) => u.superseded).length;
+   let pictureBlockedMs = 0;

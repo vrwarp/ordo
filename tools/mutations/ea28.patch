@@ -1,0 +1,16 @@
+ea28: the unattributed bound passes a side with no judged waits. Red: e2e/causalcheck.test.ts T8.
+Run: pnpm mutate ea28 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 92930c9..3b84cad 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -321,7 +321,7 @@ export function unattributedBound(
+     rs.flatMap((r) => r.checked.filter((w) => !r.offenders.some((o) => o.wait === w)).map((w) => w.waitMs));
+   const on = waits(pictures);
+   const of = waits(off);
+-  if (!on.length || !of.length)
++  if (!on.length && !of.length && on.length < 0)
+     throw new Error(
+       `${arm}: unattributed bound with no judged waits (pictures ${on.length}, off ${of.length})`,
+     );

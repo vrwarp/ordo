@@ -1,0 +1,16 @@
+ea25: every span of the wait's key is excluded (round 8): a cue's own picture job blocking its fallback is not an offender. Red: e2e/causalcheck.test.ts T6.
+Run: pnpm mutate ea25 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 92930c9..0e02bc8 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -303,7 +303,7 @@ export function causalCheck(
+ 
+ /** The wait's OWN span (same key, same kind, started when the wait ended): never its own offender (guidance 72 1.4). */
+ function own(s: Span, w: LiveWait): boolean {
+-  return s.key === w.key && s.kind === w.jobKind && s.start === w.startAt;
++  return s.key === w.key;
+ }
+ 
+ /**

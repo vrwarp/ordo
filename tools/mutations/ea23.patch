@@ -1,0 +1,16 @@
+ea23: a superseded never-started send still fails. Red: e2e/causalcheck.test.ts T4c.
+Run: pnpm mutate ea23 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 92930c9..98801c9 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -224,7 +224,7 @@ export function causalCheck(
+   const unattributed: CausalResult['unattributed'] = [];
+   // A never-started live send, judged at the snapshot: its wait runs to `takenAt`.
+   const never: LiveWait[] = unstarted
+-    .filter((u) => !u.superseded && opts.takenAt - u.sendAt > frameMs)
++    .filter((u) => opts.takenAt - u.sendAt > frameMs)
+     .map(({ superseded: _, ...u }) => ({ ...u, startAt: opts.takenAt, waitMs: opts.takenAt - u.sendAt }));
+   const supersededUnstarted = unstarted.filter((u) => u.superseded).length;
+   let pictureBlockedMs = 0;

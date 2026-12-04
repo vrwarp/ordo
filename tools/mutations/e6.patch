@@ -2,16 +2,15 @@ e6: causal check hole 2 reopened: picture work recognised by the lane name only,
 Run: pnpm mutate e6 -- npx vitest run e2e/causalcheck.test.ts
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
-index cc34fe9..1b549e0 100644
+index 92930c9..a518322 100644
 --- a/e2e/causalcheck.ts
 +++ b/e2e/causalcheck.ts
-@@ -53,8 +53,7 @@ export type Span = {
+@@ -66,7 +66,7 @@ export type Span = {
  
- /** Whether a span is picture work (hole 2: by kind or decode pool, never by lane name alone). */
- export function isPictureWork(s: Pick<Span, 'kind' | 'pool' | 'lane'>): boolean {
--  if (s.kind !== undefined) return s.kind === 'picture';
--  return s.pool === 'picture' || (s.lane ?? '').startsWith('picture');
-+  return (s.lane ?? '').startsWith('picture');
+ /** Whether a span is picture work (hole 2: by the job's kind, in any pool or lane; never by a lane name). */
+ export function isPictureWork(s: Pick<Span, 'kind'>): boolean {
+-  return s.kind === 'picture';
++  return (s as { lane?: string }).lane?.startsWith('picture') ?? false;
  }
  
  /**

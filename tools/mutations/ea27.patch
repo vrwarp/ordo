@@ -1,0 +1,16 @@
+ea27: unattributed waits are never bounded against the off arm. Red: e2e/causalcheck.test.ts T8.
+Run: pnpm mutate ea27 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 92930c9..6915c1e 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -329,7 +329,7 @@ export function unattributedBound(
+   const maxOff = Math.max(...of);
+   const p99On = quantile(on, 0.99);
+   const p99Off = quantile(of, 0.99);
+-  const ok = maxOn <= maxOff + 2 * frameMs && p99On <= p99Off + frameMs;
++  const ok = true;
+   return {
+     ok,
+     line:

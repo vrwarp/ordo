@@ -1,0 +1,16 @@
+ea24: no minimum of judged waits (an empty window passes). Red: e2e/causalcheck.test.ts T5.
+Run: pnpm mutate ea24 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 92930c9..4665cc6 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -259,7 +259,7 @@ export function causalCheck(
+   const ms = checked.map((w) => w.waitMs);
+   const maxMs = ms.length ? Math.max(...ms) : 0;
+   const p99Ms = ms.length ? quantile(ms, 0.99) : 0;
+-  const judgedShort = checked.length + never.length < opts.minJudged;
++  const judgedShort = false;
+   const maxOverlapMs = offenders.length ? Math.max(...offenders.map((o) => o.overlapMs)) : 0;
+   const ok = !judgedShort && offenders.length === 0 && pictureBlockedMs === 0;
+   const fmt = (w: LiveWait) => `${w.via} ${w.key} (cue ${w.cue}) waited ${w.waitMs.toFixed(1)} ms`;

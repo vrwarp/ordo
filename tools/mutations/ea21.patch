@@ -1,0 +1,16 @@
+ea21: a 'jobstart' without jobKind is accepted (its span reads 'other'). Red: e2e/causalcheck.test.ts T2.
+Run: pnpm mutate ea21 -- npx vitest run e2e/causalcheck.test.ts
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 92930c9..8e065b2 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -46,7 +46,7 @@ export function assertTraceFields(trace: TraceSnapshot, arm: string): void {
+   for (const r of trace.records) {
+     if (r.kind === 'send' && r.role === undefined)
+       throw new Error(`${arm}: link trace 'send' seq ${r.seq} has no role`);
+-    if ((r.kind === 'jobstart' || r.kind === 'jobend') && r.jobKind === undefined)
++    if ((r.kind === 'jobstart' || r.kind === 'jobend') && r.jobKind === undefined && r.seq < 0)
+       throw new Error(`${arm}: link trace '${r.kind}' seq ${r.seq} has no jobKind`);
+   }
+ }
