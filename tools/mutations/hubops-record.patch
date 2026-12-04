@@ -1,0 +1,29 @@
+hubops-record: every imported slide gets a picture record, a light one included (the import plans light slides too and planRecord ignores easyPlan). Red: e2e/pptx-tables.spec.ts :327 and e2e/pptx-text.spec.ts (a light deck stores no picture record), hub rebuilt with the mutation (red on both the browser-parsed and the hub-parsed copy).
+Run: pnpm mutate hubops-record -- sh -c 'pnpm --filter @ordo/hub build && npx playwright test --project=chromium --retries=0 -g "uploaded to a hub without|picture-filled text" e2e/pptx-tables.spec.ts e2e/pptx-text.spec.ts'; then rebuild the hub (pnpm --filter @ordo/hub build)
+
+diff --git a/packages/domain/src/prerender.ts b/packages/domain/src/prerender.ts
+index cfd2e6e..1e6970d 100644
+--- a/packages/domain/src/prerender.ts
++++ b/packages/domain/src/prerender.ts
+@@ -406,7 +406,7 @@ export function planRecord(slide: Slide, opts: EasyOptions = {}): Slide {
+     const pre: unknown = slide.prerender;
+     if (!recordIsOurs(pre, gateOn)) return slide;
+     const plan = easyPlan(slide, o);
+-    if (!plan.record) {
++    if (false && !plan.record) {
+       if (pre === undefined) return slide;
+       const { prerender: _, ...rest } = slide;
+       return rest;
+diff --git a/packages/importers/src/pptx-core.ts b/packages/importers/src/pptx-core.ts
+index e05dc17..86401a3 100644
+--- a/packages/importers/src/pptx-core.ts
++++ b/packages/importers/src/pptx-core.ts
+@@ -889,7 +889,7 @@ export class ImportCore {
+     for (const sec of p.sections)
+       sec.slides = sec.slides.map((sl) => {
+         // A light slide (`budget` measured it far from every bound) needs no record and is not planned.
+-        if (light.has(sl.id)) return sl;
++        if (false && light.has(sl.id)) return sl;
+         let next = sl;
+         try {
+           next = planRecord(sl, opts);

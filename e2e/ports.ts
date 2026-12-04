@@ -68,25 +68,40 @@ export const PORT_TABLE = {
     offset: 30,
     count: 2,
     spec: 'pptx-preview.spec.ts',
-    what: '0 hub, 1 hub without LibreOffice',
+    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on',
   },
-  'pptx-native': { offset: 32, count: 2, spec: 'pptx-native.spec.ts', what: '0 hub, 1 lite hub' },
+  'pptx-native': {
+    offset: 32,
+    count: 2,
+    spec: 'pptx-native.spec.ts',
+    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on',
+  },
   'pptx-media': { offset: 34, count: 1, spec: 'pptx-media.spec.ts', what: 'hub' },
   'pptx-import-tab': { offset: 35, count: 1, spec: 'pptx-import-tab.spec.ts', what: 'hub' },
-  'pptx-lineart': { offset: 36, count: 1, spec: 'pptx-lineart.spec.ts', what: 'hub' },
+  'pptx-lineart': {
+    offset: 36,
+    count: 1,
+    spec: 'pptx-lineart.spec.ts',
+    what: 'hub without LibreOffice and ORDO_PRERENDER=on',
+  },
   'pptx-decor': {
     offset: 37,
     count: 2,
     spec: 'pptx-decor.spec.ts',
-    what: '0 hub without LibreOffice (Import tab), 1 hub with LibreOffice (upload route)',
+    what: '0 hub without LibreOffice and ORDO_PRERENDER=off (Import tab), 1 hub with LibreOffice (upload route)',
   },
   'pptx-guard': {
     offset: 39,
     count: 2,
     spec: 'pptx-guard.spec.ts',
-    what: '0 hub with LibreOffice, 1 hub without',
+    what: '0 hub with LibreOffice, 1 hub without LibreOffice and ORDO_PRERENDER=off',
   },
-  'pptx-text': { offset: 41, count: 1, spec: 'pptx-text.spec.ts', what: 'hub without LibreOffice' },
+  'pptx-text': {
+    offset: 41,
+    count: 1,
+    spec: 'pptx-text.spec.ts',
+    what: 'hub without LibreOffice and ORDO_PRERENDER=on',
+  },
   'chaos-output': {
     offset: 50,
     count: 6,
@@ -190,21 +205,21 @@ export const PORT_TABLE = {
     offset: 400,
     count: 2,
     spec: 'effect-units.spec.ts',
-    what: '0 hub (effects past the budget), 1 hub (hostile lone line art, upload route)',
+    what: '0 hub (effects past the budget), 1 hub without LibreOffice and ORDO_PRERENDER=on (hostile lone line art, upload route)',
   },
   // units-live: a GO never waits for drawing; late parts fade in; the playlist warmed ahead.
   'units-live': {
     offset: 405,
     count: 2,
     spec: 'units-live.spec.ts',
-    what: '0 hub (a jump to a slide not prepared; a GO 50 ms after its arm), 1 hub (the playlist warmed ahead)',
+    what: '0 hub without LibreOffice and ORDO_PRERENDER=on (a jump to a slide not prepared; a GO 50 ms after its arm), 1 the same kind of hub (the playlist warmed ahead)',
   },
   // leaf-editor (sub-wave 2): the editor draws line art, shadows and glows whole, in idle time, never while live.
   'editor-whole': {
     offset: 410,
     count: 1,
     spec: 'editor-whole.spec.ts',
-    what: 'hub without LibreOffice (a line art deck, two effects slides, a live service)',
+    what: 'hub without LibreOffice and ORDO_PRERENDER=on (a line art deck, two effects slides, a live service)',
   },
   'ipad-editor-whole': {
     offset: 412,
@@ -224,14 +239,14 @@ export const PORT_TABLE = {
     offset: 425,
     count: 1,
     spec: 'pptx-table-edit.spec.ts',
-    what: 'hub without LibreOffice (import tableDeck, edit a cell, Go live)',
+    what: 'hub without LibreOffice and ORDO_PRERENDER=on (import tableDeck, edit a cell, Go live)',
   },
   // tables-conv: PowerPoint tables imported as one table object.
   'pptx-tables': {
     offset: 430,
     count: 3,
     spec: 'pptx-tables.spec.ts',
-    what: '0 hub without LibreOffice (Import tab), 1 hub without LibreOffice (upload route), 2 hub with LibreOffice',
+    what: '0 hub without LibreOffice and ORDO_PRERENDER=on (Import tab), 1 hub without LibreOffice and ORDO_PRERENDER=on (upload route), 2 hub with LibreOffice',
   },
   // tables-cells (1b): 'Make editable' on LibreOffice's page a native import stored, on a hub with LibreOffice.
   'editor-reimport-lo': {
@@ -253,7 +268,7 @@ export const PORT_TABLE = {
     offset: 470,
     count: 1,
     spec: 'live-frame.spec.ts',
-    what: 'hub without LibreOffice (a crowded slide, the late frame, the switches, effects past one frame, an ordinary slide)',
+    what: 'hub without LibreOffice and ORDO_PRERENDER=on (a crowded slide, the late frame, the switches, effects past one frame, an ordinary slide)',
   },
   // live-by-ref (design/29 §2.3 M2): a hub killed and restarted during a 6 MiB service kept by reference.
   'live-by-ref': {
@@ -267,14 +282,14 @@ export const PORT_TABLE = {
     offset: 510,
     count: 2,
     spec: 'pptx-dense.spec.ts',
-    what: '0 hub without LibreOffice (the upload route: a traced deck, an 80 MB deck, a part and a slide past the bounds, a deck declaring 1.25 GiB), 1 hub without LibreOffice (the Import tab: the browser parses a 12 MB deck, declines an 80 MB one and the hub parses it)',
+    what: '0 hub without LibreOffice and ORDO_PRERENDER=off (the upload route: a traced deck, an 80 MB deck, a part and a slide past the bounds, a deck declaring 1.25 GiB), 1 hub without LibreOffice and ORDO_PRERENDER=off (the Import tab: the browser parses a 12 MB deck, declines an 80 MB one and the hub parses it)',
   },
   // sub-wave 2's integration (chore (c)): the seams between the tracks that no single track's spec can see.
   'sw2-seams': {
     offset: 630,
     count: 2,
     spec: 'sw2-seams.spec.ts',
-    what: '0 hub without LibreOffice (a restarted hub with a crowded service: the screen holding the copy is sent its state by name and still draws the top square), 1 hub without LibreOffice with ORDO_MIN_FREE_GB=10000 (the free-space floor: uploads and imports paused, the service keeps running)',
+    what: '0 hub without LibreOffice and ORDO_PRERENDER=on (a restarted hub with a crowded service: the screen holding the copy is sent its state by name and still draws the top square), 1 hub without LibreOffice with ORDO_PRERENDER=on and ORDO_MIN_FREE_GB=10000 (the free-space floor: uploads and imports paused, the service keeps running)',
   },
   // import-whole (Q24.b, sub-wave 3): heavy slides come in whole through the upload route; the off hub reuses port 0 after the first hub ends.
   'pptx-prerender-import': {

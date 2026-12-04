@@ -70,6 +70,7 @@ type StoredSlide = {
   objects: Obj[];
   pptx?: { class?: string; missing?: string[]; pending?: boolean; notes?: string[]; artText?: string };
   imported?: { imageMediaId?: string };
+  prerender?: unknown;
 };
 type Presentation = { id: string; title: string; sections: { slides: StoredSlide[] }[] };
 
@@ -118,6 +119,8 @@ async function storedAsTheRuleSays(a: APIRequestContext, id: string): Promise<Pr
   expect(t.cells.slice(0, 5).map((c) => c.text)).toEqual([...TABLE.headerText]);
   expect(t.fills?.length ?? 0, "the header's fill").toBeGreaterThan(0);
   expect(plan.pptx?.missing ?? []).toEqual([]);
+  // a light deck stores no picture record, whatever the hub's picture plan
+  expect(slides.map((s) => s.prerender)).toEqual([undefined, undefined]);
   expect(plan.pptx?.pending, 'nothing waits for LibreOffice').toBeUndefined();
   expect(plan.pptx?.class).toBe('native');
   expect(tableOf(plan).cells).toHaveLength(PLAN.rows * PLAN.cols);
@@ -329,8 +332,12 @@ test('tables uploaded to a hub without LibreOffice are table objects', async ({ 
   const hub = await liteHub(UPLOAD_PORT, 'on');
   try {
     const a = await hubApi(UPLOAD_PORT);
-    const caps = await apiJson<{ libreoffice: { state: string } }>(a, 'capabilities');
+    const caps = await apiJson<{ libreoffice: { state: string }; prerender: { state: string } }>(
+      a,
+      'capabilities',
+    );
     expect(caps.libreoffice.state).toBe('off');
+    expect(caps.prerender.state).toBe('on');
     const job = await importPptx(a, deck);
     const jobs = await settled(a);
     expect(jobs.filter((j) => j.kind === 'pptx-lo')).toHaveLength(0);

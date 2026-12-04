@@ -130,6 +130,8 @@ test('picture-filled text imported in the browser and by the hub draws its lette
     ] as const) {
       const [s] = slidesOf(p);
       expect(s!.pptx?.class, name).toBe('native');
+      // a light deck stores no picture record on this hub (pictures on)
+      expect((s as { prerender?: unknown }).prerender, name).toBeUndefined();
       const t = s!.objects.find((o) => o.type === 'text') as TextRec | undefined;
       expect(t?.text, name).toBe('HIH');
       expect(t!.style!.color, name).toEqual({ r: 0, g: 0, b: 0, a: 1 });
