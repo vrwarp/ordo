@@ -55,6 +55,7 @@ describe('B1 picture arm tags', () => {
     for (const a of [
       'arm I:',
       'arm Q:',
+      'arm Q2:',
       'P1 error',
       'P1 late',
       'P1 missing',
@@ -62,6 +63,7 @@ describe('B1 picture arm tags', () => {
       'S7a',
       'S7b',
       'S7c',
+      'S7e',
       'Q125 jump:',
     ])
       expect(tag(a), a).toEqual([false]);
@@ -77,6 +79,7 @@ describe('B1 picture arm tags', () => {
       'arm L:',
       'arm N:',
       'arm Q:',
+      'arm Q2:',
       'P1 ',
       'stall S',
       'Q125 jump:',

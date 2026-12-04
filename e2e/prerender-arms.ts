@@ -902,6 +902,212 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     /**
+     * Arm Q2 (plan Track E arm Q: "a pictured cue edited across a 3840 and a 1920 window on ONE hub: staleness across
+     * sizes"): a 1920 window (Audience 1) and a 3840 window (`?res=3840x2160`, Audience 2, its own context) show
+     * cue A's picture; the slide is edited between two services. In the next service neither window ever flips the
+     * old picture for the edited slide, and once its new 1920 picture is stored (the only size the operator uploads)
+     * both end on it: the 3840 window upscales the same 1920 file, never a 3840 one, and its colour is on the screen
+     * at 90 % of the canvas. O11 last on both windows.
+     */
+    arm(
+      'arm Q2: an edited slide across a 1920 and a 3840 window on one hub shows its new picture on both, never the old',
+      async ({ context, browser }) => {
+        test.setTimeout(240_000);
+        const A = 10;
+        const NEW_RGB = [210, 60, 40] as const;
+        const oldPic = `pic|${seeded[A]!.file}|1920`;
+        const p1 = await liveOn(context, A);
+        const ctx2 = await browser.newContext();
+        let p2: Page | undefined;
+        try {
+          // Another output of the hub (Audience 2, the same look): a second window of one output takes it over.
+          const out2 = (await apiJson<OutputRec[]>(api, 'settings/outputs')).find((x) => x.hostIndex === 2)!;
+          p2 = await roleWindow(
+            ctx2,
+            PORT,
+            out2,
+            { width: 1920, height: 1080 },
+            'test=1&renderer=2d&res=3840x2160',
+          );
+          await cacheReady(p2);
+          await goTo(A - 1);
+          await p1.waitForTimeout(1000);
+          await goTo(A);
+          await p1.waitForTimeout(1500);
+          const wins = [
+            { name: '1920', p: p1 },
+            { name: '3840', p: p2 },
+          ] as const;
+          for (const w of wins) {
+            const s = await snap(w.p, 'Q2');
+            expect(s.res.width, `the ${w.name} window's canvas`).toBe(w.name === '1920' ? 1920 : 3840);
+            expect(
+              s.trace.records.some((r) => r.kind === 'flip' && r.cue === A && r.key === oldPic),
+              `the ${w.name} window showed the old picture before the edit`,
+            ).toBe(true);
+          }
+          await event({ k: 'endService', at: Date.now() });
+          const deck = await apiJson<{
+            sections: { slides: { id: string; objects: { text?: string }[] }[] }[];
+          }>(api, `presentations/${deckId}`);
+          const slide = deck.sections.flatMap((x) => x.slides).find((x) => x.id === `ps${A}`)!;
+          slide.objects[0]!.text = `Edited slide ${A + 1} (Q2)`;
+          // The lock is released when the hub has applied the service's end (423 until then; printed).
+          const tEnd = Date.now();
+          await expect
+            .poll(
+              async () => {
+                try {
+                  await apiJson(api, `presentations/${deckId}`, { put: deck });
+                  return 'saved';
+                } catch (e) {
+                  if (!/-> 423 /.test(String(e))) throw e;
+                  return 'locked';
+                }
+              },
+              { timeout: 10_000, message: 'the edit after the service ended' },
+            )
+            .toBe('saved');
+          console.log(`arm Q2: the edit was saved ${Date.now() - tEnd} ms after the service ended`);
+          const k2 = await keyOf(api as unknown as SeedApi, deckId, `ps${A}`, { not: seeded[A]!.key });
+          await event({ k: 'goLive', playlistId });
+          for (const w of wins) await cacheReady(w.p);
+          const tEdit = await p1.evaluate(() => performance.timeOrigin + performance.now());
+          await goTo(A);
+          await p1.waitForTimeout(1500);
+          for (const w of wins) {
+            const se = await snap(w.p, 'Q2');
+            console.log(
+              `arm Q2 ${w.name}: after the edit, trace ${JSON.stringify(se.trace.records.filter((x) => x.mono > tEdit).map((x) => [x.kind, x.cue, x.key.slice(0, 14), Math.round(x.mono - tEdit)]))}; ring flips ${JSON.stringify(se.ring.records.filter((x) => x.kind === 'flip' && x.at > tEdit).map((x) => [x.what, x.cue, Math.round(x.at - tEdit)]))}`,
+            );
+            const early = se.trace.records.filter((x) => x.kind === 'flip' && x.mono > tEdit);
+            expect(early.length, `void: the ${w.name} window did not show the edited slide`).toBeGreaterThan(
+              0,
+            );
+            expect(
+              early.filter((x) => x.key === oldPic),
+              `the ${w.name} window flipped the old picture for the edited slide`,
+            ).toEqual([]);
+          }
+          const r = await seedPicture(api as unknown as SeedApi, deckId, {
+            size: 1920,
+            key: k2,
+            rgb: NEW_RGB,
+          });
+          if (!r.ok) throw new Error(`seeding the edited slide: ${r.status} ${r.message}`);
+          seeded[A] = { key: k2, file: r.file };
+          const newPic = `pic|${r.file}|1920`;
+          for (const w of wins)
+            await expect
+              .poll(
+                async () =>
+                  (await snap(w.p, 'Q2')).trace.records.some(
+                    (x) => x.kind === 'flip' && x.key === newPic && x.mono > tEdit,
+                  ),
+                { timeout: 15_000, message: `the ${w.name} window flips the new picture` },
+              )
+              .toBe(true);
+          await p1.waitForTimeout(1000);
+          const snaps: Snap[] = [];
+          for (const w of wins) {
+            const s = await snap(w.p, 'Q2');
+            snaps.push(s);
+            const after = s.trace.records.filter((x) => x.kind === 'flip' && x.mono > tEdit);
+            console.log(
+              `arm Q2 ${w.name}: flips after the edit ${JSON.stringify(after.map((x) => [x.what, x.key.slice(0, 14), Math.round(x.mono - tEdit)]))}`,
+            );
+            expect(
+              after.filter((x) => x.key === oldPic),
+              `${w.name}: the old picture after the edit`,
+            ).toEqual([]);
+            expect(after.at(-1)!.key, `${w.name}: the screen ends on the new picture`).toBe(newPic);
+            expect(
+              s.trace.records.filter((x) => x.key.includes('|3840')).map((x) => [x.kind, x.key]),
+              `${w.name}: nothing of a 3840 file`,
+            ).toEqual([]);
+            const box = (await w.p.locator('#out').boundingBox())!;
+            const at = { x: Math.floor(box.x + 0.9 * box.width), y: Math.floor(box.y + 0.9 * box.height) };
+            const rgb = PNG.firstPixel(await w.p.screenshot({ clip: { ...at, width: 1, height: 1 } }));
+            const d = Math.max(
+              Math.abs(rgb.r - NEW_RGB[0]),
+              Math.abs(rgb.g - NEW_RGB[1]),
+              Math.abs(rgb.b - NEW_RGB[2]),
+            );
+            console.log(
+              `arm Q2 ${w.name}: pixel at 90 % ${JSON.stringify(rgb)}, the new picture's ${JSON.stringify(NEW_RGB)}`,
+            );
+            expect(
+              d,
+              `${w.name}: the new picture's colour at 90 % (${JSON.stringify(rgb)})`,
+            ).toBeLessThanOrEqual(12);
+          }
+          // O11 last: a failure of the staleness rule above reads as that, not as a beat gap.
+          gapCheck(snaps[0]!, 'arm Q2 1920', true);
+          gapCheck(snaps[1]!, 'arm Q2 3840', true);
+        } finally {
+          await p2?.close();
+          await ctx2.close();
+          await endLive(p1);
+        }
+      },
+    );
+
+    /**
+     * S7e liveSince, take-over (plan 1.2: "a cue already live when its picture job is first sent ... due =
+     * max(goReceipt, sendAt) + 150, never give up at once"; guidance 24 S7e): an output window opened while a pictured
+     * cue is live (its cache warm from a window before it in the same browser) sees the cue live without a GO. Its
+     * first live send anchors the first-draw clock: no give-up of the cue within PICTURE_FIRST_DRAW_MS of that send,
+     * and the cue is first flipped within HOLD_BOUND_MS of it. Then the next GO is in bound.
+     */
+    arm(
+      'S7e liveSince: a window opened on a live pictured cue anchors its first-draw clock at its first send',
+      async ({ context }) => {
+        test.setTimeout(180_000);
+        const A = 8;
+        const warm = await liveOn(context, A - 1);
+        await warm.close();
+        await goTo(A);
+        await new Promise((r) => setTimeout(r, 1000));
+        const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, Q);
+        try {
+          await expect
+            .poll(
+              async () => (await snap(p, 'S7e')).ring.records.some((r) => r.kind === 'flip' && r.cue === A),
+              { timeout: 15_000, message: 'the live cue is shown in the new window' },
+            )
+            .toBe(true);
+          await p.waitForTimeout(500);
+          const s = await snap(p, 'S7e');
+          const sends = s.trace.records.filter((r) => r.kind === 'send' && r.cue === A && r.role === 'live');
+          expect(sends.length, 'a live send of the cue').toBeGreaterThan(0);
+          const sendAt = Math.min(...sends.map((r) => r.mono));
+          const gus = s.trace.records.filter((r) => r.kind === 'giveup' && r.cue === A);
+          const first = s.ring.records.find((r) => r.kind === 'flip' && r.cue === A)!;
+          console.log(
+            `S7e: first send ${JSON.stringify(sends.map((r) => [r.jobKind, Math.round(r.mono - sendAt)]))}; give-ups (ms from the send) ${JSON.stringify(gus.map((r) => [r.shown, Math.round(r.mono - sendAt)]))}; first flip ${first.what} at +${(first.at - sendAt).toFixed(1)} ms`,
+          );
+          expect(
+            gus
+              .filter((r) => r.mono < sendAt + PICTURE_FIRST_DRAW_MS)
+              .map((r) => Math.round(r.mono - sendAt)),
+            'a give-up of the live cue within 150 ms of its first send (liveSince)',
+          ).toEqual([]);
+          expect(first.at - sendAt, 'the first flip of the live cue from its first send').toBeLessThanOrEqual(
+            HOLD_BOUND_MS,
+          );
+          await goTo(A + 1);
+          await p.waitForTimeout(1500);
+          const s2 = await snap(p, 'S7e');
+          gapCheck(s2, 'S7e', true);
+          const n = holdOf(s2, A + 1);
+          expect(n.v.ok, `next GO: ${n.v.line}`).toBe(true);
+        } finally {
+          await endLive(p);
+        }
+      },
+    );
+
+    /**
      * S7d (plan arms list: "fallback that also errors"): a jump to a cue whose picture fails AND whose fallback draw
      * fails (test-mode hooks pictureFail '*' and fallbackFail). The stand-in is shown at +150..183.3 (Q129, Q141) and
      * stays: nothing else of the cue is flipped; the watchdog does not judge (the jobs ended, they did not hang); with
