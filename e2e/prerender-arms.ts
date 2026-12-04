@@ -80,6 +80,7 @@ type Chaos = {
   pictureDelay(ms: number, stage: 'decode' | 'deliver'): void;
   pictureFail(key: string, atMs: number): void;
   fallbackDelay(ms: number): void;
+  fallbackFail(on: boolean): void;
 };
 type OrdoWin = {
   __ordo: {
@@ -848,6 +849,51 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     /**
+     * S7d (plan arms list: "fallback that also errors"): a jump to a cue whose picture fails AND whose fallback draw
+     * fails (test-mode hooks pictureFail '*' and fallbackFail). The stand-in is shown at +150..183.3 (Q129, Q141) and
+     * stays: nothing else of the cue is flipped; the watchdog does not judge (the jobs ended, they did not hang); with
+     * the hooks cleared the next GO is shown in bound (the link is alive). Reconstructed; what the screen shows was
+     * chosen by Q131 (the stand-in, else the previous slide stays).
+     */
+    arm(
+      'S7d: a picture that fails AND a fallback that fails leave the stand-in on screen; the next GO is shown',
+      async ({ context }) => {
+        test.setTimeout(180_000);
+        const A = 9;
+        const p = await liveOn(context, 2);
+        try {
+          await hook(p, 'pictureFail', '*', 0);
+          await hook(p, 'fallbackFail', true);
+          await goTo(A);
+          await p.waitForTimeout(1500);
+          await hook(p, 'pictureFail', '', 0);
+          await hook(p, 'fallbackFail', false);
+          await goTo(A + 1);
+          await p.waitForTimeout(1500);
+          const s = await snap(p, 'S7');
+          gapCheck(s, 'S7d', false);
+          const h = holdOf(s, A);
+          const g1 = goOf(s, A + 1);
+          const fl = flipsOf(s, h.g);
+          console.log(
+            `S7d: flips of cue ${A} ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - h.g.mono)]))}; ${h.v.line}; link records ${JSON.stringify(s.trace.records.filter((r) => r.mono >= h.g.mono && r.mono < g1.mono && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.cue, Math.round(r.mono - h.g.mono)]))}`,
+          );
+          noVerdict(s, h.g.mono);
+          expect(fl[0]?.what, 'the stand-in is the first presentation').toBe('standin');
+          expect(h.v.ok, h.v.line).toBe(true);
+          expect(
+            fl.filter((r) => r.what !== 'standin').map((r) => r.what),
+            'nothing else of the cue is shown (picture and fallback failed)',
+          ).toEqual([]);
+          const n = holdOf(s, A + 1);
+          expect(n.v.ok, `next GO: ${n.v.line}`).toBe(true);
+        } finally {
+          await endLive(p);
+        }
+      },
+    );
+
+    /**
      * Arm I (Q115.a, Q117, Q118; design/29 B1 §1.5): real decodes, NO chaos hook. Every GO is a jump to a cue nobody
      * prepared (its fallback and picture are live jobs started at the GO) while the next cue's picture is armed in the
      * background; the GOs come in pairs, the second ARM_I_PAIR_MS after the first (it lands while the first's picture
@@ -1204,10 +1250,11 @@ export function pictureArms(o: ArmsOptions): void {
       const N_GOS = 222;
       const N_GAP_MS = 1500;
       /**
-       * RECONSTRUCTION (memsample.ts: the arm names its bounds). Provisional from the first runs (E-arms notes): the
-       * ceiling is the largest summed PSS seen x 1.3 rounded up, the growth ratio guidance 24's 1.15.
+       * RECONSTRUCTION (memsample.ts: the arm names its bounds): the ceiling is the largest summed PSS of the first two
+       * runs (2026-12-04, 2 CPUs: 518 MB without LibreOffice, 506 MB with it, both in the warm-up) x 1.3, rounded up;
+       * the growth ratio guidance 24's 1.15 (late/early medians of those runs: 449.6/445.4, 458.7/449.2 MB).
        */
-      const N_CEILING_BYTES = Number(process.env.ARM_N_CEILING_MB ?? 3072) * 1024 * 1024;
+      const N_CEILING_BYTES = Number(process.env.ARM_N_CEILING_MB ?? 680) * 1024 * 1024;
       const N_GROWTH = 1.15;
       const p = await liveOn(context, 0);
       try {
@@ -1270,26 +1317,30 @@ export function pictureArms(o: ArmsOptions): void {
             const lines: string[] = [];
             let cue = 3;
             for (const what of ['render', 'asset', 'reload'] as const) {
-              const before = await p.evaluate(() => performance.timeOrigin + performance.now());
+              const gens = async () =>
+                p
+                  .evaluate(() =>
+                    (window as unknown as OrdoWin).__ordo
+                      .state()
+                      .workers.map((w) => `${w.name}:${w.generation}/${w.restarts}`)
+                      .join(' '),
+                  )
+                  .catch(() => '?');
+              const g0 = await gens();
+              const t0 = Date.now();
               if (what === 'reload') {
                 await p.reload();
                 await cacheReady(p);
               } else await hook(p, 'killWorker', what);
-              // The Supervisor restarts a worker that stopped beating (5 s), then the link draws the live cue again.
+              // The Supervisor restarts a worker that stopped beating (about 5 s); the live cue is on the screen
+              // again (the screen's own cue mark: a restarted renderer's new ring may hold no flip of a cue it redraws).
+              if (what !== 'reload')
+                await expect.poll(gens, { timeout: 20_000, message: `${what}: restarted` }).not.toBe(g0);
               await expect
-                .poll(
-                  async () => {
-                    // While the worker is down its ring does not answer: not yet.
-                    const s = await snap(p, 'M').catch(() => undefined);
-                    return !!s?.ring.records.some((r) => r.kind === 'flip' && r.cue === cue && r.at > before);
-                  },
-                  { timeout: 20_000, intervals: [500] },
-                )
-                .toBe(true);
-              const s0 = await snap(p, 'M');
-              const again = s0.ring.records.find((r) => r.kind === 'flip' && r.cue === cue && r.at > before)!;
+                .poll(() => cueOn(p), { timeout: 20_000, message: `${what}: the live cue again` })
+                .toBe(cue);
               lines.push(
-                `arm M ${what}: the live cue ${cue} shown again +${(again.at - before).toFixed(0)} ms after it (${again.what})`,
+                `arm M ${what}: workers ${g0} -> ${await gens()}; the live cue ${cue} shown again within ${Date.now() - t0} ms`,
               );
               cue++;
               await goTo(cue);
