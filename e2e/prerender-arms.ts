@@ -25,7 +25,19 @@ import {
   s1Residue,
   standInFlips,
 } from './flipring.ts';
-import { rng } from './ranktest.ts';
+import { procPssReader, memBounds, sampleMemory } from './memsample.ts';
+import {
+  aaRate,
+  armEFigures,
+  censorWindow,
+  chooseArmERule,
+  type EWindow,
+  powerRate,
+  rankGate,
+  type RawGo,
+  rng,
+} from './ranktest.ts';
+import { gatedWith, reportOnlyFor } from './reportonly.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { PNG } from './png.ts';
@@ -61,6 +73,7 @@ const STANDIN_REPLACE_MS = 2000;
 const STALL_FULL_SLIDE_MS = 2200;
 
 type Chaos = {
+  killWorker(name: 'render' | 'asset' | 'link'): void;
   stallAsset(ms: number): void;
   pictureDelay(ms: number, stage: 'decode' | 'deliver'): void;
   pictureFail(key: string, atMs: number): void;
@@ -860,8 +873,8 @@ export function pictureArms(o: ArmsOptions): void {
             'every GO received',
           ).toEqual(JUMPS);
           const r = causalCheck(s.trace, { arm: 'arm I', takenAt, minJudged: JUMPS.length - 1 });
-          const o = armIOutcome(r, { lo: false, arm: 'arm I' });
-          console.log([...r.lines, ...o.lines].join('\n'));
+          const out = armIOutcome(r, { lo: o.lo, arm: 'arm I' });
+          console.log([...r.lines, ...out.lines].join('\n'));
           const kinds = new Map<string, number>();
           for (const x of s.trace.records) kinds.set(x.kind, (kinds.get(x.kind) ?? 0) + 1);
           console.log(`arm I trace kinds: ${JSON.stringify([...kinds])}`);
@@ -870,7 +883,8 @@ export function pictureArms(o: ArmsOptions): void {
           } catch (e) {
             console.log(`arm I: unattributed bound not applied: ${(e as Error).message}`);
           }
-          expect(o.verdict, o.lines.join('\n')).toBe('pass');
+          // Q130.a: on the LibreOffice hub the Q118 form within Q118_WAIT_LIMIT_MS is a stated outcome (printed above).
+          expect(['pass', ...(o.lo ? ['q118'] : [])], out.lines.join('\n')).toContain(out.verdict);
         } finally {
           await endLive(p);
         }
@@ -1168,5 +1182,201 @@ export function pictureArms(o: ArmsOptions): void {
         await endLive(p);
       }
     });
+
+    /**
+     * Arm N (the long window; plan Track E, Q114; it wrapped its ring in round 8 and hung an hour at 3840 in round 7):
+     * 222 GOs at N_GAP_MS through the deck again and again, the summed PSS of every Chromium process sampled every
+     * 10 s (memsample.ts: never the page heap; bitmaps live in workers and the GPU process). Blocking at 1080 on both
+     * hubs: the flip ring and the link trace dropped nothing and kept at least half their capacity free, no GO lost,
+     * memory inside N_CEILING_BYTES and not growing past N_GROWTH (late third median over early third median), and
+     * the sampling finished before its deadline. The judging runs under `gatedWith` with a deadline (a hang fails).
+     */
+    nightly('arm N: 222 GOs: no ring wrapped, none lost, memory bounded', async ({ context, browser }) => {
+      test.setTimeout(900_000);
+      const N_GOS = 222;
+      const N_GAP_MS = 1500;
+      /**
+       * RECONSTRUCTION (memsample.ts: the arm names its bounds). Provisional from the first runs (E-arms notes): the
+       * ceiling is the largest summed PSS seen x 1.3 rounded up, the growth ratio guidance 24's 1.15.
+       */
+      const N_CEILING_BYTES = Number(process.env.ARM_N_CEILING_MB ?? 3072) * 1024 * 1024;
+      const N_GROWTH = 1.15;
+      const p = await liveOn(context, 0);
+      try {
+        const read = procPssReader(browser);
+        const t0 = await p.evaluate(() => performance.timeOrigin + performance.now());
+        const sampling = sampleMemory(read, { count: 36, everyMs: 10_000, deadlineMs: 400_000 });
+        for (let i = 1; i <= N_GOS; i++) {
+          await goTo(i % SLIDES);
+          await p.waitForTimeout(N_GAP_MS);
+        }
+        const samples = await sampling;
+        const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
+        const res = reportOnlyFor('N', o.lo, '1920x1080');
+        await gatedWith(
+          'arm N',
+          res,
+          async () => {
+            const s = await snap(p, 'N');
+            noVerdict(s, t0);
+            gapCheck(s, 'arm N', true);
+            const c = classify('arm N', { s, t0, takenAt });
+            assertAllDrawn(c, 'arm N');
+            const mem = memBounds(samples, {
+              arm: 'arm N',
+              warmup: 3,
+              ceilingBytes: N_CEILING_BYTES,
+              growthRatio: N_GROWTH,
+            });
+            const head = (x: { records: unknown[]; capacity: number }) => x.records.length * 2 <= x.capacity;
+            const lines = [
+              ...c.lines,
+              mem.line,
+              `arm N: memory samples (MB) ${samples.samples.map((x) => (x.bytes / 1048576).toFixed(0)).join(' ')}`,
+              `arm N: flip ring ${s.ring.records.length} of ${s.ring.capacity}, link trace ${s.trace.records.length} of ${s.trace.capacity}`,
+            ];
+            return {
+              ok: c.lost.length === 0 && c.gos.length === N_GOS && mem.ok && head(s.ring) && head(s.trace),
+              lines,
+            };
+          },
+          { deadlineMs: 120_000 },
+        );
+      } finally {
+        await endLive(p);
+      }
+    });
+
+    if (!o.lo)
+      /**
+       * Arm M (restarts; "defined only on the no-LO hub"): the render worker terminated, the asset worker terminated,
+       * the page reloaded, each with a pictured cue live. After each the live cue is on the screen again (a flip of it
+       * in the ring read after the restart) and the next GO is shown in bound; nothing of an older cue is flipped.
+       */
+      nightly(
+        'arm M: after a render or asset worker restart and a reload the live cue is shown again and the next GO is in bound',
+        async ({ context }) => {
+          test.setTimeout(300_000);
+          const p = await liveOn(context, 3);
+          try {
+            const lines: string[] = [];
+            let cue = 3;
+            for (const what of ['render', 'asset', 'reload'] as const) {
+              const before = await p.evaluate(() => performance.timeOrigin + performance.now());
+              if (what === 'reload') {
+                await p.reload();
+                await cacheReady(p);
+              } else await hook(p, 'killWorker', what);
+              // The Supervisor restarts a worker that stopped beating (5 s), then the link draws the live cue again.
+              await expect
+                .poll(
+                  async () => {
+                    const s = await snap(p, 'M');
+                    return s.ring.records.some((r) => r.kind === 'flip' && r.cue === cue && r.at > before);
+                  },
+                  { timeout: 20_000, intervals: [500] },
+                )
+                .toBe(true);
+              const s0 = await snap(p, 'M');
+              const again = s0.ring.records.find((r) => r.kind === 'flip' && r.cue === cue && r.at > before)!;
+              lines.push(
+                `arm M ${what}: the live cue ${cue} shown again +${(again.at - before).toFixed(0)} ms after it (${again.what})`,
+              );
+              cue++;
+              await goTo(cue);
+              await p.waitForTimeout(1500);
+              const s = await snap(p, 'M');
+              const h = holdOf(s, cue);
+              lines.push(`arm M ${what}: next GO cue ${cue}: ${h.f.what} ${h.v.line}`);
+              expect(h.v.ok, `${what}: ${h.v.line}`).toBe(true);
+              expect(
+                s.ring.records
+                  .filter((r) => r.kind === 'flip' && r.at > h.g.mono && r.cue !== cue)
+                  .map((r) => r.cue),
+                `${what}: a flip of another cue after the GO`,
+              ).toEqual([]);
+            }
+            console.log(lines.join('\n'));
+          } finally {
+            await endLive(p);
+          }
+        },
+      );
+
+    /** One arm E side window: Next through the deck at E_GAP_MS; per GO its first flip's delay (null: never drawn). */
+    async function eWindow(
+      context: BrowserContext,
+      q: string,
+    ): Promise<{ w: EWindow; first: number | null }> {
+      const E_GAP_MS = 1500;
+      const script = Array.from({ length: SLIDES - 1 }, (_, i) => ({ cue: i + 1, waitMs: E_GAP_MS }));
+      const win = await runWindow(context, 'E', script, { q });
+      noVerdict(win.s, win.t0);
+      const c = classify('arm E', win);
+      const raw: RawGo[] = c.gos.map((g) => ({
+        delayMs: g.flipAt === undefined || g.cls === 'stale' ? null : g.flipAt - g.at,
+        late: g.cls !== 'ok' && g.cls !== 'standin',
+        openMs: g.successorAt === Number.POSITIVE_INFINITY ? E_GAP_MS : g.successorAt - g.at,
+      }));
+      if (raw.length !== script.length)
+        throw new Error(`arm E: ${raw.length} GOs judged of ${script.length} sent`);
+      return { w: censorWindow(raw, FRAME_MS), first: raw[0]!.delayMs };
+    }
+
+    /**
+     * Arm E (Q98.a, Q100.a, Q101.b, Q102.a, Q103.a; NON-blocking at 1080 by Q105.b) and E4k (FYI): windows with pictures
+     * and with `?picture=off` INTERLEAVED in time (on, off, on, ...), every GO's flip delay; the rank test of both
+     * rules is PRINTED with its smallest attainable p, the resampled A/A, the power at +0.7 late flips and the rule
+     * Q103.a picks, plus each window's first-GO figure (Q113.a: the cold start is never silently dropped). It throws
+     * only on an invalid measurement (dropped records, no windows, a GO not judged).
+     */
+    for (const [name, res, perSide] of [
+      ['E', '1920x1080', 15],
+      ['E4k', '3840x2160', 5],
+    ] as const)
+      nightly(
+        `arm ${name}: GO timing with pictures against ?picture=off, interleaved windows (printed, not judged)`,
+        async ({ context }) => {
+          test.setTimeout(3_600_000);
+          const q = `test=1&renderer=2d&res=${res}`;
+          const on: EWindow[] = [];
+          const off: EWindow[] = [];
+          const firsts: string[] = [];
+          for (let i = 0; i < perSide; i++) {
+            const a = await eWindow(context, q);
+            const b = await eWindow(context, `${q}&picture=off`);
+            on.push(a.w);
+            off.push(b.w);
+            firsts.push(`${a.first?.toFixed(1) ?? 'never'}/${b.first?.toFixed(1) ?? 'never'}`);
+          }
+          const lines: string[] = [
+            `arm ${name} (${res}, ${perSide} windows a side, interleaved): first-GO delay on/off ${firsts.join(' ')}`,
+          ];
+          for (const mode of ['per-window', 'per-go'] as const) {
+            const g = rankGate(armEFigures(on, off, mode));
+            lines.push(`${mode}:`, ...g.lines.map((l) => `  ${l}`));
+          }
+          const med = (ws: EWindow[]) =>
+            quantile(
+              ws.flatMap((w) => w.gos.map((x) => x.delayMs)),
+              0.5,
+            );
+          lines.push(`median flip delay: pictures ${med(on).toFixed(1)} ms, off ${med(off).toFixed(1)} ms`);
+          const aa = aaRate(off, { runs: 200, perSide, mode: 'per-go', seed: 7 });
+          const power = powerRate(off, {
+            runs: 200,
+            perSide,
+            mode: 'per-go',
+            seed: 8,
+            extra: 0.7,
+            frameMs: FRAME_MS,
+          });
+          lines.push(
+            chooseArmERule({ aa, power }).line,
+            'arm E is non-blocking at 1080 (Q105.b); E4k is FYI',
+          );
+          console.log(lines.join('\n'));
+        },
+      );
   });
 }

@@ -10,6 +10,7 @@ import { quantile } from './flipring.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
+import { pictureArms } from './prerender-arms.ts';
 import { apiJson, cacheReady, type OutputRec, roleWindow } from './pptxlive.ts';
 import { type SeedApi, seedPicture } from './prerender-seed.ts';
 
@@ -104,6 +105,12 @@ const pct = (xs: number[], q: number) => (xs.length ? quantile(xs, q) : Number.N
  * 140-250 ms and missed frames. The trace keeps its actions and snapshots for a failure.
  */
 test.use({ trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
+
+/**
+ * The B1 picture arms on the hub WITH LibreOffice (e2e/prerender-arms.ts), every one @nightly (Q124.a: nightly.yml
+ * runs them at retries 0 on two CPUs); their own hub on this row's port 1. Arm H stays last in this file.
+ */
+pictureArms({ lo: true, port: portOf('prerender-lo', 1), title: 'B1 pictures, hub with LibreOffice' });
 
 test.describe('B1 arm H, hub with LibreOffice', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium only (the B1 output arms)');
