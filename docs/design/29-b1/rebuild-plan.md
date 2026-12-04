@@ -343,3 +343,9 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - O8 Arm I allowance gains a wait-size limit and prints the interval for k/30.
 - O9 Link trace: 131,072 records, recorded only in test mode or behind the trace switch (guidance 42, 62).
 - O10 Before merge: docs/design/29-b1/ (plan, recovered-*, notes, guidance) does not land on main; decisions move to ADR 0017 (guidance 38, 80).
+
+## Owner answers (2026-12-04, third batch, 16:32Z)
+
+- **Q139, watchdog on a fresh worker: grace.** A newly started or respawned asset-worker generation is judged SILENT against a longer limit, 400 ms (the HUNG limit), until its first job ends. After that the normal 120 ms (HEARTBEAT_MISS_MS) applies. A worker that never beats at birth is still caught, at 400 ms. HUNG is unchanged. This refines O4.
+- **Q140, arm H: keep deferred.** The render-side cost of compositing the outgoing finished picture stays deferred (Q118/O1) and goes on the post-B1 list. Arm H blocks only on late plain GOs (over 183.3 ms); the P50/P99 split is printed as evidence.
+- **Q141, Q125 jump hold: subtract the scheduled wait.** The stand-in hold verdict subtracts the GO's deliberate scheduled wait (the trace field `schedMs`, clamped at 0) as well as link lag and give-up timer lateness. It does not allow for a missed render frame: a missed frame still fails.
