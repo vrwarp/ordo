@@ -1,0 +1,25 @@
+m25: the link flips a picture that is held after its cue stopped being live (no liveness check at replace). Red: e2e/prerender.spec.ts "Q125 jump away ..." on 'a flip of cue 9 after cue 3 went live'.
+Run: pnpm mutate m25 -- bash -c 'pnpm -s build && taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "jump away"'
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 64d7374..33a84c1 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -660,6 +660,17 @@ export class PictureLink implements PictureClient {
+     }
+     this.d.trace.emit({ kind: 'held', key: m.key, cue: m.cue, job: m.job, what: m.what });
+     const e = this.e;
++    // m25: a picture of a cue that is no longer live replaces what is on screen (no liveness check)
++    if (e && m.slot === 'stack' && m.what === 'picture' && m.cue !== e.cue && m.cue >= 0)
++      this.d.postRender({
++        t: 'flipCue',
++        layers: [{ layer: m.layer, key: m.key }],
++        at: this.d.hubNow(),
++        fadeMs: 0,
++        cue: m.cue,
++        seq: ++this.flipSeq,
++        go: e.go,
++      });
+     if (e && m.slot === 'stack' && (m.key === e.s.pictureKey || m.key === e.s.fallbackKey)) this.drive(e);
+   }
+ 

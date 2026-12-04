@@ -1,0 +1,16 @@
+m24: the renderer drops the picture or fallback flip of a cue that shows (or is flipping to) its stand-in (acked ok, never flipped). Red: e2e/prerender.spec.ts "Q125 jump ..." on 'replaced by the full slide'; unit packages/renderer/src/cue-flip.test.ts (stand-in then the real target).
+Run: pnpm mutate m24 -- bash -c 'pnpm -s build && taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "Q125 jump:"'
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index db9cbc7..565b098 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -304,6 +304,8 @@ export class CueFlips<B> {
+         if (ls.flipPending && this.flipOwner(x.layer, ls.flipKey) !== m.cue) ls.cancelFlip();
+         this.host.flipStandIn(x.layer, m.at);
+         this.standInFlipCue[x.layer] = m.cue;
++      } else if (isStandInKey(ls.liveStack.key) || this.standInFlipCue[x.layer] === m.cue) {
++        // m24: the full slide of a cue that shows (or is flipping to) its stand-in is dropped
+       } else {
+         ls.holdFlip(x.key);
+         this.host.flip(x.layer, x.key, m.at, m.fadeMs, x.layer === LAYER_INDEX.slide ? m.cue : undefined);

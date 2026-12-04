@@ -1,0 +1,15 @@
+ci4: arm H attribution takes a picture span before the render stall with a picture arrival (H1 ahead of H4). Red: e2e/armh-classify.test.ts "a render stall while a picture arrives is H4, ahead of H1".
+
+diff --git a/e2e/armh-classify.ts b/e2e/armh-classify.ts
+index 589018e..0f0302b 100644
+--- a/e2e/armh-classify.ts
++++ b/e2e/armh-classify.ts
+@@ -89,7 +89,7 @@ export function classifyGo(
+   if (fb.length >= 2) return { cls: 'H5', why: `${fb.length} live fallback jobs for one GO` };
+   const stall = ring.records.find((r) => r.kind === 'stall-run' && overlaps(r.at, r.at + r.totalDur, t0, t1));
+   const arrival = trace.records.find((r) => r.kind === 'held' && r.what === 'picture' && inWin(r.mono));
+-  if (stall && arrival)
++  if (stall && arrival && !pictureSpans(trace.records).some((x) => overlaps(x.start, x.end, t0, t1)))
+     return {
+       cls: 'H4',
+       why: `render stall run ${stall.frames} frames (max ${stall.maxDur.toFixed(1)} ms) while a picture arrived at +${(arrival.mono - t0).toFixed(1)} ms`,

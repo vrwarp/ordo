@@ -472,6 +472,10 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await p.waitForTimeout(100);
       await goTo(B);
       await p.waitForTimeout(2500);
+      // The hooks off: a job of A still queued (not cancelled) would now run and end.
+      await hook(p, 'pictureDelay', 0, 'decode');
+      await hook(p, 'fallbackDelay', 0);
+      await p.waitForTimeout(1500);
       const s = await snap(p, 'S7');
       const gA = goOf(s, A);
       const gB = goOf(s, B);
@@ -482,6 +486,9 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         0,
       );
       const startedA = spansA.filter((r) => r.kind === 'jobstart' && r.mono > gB.mono);
+      console.log(
+        `S7b: A spans ${JSON.stringify(spansA.map((r) => [r.kind, r.jobKind, Math.round(r.mono - gA.mono), r.cancelled ?? false]))}, B at +${Math.round(gB.mono - gA.mono)}`,
+      );
       expect(startedA, 'a job of A started after the newer GO').toEqual([]);
       const cancels = s.trace.records.filter(
         (r) => (r.kind === 'pcancel' || r.kind === 'fbcancel') && r.cue === A && r.mono >= gB.mono,

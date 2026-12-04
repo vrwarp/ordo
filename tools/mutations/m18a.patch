@@ -1,0 +1,20 @@
+m18a: the fallback job is posted 1500 ms after the GO (with its 'fbstart' record). Red: e2e/prerender.spec.ts "S7a ..." on 'fallback posted AT the GO (Q119)' (about 1500 > 16.7); the first flip stays within the hold bound (the stand-in at +150) by design.
+Run: pnpm mutate m18a -- bash -c 'pnpm -s build && taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7a'
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 64d7374..008ddf9 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -541,8 +541,10 @@ export class PictureLink implements PictureClient {
+       job,
+       go: e.go,
+     };
+-    this.d.sendFallback(e.s.job, fields);
+-    this.d.trace.emit({ kind: 'fbstart', key: e.s.fallbackKey, cue: e.cue, job, go: e.go });
++    setTimeout(() => {
++      this.d.sendFallback(e.s.job, fields);
++      this.d.trace.emit({ kind: 'fbstart', key: e.s.fallbackKey, cue: e.cue, job, go: e.go });
++    }, 1500);
+     this.d.trace.emit({
+       kind: 'send',
+       key: e.s.fallbackKey,
