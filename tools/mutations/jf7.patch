@@ -1,5 +1,6 @@
 jf7: a beat counts as progress of the live job (HUNG judged on wall time between beats): a decode that never settles is never judged. Red: apps/output/src/watchdog.test.ts "beats alone for 2 s with a live job: HUNG at 400 ms ..."; apps/output/src/picture.workers.browser.test.ts (L2) "... a decode that never settles" on the verdicts (expected [] to equal ['hung']).
-Run: pnpm mutate jf7 -- bash -c 'npx vitest run apps/output/src/watchdog.test.ts; r1=$?; ORDO_TEST_CHROMIUM=1 npx vitest run apps/output/src/picture.workers.browser.test.ts; r2=$?; [ $r1 -ne 0 ] && [ $r2 -ne 0 ]'
+Run: pnpm mutate jf7 -- npx vitest run apps/output/src/watchdog.test.ts
+Run: pnpm mutate jf7 -- npx vitest run apps/output/src/picture.workers.browser.test.ts
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

@@ -1,5 +1,6 @@
 m17: (plan m17, e2e) Canvas 2D draws an opaque picture that covers the frame 1:1, not by its composite scale (a 1920 picture on a 3840 window fills a quarter). Red: e2e/prerender.spec.ts 'arm Q: ...' on its pixel at 90 % of the canvas. After a run: pnpm -s build again (the dist holds the mutant).
-Run: pnpm mutate m17 -- bash -c 'pnpm -s build && taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q:"'
+Build: pnpm -s build
+Run: pnpm mutate m17 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q:" --reporter=list,json
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
 index e1d20b8..25006eb 100644

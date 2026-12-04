@@ -1,5 +1,6 @@
 m18c: the screen takes a picture row of the slide's presentation without checking it is the slide's own (any row of the deck), so a slide can show a picture that is not of its current content. (Guidance 78's m18c, a picture key without its version, has no counterpart here: the key is the file hash; a stand-by-row mutation stayed green because a text edit lists no stand-by.) Red: e2e/prerender.spec.ts "S7c ..." (on its precondition "the old picture was shown before the edit": the post-edit oracle is not what reddens) and "P1 missing ..." ("the fallback of cue 5": another slide's picture shown).
-Run: pnpm mutate m18c -- bash -c 'pnpm -s build && taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7c'
+Build: pnpm -s build
+Run: pnpm mutate m18c -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7c --reporter=list,json
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index f7820b9..3aba779 100644
