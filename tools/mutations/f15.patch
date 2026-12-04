@@ -1,0 +1,15 @@
+f15: rerank does nothing. Red: picture-contract.test.ts Q4, Q5.
+Run: pnpm mutate f15 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -792,7 +792,7 @@
+           const e = [...this.queue, ...this.running.values(), ...this.parked].find(
+             (q) => q.key === it.key && q.job === it.job && !q.cancelled && !q.mute,
+           );
+-          if (!e) continue; // unknown key or job number: ignored, no answer
++          if (!e || true) continue;
+           e.rank = it.rank;
+           e.role = it.role;
+           e.go = it.go;

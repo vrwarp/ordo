@@ -1,0 +1,15 @@
+f17: liveWork counts every job's work. Red: picture-contract.test.ts Q8.
+Run: pnpm mutate f17 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -983,7 +983,7 @@
+   private workDone(e: Entry): void {
+     if (!this.watching || e.mute) return;
+     this.work++;
+-    if (e.role === 'live') this.liveWork++;
++    this.liveWork++;
+     this.beat('work');
+   }
+ 

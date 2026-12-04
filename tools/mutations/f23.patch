@@ -1,0 +1,15 @@
+f23: traceMissing treats 0 and null as missing. Red: bounds.test.ts traceMissing.
+Run: pnpm mutate f23 -- npx vitest run apps/output/src/bounds.test.ts
+
+diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
+--- a/apps/output/src/picture-contract.ts
++++ b/apps/output/src/picture-contract.ts
+@@ -231,7 +231,7 @@
+ /** The fields of TRACE_REQUIRED a record lacks ([] when complete). */
+ export function traceMissing(r: LinkTraceRecord): string[] {
+   const req: readonly (keyof LinkTraceRecord)[] = TRACE_REQUIRED[r.kind];
+-  return req.filter((k) => r[k] === undefined);
++  return req.filter((k) => !r[k]);
+ }
+ 
+ /** The trace, oldest first; `dropped` counts overwritten records. The causal check refuses a trace with dropped > 0. */

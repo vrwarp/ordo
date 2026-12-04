@@ -1,0 +1,15 @@
+f29: design/29's chain block item 4 back to the wall-time hard limit. Red: bounds.test.ts (chain block).
+Run: pnpm mutate f29 -- npx vitest run apps/output/src/bounds.test.ts
+
+diff --git a/docs/design/29-prerender-and-limits.md b/docs/design/29-prerender-and-limits.md
+--- a/docs/design/29-prerender-and-limits.md
++++ b/docs/design/29-prerender-and-limits.md
+@@ -668,7 +668,7 @@
+    on every link message and render tick as well as by its timer; a cue already live when its job is first sent (a render
+    restart, late rows, a take-over, a hub restart) gives up 150 ms after that send, never at once. The hold bound the
+    tests apply is 183.3 ms (150 + two frames at 60 Hz), less the timer's own measured lateness (Q112.a, Q116.a).
+-4. **A stalled asset worker** (no heartbeat for 120 ms, or no progress of the live cue's job for 400 ms: no slice
++4. **A stalled asset worker** (no heartbeat for 120 ms, or a job past 400 ms: no slice
+    end, no decode settle; Q123.a as redefined by Q128.a; slide draw and picture prepare slices are capped at 50 ms so
+    the heartbeat keeps coming): the stand-in or hold image is flipped at once, the worker is replaced, and only the
+    live cue's jobs are sent again; this path may exceed the 150 ms first-draw bound.

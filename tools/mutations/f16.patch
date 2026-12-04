@@ -1,0 +1,15 @@
+f16: a key resent in flight decodes again (no adopt). Red: picture-contract.test.ts Q7b.
+Run: pnpm mutate f16 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -872,7 +872,7 @@
+     const inFlight = [...this.running.values(), ...this.parked].find(
+       (r) => r.key === e.key && !r.cancelled && !r.mute,
+     );
+-    if (inFlight) {
++    if (inFlight && false) {
+       inFlight.job = e.job;
+       inFlight.rank = e.rank;
+       inFlight.role = e.role;

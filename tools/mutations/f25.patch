@@ -1,0 +1,15 @@
+f25: LINK_TRACE_RECORDS back to 65,536 (and its row). Red: bounds.test.ts (derived values).
+Run: pnpm mutate f25 -- npx vitest run apps/output/src/bounds.test.ts
+
+diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
+--- a/apps/output/src/picture-contract.ts
++++ b/apps/output/src/picture-contract.ts
+@@ -139,7 +139,7 @@
+  * ring must hold a whole arm-N run. Memory rule (O9, guidance 12): the ring grows on demand and records only in
+  * test mode or with the trace switch on; a venue output allocates nothing for it.
+  */
+-export const LINK_TRACE_RECORDS = 131_072;
++export const LINK_TRACE_RECORDS = 65_536;
+ 
+ /**
+  * The link trace's kinds. 'go': the GO received (`mono` = the receipt = the 150 ms anchor; `dup` on a second copy

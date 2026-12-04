@@ -1,0 +1,15 @@
+f11: a live stand-in gets no rank ahead of the fallback (waits for its draw). Red: picture-contract.test.ts Q1.
+Run: pnpm mutate f11 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -777,7 +777,7 @@
+           key: s.key,
+           layer: s.layer,
+           cue: s.cue,
+-          rank: s.role === 'live' ? RANK_LIVE_STANDIN : RANK_NEXT_PICTURE,
++          rank: s.role === 'live' ? 3 : RANK_NEXT_PICTURE,
+           role: s.role,
+           kind: 'standin',
+           gen: s.gen,

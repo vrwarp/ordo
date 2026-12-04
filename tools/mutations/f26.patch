@@ -1,0 +1,15 @@
+f26: isStandInKey accepts every key. Red: picture-contract.test.ts (stand-in keys) and the stand-in cases.
+Run: pnpm mutate f26 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/packages/renderer/src/picture-contract.ts b/packages/renderer/src/picture-contract.ts
+--- a/packages/renderer/src/picture-contract.ts
++++ b/packages/renderer/src/picture-contract.ts
+@@ -108,7 +108,7 @@
+ }
+ 
+ export function isStandInKey(key: string): boolean {
+-  return key.startsWith(STANDIN_KEY_PREFIX);
++  return key.startsWith('');
+ }
+ 
+ /**

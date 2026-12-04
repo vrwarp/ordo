@@ -1,0 +1,15 @@
+f19: a new watch keeps the older generation's waiting work. Red: picture-contract.test.ts Q11.
+Run: pnpm mutate f19 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -833,7 +833,7 @@
+       case 'watch': {
+         if (this.watching && this.watching.gen !== m.gen) {
+           // Nothing of an older generation is sent after a new watch: waiting work dropped, running work muted.
+-          this.queue = [];
++          this.queue = this.queue.slice();
+           for (const e of this.parked) if (e.kind === 'picture') this.closed++;
+           this.parked = [];
+           for (const r of this.running.values()) r.mute = true;

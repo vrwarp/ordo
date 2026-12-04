@@ -1,0 +1,15 @@
+f7: the ring's go record drops the flipCue seq. Red: picture-contract.test.ts S11.
+Run: pnpm mutate f7 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -409,7 +409,7 @@
+         this.prune(at);
+         return;
+       case 'flipCue': {
+-        this.ring.go(m.cue, at, m.seq, m.go, worstWhat(m.layers.map((x) => this.whatOfLayer(x))));
++        this.ring.go(m.cue, at, 0, m.go, worstWhat(m.layers.map((x) => this.whatOfLayer(x))));
+         const missing = m.layers
+           .filter((x) => {
+             const l = this.layer(x.layer);

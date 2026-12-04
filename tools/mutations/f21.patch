@@ -1,0 +1,15 @@
+f21: only the single most urgent waiting job may start (no live job of another kind beside it). Red: picture-contract.test.ts Q3c.
+Run: pnpm mutate f21 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -946,7 +946,7 @@
+             this.startable(x) &&
+             !draws.some((d) => d.rank === x.rank && urgency(d, x) < 0),
+         ) ?? draws[0];
+-      if (!e) return;
++      if (!e || e !== order.find((x) => !x.resume || resume)) return;
+       if (e.resume) this.slice(e);
+       else {
+         this.queue = this.queue.filter((q) => q !== e);

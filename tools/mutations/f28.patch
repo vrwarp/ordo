@@ -1,0 +1,16 @@
+f28: the asset worker's case 'rerank' removed. Red: messages.types.test.ts (and the typecheck: unhandled(m) is no longer never).
+Run: pnpm mutate f28 -- npx vitest run apps/output/src/messages.types.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -1725,9 +1725,6 @@
+     case 'standIn':
+       pictures.standIn(m.job, m.meta);
+       return;
+-    case 'rerank':
+-      pictures.rerank(m.items);
+-      return;
+     case 'admit':
+       pictures.admit(m.goAt, m.windowMs, m.go);
+       return;

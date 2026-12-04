@@ -1,0 +1,15 @@
+f18: a timer tick with a job open is sent as a 'work' beat (blinds HUNG). Red: picture-contract.test.ts Q9.
+Run: pnpm mutate f18 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -851,7 +851,7 @@
+         this.stopBeat?.();
+         this.onThread(() => this.beat('timer'));
+         this.stopBeat = this.clock.every(m.beatMs, () => {
+-          if (!this.blocked()) this.beat('timer');
++          if (!this.blocked()) this.beat(this.running.size ? 'work' : 'timer');
+         });
+         return;
+       }

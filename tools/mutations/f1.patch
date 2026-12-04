@@ -1,0 +1,15 @@
+f1: the fake render side puts a stand-in through the stack path (D2). Red: picture-contract.test.ts S1 (and the stand-in cases).
+Run: pnpm mutate f1 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -310,7 +310,7 @@
+ 
+   offer(layer: number, key: string, at: number, o: OfferOpts = {}): void {
+     if (key !== '') this.created++;
+-    if (o.standIn) {
++    if (o.standIn && false) {
+       this.offerStandIn(layer, key, o.standIn.cue, at, o);
+       return;
+     }

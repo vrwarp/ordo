@@ -1,0 +1,15 @@
+f2: the fake render side's slot accepts a stand-in of any cue (D3). Red: picture-contract.test.ts S2.
+Run: pnpm mutate f2 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -369,7 +369,7 @@
+ 
+   private offerStandIn(layer: number, key: string, cue: number, at: number, o: OfferOpts): void {
+     const l = this.layer(layer);
+-    const owner = cue !== -1 && (this.isHeldCue(cue) || cue === this.expectCue);
++    const owner = true;
+     // O5: the held cue's stand-in is never displaced by another cue's.
+     const blocked = l.slot !== null && l.slot.cue !== cue && this.isHeldCue(l.slot.cue);
+     if (!isStandInKey(key) || !owner || blocked) {

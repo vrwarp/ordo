@@ -1,0 +1,15 @@
+f9: a standIn flip layer is not revalidated against the slot. Red: picture-contract.test.ts S6.
+Run: pnpm mutate f9 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -413,7 +413,7 @@
+         const missing = m.layers
+           .filter((x) => {
+             const l = this.layer(x.layer);
+-            if (x.standIn) return l.slot?.key !== x.key;
++            if (x.standIn) return false;
+             return x.key !== '' && !this.holds(l, x.key);
+           })
+           .map((x) => x.key);

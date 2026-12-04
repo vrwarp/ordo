@@ -1,0 +1,15 @@
+f24: SLICE_CAP_MS 80 in the code only. Red: bounds.test.ts (owner values, derivations, table, chain block).
+Run: pnpm mutate f24 -- npx vitest run apps/output/src/bounds.test.ts
+
+diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
+--- a/apps/output/src/picture-contract.ts
++++ b/apps/output/src/picture-contract.ts
+@@ -60,7 +60,7 @@
+  * keeps coming. A target per slice, not a guarantee for one non-preemptible call (Phase 0 measured single calls of
+  * 143-170 ms): a slice over the cap is a defect to fix in the worker, never a reason to widen the watchdog.
+  */
+-export const SLICE_CAP_MS = 50;
++export const SLICE_CAP_MS = 80;
+ 
+ /**
+  * SILENT (Q128.a, owner 120 ms): no `beat` of the CURRENT generation reached the link for this long. Judged only

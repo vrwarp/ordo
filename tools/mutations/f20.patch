@@ -1,0 +1,15 @@
+f20: a stand-in is drawn without watch. Red: picture-contract.test.ts Q12.
+Run: pnpm mutate f20 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -771,7 +771,7 @@
+         });
+         return;
+       case 'standIn': {
+-        if (!this.watching) return; // contract: ignored without `watch`
++        // (mutation f20: standIn honoured without watch)
+         const s = m.meta;
+         this.enqueue({
+           key: s.key,

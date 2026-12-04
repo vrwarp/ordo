@@ -1,0 +1,15 @@
+f13: the admission window has no one-shot timer (held work waits for another event). Red: picture-contract.test.ts Q3.
+Run: pnpm mutate f13 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -807,7 +807,7 @@
+         this.admitWin = m.goAt === null ? null : { goAt: m.goAt, w: m.windowMs };
+         const end = this.admitWin ? this.admitWin.goAt + this.admitWin.w : 0;
+         // ONE-SHOT: the worker's own timer ends the window; nothing else needs to happen (guidance 7 item 3).
+-        if (this.admitWin && end > this.clock.now())
++        if (false)
+           this.stopAdmit = this.clock.after(end - this.clock.now(), () =>
+             this.onThread(() => {
+               this.releaseParked();

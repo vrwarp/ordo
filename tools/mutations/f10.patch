@@ -1,0 +1,15 @@
+f10: the slot counts as held for a stack flip (D5 dropped). Red: picture-contract.test.ts S9.
+Run: pnpm mutate f10 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -271,7 +271,7 @@
+   }
+ 
+   private holds(l: FakeLayer, k: string): boolean {
+-    return k === l.live || k === l.armed || (l.queued !== '' && k === l.queued);
++    return k === l.live || k === l.armed || (l.queued !== '' && k === l.queued) || k === l.slot?.key;
+   }
+ 
+   private isHeldCue(cue: number): boolean {

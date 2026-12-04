@@ -1,0 +1,15 @@
+f8: the present step runs only while a flip is pending, not while a cue is expected. Red: picture-contract.test.ts S10.
+Run: pnpm mutate f8 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -448,7 +448,7 @@
+   }
+ 
+   frame(at: number, dur: number): void {
+-    if (this.expectCue !== -1 || this.pending.length > 0) this.nPresents++;
++    if (this.pending.length > 0) this.nPresents++;
+     const hub = at + this.clockOffset;
+     for (const [i, l] of this.layers) {
+       if (!l.flipPending || l.flipAt > hub) continue;

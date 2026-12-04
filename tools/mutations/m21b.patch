@@ -2,15 +2,14 @@ m21b: the hold bound (owner-pinned 183.3) changed in docs/b1-contracts.md withou
 Run: pnpm mutate m21b -- npx vitest run apps/output/src/bounds.test.ts
 
 diff --git a/docs/b1-contracts.md b/docs/b1-contracts.md
-index edac692..40c52bc 100644
 --- a/docs/b1-contracts.md
 +++ b/docs/b1-contracts.md
-@@ -95,7 +95,7 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
- | --------------------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------------- |
- | PICTURE_FIRST_DRAW_MS | 150   | owner       | Q107; from the link's receipt of the GO, monotonic (Q127.a)                                                     |
- | FRAME_MS_60           | 16.7  | definition  | one frame at 60 Hz (1000 / 60)                                                                                  |
--| HOLD_BOUND_MS         | 183.3 | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                |
-+| HOLD_BOUND_MS         | 185.0 | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                |
- | LATE_TIMER_FAIL_MS    | 150   | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction) |
- | PICTURE_MAX_WIDTH     | 1920  | owner       | Q110.c, Q106                                                                                                    |
- | PICTURE_MAX_HEIGHT    | 1080  | owner       | Q110.c                                                                                                          |
+@@ -170,7 +170,7 @@
+ | --------------------- | ------ | ----------- | --------------------------------------------------------------------------------------------------------------- |
+ | PICTURE_FIRST_DRAW_MS | 150    | owner       | Q107; from the link's receipt of the GO, monotonic (Q127.a)                                                     |
+ | FRAME_MS_60           | 16.7   | definition  | one frame at 60 Hz (1000 / 60)                                                                                  |
+-| HOLD_BOUND_MS         | 183.3  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                |
++| HOLD_BOUND_MS         | 185.0  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                |
+ | LATE_TIMER_FAIL_MS    | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction) |
+ | PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106                                                                                                    |
+ | PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                          |

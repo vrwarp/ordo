@@ -1,0 +1,15 @@
+f5: a flip record takes its first layer's what, not the worst. Red: picture-contract.test.ts S7.
+Run: pnpm mutate f5 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -501,7 +501,7 @@
+       }
+       if (done || gone) {
+         settled.push({ p, done });
+-        if (done) this.ring.flip(p.cue, at, p.seq, p.go, worstWhat(p.layers.map((x) => this.whatOfLayer(x))));
++        if (done) this.ring.flip(p.cue, at, p.seq, p.go, this.whatOfLayer(p.layers[0]!));
+       } else keep.push(p);
+     }
+     this.pending = keep;

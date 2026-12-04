@@ -1,0 +1,15 @@
+f12: within a rank a picture starts before a stand-in. Red: picture-contract.test.ts Q2.
+Run: pnpm mutate f12 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -613,7 +613,7 @@
+ 
+ type Kind = 'picture' | 'fallback' | 'standin';
+ /** Within a rank: a stand-in starts before a fallback, a fallback before a picture (contract header). */
+-const KIND_ORDER: Record<Kind, number> = { standin: 0, fallback: 1, picture: 2 };
++const KIND_ORDER: Record<Kind, number> = { standin: 3, fallback: 1, picture: 2 };
+ 
+ /** Most urgent first: rank, then kind (KIND_ORDER), then arrival. */
+ function urgency(a: Entry, b: Entry): number {

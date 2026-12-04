@@ -1,0 +1,15 @@
+f3: the expected cue's stand-in may displace the held cue's (O5 dropped). Red: picture-contract.test.ts S5b.
+Run: pnpm mutate f3 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -371,7 +371,7 @@
+     const l = this.layer(layer);
+     const owner = cue !== -1 && (this.isHeldCue(cue) || cue === this.expectCue);
+     // O5: the held cue's stand-in is never displaced by another cue's.
+-    const blocked = l.slot !== null && l.slot.cue !== cue && this.isHeldCue(l.slot.cue);
++    const blocked = false;
+     if (!isStandInKey(key) || !owner || blocked) {
+       this.closed++;
+       this.gone(layer, key, at, 'standIn', 'refused');

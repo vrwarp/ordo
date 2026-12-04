@@ -2,15 +2,14 @@ t0a: the fake render side protects no armed target (main's stack before Track A)
 Run: pnpm mutate t0a -- npx vitest run apps/output/src/picture-contract.test.ts
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
-index 2bfcbd4..7bb0e8d 100644
 --- a/apps/output/src/picture-fakes.test-util.ts
 +++ b/apps/output/src/picture-fakes.test-util.ts
-@@ -163,7 +163,7 @@ export class FakeRenderSide implements RenderSide {
-   private heldSeq = 0;
-   readonly ring: FakeRing;
+@@ -240,7 +240,7 @@
+   /** Hub time minus monotonic time (FlipCue.at is hub time, frames are monotonic). */
+   readonly clockOffset: number;
    /** Test switch: an armed key is never protected (main's behaviour before Track A): the contract suite goes red. */
 -  unprotected = false;
 +  unprotected = true;
  
-   constructor(ringCapacity = 65_536) {
+   constructor(ringCapacity = 65_536, clockOffset = 0) {
      this.ring = new FakeRing(ringCapacity);

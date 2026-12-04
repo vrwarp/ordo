@@ -1,0 +1,15 @@
+f6: an evicted stack key is not reported gone. Red: picture-contract.test.ts S12.
+Run: pnpm mutate f6 -- npx vitest run apps/output/src/picture-contract.test.ts
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -292,7 +292,7 @@
+   private dropStack(layer: number, key: string, at: number): void {
+     if (key === '') return;
+     this.closed++;
+-    if (!this.shown.has(key)) this.gone(layer, key, at, 'stack', 'evicted');
++    if (!this.shown.has(key) && false) this.gone(layer, key, at, 'stack', 'evicted');
+   }
+ 
+   private releaseSlot(layer: number, l: FakeLayer, at: number): void {
