@@ -156,6 +156,27 @@ describe('holdVerdict (Q112.a, Q116.a)', () => {
     expect(holdVerdict({ holdMs: 300, giveupLatenessMs: 150 }).ok).toBe(true);
   });
 
+  it('Q141: a scheduled wait (schedMs) is subtracted as well as the larger of lag and timer lateness', () => {
+    // The C1-int continuation 3 failure form: the give-up waited 25 ms for a GO scheduled ahead of the hub clock.
+    const v = holdVerdict({ holdMs: 192.1, schedMs: 25, giveupLatenessMs: 3.6 });
+    expect(v.subtractedMs).toBeCloseTo(28.6, 5);
+    expect(v.effectiveMs).toBeCloseTo(163.5, 5);
+    expect(v.ok).toBe(true);
+    expect(v.line).toMatch(/sched 25\.0/);
+    // added to the larger of lag and lateness, not maxed with them
+    expect(holdVerdict({ holdMs: 230, schedMs: 10, lagMs: 30, giveupLatenessMs: 20 }).subtractedMs).toBe(40);
+    // clamped at 0; not a number fails
+    expect(holdVerdict({ holdMs: 190, schedMs: -40 }).subtractedMs).toBe(0);
+    expect(holdVerdict({ holdMs: 100, schedMs: Number.NaN }).ok).toBe(false);
+  });
+
+  it('Q141: a missed render frame is never subtracted: the continuation 3 frame-miss form still fails', () => {
+    // give-up on time (152.0, lateness 2.0), no scheduled wait, presented 193.3 after a 33.4 ms frame
+    const v = holdVerdict({ holdMs: 193.3, schedMs: 0, giveupLatenessMs: 2 });
+    expect(v.effectiveMs).toBeCloseTo(191.3, 5);
+    expect(v.ok).toBe(false);
+  });
+
   it('a negative figure subtracts nothing; a figure that is not a number fails', () => {
     expect(holdVerdict({ holdMs: 190, giveupLatenessMs: -40 }).subtractedMs).toBe(0);
     expect(holdVerdict({ holdMs: 100, giveupLatenessMs: Number.NaN }).ok).toBe(false);

@@ -138,6 +138,12 @@ export type HoldInputs = {
   lagMs?: number;
   /** The first-draw give-up timer's own lateness (fired minus due, monotonic) from the trace's 'giveup' record. */
   giveupLatenessMs?: number;
+  /**
+   * Q141 (owner, for the stand-in hold): the GO's deliberate scheduled wait, the 'go' trace field `schedMs` (how far
+   * the GO's hub `at` was ahead of the window's hub clock at receipt; the give-up and the flip wait for it). Clamped
+   * at 0 and ADDED to the subtraction: the give-up's due already includes it, so its lateness does not.
+   */
+  schedMs?: number;
 };
 
 export type HoldVerdict = {
@@ -145,17 +151,19 @@ export type HoldVerdict = {
   /** holdMs less the subtraction. */
   effectiveMs: number;
   subtractedMs: number;
-  source: 'lag' | 'timer' | 'none';
+  source: 'lag' | 'timer' | 'sched' | 'none';
   reasons: string[];
   line: string;
 };
 
 /**
- * The hold verdict (Q112.a, Q116.a): effective = hold - max(lag meter, the give-up timer's own lateness); it fails
+ * The hold verdict (Q112.a, Q116.a, Q141): effective = hold - scheduled wait - max(lag meter, the give-up timer's own
+ * lateness), the scheduled wait only where the caller passes it (the stand-in hold, Q141); it fails
  * when effective > `boundMs` (owner-pinned 183.3: 150 + two frames at 60 Hz), and separately when the timer itself
  * fired more than `lateFailMs` late (owner-pinned 150; the check "stays unchanged", Q116.a). Neither figure alone is
  * the source, so a lag meter that saw nothing (gaps under 20 ms) cannot hide a late timer. A negative or missing
- * figure subtracts nothing; a figure that is not a finite number fails.
+ * figure subtracts nothing; a figure that is not a finite number fails. A missed render frame is never subtracted
+ * (Q141): the bound's two frames are all a renderer gets.
  */
 export function holdVerdict(
   hold: HoldInputs,
@@ -174,8 +182,10 @@ export function holdVerdict(
   if (!Number.isFinite(hold.holdMs)) reasons.push(`hold is ${hold.holdMs}, not a number of ms`);
   const lag = finite(hold.lagMs, 'lag meter');
   const late = finite(hold.giveupLatenessMs, 'give-up lateness');
-  const subtractedMs = Math.max(lag, late);
-  const source = subtractedMs === 0 ? 'none' : late >= lag ? 'timer' : 'lag';
+  const sched = finite(hold.schedMs, 'scheduled wait');
+  const subtractedMs = sched + Math.max(lag, late);
+  const source =
+    subtractedMs === 0 ? 'none' : sched >= Math.max(lag, late) ? 'sched' : late >= lag ? 'timer' : 'lag';
   const effectiveMs = hold.holdMs - subtractedMs;
   if (effectiveMs > boundMs) {
     reasons.push(
@@ -187,7 +197,8 @@ export function holdVerdict(
   }
   const ok = reasons.length === 0;
   const line =
-    `hold ${hold.holdMs.toFixed(1)} ms, lag ${lag.toFixed(1)}, timer late ${late.toFixed(1)}: ` +
+    `hold ${hold.holdMs.toFixed(1)} ms, lag ${lag.toFixed(1)}, timer late ${late.toFixed(1)}` +
+    `${hold.schedMs !== undefined ? `, sched ${sched.toFixed(1)}` : ''}: ` +
     `${effectiveMs.toFixed(1)} vs ${boundMs.toFixed(1)} ms ${ok ? 'ok' : `FAIL (${reasons.join('; ')})`}`;
   return { ok, effectiveMs, subtractedMs, source, reasons, line };
 }

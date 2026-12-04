@@ -1,0 +1,15 @@
+jf3: (Q141 removed) the hold verdict does not subtract the GO's scheduled wait (schedMs). Red: e2e/flipring.test.ts "Q141: a scheduled wait (schedMs) is subtracted ...".
+Run: pnpm mutate jf3 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -183,7 +183,7 @@
+   const lag = finite(hold.lagMs, 'lag meter');
+   const late = finite(hold.giveupLatenessMs, 'give-up lateness');
+   const sched = finite(hold.schedMs, 'scheduled wait');
+-  const subtractedMs = sched + Math.max(lag, late);
++  const subtractedMs = Math.max(lag, late);
+   const source =
+     subtractedMs === 0 ? 'none' : sched >= Math.max(lag, late) ? 'sched' : late >= lag ? 'timer' : 'lag';
+   const effectiveMs = hold.holdMs - subtractedMs;
