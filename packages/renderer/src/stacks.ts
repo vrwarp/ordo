@@ -160,6 +160,17 @@ export class LayerStack<B> {
   /** Set whenever held keys change; the owner reports and clears it outside the frame loop. */
   dirty = false;
   /**
+   * B1 stand-in slot (Q129 a; contract D2, D3): the first-draw picture of ONE cue, outside the stacks and never
+   * drawn from here, so it evicts nothing and nothing evicts it. Who may own it is the cue flip's rule (`CueFlips`,
+   * O5); the stack only keeps it, moves it into the live stack on its flip (`flipStandIn`) and closes it.
+   */
+  readonly standIn = new Stack<B>();
+  /** The cue that owns the slot; -1 when empty. */
+  standInCue = -1;
+  /** A stand-in flip is pending: the slot moves into the live stack on the first frame at or after `standInAt`. */
+  standInPending = false;
+  standInAt = 0;
+  /**
    * The compositor uploads content before it can draw it (WebGPU), so content with bitmaps is not `ready`
    * until it says so; false (Canvas 2D, tests) makes all content ready at once. Set by the engine.
    */
@@ -280,6 +291,57 @@ export class LayerStack<B> {
     );
   }
 
+  /** The stand-in slot's key ('' when empty). */
+  get standInKey(): string {
+    return this.standInCue === -1 ? '' : this.standIn.key;
+  }
+
+  /**
+   * Keep `c` (a bitmap) in the stand-in slot for `cue`, closing what the slot held (the same cue's older stand-in).
+   * Whether `cue` may own the slot is the caller's rule (contract D3, O5); content that is not a bitmap is closed.
+   */
+  putStandIn(c: StackContent<B>, cue: number): boolean {
+    if (c.kind !== SRC_BITMAP || !c.bitmap || c.key === '' || cue === -1) {
+      if (c.bitmap) this.release(c.bitmap);
+      if (c.over) this.release(c.over);
+      return false;
+    }
+    this.assign(this.standIn, c);
+    this.standInCue = cue;
+    this.dirty = true;
+    return true;
+  }
+
+  /** Close the stand-in slot (and forget a pending stand-in flip). */
+  dropStandIn(): void {
+    this.standInPending = false;
+    if (this.standInCue === -1 && this.standIn.key === '') return;
+    this.clearStack(this.standIn);
+    this.standInCue = -1;
+    this.dirty = true;
+  }
+
+  /**
+   * Flip the stand-in slot into the live stack at hub time `at` (contract D3): on its frame the slot's content
+   * REPLACES the live content (no crossfade), the armed stack, the queue and a pending real flip stay as they are,
+   * so the cue's picture, once ready, flips over the stand-in as any flip does. The slot is empty after.
+   */
+  flipStandIn(at: number): void {
+    if (this.standInCue === -1) return;
+    this.standInPending = true;
+    this.standInAt = at;
+  }
+
+  /** Forget a pending stand-in flip (a newer cue flips the layer); the slot keeps its content. */
+  cancelStandInFlip(): void {
+    this.standInPending = false;
+  }
+
+  /** Forget a pending real flip (a newer cue flips this layer from its stand-in slot); its content stays held. */
+  cancelFlip(): void {
+    this.flipPending = false;
+  }
+
   requestFlip(key: string, at: number, fadeMs: number, now: number): void {
     if (key === this.liveStack.key && !this.flipPending) return;
     this.flipPending = true;
@@ -307,7 +369,16 @@ export class LayerStack<B> {
    * Returns true if the layer flipped on this frame. `hold`: another layer of the same cue is still
    * uploading (`uploadWaiting`), so a flip that could happen waits too (still counted late if it is).
    */
-  tick(now: number, frameMs: number, hold = false): boolean {
+  tick(now: number, frameMs: number, hold = false, holdStandIn = false): boolean {
+    /* @hot */
+    let shown = false;
+    if (this.standInPending && !holdStandIn && flipDue(now, this.standInAt, frameMs))
+      shown = this.showStandIn();
+    return this.tickFlip(now, frameMs, hold) || shown;
+  }
+
+  /** `tick` for the fades and the real flip. */
+  private tickFlip(now: number, frameMs: number, hold: boolean): boolean {
     /* @hot */
     if (this.fading && now >= this.fadeStart + this.fadeMs) this.endFade();
     if (this.hasIncoming) {
@@ -380,12 +451,31 @@ export class LayerStack<B> {
     this.clearStack(this.stacks[1]);
     this.clearStack(this.queued);
     this.dropIncoming();
+    this.dropStandIn();
     this.hasQueued = false;
     this.fading = false;
     this.flipPending = false;
     this.expectKey = '';
     this.holdKey = '';
     this.dirty = true;
+  }
+
+  /**
+   * The stand-in flip's frame: a running fade ends (its queue is promoted), an in-place fade's copy is dropped, the
+   * live content is let go and the slot's content MOVES into the live stack (a new version: the pre-draw upload
+   * takes it whole, as a refresh of the live copy). Returns false when the slot was emptied meanwhile.
+   */
+  private showStandIn(): boolean {
+    /* @hot */
+    this.standInPending = false;
+    if (this.standInCue === -1) return false;
+    if (this.fading) this.endFade();
+    this.dropIncoming();
+    this.move(this.liveStack, this.standIn);
+    this.standInCue = -1;
+    this.flips++;
+    this.dirty = true;
+    return true;
   }
 
   /** End the in-place fade: the fresh copy is the live one now (it keeps its version), the old one is let go. */
@@ -427,8 +517,13 @@ export class LayerStack<B> {
 
   private promoteQueued(): void {
     /* @hot */
-    const a = this.armedStack;
-    const q = this.queued;
+    this.move(this.armedStack, this.queued);
+    this.hasQueued = false;
+  }
+
+  /** Move `q`'s content into `a` (releasing `a`'s own), leaving `q` empty: one owner of every bitmap. */
+  private move(a: Stack<B>, q: Stack<B>): void {
+    /* @hot */
     if (a.bitmap && a.bitmap !== q.bitmap) this.release(a.bitmap);
     if (a.over && a.over !== q.over) this.release(a.over);
     a.key = q.key;
@@ -452,7 +547,6 @@ export class LayerStack<B> {
     q.over = null;
     q.key = '';
     q.kind = SRC_EMPTY;
-    this.hasQueued = false;
   }
 
   private clearStack(s: Stack<B>): void {
@@ -505,6 +599,8 @@ export class LayerStack<B> {
    * bitmaps is not ready until the new compositor has uploaded it, when it uploads (`gated`).
    */
   resetUploads(gated: boolean): void {
+    // The stand-in slot is not uploaded while it waits (nothing draws it there): it keeps its content and is made
+    // ready by the upload that follows its move into the live stack.
     this.gated = gated;
     for (const s of [this.stacks[0], this.stacks[1], this.queued, this.incoming]) {
       s.version = nextVersion();
@@ -525,6 +621,52 @@ export const MAX_COMPOSITE_SCALE = 8;
 /** A composite scale: finite, in [1, MAX_COMPOSITE_SCALE]; anything else is 1. */
 export function compositeScale(v: number | undefined): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.min(v, MAX_COMPOSITE_SCALE) : 1;
+}
+
+/**
+ * The whole device px a bitmap side of `px` covers at composite scale `scale` (`Stack.scale`). Both compositors and
+ * `opaqueLive` use it, so "covers the frame" and the drawn rect never disagree by a float ((1923 / 1920) x 1920 is
+ * 1922.9999...), and a Canvas 2D 'copy' never writes a half-covered last column. Scale 1 returns `px` untouched, so
+ * every 1:1 draw is unchanged. Canvas 2D stretches by drawnPx / px, WebGPU by `scale`: under half a pixel apart over
+ * the whole width when the product is not whole (accepted for B1).
+ */
+export function drawnPx(px: number, scale: number): number {
+  /* @hot */
+  return scale === 1 ? px : Math.round(px * scale);
+}
+
+/**
+ * Whether a picture of `bw` x `bh` at offset `x`, `y` and composite `scale` may be offered to a `W` x `H` frame
+ * (guidance 52): its drawn rect lies inside the frame (half a pixel of slack), so a picture wider than the window is
+ * never cropped here (the sender decodes it at the window's size), and an `opaque` one also covers the frame to the
+ * last row and column (a short picture would show the clear colour under it). A scale below 1 counts as 1, as the
+ * stacks keep it.
+ */
+export function pictureFits(
+  bw: number,
+  bh: number,
+  x: number,
+  y: number,
+  scale: number | undefined,
+  opaque: boolean,
+  W: number,
+  H: number,
+): boolean {
+  const s = compositeScale(scale);
+  const dw = drawnPx(bw, s);
+  const dh = drawnPx(bh, s);
+  if (!(x + dw <= W + 0.5 && y + dh <= H + 0.5)) return false;
+  return !opaque || (x === 0 && y === 0 && dw >= W - 1 && dh >= H - 1);
+}
+
+/**
+ * Whether a `bw` x `bh` picture has the window's aspect (one pixel of slack for odd sizes such as 1366x768): a
+ * picture is only asked for and sent to a window of its own aspect; any other window draws the cue live (guidance
+ * 52 part 3: one scalar scale cannot centre a picture and keep the opaque path).
+ */
+export function pictureAspectOk(bw: number, bh: number, W: number, H: number): boolean {
+  if (!(bw > 0 && bh > 0 && W > 0 && H > 0)) return false;
+  return Math.abs(Math.round(bh * (W / bw)) - H) <= 1;
 }
 
 /** A sprite offset: whole device px, at least 0, finite (bounded so an offset can never overflow a rect). */

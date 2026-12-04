@@ -744,6 +744,16 @@ describe('WebGPU composite scale (B1: a 1920 picture on a wider window, Q110.c)'
     expect([...dev.uniform.slice(SLIDE * 64 + U_RECT_B, SLIDE * 64 + U_RECT_B + 4)]).toEqual([0, 0, W, H]);
   });
 
+  it('the rect uniform is whole pixels at a fractional scale (drawnPx, as Canvas 2D draws it)', async () => {
+    const { c, dev } = await gpu();
+    const f = inputs();
+    f.layers[SLIDE]!.offer({ key: 'P', kind: SRC_BITMAP, bitmap: bitmap('pic', 48, 27), scale: 49 / 48 });
+    f.layers[SLIDE]!.requestFlip('P', 0, 0, 0);
+    frame(c, f, 0);
+    // 48 x 49/48 = 49 (a float product a hair short of it), 27 x 49/48 = 27.5625 -> 28.
+    expect([...dev.uniform.slice(SLIDE * 64 + U_RECT_A, SLIDE * 64 + U_RECT_A + 4)]).toEqual([0, 0, 49, 28]);
+  });
+
   it('scale 1 keeps the rect and the uniform of a 1:1 bitmap unchanged', async () => {
     const { c, dev } = await gpu();
     const f = inputs();

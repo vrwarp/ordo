@@ -8,7 +8,10 @@ import {
   SRC_BITMAP,
   SRC_VIDEO,
   compositeScale,
+  drawnPx,
   fitRect,
+  pictureAspectOk,
+  pictureFits,
 } from './stacks.ts';
 
 type B = { id: string; closed: boolean };
@@ -376,5 +379,166 @@ describe('LayerStack: composite scale (B1 1920 pictures on a wider window, Q110.
     ls.tick(0, F);
     expect(opaqueLive(ls, 1920, 1080)).toBe(true);
     expect(opaqueLive(ls, 3840, 2160)).toBe(false);
+  });
+});
+
+describe('drawn size, fit and aspect of a B1 picture (guidance 51, 52)', () => {
+  it('drawnPx: identity at scale 1, whole pixels otherwise', () => {
+    expect(drawnPx(1920, 1)).toBe(1920);
+    expect(drawnPx(801, 1)).toBe(801);
+    expect(drawnPx(1920, 1923 / 1920)).toBe(1923);
+    expect(drawnPx(1080, 1923 / 1920)).toBe(1082);
+    expect(drawnPx(1080, 2)).toBe(2160);
+  });
+
+  it('a scaled opaque picture covers a float-edge frame (opaqueLive in whole pixels)', () => {
+    for (const W of [1923, 1930, 1931, 1938, 2560, 3840]) {
+      const ls = new LayerStack<ImageBitmap>();
+      ls.offer({
+        key: 'P',
+        kind: SRC_BITMAP,
+        bitmap: { width: 1920, height: 1080, close: () => undefined } as unknown as ImageBitmap,
+        opaque: true,
+        scale: W / 1920,
+      });
+      ls.requestFlip('P', 0, 0, 0);
+      ls.tick(0, F);
+      expect(drawnPx(1920, ls.liveStack.scale), `${W}`).toBe(W);
+      expect(opaqueLive(ls, W, Math.round((W * 9) / 16)), `${W}`).toBe(true);
+    }
+  });
+
+  it('pictureFits: inside the frame; an opaque one covers it; a scale below 1 counts as 1', () => {
+    expect(pictureFits(1920, 1080, 0, 0, 1, false, 1280, 720)).toBe(false);
+    expect(pictureFits(1280, 720, 0, 0, 1, true, 1280, 720)).toBe(true);
+    expect(pictureFits(1920, 1080, 0, 0, 2, true, 3840, 2160)).toBe(true);
+    expect(pictureFits(1920, 1080, 0, 0, 0.5, false, 960, 540)).toBe(false);
+    expect(pictureFits(1920, 1080, 0, 0, 1923 / 1920, true, 1923, 1082)).toBe(true);
+    // A short opaque picture (2560x1600 window at 4/3: 1440 rows) would show the clear colour under it.
+    expect(pictureFits(1920, 1080, 0, 0, 4 / 3, true, 2560, 1600)).toBe(false);
+    expect(pictureFits(1920, 1080, 0, 0, 4 / 3, false, 2560, 1600)).toBe(true);
+  });
+
+  it('pictureAspectOk: the window has the picture aspect (one pixel of slack)', () => {
+    expect(pictureAspectOk(1920, 1080, 3840, 2160)).toBe(true);
+    expect(pictureAspectOk(1920, 1080, 1366, 768)).toBe(true);
+    expect(pictureAspectOk(1920, 1080, 2560, 1600)).toBe(false);
+    expect(pictureAspectOk(1920, 1080, 1280, 1024)).toBe(false);
+    expect(pictureAspectOk(0, 1080, 1920, 1080)).toBe(false);
+  });
+});
+
+describe('LayerStack: B1 stand-in slot (Q129 a; contract D2, D3)', () => {
+  function slotSetup() {
+    const { ls, released, offer } = setup();
+    const double: string[] = [];
+    const ls2 = new LayerStack<B>((b) => {
+      if (b.closed) double.push(b.id);
+      b.closed = true;
+      released.push(b.id);
+    });
+    const si = (l: LayerStack<B>, key: string, cue: number) =>
+      l.putStandIn({ key, kind: SRC_BITMAP, bitmap: { id: key, closed: false } }, cue);
+    return { ls, ls2, released, offer, double, si };
+  }
+
+  it('the stand-in flip moves the slot into live: the slot is empty, the moved bitmap is closed once later', () => {
+    const { ls2: ls, released, double, si } = slotSetup();
+    expect(si(ls, 'si:a', 1)).toBe(true);
+    expect(ls.standInKey).toBe('si:a');
+    expect(ls.holds('si:a')).toBe(false); // the slot is not a stack
+    ls.flipStandIn(100);
+    expect(ls.tick(50, F)).toBe(false);
+    expect(ls.tick(100, F)).toBe(true);
+    expect(ls.liveStack.key).toBe('si:a');
+    expect(ls.standInKey).toBe('');
+    expect(ls.standIn.bitmap).toBe(null);
+    ls.offer({ key: 'a', kind: SRC_BITMAP, bitmap: { id: 'a', closed: false } });
+    ls.requestFlip('a', 200, 0, 150);
+    ls.tick(200, F);
+    ls.offer({ key: 'b', kind: SRC_BITMAP, bitmap: { id: 'b', closed: false } }); // evicts si:a from armed
+    expect(released.filter((x) => x === 'si:a')).toHaveLength(1);
+    expect(double).toEqual([]);
+    expect(ls.liveStack.bitmap?.closed).toBe(false);
+  });
+
+  it('a stand-in flip leaves the armed stack, the queue and a pending real flip as they are', () => {
+    const { ls, released, offer } = setup();
+    offer('A');
+    ls.holdFlip('A');
+    ls.requestFlip('A', 1000, 0, 0); // the real flip, waiting for its time
+    offer('N'); // queued behind the held A
+    ls.putStandIn({ key: 'si:A', kind: SRC_BITMAP, bitmap: { id: 'si:A', closed: false } }, 1);
+    ls.flipStandIn(0);
+    ls.tick(10, F);
+    expect(ls.heldKeys()).toEqual({ live: 'si:A', armed: 'A', queued: 'N' });
+    expect(ls.flipPending).toBe(true);
+    expect(released).toEqual([]);
+    ls.tick(1000, F);
+    expect(ls.liveStack.key).toBe('A');
+  });
+
+  it('during a fade the stand-in flip ends the fade first, then replaces the live content', () => {
+    const { ls, released, offer } = setup();
+    offer('x');
+    ls.requestFlip('x', 0, 0, 0);
+    ls.tick(0, F);
+    offer('y');
+    ls.requestFlip('y', 10, 500, 0);
+    ls.tick(10, F); // fading x -> y
+    expect(ls.fading).toBe(true);
+    ls.putStandIn({ key: 'si:z', kind: SRC_BITMAP, bitmap: { id: 'si:z', closed: false } }, 1);
+    ls.flipStandIn(20);
+    ls.tick(20, F);
+    expect(ls.fading).toBe(false);
+    expect(ls.liveStack.key).toBe('si:z');
+    expect(released).toEqual(['y']); // the live copy it replaced
+    expect(ls.armedStack.key).toBe('x');
+  });
+
+  it('a gated stand-in moved into live is not ready until uploaded; resetUploads keeps the slot, reset closes it', () => {
+    const { ls, released, si } = slotSetup();
+    si(ls, 'si:a', 1);
+    ls.resetUploads(true);
+    expect(ls.standInKey).toBe('si:a');
+    expect(released).toEqual([]);
+    ls.flipStandIn(0);
+    ls.tick(0, F);
+    expect(ls.liveStack.key).toBe('si:a');
+    expect(ls.liveStack.ready).toBe(false); // the pre-draw upload takes the live copy whole
+    si(ls, 'si:b', 2);
+    ls.reset();
+    expect(released).toContain('si:b');
+    expect(ls.standInKey).toBe('');
+    expect(ls.standInCue).toBe(-1);
+  });
+
+  it('a newer stand-in replaces the older one (closed once); refused content is closed', () => {
+    const { ls, released, si } = slotSetup();
+    si(ls, 'si:a@1', 1);
+    si(ls, 'si:a@2', 1);
+    expect(released).toEqual(['si:a@1']);
+    expect(ls.standInKey).toBe('si:a@2');
+    expect(ls.putStandIn({ key: 'si:v', kind: SRC_VIDEO, bitmap: { id: 'si:v', closed: false } }, 1)).toBe(
+      false,
+    );
+    expect(ls.putStandIn({ key: 'si:c', kind: SRC_BITMAP, bitmap: { id: 'si:c', closed: false } }, -1)).toBe(
+      false,
+    );
+    expect(released).toEqual(['si:a@1', 'si:v', 'si:c']);
+    ls.dropStandIn();
+    expect(released).toEqual(['si:a@1', 'si:v', 'si:c', 'si:a@2']);
+  });
+
+  it('slot traffic alone flips nothing; a cancelled stand-in flip never shows', () => {
+    const { ls, si } = slotSetup();
+    si(ls, 'si:a', 1);
+    ls.flipStandIn(100);
+    ls.cancelStandInFlip();
+    ls.tick(200, F);
+    ls.dropStandIn();
+    expect(ls.flips).toBe(0);
+    expect(ls.lateFlips).toBe(0);
+    expect(ls.liveStack.key).toBe('');
   });
 });

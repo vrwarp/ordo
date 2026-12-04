@@ -97,8 +97,9 @@ describe('B1 bounds', () => {
     expect(C.SLICE_CAP_MS + C.HEARTBEAT_MS).toBeLessThan(C.HEARTBEAT_MISS_MS);
     expect(C.HEARTBEAT_MISS_MS).toBeLessThan(C.JOB_HARD_LIMIT_MS);
     expect(C.ADMIT_WINDOW_MS).toBeGreaterThanOrEqual(C.ADMIT_WINDOW_MIN_MS);
-    // Ring sizes cover arm N's window twice at the measured worst rates (Phase 0).
-    expect(C.FLIP_RING_RECORDS).toBeGreaterThanOrEqual(Math.ceil(43.3 * 333 * 2));
+    // Ring sizes cover arm N's window twice at the worst rates (Phase 0): 30 stall runs/s plus four records a GO
+    // (the stand-in's go + flip and the picture's) at a GO every 150 ms.
+    expect(C.FLIP_RING_RECORDS).toBeGreaterThanOrEqual(Math.ceil((30 + (1000 / 150) * 4) * 333 * 2));
     expect(C.LINK_TRACE_RECORDS).toBeGreaterThanOrEqual(
       C.LINK_TRACE_PER_GO * (1000 / C.PICTURE_FIRST_DRAW_MS) * 333 * 2,
     );

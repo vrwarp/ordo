@@ -1,0 +1,15 @@
+ab6: the stand-in slot is not released when its cue presents its real key. Red: packages/renderer/src/cue-flip.test.ts (a cue's pending stand-in never shows after its own real key presented).
+Run: pnpm mutate ab6 -- npx vitest run apps/output/src/render-side.contract.test.ts packages/renderer/src/cue-flip.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -371,7 +371,7 @@
+           continue;
+         }
+         // D3: the owner cue presented with its real key: its stand-in is no longer wanted.
+-        if (doneOf[s] && ls.standInCue === p.cue) this.releaseSlot(x.layer, at);
++        if (doneOf[s] && ls.standInCue === -2) this.releaseSlot(x.layer, at);
+         // A hold is released unless a cue still pending flips the same key on that layer.
+         if (ls.holdKey !== x.key) continue;
+         if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue;

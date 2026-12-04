@@ -1,0 +1,15 @@
+ab11: a stand-in flipCue already pending for its cue is requested again (a double give-up flips twice). Red: packages/renderer/src/cue-flip.test.ts (the stand-in is flipped once per cue).
+Run: pnpm mutate ab11 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -263,7 +263,7 @@
+       this.post({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'missing', missing });
+       return;
+     }
+-    if (m.layers.length > 0 && m.layers.every((x) => x.standIn && this.standInFlipCue[x.layer] === m.cue)) {
++    if (m.layers.length > 0 && m.layers.every((x) => x.standIn && this.standInFlipCue[x.layer] === -2)) {
+       this.post({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'ok' });
+       return;
+     }

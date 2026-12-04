@@ -4,7 +4,10 @@ import {
   type FlipCue,
   type FlipLayer,
   type FromRenderPicture,
+  isStandInKey,
   monoNow,
+  type PictureGone,
+  WHAT_ORDER,
 } from './picture-contract.ts';
 import { FlipRing } from './ring.ts';
 import { LAYER_INDEX, type LayerStack, type StackContent } from './stacks.ts';
@@ -14,26 +17,58 @@ export type CueFlipHost<B> = {
   readonly layers: readonly LayerStack<B>[];
   offer(layer: number, c: StackContent<B>): void;
   flip(layer: number, key: string, at: number, fadeMs: number, cueIndex?: number): void;
+  /** Keep a stand-in in the layer's slot for `cue` (the owner rule is CueFlips'); false: not kept (closed). */
+  offerStandIn(layer: number, c: StackContent<B>, cue: number): boolean;
+  /** Flip the layer's stand-in slot into its live stack at hub time `at`. */
+  flipStandIn(layer: number, at: number): void;
+  /** Close content that is not kept (its bitmaps). */
+  close(c: StackContent<B>): void;
 };
 
-type Pending = { cue: number; layers: FlipLayer[] };
+type Pending = { cue: number; seq: number; go: number; what: ContentWhat; layers: FlipLayer[] };
+
+/** Offer metadata of the contract (`AssetToRender`): absent on main's path ('other', 0, -1, no stand-in). */
+export type OfferMeta = { what?: ContentWhat; job?: number; cue?: number; standIn?: { cue: number } };
+
+/** A key a layer kept and has not shown yet (it may be reported gone). */
+type Kept = { key: string };
+
+/** The worse of two ContentWhat by WHAT_ORDER. */
+function worse(a: ContentWhat, b: ContentWhat): ContentWhat {
+  return WHAT_ORDER.indexOf(a) <= WHAT_ORDER.indexOf(b) ? a : b;
+}
 
 /**
- * The render side of the B1 picture contract (design/29 B1 §1.2 and §1.4; `picture-contract.ts`), on top of the
- * engine's layer stacks:
+ * The render side of the B1 picture contract (design/29 B1 §1.2 and §1.4; `picture-contract.ts`, D2-D5 as amended
+ * by O5), on top of the engine's layer stacks:
  *
  * - `expectFlip`: the next cue's armed targets are protected on every layer (`LayerStack.expectFlip`): a later arm
- *   never evicts any of them. A newer `expectFlip` replaces the set.
- * - `flipCue`: readiness is REVALIDATED here, at flip time: every layer's key must be held (live, armed or queued)
- *   or the answer is `missing` with the keys gone and NO layer flips (the link starts their fallback at once).
- *   Otherwise every layer's flip is requested for the same `at` (the engine flips the layers of one `at` on one
- *   frame, `tickLayers`), each target is protected until the cue presents (`LayerStack.holdFlip`), and the answer
- *   is `ok`.
- * - every offer the stack keeps is reported (`pictureHeld`, counting `seq`, monotonic `at`);
- * - the flip ring: `go` on each `flipCue`, `flip` on the frame the cue's layers are all live, stalled frames from
- *   the frame gaps (`afterFrame`).
+ *   never evicts any of them. A newer `expectFlip` replaces the set. It also makes `cue` an owner of the stand-in
+ *   slots and keeps the present step running every frame until that cue flips or a newer one is expected.
+ * - `flipCue` ('go' in the ring = a flipCue received, one per flipCue; consumers pair go and flip on `flipSeq`):
+ *   readiness is REVALIDATED here, at flip time: every layer's key must be held (live, armed or queued), a `standIn`
+ *   layer's key must be in its slot for this cue, or the answer is `missing` with the keys gone and NO layer flips
+ *   (the link starts their fallback at once). Otherwise every layer's flip is requested for the same `at` (the
+ *   engine flips the layers of one `at` on one frame, `tickLayers`), each real target is protected until the cue
+ *   presents (`LayerStack.holdFlip`), and the answer is `ok`. A `standIn` layer takes NO hold: the real target of
+ *   the same cue keeps its protection and its pending flip ("parked") and flips over the stand-in when it is ready,
+ *   a second flip record of the same `go`. A layer flipped by a newer cue drops an older cue's pending flip, real or
+ *   stand-in, so an older cue never shows after a newer one. A stand-in flip already pending for the cue is not
+ *   requested twice (a double give-up: 'ok', no second flip).
+ * - The stand-in slot (D3, O5): owned by a held cue (a `flipCue` answered 'ok', not yet presented or superseded)
+ *   first, else the expected cue; a stand-in for any other cue, or one that would displace the held cue's, is
+ *   refused ('refused'); the slot is released when its cue presents with its real key, or is neither held nor
+ *   expected any more ('released'). A second stand-in of the same cue replaces the first ('evicted' when its key
+ *   differs).
+ * - `pictureHeld` for every key a layer KEEPS (stack or slot), `pictureGone` for an offer it did not keep
+ *   ('refused') and for a kept key that left without being shown ('evicted'); one counting `seq`, the loser before
+ *   the newcomer.
+ * - the flip ring: `go` and `flip` with the flipCue's `seq`, `go` and the worst `what` of its layers, a flip marked
+ *   `drawn` false when the engine did not draw its frame; stalled frames from the frame gaps (`afterFrame`).
  *
- * All `at` here are monotonic (`monoNow`); a `flipCue`'s own `at` is hub time, as the per-layer `flip`'s.
+ * Stamps: monoNow at the handler or the frame callback; the rAF time only measures frame gaps, so a flip is never
+ * stamped before its go. `pending` is bounded: a cue in flight has one entry per `flipCue` (its stand-in flip and
+ * its real one at most), and a newer cue on every layer settles the older ones on the next frame.
  */
 export class CueFlips<B> {
   readonly ring: FlipRing;
@@ -42,59 +77,194 @@ export class CueFlips<B> {
   private pending: Pending[] = [];
   /** Cues settled on the current frame (reused: `presented` runs every frame while a cue is pending). */
   private readonly settled: Pending[] = [];
+  private readonly settledDone: boolean[] = [];
   private heldSeq = 0;
   private expectCue = -1;
   private lastFrameAt = -1;
+  /** Per layer: keys kept and never shown (at most armed + queued). */
+  private readonly kept: Kept[][];
+  /** Per layer: the `what` of the keys it holds (pruned to held keys). */
+  private readonly whats: Map<string, ContentWhat>[];
+  /** Per layer: the cue of its pending stand-in flip (-1 none). */
+  private readonly standInFlipCue: Int32Array;
+  /** Per layer: `LayerStack.flips` at the last sweep (a flip can evict a kept key). */
+  private readonly seenFlips: Int32Array;
+  /** Frames the present step ran (a cue pending or expected): the contract's S10 counter. */
+  presents = 0;
 
   constructor(host: CueFlipHost<B>, post: (m: FromRenderPicture) => void, ring = new FlipRing()) {
     this.host = host;
     this.post = post;
     this.ring = ring;
+    const n = host.layers.length;
+    this.kept = Array.from({ length: n }, () => []);
+    this.whats = Array.from({ length: n }, () => new Map());
+    this.standInFlipCue = new Int32Array(n).fill(-1);
+    this.seenFlips = new Int32Array(n);
+  }
+
+  private gone(
+    layer: number,
+    key: string,
+    at: number,
+    slot: PictureGone['slot'],
+    why: PictureGone['why'],
+  ): void {
+    this.post({ t: 'pictureGone', layer, key, at, seq: this.heldSeq++, slot, why });
+  }
+
+  private isHeldCue(cue: number): boolean {
+    if (cue === -1) return false;
+    for (const p of this.pending) if (p.cue === cue) return true;
+    return false;
   }
 
   /**
-   * Content from the asset worker (or the link) for `layer`, offered to the engine and reported when kept, echoing
-   * the content's `what`, `job` and `cue` (`AssetToRender`; absent: 'other', 0, -1). The stand-in slot is Track A's
-   * (contract D2, D3): until it is built a stand-in never reaches here (the render worker refuses it).
+   * Content from the asset worker (or the link) for `layer`, offered to the engine and reported held or gone,
+   * echoing the content's `what`, `job` and `cue`. Content with `standIn` goes to the layer's stand-in slot only;
+   * a stand-in key without it is refused (D2).
    */
-  offer(
-    layer: number,
-    c: StackContent<B>,
-    at = monoNow(),
-    o: { what?: ContentWhat; job?: number; cue?: number } = {},
-  ): void {
-    this.host.offer(layer, c);
+  offer(layer: number, c: StackContent<B>, at = monoNow(), o: OfferMeta = {}): void {
+    if (o.standIn) {
+      this.offerStandIn(layer, c, o.standIn.cue, at, o);
+      return;
+    }
     const ls = this.host.layers[layer];
-    if (ls && c.key !== '' && ls.holds(c.key))
-      this.post({
-        t: 'pictureHeld',
-        layer,
-        key: c.key,
-        at,
-        seq: this.heldSeq++,
-        slot: 'stack',
-        cue: o.cue ?? -1,
-        job: o.job ?? 0,
-        what: o.what ?? 'other',
-      });
+    if (ls && c.key !== '' && isStandInKey(c.key)) {
+      this.host.close(c);
+      this.gone(layer, c.key, at, 'stack', 'refused');
+      return;
+    }
+    this.host.offer(layer, c);
+    if (!ls || c.key === '') return;
+    this.sweep(layer, at);
+    if (!ls.holds(c.key)) {
+      this.gone(layer, c.key, at, 'stack', 'refused');
+      return;
+    }
+    const what = o.what ?? 'other';
+    this.whats[layer]!.set(c.key, what);
+    const kept = this.kept[layer]!;
+    if (ls.liveStack.key !== c.key && !kept.some((k) => k.key === c.key)) kept.push({ key: c.key });
+    this.post({
+      t: 'pictureHeld',
+      layer,
+      key: c.key,
+      at,
+      seq: this.heldSeq++,
+      slot: 'stack',
+      cue: o.cue ?? -1,
+      job: o.job ?? 0,
+      what,
+    });
   }
 
-  expectFlip(m: ExpectFlip): void {
+  /** A content the render worker refuses before the stacks see it (a picture that does not fit the frame). */
+  refuse(layer: number, c: StackContent<B>, at = monoNow()): void {
+    this.host.close(c);
+    this.gone(layer, c.key, at, 'stack', 'refused');
+  }
+
+  private offerStandIn(layer: number, c: StackContent<B>, cue: number, at: number, o: OfferMeta): void {
+    const ls = this.host.layers[layer];
+    const owner = cue !== -1 && (this.isHeldCue(cue) || cue === this.expectCue);
+    // O5: the held cue's stand-in is never displaced by another cue's.
+    const blocked = !!ls && ls.standInCue !== -1 && ls.standInCue !== cue && this.isHeldCue(ls.standInCue);
+    if (!ls || !isStandInKey(c.key) || !owner || blocked) {
+      this.host.close(c);
+      this.gone(layer, c.key, at, 'standIn', 'refused');
+      return;
+    }
+    const old = ls.standInKey;
+    if (!this.host.offerStandIn(layer, c, cue)) {
+      this.gone(layer, c.key, at, 'standIn', 'refused');
+      return;
+    }
+    if (old !== '' && old !== c.key) this.gone(layer, old, at, 'standIn', 'evicted');
+    this.post({
+      t: 'pictureHeld',
+      layer,
+      key: c.key,
+      at,
+      seq: this.heldSeq++,
+      slot: 'standIn',
+      cue,
+      job: o.job ?? 0,
+      what: 'standin',
+    });
+  }
+
+  /**
+   * After an offer or a flip on `layer`: a kept key the layer no longer holds left without being shown
+   * ('evicted'); a kept key that is live now was shown (never reported). `whats` keeps only held keys.
+   */
+  private sweep(layer: number, at: number): void {
+    const ls = this.host.layers[layer]!;
+    const kept = this.kept[layer]!;
+    let keep = 0;
+    for (const k of kept) {
+      if (ls.liveStack.key === k.key) continue;
+      if (!ls.holds(k.key)) {
+        this.gone(layer, k.key, at, 'stack', 'evicted');
+        continue;
+      }
+      kept[keep++] = k;
+    }
+    kept.length = keep;
+    const whats = this.whats[layer]!;
+    if (whats.size > 3) for (const key of [...whats.keys()]) if (!ls.holds(key)) whats.delete(key);
+    this.seenFlips[layer] = ls.flips;
+  }
+
+  /** Close the layer's stand-in slot, reported 'released'. */
+  private releaseSlot(layer: number, at: number): void {
+    const ls = this.host.layers[layer]!;
+    const key = ls.standInKey;
+    if (key === '') return;
+    ls.dropStandIn();
+    this.standInFlipCue[layer] = -1;
+    this.gone(layer, key, at, 'standIn', 'released');
+  }
+
+  /** Close every slot whose owner is neither a held cue nor the expected cue (D3, O5). */
+  private prune(at: number): void {
+    const layers = this.host.layers;
+    for (let i = 0; i < layers.length; i++) {
+      const c = layers[i]!.standInCue;
+      if (c !== -1 && c !== this.expectCue && !this.isHeldCue(c)) this.releaseSlot(i, at);
+    }
+  }
+
+  expectFlip(m: ExpectFlip, at = monoNow()): void {
     for (const ls of this.host.layers) ls.expectFlip('');
     for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
     this.expectCue = m.cue;
+    this.prune(at);
+  }
+
+  private whatOf(x: FlipLayer): ContentWhat {
+    return x.standIn ? 'standin' : (this.whats[x.layer]?.get(x.key) ?? 'other');
   }
 
   flipCue(m: FlipCue, at = monoNow()): void {
-    this.ring.go(m.cue, at);
     const layers = this.host.layers;
+    let what: ContentWhat = 'other';
+    for (const x of m.layers) what = worse(what, this.whatOf(x));
+    this.ring.go(m.cue, at, m.seq, m.go, what);
     const missing: string[] = [];
     for (const x of m.layers) {
       const ls = layers[x.layer];
-      if (!ls || (x.key !== '' && !ls.holds(x.key))) missing.push(x.key);
+      let held = false;
+      if (ls && x.standIn) held = x.key !== '' && ls.standInCue === m.cue && ls.standInKey === x.key;
+      else if (ls) held = x.key === '' || ls.holds(x.key);
+      if (!held) missing.push(x.key);
     }
     if (missing.length) {
       this.post({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'missing', missing });
+      return;
+    }
+    if (m.layers.length > 0 && m.layers.every((x) => x.standIn && this.standInFlipCue[x.layer] === m.cue)) {
+      this.post({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'ok' });
       return;
     }
     // The cue's expectFlip is now covered by the flip's own hold.
@@ -103,11 +273,42 @@ export class CueFlips<B> {
       this.expectCue = -1;
     }
     for (const x of m.layers) {
-      layers[x.layer]!.holdFlip(x.key);
-      this.host.flip(x.layer, x.key, m.at, m.fadeMs, x.layer === LAYER_INDEX.slide ? m.cue : undefined);
+      const ls = layers[x.layer]!;
+      // A newer cue on this layer: an older cue's pending stand-in flip never shows after it.
+      const si = this.standInFlipCue[x.layer]!;
+      if (si !== -1 && si !== m.cue) {
+        ls.cancelStandInFlip();
+        this.standInFlipCue[x.layer] = -1;
+      }
+      if (x.standIn) {
+        // No hold: the real target keeps its protection. An older cue's pending real flip on this layer is
+        // dropped; this cue's own stays pending (parked) and flips over the stand-in when ready.
+        if (ls.flipPending && this.flipOwner(x.layer, ls.flipKey) !== m.cue) ls.cancelFlip();
+        this.host.flipStandIn(x.layer, m.at);
+        this.standInFlipCue[x.layer] = m.cue;
+      } else {
+        ls.holdFlip(x.key);
+        this.host.flip(x.layer, x.key, m.at, m.fadeMs, x.layer === LAYER_INDEX.slide ? m.cue : undefined);
+      }
     }
-    this.pending.push({ cue: m.cue, layers: m.layers.map((x) => ({ layer: x.layer, key: x.key })) });
+    this.pending.push({
+      cue: m.cue,
+      seq: m.seq,
+      go: m.go,
+      what,
+      layers: m.layers.map((x) => (x.standIn ? { layer: x.layer, key: x.key, standIn: true } : { ...x })),
+    });
     this.post({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'ok' });
+    this.prune(at);
+  }
+
+  /** The cue of the pending real flip of `key` on `layer`; -1 when no B1 cue asked for it (the base path). */
+  private flipOwner(layer: number, key: string): number {
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const p = this.pending[i]!;
+      for (const x of p.layers) if (x.layer === layer && !x.standIn && x.key === key) return p.cue;
+    }
+    return -1;
   }
 
   /** The ring's snapshot, as the `ring` answer. */
@@ -116,25 +317,32 @@ export class CueFlips<B> {
   }
 
   /**
-   * After each engine frame (its rAF callback ran at monotonic `at`): the previous frame lasted `at - last` (a
-   * stalled frame goes to the ring), then the cues whose layers all show their targets now are flipped.
+   * After each engine frame: `frameAt` the frame's begin (rAF) time, monotonic; `drew` whether the engine drew it;
+   * `now` monoNow at the callback. The previous frame lasted `frameAt - last` (a stalled frame goes to the ring);
+   * then the cues whose layers all show their targets now are flipped, stamped no earlier than `now`.
    */
-  afterFrame(at: number): void {
-    if (this.lastFrameAt >= 0) this.ring.frame(this.lastFrameAt, at - this.lastFrameAt);
-    this.lastFrameAt = at;
-    this.presented(at);
+  afterFrame(frameAt: number, drew = true, now = monoNow()): void {
+    if (this.lastFrameAt >= 0) this.ring.frame(this.lastFrameAt, frameAt - this.lastFrameAt);
+    this.lastFrameAt = frameAt;
+    this.presented(Math.max(now, frameAt), drew);
   }
 
   /**
    * Settle the pending cues after a frame at `at`: a cue whose layers are all live with its keys presented on this
-   * frame (ring `flip`, holds released); a cue one of whose layers can no longer show its key (a newer flip on that
-   * layer, a reset) is superseded (holds released, no `flip` record).
+   * frame (ring `flip`, holds released, its slot released when it showed its real key); a cue one of whose layers
+   * can no longer show its key (a newer flip on that layer, a reset) is superseded (holds released, no `flip`).
    */
-  presented(at: number): void {
-    if (this.pending.length === 0) return;
+  presented(at: number, drew = true): void {
     const layers = this.host.layers;
+    for (let i = 0; i < layers.length; i++)
+      if (layers[i]!.flips !== this.seenFlips[i] && this.kept[i]!.length > 0) this.sweep(i, at);
+    if (this.pending.length === 0 && this.expectCue < 0) return;
+    this.presents++;
+    if (this.pending.length === 0) return;
     const settled = this.settled;
+    const doneOf = this.settledDone;
     settled.length = 0;
+    doneOf.length = 0;
     let keep = 0;
     for (const p of this.pending) {
       let done = true;
@@ -143,22 +351,35 @@ export class CueFlips<B> {
         const ls = layers[x.layer]!;
         if (ls.liveStack.key === x.key) continue;
         done = false;
-        if (!(ls.flipPending && ls.flipKey === x.key)) gone = true;
+        if (x.standIn) {
+          if (!(ls.standInPending && ls.standInKey === x.key)) gone = true;
+        } else if (!(ls.flipPending && ls.flipKey === x.key)) gone = true;
       }
       if (done || gone) {
         settled.push(p);
-        if (done) this.ring.flip(p.cue, at);
+        doneOf.push(done);
+        if (done) this.ring.flip(p.cue, at, p.seq, p.go, p.what, drew);
       } else this.pending[keep++] = p;
     }
     this.pending.length = keep;
-    // A hold is released unless a cue still pending flips the same key on that layer.
-    for (const p of settled)
+    for (let s = 0; s < settled.length; s++) {
+      const p = settled[s]!;
       for (const x of p.layers) {
         const ls = layers[x.layer]!;
+        if (x.standIn) {
+          if (this.standInFlipCue[x.layer] === p.cue) this.standInFlipCue[x.layer] = -1;
+          continue;
+        }
+        // D3: the owner cue presented with its real key: its stand-in is no longer wanted.
+        if (doneOf[s] && ls.standInCue === p.cue) this.releaseSlot(x.layer, at);
+        // A hold is released unless a cue still pending flips the same key on that layer.
         if (ls.holdKey !== x.key) continue;
         if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue;
         ls.holdFlip('');
       }
+    }
     settled.length = 0;
+    doneOf.length = 0;
+    this.prune(at);
   }
 }

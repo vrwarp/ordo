@@ -2,15 +2,14 @@ a17: the WebGPU compositor draws a scaled bitmap 1:1 (rect not scaled; plan m17'
 Run: pnpm mutate a17 -- npx vitest run packages/renderer/src/gpu.sprites.test.ts
 
 diff --git a/packages/renderer/src/gpu.ts b/packages/renderer/src/gpu.ts
-index 3093c13..173df39 100644
 --- a/packages/renderer/src/gpu.ts
 +++ b/packages/renderer/src/gpu.ts
-@@ -938,8 +938,8 @@ export class GpuCompositor implements Compositor {
+@@ -939,8 +939,8 @@
      // A bitmap's drawn rect: its size times its composite scale (1 for a scene's base, `Stack.scale`).
      u[o] = s.x;
      u[o + 1] = s.y;
--    u[o + 2] = b ? b.width * s.scale : 0;
--    u[o + 3] = b ? b.height * s.scale : 0;
+-    u[o + 2] = b ? drawnPx(b.width, s.scale) : 0;
+-    u[o + 3] = b ? drawnPx(b.height, s.scale) : 0;
 +    u[o + 2] = b ? b.width : 0;
 +    u[o + 3] = b ? b.height : 0;
      if (s.kind !== SRC_SCENE) return;

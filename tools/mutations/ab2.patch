@@ -1,0 +1,15 @@
+ab2: the cue flip stamps a flip with the frame's rAF begin time (before its go). Red: packages/renderer/src/cue-flip.test.ts (a cue presented by a frame that began before its flipCue is stamped at or after its go).
+Run: pnpm mutate ab2 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -324,7 +324,7 @@
+   afterFrame(frameAt: number, drew = true, now = monoNow()): void {
+     if (this.lastFrameAt >= 0) this.ring.frame(this.lastFrameAt, frameAt - this.lastFrameAt);
+     this.lastFrameAt = frameAt;
+-    this.presented(Math.max(now, frameAt), drew);
++    this.presented(frameAt, drew);
+   }
+ 
+   /**

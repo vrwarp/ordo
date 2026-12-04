@@ -67,14 +67,15 @@ async function startEngine(): Promise<Started> {
   return { engine, clock, next };
 }
 
-// The contract's `make` is synchronous and the engine starts asynchronously: start enough engines up front.
-const pool: Started[] = await Promise.all(Array.from({ length: 16 }, () => startEngine()));
+// The contract's `make` is synchronous and the engine starts asynchronously: start enough engines up front (S8's
+// property makes one per run: 100 runs).
+const pool: Started[] = await Promise.all(Array.from({ length: 192 }, () => startEngine()));
 
 /**
- * What the real render side has built of the contract freeze (Track A flips each when built; the suite skips a
- * case whose cap is false): the stand-in slot, `pictureGone`, the ring's flipSeq/go/what.
+ * What the real render side has built of the contract freeze (the suite skips a case whose cap is false): the
+ * stand-in slot, `pictureGone`, the ring's flipSeq/go/what. All built (Track A, second round, AB2).
  */
-const CAPS: RenderCaps = { slot: false, gone: false, ring: false };
+const CAPS: RenderCaps = { slot: true, gone: true, ring: true };
 
 class RealRenderSide implements RenderSide {
   private out: FromRenderPicture[] = [];
@@ -98,16 +99,17 @@ class RealRenderSide implements RenderSide {
       width: 1920,
       height: 1080,
     } as unknown as ImageBitmap;
-    if (o.standIn) {
-      // As the render worker does until Track A builds the slot (cap `slot`): a stand-in is closed, never offered.
-      bitmap.close();
-      return;
-    }
-    this.flips.offer(layer, { key, kind: SRC_BITMAP, bitmap }, at, { what: o.what, job: o.job, cue: o.cue });
+    // As the render worker does: content with `standIn` goes to the slot (CueFlips decides), the rest to the stack.
+    this.flips.offer(layer, { key, kind: SRC_BITMAP, bitmap }, at, {
+      what: o.what,
+      job: o.job,
+      cue: o.cue,
+      standIn: o.standIn,
+    });
   }
 
-  standIn(_layer: number): string {
-    return '';
+  standIn(layer: number): string {
+    return this.s.engine.layers[layer]!.standInKey;
   }
 
   bitmaps(): { created: number; closed: number } {
@@ -115,13 +117,13 @@ class RealRenderSide implements RenderSide {
   }
 
   presents(): number {
-    throw new Error('not built: the present step while a cue is expected is Track A (cap slot)');
+    return this.flips.presents;
   }
 
   send(m: ToRenderPicture, at: number): void {
     this.s.clock.t = at;
     if (m.t === 'flipCue') this.flips.flipCue(m, at);
-    else if (m.t === 'expectFlip') this.flips.expectFlip(m);
+    else if (m.t === 'expectFlip') this.flips.expectFlip(m, at);
     else this.flips.postRing();
   }
 
@@ -156,8 +158,8 @@ renderSideContract(
   CAPS,
 );
 
-// Flipped to `it` at C1 integration (guidance 21 section 5): until then a missing capability is visible here, and
-// a cap set true without flipping this makes it fail.
-it.fails('every render contract cap is built (flipped at C1-int)', () => {
+// Every render cap is built (AB2): flipped from `it.fails` to `it` with the caps (guidance 21 section 5), so a cap
+// set back to false is a failure here.
+it('every render contract cap is built', () => {
   expect(Object.values(CAPS).every(Boolean)).toBe(true);
 });

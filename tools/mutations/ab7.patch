@@ -1,0 +1,15 @@
+ab7: O5 off: the expected cue's stand-in displaces the held cue's. Red: apps/output/src/render-side.contract.test.ts (S5b).
+Run: pnpm mutate ab7 -- npx vitest run apps/output/src/render-side.contract.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -169,7 +169,7 @@
+     const ls = this.host.layers[layer];
+     const owner = cue !== -1 && (this.isHeldCue(cue) || cue === this.expectCue);
+     // O5: the held cue's stand-in is never displaced by another cue's.
+-    const blocked = !!ls && ls.standInCue !== -1 && ls.standInCue !== cue && this.isHeldCue(ls.standInCue);
++    const blocked = !ls;
+     if (!ls || !isStandInKey(c.key) || !owner || blocked) {
+       this.host.close(c);
+       this.gone(layer, c.key, at, 'standIn', 'refused');

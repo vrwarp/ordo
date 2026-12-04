@@ -113,6 +113,11 @@ export class RenderEngine {
   /** WebGPU retries after a Canvas 2D fallback (attempted / succeeded), for diagnostics. */
   gpuRetries = 0;
   longTasks = 0;
+  /**
+   * Frames drawn (the last statement of `drawFrame`): a frame skipped (no compositor while rebuilding, a draw that
+   * threw) leaves it unchanged, so the B1 flip ring can mark a flip whose frame was never drawn (`RingRecord.drawn`).
+   */
+  framesDrawn = 0;
   error?: string;
   kind: 'webgpu' | '2d' | 'none' = 'none';
   // Test pixel marker: the slide cue to show when the slide layer itself draws nothing.
@@ -433,6 +438,28 @@ export class RenderEngine {
     ls.offer(c);
   }
 
+  /** B1: keep a stand-in bitmap in the layer's stand-in slot for `cue` (contract D3; who may own it is CueFlips'). */
+  offerStandIn(layer: number, c: StackContent<ImageBitmap>, cue: number): boolean {
+    const ls = this.layers[layer];
+    if (!ls) {
+      if (c.bitmap) c.bitmap.close();
+      if (c.over) c.over.close();
+      return false;
+    }
+    return ls.putStandIn(c, cue);
+  }
+
+  /** Close content that no layer keeps (its bitmaps). */
+  close(c: StackContent<ImageBitmap>): void {
+    c.bitmap?.close();
+    c.over?.close();
+  }
+
+  /** B1: flip the layer's stand-in slot into its live stack at hub time `at` (`LayerStack.flipStandIn`). */
+  flipStandIn(layer: number, at: number): void {
+    this.layers[layer]?.flipStandIn(at);
+  }
+
   flip(layer: number, key: string, at: number, fadeMs: number, cueIndex?: number): void {
     const ls = this.layers[layer];
     if (!ls) return;
@@ -576,10 +603,15 @@ export class RenderEngine {
     }
     for (let i = 0; i < this.layers.length; i++) {
       const l = this.layers[i]!;
-      if (pending && !l.flipPending) continue;
+      if (pending && !l.flipPending && !l.standInPending) continue;
       let hold = false;
-      for (let k = 0; k < n; k++) if (waits[k] === l.flipAt) hold = true;
-      l.tick(now, frameMs, hold && l.flipPending);
+      let holdStandIn = false;
+      for (let k = 0; k < n; k++) {
+        if (waits[k] === l.flipAt) hold = true;
+        if (waits[k] === l.standInAt) holdStandIn = true;
+      }
+      // A stand-in flipped with layers still uploading (one B1 cue, one `at`) waits for them: one frame.
+      l.tick(now, frameMs, hold && l.flipPending, holdStandIn && l.standInPending);
     }
   }
 
@@ -593,6 +625,7 @@ export class RenderEngine {
     c.drainUploads?.(this.inputs, false);
     c.draw(this.inputs);
     c.drainUploads?.(this.inputs, true);
+    this.framesDrawn++;
   }
 
   private updateTestPixel(): void {

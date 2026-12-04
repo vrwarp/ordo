@@ -1,9 +1,9 @@
 import { isControl, startHeartbeat } from '@ordo/client';
 import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
 import { RenderEngine } from '@ordo/renderer/engine.ts';
-import { CueFlips } from '@ordo/renderer/cue-flip.ts';
-import { type ContentWhat, monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
-import { SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
+import { CueFlips, type OfferMeta } from '@ordo/renderer/cue-flip.ts';
+import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
+import { pictureFits, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 
 /**
  * Render worker: owns the OffscreenCanvas and the RenderEngine. From the main thread it receives only its
@@ -26,7 +26,6 @@ startHeartbeat(scope, 50);
 let engine: RenderEngine | null = null;
 let canvasWaiter: ((c: OffscreenCanvas) => void) | null = null;
 let early: ToRender[] = [];
-type OfferMeta = { what?: ContentWhat; job?: number; cue?: number };
 let earlyOffers: { layer: number; c: StackContent<ImageBitmap>; meta: OfferMeta }[] = [];
 let linkPort: MessagePort | null = null;
 let assetPort: MessagePort | null = null;
@@ -63,15 +62,19 @@ const rafNative =
 /** The engine's frame loop, followed by the B1 cue flip's frame step (ring frame gaps, presented cues). */
 let engineFrame: ((ts: number) => void) | null = null;
 const afterEngineFrame = (ts: number): void => {
+  const drawn = engine?.framesDrawn ?? 0;
   engineFrame?.(ts);
-  cueFlips?.afterFrame(performance.timeOrigin + ts);
+  // The rAF time measures the frame gaps; the flip is stamped monoNow at this callback (never before its go), and
+  // marked undrawn when the engine skipped the frame (no compositor while rebuilding, a draw that threw).
+  cueFlips?.afterFrame(performance.timeOrigin + ts, (engine?.framesDrawn ?? 0) !== drawn, monoNow());
 };
 const raf = (cb: (ts: number) => void): number => {
   engineFrame = cb;
   return rafNative(afterEngineFrame);
 };
 
-const wallNow = () => performance.timeOrigin + performance.now();
+/** The engine's wall clock is the contract's monotonic clock (timeOrigin + now). */
+const wallNow = monoNow;
 
 let readyMsg: FromRender | null = null;
 
@@ -113,7 +116,7 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
     lifecycle({ t: 'fatal', error: (err as Error).message });
     return;
   }
-  for (const o of earlyOffers) cueFlips!.offer(o.layer, o.c, monoNow(), o.meta);
+  for (const o of earlyOffers) offerContent(o.layer, o.c, o.meta);
   earlyOffers = [];
   for (const x of early) handle(x);
   early = [];
@@ -121,6 +124,27 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
   // Long tasks are not observable in workers (no PerformanceObserver 'longtask' entries): the engine's
   // FrameClock reports rAF stalls of 50 ms or more as the worker's long-task count instead.
   setInterval(() => postLink({ t: 'telemetry', tel: e.telemetry() }), 250);
+}
+
+/**
+ * Offer asset content through the cue flip. A B1 picture or stand-in (content with `what`) whose drawn rect does not
+ * fit the frame, or that is opaque and does not cover it, is refused here (closed, `pictureGone` 'refused'): the
+ * sender decodes at the window's size and asks only for a window of the picture's aspect (guidance 52); the link
+ * then draws the cue live. Never cropped, never shown over the clear colour.
+ */
+function offerContent(layer: number, c: StackContent<ImageBitmap>, meta: OfferMeta): void {
+  const e = engine!;
+  const b = c.bitmap;
+  if (
+    meta.what !== undefined &&
+    c.kind === SRC_BITMAP &&
+    b &&
+    !pictureFits(b.width, b.height, c.x ?? 0, c.y ?? 0, c.scale, c.opaque === true, e.width, e.height)
+  ) {
+    cueFlips!.refuse(layer, c, monoNow());
+    return;
+  }
+  cueFlips!.offer(layer, c, monoNow(), meta);
 }
 
 function attachAsset(port: MessagePort): void {
@@ -133,13 +157,6 @@ function attachAsset(port: MessagePort): void {
   port.onmessage = (ev: MessageEvent<AssetToRender>) => {
     const a = ev.data;
     if (a.t !== 'content') return;
-    if (a.standIn) {
-      // B1 stand-in (contract D2, D3): it goes to the layer's stand-in slot, never the stack. The slot is Track A's;
-      // until it is built a stand-in is closed here (refused; its `pictureGone` comes with the slot, cap `gone`).
-      a.bitmap.close();
-      a.over?.close();
-      return;
-    }
     const c: StackContent<ImageBitmap> =
       a.kind === SRC_SCENE
         ? {
@@ -170,9 +187,10 @@ function attachAsset(port: MessagePort): void {
             refresh: a.refresh,
             refreshFadeMs: a.refreshFadeMs,
           };
-    // B1: `what`, `job` and the cue are echoed by `pictureHeld` (absent on main's path: 'other', 0, -1).
-    const meta = { what: a.what, job: a.job, cue: a.cueIndex };
-    if (engine && cueFlips) cueFlips.offer(a.layer, c, monoNow(), meta);
+    // B1: `what`, `job` and the cue are echoed by `pictureHeld` (absent on main's path: 'other', 0, -1); content
+    // with `standIn` goes to the layer's stand-in slot, never the stacks (contract D2, D3: CueFlips decides).
+    const meta: OfferMeta = { what: a.what, job: a.job, cue: a.cueIndex, standIn: a.standIn };
+    if (engine && cueFlips) offerContent(a.layer, c, meta);
     else earlyOffers.push({ layer: a.layer, c, meta });
   };
 }

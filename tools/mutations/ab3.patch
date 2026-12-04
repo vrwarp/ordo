@@ -1,0 +1,15 @@
+ab3: the cue flip ignores whether the engine drew the frame (every flip drawn). Red: packages/renderer/src/cue-flip.test.ts (a frame that was not drawn records an undrawn flip).
+Run: pnpm mutate ab3 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -358,7 +358,7 @@
+       if (done || gone) {
+         settled.push(p);
+         doneOf.push(done);
+-        if (done) this.ring.flip(p.cue, at, p.seq, p.go, p.what, drew);
++        if (done) this.ring.flip(p.cue, at, p.seq, p.go, p.what, true);
+       } else this.pending[keep++] = p;
+     }
+     this.pending.length = keep;

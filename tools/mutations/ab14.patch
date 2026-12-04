@@ -1,0 +1,15 @@
+ab14: a stand-in key offered without standIn reaches the stacks (D2). Red: apps/output/src/render-side.contract.test.ts (S8).
+Run: pnpm mutate ab14 -- npx vitest run apps/output/src/render-side.contract.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -130,7 +130,7 @@
+       return;
+     }
+     const ls = this.host.layers[layer];
+-    if (ls && c.key !== '' && isStandInKey(c.key)) {
++    if (ls && c.key === 'never' && isStandInKey(c.key)) {
+       this.host.close(c);
+       this.gone(layer, c.key, at, 'stack', 'refused');
+       return;

@@ -93,8 +93,11 @@ export const RING_STALL_MS = 25;
 
 /**
  * Records the render flip ring holds before it wraps (`RingSnapshot.dropped` counts what it lost). Sized from the
- * Phase 0 rate on the LibreOffice hub under load (2 CPUs, GOs every 150 ms): about 21 records/s; the theoretical
- * coalesced maximum is 43.3 records/s x 333 s (arm N's 222-GO window at 1.5 s) x 2 = 28,800, rounded up to 2^16.
+ * Phase 0 rate on the LibreOffice hub under load (2 CPUs, GOs every 150 ms): about 21 records/s. The theoretical
+ * coalesced maximum: 30 stall runs/s (60 Hz alternating stalled and short frames) plus, with B1's stand-in, up to
+ * FOUR records per GO (go + flip of the stand-in at +150, go + flip of the picture later) at 6.67 GOs/s = 56.7/s;
+ * x 333 s (arm N's 222-GO window at 1.5 s) x 2 = 37,740, rounded up to 2^16. Memory: 42 B a record (kind 1, cue 4,
+ * frames 4, flipSeq 4, go 4, flags 1, at/maxDur/totalDur 3 x 8) = 2.75 MB, allocated once in the render worker.
  */
 export const FLIP_RING_RECORDS = 65_536;
 
@@ -119,6 +122,12 @@ export type ContentWhat = 'picture' | 'fallback' | 'standin' | 'other';
 
 /** Worst first: a cue's flip record carries the worst `what` among its layers. */
 export const WHAT_ORDER: readonly ContentWhat[] = ['standin', 'fallback', 'picture', 'other'];
+
+/**
+ * The flip ring's 2-bit code of each ContentWhat (index = code). 0 = 'other', so a zeroed slot and a stall run read
+ * 'other' with no write. At most four members fit the code (ring.ts `WHAT_MASK`).
+ */
+export const WHAT_CODES: readonly ContentWhat[] = ['other', 'picture', 'fallback', 'standin'];
 
 /** The worst `what` of a cue's layers (WHAT_ORDER); 'other' for none. One implementation for every writer. */
 export function worstWhat(ws: readonly ContentWhat[]): ContentWhat {
@@ -399,7 +408,9 @@ export type PictureGone = {
  * consecutive frames longer than RING_STALL_MS, run-length coalesced: `at` the first such frame's start, `frames`
  * how many, `maxDur` the longest, `totalDur` their sum (exact frame counts, design/29 B1 §1.4). For 'go' and 'flip'
  * `frames` is 0 and the durations 0, `flipSeq`/`go` are the FlipCue's `seq`/`go` and `what` the worst ContentWhat
- * among the cue's layers; a stall run has `cue` -1, `flipSeq` 0, `go` 0 and `what` 'other'.
+ * among the cue's layers; a stall run has `cue` -1, `flipSeq` 0, `go` 0 and `what` 'other'. `drawn` (flip only):
+ * the engine drew the frame the cue went live on (false: the frame was skipped, a compositor rebuilding after a
+ * device loss or a draw that threw: helpers count such a flip as not presented); always true on go and stall-run.
  */
 export type RingRecord = {
   seq: number;
@@ -409,6 +420,7 @@ export type RingRecord = {
   flipSeq: number;
   go: number;
   what: ContentWhat;
+  drawn: boolean;
   frames: number;
   maxDur: number;
   totalDur: number;

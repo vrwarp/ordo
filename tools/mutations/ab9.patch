@@ -1,0 +1,15 @@
+ab9: drawnPx is the float product (not whole pixels). Red: packages/renderer/src/stacks.test.ts (drawnPx; float-edge opaqueLive), canvas2d.sprites.test.ts (fractional scale), gpu.sprites.test.ts (whole-pixel rect).
+Run: pnpm mutate ab9 -- npx vitest run packages/renderer/src/stacks.test.ts packages/renderer/src/canvas2d.sprites.test.ts packages/renderer/src/gpu.sprites.test.ts
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -632,7 +632,7 @@
+  */
+ export function drawnPx(px: number, scale: number): number {
+   /* @hot */
+-  return scale === 1 ? px : Math.round(px * scale);
++  return scale === 1 ? px : px * scale;
+ }
+ 
+ /**

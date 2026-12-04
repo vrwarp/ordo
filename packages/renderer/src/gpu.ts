@@ -16,6 +16,7 @@ import {
   SRC_VIDEO,
   type Stack,
   type StackContent,
+  drawnPx,
   fitRect,
 } from './stacks.ts';
 import { flipDue } from './timing.ts';
@@ -938,8 +939,8 @@ export class GpuCompositor implements Compositor {
     // A bitmap's drawn rect: its size times its composite scale (1 for a scene's base, `Stack.scale`).
     u[o] = s.x;
     u[o + 1] = s.y;
-    u[o + 2] = b ? b.width * s.scale : 0;
-    u[o + 3] = b ? b.height * s.scale : 0;
+    u[o + 2] = b ? drawnPx(b.width, s.scale) : 0;
+    u[o + 3] = b ? drawnPx(b.height, s.scale) : 0;
     if (s.kind !== SRC_SCENE) return;
     const v = s.over;
     u[ov] = s.overX;

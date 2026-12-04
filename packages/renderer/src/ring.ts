@@ -1,13 +1,30 @@
-import { FLIP_RING_RECORDS, RING_STALL_MS, type RingRecord, type RingSnapshot } from './picture-contract.ts';
+import {
+  type ContentWhat,
+  FLIP_RING_RECORDS,
+  RING_STALL_MS,
+  type RingRecord,
+  type RingSnapshot,
+  WHAT_CODES,
+} from './picture-contract.ts';
 
 const KIND_GO = 0;
 const KIND_FLIP = 1;
 const KIND_STALL = 2;
 const KINDS: RingRecord['kind'][] = ['go', 'flip', 'stall-run'];
 
+/** `flags`: bits 0-1 the WHAT_CODES index, bit 2 drawn. */
+const WHAT_MASK = 0x03;
+const DRAWN = 0x04;
+
+/** A ContentWhat's WHAT_CODES index (a branch chain: no allocation in the frame loop). */
+function whatCode(w: ContentWhat): number {
+  /* @hot */
+  return w === 'picture' ? 1 : w === 'fallback' ? 2 : w === 'standin' ? 3 : 0;
+}
+
 /**
  * The render flip ring (design/29 B1 §1.4; contract in `picture-contract.ts`): every GO (`flipCue` received) and
- * flip (the cue presented) with its `seq`, and stalled frames (longer than RING_STALL_MS) run-length coalesced:
+ * flip (the cue presented) with its `seq` (and the flipCue's `flipSeq`, `go`, worst `what`; a flip's `drawn`), and stalled frames (longer than RING_STALL_MS) run-length coalesced:
  * consecutive stalled frames are ONE record {at of the first, frames, maxDur, totalDur}, so the record rate is
  * bounded and the frame count stays exact (a GO, a flip or a frame within RING_STALL_MS ends a run).
  *
@@ -23,6 +40,11 @@ export class FlipRing {
   private readonly at: Float64Array;
   private readonly maxDur: Float64Array;
   private readonly totalDur: Float64Array;
+  /** FlipCue.seq and FlipCue.go of a go/flip record (counters from 1; 0 on a stall run). */
+  private readonly flipSeq: Int32Array;
+  private readonly goId: Int32Array;
+  /** WHAT_CODES index | DRAWN. */
+  private readonly flags: Uint8Array;
   /** Records ever written; the newest is `seq - 1`, at slot `(seq - 1) % capacity`. */
   private seq = 0;
   /** The seq of the open stall run (the newest record while stalled frames continue), or -1. */
@@ -37,6 +59,9 @@ export class FlipRing {
     this.at = new Float64Array(capacity);
     this.maxDur = new Float64Array(capacity);
     this.totalDur = new Float64Array(capacity);
+    this.flipSeq = new Int32Array(capacity);
+    this.goId = new Int32Array(capacity);
+    this.flags = new Uint8Array(capacity);
   }
 
   /** Records overwritten so far. */
@@ -44,11 +69,24 @@ export class FlipRing {
     return Math.max(0, this.seq - this.capacity);
   }
 
-  private write(kind: number, at: number, cue: number, frames: number, dur: number): number {
+  /** Every field is written every time: a slot reused after a wrap never keeps the overwritten record's values. */
+  private write(
+    kind: number,
+    at: number,
+    cue: number,
+    frames: number,
+    dur: number,
+    flipSeq: number,
+    go: number,
+    flags: number,
+  ): number {
     /* @hot */
     const s = this.seq++;
     const i = s % this.capacity;
     this.kind[i] = kind;
+    this.flipSeq[i] = flipSeq;
+    this.goId[i] = go;
+    this.flags[i] = flags;
     this.at[i] = at;
     this.cue[i] = cue;
     this.frames[i] = frames;
@@ -57,18 +95,24 @@ export class FlipRing {
     return s;
   }
 
-  /** A `flipCue` received for `cue` at monotonic time `at`. Ends a stall run. */
-  go(cue: number, at: number): void {
+  /**
+   * A `flipCue` received for `cue` at monotonic time `at`, with its `seq` and `go` and the worst `what` of its
+   * layers. Ends a stall run.
+   */
+  go(cue: number, at: number, flipSeq: number, go: number, what: ContentWhat): void {
     /* @hot */
     this.run = -1;
-    this.write(KIND_GO, at, cue, 0, 0);
+    this.write(KIND_GO, at, cue, 0, 0, flipSeq, go, whatCode(what) | DRAWN);
   }
 
-  /** `cue` presented on the frame at monotonic time `at`. Ends a stall run. */
-  flip(cue: number, at: number): void {
+  /**
+   * `cue` presented on the frame at monotonic time `at` (the flipCue's `seq`, `go`, worst `what`); `drawn` false when
+   * the engine did not draw that frame. Ends a stall run.
+   */
+  flip(cue: number, at: number, flipSeq: number, go: number, what: ContentWhat, drawn: boolean): void {
     /* @hot */
     this.run = -1;
-    this.write(KIND_FLIP, at, cue, 0, 0);
+    this.write(KIND_FLIP, at, cue, 0, 0, flipSeq, go, whatCode(what) | (drawn ? DRAWN : 0));
   }
 
   /**
@@ -88,7 +132,7 @@ export class FlipRing {
       this.totalDur[i] = this.totalDur[i]! + dur;
       return;
     }
-    this.run = this.write(KIND_STALL, at, -1, 1, dur);
+    this.run = this.write(KIND_STALL, at, -1, 1, dur, 0, 0, DRAWN);
   }
 
   /** The records held, oldest first (allocates: called on request, never per frame). */
@@ -102,10 +146,10 @@ export class FlipRing {
         kind: KINDS[this.kind[i]!]!,
         at: this.at[i]!,
         cue: this.cue[i]!,
-        // The contract freeze added flipSeq/go/what (RingRecord); Track A records them (cap `ring` false until then).
-        flipSeq: 0,
-        go: 0,
-        what: 'other',
+        flipSeq: this.flipSeq[i]!,
+        go: this.goId[i]!,
+        what: WHAT_CODES[this.flags[i]! & WHAT_MASK]!,
+        drawn: (this.flags[i]! & DRAWN) !== 0,
         frames: this.frames[i]!,
         maxDur: this.maxDur[i]!,
         totalDur: this.totalDur[i]!,

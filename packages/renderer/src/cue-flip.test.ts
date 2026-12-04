@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CueFlips } from './cue-flip.ts';
-import type { FlipCue, FromRenderPicture } from './picture-contract.ts';
+import type { ContentWhat, FlipCue, FlipLayer, FromRenderPicture } from './picture-contract.ts';
 import { FlipRing } from './ring.ts';
 import { LAYERS, LayerStack, SRC_BITMAP } from './stacks.ts';
 
@@ -23,17 +23,32 @@ function setup(ringCapacity = 1024) {
     offer: (layer: number, c: Parameters<LayerStack<B>['offer']>[0]) => layers[layer]!.offer(c),
     flip: (layer: number, key: string, at: number, fadeMs: number) =>
       layers[layer]!.requestFlip(key, at, fadeMs, now),
+    offerStandIn: (layer: number, c: Parameters<LayerStack<B>['offer']>[0], cue: number) =>
+      layers[layer]!.putStandIn(c, cue),
+    flipStandIn: (layer: number, at: number) => layers[layer]!.flipStandIn(at),
+    close: (c: Parameters<LayerStack<B>['offer']>[0]) => {
+      if (c.bitmap) released.push(c.bitmap.id);
+    },
   };
   const out: FromRenderPicture[] = [];
   const cf = new CueFlips<B>(host, (m) => out.push(m), new FlipRing(ringCapacity));
-  const offer = (layer: number, key: string) => {
+  const offer = (layer: number, key: string, what?: ContentWhat) => {
     now += 1;
-    cf.offer(layer, { key, kind: SRC_BITMAP, bitmap: { id: key } }, now);
+    cf.offer(layer, { key, kind: SRC_BITMAP, bitmap: { id: key } }, now, what ? { what } : {});
   };
-  const frame = (t: number) => {
+  /** A stand-in for `cue` into the layer's slot (contract D2, D3). */
+  const standIn = (layer: number, key: string, cue: number) => {
+    now += 1;
+    cf.offer(layer, { key, kind: SRC_BITMAP, bitmap: { id: key } }, now, {
+      standIn: { cue },
+      what: 'standin',
+    });
+  };
+  /** A frame that began at `t` (rAF) and whose callback ran at `at` (monoNow); `drew`: the engine drew it. */
+  const frame = (t: number, at = t, drew = true) => {
     now = t;
     for (const l of layers) l.tick(t, F);
-    cf.afterFrame(t);
+    cf.afterFrame(t, drew, at);
   };
   const cue = (n: number, keys: [number, string][], at: number, seq = n): FlipCue => ({
     t: 'flipCue',
@@ -44,9 +59,34 @@ function setup(ringCapacity = 1024) {
     seq,
     go: n,
   });
+  const flipCue = (n: number, ls: FlipLayer[], at: number, seq: number, go = n): FlipCue => ({
+    t: 'flipCue',
+    layers: ls,
+    at,
+    fadeMs: 0,
+    cue: n,
+    seq,
+    go,
+  });
   const live = () => layers.map((l) => l.liveStack.key);
   const take = () => out.splice(0);
-  return { cf, layers, offer, frame, cue, live, take, released, setNow: (t: number) => (now = t) };
+  const records = () => cf.ring.snapshot().records;
+  const flips = () => records().filter((r) => r.kind === 'flip');
+  return {
+    cf,
+    layers,
+    offer,
+    standIn,
+    frame,
+    cue,
+    flipCue,
+    live,
+    take,
+    records,
+    flips,
+    released,
+    setNow: (t: number) => (now = t),
+  };
 }
 
 describe('CueFlips', () => {
@@ -136,8 +176,10 @@ describe('CueFlips', () => {
     t.take();
     t.cf.flipCue(t.cue(1, [[1, 'A']], 50));
     expect(t.take()[0]).toMatchObject({ outcome: 'ok' });
-    t.offer(1, 'B'); // the queue holds the protected A: B is let go and not reported held
-    expect(t.take()).toEqual([]);
+    t.offer(1, 'B'); // the queue holds the protected A: B is let go, reported refused, never held
+    expect(t.take().map((m) => [m.t, m.t === 'pictureGone' ? m.why : ''])).toEqual([
+      ['pictureGone', 'refused'],
+    ]);
     t.frame(50);
     expect(t.live()[1]).toBe('A');
   });
@@ -201,5 +243,303 @@ describe('CueFlips', () => {
     t.cf.postRing();
     const [m] = t.take();
     expect(m).toMatchObject({ t: 'ring', ring: { seq: 1, dropped: 0, capacity: 8 } });
+  });
+
+  // ---- second round (guidance 49, 50): monotonic stamps, ring ids, the stand-in flip, pictureGone ----
+
+  it('a cue presented by a frame that began before its flipCue is stamped at or after its go', () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 0), 105);
+    t.frame(100, 106);
+    expect(t.records().map((r) => [r.kind, r.at])).toEqual([
+      ['go', 105],
+      ['flip', 106],
+    ]);
+  });
+
+  it('frame durations come from the rAF times even when the callbacks run late', () => {
+    const t = setup();
+    t.frame(0, 5);
+    t.frame(16, 21);
+    t.frame(60, 71); // the frame at 16 lasted 44 ms (rAF), whatever the callback's lateness
+    t.frame(100, 101);
+    expect(t.records().map((r) => [r.kind, r.at, r.frames, r.totalDur])).toEqual([['stall-run', 16, 2, 84]]);
+  });
+
+  it('go and flip of one flipCue carry its seq, go and what', () => {
+    const t = setup();
+    t.offer(1, 'P', 'picture');
+    t.cf.flipCue({ ...t.cue(1, [[1, 'P']], 0, 7), go: 3 }, 10);
+    t.frame(20);
+    expect(t.records().map((r) => [r.kind, r.flipSeq, r.go, r.what, r.drawn])).toEqual([
+      ['go', 7, 3, 'picture', true],
+      ['flip', 7, 3, 'picture', true],
+    ]);
+  });
+
+  it('a mixed cue records its worst what', () => {
+    const t = setup();
+    t.offer(0, 'P', 'picture');
+    t.offer(1, 'F', 'fallback');
+    t.cf.flipCue(
+      t.cue(
+        1,
+        [
+          [0, 'P'],
+          [1, 'F'],
+        ],
+        0,
+      ),
+      10,
+    );
+    t.frame(20);
+    expect(t.flips().map((r) => r.what)).toEqual(['fallback']);
+  });
+
+  it('a missing answer writes a go and no flip', () => {
+    const t = setup();
+    t.cf.flipCue(t.cue(1, [[1, 'gone']], 0, 4), 10);
+    t.frame(20);
+    expect(t.records().map((r) => [r.kind, r.flipSeq])).toEqual([['go', 4]]);
+  });
+
+  it('a frame that was not drawn records an undrawn flip; holds still release; no second flip', () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 0), 1);
+    t.frame(10, 10, false);
+    expect(t.flips().map((r) => r.drawn)).toEqual([false]);
+    expect(t.layers[1]!.holdKey).toBe('');
+    t.frame(26);
+    expect(t.flips()).toHaveLength(1);
+  });
+
+  it('a stand-in flip does not lose a pending real cue: the real target stays held and flips over it later', () => {
+    const t = setup();
+    t.offer(1, 'A', 'picture');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 1000, 1), 1);
+    t.standIn(1, 'si:A', 1); // cue 1 is held: it owns the slot
+    expect(t.layers[1]!.standInKey).toBe('si:A');
+    t.take();
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:A', standIn: true }], 0, 2), 150);
+    expect(t.take()).toEqual([{ t: 'flipAck', seq: 2, cue: 1, outcome: 'ok' }]);
+    t.frame(160);
+    expect(t.live()[1]).toBe('si:A');
+    expect(t.layers[1]!.holdKey).toBe('A');
+    expect(t.layers[1]!.holds('A')).toBe(true);
+    expect(t.layers[1]!.standInKey).toBe('');
+    t.frame(176);
+    t.frame(1010);
+    expect(t.live()[1]).toBe('A');
+    expect(t.flips().map((r) => [r.cue, r.flipSeq, r.what])).toEqual([
+      [1, 2, 'standin'],
+      [1, 1, 'picture'],
+    ]);
+    expect(t.layers[1]!.holdKey).toBe('');
+  });
+
+  it('arms between the stand-in flip and the real flip do not evict the real target', () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 1000, 1), 1);
+    t.standIn(1, 'si:A', 1);
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:A', standIn: true }], 0, 2), 150);
+    t.frame(160);
+    t.offer(1, 'B');
+    t.offer(1, 'C');
+    t.frame(1010);
+    expect(t.live()[1]).toBe('A');
+    expect(t.released).not.toContain('A');
+  });
+
+  it("a stand-in flipCue with an empty slot, or another cue's stand-in, is missing and flips nothing", () => {
+    const t = setup();
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P' }], cue: 1, go: 1 });
+    t.take();
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:P', standIn: true }], 0, 1), 1);
+    expect(t.take()).toEqual([{ t: 'flipAck', seq: 1, cue: 1, outcome: 'missing', missing: ['si:P'] }]);
+    t.standIn(1, 'si:P', 1);
+    t.take();
+    t.cf.flipCue(t.flipCue(2, [{ layer: 1, key: 'si:P', standIn: true }], 0, 2), 2);
+    expect(t.take()).toEqual([{ t: 'flipAck', seq: 2, cue: 2, outcome: 'missing', missing: ['si:P'] }]);
+    t.frame(20);
+    expect(t.live()[1]).toBe('');
+    expect(t.flips()).toEqual([]);
+  });
+
+  it('the stand-in is flipped once per cue: a second stand-in flipCue is ok and adds no flip', () => {
+    const t = setup();
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P' }], cue: 1, go: 1 });
+    t.standIn(1, 'si:P', 1);
+    t.take();
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:P', standIn: true }], 100, 2), 1);
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:P', standIn: true }], 100, 3), 2);
+    expect(t.take().map((m) => (m.t === 'flipAck' ? m.outcome : m.t))).toEqual(['ok', 'ok']);
+    t.frame(110);
+    expect(t.live()[1]).toBe('si:P');
+    expect(t.flips().map((r) => [r.flipSeq, r.what])).toEqual([[2, 'standin']]);
+  });
+
+  it('a newer cue on the layer after a stand-in supersedes the parked real cue', () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 1000, 1), 1);
+    t.standIn(1, 'si:A', 1);
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:A', standIn: true }], 0, 2), 150);
+    t.frame(160);
+    t.offer(1, 'B');
+    t.cf.flipCue(t.cue(2, [[1, 'B']], 200, 3), 190);
+    t.frame(210);
+    t.frame(1010);
+    expect(t.live()[1]).toBe('B');
+    expect(t.flips().map((r) => [r.cue, r.flipSeq])).toEqual([
+      [1, 2],
+      [2, 3],
+    ]);
+    expect(t.layers[1]!.holdKey).toBe('');
+  });
+
+  it('a mixed cue (a real layer and a stand-in layer) flips on one frame and records the stand-in', () => {
+    const t = setup();
+    t.offer(0, 'A0', 'picture');
+    t.cf.expectFlip({
+      t: 'expectFlip',
+      layers: [
+        { layer: 0, key: 'A0' },
+        { layer: 1, key: 'P' },
+      ],
+      cue: 1,
+      go: 1,
+    });
+    t.standIn(1, 'si:F', 1);
+    t.cf.flipCue(
+      t.flipCue(
+        1,
+        [
+          { layer: 0, key: 'A0' },
+          { layer: 1, key: 'si:F', standIn: true },
+        ],
+        100,
+        1,
+      ),
+      5,
+    );
+    t.frame(60);
+    expect(t.live().slice(0, 2)).toEqual(['', '']);
+    t.frame(100);
+    expect(t.live().slice(0, 2)).toEqual(['A0', 'si:F']);
+    expect(t.flips().map((r) => [r.cue, r.what])).toEqual([[1, 'standin']]);
+  });
+
+  it('a stand-in is never flipped over a cue already shown: its slot was released, the answer is missing', () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'A' }], cue: 1, go: 1 });
+    t.standIn(1, 'si:A', 1);
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 0, 1), 1);
+    t.frame(10);
+    expect(t.live()[1]).toBe('A');
+    expect(t.released).toEqual(['si:A']);
+    t.take();
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:A', standIn: true }], 0, 2), 20);
+    expect(t.take()).toEqual([{ t: 'flipAck', seq: 2, cue: 1, outcome: 'missing', missing: ['si:A'] }]);
+    t.frame(30);
+    expect(t.live()[1]).toBe('A');
+    expect(t.flips()).toHaveLength(1);
+  });
+
+  it("a cue's pending stand-in never shows after its own real key presented", () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'A' }], cue: 1, go: 1 });
+    t.standIn(1, 'si:A', 1);
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:A', standIn: true }], 100, 1), 1);
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 0, 2), 2);
+    t.frame(10);
+    expect(t.live()[1]).toBe('A');
+    t.frame(110);
+    expect(t.live()[1]).toBe('A');
+    expect(t.flips().map((r) => r.flipSeq)).toEqual([2]);
+    expect(t.released).toEqual(['si:A']);
+  });
+
+  it("an older cue's pending stand-in never shows after a newer cue's flip of that layer", () => {
+    const t = setup();
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P' }], cue: 1, go: 1 });
+    t.standIn(1, 'si:P', 1);
+    t.cf.flipCue(t.flipCue(1, [{ layer: 1, key: 'si:P', standIn: true }], 500, 1), 1);
+    t.offer(1, 'B');
+    t.cf.flipCue(t.cue(2, [[1, 'B']], 100, 2), 2);
+    t.frame(110);
+    t.frame(510);
+    expect(t.live()[1]).toBe('B');
+    expect(t.flips().map((r) => r.cue)).toEqual([2]);
+    expect(t.layers[1]!.standInKey).toBe(''); // cue 1 is neither held nor expected: released
+  });
+
+  it("an older cue's pending real flip never shows after a newer cue's stand-in on that layer", () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 1000, 1), 1);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'N' }], cue: 2, go: 2 });
+    t.standIn(1, 'si:N', 2); // the held cue 1 has no stand-in: the expected cue 2 may own the slot
+    t.cf.flipCue(t.flipCue(2, [{ layer: 1, key: 'si:N', standIn: true }], 0, 2), 5);
+    t.frame(20);
+    expect(t.live()[1]).toBe('si:N');
+    t.frame(1010);
+    expect(t.live()[1]).toBe('si:N');
+    expect(t.flips().map((r) => r.cue)).toEqual([2]);
+    expect(t.layers[1]!.holdKey).toBe('');
+  });
+
+  it('an offer evicted by a later one is reported gone before the newcomer is held, on one seq', () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.take();
+    t.offer(1, 'B'); // A was armed and unprotected: evicted
+    const out = t.take();
+    expect(out.map((m) => [m.t, 'key' in m ? m.key : '', m.t === 'pictureGone' ? m.why : ''])).toEqual([
+      ['pictureGone', 'A', 'evicted'],
+      ['pictureHeld', 'B', ''],
+    ]);
+    expect(out.map((m) => ('seq' in m ? m.seq : -1))).toEqual([1, 2]);
+  });
+
+  it('a key that was shown is never reported gone', () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 0), 1);
+    t.frame(10);
+    t.offer(1, 'B');
+    t.cf.flipCue(t.cue(2, [[1, 'B']], 20), 11);
+    t.frame(30);
+    t.take();
+    t.offer(1, 'C'); // A (armed, shown) leaves
+    expect(t.take().filter((m) => m.t === 'pictureGone')).toEqual([]);
+  });
+
+  it('a key evicted by a flip (the queue promoted over it) is reported gone at the frame', () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'A' }], cue: 1, go: 1 });
+    t.offer(1, 'B'); // queued behind the protected A
+    t.take();
+    t.cf.flipCue(t.cue(2, [[1, 'B']], 40, 3), 30); // B from the queue: A is let go without being shown
+    t.frame(40);
+    expect(t.live()[1]).toBe('B');
+    const gone = t.take().filter((m) => m.t === 'pictureGone');
+    expect(gone).toEqual([
+      { t: 'pictureGone', layer: 1, key: 'A', at: 40, seq: 2, slot: 'stack', why: 'evicted' },
+    ]);
+  });
+
+  it('held and gone stay bounded: 1,000 offers on one layer keep at most two unshown keys', () => {
+    const t = setup();
+    for (let i = 0; i < 1000; i++) t.offer(1, `k${i}`);
+    const kept = (t.cf as unknown as { kept: unknown[][] }).kept[1]!;
+    expect(kept.length).toBeLessThanOrEqual(2);
+    const seqs = t.take().map((m) => ('seq' in m ? m.seq : -1));
+    expect(seqs).toEqual(seqs.map((_, i) => i));
   });
 });

@@ -23,6 +23,7 @@ import {
   SRC_VIDEO,
   type Stack,
   type StackContent,
+  drawnPx,
   fitRect,
 } from './stacks.ts';
 
@@ -42,6 +43,17 @@ const BLEED = 1.5;
 
 /** A rounded-rect mask in a plane's frame units (corner radii rx, ry), as a fill path. */
 type RoundMask = { rx: number; ry: number; path: Path2D };
+
+/**
+ * Bilinear, low, as the WebGPU sampler (gpu.ts: linear min/mag filter, no mips): a scaled picture is as sharp on
+ * Canvas 2D as on WebGPU, set explicitly rather than left to the browser's default (which it equals, so a 1:1 draw is
+ * unchanged). Context state is lost when a canvas is resized: these canvases never are (a new size makes a new
+ * compositor). Never 'high', never nearest.
+ */
+function bilinear(c: OffscreenCanvasRenderingContext2D): void {
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'low';
+}
 
 /**
  * Canvas 2D fallback compositor, used when WebGPU is unavailable (headless tests, odd machines, software
@@ -105,10 +117,12 @@ export class Canvas2DCompositor implements Compositor {
     this.height = height;
     const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     if (!ctx) throw new Error('2D context unavailable');
+    bilinear(ctx);
     this.ctx = ctx;
     this.scratch = new OffscreenCanvas(width, height);
     const s = this.scratch.getContext('2d');
     if (!s) throw new Error('2D scratch context unavailable');
+    bilinear(s);
     this.sctx = s;
   }
 
@@ -152,7 +166,8 @@ export class Canvas2DCompositor implements Compositor {
       ctx.globalCompositeOperation = 'copy';
       const top = f.layers[first]!.liveStack;
       const b = top.bitmap!;
-      ctx.drawImage(b, 0, 0, b.width * top.scale, b.height * top.scale);
+      // Covers the frame (opaqueLive): whole px, never short of it ('copy' would leave the rest black).
+      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
       ctx.globalCompositeOperation = 'source-over';
       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
     } else {
@@ -240,8 +255,8 @@ export class Canvas2DCompositor implements Compositor {
       if (!b) return;
       x0 = s.x;
       y0 = s.y;
-      x1 = s.x + b.width * s.scale;
-      y1 = s.y + b.height * s.scale;
+      x1 = s.x + drawnPx(b.width, s.scale);
+      y1 = s.y + drawnPx(b.height, s.scale);
     }
     if (x0 < m[0]!) m[0] = x0;
     if (y0 < m[1]!) m[1] = y0;
@@ -296,7 +311,7 @@ export class Canvas2DCompositor implements Compositor {
     // upscaled by their composite scale (a B1 picture decoded at 1920 on a wider window, `Stack.scale`).
     if (s.kind === SRC_BITMAP) {
       const b = s.bitmap;
-      if (b) ctx.drawImage(b, s.x, s.y, b.width * s.scale, b.height * s.scale);
+      if (b) ctx.drawImage(b, s.x, s.y, drawnPx(b.width, s.scale), drawnPx(b.height, s.scale));
       return;
     }
     if (s.kind === SRC_SCENE) {
@@ -484,6 +499,7 @@ export class Canvas2DCompositor implements Compositor {
       this.sceneCanvas = new OffscreenCanvas(this.width, this.height);
       const c = this.sceneCanvas.getContext('2d');
       if (!c) throw new Error('2D scene context unavailable');
+      bilinear(c);
       this.scenectx = c;
     }
     return this.scenectx;
@@ -495,6 +511,7 @@ export class Canvas2DCompositor implements Compositor {
       this.maskCanvas = new OffscreenCanvas(this.width, this.height);
       const c = this.maskCanvas.getContext('2d');
       if (!c) throw new Error('2D mask context unavailable');
+      bilinear(c);
       this.maskctx = c;
     }
     return this.maskctx;

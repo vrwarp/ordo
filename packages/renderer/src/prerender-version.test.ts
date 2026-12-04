@@ -37,8 +37,10 @@ const src = join(root, 'packages/renderer/src');
  * the bundler would tree-shake it: a false inclusion costs one record, a false exclusion ships stale pictures.
  */
 const NOT_PIXELS: Record<string, string> = {
+  'canvas2d.ts': 'the Canvas 2D presenter',
   'compositor.ts': 'layer compositing and presentation on a screen',
   'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
+  'engine.ts': 'the render engine: the frame loop that presents the live layers on a screen',
   'gpu.ts': 'the WebGPU presenter',
   'frame-ring.ts': 'the output frame ring (presentation)',
   'health.ts': 'telemetry',
@@ -104,7 +106,11 @@ const RECORDED = {
   // (destination size width x scale), which only a B1 picture sent with `scale` > 1 sets (a 1920 picture on a wider
   // window); every bitmap a bake or a screen drew before has scale 1 and the same 1:1 call (canvas2d.sprites.test.ts
   // 'scale 1 draws exactly the 1:1 call of before'). Recorded in the same commit as the change (orchestrator, AB2).
-  digest: 'd4cd4cd327d05bab93bd0e5bd17d5b83ff2f88bd07b481765661a9686a4a4bcd',
+  // B1 AB2 (same slide pixels, PRERENDER_VERSION unchanged): canvas2d.ts (the Canvas 2D presenter) and engine.ts (the
+  // frame loop) are no drawing source of a picture: NOT_PIXELS, proved by guard (c) (bake.ts's closure reaches
+  // neither). Their B1 edits (the whole-pixel composite scale, explicit bilinear smoothing equal to the default, the
+  // stand-in slot's flip, the drawn-frame count) change no bitmap a bake makes. Recorded in the same commit.
+  digest: '2b0be2b9e5e11483a023944054730ad52bf1c580018aff9f83b3ae91eb7e32ea',
 };
 
 /** The source without comments and layout. */

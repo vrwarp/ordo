@@ -1,0 +1,14 @@
+ab8: an offer does not sweep the layer's kept keys (no pictureGone for the loser). Red: apps/output/src/render-side.contract.test.ts (S12) and packages/renderer/src/cue-flip.test.ts (gone before the newcomer).
+Run: pnpm mutate ab8 -- npx vitest run apps/output/src/render-side.contract.test.ts packages/renderer/src/cue-flip.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -137,7 +137,6 @@
+     }
+     this.host.offer(layer, c);
+     if (!ls || c.key === '') return;
+-    this.sweep(layer, at);
+     if (!ls.holds(c.key)) {
+       this.gone(layer, c.key, at, 'stack', 'refused');
+       return;

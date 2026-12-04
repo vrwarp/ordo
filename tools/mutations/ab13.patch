@@ -1,0 +1,15 @@
+ab13: Canvas 2D smoothing left at 'high' (not the WebGPU sampler's bilinear low). Red: packages/renderer/src/canvas2d.sprites.test.ts (every context is set to bilinear, low).
+Run: pnpm mutate ab13 -- npx vitest run packages/renderer/src/canvas2d.sprites.test.ts
+
+diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+--- a/packages/renderer/src/canvas2d.ts
++++ b/packages/renderer/src/canvas2d.ts
+@@ -52,7 +52,7 @@
+  */
+ function bilinear(c: OffscreenCanvasRenderingContext2D): void {
+   c.imageSmoothingEnabled = true;
+-  c.imageSmoothingQuality = 'low';
++  c.imageSmoothingQuality = 'high';
+ }
+ 
+ /**

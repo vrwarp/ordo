@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Canvas2DCompositor } from './canvas2d.ts';
-import type { FrameInputs } from './compositor.ts';
+import { type FrameInputs, opaqueLive } from './compositor.ts';
 import { LAYERS, LAYER_INDEX, LayerStack, SRC_BITMAP, type StackContent } from './stacks.ts';
 
 /**
@@ -282,5 +282,83 @@ describe('Canvas 2D composite scale (B1: a 1920 picture on a 3840 window, Q110.c
     });
     c.draw(f);
     expect(drawsOf('main').at(-1)).toEqual(['drawImage', 'band', 100, 700, 800, 200]);
+  });
+
+  it('a fractional scale draws a whole-pixel rect that covers the frame', () => {
+    const ctx = recorder('main');
+    const c = new Canvas2DCompositor({ getContext: () => ctx } as unknown as OffscreenCanvas, 1923, 1082);
+    const f = inputs();
+    show(f, LAYER_INDEX.slide, {
+      key: 'P',
+      kind: SRC_BITMAP,
+      bitmap: bitmap('pic'),
+      opaque: true,
+      scale: 1923 / 1920,
+    });
+    c.draw(f);
+    expect(drawsOf('main')).toEqual([['drawImage', 'pic', 0, 0, 1923, 1082]]);
+  });
+
+  it('the copy draw never ends short of the frame, in whole pixels', () => {
+    for (const w of [1921, 1923, 1930, 2560, 3440, 3840, 5120, 7680]) {
+      const h = Math.round((w * 9) / 16);
+      log = {};
+      const ctx = recorder('main');
+      const c = new Canvas2DCompositor({ getContext: () => ctx } as unknown as OffscreenCanvas, w, h);
+      const f = inputs();
+      show(f, LAYER_INDEX.slide, {
+        key: 'P',
+        kind: SRC_BITMAP,
+        bitmap: bitmap('pic'),
+        opaque: true,
+        scale: w / 1920,
+      });
+      const covers = opaqueLive(f.layers[LAYER_INDEX.slide]!, w, h);
+      c.draw(f);
+      const d = drawsOf('main');
+      if (covers) {
+        expect(d, `${w}x${h}`).toHaveLength(1);
+        const [, , , , dw, dh] = d[0]! as [string, string, number, number, number, number];
+        expect(
+          dw >= w && dh >= h && Number.isInteger(dw) && Number.isInteger(dh),
+          `${w}x${h}: ${dw}x${dh}`,
+        ).toBe(true);
+      }
+      // A window of 1920's exact 16:9 multiple is always covered by the copy draw.
+      if ((w * 1080) % 1920 === 0) expect(covers, `${w}x${h}`).toBe(true);
+    }
+  });
+
+  it('every context the compositor makes is set to bilinear, low (as the WebGPU sampler)', () => {
+    const c = compositor();
+    const f = inputs();
+    const ls = f.layers[LAYER_INDEX.slide]!;
+    show(f, LAYER_INDEX.slide, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('a', 400, 100), x: 100, y: 800 });
+    ls.offer({ key: 'B', kind: SRC_BITMAP, bitmap: bitmap('b', 600, 150), x: 300, y: 700 });
+    ls.requestFlip('B', 1000, 1000, 0);
+    ls.tick(1000, 16);
+    f.now = 1500;
+    c.draw(f);
+    for (const name of ['main', 'scratch'])
+      expect(log[name]!.slice(0, 2), name).toEqual([
+        ['imageSmoothingEnabled=', true],
+        ['imageSmoothingQuality=', 'low'],
+      ]);
+  });
+
+  it('a scaled picture fading in alone is drawn scaled with its alpha', () => {
+    const c = big();
+    const f = inputs();
+    const ls = f.layers[LAYER_INDEX.slide]!;
+    ls.offer({ key: 'P', kind: SRC_BITMAP, bitmap: bitmap('pic'), scale: 2 });
+    ls.requestFlip('P', 1000, 1000, 0);
+    ls.tick(1000, 16);
+    f.now = 1500;
+    c.draw(f);
+    const main = log.main!;
+    const draw = main.findIndex((x) => x[0] === 'drawImage' && x[1] === 'pic');
+    expect(main[draw]).toEqual(['drawImage', 'pic', 0, 0, 3840, 2160]);
+    const alphas = main.slice(0, draw).filter((x) => x[0] === 'globalAlpha=');
+    expect(alphas.at(-1)![1]).toBeCloseTo(0.5, 1);
   });
 });

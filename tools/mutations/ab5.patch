@@ -1,0 +1,15 @@
+ab5: a stand-in flip keeps an OLDER cue's pending real flip on its layer (the older cue shows after the newer). Red: packages/renderer/src/cue-flip.test.ts (an older cue's pending real flip never shows after a newer cue's stand-in on that layer).
+Run: pnpm mutate ab5 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -283,7 +283,7 @@
+       if (x.standIn) {
+         // No hold: the real target keeps its protection. An older cue's pending real flip on this layer is
+         // dropped; this cue's own stays pending (parked) and flips over the stand-in when ready.
+-        if (ls.flipPending && this.flipOwner(x.layer, ls.flipKey) !== m.cue) ls.cancelFlip();
++        if (ls.flipPending && this.flipOwner(x.layer, ls.flipKey) === -2) ls.cancelFlip();
+         this.host.flipStandIn(x.layer, m.at);
+         this.standInFlipCue[x.layer] = m.cue;
+       } else {

@@ -183,7 +183,7 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
 | WATCHDOG_E2E_LIMIT_MS | 1000   | engineering | plan 1.3: tells about 450 ms from the 10 s stall                                                                |
 | WATCHDOG_E2E_STALL_MS | 10000  | engineering | plan 1.3                                                                                                        |
 | RING_STALL_MS         | 25     | engineering | 605d348 (lost, rebuilt); Phase 0 kept it                                                                        |
-| FLIP_RING_RECORDS     | 65536  | engineering | Phase 0: 43.3 records/s x 333 s x 2 = 28,800, rounded to 2^16                                                   |
+| FLIP_RING_RECORDS     | 65536  | engineering | (30 stall runs/s + 4 records a GO x 6.67 GOs/s) x 333 s x 2 = 37,740, rounded to 2^16                           |
 | LINK_TRACE_PER_GO     | 24     | engineering | upper bound of records one GO writes (sum in picture-contract.ts)                                               |
 | LINK_TRACE_RECORDS    | 131072 | engineering | O9: 24 x 6.67 GO/s x 333 s x 2 = 106,560, rounded to 2^17                                                       |
 | LAG_METER_MIN_GAP_MS  | 20     | engineering | Q112.a lag meter (gaps of 20 ms and more)                                                                       |

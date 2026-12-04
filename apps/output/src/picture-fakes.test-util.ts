@@ -148,12 +148,12 @@ export class FakeRing {
 
   go(cue: number, at: number, flipSeq = 0, go = 0, what: ContentWhat = 'other'): void {
     this.run = null;
-    this.write({ kind: 'go', at, cue, flipSeq, go, what, frames: 0, maxDur: 0, totalDur: 0 });
+    this.write({ kind: 'go', at, cue, flipSeq, go, what, drawn: true, frames: 0, maxDur: 0, totalDur: 0 });
   }
 
-  flip(cue: number, at: number, flipSeq = 0, go = 0, what: ContentWhat = 'other'): void {
+  flip(cue: number, at: number, flipSeq = 0, go = 0, what: ContentWhat = 'other', drawn = true): void {
     this.run = null;
-    this.write({ kind: 'flip', at, cue, flipSeq, go, what, frames: 0, maxDur: 0, totalDur: 0 });
+    this.write({ kind: 'flip', at, cue, flipSeq, go, what, drawn, frames: 0, maxDur: 0, totalDur: 0 });
   }
 
   frame(at: number, dur: number): void {
@@ -174,6 +174,7 @@ export class FakeRing {
       flipSeq: 0,
       go: 0,
       what: 'other',
+      drawn: true,
       frames: 1,
       maxDur: dur,
       totalDur: dur,

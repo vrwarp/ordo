@@ -4,12 +4,12 @@ Run: pnpm mutate f27 -- npx vitest run apps/output/src/picture-contract.test.ts
 diff --git a/packages/renderer/src/picture-contract.ts b/packages/renderer/src/picture-contract.ts
 --- a/packages/renderer/src/picture-contract.ts
 +++ b/packages/renderer/src/picture-contract.ts
-@@ -118,7 +118,7 @@
+@@ -121,7 +121,7 @@
  export type ContentWhat = 'picture' | 'fallback' | 'standin' | 'other';
  
  /** Worst first: a cue's flip record carries the worst `what` among its layers. */
 -export const WHAT_ORDER: readonly ContentWhat[] = ['standin', 'fallback', 'picture', 'other'];
 +export const WHAT_ORDER: readonly ContentWhat[] = ['fallback', 'standin', 'picture', 'other'];
  
- /** The worst `what` of a cue's layers (WHAT_ORDER); 'other' for none. One implementation for every writer. */
- export function worstWhat(ws: readonly ContentWhat[]): ContentWhat {
+ /**
+  * The flip ring's 2-bit code of each ContentWhat (index = code). 0 = 'other', so a zeroed slot and a stall run read

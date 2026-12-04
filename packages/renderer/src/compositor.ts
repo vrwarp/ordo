@@ -1,4 +1,4 @@
-import { type LayerStack, SRC_BITMAP, type Stack, type StackContent } from './stacks.ts';
+import { drawnPx, type LayerStack, SRC_BITMAP, type Stack, type StackContent } from './stacks.ts';
 
 /**
  * The video frame each slot presents this frame (chosen by the engine's FrameRing, frame-ring.ts, which owns
@@ -103,8 +103,8 @@ export function opaqueLive(ls: LayerStack<ImageBitmap>, width: number, height: n
     b !== null &&
     s.x === 0 &&
     s.y === 0 &&
-    b.width * s.scale >= width &&
-    b.height * s.scale >= height
+    drawnPx(b.width, s.scale) >= width &&
+    drawnPx(b.height, s.scale) >= height
   );
 }
 

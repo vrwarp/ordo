@@ -1,0 +1,15 @@
+ab16: the copy draw of an opaque scaled picture is 1:1 (three quarters of a 3840 frame left black). Red: packages/renderer/src/canvas2d.sprites.test.ts (an opaque scaled picture is copied over the frame; the copy draw never ends short).
+Run: pnpm mutate ab16 -- npx vitest run packages/renderer/src/canvas2d.sprites.test.ts
+
+diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+--- a/packages/renderer/src/canvas2d.ts
++++ b/packages/renderer/src/canvas2d.ts
+@@ -167,7 +167,7 @@
+       const top = f.layers[first]!.liveStack;
+       const b = top.bitmap!;
+       // Covers the frame (opaqueLive): whole px, never short of it ('copy' would leave the rest black).
+-      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
++      ctx.drawImage(b, 0, 0, b.width, b.height);
+       ctx.globalCompositeOperation = 'source-over';
+       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
+     } else {

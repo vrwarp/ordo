@@ -2,15 +2,14 @@ m2b: expectFlip protects only the first layer of a multi-layer cue. Red: package
 Run: pnpm mutate m2b -- npx vitest run packages/renderer/src/cue-flip.test.ts apps/output/src/render-side.contract.test.ts
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index 164b51c..1d9d68a 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -59,7 +59,7 @@ export class CueFlips<B> {
+@@ -237,7 +237,7 @@
  
-   expectFlip(m: ExpectFlip): void {
+   expectFlip(m: ExpectFlip, at = monoNow()): void {
      for (const ls of this.host.layers) ls.expectFlip('');
 -    for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
 +    for (const x of m.layers.slice(0, 1)) this.host.layers[x.layer]?.expectFlip(x.key);
      this.expectCue = m.cue;
+     this.prune(at);
    }
- 
