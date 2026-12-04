@@ -1,0 +1,13 @@
+c1ag: the next cue is armed before the live flip is acked (D4: its stand-in would be refused). Red: apps/output/src/picture-link.test.ts 'the armed cue is armed after the live flip is acked ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -248,7 +248,6 @@
+       this.armed = undefined;
+     }
+     if (!s || this.failed.has(s.pictureKey) || (this.e && this.e.cue === s.cue)) return;
+-    if (!this.liveAcked) return;
+     if (!this.armed) this.armed = { cue: s.cue, s, picJob: 0, siJob: 0, expectSent: false };
+     const x = this.armed;
+     if (!x.expectSent) {

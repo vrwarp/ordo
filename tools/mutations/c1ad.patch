@@ -1,0 +1,14 @@
+c1ad: a flipAck 'missing' waits for the give-up instead of starting the fallback at once (m10). Red: apps/output/src/picture-link.test.ts "a flipAck 'missing' of the picture ...".
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -544,8 +544,6 @@
+       this.stack.delete(k);
+       this.missing.add(k);
+     }
+-    e.needFallback = true;
+-    this.drive(e);
+     this.giveUp.sent(e.cue);
+   }
+ 

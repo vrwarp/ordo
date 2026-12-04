@@ -1,0 +1,13 @@
+c1af: the watchdog asks for a restart of the same generation again and again. Red: apps/output/src/picture-link.test.ts 'a stalled asset worker: ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -656,7 +656,6 @@
+ 
+   private watchTick(deferred: boolean): void {
+     if (this.ws.live.length === 0) return;
+-    if (this.restartRequested === this.gen) return;
+     const now = this.d.now();
+     const e = this.e;
+     const j = judge(this.ws, {

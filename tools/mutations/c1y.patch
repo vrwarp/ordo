@@ -1,0 +1,14 @@
+c1y: the probe takes a held stand-in as ready (D5 broken: a text-only stand-in stays for good). Red: apps/output/src/picture-link.test.ts 'the armed stand-in in the slot at the GO is not ready ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -336,7 +336,7 @@
+       if (e.shown !== 'picture') this.flip(e, s.pictureKey, 'picture');
+       return;
+     }
+-    const fb = this.isHeld(s.fallbackKey);
++    const fb = this.isHeld(s.fallbackKey) || this.slot.get(s.layer) === e.siKey;
+     if (fb && (e.shown === 'none' || e.shown === 'standin')) this.flip(e, s.fallbackKey, 'fallback');
+     if (!e.started) {
+       e.started = true;

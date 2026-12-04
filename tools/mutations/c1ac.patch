@@ -1,0 +1,14 @@
+c1ac: the give-up flips the stand-in key whether or not the slot holds it (Q131 broken). Red: apps/output/src/picture-link.test.ts 'Q131: nothing held and no stand-in ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -421,7 +421,7 @@
+     if (!e || e.cue !== g.cue || e.drawn) return;
+     this.giveUps++;
+     const s = e.s;
+-    const standIn = this.slot.get(s.layer) === e.siKey;
++    const standIn = true;
+     const pic = this.isHeld(s.pictureKey);
+     const fb = this.isHeld(s.fallbackKey);
+     const real = e.shown === 'fallback' || e.shown === 'picture';

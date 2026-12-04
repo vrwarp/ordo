@@ -1,0 +1,13 @@
+c1ab: a newer GO does not cancel the older cue's picture and stand-in (m6). Red: apps/output/src/picture-link.test.ts 'fallback first, then a newer GO ...', 'a newer GO cancels the older cue's jobs ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -412,7 +412,6 @@
+     if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey))
+       // LinkCore's need-set no longer names it: its own cancel follows in this sync; traced here.
+       this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+-    if (keys.length) this.d.postAsset({ t: 'cancel', keys });
+     for (const k of [s.pictureKey, s.fallbackKey, e.siKey]) this.liveEnd(k);
+   }
+ 

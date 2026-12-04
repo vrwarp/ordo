@@ -1,0 +1,14 @@
+c1aa: the fallback is not cancelled when the picture lands first (m4). Red: apps/output/src/picture-link.test.ts 'picture first: the fallback is cancelled once ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -393,7 +393,7 @@
+         this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+         this.liveEnd(s.fallbackKey);
+       }
+-      if (e.fbJob || e.siJob) this.d.postAsset({ t: 'cancel', keys: drop });
++      void drop;
+       this.liveEnd(e.siKey);
+     }
+   }

@@ -1,0 +1,14 @@
+c1ae: a GO to the armed cue cancels and resends its picture instead of rerank (D7). Red: apps/output/src/picture-link.test.ts 'a GO to the armed cue whose picture is still in flight ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -308,7 +308,7 @@
+     };
+     // The armed cue went live: its picture (and stand-in) are promoted, never cancelled and sent again (D7).
+     const a = this.armed;
+-    if (a && a.cue === s.cue && a.s.pictureKey === s.pictureKey) {
++    if (a && a.cue === -2) {
+       e.picJob = a.picJob;
+       e.siJob = a.siJob;
+       const items: RerankItem[] = [];

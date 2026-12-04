@@ -1,0 +1,764 @@
+import type { AssetJob, ToAsset } from '@ordo/renderer/messages.ts';
+import { GiveUpClock, type GiveUpEntry } from './giveup-clock.ts';
+import { REFRESH_FADE_MS } from './late.ts';
+import type { LinkTrace } from './link-trace.ts';
+import {
+  type AssetBeat,
+  type ContentWhat,
+  type FallbackFields,
+  type FlipAck,
+  HEARTBEAT_MS,
+  type JobSpan,
+  type PictureClient,
+  type PictureGone,
+  type PictureHeld,
+  type PictureReport,
+  type RerankItem,
+  RANK_LIVE_FALLBACK,
+  RANK_LIVE_PICTURE,
+  RANK_LIVE_STANDIN,
+  RANK_NEXT_PICTURE,
+  type RingSnapshot,
+  SLICE_CAP_MS,
+  type StandInReport,
+  type ToRenderPicture,
+  standInKey,
+} from './picture-contract.ts';
+import { type WatchdogState, initial, judge, picturesAllowed, step } from './watchdog.ts';
+
+/**
+ * The link's picture half (design/29 b1:chain; B1 §1.2-1.4; guidance 1, 58, 59, 60, 64): the race of a pictured
+ * live cue (picture, fallback live draw, stand-in, previous frame), the arm of a pictured next cue, the give-up
+ * clock, the asset-worker watchdog and the link trace. LinkCore creates it only when `picturesOn` (the one gate),
+ * calls it for slides that have a picture row, and feeds it from its two port handlers only (`PictureClient`).
+ * A cue with no picture row never reaches it (the base path, main's messages: C11).
+ *
+ * Rules, in the order they act:
+ * - GO receipt: `goReceived(cue)` stamps the 150 ms anchor in the message handler (a second copy keeps the first).
+ *   A live cue seen without a GO (restored state, take-over, hub restart) is a GO at its first send (liveSince).
+ * - Probe at the GO: the picture or the fallback key held in the layer's STACK (never the stand-in, D5) -> one
+ *   `flipCue`, no job. Not held -> in the same turn: `expectFlip` (D4, before the stand-in), the fallback live
+ *   draw at R0, the picture at R1 (an armed picture still in flight is promoted by `rerank`, D7), the live
+ *   stand-in, and the give-up armed at max(receipt, send) + 150.
+ * - Whatever of picture and fallback is held first flips; the picture first cancels the fallback; the fallback
+ *   first is replaced by the picture only while that cue is still live (an in-place fade).
+ * - `flipAck` 'missing' of a real key: the fallback starts at once, `due` does not move. 'missing' of the stand-in
+ *   key: nothing flips, the previous frame stays (no loop).
+ * - Give-up (timer, every message, every tick): the best thing held flips (picture > fallback > stand-in), always
+ *   with a 'giveup' record carrying its lateness. Nothing held and no stand-in (Q131): the previous slide stays,
+ *   counted (`noStandIn`) and logged, never an older cue after a newer one.
+ * - A newer GO cancels the older cue's picture, fallback and stand-in jobs at once.
+ * - A re-draw of the cue on screen never gives up to a stand-in (first draw only).
+ * - Watchdog (O4): SILENT 120 / HUNG 400 on live progress, judged while a live job is outstanding; a stall flips
+ *   the stand-in when the live cue is not shown yet, and asks the host to restart the asset worker of THAT
+ *   generation; past the respawn budget pictures are off until the window empties.
+ */
+
+/** A pictured slide of the live or armed cue, as LinkCore planned it. */
+export type PicturedSlide = {
+  cue: number;
+  layer: number;
+  /** The plan's slide key: the live draw (fallback) and the stand-in's base. */
+  fallbackKey: string;
+  pictureKey: string;
+  hash: string;
+  w: number;
+  h: number;
+  /** The slide job of the live draw (the fallback and the stand-in draw it). */
+  job: Extract<AssetJob, { kind: 'slide' }>;
+  fadeMs: number;
+  /** The GO's hub time (a future one is waited for: a scheduled GO). */
+  at: number;
+};
+
+export type PictureLinkDeps = {
+  now(): number;
+  hubNow(): number;
+  after(ms: number, fn: () => void): () => void;
+  postRender(m: ToRenderPicture): void;
+  postAsset(m: ToAsset): void;
+  /** Send the live draw of the slide as a fallback through LinkCore's job path (tracked like its own jobs). */
+  sendFallback(job: Extract<AssetJob, { kind: 'slide' }>, fields: FallbackFields): void;
+  /** The renderer holds `key` in a stack (LinkCore's `held` report). */
+  held(key: string): boolean;
+  /** The slide layer's flip as LinkCore records it (so its own flips never fight this one). */
+  flipped(layer: number, key: string, cue: number): void;
+  requestSync(): void;
+  restartAsset(gen: number, reason: string): void;
+  diag(line: string): void;
+  trace: LinkTrace;
+};
+
+type Shown = 'none' | 'standin' | 'fallback' | 'picture';
+
+type LiveEntry = {
+  go: number;
+  cue: number;
+  s: PicturedSlide;
+  siKey: string;
+  shown: Shown;
+  /** The cue reached the screen with a real key once: later key changes are re-draws, never a race. */
+  drawn: boolean;
+  started: boolean;
+  fbJob: number;
+  picJob: number;
+  siJob: number;
+  picFailed: boolean;
+  needFallback: boolean;
+  flipSeq: number;
+  flipKey: string;
+  flipWhat: ContentWhat;
+  noStandInCounted: boolean;
+};
+
+export class PictureLink implements PictureClient {
+  private readonly d: PictureLinkDeps;
+  private readonly giveUp: GiveUpClock;
+  private gen = 0;
+  private goSeq = 0;
+  private jobSeq = 0;
+  private flipSeq = 0;
+  /** The GO stamped in the message handler: cue -> its go number (the newest only). */
+  private stamped?: { cue: number; go: number };
+  private e?: LiveEntry;
+  /** The pictured armed cue whose jobs are out: its keys and job numbers. */
+  private armed?: { cue: number; s: PicturedSlide; picJob: number; siJob: number; expectSent: boolean };
+  /** The live cue's flip was acked 'ok' (D4: only then the next cue is expected). */
+  private liveAcked = true;
+  /** Keys held in a stack (pictureHeld slot 'stack', minus pictureGone) and each layer's stand-in slot. */
+  private stack = new Set<string>();
+  private slot = new Map<number, string>();
+  /** Pictures that failed (error, refused, unsupported): their slides take the live draw from now on. */
+  private failed = new Set<string>();
+  /** Keys a flipAck named 'missing', not reported held since. */
+  private missing = new Set<string>();
+  /** The live-role jobs outstanding (watchdog) by key, and their job numbers. */
+  private liveJobs = new Map<string, number>();
+  private ws: WatchdogState = initial(0);
+  private wdCancel?: () => void;
+  private restartRequested = -1;
+  private lastTurn = 0;
+  /** Q131: give-ups with nothing held and no stand-in (the previous slide stayed). */
+  noStandIn = 0;
+  giveUps = 0;
+  stalls = 0;
+
+  constructor(d: PictureLinkDeps) {
+    this.d = d;
+    this.giveUp = new GiveUpClock({ now: d.now, after: d.after }, (e, now, late) =>
+      this.onGiveUp(e, now, late),
+    );
+    this.lastTurn = d.now();
+  }
+
+  /** Whether pictures may be drawn now (the watchdog's budget, O4). */
+  allowed(): boolean {
+    return picturesAllowed(this.ws, this.d.now());
+  }
+
+  /** The failed picture keys (LinkCore arms their slides by the live draw). */
+  hasFailed(pictureKey: string): boolean {
+    return this.failed.has(pictureKey);
+  }
+
+  // ------------------------------------------------------------ inputs from LinkCore
+
+  /** A GO for `cue` arrived (in the message handler, before the state is applied). */
+  goReceived(cue: number): void {
+    this.turn();
+    const fresh = this.giveUp.go(cue);
+    if (!fresh && this.stamped?.cue === cue) {
+      this.d.trace.emit({ kind: 'go', key: '', cue, go: this.stamped.go, dup: true });
+      return;
+    }
+    this.stamped = { cue, go: ++this.goSeq };
+    this.d.trace.emit({ kind: 'go', key: '', cue, go: this.stamped.go });
+  }
+
+  /** The asset worker generation from `ports` (its first one included): watch it, send the live cue's jobs again. */
+  onAssetGen(gen: number): void {
+    this.gen = gen;
+    this.restartRequested = -1;
+    this.ws = step(this.ws, { e: 'watch', gen });
+    this.liveJobs.clear();
+    this.d.postAsset({ t: 'watch', gen, beatMs: HEARTBEAT_MS, sliceMs: SLICE_CAP_MS });
+    const e = this.e;
+    if (e) {
+      e.started = false;
+      e.fbJob = 0;
+      e.picJob = 0;
+      e.siJob = 0;
+    }
+    this.armed = undefined;
+    this.d.requestSync();
+  }
+
+  /** A new render worker: nothing it held is held; the live cue's give-up re-anchors at its next send. */
+  onRenderGen(): void {
+    this.stack.clear();
+    this.slot.clear();
+    this.liveAcked = true;
+    const e = this.e;
+    if (e) {
+      e.started = false;
+      e.shown = 'none';
+      e.flipKey = '';
+      e.drawn = false;
+      this.giveUp.resend(e.cue);
+    }
+    this.armed = undefined;
+  }
+
+  /** The render worker says which cue it presents (telemetry): the give-up waits no more. */
+  presented(cue: number | undefined): void {
+    if (cue === undefined) return;
+    this.giveUp.presented(cue);
+    const e = this.e;
+    if (e && e.cue === cue && (e.shown === 'fallback' || e.shown === 'picture')) e.drawn = true;
+  }
+
+  /** The live cue is pictured: run its race. Called on every sync. */
+  live(s: PicturedSlide): void {
+    this.turn();
+    let e = this.e;
+    if (!e || e.cue !== s.cue) e = this.newGo(s);
+    else if (e.s.fallbackKey !== s.fallbackKey || e.s.pictureKey !== s.pictureKey) {
+      // A key change of the cue on screen is a re-draw: the old content stays until the new one is held.
+      e.s = s;
+      e.siKey = standInKey(s.fallbackKey);
+      e.started = e.drawn;
+      e.picFailed = this.failed.has(s.pictureKey);
+    } else e.s = s;
+    this.drive(e);
+  }
+
+  /** The live cue is not pictured (a plain cue, or pictures went off): the race ends, its jobs are cancelled. */
+  livePlain(): void {
+    if (this.e) this.supersede(this.e);
+    this.e = undefined;
+  }
+
+  /** The armed (next) cue: pictured, or undefined. Its picture and stand-in go out after the live flip's ack. */
+  arm(s: PicturedSlide | undefined): void {
+    const a = this.armed;
+    if (a && (!s || a.cue !== s.cue || a.s.pictureKey !== s.pictureKey)) {
+      const keys = [a.s.pictureKey, standInKey(a.s.fallbackKey)].filter((k) => !this.stack.has(k));
+      if (keys.length && (!this.e || this.e.s.pictureKey !== a.s.pictureKey)) {
+        this.d.postAsset({ t: 'cancel', keys });
+        this.d.trace.emit({
+          kind: 'pcancel',
+          key: a.s.pictureKey,
+          cue: a.cue,
+          job: a.picJob,
+          jobKind: 'picture',
+        });
+      }
+      this.armed = undefined;
+    }
+    if (!s || this.failed.has(s.pictureKey) || (this.e && this.e.cue === s.cue)) return;
+    if (!this.liveAcked) return;
+    if (!this.armed) this.armed = { cue: s.cue, s, picJob: 0, siJob: 0, expectSent: false };
+    const x = this.armed;
+    if (!x.expectSent) {
+      x.expectSent = true;
+      this.d.postRender({
+        t: 'expectFlip',
+        layers: [{ layer: s.layer, key: s.pictureKey }],
+        cue: s.cue,
+        go: 0,
+      });
+      this.d.trace.emit({ kind: 'arm', key: s.pictureKey, cue: s.cue });
+    }
+    if (!x.siJob) x.siJob = this.sendStandIn(s, 'armed', 0);
+    if (!x.picJob && !this.stack.has(s.pictureKey)) x.picJob = this.sendPicture(s, 'armed', 0);
+  }
+
+  /** Pictures turned off (the gate or a lost hub answer): cancel what is out, stop the timers, once. */
+  off(): void {
+    if (this.e) this.supersede(this.e);
+    this.e = undefined;
+    this.arm(undefined);
+    this.wdCancel?.();
+    this.wdCancel = undefined;
+    this.liveJobs.clear();
+  }
+
+  /** After every applied message and on every tick (the give-up's late-timer checks). */
+  check(): void {
+    this.giveUp.check();
+  }
+
+  // ------------------------------------------------------------ the race
+
+  private newGo(s: PicturedSlide): LiveEntry {
+    const old = this.e;
+    if (old) this.supersede(old);
+    let go: number;
+    if (this.stamped?.cue === s.cue) go = this.stamped.go;
+    else {
+      // A live cue seen without its GO (restore, take-over, hub restart): a GO at its first send.
+      go = ++this.goSeq;
+      this.giveUp.go(s.cue);
+      this.d.trace.emit({ kind: 'go', key: '', cue: s.cue, go });
+    }
+    const e: LiveEntry = {
+      go,
+      cue: s.cue,
+      s,
+      siKey: standInKey(s.fallbackKey),
+      shown: 'none',
+      drawn: false,
+      started: false,
+      fbJob: 0,
+      picJob: 0,
+      siJob: 0,
+      picFailed: this.failed.has(s.pictureKey),
+      needFallback: false,
+      flipSeq: 0,
+      flipKey: '',
+      flipWhat: 'other',
+      noStandInCounted: false,
+    };
+    // The armed cue went live: its picture (and stand-in) are promoted, never cancelled and sent again (D7).
+    const a = this.armed;
+    if (a && a.cue === s.cue && a.s.pictureKey === s.pictureKey) {
+      e.picJob = a.picJob;
+      e.siJob = a.siJob;
+      const items: RerankItem[] = [];
+      if (a.picJob && !this.stack.has(s.pictureKey))
+        items.push({ key: s.pictureKey, job: a.picJob, rank: RANK_LIVE_PICTURE, role: 'live', go });
+      if (a.siJob && this.slot.get(s.layer) !== e.siKey)
+        items.push({ key: e.siKey, job: a.siJob, rank: RANK_LIVE_STANDIN, role: 'live', go });
+      if (items.length) {
+        this.d.postAsset({ t: 'rerank', items });
+        for (const it of items) {
+          this.d.trace.emit({
+            kind: 'rerank',
+            key: it.key,
+            cue: s.cue,
+            job: it.job,
+            role: 'live',
+            rank: it.rank,
+            go,
+          });
+          this.liveStart(it.key, it.job);
+        }
+      }
+      this.armed = undefined;
+    }
+    this.liveAcked = false;
+    this.e = e;
+    return e;
+  }
+
+  private drive(e: LiveEntry): void {
+    const s = e.s;
+    if (this.isHeld(s.pictureKey)) {
+      if (e.shown !== 'picture') this.flip(e, s.pictureKey, 'picture');
+      return;
+    }
+    const fb = this.isHeld(s.fallbackKey);
+    if (fb && (e.shown === 'none' || e.shown === 'standin')) this.flip(e, s.fallbackKey, 'fallback');
+    if (!e.started) {
+      e.started = true;
+      if (!fb) {
+        // Q119: not ready at the GO -> everything in this turn; the stand-in after expectFlip (D4).
+        this.d.postRender({
+          t: 'expectFlip',
+          layers: [{ layer: s.layer, key: s.fallbackKey }],
+          cue: e.cue,
+          go: e.go,
+        });
+        if (!e.drawn) {
+          this.sendFallbackFor(e);
+          if (!e.picFailed && !e.picJob) e.picJob = this.sendPicture(s, 'live', e.go);
+          if (!e.siJob && this.slot.get(s.layer) !== e.siKey) e.siJob = this.sendStandIn(s, 'live', e.go);
+          this.giveUp.sent(e.cue);
+        } else this.sendFallbackFor(e);
+      } else if (!e.picFailed && !e.picJob) e.picJob = this.sendPicture(s, 'live', e.go);
+    }
+    if (e.needFallback && !e.fbJob && !fb) this.sendFallbackFor(e);
+  }
+
+  /**
+   * Held in a stack: a `pictureHeld` (minus `pictureGone`) or LinkCore's `held` report; never a key a `flipAck`
+   * just named 'missing' until it is reported held again (the `held` report can be older than the ack).
+   */
+  private isHeld(key: string): boolean {
+    return !this.missing.has(key) && (this.stack.has(key) || this.d.held(key));
+  }
+
+  private flip(e: LiveEntry, key: string, what: ContentWhat, standIn = false): void {
+    if (e.flipKey === key) return;
+    const s = e.s;
+    const seq = ++this.flipSeq;
+    const fadeMs = e.shown === 'none' ? s.fadeMs : REFRESH_FADE_MS;
+    e.flipSeq = seq;
+    e.flipKey = key;
+    e.flipWhat = what;
+    e.shown = standIn ? 'standin' : what === 'picture' ? 'picture' : 'fallback';
+    this.d.postRender({
+      t: 'flipCue',
+      layers: [standIn ? { layer: s.layer, key, standIn: true } : { layer: s.layer, key }],
+      at: Math.max(this.d.hubNow(), s.at),
+      fadeMs,
+      cue: e.cue,
+      seq,
+      go: e.go,
+    });
+    this.d.flipped(s.layer, key, e.cue);
+    if (what === 'picture') {
+      // The picture first: its fallback and stand-in are no longer wanted.
+      const drop = [s.fallbackKey, e.siKey].filter((k) => !this.stack.has(k) && this.slot.get(s.layer) !== k);
+      if (e.fbJob && drop.includes(s.fallbackKey)) {
+        this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+        this.liveEnd(s.fallbackKey);
+      }
+      if (e.fbJob || e.siJob) this.d.postAsset({ t: 'cancel', keys: drop });
+      this.liveEnd(e.siKey);
+    }
+  }
+
+  private supersede(e: LiveEntry): void {
+    const s = e.s;
+    const keys: string[] = [];
+    if (e.picJob && !this.stack.has(s.pictureKey)) {
+      keys.push(s.pictureKey);
+      this.d.trace.emit({
+        kind: 'pcancel',
+        key: s.pictureKey,
+        cue: e.cue,
+        job: e.picJob,
+        jobKind: 'picture',
+      });
+    }
+    if (e.siJob && this.slot.get(s.layer) !== e.siKey) {
+      keys.push(e.siKey);
+      this.d.trace.emit({ kind: 'pcancel', key: e.siKey, cue: e.cue, job: e.siJob, jobKind: 'standin' });
+    }
+    if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey))
+      // LinkCore's need-set no longer names it: its own cancel follows in this sync; traced here.
+      this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+    if (keys.length) this.d.postAsset({ t: 'cancel', keys });
+    for (const k of [s.pictureKey, s.fallbackKey, e.siKey]) this.liveEnd(k);
+  }
+
+  private onGiveUp(g: GiveUpEntry, _now: number, lateness: number): void {
+    const e = this.e;
+    if (!e || e.cue !== g.cue || e.drawn) return;
+    this.giveUps++;
+    const s = e.s;
+    const standIn = this.slot.get(s.layer) === e.siKey;
+    const pic = this.isHeld(s.pictureKey);
+    const fb = this.isHeld(s.fallbackKey);
+    const real = e.shown === 'fallback' || e.shown === 'picture';
+    const shown = !real && !pic && !fb && standIn ? 'standin' : 'none';
+    this.d.trace.emit({ kind: 'giveup', key: s.fallbackKey, cue: e.cue, go: e.go, shown, lateness });
+    if (real) return;
+    if (pic) return this.flip(e, s.pictureKey, 'picture');
+    if (fb) return this.flip(e, s.fallbackKey, 'fallback');
+    if (standIn) {
+      this.flip(e, e.siKey, 'standin', true);
+      this.d.trace.emit({
+        kind: 'standin',
+        key: e.siKey,
+        cue: e.cue,
+        go: e.go,
+        why: 'giveup',
+        flipSeq: e.flipSeq,
+      });
+      return;
+    }
+    // Q131: nothing held, no stand-in: the previous slide stays until the stand-in or the slide is ready.
+    this.countNoStandIn(e, 'give-up');
+  }
+
+  private countNoStandIn(e: LiveEntry, why: string): void {
+    if (e.noStandInCounted) return;
+    e.noStandInCounted = true;
+    this.noStandIn++;
+    this.d.diag(`cue ${e.cue}: nothing to show at the ${why} (no stand-in yet); the previous slide stays`);
+  }
+
+  // ------------------------------------------------------------ sends
+
+  private sendFallbackFor(e: LiveEntry): void {
+    if (e.fbJob) return;
+    const job = ++this.jobSeq;
+    e.fbJob = job;
+    e.needFallback = false;
+    const fields: FallbackFields = {
+      fallbackFor: e.s.pictureKey,
+      rank: RANK_LIVE_FALLBACK,
+      gen: this.gen,
+      job,
+      go: e.go,
+    };
+    this.d.sendFallback(e.s.job, fields);
+    this.d.trace.emit({ kind: 'fbstart', key: e.s.fallbackKey, cue: e.cue, job, go: e.go });
+    this.d.trace.emit({
+      kind: 'send',
+      key: e.s.fallbackKey,
+      cue: e.cue,
+      job,
+      jobKind: 'fallback',
+      role: 'live',
+      rank: RANK_LIVE_FALLBACK,
+      go: e.go,
+    });
+    this.liveStart(e.s.fallbackKey, job);
+  }
+
+  private sendPicture(s: PicturedSlide, role: 'live' | 'armed', go: number): number {
+    const job = ++this.jobSeq;
+    const rank = role === 'live' ? RANK_LIVE_PICTURE : RANK_NEXT_PICTURE;
+    this.d.postAsset({
+      t: 'picture',
+      job: {
+        kind: 'picture',
+        layer: s.layer,
+        key: s.pictureKey,
+        hash: s.hash,
+        w: s.w,
+        h: s.h,
+        cue: s.cue,
+        role,
+        rank,
+        gen: this.gen,
+        job,
+        go,
+      },
+    });
+    this.d.trace.emit({
+      kind: 'send',
+      key: s.pictureKey,
+      cue: s.cue,
+      job,
+      jobKind: 'picture',
+      role,
+      rank,
+      go,
+    });
+    if (role === 'live') this.liveStart(s.pictureKey, job);
+    return job;
+  }
+
+  private sendStandIn(s: PicturedSlide, role: 'live' | 'armed', go: number): number {
+    const job = ++this.jobSeq;
+    const key = standInKey(s.fallbackKey);
+    this.d.postAsset({
+      t: 'standIn',
+      job: { ...s.job, key },
+      meta: { layer: s.layer, key, cue: s.cue, role, gen: this.gen, job, go },
+    });
+    const rank = role === 'live' ? RANK_LIVE_STANDIN : RANK_NEXT_PICTURE;
+    this.d.trace.emit({ kind: 'send', key, cue: s.cue, job, jobKind: 'standin', role, rank, go });
+    if (role === 'live') this.liveStart(key, job);
+    return job;
+  }
+
+  // ------------------------------------------------------------ render reports (PictureClient)
+
+  onFlipAck(m: FlipAck): void {
+    this.turn();
+    const e = this.e;
+    if (!e || m.seq !== e.flipSeq) return;
+    if (m.outcome === 'ok') {
+      this.d.trace.emit({
+        kind: 'flip',
+        key: e.flipKey,
+        cue: e.cue,
+        go: e.go,
+        what: e.flipWhat,
+        flipSeq: m.seq,
+      });
+      this.liveAcked = true;
+      this.d.requestSync();
+      return;
+    }
+    if (m.outcome === 'unsupported') {
+      this.d.diag('the renderer has no cue flip: pictures off for this window');
+      this.failed.add(e.s.pictureKey);
+      return;
+    }
+    // 'missing': revalidated at flip time and gone (D5).
+    const missing = m.missing ?? [];
+    e.flipKey = '';
+    if (missing.includes(e.siKey)) {
+      e.shown = 'none';
+      this.countNoStandIn(e, 'stand-in flip');
+      return;
+    }
+    e.shown = 'none';
+    for (const k of missing) {
+      this.stack.delete(k);
+      this.missing.add(k);
+    }
+    e.needFallback = true;
+    this.drive(e);
+    this.giveUp.sent(e.cue);
+  }
+
+  onHeld(m: PictureHeld): void {
+    this.turn();
+    if (m.slot === 'standIn') this.slot.set(m.layer, m.key);
+    else {
+      this.stack.add(m.key);
+      this.missing.delete(m.key);
+    }
+    this.d.trace.emit({ kind: 'held', key: m.key, cue: m.cue, job: m.job, what: m.what });
+    const e = this.e;
+    if (e && m.slot === 'stack' && (m.key === e.s.pictureKey || m.key === e.s.fallbackKey)) this.drive(e);
+  }
+
+  onGone(m: PictureGone): void {
+    this.turn();
+    if (m.slot === 'standIn') {
+      if (this.slot.get(m.layer) === m.key) this.slot.delete(m.layer);
+    } else this.stack.delete(m.key);
+    this.d.trace.emit({ kind: 'gone', key: m.key, cue: -1 });
+  }
+
+  onRing(_ring: RingSnapshot): void {}
+
+  // ------------------------------------------------------------ asset reports (PictureClient)
+
+  onReport(m: PictureReport): void {
+    this.turn();
+    if (m.gen !== this.gen) return;
+    this.liveEnd(m.key, m.job);
+    if (m.outcome === 'delivered') return;
+    this.failed.add(m.key);
+    this.d.diag(`picture ${m.key.slice(0, 40)}: ${m.outcome}${m.error ? ` (${m.error})` : ''}; drawn live`);
+    const e = this.e;
+    if (e && e.s.pictureKey === m.key) {
+      e.picFailed = true;
+      e.needFallback = true;
+      this.drive(e);
+    }
+    if (this.armed?.s.pictureKey === m.key) this.armed = undefined;
+    this.d.requestSync();
+  }
+
+  onStandIn(m: StandInReport): void {
+    this.turn();
+    if (m.gen !== this.gen) return;
+    this.liveEnd(m.key, m.job);
+  }
+
+  onBeat(m: AssetBeat): void {
+    this.turn();
+    if (m.gen !== this.gen) return;
+    this.ws = step(this.ws, { e: 'beat', gen: m.gen, at: m.at, liveWork: m.liveWork });
+  }
+
+  onSpan(m: JobSpan): void {
+    this.turn();
+    if (m.gen !== this.gen) return;
+    if (m.kind === 'picture' || m.kind === 'fallback' || m.kind === 'standin')
+      this.d.trace.emit({
+        kind: m.phase === 'start' ? 'jobstart' : 'jobend',
+        key: m.key,
+        cue: -1,
+        job: m.job,
+        jobKind: m.kind,
+        role: m.role,
+        pool: m.pool,
+        lane: m.lane,
+        gen: m.gen,
+        ...(m.cancelled ? { cancelled: true } : {}),
+      });
+    if (m.role === 'live') this.ws = step(this.ws, { e: 'liveWork', gen: m.gen, at: m.at });
+    if (m.phase === 'end') this.liveEnd(m.key, m.job);
+  }
+
+  onFallbackDone(key: string, gen: number | undefined, job: number | undefined): void {
+    this.turn();
+    if (job === undefined || gen !== this.gen) return;
+    this.liveEnd(key, job);
+  }
+
+  // ------------------------------------------------------------ the watchdog (guidance 60 caller side)
+
+  private turn(): void {
+    this.lastTurn = this.d.now();
+  }
+
+  private liveStart(key: string, job: number): void {
+    this.liveJobs.set(key, job);
+    this.ws = step(this.ws, { e: 'liveStart', key, now: this.d.now() });
+    if (!this.wdCancel) this.scheduleWatch();
+  }
+
+  private liveEnd(key: string, job?: number): void {
+    const j = this.liveJobs.get(key);
+    if (j === undefined || (job !== undefined && job !== j)) return;
+    this.liveJobs.delete(key);
+    this.ws = step(this.ws, { e: 'liveEnd', key, gen: this.ws.gen, at: this.d.now() });
+  }
+
+  private scheduleWatch(): void {
+    this.wdCancel = this.d.after(HEARTBEAT_MS, () => {
+      this.wdCancel = undefined;
+      this.watchTick(false);
+    });
+  }
+
+  private watchTick(deferred: boolean): void {
+    if (this.ws.live.length === 0) return;
+    if (this.restartRequested === this.gen) return;
+    const now = this.d.now();
+    const e = this.e;
+    const j = judge(this.ws, {
+      now,
+      linkGapMs: deferred ? 0 : now - this.lastTurn,
+      deferred,
+      liveCueShown: !!e && (e.drawn || e.shown === 'fallback' || e.shown === 'picture'),
+    });
+    this.ws = j.state;
+    if (j.action === 'recheck') {
+      this.wdCancel = this.d.after(0, () => {
+        this.wdCancel = undefined;
+        this.watchTick(true);
+      });
+      return;
+    }
+    if (j.verdict === 'silent' || j.verdict === 'hung') {
+      this.stalls++;
+      this.d.trace.emit({
+        kind: 'stall',
+        key: '',
+        cue: e?.cue ?? -1,
+        go: e?.go ?? 0,
+        why: j.verdict,
+        gen: this.gen,
+      });
+      if (j.flipStandin && e && e.shown === 'none') {
+        if (this.slot.get(e.s.layer) === e.siKey) {
+          this.flip(e, e.siKey, 'standin', true);
+          this.d.trace.emit({
+            kind: 'standin',
+            key: e.siKey,
+            cue: e.cue,
+            go: e.go,
+            why: j.verdict,
+            flipSeq: e.flipSeq,
+          });
+        } else this.countNoStandIn(e, 'stall');
+      }
+      if (j.action === 'respawn') {
+        this.restartRequested = this.gen;
+        this.ws = step(this.ws, { e: 'respawned', now });
+        this.d.trace.emit({ kind: 'respawn', key: '', cue: -1, gen: this.gen });
+        this.d.restartAsset(this.gen, `the asset worker stalled (${j.verdict}, ${Math.round(j.forMs)} ms)`);
+        return;
+      }
+      if (j.action === 'picturesOff') {
+        this.d.diag('the asset worker stalled again: pictures off for a minute, slides drawn live');
+        this.d.requestSync();
+        return;
+      }
+    }
+    this.scheduleWatch();
+  }
+}
