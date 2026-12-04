@@ -10,7 +10,8 @@ import {
   WATCHDOG_E2E_STALL_MS,
 } from '../apps/output/src/picture-contract.ts';
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
-import { beatGaps, type Snap, snap } from './armhelpers.ts';
+import { armIOutcome, beatGaps, type Snap, snap } from './armhelpers.ts';
+import { causalCheck, unattributedBound } from './causalcheck.ts';
 import { presentationBody } from './bakefixtures.ts';
 import { FRAME_MS, holdVerdict, standInFlips } from './flipring.ts';
 import { HubProcess } from './hubproc.ts';
@@ -171,9 +172,9 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
   test.afterAll(() => hub?.kill());
 
   /** Go live (a fresh service), open the output, wait for its cache, show cue `start` and let it settle. */
-  async function liveOn(context: BrowserContext, start = 0, filesMissing = 0): Promise<Page> {
+  async function liveOn(context: BrowserContext, start = 0, filesMissing = 0, q = Q): Promise<Page> {
     await event({ k: 'goLive', playlistId });
-    const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, Q);
+    const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, q);
     if (filesMissing === 0) await cacheReady(p);
     // every file but the ones the hub no longer has (they stay "not cached": the fill retries them)
     else
@@ -744,6 +745,51 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         d,
         `pixel ${JSON.stringify(rgb)} is the new picture's ${JSON.stringify(GREEN)}`,
       ).toBeLessThanOrEqual(12);
+    } finally {
+      await endLive(p);
+    }
+  });
+
+  /**
+   * Arm I (Q115.a, Q117, Q118; design/29 B1 §1.5): real decodes, NO chaos hook. Every GO is a jump to a cue nobody
+   * prepared (its fallback and picture are live jobs started at the GO) while the next cue's picture is armed in the
+   * background, at 1.5 s: a live job that waited more than a frame while a picture job ran FAILS (no allowance on
+   * this hub, Q118). pictureBlockedMs (a picture job holding a general permit during a live wait) fails too (Q117).
+   * The window's first live send is skipped and printed (Q113.a); at least GOs - 1 waits must be judged.
+   * The unattributed-wait bound against the off arm (guidance 72 1.8) is printed only when the off window traced
+   * waits: the base path (?picture=off) traces no job sends, so on this build it is not applied (open item).
+   */
+  test('arm I: no live job waits behind picture work (real decodes, jumps at 1.5 s)', async ({ context }) => {
+    test.setTimeout(240_000);
+    const JUMPS = [7, 2, 9, 4, 11, 6, 13, 1, 8, 3, 10, 5, 12];
+    const p = await liveOn(context, 0);
+    try {
+      const t0 = await p.evaluate(() => performance.timeOrigin + performance.now());
+      for (const c of JUMPS) {
+        await goTo(c);
+        await p.waitForTimeout(1500);
+      }
+      const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
+      const s = await snap(p, 'I');
+      gapCheck(s, 'arm I', true);
+      noVerdict(s, t0);
+      const gos = s.gos.filter((g) => g.mono > t0);
+      expect(
+        gos.map((g) => g.cue),
+        'every GO received',
+      ).toEqual(JUMPS);
+      const r = causalCheck(s.trace, { arm: 'arm I', takenAt, minJudged: JUMPS.length - 1 });
+      const o = armIOutcome(r, { lo: false, arm: 'arm I' });
+      console.log([...r.lines, ...o.lines].join('\n'));
+      const kinds = new Map<string, number>();
+      for (const x of s.trace.records) kinds.set(x.kind, (kinds.get(x.kind) ?? 0) + 1);
+      console.log(`arm I trace kinds: ${JSON.stringify([...kinds])}`);
+      try {
+        console.log(unattributedBound('arm I', [r], []).line);
+      } catch (e) {
+        console.log(`arm I: unattributed bound not applied: ${(e as Error).message}`);
+      }
+      expect(o.verdict, o.lines.join('\n')).toBe('pass');
     } finally {
       await endLive(p);
     }

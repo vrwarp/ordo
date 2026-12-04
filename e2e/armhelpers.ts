@@ -89,3 +89,54 @@ export function beatGaps(trace: LinkTraceSnapshot): BeatGaps {
   }
   return out;
 }
+
+/**
+ * Q130.a (owner) and O8: the longest wait of the Q118 data (round 8's arm I failures on the 2-CPU LibreOffice hub:
+ * live waits of 156, 112 and 45 ms behind a picture job; recovered-knowledge.md, round 8 item 3). An arm I failure on
+ * the LibreOffice hub of exactly the Q118 form (every offender a causal true positive: a live job that STARTED after
+ * waiting behind picture work) with no wait longer than this is a stated outcome, not a red run.
+ */
+export const Q118_WAIT_LIMIT_MS = 156;
+
+/** What arm I's causal result means for the run (Q115.a, Q117, Q118, Q130.a). */
+export type ArmIOutcome = { verdict: 'pass' | 'q118' | 'fail'; lines: string[] };
+
+/**
+ * Arm I's verdict from its causal check: 'pass' when the check is ok; on the LibreOffice hub, 'q118' when it failed
+ * ONLY in the accepted form (offenders that started, each wait <= Q118_WAIT_LIMIT_MS, pictureBlockedMs 0, enough
+ * waits judged): the run prints one machine-readable line per offender (`I-Q118 wait=... overlap=... key=...`) and
+ * stays green; anything else is 'fail'. On the hub without LibreOffice arm I has no allowance (Q118).
+ */
+export function armIOutcome(
+  r: {
+    ok: boolean;
+    judgedShort: boolean;
+    pictureBlockedMs: number;
+    offenders: { wait: { key: string; waitMs: number }; overlapMs: number; neverStarted?: true }[];
+  },
+  o: { lo: boolean; arm: string },
+): ArmIOutcome {
+  if (r.ok) return { verdict: 'pass', lines: [`${o.arm}: causal check ok`] };
+  const q118 =
+    o.lo &&
+    !r.judgedShort &&
+    r.pictureBlockedMs === 0 &&
+    r.offenders.length > 0 &&
+    r.offenders.every((x) => !x.neverStarted && x.wait.waitMs <= Q118_WAIT_LIMIT_MS);
+  const lines = r.offenders.map(
+    (x) =>
+      `${q118 ? 'I-Q118' : 'I-FAIL'} form=${x.neverStarted ? 'never-started' : 'causal'} wait=${x.wait.waitMs.toFixed(1)}ms ` +
+      `overlap=${x.overlapMs.toFixed(1)}ms key=${x.wait.key} limit=${Q118_WAIT_LIMIT_MS}ms`,
+  );
+  if (r.judgedShort) lines.push(`I-FAIL form=judged-short`);
+  if (r.pictureBlockedMs > 0) lines.push(`I-FAIL form=picture-blocked ms=${r.pictureBlockedMs.toFixed(1)}`);
+  return {
+    verdict: q118 ? 'q118' : 'fail',
+    lines: [
+      q118
+        ? `${o.arm}: the Q118 form on the LibreOffice hub within ${Q118_WAIT_LIMIT_MS} ms: a stated outcome, not a failure (Q130.a)`
+        : `${o.arm}: causal check FAIL`,
+      ...lines,
+    ],
+  };
+}
