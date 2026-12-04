@@ -1,16 +1,10 @@
 import { expandCues } from './cues.ts';
 import { newId } from './ids.ts';
-import {
-  type ManifestFile,
-  PRERENDERS_MAX,
-  type PrerenderSize,
-  type ResolvedPlaylist,
-  SCREEN_PICTURE_MAX,
-} from './live.ts';
+import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
 import { drawnShapeFileRefs } from './m9-readers.ts';
 import { type MissingKind, missingKinds, missingLabel } from './missing.ts';
-import { PRERENDER_ON, resolveDraw } from './prerender.ts';
+import { PRERENDER_ON, resolveDraw, SCREEN_PICTURE_MAX } from './prerender.ts';
 import {
   type SlidePlay,
   manifestFiles,

@@ -950,3 +950,9 @@ export function withFullSlide(
   const standIn = standInOf({ ...next, prerender: record }, live);
   return { full: next, standIn, pages, ...key() };
 }
+
+/**
+ * The widest picture a screen decodes: the output's PICTURE_MAX_WIDTH (renderer picture-contract.ts; the output's
+ * bounds.test.ts holds the two equal). W33 counts a slide as pictured only with a row of at most this width (O3).
+ */
+export const SCREEN_PICTURE_MAX = 1920;

@@ -10,7 +10,8 @@ import {
   resolvePlaylist,
   screenFiles,
 } from './goLive.ts';
-import { PRERENDERS_MAX, ResolvedPlaylist, SCREEN_PICTURE_MAX } from './live.ts';
+import { PRERENDERS_MAX, ResolvedPlaylist } from './live.ts';
+import { SCREEN_PICTURE_MAX } from './prerender.ts';
 import { type FileRef, type Media, type Presentation, type Slide, Slide as SlideSchema } from './schemas.ts';
 import type { SlideFileHead } from './slidefile.ts';
 import { GOLIVE_SLOW_BYTES, resolvedBytes } from './size.ts';
