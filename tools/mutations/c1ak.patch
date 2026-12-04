@@ -1,15 +1,15 @@
 c1ak: the link fills every manifest file, 3840-only picture files included (guidance 63 step 1a undone). Red: apps/output/src/link-core.test.ts 'the fill never fetches a file only a 3840 picture row names ...'.
-
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index e7a862f..1b4bcf2 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -2211,8 +2211,7 @@
-     const files = new Map<string, ManifestFile>();
-     // A screen never decodes a picture wider than PICTURE_MAX_WIDTH: the files only 3840 rows name are not fetched
-     // (design/29 b1:chain item 1; guidance 63 step 1a). The manifest and its id stay the hub's.
+@@ -2263,8 +2263,7 @@ export class LinkCore {
+     const pictureFiles = this.deps.armH?.nofill
+       ? new Set((state.resolved?.prerenders ?? []).map((r) => r.file))
+       : undefined;
 -    for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
--      files.set(f.hash, f);
-+    for (const f of state.resolved?.files ?? []) files.set(f.hash, f);
+-      if (!pictureFiles?.has(f.hash)) files.set(f.hash, f);
++    for (const f of state.resolved?.files ?? []) if (!pictureFiles?.has(f.hash)) files.set(f.hash, f);
      // Pictures baked during the service (`prerender.add`) are in no manifest (frozen at goLive): fetched like it
      // (guidance 63 1c), else each first show is a network read of the asset worker. Their size is not known
      // (`bytes` 0: any non-empty body is taken, and the cache check skips it); the hub bakes WebP by default, the

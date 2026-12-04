@@ -1,11 +1,11 @@
 ab12: the present step runs only while a cue is pending, not while one is expected. Red: apps/output/src/render-side.contract.test.ts (S10).
 Run: pnpm mutate ab12 -- npx vitest run apps/output/src/render-side.contract.test.ts
-
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index 93735f0..01610ba 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -336,7 +336,7 @@
-     const layers = this.host.layers;
+@@ -371,7 +371,7 @@ export class CueFlips<B> {
+     }
      for (let i = 0; i < layers.length; i++)
        if (layers[i]!.flips !== this.seenFlips[i] && this.kept[i]!.length > 0) this.sweep(i, at);
 -    if (this.pending.length === 0 && this.expectCue < 0) return;
