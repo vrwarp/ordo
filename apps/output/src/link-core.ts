@@ -2213,6 +2213,13 @@ export class LinkCore {
     // (design/29 b1:chain item 1; guidance 63 step 1a). The manifest and its id stay the hub's.
     for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
       files.set(f.hash, f);
+    // Pictures baked during the service (`prerender.add`) are in no manifest (frozen at goLive): fetched like it
+    // (guidance 63 1c), else each first show is a network read of the asset worker. Their size is not known
+    // (`bytes` 0: any non-empty body is taken, and the cache check skips it); the hub bakes WebP by default, the
+    // decoder reads the bytes either way. Only those a screen decodes.
+    for (const r of state.prerendered ?? [])
+      if (r.size <= PICTURE_MAX_WIDTH && !files.has(r.file))
+        files.set(r.file, { hash: r.file, bytes: 0, mime: 'image/webp' });
     for (const m of this.preview?.media ?? [])
       for (const f of [playableFile(m), m.poster])
         if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
@@ -2253,7 +2260,7 @@ export class LinkCore {
     const ranks = pictureRanks(
       state.cues,
       state.mode === 'live' ? state.live : undefined,
-      state.resolved?.prerenders ?? [],
+      [...(state.prerendered ?? []), ...(state.resolved?.prerenders ?? [])],
       media,
       PICTURE_MAX_WIDTH,
     );

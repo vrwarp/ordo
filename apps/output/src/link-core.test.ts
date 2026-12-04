@@ -2184,6 +2184,46 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
+  it('the fill fetches the pictures baked during the service no wider than a screen decodes (guidance 63 1c, T1b)', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    const [q1080, q4k, q1080b] = ['e', 'f', '9'].map((c) => c.repeat(64));
+    const r = liveState().resolved!;
+    const row = (size: 1920 | 3840, file: string, slideId: string) => ({
+      presentationId: 'song',
+      slideId,
+      key: file,
+      size,
+      file,
+    });
+    t.hub.emit(
+      'state',
+      stateMsg(liveState({ seq: 3, prerendered: [row(1920, q1080!, 's1'), row(3840, q4k!, 's1')] })),
+    );
+    await tick(40);
+    expect(asked).toEqual([q1080]);
+    // a picture baked mid-service: fetched once, the first one not again
+    t.hub.emit(
+      'state',
+      stateMsg(
+        liveState({
+          seq: 4,
+          prerendered: [row(1920, q1080!, 's1'), row(3840, q4k!, 's1'), row(1920, q1080b!, 's2')],
+        }),
+      ),
+    );
+    await tick(40);
+    expect(asked).toEqual([q1080, q1080b]);
+    expect(r.files).toEqual([]);
+    t.close();
+  });
+
   /** A pictured service live on cue 0 (cue 1 armed), the hub's pictures on; nothing answered by the fakes. */
   async function pictured0() {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
