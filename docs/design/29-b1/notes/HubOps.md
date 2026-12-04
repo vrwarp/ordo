@@ -189,6 +189,10 @@ temporary mutation); every red was reverted before the commit.
   (effect-units :100 and :167, live-frame :359 (A), pptx-lineart :64, pptx-native :74). Same environment fault as
   before; no code change from this run.
 - No other open item of this step is codeable here: the C2.md line is C2's file.
+- Checks at 72016d2 (docs only since fffb53f): typecheck 0, biome lint 0 (31 warnings, as before). Whole unit suite
+  (heavy lock, taskset 2,3, nice 19, 12:54:29Z-13:17:00Z): 618 files, 7566 passed, 1 skipped, 1 failed:
+  packages/pptx-scene smartart.test.ts M6 "expected 6964.350639 to be less than 5000" (a time bound, a package this
+  step does not touch, under load); the file alone right after: 20 of 20 passed.
 
 ## Open items
 
