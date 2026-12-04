@@ -406,6 +406,52 @@ async function runStandIn(
 /** A stand-in draws no picture. */
 const NO_IMAGES: ImageLookup = () => undefined;
 
+/** B1 C1-int: the host's test-mode chaos hooks (`ToAsset` 'chaos', main thread only); none in production. */
+type AssetChaos = Omit<Extract<ToAsset, { t: 'chaos' }>, 't'>;
+let chaos: AssetChaos = {};
+
+/** A picture decode with the chaos hooks applied (none outside test mode): a delay before it, or a failure. */
+function chaosDecode(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageBitmap>) => void): void {
+  const d = chaos.pictureDelay;
+  if (d && d.stage === 'decode' && d.ms > 0) {
+    const ms = d.ms;
+    setTimeout(() => decodeOrFail(job, run, settled), ms);
+    return;
+  }
+  decodeOrFail(job, run, settled);
+}
+
+function decodeOrFail(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageBitmap>) => void): void {
+  const f = chaos.pictureFail;
+  if (!f || (f.key !== '*' && f.key !== job.key)) return decodePicture(job, run, settled);
+  const t0 = monoNow();
+  const atMs = f.atMs;
+  decodePicture(job, run, (r) => {
+    if (!r.ok) return settled(r);
+    r.bitmap.close();
+    setTimeout(
+      () =>
+        settled({
+          ok: false,
+          error: 'chaos: picture failed',
+          cause: 'invalid',
+          decodeStartAt: r.decodeStartAt,
+          decodeEndAt: monoNow(),
+        }),
+      Math.max(0, t0 + atMs - monoNow()),
+    );
+  });
+}
+
+/** Post a content message to the renderer (closing the bitmap when no render port is there any more). */
+function toRender(msg: AssetToRender, bitmap: ImageBitmap): void {
+  if (!port) {
+    bitmap.close();
+    return;
+  }
+  port.postMessage(msg, [bitmap]);
+}
+
 /**
  * The B1 picture path (picture-decode.ts): picture jobs and the fallbacks that stand in for them, by rank, with the
  * heartbeat and spans to the link once it sends `watch`.
@@ -421,7 +467,7 @@ const pictures = new PictureQueue<ImageBitmap>({
     return () => clearTimeout(id);
   },
   post: (m) => post(m),
-  decode: decodePicture,
+  decode: chaosDecode,
   deliver: (job, bitmap) => {
     if (!port) throw new UnavailableError('render port not connected');
     // A 1920 picture on a wider window is upscaled when it composites (window width / 1920); a narrower window got
@@ -444,13 +490,18 @@ const pictures = new PictureQueue<ImageBitmap>({
       ...(s !== 1 ? { scale: s } : {}),
       ...(opaque ? { opaque: true } : {}),
     };
-    port.postMessage(msg, [bitmap]);
+    // Test mode's 'deliver' delay holds the finished picture before the renderer gets it (no cancel reaches it).
+    const d = chaos.pictureDelay;
+    if (d && d.stage === 'deliver' && d.ms > 0) setTimeout(() => toRender(msg, bitmap), d.ms);
+    else port.postMessage(msg, [bitmap]);
   },
   fallback: (job, role, ids, r, settled) => {
     // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation and job).
     fallbackIds.set(job, ids);
     let go = false;
-    lanes.push({
+    const push = (x: Parameters<typeof lanes.push>[0]) =>
+      chaos.fallbackDelay ? setTimeout(() => lanes.push(x), chaos.fallbackDelay) : lanes.push(x);
+    push({
       key: job.key,
       chain: `layer ${job.layer}`,
       rank: rankOf(job, role),
@@ -1997,8 +2048,9 @@ function onJobMessage(m: ToAsset): void {
       pictures.admit(m.goAt, m.windowMs, m.go);
       return;
     // Main-thread messages (scope.onmessage handles them): named so that a new member fails the build here.
-    // `stall` is the host's chaos hook (test mode only): never honoured from the link port.
+    // `stall` and `chaos` are the host's chaos hooks (test mode only): never honoured from the link port.
     case 'stall':
+    case 'chaos':
     case 'init':
     case 'ports':
     case 'resize':
@@ -2047,6 +2099,13 @@ scope.onmessage = (ev) => {
     case 'stall':
       // Test mode's chaos hook (host.ts stallAsset, the watchdog's e2e): only from the main thread, only in test mode.
       if (testMode) pictures.stall(m.ms);
+      return;
+    case 'chaos':
+      // The e2e arms' picture hooks (guidance 78 P-a): only from the main thread, only in test mode.
+      if (testMode) {
+        const { t: _t, ...hooks } = m;
+        chaos = { ...chaos, ...hooks };
+      }
       return;
     case 'ports':
       // Only the channels whose other end restarted come (wire-plan.ts): a fresh asset worker gets both; after a

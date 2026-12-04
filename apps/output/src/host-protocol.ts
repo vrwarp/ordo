@@ -210,4 +210,13 @@ export type ChaosHooks = {
    * `stall` message to it from the main thread). Test mode only: the host does nothing otherwise.
    */
   stallAsset(ms: number): void;
+  /**
+   * B1 e2e arms (guidance 78 P-a), test mode only, the asset worker's picture hooks (`ToAsset` 'chaos'): hold each
+   * picture `ms` before its decode ('decode') or before it goes to the renderer ('deliver'); 0 clears.
+   */
+  pictureDelay(ms: number, stage: 'decode' | 'deliver'): void;
+  /** Fail the decode of picture `key` ('*': every picture) `atMs` after it starts; '' clears. Test mode only. */
+  pictureFail(key: string, atMs: number): void;
+  /** Start each fallback draw `ms` late; 0 clears. Test mode only. */
+  fallbackDelay(ms: number): void;
 };

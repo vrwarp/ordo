@@ -313,6 +313,20 @@ export type ToAsset =
    * been stored (read it from OPFS), false when no download of it is in flight or it failed (fetch it).
    */
   | { t: 'wanted'; n: number; hash: string; stored: boolean }
+  /**
+   * (main → asset) B1 C1-int (guidance 78 P-a): the host's chaos hooks for the e2e arms, from the main thread only and
+   * honoured only in test mode (as `stall`); a respawned worker starts without them. `pictureDelay` holds a picture
+   * `ms` before its decode ('decode': a cancel meanwhile drops it) or after it, before the bitmap goes to the renderer
+   * ('deliver': the finished result, no cancel reaches it); `pictureFail` fails the decode of `key` ('*': every
+   * picture) `atMs` after it starts; `fallbackDelay` starts each fallback draw `ms` late. A field given replaces that
+   * hook (ms 0 or null clears it).
+   */
+  | {
+      t: 'chaos';
+      pictureDelay?: { ms: number; stage: 'decode' | 'deliver' };
+      pictureFail?: { key: string; atMs: number } | null;
+      fallbackDelay?: number;
+    }
   /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, rerank, admit, the stall hook. */
   | ToAssetPicture;
 

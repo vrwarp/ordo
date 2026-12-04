@@ -2608,6 +2608,38 @@ describe('asset worker: B1 picture jobs', () => {
     fromMain({ t: 'stall', ms: 200 });
     expect(reads() - r0).toBe(0);
   });
+
+  it('the chaos hooks (C1-int, guidance 78 P-a) act only in test mode and only from the main thread', async () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    const outcome = async (key: string, job: number) => {
+      replies.length = 0;
+      send({ t: 'picture', job: pic(key, { hash: 'pa.png', job }) });
+      await vi.waitFor(() => expect(reps()).toHaveLength(1));
+      return reps()[0]!;
+    };
+    // Not test mode: from the main thread, nothing.
+    fromMain({ t: 'chaos', pictureFail: { key: '*', atMs: 0 } });
+    expect(await outcome('ch1', 21)).toMatchObject({ key: 'ch1', outcome: 'delivered' });
+    // Test mode, from the link port: nothing.
+    fromMain({ ...base, testMode: true });
+    send({ t: 'chaos', pictureFail: { key: '*', atMs: 0 } });
+    expect(await outcome('ch2', 22)).toMatchObject({ key: 'ch2', outcome: 'delivered' });
+    // Test mode, from the main thread: that picture fails; another one does not.
+    fromMain({ t: 'chaos', pictureFail: { key: 'ch3', atMs: 0 } });
+    expect(await outcome('ch3', 23)).toMatchObject({ key: 'ch3', outcome: 'error', cause: 'invalid' });
+    expect(await outcome('ch4', 24)).toMatchObject({ key: 'ch4', outcome: 'delivered' });
+    // 'deliver' delay: the report comes when decoded, the renderer gets the bitmap later.
+    fromMain({ t: 'chaos', pictureFail: null, pictureDelay: { ms: 60, stage: 'deliver' } });
+    rendered.length = 0;
+    const t0 = realNow();
+    expect(await outcome('ch5', 25)).toMatchObject({ key: 'ch5', outcome: 'delivered' });
+    expect(rendered).toHaveLength(0);
+    await vi.waitFor(() => expect(rendered).toHaveLength(1));
+    expect(realNow() - t0).toBeGreaterThanOrEqual(55);
+    fromMain({ t: 'chaos', pictureDelay: { ms: 0, stage: 'deliver' } });
+    fromMain(base);
+  });
 });
 
 describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)', () => {

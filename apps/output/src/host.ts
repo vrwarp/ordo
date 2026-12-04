@@ -1127,7 +1127,19 @@ export class OutputHost {
         this.log(`chaos: stalling the asset worker for ${ms} ms`);
         this.sup.worker<Worker>('asset')?.postMessage({ t: 'stall', ms } satisfies ToAsset);
       },
+      // The e2e arms' picture hooks (guidance 78 P-a): sent to the running asset worker only; a respawned one starts
+      // without them (the spec sends them again when it wants them).
+      pictureDelay: (ms, stage) => this.assetChaos({ pictureDelay: { ms, stage } }),
+      pictureFail: (key, atMs) => this.assetChaos({ pictureFail: key ? { key, atMs } : null }),
+      fallbackDelay: (ms) => this.assetChaos({ fallbackDelay: ms }),
     };
+  }
+
+  /** Test mode only: one of the asset worker's chaos hooks (`ToAsset` 'chaos'). */
+  private assetChaos(hooks: Omit<Extract<ToAsset, { t: 'chaos' }>, 't'>): void {
+    if (!this.opts.testMode) return;
+    this.log(`chaos: asset ${JSON.stringify(hooks)}`);
+    this.sup.worker<Worker>('asset')?.postMessage({ t: 'chaos', ...hooks } satisfies ToAsset);
   }
 
   private probeId = 0;

@@ -29,6 +29,7 @@ const TO_ASSET: Record<ToAsset['t'], true> = {
   admit: true,
   stall: true,
   wanted: true,
+  chaos: true,
 };
 
 const TO_RENDER: Record<ToRender['t'], true> = {
