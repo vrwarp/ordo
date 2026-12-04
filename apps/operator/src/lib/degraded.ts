@@ -24,6 +24,25 @@ export function bannerGroup(kind: DegradedKind): BannerGroup {
   return kind === 'picture' || kind === 'slideFile' ? 'other' : kind;
 }
 
+const slides = (n: number) => (n === 1 ? 'One slide' : `${n} slides`);
+
+/**
+ * The title of a banner group over its `n` cue rows (DegradedBanner.tsx). The group 'other' carries no count: a row
+ * may stand for several slides (a W33 line is one per presentation and names its own count).
+ */
+export function bannerTitle(group: BannerGroup, n: number): string {
+  switch (group) {
+    case 'empty':
+      return `${slides(n)} could not be shown and ${n === 1 ? 'was' : 'were'} replaced with an empty slide:`;
+    case 'media':
+      return `${slides(n)} went live without media that is not ready:`;
+    case 'drawing':
+      return `${slides(n)} from PowerPoint ${n === 1 ? 'is' : 'are'} not fully drawn yet:`;
+    default:
+      return 'Went live with a warning:';
+  }
+}
+
 /**
  * What the hub quarantined at goLive (design/25), in the operator's words. Empty when nothing was degraded.
  * Duplicate service reasons are collapsed; cue entries are ordered by cue and capped for display.

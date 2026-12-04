@@ -10,7 +10,13 @@ import {
   type ResolvedPlaylist,
   resolvePlaylist,
 } from '@ordo/domain';
-import { BANNER_GROUPS, bannerGroup, degradedKey, summarizeDegraded } from '../src/lib/degraded.ts';
+import {
+  BANNER_GROUPS,
+  bannerGroup,
+  bannerTitle,
+  degradedKey,
+  summarizeDegraded,
+} from '../src/lib/degraded.ts';
 
 const cues = [
   { index: 0, itemId: 'i', itemIndex: 0, kind: 'slide', label: 'Amazing grace', sectionLabel: 'Verse 1' },
@@ -239,5 +245,27 @@ describe('degraded summary', () => {
     for (const k of ['empty', 'media', 'drawing', 'picture', 'slideFile', 'other'] as const)
       expect(BANNER_GROUPS, k).toContain(bannerGroup(k));
     expect(bannerGroup('slideFile')).toBe('other');
+  });
+
+  it('titles the other group without a count: one W33 row may stand for many slides', () => {
+    const r = resolved([
+      {
+        cueIndex: 0,
+        reason:
+          '12 slides of "Deck" have no picture yet. In this service the screens draw them themselves, so they may appear a moment late.',
+      },
+    ]);
+    const s = summarizeDegraded(r, cues);
+    expect(s.cues).toHaveLength(1);
+    expect(s.cues[0]!.group).toBe('other');
+    expect(bannerTitle('other', 1)).toBe('Went live with a warning:');
+    expect(bannerTitle('other', 5)).toBe('Went live with a warning:');
+    expect(bannerTitle('other', 5)).not.toMatch(/\d|slide/i);
+    // the other groups keep their counts
+    expect(bannerTitle('media', 2)).toBe('2 slides went live without media that is not ready:');
+    expect(bannerTitle('empty', 1)).toBe(
+      'One slide could not be shown and was replaced with an empty slide:',
+    );
+    expect(bannerTitle('drawing', 3)).toBe('3 slides from PowerPoint are not fully drawn yet:');
   });
 });
