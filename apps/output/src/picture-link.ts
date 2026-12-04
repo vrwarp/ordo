@@ -392,8 +392,11 @@ export class PictureLink implements PictureClient {
         // Q119: not ready at the GO -> everything in this turn; the stand-in after expectFlip (D4).
         this.d.postRender({
           t: 'expectFlip',
+          // Both of the slide layer's candidates are the GO's targets: whichever lands first is flipped, so an
+          // arm that overtakes the flipCue may evict neither (C1-int R1; the stack keeps two expected keys).
           layers: [
             { layer: s.layer, key: s.fallbackKey },
+            ...(e.picFailed ? [] : [{ layer: s.layer, key: s.pictureKey }]),
             ...(e.drawn ? [] : (this.d.companions?.(e.cue, undefined) ?? [])),
           ],
           cue: e.cue,

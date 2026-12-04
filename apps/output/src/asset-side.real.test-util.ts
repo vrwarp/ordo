@@ -124,7 +124,9 @@ export class RealAssetSide implements AssetSide {
             if (!this.blocked()) fn();
           }),
         after: (ms, fn) => this.clock.after(ms, () => this.onThread(fn)),
-        post: (m) => this.out.push(m),
+        // Nothing leaves a blocked thread: a post made while a slice or a stall holds it (a message read at once
+        // by this model, e.g. a `watch` beat) goes out when the thread is free again, as on the real worker.
+        post: (m) => this.onThread(() => this.out.push(m)),
         // A decode starts when the thread is free (at once, or when the slice or stall holding it ends: a cancel
         // read meanwhile drops it unstarted); its read and decode then run off the thread.
         decode: (job, run, settled) => this.onThread(() => decodeNow(job, run, settled)),
@@ -161,7 +163,7 @@ export class RealAssetSide implements AssetSide {
             left: durationOf(meta.key),
             sliced: false,
             run,
-            block: meta.key === o.hangKey ? -1 : 0,
+            block: meta.key === o.hangKey ? -1 : blockOf(meta.key), // a stand-in is a draw: blockOf as the fake (SILENT input)
             finish: (cancelled, at) => {
               if (cancelled) return settled({ ok: false, cancelled: true });
               const fail = failure(meta.key);

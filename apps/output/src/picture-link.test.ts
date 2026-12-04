@@ -4,6 +4,7 @@ import { REFRESH_FADE_MS } from './late.ts';
 import { LinkTrace } from './link-trace.ts';
 import {
   type FlipCue,
+  type FromRenderPicture,
   type LinkTraceRecord,
   RANK_LIVE_FALLBACK,
   RANK_LIVE_PICTURE,
@@ -20,6 +21,17 @@ import {
   fallbackJob,
 } from './picture-fakes.test-util.ts';
 import { PictureLink, type PicturedSlide } from './picture-link.ts';
+import { RealAssetSide } from './asset-side.real.test-util.ts';
+import { RealRenderSide, type Started, startEngine } from './render-side.real.test-util.ts';
+
+/**
+ * Which sides the rig runs on: the contract fakes (Track C1), or the REAL render side (RenderEngine stacks, CueFlips,
+ * FlipRing) and the REAL asset picture queue (PictureQueue on its modelled thread) on the same ManualClock (C1-int,
+ * guidance 23 step 1, layer L1). Every case below runs on both.
+ */
+export type Pair = 'fake' | 'real';
+/** Real render engines start asynchronously: a pool started up front (one engine a rig). */
+const enginePool: Started[] = await Promise.all(Array.from({ length: 96 }, () => startEngine()));
 
 const LAYER = 1;
 /** The cue of a `{t:'job'}` send (a slide job's cueIndex). */
@@ -46,21 +58,39 @@ type Opts = {
   failOf?: FailOf;
   blockOf?: (key: string) => number;
   deadTimers?: boolean;
+  /** The sides (default 'fake'). */
+  pair?: Pair;
+  /** Link -> render port delay in ms (C1-int R1): render messages arrive this much later. */
+  renderDelay?: number;
+  /** Every timer fires this much late (C1-int R6: a 35 ms late give-up timer). */
+  timerLate?: number;
+  /** A second layer of every cue (rule g companion, C1-int R3/R4): its content `tx|<cue>` is drawn at the GO. */
+  companion?: number;
+  /** Called right after the render side was offered a delivered picture (C1-int R1/R3: an arm that overtakes). */
+  afterOffer?: (key: string, offer: (layer: number, key: string, cue: number) => void) => void;
 };
 
+/** The companion layer's content of a cue (C1-int R3/R4). */
+const tx = (cue: number) => `tx|${cue}`;
+
 /** PictureLink wired to the contract fakes on one ManualClock; a frame every 16 ms; every message routed. */
-function rig(o: Opts = {}) {
+function rigOn(o: Opts = {}) {
   const clock = new ManualClock();
-  const asset = new FakeAssetSide({
+  const sideOpts = {
     clock,
     // A stand-in is one slice (at most SLICE_CAP_MS): a longer one would block the fake's thread.
-    durationOf: (k) => (k.startsWith('si:') ? Math.min(40, o.dur?.(k) ?? 5) : (o.dur?.(k) ?? 20)),
+    durationOf: (k: string) => (k.startsWith('si:') ? Math.min(40, o.dur?.(k) ?? 5) : (o.dur?.(k) ?? 20)),
     failOf: o.failOf,
     blockOf: o.blockOf,
-  });
-  const render = new FakeRenderSide();
+  };
+  const real = o.pair === 'real';
+  const asset = real ? new RealAssetSide(sideOpts) : new FakeAssetSide(sideOpts);
+  const engine = real ? enginePool.shift() : undefined;
+  if (real && !engine) throw new Error('engine pool exhausted: raise its size');
+  const render = engine ? new RealRenderSide(engine) : new FakeRenderSide();
   const toRender: (ToRenderPicture & { at0: number })[] = [];
   const toAsset: (ToAsset & { at0: number })[] = [];
+  const fromRender: (FromRenderPicture & { at0: number })[] = [];
   const restarts: number[] = [];
   const diag: string[] = [];
   const cueOf = new Map<string, number>();
@@ -75,10 +105,11 @@ function rig(o: Opts = {}) {
   const pl: PictureLink = new PictureLink({
     now: () => clock.now(),
     hubNow: () => clock.now(),
-    after: (ms, fn) => (o.deadTimers ? () => {} : clock.after(ms, fn)),
+    after: (ms, fn) => (o.deadTimers ? () => {} : clock.after(ms + (o.timerLate ?? 0), fn)),
     postRender: (m) => {
       toRender.push({ ...m, at0: clock.now() });
-      render.send(m, clock.now());
+      if (o.renderDelay) clock.after(o.renderDelay, () => render.send(m, clock.now()));
+      else render.send(m, clock.now());
     },
     postAsset: (m) => {
       toAsset.push({ ...m, at0: clock.now() });
@@ -99,6 +130,17 @@ function rig(o: Opts = {}) {
     requestSync: () => {
       syncs++;
     },
+    ...(o.companion === undefined
+      ? {}
+      : {
+          companions: (cue: number, seq: number | undefined) => {
+            const layer = o.companion!;
+            const h = render.held(layer);
+            const k = tx(cue);
+            if (seq !== undefined && h.live !== k && h.armed !== k && h.queued !== k) return [];
+            return [{ layer, key: k }];
+          },
+        }),
     restartAsset: (gen) => restarts.push(gen),
     diag: (l) => diag.push(l),
     trace,
@@ -110,8 +152,12 @@ function rig(o: Opts = {}) {
       for (const m of asset.take()) {
         const now = clock.now();
         if (m.t === 'picture') {
-          if (m.outcome === 'delivered')
+          if (m.outcome === 'delivered') {
             render.offer(m.layer, m.key, now, { what: 'picture', job: m.job, cue: cueOf.get(m.key) ?? -1 });
+            o.afterOffer?.(m.key, (layer, key, cue) =>
+              render.offer(layer, key, clock.now(), { what: 'picture', cue }),
+            );
+          }
           pl.onReport(m);
         } else if (m.t === 'standIn') {
           if (m.outcome === 'delivered')
@@ -125,6 +171,7 @@ function rig(o: Opts = {}) {
         pl.check();
       }
       for (const m of render.take()) {
+        fromRender.push({ ...m, at0: clock.now() } as FromRenderPicture & { at0: number });
         if (m.t === 'flipAck') pl.onFlipAck(m);
         else if (m.t === 'pictureHeld') pl.onHeld(m);
         else if (m.t === 'pictureGone') pl.onGone(m);
@@ -162,13 +209,16 @@ function rig(o: Opts = {}) {
     trace,
     toRender,
     toAsset,
+    fromRender,
     restarts,
     diag,
     run,
     /** A GO to `cue` (stamped in the handler), its state applied (a sync), the next cue armed if given. */
-    go(cue: number, next?: number, o: Partial<PicturedSlide> = {}) {
+    go(cue: number, next?: number, so: Partial<PicturedSlide> = {}) {
       pl.goReceived(cue);
-      live = slide(cue, o);
+      // the companion layer's content is drawn by the base path at the GO (held at once here)
+      if (o.companion !== undefined) render.offer(o.companion, tx(cue), clock.now());
+      live = slide(cue, so);
       armed = next === undefined ? undefined : slide(next);
       sync();
     },
@@ -184,6 +234,8 @@ function rig(o: Opts = {}) {
       armed = next === undefined ? undefined : slide(next);
       sync();
     },
+    /** A sync with no change (C1-int R7). */
+    sync,
     watch(gen = 0) {
       pl.onAssetGen(gen);
       sync();
@@ -195,410 +247,577 @@ function rig(o: Opts = {}) {
   };
 }
 
-describe('B1 picture race on the contract fakes (guidance 59; plan C1 tests)', () => {
-  it('probe ready at the GO: one flipCue, zero fallback and zero picture jobs (test 4)', () => {
-    const t = rig();
-    t.watch();
-    t.go(1, 2);
-    t.run(300);
-    const before = t.toAsset.length;
-    const flips = t.flipCues().length;
-    t.go(2, 3);
-    t.run(5);
-    const after = t.toAsset.slice(before);
-    expect(after.filter((m) => m.t === 'job')).toEqual([]);
-    expect(after.filter((m) => m.t === 'picture' && m.job.cue === 2)).toEqual([]);
-    const f = t.flipCues().slice(flips);
-    expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ cue: 2, layers: [{ layer: LAYER, key: pic(2) }] });
-  });
-
-  it('not ready at the GO: expectFlip, fallback R0, picture R1 and the live stand-in, all in the GO turn (Q119)', () => {
-    const t = rig({ dur: () => 1000 });
-    t.watch();
-    t.go(1);
-    const order = t.toAsset.filter((m) => m.t !== 'watch').map((m) => [m.t, m.at0]);
-    expect(order).toEqual([
-      ['job', 0],
-      ['picture', 0],
-      ['standIn', 0],
-    ]);
-    const job = t.sends('job')[0] as Extract<ToAsset, { t: 'job' }>;
-    expect(job.fallback).toMatchObject({ fallbackFor: pic(1), rank: RANK_LIVE_FALLBACK, go: 1 });
-    const p = t.sends('picture')[0] as Extract<ToAsset, { t: 'picture' }>;
-    expect(p.job).toMatchObject({ rank: RANK_LIVE_PICTURE, role: 'live', go: 1 });
-    // D4: the expectFlip goes out before the stand-in job (the slot refuses an unexpected cue)
-    expect(t.toRender[0]).toMatchObject({ t: 'expectFlip', cue: 1, go: 1 });
-    expect(t.flipCues()).toEqual([]);
-  });
-
-  it('only a stand-in held is not ready: the fallback is posted at the GO (D5)', () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
-    t.watch();
-    t.go(1);
-    t.run(20);
-    // the stand-in is in the slot, nothing flipped before +150
-    expect(t.render.standIn(LAYER)).toBe(standInKey(fb(1)));
-    expect(t.flipCues()).toEqual([]);
-    expect(t.sends('job')).toHaveLength(1);
-  });
-
-  it('the armed stand-in in the slot at the GO is not "ready": the fallback goes out at the GO, nothing flips (D5)', () => {
-    const t = rig({ dur: (k) => (k === pic(2) || k === fb(2) ? 1000 : 10) });
-    t.watch();
-    t.go(1, 2);
-    t.run(100);
-    expect(t.render.standIn(LAYER)).toBe(standInKey(fb(2)));
-    const flips = t.flipCues().length;
-    t.go(2);
-    t.run(20);
-    expect(t.flipCues()).toHaveLength(flips);
-    expect(t.sends('job').filter((m) => jobCue(m) === 2)).toHaveLength(1);
-  });
-
-  it('picture first: the fallback is cancelled once, one flipCue, a late fallback never flips (test 6)', () => {
-    const t = rig({ dur: (k) => (k.startsWith('pic|') ? 40 : 400) });
-    t.watch();
-    t.go(1);
-    t.run(600);
-    const f = t.flipCues();
-    expect(f).toHaveLength(1);
-    expect(f[0]!.layers).toEqual([{ layer: LAYER, key: pic(1) }]);
-    const cancels = t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[];
-    expect(cancels.flatMap((c) => c.keys)).toContain(fb(1));
-    expect(t.records('fbcancel')).toHaveLength(1);
-  });
-
-  it('fallback first: the picture replaces it in place while the cue is live (test 6)', () => {
-    const t = rig({ dur: (k) => (k.startsWith('pic|') ? 400 : k.startsWith('si:') ? 1 : 30) });
-    t.watch();
-    t.go(1);
-    t.run(600);
-    const f = t.flipCues();
-    expect(f.map((x) => x.layers[0]!.key)).toEqual([fb(1), pic(1)]);
-    expect(f[1]!.fadeMs).toBe(REFRESH_FADE_MS);
-    expect(f[1]!.cue).toBe(1);
-  });
-
-  it('fallback first, then a newer GO: the older picture is cancelled and never flipped (stale cue)', () => {
-    const t = rig({ dur: (k) => (k.startsWith('pic|') ? 400 : 30) });
-    t.watch();
-    t.go(1);
-    t.run(100);
-    t.go(5);
-    t.run(800);
-    expect(t.flipCues().filter((x) => x.layers[0]!.key === pic(1))).toEqual([]);
-    const cancels = (t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[]).flatMap((c) => c.keys);
-    expect(cancels).toContain(pic(1));
-    expect(t.records('pcancel').map((r) => r.key)).toContain(pic(1));
-  });
-
-  it("a newer GO cancels the older cue's jobs before the new cue's first job (test 7)", () => {
-    const t = rig({ dur: () => 1000 });
-    t.watch();
-    t.go(1);
-    t.run(50);
-    const n = t.toAsset.length;
-    t.go(2);
-    const after = t.toAsset.slice(n).map((m) => m.t);
-    expect(after[0]).toBe('cancel');
-    // the picture in flight is cancelled; the stand-in already sits in the slot (the render releases it)
-    expect((t.toAsset[n] as Extract<ToAsset, { t: 'cancel' }>).keys).toEqual([pic(1)]);
-    expect(after.slice(1)).toEqual(['job', 'picture', 'standIn']);
-  });
-
-  it('nothing held at +150 but the stand-in: the stand-in flips at the give-up, recorded with its lateness (test 11)', () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
-    t.watch();
-    t.go(1);
-    t.run(149);
-    expect(t.flipCues()).toEqual([]);
-    t.run(1);
-    const f = t.flipCues();
-    expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({
-      at0: 150,
-      layers: [{ layer: LAYER, key: standInKey(fb(1)), standIn: true }],
+describe.each<Pair>(['fake', 'real'])(
+  'B1 picture race on the %s sides (guidance 59; plan C1 tests; C1-int L1)',
+  (pair) => {
+    const rig = (o: Opts = {}) => rigOn({ pair, ...o });
+    it('probe ready at the GO: one flipCue, zero fallback and zero picture jobs (test 4)', () => {
+      const t = rig();
+      t.watch();
+      t.go(1, 2);
+      t.run(300);
+      const before = t.toAsset.length;
+      const flips = t.flipCues().length;
+      t.go(2, 3);
+      t.run(5);
+      const after = t.toAsset.slice(before);
+      expect(after.filter((m) => m.t === 'job')).toEqual([]);
+      expect(after.filter((m) => m.t === 'picture' && m.job.cue === 2)).toEqual([]);
+      const f = t.flipCues().slice(flips);
+      expect(f).toHaveLength(1);
+      expect(f[0]).toMatchObject({ cue: 2, layers: [{ layer: LAYER, key: pic(2) }] });
     });
-    expect(t.records('giveup')).toEqual([
-      expect.objectContaining({ cue: 1, go: 1, shown: 'standin', lateness: 0 }),
-    ]);
-    expect(t.records('standin')).toEqual([expect.objectContaining({ why: 'giveup', flipSeq: f[0]!.seq })]);
-    // the fallback lands later and replaces the stand-in while the cue is live
-    t.run(1000);
-    const later = t.flipCues().slice(1);
-    expect(later.length).toBeGreaterThan(0);
-    expect(later.every((x) => x.layers[0]!.key === fb(1) || x.layers[0]!.key === pic(1))).toBe(true);
-    expect(later[0]!.fadeMs).toBe(REFRESH_FADE_MS);
-  });
 
-  it('Q131: nothing held and no stand-in at +150: no flip, the previous slide stays, counted once', () => {
-    const t = rig({ dur: () => 1000, failOf: (k) => (k.startsWith('si:') ? 'empty' : undefined) });
-    t.watch();
-    t.go(1);
-    t.run(150);
-    expect(t.flipCues()).toEqual([]);
-    expect(t.pl.noStandIn).toBe(1);
-    expect(t.records('giveup')).toEqual([expect.objectContaining({ shown: 'none' })]);
-    expect(t.diag.join('\n')).toMatch(/previous slide stays/);
-    t.run(1000);
-    expect(t.pl.noStandIn).toBe(1);
-    expect(t.flipCues()[0]!.layers[0]!.key).not.toBe(standInKey(fb(1)));
-  });
-
-  it('a scheduled GO (the hub at 500 ms ahead): the flip and the give-up wait for it; the wait is not hold', () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 3000) });
-    t.watch();
-    t.run(10);
-    const at = t.clock.now() + 500;
-    t.go(1, undefined, { at });
-    t.run(640);
-    expect(t.records('giveup')).toEqual([]);
-    t.run(30);
-    const g = t.records('giveup');
-    expect(g).toHaveLength(1);
-    expect(g[0]!.lateness).toBeLessThan(16);
-    const f = t.flipCues();
-    expect(f).toHaveLength(1);
-    expect(f[0]!.at).toBeGreaterThanOrEqual(at);
-    expect(f[0]!.at0).toBeGreaterThanOrEqual(at + 150);
-  });
-
-  it('the give-up is checked on every message and tick: a dead timer still gives up at the first check after due', () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000), deadTimers: true });
-    t.watch();
-    t.go(1);
-    t.run(160);
-    // frames and beats bring messages; the first check at or after 150 fired it
-    const g = t.records('giveup');
-    expect(g).toHaveLength(1);
-    expect(g[0]!.lateness).toBeGreaterThanOrEqual(0);
-    expect(g[0]!.lateness).toBeLessThan(16);
-    expect(t.flipCues()).toHaveLength(1);
-  });
-
-  it("a flipAck 'missing' of the picture starts the fallback at once and keeps due (test 5)", () => {
-    const t = rig({ dur: (k) => (k.startsWith('pic|') ? 5 : 1000) });
-    t.watch();
-    t.go(1, 2);
-    t.run(300);
-    t.go(2);
-    const f = t.flipCues().at(-1)!;
-    expect(f.layers[0]!.key).toBe(pic(2));
-    expect(t.sends('job').filter((m) => jobCue(m) === 2)).toEqual([]);
-    t.clock.advance(5);
-    t.pl.onFlipAck({ t: 'flipAck', seq: f.seq, cue: 2, outcome: 'missing', missing: [pic(2)] });
-    const jobs = t.sends('job').filter((m) => jobCue(m) === 2);
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0]!.at0).toBe(305);
-  });
-
-  it("a flipAck 'missing' of the stand-in flips nothing more (no loop)", () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
-    t.watch();
-    t.go(1);
-    t.run(150);
-    const f = t.flipCues();
-    expect(f).toHaveLength(1);
-    t.pl.onFlipAck({
-      t: 'flipAck',
-      seq: f[0]!.seq,
-      cue: 1,
-      outcome: 'missing',
-      missing: [standInKey(fb(1))],
+    it('not ready at the GO: expectFlip, fallback R0, picture R1 and the live stand-in, all in the GO turn (Q119)', () => {
+      const t = rig({ dur: () => 1000 });
+      t.watch();
+      t.go(1);
+      const order = t.toAsset.filter((m) => m.t !== 'watch').map((m) => [m.t, m.at0]);
+      expect(order).toEqual([
+        ['job', 0],
+        ['picture', 0],
+        ['standIn', 0],
+      ]);
+      const job = t.sends('job')[0] as Extract<ToAsset, { t: 'job' }>;
+      expect(job.fallback).toMatchObject({ fallbackFor: pic(1), rank: RANK_LIVE_FALLBACK, go: 1 });
+      const p = t.sends('picture')[0] as Extract<ToAsset, { t: 'picture' }>;
+      expect(p.job).toMatchObject({ rank: RANK_LIVE_PICTURE, role: 'live', go: 1 });
+      // D4: the expectFlip goes out before the stand-in job (the slot refuses an unexpected cue)
+      expect(t.toRender[0]).toMatchObject({ t: 'expectFlip', cue: 1, go: 1 });
+      expect(t.flipCues()).toEqual([]);
     });
-    t.run(100);
-    expect(t.flipCues()).toHaveLength(1);
-    expect(t.pl.noStandIn).toBe(1);
-  });
 
-  it('a picture that fails: the slide is drawn live, never a loop of posts', () => {
-    const t = rig({ failOf: (k) => (k.startsWith('pic|') ? 'corrupt' : undefined), dur: () => 30 });
-    t.watch();
-    t.go(1);
-    t.run(300);
-    expect(t.sends('job')).toHaveLength(1);
-    expect(t.sends('picture')).toHaveLength(1);
-    expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
-    expect(t.pl.hasFailed(pic(1))).toBe(true);
-  });
-
-  it('a cue already live when first seen (restore, take-over): it gives up 150 ms after its first send (liveSince)', () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 2000) });
-    t.watch();
-    t.run(1000);
-    t.setLive(4);
-    expect(t.records('go')).toEqual([expect.objectContaining({ cue: 4, go: 1, mono: 1000 })]);
-    t.run(149);
-    expect(t.flipCues()).toEqual([]);
-    t.run(1);
-    expect(t.flipCues()).toHaveLength(1);
-  });
-
-  it('a re-draw of the cue on screen never gives up to a stand-in; the old slide stays until the new one is held (guidance 64 C6)', () => {
-    let slow = false;
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : slow ? 1000 : k.startsWith('pic|') ? 5000 : 30) });
-    t.watch();
-    t.go(1);
-    t.run(300);
-    expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
-    slow = true;
-    const edited = { fallbackKey: `${fb(1)}e`, pictureKey: `${pic(1)}e` };
-    t.edit(edited);
-    t.run(900);
-    // nothing flipped while the new content is drawn: no stand-in, no give-up record for the re-draw
-    expect(t.flipCues()).toHaveLength(1);
-    expect(t.records('giveup')).toEqual([]);
-    expect(t.sends('standIn')).toHaveLength(1);
-    t.run(300);
-    const f = t.flipCues();
-    expect(f.map((x) => x.layers[0]!.key)).toEqual(
-      [fb(1), edited.fallbackKey, edited.pictureKey].slice(0, f.length),
-    );
-    expect(f[1]).toMatchObject({ cue: 1, fadeMs: REFRESH_FADE_MS });
-  });
-
-  it('a duplicate GO keeps the first stamp (one go record and one dup)', () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
-    t.watch();
-    t.go(1);
-    t.run(80);
-    t.pl.goReceived(1);
-    t.run(70);
-    expect(t.records('go').map((r) => [r.go, r.dup ?? false])).toEqual([
-      [1, false],
-      [1, true],
-    ]);
-    expect(t.flipCues()[0]!.at0).toBe(150);
-  });
-
-  it('the armed cue is armed after the live flip is acked: expectFlip, then its stand-in and picture at R2', () => {
-    const t = rig();
-    t.watch();
-    t.go(1, 2);
-    const idx = t.toRender.findIndex((m) => m.t === 'expectFlip' && m.cue === 2);
-    expect(idx).toBe(-1); // the live flip is not acked yet (D4)
-    t.run(100);
-    const e = t.toRender.find((m) => m.t === 'expectFlip' && m.cue === 2);
-    expect(e).toMatchObject({ layers: [{ layer: LAYER, key: pic(2) }] });
-    const p = t.sends('picture').find((m) => (m as Extract<ToAsset, { t: 'picture' }>).job.cue === 2);
-    expect(p).toMatchObject({ job: { role: 'armed', rank: 2, go: 0 } });
-  });
-
-  it('a GO to the armed cue whose picture is still in flight promotes it by rerank, never cancel + resend (D7)', () => {
-    const t = rig({ dur: (k) => (k === pic(2) ? 2000 : 10) });
-    t.watch();
-    t.go(1, 2);
-    t.run(100);
-    const before = t.sends('picture').length;
-    t.go(2);
-    expect(t.sends('picture')).toHaveLength(before);
-    const r = t.sends('rerank') as Extract<ToAsset, { t: 'rerank' }>[];
-    expect(r.flatMap((x) => x.items)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ key: pic(2), rank: RANK_LIVE_PICTURE, role: 'live', go: 2 }),
-      ]),
-    );
-    const cancels = (t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[]).flatMap((c) => c.keys);
-    expect(cancels).not.toContain(pic(2));
-  });
-
-  it('a stalled asset worker: SILENT -> the stand-in flips (live cue not shown) and a restart of that generation', () => {
-    const t = rig({
-      dur: (k) => (k.startsWith('si:') ? 5 : 3000),
-      blockOf: (k) => (k.startsWith('sl|') ? 10_000 : 0),
+    it('only a stand-in held is not ready: the fallback is posted at the GO (D5)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
+      t.watch();
+      t.go(1);
+      t.run(20);
+      // the stand-in is in the slot, nothing flipped before +150
+      expect(t.render.standIn(LAYER)).toBe(standInKey(fb(1)));
+      expect(t.flipCues()).toEqual([]);
+      expect(t.sends('job')).toHaveLength(1);
     });
-    t.watch(3);
-    t.run(10);
-    t.go(1);
-    t.run(600);
-    expect(t.restarts).toEqual([3]);
-    expect(t.records('stall')).toEqual([expect.objectContaining({ why: 'silent', gen: 3, go: 1 })]);
-    expect(t.records('respawn')).toEqual([expect.objectContaining({ gen: 3 })]);
-    // one restart per generation, however long the stall, and a GO meanwhile asks for no second one
-    t.run(2000);
-    t.go(2);
-    t.run(600);
-    expect(t.restarts).toEqual([3]);
-  });
 
-  it('an asset worker gone for good: the live cue gives up at +150 (the previous slide stays), no restart loop (guidance 61 T7)', () => {
-    // Every job blocks the worker's thread: no fallback, no picture, no stand-in ever comes, and after the
-    // respawn the new generation never beats (the Supervisor gave it up, or it never starts).
-    const t = rig({ blockOf: () => 600_000 });
-    t.watch(0);
-    t.run(10);
-    t.go(1);
-    t.run(150);
-    // the give-up does not wait for the watchdog: at +150 nothing is held, the previous slide stays (Q131)
-    const g = t.records('giveup');
-    expect(g).toEqual([expect.objectContaining({ cue: 1, shown: 'none' })]);
-    expect(g[0]!.lateness).toBeLessThan(16);
-    expect(t.flipCues()).toEqual([]);
-    t.run(600);
-    expect(t.restarts).toEqual([0]);
-    // the respawned generation never beats: it is never judged, so never restarted again, however long
-    t.watch(1);
-    t.go(2);
-    t.run(120_000);
-    expect(t.restarts).toEqual([0]);
-    expect(t.records('giveup').map((r) => r.cue)).toEqual([1, 2]);
-    expect(t.pl.noStandIn).toBe(2);
-  });
+    it('the armed stand-in in the slot at the GO is not "ready": the fallback goes out at the GO, nothing flips (D5)', () => {
+      const t = rig({ dur: (k) => (k === pic(2) || k === fb(2) ? 1000 : 10) });
+      t.watch();
+      t.go(1, 2);
+      t.run(100);
+      expect(t.render.standIn(LAYER)).toBe(standInKey(fb(2)));
+      const flips = t.flipCues().length;
+      t.go(2);
+      t.run(20);
+      expect(t.flipCues()).toHaveLength(flips);
+      expect(t.sends('job').filter((m) => jobCue(m) === 2)).toHaveLength(1);
+    });
 
-  it("base-path content held ('other') is neither kept nor traced; kept keys stay bounded", () => {
-    const t = rig();
-    const held = (key: string, what: 'other' | 'picture') =>
-      t.pl.onHeld({ t: 'pictureHeld', layer: 0, key, at: 0, seq: 1, slot: 'stack', cue: -1, job: 0, what });
-    for (let i = 0; i < 100; i++) held(`bg|${i}`, 'other');
-    expect(t.records('held')).toEqual([]);
-    for (let i = 0; i < 100; i++)
-      t.pl.onGone({
-        t: 'pictureGone',
-        layer: 0,
-        key: `bg|${i}`,
-        at: 0,
-        seq: 2,
-        slot: 'stack',
-        why: 'evicted',
+    it('picture first: the fallback is cancelled once, one flipCue, a late fallback never flips (test 6)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('pic|') ? 40 : 400) });
+      t.watch();
+      t.go(1);
+      t.run(600);
+      const f = t.flipCues();
+      expect(f).toHaveLength(1);
+      expect(f[0]!.layers).toEqual([{ layer: LAYER, key: pic(1) }]);
+      const cancels = t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[];
+      expect(cancels.flatMap((c) => c.keys)).toContain(fb(1));
+      expect(t.records('fbcancel')).toHaveLength(1);
+    });
+
+    it('fallback first: the picture replaces it in place while the cue is live (test 6)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('pic|') ? 400 : k.startsWith('si:') ? 1 : 30) });
+      t.watch();
+      t.go(1);
+      t.run(600);
+      const f = t.flipCues();
+      expect(f.map((x) => x.layers[0]!.key)).toEqual([fb(1), pic(1)]);
+      expect(f[1]!.fadeMs).toBe(REFRESH_FADE_MS);
+      expect(f[1]!.cue).toBe(1);
+    });
+
+    it('fallback first, then a newer GO: the older picture is cancelled and never flipped (stale cue)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('pic|') ? 400 : 30) });
+      t.watch();
+      t.go(1);
+      t.run(100);
+      t.go(5);
+      t.run(800);
+      expect(t.flipCues().filter((x) => x.layers[0]!.key === pic(1))).toEqual([]);
+      const cancels = (t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[]).flatMap((c) => c.keys);
+      expect(cancels).toContain(pic(1));
+      expect(t.records('pcancel').map((r) => r.key)).toContain(pic(1));
+    });
+
+    it("a newer GO cancels the older cue's jobs before the new cue's first job (test 7)", () => {
+      const t = rig({ dur: () => 1000 });
+      t.watch();
+      t.go(1);
+      t.run(50);
+      const n = t.toAsset.length;
+      t.go(2);
+      const after = t.toAsset.slice(n).map((m) => m.t);
+      expect(after[0]).toBe('cancel');
+      // the picture in flight is cancelled; the stand-in already sits in the slot (the render releases it)
+      expect((t.toAsset[n] as Extract<ToAsset, { t: 'cancel' }>).keys).toEqual([pic(1)]);
+      expect(after.slice(1)).toEqual(['job', 'picture', 'standIn']);
+    });
+
+    it('nothing held at +150 but the stand-in: the stand-in flips at the give-up, recorded with its lateness (test 11)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
+      t.watch();
+      t.go(1);
+      t.run(149);
+      expect(t.flipCues()).toEqual([]);
+      t.run(1);
+      const f = t.flipCues();
+      expect(f).toHaveLength(1);
+      expect(f[0]).toMatchObject({
+        at0: 150,
+        layers: [{ layer: LAYER, key: standInKey(fb(1)), standIn: true }],
       });
-    expect(t.records('gone')).toEqual([]);
-    for (let i = 0; i < 100; i++) held(`pic|${i}`, 'picture');
-    expect((t.pl as unknown as { stack: Set<string> }).stack.size).toBeLessThanOrEqual(32);
-    expect((t.pl as unknown as { stack: Set<string> }).stack.has('pic|99')).toBe(true);
-  });
+      expect(t.records('giveup')).toEqual([
+        expect.objectContaining({ cue: 1, go: 1, shown: 'standin', lateness: 0 }),
+      ]);
+      expect(t.records('standin')).toEqual([expect.objectContaining({ why: 'giveup', flipSeq: f[0]!.seq })]);
+      // the fallback lands later and replaces the stand-in while the cue is live
+      t.run(1000);
+      const later = t.flipCues().slice(1);
+      expect(later.length).toBeGreaterThan(0);
+      expect(later.every((x) => x.layers[0]!.key === fb(1) || x.layers[0]!.key === pic(1))).toBe(true);
+      expect(later[0]!.fadeMs).toBe(REFRESH_FADE_MS);
+    });
 
-  it('a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO (guidance 62)', () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 120 : 60) });
-    t.watch();
-    t.run(10);
-    for (let i = 0; i < 2222; i++) {
-      // a picture service stepped forward and back over 40 slides, the next cue armed
-      const cue = 1 + (i % 40);
-      t.go(cue, cue + 1);
+    it('Q131: nothing held and no stand-in at +150: no flip, the previous slide stays, counted once', () => {
+      const t = rig({ dur: () => 1000, failOf: (k) => (k.startsWith('si:') ? 'empty' : undefined) });
+      t.watch();
+      t.go(1);
       t.run(150);
-    }
-    const snap = t.trace.snapshot();
-    expect(snap.dropped).toBe(0);
-    expect(snap.invalid).toBe(0);
-    expect(snap.seq).toBeLessThan(snap.capacity / 1.5);
-    expect(snap.seq / 2222).toBeLessThanOrEqual(20);
-    expect(snap.records.filter((r) => r.kind === 'go')).toHaveLength(2222);
+      expect(t.flipCues()).toEqual([]);
+      expect(t.pl.noStandIn).toBe(1);
+      expect(t.records('giveup')).toEqual([expect.objectContaining({ shown: 'none' })]);
+      expect(t.diag.join('\n')).toMatch(/previous slide stays/);
+      t.run(1000);
+      expect(t.pl.noStandIn).toBe(1);
+      expect(t.flipCues()[0]!.layers[0]!.key).not.toBe(standInKey(fb(1)));
+    });
+
+    it('a scheduled GO (the hub at 500 ms ahead): the flip and the give-up wait for it; the wait is not hold', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 3000) });
+      t.watch();
+      t.run(10);
+      const at = t.clock.now() + 500;
+      t.go(1, undefined, { at });
+      t.run(640);
+      expect(t.records('giveup')).toEqual([]);
+      t.run(30);
+      const g = t.records('giveup');
+      expect(g).toHaveLength(1);
+      expect(g[0]!.lateness).toBeLessThan(16);
+      const f = t.flipCues();
+      expect(f).toHaveLength(1);
+      expect(f[0]!.at).toBeGreaterThanOrEqual(at);
+      expect(f[0]!.at0).toBeGreaterThanOrEqual(at + 150);
+    });
+
+    it('the give-up is checked on every message and tick: a dead timer still gives up at the first check after due', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000), deadTimers: true });
+      t.watch();
+      t.go(1);
+      t.run(160);
+      // frames and beats bring messages; the first check at or after 150 fired it
+      const g = t.records('giveup');
+      expect(g).toHaveLength(1);
+      expect(g[0]!.lateness).toBeGreaterThanOrEqual(0);
+      expect(g[0]!.lateness).toBeLessThan(16);
+      expect(t.flipCues()).toHaveLength(1);
+    });
+
+    it("a flipAck 'missing' of the picture starts the fallback at once and keeps due (test 5)", () => {
+      const t = rig({ dur: (k) => (k.startsWith('pic|') ? 5 : 1000) });
+      t.watch();
+      t.go(1, 2);
+      t.run(300);
+      t.go(2);
+      const f = t.flipCues().at(-1)!;
+      expect(f.layers[0]!.key).toBe(pic(2));
+      expect(t.sends('job').filter((m) => jobCue(m) === 2)).toEqual([]);
+      t.clock.advance(5);
+      t.pl.onFlipAck({ t: 'flipAck', seq: f.seq, cue: 2, outcome: 'missing', missing: [pic(2)] });
+      const jobs = t.sends('job').filter((m) => jobCue(m) === 2);
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]!.at0).toBe(305);
+    });
+
+    it("a flipAck 'missing' of the stand-in flips nothing more (no loop)", () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
+      t.watch();
+      t.go(1);
+      t.run(150);
+      const f = t.flipCues();
+      expect(f).toHaveLength(1);
+      t.pl.onFlipAck({
+        t: 'flipAck',
+        seq: f[0]!.seq,
+        cue: 1,
+        outcome: 'missing',
+        missing: [standInKey(fb(1))],
+      });
+      t.run(100);
+      expect(t.flipCues()).toHaveLength(1);
+      expect(t.pl.noStandIn).toBe(1);
+    });
+
+    it('a picture that fails: the slide is drawn live, never a loop of posts', () => {
+      const t = rig({ failOf: (k) => (k.startsWith('pic|') ? 'corrupt' : undefined), dur: () => 30 });
+      t.watch();
+      t.go(1);
+      t.run(300);
+      expect(t.sends('job')).toHaveLength(1);
+      expect(t.sends('picture')).toHaveLength(1);
+      expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
+      expect(t.pl.hasFailed(pic(1))).toBe(true);
+    });
+
+    it('a cue already live when first seen (restore, take-over): it gives up 150 ms after its first send (liveSince)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 2000) });
+      t.watch();
+      t.run(1000);
+      t.setLive(4);
+      expect(t.records('go')).toEqual([expect.objectContaining({ cue: 4, go: 1, mono: 1000 })]);
+      t.run(149);
+      expect(t.flipCues()).toEqual([]);
+      t.run(1);
+      expect(t.flipCues()).toHaveLength(1);
+    });
+
+    it('a re-draw of the cue on screen never gives up to a stand-in; the old slide stays until the new one is held (guidance 64 C6)', () => {
+      let slow = false;
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : slow ? 1000 : k.startsWith('pic|') ? 5000 : 30),
+      });
+      t.watch();
+      t.go(1);
+      t.run(300);
+      expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
+      slow = true;
+      const edited = { fallbackKey: `${fb(1)}e`, pictureKey: `${pic(1)}e` };
+      t.edit(edited);
+      t.run(900);
+      // nothing flipped while the new content is drawn: no stand-in, no give-up record for the re-draw
+      expect(t.flipCues()).toHaveLength(1);
+      expect(t.records('giveup')).toEqual([]);
+      expect(t.sends('standIn')).toHaveLength(1);
+      t.run(300);
+      const f = t.flipCues();
+      expect(f.map((x) => x.layers[0]!.key)).toEqual(
+        [fb(1), edited.fallbackKey, edited.pictureKey].slice(0, f.length),
+      );
+      expect(f[1]).toMatchObject({ cue: 1, fadeMs: REFRESH_FADE_MS });
+    });
+
+    it('a duplicate GO keeps the first stamp (one go record and one dup)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
+      t.watch();
+      t.go(1);
+      t.run(80);
+      t.pl.goReceived(1);
+      t.run(70);
+      expect(t.records('go').map((r) => [r.go, r.dup ?? false])).toEqual([
+        [1, false],
+        [1, true],
+      ]);
+      expect(t.flipCues()[0]!.at0).toBe(150);
+    });
+
+    it('the armed cue is armed after the live flip is acked: expectFlip, then its stand-in and picture at R2', () => {
+      const t = rig();
+      t.watch();
+      t.go(1, 2);
+      const idx = t.toRender.findIndex((m) => m.t === 'expectFlip' && m.cue === 2);
+      expect(idx).toBe(-1); // the live flip is not acked yet (D4)
+      t.run(100);
+      const e = t.toRender.find((m) => m.t === 'expectFlip' && m.cue === 2);
+      expect(e).toMatchObject({ layers: [{ layer: LAYER, key: pic(2) }] });
+      const p = t.sends('picture').find((m) => (m as Extract<ToAsset, { t: 'picture' }>).job.cue === 2);
+      expect(p).toMatchObject({ job: { role: 'armed', rank: 2, go: 0 } });
+    });
+
+    it('a GO to the armed cue whose picture is still in flight promotes it by rerank, never cancel + resend (D7)', () => {
+      const t = rig({ dur: (k) => (k === pic(2) ? 2000 : 10) });
+      t.watch();
+      t.go(1, 2);
+      t.run(100);
+      const before = t.sends('picture').length;
+      t.go(2);
+      expect(t.sends('picture')).toHaveLength(before);
+      const r = t.sends('rerank') as Extract<ToAsset, { t: 'rerank' }>[];
+      expect(r.flatMap((x) => x.items)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ key: pic(2), rank: RANK_LIVE_PICTURE, role: 'live', go: 2 }),
+        ]),
+      );
+      const cancels = (t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[]).flatMap((c) => c.keys);
+      expect(cancels).not.toContain(pic(2));
+    });
+
+    it('a stalled asset worker: SILENT -> the stand-in flips (live cue not shown) and a restart of that generation', () => {
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 3000),
+        blockOf: (k) => (k.startsWith('sl|') ? 10_000 : 0),
+      });
+      t.watch(3);
+      t.run(10);
+      t.go(1);
+      t.run(600);
+      expect(t.restarts).toEqual([3]);
+      expect(t.records('stall')).toEqual([expect.objectContaining({ why: 'silent', gen: 3, go: 1 })]);
+      expect(t.records('respawn')).toEqual([expect.objectContaining({ gen: 3 })]);
+      // one restart per generation, however long the stall, and a GO meanwhile asks for no second one
+      t.run(2000);
+      t.go(2);
+      t.run(600);
+      expect(t.restarts).toEqual([3]);
+    });
+
+    it('an asset worker gone for good: the live cue gives up at +150 (the previous slide stays), no restart loop (guidance 61 T7)', () => {
+      // Every job blocks the worker's thread: no fallback, no picture, no stand-in ever comes, and after the
+      // respawn the new generation never beats (the Supervisor gave it up, or it never starts).
+      const t = rig({ blockOf: () => 600_000 });
+      t.watch(0);
+      t.run(10);
+      t.go(1);
+      t.run(150);
+      // the give-up does not wait for the watchdog: at +150 nothing is held, the previous slide stays (Q131)
+      const g = t.records('giveup');
+      expect(g).toEqual([expect.objectContaining({ cue: 1, shown: 'none' })]);
+      expect(g[0]!.lateness).toBeLessThan(16);
+      expect(t.flipCues()).toEqual([]);
+      t.run(600);
+      expect(t.restarts).toEqual([0]);
+      // the respawned generation never beats: it is never judged, so never restarted again, however long
+      t.watch(1);
+      t.go(2);
+      t.run(120_000);
+      expect(t.restarts).toEqual([0]);
+      expect(t.records('giveup').map((r) => r.cue)).toEqual([1, 2]);
+      expect(t.pl.noStandIn).toBe(2);
+    });
+
+    it("base-path content held ('other') is neither kept nor traced; kept keys stay bounded", () => {
+      const t = rig();
+      const held = (key: string, what: 'other' | 'picture') =>
+        t.pl.onHeld({ t: 'pictureHeld', layer: 0, key, at: 0, seq: 1, slot: 'stack', cue: -1, job: 0, what });
+      for (let i = 0; i < 100; i++) held(`bg|${i}`, 'other');
+      expect(t.records('held')).toEqual([]);
+      for (let i = 0; i < 100; i++)
+        t.pl.onGone({
+          t: 'pictureGone',
+          layer: 0,
+          key: `bg|${i}`,
+          at: 0,
+          seq: 2,
+          slot: 'stack',
+          why: 'evicted',
+        });
+      expect(t.records('gone')).toEqual([]);
+      for (let i = 0; i < 100; i++) held(`pic|${i}`, 'picture');
+      expect((t.pl as unknown as { stack: Set<string> }).stack.size).toBeLessThanOrEqual(32);
+      expect((t.pl as unknown as { stack: Set<string> }).stack.has('pic|99')).toBe(true);
+    });
+
+    it('a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO (guidance 62)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 120 : 60) });
+      t.watch();
+      t.run(10);
+      for (let i = 0; i < 2222; i++) {
+        // a picture service stepped forward and back over 40 slides, the next cue armed
+        const cue = 1 + (i % 40);
+        t.go(cue, cue + 1);
+        t.run(150);
+      }
+      const snap = t.trace.snapshot();
+      expect(snap.dropped).toBe(0);
+      expect(snap.invalid).toBe(0);
+      expect(snap.seq).toBeLessThan(snap.capacity / 1.5);
+      expect(snap.seq / 2222).toBeLessThanOrEqual(20);
+      expect(snap.records.filter((r) => r.kind === 'go')).toHaveLength(2222);
+    });
+
+    it('every record of a run satisfies TRACE_REQUIRED, and beats are never traced', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 300 : 200) });
+      t.watch();
+      for (let c = 1; c <= 6; c++) {
+        t.go(c, c + 1);
+        t.run(c % 2 ? 100 : 700);
+      }
+      const recs = t.records();
+      expect(recs.length).toBeGreaterThan(10);
+      for (const r of recs) expect(traceMissing(r), r.kind).toEqual([]);
+      const seqBefore = t.trace.snapshot().seq;
+      for (let i = 0; i < 1000; i++)
+        t.pl.onBeat({
+          t: 'beat',
+          gen: 0,
+          at: t.clock.now(),
+          why: 'timer',
+          work: 0,
+          liveWork: 0,
+          liveOpen: 0,
+        });
+      expect(t.trace.snapshot().seq).toBe(seqBefore);
+    });
+  },
+);
+
+/**
+ * C1-int L1 (guidance 23 step 1): the link against the REAL render side and the REAL asset queue in one process on
+ * one ManualClock (the cases above run on both pairs too). These are the cases only the real pair can make red:
+ * the stack's eviction rules, cross-layer cues, frame ticks and bitmap lifetimes. Run on the fakes as well, so a
+ * fake that drifts from the real side shows here.
+ */
+describe.each<Pair>(['real', 'fake'])('B1 C1-int real pair on the %s sides', (pair) => {
+  const rig = (o: Opts = {}) => rigOn({ pair, ...o });
+  const ringFlips = (t: ReturnType<typeof rig>) =>
+    t.render.ring.snapshot().records.filter((r) => r.kind === 'flip');
+  /** The render side's flipAck outcomes that are not 'ok'. */
+  const acks = (t: ReturnType<typeof rig>) =>
+    t.fromRender.flatMap((m) => (m.t === 'flipAck' && m.outcome !== 'ok' ? [m.outcome] : []));
+
+  for (const d of [0, 16, 48])
+    it(`R1: an older arm that reaches the render before flipCue(N) never evicts N's target (port delay ${d} ms; m1, m2)`, () => {
+      let injected = -1;
+      const t = rig({
+        dur: (k) => (k === pic(1) ? 40 : k.startsWith('si:') ? 5 : 1000),
+        renderDelay: d,
+        afterOffer: (key, offer) => {
+          if (key !== pic(1) || injected >= 0) return;
+          injected = t.clock.now();
+          // a late arm of another cue's picture on the same layer, before the GO's flipCue is in
+          offer(LAYER, pic(9), 9);
+        },
+      });
+      t.watch();
+      t.go(1);
+      t.run(400);
+      expect(injected, 'the arm was injected').toBeGreaterThanOrEqual(0);
+      const f = ringFlips(t).filter((r) => r.cue === 1);
+      // exactly one flip record for the GO, of the picture, presented within a frame of the flipCue reaching it
+      expect(f).toHaveLength(1);
+      expect(f[0]!.what).toBe('picture');
+      expect(f[0]!.at).toBeLessThanOrEqual(injected + d + 16);
+      expect(acks(t), 'no fallback started by a missing ack').toEqual([]);
+      expect(t.render.held(LAYER).live).toBe(pic(1));
+      // the overtaking arm was kept (queued, then promoted), not dropped
+      const h = t.render.held(LAYER);
+      expect([h.armed, h.queued]).toContain(pic(9));
+    });
+
+  it('R3: a two-layer cue: the next cue arming both layers between expectFlip and flipCue evicts neither (m2b)', () => {
+    let injected = false;
+    const t = rig({
+      companion: 2,
+      dur: (k) => (k === pic(1) ? 40 : k.startsWith('si:') ? 5 : 1000),
+      renderDelay: 16,
+      afterOffer: (key, offer) => {
+        if (key !== pic(1) || injected) return;
+        injected = true;
+        offer(LAYER, pic(2), 2);
+        offer(2, tx(2), 2);
+      },
+    });
+    t.watch();
+    t.go(1);
+    t.run(400);
+    expect(injected).toBe(true);
+    const fc = t.flipCues().filter((m) => m.cue === 1);
+    expect(fc).toHaveLength(1);
+    expect(fc[0]!.layers).toEqual([
+      { layer: LAYER, key: pic(1) },
+      { layer: 2, key: tx(1) },
+    ]);
+    expect(acks(t)).toEqual([]);
+    // both layers went live on the same frame: one flip record for the cue, both live keys the cue's
+    expect(ringFlips(t).filter((r) => r.cue === 1)).toHaveLength(1);
+    expect(t.render.held(LAYER).live).toBe(pic(1));
+    expect(t.render.held(2).live).toBe(tx(1));
   });
 
-  it('every record of a run satisfies TRACE_REQUIRED, and beats are never traced', () => {
-    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 300 : 200) });
+  it('R4: a two-layer cue with only the other layer held at +150: one flipCue, stand-in on the slide layer, the held key on the other', () => {
+    const t = rig({ companion: 2, dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
     t.watch();
-    for (let c = 1; c <= 6; c++) {
-      t.go(c, c + 1);
-      t.run(c % 2 ? 100 : 700);
+    t.go(1);
+    t.run(170);
+    const fc = t.flipCues().filter((m) => m.cue === 1);
+    expect(fc).toHaveLength(1);
+    expect(fc[0]!.layers).toEqual([
+      { layer: LAYER, key: standInKey(fb(1)), standIn: true },
+      { layer: 2, key: tx(1) },
+    ]);
+    expect(t.render.held(LAYER).live).toBe(standInKey(fb(1)));
+    expect(t.render.held(2).live).toBe(tx(1));
+  });
+
+  it('R6: a give-up timer 35 ms late: the frame ticks give up at the first tick past due, lateness under a frame (m7)', () => {
+    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000), timerLate: 35 });
+    t.watch();
+    t.go(1);
+    t.run(300);
+    const g = t.records('giveup');
+    expect(g).toHaveLength(1);
+    expect(g[0]!.lateness).toBeLessThanOrEqual(16.7);
+    const f = ringFlips(t).filter((r) => r.cue === 1);
+    expect(f[0]!.what).toBe('standin');
+    expect(f[0]!.at).toBeLessThanOrEqual(150 + 2 * 16.7);
+  });
+
+  it('R7: syncs with the picture, the fallback and the stand-in in flight cancel nothing and send nothing twice', () => {
+    const t = rig({ dur: () => 1000 });
+    t.watch();
+    t.go(1);
+    t.run(10);
+    const n = t.toAsset.length;
+    t.sync();
+    t.run(10);
+    t.sync();
+    t.sync();
+    t.run(10);
+    expect(t.toAsset.slice(n)).toEqual([]);
+  });
+
+  it('R9: a picture that lands just after a newer GO is never presented; its bitmap is closed (m6)', () => {
+    const t = rig({ dur: (k) => (k === pic(1) ? 100 : k.startsWith('si:') ? 5 : 30) });
+    t.watch();
+    t.go(1);
+    t.run(99);
+    t.go(2);
+    t.run(600);
+    expect(ringFlips(t).filter((r) => r.cue === 1 && r.what === 'picture')).toEqual([]);
+    const h = t.render.held(LAYER);
+    expect([h.live, h.armed, h.queued]).not.toContain(pic(1));
+    // the asset side: every decoded bitmap was closed or handed to the render side
+    const b = t.asset.bitmaps();
+    const delivered = t.records('held').filter((r) => r.what === 'picture').length;
+    expect(b.created - b.closed).toBeLessThanOrEqual(delivered);
+    expect(t.records('held').filter((r) => r.key === pic(1))).toEqual([]);
+  });
+
+  it('R10: 200 rapid jumps: bitmaps created == closed + at most the slots held, on both sides', () => {
+    const t = rig({ dur: (k) => (k.startsWith('pic|') ? 120 : k.startsWith('si:') ? 5 : 90) });
+    t.watch();
+    let last = -1;
+    for (let i = 0; i < 200; i++) {
+      last = i % 2 === 0 ? i : 200 - i;
+      t.go(last, i + 1);
+      t.run(40 + (i % 5) * 30);
     }
-    const recs = t.records();
-    expect(recs.length).toBeGreaterThan(10);
-    for (const r of recs) expect(traceMissing(r), r.kind).toEqual([]);
-    const seqBefore = t.trace.snapshot().seq;
-    for (let i = 0; i < 1000; i++)
-      t.pl.onBeat({ t: 'beat', gen: 0, at: t.clock.now(), why: 'timer', work: 0, liveWork: 0, liveOpen: 0 });
-    expect(t.trace.snapshot().seq).toBe(seqBefore);
+    t.run(2000);
+    const r = t.render.bitmaps();
+    // live, armed and queued per layer plus the stand-in slot
+    expect(r.created - r.closed).toBeLessThanOrEqual(4);
+    const a = t.asset.bitmaps();
+    const delivered = t.records('held').filter((x) => x.what === 'picture').length;
+    expect(a.created - a.closed).toBeLessThanOrEqual(delivered);
+    // the last cue ends on screen, never an older one
+    expect(ringFlips(t).at(-1)!.cue).toBe(last);
   });
 });
