@@ -268,6 +268,46 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
     );
   });
 
+  it('refuses a malformed key or size on "Make picture again" and deletes nothing (PP6)', async () => {
+    const { ed, p, key } = await setup();
+    await put(ed, p.id, key, small(), 640);
+    await put(ed, p.id, key, makePng(1920, 1080), 1920);
+    const del = (k: string, q = '') =>
+      ed.fetch(`/presentations/${p.id}/prerenders/${k}${q}`, { method: 'DELETE' });
+    for (const [k, q, code] of [
+      [key, '?size=abc', 'bad_size'],
+      [key, '?size=100', 'bad_size'],
+      [key, '?size=', 'bad_size'],
+      ['zz', '', 'bad_key'],
+    ] as const) {
+      const r = await del(k, q);
+      expect(r.status, `${k} ${q}`).toBe(400);
+      expect((await refusal(r)).code).toBe(code);
+    }
+    expect(picRows(p.id)).toHaveLength(2);
+    expect((await del(key, '?size=640')).status).toBe(204);
+    expect(picRows(p.id).map((r) => r.size)).toEqual([1920]);
+    expect((await del(key)).status).toBe(204);
+    expect(picRows(p.id)).toEqual([]);
+  });
+
+  it('leaves a failure alone when the presentation named has not the key (PP6)', async () => {
+    const { ed, p, key } = await setup();
+    const other = await ed.json<Presentation>('/presentations', {
+      method: 'POST',
+      json: presentationOf([bigSlide('x', 3)], 'Other'),
+    });
+    await ed.fetch(`/presentations/${p.id}/prerenders/${key}/failed`, {
+      method: 'POST',
+      json: { reason: 'r' },
+    });
+    expect(
+      (await ed.fetch(`/presentations/${other.id}/prerenders/${key}`, { method: 'DELETE' })).status,
+    ).toBe(204);
+    const list = await ed.json<{ failures: { key: string }[] }>(`/presentations/${p.id}/prerenders`);
+    expect(list.failures.map((f) => f.key)).toEqual([key]);
+  });
+
   it('answers 423 to "Make picture again" while the presentation is live-locked (PP6)', async () => {
     const { ed, op, p, key } = await setup();
     await put(ed, p.id, key, small());

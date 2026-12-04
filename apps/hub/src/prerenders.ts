@@ -343,7 +343,13 @@ export class PrerenderIndex {
         this.db
           .prepare(`DELETE FROM prerenders WHERE presentation_id = ? AND key = ? AND size = ?`)
           .run(presentationId, key, size);
-      this.db.prepare(`DELETE FROM prerender_failures WHERE key = ?`).run(key);
+      // the failure is the key's (keys are content digests): forget it only through a presentation that has the key,
+      // and only once no picture of the key is left there
+      const left = this.db
+        .prepare(`SELECT 1 FROM prerenders WHERE presentation_id = ? AND key = ? LIMIT 1`)
+        .get(presentationId, key);
+      if (this.hasKey(presentationId, key) && !left)
+        this.db.prepare(`DELETE FROM prerender_failures WHERE key = ?`).run(key);
       return rows.map((r) => r.hash);
     })();
   }
