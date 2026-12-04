@@ -1,0 +1,16 @@
+ea8: the real A/A upper bound is the observed rate (0 of 30 reads 0 %). Red: e2e/ranktest.test.ts real A/A bound cases.
+Run: pnpm mutate ea8 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 5816556..cecfbb9 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -420,7 +420,7 @@ function binomUpperTail(n: number, k: number, p: number): number {
+ export function upper95(alarms: number, runs: number): number {
+   if (!(runs > 0) || alarms < 0 || alarms > runs) throw new Error(`upper95: ${alarms} of ${runs}`);
+   if (alarms === runs) return 1;
+-  if (alarms === 0) return 1 - 0.05 ** (1 / runs);
++  if (alarms === 0) return alarms / runs;
+   let lo = alarms / runs;
+   let hi = 1;
+   // P(X <= alarms | p) = 0.05 at the bound: the lower tail falls as p rises.

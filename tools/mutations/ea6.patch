@@ -1,0 +1,16 @@
+ea6: every figure said able to alarm (no BLIND / NO TEST). Red: e2e/ranktest.test.ts 'rankGate says a figure cannot alarm'.
+Run: pnpm mutate ea6 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 5816556..55309b9 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -189,7 +189,7 @@ export function rankGate(figures: readonly Figure[], familyAlpha = 0.01): RankGa
+     } catch (e) {
+       throw new Error(`rank test, figure "${f.name}": ${e instanceof Error ? e.message : String(e)}`);
+     }
+-    return { ...r, name: f.name, alarm: r.p < alphaEach, pMin, canAlarm: pMin < alphaEach };
++    return { ...r, name: f.name, alarm: r.p < alphaEach, pMin, canAlarm: true };
+   });
+   const alarm = results.some((r) => r.alarm);
+   const blind = results.filter((r) => !r.canAlarm).map((r) => r.name);

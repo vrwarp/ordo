@@ -1,0 +1,16 @@
+ea5: per GO, censored GOs keep their window-local value (no pooled re-censoring). Red: e2e/ranktest.test.ts 'per GO, censored GOs rank above a slower drawn GO of another window'.
+Run: pnpm mutate ea5 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 5816556..d7be906 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -235,7 +235,7 @@ export function armEFigures(pictures: readonly EWindow[], off: readonly EWindow[
+     const all = [...pictures, ...off].flatMap((w) => w.gos);
+     const top = Math.max(...all.map((g) => g.delayMs)) + 1000 / 60;
+     const pool = (ws: readonly EWindow[]) =>
+-      ws.flatMap((w) => w.gos.map((g) => (g.censored ? top : g.delayMs)));
++      ws.flatMap((w) => w.gos.map((g) => (g.censored && top < 0 ? top : g.delayMs)));
+     return [{ name: 'flip delay per GO', pictures: pool(pictures), off: pool(off) }];
+   }
+   const late = (ws: readonly EWindow[]) => ws.map((w) => w.gos.filter((g) => g.late).length);

@@ -1,0 +1,16 @@
+ea4: censorWindow drops undrawn GOs instead of censoring them (survivor bias). Red: e2e/ranktest.test.ts censored GOs cases.
+Run: pnpm mutate ea4 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 5816556..39f7680 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -263,7 +263,7 @@ export function censorWindow(gos: readonly RawGo[], frameMs: number): EWindow {
+   const drawn = gos.filter((g) => g.delayMs !== null).map((g) => g.delayMs as number);
+   const maxDrawn = drawn.length ? Math.max(...drawn) : Number.NEGATIVE_INFINITY;
+   return {
+-    gos: gos.map((g, i) => {
++    gos: gos.filter((g) => g.delayMs !== null).map((g, i) => {
+       if (g.delayMs !== null) return { delayMs: g.delayMs, late: g.late };
+       const base = Math.max(maxDrawn, g.openMs ?? Number.NEGATIVE_INFINITY);
+       if (!Number.isFinite(base))

@@ -1,0 +1,18 @@
+ea9: splitInterleaved takes the first half against the second (a sequential split). Red: e2e/ranktest.test.ts 'splitInterleaved alternates' and the drift case.
+Run: pnpm mutate ea9 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 5816556..543c989 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -394,8 +394,8 @@ export function splitInterleaved(
+   ws: readonly EWindow[],
+   first: 'a' | 'b' = 'a',
+ ): { a: EWindow[]; b: EWindow[] } {
+-  const even = ws.filter((_, i) => i % 2 === 0);
+-  const odd = ws.filter((_, i) => i % 2 === 1);
++  const even = ws.slice(0, Math.ceil(ws.length / 2));
++  const odd = ws.slice(Math.ceil(ws.length / 2));
+   const [a, b] = first === 'a' ? [even, odd] : [odd, even];
+   if (a.length < 2 || b.length < 2 || Math.abs(a.length - b.length) > 1)
+     throw new Error(`splitInterleaved: sides of ${a.length} and ${b.length} windows`);

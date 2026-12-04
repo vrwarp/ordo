@@ -1,0 +1,16 @@
+ea7: minAttainableP takes the smallest values for the first side. Red: e2e/ranktest.test.ts 'smallest p is 1/252'.
+Run: pnpm mutate ea7 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 5816556..8589994 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -172,7 +172,7 @@ export type RankGate = {
+  * the first side), by the same method as the test. With 5 a side and no ties it is 1/252; ties raise it.
+  */
+ export function minAttainableP(x: readonly number[], y: readonly number[]): number {
+-  const s = [...x, ...y].sort((a, b) => b - a);
++  const s = [...x, ...y].sort((a, b) => a - b);
+   return mannWhitneyGreater(s.slice(0, x.length), s.slice(x.length)).p;
+ }
+ 

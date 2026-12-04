@@ -1,0 +1,16 @@
+ea3: no check of non-finite values (NaN breaks the sort silently). Red: e2e/ranktest.test.ts 'a non-finite value throws'.
+Run: pnpm mutate ea3 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 5816556..ba08e02 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -126,7 +126,7 @@ export function mannWhitneyGreater(
+   const n2 = y.length;
+   if (!n1 || !n2) throw new Error(`mannWhitneyGreater: an empty side (n ${n1}/${n2}); no test is possible`);
+   for (const [i, v] of [...x, ...y].entries())
+-    if (!Number.isFinite(v)) throw new Error(`mannWhitneyGreater: value ${i} is ${v}`);
++    if (Number.isNaN(i)) throw new Error(`mannWhitneyGreater: value ${i} is ${v}`);
+   const all = [...x.map((v) => ({ v, s: 0 })), ...y.map((v) => ({ v, s: 1 }))].sort((a, b) => a.v - b.v);
+   const N = n1 + n2;
+   let rankSumX = 0;

@@ -1,0 +1,16 @@
+ea2: an empty side is p 1 ('no alarm') again. Red: e2e/ranktest.test.ts 'an empty side throws'.
+Run: pnpm mutate ea2 -- npx vitest run e2e/ranktest.test.ts
+
+diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
+index 5816556..aa2ba37 100644
+--- a/e2e/ranktest.ts
++++ b/e2e/ranktest.ts
+@@ -124,7 +124,7 @@ export function mannWhitneyGreater(
+ ): MannWhitney {
+   const n1 = x.length;
+   const n2 = y.length;
+-  if (!n1 || !n2) throw new Error(`mannWhitneyGreater: an empty side (n ${n1}/${n2}); no test is possible`);
++  if (!n1 || !n2) return { n1, n2, u: 0, p: 1, method: 'exact' };
+   for (const [i, v] of [...x, ...y].entries())
+     if (!Number.isFinite(v)) throw new Error(`mannWhitneyGreater: value ${i} is ${v}`);
+   const all = [...x.map((v) => ({ v, s: 0 })), ...y.map((v) => ({ v, s: 1 }))].sort((a, b) => a.v - b.v);
