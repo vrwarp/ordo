@@ -2,14 +2,14 @@ e11: gatedWith lets a BLOCKING arm that hangs pass at its deadline (a printed ou
 Run: pnpm mutate e11 -- npx vitest run e2e/reportonly.test.ts
 
 diff --git a/e2e/reportonly.ts b/e2e/reportonly.ts
-index b3c2952..29ec85c 100644
+index 5f9201d..568dba2 100644
 --- a/e2e/reportonly.ts
 +++ b/e2e/reportonly.ts
-@@ -93,6 +93,6 @@ export async function gatedWith(
-     : `${arm}: ${outcome === 'pass' ? 'pass' : `FAIL (${outcome})`}`;
+@@ -119,6 +119,6 @@ export async function gatedWith(
+     lines = [...lines, 'judging was still running at the deadline; errors after it are not seen'];
    const out = [head, ...lines.map((l) => `  ${l}`)];
    for (const l of out) log(l);
--  if (!reportOnly && outcome !== 'pass') throw new Error(out.join('\n'));
-+  if (!reportOnly && outcome !== 'pass' && outcome !== 'deadline') throw new Error(out.join('\n'));
+-  if (outcome === 'error' || (!reportOnly && outcome !== 'pass')) throw new Error(out.join('\n'));
++  if (outcome === 'error' || (!reportOnly && outcome !== 'pass' && outcome !== 'deadline')) throw new Error(out.join('\n'));
    return { outcome, reportOnly, lines };
  }
