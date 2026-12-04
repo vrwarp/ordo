@@ -346,6 +346,24 @@ describe('B1 picture race on the contract fakes (guidance 59; plan C1 tests)', (
     expect(t.flipCues()[0]!.layers[0]!.key).not.toBe(standInKey(fb(1)));
   });
 
+  it('a scheduled GO (the hub at 500 ms ahead): the flip and the give-up wait for it; the wait is not hold', () => {
+    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 3000) });
+    t.watch();
+    t.run(10);
+    const at = t.clock.now() + 500;
+    t.go(1, undefined, { at });
+    t.run(640);
+    expect(t.records('giveup')).toEqual([]);
+    t.run(30);
+    const g = t.records('giveup');
+    expect(g).toHaveLength(1);
+    expect(g[0]!.lateness).toBeLessThan(16);
+    const f = t.flipCues();
+    expect(f).toHaveLength(1);
+    expect(f[0]!.at).toBeGreaterThanOrEqual(at);
+    expect(f[0]!.at0).toBeGreaterThanOrEqual(at + 150);
+  });
+
   it('the give-up is checked on every message and tick: a dead timer still gives up at the first check after due', () => {
     const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000), deadTimers: true });
     t.watch();

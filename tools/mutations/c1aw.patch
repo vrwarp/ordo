@@ -1,0 +1,14 @@
+c1aw: a scheduled GO's wait counts as hold (due ignores its start). Red: apps/output/src/giveup-clock.test.ts 'a scheduled GO: the wait until its start is not hold (due = start + 150)', apps/output/src/picture-link.test.ts 'a scheduled GO (the hub at 500 ms ahead): ...'.
+
+diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+--- a/apps/output/src/giveup-clock.ts
++++ b/apps/output/src/giveup-clock.ts
+@@ -67,7 +67,7 @@
+     const e = this.e;
+     if (e.due !== undefined) return;
+     e.sendAt = this.deps.now();
+-    e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
++    e.due = Math.max(e.receipt, e.sendAt) + PICTURE_FIRST_DRAW_MS;
+     this.arm();
+   }
+ 

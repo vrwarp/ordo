@@ -3,11 +3,11 @@ c1f: the give-up clock anchors at the receipt only (due = receipt + 150: a cue a
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 --- a/apps/output/src/giveup-clock.ts
 +++ b/apps/output/src/giveup-clock.ts
-@@ -59,7 +59,7 @@
+@@ -67,7 +67,7 @@
      const e = this.e;
      if (e.due !== undefined) return;
      e.sendAt = this.deps.now();
--    e.due = Math.max(e.receipt, e.sendAt) + PICTURE_FIRST_DRAW_MS;
+-    e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
 +    e.due = e.receipt + PICTURE_FIRST_DRAW_MS;
      this.arm();
    }

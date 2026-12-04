@@ -54,6 +54,25 @@ describe('B1 give-up clock (guidance 58)', () => {
     expect(t.fired).toEqual([{ cue: 3, at: 5150, lateness: 0, due: 5150 }]);
   });
 
+  it('a scheduled GO: the wait until its start is not hold (due = start + 150)', () => {
+    const t = make();
+    t.to(1000);
+    t.g.go(3);
+    t.g.sent(3, 1500);
+    expect(t.g.entry?.due).toBe(1650);
+    t.to(1649);
+    t.g.check();
+    expect(t.fired).toEqual([]);
+    t.to(1650);
+    expect(t.fired).toEqual([{ cue: 3, at: 1650, lateness: 0, due: 1650 }]);
+    // a start already past changes nothing
+    const u = make();
+    u.to(1000);
+    u.g.go(3);
+    u.g.sent(3, 900);
+    expect(u.g.entry?.due).toBe(1150);
+  });
+
   it('a duplicate GO keeps the first receipt', () => {
     const t = make();
     t.to(1000);

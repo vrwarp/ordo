@@ -6,7 +6,8 @@ import { PICTURE_FIRST_DRAW_MS } from './picture-contract.ts';
  *
  * - `go(cue)` is called in the message handler that RECEIVES the GO, before the state is applied: the receipt is
  *   the anchor. A second copy of the same cue's GO (hub socket and fallback bus, a resync) keeps the first stamp.
- * - `sent(cue)` when the cue's first job is sent and it is not ready: due = max(receipt, sendAt) + 150, so a cue
+ * - `sent(cue)` when the cue's first job is sent and it is not ready: due = max(receipt, sendAt) + 150 (a scheduled
+ *   GO adds its start: the wait until the hub's `at` is not hold), so a cue
  *   already live when its job is first sent (render restart, late rows, take-over, hub restart) gives up 150 ms
  *   after that send, never at once (the liveSince rule). Idempotent: a `missing` after the probe, a resend, never
  *   moves `due`. `resend(cue)` (a render restart) clears due and keeps the receipt, so the next `sent` anchors anew.
@@ -53,8 +54,12 @@ export class GiveUpClock {
     return true;
   }
 
-  /** The cue's first job was sent and it is not ready: arm at max(receipt, now) + 150. Never re-anchors. */
-  sent(cue: number): void {
+  /**
+   * The cue's first job was sent and it is not ready: arm at max(receipt, now) + 150. Never re-anchors. A
+   * scheduled GO (the hub's `at` in the future, guidance 58 1b point 5) passes `startsAt`, that time on this
+   * monotonic clock: the wait until then is not hold, so due = max(receipt, now, startsAt) + 150.
+   */
+  sent(cue: number, startsAt?: number): void {
     if (this.e?.cue !== cue) {
       this.disarm();
       this.e = { cue, receipt: this.deps.now() };
@@ -62,7 +67,7 @@ export class GiveUpClock {
     const e = this.e;
     if (e.due !== undefined) return;
     e.sendAt = this.deps.now();
-    e.due = Math.max(e.receipt, e.sendAt) + PICTURE_FIRST_DRAW_MS;
+    e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
     this.arm();
   }
 

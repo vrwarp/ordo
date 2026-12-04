@@ -3,11 +3,11 @@ c1h: sent re-anchors on every call. Red: apps/output/src/giveup-clock.test.ts 's
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 --- a/apps/output/src/giveup-clock.ts
 +++ b/apps/output/src/giveup-clock.ts
-@@ -57,7 +57,6 @@
+@@ -65,7 +65,6 @@
        this.e = { cue, receipt: this.deps.now() };
      }
      const e = this.e;
 -    if (e.due !== undefined) return;
      e.sendAt = this.deps.now();
-     e.due = Math.max(e.receipt, e.sendAt) + PICTURE_FIRST_DRAW_MS;
+     e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
      this.arm();

@@ -382,7 +382,9 @@ export class PictureLink implements PictureClient {
           this.sendFallbackFor(e);
           if (!e.picFailed && !e.picJob) e.picJob = this.sendPicture(s, 'live', e.go);
           if (!e.siJob && this.slot.get(s.layer) !== e.siKey) e.siJob = this.sendStandIn(s, 'live', e.go);
-          this.giveUp.sent(e.cue);
+          // A scheduled GO (the hub's `at` ahead): the flip waits for it, and so does the give-up.
+          const wait = s.at - this.d.hubNow();
+          this.giveUp.sent(e.cue, wait > 0 ? this.d.now() + wait : undefined);
         } else {
           // A re-draw of the cue on screen: no stand-in, no give-up; the old content stays until the new one is held.
           this.sendFallbackFor(e);
