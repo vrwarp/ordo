@@ -173,6 +173,10 @@ temporary mutation); every red was reverted before the commit.
   and a 90 % cut both 'verify' with "1920: ", every canvas zeroed). Red: tools/mutations/hubops-1920 (no 1920 check)
   "opaque row: expected true to be false". Green: bake.browser.test.ts 52 of 52 (12:11Z-12:13Z, heavy lock).
   Comments at :648 and :818 (S6) corrected; design/29 gets one "As built in B1" line at the encode step.
+- Whole unit suite with S5 (12:18Z-12:40Z, heavy lock, taskset 2,3, nice 19): 7566 passed, 1 failed:
+  prerender-version.test.ts "The drawing sources changed (digest 9dcc86d7...)": bake.ts is a drawing source. The
+  pixels are the same (the files are written as before; only a check is added), so the digest is recorded at version 1
+  in the S5 commit itself (folded in before the push; no red commit pushed).
 - 70 section 4 (left open by the ticket, unchanged): a 3840 PNG over 32 MiB still fails the bake though never sent;
   the 3840 encode and verify still run and are thrown away.
 
