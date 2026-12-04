@@ -19,6 +19,9 @@ function chromiumDevice(name: string) {
 // `screen` reaches a context only through contextOptions (the test runner does not pass a descriptor's
 // `screen`); the phone class reads it (lib/layout.ts isPhone).
 const PHONE_SPECS = /e2e\/phone\/.*\.spec\.ts/;
+// The B1 picture arms run in their own CI job at retries 0 (ci.yml "picture-arms"), never in a retried shard: the
+// shards set ORDO_E2E_NO_PICTURE_ARMS and leave both files out (pptx-prerender-import.spec.ts stays in).
+const NO_ARMS = process.env.ORDO_E2E_NO_PICTURE_ARMS ? [/e2e\/prerender(-lo)?\.spec\.ts$/] : [];
 const TABLET_SPECS = /e2e\/ipad\/.*\.spec\.ts/;
 export const E2E = {
   port: PORT,
@@ -37,6 +40,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.ORDO_CI ? 1 : 0,
+  // A test.only left in a spec would run one test and report green (guidance 3 A13).
+  forbidOnly: !!process.env.CI,
   reporter: process.env.ORDO_CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     ...devices['Desktop Chrome'],
@@ -46,7 +51,7 @@ export default defineConfig({
   },
   projects: [
     // The venue PC: Chromium desktop, every spec except the iPad and phone ones.
-    { name: 'chromium', testIgnore: /e2e\/(ipad|phone|electron)\// },
+    { name: 'chromium', testIgnore: [/e2e\/(ipad|phone|electron)\//, ...NO_ARMS] },
     // The Electron shell (apps/shell, design/23 "Projects"): the specs start the shell themselves with
     // Playwright's Electron driver, on a hub of their own; no browser of the suite is used. They skip without
     // the Electron binary or a display (CI's job has both and they run or fail there).

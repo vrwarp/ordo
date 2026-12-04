@@ -13,8 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Six jobs side by side (design/23 "CI"): lint, types, unit tests and the builds (check, 45 minutes); the
-  # end-to-end suite in two shards (e2e, 90 minutes: its limit counts the set-up of a slow runner, see there) and
+  # Seven jobs side by side (design/23 "CI"): lint, types, unit tests and the builds (check, 45 minutes); the
+  # end-to-end suite in two shards (e2e, 90 minutes: its limit counts the set-up of a slow runner, see there); the
+  # B1 picture arms at retries 0 (picture-arms, 60 minutes); and
   # the phone and Android tablet projects (e2e-phones, 60 minutes); the Electron shell against a real hub (e2e-shell); the renderer goldens in a pinned container
   # (goldens); the fidelity ratchets (fidelity).
   check:
@@ -110,16 +111,25 @@ jobs:
       # iPad editing (design/15): the webkit-ipad and webkit-ipad-portrait projects run in the same `pnpm e2e`.
       - name: Install Playwright WebKit
         run: pnpm exec playwright install --with-deps webkit
-      # Tests tagged @nightly (the long and the 2-CPU-sensitive picture arms, owner decision Q124.a) run in
-      # nightly.yml with retries 0, not here: under ORDO_CI a failing test is retried once, which would hide a
-      # 1-in-10 failure. Shard counts with the tag left out (re-derived 2026-12-03, before the arms): 93 and 93.
-      # The JSON report is kept on every run: a picture test that passed only on its retry ("flaky") is a failure
-      # for the release gate (design/23 "CI"), and a green run uploads nothing else.
+      # The picture arms (e2e/prerender.spec.ts, e2e/prerender-lo.spec.ts) are not in these shards: the job
+      # picture-arms below runs them at retries 0 (under ORDO_CI a failing test is retried once here, which would
+      # hide a 1-in-10 failure; owner decision Q124.a), and nightly.yml the @nightly ones. Shard counts without the
+      # arms (re-derived 2026-12-04 with the arms written, `--list`, three projects): 93 and 93 (101 and 99 if the
+      # arms were left in). The JSON report is kept on every run; the step after this one fails the job when a test
+      # of any other prerender file passed only on its retry.
       - name: End-to-end tests (Chromium venue PC, WebKit iPad)
-        run: pnpm e2e --shard=${{ matrix.shard }}/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert @nightly --reporter=list,html,json
+        run: pnpm e2e --shard=${{ matrix.shard }}/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert '@nightly(\s|$)' --reporter=list,html,json
         env:
           ORDO_CI: "1"
+          ORDO_E2E_NO_PICTURE_ARMS: "1"
           PLAYWRIGHT_JSON_OUTPUT_FILE: e2e-report-${{ matrix.shard }}.json
+          PLAYWRIGHT_HTML_OPEN: never
+      # A picture test (a file named *prerender*) that failed first and passed on its retry is a failure: the
+      # release gate counts it so (design/23 "CI"), and here it fails the job.
+      - name: No picture test passed only on its retry
+        if: always()
+        shell: bash
+        run: node tools/arms-ran.mjs --no-flaky e2e-report-${{ matrix.shard }}.json prerender
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -135,6 +145,55 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  # The B1 picture arms that run on every pull request (design/29 B1, owner decision Q124.a): the arms on the hub
+  # without LibreOffice that are not @nightly. Retries 0: ORDO_CI is unset on purpose and --retries=0 says so too,
+  # so a failure cannot hide behind a retry; --forbid-only: a test.only would run one arm and report green. The
+  # @nightly arms run in nightly.yml. "Every listed arm ran and passed": a skipped arm is not a passed one.
+  picture-arms:
+    name: End-to-end, picture arms (retries 0)
+    runs-on: ubuntu-24.04
+    # Set-up as the shards (3 to 34 minutes on a slow mirror) plus the arms: about 14 tests, 6 minutes locally on
+    # two CPUs (E-arms notes), so 60 leaves room for a slow runner.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: System tools for the media pipeline and bundled fonts
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: The arms this job judges
+        shell: bash
+        run: |
+          nproc
+          pnpm e2e --list --project=chromium --grep-invert '@nightly(\s|$)' e2e/prerender.spec.ts e2e/prerender-lo.spec.ts | tee arms-list.txt
+          grep -Eq '^Total: [1-9][0-9]* tests? in' arms-list.txt
+      - name: Picture arms (retries 0)
+        run: pnpm e2e --project=chromium --grep-invert '@nightly(\s|$)' --retries=0 --forbid-only --reporter=list,json,html e2e/prerender.spec.ts e2e/prerender-lo.spec.ts
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/picture-arms.json
+          PLAYWRIGHT_HTML_OPEN: never
+      - name: Every listed arm ran and passed
+        if: always()
+        shell: bash
+        run: node tools/arms-ran.mjs arms-list.txt test-results/picture-arms.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: picture-arms
+          path: |
+            playwright-report
+            test-results
+          retention-days: 14
 
   # Phones and an Android tablet (design/28 §8, design/23 "CI"): WebKit iPhone 13 and Chromium Pixel 5 on
   # e2e/phone/, Chromium Galaxy Tab S4 on the iPad specs (the Android Chrome model: e2e/touchdevice.ts).
