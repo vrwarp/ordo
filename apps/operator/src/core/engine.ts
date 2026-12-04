@@ -49,6 +49,7 @@ import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '
 import { SearchIndex } from '../lib/search.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
 import { diffLibrary, LibraryStore } from './libraryStore.ts';
+import { localResolveCaps } from './localResolve.ts';
 import type {
   CallName,
   CoreStats,
@@ -872,7 +873,7 @@ export class CoreEngine {
           }
         : undefined,
       playlistId,
-      { digest: localDigest, warn: (m) => this.log('warn', m) },
+      { digest: localDigest, ...localResolveCaps(), warn: (m) => this.log('warn', m) },
     );
   }
 
