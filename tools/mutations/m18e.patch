@@ -1,0 +1,31 @@
+m18e: the screen remembers the last picture row it used for a slide (by presentation and slide id) and draws it when the hub lists none, so after an edit (the next service lists no picture of the edited slide until its new one is made) the slide shows its OLD picture. Red: e2e/prerender.spec.ts "S7c ..." on its post-edit oracle 'the old picture shown for the edited slide (its stand-by row)'.
+Run: pnpm mutate m18e -- bash -c 'pnpm -s build && taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7c'
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 4f5d856..e8da7f8 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -218,6 +218,8 @@ export class SlotMirror {
+  * for this output's look, prepares any content the render worker does not hold, schedules the flips and
+  * drives the host's media elements.
+  */
++const SLIDE_PICTURE_MEMO = new Map<string, { file: string; size: number }>();
++
+ export class LinkCore {
+   readonly link: OutputLink;
+   private store: StreamStore;
+@@ -764,9 +766,13 @@ export class LinkCore {
+       r.slideId === d.slideId &&
+       r.size <= PICTURE_MAX_WIDTH &&
+       !r.standby;
++    const memo = `${d.presentationId}/${d.slideId}`;
+     const row =
+-      [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
++      [...(state.prerendered ?? [])].reverse().find(fits) ??
++      (state.resolved?.prerenders ?? []).find(fits) ??
++      SLIDE_PICTURE_MEMO.get(memo);
+     if (!row) return undefined;
++    SLIDE_PICTURE_MEMO.set(memo, row);
+     const pictureKey = `pic|${row.file}|${row.size}`;
+     if (this.pictures?.hasFailed(pictureKey)) return undefined;
+     const w = Math.min(row.size, PICTURE_MAX_WIDTH);
