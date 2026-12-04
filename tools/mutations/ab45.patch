@@ -1,0 +1,18 @@
+ab45: Canvas 2D coverOf ignores the composite scale (a crossfade's rect stops at the scaled picture's bitmap size). Red: the compositor golden case scaled-over-sprite (sprite -> scaled fade; Canvas 2D against the reference); scaled-fade stays green (its 'from' covers the frame); read the case line.
+Run: pnpm mutate ab45 -- pnpm --filter @ordo/renderer golden:compositor --case scaled-over-sprite
+
+diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+index e1d20b8..2b249f3 100644
+--- a/packages/renderer/src/canvas2d.ts
++++ b/packages/renderer/src/canvas2d.ts
+@@ -255,8 +255,8 @@ export class Canvas2DCompositor implements Compositor {
+       if (!b) return;
+       x0 = s.x;
+       y0 = s.y;
+-      x1 = s.x + drawnPx(b.width, s.scale);
+-      y1 = s.y + drawnPx(b.height, s.scale);
++      x1 = s.x + b.width;
++      y1 = s.y + b.height;
+     }
+     if (x0 < m[0]!) m[0] = x0;
+     if (y0 < m[1]!) m[1] = y0;

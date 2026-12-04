@@ -1,0 +1,16 @@
+ab46: Canvas 2D drawSource draws a scaled picture at its bitmap size. Red: the compositor golden cases scaled-over-sprite and scaled-hole-over-sprite (Canvas 2D against the reference, the right-edge probe); read the case lines.
+Run: pnpm mutate ab46 -- pnpm --filter @ordo/renderer golden:compositor --case scaled-over-sprite --case scaled-hole-over-sprite
+
+diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+index e1d20b8..d405367 100644
+--- a/packages/renderer/src/canvas2d.ts
++++ b/packages/renderer/src/canvas2d.ts
+@@ -311,7 +311,7 @@ export class Canvas2DCompositor implements Compositor {
+     // upscaled by their composite scale (a B1 picture decoded at 1920 on a wider window, `Stack.scale`).
+     if (s.kind === SRC_BITMAP) {
+       const b = s.bitmap;
+-      if (b) ctx.drawImage(b, s.x, s.y, drawnPx(b.width, s.scale), drawnPx(b.height, s.scale));
++      if (b) ctx.drawImage(b, s.x, s.y, b.width, b.height);
+       return;
+     }
+     if (s.kind === SRC_SCENE) {

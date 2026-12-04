@@ -1,0 +1,16 @@
+ab47: a scaled picture counts as opaque whatever its alpha (its hole hides the layers under it). Red: the compositor golden case scaled-hole-over-sprite (the hole probe, Canvas 2D against the reference); read the case line.
+Run: pnpm mutate ab47 -- pnpm --filter @ordo/renderer golden:compositor --case scaled-hole-over-sprite
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index e3eae3c..d34111a 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -580,7 +580,7 @@ export class LayerStack<B> {
+     s.x = offset(c.x);
+     s.y = offset(c.y);
+     s.scale = s.kind === SRC_BITMAP ? compositeScale(c.scale) : 1;
+-    s.opaque = c.opaque === true && s.kind === SRC_BITMAP && s.x === 0 && s.y === 0;
++    s.opaque = (c.opaque === true || s.scale > 1) && s.kind === SRC_BITMAP && s.x === 0 && s.y === 0;
+     s.videoSlot = c.videoSlot ?? -1;
+     s.fit = c.fit ?? FIT_COVER;
+     s.cueIndex = c.cueIndex ?? -1;

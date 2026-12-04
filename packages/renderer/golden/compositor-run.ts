@@ -16,6 +16,8 @@ import type { Limits, RunResult } from './compositor-page.ts';
  *
  *   pnpm --filter @ordo/renderer golden:compositor             compare
  *   pnpm --filter @ordo/renderer golden:compositor --images    write every case's images
+ *   pnpm --filter @ordo/renderer golden:compositor --case scaled   only the cases whose name holds `scaled`
+ *                                                                  (repeatable; strips run only when named)
  *
  * WebGPU runs on SwiftShader: `--enable-unsafe-webgpu --use-angle=swiftshader` plus Vulkan SwiftShader
  * (`--use-vulkan=swiftshader --enable-features=Vulkan`, the set of design/23); with the ANGLE flags alone
@@ -27,6 +29,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
 const outDir = join(root, 'test-results/compositor-golden');
 const allImages = process.argv.includes('--images');
+const only = process.argv.flatMap((a, i, all) => (a === '--case' && all[i + 1] ? [all[i + 1]!] : []));
 const LIMITS: Limits = {
   // WebGPU against Canvas 2D: per channel 0..255, and the fraction of pixels allowed over it (design/27).
   tolerance: 40,
@@ -91,7 +94,7 @@ async function main(): Promise<number> {
     await page.goto('https://golden.test/');
     console.log(`golden:compositor: ${await browser.version()}, flags ${FLAGS.join(' ')}`);
     r = await page.evaluate(
-      ([src, limits, images]) =>
+      ([src, limits, images, cases]) =>
         new Promise<RunResult>((res, rej) => {
           const w = new Worker(URL.createObjectURL(new Blob([src as string], { type: 'text/javascript' })));
           const timer = setTimeout(() => rej(new Error('compositor golden timed out')), 240_000);
@@ -103,9 +106,9 @@ async function main(): Promise<number> {
             clearTimeout(timer);
             rej(new Error(ev.message));
           };
-          w.postMessage({ limits, images });
+          w.postMessage({ limits, images, only: cases });
         }),
-      [script, LIMITS, allImages] as const,
+      [script, LIMITS, allImages, only] as const,
     );
   } finally {
     await browser.close();
@@ -116,13 +119,20 @@ async function main(): Promise<number> {
     `golden:compositor: compositor ${r.gpuKind}, ${r.size.width}x${r.size.height}, over textures ${(r.overBytes / 1e6).toFixed(2)} MB; ` +
       (r.canvas2dScenes ? 'Canvas 2D draws scenes' : 'Canvas 2D draws no scene video'),
   );
-  let failures = r.ok ? 0 : r.results.length ? 0 : 1;
+  // A failed run without a failed case (no results, or WebGPU not run: only the Canvas 2D half of the cases with
+  // `c2dRef` was checked, guidance 52 part 4.9) is one failure: the golden never passes without WebGPU.
+  let failures = r.ok || r.results.some((c) => !c.ok) ? 0 : 1;
   for (const c of r.results) {
     const ref = `ref ${pct(c.gpuVsRef.differing, c.gpuVsRef.total)} (max ${c.gpuVsRef.maxDelta})`;
     const c2d = c.gpuVs2d
       ? `2d ${pct(c.gpuVs2d.differing, c.gpuVs2d.total)} (max ${c.gpuVs2d.maxDelta})`
       : '2d skipped';
-    console.log(`  ${c.name}: ${c.ok ? 'ok' : 'MISMATCH'} (${ref}; ${c2d})`);
+    const c2dRef = c.c2dVsRef
+      ? `; 2d vs ref ${pct(c.c2dVsRef.differing, c.c2dVsRef.total)} (max ${c.c2dVsRef.maxDelta})`
+      : '';
+    console.log(
+      `  ${c.name}: ${c.ok ? 'ok' : 'MISMATCH'} (${c.gpuNotRun ? 'webgpu not run' : `${ref}; ${c2d}`}${c2dRef})`,
+    );
     for (const p of c.probes)
       if (!p.ok) console.log(`    probe failed: ${p.what}: got ${p.got} want ${p.want}`);
     if (c.error) console.log(`    error: ${c.error}`);

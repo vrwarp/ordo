@@ -11,6 +11,7 @@ import {
   SRC_VIDEO,
   type Stack,
   type StackContent,
+  drawnPx,
   fitRect,
 } from '../src/stacks.ts';
 
@@ -187,6 +188,36 @@ const photo = canvas(W, H, (c) => {
   c.fill();
 });
 
+/**
+ * B1 pictures drawn at a composite scale (guidance 52 part 4): a `w` x `h` picture of the frame (a gradient, the
+ * panels of a slide scaled to it) with a solid EDGE band 16 drawn px wide at its right and bottom edges, so a probe
+ * there has an exact colour whatever the filter. `hole` clears a centre box: the picture is then not opaque.
+ */
+const EDGE: [number, number, number] = [200, 40, 120];
+function scaledSrc(w: number, h: number, seed: number, hole = false): Canvas {
+  return canvas(w, h, (c) => {
+    const g = c.createLinearGradient(0, h, w, 0);
+    g.addColorStop(0, seed % 2 ? '#16405a' : '#3a2d16');
+    g.addColorStop(1, seed % 2 ? '#a2c84a' : '#4ac8b4');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    c.save();
+    c.scale(w / W, h / H);
+    panels(c, seed);
+    c.restore();
+    c.fillStyle = `rgb(${EDGE.join(',')})`;
+    c.fillRect(w - (16 * w) / W, 0, (16 * w) / W, h);
+    c.fillRect(0, h - (16 * h) / H, w, (16 * h) / H);
+    if (hole) c.clearRect(w * 0.3, h * 0.5, w * 0.4, h * 0.4);
+  });
+}
+/** 320x180 at scale 2: the frame exactly. */
+const halfPhoto = scaledSrc(W / 2, H / 2, 5);
+/** 480x270 at scale 4/3: 640 x 360 exactly, through a fractional step. */
+const fracPhoto = scaledSrc(480, 270, 6);
+/** 320x180 at scale 2 with a transparent centre box. */
+const halfHole = scaledSrc(W / 2, H / 2, 7, true);
+
 const lowerThird = canvas(W, H, (c) => {
   c.fillStyle = 'rgba(0,0,0,0.6)';
   c.fillRect(0, H * 0.72, W, H * 0.18);
@@ -296,7 +327,7 @@ const S = {
 // ---- Cases ---------------------------------------------------------------------------------------------
 
 type Content =
-  | { kind: 'bitmap'; src: Canvas; tight?: boolean; opaque?: boolean }
+  | { kind: 'bitmap'; src: Canvas; tight?: boolean; opaque?: boolean; scale?: number }
   | { kind: 'video'; slot: number; fit: number }
   | { kind: 'scene'; scene: Scene; slot: number; gen: number };
 
@@ -310,6 +341,8 @@ type Case = {
   progress?: number;
   /** Pixels (logical px) that must show a colour, e.g. the poster when the video is not shown. */
   probes?: { x: number; y: number; rgb: [number, number, number]; what: string }[];
+  /** Also compare Canvas 2D with the reference (the scaled cases): blocking when WebGPU is not acquired too. */
+  c2dRef?: boolean;
 };
 
 const centre = (s: Scene) => {
@@ -328,6 +361,14 @@ const slide = (to: Content, from?: Content, fade = !!from): LayerSpec => ({
   fade,
 });
 const sc = (scene: Scene, slot = 2, gen = 1): Content => ({ kind: 'scene', scene, slot, gen });
+const scaled = (src: Canvas, scale: number, isOpaque = true): Content => ({
+  kind: 'bitmap',
+  src,
+  scale,
+  opaque: isOpaque,
+});
+/** A probe of the EDGE band at frame px (x, y) (probes are in 1920-logical px). */
+const edge = (x: number, y: number, what: string) => ({ x: x / SCALE, y: y / SCALE, rgb: EDGE, what });
 
 export const CASES: Record<string, Case> = {
   'scene-stretch': { layers: [bg, slide(sc(S.stretch))], frames: [[2, clipA, 1]] },
@@ -522,6 +563,46 @@ export const CASES: Record<string, Case> = {
     frames: [],
     progress: 0.5,
   },
+  // B1 pictures at a composite scale (guidance 52 part 4): a 1920 picture on a wider window is drawn `scale`
+  // times its size, its drawn rect in whole device px (drawnPx), to the frame's last row and column.
+  'scaled-opaque': {
+    layers: [bg, slide(sprite(band)), { layer: LAYER_INDEX.props, to: scaled(halfPhoto, 2) }],
+    frames: [],
+    probes: [
+      edge(W - 2, H / 2, 'right edge'),
+      edge(W / 2, H - 2, 'bottom edge'),
+      edge(W - 2, H - 2, 'corner'),
+    ],
+    c2dRef: true,
+  },
+  'scaled-fade': {
+    layers: [{ layer: LAYER_INDEX.background, from: opaque(photo), to: scaled(halfPhoto, 2), fade: true }],
+    frames: [],
+    progress: 0.5,
+    c2dRef: true,
+  },
+  'scaled-fractional': {
+    layers: [{ layer: LAYER_INDEX.background, to: scaled(fracPhoto, 4 / 3) }, slide(sprite(lowerThird))],
+    frames: [],
+    probes: [edge(W - 2, 40, 'right edge'), edge(40, H - 2, 'bottom edge')],
+    c2dRef: true,
+  },
+  'scaled-over-sprite': {
+    layers: [bg, slide(scaled(halfHole, 2, false), sprite(band))],
+    frames: [],
+    progress: 0.5,
+    c2dRef: true,
+  },
+  'scaled-hole-over-sprite': {
+    layers: [bg, slide(sprite(band)), { layer: LAYER_INDEX.props, to: scaled(halfHole, 2, false) }],
+    frames: [],
+    probes: [
+      edge(W - 2, H / 2, 'right edge'),
+      // Inside the hole (frame px 192..448 x 180..324), on the band's white bar (y 232..258): the band shows.
+      { x: 320 / SCALE, y: 245 / SCALE, rgb: [255, 255, 255], what: 'the hole shows the band under it' },
+    ],
+    c2dRef: true,
+  },
 };
 
 /**
@@ -606,7 +687,8 @@ class Side {
       return b;
     };
     if (c.kind === 'bitmap') {
-      if (!c.tight) return { key, kind: SRC_BITMAP, bitmap: await bmp(c.src), opaque: c.opaque };
+      if (!c.tight)
+        return { key, kind: SRC_BITMAP, bitmap: await bmp(c.src), opaque: c.opaque, scale: c.scale };
       const t = spriteOf(c.src);
       return { key, kind: SRC_BITMAP, bitmap: await bmp(t.canvas), x: t.x, y: t.y };
     }
@@ -709,9 +791,30 @@ function bilinear(p: Px, u: number, v: number, out: Float32Array): void {
   }
 }
 
-/** Pixel (x, y) of the frame from a bitmap placed at (ox, oy), premultiplied; 0 outside it. */
-function placed(p: Px | undefined, ox: number, oy: number, x: number, y: number, out: Float32Array): void {
+/**
+ * Pixel (x, y) of the frame from a bitmap placed at (ox, oy) and drawn `sc` times its size, premultiplied; 0
+ * outside it. At scale 1 the bitmap's own pixel; otherwise the drawn rect is drawnPx of each side and the sample is
+ * the WebGPU shader's (bitmapUv): the fragment centre divided by the scale, clamped to the texel centres.
+ */
+function placed(
+  p: Px | undefined,
+  ox: number,
+  oy: number,
+  x: number,
+  y: number,
+  out: Float32Array,
+  sc = 1,
+): void {
   out.fill(0);
+  if (p && sc !== 1) {
+    const dw = drawnPx(p.w, sc);
+    const dh = drawnPx(p.h, sc);
+    if (x < ox || y < oy || x >= ox + dw || y >= oy + dh) return;
+    const px = Math.min(Math.max((x + 0.5 - ox) / sc, 0.5), dw / sc - 0.5);
+    const py = Math.min(Math.max((y + 0.5 - oy) / sc, 0.5), dh / sc - 0.5);
+    bilinear(p, px / p.w, py / p.h, out);
+    return;
+  }
   const sx = x - ox;
   const sy = y - oy;
   if (!p || sx < 0 || sy < 0 || sx >= p.w || sy >= p.h) return;
@@ -724,7 +827,15 @@ function stackColour(side: Side, s: Stack<ImageBitmap>, x: number, y: number, ou
   const v = side.engine.video;
   out.fill(0);
   if (s.kind === SRC_BITMAP || s.kind === SRC_SCENE)
-    placed(s.bitmap ? side.px.get(s.bitmap) : undefined, s.x, s.y, x, y, out);
+    placed(
+      s.bitmap ? side.px.get(s.bitmap) : undefined,
+      s.x,
+      s.y,
+      x,
+      y,
+      out,
+      s.kind === SRC_BITMAP ? s.scale : 1,
+    );
   if (s.kind === SRC_VIDEO) {
     const fr = v.frames[s.videoSlot]!;
     const p = side.px.get(fr)!;
@@ -843,6 +954,10 @@ export type CaseResult = {
   gpuVsRef: Diff;
   /** null: skipped (the Canvas 2D compositor drew no scene video in the `canvas2dScenes` probe). */
   gpuVs2d: Diff | null;
+  /** Canvas 2D against the reference (cases with `c2dRef`), within the WebGPU-vs-2D bounds. */
+  c2dVsRef?: Diff;
+  /** The WebGPU half was not run (WebGPU not acquired): `gpuVsRef` is then empty. */
+  gpuNotRun?: boolean;
   probes: { what: string; ok: boolean; got: number[]; want: number[] }[];
   error?: string;
   images?: { gpu: string; ref: string; c2d: string };
@@ -878,7 +993,96 @@ async function canvas2dDrawsScenes(c2d: Side, cache: Map<Canvas, Px>): Promise<b
   return px[i]! > 200 && px[i + 1]! > 200 && px[i + 2]! > 200;
 }
 
-async function run(lim: Limits, images: boolean): Promise<RunResult> {
+/** A case is run when no filter is given or its name contains one of `only`. */
+const picked = (name: string, only: string[]) => only.length === 0 || only.some((o) => name.includes(o));
+
+const EMPTY: Diff = { differing: 0, total: W * H, maxDelta: 0 };
+
+/** Probes of `k` on the images given, each within the WebGPU-vs-2D tolerance. */
+function probe(
+  k: Case,
+  lim: Limits,
+  imgs: readonly (readonly [Uint8ClampedArray, string])[],
+): CaseResult['probes'] {
+  const out: CaseResult['probes'] = [];
+  for (const p of k.probes ?? []) {
+    const x = Math.round(p.x * SCALE);
+    const y = Math.round(p.y * SCALE);
+    const i = (y * W + x) * 4;
+    for (const [img, label] of imgs) {
+      const got = [img[i]!, img[i + 1]!, img[i + 2]!];
+      const ok = got.every((v, j) => Math.abs(v - p.rgb[j]!) <= lim.tolerance);
+      out.push({ what: `${p.what} (${label})`, ok, got, want: p.rgb });
+    }
+  }
+  return out;
+}
+
+/**
+ * Without WebGPU (guidance 52 part 4.9) the cases with `c2dRef` still check Canvas 2D against the reference and
+ * their probes; the run stays failed (`result.ok` false: the WebGPU half was not run).
+ */
+async function runCanvasOnly(
+  lim: Limits,
+  images: boolean,
+  only: string[],
+  c2d: Side,
+  cache: Map<Canvas, Px>,
+  result: RunResult,
+): Promise<void> {
+  for (const [name, k] of Object.entries(CASES)) {
+    if (!k.c2dRef || !picked(name, only)) continue;
+    const now = await c2d.run(k, cache);
+    const c = c2d.read();
+    const ref = reference(c2d, now);
+    const r: CaseResult = {
+      name,
+      ok: true,
+      gpuVsRef: EMPTY,
+      gpuVs2d: null,
+      c2dVsRef: diff(c, ref, lim.tolerance),
+      gpuNotRun: true,
+      probes: probe(k, lim, [[c, 'canvas 2d']]),
+    };
+    r.ok = !(r.c2dVsRef!.differing / r.c2dVsRef!.total > lim.maxFraction || r.probes.some((p) => !p.ok));
+    if (!r.ok || images) r.images = { gpu: await png(ref), ref: await png(ref), c2d: await png(c) };
+    result.results.push(r);
+    c2d.reset();
+  }
+}
+
+/**
+ * Whether an acquired WebGPU compositor draws at all: the background alone on both sides must agree. Some
+ * containers acquire SwiftShader WebGPU that reads back black and then loses its device; the run is then
+ * treated as one without WebGPU (the reason is returned, null when WebGPU draws).
+ */
+async function webgpuUnusable(
+  gpu: Side,
+  c2d: Side,
+  lim: Limits,
+  cache: Map<Canvas, Px>,
+): Promise<string | null> {
+  const k: Case = { layers: [bg], frames: [] };
+  try {
+    await gpu.run(k, cache);
+  } catch (err) {
+    return `the WebGPU side did not draw (${(err as Error).message})`;
+  }
+  await c2d.run(k, cache);
+  const g = gpu.read();
+  const c = c2d.read();
+  gpu.reset();
+  c2d.reset();
+  const d = diff(g, c, lim.tolerance);
+  const lost = gpu.engine.telemetry().gpuLost;
+  if (d.differing / d.total > lim.maxFraction || lost)
+    return `WebGPU acquired but its frame differs from Canvas 2D on ${pct(d)} of the background${lost ? `, device lost ${lost}x` : ''}`;
+  return null;
+}
+
+const pct = (d: Diff) => `${((d.differing / d.total) * 100).toFixed(1)}%`;
+
+async function run(lim: Limits, images: boolean, only: string[] = []): Promise<RunResult> {
   const gpu = new Side(true);
   const c2d = new Side(false);
   const gpuKind = await gpu.start();
@@ -892,12 +1096,15 @@ async function run(lim: Limits, images: boolean): Promise<RunResult> {
     size: { width: W, height: H },
     results: [],
   };
-  if (gpuKind !== 'webgpu') {
+  const unusable = gpuKind === 'webgpu' ? await webgpuUnusable(gpu, c2d, lim, cache) : null;
+  if (gpuKind !== 'webgpu' || unusable) {
     result.ok = false;
-    result.error = `WebGPU unavailable: ${gpu.engine.telemetry().error ?? gpuKind}`;
+    result.error = `WebGPU unavailable: ${unusable ?? gpu.engine.telemetry().error ?? gpuKind}`;
+    await runCanvasOnly(lim, images, only, c2d, cache, result);
     return result;
   }
   for (const [name, k] of Object.entries(CASES)) {
+    if (!picked(name, only)) continue;
     const now = await gpu.run(k, cache);
     await c2d.run(k, cache);
     const g = gpu.read();
@@ -909,27 +1116,20 @@ async function run(lim: Limits, images: boolean): Promise<RunResult> {
       ok: true,
       gpuVsRef: diff(g, ref, lim.refTolerance),
       gpuVs2d: scenes && !result.canvas2dScenes ? null : diff(g, c, lim.tolerance),
-      probes: [],
-    };
-    for (const p of k.probes ?? []) {
-      const x = Math.round(p.x * SCALE);
-      const y = Math.round(p.y * SCALE);
-      const i = (y * W + x) * 4;
-      for (const [img, label] of [
+      c2dVsRef: k.c2dRef ? diff(c, reference(c2d, now), lim.tolerance) : undefined,
+      probes: probe(k, lim, [
         [g, 'webgpu'],
         [c, 'canvas 2d'],
-      ] as const) {
-        const got = [img[i]!, img[i + 1]!, img[i + 2]!];
-        const ok = got.every((v, j) => Math.abs(v - p.rgb[j]!) <= lim.tolerance);
-        r.probes.push({ what: `${p.what} (${label})`, ok, got, want: p.rgb });
-      }
-    }
-    const err = gpu.engine.telemetry().error;
-    if (err) r.error = err;
+      ]),
+    };
+    const tel = gpu.engine.telemetry();
+    if (tel.error) r.error = tel.error;
+    else if (tel.gpuLost) r.error = `the WebGPU device was lost (${tel.gpuLost})`;
     const bad = (d: Diff | null, max: number) => d !== null && d.differing / d.total > max;
     r.ok = !(
       bad(r.gpuVsRef, lim.refMaxFraction) ||
       bad(r.gpuVs2d, lim.maxFraction) ||
+      bad(r.c2dVsRef ?? null, lim.maxFraction) ||
       r.probes.some((p) => !p.ok) ||
       r.error
     );
@@ -939,10 +1139,10 @@ async function run(lim: Limits, images: boolean): Promise<RunResult> {
     gpu.reset();
     c2d.reset();
   }
-  await runStrips(lim, images, c2d, cache, result);
+  if (Object.keys(STRIP_CASES).some((n) => picked(n, only))) await runStrips(lim, images, c2d, cache, result);
   // The over textures were allocated by the engine's offer hook, once (two full-frame textures).
   result.overBytes =
-    (gpu.engine as unknown as { compositor: { overBytes?: number } }).compositor.overBytes ?? 0;
+    (gpu.engine as unknown as { compositor: { overBytes?: number } | null }).compositor?.overBytes ?? 0;
   return result;
 }
 
@@ -1056,11 +1256,11 @@ async function runStrips(
 }
 
 const scope = self as unknown as {
-  onmessage: ((ev: MessageEvent<{ limits: Limits; images: boolean }>) => void) | null;
+  onmessage: ((ev: MessageEvent<{ limits: Limits; images: boolean; only?: string[] }>) => void) | null;
   postMessage(m: unknown): void;
 };
 scope.onmessage = (ev) => {
-  run(ev.data.limits, ev.data.images).then(
+  run(ev.data.limits, ev.data.images, ev.data.only ?? []).then(
     (r) => scope.postMessage(r),
     (err: Error) =>
       scope.postMessage({

@@ -1,0 +1,16 @@
+ab44: Canvas 2D's opaque copy draw of a scaled picture at its bitmap size (a quarter of the frame, the clear colour beside it). Red: the compositor golden case scaled-opaque (Canvas 2D against the reference, edge probes); the run exits 1 anyway without WebGPU, so read the case line.
+Run: pnpm mutate ab44 -- pnpm --filter @ordo/renderer golden:compositor --case scaled-opaque
+
+diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+index e1d20b8..25006eb 100644
+--- a/packages/renderer/src/canvas2d.ts
++++ b/packages/renderer/src/canvas2d.ts
+@@ -167,7 +167,7 @@ export class Canvas2DCompositor implements Compositor {
+       const top = f.layers[first]!.liveStack;
+       const b = top.bitmap!;
+       // Covers the frame (opaqueLive): whole px, never short of it ('copy' would leave the rest black).
+-      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
++      ctx.drawImage(b, 0, 0, b.width, b.height);
+       ctx.globalCompositeOperation = 'source-over';
+       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
+     } else {
