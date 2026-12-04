@@ -91,6 +91,9 @@ export type PictureLinkDeps = {
 
 type Shown = 'none' | 'standin' | 'fallback' | 'picture';
 
+/** At most this many keys are kept from `pictureHeld` reports (4 layers x live, armed, queued, with room to spare). */
+const STACK_KEYS_MAX = 32;
+
 type LiveEntry = {
   go: number;
   cue: number;
@@ -617,10 +620,15 @@ export class PictureLink implements PictureClient {
 
   onHeld(m: PictureHeld): void {
     this.turn();
+    this.missing.delete(m.key);
+    // The base path's content ('other') is LinkCore's `held` report's business: neither kept nor traced here.
+    if (m.what === 'other' && m.slot === 'stack') return;
     if (m.slot === 'standIn') this.slot.set(m.layer, m.key);
     else {
+      this.stack.delete(m.key);
       this.stack.add(m.key);
-      this.missing.delete(m.key);
+      // Bounded: a layer stack holds three keys; older reports are long gone or evicted.
+      if (this.stack.size > STACK_KEYS_MAX) this.stack.delete(this.stack.values().next().value!);
     }
     this.d.trace.emit({ kind: 'held', key: m.key, cue: m.cue, job: m.job, what: m.what });
     const e = this.e;

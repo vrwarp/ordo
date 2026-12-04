@@ -504,6 +504,17 @@ describe('B1 picture race on the contract fakes (guidance 59; plan C1 tests)', (
     expect(t.restarts).toEqual([3]);
   });
 
+  it("base-path content held ('other') is neither kept nor traced; kept keys stay bounded", () => {
+    const t = rig();
+    const held = (key: string, what: 'other' | 'picture') =>
+      t.pl.onHeld({ t: 'pictureHeld', layer: 0, key, at: 0, seq: 1, slot: 'stack', cue: -1, job: 0, what });
+    for (let i = 0; i < 100; i++) held(`bg|${i}`, 'other');
+    expect(t.records('held')).toEqual([]);
+    for (let i = 0; i < 100; i++) held(`pic|${i}`, 'picture');
+    expect((t.pl as unknown as { stack: Set<string> }).stack.size).toBeLessThanOrEqual(32);
+    expect((t.pl as unknown as { stack: Set<string> }).stack.has('pic|99')).toBe(true);
+  });
+
   it('every record of a run satisfies TRACE_REQUIRED, and beats are never traced', () => {
     const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 300 : 200) });
     t.watch();
