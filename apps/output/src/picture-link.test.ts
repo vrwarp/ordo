@@ -557,6 +557,24 @@ describe('B1 picture race on the contract fakes (guidance 59; plan C1 tests)', (
     expect((t.pl as unknown as { stack: Set<string> }).stack.has('pic|99')).toBe(true);
   });
 
+  it('a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO (guidance 62)', () => {
+    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 120 : 60) });
+    t.watch();
+    t.run(10);
+    for (let i = 0; i < 2222; i++) {
+      // a picture service stepped forward and back over 40 slides, the next cue armed
+      const cue = 1 + (i % 40);
+      t.go(cue, cue + 1);
+      t.run(150);
+    }
+    const snap = t.trace.snapshot();
+    expect(snap.dropped).toBe(0);
+    expect(snap.invalid).toBe(0);
+    expect(snap.seq).toBeLessThan(snap.capacity / 1.5);
+    expect(snap.seq / 2222).toBeLessThanOrEqual(20);
+    expect(snap.records.filter((r) => r.kind === 'go')).toHaveLength(2222);
+  });
+
   it('every record of a run satisfies TRACE_REQUIRED, and beats are never traced', () => {
     const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 300 : 200) });
     t.watch();

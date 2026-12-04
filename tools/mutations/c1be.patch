@@ -1,0 +1,13 @@
+c1be: every held report is traced twice (more records a GO than the trace was sized for). Red: apps/output/src/picture-link.test.ts 'a 333 s arm-N cadence does not wrap: ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -656,6 +656,7 @@
+       if (this.stack.size > STACK_KEYS_MAX) this.stack.delete(this.stack.values().next().value!);
+     }
+     this.d.trace.emit({ kind: 'held', key: m.key, cue: m.cue, job: m.job, what: m.what });
++    this.d.trace.emit({ kind: 'held', key: m.key, cue: m.cue, job: m.job, what: m.what });
+     const e = this.e;
+     if (e && m.slot === 'stack' && (m.key === e.s.pictureKey || m.key === e.s.fallbackKey)) this.drive(e);
+   }
