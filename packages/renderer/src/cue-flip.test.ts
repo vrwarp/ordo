@@ -236,6 +236,32 @@ describe('CueFlips', () => {
     ]);
   });
 
+  it("a base-path flip of the slide layer (main's `flip` with a cue) is a ring flip with go 0 and what 'other' when it presents (arm H)", () => {
+    const t = setup();
+    t.offer(1, 'sl|a');
+    t.cf.baseFlip(1, 'sl|a', 50, 7);
+    t.layers[1]!.requestFlip('sl|a', 50, 0, 40);
+    t.cf.baseFlip(0, 'bg|x', 50, 7); // not the slide layer: never recorded
+    t.cf.baseFlip(1, 'sl|nocue', 50); // no cue: never recorded
+    t.frame(33);
+    expect(t.flips()).toEqual([]);
+    t.frame(50, 52);
+    expect(t.flips().map((r) => [r.cue, r.at, r.go, r.what, r.drawn])).toEqual([[7, 52, 0, 'other', true]]);
+    t.frame(66);
+    expect(t.flips()).toHaveLength(1); // recorded once
+  });
+
+  it('a base-path flip superseded before it presents (another key went live) records nothing', () => {
+    const t = setup();
+    t.offer(1, 'sl|a');
+    t.cf.baseFlip(1, 'sl|a', 50, 7);
+    t.offer(1, 'sl|b');
+    t.cf.baseFlip(1, 'sl|b', 50, 8);
+    t.layers[1]!.requestFlip('sl|b', 50, 0, 40);
+    t.frame(50);
+    expect(t.flips().map((r) => r.cue)).toEqual([8]);
+  });
+
   it('answers the ring request with its snapshot', () => {
     const t = setup(8);
     t.cf.flipCue(t.cue(1, [[1, '']], 0));

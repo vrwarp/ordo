@@ -100,6 +100,8 @@ export class CueFlips<B> {
   private readonly seenFlips: Int32Array;
   /** Frames the present step ran (a cue pending or expected): the contract's S10 counter. */
   presents = 0;
+  /** The base path's (main's `flip`) pending slide flip of a cue: recorded in the ring when its key presents. */
+  private base: { key: string; cue: number } | null = null;
 
   constructor(host: CueFlipHost<B>, post: (m: FromRenderPicture) => void, ring = new FlipRing()) {
     this.host = host;
@@ -329,6 +331,16 @@ export class CueFlips<B> {
     return -1;
   }
 
+  /**
+   * The base path's flip (main's `flip` message) of `layer` to `key`: on the slide layer with a cue, the ring records
+   * a `flip` of that cue (go 0, what 'other') on the frame its key presents, so arm H measures a plain GO as it
+   * measures a pictured one; a newer base flip replaces it, and one whose key never presents records nothing.
+   */
+  baseFlip(layer: number, key: string, _at: number, cue?: number): void {
+    if (layer !== LAYER_INDEX.slide || cue === undefined) return;
+    this.base = { key, cue };
+  }
+
   /** The ring's snapshot, as the `ring` answer. */
   postRing(): void {
     this.post({ t: 'ring', ring: this.ring.snapshot() });
@@ -352,6 +364,11 @@ export class CueFlips<B> {
    */
   presented(at: number, drew = true): void {
     const layers = this.host.layers;
+    const b = this.base;
+    if (b && layers[LAYER_INDEX.slide]!.liveStack.key === b.key) {
+      this.ring.flip(b.cue, at, 0, 0, 'other', drew);
+      this.base = null;
+    }
     for (let i = 0; i < layers.length; i++)
       if (layers[i]!.flips !== this.seenFlips[i] && this.kept[i]!.length > 0) this.sweep(i, at);
     if (this.pending.length === 0 && this.expectCue < 0) return;

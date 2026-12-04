@@ -236,6 +236,8 @@ function handle(m: ToRender): void {
       return;
     case 'flip':
       e.flip(m.layer, m.key, m.at, m.fadeMs, m.cueIndex);
+      // The ring records the base path's slide flips too (go 0, what 'other'): arm H's plain GOs.
+      cueFlips?.baseFlip(m.layer, m.key, m.at, m.cueIndex);
       return;
     case 'vframe':
       e.setVideoFrame(m.slot, m.frame, m.gen, m.startedAt, m.loopMs);
