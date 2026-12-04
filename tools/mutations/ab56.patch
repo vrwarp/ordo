@@ -1,0 +1,17 @@
+ab56: no header check before a picture's decode (a 4000x3000 PNG is decoded). Red: apps/output/src/asset.lanes.browser.test.ts "B1 pictures" (the big PNG's report carries a decode).
+Run: pnpm mutate ab56 -- npx vitest run apps/output/src/asset.lanes.browser.test.ts -t 'B1 pictures'
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 3104681..b322dc8 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -319,8 +319,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+         const head = new Uint8Array(await blob.slice(0, OPAQUE_HEAD_BYTES).arrayBuffer());
+         const ph = pictureHead(head);
+         const why =
+-          refusePicture(blob.size, ph) ??
+-          (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);
++          null;
+         if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
+         steps.check();
+         // Never above the window: a narrower window decodes at its own size; never upscaled here.

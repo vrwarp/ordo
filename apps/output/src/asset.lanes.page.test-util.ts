@@ -461,8 +461,164 @@ async function decodeScenario(reps: number): Promise<DecodeTiming[]> {
   return out;
 }
 
+// ---- B1 pictures (guidance 54 tests 12-13) --------------------------------------------------------------
+
+/** CRC-32 of PNG chunks. */
+function crc32(b: Uint8Array): number {
+  let c = ~0;
+  for (let i = 0; i < b.length; i++) {
+    c ^= b[i]!;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+  }
+  return ~c >>> 0;
+}
+
+/**
+ * An opaque RGB PNG (colour type 2, which the picture path reads as opaque from its header) of `w` x `h` in four
+ * quadrants: red top left, green top right, blue bottom left, yellow bottom right. Canvas encoders write RGBA, so it
+ * is built here (zlib through CompressionStream).
+ */
+async function rgbPng(w: number, h: number): Promise<Blob> {
+  const raw = new Uint8Array((w * 3 + 1) * h);
+  const q = [
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255],
+    [255, 255, 0],
+  ];
+  for (let y = 0; y < h; y++) {
+    const row = y * (w * 3 + 1);
+    raw[row] = 0;
+    for (let x = 0; x < w; x++) {
+      const c = q[(y < h / 2 ? 0 : 2) + (x < w / 2 ? 0 : 1)]!;
+      raw.set(c, row + 1 + x * 3);
+    }
+  }
+  const z = new Uint8Array(
+    await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer(),
+  );
+  const chunk = (type: string, data: Uint8Array) => {
+    const out = new Uint8Array(12 + data.length);
+    const v = new DataView(out.buffer);
+    v.setUint32(0, data.length);
+    for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    out.set(data, 8);
+    v.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+    return out;
+  };
+  const ihdr = new Uint8Array(13);
+  new DataView(ihdr.buffer).setUint32(0, w);
+  new DataView(ihdr.buffer).setUint32(4, h);
+  ihdr.set([8, 2, 0, 0, 0], 8);
+  const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return new Blob([sig, chunk('IHDR', ihdr), chunk('IDAT', z), chunk('IEND', new Uint8Array(0))], {
+    type: 'image/png',
+  });
+}
+
+export type PictureRun = {
+  window: [number, number];
+  hash: string;
+  report?: FromAsset;
+  content?: { width: number; height: number; scale?: number; opaque?: boolean; what?: string };
+  /** Pixels of the delivered bitmap drawn 1:1: [x, y, r, g, b]. */
+  pixels: number[][];
+};
+
+/** One picture job on a fresh asset worker of window `w` x `h`: its report and the content its render port got. */
+async function pictureRun(workerUrl: string, w: number, h: number, hash: string): Promise<PictureRun> {
+  const worker = new Worker(workerUrl);
+  const render = new MessageChannel();
+  const link = new MessageChannel();
+  const out: PictureRun = { window: [w, h], hash, pixels: [] };
+  const got = new Promise<void>((resolve) => {
+    render.port2.onmessage = (e: MessageEvent<Record<string, unknown> & { bitmap: ImageBitmap }>) => {
+      const b = e.data.bitmap;
+      out.content = {
+        width: b.width,
+        height: b.height,
+        ...(e.data.scale !== undefined ? { scale: e.data.scale as number } : {}),
+        ...(e.data.opaque !== undefined ? { opaque: e.data.opaque as boolean } : {}),
+        what: e.data.what as string,
+      };
+      const c = new OffscreenCanvas(b.width, b.height);
+      const x = c.getContext('2d')!;
+      x.drawImage(b, 0, 0);
+      const at = (px: number, py: number) => {
+        const d = x.getImageData(px, py, 1, 1).data;
+        out.pixels.push([px, py, d[0]!, d[1]!, d[2]!]);
+      };
+      const W = b.width;
+      const H = b.height;
+      // Each corner, each quadrant's centre, and just either side of the vertical split at mid-height of the top.
+      for (const [px, py] of [
+        [2, 2],
+        [W - 3, 2],
+        [2, H - 3],
+        [W - 3, H - 3],
+        [W / 4, H / 4],
+        [(3 * W) / 4, H / 4],
+        [W / 4, (3 * H) / 4],
+        [(3 * W) / 4, (3 * H) / 4],
+        [W / 2 - 6, H / 4],
+        [W / 2 + 6, H / 4],
+      ] as const)
+        at(Math.round(px), Math.round(py));
+      b.close();
+      resolve();
+    };
+  });
+  const reported = new Promise<void>((resolve) => {
+    link.port2.onmessage = (e: MessageEvent<FromAsset>) => {
+      if (e.data.t === 'picture') {
+        out.report = e.data;
+        resolve();
+      }
+    };
+  });
+  worker.postMessage({ t: 'init', width: w, height: h, token: '', apiPrefix: '/api/v1' });
+  worker.postMessage({ t: 'ports', render: render.port1, link: link.port1 }, [render.port1, link.port1]);
+  link.port2.postMessage({ t: 'watch', gen: 1, beatMs: 1000, sliceMs: 50 });
+  link.port2.postMessage({
+    t: 'picture',
+    job: {
+      kind: 'picture',
+      layer: 1,
+      key: `pic|${hash}`,
+      hash,
+      w: 1920,
+      h: 1080,
+      cue: 1,
+      role: 'live',
+      rank: 1,
+      gen: 1,
+      job: 1,
+      go: 1,
+    },
+  });
+  const timeout = sleep(20_000).then(() => {
+    throw new Error(`picture ${hash} at ${w}x${h}: no report`);
+  });
+  await Promise.race([reported, timeout]);
+  if ((out.report as { outcome?: string }).outcome === 'delivered') await Promise.race([got, timeout]);
+  worker.terminate();
+  return out;
+}
+
+/** Guidance 54 tests 12-13: a 1920 opaque PNG at 3840 and at 1280, and a 4000x3000 PNG refused undecoded. */
+async function pictureScenario(workerUrl: string): Promise<PictureRun[]> {
+  await putOpfs('b1-quad-1920', await rgbPng(1920, 1080));
+  await putOpfs('b1-big-4000', await rgbPng(4000, 3000));
+  return [
+    await pictureRun(workerUrl, 3840, 2160, 'b1-quad-1920'),
+    await pictureRun(workerUrl, 1280, 720, 'b1-quad-1920'),
+    await pictureRun(workerUrl, 1920, 1080, 'b1-big-4000'),
+  ];
+}
+
 (window as unknown as { __lanes: unknown }).__lanes = {
   props: propsScenario,
+  pictures: pictureScenario,
   geometry: geometryScenario,
   decodes: decodeScenario,
 };

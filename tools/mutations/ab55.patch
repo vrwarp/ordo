@@ -1,0 +1,16 @@
+ab55: a picture decoded for a narrower window is resized to the window's width on both sides (its height from its width). Red: apps/output/src/asset.lanes.browser.test.ts "B1 pictures" (the 1280 copy is not 1280x720).
+Run: pnpm mutate ab55 -- npx vitest run apps/output/src/asset.lanes.browser.test.ts -t 'B1 pictures'
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 3104681..0a757b7 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -329,7 +329,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+           k < 1
+             ? {
+                 resizeWidth: Math.max(1, Math.round(ph!.width * k)),
+-                resizeHeight: Math.max(1, Math.round(ph!.height * k)),
++                resizeHeight: Math.max(1, Math.round(ph!.width * k)),
+                 resizeQuality: 'high',
+               }
+             : undefined;
