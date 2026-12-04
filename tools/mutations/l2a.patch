@@ -1,0 +1,15 @@
+l2a: the asset worker ignores a cancel of a picture job (the picture queue keeps it; only the lanes drop their part). Red: apps/output/src/picture.workers.browser.test.ts (L2, real worker in headless Chromium) 'a job cancelled mid-decode never reports'.
+Run: pnpm mutate l2a -- pnpm -s exec vitest run apps/output/src/picture.workers.browser.test.ts (ORDO_TEST_CHROMIUM set to Playwright's Chromium; red 13:18Z: 'a job cancelled mid-decode never reports: expected 1 to be +0')
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index fb210e5..f8ccc9d 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -2020,7 +2020,6 @@ function onJobMessage(m: ToAsset): void {
+       return;
+     }
+     case 'cancel':
+-      pictures.cancel(m.keys);
+       lanes.cancel(m.keys);
+       endTurnWaits(m.keys);
+       for (const k of m.keys) {
