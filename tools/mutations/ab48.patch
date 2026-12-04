@@ -2,15 +2,15 @@ ab48: the flip-ring helper takes an undrawn flip record (drawn false) as the cue
 Run: pnpm mutate ab48 -- npx vitest run e2e/flipring.test.ts
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
-index 3806d8e..f91b0fe 100644
+index b9ea991..32f77c4 100644
 --- a/e2e/flipring.ts
 +++ b/e2e/flipring.ts
-@@ -258,7 +258,7 @@ export function classifyLost(input: {
+@@ -345,7 +345,7 @@ export function classifyLost(input: {
    const boundMs = input.boundMs ?? HOLD_BOUND_MS;
    const deadlineMs = input.deadlineMs ?? PICTURE_FIRST_DRAW_MS;
    assertNoDrops(ring, 'flip ring', arm);
 -  const flips = ring.records.filter((r: RingRecord) => r.kind === 'flip' && r.drawn !== false);
 +  const flips = ring.records.filter((r: RingRecord) => r.kind === 'flip');
    const undrawn = ring.records.filter((r: RingRecord) => r.kind === 'flip' && r.drawn === false).length;
-   const gos = [...input.gos].sort((a, b) => a.at - b.at);
-   const out: ClassifiedGo[] = [];
+   const gos = input.gos;
+   const withGen = gos.filter((g) => g.gen !== undefined).length;
