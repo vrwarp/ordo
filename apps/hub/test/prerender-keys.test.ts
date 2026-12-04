@@ -566,6 +566,42 @@ describe('key rows never lag a Go live (guidance 69: dirty, fillNow, the save ra
     pk.stop();
   });
 
+  it('changed twice during one save: saved as is, and dirty until the job repairs it (PK13)', async () => {
+    const { f, p } = await pre();
+    const gates: (() => void)[] = [];
+    let calls = 0;
+    const pk = own(
+      () => ({
+        run: async (...a) => {
+          calls++;
+          if (calls <= 2) await new Promise<void>((r) => gates.push(r));
+          return cpuPool().run(...(a as Parameters<ReturnType<typeof cpuPool>['run']>));
+        },
+      }),
+      60_000,
+    );
+    pk.start();
+    expect(await pk.fillNow([p.id])).toEqual([]);
+    // no row to copy: the save computes the key in the pool
+    hub!.db.prepare(`DELETE FROM prerender_keys`).run();
+    calls = 0;
+    const keys = pk.keysFor({ ...(hub!.lib.presentations.get(p.id) as Presentation), title: 'Twice' });
+    await until(() => gates.length === 1, 8000, 'the first pool call');
+    font('Inter', 'e'.repeat(64));
+    gates.shift()!();
+    await until(() => gates.length === 1, 8000, 'the second pool call');
+    font('Inter', 'd'.repeat(64));
+    gates.shift()!();
+    await keys;
+    expect(calls).toBe(2);
+    expect(pk.dirty(p.id)).toBe(true);
+    await pk.idle();
+    expect(pk.dirty(p.id)).toBe(false);
+    const want = expected(f.full, f.standIn.prerender!.live);
+    expect(hub!.lib.prerenderIndex.keySet(p.id)).toEqual([want.key]);
+    pk.stop();
+  });
+
   it('a goLive lists no key and no picture of a dirty presentation (ON-dirty)', async () => {
     const { ed, p } = await pre();
     const op = await login(hub!.url, OPERATE_PIN);
