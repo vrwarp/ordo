@@ -1,14 +1,15 @@
 c1ag: the next cue is armed before the live flip is acked (D4: its stand-in would be refused). Red: apps/output/src/picture-link.test.ts 'the armed cue is armed after the live flip is acked ...'.
+
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 287bb8d..5ef3cb1 100644
+index 80f816c..62bbf9f 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -297,8 +297,6 @@ export class PictureLink implements PictureClient {
+@@ -301,8 +301,6 @@ export class PictureLink implements PictureClient {
        this.armed = undefined;
      }
      if (!s || this.failed.has(s.pictureKey) || (this.e && this.e.cue === s.cue)) return;
 -    // D4: armed only after the live flip is acked (arm H's `order` arms at once: the order before the rule).
 -    if (!this.liveAcked && !this.d.armH?.order) return;
-     if (!this.armed) this.armed = { cue: s.cue, s, picJob: 0, siJob: 0, expectSent: false };
-     const x = this.armed;
-     if (!x.expectSent) {
+     // Arm H's `defer`: nothing of the next cue (expectFlip, stand-in, picture) before ADMIT_WINDOW_MS after a GO.
+     if (this.d.armH?.defer && !this.armed) {
+       const wait = this.lastGoAt + ADMIT_WINDOW_MS - this.d.now();
