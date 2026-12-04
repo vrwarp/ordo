@@ -132,6 +132,12 @@ closed: +0 } …"), b5, b6 ("expected 10 to be greater than or equal to 80"). to
 - Pushed head 124968f (heavy lock, 04:00Z-04:03Z; the delta from 8da9e5d is apps/output and docs only): typecheck
   exit 0; biome 0 errors, 31 warnings (main's count); output + tools unit: 81 files, 1011 passed. Pushed 04:03Z.
 
+- Whole unit suite at 8e3e816 (`pnpm test`, heavy lock, taskset 2,3 nice, 04:04Z-04:23Z, 1133 s): 611 files, 7375
+  passed, 1 skipped (the pre-existing pptx-scene skip), exit 0.
+- Later commit 19bbb66: a picture's fallback content carries `what: 'fallback'`, its job and gen (so pictureHeld and
+  the flip ring say 'fallback'); main's slide content unchanged. Red: ab43 "expected { t: 'content', … } to match
+  object { what: 'fallback', job: 9, gen: 3 }". Checked before its push: see the commit's push in the step's result.
+
 ## Open items of this step (not done)
 
 - Guidance 52 part 4: the scaled compositor golden cases (scaled-opaque, scaled-fade, scaled-fractional,
