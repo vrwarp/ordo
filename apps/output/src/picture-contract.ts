@@ -139,16 +139,17 @@ export const ADMIT_WINDOW_MS = 200;
 /**
  * The most records one GO can put in the link trace (upper bound, not all co-occur): go 1, admit 1, rerank 1,
  * send 3 (fallback, stand-in, next picture), jobstart 3, jobend 3, held 2, fbstart 1, fbcancel 1, pcancel 1, arm 1,
- * flip 1, gone 1, giveup 1, standin 1, stall 1, respawn 1 = 24. The link traces job spans of kind picture,
+ * flip 1, gone 1, giveup 1, standin 1, stall 1, respawn 1, slice 4 (guidance 72 1.7: the live and the next picture
+ * job, a decode and a run each; arm I measured 22 slices in 15 GOs) = 28. The link traces job spans of kind picture,
  * fallback and standin ONLY: spans of slide/image/warm jobs are not per-GO and would unbound this sum. Beats are
  * traced only as 'beatgap' (O11): a generation's new longest gap, fresh and warm apart; that is per generation, not
  * per GO (each record raises the maximum by at least 1 ms), so it is outside this sum.
  */
-export const LINK_TRACE_PER_GO = 24;
+export const LINK_TRACE_PER_GO = 28;
 
 /**
  * Records the link trace ring holds before it wraps (O9): LINK_TRACE_PER_GO x one GO every 150 ms (6.67/s) x 333 s
- * (arm N's window) x 2 = 106,560, rounded up to 2^17. The causal check refuses a trace with dropped > 0, so the
+ * (arm N's window) x 2 = 124,320, rounded up to 2^17. The causal check refuses a trace with dropped > 0, so the
  * ring must hold a whole arm-N run. Memory rule (O9, guidance 12): the ring grows on demand and records only in
  * test mode or with the trace switch on; a venue output allocates nothing for it.
  */

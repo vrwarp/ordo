@@ -374,8 +374,8 @@ export class PictureQueue<B extends Bitmap> {
    */
   slice(key: string, what: JobSlice['what'], ms: number): void {
     if (!this.watching) return;
+    // Only once its span started: a run before that (a step that gave its slot back) is no run of the job.
     for (const e of this.running)
-      // Only once its span started: a run before that (a step that gave its slot back) is no run of the job.
       if (e.key === key && e.kind === 'picture' && !e.mute && e.startedAt >= 0) {
         const to = this.host.now();
         const from = to - (Number.isFinite(ms) && ms > 0 ? ms : 0);

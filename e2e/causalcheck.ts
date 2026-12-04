@@ -113,7 +113,8 @@ export function jobSpans(trace: TraceSnapshot): Span[] {
       }
     } else if (r.kind === 'slice') {
       const s = open.get(id(r))?.[0];
-      if (!s) throw new Error(`link trace 'slice' seq ${r.seq} (${r.key}): no open job of its key and generation`);
+      if (!s)
+        throw new Error(`link trace 'slice' seq ${r.seq} (${r.key}): no open job of its key and generation`);
       s.runs.push([r.from ?? r.mono, r.to ?? r.mono]);
     } else if (r.kind === 'respawn') {
       for (const list of open.values()) {

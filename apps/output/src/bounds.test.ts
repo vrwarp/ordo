@@ -120,8 +120,8 @@ describe('B1 bounds', () => {
   it('TRACE_REQUIRED names every kind and only real fields', () => {
     const kinds = Object.keys(C.TRACE_REQUIRED);
     // go arm flip held gone giveup fbstart fbcancel pcancel jobstart jobend send rerank admit standin stall respawn
-    // beatgap (O11: per generation, not per GO)
-    expect(kinds).toHaveLength(18);
+    // beatgap (O11: per generation, not per GO) slice (guidance 72 1.7)
+    expect(kinds).toHaveLength(19);
     for (const k of kinds) {
       const req: readonly string[] = C.TRACE_REQUIRED[k as C.LinkTraceKind];
       expect(new Set(req).size, k).toBe(req.length);
