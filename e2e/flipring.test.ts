@@ -5,6 +5,8 @@ import {
   assertAllDrawn,
   assertNoDrops,
   classifyLost,
+  excusedVerdict,
+  holdInputsFor,
   holdVerdict,
   quantile,
   realFramesBetween,
@@ -210,7 +212,7 @@ describe('classifyLost (Q109.a strict)', () => {
     });
     expect(c.gos.map((g) => g.cls)).toEqual(['superseded', 'unseen', 'ok', 'ok']);
     expect(c.lost.map((g) => g.cue)).toEqual([2]);
-    expect(c.counts).toEqual({ ok: 2, late: 0, superseded: 1, unseen: 1, stale: 0 });
+    expect(c.counts).toEqual({ ok: 2, standin: 0, late: 0, superseded: 1, unseen: 1, stale: 0 });
   });
 
   it('a flip record whose frame was not drawn is not a presentation: counted undrawn, the later drawn flip counts', () => {
@@ -298,7 +300,10 @@ describe('classifyLost (Q109.a strict)', () => {
       takenAt: TAKEN,
     };
     expect(classifyLost(base).gos[0]!.cls).toBe('late');
-    const withTimer = classifyLost({ ...base, holds: new Map([[1, { lagMs: 0, giveupLatenessMs: 35 }]]) });
+    const withTimer = classifyLost({
+      ...base,
+      holdsByIndex: new Map([[0, { lagMs: 0, giveupLatenessMs: 35 }]]),
+    });
     expect(withTimer.gos[0]!.cls).toBe('ok');
   });
 
@@ -317,6 +322,7 @@ describe('classifyLost (Q109.a strict)', () => {
         [9, 3050],
       ]),
       takenAt: TAKEN,
+      allowRevisitWithoutGen: true,
     });
     expect(c.gos.map((g) => g.cls)).toEqual(['ok', 'ok', 'unseen', 'ok']);
   });
@@ -345,7 +351,373 @@ describe('classifyLost (Q109.a strict)', () => {
     });
     expect(c.gos[0]!.cls).toBe('ok');
     expect(c.gos[0]!.frames!.frames).toBe(2);
-    expect(c.lines[0]).toBe('unit: 2 GOs: 2 ok, 0 superseded-unseen, 0 lost (0 late, 0 unseen, 0 stale)');
+    expect(c.lines[0]).toBe(
+      'unit: 2 GOs: 2 ok, 0 stand-in only, 0 superseded-unseen, 0 lost (0 late, 0 unseen, 0 stale), 0 excused by lag/timer',
+    );
+  });
+});
+
+describe('classifyLost per GO (guidance 71)', () => {
+  const TAKEN = 20_000;
+  /** A ring of flips [cue, at, go?, what?]. */
+  function rf(
+    list: [cue: number, at: number, go?: number, what?: 'picture' | 'fallback' | 'standin' | 'other'][],
+  ) {
+    return ring((r) => {
+      for (const [cue, at, go, what] of list) r.flip(cue, at, 0, go ?? 0, what ?? 'other');
+    });
+  }
+
+  it('T1: a cue GOed twice keeps each GO its own give-up lateness', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000 },
+        { cue: 2, at: 3000 },
+        { cue: 1, at: 5000 },
+      ],
+      ring: rf([
+        [1, 1160],
+        [2, 3050],
+        [1, 5280],
+      ]),
+      giveups: [{ cue: 1, mono: 1150, lateness: 100 }],
+      takenAt: TAKEN,
+      allowRevisitWithoutGen: true,
+    });
+    expect(c.gos[0]!.cls).toBe('ok');
+    expect(c.gos[2]!.cls).toBe('late');
+    expect(c.lost).toHaveLength(1);
+  });
+
+  it('T2: a link gap elsewhere in the window subtracts nothing', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000 },
+        { cue: 2, at: 9000 },
+      ],
+      ring: rf([
+        [1, 1050],
+        [2, 9300],
+      ]),
+      lagGaps: [{ end: 5120, ms: 120 }],
+      takenAt: TAKEN,
+    });
+    expect(c.gos[1]!.cls).toBe('late');
+    expect(c.gos[1]!.hold!.subtractedMs).toBe(0);
+  });
+
+  it('T3: a gap is clipped to [GO, flip]', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [{ cue: 1, at: 1000 }],
+      ring: rf([[1, 1200]]),
+      lagGaps: [{ end: 1010, ms: 120 }],
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('late');
+    expect(c.gos[0]!.hold!.subtractedMs).toBe(10);
+  });
+
+  it('T4: the overlapping gap is subtracted', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [{ cue: 1, at: 1000 }],
+      ring: rf([[1, 1200]]),
+      lagGaps: [{ end: 1150, ms: 60 }],
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('ok');
+    expect(c.gos[0]!.hold!.source).toBe('lag');
+    expect(c.gos[0]!.hold!.effectiveMs).toBe(140);
+  });
+
+  it('T5: a link gap over 150 ms fails the hold on its own', () => {
+    const v = holdVerdict({ holdMs: 330, lagMs: 160 });
+    expect(v.ok).toBe(false);
+    expect(v.reasons.join(' ')).toMatch(/link stalled 160\.0/);
+    expect(holdVerdict({ holdMs: 330, lagMs: 150 }).ok).toBe(true);
+    const full = holdVerdict({ holdMs: 100, lagMs: 10, lagFullMs: 400 });
+    expect(full.ok).toBe(false);
+    expect(full.reasons.join(' ')).toMatch(/link stalled 400\.0/);
+  });
+
+  it('T6: holdsByIndex is by GO index and rejects an unknown index', () => {
+    const base = {
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000 },
+        { cue: 2, at: 3000 },
+        { cue: 1, at: 5000 },
+      ],
+      ring: rf([
+        [1, 1100],
+        [2, 3050],
+        [1, 5185],
+      ]),
+      takenAt: TAKEN,
+      allowRevisitWithoutGen: true,
+    };
+    const c = classifyLost({ ...base, holdsByIndex: new Map([[2, { giveupLatenessMs: 35 }]]) });
+    expect(c.gos[2]!.cls).toBe('ok');
+    expect(c.gos[0]!.hold!.subtractedMs).toBe(0);
+    expect(() => classifyLost({ ...base, holdsByIndex: new Map([[7, { giveupLatenessMs: 1 }]]) })).toThrow(
+      /index 7/,
+    );
+  });
+
+  it('T7: GO marks out of receipt order throw', () => {
+    expect(() =>
+      classifyLost({
+        arm: ARM,
+        gos: [
+          { cue: 1, at: 2000 },
+          { cue: 2, at: 1000 },
+        ],
+        ring: rf([]),
+        takenAt: TAKEN,
+      }),
+    ).toThrow(/receipt order/);
+  });
+
+  it('T8: with gen, a late flip of the first visit is stale and does not serve the revisit', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000, gen: 1 },
+        { cue: 2, at: 1100, gen: 2 },
+        { cue: 1, at: 1200, gen: 3 },
+      ],
+      ring: rf([
+        [2, 1110, 2],
+        [1, 1210, 1],
+      ]),
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('stale');
+    expect(c.gos[2]!.cls).toBe('unseen');
+    expect(c.lost).toHaveLength(2);
+  });
+
+  it('T9: with gen, a flip stamped before its GO is a clock-domain error; 1 ms is tolerated', () => {
+    const one = (at: number) =>
+      classifyLost({ arm: ARM, gos: [{ cue: 1, at: 1000, gen: 1 }], ring: rf([[1, at, 1]]), takenAt: TAKEN });
+    expect(() => one(990)).toThrow(/BEFORE its GO/);
+    expect(one(999.5).gos[0]!.cls).toBe('ok');
+  });
+
+  it('T10: gen on some marks only, a repeated gen, or a repeated cue without gen throws', () => {
+    const r = rf([]);
+    expect(() =>
+      classifyLost({
+        arm: ARM,
+        gos: [
+          { cue: 1, at: 1000, gen: 1 },
+          { cue: 2, at: 2000 },
+        ],
+        ring: r,
+        takenAt: TAKEN,
+      }),
+    ).toThrow(/all or none/);
+    expect(() =>
+      classifyLost({
+        arm: ARM,
+        gos: [
+          { cue: 1, at: 1000, gen: 1 },
+          { cue: 2, at: 2000, gen: 1 },
+        ],
+        ring: r,
+        takenAt: TAKEN,
+      }),
+    ).toThrow(/gen 1 appears twice/);
+    expect(() =>
+      classifyLost({
+        arm: ARM,
+        gos: [
+          { cue: 1, at: 1000 },
+          { cue: 1, at: 2000 },
+        ],
+        ring: r,
+        takenAt: TAKEN,
+      }),
+    ).toThrow(/GOed twice/);
+  });
+
+  it('T10b: with gen, a base-path flip (go 0) is matched by cue inside the turn', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000, gen: 1 },
+        { cue: 2, at: 2000, gen: 2 },
+      ],
+      ring: rf([
+        [1, 1040, 0],
+        [2, 2030, 2, 'picture'],
+      ]),
+      takenAt: TAKEN,
+    });
+    expect(c.gos.map((g) => g.cls)).toEqual(['ok', 'ok']);
+  });
+
+  it('T11: a cue whose only flip is the stand-in is standin, not ok and not lost', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000, gen: 1 },
+        { cue: 2, at: 3000, gen: 2 },
+      ],
+      ring: rf([
+        [1, 1160, 1, 'standin'],
+        [2, 3040, 2, 'picture'],
+      ]),
+      takenAt: TAKEN,
+    });
+    expect(c.counts.ok).toBe(1);
+    expect(c.counts.standin).toBe(1);
+    expect(c.lost).toHaveLength(0);
+    expect(c.standin.map((g) => g.cue)).toEqual([1]);
+    expect(c.lines[0]).toContain('1 stand-in only');
+  });
+
+  it('T12: a stand-in replaced before the successor is ok with replacedAt', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000, gen: 1 },
+        { cue: 2, at: 3000, gen: 2 },
+      ],
+      ring: rf([
+        [1, 1160, 1, 'standin'],
+        [1, 1900, 1, 'picture'],
+        [2, 3040, 2, 'picture'],
+      ]),
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('ok');
+    expect(c.gos[0]!.replacedAt).toBe(1900);
+    expect(c.gos[0]!.replacedBy).toBe('picture');
+    expect(c.gos[0]!.hold!.effectiveMs).toBe(160);
+  });
+
+  it('T13: a replacement after the successor does not rescue a stand-in only GO', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000, gen: 1 },
+        { cue: 2, at: 3000, gen: 2 },
+      ],
+      ring: rf([
+        [1, 1160, 1, 'standin'],
+        [2, 3040, 2, 'picture'],
+        [1, 3100, 1, 'picture'],
+      ]),
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('standin');
+  });
+
+  it('T14: a stand-in flip outside the bound is late, not standin', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [{ cue: 1, at: 1000, gen: 1 }],
+      ring: rf([[1, 1300, 1, 'standin']]),
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('late');
+    expect(c.lost).toHaveLength(1);
+  });
+
+  it('T19: late send: superseded is judged from dueFrom + 150', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000, dueFrom: 1400 },
+        { cue: 2, at: 1500 },
+      ],
+      ring: rf([[2, 1540]]),
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('superseded');
+    expect(c.lost).toHaveLength(0);
+  });
+
+  it('T20: late send: the hold runs from dueFrom; a successor exactly at dueFrom + 150 is not a supersession', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [{ cue: 1, at: 1000, dueFrom: 1400 }],
+      ring: rf([[1, 1560]]),
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('ok');
+    expect(c.gos[0]!.hold!.effectiveMs).toBe(160);
+    expect(c.gos[0]!.line).toContain('due from +400.0 ms (late send)');
+    const u = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000, dueFrom: 1400 },
+        { cue: 2, at: 1550 },
+      ],
+      ring: rf([[2, 1600]]),
+      takenAt: TAKEN,
+    });
+    expect(u.gos[0]!.cls).toBe('unseen');
+  });
+
+  it('T21: dueFrom before the GO throws', () => {
+    expect(() =>
+      classifyLost({ arm: ARM, gos: [{ cue: 1, at: 1000, dueFrom: 900 }], ring: rf([]), takenAt: TAKEN }),
+    ).toThrow(/dueFrom/);
+  });
+
+  it('T22: holdInputsFor: a give-up after the flip is not this hold s', () => {
+    const h = holdInputsFor({ cue: 1, at: 1000 }, 1170, 2000, [], [{ cue: 1, mono: 1400, lateness: 90 }]);
+    expect(h.giveupLatenessMs).toBeUndefined();
+    const g = holdInputsFor({ cue: 1, at: 1000 }, 1170, 2000, [], [{ cue: 1, mono: 1160, lateness: 10 }]);
+    expect(g.giveupLatenessMs).toBe(10);
+  });
+
+  it('T23: counts a GO that passes only by subtraction, not one that passes raw', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000 },
+        { cue: 2, at: 2000 },
+      ],
+      ring: rf([
+        [1, 1185],
+        [2, 2100],
+      ]),
+      holdsByIndex: new Map([
+        [0, { giveupLatenessMs: 35 }],
+        [1, { lagMs: 30 }],
+      ]),
+      takenAt: TAKEN,
+    });
+    expect(c.excused.map((g) => g.cue)).toEqual([1]);
+    expect(c.lines[0]).toContain('1 excused by lag/timer');
+  });
+
+  it('T24: excusedVerdict fails the pictures arm buying holds with stalls', () => {
+    const mk = (n: number) => ({ excused: Array.from({ length: n }) }) as never;
+    expect(excusedVerdict(ARM, mk(5), mk(1)).ok).toBe(false);
+    expect(excusedVerdict(ARM, mk(3), mk(1)).ok).toBe(true);
+  });
+
+  it('T27: the send time is printed and never changes a class', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [{ cue: 1, at: 1000, sentAt: 700 }],
+      ring: rf([[1, 1100]]),
+      takenAt: TAKEN,
+    });
+    expect(c.gos[0]!.cls).toBe('ok');
+    expect(c.gos[0]!.fromSendMs).toBe(400);
+    expect(c.gos[0]!.receiptDelayMs).toBe(300);
+    expect(c.gos[0]!.line).toContain('sent 300.0 ms before its receipt (send to flip 400.0 ms)');
+    expect(() =>
+      classifyLost({ arm: ARM, gos: [{ cue: 1, at: 1000, sentAt: 1010 }], ring: rf([]), takenAt: TAKEN }),
+    ).toThrow(/clock domain/);
   });
 });
 
@@ -375,8 +747,13 @@ describe('s1Residue', () => {
     const s = s1Residue('arm L', on, off);
     expect(s.residue.map((g) => g.cue)).toEqual([1, 2]);
     expect(s.line).toBe(
-      'arm L: S1 residue 2 (never drawn with pictures, drawn with ?picture=off): GO 0 cue 1 (superseded), GO 1 cue 2 (unseen)',
+      'arm L: S1 residue 2 (never drawn with pictures, drawn with ?picture=off): GO 0 cue 1 (superseded), GO 1 cue 2 (unseen); 0 stand-in only where off drew the slide',
     );
+    expect(s.ok).toBe(true);
+    // T26: a blocking cap (arms H and L) fails above it, at exactly the cap it passes.
+    expect(s1Residue('arm L', on, off, { max: 1 }).ok).toBe(false);
+    expect(s1Residue('arm L', on, off, { max: 2 }).ok).toBe(true);
+    expect(s1Residue('arm L', on, off, { max: 1 }).line).toContain('(at most 1: FAIL)');
   });
 });
 

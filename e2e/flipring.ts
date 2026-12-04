@@ -134,8 +134,13 @@ export function realFramesBetween(
 export type HoldInputs = {
   /** The link's receipt of the GO to the flip presented (ring 'flip' at minus the GO mark). */
   holdMs: number;
-  /** The link lag meter's largest gap in the window (gaps of LAG_METER_MIN_GAP_MS and more only), or undefined. */
+  /**
+   * The largest link lag meter gap OVERLAPPING [GO, flip], clipped to it (gaps of LAG_METER_MIN_GAP_MS and more
+   * only), or undefined: what is subtracted.
+   */
   lagMs?: number;
+  /** That gap's full length (unclipped): a link stalled more than LATE_TIMER_FAIL_MS during the hold fails it. */
+  lagFullMs?: number;
   /** The first-draw give-up timer's own lateness (fired minus due, monotonic) from the trace's 'giveup' record. */
   giveupLatenessMs?: number;
   /**
@@ -195,6 +200,12 @@ export function holdVerdict(
   if (late > lateFailMs) {
     reasons.push(`the give-up timer fired ${late.toFixed(1)} ms late (> ${lateFailMs} ms)`);
   }
+  // A link stalled longer than the late-timer limit during the hold fails it on its own (guidance 3 A4, 71): the
+  // lag subtraction must not excuse the very stall the arms exist to catch.
+  const lagFull = Math.max(finite(hold.lagFullMs, 'lag gap'), lag);
+  if (lagFull > lateFailMs) {
+    reasons.push(`the link stalled ${lagFull.toFixed(1)} ms during the hold (> ${lateFailMs} ms)`);
+  }
   const ok = reasons.length === 0;
   const line =
     `hold ${hold.holdMs.toFixed(1)} ms, lag ${lag.toFixed(1)}, timer late ${late.toFixed(1)}` +
@@ -203,10 +214,16 @@ export function holdVerdict(
   return { ok, effectiveMs, subtractedMs, source, reasons, line };
 }
 
-/** A GO as the link received it: the cue and the monotonic receipt time. */
-export type GoMark = { cue: number; at: number };
+/**
+ * A GO as the link received it: the cue and the monotonic receipt time. `gen`: the link's GO number (the trace 'go'
+ * record's `go`, the ring 'flip' record's `go`), so a revisited cue's flips are told apart; all marks carry it or
+ * none. `dueFrom`: a late-sent job's clock start (liveSince rule: max(GO receipt, send)), from which its deadline
+ * and hold run (restart and take-over arms only). `sentAt`: the test's own send of the GO (mono, same machine), for
+ * the printed click-to-flip figure (guidance 3 A8; never changes a class).
+ */
+export type GoMark = { cue: number; at: number; gen?: number; dueFrom?: number; sentAt?: number };
 
-export type GoClass = 'ok' | 'late' | 'superseded' | 'unseen' | 'stale';
+export type GoClass = 'ok' | 'standin' | 'late' | 'superseded' | 'unseen' | 'stale';
 
 export type ClassifiedGo = {
   index: number;
@@ -216,12 +233,20 @@ export type ClassifiedGo = {
   successorAt: number;
   /** The cue's own flip (presented) at or after its GO and before the cue's next GO, if any. */
   flipAt?: number;
+  /** What the first flip presented (the ring's `what`). */
+  what?: string;
+  /** A stand-in replaced by the full slide before the successor GO. */
+  replacedAt?: number;
+  replacedBy?: 'picture' | 'fallback';
   cls: GoClass;
-  /** True for every class that is a lost GO (late, unseen, stale). */
+  /** True for every class that is a lost GO (late, unseen, stale). A stand-in only GO is not lost; counted apart. */
   lost: boolean;
   hold?: HoldVerdict;
   /** Stalled render frames between the GO and its flip (or the end of its turn): attribution only, printed. */
   frames?: RealFrames;
+  /** The test's send to the flip, and to the link's receipt (`sentAt` given): printed, never a class. */
+  fromSendMs?: number;
+  receiptDelayMs?: number;
   line: string;
 };
 
@@ -229,6 +254,10 @@ export type Classification = {
   gos: ClassifiedGo[];
   lost: ClassifiedGo[];
   superseded: ClassifiedGo[];
+  /** GOs whose only flip before the successor was the stand-in (Q125): not lost; prepared-cue arms assert none. */
+  standin: ClassifiedGo[];
+  /** GOs that pass ONLY because of a subtraction (raw hold over the bound): compared with the off arm. */
+  excused: ClassifiedGo[];
   counts: Record<GoClass, number>;
   /**
    * Flip records whose frame the engine did not draw (`drawn` false: the compositor was rebuilding after a device
@@ -239,16 +268,59 @@ export type Classification = {
   lines: string[];
 };
 
+/** A link lag meter gap: it ran [end - ms, end] (mono). */
+export type LagGap = { end: number; ms: number };
+/** A trace 'giveup' record as the hold reads it. */
+export type GiveupMark = { mono: number; cue: number; lateness: number; gen?: number };
+
+/**
+ * One GO's lateness figures (guidance 71 1.1): the largest single lag gap overlapping [from, flip], clipped to it
+ * (max, never a sum), with its full length; and the give-up of this GO (by gen when both carry it, else the cue's
+ * give-up inside this GO's turn and not after the flip).
+ */
+export function holdInputsFor(
+  go: GoMark,
+  flipAt: number,
+  successorAt: number,
+  lagGaps: readonly LagGap[] = [],
+  giveups: readonly GiveupMark[] = [],
+): Omit<HoldInputs, 'holdMs'> {
+  const from = go.dueFrom ?? go.at;
+  let lagMs = 0;
+  let lagFullMs = 0;
+  for (const g of lagGaps) {
+    const ov = Math.min(g.end, flipAt) - Math.max(g.end - g.ms, from);
+    if (ov > 0 && ov > lagMs) {
+      lagMs = ov;
+      lagFullMs = g.ms;
+    }
+  }
+  const gu = giveups.find(
+    (r) =>
+      r.cue === go.cue &&
+      (go.gen !== undefined && r.gen !== undefined
+        ? r.gen === go.gen
+        : r.mono >= from && r.mono < successorAt && r.mono <= flipAt + 1),
+  );
+  return { lagMs, lagFullMs, ...(gu ? { giveupLatenessMs: gu.lateness } : {}) };
+}
+
 /**
  * Classes every GO of a window (Q109.a, strict; design/29 B1 §1.6):
- * - 'ok': drawn before its successor GO, and the hold verdict (`holdVerdict` with the cue's lateness figures from
- *   `holds`, else the raw time against `boundMs`) passes;
+ * - 'ok': drawn before its successor GO, and the hold verdict passes (with this GO's lateness figures:
+ *   `holdsByIndex` by the GO's index, else `holdInputsFor` from `lagGaps` and `giveups`, else the raw time); a
+ *   stand-in replaced by the full slide before the successor is 'ok' with `replacedAt`;
+ * - 'standin': its first flip was the stand-in, in bound, and nothing replaced it before the successor: not lost,
+ *   counted apart (a prepared-cue arm asserts none);
  * - 'late': drawn before its successor but the hold verdict fails (a cue drawn 6-26 ms before its successor after a
  *   137 ms fallback is drawn, so it is judged on its hold, not excused);
- * - 'superseded': never drawn, and the successor GO arrived strictly BEFORE the cue's own deadline (its GO +
- *   `deadlineMs`, 150): superseded-unseen, not a defect (Q109.a);
+ * - 'superseded': never drawn, and the successor GO arrived strictly BEFORE the cue's own deadline (its GO, or its
+ *   `dueFrom`, + `deadlineMs`, 150): superseded-unseen, not a defect (Q109.a);
  * - 'unseen': never drawn and its deadline passed before any successor (or it was the last GO): lost;
  * - 'stale': drawn only after a newer GO (a delivery 10.5 s late is one): lost, and never allowed.
+ * GO marks must come in receipt order. With `gen` on the marks a flip belongs to the GO of its `go` number (a late
+ * flip of the first visit is that visit's, stale, and never serves the revisit); a base-path flip (go 0) is matched by
+ * cue inside the GO's turn. Without gen a cue GOed twice throws unless `allowRevisitWithoutGen`.
  * "Drawn" is a flip record whose frame the engine drew: a flip record with `drawn` false is not a presentation (it
  * is counted in `undrawn`, and the cue's later drawn flip, if any, is its flip).
  * The ring must not have dropped records (`assertNoDrops` first) and must cover every GO's turn (else it throws).
@@ -263,7 +335,11 @@ export function classifyLost(input: {
   since?: { seq: number; takenAt: number };
   boundMs?: number;
   deadlineMs?: number;
-  holds?: ReadonlyMap<number, Omit<HoldInputs, 'holdMs'>>;
+  lagGaps?: readonly LagGap[];
+  giveups?: readonly GiveupMark[];
+  /** Lateness figures per GO, keyed by the GO's INDEX in `gos` (never by cue). */
+  holdsByIndex?: ReadonlyMap<number, Omit<HoldInputs, 'holdMs'>>;
+  allowRevisitWithoutGen?: boolean;
 }): Classification {
   const { arm, ring } = input;
   const boundMs = input.boundMs ?? HOLD_BOUND_MS;
@@ -271,10 +347,33 @@ export function classifyLost(input: {
   assertNoDrops(ring, 'flip ring', arm);
   const flips = ring.records.filter((r: RingRecord) => r.kind === 'flip' && r.drawn !== false);
   const undrawn = ring.records.filter((r: RingRecord) => r.kind === 'flip' && r.drawn === false).length;
-  const gos = [...input.gos].sort((a, b) => a.at - b.at);
+  const gos = input.gos;
+  const withGen = gos.filter((g) => g.gen !== undefined).length;
+  if (withGen !== 0 && withGen !== gos.length)
+    throw new Error(`${arm}: ${withGen} of ${gos.length} GO marks carry a gen: all or none`);
+  const useGen = withGen > 0;
+  const gens = new Set<number>();
+  for (let i = 0; i < gos.length; i++) {
+    const g = gos[i]!;
+    if (i > 0 && g.at < gos[i - 1]!.at) throw new Error(`${arm}: GO marks not in receipt order at ${i}`);
+    if (g.dueFrom !== undefined && !(Number.isFinite(g.dueFrom) && g.dueFrom >= g.at))
+      throw new Error(`${arm}: GO ${i} dueFrom ${g.dueFrom} is before its GO ${g.at}`);
+    if (g.sentAt !== undefined && g.sentAt > g.at + 1)
+      throw new Error(`${arm}: GO ${i} was sent at ${g.sentAt}, after its receipt ${g.at}: clock domain`);
+    if (useGen) {
+      if (gens.has(g.gen!)) throw new Error(`${arm}: gen ${g.gen} appears twice in the GO marks`);
+      gens.add(g.gen!);
+    } else if (!input.allowRevisitWithoutGen && gos.findIndex((x) => x.cue === g.cue) !== i) {
+      throw new Error(`${arm}: cue ${g.cue} is GOed twice and the marks carry no gen`);
+    }
+  }
+  for (const k of input.holdsByIndex?.keys() ?? [])
+    if (!(Number.isInteger(k) && k >= 0 && k < gos.length))
+      throw new Error(`${arm}: holdsByIndex has index ${k}, the window has ${gos.length} GOs`);
   const out: ClassifiedGo[] = [];
   for (let i = 0; i < gos.length; i++) {
     const go = gos[i]!;
+    const from = go.dueFrom ?? go.at;
     const successorAt = gos[i + 1]?.at ?? Number.POSITIVE_INFINITY;
     let sameCueNext = Number.POSITIVE_INFINITY;
     for (let j = i + 1; j < gos.length; j++) {
@@ -283,47 +382,119 @@ export function classifyLost(input: {
         break;
       }
     }
-    const flip = flips.find((f) => f.cue === go.cue && f.at >= go.at && f.at < sameCueNext);
+    const byTime = (f: RingRecord) => f.cue === go.cue && f.at >= go.at && f.at < sameCueNext;
+    const mine = useGen
+      ? flips.filter((f) => (f.go !== 0 ? f.go === go.gen : byTime(f)))
+      : flips.filter(byTime);
+    if (useGen)
+      for (const f of mine) {
+        if (f.cue !== go.cue)
+          throw new Error(`${arm}: flip of GO ${f.go} is cue ${f.cue}, its GO is cue ${go.cue}`);
+        if (f.at < go.at - 1)
+          throw new Error(
+            `${arm}: flip of GO ${i} is ${(go.at - f.at).toFixed(1)} ms BEFORE its GO: clock domain`,
+          );
+      }
+    const flip = mine[0];
     const flipAt = flip?.at;
     let cls: GoClass;
     let hold: HoldVerdict | undefined;
-    if (flipAt === undefined) cls = successorAt < go.at + deadlineMs ? 'superseded' : 'unseen';
+    let replacedAt: number | undefined;
+    let replacedBy: 'picture' | 'fallback' | undefined;
+    if (flipAt === undefined) cls = successorAt < from + deadlineMs ? 'superseded' : 'unseen';
     else if (flipAt >= successorAt) cls = 'stale';
     else {
-      hold = holdVerdict({ holdMs: flipAt - go.at, ...input.holds?.get(go.cue) }, boundMs);
+      hold = holdVerdict(
+        {
+          holdMs: flipAt - from,
+          ...(input.holdsByIndex?.get(i) ??
+            holdInputsFor(go, flipAt, successorAt, input.lagGaps, input.giveups)),
+        },
+        boundMs,
+      );
       cls = hold.ok ? 'ok' : 'late';
+      if (hold.ok && flip!.what === 'standin') {
+        const rep = mine.find(
+          (f) => f.at > flipAt && f.at < successorAt && (f.what === 'picture' || f.what === 'fallback'),
+        );
+        if (rep) {
+          replacedAt = rep.at;
+          replacedBy = rep.what as 'picture' | 'fallback';
+        } else cls = 'standin';
+      }
     }
-    const end = flipAt ?? Math.min(successorAt, go.at + boundMs);
-    const frames = realFramesBetween(ring, go.at, end, {
+    const end = flipAt ?? Math.min(successorAt, from + boundMs);
+    const frames = realFramesBetween(ring, go.at, Math.max(go.at, end), {
       arm: `${arm} GO ${i} (cue ${go.cue})`,
       ...(input.takenAt !== undefined ? { takenAt: input.takenAt } : {}),
       ...(input.since ? { since: input.since } : {}),
     });
     const lost = cls === 'late' || cls === 'unseen' || cls === 'stale';
+    const fromSendMs = go.sentAt !== undefined && flipAt !== undefined ? flipAt - go.sentAt : undefined;
+    const receiptDelayMs = go.sentAt !== undefined ? go.at - go.sentAt : undefined;
     const line =
       `${arm} GO ${i} cue ${go.cue}: ${cls}${lost ? ' (LOST)' : ''}` +
       (flipAt !== undefined ? `, flip +${(flipAt - go.at).toFixed(1)} ms` : ', never drawn') +
+      (flip && flip.what !== 'other' ? ` (${flip.what})` : '') +
+      (replacedAt !== undefined
+        ? `, stand-in replaced +${(replacedAt - go.at).toFixed(1)} ms by ${replacedBy}`
+        : '') +
+      (go.dueFrom !== undefined ? `, due from +${(go.dueFrom - go.at).toFixed(1)} ms (late send)` : '') +
       (Number.isFinite(successorAt) ? `, successor +${(successorAt - go.at).toFixed(1)} ms` : '') +
+      (receiptDelayMs !== undefined && receiptDelayMs > 20
+        ? `, sent ${receiptDelayMs.toFixed(1)} ms before its receipt${fromSendMs !== undefined ? ` (send to flip ${fromSendMs.toFixed(1)} ms)` : ''}`
+        : '') +
       (hold && !hold.ok ? `; ${hold.line}` : '') +
       (frames.frames || frames.straddling.length
         ? `; ${frames.frames} stalled frames${frames.straddling.length ? ` (+${frames.straddling.length} runs at the edges)` : ''}`
         : '');
     const g: ClassifiedGo = { index: i, cue: go.cue, at: go.at, successorAt, cls, lost, frames, line };
     if (flipAt !== undefined) g.flipAt = flipAt;
+    if (flip) g.what = flip.what;
+    if (replacedAt !== undefined) {
+      g.replacedAt = replacedAt;
+      g.replacedBy = replacedBy!;
+    }
     if (hold) g.hold = hold;
+    if (fromSendMs !== undefined) g.fromSendMs = fromSendMs;
+    if (receiptDelayMs !== undefined) g.receiptDelayMs = receiptDelayMs;
     out.push(g);
   }
-  const counts: Record<GoClass, number> = { ok: 0, late: 0, superseded: 0, unseen: 0, stale: 0 };
+  const counts: Record<GoClass, number> = { ok: 0, standin: 0, late: 0, superseded: 0, unseen: 0, stale: 0 };
   for (const g of out) counts[g.cls]++;
   const lost = out.filter((g) => g.lost);
   const superseded = out.filter((g) => g.cls === 'superseded');
+  const standin = out.filter((g) => g.cls === 'standin');
+  const excused = out.filter(
+    (g) => g.hold?.ok && g.hold.subtractedMs > 0 && g.hold.effectiveMs + g.hold.subtractedMs > boundMs,
+  );
   const lines = [
-    `${arm}: ${out.length} GOs: ${counts.ok} ok, ${counts.superseded} superseded-unseen, ${lost.length} lost ` +
-      `(${counts.late} late, ${counts.unseen} unseen, ${counts.stale} stale)` +
+    `${arm}: ${out.length} GOs: ${counts.ok} ok, ${counts.standin} stand-in only, ${counts.superseded} superseded-unseen, ` +
+      `${lost.length} lost (${counts.late} late, ${counts.unseen} unseen, ${counts.stale} stale), ` +
+      `${excused.length} excused by lag/timer` +
       (undrawn ? `; ${undrawn} undrawn flip records (not presented)` : ''),
     ...out.filter((g) => g.cls !== 'ok').map((g) => `  ${g.line}`),
   ];
-  return { gos: out, lost, superseded, counts, undrawn, lines };
+  return { gos: out, lost, superseded, standin, excused, counts, undrawn, lines };
+}
+
+/**
+ * The pictures arm must not buy its holds with link stalls (guidance 3 A4, 71): it fails when more of its GOs pass
+ * only by a subtraction than the off arm's, plus `extra`.
+ */
+export function excusedVerdict(
+  arm: string,
+  on: Classification,
+  off: Classification,
+  extra = 2,
+): { ok: boolean; line: string } {
+  const ok = on.excused.length <= off.excused.length + extra;
+  return {
+    ok,
+    line:
+      `${arm}: GOs passing only by a lag/timer subtraction: pictures ${on.excused.length}, off ${off.excused.length} ` +
+      `(allowed off + ${extra}): ${ok ? 'ok' : 'FAIL'}`,
+  };
 }
 
 /** Fails a classification with undrawn flip records (every arm but the device-loss chaos arm; guidance 50). */
@@ -336,24 +507,31 @@ export function assertAllDrawn(c: Classification, arm: string): void {
 
 /**
  * The S1 residue (design/29 B1 §1.6): GOs (matched by position in the arm's script, same cue) that the pictures arm
- * never drew (superseded or unseen) where the off arm drew them. Printed per arm and listed in the PR; it fails
- * nothing by itself (a lost GO already fails through `classifyLost`).
+ * never drew (superseded or unseen) where the off arm drew them. Printed per arm and listed in the PR. With `max`
+ * (arms H and L, guidance 3 A7) `ok` is false above it; without, it fails nothing by itself (a lost GO already fails
+ * through `classifyLost`). Also counts the GOs shown only by their stand-in where the off arm drew the slide.
  */
 export function s1Residue(
   arm: string,
   on: Classification,
   off: Classification,
-): { residue: ClassifiedGo[]; line: string } {
+  opts: { max?: number } = {},
+): { residue: ClassifiedGo[]; standinOnly: number; ok: boolean; line: string } {
   const residue: ClassifiedGo[] = [];
+  let standinOnly = 0;
   for (const g of on.gos) {
     const o = off.gos[g.index];
     if (!o || o.cue !== g.cue) continue;
     if (g.flipAt === undefined && o.flipAt !== undefined) residue.push(g);
+    if (g.cls === 'standin' && o.cls === 'ok') standinOnly++;
   }
+  const ok = opts.max === undefined || residue.length <= opts.max;
   const line =
     `${arm}: S1 residue ${residue.length} (never drawn with pictures, drawn with ?picture=off)` +
-    (residue.length ? `: ${residue.map((g) => `GO ${g.index} cue ${g.cue} (${g.cls})`).join(', ')}` : '');
-  return { residue, line };
+    (opts.max !== undefined ? ` (at most ${opts.max}: ${ok ? 'ok' : 'FAIL'})` : '') +
+    (residue.length ? `: ${residue.map((g) => `GO ${g.index} cue ${g.cue} (${g.cls})`).join(', ')}` : '') +
+    `; ${standinOnly} stand-in only where off drew the slide`;
+  return { residue, standinOnly, ok, line };
 }
 
 /** The q-quantile (0..1) of `xs` by linear interpolation between order statistics; NaN when empty. */
