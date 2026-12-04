@@ -272,6 +272,11 @@ export async function fillStreaming(
     sleep?: (ms: number) => Promise<void>;
     accepted?: ReadonlyMap<string, number>;
     downloads?: Downloads;
+    /**
+     * Called before a file's download starts (never for a stored file nor a download joined); the fill waits for
+     * it. Lets live work go first (B1, guidance 63 step 3).
+     */
+    gate?: (f: ManifestFile) => Promise<void> | undefined;
   } = {},
 ): Promise<StreamFillProgress> {
   const unique = [...new Map(files.map((f) => [f.hash, f])).values()];
@@ -335,6 +340,17 @@ export async function fillStreaming(
     if (have !== undefined) {
       if (have > 0 || f.bytes) p.repaired.push(f.hash);
       await store.remove(f.hash).catch(() => undefined);
+    }
+    const wait = opts.gate?.(f);
+    if (wait) {
+      // An abort ends the wait too (the gate need not know the fill's signal).
+      const sig = opts.signal;
+      if (sig && !sig.aborted)
+        await Promise.race([wait, new Promise<void>((r) => sig.addEventListener('abort', () => r()))]);
+      else if (!sig) await wait;
+      if (opts.signal?.aborted) return { ok: false };
+      // Another fill may have started it meanwhile: join it.
+      if (opts.downloads?.has(f.hash)) return opts.downloads.run(f.hash, (s) => download(f, s));
     }
     if (opts.downloads) return opts.downloads.run(f.hash, (s) => download(f, s));
     return download(f, opts.signal);

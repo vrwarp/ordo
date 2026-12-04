@@ -6,6 +6,60 @@ const body = (n: number) => new Blob([new Uint8Array(n)]).stream();
 const noSleep = { sleep: async () => undefined };
 
 describe('streaming service-cache fill', () => {
+  it('waits at the gate before a download, never for a stored file; an abort while gated fetches nothing (guidance 63 T6)', async () => {
+    const store = new MemoryStreamStore();
+    await store.put('s', new Blob([new Uint8Array(10)]));
+    const fetched: string[] = [];
+    const gated: string[] = [];
+    let open!: () => void;
+    const held = new Promise<void>((r) => {
+      open = r;
+    });
+    const run = fillStreaming(
+      store,
+      [file('s', 10), file('far', 10), file('m', 10)],
+      async (h) => {
+        fetched.push(h);
+        return body(10);
+      },
+      undefined,
+      {
+        ...noSleep,
+        gate: (f) => {
+          gated.push(f.hash);
+          return f.hash === 'far' ? held : undefined;
+        },
+      },
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(gated).toEqual(['far', 'm']);
+    expect(fetched).toEqual(['m']);
+    open();
+    expect((await run).ready).toBe(3);
+    expect(fetched).toEqual(['m', 'far']);
+    // aborted while waiting at the gate: no fetch, and not counted failed
+    const ac = new AbortController();
+    const fetched2: string[] = [];
+    const p2 = fillStreaming(
+      new MemoryStreamStore(),
+      [file('x', 10)],
+      async (h) => {
+        fetched2.push(h);
+        return body(10);
+      },
+      undefined,
+      {
+        ...noSleep,
+        signal: ac.signal,
+        gate: () => new Promise<void>(() => undefined),
+      },
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    ac.abort();
+    expect((await p2).failed).toEqual([]);
+    expect(fetched2).toEqual([]);
+  });
+
   it('streams bodies into the store and skips files already present', async () => {
     const store = new MemoryStreamStore();
     await store.put('a', new Blob([new Uint8Array(10)]));

@@ -1,0 +1,14 @@
+c1bb: the fill never waits at its gate. Red: apps/output/src/opfs.test.ts 'waits at the gate before a download, ...'.
+
+diff --git a/apps/output/src/opfs.ts b/apps/output/src/opfs.ts
+--- a/apps/output/src/opfs.ts
++++ b/apps/output/src/opfs.ts
+@@ -341,7 +341,7 @@
+       if (have > 0 || f.bytes) p.repaired.push(f.hash);
+       await store.remove(f.hash).catch(() => undefined);
+     }
+-    const wait = opts.gate?.(f);
++    const wait = (() => undefined)() as Promise<void> | undefined;
+     if (wait) {
+       // An abort ends the wait too (the gate need not know the fill's signal).
+       const sig = opts.signal;

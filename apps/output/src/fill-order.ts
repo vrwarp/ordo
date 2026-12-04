@@ -67,3 +67,24 @@ export function pictureRanks(
   if (live !== undefined) for (const [h, d] of pictures) if (d <= FILL_NEAR_CUES) near.add(h);
   return { pictures, near };
 }
+
+/** After a GO, far picture downloads wait this long (the GO's own draw is over or already judged late: Q123.a). */
+export const FILL_YIELD_MS = 400;
+/** A far picture download never waits longer than this (rapid GOs must not starve the fill for a whole song). */
+export const FILL_YIELD_MAX_MS = 5000;
+
+/**
+ * How much longer a far picture download waits for live work (guidance 63 step 3); 0: go now. It waits while a
+ * live job is drawing and until FILL_YIELD_MS after the last GO, never more than FILL_YIELD_MAX_MS in all.
+ */
+export function quietWait(o: {
+  now: number;
+  waitingSince: number;
+  lastGoAt: number;
+  liveBusy: boolean;
+}): number {
+  const cap = o.waitingSince + FILL_YIELD_MAX_MS - o.now;
+  if (cap <= 0) return 0;
+  if (o.liveBusy) return cap;
+  return Math.max(0, Math.min(o.lastGoAt + FILL_YIELD_MS - o.now, cap));
+}

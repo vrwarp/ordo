@@ -1,0 +1,14 @@
+c1bd: the fill's wait for live work has no ceiling. Red: apps/output/src/fill-order.test.ts 'waits while a live job draws and FILL_YIELD_MS after a GO, never more than FILL_YIELD_MAX_MS'.
+
+diff --git a/apps/output/src/fill-order.ts b/apps/output/src/fill-order.ts
+--- a/apps/output/src/fill-order.ts
++++ b/apps/output/src/fill-order.ts
+@@ -84,7 +84,6 @@
+   liveBusy: boolean;
+ }): number {
+   const cap = o.waitingSince + FILL_YIELD_MAX_MS - o.now;
+-  if (cap <= 0) return 0;
+-  if (o.liveBusy) return cap;
++  if (o.liveBusy) return Math.max(cap, FILL_YIELD_MS);
+   return Math.max(0, Math.min(o.lastGoAt + FILL_YIELD_MS - o.now, cap));
+ }

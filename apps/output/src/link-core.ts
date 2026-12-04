@@ -71,7 +71,7 @@ import {
   type Transport,
   type WorkerName,
 } from './host-protocol.ts';
-import { type FillRanks, fillOrder, pictureRanks } from './fill-order.ts';
+import { type FillRanks, fillOrder, pictureRanks, quietWait } from './fill-order.ts';
 import { LaneStats } from './lane-stats.ts';
 import { LATE_HOLD_MS, LATE_REDRAW_MAX_MS, LATE_RESTARTS, REFRESH_FADE_MS } from './late.ts';
 import { SlotPair } from './media.ts';
@@ -332,6 +332,10 @@ export class LinkCore {
   private flips: { key: string; at: number; fadeMs: number; cue: number }[] = [];
   /** B1 rule g: the other layers that rode a pictured cue's first flipCue (its seq), undone by a 'missing' ack. */
   private companionFlip?: { seq: number; layers: { layer: number; key: string }[] };
+  /** B1 fill gate (guidance 63 step 3): the last GO (monotonic), the waits woken when a job answers, the count. */
+  private lastGoAt = Number.NEGATIVE_INFINITY;
+  private quietWake = new Set<() => void>();
+  private fillYields = 0;
   private livePlan?: FramePlan;
   private armedPlan?: FramePlan;
   /** The live slide's click-start sound that waits for F8, preloaded by the audio master. */
@@ -570,6 +574,7 @@ export class LinkCore {
     this.link.mirror.on('change', ({ event }) => {
       // B1: the GO is stamped here, in the handler, before the state is applied (the 150 ms anchor, Q127.a).
       const ev = event as { k?: string; cueIndex?: number } | undefined;
+      if (ev?.k === 'go') this.lastGoAt = monoNow();
       if (ev?.k === 'go' && typeof ev.cueIndex === 'number' && this.pictures && this.picturesActive())
         this.pictures.goReceived(ev.cueIndex);
       this.cachedState = undefined;
@@ -2206,6 +2211,39 @@ export class LinkCore {
 
   // ---------------------------------------------------------------- cache
 
+  /** Whether a live slide job is drawing in the asset worker. */
+  private liveBusy(): boolean {
+    for (const k of this.assetInflight) if (this.inflightRole.get(k) === 'live') return true;
+    return false;
+  }
+
+  /**
+   * The fill's gate for a far picture (guidance 63 step 3): undefined when live work is quiet, else a wait until
+   * no live job is drawing and FILL_YIELD_MS have passed since the last GO, at most FILL_YIELD_MAX_MS, or the
+   * fill is aborted. Only a download not started yet waits; one running is never paused.
+   */
+  private liveQuiet(signal: AbortSignal): Promise<void> | undefined {
+    const waitingSince = monoNow();
+    const q = () =>
+      quietWait({ now: monoNow(), waitingSince, lastGoAt: this.lastGoAt, liveBusy: this.liveBusy() });
+    if (q() <= 0) return undefined;
+    this.fillYields++;
+    return (async () => {
+      for (let ms = q(); ms > 0 && !signal.aborted; ms = q())
+        await new Promise<void>((r) => {
+          const done = () => {
+            clearTimeout(t);
+            this.quietWake.delete(done);
+            signal.removeEventListener('abort', done);
+            r();
+          };
+          const t = setTimeout(done, ms);
+          this.quietWake.add(done);
+          signal.addEventListener('abort', done);
+        });
+    })();
+  }
+
   private ensureFiles(): void {
     const state = this.state();
     const files = new Map<string, ManifestFile>();
@@ -2332,6 +2370,8 @@ export class LinkCore {
           onStoreError: (e) => this.storeError(e),
           accepted: this.acceptedSizes,
           downloads: this.downloads,
+          gate: (f) =>
+            ranks.pictures.has(f.hash) && !ranks.near.has(f.hash) ? this.liveQuiet(ac.signal) : undefined,
         },
       );
     } catch (err) {
@@ -2347,7 +2387,7 @@ export class LinkCore {
     this.noteFillOutcome(sorted, p.failures, p.mismatched);
     const failed = p.failed.length + deferred;
     this.diagLog(
-      `cache: ${p.ready}/${total} files in ${Math.round(performance.now() - t0)} ms${failed ? `, ${failed} not cached` : ''}`,
+      `cache: ${p.ready}/${total} files in ${Math.round(performance.now() - t0)} ms${failed ? `, ${failed} not cached` : ''}${this.fillYields ? `, ${this.fillYields} yield(s) to live work` : ''}`,
     );
     if (failed) this.scheduleFillRetry(ac);
     else if (mayPrune(live, failed)) {
@@ -2665,6 +2705,11 @@ export class LinkCore {
   }
 
   private onAsset(m: FromAsset): void {
+    // A job answered: far picture downloads waiting for live work look again (after this message is applied).
+    if ((m.t === 'done' || m.t === 'error') && this.quietWake.size)
+      queueMicrotask(() => {
+        for (const w of [...this.quietWake]) w();
+      });
     switch (m.t) {
       case 'done': {
         this.pictures?.onFallbackDone(m.key, m.gen, m.job);

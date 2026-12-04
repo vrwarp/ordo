@@ -1,0 +1,14 @@
+c1bc: far picture downloads never wait for live work. Red: apps/output/src/link-core.test.ts 'a far picture download waits while a live job draws; media do not (guidance 63 T7)'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -2226,7 +2226,7 @@
+     const waitingSince = monoNow();
+     const q = () =>
+       quietWait({ now: monoNow(), waitingSince, lastGoAt: this.lastGoAt, liveBusy: this.liveBusy() });
+-    if (q() <= 0) return undefined;
++    if (q() <= 0 || q() > 0) return undefined;
+     this.fillYields++;
+     return (async () => {
+       for (let ms = q(); ms > 0 && !signal.aborted; ms = q())

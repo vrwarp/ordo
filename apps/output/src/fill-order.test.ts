@@ -1,6 +1,6 @@
 import type { ManifestFile } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
-import { fillOrder, pictureRanks } from './fill-order.ts';
+import { FILL_YIELD_MAX_MS, FILL_YIELD_MS, fillOrder, pictureRanks, quietWait } from './fill-order.ts';
 
 const f = (hash: string, mime: string): ManifestFile => ({ hash, bytes: 1, mime });
 
@@ -66,5 +66,22 @@ describe('the fill order (guidance 63 step 2, T4)', () => {
     const idle = pictureRanks(cues, undefined, rows, new Set(), 1920);
     expect(Object.fromEntries(idle.pictures)).toEqual({ A: 0, B: 1, C: 3, D: 4, E: 6 });
     expect(idle.near.size).toBe(0);
+  });
+});
+
+describe('the fill yields to live work (guidance 63 step 3, T7 pure part)', () => {
+  it('waits while a live job draws and FILL_YIELD_MS after a GO, never more than FILL_YIELD_MAX_MS', () => {
+    const q = (now: number, lastGoAt: number, liveBusy: boolean) =>
+      quietWait({ now, waitingSince: 1000, lastGoAt, liveBusy });
+    expect(FILL_YIELD_MS).toBe(400);
+    expect(FILL_YIELD_MAX_MS).toBe(5000);
+    expect(q(1000, Number.NEGATIVE_INFINITY, false)).toBe(0);
+    expect(q(1000, 900, false)).toBe(300);
+    expect(q(1300, 900, false)).toBe(0);
+    expect(q(1000, Number.NEGATIVE_INFINITY, true)).toBe(5000);
+    // GOs every 300 ms and live jobs all along: the download still starts 5 s after it began waiting
+    expect(q(5900, 5800, true)).toBe(100);
+    expect(q(6000, 5800, true)).toBe(0);
+    expect(q(5950, 5900, false)).toBe(50);
   });
 });

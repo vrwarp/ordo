@@ -2224,6 +2224,38 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
+  it('a far picture download waits while a live job draws; media do not (guidance 63 T7)', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    const [far, img] = ['5', '6'].map((c) => c.repeat(64));
+    const r = liveState().resolved!;
+    const files = [
+      { hash: far!, bytes: 10, mime: 'image/webp' },
+      { hash: img!, bytes: 10, mime: 'image/png' },
+    ];
+    // cue 1 live: the picture of cue 0's slide is 4 cues ahead (wrapping), far
+    const prerenders = [
+      { presentationId: 'song', slideId: 's1', key: far!, size: 1920 as const, file: far! },
+    ];
+    t.hub.emit('state', stateMsg({ ...slideLive(1), seq: 3, resolved: { ...r, files, prerenders } }));
+    await tick(60);
+    const live = t.toAsset.find((m) => m.t === 'job' && m.role === 'live') as Extract<ToAsset, { t: 'job' }>;
+    expect(live).toBeDefined();
+    expect(asked).toEqual([img]);
+    t.asset.port2.postMessage({ t: 'done', layer: 1, key: live.job.key, ms: 1 } satisfies FromAsset);
+    await tick(60);
+    expect(asked).toEqual([img, far]);
+    t.close();
+  });
+
   /** A pictured service live on cue 0 (cue 1 armed), the hub's pictures on; nothing answered by the fakes. */
   async function pictured0() {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
