@@ -21,6 +21,14 @@ export const PICTURE_SIZES: Readonly<Record<number, readonly [number, number]>> 
   1920: [1920, 1080],
   640: [640, 360],
 };
+/**
+ * The sizes a goLive lists and a running service is told of (owner, 4K uploads a): 1920 only. A 3840 picture is
+ * still accepted and stored (PUT, listing, budget), not listed to screens until a screen can draw it.
+ */
+export const GOLIVE_PICTURE_SIZES: readonly (3840 | 1920)[] = [1920];
+/** Whether a goLive lists (and a service is told of) pictures of this size. */
+export const goLiveSize = (size: number): size is 3840 | 1920 =>
+  (GOLIVE_PICTURE_SIZES as readonly number[]).includes(size);
 /** The largest picture file (`PLATE_LIMITS.bytes` of add91d9). */
 export const PICTURE_MAX_BYTES = 32 * 1024 * 1024;
 /** What `Retry-After` says to a baker refused during a service (design/29: End service plus 2 minutes). */
@@ -391,7 +399,7 @@ export class PrerenderIndex {
 
   /**
    * What a goLive lists of a presentation's pictures (design/29 §1.3, §1.7): the keys of its current revision and,
-   * per slide and size (3840 and 1920: the 640 preview is no goLive file), the picture of the slide's own key
+   * per slide and size (GOLIVE_PICTURE_SIZES: 1920; a stored 3840 picture and the 640 preview are no goLive file), the picture of the slide's own key
    * (the newest), else a stand-by (a picture of the same slide, live set, backdrops and media files made before a
    * font upload or by an older renderer, W39), marked `standby`. A picture whose file the library lacks is left out.
    */
@@ -404,7 +412,7 @@ export class PrerenderIndex {
     const keys = [...new Set(cur.map((r) => r.key))].sort();
     const pics = this.db
       .prepare(
-        `SELECT key, size, standby_id, hash, created_at FROM prerenders WHERE presentation_id = ? AND size IN (3840, 1920) ORDER BY created_at DESC`,
+        `SELECT key, size, standby_id, hash, created_at FROM prerenders WHERE presentation_id = ? AND size IN (${GOLIVE_PICTURE_SIZES.join(',')}) ORDER BY created_at DESC`,
       )
       .all(presentationId) as {
       key: string;
@@ -424,7 +432,7 @@ export class PrerenderIndex {
     const currentKeys = new Set(keys);
     const rows: PrerenderRow[] = [];
     for (const [slideId, s] of bySlide)
-      for (const size of [3840, 1920] as const) {
+      for (const size of GOLIVE_PICTURE_SIZES) {
         // `pics` is newest first
         const own = pics.find((p) => p.size === size && s.keys.has(p.key));
         const pick =
@@ -747,7 +755,7 @@ export class PrerenderStore {
         return { status: 200, body: { dropped: true } };
       }
       this.healthAt = 0;
-      if (live && (size === 3840 || size === 1920))
+      if (live && goLiveSize(size))
         for (const fn of this.accepted) {
           try {
             fn({ presentationId, slideId: info.slideId, key, size, file: ref });

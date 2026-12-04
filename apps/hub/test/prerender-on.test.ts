@@ -97,7 +97,7 @@ describe('an on hub tells it (ON1)', () => {
 });
 
 describe('the pictures of a service on an on hub (ON2-ON4)', () => {
-  it('ON2: both sizes of the current key are listed in the goLive, with their files, no W33 line, and a screen fetches only the 1920 copy', async () => {
+  it('ON2: both sizes of the current key are stored, the goLive lists only the 1920 row with its file, no W33 line', async () => {
     const { ed, op, p, key, pl } = await onHub();
     const r4k = await put(ed, p.id, key, 3840);
     const r1080 = await put(ed, p.id, key, 1920);
@@ -117,18 +117,14 @@ describe('the pictures of a service on an on hub (ON2-ON4)', () => {
         k,
         standby,
       })),
-    ).toEqual([
-      { slideId: 'big', size: 1920, file: f1080, k: key, standby: undefined },
-      { slideId: 'big', size: 3840, file: f4k, k: key, standby: undefined },
-    ]);
+    ).toEqual([{ slideId: 'big', size: 1920, file: f1080, k: key, standby: undefined }]);
+    // CHANGED EXPECTATION (owner, 4K uploads a): the 3840 picture is stored, not listed until a screen draws it.
     const hashes = r.files.map((f) => f.hash);
-    expect(hashes).toEqual(expect.arrayContaining([f4k, f1080]));
+    expect(hashes).toContain(f1080);
+    expect(hashes).not.toContain(f4k);
     expect(pictureLines(r)).toEqual([]);
-    // design/29 §1.6, Q110.c: the screen's fill leaves the 3840 copy out; the manifest itself keeps it.
-    const screen = screenFiles(r, 1920).map((f) => f.hash);
-    expect(screen).toContain(f1080);
-    expect(screen).not.toContain(f4k);
-    expect(screen).toHaveLength(hashes.length - 1);
+    // design/29 §1.6, Q110.c: the screen's fill is then the manifest itself.
+    expect(screenFiles(r, 1920).map((f) => f.hash)).toEqual(hashes);
   });
 
   it('ON3: a slide without its picture gets the W33 line in the goLive, and none once its picture exists', async () => {
@@ -174,10 +170,9 @@ describe('the pictures of a service on an on hub (ON2-ON4)', () => {
     const r = (await liveState(op)).resolved!;
     // the slide's key is the newest one: the old key is no key of the service (prerender.add refuses it while live)
     expect(r.prerenderKeys).toEqual([fresh]);
-    expect(r.prerenders).toMatchObject([
-      { slideId: 'big', key, size: 1920, standby: true },
-      { slideId: 'big', key, size: 3840, standby: true },
-    ]);
+    // (the 3840 one is stored, not listed: owner, 4K uploads a)
+    expect(r.prerenders).toMatchObject([{ slideId: 'big', key, size: 1920, standby: true }]);
+    expect(r.prerenders).toHaveLength(1);
     // a stand-by is a picture: no W33 line
     expect(pictureLines(r)).toEqual([]);
     await endService(op);

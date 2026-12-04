@@ -404,6 +404,27 @@ describe('while a service is live (PP4)', () => {
     expect((await put(ed, q.id, keyQ, small())).status).toBe(201);
     expect(seen).toHaveLength(1);
   });
+  it('lists and announces only the 1920 picture: a 3840 one is stored and stays out of the service (4K uploads a)', async () => {
+    const { ed, op, p, key } = await setup();
+    const seen: { size: number }[] = [];
+    hub!.prerenders.onAccepted((e) => seen.push(e));
+    // idle: the 3840 PUT is still accepted and stored
+    expect((await put(ed, p.id, key, makePng(3840, 2160), 3840)).status).toBe(201);
+    expect(picRows(p.id).map((r) => r.size)).toEqual([3840]);
+    const g = hub!.lib.prerenderIndex.goLive(p.id, (h) => hub!.lib.getFile(h));
+    expect(g.rows).toEqual([]);
+    expect(g.keys).toEqual([key]);
+    const pl = await ed.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
+    });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    const live = await op.json<{ state: { resolved?: { prerenders?: { size: number }[] } } }>('/live');
+    expect(live.state.resolved?.prerenders ?? []).toEqual([]);
+    // the 1920 one is announced; the 3840 one never is
+    expect((await put(ed, p.id, key, makePng(1920, 1080), 1920)).status).toBe(201);
+    expect(seen.map((e) => e.size)).toEqual([1920]);
+  });
 });
 
 describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
