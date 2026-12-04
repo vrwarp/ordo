@@ -498,6 +498,8 @@ uploads meanwhile (§1.3).
   deadline pattern, `apps/operator/src/services/pptxParse.ts:22`) and the slide stays drawn by the screens (W36).
 - Encode in the worker (`convertToBlob`): the 3840 picture, the 1920 copy from it and the 640 preview; upload
   through the resumable path when large.
+  As built in B1 (0.13.0): the 1920 picture and the 640 preview are sent (the 3840 is made, not sent: owner, 4K
+  uploads a), a key is ready with its 1920, and the 1920 PNG is decoded and compared with its canvas like the 3840.
 
 **Triggers**:
 1. After an import, in the importing operator app once the job has ended and no slide is pending (the client path
