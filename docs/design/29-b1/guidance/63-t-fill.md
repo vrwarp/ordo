@@ -51,6 +51,26 @@ private keptFiles(r: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | '
   Why the operator need not hold 3840: the output never asks the fallback bus for a hash outside its own manifest
   (fetchBody :1991 is only called for fill files). Guard that with test T3.
 
+### 1c. FOUND WHILE READING: pictures baked during the service are in no fill at all
+
+link-core.ts at this head has NO reader of `resolved.prerenders` or `state.prerendered` (grep is empty): the picture
+arm is C1's and not on the branch. `state.prerendered` (live.ts:260, the go-live bake's rows added by
+`prerender.add`) names files that are NOT in `resolved.files` (the manifest is frozen at goLive). So when C1 lands,
+`ensureFiles` must also add, after :1958:
+```ts
+for (const r of state.prerendered ?? [])
+  if (r.size <= PICTURE_MAX_WIDTH) files.set(r.file, { hash: r.file, bytes: <see below>, mime: 'image/webp' });
+```
+`PrerenderPicture` carries no bytes/mime: `ManifestFile` needs both (fillStreaming checks sizes via `accepted`).
+Either the row gains `bytes` (contract change, guidance 21/7) or the fill accepts an unknown size for these
+(check how `acceptedSizes` and `findCorrupt` treat `bytes: 0`). Decide in C1, not here; without it every picture
+baked after goLive is a network read by the asset worker on each first show (39 #1d's duplicate, permanently), and
+the same `size <= PICTURE_MAX_WIDTH` filter is what keeps T10 green for them. The operator (1b) has the same gap
+for the fallback bus: `keptFiles` should take the view's `prerendered` too once the output asks for them.
+Test T1b: a live state with `prerendered: [{size:1920,file:Q1080},{size:3840,file:Q4K}]` not in `files` -> the fill
+fetches Q1080, never Q4K; adding a row mid-service changes `manifestSig` and the running downloads are joined, not
+restarted (Downloads.retain, :2021). Red: drop the loop / drop the size test.
+
 ## Step 2: fill rank order (link-core.ts:2031)
 
 Today: fonts 0, `image/*` 1, rest 2; pictures are `image/*` so they compete with media images in manifest order.
@@ -67,8 +87,9 @@ export function fillOrder(
 ```
 Inputs built in `ensureFiles`: `pictures` = hash -> cue distance for every `resolved.prerenders` row with
 `size <= PICTURE_MAX_WIDTH` whose file is NOT also a medium/font file (a shared hash ranks as media);
-`near` = picture files of the live cue and the next 3 cues. Rows are `PrerenderRow { slideId, key, size, file }`
-(goLive.ts:85; note `file` is used as the hash string by screenFiles :279, follow that): map `slideId` -> first cue
+`near` = picture files of the live cue and the next 3 cues. Rows in the state are `PrerenderPicture
+{ presentationId, slideId, key, size, file }` with `file` the content hash (packages/domain/src/live.ts:31-37):
+map `presentationId + slideId` -> first cue
 index with that slide in the resolved playlist, with the lookup the link already uses to arm a picture (do not
 write a second one). A slide used in several cues takes its smallest forward distance. Pass through `fill(files, fontHashes, sig, live, order)`.
 Do NOT put the live position in `manifestSig`: a GO must not restart the fill. The order is computed when a fill
@@ -147,8 +168,12 @@ T8 asset.worker.test.ts, "a read of a file the fill is downloading joins it: one
 second red: remove the timeout (second test hangs/fails).
 T9 link-core.test.ts, "want: in flight -> answered when stored; unknown hash -> stored:false at once".
 T10 e2e (blocking, guidance 39 item 1): e2e/pictures-fill.spec.ts, seeded pictured service (e2e/prerender-seed.ts),
-one output page + one operator page, go live, step through every cue, wait for both fills complete; read the hub's
-request log; assert zero `GET /files/<hash>` for every hash in `files` minus `screenFiles(resolved, 1920)`, and
+one output page + one operator page, go live, step through every cue, wait for both fills complete. The hub's
+own request log is off (apps/hub/src/http.ts:118 `disableRequestLogging: true`; the `onRequest` hook at :142 is
+access control), so count in the test: Playwright `context.on('request')` on BOTH browser contexts covers page
+and worker fetches (set `serviceWorkers: 'block'` as the other specs do; confirm worker requests are reported for
+the output's dedicated workers in this Playwright version, else add a test-only counter behind the existing
+e2e hub switch, never a product log); assert zero `GET /files/<hash>` for every hash in `files` minus `screenFiles(resolved, 1920)`, and
 that set is non-empty (else the test proves nothing: assert `only3840.length > 0` first). Red: revert 1a (output
 GETs appear) and, separately, 1b (operator GETs appear): the assertion message must name the client (user agent
 or session) so the two reds are distinguishable.

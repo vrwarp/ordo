@@ -309,3 +309,53 @@ record satisfies TRACE_REQUIRED" so the fixtures cannot drift from what the link
 - A URL passed as key -> not stored ('' in production, throw in test mode); snapshot JSON has no 'http', '/', 'token'.
 - Production window -> `__ordo.trace`/`ring` undefined; `host.trace()` rejects; link ignores the message.
 - Render worker hung -> `__ordo.ring()` rejects "ring: no answer in 2 s" (spec reports it; does not hang).
+
+## Ring route (verified: the ring answer goes to the LINK, not to main)
+
+`render.worker.ts:105` builds `new CueFlips(e, postLink)`; `postLink` (:43-48) posts on the link port. So
+`{t:'ring', ring}` arrives at `link-core.ts:2287 onRender` (port wired at :654-656), which has no `case 'ring'` today
+(only 'held' at :2304 etc.). Route `__ordo.ring()` through the link; do not add a second main->render path:
+
+```ts
+// link-core.ts
+private ringAsks: number[] = [];                       // probe ids waiting, FIFO; bounded: refuse past 8
+askRing(id: number): void {
+  if (!this.deps.testMode) return;
+  if (!this.renderPort) { this.post({ t: 'probe', id, error: 'no render port' }); return; }
+  if (this.ringAsks.length >= 8) { this.post({ t: 'probe', id, error: 'too many ring probes' }); return; }
+  this.ringAsks.push(id);
+  this.postRender({ t: 'ring' });
+}
+// onRender (:2287) add:
+case 'ring': {
+  const id = this.ringAsks.shift();
+  if (id !== undefined) this.post({ t: 'probe', id, ring: m.ring });
+  return;
+}
+```
+
+- New render port (:649-656, a render restart): answer every waiting id with `error: 'render worker restarted'`
+  and clear `ringAsks`; the new worker's ring is empty and must not answer an old ask.
+- `host.probe` rejects when the message has `error`.
+- The snapshot is 131k/65k records of structured clone twice (render->link->main): fine for a probe, never on a
+  timer. State "test mode, on request only" at `postRing` (`packages/renderer/src/cue-flip.ts:94`).
+- Production guard on the render side is not needed for secrecy (the ring holds numbers only: kind, cue, frames,
+  at, durations; ring.ts:20-25), but the link never sends `{t:'ring'}` outside test mode (guard above).
+
+Tests (`apps/output/src/link-core.test.ts`, with the fake render side `picture-fakes.test-util.ts:213-214`, which
+already answers 'ring'):
+- "askRing answers the probe with the render ring": testMode true, `core.askRing(7)` -> fake render gets
+  `{t:'ring'}`, replies -> posted `{t:'probe', id: 7, ring: {seq, dropped: 0, capacity}}`.
+- "two asks answer in order" (ids 1, 2 -> probes 1 then 2).
+- "a render restart fails the waiting ask": ask, swap the render port, expect `{t:'probe', id, error: /restarted/}`
+  and a later stray 'ring' message posts nothing.
+- "production never asks": testMode false, `askRing(1)` -> nothing sent to render, nothing posted.
+  Red-first: remove the testMode guard; remove the `ringAsks` clear on restart.
+
+## Risks to tell the implementer
+
+- Do not snapshot the trace into `view`/telemetry (link-core.ts:446-455 publishes the view on a timer): that would
+  ship up to 131k records to main every publish and put keys on `__ordo.telemetry()` in production.
+- Do not log trace records through `diagLog` (hub logs are uploaded as CI artifacts; 11:40).
+- `{...extra}` allocates one object per record (about 107/s at arm N): acceptable; do not pre-optimise into typed
+  arrays unless arm O's memory figure moves. If it does, the ring.ts column layout is the pattern.

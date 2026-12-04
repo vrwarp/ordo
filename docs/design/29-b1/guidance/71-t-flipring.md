@@ -212,3 +212,25 @@ e22 deadline from go.at (T19); e23 hold from go.at (T20); e24 standin classed ok
 - lag>150 fail on FULL gap but subtraction on clipped: a 400 ms gap that ends 5 ms into the hold fails the GO
   ("link stalled") although the hold itself is fine. Intended: the link was dead across a GO receipt, the GO mark is
   not trustworthy. If the owner disagrees, fail on clipped only (one-line change, T5 unaffected).
+
+## 6. Additions from G3 items 4-8 (same file, small)
+
+- **G3.4 excused count** (after :298): `Classification.excused = out.filter(g => g.hold?.ok && g.hold.subtractedMs > 0
+  && g.hold.effectiveMs + g.hold.subtractedMs > boundMs)` (GOs that pass ONLY because of a subtraction); summary line
+  gains `, ${excused.length} excused by lag/timer`. New export `excusedVerdict(arm, on, off, extra = 2)`: fails when
+  `on.excused.length > off.excused.length + extra` (the feature must not buy its holds with link stalls).
+  Test T23 "counts a GO that passes only by subtraction, not one that passes raw": holds 185 (late timer 35) and 100
+  (lag 30) -> excused.length 1. Mutation e25: `subtractedMs > 0` only -> 2. T24 excusedVerdict on 5 vs 1 fails, 3 vs 1 ok.
+- **G3.6 no gen, repeated cue**: when GoMarks carry no gen and a cue repeats in `gos`, require the caller to say so:
+  `allowRevisitWithoutGen?: boolean`, else throw `${arm}: cue ${cue} is GOed twice and the marks carry no gen`.
+  Existing test :251 passes the flag; T25 asserts the throw. Arms never pass the flag (they must have gen).
+- **G3.7 residue blocking**: `s1Residue(arm, on, off, { max?: number })` returns `ok = max === undefined ||
+  residue.length <= max`; arms H and L pass `max` (owner/orchestrator number, proposal 2); line prints `FAIL` when over.
+  T26: 3 residue with max 2 -> ok false; without max -> ok true. Mutation e26: `<` vs `<=` boundary case at exactly max.
+- **G3.8 click time**: `GoMark.sentAt?: number` (the test's own send, mono of the same machine); ClassifiedGo gains
+  `fromSendMs = flipAt - sentAt` and `receiptDelayMs = at - sentAt`; printed in the line when receiptDelayMs > 20;
+  never changes a class (report-only, like frames). Throw when `sentAt > at + 1`. T27 asserts both figures and that
+  the class is unchanged with sentAt 300 ms before `at`.
+- Final signature: `classifyLost({arm, gos, ring, takenAt?, since?, boundMs?, deadlineMs?, lagGaps?, giveups?,
+  holdsByIndex?, allowRevisitWithoutGen?})`; `GoMark = {cue, at, gen?, dueFrom?, sentAt?}`;
+  `GoClass` adds 'standin'; `Classification` adds `standin`, `excused`; `counts.standin`.

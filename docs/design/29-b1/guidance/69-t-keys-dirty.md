@@ -191,3 +191,24 @@ Existing PK7 (:401, `startDelayMs: 20`, "once, after the delay, never while live
   bundle read by up to 3 s, so item 4's "read the mode again after the insert" matters more once this lands.
 - Docs: design/29 section 1.3 ("paced, never while live") gains one sentence: Go live fills the playlist's presentations
   first, at most 3 s, else lists no rows for them. No new warning code: W33 already says it.
+
+## Addenda (read these with the body above)
+
+- Change 2's first snippet (the eager `unscanned` set in `start()`) is superseded by the "Correction" block: use the
+  `scanned` flag and the `clean` set.
+- One-process hub, exact place for the await: L:876-878 `submitQueued` already returns a Promise and special-cases
+  `cmd.k === 'goLive'` for a source with `bundle`. Add an optional `LiveSource.ready?(playlistId): Promise<void>` (L:80
+  interface); `librarySource(lib, keys)` implements it as `fillNow(ids of the playlist)` when given a full
+  `PrerenderKeys`; in `submitQueued`, for a trusted goLive by playlist id with no `source.bundle` and `source.ready`,
+  `return this.goLiveChain = this.goLiveChain.then(() => this.source.ready!(playlistId)).then(() => <the existing
+  direct path>)` (keep `goLiveGen`'s check as the bundle path does at L:880, so an End service during the wait
+  cancels). The synchronous path L:838-841 (`resolve` inside the command) keeps the no-rows fallback of L:159-160.
+- Test T1 as written fails under the corrected Change 2: with the default 120 s delay every presentation is dirty
+  until the scan. In T1, T5, T6 first `await hub.prerenderKeys.fillNow([id])` (expect `[]`) to make it clean, then
+  run the scenario. Add to T3: `dirty` of a presentation saved AFTER start, before the scan, is true and `fillNow`
+  clears it with zero pool calls (its rows carry the right sig: K:388 skips).
+- `stop()` (K:274): also resolve nothing new; `fillNow` returns `[]` when stopped, and its race timer is `unref`ed.
+- `idle()` (K:288-294) must not count `failed` or the unscanned state as busy (tests await it at :258, :352, :364).
+- Not verified (no run): the 3 s default against a real pool on a venue box; `fill` reads pages from disk per slide
+  (K:223). A presentation with many changed heavy slides will hit the deadline and fall back to no rows: record the
+  count in the `warn` line so the orchestrator can see it in the hub log of the e2e run.

@@ -372,3 +372,30 @@ A test "the switches bite": with `sharedSlots`, `ignoreAdmit`, `ignoreRank` set,
    `isLiveRank(-1)`; (d) whether a live stand-in waits for the fallback's next slice boundary (guidance 21 Q1) or
    runs at once: the fake above runs it at once in its own slot; to model the boundary, delay its start to the next
    multiple of sliceMs of the running fallback and push that fallback's settle by the stand-in's duration.
+
+## 5. Checked against the branch after writing (settles open points b, c; adds one PD finding)
+
+- (c) RC:65-67 `isLiveRank(rank: PictureRank) { return rank <= RANK_LIVE_PICTURE; }`: true for -1 already; only
+  the PARAMETER TYPE must widen to `JobRank` in the freeze commit. No body change.
+- (b) PD:236-241 `enqueue` replaces only a WAITING job (`this.waiting.filter((w) => w.key !== e.key)`, by key,
+  any kind) and never looks at `running`: a key re-sent while in flight is decoded and reported TWICE in the real
+  side today. So fake 1.4's adopt branch is ahead of PD: SU case Q7 "in flight" is red on PD until Track B adds the
+  adopt (put it under the `rerank` cap, since rerank needs the same lookup of a running entry by key + job).
+  Match PD's filter exactly in the fake: by key only, drop the `q.kind === e.kind` term in 1.4 (a stand-in can
+  never collide: its key has the 'si:' prefix).
+- PD:251-264 `pump` takes the single most urgent waiting job and RETURNS when its kind's slot is busy ("while it
+  waits for its slot nothing else starts"). Scenario: fallback f1 drawing, fallback f2 (R0) waiting, live picture
+  p (R1) waiting, picture slot FREE -> real PD starts nothing; p's decode waits for f1's draw to end. Fake 1.5
+  (the skipping loop) starts p at once. Two choices, pick one in the freeze and pin it with an SU case
+  "a live picture starts beside a waiting live fallback when its slot is free":
+  (i) PD changes to per-kind most-urgent (the fake's 1.5 as written; better for the first draw at +150), or
+  (ii) the fake copies PD: in 1.5 replace `order.find(startable)` by `const e = order[0]; if (!e || !startable(e)) return;`.
+  Recommended (i), with the one guard PD's comment wants kept: a non-live job never starts while ANY live job
+  waits (so in `startable` use `this.queue.some((q) => isLiveRank(q.rank))` without the same-kind term; a live
+  job of another kind may still start). Fake test F2b: f1 drawing, f2 R0 waiting, p R1 sent -> p span start at the
+  send time; an R2 picture q sent instead of p -> q does NOT start until f2 has started. Red for the first half:
+  choice (ii) code; red for the second: the same-kind term.
+- SU call sites to move to `fallbackSend`: SU:243, :289, :351; picture-decode.test.ts:181, :195, :196. SU:201 is
+  the `slots` factory option (pictures only in both adapters after this ticket; say so in its comment).
+- PD:225-226 span lane for a fallback is `layer ${layer}` and pool 'general': the fake's span() keeps exactly
+  these strings (causalcheck reads pool/lane), adding only job/role and kind 'standin'.
