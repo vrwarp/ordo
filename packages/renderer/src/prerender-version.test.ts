@@ -100,7 +100,11 @@ const RECORDED = {
   // `'Shift+F1': { id: 'toggleBlankText' }` entry to `DEFAULT_KEYMAP` (keyboard shortcut only; no slide pixels change).
   // ADR 0016 (same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds `clientVideoTranscode: true`
   // to `DEFAULT_GENERAL` (upload setting only; no slide pixels change).
-  digest: 'a0e4e7cb8df2367817fb571a3ad26dc432a8b45bf144947f49a0538601be0f6c',
+  // B1 composite scale (same pixels, PRERENDER_VERSION unchanged): canvas2d.ts draws a bitmap at its `Stack.scale`
+  // (destination size width x scale), which only a B1 picture sent with `scale` > 1 sets (a 1920 picture on a wider
+  // window); every bitmap a bake or a screen drew before has scale 1 and the same 1:1 call (canvas2d.sprites.test.ts
+  // 'scale 1 draws exactly the 1:1 call of before'). Recorded in the same commit as the change (orchestrator, AB2).
+  digest: 'd4cd4cd327d05bab93bd0e5bd17d5b83ff2f88bd07b481765661a9686a4a4bcd',
 };
 
 /** The source without comments and layout. */

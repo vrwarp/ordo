@@ -226,3 +226,61 @@ describe('Canvas 2D in-place fade of late parts (design/14 "Late units", r2b uni
     expect(drawn).toEqual(['a2', 'b']);
   });
 });
+
+describe('Canvas 2D composite scale (B1: a 1920 picture on a 3840 window, Q110.c)', () => {
+  const big = () => {
+    const ctx = recorder('main');
+    return new Canvas2DCompositor({ getContext: () => ctx } as unknown as OffscreenCanvas, 3840, 2160);
+  };
+
+  it('draws a 1920x1080 bitmap at scale 2 over the whole 3840x2160 frame (destination rect)', () => {
+    const c = big();
+    const f = inputs();
+    show(f, LAYER_INDEX.slide, { key: 'P', kind: SRC_BITMAP, bitmap: bitmap('pic'), scale: 2 });
+    c.draw(f);
+    expect(drawsOf('main')).toEqual([
+      ['fillRect', 0, 0, 3840, 2160],
+      ['drawImage', 'pic', 0, 0, 3840, 2160],
+    ]);
+  });
+
+  it('an opaque scaled picture is copied over the frame, nothing under it drawn', () => {
+    const c = big();
+    const f = inputs();
+    show(f, LAYER_INDEX.background, { key: 'bg', kind: SRC_BITMAP, bitmap: bitmap('bg', 3840, 2160) });
+    show(f, LAYER_INDEX.slide, { key: 'P', kind: SRC_BITMAP, bitmap: bitmap('pic'), opaque: true, scale: 2 });
+    c.draw(f);
+    expect(drawsOf('main')).toEqual([['drawImage', 'pic', 0, 0, 3840, 2160]]);
+  });
+
+  it('a crossfade into a scaled picture mixes over the scaled rect', () => {
+    const c = big();
+    const f = inputs();
+    const ls = f.layers[LAYER_INDEX.slide]!;
+    show(f, LAYER_INDEX.slide, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('a', 400, 100), x: 100, y: 800 });
+    ls.offer({ key: 'P', kind: SRC_BITMAP, bitmap: bitmap('pic'), scale: 2 });
+    ls.requestFlip('P', 1000, 1000, 0);
+    ls.tick(1000, 16);
+    f.now = 1500;
+    c.draw(f);
+    expect(drawsOf('scratch')).toEqual([
+      ['clearRect', 0, 0, 3840, 2160],
+      ['drawImage', 'a', 100, 800, 400, 100],
+      ['drawImage', 'pic', 0, 0, 3840, 2160],
+    ]);
+  });
+
+  it('scale 1 draws exactly the 1:1 call of before', () => {
+    const c = compositor();
+    const f = inputs();
+    show(f, LAYER_INDEX.slide, {
+      key: 'S',
+      kind: SRC_BITMAP,
+      bitmap: bitmap('band', 800, 200),
+      x: 100,
+      y: 700,
+    });
+    c.draw(f);
+    expect(drawsOf('main').at(-1)).toEqual(['drawImage', 'band', 100, 700, 800, 200]);
+  });
+});

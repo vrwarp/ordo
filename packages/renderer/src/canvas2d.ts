@@ -150,8 +150,9 @@ export class Canvas2DCompositor implements Compositor {
     if (n > 0 && opaqueLive(f.layers[first]!, this.width, this.height)) {
       // Opaque and covering the frame: it replaces the clear and every layer under it.
       ctx.globalCompositeOperation = 'copy';
-      const b = f.layers[first]!.liveStack.bitmap!;
-      ctx.drawImage(b, 0, 0, b.width, b.height);
+      const top = f.layers[first]!.liveStack;
+      const b = top.bitmap!;
+      ctx.drawImage(b, 0, 0, b.width * top.scale, b.height * top.scale);
       ctx.globalCompositeOperation = 'source-over';
       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
     } else {
@@ -239,8 +240,8 @@ export class Canvas2DCompositor implements Compositor {
       if (!b) return;
       x0 = s.x;
       y0 = s.y;
-      x1 = s.x + b.width;
-      y1 = s.y + b.height;
+      x1 = s.x + b.width * s.scale;
+      y1 = s.y + b.height * s.scale;
     }
     if (x0 < m[0]!) m[0] = x0;
     if (y0 < m[1]!) m[1] = y0;
@@ -291,10 +292,11 @@ export class Canvas2DCompositor implements Compositor {
 
   private drawSource(ctx: OffscreenCanvasRenderingContext2D, s: Stack<ImageBitmap>, f: FrameInputs): void {
     /* @hot */
-    // Bitmaps are drawn 1:1 at their offset (a full-frame bitmap at 0, 0; a tight sprite where it was drawn).
+    // Bitmaps are drawn at their offset (a full-frame bitmap at 0, 0; a tight sprite where it was drawn), 1:1 or
+    // upscaled by their composite scale (a B1 picture decoded at 1920 on a wider window, `Stack.scale`).
     if (s.kind === SRC_BITMAP) {
       const b = s.bitmap;
-      if (b) ctx.drawImage(b, s.x, s.y, b.width, b.height);
+      if (b) ctx.drawImage(b, s.x, s.y, b.width * s.scale, b.height * s.scale);
       return;
     }
     if (s.kind === SRC_SCENE) {

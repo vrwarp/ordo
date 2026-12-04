@@ -1,0 +1,15 @@
+a18: Canvas 2D draws a scaled bitmap 1:1 (the composite scale of a 1920 picture on a 3840 window removed). Red: packages/renderer/src/canvas2d.sprites.test.ts (Canvas 2D composite scale).
+Run: pnpm mutate a18 -- npx vitest run packages/renderer/src/canvas2d.sprites.test.ts
+
+diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+--- a/packages/renderer/src/canvas2d.ts
++++ b/packages/renderer/src/canvas2d.ts
+@@ -296,7 +296,7 @@
+     // upscaled by their composite scale (a B1 picture decoded at 1920 on a wider window, `Stack.scale`).
+     if (s.kind === SRC_BITMAP) {
+       const b = s.bitmap;
+-      if (b) ctx.drawImage(b, s.x, s.y, b.width * s.scale, b.height * s.scale);
++      if (b) ctx.drawImage(b, s.x, s.y, b.width, b.height);
+       return;
+     }
+     if (s.kind === SRC_SCENE) {
