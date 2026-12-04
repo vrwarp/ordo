@@ -1,0 +1,17 @@
+m22: (plan m22, e2e) a Go live lists the picture rows although the hub's picture capability is off (the output then takes the picture path). Red: e2e/prerender.spec.ts 'pre-flip safety: ...' (picture-path records with the capability off).
+Build: pnpm -s build
+Run: pnpm mutate m22 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "pre-flip safety" --reporter=list,json
+
+diff --git a/packages/domain/src/goLive.ts b/packages/domain/src/goLive.ts
+index b3c6d03..a0bb084 100644
+--- a/packages/domain/src/goLive.ts
++++ b/packages/domain/src/goLive.ts
+@@ -348,7 +348,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
+   const geoms = geomFiles(
+     { playlist, presentations, media },
+     inputs,
+-    opts.prerenderOn ?? PRERENDER_ON,
++    true || (opts.prerenderOn ?? PRERENDER_ON),
+     opts.pictures !== false,
+     opts.slidePages ?? GOLIVE_SLIDE_PAGES,
+   );
