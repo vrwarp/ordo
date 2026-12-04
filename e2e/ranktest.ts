@@ -18,7 +18,14 @@
 import { quantile } from './flipring.ts';
 
 /** One GO of an arm E window: its flip delay (ms) and whether it missed its flip frame (a late flip). */
-export type EGo = { delayMs: number; late: boolean };
+export type EGo = { delayMs: number; late: boolean; censored?: true };
+/**
+ * A GO as the arm measured it: `delayMs` null when it never flipped inside its window (undrawn); `openMs` how long it
+ * was open (GO to the window's end), when known. An arm builds its windows from the GOs it SENT (its driver's log),
+ * joined to flips by GO number, never from the flips it saw: an undrawn GO dropped makes the pictures side look
+ * faster (survivor bias, guidance 3 C8, 74).
+ */
+export type RawGo = { delayMs: number | null; late: boolean; openMs?: number };
 export type EWindow = { gos: EGo[] };
 
 export type MannWhitney = {
@@ -117,7 +124,9 @@ export function mannWhitneyGreater(
 ): MannWhitney {
   const n1 = x.length;
   const n2 = y.length;
-  if (!n1 || !n2) return { n1, n2, u: 0, p: 1, method: 'exact' };
+  if (!n1 || !n2) throw new Error(`mannWhitneyGreater: an empty side (n ${n1}/${n2}); no test is possible`);
+  for (const [i, v] of [...x, ...y].entries())
+    if (!Number.isFinite(v)) throw new Error(`mannWhitneyGreater: value ${i} is ${v}`);
   const all = [...x.map((v) => ({ v, s: 0 })), ...y.map((v) => ({ v, s: 1 }))].sort((a, b) => a.v - b.v);
   const N = n1 + n2;
   let rankSumX = 0;
@@ -152,27 +161,55 @@ export type RankGate = {
   alarm: boolean;
   familyAlpha: number;
   alphaEach: number;
-  results: (MannWhitney & { name: string; alarm: boolean })[];
+  results: (MannWhitney & { name: string; alarm: boolean; pMin: number; canAlarm: boolean })[];
+  /** Figures whose smallest attainable p is not below their alpha: they cannot alarm on this data. */
+  blind: string[];
   lines: string[];
 };
 
+/**
+ * The smallest p this data's tie structure can give: the p of the most extreme split (the n1 largest pooled values on
+ * the first side), by the same method as the test. With 5 a side and no ties it is 1/252; ties raise it.
+ */
+export function minAttainableP(x: readonly number[], y: readonly number[]): number {
+  const s = [...x, ...y].sort((a, b) => b - a);
+  return mannWhitneyGreater(s.slice(0, x.length), s.slice(x.length)).p;
+}
+
 /** The rank test of one run (Q102.a): every figure one-sided, Bonferroni-split so the family alpha is `familyAlpha`. */
 export function rankGate(figures: readonly Figure[], familyAlpha = 0.01): RankGate {
-  const alphaEach = familyAlpha / Math.max(1, figures.length);
+  if (!figures.length) throw new Error('rank test: no figures (no figure is not "no alarm")');
+  const alphaEach = familyAlpha / figures.length;
   const results = figures.map((f) => {
-    const r = mannWhitneyGreater(f.pictures, f.off);
-    return { ...r, name: f.name, alarm: r.p < alphaEach };
+    let r: MannWhitney;
+    let pMin: number;
+    try {
+      r = mannWhitneyGreater(f.pictures, f.off);
+      pMin = minAttainableP(f.pictures, f.off);
+    } catch (e) {
+      throw new Error(`rank test, figure "${f.name}": ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return { ...r, name: f.name, alarm: r.p < alphaEach, pMin, canAlarm: pMin < alphaEach };
   });
   const alarm = results.some((r) => r.alarm);
+  const blind = results.filter((r) => !r.canAlarm).map((r) => r.name);
+  const verdict = alarm
+    ? `ALARM${blind.length ? ` (BLIND for: ${blind.join(', ')})` : ''}`
+    : blind.length === results.length
+      ? 'NO TEST (no figure can alarm)'
+      : blind.length
+        ? `no alarm (BLIND for: ${blind.join(', ')})`
+        : 'no alarm';
   const lines = [
-    `rank test (Q102.a, one-sided Mann-Whitney, family alpha ${familyAlpha}, ${alphaEach.toPrecision(3)} each): ` +
-      (alarm ? 'ALARM' : 'no alarm'),
+    `rank test (Q102.a, one-sided Mann-Whitney, family alpha ${familyAlpha}, ${alphaEach.toPrecision(3)} each): ${verdict}`,
     ...results.map(
       (r) =>
-        `  ${r.name}: U ${r.u} of ${r.n1 * r.n2} (n ${r.n1}/${r.n2}), p ${r.p.toPrecision(3)} ${r.method}${r.alarm ? ' ALARM' : ''}`,
+        `  ${r.name}: U ${r.u} of ${r.n1 * r.n2} (n ${r.n1}/${r.n2}), p ${r.p.toPrecision(3)} ${r.method}, ` +
+        `smallest attainable ${r.pMin.toPrecision(3)}${r.canAlarm ? '' : `: CANNOT alarm at ${alphaEach.toPrecision(3)}`}` +
+        `${r.alarm ? ' ALARM' : ''}`,
     ),
   ];
-  return { alarm, familyAlpha, alphaEach, results, lines };
+  return { alarm, familyAlpha, alphaEach, results, blind, lines };
 }
 
 export type RuleMode = 'per-window' | 'per-go';
@@ -182,8 +219,23 @@ export type RuleMode = 'per-window' | 'per-go';
  * (Q103.a): every GO's flip delay, pooled over the windows of each side.
  */
 export function armEFigures(pictures: readonly EWindow[], off: readonly EWindow[], mode: RuleMode): Figure[] {
+  // Interleaved windows only (arm E, Q98.a); arm H's sequential sides have their own helper (guidance 18, 74).
+  if (!pictures.length || !off.length)
+    throw new Error(`arm E: no windows on a side (pictures ${pictures.length}, off ${off.length})`);
+  for (const [side, ws] of [
+    ['pictures', pictures],
+    ['off', off],
+  ] as const)
+    ws.forEach((w, i) => {
+      if (!w.gos.length) throw new Error(`arm E window ${i} (${side}) has no GOs`);
+    });
   if (mode === 'per-go') {
-    const pool = (ws: readonly EWindow[]) => ws.flatMap((w) => w.gos.map((g) => g.delayMs));
+    // Right-censored GOs (never drawn) tie at the top rank on both sides: their window-local value is only a lower
+    // bound and could rank below a slow drawn GO of another window.
+    const all = [...pictures, ...off].flatMap((w) => w.gos);
+    const top = Math.max(...all.map((g) => g.delayMs)) + 1000 / 60;
+    const pool = (ws: readonly EWindow[]) =>
+      ws.flatMap((w) => w.gos.map((g) => (g.censored ? top : g.delayMs)));
     return [{ name: 'flip delay per GO', pictures: pool(pictures), off: pool(off) }];
   }
   const late = (ws: readonly EWindow[]) => ws.map((w) => w.gos.filter((g) => g.late).length);
@@ -198,6 +250,27 @@ export function armEFigures(pictures: readonly EWindow[], off: readonly EWindow[
     { name: 'late flips per window', pictures: late(pictures), off: late(off) },
     { name: 'p95 flip delay per window', pictures: p95(pictures), off: p95(off) },
   ];
+}
+
+/**
+ * Builds a window from the GOs SENT: a drawn GO keeps its delay; an undrawn one (delayMs null) gets a censored delay,
+ * a LOWER bound: the largest of the window's drawn delays and the GO's own open time (when known), plus one frame,
+ * and counts as late (so a window's p95 is a lower bound too). Throws on a window with no GOs, and on a window with
+ * no drawn GO and no `openMs`.
+ */
+export function censorWindow(gos: readonly RawGo[], frameMs: number): EWindow {
+  if (!gos.length) throw new Error('censorWindow: a window with no GOs');
+  const drawn = gos.filter((g) => g.delayMs !== null).map((g) => g.delayMs as number);
+  const maxDrawn = drawn.length ? Math.max(...drawn) : Number.NEGATIVE_INFINITY;
+  return {
+    gos: gos.map((g, i) => {
+      if (g.delayMs !== null) return { delayMs: g.delayMs, late: g.late };
+      const base = Math.max(maxDrawn, g.openMs ?? Number.NEGATIVE_INFINITY);
+      if (!Number.isFinite(base))
+        throw new Error(`censorWindow: GO ${i} never drew and the window has no drawn GO and no openMs`);
+      return { delayMs: base + frameMs, late: true, censored: true as const };
+    }),
+  };
 }
 
 /** A seeded uniform [0, 1) generator (mulberry32), so a calibration is repeatable. */
@@ -230,6 +303,7 @@ export function injectLateFlips(w: EWindow, extra: number, frameMs: number, rand
 
 /** `n` windows drawn from `pool` with replacement. */
 function draw(pool: readonly EWindow[], n: number, rand: () => number): EWindow[] {
+  if (!pool.length) throw new Error('resampling from no windows');
   return Array.from({ length: n }, () => pool[Math.floor(rand() * pool.length)]!);
 }
 
@@ -243,6 +317,7 @@ export function aaRate(
   off: readonly EWindow[],
   opts: { runs: number; perSide: number; mode: RuleMode; seed: number; familyAlpha?: number },
 ): Calibration {
+  if (!(opts.runs > 0)) throw new Error(`aaRate: runs ${opts.runs}`);
   const rand = rng(opts.seed);
   let alarms = 0;
   for (let i = 0; i < opts.runs; i++) {
@@ -269,6 +344,7 @@ export function powerRate(
     familyAlpha?: number;
   },
 ): Calibration {
+  if (!(opts.runs > 0)) throw new Error(`powerRate: runs ${opts.runs}`);
   const rand = rng(opts.seed);
   let alarms = 0;
   for (let i = 0; i < opts.runs; i++) {
@@ -288,16 +364,105 @@ export const POWER_MIN_RATE = 0.8;
  * per-window test stays as a gate for big regressions only (fallback (a)), and the measured cost goes to the venue-PC
  * conformance follow-up. Printed either way (arm E does not gate, Q105.b).
  */
-export function chooseArmERule(perGo: { aa: Calibration; power: Calibration }): {
+export function chooseArmERule(perGo: { aa: Calibration; power: Calibration; realAa?: Calibration }): {
   rule: 'per-go' | 'per-window-gross';
   line: string;
 } {
-  const ok = perGo.aa.rate <= AA_MAX_RATE && perGo.power.rate >= POWER_MIN_RATE;
+  for (const c of [perGo.aa, perGo.power, ...(perGo.realAa ? [perGo.realAa] : [])])
+    if (!Number.isFinite(c.rate))
+      throw new Error(`chooseArmERule: a rate is ${c.rate} (${c.alarms}/${c.runs})`);
+  const ok =
+    perGo.aa.rate <= AA_MAX_RATE &&
+    perGo.power.rate >= POWER_MIN_RATE &&
+    (perGo.realAa === undefined || perGo.realAa.alarms === 0);
   const pct = (c: Calibration) => `${(100 * c.rate).toFixed(1)} % (${c.alarms}/${c.runs})`;
   return {
     rule: ok ? 'per-go' : 'per-window-gross',
     line:
-      `arm E rule (Q103.a): per-GO A/A ${pct(perGo.aa)} (<= ${100 * AA_MAX_RATE} %), power ${pct(perGo.power)} ` +
-      `(>= ${100 * POWER_MIN_RATE} %): ${ok ? 'per-GO rank test' : 'per-window test as a gross-regression gate (fallback a)'}`,
+      `arm E rule (Q103.a): per-GO resampled A/A ${pct(perGo.aa)} (<= ${100 * AA_MAX_RATE} %)` +
+      `${perGo.realAa ? `, real A/A ${pct(perGo.realAa)} (0 alarms required)` : ', real A/A not run'}, ` +
+      `power ${pct(perGo.power)} (>= ${100 * POWER_MIN_RATE} %): ` +
+      `${ok ? 'per-GO rank test' : 'per-window test as a gross-regression gate (fallback a)'}`,
   };
+}
+
+/**
+ * Splits windows measured in time order A, B, A, B, ... (or B first) into the two sides. Throws unless the sides
+ * differ by at most one window and there are at least 2 a side.
+ */
+export function splitInterleaved(
+  ws: readonly EWindow[],
+  first: 'a' | 'b' = 'a',
+): { a: EWindow[]; b: EWindow[] } {
+  const even = ws.filter((_, i) => i % 2 === 0);
+  const odd = ws.filter((_, i) => i % 2 === 1);
+  const [a, b] = first === 'a' ? [even, odd] : [odd, even];
+  if (a.length < 2 || b.length < 2 || Math.abs(a.length - b.length) > 1)
+    throw new Error(`splitInterleaved: sides of ${a.length} and ${b.length} windows`);
+  return { a, b };
+}
+
+/** P(X >= k) for X ~ Binomial(n, p). */
+function binomUpperTail(n: number, k: number, p: number): number {
+  let sum = 0;
+  let term = (1 - p) ** n; // P(X = 0)
+  for (let i = 0; i <= n; i++) {
+    if (i >= k) sum += term;
+    term = (term * (n - i) * p) / ((i + 1) * (1 - p));
+  }
+  return sum;
+}
+
+/**
+ * The exact one-sided Clopper-Pearson 95 % upper bound of a rate seen as `alarms` of `runs`: for 0 alarms
+ * 1 - 0.05^(1/runs) (1 run: 0.95; 30: 0.095; 59: 0.0495).
+ */
+export function upper95(alarms: number, runs: number): number {
+  if (!(runs > 0) || alarms < 0 || alarms > runs) throw new Error(`upper95: ${alarms} of ${runs}`);
+  if (alarms === runs) return 1;
+  if (alarms === 0) return 1 - 0.05 ** (1 / runs);
+  let lo = alarms / runs;
+  let hi = 1;
+  // P(X <= alarms | p) = 0.05 at the bound: the lower tail falls as p rises.
+  for (let i = 0; i < 100; i++) {
+    const mid = (lo + hi) / 2;
+    if (1 - binomUpperTail(runs, alarms + 1, mid) > 0.05) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * A REAL A/A (Q102.a, guidance 74): runs where BOTH sides were measured without pictures, in the slots and order of
+ * the real arm (side `a` the slots pictures would have), each judged by the same rank test. One run shows nothing but a
+ * gross fault; the line says what the run count can show.
+ */
+export function realAa(
+  runs: readonly { a: readonly EWindow[]; b: readonly EWindow[] }[],
+  opts: { mode: RuleMode; familyAlpha?: number },
+): Calibration & { upper95: number; lines: string[] } {
+  if (!runs.length) throw new Error('realAa: no runs');
+  const alarmed: string[] = [];
+  runs.forEach((r, i) => {
+    const g = rankGate(armEFigures(r.a, r.b, opts.mode), opts.familyAlpha);
+    if (g.alarm)
+      alarmed.push(
+        `  real A/A run ${i}: ALARM on ${g.results
+          .filter((x) => x.alarm)
+          .map((x) => x.name)
+          .join(', ')}`,
+      );
+  });
+  const alarms = alarmed.length;
+  const up = upper95(alarms, runs.length);
+  const sides = runs[0] ? `${runs[0].a.length}/${runs[0].b.length}` : '?';
+  const lines = [
+    `real A/A (off vs off, interleaved, ${sides} windows, ${opts.mode}): ${alarms} alarms in ${runs.length} runs; ` +
+      `with 95 % confidence the rate is at most ${(100 * up).toFixed(1)} %`,
+    ...(up > AA_MAX_RATE
+      ? [`  this does NOT show the <= ${100 * AA_MAX_RATE} % of Q102.a (59 clean runs would)`]
+      : []),
+    ...alarmed,
+  ];
+  return { runs: runs.length, alarms, rate: alarms / runs.length, upper95: up, lines };
 }
