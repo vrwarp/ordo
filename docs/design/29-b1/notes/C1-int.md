@@ -145,19 +145,129 @@ Reading:
   g's expectFlip layers, my change: updated to name the picture beside the fallback), at 10:51Z four stale mutation
   patches (ab12, c1ag, c1ak, c1ba; regenerated, each re-run red), then green.
 
-## Open items of this step
+## Continuation 2 (2026-12-04, 12:56Z-14:30Z; branch head 7ca602d at start, nothing stashed)
 
-- L2 (guidance 23 step 2: real asset and render workers in headless Chromium: conformance subset, cold decode with no
-  restart, real hang seen, beats while awaiting, clock agreement, bitmap accounting across a terminate): not built.
-- S7c (an edit shows the new picture, never the old; m18c) and P1 'missing' (row listed, file gone): not built.
-  guidance 78 P-b (`standInFlips` in flipring.ts + e16), P-d (`'standin'` in reportonly ArmName) and P-e (seedPicture
-  raw bytes) not done: the arms read the ring directly and P1 uses chaos `pictureFail` for the corrupt path.
-- S7b does not go red under c1ab or m6 (see above): the drop path that also stops A's jobs is to be identified.
-- STALL_FULL_SLIDE_MS 3000 is provisional (guidance 23: 2x the worst of 10 measured runs, under 4000): 2 runs
-  measured (full slide at +501 and +786 ms in S2/S3), not 10. The L3 file's 5-in-a-row acceptance: 1 full green run
-  plus targeted reruns, not 5.
-- Arm H: the gate's 30-run acceptance is the release gate's; Step 0 reproduced no late GO; the render-side slowdown of
-  plain GOs with pictures on (p99 92 against 49) is attributed to the armed stand-in at each plain GO, not fixed; the
-  deferral variant above not built. Variants order, norows, nofill not run (smoke only for echo). H7 not judged (no
-  click stamp in the page clock). The A/A pair (offA/offB tolerance) was not applied as a gate.
-- Plan section 6 row m11 should read "about 5-6 s (Supervisor)", and m18b/m6's e2e red is not achieved: orchestrator.
+### Helpers (guidance 78 P-b, P-d, P-e)
+
+- P-b `standInFlips` (e2e/flipring.ts): a stand-in and its replacement read from the ring by GO number (the ring has
+  no 'replace' kind: a picture/fallback flip of the same GO after the stand-in is its replacement). 7 unit cases.
+  Mutation e16 (match by cue only): red "expected [ { cue: 5, go: 2, at: 160, ...(2) } ] to deeply equal [ { cue: 5,
+  go: 2, at: 160 } ]" (only the older-GO case reddens; the A,B,A case does not, findLast picks the newest).
+- P-d `'standin'` in ArmName (always blocking); red was tsc: "Type '"standin"' is not assignable to type 'ArmName'".
+- P-e not done, by design: the hub checks the PNG header on PUT (prerender-seed.ts header comment), so raw corrupt
+  bytes are refused; the corrupt path stays chaos `pictureFail` (the test title says so).
+
+### L2: the real asset worker in headless Chromium (apps/output/src/picture.workers.{browser.test,page.test-util}.ts)
+
+The page plays the link with the pure watchdog module on the link's cadence (HEARTBEAT_MS); 1920x1080 noise PNGs in
+OPFS (the picture path refuses anything wider, so guidance 23's 12 MP JPEGs do not apply). Asserted: order and
+counts; the clock check (a constant error). Run 13:17Z (taskset 0,1, lock, ORDO_TEST_CHROMIUM set, passed not
+skipped): conformance subset (asset side, 5 cases: no beats/spans before `watch`, beats carry the watch gen [3],
+delivered report after its span end and decode end <= span end, a job cancelled mid-decode never reports and never
+reaches the render port, its span ends `cancelled`); clock: min beat lag 0.10 ms over 20 beats, none received before
+its stamp (one later run: -0.10 ms, the 0.1 ms timer granularity; the bound is < 1 ms); cold: 20/20 delivered,
+verdicts 0, job wall p50 21 ms, max 31 ms, longest gap between progress events 27 ms; hang (stall 2000 ms): exactly
+one verdict, 'silent', 142.8 ms after the last beat, after the last progress. Red: l2a (the worker ignores a picture
+cancel) "a job cancelled mid-decode never reports: expected 1 to be +0"; m11 "verdicts for one 2 s stall: expected
++0 to be 1" (13:18Z). Not built (open): the render worker's half of the subset, clock agreement of the render worker,
+bitmap accounting across a terminate, a decode that never settles.
+
+### L3 additions (e2e/prerender.spec.ts)
+
+- P1 missing: the stored 1920 file is moved aside on the hub's disk (restored after), the row stays listed; the
+  output's cache waits for every file but that one. Green: fallback at +51, +47, +17 ms, no picture, next GO in bound.
+- S7c: a live presentation is LOCKED until End service (routes.ts assertPresentationUnlocked: 423 "locked" on my
+  first try), so the edit comes between two services with the same output window open (its cache holds the old
+  file): GO to the edited slide before its new picture exists must never show the old picture (it drew live:
+  'other' at +25, +9 ms), then the new picture seeded during the service replaces it (fallback +1607, picture +1702),
+  centre pixel of the new picture.
+- Red for both: m18c (a picture row matched by presentation only, not the slide) reddens P1 missing ("the fallback of
+  cue 5": another slide's picture) and S7c, but S7c on its PRECONDITION ("the old picture was shown before the
+  edit"), not on the post-edit oracle. Stayed GREEN and not committed: a stand-by-row mutation (`fits` without
+  `!r.standby`: a text edit lists no stand-by for the slide, so nothing old is offered) and m16 (a failed picture
+  never shows its fallback: the fallback lands before the failure in every P1 case). The post-edit oracle of S7c and
+  the error handling of P1 have no red mutation: open.
+- STALL_FULL_SLIDE_MS pinned at 2200 (2x the worst of 16 measured S2/S3 runs, 1097 ms; S2: 440, 501, 573, 1097, 567,
+  697, 509, 538; S3: 449, 786, 730, 437, 737, 412, 692, 537 ms). m11 still reddens there (about 5-6 s).
+- S7b under m18b (BOTH link cancel paths off: PictureLink's cancel post and LinkCore's cancelSuperseded): still GREEN
+  (13:17Z and 13:45Z). The trace shows A's 'pcancel'/'fbcancel' records (emitted, the posts removed), A's picture and
+  fallback were sent at +1 ms and never started on the asset side, not even after the hooks were cleared and 1.5 s
+  more. So the asset side drops or never runs them by a path other than `cancel` (not identified: candidates are the
+  picture queue's slot give-back at `Run.started` while B's live job waits, and the lanes' layer chain). m18b is not
+  committed (a green mutation).
+
+### A product defect the L3 runs found: watchdog false positives on a fresh asset worker (class W)
+
+Three of the full-file runs and repeats today showed SILENT verdicts with no stall injected, each on a FRESH asset
+worker doing its first draws:
+- full run 1 (13:28Z), S4: two respawns (gen 0, then gen 1 750 ms later) during the window's first GO (liveOn), so
+  S4 counted 2 respawns against 0.
+- full run 2 (13:32Z), S2: 'silent' gen 0 at GO-1391 ms and gen 1 at GO-694 ms (the first GO of the window, cue 4),
+  so the respawn budget (2 per 60 s, O4) was spent before the test's own stall: its stall verdict could not respawn
+  ("respawns in 5 s: expected 2 to be 1") and cue 11 got no picture-path flip at all (pictures off for the window).
+- S3 repeat 2 of 6 (13:35Z): after the injected stall's respawn, the gen-1 worker received its jobs at +50, started
+  them at +839/+840/+858 (fallback, picture, stand-in), and was judged 'silent' at +961: its last beat was at about
+  +841 and it posted a span at +858, so the thread was alive but ran one slice of more than 100 ms (most likely the
+  stand-in or the first fallback slice on cold fonts; gen 2 drew the same stand-in in 25 ms).
+In 12 S2/S3 repeats and 3 full-file runs, 3 runs hit it. HEARTBEAT_MISS_MS 120 is owner-pinned (Q123a) and O4 judges
+SILENT on beats only, so any single slice above about 120 ms on a fresh worker respawns it, and a cold second worker
+can do it again. Not fixed here (it needs an O4/Q128 reading: a span or report of the current generation counted as a
+beat for SILENT, a grace until a fresh generation's first job end, or a real cap on the stand-in/first slide slice):
+asked (non-blocking). The L3 file's 5-in-a-row acceptance cannot be met while this stands.
+
+### Arm H batch 3 (LO hub, taskset 0,1, lock per run, 13:48Z-14:16Z, build ac77724, 200 GOs a run)
+
+New variant `defer` (`?h=defer`, test mode: nothing of the next cue, its stand-in included, before ADMIT_WINDOW_MS
+after a GO; unit case red first: "expected [ { t: 'expectFlip', ...(4) } ] to deeply equal []"). Plan: offA, defer x5,
+order x3, nofill x3, norows x3, offB. Table over the whole ledger (medians over runs; load1 3-5 in this batch):
+
+    variant runs void lateRuns latePlainGOs gos plainP50 plainP99 plainMax(max) renderP50 renderP99 linkP99 load1
+    off     12   0    0        0            2400 12.7     48.6     71.5          11.5      41.2      10.9    3.9
+    on      20   0    0        0            4000 36.3     92.5     158.7         32        94.1      11.2    6.1
+    admit    6   0    0        0            1200 23.1     79.2     108.2         20.8      75.8      9.8     6.2
+    nonext   5   0    0        0            1000 31       82.3     103.3         30.5      78.7      9.2     4.4
+    defer    5   0    0        0            1000 25.5     91.8     127.1         22.7      88.6      7.6     4.1
+    order    3   0    0        0             600 30.3     79.3     113.6         28.4      79.1      9.1     4.3
+    nofill   3   0    2        3             600 46.8     152.2    246.9         46.1      152       9       3.9
+    norows   3   0    0        0             600 11.6     37.1     53.8          10.3      37        9.4     3.1
+
+Reading:
+- The deferral candidate of continuation 1 is REFUTED: holding the next cue's stand-in (and everything else of it)
+  200 ms after each GO leaves the plain p99 at 92 ms (render part 89). The plain GOs' render-side slowdown follows
+  the rows: norows (d) is at the off level (p99 37), every toggle that keeps the rows stays at 79-92.
+- nofill (g, not the shipping behaviour) made 3 plain GOs late in 600 (191, 204, 247 ms), all on cue 19 (the window's
+  last cue: plain, after a pictured one, nothing armed after it), class H2 (render stall run, no picture span).
+  Cue 19 is also the most frequent slowest plain GO in the 'on' and 'defer' runs (never in off/norows).
+- A/A (guidance 79, tolerance max(10 ms, 15%) on plain p99): offA 36.6 ms, offB 48.8 ms: 12.2 ms apart, so the
+  proposed A/A FAILS and by that rule batch 3 is void as a comparison. The 12 off runs alone span p99 33.4-61.6 ms,
+  so the proposed tolerance is tighter than this box's run-to-run spread; the tolerance is the orchestrator's
+  decision (guidance 79 decision 4), not applied as a gate here.
+- Late plain GOs on the shipping configuration: still 0 in 20 'on' runs (4,000 GOs). By guidance 18 no cause of the
+  round-8 defect is claimed; the 30-run acceptance is the release gate's.
+
+### L3 full-file runs (no-LO hub, taskset 0,1, lock, retries 0, fresh hub each)
+
+13:28Z red (S4: the false positive), 13:32Z red (S2: the false positive), then at build ac77724: 14:17Z, 14:19Z,
+14:21Z, 14:24Z, 14:26Z: 12/12 passed each (load1 1.7-4.6): 5 in a row, the step's acceptance. Their stall full-slide
+times (827, 898, 532, 422, 534, 890, 828, 790, 822, 920 ms) are all under the pinned 2200.
+
+### Pushes and checks (continuation 2)
+
+- 13:23Z pushed 63badd5 (rebased on 9bd6a8f, docs only from others): typecheck 0; biome 0 errors; vitest apps/output +
+  e2e units + tools: 101 files, 1257 tests, first run 2 red (e16's description form; c1ag stale after the defer
+  toggle: regenerated, re-run red), then green.
+- 13:49Z pushed ac77724: tsc e2e 0, biome e2e/tools 0, vitest tools/mutate + e2e units 308 green.
+
+## Open items of this step (after continuation 2)
+
+- Watchdog false positives on a fresh asset worker (above): not fixed; asked. The L3 file did pass 5 full runs in a
+  row afterwards (below), so the defect is intermittent, not gone.
+- L2: the render worker's half of the conformance subset, render clock agreement, bitmap accounting across a
+  terminate, a never-settling decode: not built.
+- S7b: no red mutation (both link cancel paths off stays green: the asset side does not run a superseded GO's jobs by
+  another path, not identified). S7c's post-edit oracle and P1's error handling: no red mutation (m18c reddens the
+  precondition only; m16 and the stand-by-row mutation stayed green).
+- Arm H: no late plain GO on the shipping configuration in 20 runs; the render-side slowdown of plain GOs with
+  picture rows (p99 about 92 against 49 off) is not attributed beyond "with rows, on the render side"; the A/A
+  tolerance is undecided (proposal fails against this box's spread); H7 not judged (no click stamp).
+- Plan section 6 row m11 should read "about 5-6 s (Supervisor)" (orchestrator).
