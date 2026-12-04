@@ -3,6 +3,7 @@ import { GiveUpClock, type GiveUpEntry } from './giveup-clock.ts';
 import { REFRESH_FADE_MS } from './late.ts';
 import type { LinkTrace } from './link-trace.ts';
 import {
+  ADMIT_WINDOW_MS,
   type AssetBeat,
   type ContentWhat,
   type FallbackFields,
@@ -25,6 +26,7 @@ import {
   type ToRenderPicture,
   standInKey,
 } from './picture-contract.ts';
+import type { ArmHSwitches } from './switches.ts';
 import { type WatchdogState, initial, judge, picturesAllowed, step } from './watchdog.ts';
 
 /**
@@ -95,6 +97,8 @@ export type PictureLinkDeps = {
   restartAsset(gen: number, reason: string): void;
   diag(line: string): void;
   trace: LinkTrace;
+  /** Arm H's test-mode toggles (switches.ts `?h=`): `order`, `nonext`, `admit` act here. Absent: shipping. */
+  armH?: ArmHSwitches;
 };
 
 type Shown = 'none' | 'standin' | 'fallback' | 'picture';
@@ -184,6 +188,19 @@ export class PictureLink implements PictureClient {
     }
     this.stamped = { cue, go: ++this.goSeq };
     this.d.trace.emit({ kind: 'go', key: '', cue, go: this.stamped.go });
+    // Arm H (e), the admission rule: no armed job starts or is delivered within ADMIT_WINDOW_MS of this GO.
+    if (this.d.armH?.admit) {
+      const goAt = this.d.now();
+      this.d.postAsset({ t: 'admit', goAt, windowMs: ADMIT_WINDOW_MS, go: this.stamped.go });
+      this.d.trace.emit({
+        kind: 'admit',
+        key: '',
+        cue,
+        go: this.stamped.go,
+        goAt,
+        windowMs: ADMIT_WINDOW_MS,
+      });
+    }
   }
 
   /** The asset worker generation from `ports` (its first one included): watch it, send the live cue's jobs again. */
@@ -280,7 +297,8 @@ export class PictureLink implements PictureClient {
       this.armed = undefined;
     }
     if (!s || this.failed.has(s.pictureKey) || (this.e && this.e.cue === s.cue)) return;
-    if (!this.liveAcked) return;
+    // D4: armed only after the live flip is acked (arm H's `order` arms at once: the order before the rule).
+    if (!this.liveAcked && !this.d.armH?.order) return;
     if (!this.armed) this.armed = { cue: s.cue, s, picJob: 0, siJob: 0, expectSent: false };
     const x = this.armed;
     if (!x.expectSent) {
@@ -294,7 +312,9 @@ export class PictureLink implements PictureClient {
       this.d.trace.emit({ kind: 'arm', key: s.pictureKey, cue: s.cue });
     }
     if (!x.siJob) x.siJob = this.sendStandIn(s, 'armed', 0);
-    if (!x.picJob && !this.stack.has(s.pictureKey)) x.picJob = this.sendPicture(s, 'armed', 0);
+    // Arm H's `nonext`: the next cue's picture job is not sent (its stand-in is).
+    if (!x.picJob && !this.stack.has(s.pictureKey) && !this.d.armH?.nonext)
+      x.picJob = this.sendPicture(s, 'armed', 0);
   }
 
   /** Pictures turned off (the gate or a lost hub answer): cancel what is out, stop the timers, once. */

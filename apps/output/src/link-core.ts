@@ -696,6 +696,7 @@ export class LinkCore {
         restartAsset: (gen, reason) => this.post({ t: 'restartWorker', name: 'asset', reason, gen }),
         diag: (l) => this.diagLog(l),
         trace: this.trace,
+        ...(this.deps.armH ? { armH: this.deps.armH } : {}),
       });
       if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
     }
@@ -2252,14 +2253,18 @@ export class LinkCore {
     const files = new Map<string, ManifestFile>();
     // A screen never decodes a picture wider than PICTURE_MAX_WIDTH: the files only 3840 rows name are not fetched
     // (design/29 b1:chain item 1; guidance 63 step 1a). The manifest and its id stay the hub's.
+    // Arm H's `nofill` (test mode): the picture files are left out (each is read when its job runs).
+    const pictureFiles = this.deps.armH?.nofill
+      ? new Set((state.resolved?.prerenders ?? []).map((r) => r.file))
+      : undefined;
     for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
-      files.set(f.hash, f);
+      if (!pictureFiles?.has(f.hash)) files.set(f.hash, f);
     // Pictures baked during the service (`prerender.add`) are in no manifest (frozen at goLive): fetched like it
     // (guidance 63 1c), else each first show is a network read of the asset worker. Their size is not known
     // (`bytes` 0: any non-empty body is taken, and the cache check skips it); the hub bakes WebP by default, the
     // decoder reads the bytes either way. Only those a screen decodes.
     for (const r of state.prerendered ?? [])
-      if (r.size <= PICTURE_MAX_WIDTH && !files.has(r.file))
+      if (r.size <= PICTURE_MAX_WIDTH && !files.has(r.file) && !this.deps.armH?.nofill)
         files.set(r.file, { hash: r.file, bytes: 0, mime: 'image/webp' });
     for (const m of this.preview?.media ?? [])
       for (const f of [playableFile(m), m.poster])
@@ -3120,6 +3125,8 @@ export class LinkCore {
     return {
       ...h,
       compositor: this.compositor,
+      // Arm H's toggles in force (test mode `?h=`): a run's dump proves which variant ran.
+      ...(this.deps.armH ? { armH: Object.keys(this.deps.armH).sort().join(',') } : {}),
       bus: this.link.bus,
       frameMs: this.tel.frameMs,
       frames: this.frames,

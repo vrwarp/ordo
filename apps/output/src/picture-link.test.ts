@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { REFRESH_FADE_MS } from './late.ts';
 import { LinkTrace } from './link-trace.ts';
 import {
+  ADMIT_WINDOW_MS,
   type FlipCue,
   type FromRenderPicture,
   type LinkTraceRecord,
@@ -21,6 +22,7 @@ import {
   fallbackJob,
 } from './picture-fakes.test-util.ts';
 import { PictureLink, type PicturedSlide } from './picture-link.ts';
+import type { ArmHSwitches } from './switches.ts';
 import { RealAssetSide } from './asset-side.real.test-util.ts';
 import { RealRenderSide, type Started, startEngine } from './render-side.real.test-util.ts';
 
@@ -66,6 +68,8 @@ type Opts = {
   timerLate?: number;
   /** A second layer of every cue (rule g companion, C1-int R3/R4): its content `tx|<cue>` is drawn at the GO. */
   companion?: number;
+  /** Arm H's toggles (switches.ts `?h=`). */
+  armH?: ArmHSwitches;
   /** Called right after the render side was offered a delivered picture (C1-int R1/R3: an arm that overtakes). */
   afterOffer?: (key: string, offer: (layer: number, key: string, cue: number) => void) => void;
 };
@@ -144,6 +148,7 @@ function rigOn(o: Opts = {}) {
     restartAsset: (gen) => restarts.push(gen),
     diag: (l) => diag.push(l),
     trace,
+    ...(o.armH ? { armH: o.armH } : {}),
   });
   let live: PicturedSlide | undefined;
   let armed: PicturedSlide | undefined;
@@ -819,5 +824,50 @@ describe.each<Pair>(['real', 'fake'])('B1 C1-int real pair on the %s sides', (pa
     expect(a.created - a.closed).toBeLessThanOrEqual(delivered);
     // the last cue ends on screen, never an older one
     expect(ringFlips(t).at(-1)!.cue).toBe(last);
+  });
+});
+
+describe("B1 arm H's toggles in the race (guidance 79; switches.ts `?h=`)", () => {
+  const armedPictures = (t: ReturnType<typeof rigOn>, cue: number) =>
+    t.sends('picture').filter((m) => (m as Extract<ToAsset, { t: 'picture' }>).job.cue === cue);
+  it('shipping (no toggle): no admit, the next cue armed after the live ack, its picture sent', () => {
+    const t = rigOn();
+    t.watch();
+    t.go(1, 2);
+    expect(t.toRender.filter((m) => m.t === 'expectFlip' && m.cue === 2)).toEqual([]);
+    t.run(100);
+    expect(t.sends('admit')).toEqual([]);
+    expect(armedPictures(t, 2)).toHaveLength(1);
+  });
+  it('nonext: the next cue gets its expectFlip and stand-in, never a picture job', () => {
+    const t = rigOn({ armH: { nonext: true } });
+    t.watch();
+    t.go(1, 2);
+    t.run(100);
+    expect(t.toRender.filter((m) => m.t === 'expectFlip' && m.cue === 2)).toHaveLength(1);
+    expect(armedPictures(t, 2)).toEqual([]);
+    expect(
+      t.sends('standIn').filter((m) => (m as Extract<ToAsset, { t: 'standIn' }>).meta.cue === 2),
+    ).toHaveLength(1);
+  });
+  it('order: the next cue is armed in the GO turn, before the live flip is acked', () => {
+    const t = rigOn({ armH: { order: true }, dur: () => 1000 });
+    t.watch();
+    t.go(1, 2);
+    expect(t.toRender.filter((m) => m.t === 'expectFlip' && m.cue === 2)).toHaveLength(1);
+  });
+  it('admit: every GO opens the admission window at its receipt, traced', () => {
+    const t = rigOn({ armH: { admit: true } });
+    t.watch();
+    t.run(10);
+    t.go(1, 2);
+    t.run(300);
+    t.go(2, 3);
+    const a = t.sends('admit') as (Extract<ToAsset, { t: 'admit' }> & { at0: number })[];
+    expect(a.map((m) => [m.goAt, m.windowMs, m.go])).toEqual([
+      [10, ADMIT_WINDOW_MS, 1],
+      [310, ADMIT_WINDOW_MS, 2],
+    ]);
+    expect(t.records('admit')).toHaveLength(2);
   });
 });
