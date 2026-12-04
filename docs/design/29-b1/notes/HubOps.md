@@ -87,8 +87,7 @@ temporary mutation); every red was reverted before the commit.
   is no item", B15 "expected [ [ '1920', 'image/png' ], …(2) ] to deeply equal [ …(1) ]", the ready sweep "expected
   [ Array(8) ] to deeply equal []", B16 "length of 2 but got 3", the constants pin "expected [ 1920, 3840, 640 ] to
   deeply equal [ 1920, 640 ]". B12 and B39 counted three PUTs per slide and now count two (stated in the tests).
-- Not done: S5 (the renderer verifies the 1920 file it shows) and the renderer bake.ts:818 comment: renderer files,
-  left to the renderer owner; the PR body should say the shown picture has a header check only.
+- S5 and the renderer comments: done in continuation 2 (see below).
 
 ### 63 step 1b (operator)
 
@@ -121,8 +120,7 @@ temporary mutation); every red was reverted before the commit.
   pptx-lineart, pptx-tables, pptx-table-edit, pptx-text, pptx-native, pptx-preview, sw2-seams); pptx-guard asserts
   capabilities prerender off, pptx-native on. e2e/envleak.test.ts red before the conversion ("expected
   [ 'editor-whole.spec.ts', …(12) ] to deeply equal []", "…(11)"), and with pptx-text restored ("expected
-  [ 'pptx-text.spec.ts' ] to deeply equal []" on both). Not added: the CHECK lines of the ticket's table (stored
-  record defined, listing empty) and the ports.ts `what` strings.
+  [ 'pptx-text.spec.ts' ] to deeply equal []" on both). The CHECK lines and the ports.ts strings: continuation 2 (below).
 
 ## Runs
 
@@ -150,11 +148,37 @@ temporary mutation); every red was reverted before the commit.
 - Final checks at the returned head (before the notes' last edit, code identical): typecheck 0, biome lint 0
   (31 warnings), whole unit suite 618 files, 7564 passed, 1 skipped.
 
+## Continuation 2 (2026-12-04, 11:57Z-12:30Z)
+
+- 77 CHECK (one run, 11:58Z-12:00Z, heavy lock, `taskset -c 0,1`, retries 0, the five files units-live,
+  pptx-lineart, effect-units, pptx-tables, pptx-text with the table's added lines): the line-art decks of
+  units-live, pptx-lineart and effect-units get NO picture record on an 'on' hub ("the line art slide has its picture
+  record ... Received: undefined", all three files, both units-live tests). So, as the ticket says, those lines are
+  dropped and the pins kept; with them the "listing empty" lines (no record, no key: nothing to list). live-frame's
+  crowded slide is made by `POST presentations` (no `planRecord` on that route), so it has no record either and gets
+  no line. Those specs' 'on' pins therefore change nothing they draw today; the stand-in path (record, no row) is not
+  reached by them and stays with the picture arms (C1-int).
+- Kept: pptx-tables `storedAsTheRuleSays` (every kind of hub) and pptx-text (both copies): a light deck stores no
+  record; pptx-tables' upload hub reads `prerender.state` 'on'. Red: committed mutation tools/mutations/hubops-record
+  (the import plans light slides and `planRecord` ignores `easyPlan`; the hub rebuilt with it, 12:07Z): pptx-tables
+  :327 "- undefined, - undefined, + Object { live: [], why: [] } ..." and pptx-text "browser ... Received:
+  {\"live\": [], \"why\": []}". (A first form that changed `planRecord` alone stayed green: the import skips light
+  slides before planning; recorded so.) The capabilities line: red with the hub temporarily 'off' ("Expected: \"on\"
+  Received: \"off\""). Green: pptx-tables 4 of 4 (probe run); pptx-text's record lines passed and the test then
+  failed on this machine's WebGPU ("Expected: \"webgpu\" Received: \"2d\""), the environment fault below.
+- ports.ts: the 14 rows name ORDO_PRERENDER=on|off for each hub without LibreOffice.
+- 70 S5 (packages/renderer/src/bake.ts): `encodePicture` decodes and compares the 1920 PNG with its half canvas
+  (`verify`, "1920: ..."), after the 3840 check; test-only hook `alter1920` in `EncodeOptions`; `encodeRgbPng`
+  exported for the page helper. T7 = E4b in bake.browser.test.ts (opaque and translucent: fresh ok, a changed row
+  and a 90 % cut both 'verify' with "1920: ", every canvas zeroed). Red: tools/mutations/hubops-1920 (no 1920 check)
+  "opaque row: expected true to be false". Green: bake.browser.test.ts 52 of 52 (12:11Z-12:13Z, heavy lock).
+  Comments at :648 and :818 (S6) corrected; design/29 gets one "As built in B1" line at the encode step.
+- 70 section 4 (left open by the ticket, unchanged): a 3840 PNG over 32 MiB still fails the bake though never sent;
+  the 3840 encode and verify still run and are thrown away.
+
 ## Open items
 
-- The 5 e2e files blocked here by WebGPU device loss (effect-units, live-frame, pptx-lineart, pptx-native and the
-  live-frame tests after (A)) need a run on a machine whose WebGPU holds (CI or the gate).
-
-- 70 S5 and the renderer comment (renderer files).
-- 77: the CHECK assertions of the per-spec table and the ports.ts strings.
-- C2.md section 5 says Q105.d is not built (built here).
+- The e2e files blocked here by WebGPU device loss (effect-units, live-frame, pptx-lineart, pptx-native, and in
+  this continuation also pptx-text after its record lines) need a run on a machine whose WebGPU holds (CI or the
+  gate).
+- C2.md section 5 says Q105.d is not built (built here; C2's file, left to C2).
