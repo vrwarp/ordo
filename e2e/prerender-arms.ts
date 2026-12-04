@@ -1105,5 +1105,63 @@ export function pictureArms(o: ArmsOptions): void {
         expect(fails, 'arm K').toEqual([]);
       },
     );
+
+    /**
+     * Arm Q (Q110.c/Q106, plan 1.1): a 3840 window (`?res=3840x2160`) shows the 1920 picture UPSCALED to fill it: the
+     * hub lists only 1920 rows (owner 4K-uploads answer), the link sends and the screen holds `pic|<file>|1920`, nothing
+     * of a 3840 file, and the picture's own colour is on the screen at 90 % of the canvas width and height (a 1920
+     * bitmap drawn 1:1 would leave that corner to the background). RECONSTRUCTION of the pixel rule.
+     */
+    arm('arm Q: a 3840 window shows the 1920 picture upscaled to the whole canvas', async ({ context }) => {
+      test.setTimeout(180_000);
+      const C = 5;
+      const p = await liveOn(context, 2, 0, 'test=1&renderer=2d&res=3840x2160');
+      try {
+        await goTo(C);
+        await p.waitForTimeout(1500);
+        const s = await snap(p, 'Q');
+        console.log(
+          `arm Q: watchdog records of the window (ms from the GO) ${JSON.stringify(s.trace.records.filter((r) => r.kind === 'stall' || r.kind === 'respawn' || r.kind === 'beatgap').map((r) => [r.kind, r.why ?? '', r.gen, r.fresh ?? '', r.gapMs ?? '', Math.round(r.mono - goOf(s, C).mono)]))}`,
+        );
+        gapCheck(s, 'arm Q', true);
+        const g = goOf(s, C);
+        noVerdict(s, g.mono);
+        expect(s.res, 'the canvas is 3840x2160').toEqual({ width: 3840, height: 2160 });
+        const pic = `pic|${seeded[C]!.file}|1920`;
+        const fl = flipsOf(s, g);
+        const shown = s.trace.records.filter((r) => r.kind === 'flip' && r.cue === C && r.mono >= g.mono);
+        console.log(
+          `arm Q: hold ${holdOf(s, C).v.line}; records ${JSON.stringify(s.trace.records.filter((r) => r.mono >= g.mono && r.mono < g.mono + 400 && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.role ?? '', r.cue, r.key.slice(0, 14), Math.round(r.mono - g.mono)]))}`,
+        );
+        console.log(
+          `arm Q: flips ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - g.mono)]))}, link flips ${JSON.stringify(shown.map((r) => [r.what, r.key.slice(0, 12)]))}`,
+        );
+        expect(
+          shown.some((r) => r.key === pic),
+          'the 1920 picture flipped',
+        ).toBe(true);
+        expect(
+          s.trace.records.filter((r) => r.key.includes('|3840')).map((r) => [r.kind, r.key]),
+          'nothing of a 3840 file',
+        ).toEqual([]);
+        const box = (await p.locator('#out').boundingBox())!;
+        const at = { x: Math.floor(box.x + 0.9 * box.width), y: Math.floor(box.y + 0.9 * box.height) };
+        const rgb = PNG.firstPixel(await p.screenshot({ clip: { ...at, width: 1, height: 1 } }));
+        const want = [(C * 53) % 200, 90, 150];
+        const d = Math.max(
+          Math.abs(rgb.r - want[0]!),
+          Math.abs(rgb.g - want[1]!),
+          Math.abs(rgb.b - want[2]!),
+        );
+        console.log(
+          `arm Q: pixel at 90 % ${JSON.stringify(rgb)}, the picture's ${JSON.stringify(want)}, distance ${d}`,
+        );
+        expect(d, `the picture's colour at 90 % of the canvas (${JSON.stringify(rgb)})`).toBeLessThanOrEqual(
+          12,
+        );
+      } finally {
+        await endLive(p);
+      }
+    });
   });
 }
