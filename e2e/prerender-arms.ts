@@ -1741,3 +1741,100 @@ export function armH(o: ArmsOptions): void {
     );
   });
 }
+
+/**
+ * Pre-flip safety (plan 1.7, hub without LibreOffice, PR job): with the hub's picture capability OFF while picture
+ * rows exist (ORDO_PRERENDER=auto before the switch commit: the store is open, `on` follows PRERENDER_ON, false) the
+ * output takes main's base path: no picture, stand-in or fallback job is sent, nothing is armed, no give-up, every
+ * flip is the base path's ('other'), and no seeded picture file is fetched. At the switch commit (PRERENDER_ON true)
+ * this arm throws until it is moved to ORDO_PRERENDER=off over rows stored before (guidance 77: decided per file).
+ */
+export function preFlipSafety(o: { port: number }): void {
+  test.describe('B1 pre-flip safety, hub without LibreOffice', () => {
+    test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium only (the B1 output arms)');
+    test('pre-flip safety: with the capability off and picture rows stored the output takes the base path', async ({
+      context,
+    }) => {
+      test.setTimeout(240_000);
+      const hub = HubProcess.fresh(o.port);
+      hub.env.ORDO_LIBREOFFICE = 'off';
+      hub.env.ORDO_PRERENDER = 'auto';
+      await hub.start();
+      const api = await hubApi(o.port);
+      try {
+        const caps = await apiJson<{ prerender: { state: string; setting: string } }>(api, 'capabilities');
+        if (caps.prerender.state !== 'off')
+          throw new Error(
+            `pre-flip safety: the hub's picture capability is ${caps.prerender.state} under auto: the switch commit moves this arm to ORDO_PRERENDER=off (guidance 77)`,
+          );
+        const deck = await apiJson<{ id: string }>(api, 'presentations', {
+          post: presentationBody(
+            'B1 pre-flip',
+            Array.from({ length: 6 }, (_, s) => pictured(s)),
+          ),
+        });
+        const files: string[] = [];
+        for (let s = 0; s < 6; s++) {
+          const r = await seedPicture(api as unknown as SeedApi, deck.id, {
+            size: 1920,
+            slideId: `ps${s}`,
+            rgb: [(s * 53) % 200, 90, 150],
+          });
+          if (!r.ok) throw new Error(`seeding slide ${s}: ${r.status} ${r.message}`);
+          files.push(r.file);
+        }
+        const pl = await apiJson<{ id: string }>(api, 'playlists', {
+          post: {
+            name: 'B1 pre-flip',
+            items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }],
+          },
+        });
+        let n = 0;
+        const ev = (e: Record<string, unknown>) =>
+          apiJson(api, 'live/events', { post: { id: `pf-${Date.now()}-${n++}`, event: e } });
+        await ev({ k: 'goLive', playlistId: pl.id });
+        const outs = await apiJson<OutputRec[]>(api, 'settings/outputs');
+        const out = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
+        const fetched: string[] = [];
+        context.on('request', (r) => {
+          if (files.some((f) => r.url().includes(f))) fetched.push(r.url());
+        });
+        const p = await roleWindow(context, o.port, out, { width: 1920, height: 1080 }, Q);
+        await cacheReady(p);
+        await p.bringToFront();
+        for (const c of [0, 1, 4, 2, 5]) {
+          await ev({ k: 'go', cueIndex: c, at: Date.now() });
+          await p.waitForTimeout(1200);
+        }
+        const s = await snap(p, 'pre-flip');
+        const picture = s.trace.records.filter(
+          (r) =>
+            (r.kind === 'send' &&
+              r.jobKind !== undefined &&
+              ['picture', 'standin', 'fallback'].includes(r.jobKind)) ||
+            r.kind === 'arm' ||
+            r.kind === 'giveup' ||
+            r.kind === 'fbstart',
+        );
+        const whats = [...new Set(s.ring.records.filter((r) => r.kind === 'flip').map((r) => r.what))];
+        console.log(
+          `pre-flip safety: capability ${JSON.stringify(caps.prerender)}, ${s.gos.length} GOs, ring flips of ${JSON.stringify(whats)}, picture records ${picture.length}, seeded files fetched ${fetched.length}`,
+        );
+        expect(
+          s.gos.map((g) => g.cue),
+          'every GO received',
+        ).toEqual([0, 1, 4, 2, 5]);
+        expect(
+          picture.map((r) => [r.kind, r.jobKind ?? '', r.key.slice(0, 16)]),
+          'picture-path records with the capability off',
+        ).toEqual([]);
+        expect(whats, 'every flip the base path').toEqual(['other']);
+        expect(fetched, 'a seeded picture file fetched').toEqual([]);
+        await p.close();
+      } finally {
+        await api.dispose();
+        hub.kill();
+      }
+    });
+  });
+}
