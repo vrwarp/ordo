@@ -2,6 +2,7 @@ import { DEMO, ensureDemoHub, registerWindowProbe } from '@ordo/client';
 import { OutputHost } from './host.ts';
 import { outputResolution, outputSwitches } from './switches.ts';
 import type { ChaosHooks } from './host-protocol.ts';
+import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
 import './style.css';
 import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
 
@@ -59,6 +60,9 @@ declare global {
       state(): Record<string, unknown>;
       host: OutputHost;
       chaos?: ChaosHooks;
+      /** B1 test mode only: the link trace and the render flip ring (e2e/armhelpers.ts `snap`). */
+      trace?: () => Promise<LinkTraceSnapshot>;
+      ring?: () => Promise<RingSnapshot>;
     };
   }
 }
@@ -67,6 +71,8 @@ window.__ordo = {
   state: () => host.state(),
   host,
   chaos: testMode ? host.chaos() : undefined,
+  trace: testMode ? () => host.trace() : undefined,
+  ring: testMode ? () => host.ring() : undefined,
 };
 
 // The GitHub Pages demo answers the hub's API from a service worker at the site root (apps/demo): start

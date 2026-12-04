@@ -2163,3 +2163,52 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(snap.records.map((r) => r.kind)).toEqual(expect.arrayContaining(['go', 'send', 'fbstart']));
   });
 });
+
+describe('link worker core: B1 test-mode probes (guidance 62 T3)', () => {
+  const ring = { records: [], seq: 3, dropped: 0, capacity: 65_536 };
+  it('answers the trace at once and the ring through the render port, in order; never outside test mode', async () => {
+    const t = setup();
+    t.core.probe('trace', 1);
+    expect(t.posts.at(-1)).toMatchObject({
+      t: 'probe',
+      id: 1,
+      trace: { seq: expect.any(Number), dropped: 0 },
+    });
+    t.core.probe('ring', 2);
+    t.core.probe('ring', 3);
+    await tick(5);
+    expect(t.toRender.filter((m) => m.t === 'ring')).toHaveLength(2);
+    t.render.port2.postMessage({ t: 'ring', ring: { ...ring, seq: 7 } });
+    t.render.port2.postMessage({ t: 'ring', ring: { ...ring, seq: 8 } });
+    await tick(5);
+    const probes = t.posts.filter((p) => p.t === 'probe' && 'ring' in p);
+    expect(probes.map((p) => [p.t === 'probe' && p.id, p.t === 'probe' && p.ring?.seq])).toEqual([
+      [2, 7],
+      [3, 8],
+    ]);
+    t.close();
+    const u = setup({ testMode: false });
+    u.core.probe('trace', 1);
+    u.core.probe('ring', 2);
+    await tick(5);
+    expect(u.posts.filter((p) => p.t === 'probe')).toEqual([]);
+    expect(u.toRender.filter((m) => m.t === 'ring')).toEqual([]);
+    u.close();
+  });
+
+  it('a render restart fails the waiting ring ask; a stray ring answers nothing', async () => {
+    const t = setup();
+    t.core.probe('ring', 5);
+    const r2 = new MessageChannel();
+    t.core.onPorts(r2.port1, t.asset.port1, { link: 0, render: 1, asset: 0 });
+    expect(t.posts.filter((p) => p.t === 'probe')).toEqual([
+      { t: 'probe', id: 5, error: 'render worker restarted' },
+    ]);
+    r2.port2.postMessage({ t: 'ring', ring });
+    await tick(5);
+    expect(t.posts.filter((p) => p.t === 'probe')).toHaveLength(1);
+    r2.port1.close();
+    r2.port2.close();
+    t.close();
+  });
+});

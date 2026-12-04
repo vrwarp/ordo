@@ -119,6 +119,7 @@ function handle(m: MainToLink): void {
       return;
     case 'chaos':
       if (m.action === 'injectDelta') c.injectDelta(m.delta);
+      else if (m.action === 'trace' || m.action === 'ring') c.probe(m.action, m.id);
       else void c.verifyCache(true);
       return;
     case 'init':

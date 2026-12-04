@@ -1,0 +1,14 @@
+c1an: a render restart leaves the ring asks waiting (an old ask answered by the new, empty ring). Red: apps/output/src/link-core.test.ts 'a render restart fails the waiting ring ask ...'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -846,8 +846,6 @@
+     for (const s of this.slots) if (s.waiter) this.inflight.add(s.waiter.key);
+     if (renderChanged) {
+       // The new render worker's ring is empty: it never answers an ask the old one had.
+-      for (const id of this.ringAsks.splice(0))
+-        this.post({ t: 'probe', id, error: 'render worker restarted' });
+       this.held = [];
+       this.heldSet.clear();
+       this.delivered.clear();

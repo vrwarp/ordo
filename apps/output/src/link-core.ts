@@ -694,6 +694,32 @@ export class LinkCore {
     return this.trace.snapshot();
   }
 
+  /** Probe ids waiting for the render ring, oldest first (bounded). */
+  private ringAsks: number[] = [];
+
+  /**
+   * B1 test-mode probes (guidance 62 T3): the link trace at once; the render ring through the render port (its
+   * answer comes to the link). Refused outside test mode (the host refuses too); a render restart fails the asks.
+   */
+  probe(action: 'trace' | 'ring', id: number): void {
+    if (!this.deps.testMode) return;
+    if (action === 'trace') {
+      this.post({ t: 'probe', id, trace: this.trace.snapshot() });
+      return;
+    }
+    const error = !this.renderPort
+      ? 'no render port'
+      : this.ringAsks.length >= 8
+        ? 'too many ring probes'
+        : '';
+    if (error) {
+      this.post({ t: 'probe', id, error });
+      return;
+    }
+    this.ringAsks.push(id);
+    this.postRender({ t: 'ring' });
+  }
+
   /**
    * The slide of `plan` drawn from its picture (design/29 b1:chain item 1), or undefined (the base path): the
    * authored look, a slide whose pre-render has no live set and no clip in place, and a row of the slide
@@ -819,6 +845,9 @@ export class LinkCore {
     if (assetChanged) this.lateLeft.clear();
     for (const s of this.slots) if (s.waiter) this.inflight.add(s.waiter.key);
     if (renderChanged) {
+      // The new render worker's ring is empty: it never answers an ask the old one had.
+      for (const id of this.ringAsks.splice(0))
+        this.post({ t: 'probe', id, error: 'render worker restarted' });
       this.held = [];
       this.heldSet.clear();
       this.delivered.clear();
@@ -2527,9 +2556,12 @@ export class LinkCore {
       case 'pictureGone':
         this.pictures?.onGone(m);
         return;
-      case 'ring':
+      case 'ring': {
         this.pictures?.onRing(m.ring);
+        const id = this.ringAsks.shift();
+        if (id !== undefined) this.post({ t: 'probe', id, ring: m.ring });
         return;
+      }
       // Main-thread messages: never on the link's port.
       case 'snapshot':
         m.bitmap.close();

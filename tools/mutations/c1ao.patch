@@ -1,0 +1,14 @@
+c1ao: snap counts duplicate GO copies as GOs (guidance 62 T4: the first copy only). Red: e2e/armhelpers.test.ts 'goRecords keeps the first copy ...'.
+
+diff --git a/e2e/armhelpers.ts b/e2e/armhelpers.ts
+--- a/e2e/armhelpers.ts
++++ b/e2e/armhelpers.ts
+@@ -24,7 +24,7 @@
+ 
+ /** The first copy of every GO the link received, in order. */
+ export function goRecords(trace: LinkTraceSnapshot): LinkTraceRecord[] {
+-  return trace.records.filter((r) => r.kind === 'go' && r.dup !== true);
++  return trace.records.filter((r) => r.kind === 'go');
+ }
+ 
+ /** The checks `snap` makes on what it read (pure; throws with the arm's name). */

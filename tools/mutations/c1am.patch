@@ -1,0 +1,13 @@
+c1am: the link answers trace and ring probes outside test mode (keys and timings on a venue output). Red: apps/output/src/link-core.test.ts 'answers the trace at once and the ring ...'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -702,7 +702,6 @@
+    * answer comes to the link). Refused outside test mode (the host refuses too); a render restart fails the asks.
+    */
+   probe(action: 'trace' | 'ring', id: number): void {
+-    if (!this.deps.testMode) return;
+     if (action === 'trace') {
+       this.post({ t: 'probe', id, trace: this.trace.snapshot() });
+       return;

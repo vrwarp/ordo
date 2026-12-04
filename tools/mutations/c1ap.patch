@@ -1,0 +1,13 @@
+c1ap: snap ignores a wrapped trace (dropped > 0). Red: e2e/armhelpers.test.ts 'checkSnap throws on a wrapped trace ...'.
+
+diff --git a/e2e/armhelpers.ts b/e2e/armhelpers.ts
+--- a/e2e/armhelpers.ts
++++ b/e2e/armhelpers.ts
+@@ -30,7 +30,6 @@
+ /** The checks `snap` makes on what it read (pure; throws with the arm's name). */
+ export function checkSnap(raw: Omit<Snap, 'gos'>, arm: string): Snap {
+   assertNoDrops(raw.ring, 'flip ring', arm);
+-  assertNoDrops(raw.trace, 'link trace', arm);
+   const invalid = (raw.trace as { invalid?: number }).invalid ?? 0;
+   if (invalid) throw new Error(`${arm}: the link trace has ${invalid} invalid records`);
+   return { ...raw, gos: goRecords(raw.trace) };

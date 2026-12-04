@@ -28,11 +28,18 @@ import {
   type WorkerName,
   type WorkerStat,
 } from './host-protocol.ts';
+
+type ProbeMsg = Extract<LinkToMain, { t: 'probe' }>;
 import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
 import { svgBitmap } from './svg.ts';
-import { type PictureSwitch, unhandled } from './picture-contract.ts';
+import {
+  type LinkTraceSnapshot,
+  type PictureSwitch,
+  type RingSnapshot,
+  unhandled,
+} from './picture-contract.ts';
 import { pictureInit, shouldRestart } from './picture-gate.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent';
@@ -586,6 +593,9 @@ export class OutputHost {
 
   private onLink(m: LinkToMain): void {
     switch (m.t) {
+      case 'probe':
+        this.onProbe(m);
+        return;
       case 'view':
         this.view = m.view;
         // Lower a rebuild hold only on a view about the current render generation, after its canvas is on screen.
@@ -1082,6 +1092,52 @@ export class OutputHost {
       },
       injectDelta: (delta) => this.toLink({ t: 'chaos', action: 'injectDelta', delta }),
       verifyCache: () => this.toLink({ t: 'chaos', action: 'verifyCache' }),
+      // A 10 s stall outlives the Supervisor's 5 s heartbeat limit: with the watchdog off the Supervisor restarts
+      // the worker at about 5-6 s (mutation m11's red); with it on, the link asks at the watchdog's bound.
+      stallAsset: (ms) => {
+        if (!this.opts.testMode) return;
+        this.log(`chaos: stalling the asset worker for ${ms} ms`);
+        this.sup.worker<Worker>('asset')?.postMessage({ t: 'stall', ms } satisfies ToAsset);
+      },
     };
+  }
+
+  private probeId = 0;
+  private probes = new Map<number, { ok: (m: ProbeMsg) => void; no: (e: Error) => void; timer: number }>();
+
+  /** B1 test mode: one probe of the link (its trace, or the render ring through it); rejects after 2 s. */
+  private probe(action: 'trace' | 'ring'): Promise<ProbeMsg> {
+    if (!this.opts.testMode) return Promise.reject(new Error('test mode only'));
+    return new Promise((ok, no) => {
+      const id = ++this.probeId;
+      const timer = window.setTimeout(() => {
+        this.probes.delete(id);
+        no(new Error(`${action}: no answer in 2 s`));
+      }, 2000);
+      this.probes.set(id, { ok, no, timer });
+      this.toLink({ t: 'chaos', action, id });
+    });
+  }
+
+  /** The link trace (test mode only; `__ordo.trace()`). */
+  async trace(): Promise<LinkTraceSnapshot> {
+    const m = await this.probe('trace');
+    if (!m.trace) throw new Error(m.error ?? 'trace: no snapshot');
+    return m.trace;
+  }
+
+  /** The render worker's flip ring, read through the link (test mode only; `__ordo.ring()`). */
+  async ring(): Promise<RingSnapshot> {
+    const m = await this.probe('ring');
+    if (!m.ring) throw new Error(m.error ?? 'ring: no snapshot');
+    return m.ring;
+  }
+
+  private onProbe(m: ProbeMsg): void {
+    const p = this.probes.get(m.id);
+    if (!p) return;
+    this.probes.delete(m.id);
+    window.clearTimeout(p.timer);
+    p.ok(m);
   }
 }
