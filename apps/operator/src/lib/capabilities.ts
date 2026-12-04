@@ -262,7 +262,7 @@ export type BakeInput = {
  * `off` (the hub's switch is off, or this is the Pages demo: the hub wins whatever the device is), `unsupported`
  * (this device cannot, or `?bake=off`), `unknown` (the hub or the session has not answered yet). `list` is true when
  * this device may READ the listing (a regular layout, not a phone, not the demo, a session, the hub's switch on):
- * an iPad qualifies and shows "Picture ready" without ever making one.
+ * an iPad qualifies to read it without ever making one; nothing shows it in this release.
  */
 export type BakeVerdict =
   | { ok: true; list: true }

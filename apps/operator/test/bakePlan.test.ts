@@ -19,7 +19,7 @@ import {
   BAKE_ATTEMPTS,
   BAKE_TRANSIENT_BACKOFF_MS,
   BAKE_UNKNOWN_BACKOFF_MS,
-  BAKE_UPLOAD_ORDER,
+  BAKE_SEND_SIZES,
 } from '../src/services/bakeConsts.ts';
 import {
   type BakeItem,
@@ -138,7 +138,7 @@ function deck(id: string, slides: Slide[], over: Partial<Presentation> = {}): Pr
 }
 
 const inputs = () => slideInputs({ media: MEDIA, fonts: FONTS });
-const ALL = [...BAKE_UPLOAD_ORDER];
+const ALL = [...BAKE_SEND_SIZES];
 
 function listing(rows: Partial<Listing['keys'][number]>[] = [], failures: Listing['failures'] = []): Listing {
   return {
@@ -270,12 +270,16 @@ describe('classify: the hub listing against the local key (P4, P5)', () => {
     });
   });
 
-  it('1920 first, never a size the hub already holds; a key with 1920 and 3840 is ready without its 640', () => {
+  it('1920 first, never a size the hub already holds; a key with its 1920 is ready without its 640 or a 3840 (4K uploads a)', () => {
     const at = (sizes: number[]) =>
       classify({ slide: s, key: 'k', listing: listing([{ slideId: 's1', key: 'k', sizes }]) });
-    expect(at([])).toMatchObject({ state: 'queued', missingSizes: [1920, 3840, 640] });
-    expect(at([1920])).toMatchObject({ state: 'queued', missingSizes: [3840, 640] });
-    expect(at([1920, 640])).toMatchObject({ state: 'queued', missingSizes: [3840] });
+    expect(at([])).toMatchObject({ state: 'queued', missingSizes: [1920, 640] });
+    expect(at([640])).toMatchObject({ state: 'queued', missingSizes: [1920] });
+    // a 4K copy alone (seeded, or an older operator's) is not ready: no screen reads it
+    expect(at([3840])).toMatchObject({ state: 'queued', missingSizes: [1920, 640] });
+    expect(at([3840, 640])).toMatchObject({ state: 'queued', missingSizes: [1920] });
+    expect(at([1920])).toMatchObject({ state: 'ready', missingSizes: [], sizes: [1920] });
+    expect(at([1920, 640])).toMatchObject({ state: 'ready', missingSizes: [] });
     expect(at([1920, 3840])).toMatchObject({ state: 'ready', missingSizes: [], sizes: [1920, 3840] });
     expect(at([640, 1920, 3840])).toMatchObject({ state: 'ready', missingSizes: [] });
   });
@@ -459,7 +463,7 @@ describe('the item (P7, P8)', () => {
     const [item] = planSweep({
       presentations: [deck('p', [s])],
       library: { media: MEDIA, fonts: FONTS },
-      listings: { p: listing([{ slideId: 's', key, sizes: [1920] }]) },
+      listings: { p: listing([{ slideId: 's', key, sizes: [] }]) },
     }).items as BakeItem[];
     expect(item).toMatchObject({
       kind: 'slide',
@@ -467,11 +471,22 @@ describe('the item (P7, P8)', () => {
       slideId: 's',
       key,
       live: [],
-      missingSizes: [3840, 640],
+      missingSizes: [1920, 640],
       images: { photo: 'photo-orig' },
     });
     expect(item?.slide).toBe(s);
     expect(item?.file).toBeUndefined();
+  });
+
+  it('a key with its 1920 is no item (the 3840 is not sent, the 640 is not made again for being absent)', () => {
+    const s = heavy('s');
+    const key = localKey(s, inputs());
+    const plan = planSweep({
+      presentations: [deck('p', [s])],
+      library: { media: MEDIA, fonts: FONTS },
+      listings: { p: listing([{ slideId: 's', key, sizes: [1920] }]) },
+    });
+    expect(plan.items).toEqual([]);
   });
 
   it('a video drawn as a picture is made from its poster', () => {

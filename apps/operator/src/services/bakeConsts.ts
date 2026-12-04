@@ -42,10 +42,15 @@ export const BAKE_PAUSED_MAX_MS = 600_000;
 export const BAKE_STAND_INS = 'allow' as const;
 /** The time one bake may take, ms: the renderer's `BAKE_DEADLINE_MS` (Q38.a; a test holds them equal). */
 export const BAKE_JOB_DEADLINE_MS = 60_000;
-/** The picture sizes (widths) in the order they are uploaded: the renderer's `BAKE_UPLOAD_ORDER` (a test holds them equal). */
+/** The sizes the renderer's bake makes, in its order: the renderer's `BAKE_UPLOAD_ORDER` (a test holds them equal). */
 export const BAKE_UPLOAD_ORDER: readonly number[] = [1920, 3840, 640];
-/** The two sizes a screen draws: a key that has both is ready (the 640 preview is nobody's yet). */
-export const BAKE_READY_SIZES: readonly number[] = [1920, 3840];
+/**
+ * The sizes this release uploads, in order: the picture a screen draws, then the preview (owner, 4K uploads a). The
+ * 3840 picture is made (the 1920 copy comes from it) and not sent: no screen reads it yet.
+ */
+export const BAKE_SEND_SIZES: readonly number[] = [1920, 640];
+/** A key that has these is ready: the one size a screen draws. */
+export const BAKE_READY_SIZES: readonly number[] = [1920];
 /** The hub's file bound for one picture (a test holds it equal to the renderer's and the hub's). */
 export const BAKE_MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 /** The sweep is planned in slices of this many ms (one slide a task, then a yield). */

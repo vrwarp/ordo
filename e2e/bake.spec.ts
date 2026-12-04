@@ -24,7 +24,7 @@ import { portOf } from './ports.ts';
  * One hub with `ORDO_PRERENDER=on` (restarted with `off` in the last test), seeded through its own routes; the
  * operator page is opened with `?test=1&bakeTimings=...` (the waits of test mode: the first sweep does not wait 15 s)
  * and read through `window.__ordo.bake` (C-BW8). The tests run in order and share the hub.
- *   E1 seed and make: three PUTs, 1920 then 3840 then 640, the listing shows all three sizes.
+ *   E1 seed and make: two PUTs, 1920 then 640 (the 3840 picture is made, not sent: 4K uploads a), the listing shows both.
  *   E2 a reload makes nothing again.   E3 an edit makes a new key, once.
  *   E4 nothing during a service; two (shortened) minutes after End service the picture is made.
  *   E5 Go live stops a running picture on the spot.   E6 a phone, an iPad with a mouse and `?bake=off` never bake.
@@ -35,7 +35,8 @@ const PORT = portOf('bake', 0);
 const OP = opOrigin(PORT);
 const WAITS = 'start:0,settle:500,gap:0,resume:2000,idle:5000';
 const QUERY = `test=1&bakeTimings=${WAITS}`;
-const SIZES = [640, 1920, 3840];
+/** The sizes this release's operator sends (the 3840 picture is made, not sent: owner, 4K uploads a). */
+const SIZES = [640, 1920];
 /** Software canvases at 3840 x 2160 on a CI runner: a picture may take most of a minute. */
 const MAKE_MS = 180_000;
 
@@ -134,7 +135,7 @@ test.afterAll(async () => {
   hub?.kill();
 });
 
-test('E1 a heavy slide the hub keys is made by an open operator page: 1920, 3840, 640, nothing else', async ({
+test('E1 a heavy slide the hub keys is made by an open operator page: 1920 then 640, nothing else', async ({
   browser,
 }) => {
   test.setTimeout(MAKE_MS + 60_000);
@@ -158,18 +159,16 @@ test('E1 a heavy slide the hub keys is made by an open operator page: 1920, 3840
     const row = await rowOf(pid1, key);
     expect([...(row?.sizes ?? [])].sort((a, b) => a - b)).toEqual(SIZES);
     expect(row?.madeBy).toMatch(/^operator /);
-    // exactly three uploads, in the order 1920, 3840, 640, each to the hub's key
+    // exactly two uploads, in the order 1920, 640, each to the hub's key
     expect(puts).toEqual([
       { size: 1920, key },
-      { size: 3840, key },
       { size: 640, key },
     ]);
-    // the service's own request list: a listing before, the three PUTs, a listing after, nothing else (the listing
+    // the service's own request list: a listing before, the two PUTs, a listing after, nothing else (the listing
     // after is read once the state is written: wait for it)
-    const after = await until(page, 'the listing is read once more', (q) => q.requests.length >= 5, 30_000);
+    const after = await until(page, 'the listing is read once more', (q) => q.requests.length >= 4, 30_000);
     expect(after.requests.map((r) => `${r.method} ${r.path.split('/').pop()}`)).toEqual([
       'GET prerenders',
-      `PUT ${key}`,
       `PUT ${key}`,
       `PUT ${key}`,
       'GET prerenders',
@@ -227,7 +226,7 @@ test('E3 an edit is a new key, made once; the old key stays on the hub', async (
       (s) => s.slides[`${pid1}/s1`]?.key === fresh!.key && s.slides[`${pid1}/s1`]?.state === 'ready',
     );
     expect(done.slides[`${pid1}/s1`]!.sizes?.slice().sort((a, b) => a - b)).toEqual(SIZES);
-    expect(puts.map((p) => p.size)).toEqual([1920, 3840, 640]);
+    expect(puts.map((p) => p.size)).toEqual([1920, 640]);
     expect(puts.every((p) => p.key === fresh!.key)).toBe(true);
     const old = await rowOf(pid1, oldKey);
     expect([...(old?.sizes ?? [])].sort((a, b) => a - b)).toEqual(SIZES);
@@ -278,7 +277,7 @@ test('E4 never during a service: nothing is made, the hub refuses a picture, and
       (s) => s.slides[`${pid2}/s2`]?.state === 'ready',
     );
     expect(done.slides[`${pid2}/s2`]!.key).toBe(key2);
-    expect(puts.map((q) => q.size)).toEqual([1920, 3840, 640]);
+    expect(puts.map((q) => q.size)).toEqual([1920, 640]);
   } finally {
     await endService(api).catch(() => undefined);
     await context.close();
@@ -421,7 +420,6 @@ test("E8 a slide kept in a slide file is made from its full copy and uploaded un
     expect(done.slides[`${p.id}/s8`]!.key).toBe(key8);
     expect(puts).toEqual([
       { size: 1920, key: key8 },
-      { size: 3840, key: key8 },
       { size: 640, key: key8 },
     ]);
     const row = await rowOf(p.id, key8);

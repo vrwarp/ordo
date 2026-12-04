@@ -4,8 +4,8 @@ import { create } from 'zustand';
  * The status of the pictures of heavy slides, as this computer knows it (design/29 section 1.4, "As built in
  * sub-wave 3 (bake-worker)"; design/15 "Pictures of heavy slides: the bake service").
  *
- * THIS FILE IS A CONTRACT. The bake service (services/bake.ts) writes it; the editor's status line and the Go-live
- * check read it, and so do the words of the import report. It imports zustand and TYPES only (a test reads the
+ * THIS FILE IS A CONTRACT. The bake service (services/bake.ts) writes it; in this release it is read by tests and
+ * `window.__ordo.bake` (the editor's line and the Go-live check are the picture card's, not shipped). It imports zustand and TYPES only (a test reads the
  * file's import lines), so any layout, the phone's compact one included, may import it. After the contract commit
  * the type names, the selectors and the action signatures change only by an ADDITIVE field and a line to the
  * orchestrator.
