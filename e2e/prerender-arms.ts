@@ -13,7 +13,16 @@ import {
 } from '../apps/output/src/picture-contract.ts';
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
 import { armHGate, classifyGo, type HClass } from './armh-classify.ts';
-import { armIOutcome, beatGaps, giveupMarks, goMarks, jobCosts, type Snap, snap } from './armhelpers.ts';
+import {
+  armIOutcome,
+  beatGaps,
+  bitmapCounts,
+  giveupMarks,
+  goMarks,
+  jobCosts,
+  type Snap,
+  snap,
+} from './armhelpers.ts';
 import { causalCheck, unattributedBound } from './causalcheck.ts';
 import { presentationBody } from './bakefixtures.ts';
 import {
@@ -27,7 +36,7 @@ import {
   s1Residue,
   standInFlips,
 } from './flipring.ts';
-import { procPssReader, memBounds, sampleMemory } from './memsample.ts';
+import { bitmapBalance, procPssReader, memBounds, sampleMemory } from './memsample.ts';
 import {
   aaRate,
   armEFigures,
@@ -266,6 +275,30 @@ export function pictureArms(o: ArmsOptions): void {
       await goTo(start);
       await p.waitForTimeout(1500);
       return p;
+    }
+
+    /**
+     * Guidance 73 1c, 12 B1: the output's bitmap counters at quiescence (polled until balanced or 5 s), judged by
+     * `bitmapBalance`: every bitmap the workers made or received is closed, handed on, or held by a stack or a cache.
+     * `minReceived` is the window's GO count: counters that were never installed read all zeros and fail.
+     * BITMAP_LAYERS: the layers that hold bitmaps in these decks (the slide layer; RECONSTRUCTION, printed per run).
+     */
+    async function bitmapCheck(
+      p: Page,
+      arm: string,
+      minReceived: number,
+    ): Promise<ReturnType<typeof bitmapBalance>> {
+      const BITMAP_LAYERS = 1;
+      const read = async () =>
+        bitmapBalance(await bitmapCounts(p), { arm, layers: BITMAP_LAYERS, minReceived });
+      let v = await read();
+      const until = Date.now() + 5000;
+      while (!v.ok && Date.now() < until) {
+        await p.waitForTimeout(100);
+        v = await read();
+      }
+      console.log(v.line);
+      return v;
     }
 
     async function endLive(p: Page): Promise<void> {
@@ -958,8 +991,10 @@ export function pictureArms(o: ArmsOptions): void {
           } catch (e) {
             console.log(`arm I: unattributed bound not applied: ${(e as Error).message}`);
           }
+          const bal = await bitmapCheck(p, 'arm I', JUMPS.length);
           // Q130.a: on the LibreOffice hub the Q118 form within Q118_WAIT_LIMIT_MS is a stated outcome (printed above).
           expect(['pass', ...(o.lo ? ['q118'] : [])], out.lines.join('\n')).toContain(out.verdict);
+          expect(bal.ok, bal.line).toBe(true);
         } finally {
           await endLive(p);
         }
@@ -1305,14 +1340,22 @@ export function pictureArms(o: ArmsOptions): void {
               growthRatio: N_GROWTH,
             });
             const head = (x: { records: unknown[]; capacity: number }) => x.records.length * 2 <= x.capacity;
+            const bal = await bitmapCheck(p, 'arm N', N_GOS);
             const lines = [
               ...c.lines,
               mem.line,
+              bal.line,
               `arm N: memory samples (MB) ${samples.samples.map((x) => (x.bytes / 1048576).toFixed(0)).join(' ')}`,
               `arm N: flip ring ${s.ring.records.length} of ${s.ring.capacity}, link trace ${s.trace.records.length} of ${s.trace.capacity}`,
             ];
             return {
-              ok: c.lost.length === 0 && c.gos.length === N_GOS && mem.ok && head(s.ring) && head(s.trace),
+              ok:
+                c.lost.length === 0 &&
+                c.gos.length === N_GOS &&
+                mem.ok &&
+                bal.ok &&
+                head(s.ring) &&
+                head(s.trace),
               lines,
             };
           },
