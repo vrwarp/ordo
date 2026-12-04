@@ -419,3 +419,8 @@ ci.yml comments updated (the job's time is not re-timed).
 - The 30-run and 15-run gate counts are the gate's.
 
 Asks: unchanged (F1/F7, F3, F5 before the gate; F4; the unattributed-wait bound, non-blocking).
+
+Checks of this continuation (heavy lock, 22:51Z-23:01Z, at c684d5b + these notes): typecheck 0; biome lint 0 errors
+(31 warnings, none new); `pnpm test` 624 files: 7782 passed, 1 skipped, 1 failed: apps/hub/test/review2.test.ts item 6
+"a runaway parse fails inside its worker" (20,978 ms against its 20,000 ms bound; the pre-existing load-sensitive
+case of section 7, code untouched here); alone at taskset 0,1 right after: passed in 17,123 ms. Not loosened.
