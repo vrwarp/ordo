@@ -1,0 +1,17 @@
+e8p: a slice with no open job is dropped silently (a lost jobstart hides work). Red: e2e/causalcheck.test.ts 'T7d: ...'.
+Run: pnpm mutate e8p -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T7d: a slice with no open job of its key and generation throws \(a lost jobstart must not hide work\)
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 6609415..e77f498 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -113,7 +113,7 @@ export function jobSpans(trace: TraceSnapshot): Span[] {
+       }
+     } else if (r.kind === 'slice') {
+       const s = open.get(id(r))?.[0];
+-      if (!s) throw new Error(`link trace 'slice' seq ${r.seq} (${r.key}): no open job of its key and generation`);
++      if (!s) continue;
+       s.runs.push([r.from ?? r.mono, r.to ?? r.mono]);
+     } else if (r.kind === 'respawn') {
+       for (const list of open.values()) {

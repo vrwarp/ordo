@@ -1,0 +1,18 @@
+e8n: the offender rule ignores the runs (a sliced picture job counts through its yields: whole-span overlap). Red: e2e/causalcheck.test.ts 'T7: ...' (and T7b's summed overlap).
+Run: pnpm mutate e8n -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T7: a sliced picture job: a wait inside a gap between its runs is not attributed to it
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T7c: pictureBlockedMs counts the whole hold of a sliced picture job in the general pool
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 6609415..f72f51b 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -260,7 +260,7 @@ export function causalCheck(
+     if (!(w.waitMs > frameMs)) continue;
+     const during = spans.filter((s) => !own(s, w) && overlap(s, w.sendAt, w.startAt) > 0);
+     // Picture work only while one of its runs overlaps the wait (per slice); other work by its whole span.
+-    const pics = during.filter((s) => isPictureWork(s) && overlapRuns(s, w.sendAt, w.startAt) > 0);
++    const pics = during.filter((s) => isPictureWork(s) && overlap(s, w.sendAt, w.startAt) > 0);
+     if (pics.length) {
+       offenders.push({
+         wait: w,
