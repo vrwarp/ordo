@@ -136,7 +136,12 @@ closed: +0 } …"), b5, b6 ("expected 10 to be greater than or equal to 80"). to
   passed, 1 skipped (the pre-existing pptx-scene skip), exit 0.
 - Later commit 19bbb66: a picture's fallback content carries `what: 'fallback'`, its job and gen (so pictureHeld and
   the flip ring say 'fallback'); main's slide content unchanged. Red: ab43 "expected { t: 'content', … } to match
-  object { what: 'fallback', job: 9, gen: 3 }". Checked before its push: see the commit's push in the step's result.
+  object { what: 'fallback', job: 9, gen: 3 }". Checked before its push (0c92f4f, heavy lock, 05:11Z-05:18Z):
+  typecheck exit 0, biome 31 warnings, output + tools unit 81 files, 1014 passed; pushed as 6f489c6.
+- Whole unit suite at 6f489c6 (heavy lock, 05:18Z-05:40Z, 1321 s): 611 files, 7377 passed, 1 skipped, 1 failed:
+  apps/hub/test/review2.test.ts "item 6: a runaway parse" ("expected 24844 to be less than 20000", a wall-time
+  bound under the 2-CPU nice load; the known timing-flaky case of recovered-knowledge item 8, untouched here). The
+  file alone at 05:40Z (heavy lock): 15 passed.
 
 ## Open items of this step (not done)
 
