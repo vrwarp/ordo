@@ -1,64 +1,381 @@
 #!/usr/bin/env node
-// B1 mutation runner (docs/design/29-b1/rebuild-plan.md sections 2 and 6): a mutation is a committed patch,
-// tools/mutations/<id>.patch, that breaks one guarded behaviour; the tests that guard it must go red.
+// B1 mutation runner (docs/design/29-b1/rebuild-plan.md sections 2 and 6; guidance 14, 75): a mutation is a committed
+// patch, tools/mutations/<id>.patch, that breaks one guarded behaviour; the tests that guard it must go red, for the
+// reason the patch names.
 //
-//   pnpm mutate <id> -- <command...>   apply, run the command, revert; exit 0 only if the command FAILED (red)
-//   pnpm mutate <id>                   apply and leave applied (look around; revert with --revert)
-//   pnpm mutate <id> --revert          revert an applied mutation
-//   pnpm mutate --list                 list the mutations and the first line of each one's description
+//   pnpm mutate <id>                     apply and leave applied (look around; the lock tools/mutations/.applied
+//                                        stays until: pnpm mutate <id> --revert)
+//   pnpm mutate <id> --revert            revert an applied mutation and remove the lock
+//   pnpm mutate <id> --run [--no-baseline]
+//                                        apply, run the patch's Run lines, revert: red for the named reason or not
+//   pnpm mutate <id> [--no-baseline] -- <command...>
+//                                        the same with this command instead of the Run lines (the Expect lines apply)
+//   pnpm mutate <id> --learn             once per patch: run it and write its failed tests as its Expect lines
+//   pnpm mutate --all [--unit] [--grep <re>] [--no-baseline]
+//                                        every patch in turn (--unit: not the end-to-end ones), one table, the worst exit
+//   pnpm mutate --list                   id, unit|e2e, first line of the description
 //
-// A patch's leading lines up to the first "diff --git" are its description: what it breaks and which test goes red.
-import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+// Patch header (the lines before the first "diff --git"):
+//   <id>: <what it breaks>. Red: <files/titles, prose>
+//   Run: pnpm mutate <id> -- <command>   1..n; every one must go red
+//   Expect: <regexp>                     0..n after a Run, bound to it: each must match a FAILED test's name
+//                                        ("<file> > <describe> > <title>" from the JSON report)
+//   Build: <command>                     0..1: run after the patch is applied and again after it is reverted
+//   Timeout: <seconds>                   0..1 (default 180, 1800 with Build or a Playwright run)
+//
+// Exit: 0 red as expected | 1 stayed green | 2 runner error, NOT red (the command could not start, was killed or
+// timed out, ran no test, was red for another reason; baseline already red; stale patch; lock present; dirty files)
+// | 3 could not revert or rebuild (the lock stays) | 130 interrupted (reverted).
+// A vitest Run gets a JSON report through --outputFile.json; a Playwright run writes one when its command asks for the
+// json reporter (PLAYWRIGHT_JSON_OUTPUT_FILE is set for it). A Run with no Expect line is judged by its exit code
+// alone, with the word "unverified"; --all refuses it (exit 2).
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = process.env.MUTATE_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = join(ROOT, 'tools', 'mutations');
+const LOCK = join(DIR, '.applied');
 
-function git(args) {
-  return spawnSync('git', args, { cwd: ROOT, stdio: 'inherit' }).status === 0;
-}
-
-const argv = process.argv.slice(2);
-if (argv[0] === '--list') {
-  for (const f of readdirSync(DIR)
-    .filter((f) => f.endsWith('.patch'))
-    .sort()) {
-    const first = readFileSync(join(DIR, f), 'utf8').split('\n')[0];
-    console.log(`${f.replace(/\.patch$/, '')}\t${first}`);
-  }
-  process.exit(0);
-}
-const id = argv[0];
-if (!id || !/^[\w.-]+$/.test(id)) {
-  console.error('usage: pnpm mutate <id> [--revert | -- <command...>] | --list');
-  process.exit(2);
-}
-const patch = join(DIR, `${id}.patch`);
-if (argv[1] === '--revert') process.exit(git(['apply', '-R', patch]) ? 0 : 1);
-if (!git(['apply', patch])) {
-  console.error(`mutation ${id}: the patch does not apply (stale against the code?)`);
-  process.exit(2);
-}
-const dash = argv.indexOf('--');
-if (dash < 0) {
-  console.log(`mutation ${id} applied; revert with: pnpm mutate ${id} --revert`);
-  process.exit(0);
-}
-const [cmd, ...rest] = argv.slice(dash + 1);
-let status = 1;
-try {
-  status = spawnSync(cmd, rest, { cwd: ROOT, stdio: 'inherit', shell: false }).status ?? 1;
-} finally {
-  if (!git(['apply', '-R', patch])) {
-    console.error(`mutation ${id}: could NOT be reverted; the working tree is mutated`);
-    process.exit(3);
+class Exit extends Error {
+  constructor(code, msg) {
+    super(msg);
+    this.code = code;
   }
 }
-if (status === 0) {
-  console.error(`mutation ${id} stayed GREEN: the guarding test did not catch it`);
-  process.exit(1);
+
+const git = (args) => spawnSync('git', args, { cwd: ROOT, stdio: 'inherit' }).status === 0;
+const gitOut = (args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout ?? '';
+const treeSha = () =>
+  createHash('sha1')
+    .update(gitOut(['diff', 'HEAD']))
+    .digest('hex');
+
+/** Split a command line on spaces, "double" and 'single' quotes honoured (no shell). */
+export function tokens(line) {
+  const out = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  for (let m = re.exec(line); m; m = re.exec(line)) out.push(m[1] ?? m[2] ?? m[3]);
+  return out;
 }
-console.log(`mutation ${id}: red as expected (exit ${status}), reverted`);
-process.exit(0);
+
+/** The header of a patch: description, Runs (each with its Expects), Build, Timeout. */
+export function parseHeader(text, id) {
+  const head = text.slice(0, Math.max(0, text.indexOf('diff --git')));
+  const lines = head.split('\n');
+  const runs = [];
+  let build;
+  let timeout;
+  for (const l of lines.slice(1)) {
+    const run = /^Run: pnpm mutate (\S+) -- (.+)$/.exec(l);
+    if (run) {
+      if (run[1] !== id) throw new Exit(2, `mutation ${id}: a Run line names ${run[1]}`);
+      runs.push({ text: run[2], argv: tokens(run[2]), expect: [] });
+      continue;
+    }
+    const ex = /^Expect: (.+)$/.exec(l);
+    if (ex) {
+      if (!runs.length) throw new Exit(2, `mutation ${id}: an Expect line before any Run`);
+      runs.at(-1).expect.push(new RegExp(ex[1]));
+      continue;
+    }
+    const b = /^Build: (.+)$/.exec(l);
+    if (b) build = tokens(b[1]);
+    const t = /^Timeout: (\d+)$/.exec(l);
+    if (t) timeout = Number(t[1]);
+  }
+  const e2e = !!build || runs.some((r) => r.text.includes('playwright'));
+  return { desc: lines[0] ?? '', runs, build, e2e, timeoutMs: 1000 * (timeout ?? (e2e ? 1800 : 180)) };
+}
+
+/** Total and failed test names of a vitest or Playwright JSON report. */
+export function readReport(rep) {
+  if (Array.isArray(rep.testResults)) {
+    const failed = [];
+    for (const f of rep.testResults)
+      for (const a of f.assertionResults ?? [])
+        if (a.status === 'failed')
+          failed.push([relative(ROOT, f.name), ...(a.ancestorTitles ?? []), a.title].join(' > '));
+    return { total: rep.numTotalTests ?? 0, failed };
+  }
+  const failed = [];
+  let total = 0;
+  const walk = (s, path) => {
+    const p = s.title ? [...path, s.title] : path;
+    for (const x of s.specs ?? []) {
+      total++;
+      if (x.ok === false) failed.push([...p, x.title].join(' > '));
+    }
+    for (const c of s.suites ?? []) walk(c, p);
+  };
+  for (const s of rep.suites ?? []) walk(s, []);
+  return { total, failed };
+}
+
+/** The verdict of one Run: [0 red | 1 green | 2 runner error, reason]. */
+export function verdict(r, expect) {
+  if (r.error || r.signal || r.code === null)
+    return [2, `runner error (${r.error ?? r.signal ?? 'no exit code'}), not red`];
+  if (r.code === 0) return [1, 'stayed GREEN'];
+  if (r.report && r.total === 0) return [2, 'no tests ran (renamed file? filter matched nothing?)'];
+  if (!expect.length)
+    return [
+      0,
+      r.report
+        ? `red, ${r.failed.length}/${r.total} failed (unverified: no Expect)`
+        : 'red by exit code (unverified: no report, no Expect)',
+    ];
+  if (!r.report) return [2, 'no JSON report to check the Expect lines against'];
+  const miss = expect.filter((e) => !r.failed.some((n) => e.test(n)));
+  if (miss.length)
+    return [
+      2,
+      `red for another reason: no failed test matches ${miss.map(String).join(', ')}; failed: ${r.failed.join(' | ')}`,
+    ];
+  return [0, `red, ${r.failed.length}/${r.total} failed, every Expect matched`];
+}
+
+let child = null;
+let interrupted = false;
+
+/** Run one command: resolves {code, signal, error, total, failed[], report} (report: a JSON report was read). */
+function exec(argv, timeoutMs) {
+  const tmp = mkdtempSync(join(tmpdir(), 'mutate-'));
+  const json = join(tmp, 'report.json');
+  const args = [...argv];
+  if (args.includes('vitest'))
+    args.push('--reporter=default', '--reporter=json', `--outputFile.json=${json}`);
+  return new Promise((resolve) => {
+    let error;
+    const c = spawn(args[0], args.slice(1), {
+      cwd: ROOT,
+      stdio: 'inherit',
+      shell: false,
+      env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: json },
+    });
+    child = c;
+    const timer = setTimeout(() => {
+      error = 'timeout';
+      c.kill('SIGTERM');
+    }, timeoutMs);
+    c.on('error', (e) => {
+      error = e.code ?? String(e);
+    });
+    c.on('close', (code, signal) => {
+      clearTimeout(timer);
+      child = null;
+      const r = { code, signal, error, total: 0, failed: [], report: false };
+      try {
+        Object.assign(r, readReport(JSON.parse(readFileSync(json, 'utf8'))), { report: true });
+      } catch {
+        // no report: judged by the exit code (and Expect lines then cannot be checked)
+      }
+      rmSync(tmp, { recursive: true, force: true });
+      resolve(r);
+    });
+  });
+}
+
+const baselines = new Map();
+
+/** One mutation: preconditions, baseline, apply under the lock, build, runs, revert, rebuild. */
+async function runOne(id, opts) {
+  const patch = join(DIR, `${id}.patch`);
+  if (!existsSync(patch)) throw new Exit(2, `mutation ${id}: no patch ${relative(ROOT, patch)}`);
+  const h = parseHeader(readFileSync(patch, 'utf8'), id);
+  const runs = opts.command
+    ? [{ text: opts.command.join(' '), argv: opts.command, expect: h.runs.flatMap((r) => r.expect) }]
+    : h.runs;
+  if (!runs.length) throw new Exit(2, `mutation ${id}: no Run line and no command`);
+  if (opts.requireExpect && runs.some((r) => !r.expect.length))
+    throw new Exit(2, `mutation ${id}: a Run without an Expect line`);
+  if (existsSync(LOCK))
+    throw new Exit(
+      2,
+      `lock ${relative(ROOT, LOCK)} exists (${readFileSync(LOCK, 'utf8')}); run: pnpm mutate <id> --revert`,
+    );
+  const files = gitOut(['apply', '--numstat', patch])
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.split('\t')[2]);
+  if (!files.length || spawnSync('git', ['apply', '--check', patch], { cwd: ROOT }).status !== 0)
+    throw new Exit(2, `mutation ${id}: the patch does not apply (stale against the code?)`);
+  if (gitOut(['status', '--porcelain', '--', ...files]) !== '')
+    throw new Exit(2, `mutation ${id}: files the mutation touches are modified`);
+  const before = treeSha();
+  if (opts.noBaseline) console.log(`mutation ${id}: baseline skipped`);
+  else
+    for (const run of runs) {
+      if (baselines.has(run.text)) continue;
+      const r = await exec(run.argv, h.timeoutMs);
+      if (r.error || r.signal || r.code !== 0 || r.failed.length || (r.report && r.total === 0))
+        throw new Exit(
+          2,
+          `mutation ${id}: baseline is not green (already red on the clean tree) for: ${run.text}`,
+        );
+      baselines.set(run.text, true);
+    }
+  writeFileSync(LOCK, JSON.stringify({ id, pid: process.pid, at: new Date().toISOString() }), { flag: 'wx' });
+  const results = [];
+  let failure;
+  try {
+    if (!git(['apply', patch])) throw new Exit(2, `mutation ${id}: the patch does not apply`);
+    if (h.build && (await exec(h.build, h.timeoutMs)).code !== 0)
+      throw new Exit(2, `mutation ${id}: Build failed with the mutation applied (not red)`);
+    for (const run of runs) {
+      if (interrupted) break;
+      const r = await exec(run.argv, h.timeoutMs);
+      results.push({ run, r, v: verdict(r, run.expect) });
+    }
+  } catch (e) {
+    failure = e;
+  } finally {
+    const reverted = git(['apply', '-R', patch]) || git(['checkout', '--', ...files]);
+    let rebuilt = true;
+    if (reverted && h.build) rebuilt = (await exec(h.build, h.timeoutMs)).code === 0;
+    if (reverted && rebuilt && treeSha() === before) rmSync(LOCK, { force: true });
+    else
+      failure = new Exit(
+        3,
+        `mutation ${id}: NOT restored (reverted=${reverted} rebuilt=${rebuilt}); lock kept`,
+      );
+  }
+  if (failure) throw failure;
+  if (interrupted) throw new Exit(130, `mutation ${id}: interrupted, reverted`);
+  let worst = 0;
+  results.forEach(({ run, r, v }, i) => {
+    console.log(
+      `${id}  run ${i + 1}  ${r.report ? `${r.failed.length}/${r.total}` : `exit ${r.code}`}  ${v[1]}  (${run.text})`,
+    );
+    if (v[0] === 0 && run.expect.length)
+      for (const n of r.failed) if (!run.expect.some((e) => e.test(n))) console.log(`${id}  also red: ${n}`);
+    worst = Math.max(worst, v[0]);
+  });
+  return { worst, results };
+}
+
+/** Writes the failed tests of a red run as the patch's Expect lines (one per Run, at most three names each). */
+function learn(id, results) {
+  const patch = join(DIR, `${id}.patch`);
+  const text = readFileSync(patch, 'utf8');
+  const at = text.indexOf('diff --git');
+  if (/^Expect: /m.test(text.slice(0, at))) throw new Exit(2, `mutation ${id}: has Expect lines already`);
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const out = [];
+  let ri = 0;
+  for (const l of text.slice(0, at).split('\n')) {
+    out.push(l);
+    if (!l.startsWith('Run: ')) continue;
+    const r = results[ri++]?.r;
+    if (!r?.report || !r.failed.length)
+      throw new Exit(2, `mutation ${id}: run ${ri} gave no failed test names`);
+    for (const n of r.failed.slice(0, 3)) out.push(`Expect: ${esc(n)}`);
+  }
+  writeFileSync(patch, out.join('\n') + text.slice(at));
+  console.log(`mutation ${id}: Expect lines written`);
+}
+
+const onSig = () => {
+  interrupted = true;
+  child?.kill('SIGTERM');
+};
+
+async function main(argv) {
+  const list = () =>
+    readdirSync(DIR)
+      .filter((f) => f.endsWith('.patch'))
+      .sort()
+      .map((f) => f.replace(/\.patch$/, ''));
+  if (argv[0] === '--list') {
+    for (const id of list()) {
+      const h = parseHeader(readFileSync(join(DIR, `${id}.patch`), 'utf8'), id);
+      console.log(`${id}\t${h.e2e ? 'e2e' : 'unit'}\t${h.desc}`);
+    }
+    return 0;
+  }
+  process.on('SIGINT', onSig);
+  process.on('SIGTERM', onSig);
+  process.on('SIGHUP', onSig);
+  const noBaseline = argv.includes('--no-baseline');
+  if (argv[0] === '--all') {
+    if (gitOut(['status', '--porcelain', '--untracked-files=no']) !== '')
+      throw new Exit(2, 'mutate --all: the working tree is not clean');
+    const gi = argv.indexOf('--grep');
+    const grep = gi >= 0 ? new RegExp(argv[gi + 1]) : null;
+    const rows = [];
+    let worst = 0;
+    for (const id of list()) {
+      if (grep && !grep.test(id)) continue;
+      if (argv.includes('--unit') && parseHeader(readFileSync(join(DIR, `${id}.patch`), 'utf8'), id).e2e)
+        continue;
+      const t0 = Date.now();
+      let code;
+      let detail;
+      try {
+        const o = await runOne(id, { noBaseline, requireExpect: true });
+        code = o.worst;
+        detail = o.results.map((x) => x.v[1]).join('; ');
+      } catch (e) {
+        if (!(e instanceof Exit)) throw e;
+        code = e.code;
+        detail = e.message;
+      }
+      rows.push({ id, verdict: code, seconds: Math.round((Date.now() - t0) / 1000), detail });
+      worst = Math.max(worst, code === 130 ? 3 : code);
+      if (code === 3 || code === 130) break;
+    }
+    console.log('\nid\tverdict\tseconds\tdetail');
+    const name = (c) => ['red', 'GREEN', 'error', 'NOT RESTORED'][c] ?? String(c);
+    for (const r of rows) console.log(`${r.id}\t${name(r.verdict)}\t${r.seconds}\t${r.detail}`);
+    mkdirSync(join(ROOT, 'test-results'), { recursive: true });
+    writeFileSync(join(ROOT, 'test-results', 'mutations.json'), JSON.stringify(rows, null, 1));
+    return worst;
+  }
+  const id = argv[0];
+  if (!id || !/^[\w.-]+$/.test(id))
+    throw new Exit(
+      2,
+      'usage: pnpm mutate <id> [--revert | --run | --learn | -- <command...>] | --all [--unit] | --list',
+    );
+  const patch = join(DIR, `${id}.patch`);
+  if (argv[1] === '--revert') {
+    const ok = git(['apply', '-R', patch]);
+    rmSync(LOCK, { force: true });
+    return ok ? 0 : 1;
+  }
+  const dash = argv.indexOf('--');
+  if (argv.length === 1) {
+    if (existsSync(LOCK)) throw new Exit(2, `lock ${relative(ROOT, LOCK)} exists; revert first`);
+    if (!git(['apply', patch]))
+      throw new Exit(2, `mutation ${id}: the patch does not apply (stale against the code?)`);
+    writeFileSync(LOCK, JSON.stringify({ id, pid: process.pid, at: new Date().toISOString() }));
+    console.log(`mutation ${id} applied; revert with: pnpm mutate ${id} --revert`);
+    return 0;
+  }
+  const o = await runOne(id, { noBaseline, ...(dash >= 0 ? { command: argv.slice(dash + 1) } : {}) });
+  if (argv[1] === '--learn' && o.worst === 0) learn(id, o.results);
+  if (o.worst === 1) console.error(`mutation ${id} stayed GREEN: the guarding test did not catch it`);
+  else if (o.worst === 0) console.log(`mutation ${id}: red as expected, reverted`);
+  return o.worst;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (e) => {
+      console.error(e instanceof Exit ? e.message : e);
+      process.exit(e instanceof Exit ? e.code : 2);
+    },
+  );
+}

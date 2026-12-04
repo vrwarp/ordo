@@ -1,0 +1,236 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+
+/**
+ * tools/mutate.mjs itself (guidance 75 section 3), in a throwaway git repository (MUTATE_ROOT), never the real tree:
+ * red only for the named reason, every other outcome a runner error, the tree and the lock restored, SIGINT reverts.
+ */
+const RUNNER = fileURLToPath(new URL('./mutate.mjs', import.meta.url));
+
+/** A fake test command: `node fake.mjs vitest <mode> <name>`; it reads v.txt (1: the clean code) and logs it. */
+const FAKE = `
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+const [mode, name] = process.argv.slice(3);
+const out = process.argv.find((a) => a.startsWith('--outputFile.json='))?.split('=')[1];
+const v = readFileSync('v.txt', 'utf8').trim();
+appendFileSync('log.txt', v + '\\n');
+const report = (failed, total = 1) => out && writeFileSync(out, JSON.stringify({ numTotalTests: total,
+  testResults: [{ name: process.cwd() + '/t.test.ts', assertionResults: failed ? [{ status: 'failed', ancestorTitles: ['s'], title: name }] : [] }] }));
+if (mode === 'kill') process.kill(process.pid, 'SIGKILL');
+if (mode === 'none') { report(false, 0); process.exit(1); }
+if (mode === 'pass') { report(false); process.exit(0); }
+if (mode === 'sleep') { writeFileSync('started', '1'); setTimeout(() => {}, 30000); }
+else if (v === '1') { report(false); process.exit(0); }
+else { report(true); process.exit(1); }
+`;
+
+const repos: string[] = [];
+afterEach(() => {
+  for (const r of repos.splice(0)) rmSync(r, { recursive: true, force: true });
+});
+
+function repo(header: string, opts: { content?: string; build?: string } = {}): string {
+  const d = mkdtempSync(join(tmpdir(), 'mutate-test-'));
+  repos.push(d);
+  const sh = (args: string[]) => spawnSync('git', args, { cwd: d, encoding: 'utf8' });
+  sh(['init', '-q']);
+  sh(['config', 'user.email', 't@t']);
+  sh(['config', 'user.name', 't']);
+  writeFileSync(join(d, 'v.txt'), '1\n');
+  writeFileSync(join(d, 'fake.mjs'), FAKE);
+  writeFileSync(
+    join(d, 'build.mjs'),
+    `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+const v = readFileSync('v.txt', 'utf8'); appendFileSync('build.log', v); writeFileSync('dist.txt', v);
+${opts.build ?? ''}`,
+  );
+  writeFileSync(
+    join(d, '.gitignore'),
+    'log.txt\nbuild.log\ndist.txt\nstarted\ntools/mutations/.applied\ntest-results\n',
+  );
+  sh(['add', '-A']);
+  sh(['commit', '-qm', 'base']);
+  writeFileSync(join(d, 'v.txt'), opts.content ?? '2\n');
+  const diff = sh(['diff']).stdout;
+  sh(['checkout', '--', 'v.txt']);
+  spawnSync('mkdir', ['-p', join(d, 'tools', 'mutations')]);
+  writeFileSync(join(d, 'tools', 'mutations', 'x.patch'), `${header}\n\n${diff}`);
+  sh(['add', '-A']);
+  sh(['commit', '-qm', 'patch']);
+  return d;
+}
+
+const run = (d: string, args: string[]) =>
+  spawnSync('node', [RUNNER, ...args], { cwd: d, encoding: 'utf8', env: { ...process.env, MUTATE_ROOT: d } });
+const H = (lines: string) => `x: v.txt to 2. Red: t.test.ts\n${lines}`;
+const V = (mode: string, name = 'bites') => `Run: pnpm mutate x -- node fake.mjs vitest ${mode} ${name}`;
+const clean = (d: string) => {
+  expect(readFileSync(join(d, 'v.txt'), 'utf8')).toBe('1\n');
+  expect(existsSync(join(d, 'tools', 'mutations', '.applied'))).toBe(false);
+  expect(spawnSync('git', ['status', '--porcelain'], { cwd: d, encoding: 'utf8' }).stdout).toBe('');
+};
+
+describe('mutate runner', () => {
+  it('a command that passes with the mutation applied is green: exit 1', () => {
+    const d = repo(H(`${V('pass')}\nExpect: bites`));
+    expect(run(d, ['x', '--run']).status).toBe(1);
+    clean(d);
+  });
+
+  it('a failing test that matches Expect is red: exit 0, the tree identical and the lock gone', () => {
+    const d = repo(H(`${V('red')}\nExpect: t\\.test\\.ts > s > bites`));
+    const r = run(d, ['x', '--run']);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('1/1');
+    clean(d);
+  });
+
+  it('a failure that matches no Expect is a runner error, not red', () => {
+    const d = repo(H(`${V('red', 'other')}\nExpect: bites`));
+    const r = run(d, ['x', '--run']);
+    expect(r.status).toBe(2);
+    expect(r.stderr + r.stdout).toContain('another reason');
+    clean(d);
+  });
+
+  it('a command that cannot start is a runner error, not red', () => {
+    const d = repo(H(V('red')));
+    expect(run(d, ['x', '--no-baseline', '--', '/nonexistent-cmd']).status).toBe(2);
+    clean(d);
+  });
+
+  it('a command killed by a signal is a runner error', () => {
+    const d = repo(H(`${V('kill')}`));
+    expect(run(d, ['x', '--no-baseline', '--run']).status).toBe(2);
+    clean(d);
+  });
+
+  it('no tests collected is a runner error', () => {
+    const d = repo(H(`${V('none')}`));
+    expect(run(d, ['x', '--no-baseline', '--run']).status).toBe(2);
+    clean(d);
+  });
+
+  it('a baseline red on the clean tree stops before the patch: v.txt never 2', () => {
+    const d = repo(H(`Run: pnpm mutate x -- node fake.mjs vitest red bites\nExpect: bites`));
+    // a clean tree whose test fails: the fake fails when v.txt is not 1, so break the clean code in a commit
+    writeFileSync(join(d, 'fake.mjs'), FAKE.replace("else if (v === '1')", "else if (v === 'never')"));
+    spawnSync('git', ['commit', '-qam', 'broken test'], { cwd: d });
+    const r = run(d, ['x', '--run']);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('baseline is not green');
+    expect(readFileSync(join(d, 'log.txt'), 'utf8')).toBe('1\n');
+    const s = run(d, ['x', '--no-baseline', '--run']);
+    expect(s.stdout).toContain('baseline skipped');
+  });
+
+  it('a stale patch is a runner error and leaves no lock', () => {
+    const d = repo(H(`${V('red')}\nExpect: bites`));
+    writeFileSync(join(d, 'v.txt'), '5\n');
+    spawnSync('git', ['commit', '-qam', 'moved on'], { cwd: d });
+    expect(run(d, ['x', '--run']).status).toBe(2);
+    expect(existsSync(join(d, 'tools', 'mutations', '.applied'))).toBe(false);
+  });
+
+  it('refuses a dirty file the patch touches, and a lock that exists', () => {
+    const d = repo(H(`${V('red')}\nExpect: bites`));
+    writeFileSync(join(d, 'v.txt'), '1 \n');
+    expect(run(d, ['x', '--run']).status).toBe(2);
+    expect(readFileSync(join(d, 'v.txt'), 'utf8')).toBe('1 \n');
+    spawnSync('git', ['checkout', '--', 'v.txt'], { cwd: d });
+    writeFileSync(join(d, 'tools', 'mutations', '.applied'), '{}');
+    expect(run(d, ['x', '--run']).status).toBe(2);
+    expect(readFileSync(join(d, 'v.txt'), 'utf8')).toBe('1\n');
+  });
+
+  it('SIGINT during the run reverts and exits 130', async () => {
+    const d = repo(H(`${V('sleep')}\nExpect: bites`));
+    const c = spawn('node', [RUNNER, 'x', '--no-baseline', '--run'], {
+      cwd: d,
+      env: { ...process.env, MUTATE_ROOT: d },
+    });
+    const code = await new Promise<number | null>((resolve) => {
+      const t = setInterval(() => {
+        if (existsSync(join(d, 'started'))) {
+          clearInterval(t);
+          c.kill('SIGINT');
+        }
+      }, 50);
+      c.on('close', (k) => resolve(k));
+    });
+    expect(code).toBe(130);
+    clean(d);
+  }, 20_000);
+
+  it('Build runs after apply and again after revert; the run saw the mutant build', () => {
+    const d = repo(
+      `x: v.txt to 2. Red: t.test.ts\nRun: pnpm mutate x -- node fake.mjs vitest red bites\nExpect: bites\nBuild: node build.mjs`,
+    );
+    expect(run(d, ['x', '--no-baseline', '--run']).status).toBe(0);
+    expect(readFileSync(join(d, 'build.log'), 'utf8')).toBe('2\n1\n');
+    expect(readFileSync(join(d, 'dist.txt'), 'utf8')).toBe('1\n');
+  });
+
+  it('a Build that fails with the mutation applied is a runner error; a failed rebuild keeps the lock: exit 3', () => {
+    const fails = repo(`x: v.txt to 2. Red: t.test.ts\n${V('red')}\nExpect: bites\nBuild: node build.mjs`, {
+      build: "if (readFileSync('v.txt', 'utf8') === '2\\n') process.exit(1);",
+    });
+    expect(run(fails, ['x', '--no-baseline', '--run']).status).toBe(2);
+    clean(fails);
+    const rebuild = repo(`x: v.txt to 2. Red: t.test.ts\n${V('red')}\nExpect: bites\nBuild: node build.mjs`, {
+      build: "if (readFileSync('v.txt', 'utf8') === '1\\n') process.exit(1);",
+    });
+    expect(run(rebuild, ['x', '--no-baseline', '--run']).status).toBe(3);
+    expect(existsSync(join(rebuild, 'tools', 'mutations', '.applied'))).toBe(true);
+  });
+
+  it('several Run lines: all must be red', () => {
+    const d = repo(H(`${V('red')}\nExpect: bites\n${V('pass')}\nExpect: bites`));
+    const r = run(d, ['x', '--no-baseline', '--run']);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/run 2 .*stayed GREEN/);
+  });
+
+  it('--all sweeps every patch, refuses one without Expect, prints a row each and exits with the worst', () => {
+    const d = repo(H(`${V('red')}\nExpect: bites`));
+    const p = readFileSync(join(d, 'tools', 'mutations', 'x.patch'), 'utf8');
+    writeFileSync(
+      join(d, 'tools', 'mutations', 'y.patch'),
+      p
+        .replace(/^x:/, 'y:')
+        .replaceAll('mutate x', 'mutate y')
+        .replace(/\nExpect: bites/, ''),
+    );
+    writeFileSync(
+      join(d, 'tools', 'mutations', 'z.patch'),
+      p
+        .replace(/^x:/, 'z:')
+        .replaceAll('mutate x', 'mutate z')
+        .replace('Run: pnpm mutate z --', 'Build: node build.mjs\nRun: pnpm mutate z --'),
+    );
+    spawnSync('git', ['add', '-A'], { cwd: d });
+    spawnSync('git', ['commit', '-qm', 'more'], { cwd: d });
+    const r = run(d, ['--all', '--no-baseline']);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/^x\tred\t/m);
+    expect(r.stdout).toMatch(/^y\terror\t.*without an Expect/m);
+    expect(r.stdout).toMatch(/^z\tred\t/m);
+    const u = run(d, ['--all', '--unit', '--no-baseline']);
+    expect(u.stdout).not.toMatch(/^z\t/m);
+    writeFileSync(join(d, 'fake.mjs'), `${FAKE}\n`);
+    expect(run(d, ['--all', '--no-baseline']).status).toBe(2);
+    expect(readFileSync(join(d, 'v.txt'), 'utf8')).toBe('1\n');
+  });
+
+  it('--learn writes the failed tests as Expect lines', () => {
+    const d = repo(H(V('red')));
+    expect(run(d, ['x', '--learn', '--no-baseline']).status).toBe(0);
+    expect(readFileSync(join(d, 'tools', 'mutations', 'x.patch'), 'utf8')).toContain(
+      'Expect: t\\.test\\.ts > s > bites\n',
+    );
+  });
+});
