@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { type APIRequestContext, expect, test } from '@playwright/test';
 import { HOLD_BOUND_MS } from '../apps/output/src/picture-contract.ts';
@@ -76,6 +76,8 @@ type Row = {
   cue: number;
   hasRow: boolean;
   hold: number | null;
+  /** The link's part: receipt to the send of the cue's flip (trace 'flip'); null when not traced. */
+  linkMs: number | null;
   late: boolean;
   cls: HClass | 'ok';
   why: string;
@@ -179,12 +181,24 @@ test.describe('B1 arm H, hub with LibreOffice', () => {
           cls = at.cls;
           why = at.why;
         }
-        rows.push({ idx: i, cue: g.cue, hasRow, hold, late, cls, why });
+        const sentFlip = s.trace.records.find(
+          (r) => r.kind === 'flip' && r.cue === g.cue && r.mono >= g.mono && r.mono < next,
+        );
+        const linkMs = sentFlip ? sentFlip.mono - g.mono : null;
+        rows.push({ idx: i, cue: g.cue, hasRow, hold, linkMs, late, cls, why });
       }
       // The first GO of the window opens it (a jump back to cue 0): judged, but the gate is on plain GOs.
       const plain = rows.filter((r) => !pictured(r.cue));
       const pic = rows.filter((r) => pictured(r.cue));
       const holds = (xs: Row[]) => xs.flatMap((r) => (r.hold === null ? [] : [r.hold]));
+      const linkOf = (xs: Row[]) => xs.flatMap((r) => (r.linkMs === null ? [] : [r.linkMs]));
+      const renderOf = (xs: Row[]) =>
+        xs.flatMap((r) => (r.linkMs === null || r.hold === null ? [] : [r.hold - r.linkMs]));
+      if (process.env.ARMH_DUMP)
+        writeFileSync(
+          process.env.ARMH_DUMP,
+          JSON.stringify({ gos: s.gos, trace: s.trace.records, ring: s.ring.records }),
+        );
       const classes: Record<string, number> = {};
       for (const r of rows) if (r.late) classes[r.cls] = (classes[r.cls] ?? 0) + 1;
       const lateRows = rows.filter((r) => r.late);
@@ -205,6 +219,11 @@ test.describe('B1 arm H, hub with LibreOffice', () => {
         plainP99: +pct(holds(plain), 0.99).toFixed(1),
         plainMax: +Math.max(...holds(plain)).toFixed(1),
         picturedP99: +pct(holds(pic), 0.99).toFixed(1),
+        // The plain hold split: the link's part (receipt to the flip's send) and the renderer's (send to presented).
+        plainLinkP50: +pct(linkOf(plain), 0.5).toFixed(1),
+        plainLinkP99: +pct(linkOf(plain), 0.99).toFixed(1),
+        plainRenderP50: +pct(renderOf(plain), 0.5).toFixed(1),
+        plainRenderP99: +pct(renderOf(plain), 0.99).toFixed(1),
         picturedMax: +Math.max(...holds(pic)).toFixed(1),
         classes,
         dropped: s.trace.dropped + s.ring.dropped,
@@ -224,12 +243,17 @@ test.describe('B1 arm H, hub with LibreOffice', () => {
           const g = s.gos[r.idx]!;
           const f = flips.find((x) => x.cue === g.cue && x.at >= g.mono)!;
           const at = classifyGo({ go: g, flipAt: f.at, hasRow: r.hasRow }, s.trace, s.ring);
-          return { cue: r.cue, hold: +r.hold!.toFixed(1), cls: at.cls };
+          return {
+            cue: r.cue,
+            hold: +r.hold!.toFixed(1),
+            link: r.linkMs === null ? null : +r.linkMs.toFixed(1),
+            cls: at.cls,
+          };
         });
       const tailClasses: Record<string, number> = {};
       for (const x of tail) tailClasses[x.cls] = (tailClasses[x.cls] ?? 0) + 1;
       console.log(`  slowest plain GOs: ${JSON.stringify(tail)}`);
-      Object.assign(summary, { tail: tail.map((x) => [x.hold, x.cls]), tailClasses });
+      Object.assign(summary, { tail: tail.map((x) => [x.hold, x.link, x.cls]), tailClasses });
       if (LEDGER) appendFileSync(LEDGER, `${JSON.stringify(summary)}\n`);
       expect(
         plain

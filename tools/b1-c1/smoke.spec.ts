@@ -163,7 +163,7 @@ test('B1 C1 smoke: rapid GOs at 1080 with the picture gate open', async ({ conte
     await settledOn(off, 3);
     const so = await snap(off, 'C1 picture=off');
     expect(so.res).toEqual({ width: 1280, height: 720 });
-    expect(so.trace.records.filter((r) => r.kind !== 'go')).toEqual([]);
+    expect(so.trace.records.filter((r) => r.kind !== 'go' && !(r.kind === 'flip' && r.go === 0))).toEqual([]);
   } finally {
     hub.kill();
   }

@@ -1954,6 +1954,10 @@ export class LinkCore {
     if (prev && prev.key === key && prev.at === at && prev.fadeMs === fadeMs && prev.cue === cue) return;
     this.flips[layer] = { key, at, fadeMs, cue };
     this.postRender({ t: 'flip', layer, key, at, fadeMs, cueIndex: name === 'slide' ? cue : undefined });
+    // Test mode: the base path's slide flip is traced at its send (go 0, what 'other'), so arm H splits a plain
+    // GO's hold into the link's part (receipt to send) and the renderer's (send to the ring's presented flip).
+    if (name === 'slide' && cue >= 0)
+      this.trace.emit({ kind: 'flip', key, cue, go: 0, what: 'other', flipSeq: 0 });
   }
 
   // ---------------------------------------------------------------- media transport

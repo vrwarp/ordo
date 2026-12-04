@@ -2088,7 +2088,7 @@ describe('link worker core: B1 pictures (C1)', () => {
   const pictureMsgs = (r: { toRender: { t: string }[]; toAsset: { t: string }[] }) =>
     [...r.toRender, ...r.toAsset].filter((m) => PICTURE_T.has(m.t) || 'fallback' in m);
 
-  it('pictures off: the trace (test mode) still marks each GO received, numbered, and nothing else (arm H off windows)', async () => {
+  it('pictures off: the trace (test mode) still marks each GO received, numbered, and its base slide flip sent (arm H off windows)', async () => {
     const t = setup({ picture: 'off', fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     await t.core.start();
     t.hub.connected = true;
@@ -2109,10 +2109,16 @@ describe('link worker core: B1 pictures (C1)', () => {
     }
     t.close();
     const recs = t.core.traceSnapshot().records;
-    expect(recs.map((r) => [r.kind, r.cue, r.go])).toEqual([
+    expect(recs.filter((r) => r.kind === 'go').map((r) => [r.kind, r.cue, r.go])).toEqual([
       ['go', 1, 1],
       ['go', 2, 2],
     ]);
+    // the base path's slide flips are traced at their send (go 0, what 'other'): each GO's after its 'go'
+    const kinds = recs.map((r) => `${r.kind}${r.cue}`);
+    expect(kinds.indexOf('flip1')).toBeGreaterThan(kinds.indexOf('go1'));
+    expect(kinds.indexOf('flip2')).toBeGreaterThan(kinds.indexOf('go2'));
+    expect(recs.filter((r) => r.kind === 'flip').every((r) => r.go === 0 && r.what === 'other')).toBe(true);
+    expect(recs.every((r) => r.kind === 'go' || r.kind === 'flip')).toBe(true);
   });
 
   it('pictures off, unknown, or off at the hub: the message streams are the base path (C11, guidance 65 T5)', async () => {
