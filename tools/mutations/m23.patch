@@ -1,17 +1,18 @@
-m23: the link's flip path prefers the cue's stand-in in the slot over its held picture or fallback (a prepared GO flips the stand-in first). Red: e2e/prerender.spec.ts "stand-in: prepared cues never show a stand-in ..." on the first-flip what. (The give-up never fires for a prepared cue, so the guidance's give-up form is unreachable.)
+m23: the link's flip path prefers the cue's stand-in in the slot over its held picture or fallback: a GO whose stand-in is held flips the stand-in INSTEAD of the held picture (it returns; the picture is flipped only by a later held report). Red: e2e/prerender.spec.ts "stand-in: prepared cues never show a stand-in ..." on the first-flip what. (The give-up never fires for a prepared cue, so the guidance's give-up form is unreachable. A first form flipped the stand-in and then the picture in the same turn: the renderer took the second flipCue before a frame, the ring never showed the stand-in, and the arm stayed green, E-arms F8.)
 Build: pnpm -s build
 Run: pnpm mutate m23 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "prepared cues" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > stand-in: prepared cues never show a stand-in; every first flip is the picture or the fallback within the bound
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 64d7374..52ea79a 100644
+index 3fc27aa..76481a5 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -377,6 +377,8 @@ export class PictureLink implements PictureClient {
+@@ -417,6 +417,8 @@ export class PictureLink implements PictureClient {
  
    private drive(e: LiveEntry): void {
      const s = e.s;
 +    // m23: the flip path prefers the cue's stand-in in the slot over its held picture or fallback
-+    if (e.shown === 'none' && this.slot.get(s.layer) === e.siKey) this.flip(e, e.siKey, 'standin', true);
++    if (e.shown === 'none' && this.slot.get(s.layer) === e.siKey) return this.flip(e, e.siKey, 'standin', true);
      if (this.isHeld(s.pictureKey)) {
        if (e.flipKey !== s.pictureKey) this.flip(e, s.pictureKey, 'picture');
        return;
