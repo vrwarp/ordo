@@ -209,11 +209,12 @@ worker doing its first draws:
   them at +839/+840/+858 (fallback, picture, stand-in), and was judged 'silent' at +961: its last beat was at about
   +841 and it posted a span at +858, so the thread was alive but ran one slice of more than 100 ms (most likely the
   stand-in or the first fallback slice on cold fonts; gen 2 drew the same stand-in in 25 ms).
+
 In 12 S2/S3 repeats and 3 full-file runs, 3 runs hit it. HEARTBEAT_MISS_MS 120 is owner-pinned (Q123a) and O4 judges
 SILENT on beats only, so any single slice above about 120 ms on a fresh worker respawns it, and a cold second worker
 can do it again. Not fixed here (it needs an O4/Q128 reading: a span or report of the current generation counted as a
 beat for SILENT, a grace until a fresh generation's first job end, or a real cap on the stand-in/first slide slice):
-asked (non-blocking). The L3 file's 5-in-a-row acceptance cannot be met while this stands.
+asked (non-blocking). The L3 file then passed 5 full runs in a row (below): the defect is intermittent.
 
 ### Arm H batch 3 (LO hub, taskset 0,1, lock per run, 13:48Z-14:16Z, build ac77724, 200 GOs a run)
 
