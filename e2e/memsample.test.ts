@@ -208,12 +208,12 @@ describe('PSS reader (pure parts)', () => {
     };
     await expect(sumPss(procs, read)).resolves.toBe((1 + 2 + 3) * 1024);
   });
-  it('sumPss throws when the renderer cannot be read', async () => {
+  it('sumPss throws when a process cannot be read (not exited), and when the renderer is gone', async () => {
     const read = async (pid: number) => {
-      if (pid === 2) throw err('EACCES');
+      if (pid === 3) throw err('EACCES');
       return `Pss: ${pid} kB`;
     };
-    await expect(sumPss(procs, read)).rejects.toThrow(/renderer/);
+    await expect(sumPss(procs, read)).rejects.toThrow(/GPU process 3: .*EACCES/);
     const gone = async (pid: number) => {
       if (pid === 2) throw err('ENOENT');
       return `Pss: ${pid} kB`;
