@@ -1,0 +1,52 @@
+B1 AB2 measurement patch (guidance 56 D, O1): the link logs every link<->asset message in its telemetry
+(p0log), so measure.spec.ts runs record the asset `done` fields longestLabel, overCap and lateMs. Not for main:
+apply in a scratch worktree, rebuild the output, run measure.spec.ts, then node tools/b1-phase0/labels.mjs.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 7e04ba9..9828ab6 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -931,6 +931,13 @@ export class LinkCore {
+   }
+ 
+   private postAsset(m: ToAsset, transfer: Transferable[] = []): void {
++    this.p0rec({
++      d: 'out',
++      t: m.t,
++      ...(m.t === 'job' ? { key: m.job.key, kind: m.job.kind, role: m.role ?? 'armed' } : {}),
++      ...(m.t === 'cancel' || m.t === 'hurry' ? { keys: (m as { keys?: unknown }).keys } : {}),
++      inflight: this.assetInflight.size,
++    });
+     try {
+       this.assetPort?.postMessage(m, transfer);
+     } catch {
+@@ -2704,7 +2711,21 @@ export class LinkCore {
+     }
+   }
+ 
++  /** B1 measurement only (tools/b1-phase0): every link<->asset message, with both clocks. */
++  private p0log: Record<string, unknown>[] = [];
++  private p0rec(r: Record<string, unknown>): void {
++    if (this.p0log.length < 50_000) this.p0log.push({ mono: performance.now(), at: Date.now(), ...r });
++  }
++
+   private onAsset(m: FromAsset): void {
++    // Not the B1 beats and spans (tens a second): the telemetry carries the log, polled every 500 ms.
++    if (m.t !== 'fonts' && m.t !== 'drawing' && m.t !== 'beat' && m.t !== 'span')
++      this.p0rec({
++        d: 'in',
++        ...Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v !== 'object' || v === null)),
++        role: 'key' in m ? this.inflightRole.get(m.key as string) : undefined,
++        inflight: this.assetInflight.size,
++      });
+     // A job answered: far picture downloads waiting for live work look again (after this message is applied).
+     if ((m.t === 'done' || m.t === 'error') && this.quietWake.size)
+       queueMicrotask(() => {
+@@ -3126,6 +3147,7 @@ export class LinkCore {
+       invariantResyncs: this.invariantResyncs,
+       // The asset worker's raster lanes (design/27 §7.5): per-lane wait and busy percentiles.
+       lanes: this.laneStats.summary(),
++      p0log: this.p0log,
+     };
+   }
+ 
