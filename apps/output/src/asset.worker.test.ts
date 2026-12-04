@@ -2504,10 +2504,29 @@ describe('asset worker: B1 picture jobs', () => {
     expect(beats.every((b) => b.t === 'beat' && b.gen === 3)).toBe(true);
   });
 
-  it('a stall blocks the thread for its time', () => {
+  it('a stall (guidance 61 T8) is ignored outside test mode and from the link port; in test mode from the main thread it blocks for its time', () => {
+    // The worker's only clock reads during a stall are its spin (`block`): a stall that is ignored reads none.
+    const reads = () => vi.mocked(performance.now).mock.calls.length;
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    // Not test mode (this file's init): from the main thread, nothing.
+    let r0 = reads();
+    fromMain({ t: 'stall', ms: 200 });
+    expect(reads() - r0).toBe(0);
+    // Test mode: from the link port, nothing (only the host's chaos hook may stall the worker).
+    fromMain({ ...base, testMode: true });
+    r0 = reads();
+    send({ t: 'stall', ms: 200 });
+    expect(reads() - r0).toBe(0);
+    // Test mode, from the main thread: blocked for its time.
     const t0 = realNow();
-    send({ t: 'stall', ms: 30 });
+    fromMain({ t: 'stall', ms: 30 });
     expect(realNow() - t0).toBeGreaterThanOrEqual(30);
+    // A later init without the flag turns it off again.
+    fromMain(base);
+    r0 = reads();
+    fromMain({ t: 'stall', ms: 200 });
+    expect(reads() - r0).toBe(0);
   });
 });
 

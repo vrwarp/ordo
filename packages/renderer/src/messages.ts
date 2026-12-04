@@ -267,6 +267,8 @@ export type ToAsset =
       apiPrefix: string;
       /** The output's drawing switches (`DrawingSwitches`). */
       drawing?: DrawingSwitches;
+      /** B1 (guidance 61): test mode; only then does the worker honour `stall`, and only from the main thread. */
+      testMode?: boolean;
     }
   /** (main → asset) New channel ends after a (re)start: bitmaps go to `render`, jobs arrive on `link`. */
   | { t: 'ports'; render?: MessagePort; link?: MessagePort }

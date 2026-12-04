@@ -1950,9 +1950,6 @@ function onJobMessage(m: ToAsset): void {
     case 'watch':
       pictures.watch(m.gen, m.beatMs, m.sliceMs);
       return;
-    case 'stall':
-      pictures.stall(m.ms);
-      return;
     case 'standIn':
       pictures.standIn(m.job, m.meta);
       return;
@@ -1963,6 +1960,8 @@ function onJobMessage(m: ToAsset): void {
       pictures.admit(m.goAt, m.windowMs, m.go);
       return;
     // Main-thread messages (scope.onmessage handles them): named so that a new member fails the build here.
+    // `stall` is the host's chaos hook (test mode only): never honoured from the link port.
+    case 'stall':
     case 'init':
     case 'ports':
     case 'resize':
@@ -1992,6 +1991,9 @@ function applyDrawing(d: DrawingSwitches): void {
   setFrames(drawing.frame !== 'off' && drawing.effects !== 'base');
 }
 
+/** The page's test mode (`init`): gates the `stall` chaos hook (guidance 61). */
+let testMode = false;
+
 scope.onmessage = (ev) => {
   const m = ev.data;
   if (isControl(m)) return;
@@ -2003,6 +2005,11 @@ scope.onmessage = (ev) => {
       token = m.token;
       apiPrefix = m.apiPrefix;
       applyDrawing(m.drawing ?? {});
+      testMode = m.testMode === true;
+      return;
+    case 'stall':
+      // Test mode's chaos hook (host.ts stallAsset, the watchdog's e2e): only from the main thread, only in test mode.
+      if (testMode) pictures.stall(m.ms);
       return;
     case 'ports':
       // Only the channels whose other end restarted come (wire-plan.ts): a fresh asset worker gets both; after a

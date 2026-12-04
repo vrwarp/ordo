@@ -416,6 +416,7 @@ export class OutputHost {
       token: this.token,
       apiPrefix: API_PREFIX,
       ...(this.opts.drawing ? { drawing: this.opts.drawing } : {}),
+      ...(this.opts.testMode ? { testMode: true } : {}),
     };
     w.postMessage(init);
     if (gen > 0) this.scheduleWire('asset');
