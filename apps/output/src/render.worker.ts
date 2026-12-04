@@ -189,7 +189,7 @@ function attachAsset(port: MessagePort): void {
           };
     // B1: `what`, `job` and the cue are echoed by `pictureHeld` (absent on main's path: 'other', 0, -1); content
     // with `standIn` goes to the layer's stand-in slot, never the stacks (contract D2, D3: CueFlips decides).
-    const meta: OfferMeta = { what: a.what, job: a.job, cue: a.cueIndex, standIn: a.standIn };
+    const meta: OfferMeta = { what: a.what, job: a.job, cue: a.cueIndex, standIn: a.standIn, gen: a.gen };
     if (engine && cueFlips) offerContent(a.layer, c, meta);
     else earlyOffers.push({ layer: a.layer, c, meta });
   };

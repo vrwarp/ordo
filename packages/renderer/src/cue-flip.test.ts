@@ -534,6 +534,33 @@ describe('CueFlips', () => {
     ]);
   });
 
+  it('content of an older asset generation arriving after a newer one is closed, not stacked or slotted (C6)', () => {
+    const t = setup();
+    t.cf.offer(1, { key: 'N', kind: SRC_BITMAP, bitmap: { id: 'N' } }, 1, { what: 'picture', gen: 4 });
+    t.take();
+    t.cf.offer(1, { key: 'O', kind: SRC_BITMAP, bitmap: { id: 'O' } }, 2, { what: 'picture', gen: 3 });
+    t.cf.offer(2, { key: 'si:O', kind: SRC_BITMAP, bitmap: { id: 'si:O' } }, 3, {
+      what: 'standin',
+      standIn: { cue: 5 },
+      gen: 3,
+    });
+    expect(t.released).toEqual(['O', 'si:O']);
+    expect(t.layers[1]!.heldKeys().armed).toBe('N');
+    expect(t.layers[2]!.standInKey).toBe('');
+    expect(t.take()).toEqual([]);
+    // The same generation, a newer one, and main's content (no generation) are taken as before.
+    t.cf.offer(1, { key: 'S', kind: SRC_BITMAP, bitmap: { id: 'S' } }, 4, { what: 'picture', gen: 4 });
+    t.cf.offer(2, { key: 'M', kind: SRC_BITMAP, bitmap: { id: 'M' } }, 5);
+    t.cf.offer(3, { key: 'P', kind: SRC_BITMAP, bitmap: { id: 'P' } }, 6, { what: 'picture', gen: 5 });
+    // (S evicts the unprotected N: that pictureGone is the stack's, as for any later offer.)
+    expect(t.take().map((m) => [m.t, 'key' in m ? m.key : ''])).toEqual([
+      ['pictureGone', 'N'],
+      ['pictureHeld', 'S'],
+      ['pictureHeld', 'M'],
+      ['pictureHeld', 'P'],
+    ]);
+  });
+
   it('held and gone stay bounded: 1,000 offers on one layer keep at most two unshown keys', () => {
     const t = setup();
     for (let i = 0; i < 1000; i++) t.offer(1, `k${i}`);

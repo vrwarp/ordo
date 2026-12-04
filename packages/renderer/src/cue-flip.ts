@@ -28,7 +28,14 @@ export type CueFlipHost<B> = {
 type Pending = { cue: number; seq: number; go: number; what: ContentWhat; layers: FlipLayer[] };
 
 /** Offer metadata of the contract (`AssetToRender`): absent on main's path ('other', 0, -1, no stand-in). */
-export type OfferMeta = { what?: ContentWhat; job?: number; cue?: number; standIn?: { cue: number } };
+export type OfferMeta = {
+  what?: ContentWhat;
+  job?: number;
+  cue?: number;
+  standIn?: { cue: number };
+  /** The asset worker generation of the job that made it (D1; absent on main's path). */
+  gen?: number;
+};
 
 /** A key a layer kept and has not shown yet (it may be reported gone). */
 type Kept = { key: string };
@@ -80,6 +87,8 @@ export class CueFlips<B> {
   private readonly settledDone: boolean[] = [];
   private heldSeq = 0;
   private expectCue = -1;
+  /** The newest asset generation content came from (generations only grow): older content is closed (C6). */
+  private contentGen = -1;
   private lastFrameAt = -1;
   /** Per layer: keys kept and never shown (at most armed + queued). */
   private readonly kept: Kept[][];
@@ -125,6 +134,15 @@ export class CueFlips<B> {
    * a stand-in key without it is refused (D2).
    */
   offer(layer: number, c: StackContent<B>, at = monoNow(), o: OfferMeta = {}): void {
+    // Content of an asset generation older than one already seen (a restarted worker's predecessor) is closed, never
+    // stacked or slotted, and not reported: the link discards that generation's reports anyway (guidance 54 C6).
+    if (o.gen !== undefined && Number.isFinite(o.gen)) {
+      if (o.gen < this.contentGen) {
+        this.host.close(c);
+        return;
+      }
+      this.contentGen = o.gen;
+    }
     if (o.standIn) {
       this.offerStandIn(layer, c, o.standIn.cue, at, o);
       return;

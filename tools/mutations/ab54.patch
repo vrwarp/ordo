@@ -1,0 +1,16 @@
+ab54: content of an older asset generation is taken like any other (C6's render-side drop removed). Red: packages/renderer/src/cue-flip.test.ts "content of an older asset generation".
+Run: pnpm mutate ab54 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index db9cbc7..2a4e14a 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -137,7 +137,7 @@ export class CueFlips<B> {
+     // Content of an asset generation older than one already seen (a restarted worker's predecessor) is closed, never
+     // stacked or slotted, and not reported: the link discards that generation's reports anyway (guidance 54 C6).
+     if (o.gen !== undefined && Number.isFinite(o.gen)) {
+-      if (o.gen < this.contentGen) {
++      if (o.gen < this.contentGen && false) {
+         this.host.close(c);
+         return;
+       }
