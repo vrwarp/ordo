@@ -1,0 +1,16 @@
+ea13: with gen, flips are still matched by cue and time (a late flip of a first visit serves the revisit). Red: e2e/flipring.test.ts T8.
+Run: pnpm mutate ea13 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index b9ea991..a789112 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -384,7 +384,7 @@ export function classifyLost(input: {
+     }
+     const byTime = (f: RingRecord) => f.cue === go.cue && f.at >= go.at && f.at < sameCueNext;
+     const mine = useGen
+-      ? flips.filter((f) => (f.go !== 0 ? f.go === go.gen : byTime(f)))
++      ? flips.filter((f) => byTime(f))
+       : flips.filter(byTime);
+     if (useGen)
+       for (const f of mine) {

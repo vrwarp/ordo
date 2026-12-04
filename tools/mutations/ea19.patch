@@ -1,0 +1,16 @@
+ea19: a give-up recorded after the flip is taken as this hold's. Red: e2e/flipring.test.ts T22.
+Run: pnpm mutate ea19 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index b9ea991..bedc155 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -300,7 +300,7 @@ export function holdInputsFor(
+       r.cue === go.cue &&
+       (go.gen !== undefined && r.gen !== undefined
+         ? r.gen === go.gen
+-        : r.mono >= from && r.mono < successorAt && r.mono <= flipAt + 1),
++        : r.mono >= from && r.mono < successorAt),
+   );
+   return { lagMs, lagFullMs, ...(gu ? { giveupLatenessMs: gu.lateness } : {}) };
+ }

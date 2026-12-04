@@ -1,0 +1,16 @@
+ea18: the S1 residue cap fails at exactly the cap. Red: e2e/flipring.test.ts s1Residue (T26).
+Run: pnpm mutate ea18 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index b9ea991..a0ee483 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -525,7 +525,7 @@ export function s1Residue(
+     if (g.flipAt === undefined && o.flipAt !== undefined) residue.push(g);
+     if (g.cls === 'standin' && o.cls === 'ok') standinOnly++;
+   }
+-  const ok = opts.max === undefined || residue.length <= opts.max;
++  const ok = opts.max === undefined || residue.length < opts.max;
+   const line =
+     `${arm}: S1 residue ${residue.length} (never drawn with pictures, drawn with ?picture=off)` +
+     (opts.max !== undefined ? ` (at most ${opts.max}: ${ok ? 'ok' : 'FAIL'})` : '') +

@@ -1,0 +1,16 @@
+ea11: the whole lag gap subtracted wherever it ran (window-wide, unclipped). Red: e2e/flipring.test.ts T2, T3.
+Run: pnpm mutate ea11 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index b9ea991..2e59791 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -289,7 +289,7 @@ export function holdInputsFor(
+   let lagMs = 0;
+   let lagFullMs = 0;
+   for (const g of lagGaps) {
+-    const ov = Math.min(g.end, flipAt) - Math.max(g.end - g.ms, from);
++    const ov = g.ms;
+     if (ov > 0 && ov > lagMs) {
+       lagMs = ov;
+       lagFullMs = g.ms;

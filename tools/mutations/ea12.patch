@@ -1,0 +1,16 @@
+ea12: a link stall over 150 ms during a hold no longer fails it (only the timer check). Red: e2e/flipring.test.ts T5.
+Run: pnpm mutate ea12 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index b9ea991..c37105c 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -203,7 +203,7 @@ export function holdVerdict(
+   // A link stalled longer than the late-timer limit during the hold fails it on its own (guidance 3 A4, 71): the
+   // lag subtraction must not excuse the very stall the arms exist to catch.
+   const lagFull = Math.max(finite(hold.lagFullMs, 'lag gap'), lag);
+-  if (lagFull > lateFailMs) {
++  if (lagFull > lateFailMs && lagFull < 0) {
+     reasons.push(`the link stalled ${lagFull.toFixed(1)} ms during the hold (> ${lateFailMs} ms)`);
+   }
+   const ok = reasons.length === 0;

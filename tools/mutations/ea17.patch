@@ -1,0 +1,16 @@
+ea17: every GO with a subtraction counts as excused, also those whose raw hold passed. Red: e2e/flipring.test.ts T23.
+Run: pnpm mutate ea17 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index b9ea991..3fd4b1f 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -466,7 +466,7 @@ export function classifyLost(input: {
+   const superseded = out.filter((g) => g.cls === 'superseded');
+   const standin = out.filter((g) => g.cls === 'standin');
+   const excused = out.filter(
+-    (g) => g.hold?.ok && g.hold.subtractedMs > 0 && g.hold.effectiveMs + g.hold.subtractedMs > boundMs,
++    (g) => g.hold?.ok && g.hold.subtractedMs > 0,
+   );
+   const lines = [
+     `${arm}: ${out.length} GOs: ${counts.ok} ok, ${counts.standin} stand-in only, ${counts.superseded} superseded-unseen, ` +

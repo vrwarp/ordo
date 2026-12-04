@@ -1,0 +1,16 @@
+ea16: a GO shown only by its stand-in is classed ok. Red: e2e/flipring.test.ts T11, T13.
+Run: pnpm mutate ea16 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index b9ea991..d06cc6a 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -420,7 +420,7 @@ export function classifyLost(input: {
+         if (rep) {
+           replacedAt = rep.at;
+           replacedBy = rep.what as 'picture' | 'fallback';
+-        } else cls = 'standin';
++        }
+       }
+     }
+     const end = flipAt ?? Math.min(successorAt, from + boundMs);

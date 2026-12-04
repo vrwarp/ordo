@@ -1,0 +1,16 @@
+ea14: a late send's supersession judged from its GO, not from dueFrom. Red: e2e/flipring.test.ts T19.
+Run: pnpm mutate ea14 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index b9ea991..bd7dd0a 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -401,7 +401,7 @@ export function classifyLost(input: {
+     let hold: HoldVerdict | undefined;
+     let replacedAt: number | undefined;
+     let replacedBy: 'picture' | 'fallback' | undefined;
+-    if (flipAt === undefined) cls = successorAt < from + deadlineMs ? 'superseded' : 'unseen';
++    if (flipAt === undefined) cls = successorAt < go.at + deadlineMs ? 'superseded' : 'unseen';
+     else if (flipAt >= successorAt) cls = 'stale';
+     else {
+       hold = holdVerdict(
