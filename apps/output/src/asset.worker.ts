@@ -79,7 +79,6 @@ import {
   monoNow,
   PICTURE_MAX_WIDTH,
   type PictureJob,
-  type StandInMeta,
   unhandled,
 } from './picture-contract.ts';
 import { type DecodeResult, PictureQueue, type Run, type StandInResult } from './picture-decode.ts';
