@@ -2148,6 +2148,41 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
+  it('want (guidance 63 T9): a file the fill downloads is answered once stored; an unknown one at once, not stored', async () => {
+    const asked: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const slow = '7'.repeat(64);
+    const t = setup({
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        if (h === slow) await held;
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    const r = liveState().resolved!;
+    const files = [{ hash: slow, bytes: 10, mime: 'image/png' }];
+    t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...r, files } })));
+    await tick(30);
+    expect(asked).toEqual([slow]);
+    const wanted = () => t.toAsset.filter((m) => m.t === 'wanted');
+    // unknown hash: answered at once, not stored
+    t.asset.port2.postMessage({ t: 'want', hash: '8'.repeat(64), n: 1 } satisfies FromAsset);
+    await tick(10);
+    expect(wanted()).toEqual([{ t: 'wanted', n: 1, hash: '8'.repeat(64), stored: false }]);
+    // in flight: no answer until it is stored, then stored
+    t.asset.port2.postMessage({ t: 'want', hash: slow, n: 2 } satisfies FromAsset);
+    await tick(20);
+    expect(wanted()).toHaveLength(1);
+    release();
+    await tick(20);
+    expect(wanted()[1]).toEqual({ t: 'wanted', n: 2, hash: slow, stored: true });
+    // the join started no second GET
+    expect(asked).toEqual([slow]);
+    t.close();
+  });
+
   it('the fill takes pictures after the media they have no fallback for, nearest cue first; a GO fetches nothing again (guidance 63 T5)', async () => {
     const asked: string[] = [];
     const t = setup({

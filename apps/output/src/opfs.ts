@@ -216,6 +216,11 @@ export class Downloads {
     return this.map.has(hash);
   }
 
+  /** The download of `hash` in flight, or undefined; starts nothing (an asset worker's read joins it). */
+  wait(hash: string): Promise<Outcome> | undefined {
+    return this.map.get(hash)?.p;
+  }
+
   /** The download of `hash` in flight, else a new one running `fn` with its own abort signal. */
   run(hash: string, fn: (signal: AbortSignal) => Promise<Outcome>): Promise<Outcome> {
     const have = this.map.get(hash);

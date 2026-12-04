@@ -545,6 +545,34 @@ class UnavailableError extends Error {}
 class MissingError extends UnavailableError {}
 
 /**
+ * How long a read that missed OPFS waits for the link's answer to its `want` (guidance 63 step 4): inside the
+ * 150 ms picture clock, so a join never turns a would-be hit into a stand-in. No answer (a link without the
+ * handler, a restart): the read fetches the file itself.
+ */
+const JOIN_WAIT_MS = 100;
+let wantSeq = 0;
+const wantsOut = new Map<number, (hash: string, stored: boolean) => void>();
+
+/** Whether the fill's download of `hash` has just been stored (false: none in flight, failed, no answer, abort). */
+function joinFill(hash: string, signal?: AbortSignal): Promise<boolean> {
+  if (!linkPort || signal?.aborted) return Promise.resolve(false);
+  const n = ++wantSeq;
+  return new Promise<boolean>((resolve) => {
+    const done = (stored: boolean) => {
+      clearTimeout(timer);
+      wantsOut.delete(n);
+      signal?.removeEventListener('abort', onAbort);
+      resolve(stored);
+    };
+    const onAbort = () => done(false);
+    const timer = setTimeout(() => done(false), JOIN_WAIT_MS);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    wantsOut.set(n, (h, stored) => done(h === hash && stored));
+    post({ t: 'want', hash, n });
+  });
+}
+
+/**
  * A file from OPFS, else the hub. `signal` aborts the hub read (a B1 picture's cancel or read timeout); `maxBytes`
  * refuses a file the hub says is larger without reading it (cause 'invalid', never retried).
  */
@@ -554,7 +582,13 @@ async function readFile(
 ): Promise<{ blob: Blob; source: 'opfs' | 'network' }> {
   const b = await store.get(hash).catch(() => undefined);
   if (b && b.size > 0) return { blob: b, source: 'opfs' };
-  // Not cached yet (fill still running): read through the hub.
+  // Not cached yet: if the link's fill is downloading it, wait for that download (one GET, guidance 63 step 4).
+  if (await joinFill(hash, o.signal)) {
+    const j = await store.get(hash).catch(() => undefined);
+    if (j && j.size > 0) return { blob: j, source: 'opfs' };
+  }
+  if (o.signal?.aborted) throw o.signal.reason;
+  // Not cached (fill still running, or not this file yet): read through the hub.
   try {
     const res = await fetch(
       `${apiPrefix}/files/${hash}${token ? `?token=${encodeURIComponent(token)}` : ''}`,
@@ -1949,6 +1983,9 @@ function onJobMessage(m: ToAsset): void {
       return;
     case 'watch':
       pictures.watch(m.gen, m.beatMs, m.sliceMs);
+      return;
+    case 'wanted':
+      wantsOut.get(m.n)?.(m.hash, m.stored);
       return;
     case 'standIn':
       pictures.standIn(m.job, m.meta);

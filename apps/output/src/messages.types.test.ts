@@ -28,6 +28,7 @@ const TO_ASSET: Record<ToAsset['t'], true> = {
   rerank: true,
   admit: true,
   stall: true,
+  wanted: true,
 };
 
 const TO_RENDER: Record<ToRender['t'], true> = {
@@ -77,6 +78,7 @@ const FROM_ASSET: Record<FromAsset['t'], true> = {
   standIn: true,
   beat: true,
   span: true,
+  want: true,
 };
 
 const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');

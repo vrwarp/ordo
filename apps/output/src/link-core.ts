@@ -2867,6 +2867,27 @@ export class LinkCore {
       case 'span':
         this.pictures?.onSpan(m);
         return;
+      case 'want': {
+        // A worker's read missed OPFS (guidance 63 step 4): if the fill downloads that file, answer once it is
+        // stored so the read takes it from OPFS (one GET); otherwise at once, and the worker fetches it. The answer
+        // goes to the port that asked: a worker restarted meanwhile never gets an older worker's answer.
+        const port = this.assetPort;
+        const answer = (stored: boolean) => {
+          try {
+            port?.postMessage({ t: 'wanted', n: m.n, hash: m.hash, stored } satisfies ToAsset);
+          } catch {
+            /* that channel is gone */
+          }
+        };
+        const p = this.downloads.wait(m.hash);
+        if (!p) answer(false);
+        else
+          p.then(
+            (o) => answer(o.ok),
+            () => answer(false),
+          );
+        return;
+      }
       default:
         unhandled(m);
         return;

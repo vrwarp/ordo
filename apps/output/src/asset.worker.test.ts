@@ -45,6 +45,7 @@ import '@ordo/renderer/decor/index.ts';
 import { CONTENT_CASES, contentCase } from '@ordo/domain/content.test-util.ts';
 import { RecPath } from '@ordo/renderer/geom/path2d.test-util.ts';
 import { geomFile } from '@ordo/renderer/geom/stored.ts';
+import { OpfsStore } from '@ordo/cache';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
 
@@ -236,13 +237,33 @@ const decoded: string[] = [];
 /** Hub reads that hang until aborted (`hang*` hashes). */
 const hangingReads: string[] = [];
 const replies: FromAsset[] = [];
+/**
+ * The worker's `want`s (a read that missed OPFS asks whether the fill is downloading the file, guidance 63
+ * step 4), kept apart from `replies`. The link answers as the real one does when no fill downloads the file
+ * (at once, not stored), unless a case sets `wantAnswer`: 'silent' never answers (a link without the handler).
+ */
+const wants: Extract<FromAsset, { t: 'want' }>[] = [];
+let wantAnswer: 'none' | 'silent' | ((m: Extract<FromAsset, { t: 'want' }>) => void) = 'none';
 const link: {
   onmessage: ((ev: { data: unknown }) => void) | null;
   postMessage(m: FromAsset): void;
   close(): void;
 } = {
   onmessage: null,
-  postMessage: (m) => replies.push(m),
+  postMessage: (m) => {
+    if (m.t !== 'want') {
+      replies.push(m);
+      return;
+    }
+    wants.push(m);
+    const a = wantAnswer;
+    if (a === 'silent') return;
+    if (a === 'none')
+      queueMicrotask(() =>
+        link.onmessage?.({ data: { t: 'wanted', n: m.n, hash: m.hash, stored: false } satisfies ToAsset }),
+      );
+    else a(m);
+  },
   close: () => undefined,
 };
 const render = {
@@ -2502,6 +2523,65 @@ describe('asset worker: B1 picture jobs', () => {
     const beats = replies.filter((r) => r.t === 'beat');
     expect(beats.length).toBeGreaterThanOrEqual(5);
     expect(beats.every((b) => b.t === 'beat' && b.gen === 3)).toBe(true);
+  });
+
+  it('a read of a file the fill is downloading joins it (guidance 63 T8): one GET, the file read from OPFS', async () => {
+    const res = await fetch('/api/v1/files/pj.png');
+    const stored = await res.blob();
+    const got: string[] = [];
+    const fetch0 = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: object) => {
+      got.push(url);
+      return fetch0(url, init);
+    }) as typeof fetch;
+    // OPFS: empty until the link says the fill stored it
+    let inStore = false;
+    const get = vi
+      .spyOn(OpfsStore.prototype, 'get')
+      .mockImplementation(async (h: string) => (inStore && h === 'pj.png' ? (stored as Blob) : undefined));
+    wantAnswer = (m) =>
+      setTimeout(() => {
+        inStore = true;
+        link.onmessage!({ data: { t: 'wanted', n: m.n, hash: m.hash, stored: true } satisfies ToAsset });
+      }, 20);
+    try {
+      wants.length = 0;
+      replies.length = 0;
+      send({ t: 'picture', job: pic('pj') });
+      await vi.waitFor(() => expect(reps().map((r) => [r.key, r.outcome])).toEqual([['pj', 'delivered']]));
+      expect(wants.map((w) => w.hash)).toEqual(['pj.png']);
+      expect(got).toEqual([]);
+    } finally {
+      globalThis.fetch = fetch0;
+      get.mockRestore();
+      wantAnswer = 'none';
+    }
+  });
+
+  it('a read whose want gets no answer in 100 ms fetches the file itself (guidance 63 T8)', async () => {
+    const got: string[] = [];
+    const fetch0 = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: object) => {
+      got.push(url);
+      return fetch0(url, init);
+    }) as typeof fetch;
+    wantAnswer = 'silent';
+    try {
+      wants.length = 0;
+      replies.length = 0;
+      const t0 = realNow();
+      send({ t: 'picture', job: pic('pk') });
+      await vi.waitFor(() => expect(reps().map((r) => [r.key, r.outcome])).toEqual([['pk', 'delivered']]), {
+        timeout: 2000,
+      });
+      expect(wants.map((w) => w.hash)).toEqual(['pk.png']);
+      expect(got).toHaveLength(1);
+      expect(got[0]).toContain('/files/pk.png');
+      expect(realNow() - t0).toBeGreaterThanOrEqual(100);
+    } finally {
+      globalThis.fetch = fetch0;
+      wantAnswer = 'none';
+    }
   });
 
   it('a stall (guidance 61 T8) is ignored outside test mode and from the link port; in test mode from the main thread it blocks for its time', () => {

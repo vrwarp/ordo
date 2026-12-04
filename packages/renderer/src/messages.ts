@@ -308,6 +308,11 @@ export type ToAsset =
    * `svgRasterSizeFor`, or why it could not be (design/14 "Pictures").
    */
   | { t: 'svgRaster'; id: number; bitmap?: ImageBitmap; error?: string }
+  /**
+   * B1 (guidance 63 step 4): the link's answer to a `want`: `stored` when the fill's download of `hash` has just
+   * been stored (read it from OPFS), false when no download of it is in flight or it failed (fetch it).
+   */
+  | { t: 'wanted'; n: number; hash: string; stored: boolean }
   /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, rerank, admit, the stall hook. */
   | ToAssetPicture;
 
@@ -458,6 +463,11 @@ export type FromAsset =
        */
       ready?: string[];
     }
+  /**
+   * B1 (guidance 63 step 4): a read missed OPFS; if the link's fill is downloading `hash`, the worker waits for it
+   * (a short while) instead of a second GET. `n` pairs the answer (`wanted`).
+   */
+  | { t: 'want'; hash: string; n: number }
   /** B1 pictures (`picture-contract.ts`): picture and stand-in reports, heartbeats, job spans. */
   | FromAssetPicture;
 
