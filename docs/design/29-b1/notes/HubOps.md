@@ -180,6 +180,16 @@ temporary mutation); every red was reverted before the commit.
 - 70 section 4 (left open by the ticket, unchanged): a 3840 PNG over 32 MiB still fails the bake though never sent;
   the 3840 encode and verify still run and are thrown away.
 
+## Continuation 3 (2026-12-04, 12:45Z-)
+
+- Retry of the WebGPU-blocked e2e files (build then `playwright test --project=chromium --retries=0` effect-units,
+  live-frame, pptx-lineart, pptx-native, pptx-text; heavy lock, `taskset -c 0,1`, 12:46:02Z-12:49:10Z, at fffb53f):
+  2 passed (pptx-native :409 without LibreOffice, pptx-text :83), 5 failed, 4 did not run. All 5 failures are again
+  'Expected: "" Received: "WebGPU device lost 3 times in a minute (Device was destroyed.); using Canvas 2D"'
+  (effect-units :100 and :167, live-frame :359 (A), pptx-lineart :64, pptx-native :74). Same environment fault as
+  before; no code change from this run.
+- No other open item of this step is codeable here: the C2.md line is C2's file.
+
 ## Open items
 
 - The e2e files blocked here by WebGPU device loss (effect-units, live-frame, pptx-lineart, pptx-native, and in
