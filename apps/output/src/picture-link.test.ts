@@ -256,6 +256,16 @@ describe.each<Pair>(['fake', 'real'])(
   'B1 picture race on the %s sides (guidance 59; plan C1 tests; C1-int L1)',
   (pair) => {
     const rig = (o: Opts = {}) => rigOn({ pair, ...o });
+    it("a picture job's run (JobSlice) is traced as 'slice' with the worker's times, of the current generation only (guidance 72 1.7)", () => {
+      const t = rig();
+      t.watch(3);
+      t.pl.onSlice({ t: 'slice', key: 'pic|a|1920', job: 7, gen: 3, what: 'run', from: 100, to: 112.5 });
+      t.pl.onSlice({ t: 'slice', key: 'pic|b|1920', job: 8, gen: 2, what: 'decode', from: 100, to: 140 });
+      expect(t.records('slice')).toEqual([
+        expect.objectContaining({ key: 'pic|a|1920', job: 7, gen: 3, from: 100, to: 112.5, sliceOf: 'run' }),
+      ]);
+    });
+
     it('probe ready at the GO: one flipCue, zero fallback and zero picture jobs (test 4)', () => {
       const t = rig();
       t.watch();

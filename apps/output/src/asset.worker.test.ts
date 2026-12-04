@@ -2710,6 +2710,33 @@ describe('asset worker: B1 picture jobs', () => {
     }
   });
 
+  it("a picture job's runs go to the link as JobSlice records (its decode at least), a fallback's do not (guidance 72 1.7)", async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    send({ t: 'picture', job: pic('sl1', { hash: 'sl1.png', job: 51 }) });
+    send({
+      t: 'job',
+      job: slideJob({ video: undefined, key: 'slf1' }),
+      role: 'live',
+      fallback: { fallbackFor: 'sl1', rank: 0, gen: 3, job: 52, go: 1 },
+    });
+    await vi.waitFor(() => expect(reps().filter((r) => r.key === 'sl1')).toHaveLength(1));
+    await vi.waitFor(() => expect(replies.some((r) => r.t === 'done' && r.key === 'slf1')).toBe(true));
+    const slices = replies.filter((r): r is Extract<FromAsset, { t: 'slice' }> => r.t === 'slice');
+    expect(slices.length).toBeGreaterThan(0);
+    expect(slices.every((x) => x.key === 'sl1' && x.job === 51 && x.gen === 3 && x.from <= x.to)).toBe(true);
+    expect(slices.some((x) => x.what === 'decode')).toBe(true);
+    // Every slice of the job comes between its span's start and end.
+    const i = (pred: (r: FromAsset) => boolean) => replies.findIndex(pred);
+    const st = i((r) => r.t === 'span' && r.key === 'sl1' && r.phase === 'start');
+    const en = i((r) => r.t === 'span' && r.key === 'sl1' && r.phase === 'end');
+    for (const x of slices) {
+      const k = replies.indexOf(x);
+      expect(k).toBeGreaterThan(st);
+      expect(k).toBeLessThan(en);
+    }
+  });
+
   it('with testMode a picture job counts one bitmap created and one transferred; the readout counts the caches', async () => {
     const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
     const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;

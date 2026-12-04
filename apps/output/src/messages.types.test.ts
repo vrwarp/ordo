@@ -82,6 +82,7 @@ const FROM_ASSET: Record<FromAsset['t'], true> = {
   standIn: true,
   beat: true,
   span: true,
+  slice: true,
   want: true,
 };
 

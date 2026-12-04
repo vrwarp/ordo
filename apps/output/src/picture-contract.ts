@@ -15,6 +15,7 @@ import type {
   ContentWhat,
   FlipAck,
   JobRank,
+  JobSlice,
   JobSpan,
   PictureGone,
   PictureHeld,
@@ -180,7 +181,8 @@ export type LinkTraceKind =
   | 'standin'
   | 'stall'
   | 'respawn'
-  | 'beatgap';
+  | 'beatgap'
+  | 'slice';
 
 /**
  * One link trace record: `seq` its number, `t` Date.now() (trace only), `mono` monoNow() (every comparison), `key`
@@ -231,6 +233,13 @@ export type LinkTraceRecord = {
   fresh?: boolean;
   /** 'beatgap': the generation's new longest gap between two consecutive beats, on the beats' own `at` (ms). */
   gapMs?: number;
+  /**
+   * 'slice' (the worker's `JobSlice`, guidance 72 1.7): one run of a picture job, `from`..`to` on the worker's
+   * monotonic clock (the record's own `mono` is its receipt), `sliceOf` 'run' (on the worker's thread) or 'decode'.
+   */
+  from?: number;
+  to?: number;
+  sliceOf?: 'run' | 'decode';
 };
 
 /**
@@ -257,6 +266,7 @@ export const TRACE_REQUIRED = {
   stall: ['go', 'why', 'gen'],
   respawn: ['gen'],
   beatgap: ['gen', 'gapMs', 'fresh'],
+  slice: ['job', 'gen', 'from', 'to', 'sliceOf'],
 } as const satisfies Record<LinkTraceKind, readonly (keyof LinkTraceRecord)[]>;
 
 /** The fields of TRACE_REQUIRED a record lacks ([] when complete). */
@@ -305,6 +315,8 @@ export interface PictureClient {
   onStandIn(m: StandInReport): void;
   onBeat(m: AssetBeat): void;
   onSpan(m: JobSpan): void;
+  /** A run of a picture job (guidance 72 1.7): traced for the causal check only. */
+  onSlice(m: JobSlice): void;
   /** A slide job's 'done' (a fallback's when `job` is set); called before main's delivery bookkeeping. */
   onFallbackDone(key: string, gen: number | undefined, job: number | undefined): void;
 }

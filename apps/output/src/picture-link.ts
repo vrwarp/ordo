@@ -10,6 +10,7 @@ import {
   type FlipAck,
   type FlipLayer,
   HEARTBEAT_MS,
+  type JobSlice,
   type JobSpan,
   type PictureClient,
   type PictureGone,
@@ -769,6 +770,22 @@ export class PictureLink implements PictureClient {
     if (m.role === 'live') this.ws = step(this.ws, { e: 'liveWork', gen: m.gen, at: m.at });
     if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
     if (m.phase === 'end') this.liveEnd(m.key, m.job);
+  }
+
+  /** A run of a picture job of this generation (guidance 72 1.7): traced only, for the causal check per slice. */
+  onSlice(m: JobSlice): void {
+    this.turn();
+    if (m.gen !== this.gen) return;
+    this.d.trace.emit({
+      kind: 'slice',
+      key: m.key,
+      cue: -1,
+      job: m.job,
+      gen: m.gen,
+      from: m.from,
+      to: m.to,
+      sliceOf: m.what,
+    });
   }
 
   onFallbackDone(key: string, gen: number | undefined, job: number | undefined): void {

@@ -344,6 +344,62 @@ describe('causalCheck hardening (guidance 72)', () => {
     expect(r.unattributed.map((u) => u.wait.key)).toEqual(['p1']);
   });
 
+  /** A run of picture job `key` (the worker's `JobSlice`): `from`..`to` on its clock, received at `to`. */
+  const slice = (key: string, from: number, to: number, extra: Partial<Rec> = {}): Rec => ({
+    kind: 'slice',
+    key,
+    cue: -1,
+    mono: to,
+    gen: 1,
+    job: 1,
+    from,
+    to,
+    sliceOf: 'run',
+    ...extra,
+  });
+  /** Guidance 72 T7: a picture span 0..400 (from 100) with runs 100..150 and 200..250; a live cue's wait inside it. */
+  const sliced = (waitFrom: number, waitTo: number, pool: 'picture' | 'general' = 'picture'): Rec[] => [
+    ...liveCue(0, 0, 2),
+    ...pic('p9', 100, 500, { pool }),
+    slice('p9', 100, 150),
+    slice('p9', 200, 250),
+    send('s5', 5, waitFrom, 'live'),
+    start('s5', waitTo),
+    end('s5', waitTo + 5),
+  ];
+
+  it('T7: a sliced picture job: a wait inside a gap between its runs is not attributed to it', () => {
+    const r = causalCheck(trace(sliced(155, 195)), { arm: 'arm I', ...J });
+    expect(r.offenders).toHaveLength(0);
+    expect(r.unattributed.map((u) => u.wait.key)).toEqual(['s5']);
+    expect(r.ok).toBe(true);
+  });
+
+  it('T7b: a wait across a run is attributed with the run overlap (summed over the runs it spans)', () => {
+    const r = causalCheck(trace(sliced(120, 230)), { arm: 'arm I', ...J });
+    expect(r.offenders).toHaveLength(1);
+    // 120..150 of the first run and 200..230 of the second.
+    expect(r.offenders[0]!.overlapMs).toBeCloseTo(60, 6);
+    expect(r.maxOverlapMs).toBeCloseTo(60, 6);
+  });
+
+  it('T7c: pictureBlockedMs counts the whole hold of a sliced picture job in the general pool', () => {
+    const r = causalCheck(trace(sliced(155, 195, 'general')), { arm: 'arm I', ...J });
+    expect(r.offenders).toHaveLength(0);
+    expect(r.pictureBlockedMs).toBeCloseTo(40, 6);
+    expect(r.ok).toBe(false);
+  });
+
+  it('T7d: a slice with no open job of its key and generation throws (a lost jobstart must not hide work)', () => {
+    const recs: Rec[] = [...liveCue(0, 0, 2), slice('p9', 100, 150)];
+    expect(() => causalCheck(trace(recs), { arm: 'arm I', ...J })).toThrow(/'slice'.*no open job/);
+  });
+
+  it('T7e: an unsliced span keeps its whole run (no slice records: start to settle)', () => {
+    const spans = jobSpans(trace([...pic('p9', 100, 500)]));
+    expect(spans[0]!.runs).toEqual([[100, 500]]);
+  });
+
   it('T8: unattributedBound', () => {
     const one = (waitMs: number) =>
       causalCheck(trace(window(3, waitMs)), { arm: 'arm I', takenAt: 1_000_000, minJudged: 0 });

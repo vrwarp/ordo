@@ -25,9 +25,13 @@
  * (`TRACE_REQUIRED`): the check THROWS on a record without them (guidance 3 A1, 72), so a live send is judged by its
  * `role` and picture work by its `kind`, never by an order of records or a lane name.
  *
- * Per slice (O1, guidance 72 1.7): the trace carries no slice records (the asset worker's slices are progress events
- * of the watchdog, not trace kinds), so a span is judged over its whole run, start to settle; a picture job that
- * yields between slices is counted as running through its yields (false positives possible, never a miss).
+ * Per slice (O1, guidance 72 1.7): the asset worker posts each run of a picture job (`JobSlice`: a run-to-yield
+ * slice on its thread, or a decode from its start to its settle), traced as 'slice' with the worker's `from`..`to`.
+ * A picture job is picture work during a wait only while one of its runs overlaps the wait (`overlapRuns`, summed):
+ * between runs it waits (a read, a permit, its turn) and holds no CPU a live job could have had. A span with no slice
+ * record runs whole, start to settle (an older trace, or a job with no run before its settle). pictureBlockedMs keeps
+ * the whole span: a general decode permit is held across yields, and the hold is what Q117 measures. A slice with no
+ * open span of its key and generation throws (a lost 'jobstart' must not hide work).
  */
 import {
   FRAME_MS_60,
@@ -62,6 +66,10 @@ export type Span = {
   end: number;
   endedBy: 'jobend' | 'respawn' | 'open';
   cancelled: boolean;
+  /**
+   * When it really ran (guidance 72 1.7): its traced runs ('slice' records), or `[[start, end]]` when it traced none.
+   */
+  runs: [number, number][];
 };
 
 /** Whether a span is picture work (hole 2: by the job's kind, in any pool or lane; never by a lane name). */
@@ -90,6 +98,7 @@ export function jobSpans(trace: TraceSnapshot): Span[] {
         end: Number.POSITIVE_INFINITY,
         endedBy: 'open',
         cancelled: false,
+        runs: [],
       };
       spans.push(s);
       const list = open.get(id(r)) ?? [];
@@ -102,6 +111,10 @@ export function jobSpans(trace: TraceSnapshot): Span[] {
         s.endedBy = 'jobend';
         s.cancelled = r.cancelled === true;
       }
+    } else if (r.kind === 'slice') {
+      const s = open.get(id(r))?.[0];
+      if (!s) throw new Error(`link trace 'slice' seq ${r.seq} (${r.key}): no open job of its key and generation`);
+      s.runs.push([r.from ?? r.mono, r.to ?? r.mono]);
     } else if (r.kind === 'respawn') {
       for (const list of open.values()) {
         for (const s of list) {
@@ -112,6 +125,7 @@ export function jobSpans(trace: TraceSnapshot): Span[] {
       open.clear();
     }
   }
+  for (const s of spans) if (!s.runs.length) s.runs.push([s.start, s.end]);
   return spans;
 }
 
@@ -200,6 +214,13 @@ function overlap(s: Span, a: number, b: number): number {
   return Math.max(0, Math.min(s.end, b) - Math.max(s.start, a));
 }
 
+/** How long `s` really ran within [a, b]: its runs' overlaps, summed (guidance 72 1.7). */
+export function overlapRuns(s: Pick<Span, 'runs'>, a: number, b: number): number {
+  let t = 0;
+  for (const [x, y] of s.runs) t += Math.max(0, Math.min(y, b) - Math.max(x, a));
+  return t;
+}
+
 /**
  * The Q115.a causal check over one window's trace. Throws when the trace dropped records (hole 3) or a record lacks
  * `role`/`jobKind`. `frameMs` is one frame (60 Hz); `skipFirst` (Q113.a, default true) leaves the window's first live
@@ -238,21 +259,22 @@ export function causalCheck(
   for (const w of checked) {
     if (!(w.waitMs > frameMs)) continue;
     const during = spans.filter((s) => !own(s, w) && overlap(s, w.sendAt, w.startAt) > 0);
-    const pics = during.filter(isPictureWork);
+    // Picture work only while one of its runs overlaps the wait (per slice); other work by its whole span.
+    const pics = during.filter((s) => isPictureWork(s) && overlapRuns(s, w.sendAt, w.startAt) > 0);
     if (pics.length) {
       offenders.push({
         wait: w,
         spans: pics,
-        overlapMs: Math.max(...pics.map((s) => overlap(s, w.sendAt, w.startAt))),
+        overlapMs: pics.reduce((t, s) => t + overlapRuns(s, w.sendAt, w.startAt), 0),
       });
     } else unattributed.push({ wait: w, spans: during });
   }
   for (const w of never) {
-    const pics = spans.filter((s) => isPictureWork(s) && overlap(s, w.sendAt, w.startAt) > 0);
+    const pics = spans.filter((s) => isPictureWork(s) && overlapRuns(s, w.sendAt, w.startAt) > 0);
     offenders.push({
       wait: w,
       spans: pics,
-      overlapMs: pics.length ? Math.max(...pics.map((s) => overlap(s, w.sendAt, w.startAt))) : 0,
+      overlapMs: pics.reduce((t, s) => t + overlapRuns(s, w.sendAt, w.startAt), 0),
       neverStarted: true,
     });
   }

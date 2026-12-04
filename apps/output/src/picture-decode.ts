@@ -6,6 +6,7 @@ import {
   HEARTBEAT_MS,
   isStandInKey,
   type JobRank,
+  type JobSlice,
   type JobSpan,
   type MonoMs,
   PICTURE_MAX_HEIGHT,
@@ -364,6 +365,23 @@ export class PictureQueue<B extends Bitmap> {
           break;
         }
     this.worked(mine, live);
+  }
+
+  /**
+   * A run of the lane job `key` ended: 'run', a slice of `ms` on this thread; 'decode', a decode that took `ms`
+   * settled. For a picture job of this queue it is posted as a `JobSlice` (after `watch`; guidance 72 1.7), so the
+   * causal check counts picture work only while it ran, not while it waited between runs.
+   */
+  slice(key: string, what: JobSlice['what'], ms: number): void {
+    if (!this.watching) return;
+    for (const e of this.running)
+      // Only once its span started: a run before that (a step that gave its slot back) is no run of the job.
+      if (e.key === key && e.kind === 'picture' && !e.mute && e.startedAt >= 0) {
+        const to = this.host.now();
+        const from = to - (Number.isFinite(ms) && ms > 0 ? ms : 0);
+        this.host.post({ t: 'slice', key, job: e.job, gen: e.gen, what, from, to });
+        return;
+      }
   }
 
   /** The beat timer's worst lateness since the last call (ms): the longest stretch without a yield. */

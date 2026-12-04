@@ -2891,6 +2891,9 @@ export class LinkCore {
       case 'span':
         this.pictures?.onSpan(m);
         return;
+      case 'slice':
+        this.pictures?.onSlice(m);
+        return;
       case 'want': {
         // A worker's read missed OPFS (guidance 63 step 4): if the fill downloads that file, answer once it is
         // stored so the read takes it from OPFS (one GET); otherwise at once, and the worker fetches it. The answer

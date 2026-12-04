@@ -315,7 +315,23 @@ export type JobSpan = {
   cancelled?: boolean;
 };
 
-export type FromAssetPicture = PictureReport | StandInReport | AssetBeat | JobSpan;
+/**
+ * One run of a PICTURE job of the picture queue (after `watch`; guidance 72 1.7, O1 "the causal check reasons per
+ * slice"): a run-to-yield slice on the worker's thread ('run'), or a decode of it settling ('decode', from its start to
+ * its settle: the decoder's own work, off this thread but on the same CPUs). `from`..`to` on the worker's monotonic
+ * clock. Between runs the job waits (a read, a permit, its turn) and holds no CPU a live job could have had.
+ */
+export type JobSlice = {
+  t: 'slice';
+  key: string;
+  job: number;
+  gen: number;
+  what: 'run' | 'decode';
+  from: MonoMs;
+  to: MonoMs;
+};
+
+export type FromAssetPicture = PictureReport | StandInReport | AssetBeat | JobSpan | JobSlice;
 
 // ---- link -> render ----
 

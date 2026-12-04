@@ -8,6 +8,7 @@ import {
   isLiveRank,
   isStandInKey,
   type JobRank,
+  type JobSlice,
   type JobSpan,
   type MonoMs,
   PICTURE_MAX_HEIGHT,
@@ -583,6 +584,7 @@ export type AssetOut =
   | StandInReport
   | AssetBeat
   | JobSpan
+  | JobSlice
   | { t: 'done'; layer: number; key: string; ms: number; gen?: number; job?: number };
 
 /**

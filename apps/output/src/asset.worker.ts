@@ -234,7 +234,11 @@ const lanes = new Lanes({
   pools: { picture: PICTURE_DECODES },
   // B1 heartbeat: every slice end and decode settle is a work event of its job (picture-decode.ts `progress`);
   // a slice over SLICE_CAP_MS is counted by its label in the job's timing (`done.overCap`, `longestLabel`).
-  onProgress: (_kind, _ms, info) => pictures.progress(info.key),
+  // Each run of a picture job goes to the link's trace too (`JobSlice`, guidance 72 1.7: the causal check per slice).
+  onProgress: (kind, ms, info) => {
+    pictures.progress(info.key);
+    pictures.slice(info.key, kind === 'slice' ? 'run' : 'decode', ms);
+  },
 });
 
 /** The decode pool of a lane job: a picture's own, else the general one (design/29 B1, Track B). */
