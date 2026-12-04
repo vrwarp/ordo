@@ -74,7 +74,7 @@ nightly.yml:54-60: `hub: lo` -> prerender-lo.spec.ts at cpus "0,1"; `hub: no-lo`
 installs libreoffice-impress for both rows. So "no-LO" is true only if prerender.spec.ts sets
 `hub.env.ORDO_LIBREOFFICE = 'off'` itself. Use `hub.env` (hubproc.ts:13), not the `process.env` save/restore pattern of
 the 13 files above: that pattern leaks if `hub.start()` throws outside the try (pptx-text:93-96 and effect-units:180-183
-restore with no finally), and then every later hub of that worker is no-LO.
+appear to restore with no try/finally, CHECK), and then every later hub of that worker is no-LO.
 The no-LO row unpinned means its PR-CI twin and the gate's "no-LO 1080 arms" at taskset 0,1 are three different CPU
 conditions; say which one each number came from.
 Also nightly.yml:80-81 needs at least one @nightly test per file or the list step fails: both spec files must exist with
@@ -177,7 +177,7 @@ acquisition and a refusal look the same. Log `telemetry.compositor` history, not
   meaningless, and COMMON_ARGS' backgrounding switches do not cover rAF of an occluded tab in one context. Use two
   contexts/windows, or bring to front and discard the first interval.
 - A hung test's worker teardown: hubproc.ts:52-57 kills hubs on process 'exit' with SIGKILL of the supervisor only
-  (children are killed only if this test stopped them). LO children of a killed hub can outlive it and keep CPU on
+  (children are killed only if this test stopped them; the comment at :37 says they exit on their own within seconds). CHECK whether soffice children of a killed hub also exit: if not they keep CPU on
   cores 0,1 into the next run of a repeat-each series, which makes failures cluster after the first one. Between gate
   runs check for leftover soffice by pid from the hub log (never by name, per the plan).
 
