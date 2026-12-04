@@ -318,7 +318,8 @@ export type ToAsset =
    * honoured only in test mode (as `stall`); a respawned worker starts without them. `pictureDelay` holds a picture
    * `ms` before its decode ('decode': a cancel meanwhile drops it) or after it, before the bitmap goes to the renderer
    * ('deliver': the finished result, no cancel reaches it); `pictureFail` fails the decode of `key` ('*': every
-   * picture) `atMs` after it starts; `fallbackDelay` starts each fallback draw `ms` late. A field given replaces that
+   * picture) `atMs` after it starts; `fallbackDelay` starts each fallback draw `ms` late; `fallbackFail` makes each
+   * fallback draw fail (E-arms S7d, a picture AND its fallback failing). A field given replaces that
    * hook (ms 0 or null clears it).
    */
   | {
@@ -326,6 +327,7 @@ export type ToAsset =
       pictureDelay?: { ms: number; stage: 'decode' | 'deliver' };
       pictureFail?: { key: string; atMs: number } | null;
       fallbackDelay?: number;
+      fallbackFail?: boolean;
     }
   /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, rerank, admit, the stall hook. */
   | ToAssetPicture;

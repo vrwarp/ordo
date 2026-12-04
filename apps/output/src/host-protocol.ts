@@ -221,4 +221,6 @@ export type ChaosHooks = {
   pictureFail(key: string, atMs: number): void;
   /** Start each fallback draw `ms` late; 0 clears. Test mode only. */
   fallbackDelay(ms: number): void;
+  /** Make every fallback draw fail (true) or not (false). Test mode only (E-arms S7d). */
+  fallbackFail(on: boolean): void;
 };

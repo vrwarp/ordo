@@ -1136,6 +1136,7 @@ export class OutputHost {
       pictureDelay: (ms, stage) => this.assetChaos({ pictureDelay: { ms, stage } }),
       pictureFail: (key, atMs) => this.assetChaos({ pictureFail: key ? { key, atMs } : null }),
       fallbackDelay: (ms) => this.assetChaos({ fallbackDelay: ms }),
+      fallbackFail: (on) => this.assetChaos({ fallbackFail: on }),
     };
   }
 

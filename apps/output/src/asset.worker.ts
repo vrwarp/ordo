@@ -532,7 +532,13 @@ const pictures = new PictureQueue<ImageBitmap>({
       settled: () => {
         if (go) settled();
       },
-      run: (steps) => (go ? run(job, steps, role) : Promise.resolve()),
+      // Test mode's fallback failure (S7d): the draw throws as a failed slide draw does.
+      run: (steps) =>
+        go
+          ? chaos.fallbackFail
+            ? Promise.reject(new Error('chaos: fallback failed'))
+            : run(job, steps, role)
+          : Promise.resolve(),
     });
   },
   standIn: (job, meta, r, settled) => {

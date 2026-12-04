@@ -2675,6 +2675,40 @@ describe('asset worker: B1 picture jobs', () => {
     }
   });
 
+  it('the chaos fallback failure (E-arms S7d) makes a live fallback draw fail, in test mode only', async () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    const fallback = async (key: string, job: number) => {
+      replies.length = 0;
+      send({
+        t: 'job',
+        job: slideJob({ video: undefined, key }),
+        role: 'live',
+        fallback: { fallbackFor: `p-${key}`, rank: 0, gen: 3, job, go: 1 },
+      });
+      // Its span ends (the job ran), then 200 ms more for a 'done' that a draw that worked sends.
+      await vi.waitFor(() =>
+        expect(
+          replies.filter((r) => r.t === 'span' && r.key === key).map((r) => r.t === 'span' && r.phase),
+        ).toEqual(['start', 'end']),
+      );
+      await new Promise((r) => setTimeout(r, 200));
+      return replies.some((r) => r.t === 'done' && r.key === key) ? 'drawn' : 'failed';
+    };
+    // Not test mode: the hook does nothing.
+    fromMain({ t: 'chaos', fallbackFail: true });
+    expect(await fallback('chff1', 31)).toBe('drawn');
+    fromMain({ ...base, testMode: true });
+    fromMain({ t: 'chaos', fallbackFail: true });
+    try {
+      expect(await fallback('chff2', 32)).toBe('failed');
+    } finally {
+      fromMain({ t: 'chaos', fallbackFail: false });
+    }
+    expect(await fallback('chff3', 33)).toBe('drawn');
+    fromMain(base);
+  });
+
   it('a picture or fallback cancelled while a chaos delay holds it never starts (the delay models a slow job, not one past its cancel)', async () => {
     const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
     const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
