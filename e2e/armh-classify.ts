@@ -1,4 +1,5 @@
-import type { LinkTraceRecord, RingRecord } from '../apps/output/src/picture-contract.ts';
+import { HOLD_BOUND_MS, type LinkTraceRecord, type RingRecord } from '../apps/output/src/picture-contract.ts';
+import { quantile } from './flipring.ts';
 
 /**
  * Arm H attribution (guidance 18 Step 0 table, guidance 79 section 3, guidance 23 step 4 item 4): why one GO flipped
@@ -111,5 +112,31 @@ export function classifyGo(
       span && stall
         ? 'a render stall run AND a picture span, no picture arrival: not one class'
         : 'no record explains it',
+  };
+}
+
+/** One GO of an arm H run as the gate reads it: its hold (null: never flipped before the next GO). */
+export type GateRow = { idx: number; cue: number; hold: number | null; pictured: boolean };
+
+/**
+ * Arm H's gate (owner Q140): it BLOCKS only on late plain GOs, a plain GO whose hold is above HOLD_BOUND_MS (183.3)
+ * or that never flipped. Late pictured GOs never block (a pictured cue may take the wait path by design). The plain
+ * P50/P99 (and the spec's split by the cue a GO leaves) are printed as evidence, never judged: the render-side cost
+ * of compositing the outgoing finished picture stays deferred (Q118/O1) and is on the post-B1 list (guidance 36);
+ * there is no off/on or A/A comparison in the gate.
+ */
+export function armHGate(rows: readonly GateRow[]): {
+  blocking: string[];
+  plainP50: number;
+  plainP99: number;
+} {
+  const plain = rows.filter((r) => !r.pictured);
+  const holds = plain.flatMap((r) => (r.hold === null ? [] : [r.hold]));
+  return {
+    blocking: plain
+      .filter((r) => r.hold === null || r.hold > HOLD_BOUND_MS)
+      .map((r) => `#${r.idx} cue ${r.cue}: ${r.hold?.toFixed(1) ?? 'never'}`),
+    plainP50: quantile(holds, 0.5),
+    plainP99: quantile(holds, 0.99),
   };
 }

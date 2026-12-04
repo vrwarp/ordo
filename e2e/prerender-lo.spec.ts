@@ -4,7 +4,7 @@ import { type APIRequestContext, expect, test } from '@playwright/test';
 import { HOLD_BOUND_MS } from '../apps/output/src/picture-contract.ts';
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
 import { snap } from './armhelpers.ts';
-import { type HClass, classifyGo } from './armh-classify.ts';
+import { armHGate, type HClass, classifyGo } from './armh-classify.ts';
 import { presentationBody } from './bakefixtures.ts';
 import { quantile } from './flipring.ts';
 import { HubProcess } from './hubproc.ts';
@@ -24,7 +24,9 @@ import { type SeedApi, seedPicture } from './prerender-seed.ts';
  * Per GO: hold = the ring's first flip of the cue at or after the link's receipt (trace 'go' mono) minus that
  * receipt (both monoNow, one page). A GO is late when it never flipped before the next GO or its hold is above
  * HOLD_BOUND_MS (owner-pinned 183.3). Every late GO is attributed (armh-classify.ts) and the per-variant ledger line
- * is appended to `ARMH_LEDGER` when set. Gate: no late PLAIN GO (blocking; @nightly on this hub, Q124.a).
+ * is appended to `ARMH_LEDGER` when set. Gate (armHGate, owner Q140): no late PLAIN GO (blocking; @nightly on this
+ * hub, Q124.a); the plain P50/P99 and their split by the cue a GO leaves are printed as evidence, not judged (the
+ * render-side composite of the outgoing picture stays deferred, Q118/O1, on the post-B1 list).
  *
  * Variants (the output's `?h=` and `?picture=off`, test mode): off (a: the base path), on (shipping), order (b),
  * nonext (c), norows (d: the deck is not seeded), admit (e), nofill (g), defer (C1-int: the next cue's arm, its
@@ -285,12 +287,14 @@ test.describe('B1 arm H, hub with LibreOffice', () => {
       console.log(`  slowest plain GOs: ${JSON.stringify(tail)}`);
       Object.assign(summary, { tail: tail.map((x) => [x.hold, x.link, x.cls]), tailClasses });
       if (LEDGER) appendFileSync(LEDGER, `${JSON.stringify(summary)}\n`);
-      expect(
-        plain
-          .filter((r) => r.late)
-          .map((r) => `#${r.idx} cue ${r.cue}: ${r.hold?.toFixed(1) ?? 'never'} ${r.cls}`),
-        'plain GOs over the hold bound',
-      ).toEqual([]);
+      // Q140: the gate blocks only on late plain GOs; the P50/P99 split above is printed evidence.
+      const gate = armHGate(
+        rows.map((r) => ({ idx: r.idx, cue: r.cue, hold: r.hold, pictured: pictured(r.cue) })),
+      );
+      console.log(
+        `  gate (Q140): ${gate.blocking.length} late plain GOs; plain P50 ${gate.plainP50.toFixed(1)} P99 ${gate.plainP99.toFixed(1)} ms (evidence, not judged)`,
+      );
+      expect(gate.blocking, 'plain GOs over the hold bound').toEqual([]);
     } finally {
       await api?.dispose();
       hub.kill();

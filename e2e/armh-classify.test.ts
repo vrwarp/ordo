@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkTraceRecord, RingRecord } from '../apps/output/src/picture-contract.ts';
-import { classifyGo, H7_TRANSIT_MS, pictureSpans } from './armh-classify.ts';
+import { armHGate, classifyGo, H7_TRANSIT_MS, pictureSpans } from './armh-classify.ts';
 
 let seq = 0;
 const tr = (o: Partial<LinkTraceRecord> & Pick<LinkTraceRecord, 'kind' | 'mono'>): LinkTraceRecord => ({
@@ -101,5 +101,25 @@ describe('arm H attribution (guidance 18 Step 0, 79 section 3)', () => {
       ['pic|n', 1, 5],
       ['pic|m', 2, Number.POSITIVE_INFINITY],
     ]);
+  });
+});
+
+describe('armHGate (Q140): arm H blocks only on late plain GOs; the P50/P99 split is evidence', () => {
+  const row = (cue: number, hold: number | null, pictured = false) => ({ idx: cue, cue, hold, pictured });
+  it('a plain GO over 183.3 ms or never flipped blocks; at 183.3 it passes', () => {
+    expect(armHGate([row(1, 183.3), row(2, 183.4), row(3, null)]).blocking).toEqual([
+      '#2 cue 2: 183.4',
+      '#3 cue 3: never',
+    ]);
+  });
+  it('a late pictured GO never blocks (it may take the wait path by design)', () => {
+    expect(armHGate([row(1, 400, true), row(2, null, true), row(3, 20)]).blocking).toEqual([]);
+  });
+  it('a slow tail that is not late never blocks: the split is printed, not judged (no off/on or A/A rule)', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => row(i, i === 99 ? 183 : 30 + (i % 50)));
+    const g = armHGate(rows);
+    expect(g.blocking).toEqual([]);
+    expect(g.plainP50).toBe(54.5);
+    expect(g.plainP99).toBeCloseTo(80.04, 2);
   });
 });
