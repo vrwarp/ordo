@@ -118,7 +118,10 @@ const RECORDED = {
   // byte for byte for every picture but a turned one's own edge (asset.lanes.browser.test.ts at 2^19 px, masked,
   // mirrored, cropped and sub-pixel; picture-effects at 2^18 with a soft edge), which keeps its bands, so every
   // picture a bake makes keeps its pixels. Recorded in the same commit.
-  digest: 'bb5886a232e78efdc8d6d902758a97bf61421972bd168c82eb50bfacba336740',
+  // B1 HubOps 1920 round trip (same pixels, PRERENDER_VERSION unchanged): bake.ts `encodePicture` also decodes the
+  // 1920 PNG and compares it with the canvas it was written from (`verify`); the files are written as before
+  // (E1, E2, E6 and E6b unchanged), and `encodeRgbPng` is exported for the page helper. Recorded in the same commit.
+  digest: '9dcc86d78f49d039b4fa89d828ca0719192557a82ccb3f5ce20d548905f70e89',
 };
 
 /** The source without comments and layout. */

@@ -9,6 +9,7 @@ import {
   bakeSlides,
   createBakeEnv,
   encodePicture,
+  encodeRgbPng,
   failureText,
   readPictureHeader,
   tileOrigins,
@@ -851,7 +852,13 @@ async function bytesOfBlob(b: Blob, n = 64): Promise<Uint8Array> {
 }
 
 /** A bake at scale 2 encoded: sizes, types, headers, opacity, hygiene. */
-async function encode(a: { subject: string; translucent?: boolean; maxBytes?: number }) {
+async function encode(a: {
+  subject: string;
+  translucent?: boolean;
+  maxBytes?: number;
+  /** E4b: the 1920 file replaced before the checks: one changed row inside a sampled tile, or cut at 90 %. */
+  alter1920?: 'row' | 'cut';
+}) {
   return withEnv({}, async (s) => {
     const pv = provider();
     const slide = a.translucent
@@ -876,7 +883,11 @@ async function encode(a: { subject: string; translucent?: boolean; maxBytes?: nu
     const made = await bake(s, slide, pv, { scale: 2 });
     if (!made.ok) return { ok: false as const, reason: made.reason, detail: made.detail };
     const canvases: OffscreenCanvas[] = [];
-    const r = await encodePicture(made, { canvases, ...(a.maxBytes ? { maxBytes: a.maxBytes } : {}) });
+    const r = await encodePicture(made, {
+      canvases,
+      ...(a.maxBytes ? { maxBytes: a.maxBytes } : {}),
+      ...(a.alter1920 ? { alter1920: alter1920(a.alter1920, made.opaque) } : {}),
+    });
     const hygiene = canvases.map((c) => c.width);
     if (!r.ok)
       return { ok: false as const, reason: r.reason, detail: r.detail, hygiene, madeOpaque: made.opaque };
@@ -897,6 +908,26 @@ async function encode(a: { subject: string; translucent?: boolean; maxBytes?: nu
     }
     return { ok: true as const, opaque: r.opaque, madeOpaque: made.opaque, pics, hygiene, ms: r.stats.ms };
   });
+}
+
+/** E4b: replace the 1920 file before the encoder's checks (header kept: only the round trip can see it). */
+function alter1920(how: 'row' | 'cut', opaque: boolean) {
+  return async (file: Blob, from: OffscreenCanvas): Promise<Blob> => {
+    if (how === 'cut') return file.slice(0, Math.floor(file.size * 0.9), 'image/png');
+    const t = tileOrigins(from.width, from.height, file.size)[10]!;
+    const changed = new OffscreenCanvas(from.width, from.height);
+    const cx = changed.getContext('2d', { alpha: !opaque })!;
+    cx.drawImage(from, 0, 0);
+    const row = cx.getImageData(t.x, t.y + 5, 128, 1);
+    for (let i = 0; i < row.data.length; i += 4) {
+      row.data[i] = (row.data[i]! + 40) % 256;
+      row.data[i + 3] = 255; // seen where the row was clear too
+    }
+    cx.putImageData(row, t.x, t.y + 5);
+    const out = opaque ? await encodeRgbPng(changed) : await changed.convertToBlob({ type: 'image/png' });
+    changed.width = 0;
+    return out;
+  };
 }
 
 /** E3: the 1920 copy against a live 1080p draw of the same slide (mean SSIM over the text boxes' rectangles). */
