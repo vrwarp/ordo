@@ -10,7 +10,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PrerenderKeys } from '../src/prerenderkeys.ts';
 import { cpuPool } from '../src/pool.ts';
 import { EDIT_PIN, login, OPERATE_PIN, sleep, startHub, type TestHub } from './helpers.ts';
-import { bigSlide, fullOf, presentationOf, textObject, uploadSlideFile } from './prerender-helpers.ts';
+import {
+  bigSlide,
+  fullOf,
+  makePng,
+  presentationOf,
+  textObject,
+  uploadSlideFile,
+} from './prerender-helpers.ts';
 
 let hub: TestHub | undefined;
 afterEach(async () => {
@@ -444,5 +451,158 @@ describe('the jobs (PK6, PK7, PK9)', () => {
     expect(spy).not.toHaveBeenCalled();
     void f;
     void textObject;
+  });
+});
+
+describe('key rows never lag a Go live (guidance 69: dirty, fillNow, the save race)', () => {
+  async function pre(slide = bigSlide()) {
+    const ed = await setup();
+    const f = fullOf(slide);
+    await uploadSlideFile(ed, f.pages);
+    const p = await ed.json<Presentation>('/presentations', {
+      method: 'POST',
+      json: presentationOf([f.standIn]),
+    });
+    return { ed, f, p };
+  }
+  /** A PrerenderKeys of its own on the test hub's library, with a pool the test controls. */
+  const own = (pool: () => { run: CpuPoolRun }, startDelayMs = 60_000) =>
+    new PrerenderKeys(hub!.lib, hub!.store, pool as never, {
+      live: () => 'idle',
+      log: hub!.log,
+      startDelayMs,
+    });
+  type CpuPoolRun = (...a: Parameters<ReturnType<typeof cpuPool>['run']>) => Promise<unknown>;
+
+  it('is dirty from a font change until its row exists, and not after (PK11)', async () => {
+    const { p } = await pre();
+    const pk = hub!.prerenderKeys;
+    // a presentation saved through the routes has its rows: clean
+    expect(pk.dirty(p.id)).toBe(false);
+    font('Inter', 'e'.repeat(64));
+    expect(pk.dirty(p.id)).toBe(true);
+    await pk.idle();
+    expect(pk.dirty(p.id)).toBe(false);
+    expect(hub!.lib.prerenderIndex.keySet(p.id)).toHaveLength(1);
+  });
+
+  it('fillNow fills at once, without the debounce or the pace (PK11)', async () => {
+    const { p } = await pre();
+    const old = hub!.lib.prerenderIndex.keySet(p.id)[0];
+    font('Inter', 'e'.repeat(64));
+    const t0 = Date.now();
+    expect(await hub!.prerenderKeys.fillNow([p.id])).toEqual([]);
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(hub!.prerenderKeys.dirty(p.id)).toBe(false);
+    expect(hub!.lib.prerenderIndex.keySet(p.id)).toHaveLength(1);
+    expect(hub!.lib.prerenderIndex.keySet(p.id)[0]).not.toBe(old);
+  });
+
+  it('a library that starts with stale rows is dirty before the scan and clean after fillNow (PK12)', async () => {
+    const { p } = await pre();
+    const plain = presentationOf([bigSlide('x', 3)], 'Plain');
+    const savedPlain = hub!.lib.savePresentation({ ...plain, rev: 1 }, { create: true });
+    hub!.db.prepare(`DELETE FROM prerender_keys`).run();
+    let calls = 0;
+    const pk = own(() => ({
+      run: (...a) => {
+        calls++;
+        return cpuPool().run(...(a as Parameters<ReturnType<typeof cpuPool>['run']>));
+      },
+    }));
+    pk.start();
+    expect(pk.dirty(p.id)).toBe(true);
+    expect(pk.dirty(savedPlain.id)).toBe(true);
+    expect(await pk.fillNow([p.id])).toEqual([]);
+    expect(rows(p.id)).toHaveLength(1);
+    expect(pk.dirty(p.id)).toBe(false);
+    // a presentation with no pre-rendered slide: clean with no pool call
+    const before = calls;
+    expect(await pk.fillNow([savedPlain.id])).toEqual([]);
+    expect(calls).toBe(before);
+    expect(pk.dirty(savedPlain.id)).toBe(false);
+    pk.stop();
+  });
+
+  it('fillNow gives the id back when the pool fails or is slow; it stays dirty (PK12)', async () => {
+    const { p } = await pre();
+    expect(hub!.prerenderKeys.dirty(p.id)).toBe(false);
+    const spy = vi.spyOn(cpuPool(), 'run').mockRejectedValue(new Error('pool down'));
+    font('Inter', 'e'.repeat(64));
+    expect(await hub!.prerenderKeys.fillNow([p.id])).toEqual([p.id]);
+    expect(hub!.prerenderKeys.dirty(p.id)).toBe(true);
+    // slow: cut by the deadline, still dirty
+    spy.mockImplementation(() => new Promise(() => {}));
+    font('Inter', 'd'.repeat(64));
+    expect(await hub!.prerenderKeys.fillNow([p.id], 30)).toEqual([p.id]);
+    expect(hub!.prerenderKeys.dirty(p.id)).toBe(true);
+  });
+
+  it('a save racing a font upload writes the new faces’ key (PK13)', async () => {
+    const { f } = await pre();
+    let open!: () => void;
+    const gate = new Promise<void>((r) => {
+      open = r;
+    });
+    const seen: { family: string }[][] = [];
+    const pk = own(() => ({
+      run: async (...a) => {
+        seen.push((a[1] as { fonts: { family: string }[] }).fonts);
+        if (seen.length === 1) await gate;
+        return cpuPool().run(...(a as Parameters<ReturnType<typeof cpuPool>['run']>));
+      },
+    }));
+    pk.start();
+    const edited = presentationOf([{ ...f.standIn, notes: undefined, id: 'big' }], 'Race');
+    const keys = pk.keysFor({ ...edited, rev: 1 } as Presentation);
+    await sleep(20);
+    font('Inter', 'e'.repeat(64));
+    open();
+    const out = await keys;
+    expect(seen).toHaveLength(2);
+    expect(seen[1]!.map((x) => x.family)).toContain('Inter');
+    const want = expected(f.full, f.standIn.prerender!.live);
+    expect(out.map((r) => r.key)).toEqual([want.key]);
+    pk.stop();
+  });
+
+  it('a goLive lists no key and no picture of a dirty presentation (ON-dirty)', async () => {
+    const { ed, p } = await pre();
+    const op = await login(hub!.url, OPERATE_PIN);
+    const pl = await ed.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
+    });
+    // the old key's picture is stored; then dirty, and filling fails: the pool is down
+    const key = hub!.lib.prerenderIndex.keySet(p.id)[0]!;
+    const pic = await ed.fetch(`/presentations/${p.id}/prerenders/${key}?size=1920`, {
+      method: 'PUT',
+      headers: { 'content-type': 'image/png' },
+      body: new Uint8Array(makePng(1920, 1080)),
+    });
+    expect(pic.status).toBe(201);
+    vi.spyOn(cpuPool(), 'run').mockRejectedValue(new Error('pool down'));
+    font('Inter', 'e'.repeat(64));
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    const st = await op.json<{ state: { resolved: { prerenderKeys?: string[]; prerenders?: unknown[] } } }>(
+      '/live',
+    );
+    expect(st.state.resolved.prerenderKeys ?? []).toEqual([]);
+    expect(st.state.resolved.prerenders ?? []).toEqual([]);
+  });
+
+  it('Go live right after a font upload serves the new key, not the old one (ON-dirty)', async () => {
+    const { ed, p } = await pre();
+    const old = hub!.lib.prerenderIndex.keySet(p.id)[0];
+    const op = await login(hub!.url, OPERATE_PIN);
+    const pl = await ed.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
+    });
+    font('Inter', 'e'.repeat(64));
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    const st = await op.json<{ state: { resolved: { prerenderKeys?: string[] } } }>('/live');
+    expect(st.state.resolved.prerenderKeys).toHaveLength(1);
+    expect(st.state.resolved.prerenderKeys![0]).not.toBe(old);
   });
 });

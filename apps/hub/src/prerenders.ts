@@ -908,7 +908,14 @@ export class PrerenderStore {
 export function goLiveExtras(
   lib: Library,
   presentations: Record<string, unknown>,
-  opts: { pages?: boolean } = {},
+  opts: {
+    pages?: boolean;
+    /**
+     * A presentation whose key rows may be stale (`PrerenderKeys.dirty`): its keys and pictures are not listed, so an
+     * old picture never serves as its own (the slides are drawn live, W33); its heads and shape files still are.
+     */
+    skipRows?: (id: string) => boolean;
+  } = {},
 ): {
   files: Record<string, FileRef>;
   slideHeads?: Record<string, { pages: string[] }>;
@@ -940,6 +947,7 @@ export function goLiveExtras(
         for (const used of head.uses.files) add(used);
       }
     }
+    if (opts.skipRows?.(id)) continue;
     const g = lib.prerenderIndex.goLive(id, (h) => lib.getFile(h));
     if (g.keys.length) prerenderKeys[id] = g.keys;
     if (g.rows.length) {

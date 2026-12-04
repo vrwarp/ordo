@@ -37,6 +37,7 @@ import { cpuPool } from './pool.ts';
 import { RevisionTitleBackfill } from './revisions.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { Collector, RefBackfill } from './collect.ts';
+import { playlistPresentationIds } from './liveview.ts';
 import { goLiveExtras, PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
 import {
@@ -294,6 +295,20 @@ export async function createLibraryProcess(
   });
   route('/internal/golive/:playlistId', async (req) => {
     const id = (req.params as { playlistId: string }).playlistId;
+    // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS (guidance 69): a font
+    // upload just before Go live must not leave the old picture serving as the slide's own. During a service (a
+    // second playlist prepared, W67) nothing is filled: the rows of a dirty presentation are just not listed.
+    const presIds = playlistPresentationIds(lib.playlists.get(id));
+    const stillDirty = new Set(
+      locks.mode === 'live'
+        ? presIds.filter((i) => prerenderKeys.dirty(i))
+        : await prerenderKeys.fillNow(presIds),
+    );
+    if (stillDirty.size)
+      log.warn(
+        { presentations: [...stillDirty] },
+        'going live without the pictures of presentations whose keys are not ready',
+      );
     const playlist = lib.playlists.get(id);
     if (!playlist) throw notFound(`Playlist ${id} not found`);
     const presentations: Record<string, unknown> = {};
@@ -318,7 +333,9 @@ export async function createLibraryProcess(
     }
     // Pre-rendered slides (design/29 §1.7): their heads, pages, shape files and pictures, the heads' pages, and the
     // keys and picture rows of each presentation: DB-only reads, present only when there is something.
-    const extras = goLiveExtras(lib, presentations);
+    const extras = goLiveExtras(lib, presentations, {
+      skipRows: (pid) => stillDirty.has(pid) || prerenderKeys.dirty(pid),
+    });
     Object.assign(files, extras.files);
     return {
       playlist,

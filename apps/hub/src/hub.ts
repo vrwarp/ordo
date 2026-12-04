@@ -161,11 +161,18 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     (id) => live.locks().presentations.has(id),
     disk,
   );
-  const live = new LiveService(db, librarySource(lib), log, {
-    snapshotIntervalMs: cfg.snapshotIntervalMs,
-    byRef: cfg.liveByRef,
-    prerender: cfg.prerender,
-  });
+  // the picture keys job is made below; the source asks it at goLive (guidance 69)
+  let keysJob: PrerenderKeys | undefined;
+  const live = new LiveService(
+    db,
+    librarySource(lib, () => keysJob),
+    log,
+    {
+      snapshotIntervalMs: cfg.snapshotIntervalMs,
+      byRef: cfg.liveByRef,
+      prerender: cfg.prerender,
+    },
+  );
   if (cfg.liveByRefWarning) log.warn({}, cfg.liveByRefWarning);
   logPrerender(cfg.prerender, log, true);
   const timeZone = () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone);
@@ -195,6 +202,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     log,
     open: () => cfg.prerender.store,
   });
+  keysJob = prerenderKeys;
   // One process: the service's state is always known.
   const liveView = { locks: () => live.locks(), mode: () => live.state.mode, known: () => true };
   const prerenders = new PrerenderStore(lib, store, liveView, { log, open: () => cfg.prerender.store });

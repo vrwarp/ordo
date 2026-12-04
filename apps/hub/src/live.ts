@@ -29,6 +29,7 @@ import type { Logger } from 'pino';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
 import { GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
+import { playlistPresentationIds } from './liveview.ts';
 
 export class LiveRejection extends Error {}
 
@@ -78,6 +79,11 @@ export interface LiveSource {
   savedAt?(playlistId: string): number | undefined;
   /** The in-process source: the inputs, resolved on the loop (`resolve`). */
   goLiveInputs(playlistId: string): GoLiveInputs | undefined;
+  /**
+   * The in-process source: bring the playlist's presentations' picture key rows up to date before a goLive resolves
+   * (`PrerenderKeys.fillNow`, guidance 69); a presentation still dirty after it lists no picture rows.
+   */
+  ready?(playlistId: string): Promise<void> | undefined;
   settings(): LiveSettings;
 }
 
@@ -139,9 +145,23 @@ export const PREPARE_BUSY_REASON =
 const PROGRESS_EVERY_MS = 100;
 const CANCELLED = 'cancelled';
 
+/** What the in-process source asks of the picture keys job (`PrerenderKeys`). */
+export type KeysState = {
+  dirty(id: string): boolean;
+  fillNow(ids: readonly string[]): Promise<string[]>;
+};
+
 /** The in-process source: reads straight from the Library. */
-export function librarySource(lib: Library): LiveSource {
+export function librarySource(lib: Library, keys?: () => KeysState | undefined): LiveSource {
+  const dirty = (id: string) => keys?.()?.dirty(id) ?? false;
   return {
+    // undefined (no wait at all, the goLive applies in order on this turn) when nothing of the playlist is dirty
+    ready(playlistId) {
+      const k = keys?.();
+      const ids = k ? playlistPresentationIds(lib.playlists.get(playlistId)) : [];
+      if (!k || !ids.some((id) => k.dirty(id))) return undefined;
+      return k.fillNow(ids).then(() => undefined);
+    },
     goLiveInputs(playlistId) {
       const playlist = lib.playlists.get(playlistId);
       if (!playlist) return undefined;
@@ -156,8 +176,9 @@ export function librarySource(lib: Library): LiveSource {
           const h = lib.slideFiles.head(ref);
           return h ? { pages: h.pages } : undefined;
         },
-        prerenders: (id) => lib.prerenderIndex.goLive(id, (h) => lib.getFile(h)).rows,
-        prerenderKeys: (id) => lib.prerenderIndex.keySet(id),
+        // a presentation whose key rows may be stale lists none: an old picture never serves as its own (W33)
+        prerenders: (id) => (dirty(id) ? [] : lib.prerenderIndex.goLive(id, (h) => lib.getFile(h)).rows),
+        prerenderKeys: (id) => (dirty(id) ? [] : lib.prerenderIndex.keySet(id)),
         fonts: () => lib.listFonts(),
         looks: s.looks,
         general: s.general,
@@ -218,6 +239,8 @@ export class LiveService {
   private goLiveGen = 0;
   /** Playlists of goLives sent and not yet applied or refused, by count. */
   private pendingGoLives = new Map<string, number>();
+  /** goLives of the in-process source waiting for their picture keys (`LiveSource.ready`). */
+  private readyWaits = 0;
   private preps = new Map<string, Prep>();
   private worker?: GoLiveWorker;
   /** Warnings from the last restore (tests and diagnostics). */
@@ -896,7 +919,46 @@ export class LiveService {
       this.goLiveChain = p.catch(() => undefined);
       return p;
     }
+    const wait =
+      cmd.k === 'goLive' &&
+      'playlistId' in cmd &&
+      !('resolved' in cmd) &&
+      trusted &&
+      this.state.mode === 'idle'
+        ? this.source.ready?.(cmd.playlistId)
+        : undefined;
+    if (wait && cmd.k === 'goLive' && 'playlistId' in cmd) {
+      // The in-process source: the picture key rows are brought up to date first (at most a few seconds); an End
+      // service sent meanwhile cancels this goLive as it does a prepared one, and the commands sent behind it wait
+      // for it, so they apply to the new playlist in the order they were sent.
+      const playlistId = cmd.playlistId;
+      const gen = this.goLiveGen;
+      this.pendingGoLives.set(playlistId, (this.pendingGoLives.get(playlistId) ?? 0) + 1);
+      this.readyWaits++;
+      const p = this.goLiveChain
+        .then(() => wait)
+        .then(() =>
+          this.enqueue(() => {
+            if (gen !== this.goLiveGen) throw new LiveRejection(GOLIVE_ENDED_REASON);
+            return this.submit(cmd, origin);
+          }),
+        )
+        .finally(() => {
+          this.readyWaits--;
+          const n = (this.pendingGoLives.get(playlistId) ?? 1) - 1;
+          if (n > 0) this.pendingGoLives.set(playlistId, n);
+          else this.pendingGoLives.delete(playlistId);
+        });
+      this.goLiveChain = p.catch(() => undefined);
+      return p;
+    }
     if (cmd.k === 'endService' && trusted) this.cancelPendingGoLives();
+    if (this.readyWaits > 0) {
+      // behind a goLive that waits for its picture keys: keep the order the commands were sent in
+      const p = this.goLiveChain.then(() => this.enqueue(() => this.submit(cmd, origin)));
+      this.goLiveChain = p.catch(() => undefined);
+      return p;
+    }
     return this.enqueue(() => this.submit(cmd, origin));
   }
 

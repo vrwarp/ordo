@@ -36,6 +36,8 @@ import type { Store } from './store.ts';
 export const KEYS_START_DELAY_MS = 120_000;
 /** Changes of one burst (a Google font's subsets, an import's media) share one recompute. */
 const DEBOUNCE_MS = 300;
+/** Go live's `fillNow` waits at most this for the playlist's presentations' rows (else lists no rows for the rest). */
+export const FILL_NOW_DEADLINE_MS = 3000;
 /** The pause between two slides of a job: it never holds the library's loop. */
 const JOB_PAUSE_MS = 5;
 /**
@@ -83,6 +85,20 @@ export class PrerenderKeys {
   private pending = new Set<string>();
   private debounce?: NodeJS.Timeout;
   private idleWaiters: (() => void)[] = [];
+  /** Bumped by every font or media change: a key computed across a bump may carry faces that are gone. */
+  private gen = 0;
+  /** false from the start until the start-up scan has listed the presentations to look at. */
+  private scanned = false;
+  /** Before the scan: the presentations a fill completed for (they are not dirty). */
+  private clean = new Set<string>();
+  /** Listed by the start-up scan and not yet filled. */
+  private unscanned = new Set<string>();
+  /** A fill that ended without every row (a pool error, a change during it, cut by live or the deadline). */
+  private failed = new Set<string>();
+  /** The presentation a fill is working on. */
+  private current?: string;
+  /** One fill at a time: the paced job and `fillNow` share it. */
+  private chain: Promise<void> = Promise.resolve();
 
   constructor(lib: Library, store: Store, pool: () => Pool, opts: KeysOptions) {
     this.lib = lib;
@@ -99,6 +115,22 @@ export class PrerenderKeys {
    */
   async keysFor(p: Presentation): Promise<PrerenderKeyRow[]> {
     if (!this.isOpen()) return [];
+    // A font or media change during the pool's await would make these rows carry faces the library no longer has,
+    // and the caller saves them as the new revision's only rows: plan again once (guidance 69 change 4). The check and
+    // the return are one turn with the caller's save, so nothing can land between them.
+    for (let tries = 0; ; tries++) {
+      const gen = this.gen;
+      const out = await this.keysOnce(p);
+      if (gen === this.gen) return out;
+      if (tries === 1) {
+        // changed twice: saved as is, the job repairs it and the presentation is dirty meanwhile
+        this.later(new Set([p.id]));
+        return out;
+      }
+    }
+  }
+
+  private async keysOnce(p: Presentation): Promise<PrerenderKeyRow[]> {
     const out: PrerenderKeyRow[] = [];
     const todo: Work[] = [];
     let prev: Map<string, ReturnType<Library['prerenderIndex']['keysAt']>> | undefined;
@@ -260,6 +292,63 @@ export class PrerenderKeys {
 
   // ── the jobs ────────────────────────────────────────────────────────────────────────────────────────────
 
+  /**
+   * Whether this presentation's rows may be older than its fonts, pictures or revision (a Go live then lists no
+   * picture of it rather than an old one as its own). Before the start-up scan every presentation not yet filled is.
+   * Closed switch: never.
+   */
+  dirty(id: string): boolean {
+    if (!this.isOpen()) return false;
+    return (
+      (!this.scanned && !this.clean.has(id)) ||
+      this.unscanned.has(id) ||
+      this.pending.has(id) ||
+      this.queue.has(id) ||
+      this.current === id ||
+      this.failed.has(id)
+    );
+  }
+
+  /**
+   * Go live: bring these presentations' rows up to date now, unpaced, one fill at a time with the job. Returns the
+   * ids still dirty when `deadlineMs` passed (their rows are then not listed). The common case (nothing dirty) awaits
+   * nothing.
+   */
+  async fillNow(ids: readonly string[], deadlineMs = FILL_NOW_DEADLINE_MS): Promise<string[]> {
+    if (!this.isOpen() || this.stopped) return [];
+    const todo = [...new Set(ids)].filter((id) => this.dirty(id));
+    if (!todo.length) return [];
+    const end = Date.now() + deadlineMs;
+    const work = (async () => {
+      for (const id of todo) {
+        if (Date.now() > end || this.stopped) break;
+        this.pending.delete(id);
+        this.queue.delete(id);
+        await this.serial(() => this.fill(id, { force: true }));
+      }
+    })();
+    let t: NodeJS.Timeout | undefined;
+    await Promise.race([
+      work,
+      new Promise<void>((r) => {
+        t = setTimeout(r, deadlineMs);
+        t.unref();
+      }),
+    ]);
+    clearTimeout(t);
+    this.settle();
+    return todo.filter((id) => this.dirty(id));
+  }
+
+  private serial(fn: () => Promise<unknown>): Promise<void> {
+    const p = this.chain.then(fn).then(
+      () => undefined,
+      (e) => this.opts.log.warn({ err: (e as Error).message }, 'the pre-render keys job failed'),
+    );
+    this.chain = p;
+    return p;
+  }
+
   /** Hooks the library's changes and arms the start-up fill. */
   start(): void {
     this.lib.onChange((changes) => this.onChanges(changes));
@@ -281,7 +370,10 @@ export class PrerenderKeys {
 
   /** The service started or ended: a held job resumes at End service. */
   onLiveMode(mode: 'idle' | 'live'): void {
-    if (mode === 'idle') this.kick();
+    if (mode !== 'idle') return;
+    // a fill that ended without every row is tried again once per End service
+    for (const id of this.failed) this.queue.add(id);
+    this.kick();
   }
 
   /** Resolves when no job is queued, waiting for its debounce or running (tests, and a clean stop). */
@@ -304,15 +396,20 @@ export class PrerenderKeys {
     for (const c of changes) {
       if (c.kind === 'font') {
         this.faceCache = undefined;
+        this.gen++;
         all = true;
-      } else if (c.kind === 'media') all = true;
-      else if (
-        c.kind === 'presentation' &&
-        !c.deleted &&
-        c.entity &&
-        this.lacksRows(c.entity as Presentation)
-      )
-        ids.add(c.id);
+      } else if (c.kind === 'media') {
+        this.gen++;
+        all = true;
+      } else if (c.kind === 'presentation' && c.deleted) {
+        for (const set of [this.unscanned, this.failed, this.pending, this.queue, this.clean])
+          set.delete(c.id);
+      } else if (c.kind === 'presentation' && !c.deleted && c.entity) {
+        // a save through the routes wrote its rows with the revision (`keysFor`, gen-checked): that presentation is
+        // up to date; a writer that saved without keys is filled by the job
+        if (this.lacksRows(c.entity as Presentation)) ids.add(c.id);
+        else this.done(c.id);
+      }
     }
     if (all) for (const id of this.lib.prerenderIndex.presentationsWithKeys()) ids.add(id);
     if (ids.size) this.later(ids);
@@ -332,7 +429,12 @@ export class PrerenderKeys {
 
   private scanAll(): void {
     if (!this.isOpen()) return;
-    const ids = this.lib.prerenderIndex.presentationsMentioningPrerender();
+    const ids = this.lib.prerenderIndex
+      .presentationsMentioningPrerender()
+      .filter((id) => !this.clean.has(id));
+    for (const id of ids) this.unscanned.add(id);
+    this.scanned = true;
+    this.clean.clear();
     if (ids.length) this.later(new Set(ids));
   }
 
@@ -364,7 +466,7 @@ export class PrerenderKeys {
         if (this.opts.live() === 'live') break;
         const id = this.queue.values().next().value as string;
         this.queue.delete(id);
-        await this.fill(id);
+        await this.serial(() => this.fill(id));
       }
     } catch (e) {
       this.opts.log.warn({ err: (e as Error).message }, 'the pre-render keys job failed');
@@ -374,26 +476,75 @@ export class PrerenderKeys {
     }
   }
 
-  /** The current revision's missing rows, one slide at a time: a row that exists (same sig) is left alone. */
-  private async fill(id: string): Promise<void> {
-    if (!this.isOpen()) return;
+  /**
+   * The current revision's missing rows, one slide at a time: a slide whose newest row has the sig is left alone.
+   * True when every pre-rendered slide with a plan has its row (the presentation is clean); false when a row is
+   * missing (pool error, a change during the computation, cut by live), and the id stays dirty (`failed`).
+   * `force` (Go live's `fillNow`): not paused for a live service.
+   */
+  private async fill(id: string, opts: { force?: boolean } = {}): Promise<boolean> {
+    if (!this.isOpen()) return false;
     const p = this.lib.presentations.get(id);
-    if (!p) return;
+    if (!p) {
+      this.done(id);
+      return true;
+    }
     const idx = this.lib.prerenderIndex;
-    for (const sec of p.sections ?? [])
-      for (const slide of sec.slides) {
-        if (this.stopped || !slide.prerender) continue;
-        const w = this.plan(slide);
-        if (!w) continue;
-        // skip only when the slide's NEWEST row has the sig: an older row with it is computed again and re-put last
-        if (idx.newestKeyRow(id, p.rev, slide.id)?.sig === w.sig) continue;
-        const rows = await this.compute([w]);
-        if (rows.length) idx.addKeys(id, p.rev, rows);
-        await new Promise((r) => setTimeout(r, JOB_PAUSE_MS));
-        if (this.opts.live() === 'live') {
-          this.queue.add(id);
-          return;
+    let ok = true;
+    this.current = id;
+    try {
+      for (const sec of p.sections ?? [])
+        for (const slide of sec.slides) {
+          if (this.stopped) return false;
+          if (!slide.prerender) continue;
+          let added = false;
+          for (let tries = 0; tries < 2 && !added; tries++) {
+            const gen = this.gen;
+            const w = this.plan(slide);
+            if (!w) {
+              added = true;
+              break;
+            }
+            // skip only when the slide's NEWEST row has the sig: an older row with it is computed again and re-put last
+            if (idx.newestKeyRow(id, p.rev, slide.id)?.sig === w.sig) {
+              added = true;
+              break;
+            }
+            let rows: PrerenderKeyRow[] = [];
+            try {
+              rows = await this.compute([w]);
+            } catch (e) {
+              this.opts.log.warn({ err: (e as Error).message }, 'the pre-render keys job failed');
+              break;
+            }
+            // a font or media change during the computation: the row would carry faces that are gone; plan again
+            if (gen !== this.gen) continue;
+            if (rows.length) {
+              idx.addKeys(id, p.rev, rows);
+              added = true;
+            } else break;
+          }
+          if (!added) ok = false;
+          await new Promise((r) => setTimeout(r, JOB_PAUSE_MS));
+          if (!opts.force && this.opts.live() === 'live') {
+            this.queue.add(id);
+            return false;
+          }
         }
-      }
+    } finally {
+      this.current = undefined;
+    }
+    if (ok) this.done(id);
+    else {
+      this.failed.add(id);
+      this.opts.log.warn({ presentationId: id }, 'a presentation is left with pre-render keys missing');
+    }
+    return ok;
+  }
+
+  private done(id: string): void {
+    this.unscanned.delete(id);
+    this.failed.delete(id);
+    if (!this.scanned) this.clean.add(id);
   }
 }

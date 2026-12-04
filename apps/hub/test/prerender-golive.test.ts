@@ -4,7 +4,8 @@
  * picture rows of each presentation; a bundle without them still prepares.
  */
 import { type Presentation, type ResolvedPlaylist, degradedKind, newId } from '@ordo/domain';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cpuPool } from '../src/pool.ts';
 import { prepareGoLive } from '../src/golive-worker.ts';
 import { HEADER_INTERNAL } from '../src/http.ts';
 import { EDIT_PIN, login, OPERATE_PIN, startHub, type TestHub } from './helpers.ts';
@@ -18,6 +19,7 @@ const SHAPE_FILE = 'e'.repeat(64);
 let hub: TestHub | undefined;
 let tp: TwoProcesses | undefined;
 afterEach(async () => {
+  vi.restoreAllMocks();
   await hub?.cleanup();
   await tp?.close();
   hub = tp = undefined;
@@ -216,6 +218,48 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
     const c = await bundleOf(tp, s.playlistId);
     expect(c.prerenders![s.p.id]).toMatchObject([{ key: s.key, size: 1920 }]);
     expect(c.prerenders![s.p.id]![0]!.standby).toBeUndefined();
+  });
+});
+
+describe('the bundle route and the picture keys (guidance 69, two processes)', () => {
+  const inter = (t: TwoProcesses) => {
+    const f = t.lib.lib.upsertFont({
+      family: 'Inter',
+      weight: 400,
+      style: 'normal',
+      file: { hash: 'e'.repeat(64), bytes: 10, mime: 'font/ttf', path: `fonts/${'e'.repeat(64)}.ttf` },
+      source: 'upload',
+    });
+    t.lib.lib.emit([{ kind: 'font', id: f.id, entity: f }]);
+  };
+  const addFile = (h: string) =>
+    tp!.lib.lib.addFile({
+      hash: h,
+      bytes: 40,
+      mime: 'application/json',
+      path: `media/${h.slice(0, 2)}/${h}.json`,
+    });
+
+  it('Go live right after a font upload serves the new key, not the old picture as the slide\u2019s own', async () => {
+    tp = await twoProcesses();
+    const s = await seed(tp.base, addFile);
+    inter(tp);
+    const b = await bundleOf(tp, s.playlistId);
+    expect(b.prerenderKeys?.[s.p.id]).toHaveLength(1);
+    expect(b.prerenderKeys?.[s.p.id]?.[0]).not.toBe(s.key);
+    // the old key's picture is at most a stand-by
+    expect((b.prerenders?.[s.p.id] ?? []).every((r) => r.standby === true)).toBe(true);
+  });
+
+  it('lists no key and no picture of a presentation it could not fill, and keeps its head', async () => {
+    tp = await twoProcesses();
+    const s = await seed(tp.base, addFile);
+    vi.spyOn(cpuPool(), 'run').mockRejectedValue(new Error('pool down'));
+    inter(tp);
+    const b = await bundleOf(tp, s.playlistId);
+    expect(b.prerenderKeys?.[s.p.id]).toBeUndefined();
+    expect(b.prerenders?.[s.p.id]).toBeUndefined();
+    expect(b.slideHeads?.[s.f.name]).toBeDefined();
   });
 });
 
