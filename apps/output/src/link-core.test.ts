@@ -2148,6 +2148,42 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
+  it('the fill takes pictures after the media they have no fallback for, nearest cue first; a GO fetches nothing again (guidance 63 T5)', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    const [picS2, picS1, vid, img] = ['a', 'b', 'c', 'd'].map((c) => c.repeat(64));
+    const r = liveState().resolved!;
+    const files = [
+      { hash: picS2!, bytes: 10, mime: 'image/webp' },
+      { hash: picS1!, bytes: 10, mime: 'image/webp' },
+      { hash: vid!, bytes: 10, mime: 'video/mp4' },
+      { hash: img!, bytes: 10, mime: 'image/png' },
+    ];
+    const row = (file: string, slideId: string) => ({
+      presentationId: 'song',
+      slideId,
+      key: file,
+      size: 1920 as const,
+      file,
+    });
+    const prerenders = [row(picS2!, 's2'), row(picS1!, 's1')];
+    // no cue live yet: pictures by playlist order, all after the media
+    t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...r, files, prerenders } })));
+    await tick(40);
+    expect(asked).toEqual([img, vid, picS1, picS2]);
+    // a GO changes no file: nothing is fetched again
+    t.hub.emit('state', stateMsg({ ...slideLive(1), seq: 4, resolved: { ...r, files, prerenders } }));
+    await tick(40);
+    expect(asked).toEqual([img, vid, picS1, picS2]);
+    t.close();
+  });
+
   /** A pictured service live on cue 0 (cue 1 armed), the hub's pictures on; nothing answered by the fakes. */
   async function pictured0() {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });

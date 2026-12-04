@@ -14,6 +14,7 @@ import {
   type Slide,
   drawnMediaIds,
   isHiddenCue,
+  manifestFiles,
   playableFile,
   screenFiles,
   stillFile,
@@ -70,6 +71,7 @@ import {
   type Transport,
   type WorkerName,
 } from './host-protocol.ts';
+import { type FillRanks, fillOrder, pictureRanks } from './fill-order.ts';
 import { LaneStats } from './lane-stats.ts';
 import { LATE_HOLD_MS, LATE_REDRAW_MAX_MS, LATE_RESTARTS, REFRESH_FADE_MS } from './late.ts';
 import { SlotPair } from './media.ts';
@@ -2240,7 +2242,22 @@ export class LinkCore {
     if (sig === this.manifestSig) return;
     this.manifestSig = sig;
     this.manifestFiles = [...files.values()];
-    void this.fill(this.manifestFiles, new Set(fonts.keys()), sig, state.mode === 'live');
+    // B1 (guidance 63 step 2): pictures after the media they have no fallback for, nearest cue first; ranked from
+    // the live position when the fill starts (a GO never restarts the fill: it is not in the sig).
+    const media = new Set(
+      manifestFiles(Object.values(state.resolved?.media ?? {}), state.resolved?.fonts ?? []).map(
+        (f) => f.hash,
+      ),
+    );
+    for (const h of fonts.keys()) media.add(h);
+    const ranks = pictureRanks(
+      state.cues,
+      state.mode === 'live' ? state.live : undefined,
+      state.resolved?.prerenders ?? [],
+      media,
+      PICTURE_MAX_WIDTH,
+    );
+    void this.fill(this.manifestFiles, new Set(fonts.keys()), sig, state.mode === 'live', ranks);
   }
 
   /** The body of a service-cache file: from the operator while it is the authority, else the hub. */
@@ -2269,6 +2286,7 @@ export class LinkCore {
     fontHashes: Set<string>,
     sig: string,
     live: boolean,
+    ranks: Pick<FillRanks, 'near' | 'pictures'> = { near: new Set(), pictures: new Map() },
   ): Promise<void> {
     // The previous fill's queue stops; of its downloads only those whose file left the manifest are
     // cancelled, the rest keep going and this fill joins them (review 2026-11-04 item 11).
@@ -2285,9 +2303,8 @@ export class LinkCore {
       return !ff || (!ff.gaveUp && ff.next <= now);
     });
     const deferred = files.length - due.length;
-    // Fonts first, then images, then everything else (videos).
-    const rank = (f: ManifestFile) => (fontHashes.has(f.hash) ? 0 : f.mime.startsWith('image/') ? 1 : 2);
-    const sorted = [...due].sort((a, b) => rank(a) - rank(b));
+    // Fonts first, then images (and the near cues' pictures), then everything else (videos), then the far pictures.
+    const sorted = fillOrder(due, { fonts: fontHashes, ...ranks });
     const total = new Set(files.map((f) => f.hash)).size;
     this.cacheProgress = { ready: 0, total };
     const t0 = performance.now();

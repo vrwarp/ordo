@@ -1,0 +1,13 @@
+c1az: pictures rank as any image (fonts, images, the rest). Red: apps/output/src/fill-order.test.ts 'fonts, media images and near pictures, ...', apps/output/src/link-core.test.ts 'the fill takes pictures after the media ...'.
+
+diff --git a/apps/output/src/fill-order.ts b/apps/output/src/fill-order.ts
+--- a/apps/output/src/fill-order.ts
++++ b/apps/output/src/fill-order.ts
+@@ -20,7 +20,6 @@
+ export function fillOrder(files: readonly ManifestFile[], o: FillRanks): ManifestFile[] {
+   const rank = (f: ManifestFile) => {
+     if (o.fonts.has(f.hash)) return 0;
+-    if (o.pictures.has(f.hash)) return o.near.has(f.hash) ? 1 : 3;
+     return f.mime.startsWith('image/') ? 1 : 2;
+   };
+   return files
