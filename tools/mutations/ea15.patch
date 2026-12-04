@@ -2,10 +2,10 @@ ea15: a late send's hold runs from its GO, not from dueFrom. Red: e2e/flipring.t
 Run: pnpm mutate ea15 -- npx vitest run e2e/flipring.test.ts
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
-index b9ea991..bb47b1b 100644
+index eb1ab49..7072a1e 100644
 --- a/e2e/flipring.ts
 +++ b/e2e/flipring.ts
-@@ -406,7 +406,7 @@ export function classifyLost(input: {
+@@ -414,7 +414,7 @@ export function classifyLost(input: {
      else {
        hold = holdVerdict(
          {
@@ -13,4 +13,4 @@ index b9ea991..bb47b1b 100644
 +          holdMs: flipAt - go.at,
            ...(input.holdsByIndex?.get(i) ??
              holdInputsFor(go, flipAt, successorAt, input.lagGaps, input.giveups)),
-         },
+           ...(flip!.what === 'standin' && go.schedMs !== undefined ? { schedMs: go.schedMs } : {}),

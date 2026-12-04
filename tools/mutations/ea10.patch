@@ -2,15 +2,15 @@ ea10: per-GO hold figures looked up by cue, not by the GO's index. Red: e2e/flip
 Run: pnpm mutate ea10 -- npx vitest run e2e/flipring.test.ts
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
-index b9ea991..69c9521 100644
+index eb1ab49..4f82820 100644
 --- a/e2e/flipring.ts
 +++ b/e2e/flipring.ts
-@@ -407,7 +407,7 @@ export function classifyLost(input: {
+@@ -415,7 +415,7 @@ export function classifyLost(input: {
        hold = holdVerdict(
          {
            holdMs: flipAt - from,
 -          ...(input.holdsByIndex?.get(i) ??
 +          ...(input.holdsByIndex?.get(go.cue) ??
              holdInputsFor(go, flipAt, successorAt, input.lagGaps, input.giveups)),
+           ...(flip!.what === 'standin' && go.schedMs !== undefined ? { schedMs: go.schedMs } : {}),
          },
-         boundMs,
