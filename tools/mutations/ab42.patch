@@ -1,0 +1,15 @@
+ab42: a picture's hub read has no timeout (a slow hub holds the picture slot). Red: apps/output/src/asset.worker.test.ts (a hub read longer than the read timeout reports unavailable).
+Run: pnpm mutate ab42 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -286,7 +286,7 @@
+       if (!go) return;
+       let decodeStartAt: number | undefined;
+       const timer = setTimeout(
+-        () => abort.abort(new UnavailableError('picture read timed out')),
++        () => undefined,
+         PICTURE_READ_TIMEOUT_MS,
+       );
+       try {

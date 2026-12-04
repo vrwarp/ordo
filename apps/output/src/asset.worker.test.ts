@@ -2589,4 +2589,42 @@ describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)
     expect(replies.filter((r) => r.t === 'picture')).toEqual([]);
     send({ t: 'cancel', keys: ['h2'] });
   });
+
+  it('a hub read longer than the read timeout reports unavailable once and frees the picture slot', async () => {
+    replies.length = 0;
+    hangingReads.length = 0;
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval'] });
+    try {
+      send({
+        t: 'picture',
+        job: {
+          kind: 'picture',
+          layer: 1,
+          key: 'h3',
+          hash: 'hang3.png',
+          w: 1920,
+          h: 1080,
+          cue: 4,
+          role: 'live',
+          rank: 1,
+          gen: 5,
+          job: 31,
+          go: 1,
+        },
+      });
+      await vi.waitFor(() => expect(hangingReads).toEqual(['hang3.png']));
+      vi.advanceTimersByTime(2000);
+      await vi.waitFor(() => expect(replies.filter((r) => r.t === 'picture')).toHaveLength(1));
+      expect(replies.find((r) => r.t === 'picture')).toMatchObject({
+        key: 'h3',
+        job: 31,
+        outcome: 'error',
+        cause: 'unavailable',
+      });
+    } finally {
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['setInterval'] });
+    }
+  });
 });
