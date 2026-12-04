@@ -92,6 +92,20 @@ const event = (e: Record<string, unknown>) =>
   apiJson(api, 'live/events', { post: { id: `b1-${Date.now()}-${evN++}`, event: e } });
 const goTo = (cue: number) => event({ k: 'go', cueIndex: cue, at: Date.now() });
 
+/**
+ * Void guard of every arm that is not a stall arm: no watchdog verdict and no respawn since `since` (mono). A chaos
+ * hold of a live job longer than the hung limit, or a fresh worker judged silent, would otherwise let the arm pass
+ * through the respawn path instead of the path it names (found with S7b, continuation 3).
+ */
+function noVerdict(s: Snap, since: number): void {
+  expect(
+    s.trace.records
+      .filter((r) => (r.kind === 'respawn' || r.kind === 'stall') && r.mono >= since)
+      .map((r) => [r.kind, r.why ?? '', r.gen, Math.round(r.mono - since)]),
+    'void: the watchdog judged the asset worker during the arm',
+  ).toEqual([]);
+}
+
 test.describe('B1 pictures, hub without LibreOffice', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium only (the B1 output arms)');
 
@@ -213,7 +227,10 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
     if (!f) throw new Error(`cue ${cue} (GO ${g.go}): never flipped`);
     const gu = s.trace.records.find((r) => r.kind === 'giveup' && r.go === g.go);
     const v = holdVerdict({ holdMs: f.at - g.mono, giveupLatenessMs: gu?.lateness }, HOLD_BOUND_MS);
-    return { g, f, v };
+    // Printed, not subtracted: how far the GO's `at` was ahead of this window's hub clock estimate (the flip and the
+    // give-up wait for it) and the estimate's round trip.
+    const line = `${v.line}; at ahead of hub clock ${g.schedMs ?? '?'} ms (rtt ${g.rttMs ?? '?'})`;
+    return { g, f, v: { ...v, line } };
   }
 
   test('stand-in: prepared cues never show a stand-in; every first flip is the picture or the fallback within the bound', async ({
@@ -256,6 +273,32 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await p.waitForTimeout(STANDIN_REPLACE_MS + 500);
       const s = await snap(p, 'standin');
       const h = holdOf(s, 9);
+      if (!h.v.ok) {
+        // On a failure: the link trace and the flip ring around the hold (ms from the GO's receipt).
+        console.log(
+          'Q125 jump trace',
+          JSON.stringify(
+            s.trace.records
+              .filter((r) => r.mono > h.g.mono - 5 && r.mono < h.g.mono + 220)
+              .map((r) => [
+                r.kind,
+                r.what ?? '',
+                r.jobKind ?? '',
+                r.key.slice(0, 6),
+                Math.round((r.mono - h.g.mono) * 10) / 10,
+              ]),
+          ),
+        );
+        console.log(
+          'Q125 jump ring',
+          JSON.stringify(
+            s.ring.records
+              .filter((r) => r.at > h.g.mono - 5 && r.at < h.g.mono + 220)
+              .map((r) => ({ ...r, at: Math.round((r.at - h.g.mono) * 10) / 10 })),
+          ),
+        );
+      }
+      noVerdict(s, h.g.mono);
       const fl = flipsOf(s, h.g);
       expect(fl[0]!.what, 'first presentation of the jumped-to cue').toBe('standin');
       expect(fl[0]!.at - h.g.mono, 'not before the give-up').toBeGreaterThanOrEqual(
@@ -295,6 +338,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       const s = await snap(p, 'standin');
       const g9 = goOf(s, 9);
       const g3 = goOf(s, 3);
+      noVerdict(s, g9.mono);
       expect(
         flipsOf(s, g9).filter((r) => r.what === 'standin'),
         'cue 9 showed its stand-in',
@@ -425,6 +469,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         await p.waitForTimeout(1000);
         const s = await snap(p, 'P1');
         const h = holdOf(s, P);
+        noVerdict(s, h.g.mono);
         const fl = flipsOf(s, h.g);
         console.log(
           `P1 ${cause}: ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - h.g.mono)]))}; ${h.v.line}`,
@@ -546,7 +591,10 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await hook(p, 'pictureDelay', 300, 'decode');
       await hook(p, 'fallbackDelay', 300);
       await goTo(A);
-      await p.waitForTimeout(100);
+      // 200 ms: A's stand-in (one short job, never held) has run before B, so B's cancel never races a start of it
+      // in flight (a run at 15:10Z: A's sends at +50 on a busy link, its stand-in started at +121, the cancel
+      // emitted at +112 still on its way); A's picture and fallback are held to +300, well after B.
+      await p.waitForTimeout(200);
       await goTo(B);
       await p.waitForTimeout(2500);
       // The hooks off: a job of A still queued (not cancelled) would now run and end.
@@ -562,10 +610,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       expect(spansA.filter((r) => r.kind === 'jobstart').length, 'void: no job of A started').toBeGreaterThan(
         0,
       );
-      expect(
-        s.trace.records.filter((r) => (r.kind === 'respawn' || r.kind === 'stall') && r.mono >= gA.mono),
-        'void: the watchdog judged the worker (its jobs died with it, not by a cancel)',
-      ).toEqual([]);
+      noVerdict(s, gA.mono); // A's jobs must not die with a respawned worker instead of by a cancel
       const startedA = spansA.filter((r) => r.kind === 'jobstart' && r.mono > gB.mono);
       console.log(
         `S7b: A sends ${JSON.stringify(sendsA.map((r) => [r.jobKind, r.role, Math.round(r.mono - gA.mono)]))}, A spans ${JSON.stringify(spansA.map((r) => [r.kind, r.jobKind, Math.round(r.mono - gA.mono), r.cancelled ?? false]))}, A cancels ${JSON.stringify(s.trace.records.filter((r) => (r.kind === 'pcancel' || r.kind === 'fbcancel') && r.cue === A).map((r) => [r.kind, Math.round(r.mono - gA.mono)]))}, B at +${Math.round(gB.mono - gA.mono)}`,

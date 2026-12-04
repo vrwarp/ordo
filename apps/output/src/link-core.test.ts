@@ -2088,6 +2088,38 @@ describe('link worker core: B1 pictures (C1)', () => {
   const pictureMsgs = (r: { toRender: { t: string }[]; toAsset: { t: string }[] }) =>
     [...r.toRender, ...r.toAsset].filter((m) => PICTURE_T.has(m.t) || 'fallback' in m);
 
+  for (const picture of ['on', 'off'] as const)
+    it(`pictures ${picture}: a GO's trace record says how far its \`at\` was ahead of the hub clock (its flip waits for it) and the clock's round trip`, async () => {
+      const t = setup({ picture, fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+      await tick(20);
+      for (const [cue, ahead] of [
+        [1, 300],
+        [2, -50],
+      ] as const) {
+        const st = t.core.state();
+        t.core.injectDelta({
+          t: 'live.delta',
+          v: 1,
+          seq: st.seq + 1,
+          fromSeq: st.seq,
+          event: { k: 'go', cueIndex: cue, at: Date.now() + ahead },
+        });
+        await tick(10);
+      }
+      t.close();
+      const gos = t.core.traceSnapshot().records.filter((r) => r.kind === 'go' && !r.dup && r.cue > 0);
+      expect(gos.map((r) => r.cue)).toEqual([1, 2]);
+      expect(gos[0]!.schedMs).toBeGreaterThan(250);
+      expect(gos[0]!.schedMs).toBeLessThanOrEqual(300);
+      expect(gos[1]!.schedMs).toBe(0);
+      expect(gos.every((r) => typeof r.rttMs === 'number')).toBe(true);
+    });
+
   it('pictures off: the trace (test mode) still marks each GO received, numbered, and its base slide flip sent (arm H off windows)', async () => {
     const t = setup({ picture: 'off', fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     await t.core.start();

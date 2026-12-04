@@ -578,13 +578,18 @@ export class LinkCore {
 
     this.link.mirror.on('change', ({ event }) => {
       // B1: the GO is stamped here, in the handler, before the state is applied (the 150 ms anchor, Q127.a).
-      const ev = event as { k?: string; cueIndex?: number } | undefined;
+      const ev = event as { k?: string; cueIndex?: number; at?: number } | undefined;
       if (ev?.k === 'go') this.lastGoAt = monoNow();
       if (ev?.k === 'go' && typeof ev.cueIndex === 'number') {
-        if (this.pictures && this.picturesActive()) this.pictures.goReceived(ev.cueIndex);
+        // How far the GO is scheduled ahead of this window's hub clock (its flip waits for it), for the trace.
+        const clk = {
+          schedMs: typeof ev.at === 'number' ? Math.max(0, Math.round((ev.at - clock.now()) * 10) / 10) : 0,
+          rttMs: clock.rtt,
+        };
+        if (this.pictures && this.picturesActive()) this.pictures.goReceived(ev.cueIndex, clk);
         // Pictures off (`?picture=off`, or the hub's): the trace (test mode only) still marks the GO's receipt,
         // so arm H's off windows are measured as its on windows (guidance 79, variant a).
-        else this.trace.emit({ kind: 'go', key: '', cue: ev.cueIndex, go: ++this.offGoSeq });
+        else this.trace.emit({ kind: 'go', key: '', cue: ev.cueIndex, go: ++this.offGoSeq, ...clk });
       }
       this.cachedState = undefined;
       this.onMirrorChange(event === undefined);

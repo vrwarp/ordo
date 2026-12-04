@@ -196,6 +196,13 @@ export type LinkTraceRecord = {
   windowMs?: number;
   /** 'go': a second copy of a GO already received. */
   dup?: boolean;
+  /**
+   * 'go': how far ahead of this window's hub clock the GO's `at` was at receipt (ms, 0 when not ahead): the flip and
+   * the give-up wait for it (a scheduled GO), so it is the part of a hold the hub clock estimate decides; and that
+   * estimate's round trip (`HubClock.rtt`, ms). Diagnostics for the hold verdicts (C1-int continuation 3).
+   */
+  schedMs?: number;
+  rttMs?: number;
   lateness?: number;
   pool?: 'picture' | 'general' | 'none';
   lane?: string;
