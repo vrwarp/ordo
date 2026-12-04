@@ -7,7 +7,7 @@ import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { usePopupOf } from '../../components/popupOf.ts';
 import { useHubNow } from '../../hooks.ts';
-import { cacheSummary, dotTitle, outputDot, outputIssues } from '../../lib/health.ts';
+import { cacheSummary, dotTitle, outputDot, topBarNotes } from '../../lib/health.ts';
 import { hubStatus } from '../../lib/hubStatus.ts';
 import { controller, dispatch } from '../../services/controller.ts';
 import { useLaunch } from '../../services/outputs.ts';
@@ -147,11 +147,7 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
   const linkMissing = isLive && held < known;
   // Performance alarms on the screens, in plain words; the diagnostics view has the figures, and the fonts
   // (nothing a volunteer can do during the service: notes for the tech, not here).
-  const notes = enabled.flatMap((o) =>
-    outputIssues(live.health[o.id])
-      .filter((i) => i.level === 'warn')
-      .map((i) => `${o.name}: ${i.label}`),
-  );
+  const notes = topBarNotes(enabled, live.health);
   const red = currentRedState(live);
   // Peak main-thread stall of the last minute as the core worker saw it (250 ms watchdog tick; design/25).
   const stall = live.core?.mainThreadStallMaxMs ?? 0;

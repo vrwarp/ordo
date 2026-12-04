@@ -658,7 +658,8 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
    `authored`; whether its file is there is the link worker's to know. A screen never decodes a picture wider than 1920
    (Q110.c): a wider window, `?res=3840x2160` included, upscales the 1920 copy when it composites (Q106), and the link
    leaves the files only a 3840 row names out of its cache fill (`screenFiles`, `goLive.ts`; the manifest and its id stay
-   the hub's). Outputs default to 1920x1080 whatever the display's pixel ratio (Q105.a); 4K alarms go to Diagnostics.
+   the hub's). Outputs default to 1920x1080 whatever the display's pixel ratio (Q105.a); 4K alarms go to Diagnostics
+   (Q105.d: above 1080 the raster and upload alarms are notes in Diagnostics; the dot and the top bar do not show them).
 2. **Fallback**: the slide drawn live, started AT THE GO when the link's cache probe says the picture is not ready
    (Q119; a ready picture adds no fallback job). Whichever of picture and fallback is ready first is shown; a later
    picture replaces the fallback only while that cue is still the live cue, never an older one. The probe is checked

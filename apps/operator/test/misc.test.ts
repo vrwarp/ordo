@@ -5,7 +5,15 @@ import { keyFace } from '@ordo/surfaces';
 import { type Media, type Presentation, type SlideObject, parseLyrics, songFromParsed } from '@ordo/domain';
 import { DoublePressGuard } from '../src/lib/confirm.ts';
 import { allowedForRole, parseRoute, routeHash } from '../src/lib/route.ts';
-import { armDot, cacheSummary, dotTitle, outputDot, outputIssues, rasterText } from '../src/lib/health.ts';
+import {
+  armDot,
+  cacheSummary,
+  dotTitle,
+  outputDot,
+  outputIssues,
+  rasterText,
+  topBarNotes,
+} from '../src/lib/health.ts';
 import { deckView } from '../src/lib/deckView.ts';
 import { applyLibraryDelta, type LibraryData } from '../src/lib/libraryData.ts';
 import { swSource } from '../src/sw/template.ts';
@@ -70,10 +78,11 @@ describe('health dots', () => {
 describe('things to check on an output (design/27 §13, M7)', () => {
   const perf = {
     compositor: 'webgpu' as const,
-    gpuMB: 412.4,
+    gpuMB: 90,
     uploadMs: 5.1,
-    rasterMs: { n: 40, p50: 12, p95: 34, max: 60 },
-    budgets: { rasterP95Ms: 30, uploadMs: 4, gpuMB: 400 },
+    rasterMs: { n: 40, p50: 6, p95: 12, max: 20 },
+    // a 1080 screen (Q105.d: above 1080 these alarms are notes)
+    budgets: { rasterP95Ms: 10, uploadMs: 4, gpuMB: 100 },
   };
 
   it('none on a healthy output, and the dot stays green', () => {
@@ -95,7 +104,7 @@ describe('things to check on an output (design/27 §13, M7)', () => {
       expect(i.label).not.toMatch(/\d|ms\b|MB|p95|GPU|raster|texture/);
       expect(i.detail.length).toBeGreaterThan(20);
     }
-    expect(issues[0]!.detail).toMatch(/p50 12 ms, p95 34 ms over the last 40 slides; budget p95 30 ms/);
+    expect(issues[0]!.detail).toMatch(/p50 6 ms, p95 12 ms over the last 40 slides; budget p95 10 ms/);
     expect(issues[1]!.detail).toMatch(
       /up to 5.1 ms of the render worker's time in one frame over the last minute; budget 4 ms/,
     );
@@ -113,11 +122,11 @@ describe('things to check on an output (design/27 §13, M7)', () => {
         ...perf,
         alarms: ['raster'],
         rasterHeavy: 7,
-        rasterAlarmMs: { n: 33, p50: 11, p95: 31.5, max: 40 },
+        rasterAlarmMs: { n: 33, p50: 5, p95: 11.5, max: 14 },
       }),
     );
     expect(heavy[0]!.detail).toMatch(
-      /p50 11 ms, p95 31.5 ms over the last 33 slides whose content fits the budget \(7 more are past it by their content.*p95 34 ms with them\)/,
+      /p50 5 ms, p95 11.5 ms over the last 33 slides whose content fits the budget \(7 more are past it by their content.*p95 12 ms with them\)/,
     );
     expect(heavy[0]!.label).toBe(issues[0]!.label);
   });
@@ -169,8 +178,49 @@ describe('things to check on an output (design/27 §13, M7)', () => {
     expect(dotTitle(entry(), 'Audience 1')).not.toMatch(/units made/);
   });
 
+  it.each([
+    ['1920x1080', { rasterP95Ms: 10, uploadMs: 4, gpuMB: 100 }, 'warn', 'amber'],
+    ['2560x1440', { rasterP95Ms: 15.2, uploadMs: 4, gpuMB: 178 }, 'note', 'green'],
+    ['3840x2160', { rasterP95Ms: 30, uploadMs: 4, gpuMB: 400 }, 'note', 'green'],
+  ] as const)(
+    'alarms of a screen above 1080 are notes for Diagnostics, not top-bar alarms (Q105.d): %s',
+    (_n, budgets, level, dot) => {
+      const h = entry({ ...perf, budgets, alarms: ['raster', 'upload'] });
+      const issues = outputIssues(h);
+      expect(issues.map((i) => [i.id, i.level])).toEqual([
+        ['raster', level],
+        ['upload', level],
+      ]);
+      expect(outputDot(h)).toBe(dot);
+      // the same plain words at every size; the tooltip always has them
+      expect(dotTitle(h, 'Audience 1')).toMatch(/slow to prepare slides/);
+      for (const i of issues) expect(/runs above 1080/.test(i.detail)).toBe(level === 'note');
+    },
+  );
+
+  it('without budgets (an older output) the alarms stay alarms (Q105.d)', () => {
+    expect(outputIssues(entry({ alarms: ['raster'] }))[0]!.level).toBe('warn');
+  });
+
+  it("the top bar lists a 1080 screen's alarm and not a 4K screen's (Q105.d)", () => {
+    const notes = topBarNotes(
+      [
+        { id: 'a', name: 'Lobby' },
+        { id: 'b', name: 'Audience 4K' },
+      ],
+      {
+        a: entry({ ...perf, alarms: ['raster'] }),
+        b: entry({ ...perf, budgets: { rasterP95Ms: 30, uploadMs: 4, gpuMB: 400 }, alarms: ['raster'] }),
+      },
+    );
+    expect(notes).toContain(
+      'Lobby: This computer is slow to prepare slides, so a slide may appear a moment late.',
+    );
+    expect(notes.some((n) => n.startsWith('Audience 4K:'))).toBe(false);
+  });
+
   it('formats slide drawing times', () => {
-    expect(rasterText(entry(perf))).toBe('12 / 34 ms');
+    expect(rasterText(entry(perf))).toBe('6 / 12 ms');
     expect(rasterText(entry())).toBe('—');
   });
 });

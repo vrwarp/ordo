@@ -20,14 +20,17 @@ export type HealthIssueId = 'fontMissing' | 'fontCoverage' | 'raster' | 'upload'
  * Something on an output that does not stop the service but should be looked at (design/27 §13, M7): a
  * `label` in plain words for the volunteer at the desk (what the audience may notice and whom to tell), and
  * a `detail` with the figures for the tech. `level` 'warn' (a performance alarm: the output's dot turns
- * amber and the top bar says it) or 'note' (fonts: nothing to do during a service, so only the
- * diagnostics view and the dot's tooltip list it, for the tech to fix before the next one).
+ * amber and the top bar says it) or 'note' (fonts, late parts, and the performance alarms of a screen running
+ * above 1080 (Q105.d): nothing to do during a service, so only the diagnostics view and the dot's tooltip list
+ * it, for the tech to look at before the next one).
  */
 export type HealthIssue = { id: HealthIssueId; level: 'warn' | 'note'; label: string; detail: string };
 
 /** The outputs' unit cache (renderer `UNIT_CACHE_BYTES`; not imported: the renderer stays out of this bundle). */
 const UNIT_CACHE_BYTES = 192 * 1024 * 1024;
 const mb = (bytes: number) => Math.round(bytes / 1e6);
+/** Raster p95 budget at 1080 and below (renderer `perfBudgets`; not imported, as above). */
+const BUDGET_1080_RASTER_MS = 10;
 
 const list = (xs: readonly string[], max = 6) =>
   xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.join(', ');
@@ -62,21 +65,42 @@ export function outputIssues(h: OutputHealthEntry | undefined): HealthIssue[] {
     });
   const alarms = new Set(h.alarms ?? []);
   const b = h.budgets;
+  // Q105.d: a screen running above 1080 (its raster budget is past the 1080 one, `perfBudgets` in the renderer) was
+  // set up that way on purpose (?res=): its alarms are notes for the diagnostics view, not the top bar or the dot.
+  // Without budgets (an older output) they stay alarms. (A size only a few rows above 1080 rounds to the 1080 budget
+  // and stays an alarm: no real screen has it.)
+  const above1080 = (b?.rasterP95Ms ?? 0) > BUDGET_1080_RASTER_MS;
+  const level = above1080 ? 'note' : 'warn';
+  const why = above1080
+    ? ' This screen runs above 1080, so this is listed here only, not in the top bar.'
+    : '';
   if (alarms.has('raster'))
     out.push({
       id: 'raster',
-      level: 'warn',
+      level,
       label: 'This computer is slow to prepare slides, so a slide may appear a moment late.',
-      detail: `Slide drawing p50 ${alarmed(h)?.p50 ?? '?'} ms, p95 ${alarmed(h)?.p95 ?? '?'} ms over the last ${alarmed(h)?.n ?? '?'} slides${h.rasterHeavy ? ` whose content fits the budget (${h.rasterHeavy} more are past it by their content, such as large traced decorations, and not counted: p95 ${h.rasterMs?.p95 ?? '?'} ms with them)` : ''}; budget p95 ${b?.rasterP95Ms ?? '?'} ms (design/27 §13). Check the computer's power plan and other running programs.`,
+      detail: `Slide drawing p50 ${alarmed(h)?.p50 ?? '?'} ms, p95 ${alarmed(h)?.p95 ?? '?'} ms over the last ${alarmed(h)?.n ?? '?'} slides${h.rasterHeavy ? ` whose content fits the budget (${h.rasterHeavy} more are past it by their content, such as large traced decorations, and not counted: p95 ${h.rasterMs?.p95 ?? '?'} ms with them)` : ''}; budget p95 ${b?.rasterP95Ms ?? '?'} ms (design/27 §13). Check the computer's power plan and other running programs.${why}`,
     });
   if (alarms.has('upload'))
     out.push({
       id: 'upload',
-      level: 'warn',
+      level,
       label: 'This computer is slow to send new slides to the screen, so motion may stutter at a change.',
-      detail: `Texture upload in strips up to ${h.uploadMs ?? '?'} ms of the render worker's time in one frame over the last minute; budget ${b?.uploadMs ?? '?'} ms (design/27 §13).${wholeText(h)} Check the computer's power plan and other running programs; bench:venue measures the GPU itself.`,
+      detail: `Texture upload in strips up to ${h.uploadMs ?? '?'} ms of the render worker's time in one frame over the last minute; budget ${b?.uploadMs ?? '?'} ms (design/27 §13).${wholeText(h)} Check the computer's power plan and other running programs; bench:venue measures the GPU itself.${why}`,
     });
   return out;
+}
+
+/** The top bar's lines: each enabled output's warnings (never its notes, which are the diagnostics view's). */
+export function topBarNotes(
+  outputs: readonly { id: string; name: string }[],
+  health: Record<string, OutputHealthEntry | undefined>,
+): string[] {
+  return outputs.flatMap((o) =>
+    outputIssues(health[o.id])
+      .filter((i) => i.level === 'warn')
+      .map((i) => `${o.name}: ${i.label}`),
+  );
 }
 
 /** The raster figures the alarm read: the slides whose content fits the budget when some do not, else all. */

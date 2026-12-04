@@ -132,6 +132,8 @@ describe('performance health (design/27 §13, M7)', () => {
     expect(perfBudgets(1920, 1080)).toEqual({ rasterP95Ms: 10, uploadMs: 4, gpuMB: 100 });
     expect(perfBudgets(3840, 2160)).toEqual({ rasterP95Ms: 30, uploadMs: 4, gpuMB: 400 });
     expect(perfBudgets(1280, 720)).toEqual({ rasterP95Ms: 10, uploadMs: 4, gpuMB: 45 });
+    // the literal the operator's Q105.d test uses (apps/operator/test/misc.test.ts): a 1440 screen is past the 1080 budget
+    expect(perfBudgets(2560, 1440)).toEqual({ rasterP95Ms: 15.2, uploadMs: 4, gpuMB: 178 });
     // Between 1080p and 4K the raster budget follows the pixel count.
     expect(perfBudgets(2560, 1440).rasterP95Ms).toBeCloseTo(
       10 + (20 * (2560 * 1440 - 1920 * 1080)) / (3840 * 2160 - 1920 * 1080),
