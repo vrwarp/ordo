@@ -205,9 +205,15 @@ export function pictureArms(o: ArmsOptions): void {
       api = await hubApi(PORT);
       const health = await apiJson<{ prerender?: string; libreoffice?: unknown }>(api, 'health');
       if (health.prerender !== 'on') throw new Error(`hub /health prerender is ${health.prerender}, not on`);
+      // The hub is the one the arm names (guidance 24 0.6): LibreOffice available on the LO hub, absent off it.
+      const caps = await apiJson<{ libreoffice: { state: string; version?: string } }>(api, 'capabilities');
       console.log(
-        `arms hub (${o.lo ? 'with' : 'without'} LibreOffice): libreoffice ${JSON.stringify(health.libreoffice)}, nproc ${availableParallelism()}`,
+        `arms hub (${o.lo ? 'with' : 'without'} LibreOffice): libreoffice ${JSON.stringify(caps.libreoffice)}, nproc ${availableParallelism()}`,
       );
+      if ((caps.libreoffice.state === 'available') !== o.lo)
+        throw new Error(
+          `void: the hub's LibreOffice is ${caps.libreoffice.state}; this registration wants it ${o.lo ? 'available' : 'off'}`,
+        );
       const deck = await apiJson<{ id: string }>(api, 'presentations', {
         post: presentationBody(
           'B1 pictured',
