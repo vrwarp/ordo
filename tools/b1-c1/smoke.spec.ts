@@ -117,6 +117,53 @@ test('B1 C1 smoke: rapid GOs at 1080 with the picture gate open', async ({ conte
     expect(s.trace.records.filter((r) => r.kind === 'stall' || r.kind === 'respawn')).toEqual([]);
     // the output follows: the last cue is the one on screen (the test-mode marker pixel)
     await settledOn(p, cue);
+    await p.close();
+
+    // Guidance 62 T3 "production: no probe": without test mode there is no trace, ring nor chaos, and the host
+    // refuses a probe. Guidance 65 T6: `?res` out of its bounds gives the default size.
+    const prod = await roleWindow(context, PORT, o, { width: 1920, height: 1080 }, 'res=99999x99999');
+    await prod.waitForFunction(() => !!(window as unknown as { __ordo?: unknown }).__ordo);
+    const probe = await prod.evaluate(async () => {
+      const w = (
+        window as unknown as {
+          __ordo: { trace?: unknown; ring?: unknown; chaos?: unknown; host: { trace(): Promise<unknown> } };
+        }
+      ).__ordo;
+      const c = document.getElementById('out') as HTMLCanvasElement;
+      return {
+        trace: typeof w.trace,
+        ring: typeof w.ring,
+        chaos: typeof w.chaos,
+        host: await w.host.trace().then(
+          () => 'answered',
+          (e: Error) => e.message,
+        ),
+        res: [c.width, c.height],
+      };
+    });
+    console.log(JSON.stringify({ production: probe }));
+    expect(probe).toEqual({
+      trace: 'undefined',
+      ring: 'undefined',
+      chaos: 'undefined',
+      host: 'test mode only',
+      res: [1920, 1080],
+    });
+    await prod.close();
+    // `?picture=off` with `?res` inside its bounds: that size, and no picture work in the trace
+    const off = await roleWindow(
+      context,
+      PORT,
+      o,
+      { width: 1920, height: 1080 },
+      'test=1&renderer=2d&picture=off&res=1280x720',
+    );
+    await cacheReady(off);
+    await go(3);
+    await settledOn(off, 3);
+    const so = await snap(off, 'C1 picture=off');
+    expect(so.res).toEqual({ width: 1280, height: 720 });
+    expect(so.trace.records.filter((r) => r.kind !== 'go')).toEqual([]);
   } finally {
     hub.kill();
   }
