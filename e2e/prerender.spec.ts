@@ -1,3 +1,5 @@
+import { renameSync } from 'node:fs';
+import { join } from 'node:path';
 import { type APIRequestContext, type BrowserContext, type Page, expect, test } from '@playwright/test';
 import type { LinkTraceRecord, RingRecord } from '../apps/output/src/picture-contract.ts';
 import {
@@ -9,12 +11,13 @@ import {
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
 import { type Snap, snap } from './armhelpers.ts';
 import { presentationBody } from './bakefixtures.ts';
-import { FRAME_MS, holdVerdict } from './flipring.ts';
+import { FRAME_MS, holdVerdict, standInFlips } from './flipring.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
+import { PNG } from './png.ts';
 import { portOf } from './ports.ts';
-import { apiJson, cacheReady, cueOn, type OutputRec, roleWindow } from './pptxlive.ts';
-import { type SeedApi, seedPicture } from './prerender-seed.ts';
+import { apiJson, cacheReady, cueOn, type OutputRec, roleWindow, telemetryOf } from './pptxlive.ts';
+import { keyOf, type SeedApi, seedPicture } from './prerender-seed.ts';
 
 /**
  * B1 picture arms on a hub WITHOUT LibreOffice (PR CI; rebuild plan Track E and C1-int, guidance 23 step 3 and 78):
@@ -39,9 +42,10 @@ const Q = 'test=1&renderer=2d&res=1920x1080';
 const STANDIN_REPLACE_MS = 2000;
 /**
  * Stall: GO to the full slide after the watchdog's respawn, under the Supervisor's own 5 s restart (guidance 23).
- * Provisional until 10 measured runs set it (2x the worst), and it stays under 4000.
+ * Pinned at 2x the worst of 16 measured S2/S3 runs (C1-int notes, 2026-12-04: 412-1097 ms at taskset 0,1, worst
+ * 1097 ms), rounded up; it stays under 4000.
  */
-const STALL_FULL_SLIDE_MS = 3000;
+const STALL_FULL_SLIDE_MS = 2200;
 
 type Chaos = {
   stallAsset(ms: number): void;
@@ -78,6 +82,9 @@ function pictured(s: number) {
 let hub: HubProcess;
 let api: APIRequestContext;
 let playlistId = '';
+let deckId = '';
+/** Per slide: the hub key and the stored 1920 file (hash) seeded before Go live. */
+const seeded: { key: string; file: string }[] = [];
 let out: OutputRec;
 let evN = 0;
 
@@ -112,7 +119,9 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         noise: 0.35,
       });
       if (!r.ok) throw new Error(`seeding slide ${s}: ${r.status} ${r.message}`);
+      seeded[s] = { key: r.key, file: r.file };
     }
+    deckId = deck.id;
     const pl = await apiJson<{ id: string }>(api, 'playlists', {
       post: { name: 'B1 pictured', items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }] },
     });
@@ -124,10 +133,21 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
   test.afterAll(() => hub?.kill());
 
   /** Go live (a fresh service), open the output, wait for its cache, show cue `start` and let it settle. */
-  async function liveOn(context: BrowserContext, start = 0): Promise<Page> {
+  async function liveOn(context: BrowserContext, start = 0, filesMissing = 0): Promise<Page> {
     await event({ k: 'goLive', playlistId });
     const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, Q);
-    await cacheReady(p);
+    if (filesMissing === 0) await cacheReady(p);
+    // every file but the ones the hub no longer has (they stay "not cached": the fill retries them)
+    else
+      await expect
+        .poll(
+          async () => {
+            const t = await telemetryOf(p).catch(() => undefined);
+            return !!t?.cache && t.cache.total > 0 && t.cache.ready >= t.cache.total - filesMissing;
+          },
+          { timeout: 90_000 },
+        )
+        .toBe(true);
     await p.bringToFront();
     await goTo(start);
     await p.waitForTimeout(1500);
@@ -324,6 +344,10 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       console.log(
         `stall ${when}: flips ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - g.mono)]))}, stalls ${stalls.length}, respawns ${resp.map((r) => Math.round(r.mono - g.mono))}, stall records ${JSON.stringify(stalls.map((r) => [r.why, r.gen, r.cue, Math.round(r.mono - g.mono)]))}, gen ${gen0} -> ${await assetGen(p)}`,
       );
+      if (resp.length !== 1)
+        console.log(
+          `stall ${when}: the page's link records up to the GO's flip (ms from the GO) ${JSON.stringify(s.trace.records.filter((r) => r.kind !== 'go' || r.cue >= 0).map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.role ?? '', r.cue, r.gen ?? '', r.key.slice(0, 16), Math.round(r.mono - g.mono)]))}`,
+        );
       expect(resp.length, 'respawns in 5 s').toBe(1);
       expect(resp[0]!.mono - g.mono, 'GO -> respawn').toBeLessThanOrEqual(WATCHDOG_E2E_LIMIT_MS);
       expect(full, 'the full slide after the respawn').toBeTruthy();
@@ -367,6 +391,13 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await p.waitForTimeout(3000);
       const s = await snap(p, 'stall');
       const after = s.ring.records.filter((r) => r.kind === 'flip' && r.seq >= before.ring.seq);
+      const t0 = before.trace.records.at(-1)?.mono ?? 0;
+      console.log(
+        `stall S4: watchdog records of the page (ms from the snapshot before the stall) ${JSON.stringify(s.trace.records.filter((r) => r.kind === 'stall' || r.kind === 'respawn').map((r) => [r.kind, r.why ?? '', r.gen, r.cue, Math.round(r.mono - t0)]))}`,
+      );
+      console.log(
+        `stall S4: link records during the stall ${JSON.stringify(s.trace.records.filter((r) => r.seq >= before.trace.seq).map((r) => [r.kind, r.jobKind ?? r.why ?? '', r.role ?? '', r.cue, r.key.slice(0, 24), Math.round(r.mono - t0)]))}`,
+      );
       expect(after, 'flips during the stall').toEqual([]);
       expect(s.trace.records.filter((r) => r.kind === 'respawn')).toHaveLength(S4_RESPAWNS);
       expect(s.trace.records.filter((r) => r.kind === 'stall')).toHaveLength(0);
@@ -424,6 +455,49 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         await endLive(p);
       }
     });
+
+  test('P1 missing: the fallback is shown when the picture is listed but its file is gone from the hub', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const P = 5;
+    // The row stays listed; the stored file goes (restored after the test): the screen's fill gets a 404 for it.
+    const f = seeded[P]!.file;
+    const path = join(hub.dataDir, 'media', f.slice(0, 2), `${f}.png`);
+    const aside = `${path}.aside`;
+    renameSync(path, aside);
+    let p: Page | undefined;
+    try {
+      p = await liveOn(context, 2, 1);
+      await goTo(P);
+      await p.waitForTimeout(1500);
+      await goTo(P + 1);
+      await p.waitForTimeout(1000);
+      const s = await snap(p, 'P1');
+      const h = holdOf(s, P);
+      const fl = flipsOf(s, h.g);
+      console.log(
+        `P1 missing: ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - h.g.mono)]))}; ${h.v.line}`,
+      );
+      expect(h.v.ok, `first presentation: ${h.v.line}`).toBe(true);
+      expect(
+        fl.filter((r) => r.what === 'fallback'),
+        `the fallback of cue ${P}`,
+      ).toHaveLength(1);
+      expect(
+        fl.filter((r) => r.what === 'picture'),
+        'no picture of a missing file',
+      ).toEqual([]);
+      const si = standInFlips(s.ring, { arm: 'P1', cues: [P] });
+      expect(si.length).toBeLessThanOrEqual(1);
+      if (si.length) expect(si[0]!.replacedAt! - h.g.mono).toBeLessThanOrEqual(STANDIN_REPLACE_MS);
+      const n = holdOf(s, P + 1);
+      expect(n.v.ok, `next GO: ${n.v.line}`).toBe(true);
+    } finally {
+      renameSync(aside, path);
+      if (p) await endLive(p);
+    }
+  });
 
   test('S7a: a picture error near the bound does not delay the fallback: it was posted AT the GO (Q119)', async ({
     context,
@@ -487,7 +561,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       );
       const startedA = spansA.filter((r) => r.kind === 'jobstart' && r.mono > gB.mono);
       console.log(
-        `S7b: A spans ${JSON.stringify(spansA.map((r) => [r.kind, r.jobKind, Math.round(r.mono - gA.mono), r.cancelled ?? false]))}, B at +${Math.round(gB.mono - gA.mono)}`,
+        `S7b: A sends ${JSON.stringify(sendsA.map((r) => [r.jobKind, r.role, Math.round(r.mono - gA.mono)]))}, A spans ${JSON.stringify(spansA.map((r) => [r.kind, r.jobKind, Math.round(r.mono - gA.mono), r.cancelled ?? false]))}, A cancels ${JSON.stringify(s.trace.records.filter((r) => (r.kind === 'pcancel' || r.kind === 'fbcancel') && r.cue === A).map((r) => [r.kind, Math.round(r.mono - gA.mono)]))}, B at +${Math.round(gB.mono - gA.mono)}`,
       );
       expect(startedA, 'a job of A started after the newer GO').toEqual([]);
       const cancels = s.trace.records.filter(
@@ -501,6 +575,81 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         'a flip of A after the newer GO',
       ).toEqual([]);
       expect(holdOf(s, B).f.cue).toBe(B);
+    } finally {
+      await endLive(p);
+    }
+  });
+
+  test('S7c: after an edit of a shown slide the screen shows its new picture, never the old (same window, next service)', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    // A live presentation is locked until the service ends (routes.ts assertPresentationUnlocked): the edit comes
+    // between two services, with the output window kept open, its cache holding the old picture's file.
+    const A = 12;
+    const GREEN = [20, 200, 60] as const;
+    const p = await liveOn(context, A);
+    try {
+      const oldPic = `pic|${seeded[A]!.file}|1920`;
+      const before = await snap(p, 'S7');
+      expect(
+        before.trace.records.some((r) => r.kind === 'flip' && r.cue === A && r.key === oldPic),
+        'the old picture was shown before the edit',
+      ).toBe(true);
+      await event({ k: 'endService', at: Date.now() });
+      const deck = await apiJson<{ sections: { slides: { id: string; objects: { text?: string }[] }[] }[] }>(
+        api,
+        `presentations/${deckId}`,
+      );
+      const slide = deck.sections.flatMap((x) => x.slides).find((x) => x.id === `ps${A}`)!;
+      slide.objects[0]!.text = `Edited slide ${A + 1}`;
+      await apiJson(api, `presentations/${deckId}`, { put: deck });
+      const k2 = await keyOf(api as unknown as SeedApi, deckId, `ps${A}`, { not: seeded[A]!.key });
+      // The next service, the edited slide with no picture yet: the hub lists the old picture as its stand-by
+      // (prerenders.ts goLive), which a screen must never show for the edited slide: it draws it live.
+      await event({ k: 'goLive', playlistId });
+      await cacheReady(p);
+      const tEdit = await p.evaluate(() => performance.timeOrigin + performance.now());
+      await goTo(A);
+      await p.waitForTimeout(1500);
+      const early = (await snap(p, 'S7')).trace.records.filter((x) => x.kind === 'flip' && x.mono > tEdit);
+      expect(early.length, 'void: the edited slide was not shown').toBeGreaterThan(0);
+      expect(
+        early.filter((x) => x.key === oldPic),
+        'the old picture shown for the edited slide (its stand-by row)',
+      ).toEqual([]);
+      // Its new picture arrives during the service (the bake's PUT of a live key): it replaces the live draw.
+      const r = await seedPicture(api as unknown as SeedApi, deckId, { size: 1920, key: k2, rgb: GREEN });
+      if (!r.ok) throw new Error(`seeding the edited slide: ${r.status} ${r.message}`);
+      seeded[A] = { key: k2, file: r.file };
+      const newPic = `pic|${r.file}|1920`;
+      await expect
+        .poll(
+          async () =>
+            (await snap(p, 'S7')).trace.records.some(
+              (x) => x.kind === 'flip' && x.key === newPic && x.mono > tEdit,
+            ),
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+      await p.waitForTimeout(1000);
+      const s = await snap(p, 'S7');
+      const after = s.trace.records.filter((x) => x.kind === 'flip' && x.mono > tEdit);
+      console.log(
+        `S7c: flips after the GO of the edited slide ${JSON.stringify(after.map((x) => [x.what, x.key.slice(0, 14), Math.round(x.mono - tEdit)]))}`,
+      );
+      expect(
+        after.filter((x) => x.key === oldPic),
+        'the old picture flipped after the edit',
+      ).toEqual([]);
+      expect(after.at(-1)!.key, 'the screen ends on the new picture').toBe(newPic);
+      // A point of the picture away from the text: the edited slide's picture is one colour (noise 0).
+      const rgb = PNG.firstPixel(await p.screenshot({ clip: { x: 960, y: 100, width: 1, height: 1 } }));
+      const d = Math.max(Math.abs(rgb.r - GREEN[0]), Math.abs(rgb.g - GREEN[1]), Math.abs(rgb.b - GREEN[2]));
+      expect(
+        d,
+        `pixel ${JSON.stringify(rgb)} is the new picture's ${JSON.stringify(GREEN)}`,
+      ).toBeLessThanOrEqual(12);
     } finally {
       await endLive(p);
     }
