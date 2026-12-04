@@ -3,10 +3,10 @@ Run: pnpm mutate ci3 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > the chaos hooks \(C1-int, guidance 78 P-a\) act only in test mode and only from the main thread
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index 4b24922..8c6beb7 100644
+index d609028..183d125 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -2049,8 +2049,12 @@ function onJobMessage(m: ToAsset): void {
+@@ -2089,8 +2089,12 @@ function onJobMessage(m: ToAsset): void {
        return;
      // Main-thread messages (scope.onmessage handles them): named so that a new member fails the build here.
      // `stall` and `chaos` are the host's chaos hooks (test mode only): never honoured from the link port.
@@ -17,6 +17,6 @@ index 4b24922..8c6beb7 100644
 +    }
      case 'stall':
 -    case 'chaos':
+     case 'bitmapCounts':
      case 'init':
      case 'ports':
-     case 'resize':
