@@ -143,17 +143,79 @@ closed: +0 } …"), b5, b6 ("expected 10 to be greater than or equal to 80"). to
   bound under the 2-CPU nice load; the known timing-flaky case of recovered-knowledge item 8, untouched here). The
   file alone at 05:40Z (heavy lock): 15 passed.
 
+## Continuation 2 (2026-12-04, 05:42Z-)
+
+Worktree /home/user/wt/AB2 at 712476b (clean, nothing unpushed). The open items of the first round, in order:
+
+- Guidance 52 part 4, the scaled compositor golden cases (commit "scaled compositor golden cases"):
+  packages/renderer/golden/compositor-page.ts gains `scaledSrc` (an EDGE band 16 drawn px wide at the right and
+  bottom edges), five cases (scaled-opaque, scaled-fade, scaled-fractional at 4/3, scaled-over-sprite,
+  scaled-hole-over-sprite with a probe inside the hole) and the reference's scaled sample (`placed` with a scale:
+  drawnPx rect, the shader's texel-centre clamp; scale 1 keeps the integer path byte for byte). The scaled cases
+  also compare Canvas 2D with the reference (`c2dRef`). compositor-run.ts gains `--case <part>`.
+  This container's WebGPU (SwiftShader, Chromium 158) is acquired but draws black and then loses its device; the
+  full golden fails here on main too (checked at 4c712d2: "uploads did not settle" after the first case, and
+  "Failed to import texture from video" in the scene cases). The page now checks that WebGPU draws (a
+  background-only frame against Canvas 2D) and otherwise runs only the Canvas 2D half of the `c2dRef` cases (part
+  4.9); the run still FAILS (one failure for the missing WebGPU half; it never passes without WebGPU). A failed run
+  whose cases all passed counted 0 failures before only when it had results; that is now 1 (no loosening: a run
+  without WebGPU had no results before and failed, it still fails).
+  Run (05:49Z, heavy lock): "WebGPU unavailable: WebGPU acquired but its frame differs from Canvas 2D on 100.0% of
+  the background"; scaled-opaque, scaled-fade, scaled-fractional, scaled-over-sprite: "ok (webgpu not run; 2d vs
+  ref 0.000% (max 1))"; scaled-hole-over-sprite "(max 2)"; exit 1. The WebGPU half of these cases is unrun here.
+  Red (committed mutations; the exit code is 1 either way without WebGPU, so the case lines are the evidence):
+  ab44 (2D copy draw unscaled) "scaled-opaque: MISMATCH (webgpu not run; 2d vs ref 84.221% (max 244))" and the
+  three edge probes "got 0,0,0 want 200,40,120"; ab45 (coverOf unscaled) "scaled-over-sprite: MISMATCH (... 12.297%
+  (max 103))" (scaled-fade stays green: its 'from' covers the frame); ab46 (drawSource unscaled) "scaled-over-sprite:
+  MISMATCH (... 35.201% (max 107))"; ab47 (a scaled picture always opaque) "scaled-hole-over-sprite: MISMATCH (...
+  16.042% (max 255))", "the hole shows the band under it (canvas 2d): got 0,0,0 want 255,255,255".
+- e2e/flipring.ts (guidance 50): `classifyLost` takes only drawn flip records as a cue's flip; undrawn ones are
+  counted (`undrawn`, printed in the summary line) and `assertAllDrawn(c, arm)` fails them (for every arm but the
+  device-loss chaos arm; the arms call it, E's files). Red ab48: "expected [ [ 'ok', 1040 ], [ 'ok', 2030 ] ] to
+  deeply equal [ [ 'ok', 1100 ], …(1) ]".
+- Guidance 56 C, the shared canvas's one-turn guard (apps/output/src/asset.worker.ts): the slide draw's slice is the
+  canvas's draw turn (`inDrawTurn`); `measuring()` outside a turn, or a turn that ends with a picture left on the
+  canvas, is counted as `done.canvasOutsideTurn` (cumulative, absent while 0; diagnostics, expected never; counted,
+  not thrown: the asset worker has no test-mode flag and the picture may still be whole). messages.ts gains the
+  optional field. Every caller of the shared canvas is inside the draw slice (grep: measure() at the scene, slide,
+  lower third and props draw closures only). Test: a slide, a scene and a lower third side by side, and every job of
+  asset.worker.test.ts before them, carry no `canvasOutsideTurn`. Red: ab51 (turn not opened) and ab52 (a taken
+  picture leaves the canvas marked) "expected { t: 'done', layer: 1, …(18) } to not have property
+  "canvasOutsideTurn"".
+- Guidance 55 tests 10-12 and the own-canvas pin: a live stand-in is drawn while the layer's live draw waits on its
+  photo's decode (ab49, chain `layer N`: "expected [] to deeply equal [ [ 'si:fb10', 'delivered' ] ]"); a stand-in
+  drawn while the fallback is part-way leaves the fallback's picture whole, its text ops equal to the same slide
+  drawn alone (ab50, the stand-in on surface()/take(): "to not have property "canvasOutsideTurn""); an edit replaces
+  a held (admit-window) stand-in: one content, of the edited text (ab53, no same-key replacement: "expected [ …(2)
+  ] to have a length of 1 but got 2"). Test 11 (fonts) in headless Chromium, the font file's hub read held by the
+  test's route: a stand-in sent after the fonts waits for them, one sent before a held load does not (ab57, no gate:
+  "expected [ 'si:a:delivered' ] to deeply equal []"); run 06:59Z: 1 passed.
+- Guidance 54 C6, the render-side drop: the render side learns the generation from the content (generations only
+  grow): `CueFlips.offer` closes content whose `gen` is older than one already seen, before the stack or the
+  stand-in slot, and reports nothing (the link drops that generation's reports anyway); main's content (no gen) is
+  unchanged; render.worker.ts passes `gen`. cue-flip.ts is not digested (prerender-version.test.ts green). Red ab54:
+  "expected [ 'N', 'si:O' ] to deeply equal [ 'O', 'si:O' ]". (An old asset port is closed on `ports`, so this is the
+  second line of defence.)
+- Guidance 54 tests 12-13 in headless Chromium (asset.lanes.browser.test.ts, a fresh asset worker per window, an
+  opaque RGB 1920x1080 PNG built in the page, in OPFS): at 3840 the content is 1920x1080, scale 2, opaque, 'picture';
+  at 1280 it is 1280x720, opaque, and its corners, quadrant centres and the split show the source's quadrants
+  (resized, never cropped); a 4000x3000 PNG is reported 'refused' ("larger than 1920x1080") with no decodeStartAt
+  and nothing sent. Run 06:57Z: 1 passed. Red: ab55 (height resized from the width) "expected { t: 'picture', … }
+  to match object { outcome: 'delivered' }" (the queue refuses the wrong size); ab56 (no header check) "to not have
+  property "decodeStartAt"".
+
+Runs of this continuation (heavy lock, taskset 2,3 nice): before the 05:57Z push (e900606): typecheck 0, biome 31
+warnings, renderer unit 131 files 1521 passed, e2e flipring + tools/mutate 192 passed. Before the 06:56Z push
+(83b3880; a rebase brought C1 commits to apps/output and tools): typecheck 0, biome 31 warnings, renderer + output +
+tools + flipring 216 files 2610 passed, then output + tools 84 files 1069 passed after the second rebase.
+
 ## Open items of this step (not done)
 
-- Guidance 52 part 4: the scaled compositor golden cases (scaled-opaque, scaled-fade, scaled-fractional,
-  scaled-over-sprite, scaled-hole-over-sprite) are not written: they need the golden page and a browser run, and
-  WebGPU is not acquired in this container (Track A notes); the unit pins above cover the arithmetic.
-- Guidance 56 C (the shared-canvas one-turn guard) and D (capping named prepare steps): D waits for a labelled
-  measurement run (O1: only steps the labels name; `done.longestLabel`, `overCap`, `lateMs` now report them); C not
-  built (the 'draw' slice keeps its comment).
-- Guidance 54: the browser tests 12-13 (real worker, real PNG at 3840 and 1280); C6's render-side drop of an older generation's content (the render worker has no
-  content generation yet; content now carries `gen`).
-- Guidance 55 tests 10-12 and the own-canvas pinning test (a stand-in between two fallback slices leaves the
-  fallback's frame whole).
-- e2e/flipring.ts (E's file) should count a flip with `drawn: false` as not presented (guidance 50); the field is in
-  the contract and the fakes now.
+- Guidance 56 D (capping named prepare steps): waits for a labelled measurement run (O1: only the steps the labels
+  name are capped; `done.longestLabel`, `overCap`, `lateMs` report them). No such run exists yet in this step.
+- Guidance 52 part 4, the WebGPU half of the scaled golden cases: not run here (this container's WebGPU draws black
+  and loses its device, on main too); the Canvas 2D half against the reference is green. Needs a machine with a
+  working WebGPU (the gate's environment).
+- Note for the orchestrator (not a plan item): a stand-in sent again for a key whose draw is already in flight is
+  ADOPTED by the queue (contract: same key in flight is adopted), so an edit arriving in that window keeps the
+  older text until the next send. Waiting stand-ins are replaced (tested).
