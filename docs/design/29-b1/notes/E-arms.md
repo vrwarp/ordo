@@ -366,3 +366,56 @@ baseline needs a built dist (recorded for whoever runs the sweep in CI).
 Checks and pushes of this continuation: 21:16Z 810e9f9, 21:53Z 8af1a7e, then this notes' head; before each,
 typecheck 0, lint 0 errors, vitest apps/output + packages/renderer + e2e + tools under the lock (last: 237 files, 2986
 tests).
+
+## 9. Continuation 3 (2026-12-04, 22:38Z-)
+
+Same worktree and branch, at origin 2d8ef2d (nothing unpushed, tree clean). Scratch logs in the scratchpad, ea3/.
+
+### 9.1 S7f liveSince across a hub restart (new PR arm; plan 1.2, guidance 24 S7f)
+
+- The case the link can see: across a hub restart the window keeps its picture answer and its live entry, so a cue
+  that stays live is not a first send (a re-draw at most). The liveSince case is a GO that lands on the restarted
+  hub BEFORE the window is back on it: the window sees the new cue live in the resynced state with no GO event, and
+  the link's own GO at its first send anchors the clock. The arm: live on cue 4, `hub.kill()`, 8 s down (the
+  window's reconnect backoff, 500 ms doubling to 5 s, is past 2 s), `hub.start()` on the same port and data (this is
+  the restart arm, guidance 15 section 8), health `mode` live polled every 50 ms, GO to cue 8 (not armed, so nothing
+  of it is held). It requires the trace's 'go' of the cue to have no `schedMs` (a received GO always has one); if
+  the window was back first, the attempt is printed and repeated (cues 8, 11, 2), never passed. Asserts as S7e: no
+  give-up within PICTURE_FIRST_DRAW_MS of the first live send, the first flip within HOLD_BOUND_MS of it, the next
+  GO in bound, O11, dropped 0 (snap).
+- Red first: e2e/prerender-nightly.test.ts lists S7f as an untagged PR arm; with the arm reverted, 22:41Z: "Tests 1
+  failed | 2 passed" (`expect(tag(a), a).toEqual([false])` for 'S7f').
+- Runs (retries 0, ORDO_PRERENDER=on, heavy lock, taskset 0,1): no-LO 22:41Z green, first attempt: "first send
+  [fallback 0, picture 0, standin 0]; give-ups [["none",150]]; first flip fallback at +19.8 ms", O11 warm 85.7 /
+  fresh 93.5 ms; LO 22:49Z green, first attempt: no give-up, first flip fallback at +40.2 ms, warm 47.8 / fresh
+  151.2 ms.
+- Mutation m19 gains a Run line for S7f with its Expect line: `pnpm mutate m19 --run` 22:47Z-22:49Z: run 1 unit
+  12/13, run 2 S7e 1/1, run 3 S7f 1/1, "every Expect matched" each; S7f's red: "S7f: ... give-ups (ms from the
+  send) [["none",7]] ... Error: a give-up of the live cue within 150 ms of its first send (liveSince)".
+- The late-send case stays without an e2e: with late rows the cue is drawn on the base path first, so the give-up
+  never arms and m19 cannot redden it; it is held by giveup-clock.test.ts and picture-link.test.ts (liveSince rows).
+
+### 9.2 m23 (F8 diagnosed and fixed)
+
+- Why it stayed green: the patch flipped the stand-in and then, in the same `drive`, the held picture. Both flipCue
+  messages reach the renderer in one turn; the second supersedes the first before a frame, so the ring never records
+  a stand-in flip and the arm cannot see it. "Prefers the stand-in over a held picture" is a flip INSTEAD of the
+  picture: the patch now returns after the stand-in flip.
+- `pnpm mutate m23 --learn` 22:42Z-22:44Z: baseline green; mutant red: "Error: cue 2 first flip ... Expected value:
+  "standin" Received array: ["picture", "fallback"]"; Expect line written (standin-prepared).
+
+### 9.3 Shard counts (ticket 76)
+
+Re-derived 22:51Z (`--list`, three projects, ORDO_E2E_WEBKIT=1, `--grep-invert @nightly`): with
+ORDO_E2E_NO_PICTURE_ARMS=1 93 and 93 (unchanged), without it 103 and 103; the picture-arms job lists 20 tests.
+ci.yml comments updated (the job's time is not re-timed).
+
+### 9.4 Open (replacing 8.7)
+
+- Mutation rows not verifiable at this head: m22 (baseline red, F4), Q2's row (Q2 red on O11, F1/F7), ab44-ab47
+  (no WebGPU here). Each needs the product fix or a WebGPU runner first; none is in this step's code.
+- J, K, L: unit-only in the mutation table (guidance 24 G3.B4 allows it); no e2e mutation is red there
+  deterministically (b1 green, 4.x).
+- The 30-run and 15-run gate counts are the gate's.
+
+Asks: unchanged (F1/F7, F3, F5 before the gate; F4; the unattributed-wait bound, non-blocking).
