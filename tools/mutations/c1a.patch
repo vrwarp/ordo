@@ -1,0 +1,15 @@
+c1a: ?res is taken unbounded again (any WxH of 2-5 digits, odd sides kept). Red: apps/output/src/switches.test.ts 'bounds ?res ...'.
+
+diff --git a/apps/output/src/switches.ts b/apps/output/src/switches.ts
+--- a/apps/output/src/switches.ts
++++ b/apps/output/src/switches.ts
+@@ -90,8 +90,7 @@
+   if (m) {
+     const w = Number(m[1]);
+     const h = Number(m[2]);
+-    if (w >= OUTPUT_MIN.width && w <= OUTPUT_MAX.width && h >= OUTPUT_MIN.height && h <= OUTPUT_MAX.height)
+-      return { width: w - (w % 2), height: h - (h % 2) };
++    return { width: w, height: h };
+   }
+   const refused = res !== null && res !== '' ? { refusedRes: res.slice(0, 32) } : {};
+   // A pixel ratio below 1 (page zoom out) is kept as main had it: the device pixels shrink with it (pinned).

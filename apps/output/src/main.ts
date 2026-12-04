@@ -11,7 +11,7 @@ import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
  * `__ordo.chaos`; `?renderer=2d` forces the Canvas 2D compositor and `?renderer=webgpu` keeps WebGPU on a
  * software adapter (SwiftShader), which otherwise gets Canvas 2D. The render size is 1920x1080 whatever the
  * display's pixel ratio (Q105.a; less on a screen with fewer device pixels, 16:9 inside it), and `?res=3840x2160`
- * (any `WxH`) overrides it (switches.ts `outputResolution`). Venue troubleshooting switches for drawing
+ * (320x180 to 7680x4320) overrides it (switches.ts `outputResolution`). Venue troubleshooting switches for drawing
  * (switches.ts, design/14 "Late units"): `?late=next`, `?warm=off`, `?effects=base`; in test mode `?unitTurnMs=`
  * slows unit turns. Everything that is not DOM runs in the link worker (link.worker.ts).
  */
@@ -25,11 +25,13 @@ const switches = outputSwitches(q, testMode);
 for (const s of switches.refused) console.warn(`[ordo] ?${s} works only in test mode; ignored`);
 
 // 1920x1080 by default whatever the pixel ratio (Q105.a), 16:9 inside the screen; `?res=WxH` overrides.
-const { width, height } = outputResolution(
+const { width, height, refusedRes } = outputResolution(
   q.get('res'),
   { width: screen.width || window.innerWidth, height: screen.height || window.innerHeight },
   window.devicePixelRatio || 1,
 );
+if (refusedRes !== undefined)
+  console.warn(`[ordo] ?res=${refusedRes} is not a size from 320x180 to 7680x4320; using the default`);
 const canvas = document.getElementById('out') as HTMLCanvasElement;
 const hold = document.getElementById('hold') as HTMLCanvasElement;
 const mediaBox = document.getElementById('media') as HTMLElement;

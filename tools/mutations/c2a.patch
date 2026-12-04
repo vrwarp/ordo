@@ -2,10 +2,9 @@ c2a: the output's default size is capped at 4K again (main's resolution(): 3840x
 Run: pnpm mutate c2a -- npx vitest run apps/output/src/switches.test.ts
 
 diff --git a/apps/output/src/switches.ts b/apps/output/src/switches.ts
-index 2697f8b..fbab5e2 100644
 --- a/apps/output/src/switches.ts
 +++ b/apps/output/src/switches.ts
-@@ -73,10 +73,10 @@ export function outputResolution(
+@@ -98,10 +98,10 @@
    const ratio = dpr > 0 ? dpr : 1;
    const sw = Math.round(screen.width * ratio);
    const sh = Math.round(screen.height * ratio);
@@ -17,4 +16,4 @@ index 2697f8b..fbab5e2 100644
 +    height = Math.max(180, Math.min(2160, sh));
      width = Math.round((height * 16) / 9);
    }
-   return { width: width - (width % 2), height: height - (height % 2) };
+   return { width: width - (width % 2), height: height - (height % 2), ...refused };

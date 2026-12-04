@@ -143,6 +143,45 @@ describe('output resolution (Q105.a)', () => {
     expect(r('1280x720', 3840, 2160, 2)).toEqual({ width: 1280, height: 720 });
     // not the grammar: the default
     for (const bad of ['', '4k', '3840X2160', '3840x', '1x1', '123456x2160', ' 3840x2160', '3840x2160px'])
-      expect(r(bad, 3840, 2160, 2)).toEqual(HD);
+      expect(r(bad, 3840, 2160, 2)).toEqual(bad ? { ...HD, refusedRes: bad } : HD);
+  });
+
+  it('bounds ?res to 320x180..7680x4320, even sides, and names a refused one (guidance 65)', () => {
+    expect(r('320x180', 1920, 1080, 1)).toEqual({ width: 320, height: 180 });
+    expect(r('7680x4320', 1920, 1080, 1)).toEqual({ width: 7680, height: 4320 });
+    expect(r('1080x1920', 1920, 1080, 1)).toEqual({ width: 1080, height: 1920 }); // portrait: bounds only
+    expect(r('1921x1081', 1920, 1080, 1)).toEqual(HD); // even, rounded down
+    expect(r('321x181', 1920, 1080, 1)).toEqual({ width: 320, height: 180 });
+    for (const bad of [
+      '00x00',
+      '319x180',
+      '320x179',
+      '7681x4320',
+      '7680x4321',
+      '99999x99999',
+      '1920x',
+      '-1920x1080',
+    ])
+      expect(r(bad, 1920, 1080, 1), bad).toEqual({ ...HD, refusedRes: bad });
+    expect('refusedRes' in r(null, 1920, 1080, 1)).toBe(false);
+    expect('refusedRes' in r('', 1920, 1080, 1)).toBe(false);
+    expect(r('x'.repeat(100), 1920, 1080, 1).refusedRes).toHaveLength(32);
+    // any string: a bounded, even, finite canvas
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    for (let i = 0; i < 500; i++) {
+      const s = `${Math.floor(rnd() * 120000)}x${Math.floor(rnd() * 120000)}`;
+      const o = r(s, 1920, 1080, 1);
+      expect(o.width >= 320 && o.width <= 7680 && o.height >= 180 && o.height <= 4320, s).toBe(true);
+      expect((o.width % 2) + (o.height % 2), s).toBe(0);
+    }
+  });
+
+  it("keeps main's page-zoom behaviour: a pixel ratio below 1 shrinks the device pixels (pinned)", () => {
+    // Orchestrator: keep main's zoom behaviour (guidance 65 change 2 not taken) and pin it here.
+    expect(r(null, 1920, 1080, 0.8)).toEqual({ width: 1536, height: 864 });
+    expect(r(null, 1920, 1080, 0.5)).toEqual({ width: 960, height: 540 });
+    expect(r(null, 1920, 1080, Number.NaN)).toEqual(HD);
+    expect(r(null, 1920, 1080, -2)).toEqual(HD);
   });
 });
