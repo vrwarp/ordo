@@ -668,9 +668,10 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
    on every link message and render tick as well as by its timer; a cue already live when its job is first sent (a render
    restart, late rows, a take-over, a hub restart) gives up 150 ms after that send, never at once. The hold bound the
    tests apply is 183.3 ms (150 + two frames at 60 Hz), less the timer's own measured lateness (Q112.a, Q116.a).
-4. **A stalled asset worker** (no heartbeat for 120 ms, or a job past 400 ms while a live cue waits, Q123.a): the
-   stand-in or hold image is flipped at once, the worker is replaced, and only the live cue's jobs are sent again; this
-   path may exceed the 150 ms first-draw bound.
+4. **A stalled asset worker** (no heartbeat for 120 ms, or no progress of the live cue's job for 400 ms: no slice
+   end, no decode settle; Q123.a as redefined by Q128.a; slide draw and picture prepare slices are capped at 50 ms so
+   the heartbeat keeps coming): the stand-in or hold image is flipped at once, the worker is replaced, and only the
+   live cue's jobs are sent again; this path may exceed the 150 ms first-draw bound.
 
 Every GO's older jobs (picture and fallback) are cancelled; the newest live GO's fallback ranks first in the asset
 worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,

@@ -2,18 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   PICTURE_MAX_WIDTH,
   type PictureJob,
-  RANK_LIVE_FALLBACK,
   RANK_LIVE_PICTURE,
   RANK_NEXT_PICTURE,
   RANK_OTHER,
+  SLICE_CAP_MS,
+  unhandled,
 } from './picture-contract.ts';
 import { assetSideContract } from './picture-contract.suite.test-util.ts';
 import { type Bitmap, type DecodeResult, PictureQueue, STALL_MAX_MS } from './picture-decode.ts';
 import {
+  type AssetCaps,
   type AssetIn,
   type AssetOut,
   type AssetSide,
-  fallbackJob,
+  type AssetSideOptions,
+  fallbackSend,
   ManualClock,
   pictureJob,
 } from './picture-fakes.test-util.ts';
@@ -24,11 +27,15 @@ import {
  * are timers; a `stall` blocks the thread, so nothing (timers, messages, settles) runs until it ends.
  */
 
-type Opts = {
-  slots?: number;
-  durationOf?: (key: string) => number;
-  failOf?: (key: string) => string | undefined;
-  /** What the decoded bitmap measures (default: the job's size). */
+/**
+ * What the real picture queue has built of the contract freeze (Track B flips each when built; the suite skips a
+ * case whose cap is false): rerank and the same-key adopt, admission and the per-kind start rule, the beat fields
+ * with slices and generations.
+ */
+const CAPS: AssetCaps = { rerank: false, admit: false, beats: false };
+
+type Opts = AssetSideOptions & {
+  /** What the decoded bitmap measures (default: the job's size; `oversizeOf`: 3840x2160). */
   sizeOf?: (job: PictureJob) => [number, number];
   /** The render port is gone: delivering throws. */
   noPort?: boolean;
@@ -49,6 +56,7 @@ class RealAssetSide implements AssetSide {
   constructor(o: Opts = {}) {
     const durationOf = o.durationOf ?? (() => 20);
     const failOf = o.failOf ?? (() => undefined);
+    const blockOf = o.blockOf ?? (() => 0);
     this.queue = new PictureQueue<Bitmap>(
       {
         now: () => this.clock.now(),
@@ -61,20 +69,23 @@ class RealAssetSide implements AssetSide {
           run.started();
           this.decodes.push(job.key);
           const at = this.clock.now();
+          if (job.key === o.hangKey) return; // never settles (the suite's HUNG input)
           this.clock.after(durationOf(job.key), () =>
             this.onThread(() => {
-              const fail = failOf(job.key);
-              if (fail) {
+              const f = failOf(job.key);
+              if (f) {
+                const fail = typeof f === 'string' ? { error: f, cause: 'invalid' as const } : f;
                 settled({
                   ok: false,
-                  error: fail,
-                  cause: 'invalid',
+                  error: fail.error,
+                  cause: fail.cause,
                   decodeStartAt: at,
                   decodeEndAt: this.now(),
                 });
                 return;
               }
-              const [width, height] = o.sizeOf?.(job) ?? [job.w, job.h];
+              const [width, height] =
+                o.sizeOf?.(job) ?? (o.oversizeOf?.(job.key) ? [3840, 2160] : [job.w, job.h]);
               this.created++;
               const bitmap: Bitmap = {
                 width,
@@ -98,10 +109,13 @@ class RealAssetSide implements AssetSide {
           if (o.noPort) throw new Error('render port not connected');
           this.delivered.push(job.key);
         },
-        fallback: (job, _role, run, settled) => {
+        fallback: (job, _role, ids, run, settled) => {
           run.started();
           const at = this.clock.now();
-          this.clock.after(durationOf(job.key), () =>
+          if (job.key === o.hangKey) return;
+          const b = blockOf(job.key);
+          if (b > 0) this.blockedUntil = this.clock.now() + b;
+          this.clock.after(b + durationOf(job.key), () =>
             this.onThread(() => {
               if (!run.cancelled)
                 this.out.push({
@@ -109,7 +123,8 @@ class RealAssetSide implements AssetSide {
                   layer: job.layer,
                   key: job.key,
                   ms: this.now() - at,
-                  gen: job.gen,
+                  gen: ids.gen,
+                  job: ids.job,
                 });
               settled();
             }),
@@ -139,13 +154,21 @@ class RealAssetSide implements AssetSide {
         case 'picture':
           return this.queue.picture(m.job);
         case 'job':
-          return this.queue.fallback(m.job, m.role, m.rank);
+          return this.queue.fallback(m.job, m.role, m.fallback);
+        case 'standIn':
+          return this.queue.standIn(m.job, m.meta);
+        case 'rerank':
+          return this.queue.rerank(m.items);
+        case 'admit':
+          return this.queue.admit(m.goAt, m.windowMs, m.go);
         case 'cancel':
           return this.queue.cancel(m.keys);
         case 'watch':
-          return this.queue.watch(m.gen, m.beatMs);
+          return this.queue.watch(m.gen, m.beatMs, m.sliceMs);
         case 'stall':
           return this.queue.stall(m.ms);
+        default:
+          return unhandled(m);
       }
     });
   }
@@ -169,7 +192,13 @@ class RealAssetSide implements AssetSide {
   }
 }
 
-assetSideContract('real', (o) => new RealAssetSide(o));
+assetSideContract('real', (o) => new RealAssetSide(o), CAPS);
+
+// Flipped to `it` at C1 integration (guidance 21 section 5): until then a missing capability is visible here, and
+// a cap set true without flipping this makes it fail.
+it.fails('every asset contract cap is built (flipped at C1-int)', () => {
+  expect(Object.values(CAPS).every(Boolean)).toBe(true);
+});
 
 const starts = (out: AssetOut[]) =>
   out.filter((m) => m.t === 'span' && m.phase === 'start').map((m) => (m.t === 'span' ? m.key : ''));
@@ -177,8 +206,8 @@ const starts = (out: AssetOut[]) =>
 describe('asset worker picture queue (Track B)', () => {
   it("a live cue's picture decodes beside its fallback's draw; the next cue's waits for both", () => {
     const a = new RealAssetSide({ durationOf: (k) => (k === 'fb' ? 300 : 40) });
-    a.send({ t: 'watch', gen: 0, beatMs: 1000 });
-    a.send({ t: 'job', job: fallbackJob('fb', 'pic'), role: 'live', rank: RANK_LIVE_FALLBACK });
+    a.send({ t: 'watch', gen: 0, beatMs: 1000, sliceMs: SLICE_CAP_MS });
+    a.send(fallbackSend('fb', 'pic'));
     a.send({ t: 'picture', job: pictureJob('pic', { rank: RANK_LIVE_PICTURE, role: 'live' }) });
     a.send({ t: 'picture', job: pictureJob('next', { rank: RANK_NEXT_PICTURE }) });
     expect(starts(a.take())).toEqual(['fb', 'pic']);
@@ -191,9 +220,9 @@ describe('asset worker picture queue (Track B)', () => {
 
   it('an R2 decode never starts while a live job waits for its slot, even with its own slot free', () => {
     const a = new RealAssetSide({ durationOf: () => 100 });
-    a.send({ t: 'watch', gen: 0, beatMs: 1000 });
-    a.send({ t: 'job', job: fallbackJob('fb1', 'p1'), role: 'live', rank: RANK_LIVE_FALLBACK });
-    a.send({ t: 'job', job: fallbackJob('fb2', 'p2'), role: 'live', rank: RANK_LIVE_FALLBACK });
+    a.send({ t: 'watch', gen: 0, beatMs: 1000, sliceMs: SLICE_CAP_MS });
+    a.send(fallbackSend('fb1', 'p1'));
+    a.send(fallbackSend('fb2', 'p2'));
     a.send({ t: 'picture', job: pictureJob('next', { rank: RANK_NEXT_PICTURE }) });
     a.advance(50);
     expect(starts(a.take())).toEqual(['fb1']);
@@ -230,7 +259,7 @@ describe('asset worker picture queue (Track B)', () => {
 
   it('microbench: 20 rapid pictures cancelled one after the other close every bitmap they decoded', () => {
     const a = new RealAssetSide({ durationOf: () => 35 });
-    a.send({ t: 'watch', gen: 1, beatMs: 40 });
+    a.send({ t: 'watch', gen: 1, beatMs: 40, sliceMs: SLICE_CAP_MS });
     for (let i = 0; i < 20; i++) {
       // A GO every 25 ms: the previous cue's picture is cancelled, running or queued.
       if (i > 0) a.send({ t: 'cancel', keys: [`p${i - 1}`] });
@@ -252,21 +281,21 @@ describe('asset worker picture queue (Track B)', () => {
 
   it('beats between pieces of work: a progress after a slice beats once half a beat has passed', () => {
     const a = new RealAssetSide();
-    a.send({ t: 'watch', gen: 2, beatMs: 40 });
-    expect(a.take()).toEqual([{ t: 'beat', gen: 2, at: 0 }]);
+    a.send({ t: 'watch', gen: 2, beatMs: 40, sliceMs: SLICE_CAP_MS });
+    expect(a.take()).toEqual([{ t: 'beat', gen: 2, at: 0, why: 'timer', work: 0, liveWork: 0, liveOpen: 0 }]);
     a.advance(10);
     a.queue.progress();
     expect(a.take()).toEqual([]);
     a.advance(10);
     a.queue.progress();
-    expect(a.take()).toEqual([{ t: 'beat', gen: 2, at: 20 }]);
+    expect(a.take()).toEqual([{ t: 'beat', gen: 2, at: 20, why: 'work', work: 2, liveWork: 0, liveOpen: 0 }]);
   });
 
   it('spans other jobs with the watch generation, and nothing before watch', () => {
     const a = new RealAssetSide();
     a.queue.span('start', 'sl', 'slide', 'layer 1');
     expect(a.take()).toEqual([]);
-    a.send({ t: 'watch', gen: 6, beatMs: 1000 });
+    a.send({ t: 'watch', gen: 6, beatMs: 1000, sliceMs: SLICE_CAP_MS });
     a.take();
     a.queue.span('end', 'sl', 'slide', 'layer 1', true);
     expect(a.take()).toEqual([
@@ -274,7 +303,9 @@ describe('asset worker picture queue (Track B)', () => {
         t: 'span',
         phase: 'end',
         key: 'sl',
+        job: 0,
         kind: 'slide',
+        role: 'none',
         lane: 'layer 1',
         pool: 'general',
         gen: 6,

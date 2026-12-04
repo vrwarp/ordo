@@ -1,4 +1,5 @@
 import {
+  type ContentWhat,
   type ExpectFlip,
   type FlipCue,
   type FlipLayer,
@@ -51,12 +52,31 @@ export class CueFlips<B> {
     this.ring = ring;
   }
 
-  /** Content from the asset worker (or the link) for `layer`, offered to the engine and reported when kept. */
-  offer(layer: number, c: StackContent<B>, at = monoNow()): void {
+  /**
+   * Content from the asset worker (or the link) for `layer`, offered to the engine and reported when kept, echoing
+   * the content's `what`, `job` and `cue` (`AssetToRender`; absent: 'other', 0, -1). The stand-in slot is Track A's
+   * (contract D2, D3): until it is built a stand-in never reaches here (the render worker refuses it).
+   */
+  offer(
+    layer: number,
+    c: StackContent<B>,
+    at = monoNow(),
+    o: { what?: ContentWhat; job?: number; cue?: number } = {},
+  ): void {
     this.host.offer(layer, c);
     const ls = this.host.layers[layer];
     if (ls && c.key !== '' && ls.holds(c.key))
-      this.post({ t: 'pictureHeld', layer, key: c.key, at, seq: this.heldSeq++ });
+      this.post({
+        t: 'pictureHeld',
+        layer,
+        key: c.key,
+        at,
+        seq: this.heldSeq++,
+        slot: 'stack',
+        cue: o.cue ?? -1,
+        job: o.job ?? 0,
+        what: o.what ?? 'other',
+      });
   }
 
   expectFlip(m: ExpectFlip): void {

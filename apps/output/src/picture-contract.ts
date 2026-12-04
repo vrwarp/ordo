@@ -5,8 +5,23 @@
  * file adds the link side: the first-draw clock, the hold bound, the watchdog, the link trace and the switch.
  *
  * Owner-pinned numbers (not re-derived; `bounds.test.ts` fails if one changes without the docs): 150, 183.3, the
- * 150 ms late-timer check, the watchdog's 120 and 400. Engineering choices are marked as such.
+ * 150 ms late-timer check, the watchdog's 120 and 400 (as redefined by Q128.a: time with NO progress), the 50 ms
+ * slice cap. Engineering choices are marked as such. FROZEN with the renderer contract (see its header): names and
+ * shapes change only through the orchestrator.
  */
+
+import type {
+  AssetBeat,
+  ContentWhat,
+  FlipAck,
+  JobRank,
+  JobSpan,
+  PictureGone,
+  PictureHeld,
+  PictureReport,
+  RingSnapshot,
+  StandInReport,
+} from '@ordo/renderer/picture-contract.ts';
 
 export * from '@ordo/renderer/picture-contract.ts';
 
@@ -38,24 +53,48 @@ export const LATE_TIMER_FAIL_MS = 150;
  */
 export const LAG_METER_MIN_GAP_MS = 20;
 
-// ---- the asset-worker watchdog (design/29 §1.6 point 4; B1 §1.3) ----
+// ---- the asset-worker watchdog (design/29 §1.6 point 4; B1 §1.3; Q123.a as redefined by Q128.a, O4) ----
 
 /**
- * The asset worker is STALLED when no `beat` arrived for this long (Q123.a, owner: 120 ms; the definition questions
- * of Q128 are the orchestrator's).
+ * Owner (Q128.a): slide draw and picture prepare slices in the asset worker are capped at this, so the heartbeat
+ * keeps coming. A target per slice, not a guarantee for one non-preemptible call (Phase 0 measured single calls of
+ * 143-170 ms): a slice over the cap is a defect to fix in the worker, never a reason to widen the watchdog.
+ */
+export const SLICE_CAP_MS = 50;
+
+/**
+ * SILENT (Q128.a, owner 120 ms): no `beat` of the CURRENT generation reached the link for this long. Judged only
+ * while a live-role job is outstanding and only after that generation's first beat. A beat is evidence the thread
+ * turns; it is NOT progress of a job.
  */
 export const HEARTBEAT_MISS_MS = 120;
 
-/** ... or when a job has been in flight this long while a live cue wants a result (Q123.a, owner: 400 ms). */
+/**
+ * HUNG (Q128.a, owner 400 ms): beats arrive, a live-role job is outstanding, and for this long no progress event
+ * of a live-role job arrived: no slice end, no decode or read settle, no report (`AssetBeat.liveWork` did not
+ * rise). NOT wall time in flight: a cold fallback of 600-1000 ms that keeps settling decodes is healthy. The clock
+ * restarts at each progress event and at the moment a job first becomes live (send at R0/R1, or `rerank` to live).
+ * Progress is carried by `AssetBeat` 'work' beats (`work`, `liveWork`): without them HUNG cannot be told from
+ * "busy", and HUNG must never ship as wall time in flight (that is Q123's reading, overridden by Q128.a).
+ */
 export const JOB_HARD_LIMIT_MS = 400;
 
+/** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */
+export const WATCHDOG_KILLS_PER_GO = 1;
+
+/** The two watchdog verdicts (O4): no beat (SILENT) or no progress of a live job (HUNG). */
+export type StallWhy = 'silent' | 'hung';
+
 /**
- * How often the asset worker beats (`watch.beatMs`). Engineering choice: three beats inside one miss window, so a
- * single late beat is not a stall.
+ * How often the asset worker beats (`watch.beatMs`). Engineering choice: a capped slice plus a beat fit inside one
+ * miss window (50 + 40 < 120), so a thread that turns between capped slices is never SILENT.
  */
 export const HEARTBEAT_MS = 40;
 
-/** The stand-in flips about this long after a stall (Q123.a: "about 450 ms"): the hard limit plus margin. */
+/**
+ * The stand-in flips at min(GO + 150, the stall verdict). Q123.a's "about 450 ms" is the worst case of HUNG: the
+ * 400 ms no-progress limit plus the link's check period and one frame.
+ */
 export const WATCHDOG_STANDIN_MS = 450;
 
 /**
@@ -71,7 +110,8 @@ export const WATCHDOG_E2E_STALL_MS = 10_000;
 
 /**
  * Measured floor of the admission window (Phase 0 item 4): the longest non-preemptible synchronous slice in the
- * asset worker on 2 CPUs at 1080 was 169.5 ms. ADMIT_WINDOW_MS must not be below it.
+ * asset worker on 2 CPUs at 1080 was 169.5 ms. ADMIT_WINDOW_MS must not be below it. Measured BEFORE the 50 ms
+ * slice cap: re-measure after Track B caps slices; until then 170 stays (the floor only falls with data).
  */
 export const ADMIT_WINDOW_MIN_MS = 170;
 
@@ -85,29 +125,54 @@ export const ADMIT_WINDOW_MS = 200;
 // ---- the link trace (C1; B1 §1.4) ----
 
 /**
- * Records the link trace ring holds before it wraps. Derivation: at most about 12 records a GO (arm, flip, held,
- * fallback start/cancel, job start/end for picture and fallback, send, give-up) at one GO every 150 ms = 80/s,
- * x 333 s (arm N's window) x 2 = 53,280, rounded up to 2^16.
+ * The most records one GO can put in the link trace (upper bound, not all co-occur): go 1, admit 1, rerank 1,
+ * send 3 (fallback, stand-in, next picture), jobstart 3, jobend 3, held 2, fbstart 1, fbcancel 1, pcancel 1, arm 1,
+ * flip 1, gone 1, giveup 1, standin 1, stall 1, respawn 1 = 24. The link traces job spans of kind picture,
+ * fallback and standin ONLY: spans of slide/image/warm jobs are not per-GO and would unbound this sum. Beats are
+ * never traced.
  */
-export const LINK_TRACE_RECORDS = 65_536;
+export const LINK_TRACE_PER_GO = 24;
 
+/**
+ * Records the link trace ring holds before it wraps (O9): LINK_TRACE_PER_GO x one GO every 150 ms (6.67/s) x 333 s
+ * (arm N's window) x 2 = 106,560, rounded up to 2^17. The causal check refuses a trace with dropped > 0, so the
+ * ring must hold a whole arm-N run. Memory rule (O9, guidance 12): the ring grows on demand and records only in
+ * test mode or with the trace switch on; a venue output allocates nothing for it.
+ */
+export const LINK_TRACE_RECORDS = 131_072;
+
+/**
+ * The link trace's kinds. 'go': the GO received (`mono` = the receipt = the 150 ms anchor; `dup` on a second copy
+ * of the same GO; a first send for a cue already live counts as a GO with `mono` = the send). 'pcancel': any ranked
+ * non-fallback job cancelled (`jobKind` says which; its span still ends only at the worker's 'jobend'). 'standin':
+ * the link sent a flipCue that targets a stand-in (`why` 'giveup' or a StallWhy). 'gone': a `pictureGone` read.
+ */
 export type LinkTraceKind =
+  | 'go'
   | 'arm'
   | 'flip'
   | 'held'
+  | 'gone'
   | 'giveup'
   | 'fbstart'
   | 'fbcancel'
+  | 'pcancel'
   | 'jobstart'
   | 'jobend'
   | 'send'
+  | 'rerank'
+  | 'admit'
+  | 'standin'
   | 'stall'
   | 'respawn';
 
 /**
- * One link trace record: `seq` its number, `t` Date.now() (trace only), `mono` monoNow() (every comparison),
- * `key` and `cue` what it is about (`''` and -1 when nothing), `lateness` on a 'giveup' the timer's own lateness
- * (fired minus due, monotonic ms; Q116.a, Q127.a). On 'jobstart'/'jobend' the worker's `JobSpan` fields.
+ * One link trace record: `seq` its number, `t` Date.now() (trace only), `mono` monoNow() (every comparison), `key`
+ * and `cue` what it is about (`''` and -1 when nothing). `go` is the link's GO counter (the same number `admit.go`
+ * carries); omitted when a record belongs to no GO, never -1. `lateness` on a 'giveup': the timer's own lateness
+ * (fired minus due, monotonic ms; Q116.a, Q127.a). On 'jobstart'/'jobend' the worker's `JobSpan` fields, `jobKind`
+ * its `kind` (so a picture decode in the general pool is still picture work, m15); on 'send' the job's `role`,
+ * `jobKind` and `rank`. Which fields each kind REQUIRES: `TRACE_REQUIRED`.
  */
 export type LinkTraceRecord = {
   seq: number;
@@ -116,12 +181,58 @@ export type LinkTraceRecord = {
   kind: LinkTraceKind;
   key: string;
   cue: number;
+  go?: number;
+  job?: number;
+  jobKind?: JobSpan['kind'];
+  role?: 'live' | 'armed' | 'none';
+  rank?: JobRank;
+  what?: ContentWhat;
+  flipSeq?: number;
+  why?: 'giveup' | StallWhy;
+  /** 'giveup': what the link could flip at the due time. */
+  shown?: 'standin' | 'none';
+  /** 'admit': the window's GO time (null: the window was cleared) and half-width. */
+  goAt?: number | null;
+  windowMs?: number;
+  /** 'go': a second copy of a GO already received. */
+  dup?: boolean;
   lateness?: number;
   pool?: 'picture' | 'general' | 'none';
   lane?: string;
   gen?: number;
   cancelled?: boolean;
 };
+
+/**
+ * The fields each kind of record REQUIRES (C1's trace test over a recorded run, and e2e/causalcheck.ts, read this
+ * map). Required means the key is present with a value other than `undefined` (`null` and 0 are values: an
+ * 'admit' that clears carries `goAt: null`). Every kind is listed, so a new kind cannot slip in unchecked.
+ */
+export const TRACE_REQUIRED = {
+  go: ['go'],
+  arm: [],
+  flip: ['go', 'what', 'flipSeq'],
+  held: ['job', 'what'],
+  gone: [],
+  giveup: ['go', 'shown', 'lateness'],
+  fbstart: ['job', 'go'],
+  fbcancel: ['job', 'go'],
+  pcancel: ['job', 'jobKind'],
+  jobstart: ['job', 'jobKind', 'role'],
+  jobend: ['job', 'jobKind', 'role'],
+  send: ['job', 'jobKind', 'role'],
+  rerank: ['job', 'role'],
+  admit: ['goAt', 'windowMs'],
+  standin: ['go', 'why', 'flipSeq'],
+  stall: ['go', 'why', 'gen'],
+  respawn: ['gen'],
+} as const satisfies Record<LinkTraceKind, readonly (keyof LinkTraceRecord)[]>;
+
+/** The fields of TRACE_REQUIRED a record lacks ([] when complete). */
+export function traceMissing(r: LinkTraceRecord): string[] {
+  const req: readonly (keyof LinkTraceRecord)[] = TRACE_REQUIRED[r.kind];
+  return req.filter((k) => r[k] === undefined);
+}
 
 /** The trace, oldest first; `dropped` counts overwritten records. The causal check refuses a trace with dropped > 0. */
 export type LinkTraceSnapshot = {
@@ -144,4 +255,25 @@ export const PICTURE_SWITCH_PARAM = 'picture';
 /** The grammar of the switch: 'off' exactly turns pictures off; everything else leaves them on. */
 export function pictureSwitch(value: string | null): PictureSwitch {
   return value === 'off' ? 'off' : 'on';
+}
+
+// ---- the link's picture client (C1 builds it; link-core feeds it) ----
+
+/**
+ * The link half of B1 as link-core sees it: link-core holds `pictures?: PictureClient` (undefined = pictures off =
+ * main's behaviour, the base path) and feeds it ONLY from its two port handlers (`onRender`, `onAsset`): a second
+ * listener on either port would be the silent-drop bug in another form. C1 implements it; the method set is part
+ * of the frozen contract (one method per contract message the link reads).
+ */
+export interface PictureClient {
+  onFlipAck(m: FlipAck): void;
+  onHeld(m: PictureHeld): void;
+  onGone(m: PictureGone): void;
+  onRing(ring: RingSnapshot): void;
+  onReport(m: PictureReport): void;
+  onStandIn(m: StandInReport): void;
+  onBeat(m: AssetBeat): void;
+  onSpan(m: JobSpan): void;
+  /** A slide job's 'done' (a fallback's when `job` is set); called before main's delivery bookkeeping. */
+  onFallbackDone(key: string, gen: number | undefined, job: number | undefined): void;
 }

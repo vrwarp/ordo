@@ -32,6 +32,7 @@ import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
 import { svgBitmap } from './svg.ts';
+import { unhandled } from './picture-contract.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent';
 
@@ -832,7 +833,17 @@ export class OutputHost {
       case 'canvasUnused':
         this.pendingCanvas = undefined;
         return;
+      // The link worker's messages (it hears them on its port; the main thread acts on none of them).
+      case 'telemetry':
+      case 'frames':
+      case 'held':
+      case 'flipAck':
+      case 'pictureHeld':
+      case 'pictureGone':
+      case 'ring':
+        return;
       default:
+        unhandled(m);
         return;
     }
   }

@@ -42,6 +42,7 @@ function setup(ringCapacity = 1024) {
     fadeMs: 0,
     cue: n,
     seq,
+    go: n,
   });
   const live = () => layers.map((l) => l.liveStack.key);
   const take = () => out.splice(0);
@@ -62,6 +63,7 @@ describe('CueFlips', () => {
         { layer: 3, key: 'm1' },
       ],
       cue: 1,
+      go: 1,
     });
     t.offer(0, 'bg2');
     t.offer(1, 's2');
@@ -120,7 +122,15 @@ describe('CueFlips', () => {
   it('a flip to a key only queued (armed during a fade) is ok and flips on time', () => {
     const t = setup();
     t.offer(1, 'L');
-    t.cf.flipCue({ t: 'flipCue', layers: [{ layer: 1, key: 'L' }], at: 0, fadeMs: 300, cue: 0, seq: 0 });
+    t.cf.flipCue({
+      t: 'flipCue',
+      layers: [{ layer: 1, key: 'L' }],
+      at: 0,
+      fadeMs: 300,
+      cue: 0,
+      seq: 0,
+      go: 0,
+    });
     t.frame(0);
     t.offer(1, 'A'); // queued behind the fade
     t.take();
@@ -136,7 +146,7 @@ describe('CueFlips', () => {
     const t = setup();
     t.offer(1, 'A');
     t.cf.flipCue(t.cue(1, [[1, 'A']], 100));
-    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'N' }], cue: 2 });
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'N' }], cue: 2, go: 2 });
     t.offer(1, 'N'); // queued behind the held A
     t.offer(1, 'Z'); // the queue holds the protected N: Z let go
     expect(t.layers[1]!.heldKeys()).toEqual({ live: '', armed: 'A', queued: 'N' });
@@ -166,8 +176,8 @@ describe('CueFlips', () => {
     t.offer(2, 'B');
     const held = t.take();
     expect(held).toEqual([
-      { t: 'pictureHeld', layer: 1, key: 'A', at: 1, seq: 0 },
-      { t: 'pictureHeld', layer: 2, key: 'B', at: 2, seq: 1 },
+      { t: 'pictureHeld', layer: 1, key: 'A', at: 1, seq: 0, slot: 'stack', cue: -1, job: 0, what: 'other' },
+      { t: 'pictureHeld', layer: 2, key: 'B', at: 2, seq: 1, slot: 'stack', cue: -1, job: 0, what: 'other' },
     ]);
   });
 

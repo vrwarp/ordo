@@ -10,6 +10,7 @@ import {
   type AssetJob,
   type AssetToRender,
   type FromAsset,
+  type ToAsset,
   PLANE_FLAGS,
   PLANE_FLOATS,
   PLANE_HAS_OVER,
@@ -45,6 +46,7 @@ import { CONTENT_CASES, contentCase } from '@ordo/domain/content.test-util.ts';
 import { RecPath } from '@ordo/renderer/geom/path2d.test-util.ts';
 import { geomFile } from '@ordo/renderer/geom/stored.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
 
 /**
  * The asset worker with fakes (design/27 §7.2, SCENE.md item E): its global scope, OffscreenCanvas,
@@ -2255,7 +2257,8 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
  * the rest of the worker's life, which the cases above do not expect in their replies.
  */
 describe('asset worker: B1 picture jobs', () => {
-  const send = (m: unknown) => link.onmessage!({ data: m });
+  // Typed: the contract's messages as the link sends them (a drifted test fails the typecheck, not silently).
+  const send = (m: ToAsset) => link.onmessage!({ data: m });
   type Rep = Extract<FromAsset, { t: 'picture' }>;
   type Span = Extract<FromAsset, { t: 'span' }>;
   const reps = () => replies.filter((r): r is Rep => r.t === 'picture');
@@ -2265,7 +2268,7 @@ describe('asset worker: B1 picture jobs', () => {
     const p = new Promise<void>((r) => (open = r));
     return { p, open };
   }
-  const pic = (key: string, o: Record<string, unknown> = {}) => ({
+  const pic = (key: string, o: Partial<PictureJob> = {}): PictureJob => ({
     kind: 'picture',
     layer: 1,
     key,
@@ -2276,13 +2279,15 @@ describe('asset worker: B1 picture jobs', () => {
     role: 'live',
     rank: 1,
     gen: 3,
+    job: 1,
+    go: 1,
     ...o,
   });
 
   beforeAll(() => {
     rendered.length = 0;
     replies.length = 0;
-    send({ t: 'watch', gen: 3, beatMs: 40 });
+    send({ t: 'watch', gen: 3, beatMs: 40, sliceMs: SLICE_CAP_MS });
   });
 
   it('decodes a picture and sends it to the renderer as the layer content of its cue, reported delivered', async () => {
@@ -2406,22 +2411,20 @@ describe('asset worker: B1 picture jobs', () => {
     expect(reps()[0]).toMatchObject({ key: 'gone', outcome: 'error', cause: 'missing', gen: 3 });
   });
 
-  it("a ranked slide job is a picture's fallback: drawn live, 'done' with its generation, spanned as a fallback", async () => {
+  it("a slide job sent with fallback ids is a picture's fallback: drawn live, 'done' with its generation and job, spanned as a fallback", async () => {
     rendered.length = 0;
     replies.length = 0;
     send({
       t: 'job',
-      job: slideJob({ video: undefined, key: 'fb|1', fallbackFor: 'pa', gen: 3 } as Partial<
-        Extract<AssetJob, { kind: 'slide' }>
-      >),
+      job: slideJob({ video: undefined, key: 'fb|1' }),
       role: 'live',
-      rank: 0,
+      fallback: { fallbackFor: 'pa', rank: 0, gen: 3, job: 9, go: 1 },
     });
     await vi.waitFor(() => expect(replies.some((r) => r.t === 'done')).toBe(true));
-    expect(replies.find((r) => r.t === 'done')).toMatchObject({ key: 'fb|1', gen: 3 });
-    expect(spansOf().map((s) => [s.phase, s.key, s.kind, s.pool, s.lane])).toEqual([
-      ['start', 'fb|1', 'fallback', 'general', 'layer 1'],
-      ['end', 'fb|1', 'fallback', 'general', 'layer 1'],
+    expect(replies.find((r) => r.t === 'done')).toMatchObject({ key: 'fb|1', gen: 3, job: 9 });
+    expect(spansOf().map((s) => [s.phase, s.key, s.kind, s.pool, s.lane, s.job, s.role])).toEqual([
+      ['start', 'fb|1', 'fallback', 'general', 'layer 1', 9, 'live'],
+      ['end', 'fb|1', 'fallback', 'general', 'layer 1', 9, 'live'],
     ]);
     expect(rendered.map((r) => r.msg.key)).toEqual(['fb|1']);
   });

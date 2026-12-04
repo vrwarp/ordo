@@ -21,10 +21,10 @@
  * What the trace must carry (C1 emits it; picture-contract.ts `LinkTraceRecord`): 'send' (the link posted a job to
  * the asset worker) and 'fbstart' (it started a live cue's fallback), each with `key` and `cue`; 'jobstart' and
  * 'jobend' with the worker's `JobSpan` fields (`pool`, `lane`, `gen`, `cancelled`); 'flip' (the link flipped `cue`:
- * from then the cue is the live cue); 'respawn'. Two fields the contract does not have yet are read when present:
- * `jobKind` on 'jobstart' (the JobSpan `kind`), and `role` ('live' | 'armed') on 'send'. Without `role`, a 'send' is
- * live when its cue is the cue of the newest 'flip' at or before it; without `jobKind`, picture work is pool
- * 'picture' or a lane named 'picture...'.
+ * from then the cue is the live cue); 'respawn'. Since the contract freeze `jobKind` (the JobSpan `kind`) and `role`
+ * are REQUIRED on 'send', 'jobstart' and 'jobend' (`TRACE_REQUIRED`, `traceMissing`); the check still reads them
+ * defensively on synthetic traces: without `role`, a 'send' is live when its cue is the cue of the newest 'flip' at
+ * or before it; without `jobKind`, picture work is pool 'picture' or a lane named 'picture...'.
  */
 import {
   FRAME_MS_60,
@@ -34,8 +34,8 @@ import {
 } from '../apps/output/src/picture-contract.ts';
 import { assertNoDrops, quantile } from './flipring.ts';
 
-/** A trace record, with the two optional fields the check reads when the trace carries them (see the header). */
-export type TraceRecord = LinkTraceRecord & { jobKind?: JobSpan['kind']; role?: 'live' | 'armed' };
+/** A trace record: the contract's (its local widening with `jobKind` and `role` was dropped at the freeze). */
+export type TraceRecord = LinkTraceRecord;
 export type TraceSnapshot = Omit<LinkTraceSnapshot, 'records'> & { records: TraceRecord[] };
 
 /** One job's run in the asset worker, from its 'jobstart' to its real settle ('jobend'), or open (end Infinity). */

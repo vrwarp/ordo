@@ -1,14 +1,17 @@
 import type { AssetJob, JobRole } from '@ordo/renderer/messages.ts';
 import {
+  type FallbackFields,
   type FromAssetPicture,
   isLiveRank,
   type JobSpan,
+  type MonoMs,
   PICTURE_MAX_HEIGHT,
   PICTURE_MAX_WIDTH,
   type PictureJob,
   type PictureRank,
   type PictureReport,
-  RANK_OTHER,
+  type RerankItem,
+  type StandInMeta,
 } from './picture-contract.ts';
 
 /**
@@ -73,10 +76,10 @@ export interface PictureHost<B extends Bitmap> {
   /** Send the bitmap to the render worker as the layer's content under `job.key` (it is the renderer's then). */
   deliver(job: PictureJob, bitmap: B): void;
   /**
-   * Draw the fallback (a live slide job, which answers 'done' itself); call `settled` once when its work is over,
-   * delivered or cancelled.
+   * Draw the fallback (a live slide job, which answers 'done' itself, echoing `ids.gen` and `ids.job`); call
+   * `settled` once when its work is over, delivered or cancelled.
    */
-  fallback(job: FallbackJob, role: JobRole, run: Run, settled: () => void): void;
+  fallback(job: FallbackJob, role: JobRole, ids: FallbackFields, run: Run, settled: () => void): void;
   /** Block this thread for `ms` (test mode's chaos hook, `stall`). */
   block(ms: number): void;
 }
@@ -93,11 +96,14 @@ type Entry = {
   key: string;
   rank: PictureRank;
   gen: number;
+  /** The link's send number (contract D1), echoed by spans and reports. */
+  job: number;
+  role: 'live' | 'armed';
   n: number;
   cancelled: boolean;
   startedAt: number;
   picture?: PictureJob;
-  fallback?: { job: FallbackJob; role: JobRole };
+  fallback?: { job: FallbackJob; role: JobRole; ids: FallbackFields };
 };
 
 export type PictureQueueOptions = {
@@ -109,7 +115,9 @@ export class PictureQueue<B extends Bitmap> {
   private waiting: Entry[] = [];
   private running = new Set<Entry>();
   private n = 0;
-  private watching: { gen: number; beatMs: number } | null = null;
+  private watching: { gen: number; beatMs: number; sliceMs: number } | null = null;
+  /** Progress events (`progress()`) in this generation: the beat's `work` (contract AssetBeat; see `beat`). */
+  private work = 0;
   private stopBeat: (() => void) | null = null;
   private lastBeatAt = Number.NEGATIVE_INFINITY;
   private readonly slots: Record<Kind, number>;
@@ -132,19 +140,38 @@ export class PictureQueue<B extends Bitmap> {
       this.report(job, { outcome: 'refused' });
       return;
     }
-    this.enqueue({ kind: 'picture', key: job.key, rank: job.rank, gen: job.gen, picture: job });
+    this.enqueue({
+      kind: 'picture',
+      key: job.key,
+      rank: job.rank,
+      gen: job.gen,
+      job: job.job,
+      role: job.role,
+      picture: job,
+    });
   }
 
-  /** A ranked slide job (a picture's fallback, `fallbackFor`): queued by rank with the pictures. */
-  fallback(job: FallbackJob, role: JobRole, rank: PictureRank | undefined): void {
+  /** A picture's fallback (a slide job sent with `fallback`, contract FallbackFields): queued by rank. */
+  fallback(job: FallbackJob, role: JobRole, ids: FallbackFields): void {
     this.enqueue({
       kind: 'fallback',
       key: job.key,
-      rank: rank ?? RANK_OTHER,
-      gen: job.gen ?? this.watching?.gen ?? 0,
-      fallback: { job, role },
+      rank: ids.rank,
+      gen: ids.gen,
+      job: ids.job,
+      role: role === 'live' ? 'live' : 'armed',
+      fallback: { job, role, ids },
     });
   }
+
+  /**
+   * The contract freeze's stand-in job, `rerank` and `admit` (picture-contract.ts): accepted and IGNORED until
+   * Track B builds them (its suite caps `rerank`, `admit`, `beats` are false until then; contract Q12 is this
+   * behaviour without `watch`).
+   */
+  standIn(_job: FallbackJob, _meta: StandInMeta): void {}
+  rerank(_items: RerankItem[]): void {}
+  admit(_goAt: MonoMs | null, _windowMs: number, _go: number): void {}
 
   /** Drop the queued jobs with these keys (they never report); mark the running ones (they settle, then close). */
   cancel(keys: Iterable<string>): void {
@@ -159,10 +186,11 @@ export class PictureQueue<B extends Bitmap> {
     this.pump();
   }
 
-  /** Start the beats and the spans, stamped `gen`. */
-  watch(gen: number, beatMs: number): void {
+  /** Start the beats and the spans, stamped `gen` (`sliceMs` kept for Track B's slice cap). */
+  watch(gen: number, beatMs: number, sliceMs: number): void {
     this.stopBeat?.();
-    this.watching = { gen, beatMs: Math.max(1, beatMs) };
+    this.work = 0;
+    this.watching = { gen, beatMs: Math.max(1, beatMs), sliceMs };
     this.stopBeat = this.host.every(this.watching.beatMs, () => this.beat());
     this.beat();
   }
@@ -181,14 +209,16 @@ export class PictureQueue<B extends Bitmap> {
    */
   progress(): void {
     const w = this.watching;
-    if (w && this.host.now() - this.lastBeatAt >= w.beatMs / 2) this.beat();
+    if (!w) return;
+    this.work++;
+    if (this.host.now() - this.lastBeatAt >= w.beatMs / 2) this.beat('work');
   }
 
   /** A span of a job outside this queue (a slide, an image, a warm job), stamped with the watch's generation. */
   span(phase: JobSpan['phase'], key: string, kind: JobSpan['kind'], lane: string, cancelled?: boolean): void {
     const w = this.watching;
     if (!w) return;
-    this.postSpan({ phase, key, kind, lane, pool: 'general', gen: w.gen, cancelled });
+    this.postSpan({ phase, key, job: 0, kind, role: 'none', lane, pool: 'general', gen: w.gen, cancelled });
   }
 
   /** The keys waiting (not started), most urgent first; for tests and diagnostics. */
@@ -203,12 +233,20 @@ export class PictureQueue<B extends Bitmap> {
 
   // ---- internals ----
 
-  private beat(): void {
+  /**
+   * A beat. Compile fix of the contract freeze: `work` counts progress events; `liveWork` is 0 and `liveOpen`
+   * counts live-role jobs waiting or running, NOT yet the contract's per-event semantics (a 'work' beat at EVERY
+   * slice end and settle, `liveWork` per live job): Track B's `beats` cap is false until it builds them.
+   */
+  private beat(why: 'timer' | 'work' = 'timer'): void {
     const w = this.watching;
     if (!w) return;
     const at = this.host.now();
     this.lastBeatAt = at;
-    this.host.post({ t: 'beat', gen: w.gen, at });
+    let liveOpen = 0;
+    for (const e of this.waiting) if (e.role === 'live') liveOpen++;
+    for (const e of this.running) if (e.role === 'live') liveOpen++;
+    this.host.post({ t: 'beat', gen: w.gen, at, why, work: this.work, liveWork: 0, liveOpen });
   }
 
   private postSpan(s: Omit<JobSpan, 't' | 'at' | 'cancelled'> & { cancelled?: boolean }): void {
@@ -221,7 +259,9 @@ export class PictureQueue<B extends Bitmap> {
     this.postSpan({
       phase,
       key: e.key,
+      job: e.job,
       kind: e.kind,
+      role: e.role,
       lane: e.kind === 'picture' ? 'picture' : `layer ${e.fallback!.job.layer}`,
       pool: e.kind === 'picture' ? 'picture' : 'general',
       gen: e.gen,
@@ -229,8 +269,8 @@ export class PictureQueue<B extends Bitmap> {
     });
   }
 
-  private report(job: PictureJob, r: Omit<PictureReport, 't' | 'layer' | 'key' | 'gen'>): void {
-    this.host.post({ t: 'picture', layer: job.layer, key: job.key, gen: job.gen, ...r });
+  private report(job: PictureJob, r: Omit<PictureReport, 't' | 'layer' | 'key' | 'gen' | 'job'>): void {
+    this.host.post({ t: 'picture', layer: job.layer, key: job.key, gen: job.gen, job: job.job, ...r });
   }
 
   private enqueue(e: Omit<Entry, 'n' | 'cancelled' | 'startedAt'>): void {
@@ -295,7 +335,7 @@ export class PictureQueue<B extends Bitmap> {
       this.host.decode(job, run, (r) => end(() => this.settlePicture(e, job, r)));
     } else {
       const f = e.fallback!;
-      this.host.fallback(f.job, f.role, run, () => end(() => undefined));
+      this.host.fallback(f.job, f.role, f.ids, run, () => end(() => undefined));
     }
   }
 

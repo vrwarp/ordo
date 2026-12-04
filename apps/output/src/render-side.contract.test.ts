@@ -4,9 +4,10 @@ import { RenderEngine } from '@ordo/renderer/engine.ts';
 import type { HeldKeys } from '@ordo/renderer/messages.ts';
 import { FlipRing } from '@ordo/renderer/ring.ts';
 import { SRC_BITMAP } from '@ordo/renderer/stacks.ts';
+import { expect, it } from 'vitest';
 import type { FromRenderPicture, ToRenderPicture } from './picture-contract.ts';
 import { renderSideContract } from './picture-contract.suite.test-util.ts';
-import type { RenderSide } from './picture-fakes.test-util.ts';
+import type { OfferOpts, RenderCaps, RenderSide } from './picture-fakes.test-util.ts';
 
 /**
  * B1 Track A: the REAL render side (RenderEngine's layer stacks, `CueFlips`, `FlipRing`) passes the shared render
@@ -69,20 +70,52 @@ async function startEngine(): Promise<Started> {
 // The contract's `make` is synchronous and the engine starts asynchronously: start enough engines up front.
 const pool: Started[] = await Promise.all(Array.from({ length: 16 }, () => startEngine()));
 
+/**
+ * What the real render side has built of the contract freeze (Track A flips each when built; the suite skips a
+ * case whose cap is false): the stand-in slot, `pictureGone`, the ring's flipSeq/go/what.
+ */
+const CAPS: RenderCaps = { slot: false, gone: false, ring: false };
+
 class RealRenderSide implements RenderSide {
   private out: FromRenderPicture[] = [];
   private readonly s: Started;
   private readonly flips: CueFlips<ImageBitmap>;
+  private created = 0;
+  private closed = 0;
 
   constructor(s: Started, ringCapacity?: number) {
     this.s = s;
     this.flips = new CueFlips(s.engine, (m) => this.out.push(m), new FlipRing(ringCapacity));
   }
 
-  offer(layer: number, key: string, at: number): void {
+  offer(layer: number, key: string, at: number, o: OfferOpts = {}): void {
     this.s.clock.t = at;
-    const bitmap = { close: () => undefined, width: 1920, height: 1080 } as unknown as ImageBitmap;
-    this.flips.offer(layer, { key, kind: SRC_BITMAP, bitmap }, at);
+    if (key !== '') this.created++;
+    const bitmap = {
+      close: () => {
+        this.closed++;
+      },
+      width: 1920,
+      height: 1080,
+    } as unknown as ImageBitmap;
+    if (o.standIn) {
+      // As the render worker does until Track A builds the slot (cap `slot`): a stand-in is closed, never offered.
+      bitmap.close();
+      return;
+    }
+    this.flips.offer(layer, { key, kind: SRC_BITMAP, bitmap }, at, { what: o.what, job: o.job, cue: o.cue });
+  }
+
+  standIn(_layer: number): string {
+    return '';
+  }
+
+  bitmaps(): { created: number; closed: number } {
+    return { created: this.created, closed: this.closed };
+  }
+
+  presents(): number {
+    throw new Error('not built: the present step while a cue is expected is Track A (cap slot)');
   }
 
   send(m: ToRenderPicture, at: number): void {
@@ -113,8 +146,18 @@ class RealRenderSide implements RenderSide {
   }
 }
 
-renderSideContract('real', (cap) => {
-  const s = pool.shift();
-  if (!s) throw new Error('engine pool exhausted: raise its size');
-  return new RealRenderSide(s, cap);
+renderSideContract(
+  'real',
+  (cap) => {
+    const s = pool.shift();
+    if (!s) throw new Error('engine pool exhausted: raise its size');
+    return new RealRenderSide(s, cap);
+  },
+  CAPS,
+);
+
+// Flipped to `it` at C1 integration (guidance 21 section 5): until then a missing capability is visible here, and
+// a cap set true without flipping this makes it fail.
+it.fails('every render contract cap is built (flipped at C1-int)', () => {
+  expect(Object.values(CAPS).every(Boolean)).toBe(true);
 });

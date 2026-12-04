@@ -5,8 +5,8 @@ import * as C from './picture-contract.ts';
 
 /**
  * B1 bounds (design/29 B1 §1.8): the pinned constants and the numbers the docs state cannot drift apart. A change
- * to 150, 183.3, the 150 ms late-timer check, the watchdog's 120/400 or the 1920 cap must change design/29's B1
- * chain block (and docs/b1-contracts.md's table) in the same commit, or this test is red.
+ * to 150, 183.3, the 150 ms late-timer check, the watchdog's 120/400, the 50 ms slice cap or the 1920 cap must change
+ * design/29's B1 chain block (and docs/b1-contracts.md's table) in the same commit, or this test is red.
  */
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -35,7 +35,13 @@ function contractTable(): Map<string, string> {
 const numeric = Object.entries(C).filter(
   (e): e is [string, number] => typeof e[1] === 'number' && /^[A-Z]/.test(e[0]),
 );
-const RANKS = new Set(['RANK_LIVE_FALLBACK', 'RANK_LIVE_PICTURE', 'RANK_NEXT_PICTURE', 'RANK_OTHER']);
+const RANKS = new Set([
+  'RANK_LIVE_STANDIN',
+  'RANK_LIVE_FALLBACK',
+  'RANK_LIVE_PICTURE',
+  'RANK_NEXT_PICTURE',
+  'RANK_OTHER',
+]);
 
 describe('B1 bounds', () => {
   it('the owner-pinned values are the decided ones', () => {
@@ -48,6 +54,8 @@ describe('B1 bounds', () => {
     expect(C.HEARTBEAT_MISS_MS).toBe(120);
     expect(C.JOB_HARD_LIMIT_MS).toBe(400);
     expect(C.WATCHDOG_STANDIN_MS).toBe(450);
+    expect(C.SLICE_CAP_MS).toBe(50);
+    expect(C.WATCHDOG_KILLS_PER_GO).toBe(1);
   });
 
   it("design/29's B1 chain block states the same numbers", () => {
@@ -58,8 +66,10 @@ describe('B1 bounds', () => {
       `The hold bound the tests apply is ${C.HOLD_BOUND_MS.toFixed(1)} ms (${C.PICTURE_FIRST_DRAW_MS} + two frames at 60 Hz)`,
     );
     expect(b).toContain(
-      `no heartbeat for ${C.HEARTBEAT_MISS_MS} ms, or a job past ${C.JOB_HARD_LIMIT_MS} ms`,
+      `no heartbeat for ${C.HEARTBEAT_MISS_MS} ms, or no progress of the live cue's job for ${C.JOB_HARD_LIMIT_MS} ms`,
     );
+    expect(b).toContain(`slices are capped at ${C.SLICE_CAP_MS} ms`);
+    expect(b).not.toContain('a job past');
     expect(b).toContain(`may exceed the ${C.PICTURE_FIRST_DRAW_MS} ms first-draw bound`);
   });
 
@@ -78,15 +88,57 @@ describe('B1 bounds', () => {
 
   it('the derived values keep their derivations', () => {
     // The stand-in flips after the hard limit plus at least a frame; the e2e limit tells it from the injected stall.
+    // (WATCHDOG_STANDIN_MS is the worst case of HUNG: no-progress limit + a frame.)
     expect(C.WATCHDOG_STANDIN_MS).toBeGreaterThanOrEqual(C.JOB_HARD_LIMIT_MS + C.FRAME_MS_60);
     expect(C.WATCHDOG_E2E_LIMIT_MS).toBeGreaterThan(C.WATCHDOG_STANDIN_MS);
     expect(C.WATCHDOG_E2E_LIMIT_MS).toBeLessThan(C.WATCHDOG_E2E_STALL_MS / 2);
-    // At least two beats inside a miss window, so one late beat is not a stall.
-    expect(C.HEARTBEAT_MS * 2).toBeLessThan(C.HEARTBEAT_MISS_MS);
+    // A capped slice plus a beat fit inside one miss window (50 + 40 < 120): an honest worker is never SILENT.
+    // NOT 2 x slice + beat (140 > 120 at the owner's numbers).
+    expect(C.SLICE_CAP_MS + C.HEARTBEAT_MS).toBeLessThan(C.HEARTBEAT_MISS_MS);
+    expect(C.HEARTBEAT_MISS_MS).toBeLessThan(C.JOB_HARD_LIMIT_MS);
     expect(C.ADMIT_WINDOW_MS).toBeGreaterThanOrEqual(C.ADMIT_WINDOW_MIN_MS);
     // Ring sizes cover arm N's window twice at the measured worst rates (Phase 0).
     expect(C.FLIP_RING_RECORDS).toBeGreaterThanOrEqual(Math.ceil(43.3 * 333 * 2));
-    expect(C.LINK_TRACE_RECORDS).toBeGreaterThanOrEqual(12 * (1000 / 150) * 333 * 2);
+    expect(C.LINK_TRACE_RECORDS).toBeGreaterThanOrEqual(
+      C.LINK_TRACE_PER_GO * (1000 / C.PICTURE_FIRST_DRAW_MS) * 333 * 2,
+    );
+    expect(Math.log2(C.LINK_TRACE_RECORDS) % 1).toBe(0);
     expect(C.RING_STALL_MS).toBe(25);
+  });
+
+  it('TRACE_REQUIRED names every kind and only real fields', () => {
+    const kinds = Object.keys(C.TRACE_REQUIRED);
+    // go arm flip held gone giveup fbstart fbcancel pcancel jobstart jobend send rerank admit standin stall respawn
+    expect(kinds).toHaveLength(17);
+    for (const k of kinds) {
+      const req: readonly string[] = C.TRACE_REQUIRED[k as C.LinkTraceKind];
+      expect(new Set(req).size, k).toBe(req.length);
+    }
+    expect(C.LINK_TRACE_PER_GO).toBeGreaterThanOrEqual(kinds.length);
+    // The two the hold verdict and Q127.a depend on.
+    expect(C.TRACE_REQUIRED.giveup).toContain('lateness');
+    expect(C.TRACE_REQUIRED.go).toEqual(['go']);
+  });
+
+  it('traceMissing reports a giveup without lateness; 0 and null are values', () => {
+    const base: C.LinkTraceRecord = {
+      seq: 1,
+      t: 0,
+      mono: 0,
+      kind: 'giveup',
+      key: 'k',
+      cue: 3,
+      go: 7,
+      shown: 'none',
+    };
+    expect(C.traceMissing(base)).toEqual(['lateness']);
+    expect(C.traceMissing({ ...base, lateness: 0 })).toEqual([]);
+    expect(
+      C.traceMissing({ seq: 2, t: 0, mono: 0, kind: 'admit', key: '', cue: -1, goAt: null, windowMs: 200 }),
+    ).toEqual([]);
+    expect(C.traceMissing({ seq: 3, t: 0, mono: 0, kind: 'send', key: 'p', cue: 1, job: 4 })).toEqual([
+      'jobKind',
+      'role',
+    ]);
   });
 });

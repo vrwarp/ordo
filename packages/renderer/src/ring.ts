@@ -102,6 +102,10 @@ export class FlipRing {
         kind: KINDS[this.kind[i]!]!,
         at: this.at[i]!,
         cue: this.cue[i]!,
+        // The contract freeze added flipSeq/go/what (RingRecord); Track A records them (cap `ring` false until then).
+        flipSeq: 0,
+        go: 0,
+        what: 'other',
         frames: this.frames[i]!,
         maxDur: this.maxDur[i]!,
         totalDur: this.totalDur[i]!,

@@ -2,6 +2,7 @@ import { isControl, startHeartbeat } from '@ordo/client';
 import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
 import { RenderEngine } from '@ordo/renderer/engine.ts';
 import { CueFlips } from '@ordo/renderer/cue-flip.ts';
+import { type ContentWhat, monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
 import { SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 
 /**
@@ -25,7 +26,8 @@ startHeartbeat(scope, 50);
 let engine: RenderEngine | null = null;
 let canvasWaiter: ((c: OffscreenCanvas) => void) | null = null;
 let early: ToRender[] = [];
-let earlyOffers: { layer: number; c: StackContent<ImageBitmap> }[] = [];
+type OfferMeta = { what?: ContentWhat; job?: number; cue?: number };
+let earlyOffers: { layer: number; c: StackContent<ImageBitmap>; meta: OfferMeta }[] = [];
 let linkPort: MessagePort | null = null;
 let assetPort: MessagePort | null = null;
 /**
@@ -111,7 +113,7 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
     lifecycle({ t: 'fatal', error: (err as Error).message });
     return;
   }
-  for (const o of earlyOffers) cueFlips!.offer(o.layer, o.c);
+  for (const o of earlyOffers) cueFlips!.offer(o.layer, o.c, monoNow(), o.meta);
   earlyOffers = [];
   for (const x of early) handle(x);
   early = [];
@@ -131,6 +133,13 @@ function attachAsset(port: MessagePort): void {
   port.onmessage = (ev: MessageEvent<AssetToRender>) => {
     const a = ev.data;
     if (a.t !== 'content') return;
+    if (a.standIn) {
+      // B1 stand-in (contract D2, D3): it goes to the layer's stand-in slot, never the stack. The slot is Track A's;
+      // until it is built a stand-in is closed here (refused; its `pictureGone` comes with the slot, cap `gone`).
+      a.bitmap.close();
+      a.over?.close();
+      return;
+    }
     const c: StackContent<ImageBitmap> =
       a.kind === SRC_SCENE
         ? {
@@ -161,8 +170,10 @@ function attachAsset(port: MessagePort): void {
             refresh: a.refresh,
             refreshFadeMs: a.refreshFadeMs,
           };
-    if (engine && cueFlips) cueFlips.offer(a.layer, c);
-    else earlyOffers.push({ layer: a.layer, c });
+    // B1: `what`, `job` and the cue are echoed by `pictureHeld` (absent on main's path: 'other', 0, -1).
+    const meta = { what: a.what, job: a.job, cue: a.cueIndex };
+    if (engine && cueFlips) cueFlips.offer(a.layer, c, monoNow(), meta);
+    else earlyOffers.push({ layer: a.layer, c, meta });
   };
 }
 
@@ -234,6 +245,9 @@ function handle(m: ToRender): void {
     case 'init':
     case 'canvas':
     case 'ports':
+      return;
+    default:
+      unhandled(m);
       return;
   }
 }

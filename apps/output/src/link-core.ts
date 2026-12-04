@@ -81,6 +81,7 @@ import {
   findCorrupt,
   fillStreaming,
 } from './opfs.ts';
+import { type PictureClient, unhandled } from './picture-contract.ts';
 
 const DELIVERED_GRACE_MS = 1500;
 const ERROR_RETRY_MS = 3000;
@@ -286,6 +287,11 @@ export class LinkCore {
   private frameWorkBytes = 0;
   /** Per-lane timing of the asset worker's jobs, and the jobs cancelled as superseded. */
   private laneStats = new LaneStats();
+  /**
+   * B1 (picture-contract.ts `PictureClient`, Track C1): the link's picture half, fed only from `onRender` and
+   * `onAsset`. Undefined = pictures off = main's behaviour (the base path).
+   */
+  private pictures?: PictureClient;
   private delivered = new Map<string, number>();
   /** Arm errors by key; the key is not tried again before `until`. */
   private errors = new Map<string, { error: string; at: number; until: number }>();
@@ -2344,7 +2350,28 @@ export class LinkCore {
         this.fatal = m.error;
         this.diagLog(`fatal: ${m.error}`);
         return;
+      // B1 pictures (picture-contract.ts): the link's picture client reads them (absent: pictures off).
+      case 'flipAck':
+        this.pictures?.onFlipAck(m);
+        return;
+      case 'pictureHeld':
+        this.pictures?.onHeld(m);
+        return;
+      case 'pictureGone':
+        this.pictures?.onGone(m);
+        return;
+      case 'ring':
+        this.pictures?.onRing(m.ring);
+        return;
+      // Main-thread messages: never on the link's port.
+      case 'snapshot':
+        m.bitmap.close();
+        return;
+      case 'needCanvas':
+      case 'canvasUnused':
+        return;
       default:
+        unhandled(m);
         return;
     }
   }
@@ -2352,6 +2379,7 @@ export class LinkCore {
   private onAsset(m: FromAsset): void {
     switch (m.t) {
       case 'done': {
+        this.pictures?.onFallbackDone(m.key, m.gen, m.job);
         const role = this.inflightRole.get(m.key);
         this.inflight.delete(m.key);
         this.inflightRole.delete(m.key);
@@ -2492,6 +2520,22 @@ export class LinkCore {
         );
         this.fontsFailed = m.failed.length > 0;
         if (m.ready?.length) this.fontsReady(m.ready);
+        return;
+      // B1 pictures (picture-contract.ts): the link's picture client reads them (absent: pictures off).
+      case 'picture':
+        this.pictures?.onReport(m);
+        return;
+      case 'standIn':
+        this.pictures?.onStandIn(m);
+        return;
+      case 'beat':
+        this.pictures?.onBeat(m);
+        return;
+      case 'span':
+        this.pictures?.onSpan(m);
+        return;
+      default:
+        unhandled(m);
         return;
     }
   }

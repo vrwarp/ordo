@@ -71,7 +71,14 @@ import { drawnMediaIds, LOGICAL_WIDTH, type Look, type Slide } from '@ordo/domai
 import { DecodeError, createDecoder } from './decode.ts';
 import { LATE_UNIT, REFRESH_FADE_MS } from './late.ts';
 import { Cancelled, type LaneJob, Lanes, RANK, type Steps } from './lanes.ts';
-import { isLiveRank, type JobSpan, monoNow, type PictureJob } from './picture-contract.ts';
+import {
+  type FallbackFields,
+  isLiveRank,
+  type JobSpan,
+  monoNow,
+  type PictureJob,
+  unhandled,
+} from './picture-contract.ts';
 import { type DecodeResult, PictureQueue } from './picture-decode.ts';
 import { OpaqueFiles } from './opaque.ts';
 import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
@@ -302,8 +309,9 @@ const pictures = new PictureQueue<ImageBitmap>({
     };
     port.postMessage(msg, [bitmap]);
   },
-  fallback: (job, role, r, settled) => {
-    // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation).
+  fallback: (job, role, ids, r, settled) => {
+    // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation and job).
+    fallbackIds.set(job, ids);
     lanes.push({
       key: job.key,
       chain: `layer ${job.layer}`,
@@ -316,6 +324,9 @@ const pictures = new PictureQueue<ImageBitmap>({
   },
   block,
 });
+/** The contract ids of the slide jobs drawn as a picture's fallback, echoed by their 'done' (contract D1). */
+const fallbackIds = new WeakMap<AssetJob, FallbackFields>();
+
 /**
  * The font loads sent so far, in order: a job waits for those sent before it (text never draws in a fallback
  * for a face that was on its way), a job sent earlier does not.
@@ -1483,8 +1494,8 @@ function done(
     t: 'done',
     layer: job.layer,
     key: job.key,
-    // B1: a fallback's generation, echoed (the link discards a result of another generation).
-    ...(job.kind === 'slide' && job.gen !== undefined ? { gen: job.gen } : {}),
+    // B1: a fallback's generation and job number, echoed (the link discards a result of another generation).
+    ...(fallbackIds.has(job) ? { gen: fallbackIds.get(job)!.gen, job: fallbackIds.get(job)!.job } : {}),
     ms,
     rasterMs: round(timing.ms),
     heavy: heavy || undefined,
@@ -1611,9 +1622,9 @@ function onJobMessage(m: ToAsset): void {
         endTurnWaits(rush);
       }
       if (job.kind === 'slide' && (m.role ?? 'armed') === 'armed') armedSlides.set(job.key, job.layer);
-      // B1: a ranked slide job (a picture's fallback) waits in the picture queue by its rank (picture-decode.ts).
-      if (m.rank !== undefined && job.kind === 'slide') {
-        pictures.fallback(job, m.role ?? 'live', m.rank);
+      // B1: a picture's fallback (`fallback` ids) waits in the picture queue by its rank (picture-decode.ts).
+      if (m.fallback && job.kind === 'slide') {
+        pictures.fallback(job, m.role ?? 'live', m.fallback);
         return;
       }
       // Each layer is a chain: its content reaches the renderer in the order its stacks expect.
@@ -1706,12 +1717,28 @@ function onJobMessage(m: ToAsset): void {
       pictures.picture(m.job);
       return;
     case 'watch':
-      pictures.watch(m.gen, m.beatMs);
+      pictures.watch(m.gen, m.beatMs, m.sliceMs);
       return;
     case 'stall':
       pictures.stall(m.ms);
       return;
+    case 'standIn':
+      pictures.standIn(m.job, m.meta);
+      return;
+    case 'rerank':
+      pictures.rerank(m.items);
+      return;
+    case 'admit':
+      pictures.admit(m.goAt, m.windowMs, m.go);
+      return;
+    // Main-thread messages (scope.onmessage handles them): named so that a new member fails the build here.
+    case 'init':
+    case 'ports':
+    case 'resize':
+    case 'svgRaster':
+      return;
     default:
+      unhandled(m);
       return;
   }
 }

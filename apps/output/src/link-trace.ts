@@ -5,6 +5,9 @@ import { LINK_TRACE_RECORDS, type LinkTraceRecord, type LinkTraceSnapshot } from
  * report, give-up, fallback start and cancel, asset job span, send, stall and respawn, with its `seq`, in a ring of
  * LINK_TRACE_RECORDS that counts what it overwrote (`dropped`).
  *
+ * Kinds and the fields each requires: `LinkTraceKind`, `TRACE_REQUIRED` (picture-contract.ts). Records only in test
+ * mode or with the trace switch on, growing on demand (O9).
+ *
  * T0 STUB: records nothing and answers an empty snapshot. Track C1 replaces the body and wires it into link-core.
  */
 export class LinkTrace {
