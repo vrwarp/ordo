@@ -1,0 +1,12 @@
+c1d: a stale restart request acts anyway. Red: apps/output/src/picture-gate.test.ts 'drops a restart request ...'.
+
+diff --git a/apps/output/src/picture-gate.ts b/apps/output/src/picture-gate.ts
+--- a/apps/output/src/picture-gate.ts
++++ b/apps/output/src/picture-gate.ts
+@@ -23,5 +23,5 @@
+  * dropped when another generation already runs (`current`); no generation named (main's requests) always acts.
+  */
+ export function shouldRestart(reqGen: number | undefined, current: number): boolean {
+-  return reqGen === undefined || reqGen === current;
++  return true;
+ }

@@ -32,7 +32,8 @@ import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
 import { svgBitmap } from './svg.ts';
-import { unhandled } from './picture-contract.ts';
+import { type PictureSwitch, unhandled } from './picture-contract.ts';
+import { pictureInit, shouldRestart } from './picture-gate.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent';
 
@@ -48,6 +49,8 @@ export type HostOptions = {
   allowFallbackAdapter?: boolean;
   /** The URL's drawing switches (switches.ts), for the asset worker's init. */
   drawing?: DrawingSwitches;
+  /** B1 `?picture=off` (switches.ts, test mode): carried to the link worker's init; absent or 'on': pictures on. */
+  picture?: PictureSwitch;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -314,6 +317,7 @@ export class OutputHost {
       bridge: bridge.port2,
       busPort,
       reloadReason: gen === 0 ? reloadReason : undefined,
+      ...pictureInit(this.opts.picture),
     };
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
@@ -623,6 +627,14 @@ export class OutputHost {
         this.mediaUnacked = this.mediaUnacked.filter((u) => u.n > m.n);
         return;
       case 'restartWorker':
+        // Two restart sources (the Supervisor's heartbeat check, the link's B1 watchdog): a request about a
+        // generation that no longer runs is dropped, so it never kills the fresh worker nor spends budget.
+        if (!shouldRestart(m.gen, this.gens[m.name])) {
+          this.log(
+            `restart of ${m.name} generation ${m.gen} skipped: generation ${this.gens[m.name]} already runs`,
+          );
+          return;
+        }
         this.sup.restart(m.name, m.reason);
         return;
       case 'portRequest':

@@ -81,7 +81,7 @@ import {
   findCorrupt,
   fillStreaming,
 } from './opfs.ts';
-import { type PictureClient, unhandled } from './picture-contract.ts';
+import { type PictureClient, type PictureSwitch, unhandled } from './picture-contract.ts';
 
 const DELIVERED_GRACE_MS = 1500;
 const ERROR_RETRY_MS = 3000;
@@ -168,6 +168,10 @@ export type LinkCoreDeps = {
   restarted?: boolean;
   /** A service-cache file body from the hub (default: fetch fileUrl). */
   fetchNetwork?: (hash: string, signal?: AbortSignal) => Promise<FileBody>;
+  /** B1 `?picture=off` (test mode): the base path whatever the hub says. Absent: 'on'. */
+  picture?: PictureSwitch;
+  /** The hub's public health (default: GET /health); its `prerender` field feeds the B1 picture gate. */
+  fetchHealth?: () => Promise<{ prerender?: unknown }>;
 };
 
 /**

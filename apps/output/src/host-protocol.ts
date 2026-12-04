@@ -97,6 +97,11 @@ export type MainToLink =
       busPort?: MessagePort;
       /** Why the window was last reloaded by itself (crash-only restart), for the log. */
       reloadReason?: string;
+      /**
+       * B1 `?picture=off` (test mode, switches.ts): the base path, no slide pictures. Absent = on, so with pictures
+       * on the init is what it was before B1 (sent on every generation: a restarted link keeps the switch).
+       */
+      picture?: 'off';
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
   | { t: 'ports'; render: MessagePort; asset: MessagePort; gens: Record<WorkerName, number> }
@@ -177,7 +182,17 @@ export type LinkToMain =
   /** Media events up to `n` were handled (the host stops keeping them for replay). */
   | { t: 'mediaAck'; n: number }
   /** Ask the host's supervisor to restart a worker (e.g. the renderer presents nothing). */
-  | { t: 'restartWorker'; name: WorkerName; reason: string }
+  | {
+      t: 'restartWorker';
+      name: WorkerName;
+      reason: string;
+      /**
+       * The worker generation the request is about (B1 watchdog: `gens.asset` from the last `ports`). The host skips
+       * a request whose generation no longer runs (the Supervisor restarted it meanwhile): two restart sources, one
+       * generation step. Absent: restart whatever runs (main's behaviour).
+       */
+      gen?: number;
+    }
   /** Ask the opener for a fresh fallback-bus port. */
   | { t: 'portRequest' };
 

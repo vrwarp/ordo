@@ -1,0 +1,14 @@
+c1c: the gate treats an unknown hub answer as on (!== 'off'). Red: apps/output/src/picture-gate.test.ts 'is on only for ...'.
+
+diff --git a/apps/output/src/picture-gate.ts b/apps/output/src/picture-gate.ts
+--- a/apps/output/src/picture-gate.ts
++++ b/apps/output/src/picture-gate.ts
+@@ -7,7 +7,7 @@
+  * fetch failed, a hub from before B1 with no field, the legacy demo hub) is OFF: the base path, main's behaviour.
+  */
+ export function picturesOn(sw: PictureSwitch, hubPrerender: unknown): boolean {
+-  return sw !== 'off' && hubPrerender === 'on';
++  return sw !== 'off' && hubPrerender !== 'off';
+ }
+ 
+ /**

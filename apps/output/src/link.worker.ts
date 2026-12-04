@@ -74,6 +74,7 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     height: m.height,
     testMode: m.testMode,
     restarted: m.generation > 0,
+    picture: m.picture === 'off' ? 'off' : 'on',
   });
   json.onLog = (l) => core?.diagLog(l);
   if (m.generation > 0) core.diagLog(`link worker restarted (generation ${m.generation})`);

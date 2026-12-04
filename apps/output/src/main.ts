@@ -48,6 +48,7 @@ const host = new OutputHost({
   forceCanvas2d: switches.forceCanvas2d,
   allowFallbackAdapter: switches.allowFallbackAdapter,
   drawing: switches.drawing,
+  picture: switches.picture,
 });
 
 declare global {
