@@ -151,3 +151,28 @@ Existing mutations, made minimal (14 4g):
 4. 1.7 (T7*), then 1.8 (T8) and wire into arm I (both hubs).
 5. Rewrite e5, add e8b-e8r; run tools/mutate.mjs on each: red on the named test only, 1 patch = 1 line of logic.
 6. Re-measure Q118's k/30 after slicing and state it (5-critic #3).
+
+## 4. Verified after the first draft (00:52Z)
+
+- picture-contract.ts:94-102: `LinkTraceKind` has 'fbcancel' (so e5's cancel kind is 'fbcancel'); add 'slicestart' |
+  'sliceend' there. `LINK_TRACE_RECORDS = 65_536` (line 92): re-check against arm N after slice records exist.
+- causalcheck.test.ts:18 `type Rec = Omit<TraceRecord, 'seq' | 't'>` -> `Omit<LinkTraceRecord, 'seq' | 't'>`;
+  line 29 `send()` has NO role today and line 63 `liveCue()` relies on the flip-order fallback: set
+  `role: 'live'` in liveCue's send and make `send()` take role as a required 4th argument (no default, so a test
+  cannot forget it). `start()` (37) has no jobKind default: add `jobKind: 'slide'`. `trace()` (21) returns no
+  takenAt: have it return `{ snap, takenAt: lastMono + 1 }` or add the field to the snapshot.
+- e5.patch today: `r.kind === 'jobend' || r.kind === 'fbcancel'` AND the lookup rewritten to
+  `find(([k]) => k.endsWith('|key'))` (ignores gen). Minimal form, replacing it:
+
+  ```
+  +    } else if (r.kind === 'fbcancel') {
+  +      const s = open.get(id(r))?.shift() ?? [...open.values()].find((l) => l[0]?.key === r.key)?.shift();
+  +      if (s) { s.end = r.mono; s.endedBy = 'jobend'; s.cancelled = true; }
+  ```
+
+  leaving the jobend branch untouched; "pairs start and end by key and generation" must stay GREEN under e5.
+- e8.patch today removes the time overlap on line 195 and keeps `s.key !== w.key`; after 1.4/1.7 it must be re-cut
+  against the new line (`!own(s)` only, no overlapRuns). e8b/e8b2 are separate patches on the same line: they cannot
+  be applied together, mutate.mjs applies one at a time (confirm it reverts between).
+- T3's pre-fix red: at this head a live send recorded before its flip is not judged (line 132), so T3 fails with
+  "0 offenders" before 1.3 and passes after; that is the red-first proof for the role change itself.

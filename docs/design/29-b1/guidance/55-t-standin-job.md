@@ -5,7 +5,12 @@ Branch read: origin/claude/gallant-cray-w126y8. Builds on guidance 21 (contract 
 (`empty` rule). Nothing of this exists on the branch yet: `asset.worker.ts` has no `standIn` case, and
 `picture-decode.ts:89` knows only `Kind = 'picture' | 'fallback'`.
 
-Not verified (time): whether `minimalSlide` is re-exported from `@ordo/domain`'s index; whether `AssetToRender`
+Verified: `packages/domain/src/index.ts:3` is `export * from './size.ts'`, so `minimalSlide` and a new
+`standInSlide` reach the worker as `@ordo/domain` exports. Verified: `surface()` (asset.worker.ts:462-473) resizes
+and clears the ONE shared `canvas`, and `take()` (1151) transfers it; lanes slice jobs across chains (lanes.ts:25:
+a more urgent job waits at most the slice running then). So a stand-in that interleaves with a fallback's slices
+MUST draw on its own `OffscreenCanvas` (a module-level `standInCanvas`, 1920x1080 at most, about 8 MB, made on first
+use), or it wipes the fallback's half-drawn frame. Not verified (time): whether `AssetToRender`
 content already has a scale field (guidance 21 D-items / 33 / 34 decide the render side). Check both first.
 
 ## 1. What the job is (scenario -> outcome)
@@ -101,7 +106,7 @@ async function runStandIn(job: SlideJob, meta: StandInMeta, steps: Steps): Promi
   const f = w / width;                                       // 1, or 0.5 at 3840
   const h = Math.round(height * f);
   const scale = w / LOGICAL_WIDTH;
-  const c = surface(w, h);                                   // line 462; must not disturb the shared canvas
+  const c = standInSurface(w, h);                            // its OWN canvas, never surface() (line 462, shared)
   drawSlideText(c, slide, job.look, scale);                  // the same text path `run` uses, one slice
   await steps.turn?.();                                      // cancel point before posting
   const bitmap = takeFrom(c);
@@ -111,10 +116,11 @@ async function runStandIn(job: SlideJob, meta: StandInMeta, steps: Steps): Promi
 }
 ```
 
-Care: `take()` (line 1151) transfers the ONE shared `canvas` sized `width x height`; a stand-in running
-beside a fallback on another chain must use its own OffscreenCanvas (check that `surface()` at 462 returns a
-separate one; if lanes run one job at a time across chains, state that and the "never waits" claim then rests on
-rank alone: the stand-in pre-empts at the fallback's next slice end, at most one slice, `sliceMs`).
+Care (verified, see top): own canvas, and `takeFrom` = `standInCanvas.transferToImageBitmap()` without
+touching `fresh` (line 1153 belongs to the shared canvas). "Never waits behind a fallback" means: own chain,
+rank ahead of RANK.live, so it starts at the fallback's next slice end (at most one slice, `sliceMs` of
+`watch`), never after the whole slide. Also `measuring()` (432) notes text calls for glyph coverage: the
+stand-in must not feed `coverage`, or the fallback's `fontFallbacks` report gets its characters twice.
 Errors: `UnavailableError` (no port) -> `outcome: 'error'`; `Cancelled` -> nothing.
 - `onJobMessage` (line 1573), new case beside `'picture'` (line 1705):
 
@@ -163,3 +169,7 @@ lane tests at 590-627 show how), then `standIn`; the stand-in's content arrives 
    (2.3) + tests 3-6 -> 4. worker (2.4) + tests 7-13 -> 5. render slot and link flip rule (other tickets; the link
    must treat `'empty'` as "hold the previous frame", guidance 40).
    Steps 2 and 3 are independent of each other; 4 needs both.
+
+2. (asset.worker.test.ts) "a stand-in drawn between two slices of a fallback leaves the fallback's frame whole"
+   - hold the fallback after its first slice, run the stand-in, release; the fallback's bitmap holds every op
+     of the slide. Mutation: draw the stand-in with `surface()`. This is the test that pins the own-canvas rule.
