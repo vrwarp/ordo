@@ -284,6 +284,9 @@ function pngHead(w: number, h: number): Uint8Array {
   return b;
 }
 
+/** createImageBitmap and transferToImageBitmap as the test made them, before the worker was imported. */
+const unpatched: { create?: unknown; transfer?: unknown } = {};
+
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['setInterval'] });
   vi.spyOn(performance, 'now').mockImplementation(() => (clock.on ? clock.t : realNow()));
@@ -342,6 +345,9 @@ beforeAll(async () => {
       return bmp;
     },
   );
+  // The globals before the worker runs: an init without testMode must leave them as they are (guidance 73 1c).
+  unpatched.create = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
+  unpatched.transfer = FakeOffscreenCanvas.prototype.transferToImageBitmap;
   await import('./asset.worker.ts');
   scope.onmessage!({ data: { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } });
   scope.onmessage!({ data: { t: 'ports', render, link } });
@@ -431,11 +437,10 @@ async function readBitmaps(): Promise<Extract<AssetToMain, { t: 'bitmapCounts' }
 
 describe('asset worker: test-mode bitmap counters (guidance 73 1c)', () => {
   it('init without testMode leaves createImageBitmap unpatched and the counters at zero', async () => {
-    const before = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
-    const before2 = FakeOffscreenCanvas.prototype.transferToImageBitmap;
+    expect(unpatched.create).toBeTypeOf('function');
     scope.onmessage!({ data: { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } });
-    expect((globalThis as { createImageBitmap?: unknown }).createImageBitmap).toBe(before);
-    expect(FakeOffscreenCanvas.prototype.transferToImageBitmap).toBe(before2);
+    expect((globalThis as { createImageBitmap?: unknown }).createImageBitmap).toBe(unpatched.create);
+    expect(FakeOffscreenCanvas.prototype.transferToImageBitmap).toBe(unpatched.transfer);
     const r = await readBitmaps();
     expect(r).toMatchObject({ id: 7, counts: { created: 0, received: 0, closed: 0, transferred: 0 } });
   });
