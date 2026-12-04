@@ -130,6 +130,13 @@ export class PrerenderIndex {
     return out;
   }
 
+  /** The slides whose key (newest row, `currentRows`) this is: a duplicated slide shares its key. */
+  slidesOfCurrentKey(presentationId: string, key: string): string[] {
+    return this.currentRows(presentationId)
+      .filter((r) => r.key === key)
+      .map((r) => r.slide_id);
+  }
+
   /** The keys of a presentation's current revision: each slide's newest (`currentRows`). */
   keySet(presentationId: string): string[] {
     return [...new Set(this.currentRows(presentationId).map((r) => r.key))].sort();
@@ -234,7 +241,7 @@ export class PrerenderIndex {
   ): { slideId: string; standbyId: string; rev: number } | undefined {
     const r = this.db
       .prepare(
-        `SELECT slide_id, standby_id, rev FROM prerender_keys WHERE presentation_id = ? AND key = ? ORDER BY rev DESC LIMIT 1`,
+        `SELECT slide_id, standby_id, rev FROM prerender_keys WHERE presentation_id = ? AND key = ? ORDER BY rev DESC, slide_id LIMIT 1`,
       )
       .get(presentationId, key) as { slide_id: string; standby_id: string; rev: number } | undefined;
     return r && { slideId: r.slide_id, standbyId: r.standby_id, rev: r.rev };
@@ -667,6 +674,36 @@ export class PrerenderStore {
     return { ok: true };
   }
 
+  /** Whether a picture of this key is one the running service may take: its locked presentation's current key. */
+  private serves(presentationId: string, key: string): boolean {
+    return (
+      this.live.mode() === 'live' &&
+      this.live.locks().presentations.has(presentationId) &&
+      this.lib.prerenderIndex.isCurrentKey(presentationId, key)
+    );
+  }
+
+  /**
+   * Tell the running service of a stored picture, for every slide whose current key it is (a duplicated slide shares
+   * the key), when its size is one a goLive lists. Repeats are dropped by `applyHubEvent` (no seq spent).
+   */
+  private announce(presentationId: string, key: string, size: number, file: FileRef): void {
+    if (!goLiveSize(size) || !this.serves(presentationId, key)) return;
+    for (const slideId of this.lib.prerenderIndex.slidesOfCurrentKey(presentationId, key))
+      for (const fn of this.accepted) {
+        try {
+          fn({ presentationId, slideId, key, size, file });
+        } catch (e) {
+          this.log.warn({ err: (e as Error).message }, 'announcing a picture to the live loop failed');
+        }
+      }
+  }
+
+  private announceStored(presentationId: string, key: string, size: number, hash: string): void {
+    const f = this.lib.getFile(hash);
+    if (f) this.announce(presentationId, key, size, f);
+  }
+
   private drain(stream: Readable): void {
     stream.resume();
   }
@@ -699,24 +736,25 @@ export class PrerenderStore {
       return refuse(
         new HttpError(409, 'unknown_key', 'The hub does not know this picture key for the presentation'),
       );
-    const live = this.live.mode() === 'live';
-    if (
-      live &&
-      !(this.live.locks().presentations.has(presentationId) && idx.isCurrentKey(presentationId, key))
-    )
-      return refuse(
-        new HttpError(
-          503,
-          'paused_during_service',
-          'Pictures are paused during the service. Try again after End service.',
-          {
-            retryAfterS: PAUSED_RETRY_S,
-          },
-        ),
+    const paused = () =>
+      new HttpError(
+        503,
+        'paused_during_service',
+        'Pictures are paused during the service. Try again after End service.',
+        {
+          retryAfterS: PAUSED_RETRY_S,
+        },
       );
+    // A library process that has not yet heard the service state cannot tell a picture of the service from one to
+    // hold back (two-process hub): the baker retries.
+    if (!this.live.known()) return refuse(paused());
+    const live = this.live.mode() === 'live';
+    if (live && !this.serves(presentationId, key)) return refuse(paused());
     const existing = idx.picture(presentationId, key, size);
     if (existing && (live || ctx.role !== 'operate')) {
       this.drain(stream);
+      // a retry during the service: tell the service of the stored picture (it may never have heard of it)
+      if (live) this.announceStored(presentationId, key, size, existing.hash);
       return { status: 200, body: { dropped: true, hash: existing.hash } };
     }
     const r = await this.store.receive(stream, PICTURE_MAX_BYTES);
@@ -745,6 +783,20 @@ export class PrerenderStore {
         );
       const mime = h.format === 'png' ? 'image/png' : 'image/webp';
       const ref = await this.store.put(r.path, { ext: h.format, mime, hash: r.hash, bytes: r.bytes });
+      // The second read (guidance 68 step 4): the service may have started, and another upload may have landed, while
+      // this one was read and stored. From here to the insert nothing awaits, so the decision and the row are one turn.
+      const liveNow = this.live.mode() === 'live';
+      if (liveNow && !this.serves(presentationId, key)) {
+        await this.release(r.hash);
+        throw paused();
+      }
+      const now = idx.picture(presentationId, key, size);
+      if (now && (liveNow || ctx.role !== 'operate' || now.hash === r.hash)) {
+        // a service that started during the upload keeps the picture its goLive names: no replacement mid-service
+        if (liveNow) this.announceStored(presentationId, key, size, now.hash);
+        await this.release(r.hash);
+        return { status: 200, body: { dropped: true, hash: now.hash } };
+      }
       const row: PictureRow = {
         presentationId,
         key,
@@ -764,25 +816,17 @@ export class PrerenderStore {
         lastRev: pres.rev,
         createdAt: Date.now(),
       };
-      const replaced = existing ? idx.replacePicture(row) : undefined;
-      if (replaced) {
-        await this.release(replaced);
-      } else if (!idx.insertPicture(row)) {
+      const replaced = now ? idx.replacePicture(row) : undefined;
+      if (!now && !idx.insertPicture(row)) {
         await this.release(r.hash);
         return { status: 200, body: { dropped: true } };
       }
       this.healthAt = 0;
-      if (live && goLiveSize(size))
-        for (const fn of this.accepted) {
-          try {
-            fn({ presentationId, slideId: info.slideId, key, size, file: ref });
-          } catch (e) {
-            this.log.warn({ err: (e as Error).message }, 'announcing a picture to the live loop failed');
-          }
-        }
+      if (liveNow) this.announce(presentationId, key, size, ref);
+      if (replaced) await this.release(replaced);
       return {
-        status: existing ? 200 : 201,
-        body: { hash: r.hash, key, size, bytes: r.bytes, ...(existing ? { replaced: true } : {}) },
+        status: now ? 200 : 201,
+        body: { hash: r.hash, key, size, bytes: r.bytes, ...(now ? { replaced: true } : {}) },
       };
     } catch (e) {
       await discard();
