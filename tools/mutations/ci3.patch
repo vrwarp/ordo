@@ -1,0 +1,20 @@
+ci3: the asset worker honours a 'chaos' message from the link port too (not only the main thread). Red: apps/output/src/asset.worker.test.ts "the chaos hooks (C1-int, guidance 78 P-a) act only in test mode ...".
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 4b24922..8c6beb7 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -2049,8 +2049,12 @@ function onJobMessage(m: ToAsset): void {
+       return;
+     // Main-thread messages (scope.onmessage handles them): named so that a new member fails the build here.
+     // `stall` and `chaos` are the host's chaos hooks (test mode only): never honoured from the link port.
++    case 'chaos': {
++      const { t: _t, ...hooks } = m;
++      chaos = { ...chaos, ...hooks };
++      return;
++    }
+     case 'stall':
+-    case 'chaos':
+     case 'init':
+     case 'ports':
+     case 'resize':
