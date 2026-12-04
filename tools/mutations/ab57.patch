@@ -1,0 +1,15 @@
+ab57: the stand-in job does not wait for the fonts sent before it. Red: apps/output/src/asset.lanes.browser.test.ts "B1 stand-in" (it is delivered while the font read is held).
+Run: pnpm mutate ab57 -- npx vitest run apps/output/src/asset.lanes.browser.test.ts -t 'B1 stand-in'
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 3104681..54d63a8 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -481,7 +481,6 @@ const pictures = new PictureQueue<ImageBitmap>({
+       key: meta.key,
+       chain: `standin ${meta.layer}`,
+       rank: meta.role === 'live' ? RANK.props : RANK.armed,
+-      gate: fonts$,
+       started: () => {
+         go = r.started();
+       },

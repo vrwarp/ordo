@@ -616,9 +616,68 @@ async function pictureScenario(workerUrl: string): Promise<PictureRun[]> {
   ];
 }
 
+/**
+ * Guidance 55 test 11: a stand-in waits for the fonts sent before it, not for ones sent after. One worker kept between
+ * the steps; the test's route holds each font file's hub read until it releases it.
+ */
+let fontGate: { link: MessagePort; reports: string[] } | null = null;
+
+function standInMsg(key: string, cue: number, words: string): unknown {
+  const slide: Slide = {
+    id: key,
+    objects: [{ id: 't', type: 'text', box: box(100, 100, 1200, 200), text: words, style, opacity: 1 }],
+  };
+  return {
+    t: 'standIn',
+    job: { kind: 'slide', layer: 1, key, cueIndex: cue, slide, isSong: false, look: LOOK_MAIN, images: {} },
+    meta: { layer: 1, key, cue, role: 'live', gen: 1, job: cue, go: cue },
+  };
+}
+
+const fontsMsg = (hash: string) => ({
+  t: 'fonts',
+  fonts: [{ family: `Gate ${hash}`, weight: 400, style: 'normal', hash }],
+});
+
+/** Start the worker (1920x1080, watched). */
+async function fontGateStart(workerUrl: string): Promise<void> {
+  const worker = new Worker(workerUrl);
+  const render = new MessageChannel();
+  const link = new MessageChannel();
+  render.port2.onmessage = (e: MessageEvent<{ bitmap?: ImageBitmap }>) => e.data.bitmap?.close();
+  const reports: string[] = [];
+  link.port2.onmessage = (e: MessageEvent<FromAsset>) => {
+    if (e.data.t === 'standIn') reports.push(`${e.data.key}:${e.data.outcome}`);
+  };
+  worker.postMessage({ t: 'init', width: 1920, height: 1080, token: '', apiPrefix: '/api/v1' });
+  worker.postMessage({ t: 'ports', render: render.port1, link: link.port1 }, [render.port1, link.port1]);
+  link.port2.postMessage({ t: 'watch', gen: 1, beatMs: 1000, sliceMs: 50 });
+  fontGate = { link: link.port2, reports };
+}
+
+/** Send `fonts` (a held file) and a stand-in in the order given; the reports after `ms`. */
+async function fontGateStep(order: ('fonts' | 'standIn')[], hash: string, key: string, ms: number) {
+  const g = fontGate!;
+  for (const o of order)
+    g.link.postMessage(o === 'fonts' ? fontsMsg(hash) : standInMsg(key, 7, 'Gated words'));
+  await sleep(ms);
+  return [...g.reports];
+}
+
+/** The reports once `key` reported (or after 10 s). */
+async function fontGateWait(key: string): Promise<string[]> {
+  const g = fontGate!;
+  const end = performance.now() + 10_000;
+  while (!g.reports.some((r) => r.startsWith(`${key}:`)) && performance.now() < end) await sleep(5);
+  return [...g.reports];
+}
+
 (window as unknown as { __lanes: unknown }).__lanes = {
   props: propsScenario,
   pictures: pictureScenario,
+  fontGateStart,
+  fontGateStep,
+  fontGateWait,
   geometry: geometryScenario,
   decodes: decodeScenario,
 };
