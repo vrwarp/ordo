@@ -234,6 +234,8 @@ export class LinkCore {
   private lookSig = '';
   private cachedState?: LiveState;
   private compositor: 'webgpu' | '2d' | 'none' = 'none';
+  /** The GO count traced while pictures are off (PictureLink counts them while on). */
+  private offGoSeq = 0;
   private renderNote?: string;
   private fatal?: string;
 
@@ -578,8 +580,12 @@ export class LinkCore {
       // B1: the GO is stamped here, in the handler, before the state is applied (the 150 ms anchor, Q127.a).
       const ev = event as { k?: string; cueIndex?: number } | undefined;
       if (ev?.k === 'go') this.lastGoAt = monoNow();
-      if (ev?.k === 'go' && typeof ev.cueIndex === 'number' && this.pictures && this.picturesActive())
-        this.pictures.goReceived(ev.cueIndex);
+      if (ev?.k === 'go' && typeof ev.cueIndex === 'number') {
+        if (this.pictures && this.picturesActive()) this.pictures.goReceived(ev.cueIndex);
+        // Pictures off (`?picture=off`, or the hub's): the trace (test mode only) still marks the GO's receipt,
+        // so arm H's off windows are measured as its on windows (guidance 79, variant a).
+        else this.trace.emit({ kind: 'go', key: '', cue: ev.cueIndex, go: ++this.offGoSeq });
+      }
       this.cachedState = undefined;
       this.onMirrorChange(event === undefined);
     });

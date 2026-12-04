@@ -2088,6 +2088,33 @@ describe('link worker core: B1 pictures (C1)', () => {
   const pictureMsgs = (r: { toRender: { t: string }[]; toAsset: { t: string }[] }) =>
     [...r.toRender, ...r.toAsset].filter((m) => PICTURE_T.has(m.t) || 'fallback' in m);
 
+  it('pictures off: the trace (test mode) still marks each GO received, numbered, and nothing else (arm H off windows)', async () => {
+    const t = setup({ picture: 'off', fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(20);
+    for (const cue of [1, 2]) {
+      const st = t.core.state();
+      t.core.injectDelta({
+        t: 'live.delta',
+        v: 1,
+        seq: st.seq + 1,
+        fromSeq: st.seq,
+        event: { k: 'go', cueIndex: cue, at: Date.now() },
+      });
+      await tick(10);
+    }
+    t.close();
+    const recs = t.core.traceSnapshot().records;
+    expect(recs.map((r) => [r.kind, r.cue, r.go])).toEqual([
+      ['go', 1, 1],
+      ['go', 2, 2],
+    ]);
+  });
+
   it('pictures off, unknown, or off at the hub: the message streams are the base path (C11, guidance 65 T5)', async () => {
     const on = () => Promise.resolve({ prerender: 'on' });
     const base = await run({ fetchHealth: () => Promise.resolve({ prerender: 'off' }) });
