@@ -236,6 +236,164 @@ export type HangResult = {
   lastBeatAt: number;
 };
 
+export type RenderResult = {
+  ready: boolean;
+  /** expectFlip(A), then later arms of other cues on A's layer: A's flip acks ok and presents. */
+  protectedAck: string;
+  protectedPresented: boolean;
+  /** Keys reported gone while A was protected. */
+  goneWhileProtected: string[];
+  /** An unprotected key evicted by later offers, then flipped: acks missing, naming it. */
+  evicted: string | null;
+  evictedAck: { outcome: string; missing: string[] } | null;
+  /** A key never offered, flipped: acks missing. */
+  neverAck: { outcome: string; missing: string[] } | null;
+  /** Clock: every pictureHeld `at` (render monoNow) against the page's send and receipt (page monoNow). */
+  clock: { n: number; maxBeforeSendMs: number; maxAfterRxMs: number; minLagMs: number };
+  /** The ring's flip of A against the flipCue's send (ms, page clock). */
+  flipAfterSendMs: number;
+};
+
+export type TerminateResult = {
+  /** Picture jobs whose decode had started when the asset worker was terminated. */
+  started: number;
+  /** Their keys the render worker reported held / gone after the terminate (each at most once). */
+  held: string[];
+  gone: string[];
+  /** The render worker answered a ring request after the terminate (it is alive). */
+  renderAlive: boolean;
+  /** A held key flips ok; a key that never arrived acks missing. */
+  heldAck: string | null;
+  lostAck: string | null;
+  /** pictureHeld reports per key (never more than one). */
+  maxHeldPerKey: number;
+};
+
+export type NeverSettlesResult = {
+  verdicts: { verdict: string; at: number; forMs: number }[];
+  /** Beats of the generation after the job started (the thread kept turning while the decode waited). */
+  beatsAfterStart: number;
+  reports: number;
+  spanEnds: number;
+};
+
+/** The render worker on its own thread with a canvas from this page (Canvas 2D), a link port and an asset port. */
+class RenderRig {
+  readonly worker: Worker;
+  readonly link: MessagePort;
+  readonly asset: MessagePort;
+  readonly fromLink: { m: { t: string; [k: string]: unknown }; rx: number }[] = [];
+  private seq = 0;
+
+  constructor(url: string, assetEnd?: MessagePort) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1920;
+    canvas.height = 1080;
+    document.body.appendChild(canvas);
+    const off = canvas.transferControlToOffscreen();
+    this.worker = new Worker(url);
+    const l = new MessageChannel();
+    const a = new MessageChannel();
+    this.link = l.port1;
+    this.asset = a.port1;
+    this.worker.postMessage(
+      {
+        t: 'init',
+        canvas: off,
+        width: 1920,
+        height: 1080,
+        testPixel: false,
+        forceCanvas2d: true,
+        clear: [0, 0, 0, 1],
+        clockOffset: 0,
+      },
+      [off],
+    );
+    const assetPort = assetEnd ?? a.port2;
+    this.worker.postMessage({ t: 'ports', asset: assetPort, link: l.port2 }, [assetPort, l.port2]);
+    this.link.onmessage = (e: MessageEvent<{ t: string }>) =>
+      this.fromLink.push({ m: e.data, rx: monoNow() });
+    // Lifecycle ('ready', 'fatal') goes to the main thread (and to the link port once attached).
+    this.worker.onmessage = (e: MessageEvent<{ t?: string }>) => {
+      if (e.data?.t === 'ready' || e.data?.t === 'fatal') this.main.push(String(e.data.t));
+    };
+  }
+
+  readonly main: string[] = [];
+
+  of(t: string): { m: { t: string; [k: string]: unknown }; rx: number }[] {
+    return this.fromLink.filter((x) => x.m.t === t);
+  }
+
+  /** A 1920x1080 opaque picture bitmap offered on `layer` as cue `cue`'s picture (the asset worker's message). */
+  async offer(layer: number, key: string, cue: number): Promise<number> {
+    const c = new OffscreenCanvas(1920, 1080);
+    const x = c.getContext('2d')!;
+    x.fillStyle = `rgb(${(cue * 40) % 255}, 80, 120)`;
+    x.fillRect(0, 0, 1920, 1080);
+    const bitmap = await createImageBitmap(c);
+    const at = monoNow();
+    this.asset.postMessage(
+      {
+        t: 'content',
+        layer,
+        key,
+        kind: 1,
+        bitmap,
+        opaque: true,
+        cueIndex: cue,
+        what: 'picture',
+        job: cue,
+        gen: 0,
+      },
+      [bitmap],
+    );
+    return at;
+  }
+
+  expectFlip(layer: number, key: string, cue: number, go: number): void {
+    this.link.postMessage({ t: 'expectFlip', layers: [{ layer, key }], cue, go });
+  }
+
+  /** flipCue; returns its seq and the page time it was sent. */
+  flipCue(layer: number, key: string, cue: number, go: number): { seq: number; at: number } {
+    const seq = ++this.seq;
+    const at = monoNow();
+    this.link.postMessage({ t: 'flipCue', layers: [{ layer, key }], at, fadeMs: 0, cue, seq, go });
+    return { seq, at };
+  }
+
+  ack(seq: number): { outcome: string; missing: string[] } | null {
+    const a = this.of('flipAck').find((x) => x.m.seq === seq);
+    return a ? { outcome: String(a.m.outcome), missing: (a.m.missing as string[] | undefined) ?? [] } : null;
+  }
+
+  async ring(): Promise<{ records: { kind: string; cue: number; at: number }[] } | null> {
+    const before = this.of('ring').length;
+    this.link.postMessage({ t: 'ring' });
+    const end = performance.now() + 3000;
+    while (performance.now() < end) {
+      if (this.of('ring').length > before)
+        return this.of('ring').at(-1)!.m.ring as { records: { kind: string; cue: number; at: number }[] };
+      await sleep(10);
+    }
+    return null;
+  }
+
+  async until(pred: () => boolean, ms: number): Promise<boolean> {
+    const end = performance.now() + ms;
+    while (performance.now() < end) {
+      if (pred()) return true;
+      await sleep(10);
+    }
+    return pred();
+  }
+
+  stop(): void {
+    this.worker.terminate();
+  }
+}
+
 async function picturesIn(n: number, base: number): Promise<string[]> {
   const hashes: string[] = [];
   for (let i = 0; i < n; i++) {
@@ -378,4 +536,201 @@ const api = {
   },
 };
 
-(window as unknown as { __l2: typeof api }).__l2 = api;
+const renderApi = {
+  /**
+   * The render worker's half of the conformance subset (order and counts): expectFlip keeps the cue's target while
+   * later arms of other cues arrive on its layer, and its flipCue acks ok and presents; an unprotected key evicted
+   * by later offers acks `missing` naming it; a key never offered acks `missing`. Plus the render clock: every
+   * pictureHeld `at` lies between the page's send and its receipt.
+   */
+  async render(url: string): Promise<RenderResult> {
+    const r = new RenderRig(url);
+    try {
+      const ready = await r.until(() => r.main.includes('ready'), 10_000);
+      const sends = new Map<string, number>();
+      const A = 'pic|l2a|1920';
+      r.expectFlip(1, A, 5, 1);
+      sends.set(A, await r.offer(1, A, 5));
+      for (let c = 6; c <= 9; c++) {
+        const k = `pic|l2n${c}|1920`;
+        sends.set(k, await r.offer(1, k, c));
+      }
+      await r.until(() => r.of('pictureHeld').some((x) => x.m.key === A), 3000);
+      await sleep(200);
+      const goneWhileProtected = r.of('pictureGone').map((x) => String(x.m.key));
+      const fA = r.flipCue(1, A, 5, 1);
+      await r.until(() => r.ack(fA.seq) !== null, 3000);
+      await sleep(300);
+      const ring1 = await r.ring();
+      const flipA = ring1?.records.find((x) => x.kind === 'flip' && x.cue === 5);
+      // An unprotected key: offered, then pushed out by later offers (no expectFlip names it).
+      const X = 'pic|l2x|1920';
+      sends.set(X, await r.offer(1, X, 20));
+      let evicted: string | null = null;
+      for (let c = 21; c <= 28 && !evicted; c++) {
+        const k = `pic|l2e${c}|1920`;
+        sends.set(k, await r.offer(1, k, c));
+        await sleep(50);
+        if (r.of('pictureGone').some((x) => x.m.key === X && x.m.why === 'evicted')) evicted = X;
+      }
+      let evictedAck: RenderResult['evictedAck'] = null;
+      if (evicted) {
+        const f = r.flipCue(1, X, 20, 2);
+        await r.until(() => r.ack(f.seq) !== null, 3000);
+        evictedAck = r.ack(f.seq);
+      }
+      const fN = r.flipCue(1, 'pic|l2never|1920', 30, 3);
+      await r.until(() => r.ack(fN.seq) !== null, 3000);
+      const lags: number[] = [];
+      let maxBefore = 0;
+      let maxAfter = 0;
+      for (const h of r.of('pictureHeld')) {
+        const sent = sends.get(String(h.m.key));
+        if (sent === undefined) continue;
+        const at = Number(h.m.at);
+        maxBefore = Math.max(maxBefore, sent - at);
+        maxAfter = Math.max(maxAfter, at - h.rx);
+        lags.push(h.rx - at);
+      }
+      return {
+        ready,
+        protectedAck: r.ack(fA.seq)?.outcome ?? 'none',
+        protectedPresented: !!flipA,
+        goneWhileProtected,
+        evicted,
+        evictedAck,
+        neverAck: r.ack(fN.seq),
+        clock: {
+          n: lags.length,
+          maxBeforeSendMs: maxBefore,
+          maxAfterRxMs: maxAfter,
+          minLagMs: Math.min(...lags),
+        },
+        flipAfterSendMs: flipA ? flipA.at - fA.at : Number.NaN,
+      };
+    } finally {
+      r.stop();
+    }
+  },
+
+  /**
+   * Bitmap accounting across a terminate: the REAL asset worker sends its pictures straight to the REAL render
+   * worker; two picture jobs are sent and the asset worker is terminated as soon as both decodes started. The render
+   * worker must stay alive, report each key at most once, flip a held one ok and answer `missing` for one that never
+   * arrived. Printed: started, held, gone.
+   */
+  async terminate(assetUrl: string, renderUrl: string): Promise<TerminateResult> {
+    const [h1, h2] = await picturesIn(2, 400);
+    const ar = new MessageChannel();
+    const r = new RenderRig(renderUrl, ar.port2);
+    const asset = new Worker(assetUrl);
+    const l = new MessageChannel();
+    const spans: JobSpan[] = [];
+    l.port1.onmessage = (e: MessageEvent<Msg>) => {
+      if (e.data.t === 'span') spans.push(e.data as JobSpan);
+    };
+    asset.postMessage({
+      t: 'init',
+      width: 1920,
+      height: 1080,
+      token: '',
+      apiPrefix: '/api/v1',
+      testMode: true,
+    });
+    asset.postMessage({ t: 'ports', render: ar.port1, link: l.port2 }, [ar.port1, l.port2]);
+    try {
+      await r.until(() => r.main.includes('ready'), 10_000);
+      l.port1.postMessage({ t: 'watch', gen: 9, beatMs: HEARTBEAT_MS, sliceMs: SLICE_CAP_MS });
+      const keys = [h1!, h2!].map((hash, i) => {
+        const key = `pic|${hash}|1920`;
+        const job: PictureJob = {
+          kind: 'picture',
+          layer: 1,
+          key,
+          hash,
+          w: 1920,
+          h: 1080,
+          cue: 40 + i,
+          role: i === 0 ? 'live' : 'armed',
+          rank: i === 0 ? RANK_LIVE_PICTURE : RANK_NEXT_PICTURE,
+          gen: 9,
+          job: 40 + i,
+          go: i === 0 ? 1 : 0,
+        };
+        l.port1.postMessage({ t: 'picture', job });
+        return key;
+      });
+      const startedBoth = await r.until(
+        () => keys.every((k) => spans.some((x) => x.key === k && x.phase === 'start')),
+        10_000,
+      );
+      asset.terminate();
+      await sleep(1000);
+      const renderAlive = (await r.ring()) !== null;
+      const held = r
+        .of('pictureHeld')
+        .map((x) => String(x.m.key))
+        .filter((k) => keys.includes(k));
+      const gone = r
+        .of('pictureGone')
+        .map((x) => String(x.m.key))
+        .filter((k) => keys.includes(k));
+      const perKey = keys.map((k) => held.filter((x) => x === k).length);
+      let heldAck: string | null = null;
+      let lostAck: string | null = null;
+      const heldKey = keys.find((k) => held.includes(k) && !gone.includes(k));
+      const lostKey = keys.find((k) => !held.includes(k));
+      if (heldKey) {
+        const f = r.flipCue(1, heldKey, 40 + keys.indexOf(heldKey), 1);
+        await r.until(() => r.ack(f.seq) !== null, 3000);
+        heldAck = r.ack(f.seq)?.outcome ?? null;
+      }
+      if (lostKey) {
+        const f = r.flipCue(1, lostKey, 40 + keys.indexOf(lostKey), 2);
+        await r.until(() => r.ack(f.seq) !== null, 3000);
+        lostAck = r.ack(f.seq)?.outcome ?? null;
+      }
+      return {
+        started: startedBoth
+          ? 2
+          : keys.filter((k) => spans.some((x) => x.key === k && x.phase === 'start')).length,
+        held,
+        gone,
+        renderAlive,
+        heldAck,
+        lostAck,
+        maxHeldPerKey: Math.max(...perKey),
+      };
+    } finally {
+      asset.terminate();
+      r.stop();
+    }
+  },
+
+  /**
+   * A decode that never settles (the chaos hook holds the decode 30 s, longer than the test): the asset thread keeps
+   * beating while only awaiting, so SILENT never fires; HUNG (no progress of the live job, O4) fires once.
+   */
+  async neverSettles(url: string): Promise<NeverSettlesResult> {
+    const [h] = await picturesIn(1, 500);
+    const rig = new Rig(url, 11);
+    try {
+      rig.worker.postMessage({ t: 'chaos', pictureDelay: { ms: 30_000, stage: 'decode' } });
+      rig.watch();
+      await rig.until(() => rig.beats().length > 0, 5000);
+      const t0 = monoNow();
+      const k = rig.picture(50, h!, 'live');
+      await sleep(1500);
+      return {
+        verdicts: rig.verdicts,
+        beatsAfterStart: rig.beats().filter((b) => b.at > t0).length,
+        reports: rig.reports(k).length,
+        spanEnds: rig.spans(k).filter((x) => x.phase === 'end').length,
+      };
+    } finally {
+      rig.stop();
+    }
+  },
+};
+
+(window as unknown as { __l2: typeof api & typeof renderApi }).__l2 = { ...api, ...renderApi };

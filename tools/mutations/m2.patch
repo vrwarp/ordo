@@ -1,4 +1,4 @@
-m2: the stacks protect no B1 target (expectFlip and holdFlip ignored; main's stack). Red: packages/renderer/src/stacks.test.ts (B1 eviction safety), packages/renderer/src/cue-flip.test.ts (multi-layer cue, expectFlip vs held GO), apps/output/src/render-side.contract.test.ts, apps/output/src/picture-link.test.ts (C1-int R1, R3 on the real sides).
+m2: the stacks protect no B1 target (expectFlip and holdFlip ignored; main's stack). Red: packages/renderer/src/stacks.test.ts (B1 eviction safety), packages/renderer/src/cue-flip.test.ts (multi-layer cue, expectFlip vs held GO), apps/output/src/render-side.contract.test.ts, apps/output/src/picture-link.test.ts (C1-int R1, R3 on the real sides). Also red (JoinFix L2): apps/output/src/picture.workers.browser.test.ts "the render worker's half ..." (expectFlip kept its target: pic|l2a|1920 gone, ack missing).
 Run: pnpm mutate m2 -- npx vitest run packages/renderer/src/stacks.test.ts packages/renderer/src/cue-flip.test.ts apps/output/src/render-side.contract.test.ts
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts

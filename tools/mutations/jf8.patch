@@ -1,0 +1,15 @@
+jf8: the render worker stamps a held picture 5 ms early (its clock no longer agrees with the page's). Red: apps/output/src/picture.workers.browser.test.ts (L2) "the render worker's half ..." on 'a held stamp before its send: clocks disagree'.
+Run: pnpm mutate jf8 -- npx vitest run apps/output/src/picture.workers.browser.test.ts
+
+diff --git a/apps/output/src/render.worker.ts b/apps/output/src/render.worker.ts
+--- a/apps/output/src/render.worker.ts
++++ b/apps/output/src/render.worker.ts
+@@ -144,7 +144,7 @@
+     cueFlips!.refuse(layer, c, monoNow());
+     return;
+   }
+-  cueFlips!.offer(layer, c, monoNow(), meta);
++  cueFlips!.offer(layer, c, monoNow() - 5, meta);
+ }
+ 
+ function attachAsset(port: MessagePort): void {

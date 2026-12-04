@@ -3,7 +3,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { findChromium } from '../../../tools/find-chromium.ts';
-import type { ColdResult, ConformanceResult, HangResult } from './picture.workers.page.test-util.ts';
+import type {
+  ColdResult,
+  ConformanceResult,
+  HangResult,
+  NeverSettlesResult,
+  RenderResult,
+  TerminateResult,
+} from './picture.workers.page.test-util.ts';
 
 /**
  * B1 C1-int L2 (guidance 23 step 2): the REAL asset worker on a real thread in headless Chromium, the page playing
@@ -19,8 +26,12 @@ import type { ColdResult, ConformanceResult, HangResult } from './picture.worker
  *   progress event (order).
  *
  * Milliseconds are printed, never asserted, except the clock agreement (a constant error, not a race): the unit
- * suite runs unlocked on a shared machine (guidance 23). Not covered here (open in the C1-int notes): the render
- * worker's half of the subset, bitmap accounting across a terminate, a decode that never settles.
+ * suite runs unlocked on a shared machine (guidance 23).
+ * - The render worker's half (JoinFix): the REAL render worker on a canvas of the page (Canvas 2D): expectFlip keeps
+ *   its target while later arms arrive, an evicted key and a key never offered ack `missing`, and the render clock
+ *   (every `pictureHeld` stamped between the page's send and its receipt). Bitmap accounting across a terminate: the
+ *   real asset worker feeding the real render worker is terminated with two decodes started. A decode that never
+ *   settles: the thread keeps beating, so the verdict is HUNG (O4), once.
  * Skipped only when no Chromium is found; the C1-int acceptance run sets ORDO_TEST_CHROMIUM and reads the result
  * as passed, not skipped.
  */
@@ -55,6 +66,7 @@ async function bundle(esbuild: Esbuild, entry: string): Promise<string> {
 
 const executablePath = await findChromium();
 const URL_ = 'https://l2.test/asset.js';
+const RENDER_URL = 'https://l2.test/render.js';
 
 describe.skipIf(!executablePath)(
   'B1 pictures on the real asset worker in headless Chromium (C1-int L2)',
@@ -135,6 +147,87 @@ describe.skipIf(!executablePath)(
       expect(hang.verdicts.length, 'verdicts for one 2 s stall').toBe(1);
       expect(hang.verdicts[0]!.at).toBeGreaterThan(hang.lastProgressAt);
       expect(hang.verdicts[0]!.at).toBeGreaterThan(hang.lastBeatAt);
+    }, 180_000);
+
+    it("the render worker's half, bitmaps across an asset terminate, a decode that never settles", async () => {
+      const esbuild = await loadEsbuild();
+      const [asset, render, page] = await Promise.all([
+        bundle(esbuild, 'asset.worker.ts'),
+        bundle(esbuild, 'render.worker.ts'),
+        bundle(esbuild, 'picture.workers.page.test-util.ts'),
+      ]);
+      const { chromium } = await import('@playwright/test');
+      const browser = await chromium.launch({ headless: true, executablePath });
+      let rr: RenderResult;
+      let term: TerminateResult;
+      let never: NeverSettlesResult;
+      const errors: string[] = [];
+      try {
+        const p = await browser.newPage();
+        p.on('pageerror', (e) => errors.push(e.message));
+        await p.route('https://l2.test/**', (route) => {
+          const url = new URL(route.request().url());
+          if (url.pathname === '/asset.js')
+            return route.fulfill({ contentType: 'text/javascript', body: asset });
+          if (url.pathname === '/render.js')
+            return route.fulfill({ contentType: 'text/javascript', body: render });
+          if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 404, body: '' });
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<!doctype html><html><body></body></html>',
+          });
+        });
+        await p.goto('https://l2.test/');
+        await p.addScriptTag({ content: page });
+        type L2 = {
+          render(u: string): Promise<RenderResult>;
+          terminate(a: string, r: string): Promise<TerminateResult>;
+          neverSettles(u: string): Promise<NeverSettlesResult>;
+        };
+        rr = await p.evaluate((u) => (window as unknown as { __l2: L2 }).__l2.render(u), RENDER_URL);
+        term = await p.evaluate(([a, r]) => (window as unknown as { __l2: L2 }).__l2.terminate(a, r), [
+          URL_,
+          RENDER_URL,
+        ] as [string, string]);
+        never = await p.evaluate((u) => (window as unknown as { __l2: L2 }).__l2.neverSettles(u), URL_);
+      } finally {
+        await browser.close();
+      }
+      expect(errors).toEqual([]);
+
+      // Render side of the conformance subset (order and counts).
+      console.log(`L2 render: ${JSON.stringify(rr)}`);
+      expect(rr.ready, 'the render worker started (Canvas 2D)').toBe(true);
+      expect(rr.goneWhileProtected, 'expectFlip kept its target through later arms').not.toContain(
+        'pic|l2a|1920',
+      );
+      expect(rr.protectedAck, 'the protected target flips').toBe('ok');
+      expect(rr.protectedPresented, 'and presents (ring flip)').toBe(true);
+      expect(rr.flipAfterSendMs, 'presented after its flipCue was sent').toBeGreaterThan(0);
+      expect(rr.evicted, 'an unprotected key is evicted by later offers').toBe('pic|l2x|1920');
+      expect(rr.evictedAck).toEqual({ outcome: 'missing', missing: ['pic|l2x|1920'] });
+      expect(rr.neverAck).toEqual({ outcome: 'missing', missing: ['pic|l2never|1920'] });
+      // Render clock (guidance 23 "Clock" 1): a pictureHeld is stamped after its send and before its receipt here.
+      expect(rr.clock.n).toBeGreaterThan(5);
+      expect(rr.clock.maxBeforeSendMs, 'a held stamp before its send: clocks disagree').toBeLessThan(1);
+      expect(rr.clock.maxAfterRxMs, 'a held stamp after its receipt: clocks disagree').toBeLessThan(1);
+      expect(rr.clock.minLagMs, 'smallest held lag: clocks offset').toBeLessThan(5);
+
+      // Bitmaps across a terminate of the asset worker: printed; the render worker lives and stays consistent.
+      console.log(`L2 terminate: ${JSON.stringify(term)}`);
+      expect(term.started, 'both decodes had started at the terminate').toBe(2);
+      expect(term.renderAlive, 'the render worker answers after the terminate').toBe(true);
+      expect(term.maxHeldPerKey, 'a key held at most once').toBeLessThanOrEqual(1);
+      if (term.heldAck !== null) expect(term.heldAck, 'a held picture flips').toBe('ok');
+      if (term.lostAck !== null)
+        expect(term.lostAck, 'a picture that never arrived acks missing').toBe('missing');
+
+      // A decode that never settles: beats go on (no SILENT), one HUNG verdict, no report, no span end.
+      console.log(`L2 never settles: ${JSON.stringify(never)}`);
+      expect(never.beatsAfterStart, 'the thread beats while only awaiting').toBeGreaterThan(5);
+      expect(never.verdicts.map((v) => v.verdict)).toEqual(['hung']);
+      expect(never.reports).toBe(0);
+      expect(never.spanEnds).toBe(0);
     }, 180_000);
   },
 );
