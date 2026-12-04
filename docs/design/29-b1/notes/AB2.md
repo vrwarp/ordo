@@ -186,8 +186,8 @@ Worktree /home/user/wt/AB2 at 712476b (clean, nothing unpushed). The open items 
   photo's decode (ab49, chain `layer N`: "expected [] to deeply equal [ [ 'si:fb10', 'delivered' ] ]"); a stand-in
   drawn while the fallback is part-way leaves the fallback's picture whole, its text ops equal to the same slide
   drawn alone (ab50, the stand-in on surface()/take(): "to not have property "canvasOutsideTurn""); an edit replaces
-  a held (admit-window) stand-in: one content, of the edited text (ab53, no same-key replacement: "expected [ …(2)
-  ] to have a length of 1 but got 2"). Test 11 (fonts) in headless Chromium, the font file's hub read held by the
+  a held (admit-window) stand-in: one content, of the edited text (ab53, no same-key replacement:
+  "expected [ …(2) ] to have a length of 1 but got 2"). Test 11 (fonts) in headless Chromium, the font file's hub read held by the
   test's route: a stand-in sent after the fonts waits for them, one sent before a held load does not (ab57, no gate:
   "expected [ 'si:a:delivered' ] to deeply equal []"); run 06:59Z: 1 passed.
 - Guidance 54 C6, the render-side drop: the render side learns the generation from the content (generations only
