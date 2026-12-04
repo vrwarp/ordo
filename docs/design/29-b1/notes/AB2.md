@@ -209,13 +209,75 @@ warnings, renderer unit 131 files 1521 passed, e2e flipring + tools/mutate 192 p
 (83b3880; a rebase brought C1 commits to apps/output and tools): typecheck 0, biome 31 warnings, renderer + output +
 tools + flipring 216 files 2610 passed, then output + tools 84 files 1069 passed after the second rebase.
 
+## Continuation 3 (2026-12-04, 07:30Z-)
+
+Worktree /home/user/wt/AB2 at bcda93c (clean, nothing unpushed). Open item: guidance 56 D, a labelled measurement
+run, then capping only what it names (O1).
+
+The run: Phase 0's measure.spec.ts (tools/b1-phase0: LibreOffice hub, `ORDO_PRERENDER=on`, one output at
+`?res=1920x1080&renderer=2d&test=1`, a synthetic deck of 30 slides of 9 noise photos and a title, 40 paced jumps, 25
+paced Next, 4 x 40 rapid GOs), the whole Playwright process on `taskset -c 0,1`, not niced, under the heavy lock, in a
+scratch worktree /home/user/wt/AB2-meas with tools/b1-phase0/instrument-b1.patch applied (the link logs every
+link<->asset message in its telemetry; Phase 0's patch no longer applies at B1). `node tools/b1-phase0/labels.mjs
+run-N.json` prints the asset `done`'s longest slice by label, the jobs over the 50 ms cap, the beat timer's lateness
+(`lateMs`) and the sync draw by phase. Pictures on (the hub's switch on), none made (no bake ran): every cue is drawn
+by the fallback, the stand-in path is open; no stand-in or picture job ran in this deck.
+
+- A measurement artefact first (runs 30-36, discarded): the first patch also logged the B1 asset beats and spans
+  (about 7,000 records a run), and the spec polls the telemetry, log included, every 500 ms. Per-thread CPU on CPUs
+  0-1 (a /proc sampler): the output's renderer main thread 29.5 s against 10.9 s on main, the test runner 44.7 s
+  against 13.9 s; the draw slices had tails of 200-480 ms. Without beats and spans in the log (the committed patch)
+  the CPU is main's (renderer main 11.5 s, runner 17.0 s) and the tails are gone. For whoever prints numbers from
+  e2e arms (guidance 56 test 11): do not poll a growing log.
+- Main today in the same container, the same spec (Phase 0's worktree /home/user/wt/phase0-meas, its build, runs 40
+  and 41, 3 MP photos, 08:18Z-08:24Z): 271 jobs, longest slice p50 20.2, p95 33.8, p99 49.8, max 75.4 ms; the sync
+  draw by phase p95 25.6-53.4 ms, max 75 ms.
+- B1 at 4dd5359's code plus the patch, 2^21 px bands (runs 37 and 38, 3 MP, 08:43Z-08:51Z; run 39, 12 MP):
+  - 3 MP: 'draw' was a job's longest slice in 89 and 90 jobs: p95 39.8 / 52.8, max 80.7 / 77 ms, 3 and 5 jobs with
+    a slice over the cap; 'picture-first' (the first band of a picture prepare: canvas, mipmaps, a full-frame 1080
+    target whole) in 44 and 50 jobs: p95 59.2 / 35.6, max 62.5 / 41.9 ms, 3 and 0 jobs over the cap. Beat timer
+    lateness per done p50 31, p95 70 / 68.5, max 102 / 157.3 ms.
+  - 12 MP: 'draw' max 71.1 ms (3 jobs over), 'picture-first' max 31.6 ms; lateness max 63.5 ms.
+  - Nothing else was ever a job's longest slice (frame-split, prepare, replan, probe, standin, picture-band).
+- D, the named prepare step: 'picture-first'. At 2^21 px a step a full 1080 target was ONE band. The same runs with
+  2^19 px a step (runs 50 and 51, 09:03Z-09:10Z): a picture slice was the longest of only 1 and 2 jobs, max 18.7 /
+  24.7 ms, none over the cap; 'draw' max 63.9 / 101.6 ms (2 and 8 jobs over); lateness max 98.9 / 126.2 ms.
+  Commit "B1 slice cap: a picture is prepared in bands of 2^19 px": PREPARE_STEP_PIXELS 2^19 (a full 1080 target 4
+  bands, 4K 16), a turned (masked, `rotation`) target keeps 2^21 (TURNED_STEP_PIXELS): bands are the one pass byte
+  for byte except at a turned picture's own edge, so no picture's pixels move, baked ones included (the bake uses
+  the output's decoder and these bands). The digest is recorded at the same version. asset.lanes.browser.test.ts
+  at 09:12Z: "4K cover: 16 steps, 0 px differ; sub-pixel contain: 4 steps, 0; ellipse mask, mirrored: 10 steps, 0;
+  star mask, mirrored, cropped: 9 steps, 0; turned star mask: 11 steps, 1 px differ (premultiplied up to 1)" (that
+  test bands at an explicit 2^19); picture-effects.browser.test.ts green. The two band-mechanics tests of
+  picture.test.ts pass their 2^21 step explicitly (same assertions); the default is pinned by a new test.
+  Red first: "expected { steps: 1, fills: 1, px: 2073600 } to deeply equal { steps: 4, fills: 4, px: 2073600 }"
+  (the new picture.steps.test.ts case on the code before).
+- Labels: the picture prepare slices of pictures.ts were unlabelled (the longest slice of 37 of 129 jobs in the first
+  run); they are now 'picture-prepare' (a decoder without bands), 'picture-first', 'picture-band'; digest recorded at
+  the same version (same calls in the same order). Red first: "expected [ undefined, undefined, …(4) ] to deeply
+  equal [ 'picture-first', …(5) ]".
+- Not capped, by O1: the slide draw ('draw', one turn on the shared canvas: measure, raster, take and deliver). It
+  is over 50 ms in 2-8 of about 140 jobs a run at 1080 on 2 CPUs (max 71-102 ms), as on main (max 75 ms). Splitting
+  it needs guidance 56 E (a canvas per chain: a software backing per layer, 8 MB at 1080 and 33 MB at 4K) and the
+  memory budget of guidance 12/31 first: asked, not done.
+- The beat timer's lateness (the thread's longest stretch without a yield) reached 157 ms with no slice over 102 ms:
+  unsliced work (message handling, structured clone, decode handovers) also holds the thread. Printed only, never a
+  kill (guidance 56 B); O4's SILENT (no beat for 120 ms) is judged on beats, which a progress beat at a slice end
+  also sends, so this is not a measured SILENT gap; the gate should print the longest gap between beats as seen by
+  the link (C1/E).
+
+Runs of this continuation (heavy lock): before the 09:04Z push (4dd5359, the labels and the tools): typecheck exit
+0, biome 31 warnings, output + renderer + tools unit 215 files, 2599 passed. Before the push of the band cap and
+these notes (42a41e2 plus this text, 09:12Z-09:35Z): typecheck exit 0, biome 31 warnings, the whole unit suite
+(`pnpm test`) 614 files, 7444 passed, 1 skipped (the pre-existing pptx-scene skip), exit 0.
+
 ## Open items of this step (not done)
 
-- Guidance 56 D (capping named prepare steps): waits for a labelled measurement run (O1: only the steps the labels
-  name are capped; `done.longestLabel`, `overCap`, `lateMs` report them). No such run exists yet in this step.
 - Guidance 52 part 4, the WebGPU half of the scaled golden cases: not run here (this container's WebGPU draws black
   and loses its device, on main too); the Canvas 2D half against the reference is green. Needs a machine with a
   working WebGPU (the gate's environment).
+- Guidance 56 E (splitting the slide draw on a canvas per chain): not done, asked (the measured draw is over 50 ms
+  in its tails as on main; E needs a memory budget decision).
 - Note for the orchestrator (not a plan item): a stand-in sent again for a key whose draw is already in flight is
   ADOPTED by the queue (contract: same key in flight is adopted), so an edit arriving in that window keeps the
   older text until the next send. Waiting stand-ins are replaced (tested).
