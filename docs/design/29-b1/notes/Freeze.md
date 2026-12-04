@@ -158,6 +158,72 @@ warnings (main's count); unit: see "Runs".
   on content; flip caps.
 - C1: PictureClient, link-trace body, the watchdog on `liveWork`, the order rule D4, `go` on every stall/giveup; at
   C1-int flip both `it.fails` cap tests.
-- Not done here (other steps' tickets): guidance 44 section 3's differential property test fake-vs-real (needs A's slot
-  first), guidance 47 section 2's property extensions with rerank/resend/admit ops (gated: rerank, admit), guidance 43
-  tests 2-4 and 6-8 (render.worker stand-in routing, AW observables, link stream tests: A, B, C1 tickets).
+- Not done here (other steps' tickets): guidance 44 section 3's differential property test fake-vs-real (its own
+  order puts it last, after A's slot, gone and ring: until then the real side answers differently by design), guidance
+  43 tests 2-4 and 6-8 (render.worker stand-in routing, AW observables, link stream tests: A, B, C1 tickets).
+  Guidance 47 section 2 is done (continuation 2 below).
+
+## Continuation 2 (02:15Z-): guidance 47 section 2, the widened asset properties
+
+The one open item of this step's own tickets: guidance 47 section 2 (property extensions), in
+apps/output/src/picture-contract.suite.test-util.ts, commit 69a26c1.
+
+- The existing property ('per kind every start takes the most urgent waiting job ...') is kept unchanged and ungated:
+  the real asset side still runs it.
+- New 'property (widened)', gated `rerank` + `admit` (skipped on the real side until B flips them): ops push, standIn
+  (live/armed), cancel (a waiting job OR one in flight: started, not reported), rerank (a picture to R1 live; an even
+  pick prefers a waiting one), resend (waiting: replaced; in flight: adopted; cancelled: runs again, Q7c), admit
+  (goAt = now + 0..80, w 1..60), admitOff, wait (1 ms steps, so a report is judged against the window at the time it
+  was sent). Weighted so queues build up. Checks P1 (per kind rank order; window-held armed jobs exempt; no non-live
+  start while a live job waits), P2 (no key#job starts twice), P3 (a start and every report carry the key's newest
+  job), P4 (no armed start inside a window), P5 (one report per job, none for a cancelled key, none for an armed job
+  inside a window), P6 (at the end, after admit null: everything not cancelled started AND reported), P7 (created -
+  closed = delivered pictures). 200 runs plus the shrunk counterexamples of f30-f36 pinned as `examples`.
+- New 'property (beats)', gated `beats`: push/standIn/cancel/wait with per-key durations 1..200 ms (a stand-in capped
+  at one slice, the contract's one-slice stand-in), watch(beatMs 40, sliceMs 50): work and liveWork never decrease,
+  liveWork <= work, liveOpen >= 0 and 0 at the end, no gap between consecutive beats over 40 + SLICE_CAP_MS (bounds'
+  SLICE_CAP_MS + HEARTBEAT_MS < HEARTBEAT_MISS_MS made observable). 200 runs plus f37's counterexample.
+- Guidance 47's 'rerank pick rank 0|1' became R1 only: rank 0 is the fallback rank, a picture is never reranked to it.
+
+### Two fake gaps the widened property found (fixed in apps/output/src/picture-fakes.test-util.ts)
+
+- Red on the fake as committed at 1cf7d1d (02:19Z): "Counterexample: [[{"op":"standIn","role":"armed"},{"op":"standIn",
+  "role":"live"}]] ... AssertionError: expected -1 to be greater than or equal to 2": a draw that took its slot ran its
+  first slice at the next thread turn even when a more urgent job of its kind, or any live job, had arrived meanwhile
+  (or it was armed and a window had opened). Fix `requeueOvertaken()`: at its turn such a draw gives the slot back and
+  the most urgent job then is picked (as a lane worker picks at its turn). Guarded against ping-pong: it yields only
+  to a job that could start in its place.
+- Then (02:20Z, 2 of 5 runs): "Counterexample: [[{"op":"standIn","role":"armed"},{"op":"push","rank":2},{"op":"push",
+  "rank":3}]] ... expected 2 to be greater than or equal to 3": a waiting picture held back (behind a same-rank draw
+  about to start) let a less urgent picture start. Fix: per kind the most urgent waiting picture or none (an armed
+  picture held by the window steps aside, as P1 allows).
+- After both: 25 x 200 runs of the three properties green (02:22Z), then green in every later run.
+
+### Red first (mutations f30-f37, `pnpm mutate fNN -- npx vitest run apps/output/src/picture-contract.test.ts -t
+property`, each exit 0 = red, 2 runs each at 02:34Z after pinning the examples; before pinning, f31 was red 2/3, f34
+1/3, f32 and f35 0/3, which led to the weights, the in-flight cancel and cancelled resend ops, and the pinned examples)
+
+- f30 requeueOvertaken off: "expected -1 to be greater than or equal to 2" (P1).
+- f31 a held picture steps aside for a less urgent one: "expected 2 to be greater than or equal to 3" (P1).
+- f32 (47 2a) rerank does not move a waiting job: "expected 1 to be greater than or equal to 2" (P1).
+- f33 (47 2b) resend appends: "expected 2 to be 3" (P3).
+- f34 (47 2c) admission only for the job just sent: "expected true to be false" (P4).
+- f35 (47 2d) a resent key inherits the in-flight cancel: "expected [ 'k0' ] to deeply equal []" (P6).
+- f36 (47 2e) rerank in flight decodes again: "expected true to be false" (P2).
+- f37 no 'work' beat at a slice end: "expected 91 to be less than or equal to 90" (beats gap).
+- f21 regenerated for the new pump context (same breakage): Q3c, both new properties red.
+- tools/mutate.test.ts: 72 passed (every patch applies, each description names its red test).
+
+### Runs
+
+- apps/output + tools (02:38Z-02:41Z, heavy lock, taskset 2,3 nice): 75 files, 797 passed, 29 skipped, 1 failed
+  (mutate.test.ts: the f32-f36 descriptions did not start 'fNN: '; fixed, re-run 72 passed). The 29 skipped: the 27
+  cap-gated cases on the real sides + the 2 new gated properties on the real asset side.
+- typecheck 0 errors; biome 0 errors, 31 warnings (main's count).
+- Whole unit suite at 69a26c1 (`pnpm test`, heavy lock, taskset 2,3 nice, 02:44Z-03:04Z): 603 files passed, 7112
+  passed, 30 skipped (the 27 cap-gated cases, the 2 new gated properties on the real asset side, the pre-existing
+  pptx-scene skip), exit 0.
+
+### Open items of this step
+
+None. The remaining items listed above belong to Tracks A, B and C1 (and guidance 44 section 3 to A, after its caps).
