@@ -1,0 +1,27 @@
+c1ax: a pictured cue's other layers flip by themselves at the GO (rule g off). Red: apps/output/src/link-core.test.ts 'rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it (guidance 59)'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -681,7 +681,6 @@
+         flipped: (layer, key, cue) => {
+           this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
+         },
+-        companions: (cue, seq) => this.companions(cue, seq),
+         requestSync: () => this.requestSync(),
+         restartAsset: (gen, reason) => this.post({ t: 'restartWorker', name: 'asset', reason, gen }),
+         diag: (l) => this.diagLog(l),
+@@ -1338,13 +1337,6 @@
+       if (ap && ap.key !== lp.key && !(name === 'slide' && armedPic))
+         this.ensureContent(name, ap, armed!, state, 'armed');
+       if (raced) continue;
+-      // Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`).
+-      if (
+-        livePic &&
+-        this.pictures!.holdsCompanions(livePic.cue) &&
+-        (this.shown(lp.key) === '' || this.heldSet.has(this.shown(lp.key)))
+-      )
+-        continue;
+       // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
+       // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
+       // would be seen half-done. Cuts, until the screen is covered by the renderer again.

@@ -2213,6 +2213,83 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
+  it("rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it (guidance 59)", async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    let heldSeq = 0;
+    /** The renderer holds the cue's fallback (the slide job sent last); `ack` answers the flipCue that follows. */
+    const holdFallback = async (cue: number, ack: 'ok' | 'missing' | undefined) => {
+      const fb = t.toAsset.findLast((m) => m.t === 'job' && 'fallback' in m) as Extract<
+        ToAsset,
+        { t: 'job' }
+      >;
+      t.render.port2.postMessage({
+        t: 'pictureHeld',
+        layer: 1,
+        key: fb.job.key,
+        at: 0,
+        seq: ++heldSeq,
+        slot: 'stack',
+        cue,
+        job: fb.fallback!.job,
+        what: 'fallback',
+      });
+      await tick(30);
+      const f = t.toRender.findLast((m) => m.t === 'flipCue') as Extract<ToRender, { t: 'flipCue' }>;
+      if (ack) {
+        t.render.port2.postMessage({
+          t: 'flipAck',
+          seq: f.seq,
+          cue,
+          outcome: ack,
+          ...(ack === 'missing' ? { missing: [fb.job.key] } : {}),
+        });
+        await tick(30);
+      }
+      return fb.job.key;
+    };
+    // cue 1: a song slide over its background video; cue 2: a talk slide with no background
+    t.hub.emit('state', stateMsg(pictured(slideLive(1))));
+    await tick(30);
+    await holdFallback(1, 'ok');
+    const mark = t.toRender.length;
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(2)), seq: 2 }));
+    await tick(30);
+    // the background is not flipped by itself while the slide's race runs; the expectFlip protects it
+    const goTurn = t.toRender.slice(mark);
+    expect(goTurn.filter((m) => m.t === 'flip' && m.layer === 0)).toEqual([]);
+    const ex = goTurn.find((m) => m.t === 'expectFlip') as Extract<ToRender, { t: 'expectFlip' }>;
+    expect(ex.layers.map((l) => l.layer)).toEqual([1, 0]);
+    // the slide's fallback is held: ONE flipCue moves the slide and the background together, nothing else
+    const fbKey = await holdFallback(2, 'missing');
+    const flips = t.toRender.slice(mark).filter((m) => m.t === 'flipCue') as Extract<
+      ToRender,
+      { t: 'flipCue' }
+    >[];
+    expect(flips).toHaveLength(1);
+    expect(flips[0]!.layers).toEqual([
+      { layer: 1, key: fbKey },
+      { layer: 0, key: '' },
+    ]);
+    expect(t.toRender.slice(mark).filter((m) => m.t === 'flip' && m.layer === 0)).toEqual([]);
+    // the ack said 'missing' (no layer flipped): the background rides the next flip again
+    await holdFallback(2, 'ok');
+    const again = t.toRender.slice(mark).filter((m) => m.t === 'flipCue') as Extract<
+      ToRender,
+      { t: 'flipCue' }
+    >[];
+    expect(again).toHaveLength(2);
+    expect(again[1]!.layers).toEqual([
+      { layer: 1, key: fbKey },
+      { layer: 0, key: '' },
+    ]);
+    expect(t.toRender.slice(mark).filter((m) => m.t === 'flip' && m.layer === 0)).toEqual([]);
+    t.close();
+  });
+
   it('a pictured live cue: watch, then fallback, picture, stand-in in the GO turn; trace records complete', async () => {
     const pics = await run({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     const kinds = pics.toAsset.map((m) => m.t);

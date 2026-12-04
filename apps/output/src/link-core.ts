@@ -328,6 +328,8 @@ export class LinkCore {
   private refreshedAt = new Map<string, number>();
   private rearmTimer?: ReturnType<typeof setTimeout>;
   private flips: { key: string; at: number; fadeMs: number; cue: number }[] = [];
+  /** B1 rule g: the other layers that rode a pictured cue's first flipCue (its seq), undone by a 'missing' ack. */
+  private companionFlip?: { seq: number; layers: { layer: number; key: string }[] };
   private livePlan?: FramePlan;
   private armedPlan?: FramePlan;
   /** The live slide's click-start sound that waits for F8, preloaded by the audio master. */
@@ -679,6 +681,7 @@ export class LinkCore {
         flipped: (layer, key, cue) => {
           this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
         },
+        companions: (cue, seq) => this.companions(cue, seq),
         requestSync: () => this.requestSync(),
         restartAsset: (gen, reason) => this.post({ t: 'restartWorker', name: 'asset', reason, gen }),
         diag: (l) => this.diagLog(l),
@@ -1335,6 +1338,13 @@ export class LinkCore {
       if (ap && ap.key !== lp.key && !(name === 'slide' && armedPic))
         this.ensureContent(name, ap, armed!, state, 'armed');
       if (raced) continue;
+      // Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`).
+      if (
+        livePic &&
+        this.pictures!.holdsCompanions(livePic.cue) &&
+        (this.shown(lp.key) === '' || this.heldSet.has(this.shown(lp.key)))
+      )
+        continue;
       // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
       // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
       // would be seen half-done. Cuts, until the screen is covered by the renderer again.
@@ -1480,6 +1490,33 @@ export class LinkCore {
     if (!gone.length) return;
     this.laneStats.cancelled(gone.length);
     this.postAsset({ t: 'cancel', keys: gone });
+  }
+
+  /**
+   * B1 rule g (guidance 59): the live pictured cue's other layers whose flip would change, so its first flipCue
+   * moves every layer on one frame. `seq` undefined: all of them (the expectFlip protects their keys). `seq` given:
+   * those held (or '') ride flipCue `seq`; they are recorded flipped exactly as `sendFlip` would record them, so
+   * the base loop sends nothing more for them. One not held keeps the base flip.
+   */
+  private companions(cue: number, seq: number | undefined): { layer: number; key: string }[] {
+    const live = this.livePlan;
+    if (!live || live.slideCue !== cue) return [];
+    const out: { layer: number; key: string }[] = [];
+    for (const name of PLAN_LAYERS) {
+      if (name === 'slide') continue;
+      const lp = live[name] as LayerPlan<{ key: string }>;
+      const key = this.shown(lp.key);
+      const at = lp.at;
+      const fadeMs = this.awaitingCover ? 0 : lp.fadeMs;
+      const layer = LAYER_INDEX[name];
+      const prev = this.flips[layer];
+      if (prev && prev.key === key && prev.at === at && prev.fadeMs === fadeMs && prev.cue === -1) continue;
+      if (seq !== undefined && key !== '' && !this.heldSet.has(key)) continue;
+      out.push({ layer, key });
+      if (seq !== undefined) this.flips[layer] = { key, at, fadeMs, cue: -1 };
+    }
+    if (seq !== undefined && out.length) this.companionFlip = { seq, layers: out };
+    return out;
   }
 
   /** A quarantined key is never flipped to; the layer shows nothing instead of retrying. */
@@ -2564,9 +2601,20 @@ export class LinkCore {
         this.diagLog(`fatal: ${m.error}`);
         return;
       // B1 pictures (picture-contract.ts): the link's picture client reads them (absent: pictures off).
-      case 'flipAck':
+      case 'flipAck': {
+        // Rule g: a flipCue not done ('missing': no layer flipped; 'unsupported') leaves its other layers to be
+        // flipped again: forget them as flipped, so the next flip (or the base flip) carries them.
+        const c = this.companionFlip;
+        if (c && c.seq === m.seq) {
+          this.companionFlip = undefined;
+          if (m.outcome !== 'ok') {
+            for (const l of c.layers) if (this.flips[l.layer]?.key === l.key) delete this.flips[l.layer];
+            this.requestSync();
+          }
+        }
         this.pictures?.onFlipAck(m);
         return;
+      }
       case 'pictureHeld':
         this.pictures?.onHeld(m);
         return;

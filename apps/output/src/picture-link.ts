@@ -7,6 +7,7 @@ import {
   type ContentWhat,
   type FallbackFields,
   type FlipAck,
+  type FlipLayer,
   HEARTBEAT_MS,
   type JobSpan,
   type PictureClient,
@@ -83,6 +84,13 @@ export type PictureLinkDeps = {
   held(key: string): boolean;
   /** The slide layer's flip as LinkCore records it (so its own flips never fight this one). */
   flipped(layer: number, key: string, cue: number): void;
+  /**
+   * Rule g (guidance 59): the cue's OTHER layers that change at this GO, so its first flip moves every layer on one
+   * frame. `seq` undefined: the keys the expectFlip protects (held or not). `seq` given: the first flipCue is being
+   * posted; only the held ones (or '') ride it, and LinkCore records them as flipped by that seq (a 'missing' ack
+   * undoes it). A layer not held stays on LinkCore's base flip. Absent (the fakes): the slide layer alone.
+   */
+  companions?(cue: number, seq: number | undefined): FlipLayer[];
   requestSync(): void;
   restartAsset(gen: number, reason: string): void;
   diag(line: string): void;
@@ -238,6 +246,16 @@ export class PictureLink implements PictureClient {
     this.drive(e);
   }
 
+  /**
+   * Whether `cue`'s other layers wait for its first flip (rule g): it is the race's live cue, nothing of it flipped
+   * yet, it is not a re-draw of a cue on screen, and its give-up has not fired (after a give-up that flipped
+   * nothing, Q131, the other layers take the base flip).
+   */
+  holdsCompanions(cue: number): boolean {
+    const e = this.e;
+    return !!e && e.cue === cue && e.shown === 'none' && !e.drawn && !this.giveUp.firedFor(cue);
+  }
+
   /** The live cue is not pictured (a plain cue, or pictures went off): the race ends, its jobs are cancelled. */
   livePlain(): void {
     if (this.e) this.supersede(this.e);
@@ -374,7 +392,10 @@ export class PictureLink implements PictureClient {
         // Q119: not ready at the GO -> everything in this turn; the stand-in after expectFlip (D4).
         this.d.postRender({
           t: 'expectFlip',
-          layers: [{ layer: s.layer, key: s.fallbackKey }],
+          layers: [
+            { layer: s.layer, key: s.fallbackKey },
+            ...(e.drawn ? [] : (this.d.companions?.(e.cue, undefined) ?? [])),
+          ],
           cue: e.cue,
           go: e.go,
         });
@@ -408,13 +429,15 @@ export class PictureLink implements PictureClient {
     const s = e.s;
     const seq = ++this.flipSeq;
     const fadeMs = e.shown === 'none' ? s.fadeMs : REFRESH_FADE_MS;
+    // Rule g: the cue's first flip carries its other layers (those held); a replace in place carries the slide only.
+    const others = e.shown === 'none' && !e.drawn ? (this.d.companions?.(e.cue, seq) ?? []) : [];
     e.flipSeq = seq;
     e.flipKey = key;
     e.flipWhat = what;
     e.shown = standIn ? 'standin' : what === 'picture' ? 'picture' : 'fallback';
     this.d.postRender({
       t: 'flipCue',
-      layers: [standIn ? { layer: s.layer, key, standIn: true } : { layer: s.layer, key }],
+      layers: [standIn ? { layer: s.layer, key, standIn: true } : { layer: s.layer, key }, ...others],
       at: Math.max(this.d.hubNow(), s.at),
       fadeMs,
       cue: e.cue,

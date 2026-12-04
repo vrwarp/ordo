@@ -1,0 +1,13 @@
+c1ay: a 'missing' flipCue keeps its other layers recorded as flipped (they never flip). Red: apps/output/src/link-core.test.ts 'rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it (guidance 59)'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -2608,7 +2608,6 @@
+         if (c && c.seq === m.seq) {
+           this.companionFlip = undefined;
+           if (m.outcome !== 'ok') {
+-            for (const l of c.layers) if (this.flips[l.layer]?.key === l.key) delete this.flips[l.layer];
+             this.requestSync();
+           }
+         }
