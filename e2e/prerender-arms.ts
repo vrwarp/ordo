@@ -1108,6 +1108,91 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     /**
+     * S7f liveSince, hub restart (plan 1.2: "hub restart ... with a live cue mid-flight"; guidance 24 S7f, 15 section
+     * 8: the same port, this is the restart arm): a pictured cue is live, the hub is killed and started again on its
+     * data, and the operator's GO to a cue that was not armed lands on the restarted hub BEFORE the window is back on
+     * it (its reconnect backoff has grown to seconds while the hub was down). The window then sees the new cue live
+     * in the resynced state without the GO event (the trace's 'go' of the cue has no schedMs: the link's own GO at
+     * its first send). Its first-draw clock is anchored at that first send: no give-up within PICTURE_FIRST_DRAW_MS
+     * of it, the first flip within HOLD_BOUND_MS of it; then the next GO is in bound. If the window was back on the
+     * hub before the GO (it received the event), the attempt proves nothing: it is printed and done again (at most
+     * three attempts, never passed on a received GO).
+     */
+    arm(
+      'S7f liveSince: a GO that lands while the window is off the restarted hub anchors its first-draw clock at its first send',
+      async ({ context }) => {
+        test.setTimeout(240_000);
+        const p = await liveOn(context, 4);
+        try {
+          let B = 0;
+          let s: Snap | undefined;
+          for (const cue of [8, 11, 2]) {
+            hub.kill();
+            // Down long enough that the window's reconnect backoff (500 ms doubling to 5 s) is past 2 s.
+            await p.waitForTimeout(8000);
+            await hub.start();
+            const health = async () => {
+              const r = await fetch(`http://localhost:${PORT}/api/v1/health`).catch(() => undefined);
+              return r?.ok ? ((await r.json()) as { mode?: string }).mode : undefined;
+            };
+            await expect.poll(health, { timeout: 20_000, intervals: [50] }).toBe('live');
+            api = await hubApi(PORT);
+            await goTo(cue);
+            await expect
+              .poll(
+                async () =>
+                  (await snap(p, 'S7f')).ring.records.some((r) => r.kind === 'flip' && r.cue === cue),
+                { timeout: 30_000, message: `cue ${cue} is shown after the hub restart` },
+              )
+              .toBe(true);
+            await p.waitForTimeout(500);
+            const t = await snap(p, 'S7f');
+            const received = t.trace.records.some(
+              (r) => r.kind === 'go' && r.cue === cue && r.schedMs !== undefined,
+            );
+            console.log(
+              `S7f attempt cue ${cue}: the window ${received ? 'RECEIVED the GO event (back on the hub first): again' : 'saw the cue live without its GO'}`,
+            );
+            if (!received) {
+              B = cue;
+              s = t;
+              break;
+            }
+          }
+          expect(
+            B,
+            'void: in three attempts the window was back on the restarted hub before the GO',
+          ).not.toBe(0);
+          const sends = s!.trace.records.filter((r) => r.kind === 'send' && r.cue === B && r.role === 'live');
+          expect(sends.length, 'a live send of the cue').toBeGreaterThan(0);
+          const sendAt = Math.min(...sends.map((r) => r.mono));
+          const gus = s!.trace.records.filter((r) => r.kind === 'giveup' && r.cue === B);
+          const first = s!.ring.records.find((r) => r.kind === 'flip' && r.cue === B)!;
+          console.log(
+            `S7f: first send ${JSON.stringify(sends.map((r) => [r.jobKind, Math.round(r.mono - sendAt)]))}; give-ups (ms from the send) ${JSON.stringify(gus.map((r) => [r.shown, Math.round(r.mono - sendAt)]))}; first flip ${first.what} at +${(first.at - sendAt).toFixed(1)} ms`,
+          );
+          expect(
+            gus
+              .filter((r) => r.mono < sendAt + PICTURE_FIRST_DRAW_MS)
+              .map((r) => Math.round(r.mono - sendAt)),
+            'a give-up of the live cue within 150 ms of its first send (liveSince)',
+          ).toEqual([]);
+          expect(first.at - sendAt, 'the first flip of the live cue from its first send').toBeLessThanOrEqual(
+            HOLD_BOUND_MS,
+          );
+          await goTo(B + 1);
+          await p.waitForTimeout(1500);
+          const s2 = await snap(p, 'S7f');
+          gapCheck(s2, 'S7f', true);
+          const n = holdOf(s2, B + 1);
+          expect(n.v.ok, `next GO: ${n.v.line}`).toBe(true);
+        } finally {
+          await endLive(p);
+        }
+      },
+    );
+
+    /**
      * S7d (plan arms list: "fallback that also errors"): a jump to a cue whose picture fails AND whose fallback draw
      * fails (test-mode hooks pictureFail '*' and fallbackFail). The stand-in is shown at +150..183.3 (Q129, Q141) and
      * stays: nothing else of the cue is flipped; the watchdog does not judge (the jobs ended, they did not hang); with

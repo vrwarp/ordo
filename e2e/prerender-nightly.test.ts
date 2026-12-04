@@ -64,6 +64,7 @@ describe('B1 picture arm tags', () => {
       'S7b',
       'S7c',
       'S7e',
+      'S7f',
       'Q125 jump:',
     ])
       expect(tag(a), a).toEqual([false]);
