@@ -1,0 +1,15 @@
+ab23: an armed job settled inside the admit window is delivered at once (no delivery hold). Red: apps/output/src/picture-decode.test.ts (Q3; a held delivery reranked live).
+Run: pnpm mutate ab23 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -708,7 +708,7 @@
+ 
+   /** An armed job settled inside an admit window waits for its end (its span ended already); else at once. */
+   private deliverOrHold(e: Entry, deliver: () => void, drop: () => void): void {
+-    if (e.role === 'armed' && this.inWindow()) this.held.push({ e, deliver, drop });
++    if (e.role === 'armed' && this.inWindow() && e.n < 0) this.held.push({ e, deliver, drop });
+     else deliver();
+   }
+ 

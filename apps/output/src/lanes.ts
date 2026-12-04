@@ -1,3 +1,5 @@
+import { SLICE_CAP_MS } from './picture-contract.ts';
+
 /**
  * The asset worker's raster lanes (design/27 §7.5, M7): jobs that must flip on time go ahead of work that
  * only prepares what comes later, and a job that was superseded stops at its next step.
@@ -63,12 +65,24 @@ export type JobTiming = {
   busyMs: number;
   slices: number;
   longestMs: number;
+  /**
+   * The label of the longest slice ('' unlabelled), and how many slices ran longer than SLICE_CAP_MS (the B1 slice
+   * cap, Q128 a, O1): labelled measurements say which step to cap.
+   */
+  longestLabel: string;
+  overCap: number;
 };
+
+/** What `onProgress` says of a slice: its job and its label ('' unlabelled). */
+export type SliceInfo = { key: string; label: string; rank: number };
 
 /** What a running job can do. */
 export interface Steps {
-  /** Run `fn` (synchronous) on the job's next turn and return its result; throws `Cancelled` instead. */
-  slice<T>(fn: () => T): Promise<T>;
+  /**
+   * Run `fn` (synchronous) on the job's next turn and return its result; throws `Cancelled` instead. `label` names
+   * the step for the slice-cap measurements (a string literal per call site, never slide text).
+   */
+  slice<T>(fn: () => T, label?: string): Promise<T>;
   /** Throws `Cancelled` once the job has been cancelled. */
   check(): void;
   /**
@@ -95,6 +109,8 @@ export type LaneJob = {
   run(steps: Steps): Promise<void>;
   /** Called once, right before `run` (the job really starts: not when it is queued). */
   started?: () => void;
+  /** Called once when the job is cancelled, queued or running (a B1 picture aborts its hub read). */
+  onCancel?: () => void;
   /**
    * Called once when the job is over: after `run` settled (every decode it started settled with it), or when it was
    * dropped before it ran. `ran`: `run` was called; `cancelled`: the job was cancelled.
@@ -114,8 +130,11 @@ type Entry = {
   busy: number;
   slices: number;
   longest: number;
-  /** When the slice running now started (-1: none runs). */
+  longestLabel: string;
+  over: number;
+  /** When the slice running now started (-1: none runs), and its label. */
   sliceAt: number;
+  sliceLabel: string;
 };
 
 type Waiter = { e: Entry; at: number; resolve: () => void; reject: (err: Error) => void };
@@ -130,9 +149,10 @@ export type LanesOptions = {
   pools?: Record<string, number>;
   /**
    * Progress (B1 heartbeat, design/29 B1 §1.3): a slice ended (`'slice'`, its duration) or a whole-file decode
-   * settled (`'decode'`). Called on this thread between two pieces of work, never inside one.
+   * settled (`'decode'`), with the job that did it (and a slice's label). Called on this thread between two
+   * pieces of work, never inside one.
    */
-  onProgress?: (kind: 'slice' | 'decode', ms: number) => void;
+  onProgress?: (kind: 'slice' | 'decode', ms: number, info: SliceInfo) => void;
   now?: () => number;
   /** A job threw something other than `Cancelled` (its own errors are its business). */
   onError?: (err: unknown, job: LaneJob) => void;
@@ -170,7 +190,7 @@ export class Lanes {
   /** Permits by pool. */
   private readonly limits = new Map<string, number>();
   readonly maxDecodes: number;
-  private readonly onProgress?: (kind: 'slice' | 'decode', ms: number) => void;
+  private readonly onProgress?: (kind: 'slice' | 'decode', ms: number, info: SliceInfo) => void;
   private readonly post: (fn: () => void) => void;
   private readonly now: () => number;
   private readonly onError: (err: unknown, job: LaneJob) => void;
@@ -197,7 +217,10 @@ export class Lanes {
       busy: 0,
       slices: 0,
       longest: 0,
+      longestLabel: '',
+      over: 0,
       sliceAt: -1,
+      sliceLabel: '',
     };
     let chain = this.chains.get(job.chain);
     if (!chain) this.chains.set(job.chain, (chain = { queue: [] }));
@@ -221,6 +244,7 @@ export class Lanes {
           e.cancelled = true;
           n++;
           dropped.push(e);
+          this.cancelled(e);
         } else keep.push(e);
       }
       chain.queue = keep;
@@ -228,6 +252,7 @@ export class Lanes {
       if (r && !r.cancelled && set.has(r.job.key)) {
         r.cancelled = true;
         n++;
+        this.cancelled(r);
       }
     }
     // A cancelled job waiting for its turn or for a decode unwinds at once.
@@ -317,6 +342,14 @@ export class Lanes {
     return false;
   }
 
+  private cancelled(e: Entry): void {
+    try {
+      e.job.onCancel?.();
+    } catch (err) {
+      this.onError(err, e.job);
+    }
+  }
+
   private ended(e: Entry, ran: boolean): void {
     try {
       e.job.settled?.({ ran, cancelled: e.cancelled });
@@ -368,15 +401,18 @@ export class Lanes {
         busyMs: e.busy + Math.max(0, running),
         slices: e.slices + (running >= 0 ? 1 : 0),
         longestMs: Math.max(e.longest, running),
+        longestLabel: running > e.longest ? e.sliceLabel : e.longestLabel,
+        overCap: e.over + (running > SLICE_CAP_MS ? 1 : 0),
       };
     };
     return {
-      slice: async <T>(fn: () => T): Promise<T> => {
+      slice: async <T>(fn: () => T, label = ''): Promise<T> => {
         await this.turn(e);
         try {
           if (e.cancelled) throw new Cancelled();
           const t0 = this.now();
           e.sliceAt = t0;
+          e.sliceLabel = label;
           try {
             return fn();
           } finally {
@@ -384,8 +420,12 @@ export class Lanes {
             const d = this.now() - t0;
             e.busy += d;
             e.slices++;
-            if (d > e.longest) e.longest = d;
-            this.onProgress?.('slice', d);
+            if (d > e.longest) {
+              e.longest = d;
+              e.longestLabel = label;
+            }
+            if (d > SLICE_CAP_MS) e.over++;
+            this.onProgress?.('slice', d, { key: e.job.key, label, rank: e.job.rank });
           }
         } finally {
           this.release();
@@ -405,7 +445,8 @@ export class Lanes {
           return await fn();
         } finally {
           this.decoding.set(pool, this.decodingIn(pool) - 1);
-          if (ran) this.onProgress?.('decode', this.now() - t0);
+          if (ran)
+            this.onProgress?.('decode', this.now() - t0, { key: e.job.key, label: '', rank: e.job.rank });
           this.grantDecodes();
         }
       },

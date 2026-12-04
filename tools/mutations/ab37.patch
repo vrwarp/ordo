@@ -1,0 +1,15 @@
+ab37: a picture's hub read is not aborted by its cancel (the picture slot stays busy). Red: apps/output/src/asset.worker.test.ts (a cancelled picture aborts its hub read).
+Run: pnpm mutate ab37 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -537,7 +537,7 @@
+     const res = await fetch(
+       `${apiPrefix}/files/${hash}${token ? `?token=${encodeURIComponent(token)}` : ''}`,
+       {
+-        ...(o.signal ? { signal: o.signal } : {}),
++        ...(o.signal && false ? { signal: o.signal } : {}),
+       },
+     );
+     if (res.status === 404 || res.status === 410)

@@ -1,0 +1,15 @@
+ab36: a picture file is decoded without its header check. Red: apps/output/src/asset.worker.test.ts (a file that is not a PNG or WebP ... is never handed to createImageBitmap).
+Run: pnpm mutate ab36 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -299,7 +299,7 @@
+         const why =
+           refusePicture(blob.size, ph) ??
+           (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);
+-        if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
++        if (why && ph) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
+         steps.check();
+         // Never above the window: a narrower window decodes at its own size; never upscaled here.
+         const k = Math.min(1, w / ph!.width);

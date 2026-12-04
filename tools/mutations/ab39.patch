@@ -1,0 +1,15 @@
+ab39: lanes never call onCancel. Red: apps/output/src/lanes.test.ts (cancel calls onCancel once).
+Run: pnpm mutate ab39 -- npx vitest run apps/output/src/lanes.test.ts
+
+diff --git a/apps/output/src/lanes.ts b/apps/output/src/lanes.ts
+--- a/apps/output/src/lanes.ts
++++ b/apps/output/src/lanes.ts
+@@ -244,7 +244,7 @@
+           e.cancelled = true;
+           n++;
+           dropped.push(e);
+-          this.cancelled(e);
++          void e;
+         } else keep.push(e);
+       }
+       chain.queue = keep;

@@ -1,0 +1,15 @@
+ab29: a job overtaken between taking its slot and running starts anyway (no re-pick at its turn). Red: apps/output/src/picture-decode.test.ts (starts strictly by rank; the properties).
+Run: pnpm mutate ab29 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -568,7 +568,7 @@
+     const run: Run = {
+       started: () => {
+         if (started || settled || withdrawn) return started;
+-        if (!e.cancelled && !e.mute && !this.mayStart(e)) {
++        if (!e.cancelled && !e.mute && !this.mayStart(e) && e.n < 0) {
+           // Overtaken between taking its slot and running: give the slot back, wait again.
+           withdrawn = true;
+           this.running.delete(e);

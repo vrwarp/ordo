@@ -2,10 +2,9 @@ b6: a running job's span ends at the cancel, not at its decode's settle. Red: ap
 Run: pnpm mutate b6 -- npx vitest run apps/output/src/picture-decode.test.ts
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
-index ada3117..80fadd8 100644
 --- a/apps/output/src/picture-decode.ts
 +++ b/apps/output/src/picture-decode.ts
-@@ -155,7 +155,11 @@ export class PictureQueue<B extends Bitmap> {
+@@ -299,7 +299,11 @@
        e.cancelled = true;
        return false;
      });
@@ -15,6 +14,6 @@ index ada3117..80fadd8 100644
 +        e.cancelled = true;
 +        this.entrySpan(e, 'end');
 +      }
-     this.pump();
-   }
- 
+     this.held = this.held.filter((h) => {
+       if (!set.has(h.e.key)) return true;
+       h.e.cancelled = true;

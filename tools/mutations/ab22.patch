@@ -1,0 +1,15 @@
+ab22: the admit window holds nothing (inWindow always false). Red: apps/output/src/picture-decode.test.ts (Q2, Q3; the admit window ends by one timer).
+Run: pnpm mutate ab22 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -505,7 +505,7 @@
+     const a = this.admitted;
+     if (!a) return false;
+     const t = this.host.now();
+-    return t >= a.from && t < a.to;
++    return t >= a.from && t < a.from;
+   }
+ 
+   /** A live job waits: waiting, or holding its slot without having started yet. */

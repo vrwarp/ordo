@@ -1,0 +1,15 @@
+ab21: a key resent while in flight is decoded again (no adoption). Red: apps/output/src/picture-decode.test.ts (Q7b).
+Run: pnpm mutate ab21 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -480,7 +480,7 @@
+       !r.cancelled &&
+       !r.mute &&
+       (r.kind !== 'picture' || r.picture!.hash === e.picture!.hash);
+-    const adopt = [...this.running, ...this.held.map((h) => h.e)].find(sameWork);
++    const adopt = [...this.running, ...this.held.map((h) => h.e)].find((r) => sameWork(r) && r.n < 0);
+     if (adopt) {
+       this.relabel(adopt, e);
+       adopt.gen = e.gen;

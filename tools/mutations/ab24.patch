@@ -1,0 +1,15 @@
+ab24: every work event counts as live work (liveWork for any job). Red: apps/output/src/picture-decode.test.ts (Q8; progress of a job outside the queue).
+Run: pnpm mutate ab24 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -408,7 +408,7 @@
+ 
+   private worked(mine: boolean, live: boolean, endsLive = false): void {
+     this.work++;
+-    if (live) this.liveWork++;
++    this.liveWork++;
+     const w = this.watching;
+     if (!w) return;
+     if (mine || endsLive || this.host.now() - this.lastBeatAt >= w.beatMs / 2) this.beat('work');

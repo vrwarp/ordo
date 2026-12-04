@@ -310,6 +310,8 @@ describe('raster lanes: fonts and timing', () => {
       busyMs: 4,
       slices: 1,
       longestMs: 4,
+      longestLabel: '',
+      overCap: 0,
     });
     // The slide waited 4 ms for its second turn, behind the props slice.
     expect(slide.steps!.timing()).toEqual({
@@ -318,6 +320,8 @@ describe('raster lanes: fonts and timing', () => {
       busyMs: 60,
       slices: 2,
       longestMs: 30,
+      longestLabel: '',
+      overCap: 0,
     });
     const warm = h.job('warm', { chain: 'warm', rank: RANK.bulk, ms: 5 });
     h.lanes.push(h.job('busy', { chain: 'other', rank: RANK.live, ms: 20 }));
@@ -565,5 +569,129 @@ describe('raster lanes: named decode pools (B1, design/29 B1)', () => {
     hold.done();
     await h.drain();
     expect(progress).toEqual(['slice 12', 'decode 30', 'slice 12']);
+  });
+
+  it('progress names the job of each slice and decode, with the slice label', async () => {
+    const progress: [string, number, string, string][] = [];
+    const h = harness({ onProgress: (k, ms, info) => progress.push([k, ms, info.key, info.label]) });
+    h.lanes.push({
+      key: 'a',
+      chain: 'a',
+      rank: RANK.live,
+      async run(s) {
+        await s.slice(() => h.tick(10), 'prepare');
+        await s.decode(async () => h.tick(5));
+      },
+    });
+    h.lanes.push(h.job('b', { chain: 'b', ms: 7 }));
+    await h.drain();
+    expect(progress).toEqual([
+      ['slice', 10, 'a', 'prepare'],
+      ['decode', 5, 'a', ''],
+      ['slice', 7, 'b', ''],
+    ]);
+  });
+});
+
+describe('raster lanes: slice labels and the slice cap (B1 Q128 a, O1)', () => {
+  function pending() {
+    let done!: () => void;
+    const p = new Promise<void>((r) => (done = r));
+    return { p, done };
+  }
+
+  it('timing names the longest slice and counts the slices over the cap (over, not at)', async () => {
+    const h = harness();
+    let t: ReturnType<Steps['timing']> | undefined;
+    h.lanes.push({
+      key: 'j',
+      chain: 'j',
+      rank: RANK.live,
+      async run(s) {
+        await s.slice(() => h.tick(10), 'a');
+        await s.slice(() => h.tick(70), 'draw');
+        await s.slice(() => h.tick(51), 'prep');
+        await s.slice(() => h.tick(50), 'edge');
+        t = s.timing();
+      },
+    });
+    await h.drain();
+    expect(t).toMatchObject({ longestMs: 70, longestLabel: 'draw', overCap: 2 });
+  });
+
+  it('a timing read inside the longest slice names it', async () => {
+    const h = harness();
+    let inside: ReturnType<Steps['timing']> | undefined;
+    h.lanes.push({
+      key: 'j',
+      chain: 'j',
+      rank: RANK.live,
+      async run(s) {
+        await s.slice(() => h.tick(10), 'a');
+        await s.slice(() => {
+          h.tick(70);
+          inside = s.timing();
+        }, 'draw');
+      },
+    });
+    await h.drain();
+    expect(inside).toMatchObject({ longestMs: 70, longestLabel: 'draw', overCap: 1 });
+  });
+
+  it('a slice that throws is still timed and labelled', async () => {
+    const h = harness();
+    const progress: string[] = [];
+    const h2 = harness({ onProgress: (_k, ms, info) => progress.push(`${info.label} ${ms}`) });
+    let t: ReturnType<Steps['timing']> | undefined;
+    h2.lanes.push({
+      key: 'j',
+      chain: 'j',
+      rank: RANK.live,
+      async run(s) {
+        await s
+          .slice(() => {
+            h2.tick(60);
+            throw new Error('boom');
+          }, 'bad')
+          .catch(() => undefined);
+        t = s.timing();
+      },
+    });
+    await h2.drain();
+    expect(progress).toEqual(['bad 60']);
+    expect(t).toMatchObject({ longestLabel: 'bad', overCap: 1 });
+    expect(h.tasks).toEqual([]);
+  });
+
+  it('cancel calls onCancel once for a queued and for a running job; a throwing hook does not stop the cancel', async () => {
+    const h = harness();
+    const calls: string[] = [];
+    const hold = pending();
+    h.lanes.push({
+      key: 'run',
+      chain: 'c',
+      rank: RANK.live,
+      onCancel: () => {
+        calls.push('run');
+        throw new Error('hook');
+      },
+      async run(s) {
+        await s.decode(() => hold.p);
+      },
+    });
+    h.lanes.push({
+      key: 'queued',
+      chain: 'c',
+      rank: RANK.live,
+      onCancel: () => calls.push('queued'),
+      run: async () => {},
+    });
+    await h.drain();
+    expect(h.lanes.cancel(['run', 'queued'])).toBe(2);
+    expect(h.lanes.cancel(['run', 'queued'])).toBe(0);
+    expect(calls.sort()).toEqual(['queued', 'run']);
+    expect(h.errors).toHaveLength(1);
+    hold.done();
+    await h.drain();
   });
 });

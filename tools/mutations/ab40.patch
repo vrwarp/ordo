@@ -1,0 +1,17 @@
+ab40: the longest slice's label is the last slice's. Red: apps/output/src/lanes.test.ts (timing names the longest slice).
+Run: pnpm mutate ab40 -- npx vitest run apps/output/src/lanes.test.ts
+
+diff --git a/apps/output/src/lanes.ts b/apps/output/src/lanes.ts
+--- a/apps/output/src/lanes.ts
++++ b/apps/output/src/lanes.ts
+@@ -420,9 +420,9 @@
+             const d = this.now() - t0;
+             e.busy += d;
+             e.slices++;
++            e.longestLabel = label;
+             if (d > e.longest) {
+               e.longest = d;
+-              e.longestLabel = label;
+             }
+             if (d > SLICE_CAP_MS) e.over++;
+             this.onProgress?.('slice', d, { key: e.job.key, label, rank: e.job.rank });

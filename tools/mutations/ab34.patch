@@ -1,0 +1,15 @@
+ab34: the stand-in shares the fallback's slot (it waits behind a fallback draw). Red: apps/output/src/picture-decode.test.ts (Q1).
+Run: pnpm mutate ab34 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -543,7 +543,7 @@
+       do {
+         this.again = false;
+         for (const kind of KINDS) {
+-          if (this.busy(kind) >= this.slots[kind]) continue;
++          if (this.busy(kind) + (kind === 'standin' ? this.busy('fallback') : 0) >= this.slots[kind]) continue;
+           let best: Entry | undefined;
+           for (const e of this.waiting)
+             if (e.kind === kind && !(e.role === 'armed' && this.inWindow()) && (!best || order(e, best) < 0))

@@ -233,6 +233,8 @@ const rendered: {
 }[] = [];
 /** Files decoded (createImageBitmap of a fetched file). */
 const decoded: string[] = [];
+/** Hub reads that hang until aborted (`hang*` hashes). */
+const hangingReads: string[] = [];
 const replies: FromAsset[] = [];
 const link: {
   onmessage: ((ev: { data: unknown }) => void) | null;
@@ -249,6 +251,17 @@ const render = {
   close: () => undefined,
 };
 
+/** The head of an opaque RGB PNG of `w` x `h`: signature, IHDR (colour type 2), then an IDAT chunk. */
+function pngHead(w: number, h: number): Uint8Array {
+  const b = new Uint8Array(41);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 0);
+  new DataView(b.buffer).setUint32(16, w);
+  new DataView(b.buffer).setUint32(20, h);
+  b.set([8, 2, 0, 0, 0], 24);
+  b.set([0, 0, 0, 0, 0x49, 0x44, 0x41, 0x54], 33);
+  return b;
+}
+
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['setInterval'] });
   vi.spyOn(performance, 'now').mockImplementation(() => (clock.on ? clock.t : realNow()));
@@ -256,16 +269,30 @@ beforeAll(async () => {
   vi.stubGlobal('OffscreenCanvas', FakeOffscreenCanvas);
   // Pictures arrive from the hub's file route, tagged with their hash; the poster is 4:3. Geometry files
   // (`ShapeGeom.ref`) are JSON; one the hub does not have is a 404.
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, init?: { signal?: AbortSignal }) => {
     const hash = /files\/([^?]+)/.exec(url)?.[1] ?? '';
     if (hash === GEOM_GONE) return { status: 404, ok: false, blob: async () => ({}) };
+    // A hub read that never answers: only its abort ends it (a B1 picture's cancel or read timeout).
+    if (hash.startsWith('hang')) {
+      hangingReads.push(hash);
+      return new Promise((_resolve, reject) => {
+        const s = init?.signal;
+        if (s?.aborted) reject(s.reason);
+        s?.addEventListener('abort', () => reject(s.reason));
+      });
+    }
     const gate = slowGeoms.get(hash);
     if (gate) await gate;
     const json = gate ? GEOM_FILES.get(GEOM_READ) : GEOM_FILES.get(hash);
     if (json)
       return { status: 200, ok: true, blob: async () => ({ size: json.length, text: async () => json }) };
-    // A file's head (opaque.ts reads it): a .jpg starts with the JPEG marker, anything else is unknown.
-    const head = hash.endsWith('.jpg') ? new Uint8Array([0xff, 0xd8, 0xff, 0xe0]) : new Uint8Array(4);
+    // A file's head (opaque.ts and the B1 picture check read it): a .jpg starts with the JPEG marker, a .png is an
+    // opaque 1920x1080 RGB PNG (its IHDR, then IDAT; a '@4k' one lies about its size), anything else is unknown.
+    const head = hash.endsWith('.jpg')
+      ? new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+      : hash.endsWith('.png')
+        ? pngHead(1920, 1080)
+        : new Uint8Array(4);
     const slice = () => ({ arrayBuffer: async () => head.buffer });
     return { status: 200, ok: true, blob: async () => ({ hash, size: 4, slice }) };
   });
@@ -584,7 +611,7 @@ describe('asset worker: tight sprites and opaque layers (design/27 §7.3, M7)', 
     expect(cover).not.toHaveProperty('x');
     const contain = (await run(job('photo.jpg', 'contain'))).msg!;
     expect(contain).not.toHaveProperty('opaque');
-    const png = (await run(job('art.png', 'cover'))).msg!;
+    const png = (await run(job('art.gif', 'cover'))).msg!;
     expect(png).not.toHaveProperty('opaque');
   });
 });
@@ -2389,7 +2416,7 @@ describe('asset worker: B1 picture jobs', () => {
     expect(decoded).not.toContain('pe.png');
   });
 
-  it('refuses a row above 1920 undecoded, and closes a decode that came out larger than the cap', async () => {
+  it('refuses a row above 1920 undecoded; a file whose header lies is decoded at the window size, never larger', async () => {
     rendered.length = 0;
     replies.length = 0;
     send({ t: 'picture', job: pic('wide', { w: 3840, h: 2160 }) });
@@ -2397,11 +2424,35 @@ describe('asset worker: B1 picture jobs', () => {
     await vi.waitFor(() => expect(reps()).toHaveLength(2));
     expect(reps().map((r) => [r.key, r.outcome])).toEqual([
       ['wide', 'refused'],
-      ['lies', 'refused'],
+      ['lies', 'delivered'],
     ]);
     expect(decoded).not.toContain('wide.png');
-    expect(bitmapsMade.filter((b) => b.tag === 'lies@4k.png').every((b) => b.closed)).toBe(true);
-    expect(rendered).toEqual([]);
+    // The window is 960x540: the decode itself resizes (a 3840 file behind a 1920 header included); the queue's
+    // own check closes a bitmap that still comes out larger than the cap (picture-decode.test.ts).
+    const b = (rendered[0]!.msg as unknown as { bitmap: { width: number; height: number } }).bitmap;
+    expect([b.width, b.height]).toEqual([W, H]);
+  });
+
+  it('a B1 picture at the window size: resized in the decode, opaque from its header, with its what, job and gen', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    send({ t: 'picture', job: pic('pz', { job: 7 }) });
+    await vi.waitFor(() => expect(reps()).toHaveLength(1));
+    expect(rendered[0]!.msg).toMatchObject({ key: 'pz', what: 'picture', job: 7, gen: 3, opaque: true });
+    expect(rendered[0]!.msg).not.toHaveProperty('scale'); // decoded at 960x540: drawn 1:1
+  });
+
+  it('a file that is not a PNG or WebP, or not of the window aspect, is never handed to createImageBitmap', async () => {
+    replies.length = 0;
+    const before = decoded.length;
+    send({ t: 'picture', job: pic('notpic', { hash: 'notpic.bin' }) });
+    send({ t: 'picture', job: pic('jpg', { hash: 'photo2.jpg' }) });
+    await vi.waitFor(() => expect(reps()).toHaveLength(2));
+    expect(reps().map((r) => [r.key, r.outcome])).toEqual([
+      ['notpic', 'refused'],
+      ['jpg', 'refused'],
+    ]);
+    expect(decoded.length).toBe(before);
   });
 
   it('a picture whose file the hub lacks is an error with its cause', async () => {
@@ -2453,5 +2504,89 @@ describe('asset worker: B1 picture jobs', () => {
     const t0 = realNow();
     send({ t: 'stall', ms: 30 });
     expect(realNow() - t0).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)', () => {
+  const send = (m: ToAsset) => link.onmessage!({ data: m });
+  const slideOf = (objects: SlideObject[]): Slide => ({ id: 'sx', objects });
+  const sjob = (key: string, objects: SlideObject[]) =>
+    slideJob({ key, video: undefined, images: {}, slide: slideOf(objects) }) as Extract<
+      AssetJob,
+      { kind: 'slide' }
+    >;
+  const reps = () => replies.filter((r) => r.t === 'standIn') as Extract<FromAsset, { t: 'standIn' }>[];
+
+  beforeAll(() => {
+    send({ t: 'watch', gen: 5, beatMs: 1000, sliceMs: SLICE_CAP_MS });
+  });
+
+  it("draws the slide's text on its own canvas under the si: key, sent to the stand-in slot; no file is read", async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const reads = decoded.length;
+    const job = sjob('fb|1', [clip, text('t1', 'Synthetic line', box(100, 100, 600, 100))]);
+    send({
+      t: 'standIn',
+      job: { ...job, key: 'si:fb|1' },
+      meta: { layer: 1, key: 'si:fb|1', cue: 6, role: 'live', gen: 5, job: 11, go: 2 },
+    });
+    await vi.waitFor(() => expect(reps()).toHaveLength(1));
+    expect(reps()[0]).toMatchObject({ key: 'si:fb|1', cue: 6, gen: 5, job: 11, outcome: 'delivered' });
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0]!.msg).toMatchObject({
+      t: 'content',
+      key: 'si:fb|1',
+      standIn: { cue: 6 },
+      what: 'standin',
+      job: 11,
+      gen: 5,
+      cueIndex: 6,
+    });
+    expect(rendered[0]!.msg).not.toHaveProperty('scale'); // 960 wide: drawn at the window's size
+    const b = (rendered[0]!.msg as unknown as { bitmap: { width: number; drawn: unknown[] } }).bitmap;
+    expect(b.width).toBe(W);
+    expect(b.drawn).toEqual([]); // no picture drawn: text and colours only
+    expect(decoded.length).toBe(reads);
+  });
+
+  it('a slide with no visible text sends nothing and reports empty', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const job = sjob('fb|2', [clip, text('t1', '   ', box(100, 100, 600, 100))]);
+    send({
+      t: 'standIn',
+      job: { ...job, key: 'si:fb|2' },
+      meta: { layer: 1, key: 'si:fb|2', cue: 7, role: 'live', gen: 5, job: 12, go: 3 },
+    });
+    await vi.waitFor(() => expect(reps()).toHaveLength(1));
+    expect(reps()[0]).toMatchObject({ key: 'si:fb|2', outcome: 'empty' });
+    expect(rendered).toEqual([]);
+  });
+
+  it('a cancelled picture aborts its hub read: no report, and the next picture is read at once (the slot is free)', async () => {
+    replies.length = 0;
+    hangingReads.length = 0;
+    const pic = (key: string, hash: string, job: number): PictureJob => ({
+      kind: 'picture',
+      layer: 1,
+      key,
+      hash,
+      w: 1920,
+      h: 1080,
+      cue: 4,
+      role: 'live',
+      rank: 1,
+      gen: 5,
+      job,
+      go: 1,
+    });
+    send({ t: 'picture', job: pic('h1', 'hang1.png', 21) });
+    await vi.waitFor(() => expect(hangingReads).toEqual(['hang1.png']));
+    send({ t: 'cancel', keys: ['h1'] });
+    send({ t: 'picture', job: pic('h2', 'hang2.png', 22) });
+    await vi.waitFor(() => expect(hangingReads).toEqual(['hang1.png', 'hang2.png']));
+    expect(replies.filter((r) => r.t === 'picture')).toEqual([]);
+    send({ t: 'cancel', keys: ['h2'] });
   });
 });

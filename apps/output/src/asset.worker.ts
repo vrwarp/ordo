@@ -59,6 +59,7 @@ import {
   underFrame,
   underSlides,
 } from '@ordo/renderer/frame.ts';
+import { pictureAspectOk } from '@ordo/renderer/stacks.ts';
 import {
   setEffectUnits,
   UNIT_CACHE_BYTES,
@@ -67,7 +68,7 @@ import {
   unitUnmade,
   unitWork,
 } from '@ordo/renderer/units.ts';
-import { drawnMediaIds, LOGICAL_WIDTH, type Look, type Slide } from '@ordo/domain';
+import { drawnMediaIds, LOGICAL_WIDTH, type Look, type Slide, standInSlide } from '@ordo/domain';
 import { DecodeError, createDecoder } from './decode.ts';
 import { LATE_UNIT, REFRESH_FADE_MS } from './late.ts';
 import { Cancelled, type LaneJob, Lanes, RANK, type Steps } from './lanes.ts';
@@ -76,11 +77,14 @@ import {
   isLiveRank,
   type JobSpan,
   monoNow,
+  PICTURE_MAX_WIDTH,
   type PictureJob,
+  type StandInMeta,
   unhandled,
 } from './picture-contract.ts';
-import { type DecodeResult, PictureQueue } from './picture-decode.ts';
-import { OpaqueFiles } from './opaque.ts';
+import { type DecodeResult, PictureQueue, type Run, type StandInResult } from './picture-decode.ts';
+import { PICTURE_MAX_BYTES, pictureHead, refusePicture } from './picture-head.ts';
+import { OPAQUE_HEAD_BYTES, OpaqueFiles, opaqueImage } from './opaque.ts';
 import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
 import './prepare/tables.ts';
@@ -199,8 +203,9 @@ const PICTURE_DECODES = 1;
 
 const lanes = new Lanes({
   pools: { picture: PICTURE_DECODES },
-  // B1 heartbeat: a beat between two pieces of work once half a beat has passed (picture-decode.ts `progress`).
-  onProgress: () => pictures.progress(),
+  // B1 heartbeat: every slice end and decode settle is a work event of its job (picture-decode.ts `progress`);
+  // a slice over SLICE_CAP_MS is counted by its label in the job's timing (`done.overCap`, `longestLabel`).
+  onProgress: (_kind, _ms, info) => pictures.progress(info.key),
 });
 
 /** The decode pool of a lane job: a picture's own, else the general one (design/29 B1, Track B). */
@@ -231,15 +236,27 @@ function block(ms: number): void {
 }
 
 /**
- * Read and decode a B1 picture (design/29 B1 §1.1): a 1920 PNG or WebP the link knows is in its cache, read from
- * OPFS (or the hub while the fill runs) and decoded in the picture pool, never in the general one. Its size is
- * checked by the queue (`PictureQueue`), which closes a bitmap larger than the cap.
+ * The longest a picture's hub read may take before its job reports 'unavailable' and frees the picture slot (an
+ * engineering value, guidance 54 C4: a GO's picture is useless after its 150 ms first draw, the fallback covers it;
+ * 2 s keeps a slow NAS read of a 1920 picture). OPFS reads are local and not timed.
  */
-function decodePicture(
-  job: PictureJob,
-  run: { started(): void; readonly cancelled: boolean },
-  settled: (r: DecodeResult<ImageBitmap>) => void,
-): void {
+const PICTURE_READ_TIMEOUT_MS = 2000;
+
+/** A file that is not a picture this screen may decode (too large, not a PNG or WebP, another aspect). */
+class RefusedPicture extends Error {}
+
+/** Whether a picture bitmap is opaque (its file's header says so), noted at its decode for its delivery. */
+const opaquePictures = new WeakMap<object, boolean>();
+
+/**
+ * Read and decode a B1 picture (design/29 B1 §1.1, guidance 54): a 1920 PNG or WebP the link knows is in its cache,
+ * read from OPFS (or the hub while the fill runs, aborted by a cancel or after PICTURE_READ_TIMEOUT_MS), its header
+ * checked BEFORE the decode (`refusePicture`: never a decode of a file too large, animated, not a picture, or not of
+ * the window's aspect), decoded in the picture pool at most at the window's size (a narrower window gets a bitmap
+ * resized in the decode; a wider one upscales the 1920 copy when it composites, `deliver`'s `scale`). The queue
+ * checks the decoded size again (a header that lies).
+ */
+function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageBitmap>) => void): void {
   let told = false;
   const tell = (r: DecodeResult<ImageBitmap>) => {
     if (told) {
@@ -249,41 +266,123 @@ function decodePicture(
     told = true;
     settled(r);
   };
+  const abort = new AbortController();
+  let go = false;
+  const w = width;
+  const h = height;
   lanes.push({
     key: job.key,
     chain: 'picture',
     rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
     decodePool: decodePoolOf(job),
-    started: () => run.started(),
-    settled: () => tell({ ok: false, cancelled: true }),
+    started: () => {
+      go = run.started();
+    },
+    onCancel: () => abort.abort(new Cancelled()),
+    settled: () => {
+      if (go) tell({ ok: false, cancelled: true });
+    },
     run: async (steps) => {
+      if (!go) return;
       let decodeStartAt: number | undefined;
+      const timer = setTimeout(
+        () => abort.abort(new UnavailableError('picture read timed out')),
+        PICTURE_READ_TIMEOUT_MS,
+      );
       try {
-        const { blob } = await readFile(job.hash);
+        const { blob } = await readFile(job.hash, { signal: abort.signal, maxBytes: PICTURE_MAX_BYTES });
+        clearTimeout(timer);
+        pictures.progress(job.key); // a read settle is a work event
         steps.check();
+        const head = new Uint8Array(await blob.slice(0, OPAQUE_HEAD_BYTES).arrayBuffer());
+        const ph = pictureHead(head);
+        const why =
+          refusePicture(blob.size, ph) ??
+          (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);
+        if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
+        steps.check();
+        // Never above the window: a narrower window decodes at its own size; never upscaled here.
+        const k = Math.min(1, w / ph!.width);
+        const opts: ImageBitmapOptions | undefined =
+          k < 1
+            ? {
+                resizeWidth: Math.max(1, Math.round(ph!.width * k)),
+                resizeHeight: Math.max(1, Math.round(ph!.height * k)),
+                resizeQuality: 'high',
+              }
+            : undefined;
         const bitmap = await steps.decode(() => {
           decodeStartAt = monoNow();
-          return createImageBitmap(blob);
+          return createImageBitmap(blob, opts);
         });
+        opaquePictures.set(bitmap, opaqueImage(head));
         tell({ ok: true, bitmap, decodeStartAt: decodeStartAt!, decodeEndAt: monoNow(), bytes: blob.size });
       } catch (err) {
-        if (err instanceof Cancelled) tell({ ok: false, cancelled: true });
-        else
+        const reason = abort.signal.aborted ? abort.signal.reason : undefined;
+        if (err instanceof Cancelled || reason instanceof Cancelled) tell({ ok: false, cancelled: true });
+        else {
+          const e = reason instanceof UnavailableError ? reason : err;
           tell({
             ok: false,
-            error: (err as Error).message ?? String(err),
+            error: (e as Error).message ?? String(e),
             cause:
-              err instanceof MissingError
+              e instanceof MissingError
                 ? 'missing'
-                : err instanceof UnavailableError
+                : e instanceof UnavailableError
                   ? 'unavailable'
                   : 'invalid',
+            ...(e instanceof RefusedPicture ? { refused: true as const } : {}),
             ...(decodeStartAt !== undefined ? { decodeStartAt, decodeEndAt: monoNow() } : {}),
           });
+        }
+      } finally {
+        clearTimeout(timer);
       }
     },
   });
 }
+
+/** A stand-in's own canvas (Q129 a; guidance 55): never the shared `canvas`, which a fallback's draw may hold. */
+let standInCanvas: OffscreenCanvas | null = null;
+
+/**
+ * Draw a B1 stand-in (Q129 a, guidance 55): the slide with text and colours only (`standInSlide`: no photo, no unit,
+ * no WordArt bend), at most 1920 wide (a wider window upscales it, `scale`), on its OWN canvas in ONE slice (no
+ * await inside), so a fallback's half-drawn frame on the shared canvas is never touched. A slide that shows no text
+ * draws nothing ('empty', Q131 a). The slide's text never reaches a span, a report or an error.
+ */
+async function runStandIn(
+  job: Extract<AssetJob, { kind: 'slide' }>,
+  steps: Steps,
+): Promise<StandInResult<ImageBitmap>> {
+  const w = Math.min(width, PICTURE_MAX_WIDTH);
+  const f = w / width;
+  const h = Math.max(1, Math.round(height * f));
+  const scale = w / LOGICAL_WIDTH;
+  return steps.slice(() => {
+    const drawStartAt = monoNow();
+    const { slide, empty } = standInSlide(job.slide);
+    if (empty) return { ok: true as const, empty: true as const, drawStartAt, drawEndAt: monoNow() };
+    if (!standInCanvas) standInCanvas = new OffscreenCanvas(w, h);
+    if (standInCanvas.width !== w || standInCanvas.height !== h) {
+      standInCanvas.width = w;
+      standInCanvas.height = h;
+    }
+    const c = standInCanvas.getContext('2d');
+    if (!c) throw new Error('2D context unavailable');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, w, h);
+    rasterSlide(c, slide, job.look, scale, NO_IMAGES, {
+      isSong: job.isSong,
+      presentationKind: job.presentationKind,
+    });
+    const bitmap = standInCanvas.transferToImageBitmap();
+    return { ok: true as const, bitmap, drawStartAt, drawEndAt: monoNow() };
+  }, 'standin');
+}
+
+/** A stand-in draws no picture. */
+const NO_IMAGES: ImageLookup = () => undefined;
 
 /**
  * The B1 picture path (picture-decode.ts): picture jobs and the fallbacks that stand in for them, by rank, with the
@@ -295,10 +394,21 @@ const pictures = new PictureQueue<ImageBitmap>({
     const id = setInterval(fn, ms);
     return () => clearInterval(id);
   },
+  after: (ms, fn) => {
+    const id = setTimeout(fn, ms);
+    return () => clearTimeout(id);
+  },
   post: (m) => post(m),
   decode: decodePicture,
   deliver: (job, bitmap) => {
     if (!port) throw new UnavailableError('render port not connected');
+    // A 1920 picture on a wider window is upscaled when it composites (window width / 1920); a narrower window got
+    // a bitmap decoded at its own size (scale 1). Opaque only when its file says so and it covers the frame.
+    const s = width > bitmap.width ? width / bitmap.width : 1;
+    const opaque =
+      opaquePictures.get(bitmap) === true &&
+      bitmap.width * s >= width - 0.5 &&
+      bitmap.height * s >= height - 0.5;
     const msg: AssetToRender = {
       t: 'content',
       layer: job.layer,
@@ -306,21 +416,84 @@ const pictures = new PictureQueue<ImageBitmap>({
       kind: SRC_BITMAP,
       bitmap,
       cueIndex: job.cue,
+      what: 'picture',
+      job: job.job,
+      gen: job.gen,
+      ...(s !== 1 ? { scale: s } : {}),
+      ...(opaque ? { opaque: true } : {}),
     };
     port.postMessage(msg, [bitmap]);
   },
   fallback: (job, role, ids, r, settled) => {
     // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation and job).
     fallbackIds.set(job, ids);
+    let go = false;
     lanes.push({
       key: job.key,
       chain: `layer ${job.layer}`,
       rank: rankOf(job, role),
       gate: fonts$,
-      started: () => r.started(),
-      settled: () => settled(),
-      run: (steps) => run(job, steps, role),
+      started: () => {
+        go = r.started();
+      },
+      settled: () => {
+        if (go) settled();
+      },
+      run: (steps) => (go ? run(job, steps, role) : Promise.resolve()),
     });
+  },
+  standIn: (job, meta, r, settled) => {
+    // Its own chain (never behind the layer's fallback) and, when live, ahead of every live chain: it runs at the
+    // fallback's next slice boundary. It waits for the fonts sent before it, as every text draw.
+    let go = false;
+    let told = false;
+    const tell = (x: StandInResult<ImageBitmap>) => {
+      if (told) {
+        if (x.ok && 'bitmap' in x) x.bitmap.close();
+        return;
+      }
+      told = true;
+      settled(x);
+    };
+    lanes.push({
+      key: meta.key,
+      chain: `standin ${meta.layer}`,
+      rank: meta.role === 'live' ? RANK.props : RANK.armed,
+      gate: fonts$,
+      started: () => {
+        go = r.started();
+      },
+      settled: () => {
+        if (go) tell({ ok: false, cancelled: true });
+      },
+      run: async (steps) => {
+        if (!go) return;
+        try {
+          tell(await runStandIn(job, steps));
+        } catch (err) {
+          if (err instanceof Cancelled) tell({ ok: false, cancelled: true });
+          else tell({ ok: false, error: (err as Error).name || 'Error' });
+        }
+      },
+    });
+  },
+  deliverStandIn: (_job, meta, bitmap) => {
+    if (!port) throw new UnavailableError('render port not connected');
+    const s = width > bitmap.width ? width / bitmap.width : 1;
+    const msg: AssetToRender = {
+      t: 'content',
+      layer: meta.layer,
+      key: meta.key,
+      kind: SRC_BITMAP,
+      bitmap,
+      cueIndex: meta.cue,
+      standIn: { cue: meta.cue },
+      what: 'standin',
+      job: meta.job,
+      gen: meta.gen,
+      ...(s !== 1 ? { scale: s } : {}),
+    };
+    port.postMessage(msg, [bitmap]);
   },
   block,
 });
@@ -349,20 +522,36 @@ class UnavailableError extends Error {}
 /** The hub does not have the file (HTTP 404/410): retried slowly by the link, never a flood of errors. */
 class MissingError extends UnavailableError {}
 
-async function readFile(hash: string): Promise<{ blob: Blob; source: 'opfs' | 'network' }> {
+/**
+ * A file from OPFS, else the hub. `signal` aborts the hub read (a B1 picture's cancel or read timeout); `maxBytes`
+ * refuses a file the hub says is larger without reading it (cause 'invalid', never retried).
+ */
+async function readFile(
+  hash: string,
+  o: { signal?: AbortSignal; maxBytes?: number } = {},
+): Promise<{ blob: Blob; source: 'opfs' | 'network' }> {
   const b = await store.get(hash).catch(() => undefined);
   if (b && b.size > 0) return { blob: b, source: 'opfs' };
   // Not cached yet (fill still running): read through the hub.
   try {
     const res = await fetch(
       `${apiPrefix}/files/${hash}${token ? `?token=${encodeURIComponent(token)}` : ''}`,
+      {
+        ...(o.signal ? { signal: o.signal } : {}),
+      },
     );
     if (res.status === 404 || res.status === 410)
       throw new MissingError(`file ${hash.slice(0, 8)} missing on the hub (HTTP ${res.status})`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const len = Number(res.headers?.get?.('content-length'));
+    if (o.maxBytes && len > o.maxBytes) {
+      void res.body?.cancel();
+      throw new RefusedPicture(`file ${hash.slice(0, 8)}: too large`);
+    }
     return { blob: await res.blob(), source: 'network' };
   } catch (err) {
-    if (err instanceof MissingError) throw err;
+    if (err instanceof MissingError || err instanceof RefusedPicture) throw err;
+    if (o.signal?.aborted) throw o.signal.reason;
     throw new UnavailableError(`file ${hash.slice(0, 8)} unavailable (${(err as Error).message})`);
   }
 }
@@ -612,7 +801,7 @@ async function prepare(
   // How it waits for units: absent, as long as `UNIT_WAIT_MS` (prepare/units.ts).
   const made = how ? unitJob(host, { stop: how.stop, afterTurn: turnWait(how.key) }) : undefined;
   try {
-    const split = await steps.slice(() => frameOf(job, scale, how?.area !== false));
+    const split = await steps.slice(() => frameOf(job, scale, how?.area !== false), 'frame-split');
     const pj = prepareJobOf(job, split, scale, steps);
     const missing = await prepareSlides(pj, host);
     // A frame made without a picture whose file was not there: reported with the slide's missing pictures, so the
@@ -631,7 +820,7 @@ async function prepare(
 function jobHost(steps: Steps): PrepareHost {
   return {
     read: async (hash) => (await readFile(hash)).blob,
-    slice: (fn) => steps.slice(fn),
+    slice: (fn) => steps.slice(fn, 'prepare'),
     check: () => steps.check(),
   };
 }
@@ -810,7 +999,7 @@ async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Ste
    * the slide is drawn again with it. True when the parts changed. A turn of the lane's of its own (the split is
    * worked out here for the first time: the slide's planning is a turn of the same size).
    */
-  const replan = (): Promise<boolean> => steps.slice(replanned);
+  const replan = (): Promise<boolean> => steps.slice(replanned, 'replan');
   const replanned = (): boolean => {
     const was = late.approx;
     late.approx = undefined;
@@ -1080,7 +1269,7 @@ async function warmUnits(w: NonNullable<typeof warmList>, steps: Steps): Promise
       }
       for (let i = kept.length - 1; i >= 0; i--) unitCache.get('unit', kept[i]!);
       return { units, ready: made };
-    });
+    }, 'warm-ready');
     w.next++;
     if (w.next >= w.job.slides.length) w.stopped = 'done';
     post({
@@ -1363,7 +1552,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
       release?.();
       release = undefined;
       return deliver(job, d, t0);
-    });
+      // One turn on the shared canvas by design: never split while `canvas` is shared (guidance 56 C/E, O1).
+    }, 'draw');
     // Drawn: its units stay pinned while it is its layer's last job of its role (live or armed): a hurried job's
     // cue is live, and a re-draw's is live when it fades in (`refreshFadeMs`), else armed.
     const held =
@@ -1434,8 +1624,8 @@ async function probeCoverage(timing: DrawTiming, steps: Steps): Promise<string> 
   // Characters seen before have their verdicts: lookups only, no slice.
   if (coverage.probeSome(text, 0)) return coverage.misses(text, MAX_UNCOVERED);
   for (let i = 0; i < PROBE_SLICES; i++)
-    if (await steps.slice(() => coverage.probeSome(text, PROBE_CHARS))) break;
-  return steps.slice(() => coverage.misses(text, MAX_UNCOVERED));
+    if (await steps.slice(() => coverage.probeSome(text, PROBE_CHARS), 'probe')) break;
+  return steps.slice(() => coverage.misses(text, MAX_UNCOVERED), 'probe-misses');
 }
 
 /** Send a drawn job to the render worker; returns the job's time from its start to the send. */
@@ -1507,6 +1697,11 @@ function done(
     waitMs: round(t.waitMs),
     busyMs: round(t.busyMs),
     longestMs: round(t.longestMs),
+    // B1 slice cap (Q128 a, O1): the longest slice's step, the slices over SLICE_CAP_MS, and the beat timer's worst
+    // lateness since the last report (the thread's longest stretch without a yield; measurements, never a kill).
+    ...(t.longestLabel ? { longestLabel: t.longestLabel } : {}),
+    ...(t.overCap ? { overCap: t.overCap } : {}),
+    lateMs: round(pictures.takeLateness()),
     unitsLeft: unitsLeft || undefined,
     unitsMade: unitWork().made,
     unitCacheBytes: unitCache.bytes('unit'),

@@ -1,0 +1,15 @@
+ab32: liveOpen leaves out a cancelled running live job (its slot is still held). Red: apps/output/src/picture-decode.test.ts (liveOpen: a cancelled running one stays until it settles).
+Run: pnpm mutate ab32 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -417,7 +417,7 @@
+   private liveOpen(): number {
+     let k = 0;
+     for (const e of this.waiting) if (e.role === 'live' && !e.mute) k++;
+-    for (const e of this.running) if (e.role === 'live' && !e.mute) k++;
++    for (const e of this.running) if (e.role === 'live' && !e.mute && !e.cancelled) k++;
+     for (const h of this.held) if (h.e.role === 'live' && !h.e.mute) k++;
+     return k;
+   }

@@ -1,0 +1,15 @@
+ab38: a picture is decoded at its file's size on a narrower window (no resize in the decode). Red: apps/output/src/asset.worker.test.ts (a file whose header lies is decoded at the window size).
+Run: pnpm mutate ab38 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -302,7 +302,7 @@
+         if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
+         steps.check();
+         // Never above the window: a narrower window decodes at its own size; never upscaled here.
+-        const k = Math.min(1, w / ph!.width);
++        const k = 1;
+         const opts: ImageBitmapOptions | undefined =
+           k < 1
+             ? {

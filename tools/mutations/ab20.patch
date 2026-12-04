@@ -1,0 +1,15 @@
+ab20: rerank is a no-op on a waiting job (it keeps its rank). Red: apps/output/src/picture-decode.test.ts (Q4; the widened property).
+Run: pnpm mutate ab20 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -258,7 +258,7 @@
+     if (!this.watching) return;
+     for (const it of items) {
+       const hit = (e: Entry) => e.key === it.key && e.job === it.job && !e.cancelled && !e.mute;
+-      for (const e of this.waiting) if (hit(e)) this.relabel(e, it);
++      for (const e of this.waiting) if (hit(e) && e.n < 0) this.relabel(e, it);
+       for (const e of this.running) if (hit(e)) this.relabel(e, it);
+       for (const h of this.held) if (hit(h.e)) this.relabel(h.e, it);
+     }

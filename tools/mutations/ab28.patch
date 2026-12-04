@@ -1,0 +1,15 @@
+ab28: a new generation keeps the older generation's waiting work. Red: apps/output/src/picture-decode.test.ts (Q11; a new generation zeroes the counters and drops the older waiting work).
+Run: pnpm mutate ab28 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -316,7 +316,7 @@
+       this.work = 0;
+       this.liveWork = 0;
+       if (this.watching) {
+-        this.waiting = this.waiting.filter((e) => e.gen === g);
++        this.waiting = this.waiting.filter((e) => e.gen === g || true);
+         for (const e of this.running) if (e.gen !== g) e.mute = true;
+         this.held = this.held.filter((h) => {
+           if (h.e.gen === g) return true;

@@ -1,0 +1,15 @@
+ab26: the beat timer's lateness is never recorded. Red: apps/output/src/picture-decode.test.ts (the beat timer records how late it fired).
+Run: pnpm mutate ab26 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -400,7 +400,7 @@
+   private tick(): void {
+     const now = this.host.now();
+     const late = now - this.dueAt;
+-    if (late > this.worstLateMs) this.worstLateMs = late;
++    if (late > this.worstLateMs && late < 0) this.worstLateMs = late;
+     // From the firing, not the due time: a late timer re-arms from when it ran (setInterval does).
+     this.dueAt = now + (this.watching?.beatMs ?? HEARTBEAT_MS);
+     this.beat('timer');

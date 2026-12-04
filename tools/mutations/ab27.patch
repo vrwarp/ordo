@@ -1,0 +1,15 @@
+ab27: watch takes any beatMs (a NaN or 0 period). Red: apps/output/src/picture-decode.test.ts (watch with a beatMs of ... beats at a sane period).
+Run: pnpm mutate ab27 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -327,7 +327,7 @@
+       }
+     }
+     this.stopBeat?.();
+-    const ms = Number.isFinite(beatMs) && beatMs >= 1 ? Math.min(beatMs, BEAT_MAX_MS) : HEARTBEAT_MS;
++    const ms = beatMs;
+     const slice = Number.isFinite(sliceMs) && sliceMs >= 1 ? Math.min(sliceMs, 1000) : SLICE_CAP_MS;
+     this.watching = { gen: g, beatMs: ms, sliceMs: slice };
+     this.dueAt = this.host.now() + ms;

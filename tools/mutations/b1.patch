@@ -2,13 +2,12 @@ b1: the picture queue starts jobs in arrival order, ignoring rank. Red: apps/out
 Run: pnpm mutate b1 -- npx vitest run apps/output/src/picture-decode.test.ts
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
-index ada3117..033b985 100644
 --- a/apps/output/src/picture-decode.ts
 +++ b/apps/output/src/picture-decode.ts
-@@ -343,5 +343,5 @@ export class PictureQueue<B extends Bitmap> {
+@@ -728,5 +728,5 @@
  }
  
  function order(a: Entry, b: Entry): number {
--  return a.rank - b.rank || a.n - b.n;
+-  return a.rank - b.rank || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.n - b.n;
 +  return a.n - b.n;
  }

@@ -1,0 +1,15 @@
+ab31: progress of a job outside the queue beats at once (unlimited: a coverage probe's slices would post hundreds a second). Red: apps/output/src/picture-decode.test.ts (progress of a job outside the queue beats at most once per half a beat).
+Run: pnpm mutate ab31 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -411,7 +411,7 @@
+     if (live) this.liveWork++;
+     const w = this.watching;
+     if (!w) return;
+-    if (mine || endsLive || this.host.now() - this.lastBeatAt >= w.beatMs / 2) this.beat('work');
++    this.beat('work');
+   }
+ 
+   private liveOpen(): number {

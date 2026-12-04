@@ -1,0 +1,14 @@
+ab25: a timer beat counts as live progress (the watchdog's HUNG rule could never fire). Red: apps/output/src/picture-decode.test.ts (Q9).
+Run: pnpm mutate ab25 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -403,6 +403,7 @@
+     if (late > this.worstLateMs) this.worstLateMs = late;
+     // From the firing, not the due time: a late timer re-arms from when it ran (setInterval does).
+     this.dueAt = now + (this.watching?.beatMs ?? HEARTBEAT_MS);
++    this.liveWork++;
+     this.beat('timer');
+   }
+ 

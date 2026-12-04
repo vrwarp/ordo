@@ -1,0 +1,15 @@
+ab35: a stand-in of a slide with no text is drawn and sent (Q131: it would be flipped). Red: apps/output/src/asset.worker.test.ts (a slide with no visible text sends nothing and reports empty).
+Run: pnpm mutate ab35 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -362,7 +362,7 @@
+   return steps.slice(() => {
+     const drawStartAt = monoNow();
+     const { slide, empty } = standInSlide(job.slide);
+-    if (empty) return { ok: true as const, empty: true as const, drawStartAt, drawEndAt: monoNow() };
++    if (empty && slide.objects.length < 0) return { ok: true as const, empty: true as const, drawStartAt, drawEndAt: monoNow() };
+     if (!standInCanvas) standInCanvas = new OffscreenCanvas(w, h);
+     if (standInCanvas.width !== w || standInCanvas.height !== h) {
+       standInCanvas.width = w;

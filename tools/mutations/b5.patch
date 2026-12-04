@@ -1,15 +1,15 @@
-b5: no progress beat between pieces of work. Red: apps/output/src/picture-decode.test.ts (beats between pieces of work).
+b5: no 'work' beat between pieces of work. Red: apps/output/src/picture-decode.test.ts (Q8; beats between pieces of work).
 Run: pnpm mutate b5 -- npx vitest run apps/output/src/picture-decode.test.ts
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts
 +++ b/apps/output/src/picture-decode.ts
-@@ -211,7 +211,7 @@
+@@ -411,7 +411,7 @@
+     if (live) this.liveWork++;
      const w = this.watching;
      if (!w) return;
-     this.work++;
--    if (this.host.now() - this.lastBeatAt >= w.beatMs / 2) this.beat('work');
-+    if (false) this.beat('work');
+-    if (mine || endsLive || this.host.now() - this.lastBeatAt >= w.beatMs / 2) this.beat('work');
++    if (w.beatMs < 0) this.beat('work');
    }
  
-   /** A span of a job outside this queue (a slide, an image, a warm job), stamped with the watch's generation. */
+   private liveOpen(): number {

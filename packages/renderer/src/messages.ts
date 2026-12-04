@@ -360,6 +360,13 @@ export type FromAsset =
       busyMs?: number;
       longestMs?: number;
       /**
+       * B1 slice cap (Q128 a, O1; diagnostics): the label of the job's longest slice (its step), how many of its
+       * slices ran longer than SLICE_CAP_MS, and the asset worker's beat-timer lateness since its last report.
+       */
+      longestLabel?: string;
+      overCap?: number;
+      lateMs?: number;
+      /**
        * Units of the slide's plan the job drew as legacy copies because it did not wait (a live or hurried
        * job): a late job makes them and `unitsReady` says when (design/14 "Late units").
        */

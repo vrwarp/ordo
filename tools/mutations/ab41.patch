@@ -1,0 +1,15 @@
+ab41: a stand-in's text counts when blank (no trim). Red: packages/domain/src/standin-slide.test.ts (blank text is empty).
+Run: pnpm mutate ab41 -- npx vitest run packages/domain/src/standin-slide.test.ts
+
+diff --git a/packages/domain/src/size.ts b/packages/domain/src/size.ts
+--- a/packages/domain/src/size.ts
++++ b/packages/domain/src/size.ts
+@@ -480,7 +480,7 @@
+     if (o.type === 'text') {
+       const { warp: _w, look3d: _l, ...plain } = o;
+       objects.push(plain);
+-      if (o.text.trim() !== '' && (o.opacity ?? 1) > 0) empty = false;
++      if (o.text !== '' && (o.opacity ?? 1) > 0) empty = false;
+     } else if (o.type === 'shape') {
+       objects.push(o);
+       if (o.table?.cells.some((c) => (c?.text ?? '').trim() !== '')) empty = false;

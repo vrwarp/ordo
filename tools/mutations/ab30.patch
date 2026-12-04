@@ -1,0 +1,13 @@
+ab30: within a rank no kind order (a picture before the armed stand-in of its cue). Red: apps/output/src/picture-decode.test.ts (Q2).
+Run: pnpm mutate ab30 -- npx vitest run apps/output/src/picture-decode.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -728,5 +728,5 @@
+ }
+ 
+ function order(a: Entry, b: Entry): number {
+-  return a.rank - b.rank || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.n - b.n;
++  return a.rank - b.rank || a.n - b.n;
+ }

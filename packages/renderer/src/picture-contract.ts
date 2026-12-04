@@ -258,7 +258,9 @@ export type PictureReport = {
 
 /**
  * The outcome of a stand-in job (added to `FromAsset` as `t: 'standIn'`). A cancelled stand-in never reports.
- * 'delivered': posted to the render worker (its slot may still refuse it: `pictureGone`).
+ * 'delivered': posted to the render worker (its slot may still refuse it: `pictureGone`). 'empty': the slide shows
+ * no text (a photo-only slide, blank or transparent text): nothing was drawn or sent, so the link never flips a
+ * stand-in for it and the previous slide stays until the slide is ready (Q131 a, O5; guidance 55's `empty` flag).
  */
 export type StandInReport = {
   t: 'standIn';
@@ -267,7 +269,7 @@ export type StandInReport = {
   cue: number;
   gen: number;
   job: number;
-  outcome: 'delivered' | 'error' | 'unsupported';
+  outcome: 'delivered' | 'empty' | 'error' | 'unsupported';
   drawStartAt?: MonoMs;
   drawEndAt?: MonoMs;
   error?: string;
