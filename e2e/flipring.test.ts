@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HOLD_BOUND_MS, LATE_TIMER_FAIL_MS } from '../apps/output/src/picture-contract.ts';
 import { FakeRing } from '../apps/output/src/picture-fakes.test-util.ts';
 import {
+  assertAllDrawn,
   assertNoDrops,
   classifyLost,
   holdVerdict,
@@ -188,6 +189,37 @@ describe('classifyLost (Q109.a strict)', () => {
     expect(c.gos.map((g) => g.cls)).toEqual(['superseded', 'unseen', 'ok', 'ok']);
     expect(c.lost.map((g) => g.cue)).toEqual([2]);
     expect(c.counts).toEqual({ ok: 2, late: 0, superseded: 1, unseen: 1, stale: 0 });
+  });
+
+  it('a flip record whose frame was not drawn is not a presentation: counted undrawn, the later drawn flip counts', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos: [
+        { cue: 1, at: 1000 },
+        { cue: 2, at: 2000 },
+      ],
+      ring: ring((r) => {
+        r.flip(1, 1040, 0, 0, 'picture', false); // the device was lost: settled, never presented
+        r.flip(1, 1100);
+        r.flip(2, 2030, 0, 0, 'picture', false); // never drawn before the window ends
+      }),
+      takenAt: TAKEN,
+    });
+    expect(c.gos.map((g) => [g.cls, g.flipAt])).toEqual([
+      ['ok', 1100],
+      ['unseen', undefined],
+    ]);
+    expect(c.undrawn).toBe(2);
+    expect(c.lines[0]).toContain('2 undrawn flip records');
+    expect(() => assertAllDrawn(c, ARM)).toThrow(/unit: 2 flip records of frames the engine did not draw/);
+    const drawn = classifyLost({
+      arm: ARM,
+      gos: [{ cue: 1, at: 1000 }],
+      ring: flips([[1, 1040]]),
+      takenAt: TAKEN,
+    });
+    expect(drawn.undrawn).toBe(0);
+    expect(() => assertAllDrawn(drawn, ARM)).not.toThrow();
   });
 
   it('a cue drawn 6-26 ms before its successor after a slow fallback is judged on its hold: late, lost', () => {

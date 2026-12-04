@@ -219,6 +219,12 @@ export type Classification = {
   lost: ClassifiedGo[];
   superseded: ClassifiedGo[];
   counts: Record<GoClass, number>;
+  /**
+   * Flip records whose frame the engine did not draw (`drawn` false: the compositor was rebuilding after a device
+   * loss, guidance 50): never a presentation, so never a cue's flip here. Every arm but the device-loss chaos arm
+   * asserts none (`assertAllDrawn`).
+   */
+  undrawn: number;
   lines: string[];
 };
 
@@ -232,6 +238,8 @@ export type Classification = {
  *   `deadlineMs`, 150): superseded-unseen, not a defect (Q109.a);
  * - 'unseen': never drawn and its deadline passed before any successor (or it was the last GO): lost;
  * - 'stale': drawn only after a newer GO (a delivery 10.5 s late is one): lost, and never allowed.
+ * "Drawn" is a flip record whose frame the engine drew: a flip record with `drawn` false is not a presentation (it
+ * is counted in `undrawn`, and the cue's later drawn flip, if any, is its flip).
  * The ring must not have dropped records (`assertNoDrops` first) and must cover every GO's turn (else it throws).
  * Stalled frames per GO are attached and printed for attribution; they never change a class.
  */
@@ -250,7 +258,8 @@ export function classifyLost(input: {
   const boundMs = input.boundMs ?? HOLD_BOUND_MS;
   const deadlineMs = input.deadlineMs ?? PICTURE_FIRST_DRAW_MS;
   assertNoDrops(ring, 'flip ring', arm);
-  const flips = ring.records.filter((r: RingRecord) => r.kind === 'flip');
+  const flips = ring.records.filter((r: RingRecord) => r.kind === 'flip' && r.drawn !== false);
+  const undrawn = ring.records.filter((r: RingRecord) => r.kind === 'flip' && r.drawn === false).length;
   const gos = [...input.gos].sort((a, b) => a.at - b.at);
   const out: ClassifiedGo[] = [];
   for (let i = 0; i < gos.length; i++) {
@@ -299,10 +308,19 @@ export function classifyLost(input: {
   const superseded = out.filter((g) => g.cls === 'superseded');
   const lines = [
     `${arm}: ${out.length} GOs: ${counts.ok} ok, ${counts.superseded} superseded-unseen, ${lost.length} lost ` +
-      `(${counts.late} late, ${counts.unseen} unseen, ${counts.stale} stale)`,
+      `(${counts.late} late, ${counts.unseen} unseen, ${counts.stale} stale)` +
+      (undrawn ? `; ${undrawn} undrawn flip records (not presented)` : ''),
     ...out.filter((g) => g.cls !== 'ok').map((g) => `  ${g.line}`),
   ];
-  return { gos: out, lost, superseded, counts, lines };
+  return { gos: out, lost, superseded, counts, undrawn, lines };
+}
+
+/** Fails a classification with undrawn flip records (every arm but the device-loss chaos arm; guidance 50). */
+export function assertAllDrawn(c: Classification, arm: string): void {
+  if (c.undrawn > 0)
+    throw new Error(
+      `${arm}: ${c.undrawn} flip records of frames the engine did not draw (a flip that was never presented)`,
+    );
 }
 
 /**
