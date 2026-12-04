@@ -1,5 +1,6 @@
 ea6: every figure said able to alarm (no BLIND / NO TEST). Red: e2e/ranktest.test.ts 'rankGate says a figure cannot alarm'.
 Run: pnpm mutate ea6 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > smallest attainable p \(guidance 74 section 4\) > rankGate says a figure cannot alarm
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..55309b9 100644

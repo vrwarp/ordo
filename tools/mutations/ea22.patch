@@ -1,5 +1,6 @@
 ea22: a live job that never started is only printed (round 8). Red: e2e/causalcheck.test.ts T4.
 Run: pnpm mutate ea22 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T4: a live job that never starts is an offender, with or without picture work overlapping
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..b10d405 100644

@@ -1,5 +1,6 @@
 ea35: render bitmaps open by the counters are not compared with what it holds. Red: e2e/memsample.test.ts 'fails one retained bitmap per GO'.
 Run: pnpm mutate ea35 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > bitmapBalance > fails one retained bitmap per GO
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..99948b4 100644

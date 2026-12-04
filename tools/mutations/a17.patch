@@ -1,5 +1,8 @@
 a17: the WebGPU compositor draws a scaled bitmap 1:1 (rect not scaled; plan m17's upscale removed, unit side). Red: packages/renderer/src/gpu.sprites.test.ts (composite scale).
 Run: pnpm mutate a17 -- npx vitest run packages/renderer/src/gpu.sprites.test.ts
+Expect: packages/renderer/src/gpu\.sprites\.test\.ts > WebGPU composite scale \(B1: a 1920 picture on a wider window, Q110\.c\) > uploads the bitmap at its own size and draws it over the scaled rect, the scale in the uniform
+Expect: packages/renderer/src/gpu\.sprites\.test\.ts > WebGPU composite scale \(B1: a 1920 picture on a wider window, Q110\.c\) > a crossfade carries each side its own scale \(A outgoing, B incoming\)
+Expect: packages/renderer/src/gpu\.sprites\.test\.ts > WebGPU composite scale \(B1: a 1920 picture on a wider window, Q110\.c\) > the rect uniform is whole pixels at a fractional scale \(drawnPx, as Canvas 2D draws it\)
 
 diff --git a/packages/renderer/src/gpu.ts b/packages/renderer/src/gpu.ts
 --- a/packages/renderer/src/gpu.ts

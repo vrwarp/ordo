@@ -1,5 +1,6 @@
 ea28: the unattributed bound passes a side with no judged waits. Red: e2e/causalcheck.test.ts T8.
 Run: pnpm mutate ea28 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T8: unattributedBound
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..3b84cad 100644

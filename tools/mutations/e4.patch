@@ -1,5 +1,8 @@
 e4: assertNoDrops lets a wrapped ring through (the dropped===0 precondition of every arm and of classifyLost removed). Red: e2e/flipring.test.ts.
 Run: pnpm mutate e4 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > assertNoDrops > fails a wrapped ring, naming the ring, the arm and the count
+Expect: e2e/flipring\.test\.ts > realFramesBetween \(Q111\.a, recorded frames only\) > fails a ring that dropped records before counting anything
+Expect: e2e/flipring\.test\.ts > classifyLost \(Q109\.a strict\) > refuses a wrapped ring before classifying, and attaches stalled frames for attribution only
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index 2c5802d..676bc44 100644

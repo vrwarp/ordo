@@ -1,5 +1,8 @@
 t0a: the fake render side protects no armed target (main's stack before Track A). Red: apps/output/src/picture-contract.test.ts (render side contract: expectFlip, acknowledged flip, multi-layer cue).
 Run: pnpm mutate t0a -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > expectFlip keeps the armed GO target: a later offer queues, the flip shows it, the newest queued is promoted
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > expectFlip may name two keys of one layer \(a GO's fallback and picture\): an arm that overtakes the flipCue evicts neither \(C1-int R1\)
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > an acknowledged flip protects its target until it presents
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

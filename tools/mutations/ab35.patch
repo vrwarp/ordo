@@ -1,5 +1,6 @@
 ab35: a stand-in of a slide with no text is drawn and sent (Q131: it would be flipped). Red: apps/output/src/asset.worker.test.ts (a slide with no visible text sends nothing and reports empty).
 Run: pnpm mutate ab35 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > a slide with no visible text sends nothing and reports empty
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 --- a/apps/output/src/asset.worker.ts

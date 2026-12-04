@@ -1,5 +1,8 @@
 a18: Canvas 2D draws a scaled bitmap 1:1 (the composite scale of a 1920 picture on a 3840 window removed). Red: packages/renderer/src/canvas2d.sprites.test.ts (Canvas 2D composite scale).
 Run: pnpm mutate a18 -- npx vitest run packages/renderer/src/canvas2d.sprites.test.ts
+Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite scale \(B1: a 1920 picture on a 3840 window, Q110\.c\) > draws a 1920x1080 bitmap at scale 2 over the whole 3840x2160 frame \(destination rect\)
+Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite scale \(B1: a 1920 picture on a 3840 window, Q110\.c\) > a crossfade into a scaled picture mixes over the scaled rect
+Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite scale \(B1: a 1920 picture on a 3840 window, Q110\.c\) > a scaled picture fading in alone is drawn scaled with its alpha
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
 --- a/packages/renderer/src/canvas2d.ts

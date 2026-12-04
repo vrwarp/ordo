@@ -1,5 +1,8 @@
 a4: flipCue trusts the link's probe (no revalidation at flip time: always ok). Red: packages/renderer/src/cue-flip.test.ts (evicted after the probe), apps/output/src/render-side.contract.test.ts (missing cases).
 Run: pnpm mutate a4 -- npx vitest run packages/renderer/src/cue-flip.test.ts apps/output/src/render-side.contract.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > a target evicted after the probe is answered missing at the flip, and nothing flips
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > one missing layer makes the whole cue missing with only that key, and no layer flips
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S6 flipCue \{standIn\} with an empty slot is missing, and nothing flips
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

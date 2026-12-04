@@ -1,5 +1,6 @@
 f23: traceMissing treats 0 and null as missing. Red: bounds.test.ts traceMissing.
 Run: pnpm mutate f23 -- npx vitest run apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > traceMissing reports a giveup without lateness; 0 and null are values
 
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
 --- a/apps/output/src/picture-contract.ts

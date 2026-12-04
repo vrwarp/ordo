@@ -1,5 +1,6 @@
 ab38: a picture is decoded at its file's size on a narrower window (no resize in the decode). Red: apps/output/src/asset.worker.test.ts (a file whose header lies is decoded at the window size).
 Run: pnpm mutate ab38 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > refuses a row above 1920 undecoded; a file whose header lies is decoded at the window size, never larger
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 --- a/apps/output/src/asset.worker.ts

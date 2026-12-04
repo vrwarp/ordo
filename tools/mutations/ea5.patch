@@ -1,5 +1,6 @@
 ea5: per GO, censored GOs keep their window-local value (no pooled re-censoring). Red: e2e/ranktest.test.ts 'per GO, censored GOs rank above a slower drawn GO of another window'.
 Run: pnpm mutate ea5 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > censored GOs \(guidance 74 section 3\) > per GO, censored GOs rank above a slower drawn GO of another window
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..d7be906 100644

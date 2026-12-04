@@ -1,5 +1,8 @@
 t0b: the fake asset side starts jobs in arrival order, ignoring rank and admission. Red: apps/output/src/picture-contract.test.ts (asset side contract: rank order, rank property).
 Run: pnpm mutate t0b -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > the fakes \(their own cases\) > a stand-in has its own order: a live one is delivered between two slices of a long fallback
+Expect: apps/output/src/picture-contract\.test\.ts > the fakes \(their own cases\) > admit: a newer admit replaces the older timer; ignoreAdmit lets an armed job start inside the window
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > starts strictly by rank \(R0 first, FIFO within a rank\) after the job in flight
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

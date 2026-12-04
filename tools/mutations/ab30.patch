@@ -1,5 +1,6 @@
 ab30: within a rank no kind order (a picture before the armed stand-in of its cue). Red: apps/output/src/picture-decode.test.ts (Q2).
 Run: pnpm mutate ab30 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q2 an armed stand-in runs before its cue picture; inside an admit window neither starts
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

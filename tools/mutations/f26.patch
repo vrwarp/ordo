@@ -1,5 +1,8 @@
 f26: isStandInKey accepts every key. Red: picture-contract.test.ts (stand-in keys) and the stand-in cases.
 Run: pnpm mutate f26 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > picture contract types > stand-in keys: one prefix, never a real key \(D2\)
+Expect: apps/output/src/picture-contract\.test\.ts > the fakes \(their own cases\) > the render fake: a key replaced after it was shown is closed but not reported gone
+Expect: apps/output/src/picture-contract\.test\.ts > the fakes \(their own cases\) > the render fake honours the clock offset: FlipCue\.at is hub time
 
 diff --git a/packages/renderer/src/picture-contract.ts b/packages/renderer/src/picture-contract.ts
 --- a/packages/renderer/src/picture-contract.ts

@@ -1,5 +1,6 @@
 ab41: a stand-in's text counts when blank (no trim). Red: packages/domain/src/standin-slide.test.ts (blank text is empty).
 Run: pnpm mutate ab41 -- npx vitest run packages/domain/src/standin-slide.test.ts
+Expect: packages/domain/src/standin-slide\.test\.ts > standInSlide > blank text is empty
 
 diff --git a/packages/domain/src/size.ts b/packages/domain/src/size.ts
 --- a/packages/domain/src/size.ts

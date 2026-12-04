@@ -1,5 +1,7 @@
 jf3: (Q141 removed) the hold verdict does not subtract the GO's scheduled wait (schedMs). Red: e2e/flipring.test.ts "Q141: a scheduled wait (schedMs) is subtracted ...".
 Run: pnpm mutate jf3 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > holdVerdict \(Q112\.a, Q116\.a\) > Q141: a scheduled wait \(schedMs\) is subtracted as well as the larger of lag and timer lateness
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > Q141: the scheduled wait is subtracted from a stand-in hold only
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 --- a/e2e/flipring.ts

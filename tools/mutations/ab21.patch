@@ -1,5 +1,7 @@
 ab21: a key resent while in flight is decoded again (no adoption). Red: apps/output/src/picture-decode.test.ts (Q7b).
 Run: pnpm mutate ab21 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q7b a key resent while in flight adopts the decode: one decode, one report, the new job number
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

@@ -1,5 +1,6 @@
 ea38: a bitmap lost between the workers passes. Red: e2e/memsample.test.ts 'fails a bitmap lost between the workers'.
 Run: pnpm mutate ea38 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > bitmapBalance > fails a bitmap lost between the workers
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..54e4961 100644

@@ -1,5 +1,7 @@
 f25: LINK_TRACE_RECORDS back to 65,536 (and its row). Red: bounds.test.ts (derived values).
 Run: pnpm mutate f25 -- npx vitest run apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > docs/b1-contracts\.md's table lists every constant with the code's value, and nothing else
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the derived values keep their derivations
 
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
 --- a/apps/output/src/picture-contract.ts

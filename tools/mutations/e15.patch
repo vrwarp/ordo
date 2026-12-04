@@ -1,5 +1,6 @@
 e15: arm E rank test's normal approximation without the tie correction of the variance (the per-GO figure's flip delays are heavily tied). Red: e2e/ranktest.test.ts.
 Run: pnpm mutate e15 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > mannWhitneyGreater > above EXACT_MAX_PAIRS \(the per-GO figure\) the tie-corrected normal p is within 15 % of the exact one
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 2ebd9af..e674ad7 100644

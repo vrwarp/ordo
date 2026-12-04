@@ -1,5 +1,6 @@
 ea23: a superseded never-started send still fails. Red: e2e/causalcheck.test.ts T4c.
 Run: pnpm mutate ea23 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T4c: a never-started send that was superseded, or is younger than one frame, is printed, not failed
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..98801c9 100644

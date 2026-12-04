@@ -1,5 +1,8 @@
 b5: no 'work' beat between pieces of work. Red: apps/output/src/picture-decode.test.ts (Q8; beats between pieces of work).
 Run: pnpm mutate b5 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q8 beats: one on watch; a work beat per slice end and decode settle; liveWork only for live jobs
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > property \(beats\): work and liveWork never decrease, liveWork <= work, liveOpen ends 0, no beat gap over beatMs \+ slice
+Expect: apps/output/src/picture-decode\.test\.ts > asset worker picture queue \(Track B\) > beats between pieces of work: a progress after a slice beats once half a beat has passed
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

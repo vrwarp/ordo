@@ -1,6 +1,10 @@
 jf7: a beat counts as progress of the live job (HUNG judged on wall time between beats): a decode that never settles is never judged. Red: apps/output/src/watchdog.test.ts "beats alone for 2 s with a live job: HUNG at 400 ms ..."; apps/output/src/picture.workers.browser.test.ts (L2) "... a decode that never settles" on the verdicts (expected [] to equal ['hung']).
 Run: pnpm mutate jf7 -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > beats alone for 2 s with a live job: HUNG at 400 ms, not before \(a beat is not progress\)
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > live progress restarts the HUNG clock \(a rising liveWork in a beat counts\)
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > the HUNG clock starts at arming; SILENT is not reset by arming
 Run: pnpm mutate jf7 -- npx vitest run apps/output/src/picture.workers.browser.test.ts
+Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > the render worker's half, bitmaps across an asset terminate, a decode that never settles
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

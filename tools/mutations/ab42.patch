@@ -1,5 +1,6 @@
 ab42: a picture's hub read has no timeout (a slow hub holds the picture slot). Red: apps/output/src/asset.worker.test.ts (a hub read longer than the read timeout reports unavailable).
 Run: pnpm mutate ab42 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > a hub read longer than the read timeout reports unavailable once and frees the picture slot
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 --- a/apps/output/src/asset.worker.ts

@@ -1,5 +1,7 @@
 ab20: rerank is a no-op on a waiting job (it keeps its rank). Red: apps/output/src/picture-decode.test.ts (Q4; the widened property).
 Run: pnpm mutate ab20 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q4 rerank of a waiting job moves it ahead of an older job of the old rank; its job is kept
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

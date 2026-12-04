@@ -1,5 +1,6 @@
 ab10: pictureFits accepts every picture (a wide one would be cropped, a short opaque one shows the clear colour). Red: packages/renderer/src/stacks.test.ts (pictureFits).
 Run: pnpm mutate ab10 -- npx vitest run packages/renderer/src/stacks.test.ts
+Expect: packages/renderer/src/stacks\.test\.ts > drawn size, fit and aspect of a B1 picture \(guidance 51, 52\) > pictureFits: inside the frame; an opaque one covers it; a scale below 1 counts as 1
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
 --- a/packages/renderer/src/stacks.ts

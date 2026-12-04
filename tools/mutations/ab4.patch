@@ -1,5 +1,7 @@
 ab4: a stand-in flip takes the layer's hold (the real target of the same cue loses its protection). Red: packages/renderer/src/cue-flip.test.ts (a stand-in flip does not lose a pending real cue).
 Run: pnpm mutate ab4 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a stand-in flip does not lose a pending real cue: the real target stays held and flips over it later
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > an older cue's pending real flip never shows after a newer cue's stand-in on that layer
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

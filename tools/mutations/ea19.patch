@@ -1,5 +1,6 @@
 ea19: a give-up recorded after the flip is taken as this hold's. Red: e2e/flipring.test.ts T22.
 Run: pnpm mutate ea19 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T22: holdInputsFor: a give-up after the flip is not this hold s
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..bedc155 100644

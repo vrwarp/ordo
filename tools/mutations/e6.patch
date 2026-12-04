@@ -1,5 +1,7 @@
 e6: causal check hole 2 reopened: picture work recognised by the lane name only, so a picture decode outside the picture lanes (or in the general pool) is not attributed. Red: e2e/causalcheck.test.ts.
 Run: pnpm mutate e6 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > isPictureWork \(hole 2\) > recognises picture work by its kind in any pool, never by the lane name
+Expect: e2e/causalcheck\.test\.ts > causalCheck \(Q115\.a\) > hole 2: a picture decode outside the picture lanes is attributed, and in the general pool it is blocking
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..a518322 100644

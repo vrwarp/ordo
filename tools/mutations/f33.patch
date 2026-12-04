@@ -1,5 +1,6 @@
 f33: a key resent while waiting is appended, not replaced. Red: picture-contract.test.ts property (widened) P2/P3. (guidance 47 2b)
 Run: pnpm mutate f33 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 index cd3be5c..74207a4 100644

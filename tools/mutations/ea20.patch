@@ -1,5 +1,6 @@
 ea20: a 'send' without role is accepted (it is simply not live). Red: e2e/causalcheck.test.ts T1.
 Run: pnpm mutate ea20 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T1: throws on a send with no role
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..4a47e3a 100644

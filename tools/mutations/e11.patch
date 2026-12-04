@@ -1,5 +1,6 @@
 e11: gatedWith lets a BLOCKING arm that hangs pass at its deadline (a printed outcome instead of a failure). Red: e2e/reportonly.test.ts.
 Run: pnpm mutate e11 -- npx vitest run e2e/reportonly.test.ts
+Expect: e2e/reportonly\.test\.ts > gatedWith > a blocking arm that hangs FAILS at the deadline, and its signal is aborted
 
 diff --git a/e2e/reportonly.ts b/e2e/reportonly.ts
 index 5f9201d..568dba2 100644

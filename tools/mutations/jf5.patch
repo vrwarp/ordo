@@ -1,5 +1,8 @@
 jf5: (O11) every beat gap is counted as fresh: a warm generation's long gap is never seen as warm. Red: apps/output/src/watchdog.test.ts "O11: the longest beat gap of a generation, fresh and warm apart ..."; apps/output/src/picture-link.test.ts "O11: warm beat gaps are traced apart from fresh ones ...".
 Run: pnpm mutate jf5 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts -t O11
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > O11: warm beat gaps are traced apart from fresh ones, a new record only for a longer gap
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > O11: warm beat gaps are traced apart from fresh ones, a new record only for a longer gap
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > O11: the longest beat gap of a generation, fresh and warm apart \(a gap is fresh if it began before the first job end\)
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

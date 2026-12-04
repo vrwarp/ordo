@@ -1,5 +1,6 @@
 f6: an evicted stack key is not reported gone. Red: picture-contract.test.ts S12.
 Run: pnpm mutate f6 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S12 an offer evicted from queued is reported gone on the same counter, before the newcomer
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

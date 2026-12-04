@@ -1,5 +1,7 @@
 ab28: a new generation keeps the older generation's waiting work. Red: apps/output/src/picture-decode.test.ts (Q11; a new generation zeroes the counters and drops the older waiting work).
 Run: pnpm mutate ab28 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q11 every span and report carries job and gen; after a new watch nothing of the older gen
+Expect: apps/output/src/picture-decode\.test\.ts > picture queue, second round \(AB2: guidance 53, 56 B, 57\) > a new generation zeroes the counters and drops the older waiting work; the same one keeps them
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

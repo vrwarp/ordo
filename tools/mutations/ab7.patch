@@ -1,5 +1,6 @@
 ab7: O5 off: the expected cue's stand-in displaces the held cue's. Red: apps/output/src/render-side.contract.test.ts (S5b).
 Run: pnpm mutate ab7 -- npx vitest run apps/output/src/render-side.contract.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S5b O5: the held cue outranks the expected cue: its stand-in survives the next expectFlip
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

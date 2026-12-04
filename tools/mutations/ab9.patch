@@ -1,5 +1,8 @@
 ab9: drawnPx is the float product (not whole pixels). Red: packages/renderer/src/stacks.test.ts (drawnPx; float-edge opaqueLive), canvas2d.sprites.test.ts (fractional scale), gpu.sprites.test.ts (whole-pixel rect).
 Run: pnpm mutate ab9 -- npx vitest run packages/renderer/src/stacks.test.ts packages/renderer/src/canvas2d.sprites.test.ts packages/renderer/src/gpu.sprites.test.ts
+Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite scale \(B1: a 1920 picture on a 3840 window, Q110\.c\) > a fractional scale draws a whole-pixel rect that covers the frame
+Expect: packages/renderer/src/gpu\.sprites\.test\.ts > WebGPU composite scale \(B1: a 1920 picture on a wider window, Q110\.c\) > the rect uniform is whole pixels at a fractional scale \(drawnPx, as Canvas 2D draws it\)
+Expect: packages/renderer/src/stacks\.test\.ts > drawn size, fit and aspect of a B1 picture \(guidance 51, 52\) > drawnPx: identity at scale 1, whole pixels otherwise
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
 --- a/packages/renderer/src/stacks.ts

@@ -1,5 +1,7 @@
 f18: a timer tick with a job open is sent as a 'work' beat (blinds HUNG). Red: picture-contract.test.ts Q9.
 Run: pnpm mutate f18 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > beats with its generation through a long decode, and not while its thread is stalled
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q9 a hung live job: timer beats go on, liveWork stays flat, liveOpen stays 1
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

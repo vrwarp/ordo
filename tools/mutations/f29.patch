@@ -1,5 +1,6 @@
 f29: design/29's chain block item 4 back to the wall-time hard limit. Red: bounds.test.ts (chain block).
 Run: pnpm mutate f29 -- npx vitest run apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
 
 diff --git a/docs/design/29-prerender-and-limits.md b/docs/design/29-prerender-and-limits.md
 --- a/docs/design/29-prerender-and-limits.md

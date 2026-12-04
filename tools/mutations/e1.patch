@@ -1,5 +1,8 @@
 e1: classifyLost calls every undrawn GO with a successor superseded (round 8's lax Q109 reading), not only one superseded before its own 150 ms deadline. Red: e2e/flipring.test.ts.
 Run: pnpm mutate e1 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost \(Q109\.a strict\) > superseded-unseen only when the successor came before the cue own 150 ms deadline and it was never drawn
+Expect: e2e/flipring\.test\.ts > classifyLost \(Q109\.a strict\) > a revisited cue takes the flip inside its own turn, not the earlier visit
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T20: late send: the hold runs from dueFrom; a successor exactly at dueFrom \+ 150 is not a supersession
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..02cd6e0 100644

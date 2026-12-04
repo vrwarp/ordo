@@ -1,5 +1,6 @@
 e9: sampleMemory waits for a read with no deadline (round 7's arm N hang on the LO hub at 3840). Red: e2e/memsample.test.ts (the hung read times out the test).
 Run: pnpm mutate e9 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > sampleMemory > a read that never answers ends the run at the deadline, timed out, with the samples so far
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index 2640e8c..239198a 100644

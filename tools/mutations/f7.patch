@@ -1,5 +1,6 @@
 f7: the ring's go record drops the flipCue seq. Red: picture-contract.test.ts S11.
 Run: pnpm mutate f7 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S11 ring go/flip carry the flipCue seq and go; a superseded flipCue leaves go, go, one flip
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

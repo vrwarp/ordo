@@ -1,5 +1,6 @@
 ab12: the present step runs only while a cue is pending, not while one is expected. Red: apps/output/src/render-side.contract.test.ts (S10).
 Run: pnpm mutate ab12 -- npx vitest run apps/output/src/render-side.contract.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S10 after expectFlip the present step runs every frame until that cue flips or a newer one is expected
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 index 93735f0..01610ba 100644
 --- a/packages/renderer/src/cue-flip.ts

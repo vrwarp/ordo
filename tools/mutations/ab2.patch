@@ -1,5 +1,7 @@
 ab2: the cue flip stamps a flip with the frame's rAF begin time (before its go). Red: packages/renderer/src/cue-flip.test.ts (a cue presented by a frame that began before its flipCue is stamped at or after its go).
 Run: pnpm mutate ab2 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip of the slide layer \(main's `flip` with a cue\) is a ring flip with go 0 and what 'other' when it presents \(arm H\)
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a cue presented by a frame that began before its flipCue is stamped at or after its go
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

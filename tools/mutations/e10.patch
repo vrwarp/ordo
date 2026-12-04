@@ -1,5 +1,6 @@
 e10: memBounds lets a leak through: the growth check is ten times looser than the ratio the arm names. Red: e2e/memsample.test.ts.
 Run: pnpm mutate e10 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > memBounds > fails a steady growth past the ratio \(a leak per GO\) and prints the slope
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..aec4525 100644

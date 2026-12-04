@@ -1,5 +1,6 @@
 f2: the fake render side's slot accepts a stand-in of any cue (D3). Red: picture-contract.test.ts S2.
 Run: pnpm mutate f2 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S2 a stand-in for a cue that does not own the slot is refused and its bitmap closed
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

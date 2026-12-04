@@ -1,5 +1,6 @@
 ab5: a stand-in flip keeps an OLDER cue's pending real flip on its layer (the older cue shows after the newer). Red: packages/renderer/src/cue-flip.test.ts (an older cue's pending real flip never shows after a newer cue's stand-in on that layer).
 Run: pnpm mutate ab5 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > an older cue's pending real flip never shows after a newer cue's stand-in on that layer
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

@@ -1,5 +1,6 @@
 ea37: asset bitmaps neither closed, transferred nor cached pass. Red: e2e/memsample.test.ts 'fails an asset bitmap'.
 Run: pnpm mutate ea37 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > bitmapBalance > fails an asset bitmap neither closed, transferred nor cached
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..54ea29f 100644

@@ -1,5 +1,8 @@
 ab37: a picture's hub read is not aborted by its cancel (the picture slot stays busy). Red: apps/output/src/asset.worker.test.ts (a cancelled picture aborts its hub read).
 Run: pnpm mutate ab37 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > a cancelled picture aborts its hub read: no report, and the next picture is read at once \(the slot is free\)
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > a hub read longer than the read timeout reports unavailable once and frees the picture slot
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > an edit replaces a held stand-in: two sends for one key inside the admit window give one content, of the edited text
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 --- a/apps/output/src/asset.worker.ts

@@ -1,5 +1,8 @@
 ea16: a GO shown only by its stand-in is classed ok. Red: e2e/flipring.test.ts T11, T13.
 Run: pnpm mutate ea16 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T11: a cue whose only flip is the stand-in is standin, not ok and not lost
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T13: a replacement after the successor does not rescue a stand-in only GO
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > Q141: the scheduled wait is subtracted from a stand-in hold only
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..d06cc6a 100644

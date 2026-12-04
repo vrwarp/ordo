@@ -1,5 +1,6 @@
 ea17: every GO with a subtraction counts as excused, also those whose raw hold passed. Red: e2e/flipring.test.ts T23.
 Run: pnpm mutate ea17 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T23: counts a GO that passes only by subtraction, not one that passes raw
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..3fd4b1f 100644

@@ -1,5 +1,7 @@
 ea9: splitInterleaved takes the first half against the second (a sequential split). Red: e2e/ranktest.test.ts 'splitInterleaved alternates' and the drift case.
 Run: pnpm mutate ea9 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > real A/A \(guidance 74 section 5\) > splitInterleaved alternates and refuses unequal sides
+Expect: e2e/ranktest\.test\.ts > real A/A \(guidance 74 section 5\) > drift over a run alarms a sequential split and not an interleaved one
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..543c989 100644

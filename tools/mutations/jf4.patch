@@ -1,5 +1,8 @@
 jf4: (Q141 widened) the hold verdict also allows one missed render frame (FRAME_MS subtracted). Red: e2e/flipring.test.ts "Q141: a missed render frame is never subtracted ...".
 Run: pnpm mutate jf4 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > holdVerdict \(Q112\.a, Q116\.a\) > uses the owner-pinned bound and late-timer check by default
+Expect: e2e/flipring\.test\.ts > holdVerdict \(Q112\.a, Q116\.a\) > round 8 arm L: a 185 ms hold whose timer fired 35 ms late passes although the lag meter saw nothing
+Expect: e2e/flipring\.test\.ts > holdVerdict \(Q112\.a, Q116\.a\) > subtracts the larger of the two figures, never their sum
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 --- a/e2e/flipring.ts

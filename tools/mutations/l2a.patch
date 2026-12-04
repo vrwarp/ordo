@@ -1,5 +1,6 @@
-l2a: the asset worker ignores a cancel of a picture job (the picture queue keeps it; only the lanes drop their part). Red: apps/output/src/picture.workers.browser.test.ts (L2, real worker in headless Chromium) 'a job cancelled mid-decode never reports'.
-Run: pnpm mutate l2a -- pnpm -s exec vitest run apps/output/src/picture.workers.browser.test.ts (ORDO_TEST_CHROMIUM set to Playwright's Chromium; red 13:18Z: 'a job cancelled mid-decode never reports: expected 1 to be +0')
+l2a: the asset worker ignores a cancel of a picture job (the picture queue keeps it; only the lanes drop their part). Red: apps/output/src/picture.workers.browser.test.ts (L2, real worker in headless Chromium) 'a job cancelled mid-decode never reports'. (red 13:18Z: 'a job cancelled mid-decode never reports: expected 1 to be +0'; Playwright's Chromium, tools/find-chromium.ts)
+Run: pnpm mutate l2a -- npx vitest run apps/output/src/picture.workers.browser.test.ts
+Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > conformance subset, cold decodes without a stall verdict, a real hang seen once
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index fb210e5..f8ccc9d 100644

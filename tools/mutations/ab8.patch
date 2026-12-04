@@ -1,5 +1,8 @@
 ab8: an offer does not sweep the layer's kept keys (no pictureGone for the loser). Red: apps/output/src/render-side.contract.test.ts (S12) and packages/renderer/src/cue-flip.test.ts (gone before the newcomer).
 Run: pnpm mutate ab8 -- npx vitest run apps/output/src/render-side.contract.test.ts packages/renderer/src/cue-flip.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S12 an offer evicted from queued is reported gone on the same counter, before the newcomer
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > an offer evicted by a later one is reported gone before the newcomer is held, on one seq
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > content of an older asset generation arriving after a newer one is closed, not stacked or slotted \(C6\)
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

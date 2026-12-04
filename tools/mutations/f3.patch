@@ -1,5 +1,6 @@
 f3: the expected cue's stand-in may displace the held cue's (O5 dropped). Red: picture-contract.test.ts S5b.
 Run: pnpm mutate f3 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S5b O5: the held cue outranks the expected cue: its stand-in survives the next expectFlip
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

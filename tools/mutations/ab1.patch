@@ -1,5 +1,8 @@
 ab1: the flip ring's stall run skips writing flipSeq/go/flags (a reused slot keeps the overwritten record's ids). Red: packages/renderer/src/ring.test.ts (a reused slot does not keep the overwritten record's fields).
 Run: pnpm mutate ab1 -- npx vitest run packages/renderer/src/ring.test.ts
+Expect: packages/renderer/src/ring\.test\.ts > FlipRing > go and flip carry the flipCue's flipSeq, go and what; a stall run carries 0, 0, 'other', drawn
+Expect: packages/renderer/src/ring\.test\.ts > FlipRing > a reused slot does not keep the overwritten record's fields
+Expect: packages/renderer/src/ring\.test\.ts > FlipRing > extending a run in place leaves ids and flags alone
 
 diff --git a/packages/renderer/src/ring.ts b/packages/renderer/src/ring.ts
 --- a/packages/renderer/src/ring.ts

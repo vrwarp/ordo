@@ -1,5 +1,8 @@
 m8: the picture decode pool is merged with the photo (general) pool. Red: apps/output/src/asset.worker.test.ts (B1 picture jobs: a picture's decode never waits for the slides' photo decodes).
 Run: pnpm mutate m8 -- npx vitest run apps/output/src/asset.worker.test.ts -t B1
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a picture's decode never waits for the slides' photo decodes \(its own pool\)
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a picture cancelled while it decodes closes its bitmap when the decode settles, ends its span then, never reports
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a queued picture behind a live one is dropped by cancel: never decoded, never reported
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index 770fa31..b0e8cf3 100644

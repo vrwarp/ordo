@@ -1,5 +1,6 @@
 ea27: unattributed waits are never bounded against the off arm. Red: e2e/causalcheck.test.ts T8.
 Run: pnpm mutate ea27 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T8: unattributedBound
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..6915c1e 100644

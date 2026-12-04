@@ -1,5 +1,6 @@
 ea18: the S1 residue cap fails at exactly the cap. Red: e2e/flipring.test.ts s1Residue (T26).
 Run: pnpm mutate ea18 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > s1Residue > lists GOs never drawn with pictures that the off arm drew, by position and cue
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..a0ee483 100644

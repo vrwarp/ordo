@@ -1,5 +1,7 @@
 ab23: an armed job settled inside the admit window is delivered at once (no delivery hold). Red: apps/output/src/picture-decode.test.ts (Q3; a held delivery reranked live).
 Run: pnpm mutate ab23 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q3 admission: an armed job neither starts nor is delivered inside the window; its own timer ends it
+Expect: apps/output/src/picture-decode\.test\.ts > picture queue, second round \(AB2: guidance 53, 56 B, 57\) > an armed delivery held in a window is closed at once when cancelled, delivered at once when reranked live
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

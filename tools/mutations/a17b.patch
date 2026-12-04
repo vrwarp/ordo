@@ -1,5 +1,6 @@
 a17b: the scaled bitmap sample is not clamped to the bitmap's texel centres. Red: packages/renderer/src/gpu.sprites.test.ts (bitmapUv).
 Run: pnpm mutate a17b -- npx vitest run packages/renderer/src/gpu.sprites.test.ts
+Expect: packages/renderer/src/gpu\.sprites\.test\.ts > WebGPU composite scale \(B1: a 1920 picture on a wider window, Q110\.c\) > a bitmap samples through bitmapUv \(scaled, clamped to its texel centres\); scenes keep frameUv
 
 diff --git a/packages/renderer/src/gpu.ts b/packages/renderer/src/gpu.ts
 index 3093c13..e1de0d6 100644

@@ -1,5 +1,6 @@
 f37: no 'work' beat at a slice end (timers starved while a slice runs). Red: picture-contract.test.ts property (beats) gap, and Q8.
 Run: pnpm mutate f37 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(beats\): work and liveWork never decrease, liveWork <= work, liveOpen ends 0, no beat gap over beatMs \+ slice
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 index cd3be5c..cb98499 100644

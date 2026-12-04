@@ -1,5 +1,6 @@
 ab40: the longest slice's label is the last slice's. Red: apps/output/src/lanes.test.ts (timing names the longest slice).
 Run: pnpm mutate ab40 -- npx vitest run apps/output/src/lanes.test.ts
+Expect: apps/output/src/lanes\.test\.ts > raster lanes: slice labels and the slice cap \(B1 Q128 a, O1\) > timing names the longest slice and counts the slices over the cap \(over, not at\)
 
 diff --git a/apps/output/src/lanes.ts b/apps/output/src/lanes.ts
 --- a/apps/output/src/lanes.ts

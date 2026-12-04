@@ -1,5 +1,6 @@
 hubops-1920: the encoder no longer decodes and compares the 1920 PNG it sends (guidance 70 S5). Red: packages/renderer/src/bake.browser.test.ts E4b (a changed row or a cut 1920 file is ok: true).
 Run: pnpm mutate hubops-1920 -- npx vitest run packages/renderer/src/bake.browser.test.ts -t E4b
+Expect: packages/renderer/src/bake\.browser\.test\.ts > the bake in headless Chromium > encoders > E4b the 1920 picture, the one screens show, has its own round trip \(opaque and with transparency\)
 
 diff --git a/packages/renderer/src/bake.ts b/packages/renderer/src/bake.ts
 index 6cbc71d..5011e74 100644

@@ -1,5 +1,8 @@
 ab27: watch takes any beatMs (a NaN or 0 period). Red: apps/output/src/picture-decode.test.ts (watch with a beatMs of ... beats at a sane period).
 Run: pnpm mutate ab27 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > picture queue, second round \(AB2: guidance 53, 56 B, 57\) > watch with a beatMs of NaN beats at a sane period
+Expect: apps/output/src/picture-decode\.test\.ts > picture queue, second round \(AB2: guidance 53, 56 B, 57\) > watch with a beatMs of 0 beats at a sane period
+Expect: apps/output/src/picture-decode\.test\.ts > picture queue, second round \(AB2: guidance 53, 56 B, 57\) > watch with a beatMs of -5 beats at a sane period
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

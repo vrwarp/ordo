@@ -1,5 +1,6 @@
 f19: a new watch keeps the older generation's waiting work. Red: picture-contract.test.ts Q11.
 Run: pnpm mutate f19 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q11 every span and report carries job and gen; after a new watch nothing of the older gen
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

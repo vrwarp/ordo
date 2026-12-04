@@ -1,5 +1,8 @@
 b3: a cancelled picture's bitmap is not closed when its decode settles. Red: apps/output/src/picture-decode.test.ts (contract: cancelled decode closes once; microbench).
 Run: pnpm mutate b3 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > a cancelled decode in flight settles, closes its bitmap once, ends its span then, and never reports
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q7c a key resent after its in-flight decode was cancelled runs again: old span cancelled, new one reports
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q11 every span and report carries job and gen; after a new watch nothing of the older gen
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

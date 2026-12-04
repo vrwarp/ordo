@@ -1,5 +1,6 @@
 ea3: no check of non-finite values (NaN breaks the sort silently). Red: e2e/ranktest.test.ts 'a non-finite value throws'.
 Run: pnpm mutate ea3 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > mannWhitneyGreater > a non-finite value throws
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..ba08e02 100644

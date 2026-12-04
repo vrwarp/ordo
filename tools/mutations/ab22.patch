@@ -1,5 +1,8 @@
 ab22: the admit window holds nothing (inWindow always false). Red: apps/output/src/picture-decode.test.ts (Q2, Q3; the admit window ends by one timer).
 Run: pnpm mutate ab22 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q2 an armed stand-in runs before its cue picture; inside an admit window neither starts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q3 admission: an armed job neither starts nor is delivered inside the window; its own timer ends it
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q3b a live job starts inside the window; admit null releases at once; a cancelled held job stays silent
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

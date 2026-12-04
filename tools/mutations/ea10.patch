@@ -1,5 +1,7 @@
 ea10: per-GO hold figures looked up by cue, not by the GO's index. Red: e2e/flipring.test.ts T6.
 Run: pnpm mutate ea10 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost \(Q109\.a strict\) > applies the hold verdict with the cue lateness figures \(Q116\.a\), so a 185 ms flip with a 35 ms late timer is ok
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T6: holdsByIndex is by GO index and rejects an unknown index
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index eb1ab49..4f82820 100644

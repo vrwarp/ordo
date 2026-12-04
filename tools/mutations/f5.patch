@@ -1,5 +1,6 @@
 f5: a flip record takes its first layer's what, not the worst. Red: picture-contract.test.ts S7.
 Run: pnpm mutate f5 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S7 a mixed cue flips on one frame and its record carries the worst what
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

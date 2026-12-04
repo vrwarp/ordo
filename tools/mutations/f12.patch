@@ -1,5 +1,6 @@
 f12: within a rank a picture starts before a stand-in. Red: picture-contract.test.ts Q2.
 Run: pnpm mutate f12 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q2 an armed stand-in runs before its cue picture; inside an admit window neither starts
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

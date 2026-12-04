@@ -1,5 +1,6 @@
 f27: WHAT_ORDER with fallback worse than standin. Red: picture-contract.test.ts (worstWhat).
 Run: pnpm mutate f27 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > picture contract types > worstWhat: a cue's flip carries the worst content of its layers \(D8: one spelling 'standin'\)
 
 diff --git a/packages/renderer/src/picture-contract.ts b/packages/renderer/src/picture-contract.ts
 --- a/packages/renderer/src/picture-contract.ts

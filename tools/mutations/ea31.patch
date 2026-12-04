@@ -1,5 +1,6 @@
 ea31: a sampling stopped by a read error is judged on its samples. Red: e2e/memsample.test.ts 'fails a sampling that stopped on a read error'.
 Run: pnpm mutate ea31 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > memBounds > fails a sampling that stopped on a read error
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..6526e4f 100644

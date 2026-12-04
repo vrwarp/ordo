@@ -1,5 +1,6 @@
 ea21: a 'jobstart' without jobKind is accepted (its span reads 'other'). Red: e2e/causalcheck.test.ts T2.
 Run: pnpm mutate ea21 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T2: throws on a jobstart with no jobKind
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..8e065b2 100644

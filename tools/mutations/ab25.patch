@@ -1,5 +1,7 @@
 ab25: a timer beat counts as live progress (the watchdog's HUNG rule could never fire). Red: apps/output/src/picture-decode.test.ts (Q9).
 Run: pnpm mutate ab25 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q9 a hung live job: timer beats go on, liveWork stays flat, liveOpen stays 1
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > property \(beats\): work and liveWork never decrease, liveWork <= work, liveOpen ends 0, no beat gap over beatMs \+ slice
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

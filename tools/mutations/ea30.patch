@@ -1,5 +1,6 @@
 ea30: a sampling that timed out is judged on its samples (passes). Red: e2e/memsample.test.ts 'fails a sampling that timed out'.
 Run: pnpm mutate ea30 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > memBounds > fails a sampling that timed out, however many samples it has
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..eb19a0a 100644

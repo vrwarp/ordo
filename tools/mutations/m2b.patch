@@ -1,5 +1,8 @@
 m2b: expectFlip protects only the first layer of a multi-layer cue. Red: packages/renderer/src/cue-flip.test.ts (multi-layer cue), apps/output/src/render-side.contract.test.ts (a cue flips all its layers on one frame).
 Run: pnpm mutate m2b -- npx vitest run packages/renderer/src/cue-flip.test.ts apps/output/src/render-side.contract.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > expectFlip may name two keys of one layer \(a GO's fallback and picture\): an arm that overtakes the flipCue evicts neither \(C1-int R1\)
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > a cue flips all its layers on one frame; the next arm on every layer evicts none of them
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a multi-layer cue: the next cue armed between expectFlip and flip evicts none of the layers; all flip on one frame
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

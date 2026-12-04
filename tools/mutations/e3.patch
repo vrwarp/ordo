@@ -1,5 +1,6 @@
 e3: realFramesBetween counts a window the flip ring did not cover (no coverage failure). Red: e2e/flipring.test.ts.
 Run: pnpm mutate e3 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > realFramesBetween \(Q111\.a, recorded frames only\) > fails a window the ring does not cover, at either end, and prints the coverage
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index 2c5802d..e3a280f 100644

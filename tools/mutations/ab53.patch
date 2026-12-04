@@ -1,5 +1,6 @@
 ab53: a waiting job is not replaced by a newer one of the same kind and key. Red: apps/output/src/asset.worker.test.ts "an edit replaces a held stand-in".
 Run: pnpm mutate ab53 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > an edit replaces a held stand-in: two sends for one key inside the admit window give one content, of the edited text
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 index ed358ac..9580e69 100644

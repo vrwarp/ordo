@@ -1,5 +1,6 @@
 f10: the slot counts as held for a stack flip (D5 dropped). Red: picture-contract.test.ts S9.
 Run: pnpm mutate f10 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S9 with only a stand-in held, a flipCue naming the picture key is missing \(D5\)
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

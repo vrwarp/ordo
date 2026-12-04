@@ -1,5 +1,7 @@
 ea11: the whole lag gap subtracted wherever it ran (window-wide, unclipped). Red: e2e/flipring.test.ts T2, T3.
 Run: pnpm mutate ea11 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T2: a link gap elsewhere in the window subtracts nothing
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T3: a gap is clipped to \[GO, flip\]
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..2e59791 100644

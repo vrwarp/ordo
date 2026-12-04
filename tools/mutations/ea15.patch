@@ -1,5 +1,6 @@
 ea15: a late send's hold runs from its GO, not from dueFrom. Red: e2e/flipring.test.ts T20.
 Run: pnpm mutate ea15 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T20: late send: the hold runs from dueFrom; a successor exactly at dueFrom \+ 150 is not a supersession
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index eb1ab49..7072a1e 100644

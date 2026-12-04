@@ -1,5 +1,7 @@
 ea41: a skipped (or flaky) arm counts as ran and passed: only 'unexpected' fails. Red: tools/arms-ran.test.ts 'fails on one skipped arm'.
 Run: pnpm mutate ea41 -- npx vitest run tools/arms-ran.test.ts
+Expect: tools/arms-ran\.test\.ts > arms-ran judge > fails on one skipped arm
+Expect: tools/arms-ran\.test\.ts > arms-ran judge > fails on a flaky arm \(two runs\)
 
 diff --git a/tools/arms-ran.mjs b/tools/arms-ran.mjs
 index d767220..8e33548 100644

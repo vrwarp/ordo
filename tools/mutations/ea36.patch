@@ -1,5 +1,6 @@
 ea36: no cap of held bitmaps per layer. Red: e2e/memsample.test.ts 'fails held above layers x 6'.
 Run: pnpm mutate ea36 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > bitmapBalance > fails held above layers x 6
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..80a9470 100644

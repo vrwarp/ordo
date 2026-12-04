@@ -1,5 +1,8 @@
 e13: arm E rank test takes the wrong tail (pictures SMALLER than off alarms), so it is not the one-sided test Q102.a set. Red: e2e/ranktest.test.ts.
 Run: pnpm mutate e13 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > mannWhitneyGreater > is one-sided: three larger values out of six is p 1/20; the reverse is p 1
+Expect: e2e/ranktest\.test\.ts > mannWhitneyGreater > the exact p equals a full permutation enumeration without ties
+Expect: e2e/ranktest\.test\.ts > mannWhitneyGreater > with ties \(arm E per-window counts\), the exact p equals the permutation enumeration
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 2ebd9af..15bd700 100644

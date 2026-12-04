@@ -1,5 +1,6 @@
 ea14: a late send's supersession judged from its GO, not from dueFrom. Red: e2e/flipring.test.ts T19.
 Run: pnpm mutate ea14 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T19: late send: superseded is judged from dueFrom \+ 150
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..bd7dd0a 100644

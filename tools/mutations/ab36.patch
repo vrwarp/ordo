@@ -1,5 +1,6 @@
 ab36: a picture file is decoded without its header check. Red: apps/output/src/asset.worker.test.ts (a file that is not a PNG or WebP ... is never handed to createImageBitmap).
 Run: pnpm mutate ab36 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a file that is not a PNG or WebP, or not of the window aspect, is never handed to createImageBitmap
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 --- a/apps/output/src/asset.worker.ts

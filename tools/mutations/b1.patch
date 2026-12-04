@@ -1,5 +1,8 @@
 b1: the picture queue starts jobs in arrival order, ignoring rank. Red: apps/output/src/picture-decode.test.ts (asset side contract (real): rank order, rank property).
 Run: pnpm mutate b1 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > starts strictly by rank \(R0 first, FIFO within a rank\) after the job in flight
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q2 an armed stand-in runs before its cue picture; inside an admit window neither starts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q3c a live picture starts beside a waiting live fallback; a non-live one waits for every live job
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

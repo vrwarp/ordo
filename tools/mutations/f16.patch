@@ -1,5 +1,7 @@
 f16: a key resent in flight decodes again (no adopt). Red: picture-contract.test.ts Q7b.
 Run: pnpm mutate f16 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q7b a key resent while in flight adopts the decode: one decode, one report, the new job number
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

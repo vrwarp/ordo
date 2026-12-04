@@ -1,5 +1,6 @@
 ab39: lanes never call onCancel. Red: apps/output/src/lanes.test.ts (cancel calls onCancel once).
 Run: pnpm mutate ab39 -- npx vitest run apps/output/src/lanes.test.ts
+Expect: apps/output/src/lanes\.test\.ts > raster lanes: slice labels and the slice cap \(B1 Q128 a, O1\) > cancel calls onCancel once for a queued and for a running job; a throwing hook does not stop the cancel
 
 diff --git a/apps/output/src/lanes.ts b/apps/output/src/lanes.ts
 --- a/apps/output/src/lanes.ts

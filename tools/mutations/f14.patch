@@ -1,5 +1,8 @@
 f14: admission holds the start only, not the delivery. Red: picture-contract.test.ts Q3.
 Run: pnpm mutate f14 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > the fakes \(their own cases\) > a parked \(admission-held\) picture cancelled before its window ends is closed and never reported
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q3 admission: an armed job neither starts nor is delivered inside the window; its own timer ends it
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

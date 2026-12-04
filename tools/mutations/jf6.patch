@@ -1,5 +1,6 @@
 jf6: (Q140 widened) arm H's gate blocks on late pictured GOs too. Red: e2e/armh-classify.test.ts "armHGate (Q140) ... a late pictured GO never blocks".
 Run: pnpm mutate jf6 -- npx vitest run e2e/armh-classify.test.ts
+Expect: e2e/armh-classify\.test\.ts > armHGate \(Q140\): arm H blocks only on late plain GOs; the P50/P99 split is evidence > a late pictured GO never blocks \(it may take the wait path by design\)
 
 diff --git a/e2e/armh-classify.ts b/e2e/armh-classify.ts
 --- a/e2e/armh-classify.ts

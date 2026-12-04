@@ -1,5 +1,7 @@
 ab31: progress of a job outside the queue beats at once (unlimited: a coverage probe's slices would post hundreds a second). Red: apps/output/src/picture-decode.test.ts (progress of a job outside the queue beats at most once per half a beat).
 Run: pnpm mutate ab31 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset worker picture queue \(Track B\) > beats between pieces of work: a progress after a slice beats once half a beat has passed
+Expect: apps/output/src/picture-decode\.test\.ts > picture queue, second round \(AB2: guidance 53, 56 B, 57\) > progress of a job outside the queue beats at most once per half a beat; a queue job beats at once
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

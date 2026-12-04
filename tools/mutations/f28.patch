@@ -1,5 +1,6 @@
 f28: the asset worker's case 'rerank' removed. Red: messages.types.test.ts (and the typecheck: unhandled(m) is no longer never).
 Run: pnpm mutate f28 -- npx vitest run apps/output/src/messages.types.test.ts
+Expect: apps/output/src/messages\.types\.test\.ts > worker message unions \(contract freeze\) > asset\.worker\.ts \(onJobMessage \+ onmessage\): a case for every tag, and the switch ends in unhandled\(m\)
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 --- a/apps/output/src/asset.worker.ts

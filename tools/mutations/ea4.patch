@@ -1,5 +1,8 @@
 ea4: censorWindow drops undrawn GOs instead of censoring them (survivor bias). Red: e2e/ranktest.test.ts censored GOs cases.
 Run: pnpm mutate ea4 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > censored GOs \(guidance 74 section 3\) > an undrawn GO is late with a delay above every drawn one of its window
+Expect: e2e/ranktest\.test\.ts > censored GOs \(guidance 74 section 3\) > a window of only undrawn GOs without openMs throws; an empty one too
+Expect: e2e/ranktest\.test\.ts > censored GOs \(guidance 74 section 3\) > dropping undrawn GOs would hide the cost: censored, the per-GO test alarms
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..39f7680 100644

@@ -1,5 +1,6 @@
 ea32: missing bounds pass (round 8's optional ceiling and ratio). Red: e2e/memsample.test.ts 'needs a ceiling and a ratio'.
 Run: pnpm mutate ea32 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > memBounds > needs a ceiling and a ratio
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..742c771 100644

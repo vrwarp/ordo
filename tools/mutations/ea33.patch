@@ -1,5 +1,6 @@
 ea33: the PSS line match takes Pss_Anon/Pss_Dirty too (no anchor). Red: e2e/memsample.test.ts parsePssKb.
 Run: pnpm mutate ea33 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > PSS reader \(pure parts\) > parsePssKb reads the Pss line, not Pss_Anon or SwapPss
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..472f5b3 100644

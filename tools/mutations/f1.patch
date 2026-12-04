@@ -1,5 +1,8 @@
 f1: the fake render side puts a stand-in through the stack path (D2). Red: picture-contract.test.ts S1 (and the stand-in cases).
 Run: pnpm mutate f1 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S1 a stand-in for the expected cue is held in the slot and evicts nothing
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S2 a stand-in for a cue that does not own the slot is refused and its bitmap closed
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S3 flipCue \{standIn\} at \+150 is ok, moves the stand-in on its frame, one flip record
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

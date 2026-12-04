@@ -1,5 +1,6 @@
 ea34: every unreadable process counts 0 (a renderer the reader cannot see looks like a small figure). Red: e2e/memsample.test.ts sumPss renderer case.
 Run: pnpm mutate ea34 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > PSS reader \(pure parts\) > sumPss throws when a process cannot be read \(not exited\), and when the renderer is gone
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..65f0cac 100644

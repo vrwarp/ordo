@@ -1,5 +1,7 @@
 ea8: the real A/A upper bound is the observed rate (0 of 30 reads 0 %). Red: e2e/ranktest.test.ts real A/A bound cases.
 Run: pnpm mutate ea8 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > real A/A \(guidance 74 section 5\) > real A/A counts alarms and gives an honest upper bound
+Expect: e2e/ranktest\.test\.ts > real A/A \(guidance 74 section 5\) > one real A/A run is said to show nothing
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..cecfbb9 100644

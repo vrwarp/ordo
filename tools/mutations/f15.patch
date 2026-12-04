@@ -1,5 +1,8 @@
 f15: rerank does nothing. Red: picture-contract.test.ts Q4, Q5.
 Run: pnpm mutate f15 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q4 rerank of a waiting job moves it ahead of an older job of the old rank; its job is kept
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q5 rerank of a decode in flight relabels it: one decode, one report, delivered inside an admit window
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

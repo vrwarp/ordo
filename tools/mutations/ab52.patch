@@ -1,5 +1,7 @@
 ab52: a taken picture leaves the shared canvas marked as holding one (a draw turn that ends with a picture on it). Red: apps/output/src/asset.worker.test.ts "the shared canvas is used only inside draw turns".
 Run: pnpm mutate ab52 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > a stand-in drawn while the layer's fallback is part-way leaves the fallback's picture whole \(its own canvas\)
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > the shared canvas is used only inside draw turns \(guidance 56 C\): a slide, a scene and a lower third side by side, and every job of this file before them
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index 3104681..66ef05b 100644

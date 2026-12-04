@@ -1,5 +1,6 @@
 ab6: the stand-in slot is not released when its cue presents its real key. Red: packages/renderer/src/cue-flip.test.ts (a cue's pending stand-in never shows after its own real key presented).
 Run: pnpm mutate ab6 -- npx vitest run apps/output/src/render-side.contract.test.ts packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a cue's pending stand-in never shows after its own real key presented
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

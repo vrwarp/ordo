@@ -1,5 +1,7 @@
 ab49: the stand-in job runs in its layer's chain (behind the layer's live fallback). Red: apps/output/src/asset.worker.test.ts "does not wait behind the layer's live fallback".
 Run: pnpm mutate ab49 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > does not wait behind the layer's live fallback: drawn while the fallback waits on its photo
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > a stand-in drawn while the layer's fallback is part-way leaves the fallback's picture whole \(its own canvas\)
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index 3104681..4e5182b 100644

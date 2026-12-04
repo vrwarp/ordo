@@ -1,5 +1,6 @@
 ea12: a link stall over 150 ms during a hold no longer fails it (only the timer check). Red: e2e/flipring.test.ts T5.
 Run: pnpm mutate ea12 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T5: a link gap over 150 ms fails the hold on its own
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..c37105c 100644

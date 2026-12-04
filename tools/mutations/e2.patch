@@ -1,5 +1,8 @@
 e2: holdVerdict subtracts the lag meter only, not the give-up timer's own lateness (Q116.a removed). Red: e2e/flipring.test.ts.
 Run: pnpm mutate e2 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > holdVerdict \(Q112\.a, Q116\.a\) > round 8 arm L: a 185 ms hold whose timer fired 35 ms late passes although the lag meter saw nothing
+Expect: e2e/flipring\.test\.ts > holdVerdict \(Q112\.a, Q116\.a\) > fails a timer more than 150 ms late on its own, even when the subtraction would pass the hold
+Expect: e2e/flipring\.test\.ts > holdVerdict \(Q112\.a, Q116\.a\) > Q141: a scheduled wait \(schedMs\) is subtracted as well as the larger of lag and timer lateness
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 --- a/e2e/flipring.ts

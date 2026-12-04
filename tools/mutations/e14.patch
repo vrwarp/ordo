@@ -1,5 +1,8 @@
 e14: arm E rank test without the Bonferroni split: every figure at the full 1 %, so the family false-alarm rate per run is above Q102.a's 1 %. Red: e2e/ranktest.test.ts.
 Run: pnpm mutate e14 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > rankGate \(Q102\.a\) > splits the 1 % family alpha over the figures \(Bonferroni\)
+Expect: e2e/ranktest\.test\.ts > rankGate \(Q102\.a\) > alarms when one figure is below its share, and prints each figure
+Expect: e2e/ranktest\.test\.ts > smallest attainable p \(guidance 74 section 4\) > rankGate says a figure cannot alarm
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..355ece8 100644

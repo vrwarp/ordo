@@ -1,5 +1,6 @@
 m9: the flip ring holds 256 records. Red: packages/renderer/src/ring.test.ts (arm N's worst window drops records).
 Run: pnpm mutate m9 -- npx vitest run packages/renderer/src/ring.test.ts
+Expect: packages/renderer/src/ring\.test\.ts > FlipRing > holds arm N's worst window at the Phase 0 peak rate without dropping \(size derived, not guessed\)
 
 diff --git a/packages/renderer/src/ring.ts b/packages/renderer/src/ring.ts
 index b0a53ae..50ace66 100644

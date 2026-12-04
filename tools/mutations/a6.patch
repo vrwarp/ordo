@@ -1,5 +1,8 @@
 a6: the flip ring does not coalesce stalled frames (one record per stalled frame). Red: packages/renderer/src/ring.test.ts, packages/renderer/src/cue-flip.test.ts (rAF gaps), apps/output/src/render-side.contract.test.ts (coalescing).
 Run: pnpm mutate a6 -- npx vitest run packages/renderer/src/ring.test.ts packages/renderer/src/cue-flip.test.ts apps/output/src/render-side.contract.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > the ring records go and flip with seq, and coalesces consecutive stalled frames exactly
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > the ring takes each frame from the rAF gaps: a frame lasts until the next callback
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > frame durations come from the rAF times even when the callbacks run late
 
 diff --git a/packages/renderer/src/ring.ts b/packages/renderer/src/ring.ts
 index b0a53ae..f07d4ab 100644

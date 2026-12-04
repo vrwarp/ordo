@@ -1,5 +1,6 @@
 ab54: content of an older asset generation is taken like any other (C6's render-side drop removed). Red: packages/renderer/src/cue-flip.test.ts "content of an older asset generation".
 Run: pnpm mutate ab54 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > content of an older asset generation arriving after a newer one is closed, not stacked or slotted \(C6\)
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 index db9cbc7..2a4e14a 100644

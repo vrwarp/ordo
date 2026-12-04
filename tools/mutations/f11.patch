@@ -1,5 +1,8 @@
 f11: a live stand-in gets no rank ahead of the fallback (waits for its draw). Red: picture-contract.test.ts Q1.
 Run: pnpm mutate f11 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > the fakes \(their own cases\) > a stand-in has its own order: a live one is delivered between two slices of a long fallback
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q1 a live stand-in overtakes a fallback mid-draw at the next slice boundary
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

@@ -1,5 +1,6 @@
 e12: reportOnlyFor makes every arm report-only at 3840 on the LO hub, not only J, K, L and N (Q108/Q114 widened). Red: e2e/reportonly.test.ts.
 Run: pnpm mutate e12 -- npx vitest run e2e/reportonly.test.ts
+Expect: e2e/reportonly\.test\.ts > reportOnlyFor > is report-only for J, K, L and N at 3840 on the LO hub, and for nothing else at any size or hub
 
 diff --git a/e2e/reportonly.ts b/e2e/reportonly.ts
 index b3c2952..c4ddb4f 100644

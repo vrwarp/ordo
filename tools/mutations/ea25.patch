@@ -1,5 +1,6 @@
 ea25: every span of the wait's key is excluded (round 8): a cue's own picture job blocking its fallback is not an offender. Red: e2e/causalcheck.test.ts T6.
 Run: pnpm mutate ea25 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T6: a cue s own picture job blocking its fallback is an offender
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..0e02bc8 100644

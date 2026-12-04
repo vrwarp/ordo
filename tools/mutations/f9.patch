@@ -1,5 +1,6 @@
 f9: a standIn flip layer is not revalidated against the slot. Red: picture-contract.test.ts S6.
 Run: pnpm mutate f9 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S6 flipCue \{standIn\} with an empty slot is missing, and nothing flips
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

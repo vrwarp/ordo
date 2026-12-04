@@ -1,5 +1,8 @@
 f24: SLICE_CAP_MS 80 in the code only. Red: bounds.test.ts (owner values, derivations, table, chain block).
 Run: pnpm mutate f24 -- npx vitest run apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the owner-pinned values are the decided ones
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > docs/b1-contracts\.md's table lists every constant with the code's value, and nothing else
 
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
 --- a/apps/output/src/picture-contract.ts

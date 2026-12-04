@@ -1,5 +1,6 @@
 ea42: fewer tests reported than listed passes (no count comparison). Red: tools/arms-ran.test.ts 'fails when the report has fewer tests than the list'.
 Run: pnpm mutate ea42 -- npx vitest run tools/arms-ran.test.ts
+Expect: tools/arms-ran\.test\.ts > arms-ran judge > fails when the report has fewer tests than the list
 
 diff --git a/tools/arms-ran.mjs b/tools/arms-ran.mjs
 index d767220..3619955 100644

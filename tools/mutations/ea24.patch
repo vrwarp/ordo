@@ -1,5 +1,6 @@
 ea24: no minimum of judged waits (an empty window passes). Red: e2e/causalcheck.test.ts T5.
 Run: pnpm mutate ea24 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T5: fails when fewer waits are judged than minJudged
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..4665cc6 100644

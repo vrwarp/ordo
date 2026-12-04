@@ -1,5 +1,6 @@
 f17: liveWork counts every job's work. Red: picture-contract.test.ts Q8.
 Run: pnpm mutate f17 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q8 beats: one on watch; a work beat per slice end and decode settle; liveWork only for live jobs
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

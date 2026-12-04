@@ -1,5 +1,7 @@
 b4: no 1920 cap: a row above 1920x1080 is decoded. Red: apps/output/src/picture-decode.test.ts (contract: refuses wider than 1920; taller than 1080).
 Run: pnpm mutate b4 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > refuses a picture wider than 1920 without decoding it
+Expect: apps/output/src/picture-decode\.test\.ts > asset worker picture queue \(Track B\) > refuses a picture taller than 1080, or a decode that came out larger than the cap, closing it
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 index ada3117..2f169a7 100644

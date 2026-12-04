@@ -1,5 +1,8 @@
 b6: a running job's span ends at the cancel, not at its decode's settle. Red: apps/output/src/picture-decode.test.ts (contract: cancelled decode ends its span at the settle).
 Run: pnpm mutate b6 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > a cancelled decode in flight settles, closes its bitmap once, ends its span then, and never reports
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q7c a key resent after its in-flight decode was cancelled runs again: old span cancelled, new one reports
+Expect: apps/output/src/picture-decode\.test\.ts > picture queue, second round \(AB2: guidance 53, 56 B, 57\) > a stand-in: an 'si:' key only; a slide with no text reports empty and sends nothing; a cancelled one never reports
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

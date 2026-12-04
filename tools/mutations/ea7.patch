@@ -1,5 +1,8 @@
 ea7: minAttainableP takes the smallest values for the first side. Red: e2e/ranktest.test.ts 'smallest p is 1/252'.
 Run: pnpm mutate ea7 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > rankGate \(Q102\.a\) > alarms when one figure is below its share, and prints each figure
+Expect: e2e/ranktest\.test\.ts > smallest attainable p \(guidance 74 section 4\) > 5 a side without ties: smallest p is 1/252; 4 a side 1/70
+Expect: e2e/ranktest\.test\.ts > smallest attainable p \(guidance 74 section 4\) > ties raise it: counts \[1,1,1,2,2\] vs \[0,0,1,1,1\] cannot go below 20/252
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..8589994 100644

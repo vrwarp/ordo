@@ -1,5 +1,6 @@
 ab43: a fallback's content carries no what/job/gen (its flip records 'other'). Red: apps/output/src/asset.worker.test.ts (a slide job sent with fallback ids is a picture's fallback).
 Run: pnpm mutate ab43 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a slide job sent with fallback ids is a picture's fallback: drawn live, 'done' with its generation and job, spanned as a fallback
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 --- a/apps/output/src/asset.worker.ts

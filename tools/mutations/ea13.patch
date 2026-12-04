@@ -1,5 +1,7 @@
 ea13: with gen, flips are still matched by cue and time (a late flip of a first visit serves the revisit). Red: e2e/flipring.test.ts T8.
 Run: pnpm mutate ea13 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T8: with gen, a late flip of the first visit is stale and does not serve the revisit
+Expect: e2e/flipring\.test\.ts > classifyLost per GO \(guidance 71\) > T9: with gen, a flip stamped before its GO is a clock-domain error; 1 ms is tolerated
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..a789112 100644

@@ -1,5 +1,6 @@
 ea2: an empty side is p 1 ('no alarm') again. Red: e2e/ranktest.test.ts 'an empty side throws'.
 Run: pnpm mutate ea2 -- npx vitest run e2e/ranktest.test.ts
+Expect: e2e/ranktest\.test\.ts > mannWhitneyGreater > an empty side throws: no windows is not "no alarm"
 
 diff --git a/e2e/ranktest.ts b/e2e/ranktest.ts
 index 5816556..aa2ba37 100644

@@ -1,5 +1,6 @@
 ab3: the cue flip ignores whether the engine drew the frame (every flip drawn). Red: packages/renderer/src/cue-flip.test.ts (a frame that was not drawn records an undrawn flip).
 Run: pnpm mutate ab3 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a frame that was not drawn records an undrawn flip; holds still release; no second flip
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

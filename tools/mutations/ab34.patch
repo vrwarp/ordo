@@ -1,5 +1,6 @@
 ab34: the stand-in shares the fallback's slot (it waits behind a fallback draw). Red: apps/output/src/picture-decode.test.ts (Q1).
 Run: pnpm mutate ab34 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q1 a live stand-in overtakes a fallback mid-draw at the next slice boundary
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

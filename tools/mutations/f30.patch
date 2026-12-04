@@ -1,5 +1,6 @@
 f30: a draw that took its slot runs its first slice even when a more urgent or a live job arrived meanwhile. Red: picture-contract.test.ts property (widened) P1.
 Run: pnpm mutate f30 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 index cd3be5c..870e6f1 100644

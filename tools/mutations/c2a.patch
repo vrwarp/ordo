@@ -1,5 +1,8 @@
 c2a: the output's default size is capped at 4K again (main's resolution(): 3840x2160 on a 4K or dpr-2 screen, Q105.a undone). Red: apps/output/src/switches.test.ts (output resolution, 4 cases); e2e/electron/shell.spec.ts "an output draws at 1920x1080 ..." after an output build (3840x2160 on the emulated 4K panel at 200 %).
 Run: pnpm mutate c2a -- npx vitest run apps/output/src/switches.test.ts
+Expect: apps/output/src/switches\.test\.ts > output resolution \(Q105\.a\) > draws 1080 on a 1080 screen at pixel ratio 1 and 2, and on a 4K screen
+Expect: apps/output/src/switches\.test\.ts > output resolution \(Q105\.a\) > keeps 16:9 inside a smaller or narrower screen, as main did
+Expect: apps/output/src/switches\.test\.ts > output resolution \(Q105\.a\) > never goes above 1920x1080 nor gives an odd side without \?res
 
 diff --git a/apps/output/src/switches.ts b/apps/output/src/switches.ts
 --- a/apps/output/src/switches.ts

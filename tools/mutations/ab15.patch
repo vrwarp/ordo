@@ -1,5 +1,6 @@
 ab15: the WebGPU rect uniform is the float product (not drawnPx). Red: packages/renderer/src/gpu.sprites.test.ts (the rect uniform is whole pixels at a fractional scale).
 Run: pnpm mutate ab15 -- npx vitest run packages/renderer/src/gpu.sprites.test.ts
+Expect: packages/renderer/src/gpu\.sprites\.test\.ts > WebGPU composite scale \(B1: a 1920 picture on a wider window, Q110\.c\) > the rect uniform is whole pixels at a fractional scale \(drawnPx, as Canvas 2D draws it\)
 
 diff --git a/packages/renderer/src/gpu.ts b/packages/renderer/src/gpu.ts
 --- a/packages/renderer/src/gpu.ts

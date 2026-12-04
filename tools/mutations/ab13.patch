@@ -1,5 +1,6 @@
 ab13: Canvas 2D smoothing left at 'high' (not the WebGPU sampler's bilinear low). Red: packages/renderer/src/canvas2d.sprites.test.ts (every context is set to bilinear, low).
 Run: pnpm mutate ab13 -- npx vitest run packages/renderer/src/canvas2d.sprites.test.ts
+Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite scale \(B1: a 1920 picture on a 3840 window, Q110\.c\) > every context the compositor makes is set to bilinear, low \(as the WebGPU sampler\)
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
 --- a/packages/renderer/src/canvas2d.ts

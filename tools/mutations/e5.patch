@@ -1,5 +1,8 @@
 e5: causal check hole 1 reopened: a job span ends at the link's cancel record, not at the worker's real settle (a cancelled in-flight decode stops counting). Red: e2e/causalcheck.test.ts.
 Run: pnpm mutate e5 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > jobSpans > a cancelled in-flight decode keeps its span open until the worker settles it \(hole 1\)
+Expect: e2e/causalcheck\.test\.ts > jobSpans > pairs start and end by key and generation
+Expect: e2e/causalcheck\.test\.ts > causalCheck \(Q115\.a\) > hole 1: a picture decode the link cancelled before the wait still counts until its real settle
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index cc34fe9..2c0dd81 100644

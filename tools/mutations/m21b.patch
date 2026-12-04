@@ -1,5 +1,6 @@
 m21b: the hold bound (owner-pinned 183.3) changed in docs/b1-contracts.md without the code. Red: apps/output/src/bounds.test.ts.
 Run: pnpm mutate m21b -- npx vitest run apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > docs/b1-contracts\.md's table lists every constant with the code's value, and nothing else
 
 diff --git a/docs/b1-contracts.md b/docs/b1-contracts.md
 --- a/docs/b1-contracts.md

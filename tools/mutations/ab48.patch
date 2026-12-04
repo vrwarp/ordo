@@ -1,5 +1,6 @@
 ab48: the flip-ring helper takes an undrawn flip record (drawn false) as the cue's presentation. Red: e2e/flipring.test.ts (the undrawn case).
 Run: pnpm mutate ab48 -- npx vitest run e2e/flipring.test.ts
+Expect: e2e/flipring\.test\.ts > classifyLost \(Q109\.a strict\) > a flip record whose frame was not drawn is not a presentation: counted undrawn, the later drawn flip counts
 
 diff --git a/e2e/flipring.ts b/e2e/flipring.ts
 index b9ea991..32f77c4 100644

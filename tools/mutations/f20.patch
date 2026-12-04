@@ -1,5 +1,6 @@
 f20: a stand-in is drawn without watch. Red: picture-contract.test.ts Q12.
 Run: pnpm mutate f20 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > Q12 without watch: no beat and no span; standIn, admit and rerank are ignored
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

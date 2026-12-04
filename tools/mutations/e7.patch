@@ -1,5 +1,6 @@
 e7: causal check hole 3 reopened: no wrap guard, a link trace that dropped records (or has a gap) is judged. Red: e2e/causalcheck.test.ts.
 Run: pnpm mutate e7 -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck \(Q115\.a\) > hole 3: refuses a trace that wrapped or has a gap
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 92930c9..13304fd 100644

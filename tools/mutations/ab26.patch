@@ -1,5 +1,6 @@
 ab26: the beat timer's lateness is never recorded. Red: apps/output/src/picture-decode.test.ts (the beat timer records how late it fired).
 Run: pnpm mutate ab26 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > picture queue, second round \(AB2: guidance 53, 56 B, 57\) > the beat timer records how late it fired, once per read, from the firing \(no accumulation\)
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts

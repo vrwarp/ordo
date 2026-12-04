@@ -1,5 +1,6 @@
 ab14: a stand-in key offered without standIn reaches the stacks (D2). Red: apps/output/src/render-side.contract.test.ts (S8).
 Run: pnpm mutate ab14 -- npx vitest run apps/output/src/render-side.contract.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S8 a stand-in key without standIn is refused; stand-in content is never a stack key
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

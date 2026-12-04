@@ -1,5 +1,6 @@
 f8: the present step runs only while a flip is pending, not while a cue is expected. Red: picture-contract.test.ts S10.
 Run: pnpm mutate f8 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S10 after expectFlip the present step runs every frame until that cue flips or a newer one is expected
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts

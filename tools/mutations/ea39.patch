@@ -1,5 +1,6 @@
 ea39: all-zero counters (never installed) pass. Red: e2e/memsample.test.ts 'fails all-zero counts'.
 Run: pnpm mutate ea39 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > bitmapBalance > fails all-zero counts
 
 diff --git a/e2e/memsample.ts b/e2e/memsample.ts
 index cc6dc62..751c53e 100644
