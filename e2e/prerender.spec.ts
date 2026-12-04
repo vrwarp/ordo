@@ -753,21 +753,24 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
   /**
    * Arm I (Q115.a, Q117, Q118; design/29 B1 §1.5): real decodes, NO chaos hook. Every GO is a jump to a cue nobody
    * prepared (its fallback and picture are live jobs started at the GO) while the next cue's picture is armed in the
-   * background, at 1.5 s: a live job that waited more than a frame while a picture job ran FAILS (no allowance on
-   * this hub, Q118). pictureBlockedMs (a picture job holding a general permit during a live wait) fails too (Q117).
+   * background; the GOs come in pairs, the second ARM_I_PAIR_MS after the first (it lands while the first's picture
+   * work runs: the Q118 form), then a 1.5 s rest. A live job that waited more than a frame while a picture job ran
+   * FAILS (no allowance on this hub, Q118). pictureBlockedMs (a picture job holding a general permit during a live wait) fails too (Q117).
    * The window's first live send is skipped and printed (Q113.a); at least GOs - 1 waits must be judged.
    * The unattributed-wait bound against the off arm (guidance 72 1.8) is printed only when the off window traced
    * waits: the base path (?picture=off) traces no job sends, so on this build it is not applied (open item).
    */
-  test('arm I: no live job waits behind picture work (real decodes, jumps at 1.5 s)', async ({ context }) => {
+  test('arm I: no live job waits behind picture work (real decodes, jumps in pairs)', async ({ context }) => {
     test.setTimeout(240_000);
-    const JUMPS = [7, 2, 9, 4, 11, 6, 13, 1, 8, 3, 10, 5, 12];
+    /** RECONSTRUCTION: the pair spacing, inside a picture job's read and decode (20-150 ms on this hub). */
+    const ARM_I_PAIR_MS = 120;
+    const JUMPS = [7, 2, 9, 4, 11, 6, 13, 1, 8, 3, 10, 5, 12, 0];
     const p = await liveOn(context, 0);
     try {
       const t0 = await p.evaluate(() => performance.timeOrigin + performance.now());
-      for (const c of JUMPS) {
+      for (const [i, c] of JUMPS.entries()) {
         await goTo(c);
-        await p.waitForTimeout(1500);
+        await p.waitForTimeout(i % 2 === 0 ? ARM_I_PAIR_MS : 1500);
       }
       const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
       const s = await snap(p, 'I');
