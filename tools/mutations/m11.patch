@@ -1,6 +1,8 @@
 m11: the link watchdog never judges a stall (every judgement idle). Red: e2e/prerender.spec.ts "stall S2 ..." and "stall S3 ..." on 'respawns in 5 s' (0, the Supervisor's own restart comes at about 5-6 s, not the plan's 10 s); the stand-in bound is not what reddens. Also unit apps/output/src/watchdog.test.ts. Also red (C1-int L2): apps/output/src/picture.workers.browser.test.ts "verdicts for one 2 s stall: expected +0 to be 1".
 Build: pnpm -s build
 Run: pnpm mutate m11 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g stall --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > stall S2: the asset thread blocked just after a GO: the watchdog respawns it and the slide comes
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > stall S3: the asset thread already blocked at the GO: the watchdog respawns it and the slide comes
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

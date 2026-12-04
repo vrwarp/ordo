@@ -1,6 +1,7 @@
 m18b: (m6 with c1ab) neither cancel path runs at a newer GO: PictureLink posts no cancel of the older cue's picture and stand-in, and LinkCore's cancelSuperseded (both call sites: the early one at a pictured GO and the end of every sync) cancels nothing. Each alone stays green in e2e: the other path cancels the job. Red: e2e/prerender.spec.ts "S7b ..." on 'a job of A started after the newer GO' (A's fallback and picture start at about +306 ms, 14:59Z); unit link-core and picture-link cancel cases.
 Build: pnpm -s build
 Run: pnpm mutate m18b -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7b --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7b: the jobs of a superseded GO are cancelled; nothing of it flips after the newer GO
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index f7820b9..ba1eb8f 100644

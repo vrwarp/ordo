@@ -1,6 +1,7 @@
 m14e: (plan m14, e2e half) a picture job busy-loops its thread 100 ms after its read settles (picture work holding the one asset thread, below the 120 ms SILENT limit). Red: e2e/prerender.spec.ts 'arm I: ...': OFFENDER lines, verdict fail (18:47Z: 8 offenders, waits 17-117 ms, at the paired GOs). After a run: pnpm -s build again (the dist holds the mutant).
 Build: pnpm -s build
 Run: pnpm mutate m14e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm I:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm I: no live job waits behind picture work \(real decodes, jumps in pairs\)
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index c04ccbf..d22e892 100644

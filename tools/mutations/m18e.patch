@@ -1,6 +1,7 @@
 m18e: the screen remembers the last picture row it used for a slide (by presentation and slide id) and draws it when the hub lists none, so after an edit (the next service lists no picture of the edited slide until its new one is made) the slide shows its OLD picture. Red: e2e/prerender.spec.ts "S7c ..." on its post-edit oracle 'the old picture shown for the edited slide (its stand-by row)'.
 Build: pnpm -s build
 Run: pnpm mutate m18e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7c --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7c: after an edit of a shown slide the screen shows its new picture, never the old \(same window, next service\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index 4f5d856..e8da7f8 100644

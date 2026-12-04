@@ -1,6 +1,9 @@
 m16: the picture's fallback is disabled (PictureLink never sends a live slide job for a pictured cue: plan section 6 row m16, "picture file missing/corrupt, fallback disabled"). Red: e2e/prerender.spec.ts "P1 error", "P1 missing" and "P1 late" (no fallback flip of the cue); unit picture-link fallback cases.
 Build: pnpm -s build
 Run: pnpm mutate m16 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "P1" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > P1 error: the fallback is shown when the picture fails to decode \(chaos pictureFail, the corrupt-file path\)
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > P1 late: the fallback is shown when the picture comes late \(deliver delay 400 ms\)
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > P1 missing: the fallback is shown when the picture is listed but its file is gone from the hub
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index bce4d07..56a320a 100644

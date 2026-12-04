@@ -1,6 +1,7 @@
 m24: the renderer drops the picture or fallback flip of a cue that shows (or is flipping to) its stand-in (acked ok, never flipped). Red: e2e/prerender.spec.ts "Q125 jump ..." on 'replaced by the full slide'; unit packages/renderer/src/cue-flip.test.ts (stand-in then the real target).
 Build: pnpm -s build
 Run: pnpm mutate m24 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "Q125 jump:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > Q125 jump: an unprepared cue shows its stand-in at \+150\.\.183\.3, then the full slide while live
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 index db9cbc7..565b098 100644

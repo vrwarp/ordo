@@ -1,6 +1,7 @@
 m25: the link flips a picture that is held after its cue stopped being live (no liveness check at replace). Red: e2e/prerender.spec.ts "Q125 jump away ..." on 'a flip of cue 9 after cue 3 went live'.
 Build: pnpm -s build
 Run: pnpm mutate m25 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "jump away" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > Q125 jump away: a result that lands after its cue stopped being live is never flipped
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index 64d7374..33a84c1 100644

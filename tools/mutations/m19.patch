@@ -1,7 +1,11 @@
 m19: (plan m19, liveSince) the first-draw clock gives up at once for a cue live before its first send (due = the GO's receipt, not max(receipt, sendAt) + 150): a window opened on a live cue flips its stand-in or nothing at the send. Red: e2e/prerender.spec.ts 'S7e liveSince: ...' on 'a give-up of the live cue within 150 ms of its first send'; unit: apps/output/src/giveup-clock.test.ts. After a run: pnpm -s build again (the dist holds the mutant).
 Build: pnpm -s build
 Run: pnpm mutate m19 -- npx vitest run apps/output/src/giveup-clock.test.ts
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > due is max\(receipt, sendAt\) \+ 150
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > a cue already live anchors at its first send, never gives up at once
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > a scheduled GO: the wait until its start is not hold \(due = start \+ 150\)
 Run: pnpm mutate m19 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "S7e" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7e liveSince: a window opened on a live pictured cue anchors its first-draw clock at its first send
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 index fc28b36..987e638 100644

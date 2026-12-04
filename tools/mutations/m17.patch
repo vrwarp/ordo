@@ -1,6 +1,7 @@
 m17: (plan m17, e2e) Canvas 2D draws an opaque picture that covers the frame 1:1, not by its composite scale (a 1920 picture on a 3840 window fills a quarter). Red: e2e/prerender.spec.ts 'arm Q: ...' on its pixel at 90 % of the canvas. After a run: pnpm -s build again (the dist holds the mutant).
 Build: pnpm -s build
 Run: pnpm mutate m17 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm Q: a 3840 window shows the 1920 picture upscaled to the whole canvas
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
 index e1d20b8..25006eb 100644
