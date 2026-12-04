@@ -9,6 +9,7 @@ import {
   quantile,
   realFramesBetween,
   s1Residue,
+  standInFlips,
 } from './flipring.ts';
 
 /**
@@ -364,5 +365,67 @@ describe('quantile', () => {
     expect(quantile([5], 0.99)).toBe(5);
     expect(quantile([], 0.5)).toBeNaN();
     expect(quantile([0, 100], 0.99)).toBe(99);
+  });
+});
+
+describe('standInFlips (guidance 78 P-b)', () => {
+  it('none: a ring of pictures and fallbacks has no stand-in', () => {
+    const snap = ring((r) => {
+      r.flip(1, 10, 1, 1, 'picture');
+      r.flip(2, 20, 2, 2, 'fallback');
+    });
+    expect(standInFlips(snap, { arm: ARM })).toEqual([]);
+  });
+
+  it('one stand-in never replaced', () => {
+    const snap = ring((r) => r.flip(3, 160, 1, 1, 'standin'));
+    expect(standInFlips(snap, { arm: ARM })).toEqual([{ cue: 3, go: 1, at: 160 }]);
+  });
+
+  it('one stand-in replaced by the fallback; the picture after it replaces the fallback, not the stand-in', () => {
+    const snap = ring((r) => {
+      r.flip(3, 160, 1, 1, 'standin');
+      r.flip(3, 700, 2, 1, 'fallback');
+      r.flip(3, 900, 3, 1, 'picture');
+    });
+    expect(standInFlips(snap, { arm: ARM })).toEqual([
+      { cue: 3, go: 1, at: 160, replacedAt: 700, replacedBy: 'fallback' },
+    ]);
+  });
+
+  it('replacement is matched by the GO, not the cue alone (A, B, A): the second visit is its own entry', () => {
+    const snap = ring((r) => {
+      r.flip(5, 160, 1, 1, 'standin');
+      r.flip(6, 400, 2, 2, 'picture');
+      r.flip(5, 560, 3, 3, 'standin');
+      r.flip(5, 900, 4, 3, 'picture');
+    });
+    expect(standInFlips(snap, { arm: ARM })).toEqual([
+      { cue: 5, go: 1, at: 160 },
+      { cue: 5, go: 3, at: 560, replacedAt: 900, replacedBy: 'picture' },
+    ]);
+  });
+
+  it('a full slide of an older GO never counts as the replacement', () => {
+    const snap = ring((r) => {
+      r.flip(5, 160, 1, 2, 'standin');
+      r.flip(5, 300, 2, 1, 'picture');
+    });
+    expect(standInFlips(snap, { arm: ARM })).toEqual([{ cue: 5, go: 2, at: 160 }]);
+  });
+
+  it('`cues` narrows the list', () => {
+    const snap = ring((r) => {
+      r.flip(5, 160, 1, 1, 'standin');
+      r.flip(6, 460, 2, 2, 'standin');
+    });
+    expect(standInFlips(snap, { arm: ARM, cues: [6] })).toEqual([{ cue: 6, go: 2, at: 460 }]);
+  });
+
+  it('fails on a wrapped ring', () => {
+    const snap = ring((r) => {
+      for (let i = 1; i <= 10; i++) r.flip(i, i * 10, i, i, 'standin');
+    }, 4);
+    expect(() => standInFlips(snap, { arm: 'arm S' })).toThrow(/arm S: the flip ring dropped/);
   });
 });

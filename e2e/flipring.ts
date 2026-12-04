@@ -357,3 +357,38 @@ export function quantile(xs: readonly number[], q: number): number {
 
 /** One frame at 60 Hz, re-exported for the arms. */
 export const FRAME_MS = FRAME_MS_60;
+
+/** A stand-in the screen showed for one GO, and the full slide that replaced it (if one did while that GO lasted). */
+export type StandIn = {
+  cue: number;
+  /** The link's GO number of the flip (the ring's `go`). */
+  go: number;
+  at: number;
+  replacedAt?: number;
+  replacedBy?: 'picture' | 'fallback';
+};
+
+/**
+ * The stand-in flips of a ring (guidance 78 P-b), each with the picture or fallback flip of the SAME GO that replaced
+ * it. Replacement is matched by the GO number, not the cue alone, so a cue shown again later (A, B, A) is a new
+ * entry. A full-slide flip after a stand-in of the same GO is its replacement; a second one is a picture replacing
+ * the fallback, not a stand-in replacement. Fails (throws) on a wrapped ring.
+ */
+export function standInFlips(ring: RingSnapshot, o: { arm: string; cues?: readonly number[] }): StandIn[] {
+  assertNoDrops(ring, 'flip ring', o.arm);
+  const out: StandIn[] = [];
+  for (const r of ring.records) {
+    if (r.kind !== 'flip' || (o.cues && !o.cues.includes(r.cue))) continue;
+    if (r.what === 'standin') {
+      out.push({ cue: r.cue, go: r.go, at: r.at });
+      continue;
+    }
+    if (r.what !== 'picture' && r.what !== 'fallback') continue;
+    const s = out.findLast((x) => x.go === r.go && x.cue === r.cue);
+    if (s && s.replacedAt === undefined) {
+      s.replacedAt = r.at;
+      s.replacedBy = r.what;
+    }
+  }
+  return out;
+}

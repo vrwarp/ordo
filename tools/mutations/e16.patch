@@ -1,0 +1,15 @@
+e16: standInFlips matches a replacement by the cue only, not the GO (a full slide of another GO of the same cue counts as the stand-in's replacement). Red (12:5xZ): e2e/flipring.test.ts 'a full slide of an older GO never counts as the replacement' ("expected [ { cue: 5, go: 2, at: 160, …(2) } ] to deeply equal [ { cue: 5, go: 2, at: 160 } ]").
+Run: pnpm mutate e16 -- pnpm -s exec vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -384,7 +384,7 @@
+       continue;
+     }
+     if (r.what !== 'picture' && r.what !== 'fallback') continue;
+-    const s = out.findLast((x) => x.go === r.go && x.cue === r.cue);
++    const s = out.findLast((x) => x.cue === r.cue);
+     if (s && s.replacedAt === undefined) {
+       s.replacedAt = r.at;
+       s.replacedBy = r.what;
