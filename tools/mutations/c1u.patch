@@ -1,0 +1,14 @@
+c1u: the link trace pushes past its capacity (grows without bound). Red: apps/output/src/link-trace.test.ts 'never grows past its capacity ...'.
+
+diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
+--- a/apps/output/src/link-trace.ts
++++ b/apps/output/src/link-trace.ts
+@@ -64,7 +64,7 @@
+     if (problems.length) this.fail(`${r.kind}: ${problems.join(', ')}`);
+     const s = this.seq++;
+     const rec: LinkTraceRecord = { ...r, seq: s, t: this.clock.now(), mono: this.clock.mono(), key };
+-    if (this.slots.length < this.capacity) this.slots.push(rec);
++    if (this.slots.length < Number.POSITIVE_INFINITY) this.slots.push(rec);
+     else this.slots[s % this.capacity] = rec;
+     return s;
+   }

@@ -1,0 +1,13 @@
+c1x: the trace records with the switch off (a venue output allocates it). Red: apps/output/src/link-trace.test.ts 'never grows past its capacity, and allocates nothing while off'.
+
+diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
+--- a/apps/output/src/link-trace.ts
++++ b/apps/output/src/link-trace.ts
+@@ -52,7 +52,6 @@
+ 
+   /** Append a record; returns its seq (-1 when the trace is off). */
+   emit(r: TraceInput): number {
+-    if (!this.enabled) return -1;
+     let key = r.key;
+     const problems: string[] = [];
+     if (!TRACE_KEY_OK.test(key)) {

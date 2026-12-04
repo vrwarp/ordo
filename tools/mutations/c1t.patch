@@ -1,0 +1,14 @@
+c1t: the link trace never counts what it overwrote (dropped 0). Red: apps/output/src/link-trace.test.ts 'holds the newest capacity records ...'.
+
+diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
+--- a/apps/output/src/link-trace.ts
++++ b/apps/output/src/link-trace.ts
+@@ -47,7 +47,7 @@
+   }
+ 
+   get dropped(): number {
+-    return Math.max(0, this.seq - this.capacity);
++    return 0;
+   }
+ 
+   /** Append a record; returns its seq (-1 when the trace is off). */

@@ -1,0 +1,14 @@
+c1w: any key is stored (a URL with its token reaches the trace). Red: apps/output/src/link-trace.test.ts 'never stores a key that is not a cache key ...'.
+
+diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
+--- a/apps/output/src/link-trace.ts
++++ b/apps/output/src/link-trace.ts
+@@ -55,7 +55,7 @@
+     if (!this.enabled) return -1;
+     let key = r.key;
+     const problems: string[] = [];
+-    if (!TRACE_KEY_OK.test(key)) {
++    if (key === '\u0000') {
+       problems.push('the key is not a cache key');
+       key = '';
+     }

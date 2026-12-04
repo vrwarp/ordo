@@ -1,0 +1,14 @@
+c1v: TRACE_REQUIRED is not checked. Red: apps/output/src/link-trace.test.ts 'refuses a record without a field ...', 'counts, never throws ...'.
+
+diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
+--- a/apps/output/src/link-trace.ts
++++ b/apps/output/src/link-trace.ts
+@@ -60,7 +60,7 @@
+       key = '';
+     }
+     const need: readonly (keyof LinkTraceRecord)[] = TRACE_REQUIRED[r.kind];
+-    for (const f of need) if (r[f as keyof TraceInput] === undefined) problems.push(`missing ${String(f)}`);
++    void need;
+     if (problems.length) this.fail(`${r.kind}: ${problems.join(', ')}`);
+     const s = this.seq++;
+     const rec: LinkTraceRecord = { ...r, seq: s, t: this.clock.now(), mono: this.clock.mono(), key };
