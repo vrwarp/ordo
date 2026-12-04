@@ -133,6 +133,19 @@ warnings (main's count); unit: see "Runs".
   here). Both files re-run at 02:06Z: 2 files, 96 passed. The 28 skipped are the 27 cap-gated suite cases on the real
   sides plus one pre-existing skip in packages/pptx-scene color.test.ts.
 
+## wip-AB2.patch absorbed (02:08Z)
+
+- The stopped AB2 worker's Canvas 2D composite scale (canvas2d.ts drawSource, opaque copy and damage rect at
+  `Stack.scale`; four canvas2d.sprites cases; the picture-version digest re-recorded, PRERENDER_VERSION unchanged)
+  applied unchanged on the frozen code: it touches no contract file (guidance 21), and its recorded digest matches the
+  sources at the freeze (the freeze's renderer files are NOT_PIXELS).
+- Red without canvas2d.ts (02:09Z): 4 failed | 13 passed (the version guard "The drawing sources changed (digest
+  a0e4e7cb...)" and three scale cases, e.g. "a crossfade into a scaled picture mixes over the scaled rect: expected [[ 'clearRect', +0, +0, …(2) ], …(2) ] to deeply equal ..."); the fourth case (scale 1 draws the 1:1 call) is a
+  regression guard and passes both ways. Committed mutation a18 (drawSource 1:1): 2 failed | 8 passed, exit 0.
+- Green: renderer typecheck; biome 0 errors; renderer + tools unit 179 files, 1891 passed (02:10Z, heavy lock).
+- wip-C1.patch: its only hunk (OC `pcancel`, `standin`, `jobKind`, `role`) is absorbed in the freeze commit (with
+  `role` widened by 'none' for main's jobs, and TRACE_REQUIRED); nothing else in it.
+
 ## Open items (for the orchestrator and the tracks)
 
 - Track A: build the slot (D3/O5 rule, guidance 48 `offerStandIn`/`takeStandIn`/prune with cues, the stacks.ts
