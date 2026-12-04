@@ -211,11 +211,11 @@ test.describe('B1 arm H, hub with LibreOffice', () => {
           JSON.stringify({ gos: s.gos, trace: s.trace.records, ring: s.ring.records }),
         );
       function splitByPrev() {
-        const after = (pic: boolean) => plain.filter((r) => r.cue > 0 && pictured(r.cue - 1) === pic);
+        const leaving = (pic: boolean) => plain.filter((r) => r.cue > 0 && pictured(r.cue - 1) === pic);
         const o: Record<string, number> = {};
         for (const [k, xs] of [
-          ['afterPic', after(true)],
-          ['afterPlain', after(false)],
+          ['afterPic', leaving(true)],
+          ['afterPlain', leaving(false)],
         ] as const) {
           if (!xs.length) continue;
           o[`plain_${k}_n`] = xs.length;

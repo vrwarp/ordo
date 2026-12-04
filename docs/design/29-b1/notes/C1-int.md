@@ -312,10 +312,10 @@ workers' unlocked work on CPUs 2,3): holds 183.7, 185.8, 186.2, 190.6, 191.1, 19
 - The others: give-up on time (150-152), the flipCue posted at once, but the render worker received it 20-22 ms later
   and presented it 36-41 ms after the give-up; the ring shows a 33.4 ms frame (one missed vsync) overlapping. Example
   (15:24Z): giveup 152.0, link 'flip standin' 174.1, ring receipt 173.5, presented 193.3, stall-run at 144.4 (33.4).
-So the stand-in path is give-up (150) + message hop + up to two frames; one missed frame at 2 CPUs puts it over
-183.3. holdVerdict subtracts the link's lag and the timer's lateness, not a renderer frame miss or a scheduled wait.
-Not changed (no loosening): asked whether the stand-in hold may subtract the scheduled wait and render frame misses,
-or whether the give-up flip should be scheduled on the render side ahead of time (a design change of the race).
+  So the stand-in path is give-up (150) + message hop + up to two frames; one missed frame at 2 CPUs puts it over
+  183.3. holdVerdict subtracts the link's lag and the timer's lateness, not a renderer frame miss or a scheduled wait.
+  Not changed (no loosening): asked whether the stand-in hold may subtract the scheduled wait and render frame misses,
+  or whether the give-up flip should be scheduled on the render side ahead of time (a design change of the race).
 
 ### Mutations for P1 and S7c (open items of continuation 2)
 
