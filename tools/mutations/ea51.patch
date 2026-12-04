@@ -1,0 +1,17 @@
+ea51: the counters are installed without test mode (production globals patched). Red: apps/output/src/asset.worker.test.ts 'init without testMode leaves createImageBitmap unpatched ...'.
+Run: pnpm mutate ea51 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: test-mode bitmap counters \(guidance 73 1c\) > init without testMode leaves createImageBitmap unpatched and the counters at zero
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index d609028..835f912 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -2136,7 +2136,7 @@ scope.onmessage = (ev) => {
+       apiPrefix = m.apiPrefix;
+       applyDrawing(m.drawing ?? {});
+       testMode = m.testMode === true;
+-      if (testMode && bitmaps === noCount)
++      if (bitmaps === noCount)
+         bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
+       return;
+     case 'bitmapCounts':

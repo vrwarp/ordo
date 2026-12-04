@@ -1,0 +1,17 @@
+ea52: the render walk misses the incoming copy and the stand-in slot. Red: packages/renderer/src/stacks.test.ts 'LayerStack.addBitmaps ... finds exactly the bitmaps not released ...'.
+Run: pnpm mutate ea52 -- npx vitest run packages/renderer/src/stacks.test.ts
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack\.addBitmaps \(B1 test mode, guidance 73 1c: the render worker walks its stacks\) > finds exactly the bitmaps not released: live, armed, queued, the incoming copy and the stand-in slot
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index ccda0a8..945af2a 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -325,7 +325,7 @@ export class LayerStack<B> {
+    * slot; a scene's base and over) to `into`: the render worker's `held`, walked from the stacks themselves.
+    */
+   addBitmaps(into: Set<B>): void {
+-    for (const s of [this.stacks[0], this.stacks[1], this.queued, this.incoming, this.standIn]) {
++    for (const s of [this.stacks[0], this.stacks[1], this.queued]) {
+       if (s.bitmap) into.add(s.bitmap);
+       if (s.over) into.add(s.over);
+     }

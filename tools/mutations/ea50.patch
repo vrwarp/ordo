@@ -1,0 +1,16 @@
+ea50: a delivered picture leaves uncounted (no transferred at the deliver post): the asset side reads a bitmap held that went to the renderer. Red: apps/output/src/asset.worker.test.ts 'with testMode a picture job counts ...'.
+Run: pnpm mutate ea50 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > with testMode a picture job counts one bitmap created and one transferred; the readout counts the caches
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index d609028..5e7b523 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -510,7 +510,6 @@ const pictures = new PictureQueue<ImageBitmap>({
+     const d = chaos.pictureDelay;
+     if (d && d.stage === 'deliver' && d.ms > 0) setTimeout(() => toRender(msg, bitmap), d.ms);
+     else {
+-      bitmaps.transferred([bitmap]);
+       port.postMessage(msg, [bitmap]);
+     }
+   },
