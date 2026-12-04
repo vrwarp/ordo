@@ -3,7 +3,7 @@
 # for one variant, one fresh hub per run, each run under the heavy lock on CPUs 0,1 (not niced), the ledger line
 # appended to docs/design/29-b1/notes/armH-ledger.jsonl (a run that fails before its summary gets a "void" line).
 #   tools/b1/armh-batch.sh <variant> <runs> [logdir]
-# Variants: off on order nonext norows admit nofill. Needs a build (pnpm build) of the code under test.
+# Variants: off on order nonext norows admit nofill defer. Needs a build (pnpm build) of the code under test.
 set -u
 v=$1
 n=$2

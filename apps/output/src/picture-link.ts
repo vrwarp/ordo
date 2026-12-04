@@ -140,6 +140,9 @@ export class PictureLink implements PictureClient {
   private armed?: { cue: number; s: PicturedSlide; picJob: number; siJob: number; expectSent: boolean };
   /** The live cue's flip was acked 'ok' (D4: only then the next cue is expected). */
   private liveAcked = true;
+  /** Arm H `defer`: the newest GO's receipt, and the timer that re-syncs when its window ends. */
+  private lastGoAt = Number.NEGATIVE_INFINITY;
+  private deferCancel: (() => void) | undefined;
   /** Keys held in a stack (pictureHeld slot 'stack', minus pictureGone) and each layer's stand-in slot. */
   private stack = new Set<string>();
   private slot = new Map<number, string>();
@@ -187,6 +190,7 @@ export class PictureLink implements PictureClient {
       return;
     }
     this.stamped = { cue, go: ++this.goSeq };
+    this.lastGoAt = this.d.now();
     this.d.trace.emit({ kind: 'go', key: '', cue, go: this.stamped.go });
     // Arm H (e), the admission rule: no armed job starts or is delivered within ADMIT_WINDOW_MS of this GO.
     if (this.d.armH?.admit) {
@@ -299,6 +303,18 @@ export class PictureLink implements PictureClient {
     if (!s || this.failed.has(s.pictureKey) || (this.e && this.e.cue === s.cue)) return;
     // D4: armed only after the live flip is acked (arm H's `order` arms at once: the order before the rule).
     if (!this.liveAcked && !this.d.armH?.order) return;
+    // Arm H's `defer`: nothing of the next cue (expectFlip, stand-in, picture) before ADMIT_WINDOW_MS after a GO.
+    if (this.d.armH?.defer && !this.armed) {
+      const wait = this.lastGoAt + ADMIT_WINDOW_MS - this.d.now();
+      if (wait > 0) {
+        if (!this.deferCancel)
+          this.deferCancel = this.d.after(wait, () => {
+            this.deferCancel = undefined;
+            this.d.requestSync();
+          });
+        return;
+      }
+    }
     if (!this.armed) this.armed = { cue: s.cue, s, picJob: 0, siJob: 0, expectSent: false };
     const x = this.armed;
     if (!x.expectSent) {

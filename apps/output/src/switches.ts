@@ -26,10 +26,12 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - `nonext`: the next cue's picture job is not sent (its stand-in and the base path's warm stay);
  * - `admit`: each GO opens the asset worker's admission window (`admit`, ADMIT_WINDOW_MS): no armed job starts or
  *   is delivered within it (the fix candidate, plan 1.2);
- * - `nofill`: the service cache fill skips the picture files (a picture is read on demand when its job runs).
+ * - `nofill`: the service cache fill skips the picture files (a picture is read on demand when its job runs);
+ * - `defer`: nothing of the next cue (its expectFlip, stand-in or picture) is sent before ADMIT_WINDOW_MS after a
+ *   GO (C1-int: the armed stand-in sent at each plain GO is the candidate for the slower plain flips with pictures on).
  * Refused (and said in the console) outside test mode, and a token it does not know refuses the whole switch.
  */
-export const ARM_H_TOKENS = ['order', 'nonext', 'admit', 'nofill'] as const;
+export const ARM_H_TOKENS = ['order', 'nonext', 'admit', 'nofill', 'defer'] as const;
 export type ArmHToken = (typeof ARM_H_TOKENS)[number];
 export type ArmHSwitches = Partial<Record<ArmHToken, true>>;
 

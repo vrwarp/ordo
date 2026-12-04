@@ -27,8 +27,9 @@ import { type SeedApi, seedPicture } from './prerender-seed.ts';
  * is appended to `ARMH_LEDGER` when set. Gate: no late PLAIN GO (blocking; @nightly on this hub, Q124.a).
  *
  * Variants (the output's `?h=` and `?picture=off`, test mode): off (a: the base path), on (shipping), order (b),
- * nonext (c), norows (d: the deck is not seeded), admit (e), nofill (g). Reconstructed: the cadence (GAP_MS), the
- * window shape and the deck; listed in the PR.
+ * nonext (c), norows (d: the deck is not seeded), admit (e), nofill (g), defer (C1-int: the next cue's arm, its
+ * stand-in included, held ADMIT_WINDOW_MS after each GO). Reconstructed: the cadence (GAP_MS), the window shape and
+ * the deck; listed in the PR.
  */
 
 const PORT = portOf('prerender-lo', 0);
@@ -50,6 +51,7 @@ const VARIANTS: Record<string, { q: string; seed: boolean; armH: string }> = {
   norows: { q: '', seed: false, armH: '' },
   admit: { q: '&h=admit', seed: true, armH: 'admit' },
   nofill: { q: '&h=nofill', seed: true, armH: 'nofill' },
+  defer: { q: '&h=defer', seed: true, armH: 'defer' },
 };
 
 const pictured = (s: number) => s % 2 === 0;

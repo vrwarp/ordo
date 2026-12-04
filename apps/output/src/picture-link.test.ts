@@ -856,6 +856,25 @@ describe("B1 arm H's toggles in the race (guidance 79; switches.ts `?h=`)", () =
     t.go(1, 2);
     expect(t.toRender.filter((m) => m.t === 'expectFlip' && m.cue === 2)).toHaveLength(1);
   });
+  it('defer: nothing of the next cue is sent before ADMIT_WINDOW_MS after the GO, then it is armed', () => {
+    const t = rigOn({ armH: { defer: true } });
+    t.watch();
+    t.run(10);
+    t.go(1, 2);
+    const nextOf = () =>
+      t.toAsset.filter(
+        (m) => (m.t === 'standIn' && m.meta.cue === 2) || (m.t === 'picture' && m.job.cue === 2),
+      );
+    t.run(ADMIT_WINDOW_MS - 2);
+    expect(t.toRender.filter((m) => m.t === 'expectFlip' && m.cue === 2)).toEqual([]);
+    expect(nextOf()).toEqual([]);
+    t.run(5);
+    expect(t.toRender.filter((m) => m.t === 'expectFlip' && m.cue === 2)).toHaveLength(1);
+    expect(nextOf().map((m) => [m.t, m.at0 >= 10 + ADMIT_WINDOW_MS])).toEqual([
+      ['standIn', true],
+      ['picture', true],
+    ]);
+  });
   it('admit: every GO opens the admission window at its receipt, traced', () => {
     const t = rigOn({ armH: { admit: true } });
     t.watch();

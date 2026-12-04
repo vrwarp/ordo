@@ -61,6 +61,7 @@ describe('output URL switches', () => {
       refused: [],
     });
     expect(outputSwitches(q('h=order,nofill'), true).armH).toEqual({ order: true, nofill: true });
+    expect(outputSwitches(q('h=defer'), true).armH).toEqual({ defer: true });
     const venue = outputSwitches(q('h=nonext'), false);
     expect(venue.armH).toBeUndefined();
     expect(venue.refused).toEqual(['h']);
