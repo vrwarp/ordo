@@ -85,7 +85,10 @@ type Chaos = {
 type OrdoWin = {
   __ordo: {
     chaos?: Partial<Chaos>;
-    state(): { workers: { name: string; generation: number; restarts: number }[] };
+    state(): {
+      workers: { name: string; generation: number; restarts: number }[];
+      held?: { live: string }[];
+    };
     telemetry(): Record<string, unknown>;
   };
 };
@@ -294,6 +297,23 @@ export function pictureArms(o: ArmsOptions): void {
           (window as unknown as OrdoWin).__ordo.state().workers.find((w) => w.name === 'asset')?.generation ??
           -1,
       );
+
+    /**
+     * The cue the renderer holds live on the slide layer, from its key: a slide (`sl|..|<cue>|`), its stand-in
+     * (`si:sl|..`) or its picture (`pic|<file>|..`, the file seeded for that cue). e2e/helpers.ts `shownSlideCue` reads
+     * slide keys only (null for a picture).
+     */
+    async function heldCue(p: Page): Promise<number | null> {
+      const key = await p
+        .evaluate(() => (window as unknown as OrdoWin).__ordo.state().held?.[1]?.live ?? '')
+        .catch(() => '');
+      const m = /^(?:si:)?sl\|[^|]*\|[^|]*\|(\d+)\|/.exec(key);
+      if (m) return Number(m[1]);
+      const f = /^pic\|([^|]+)\|/.exec(key)?.[1];
+      const i = f ? seeded.findIndex((x) => x.file === f) : -1;
+      if (i < 0) console.log(`heldCue: no cue for the held key '${key.slice(0, 60)}'`);
+      return i >= 0 ? i : null;
+    }
 
     /** The last GO of `cue` the link received (its trace record). */
     function goOf(s: Snap, cue: number): LinkTraceRecord {
@@ -872,12 +892,13 @@ export function pictureArms(o: ArmsOptions): void {
           await p.waitForTimeout(1500);
           const s = await snap(p, 'S7');
           gapCheck(s, 'S7d', false);
-          const h = holdOf(s, A);
+          const gA = goOf(s, A);
           const g1 = goOf(s, A + 1);
-          const fl = flipsOf(s, h.g);
           console.log(
-            `S7d: flips of cue ${A} ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - h.g.mono)]))}; ${h.v.line}; link records ${JSON.stringify(s.trace.records.filter((r) => r.mono >= h.g.mono && r.mono < g1.mono && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.cue, Math.round(r.mono - h.g.mono)]))}`,
+            `S7d: flips of cue ${A} ${JSON.stringify(flipsOf(s, gA).map((r) => [r.what, Math.round(r.at - gA.mono)]))}; link records ${JSON.stringify(s.trace.records.filter((r) => r.mono >= gA.mono && r.mono < g1.mono && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.role ?? '', r.cue, r.key.slice(0, 12), Math.round(r.mono - gA.mono)]))}`,
           );
+          const h = holdOf(s, A);
+          const fl = flipsOf(s, h.g);
           noVerdict(s, h.g.mono);
           expect(fl[0]?.what, 'the stand-in is the first presentation').toBe('standin');
           expect(h.v.ok, h.v.line).toBe(true);
@@ -1337,7 +1358,7 @@ export function pictureArms(o: ArmsOptions): void {
               if (what !== 'reload')
                 await expect.poll(gens, { timeout: 20_000, message: `${what}: restarted` }).not.toBe(g0);
               await expect
-                .poll(() => cueOn(p), { timeout: 20_000, message: `${what}: the live cue again` })
+                .poll(() => heldCue(p), { timeout: 20_000, message: `${what}: the live cue again` })
                 .toBe(cue);
               lines.push(
                 `arm M ${what}: workers ${g0} -> ${await gens()}; the live cue ${cue} shown again within ${Date.now() - t0} ms`,
