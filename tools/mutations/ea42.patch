@@ -1,0 +1,16 @@
+ea42: fewer tests reported than listed passes (no count comparison). Red: tools/arms-ran.test.ts 'fails when the report has fewer tests than the list'.
+Run: pnpm mutate ea42 -- npx vitest run tools/arms-ran.test.ts
+
+diff --git a/tools/arms-ran.mjs b/tools/arms-ran.mjs
+index d767220..3619955 100644
+--- a/tools/arms-ran.mjs
++++ b/tools/arms-ran.mjs
+@@ -34,7 +34,7 @@ export function judge(listText, report) {
+   const all = rows(report);
+   const errors = [];
+   if (listed === 0) errors.push('no test was listed');
+-  if (all.length !== listed) errors.push(`listed ${listed}, reported ${all.length}`);
++
+   for (const r of all)
+     if (r.status !== 'expected' || r.runs !== 1) errors.push(`${r.status} (${r.runs} runs): ${r.title}`);
+   return errors;

@@ -1271,8 +1271,9 @@ export function pictureArms(o: ArmsOptions): void {
               await expect
                 .poll(
                   async () => {
-                    const s = await snap(p, 'M');
-                    return s.ring.records.some((r) => r.kind === 'flip' && r.cue === cue && r.at > before);
+                    // While the worker is down its ring does not answer: not yet.
+                    const s = await snap(p, 'M').catch(() => undefined);
+                    return !!s?.ring.records.some((r) => r.kind === 'flip' && r.cue === cue && r.at > before);
                   },
                   { timeout: 20_000, intervals: [500] },
                 )

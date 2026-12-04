@@ -1,14 +1,15 @@
 name: Nightly
 
-# The long and the 2-CPU-sensitive picture arms (tag @nightly; design/23 "CI", design/29 B1): arms E, J, K, L, M
-# and N, and the LibreOffice-hub variants of arms H and I (owner decision Q124.a; their hub-without-LibreOffice
-# variants run in the e2e shards of ci.yml, which leaves every @nightly test out). Retries 0: a retry would hide
-# a 1-in-10 failure (Q124), so a failing arm fails this run.
+# The long and the 2-CPU-sensitive picture arms (tag @nightly; design/23 "CI", design/29 B1): on the hub without
+# LibreOffice arms E, E4k, J, K, L, M and N; on the hub with LibreOffice EVERY arm (owner decision Q124.a; the other
+# arms of the hub without LibreOffice run in ci.yml's picture-arms job, also at retries 0). Retries 0: a retry would
+# hide a 1-in-10 failure (Q124), so a failing arm fails this run, except arm I's Q118 form on the LibreOffice hub
+# within its wait limit, which the arm prints as a stated outcome (Q130.a).
 #
 # When it runs:
 # - every night on main;
-# - by hand (workflow_dispatch) on any branch, the release's PR branch included: the release gate needs it green
-#   at the final head (rebuild plan section 5);
+# - by hand (workflow_dispatch): GitHub dispatches a workflow file only once it is on the default branch, so before
+#   the merge the evidence is the pull_request run on the final head (owner answer Q122);
 # - on a pull request that changes the picture chain or these arms (the paths below): GitHub runs a workflow from
 #   a PR's own branch for its pull_request event, so a PR that adds this file gets a run before it is merged
 #   (owner answer to Q122: the PR states that evidence).
@@ -35,6 +36,23 @@ on:
       - "packages/renderer/src/stacks.ts"
       - "packages/renderer/src/ring.ts"
       - "packages/renderer/src/picture-contract.ts"
+      - "packages/renderer/src/canvas2d.ts"
+      - "packages/renderer/src/cue-flip.ts"
+      - "e2e/prerender-arms.ts"
+      - "e2e/armhelpers.ts"
+      - "e2e/armh-classify.ts"
+      - "e2e/helpers.ts"
+      - "e2e/hubproc.ts"
+      - "e2e/ports.ts"
+      - "e2e/pptxlive.ts"
+      - "playwright.config.ts"
+      - "tools/arms-ran.mjs"
+      - "pnpm-lock.yaml"
+      - "apps/hub/src/prerender*.ts"
+      - "packages/domain/src/prerender*.ts"
+
+permissions:
+  contents: read
 
 concurrency:
   group: nightly-${{ github.ref }}
@@ -55,6 +73,7 @@ jobs:
           - hub: lo
             spec: e2e/prerender-lo.spec.ts
             cpus: "0,1"
+          # LibreOffice is installed on this runner too: the spec starts its hub without it (e2e/prerender-arms.ts).
           - hub: no-lo
             spec: e2e/prerender.spec.ts
             cpus: ""
@@ -74,20 +93,39 @@ jobs:
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
       # The run must judge something: no @nightly test in the spec (a renamed tag or file) fails here, not green.
+      # The pattern ends the tag: "@nightly-lo" or a longer word does not count.
       - name: The @nightly arms of ${{ matrix.spec }}
         shell: bash
         run: |
-          pnpm e2e --list --project=chromium --grep @nightly ${{ matrix.spec }} | tee nightly-list.txt
+          nproc
+          pnpm e2e --list --project=chromium --grep '@nightly(\s|$)' ${{ matrix.spec }} | tee nightly-list.txt
           grep -Eq '^Total: [1-9][0-9]* tests? in' nightly-list.txt
       # ORDO_CI is unset on purpose: the config's retries (1 under ORDO_CI) never apply here; --retries=0 says so too.
+      # --forbid-only: a test.only left in the file would run one arm and report green.
       - name: Arms (retries 0)
         shell: bash
         run: |
           if [ -n "${{ matrix.cpus }}" ]; then PIN="taskset -c ${{ matrix.cpus }}"; else PIN=""; fi
-          $PIN pnpm e2e --project=chromium --grep @nightly --retries=0 --reporter=list,json,html ${{ matrix.spec }}
+          $PIN pnpm e2e --project=chromium --grep '@nightly(\s|$)' --retries=0 --forbid-only --reporter=list,json,html ${{ matrix.spec }} 2>&1 | tee nightly-${{ matrix.hub }}.log
+          exit "${PIPESTATUS[0]}"
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/nightly-${{ matrix.hub }}.json
           PLAYWRIGHT_HTML_OPEN: never
+      # A skipped arm (no LibreOffice, no WebGPU) is not a passed arm: listed, ran once and passed, all three.
+      - name: Every listed arm ran and passed
+        if: always()
+        shell: bash
+        run: node tools/arms-ran.mjs nightly-list.txt test-results/nightly-${{ matrix.hub }}.json
+      # Q130.a (owner): arm I on the LibreOffice hub failing in exactly the Q118 form within the wait-size limit is a
+      # stated outcome, not a red run (the arm prints one I-Q118 line per offender and passes); shown here as a
+      # warning so a rise in its rate is seen across nights. Any other arm I failure is red in the step above.
+      - name: Arm I's Q118 outcomes (stated, Q130.a)
+        if: always()
+        shell: bash
+        run: |
+          if grep -h 'I-Q118 ' nightly-${{ matrix.hub }}.log; then
+            echo "::warning title=Arm I Q118 form (Q130.a)::$(grep -c 'I-Q118 ' nightly-${{ matrix.hub }}.log) offender line(s); see the log"
+          fi
       # Every run keeps its traces and printed figures (S1 residue, rank test, report-only outcomes): the PR and the
       # release gate cite them.
       - uses: actions/upload-artifact@v6
