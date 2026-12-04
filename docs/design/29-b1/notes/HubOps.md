@@ -147,6 +147,9 @@ temporary mutation); every red was reverted before the commit.
   those 5 files on this machine; bake.spec.ts E1-E8 (two PUTs) and the other 9 files passed. The 4 that did not run
   (live-frame after (A)) need a machine whose WebGPU holds.
 
+- Final checks at the returned head (before the notes' last edit, code identical): typecheck 0, biome lint 0
+  (31 warnings), whole unit suite 618 files, 7564 passed, 1 skipped.
+
 ## Open items
 
 - The 5 e2e files blocked here by WebGPU device loss (effect-units, live-frame, pptx-lineart, pptx-native and the
