@@ -1,5 +1,6 @@
 c1bb: the fill never waits at its gate. Red: apps/output/src/opfs.test.ts 'waits at the gate before a download, ...'.
 Run: pnpm mutate c1bb -- npx vitest run apps/output/src/opfs.test.ts
+Expect: apps/output/src/opfs\.test\.ts > streaming service-cache fill > waits at the gate before a download, never for a stored file; an abort while gated fetches nothing \(guidance 63 T6\)
 
 diff --git a/apps/output/src/opfs.ts b/apps/output/src/opfs.ts
 --- a/apps/output/src/opfs.ts

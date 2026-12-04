@@ -1,5 +1,8 @@
 c1y: the probe takes a held stand-in as ready (D5 broken: a text-only stand-in stays for good). Red: apps/output/src/picture-link.test.ts 'the armed stand-in in the slot at the GO is not ready ...'.
 Run: pnpm mutate c1y -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > the armed stand-in in the slot at the GO is not "ready": the fallback goes out at the GO, nothing flips \(D5\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > fallback first: the picture replaces it in place while the cue is live \(test 6\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > nothing held at \+150 but the stand-in: the stand-in flips at the give-up, recorded with its lateness \(test 11\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

@@ -1,5 +1,8 @@
 c1ag: the next cue is armed before the live flip is acked (D4: its stand-in would be refused). Red: apps/output/src/picture-link.test.ts 'the armed cue is armed after the live flip is acked ...'.
 Run: pnpm mutate c1ag -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > the armed cue is armed after the live flip is acked: expectFlip, then its stand-in and picture at R2
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > the armed cue is armed after the live flip is acked: expectFlip, then its stand-in and picture at R2
+Expect: apps/output/src/picture-link\.test\.ts > B1 arm H's toggles in the race \(guidance 79; switches\.ts `\?h=`\) > shipping \(no toggle\): no admit, the next cue armed after the live ack, its picture sent
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index 80f816c..62bbf9f 100644

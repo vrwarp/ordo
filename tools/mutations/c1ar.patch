@@ -1,5 +1,8 @@
 c1ar: every restart remakes all three channels. Red: apps/output/src/wire-plan.test.ts 'an asset restart remakes only the two asset channels'.
 Run: pnpm mutate c1ar -- npx vitest run apps/output/src/wire-plan.test.ts
+Expect: apps/output/src/wire-plan\.test\.ts > planWire \(guidance 61 T1\) > an asset restart remakes only the two asset channels
+Expect: apps/output/src/wire-plan\.test\.ts > planWire \(guidance 61 T1\) > a render restart keeps link<->asset, a link restart keeps asset<->render
+Expect: apps/output/src/wire-plan\.test\.ts > planWire \(guidance 61 T1\) > two restarts in one turn take the union; startup remakes all three
 
 diff --git a/apps/output/src/wire-plan.ts b/apps/output/src/wire-plan.ts
 --- a/apps/output/src/wire-plan.ts

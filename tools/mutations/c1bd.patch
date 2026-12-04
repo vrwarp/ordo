@@ -1,5 +1,6 @@
 c1bd: the fill's wait for live work has no ceiling. Red: apps/output/src/fill-order.test.ts 'waits while a live job draws and FILL_YIELD_MS after a GO, never more than FILL_YIELD_MAX_MS'.
 Run: pnpm mutate c1bd -- npx vitest run apps/output/src/fill-order.test.ts
+Expect: apps/output/src/fill-order\.test\.ts > the fill yields to live work \(guidance 63 step 3, T7 pure part\) > waits while a live job draws and FILL_YIELD_MS after a GO, never more than FILL_YIELD_MAX_MS
 
 diff --git a/apps/output/src/fill-order.ts b/apps/output/src/fill-order.ts
 --- a/apps/output/src/fill-order.ts

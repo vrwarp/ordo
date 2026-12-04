@@ -1,5 +1,8 @@
 c1ac: the give-up flips the stand-in key whether or not the slot holds it (Q131 broken). Red: apps/output/src/picture-link.test.ts 'Q131: nothing held and no stand-in ...'.
 Run: pnpm mutate c1ac -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q131: nothing held and no stand-in at \+150: no flip, the previous slide stays, counted once
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > an asset worker gone for good: the live cue gives up at \+150 \(the previous slide stays\), no restart loop \(guidance 61 T7\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q131: nothing held and no stand-in at \+150: no flip, the previous slide stays, counted once
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

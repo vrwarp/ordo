@@ -1,5 +1,6 @@
 ci4: arm H attribution takes a picture span before the render stall with a picture arrival (H1 ahead of H4). Red: e2e/armh-classify.test.ts "a render stall while a picture arrives is H4, ahead of H1".
 Run: pnpm mutate ci4 -- npx vitest run e2e/armh-classify.test.ts
+Expect: e2e/armh-classify\.test\.ts > arm H attribution \(guidance 18 Step 0, 79 section 3\) > a render stall while a picture arrives is H4, ahead of H1
 
 diff --git a/e2e/armh-classify.ts b/e2e/armh-classify.ts
 index 589018e..0f0302b 100644

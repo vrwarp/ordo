@@ -1,5 +1,6 @@
 c1an: a render restart leaves the ring asks waiting (an old ask answered by the new, empty ring). Red: apps/output/src/link-core.test.ts 'a render restart fails the waiting ring ask ...'.
 Run: pnpm mutate c1an -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 test-mode probes \(guidance 62 T3\) > a render restart fails the waiting ring ask; a stray ring answers nothing
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

@@ -1,5 +1,7 @@
 c1q: no respawn budget (every stall respawns, O4 undone). Red: apps/output/src/watchdog.test.ts 'budget: two respawns ...'.
 Run: pnpm mutate c1q -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > budget: two respawns a window, the third stall turns pictures off until the oldest is a window old
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > never flips the stand-in over a live cue already shown; flips it otherwise, also when pictures go off
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

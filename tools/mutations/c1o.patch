@@ -1,5 +1,6 @@
 c1o: the link's own lag never defers the verdict. Red: apps/output/src/watchdog.test.ts 'defers once ...'.
 Run: pnpm mutate c1o -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > defers once for the link's own lag, then judges
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

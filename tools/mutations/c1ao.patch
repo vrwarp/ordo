@@ -1,5 +1,6 @@
 c1ao: snap counts duplicate GO copies as GOs (guidance 62 T4: the first copy only). Red: e2e/armhelpers.test.ts 'goRecords keeps the first copy ...'.
 Run: pnpm mutate c1ao -- npx vitest run e2e/armhelpers.test.ts
+Expect: e2e/armhelpers\.test\.ts > e2e arm helpers \(guidance 62 T4\) > goRecords keeps the first copy of each GO, in receipt order
 
 diff --git a/e2e/armhelpers.ts b/e2e/armhelpers.ts
 --- a/e2e/armhelpers.ts

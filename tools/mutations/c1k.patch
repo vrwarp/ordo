@@ -1,5 +1,6 @@
 c1k: presented does not disarm the clock. Red: apps/output/src/giveup-clock.test.ts 'presented disarms'.
 Run: pnpm mutate c1k -- npx vitest run apps/output/src/giveup-clock.test.ts
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > presented disarms
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 --- a/apps/output/src/giveup-clock.ts

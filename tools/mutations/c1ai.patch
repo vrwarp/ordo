@@ -1,5 +1,7 @@
 c1ai: the link ignores the picture gate (?picture=off, unknown or off hub answers take the picture path; m22/m13). Red: apps/output/src/link-core.test.ts 'pictures off, unknown, or off at the hub: ... base path (C11 ...)'.
 Run: pnpm mutate c1ai -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > pictures off: the trace \(test mode\) still marks each GO received, numbered, and its base slide flip sent \(arm H off windows\)
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > pictures off, unknown, or off at the hub: the message streams are the base path \(C11, guidance 65 T5\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

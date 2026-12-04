@@ -1,5 +1,6 @@
 c1bc: far picture downloads never wait for live work. Red: apps/output/src/link-core.test.ts 'a far picture download waits while a live job draws; media do not (guidance 63 T7)'.
 Run: pnpm mutate c1bc -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a far picture download waits while a live job draws; media do not \(guidance 63 T7\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

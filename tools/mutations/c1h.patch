@@ -1,5 +1,7 @@
 c1h: sent re-anchors on every call. Red: apps/output/src/giveup-clock.test.ts 'sent twice never re-anchors', 'a duplicate GO ...'.
 Run: pnpm mutate c1h -- npx vitest run apps/output/src/giveup-clock.test.ts
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > a duplicate GO keeps the first receipt
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > sent twice never re-anchors \(missing after the probe\)
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 --- a/apps/output/src/giveup-clock.ts

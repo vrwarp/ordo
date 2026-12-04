@@ -1,5 +1,6 @@
 c1am: the link answers trace and ring probes outside test mode (keys and timings on a venue output). Red: apps/output/src/link-core.test.ts 'answers the trace at once and the ring ...'.
 Run: pnpm mutate c1am -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 test-mode probes \(guidance 62 T3\) > answers the trace at once and the ring through the render port, in order; never outside test mode
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

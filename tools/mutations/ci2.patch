@@ -1,5 +1,7 @@
 ci2: LayerStack.expectFlip keeps one key a layer (the second replaces the first). Red: packages/renderer/src/stacks.test.ts "expectFlip names two keys of one layer ...", apps/output/src/render-side.contract.test.ts "expectFlip may name two keys of one layer ..." (real), apps/output/src/picture-link.test.ts R1 and R3 on the real sides.
 Run: pnpm mutate ci2 -- npx vitest run packages/renderer/src/stacks.test.ts apps/output/src/render-side.contract.test.ts apps/output/src/picture-link.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > expectFlip may name two keys of one layer \(a GO's fallback and picture\): an arm that overtakes the flipCue evicts neither \(C1-int R1\)
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 eviction safety \(expectFlip, holdFlip; design/29 B1 §1\.2\) > expectFlip names two keys of one layer \(a GO's fallback and picture, C1-int R1\): neither is evicted
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
 index aa1b158..082fd8b 100644

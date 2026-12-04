@@ -1,5 +1,6 @@
 c1ap: snap ignores a wrapped trace (dropped > 0). Red: e2e/armhelpers.test.ts 'checkSnap throws on a wrapped trace ...'.
 Run: pnpm mutate c1ap -- npx vitest run e2e/armhelpers.test.ts
+Expect: e2e/armhelpers\.test\.ts > e2e arm helpers \(guidance 62 T4\) > checkSnap throws on a wrapped trace or ring, or invalid trace records, naming the arm
 
 diff --git a/e2e/armhelpers.ts b/e2e/armhelpers.ts
 --- a/e2e/armhelpers.ts

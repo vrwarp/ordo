@@ -1,5 +1,7 @@
 c1v: TRACE_REQUIRED is not checked. Red: apps/output/src/link-trace.test.ts 'refuses a record without a field ...', 'counts, never throws ...'.
 Run: pnpm mutate c1v -- npx vitest run apps/output/src/link-trace.test.ts
+Expect: apps/output/src/link-trace\.test\.ts > B1 link trace \(guidance 62 T1, O9\) > refuses a record without a field TRACE_REQUIRED names, for every kind
+Expect: apps/output/src/link-trace\.test\.ts > B1 link trace \(guidance 62 T1, O9\) > counts, never throws, outside strict mode
 
 diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
 --- a/apps/output/src/link-trace.ts

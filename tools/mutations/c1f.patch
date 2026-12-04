@@ -1,5 +1,8 @@
 c1f: the give-up clock anchors at the receipt only (due = receipt + 150: a cue already live gives up at once, m19). Red: apps/output/src/giveup-clock.test.ts 'a cue already live ...', 'a render restart re-anchors ...'.
 Run: pnpm mutate c1f -- npx vitest run apps/output/src/giveup-clock.test.ts
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > due is max\(receipt, sendAt\) \+ 150
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > a cue already live anchors at its first send, never gives up at once
+Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > a scheduled GO: the wait until its start is not hold \(due = start \+ 150\)
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 --- a/apps/output/src/giveup-clock.ts

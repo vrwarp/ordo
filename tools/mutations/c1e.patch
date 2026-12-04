@@ -1,5 +1,6 @@
 c1e: the link init always carries picture (on as well). Red: apps/output/src/picture-gate.test.ts 'adds the init field only ...'.
 Run: pnpm mutate c1e -- npx vitest run apps/output/src/picture-gate.test.ts
+Expect: apps/output/src/picture-gate\.test\.ts > the B1 picture gate \(guidance 65\) > adds the init field only for \?picture=off
 
 diff --git a/apps/output/src/picture-gate.ts b/apps/output/src/picture-gate.ts
 --- a/apps/output/src/picture-gate.ts

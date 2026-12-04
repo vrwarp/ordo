@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The tags of the B1 picture arms (Q124.a, guidance 76 T5): every test of e2e/prerender-lo.spec.ts is @nightly (an
@@ -30,8 +30,13 @@ function listed(file: string): Listed[] {
 const nightly = (r: Listed) => r.tags.includes('nightly');
 
 describe('B1 picture arm tags', () => {
-  const lo = listed('e2e/prerender-lo.spec.ts');
-  const noLo = listed('e2e/prerender.spec.ts');
+  // Listed in beforeAll, not at collection: a test file whose collection throws reports no test at all.
+  let lo: Listed[] = [];
+  let noLo: Listed[] = [];
+  beforeAll(() => {
+    lo = listed('e2e/prerender-lo.spec.ts');
+    noLo = listed('e2e/prerender.spec.ts');
+  }, 120_000);
 
   it('the LibreOffice file has tests and every one is @nightly (no other tag spelling)', () => {
     expect(lo.length).toBeGreaterThan(0);

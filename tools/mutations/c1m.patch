@@ -1,5 +1,8 @@
 c1m: SILENT strictly after 120 ms (> instead of >=). Red: apps/output/src/watchdog.test.ts 'SILENT at 120 ms ...'.
 Run: pnpm mutate c1m -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > SILENT at 120 ms without a beat, not at 119 \(a warm generation\)
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > is not judged before the generation's first beat, and ignores an older generation's beats
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > Q139: the first job end warms the generation: 120 ms from then on; a cancelled end is not sent as one
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

@@ -1,5 +1,6 @@
 ea44: the chaos fallbackFail hook does nothing (the S7d arm would test no failure). Red: apps/output/src/asset.worker.test.ts 'the chaos fallback failure (E-arms S7d) ...'.
 Run: pnpm mutate ea44 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > the chaos fallback failure \(E-arms S7d\) makes a live fallback draw fail, in test mode only
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index dc2b8ce..d9661e8 100644

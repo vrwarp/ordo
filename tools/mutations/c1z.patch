@@ -1,5 +1,8 @@
 c1z: a ready GO still posts the fallback (Q119: a fast GO must add zero worker work). Red: apps/output/src/picture-link.test.ts 'probe ready at the GO ...'.
 Run: pnpm mutate c1z -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > probe ready at the GO: one flipCue, zero fallback and zero picture jobs \(test 4\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > a flipAck 'missing' of the picture starts the fallback at once and keeps due \(test 5\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > probe ready at the GO: one flipCue, zero fallback and zero picture jobs \(test 4\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

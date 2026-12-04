@@ -1,5 +1,6 @@
 c1c: the gate treats an unknown hub answer as on (!== 'off'). Red: apps/output/src/picture-gate.test.ts 'is on only for ...'.
 Run: pnpm mutate c1c -- npx vitest run apps/output/src/picture-gate.test.ts
+Expect: apps/output/src/picture-gate\.test\.ts > the B1 picture gate \(guidance 65\) > is on only for the switch on AND the hub saying on; anything unknown is off
 
 diff --git a/apps/output/src/picture-gate.ts b/apps/output/src/picture-gate.ts
 --- a/apps/output/src/picture-gate.ts

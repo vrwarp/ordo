@@ -1,5 +1,6 @@
 c1a: ?res is taken unbounded again (any WxH of 2-5 digits, odd sides kept). Red: apps/output/src/switches.test.ts 'bounds ?res ...'.
 Run: pnpm mutate c1a -- npx vitest run apps/output/src/switches.test.ts
+Expect: apps/output/src/switches\.test\.ts > output resolution \(Q105\.a\) > bounds \?res to 320x180\.\.7680x4320, even sides, and names a refused one \(guidance 65\)
 
 diff --git a/apps/output/src/switches.ts b/apps/output/src/switches.ts
 --- a/apps/output/src/switches.ts

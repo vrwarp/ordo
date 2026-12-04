@@ -1,5 +1,6 @@
 c1x: the trace records with the switch off (a venue output allocates it). Red: apps/output/src/link-trace.test.ts 'never grows past its capacity, and allocates nothing while off'.
 Run: pnpm mutate c1x -- npx vitest run apps/output/src/link-trace.test.ts
+Expect: apps/output/src/link-trace\.test\.ts > B1 link trace \(guidance 62 T1, O9\) > never grows past its capacity, and allocates nothing while off
 
 diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
 --- a/apps/output/src/link-trace.ts

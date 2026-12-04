@@ -1,5 +1,8 @@
 c1aj: the link never finds a picture row (the picture path is unreachable, so the C11 test would prove nothing). Red: apps/output/src/link-core.test.ts 'pictures off ... (C11 ...)' (its 'the guard can fail' part), 'a pictured live cue ...'.
 Run: pnpm mutate c1aj -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > pictures off, unknown, or off at the hub: the message streams are the base path \(C11, guidance 65 T5\)
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > keeps the picture, fallback and stand-in jobs of the live and armed cues across syncs \(guidance 64 T1\)
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a GO cancels the older cue's race before the new live cue's first job \(guidance 64 T3\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

@@ -1,5 +1,8 @@
 c1aa: the fallback is not cancelled when the picture lands first (m4). Red: apps/output/src/picture-link.test.ts 'picture first: the fallback is cancelled once ...'.
 Run: pnpm mutate c1aa -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > picture first: the fallback is cancelled once, one flipCue, a late fallback never flips \(test 6\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > a flipAck 'missing' of the picture starts the fallback at once and keeps due \(test 5\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > picture first: the fallback is cancelled once, one flipCue, a late fallback never flips \(test 6\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts
