@@ -140,3 +140,56 @@ export function armIOutcome(
     ],
   };
 }
+
+/**
+ * The GO marks of a window for `classifyLost` (flipring.ts): every GO the link received after `since` (mono), with
+ * its GO number as `gen` (a ring flip carries the same number; a base-path flip carries 0 and is matched by cue).
+ */
+export function goMarks(
+  s: Pick<Snap, 'gos'>,
+  since: number,
+): { cue: number; at: number; gen: number; schedMs?: number }[] {
+  return s.gos
+    .filter((g) => g.mono > since)
+    .map((g) => {
+      if (g.go === undefined) throw new Error(`trace 'go' seq ${g.seq} has no GO number`);
+      return {
+        cue: g.cue,
+        at: g.mono,
+        gen: g.go,
+        ...(g.schedMs !== undefined ? { schedMs: g.schedMs } : {}),
+      };
+    });
+}
+
+/** The trace's give-up records as `classifyLost` reads them (each with its GO number). */
+export function giveupMarks(
+  trace: LinkTraceSnapshot,
+): { mono: number; cue: number; lateness: number; gen?: number }[] {
+  return trace.records
+    .filter((r) => r.kind === 'giveup')
+    .map((r) => ({
+      mono: r.mono,
+      cue: r.cue,
+      lateness: r.lateness ?? 0,
+      ...(r.go !== undefined ? { gen: r.go } : {}),
+    }));
+}
+
+/** The worker's job run times by kind ('jobstart' to 'jobend' of one key and job), ms, for the printed costs. */
+export function jobCosts(trace: LinkTraceSnapshot): Map<string, number[]> {
+  const open = new Map<string, LinkTraceRecord>();
+  const out = new Map<string, number[]>();
+  for (const r of trace.records) {
+    const id = `${r.gen ?? ''}|${r.key}|${r.job ?? ''}`;
+    if (r.kind === 'jobstart') open.set(id, r);
+    else if (r.kind === 'jobend' && !r.cancelled) {
+      const s = open.get(id);
+      if (!s) continue;
+      open.delete(id);
+      const k = r.jobKind ?? 'other';
+      out.set(k, [...(out.get(k) ?? []), r.mono - s.mono]);
+    }
+  }
+  return out;
+}

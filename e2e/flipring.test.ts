@@ -704,6 +704,19 @@ describe('classifyLost per GO (guidance 71)', () => {
     expect(excusedVerdict(ARM, mk(3), mk(1)).ok).toBe(true);
   });
 
+  it('Q141: the scheduled wait is subtracted from a stand-in hold only', () => {
+    const one = (what: 'standin' | 'picture') =>
+      classifyLost({
+        arm: ARM,
+        gos: [{ cue: 1, at: 1000, gen: 1, schedMs: 10 }],
+        ring: rf([[1, 1190, 1, what]]),
+        takenAt: TAKEN,
+      }).gos[0]!;
+    expect(one('standin').cls).toBe('standin');
+    expect(one('standin').hold!.effectiveMs).toBe(180);
+    expect(one('picture').cls).toBe('late');
+  });
+
   it('T27: the send time is printed and never changes a class', () => {
     const c = classifyLost({
       arm: ARM,

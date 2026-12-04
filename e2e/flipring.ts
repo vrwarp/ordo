@@ -221,7 +221,15 @@ export function holdVerdict(
  * and hold run (restart and take-over arms only). `sentAt`: the test's own send of the GO (mono, same machine), for
  * the printed click-to-flip figure (guidance 3 A8; never changes a class).
  */
-export type GoMark = { cue: number; at: number; gen?: number; dueFrom?: number; sentAt?: number };
+export type GoMark = {
+  cue: number;
+  at: number;
+  gen?: number;
+  dueFrom?: number;
+  sentAt?: number;
+  /** The 'go' record's `schedMs`: subtracted from a STAND-IN hold only (owner Q141), never from another. */
+  schedMs?: number;
+};
 
 export type GoClass = 'ok' | 'standin' | 'late' | 'superseded' | 'unseen' | 'stale';
 
@@ -409,6 +417,7 @@ export function classifyLost(input: {
           holdMs: flipAt - from,
           ...(input.holdsByIndex?.get(i) ??
             holdInputsFor(go, flipAt, successorAt, input.lagGaps, input.giveups)),
+          ...(flip!.what === 'standin' && go.schedMs !== undefined ? { schedMs: go.schedMs } : {}),
         },
         boundMs,
       );
