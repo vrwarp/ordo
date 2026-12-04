@@ -1,4 +1,5 @@
 c1z: a ready GO still posts the fallback (Q119: a fast GO must add zero worker work). Red: apps/output/src/picture-link.test.ts 'probe ready at the GO ...'.
+Run: pnpm mutate c1z -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

@@ -1,4 +1,5 @@
 c1aa: the fallback is not cancelled when the picture lands first (m4). Red: apps/output/src/picture-link.test.ts 'picture first: the fallback is cancelled once ...'.
+Run: pnpm mutate c1aa -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

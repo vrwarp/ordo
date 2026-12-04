@@ -1,4 +1,5 @@
 c1ab: a newer GO does not cancel the older cue's picture and stand-in (m6). Red: apps/output/src/picture-link.test.ts 'fallback first, then a newer GO ...', 'a newer GO cancels the older cue's jobs ...'.
+Run: pnpm mutate c1ab -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

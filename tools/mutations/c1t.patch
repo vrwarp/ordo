@@ -1,4 +1,5 @@
 c1t: the link trace never counts what it overwrote (dropped 0). Red: apps/output/src/link-trace.test.ts 'holds the newest capacity records ...'.
+Run: pnpm mutate c1t -- npx vitest run apps/output/src/link-trace.test.ts
 
 diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
 --- a/apps/output/src/link-trace.ts

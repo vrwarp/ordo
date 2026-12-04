@@ -1,4 +1,5 @@
 c1bb: the fill never waits at its gate. Red: apps/output/src/opfs.test.ts 'waits at the gate before a download, ...'.
+Run: pnpm mutate c1bb -- npx vitest run apps/output/src/opfs.test.ts
 
 diff --git a/apps/output/src/opfs.ts b/apps/output/src/opfs.ts
 --- a/apps/output/src/opfs.ts

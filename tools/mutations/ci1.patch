@@ -1,4 +1,5 @@
 ci1: the GO's expectFlip names only the slide's fallback key, not its picture (C1-int R1). Red: apps/output/src/picture-link.test.ts "R1: an older arm ..." (all three delays) and "R3: a two-layer cue ...", real and fake sides.
+Run: pnpm mutate ci1 -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index 64d7374..b88603f 100644

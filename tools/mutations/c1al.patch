@@ -1,4 +1,5 @@
 c1al: a re-draw of the cue on screen races as a first draw (a stand-in over a correct slide, guidance 1 #14). Red: apps/output/src/picture-link.test.ts 'a re-draw of the cue on screen never gives up to a stand-in ...'.
+Run: pnpm mutate c1al -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

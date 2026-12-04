@@ -1,4 +1,5 @@
 c1p: judged before the generation's first beat. Red: apps/output/src/watchdog.test.ts 'is not judged before ...'.
+Run: pnpm mutate c1p -- npx vitest run apps/output/src/watchdog.test.ts
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

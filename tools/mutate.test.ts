@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -26,6 +26,31 @@ describe('B1 mutations', () => {
       expect(text.split('\n')[0], f).toMatch(new RegExp(`^${id}: .*Red: `));
       expect(text, f).toContain('\ndiff --git ');
     }
+  });
+
+  it('every header is well formed: Run lines name their own id, Expect lines follow a Run and compile, one Build at most', () => {
+    for (const f of patches) {
+      const text = readFileSync(join(DIR, f), 'utf8');
+      const id = f.replace(/\.patch$/, '');
+      const head = text.slice(0, text.indexOf('\ndiff --git ')).split('\n');
+      let runs = 0;
+      let builds = 0;
+      for (const l of head.slice(1)) {
+        if (l.startsWith('Run: ')) {
+          expect(l, f).toMatch(new RegExp(`^Run: pnpm mutate ${id} -- \\S`));
+          runs++;
+        } else if (l.startsWith('Expect: ')) {
+          expect(runs, `${f}: an Expect before any Run`).toBeGreaterThan(0);
+          expect(() => new RegExp(l.slice(8)), f).not.toThrow();
+        } else if (l.startsWith('Build: ')) builds++;
+      }
+      expect(runs, `${f}: a Run line`).toBeGreaterThan(0);
+      expect(builds, f).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('no mutation is applied (the runner lock is absent)', () => {
+    expect(existsSync(join(DIR, '.applied'))).toBe(false);
   });
 
   it.each(patches)('%s applies to the code as it stands', (f) => {

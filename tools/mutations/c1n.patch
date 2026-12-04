@@ -1,4 +1,5 @@
 c1n: a beat counts as live progress (HUNG unreachable, guidance 6 #1). Red: apps/output/src/watchdog.test.ts 'beats alone for 2 s ... HUNG at 400'.
+Run: pnpm mutate c1n -- npx vitest run apps/output/src/watchdog.test.ts
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

@@ -1,4 +1,5 @@
 c1j: check() is a no-op, only the timer fires the give-up (m7: a late timer makes a long hold). Red: apps/output/src/giveup-clock.test.ts 'fires once ...', 'a check alone fires it ...'.
+Run: pnpm mutate c1j -- npx vitest run apps/output/src/giveup-clock.test.ts
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 --- a/apps/output/src/giveup-clock.ts

@@ -1,4 +1,5 @@
 c1ac: the give-up flips the stand-in key whether or not the slot holds it (Q131 broken). Red: apps/output/src/picture-link.test.ts 'Q131: nothing held and no stand-in ...'.
+Run: pnpm mutate c1ac -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

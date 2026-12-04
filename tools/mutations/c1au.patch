@@ -1,4 +1,5 @@
 c1au: a pictured GO cancels the older cue's fallback only at the end of the sync, after the new cue's jobs. Red: apps/output/src/link-core.test.ts 'a GO cancels the older cue's race before the new live cue's first job (guidance 64 T3)'.
+Run: pnpm mutate c1au -- npx vitest run apps/output/src/link-core.test.ts
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

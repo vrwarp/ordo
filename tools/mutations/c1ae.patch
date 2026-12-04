@@ -1,4 +1,5 @@
 c1ae: a GO to the armed cue cancels and resends its picture instead of rerank (D7). Red: apps/output/src/picture-link.test.ts 'a GO to the armed cue whose picture is still in flight ...'.
+Run: pnpm mutate c1ae -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

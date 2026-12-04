@@ -1,4 +1,5 @@
 c1ai: the link ignores the picture gate (?picture=off, unknown or off hub answers take the picture path; m22/m13). Red: apps/output/src/link-core.test.ts 'pictures off, unknown, or off at the hub: ... base path (C11 ...)'.
+Run: pnpm mutate c1ai -- npx vitest run apps/output/src/link-core.test.ts
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

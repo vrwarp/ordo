@@ -1,4 +1,5 @@
 c1ba: the fill takes every picture baked during the service, 3840 ones too. Red: apps/output/src/link-core.test.ts 'the fill fetches the pictures baked during the service no wider than a screen decodes (guidance 63 1c, T1b)'.
+Run: pnpm mutate c1ba -- npx vitest run apps/output/src/link-core.test.ts
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index e7a862f..903406a 100644
 --- a/apps/output/src/link-core.ts

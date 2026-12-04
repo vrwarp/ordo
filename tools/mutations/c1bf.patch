@@ -1,4 +1,5 @@
 c1bf: every gone report is traced, the base path's content too. Red: apps/output/src/picture-link.test.ts 'base-path content held ('other') is neither kept nor traced; kept keys stay bounded'.
+Run: pnpm mutate c1bf -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

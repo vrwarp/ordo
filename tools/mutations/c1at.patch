@@ -1,4 +1,5 @@
 c1at: an asset worker given up stays down (no revive a minute later). Red: apps/output/src/wire-plan.test.ts 'the asset worker is not fatal: pictures off, one revive a minute later'.
+Run: pnpm mutate c1at -- npx vitest run apps/output/src/wire-plan.test.ts
 
 diff --git a/apps/output/src/wire-plan.ts b/apps/output/src/wire-plan.ts
 --- a/apps/output/src/wire-plan.ts

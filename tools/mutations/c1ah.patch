@@ -1,4 +1,5 @@
 c1ah: the give-up writes no 'giveup' record (no lateness to subtract, guidance 6 #6). Red: apps/output/src/picture-link.test.ts 'nothing held at +150 but the stand-in ...', 'Q131 ...', 'the give-up is checked on every message ...'.
+Run: pnpm mutate c1ah -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

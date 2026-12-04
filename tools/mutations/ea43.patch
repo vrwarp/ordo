@@ -1,0 +1,16 @@
+ea43: the LibreOffice hub's PR-CI arms are registered untagged (they would run in the PR job, not nightly at retries 0). Red: e2e/prerender-nightly.test.ts 'the LibreOffice file has tests and every one is @nightly'.
+Run: pnpm mutate ea43 -- npx vitest run e2e/prerender-nightly.test.ts
+
+diff --git a/e2e/prerender-arms.ts b/e2e/prerender-arms.ts
+index f4db48c..08e8c50 100644
+--- a/e2e/prerender-arms.ts
++++ b/e2e/prerender-arms.ts
+@@ -175,7 +175,7 @@ export function pictureArms(o: ArmsOptions): void {
+   const PORT = o.port;
+   type Body = Parameters<typeof test>[2];
+   /** A PR-CI arm: untagged on the hub without LibreOffice, @nightly on the LibreOffice hub. */
+-  const arm = (title: string, body: Body) => test(title, o.lo ? { tag: '@nightly' } : {}, body);
++  const arm = (title: string, body: Body) => test(title, {}, body);
+   /** A long arm: @nightly on both hubs. */
+   const nightly = (title: string, body: Body) => test(title, { tag: '@nightly' }, body);
+   let hub: HubProcess;

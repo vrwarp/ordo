@@ -1,4 +1,5 @@
 c1av: every sync of the live cue counts as a re-draw (its jobs sent again). Red: apps/output/src/link-core.test.ts 'keeps the picture, fallback and stand-in jobs of the live and armed cues across syncs (guidance 64 T1)'.
+Run: pnpm mutate c1av -- npx vitest run apps/output/src/link-core.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

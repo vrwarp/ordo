@@ -1,4 +1,5 @@
 c1i: the give-up fires on every check after due (no once guard) and records no lateness. Red: apps/output/src/giveup-clock.test.ts 'fires once, with its own lateness'.
+Run: pnpm mutate c1i -- npx vitest run apps/output/src/giveup-clock.test.ts
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 --- a/apps/output/src/giveup-clock.ts

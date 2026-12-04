@@ -1,4 +1,5 @@
 ci3: the asset worker honours a 'chaos' message from the link port too (not only the main thread). Red: apps/output/src/asset.worker.test.ts "the chaos hooks (C1-int, guidance 78 P-a) act only in test mode ...".
+Run: pnpm mutate ci3 -- npx vitest run apps/output/src/asset.worker.test.ts
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index 4b24922..8c6beb7 100644

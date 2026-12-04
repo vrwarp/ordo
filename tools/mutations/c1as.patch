@@ -1,4 +1,5 @@
 c1as: an asset restart closes and replaces the render port too. Red: apps/output/src/link-core.test.ts 'ports without a render port: the flipCue in flight is acked on the kept port, the old asset port closes'.
+Run: pnpm mutate c1as -- npx vitest run apps/output/src/link-core.test.ts
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

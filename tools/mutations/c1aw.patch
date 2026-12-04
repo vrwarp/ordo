@@ -1,4 +1,5 @@
 c1aw: a scheduled GO's wait counts as hold (due ignores its start). Red: apps/output/src/giveup-clock.test.ts 'a scheduled GO: the wait until its start is not hold (due = start + 150)', apps/output/src/picture-link.test.ts 'a scheduled GO (the hub at 500 ms ahead): ...'.
+Run: pnpm mutate c1aw -- npx vitest run apps/output/src/giveup-clock.test.ts apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
 --- a/apps/output/src/giveup-clock.ts

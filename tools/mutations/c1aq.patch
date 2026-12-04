@@ -1,4 +1,5 @@
 c1aq: PictureLink keeps and traces every held key, base content included, without bound (a leak and a trace that outgrows its per-GO budget). Red: apps/output/src/picture-link.test.ts 'base-path content held (other) is neither kept nor traced ...'.
+Run: pnpm mutate c1aq -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

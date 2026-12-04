@@ -1,4 +1,5 @@
 c1ak: the link fills every manifest file, 3840-only picture files included (guidance 63 step 1a undone). Red: apps/output/src/link-core.test.ts 'the fill never fetches a file only a 3840 picture row names ...'.
+Run: pnpm mutate c1ak -- npx vitest run apps/output/src/link-core.test.ts
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index e7a862f..1b4bcf2 100644
 --- a/apps/output/src/link-core.ts

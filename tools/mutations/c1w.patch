@@ -1,4 +1,5 @@
 c1w: any key is stored (a URL with its token reaches the trace). Red: apps/output/src/link-trace.test.ts 'never stores a key that is not a cache key ...'.
+Run: pnpm mutate c1w -- npx vitest run apps/output/src/link-trace.test.ts
 
 diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
 --- a/apps/output/src/link-trace.ts

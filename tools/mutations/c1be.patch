@@ -1,4 +1,5 @@
 c1be: every held report is traced twice (more records a GO than the trace was sized for). Red: apps/output/src/picture-link.test.ts 'a 333 s arm-N cadence does not wrap: ...'.
+Run: pnpm mutate c1be -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

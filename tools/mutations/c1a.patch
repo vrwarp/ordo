@@ -1,4 +1,5 @@
 c1a: ?res is taken unbounded again (any WxH of 2-5 digits, odd sides kept). Red: apps/output/src/switches.test.ts 'bounds ?res ...'.
+Run: pnpm mutate c1a -- npx vitest run apps/output/src/switches.test.ts
 
 diff --git a/apps/output/src/switches.ts b/apps/output/src/switches.ts
 --- a/apps/output/src/switches.ts

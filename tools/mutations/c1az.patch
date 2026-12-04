@@ -1,4 +1,5 @@
 c1az: pictures rank as any image (fonts, images, the rest). Red: apps/output/src/fill-order.test.ts 'fonts, media images and near pictures, ...', apps/output/src/link-core.test.ts 'the fill takes pictures after the media ...'.
+Run: pnpm mutate c1az -- npx vitest run apps/output/src/fill-order.test.ts apps/output/src/link-core.test.ts
 
 diff --git a/apps/output/src/fill-order.ts b/apps/output/src/fill-order.ts
 --- a/apps/output/src/fill-order.ts

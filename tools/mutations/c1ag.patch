@@ -1,4 +1,5 @@
 c1ag: the next cue is armed before the live flip is acked (D4: its stand-in would be refused). Red: apps/output/src/picture-link.test.ts 'the armed cue is armed after the live flip is acked ...'.
+Run: pnpm mutate c1ag -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index 80f816c..62bbf9f 100644

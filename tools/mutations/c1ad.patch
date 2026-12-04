@@ -1,4 +1,5 @@
 c1ad: a flipAck 'missing' waits for the give-up instead of starting the fallback at once (m10). Red: apps/output/src/picture-link.test.ts "a flipAck 'missing' of the picture ...".
+Run: pnpm mutate c1ad -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

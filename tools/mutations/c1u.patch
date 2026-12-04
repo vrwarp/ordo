@@ -1,4 +1,5 @@
 c1u: the link trace pushes past its capacity (grows without bound). Red: apps/output/src/link-trace.test.ts 'never grows past its capacity ...'.
+Run: pnpm mutate c1u -- npx vitest run apps/output/src/link-trace.test.ts
 
 diff --git a/apps/output/src/link-trace.ts b/apps/output/src/link-trace.ts
 --- a/apps/output/src/link-trace.ts

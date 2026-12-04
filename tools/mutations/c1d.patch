@@ -1,4 +1,5 @@
 c1d: a stale restart request acts anyway. Red: apps/output/src/picture-gate.test.ts 'drops a restart request ...'.
+Run: pnpm mutate c1d -- npx vitest run apps/output/src/picture-gate.test.ts
 
 diff --git a/apps/output/src/picture-gate.ts b/apps/output/src/picture-gate.ts
 --- a/apps/output/src/picture-gate.ts

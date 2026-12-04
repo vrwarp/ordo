@@ -1,4 +1,5 @@
 ci2: LayerStack.expectFlip keeps one key a layer (the second replaces the first). Red: packages/renderer/src/stacks.test.ts "expectFlip names two keys of one layer ...", apps/output/src/render-side.contract.test.ts "expectFlip may name two keys of one layer ..." (real), apps/output/src/picture-link.test.ts R1 and R3 on the real sides.
+Run: pnpm mutate ci2 -- npx vitest run packages/renderer/src/stacks.test.ts apps/output/src/render-side.contract.test.ts apps/output/src/picture-link.test.ts
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
 index aa1b158..082fd8b 100644

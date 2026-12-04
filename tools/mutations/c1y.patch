@@ -1,4 +1,5 @@
 c1y: the probe takes a held stand-in as ready (D5 broken: a text-only stand-in stays for good). Red: apps/output/src/picture-link.test.ts 'the armed stand-in in the slot at the GO is not ready ...'.
+Run: pnpm mutate c1y -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts

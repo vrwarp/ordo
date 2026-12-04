@@ -1,4 +1,5 @@
 c1am: the link answers trace and ring probes outside test mode (keys and timings on a venue output). Red: apps/output/src/link-core.test.ts 'answers the trace at once and the ring ...'.
+Run: pnpm mutate c1am -- npx vitest run apps/output/src/link-core.test.ts
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts

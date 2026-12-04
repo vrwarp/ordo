@@ -1,4 +1,5 @@
 c1o: the link's own lag never defers the verdict. Red: apps/output/src/watchdog.test.ts 'defers once ...'.
+Run: pnpm mutate c1o -- npx vitest run apps/output/src/watchdog.test.ts
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

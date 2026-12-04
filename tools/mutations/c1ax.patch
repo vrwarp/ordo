@@ -1,4 +1,5 @@
 c1ax: a pictured cue's other layers flip by themselves at the GO (rule g off). Red: apps/output/src/link-core.test.ts 'rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it (guidance 59)'.
+Run: pnpm mutate c1ax -- npx vitest run apps/output/src/link-core.test.ts
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts
