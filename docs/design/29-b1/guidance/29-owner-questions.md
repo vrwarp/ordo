@@ -153,3 +153,45 @@ looks hung) on the 2-CPU hub: the watchdog would then restart a healthy worker, 
   same words.
 
 ## Folder re-check
+
+Re-checked at 2026-12-04 00:54Z: files 21-28 and 30-80 are now present. Read only by grep for owner items (time
+limit), not in full. They add three questions for B1 and several for later; nothing in them changes Q130-Q135.
+21 and 42 (contract freeze) already apply decision O4 (SILENT 120 / HUNG 400); 21's D3 and D6 are "tell the owner".
+
+### Q136. How the pull request is merged (from 28-pr-merge.md:82-88)
+
+The branch history holds working notes that the final files no longer have (among them a line naming an AI model,
+plan :312, and session notes).
+- (a) RECOMMENDED if your "name no AI model" rule covers the history of main: squash into one commit. Consequence:
+  those notes never enter main's history; main gets one very large commit, and "version bump as the last commit"
+  (Q122) is no longer visible on main.
+- (b) Merge commit, as the four earlier waves; the PR says the history holds working notes. Consequence: the notes
+  stay in main's history for good. This is the default if you do not answer.
+- (c) Rewrite the branch history first (force push), then merge commit. Consequence: clean history and separate
+  commits, but review links to old commits break; never done without your word.
+
+### Q137. Time for the final gate (from 27-gate-driver.md:300-306)
+
+One clean pass of the gate is about 15 machine-hours, and one stop with a fix is likely, so about 25-30 hours in
+all; the plan's 12-hour figure cannot be met.
+- (a) RECOMMENDED. Keep 12 hours for the blocking runs and run the printed-only runs (report-only arms, arm E)
+  after it as evidence on the same code; arm H runs shortened from 10 to 6 windows only if the off-against-off
+  check still passes 30 of 30. Consequence: no blocking count changes; the evidence runs finish a few hours later.
+- (b) Raise the limit to 18 hours per attempt and keep everything as planned. Consequence: simplest, slowest.
+- (c) Cut run counts (30 to 20). NOT advised: at 20 clean runs a fault as frequent as 1 in 7 can still pass.
+
+### Q138. Is the "no picture yet" line critical or a warning? (from 40-operator-ux.md Q-UX3; ask with Q132)
+
+- (a) RECOMMENDED: keep it critical in B1 (your earlier decision), revisit with the picture card next release.
+  Consequence: at venues' first weeks a red-level line appears on most heavy decks though nothing is broken.
+- (b) Make it a warning now; a slide whose file is missing stays critical. Consequence: calmer banner, but a
+  wording and test change late in B1.
+
+Extends Q131 (ask together): a photo-only slide has no text for a stand-in (40 Q-UX1b). Under Q131 (a) the
+previous slide stays until the photo is ready; say so in the question. 40 Q-UX1 (stand-in text first, against
+holding the previous slide up to 0.45 s) reopens Q125 and needs a screen recording first: not for B1.
+
+For later, not B1 (do not ask now): 31-byte-budget.md section 7 (fallbacks on a 4K window drawn at 1920; arm N
+blocking at 3840, reversing Q114), 33-bake-3840.md:83 (hub lists 1920 rows only: with O3 above this needs no
+question in B1), 34 (narrowing Q108), 32 (venue GPU run needs the owner's 30 minutes), 40 Q-UX4/Q-UX5.
+Correction for 36-backlog.md item 22 and 40:102: the Q78.a words are not lost (recovered-history.md:691).
