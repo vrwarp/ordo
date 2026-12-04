@@ -2641,6 +2641,40 @@ describe('asset worker: B1 picture jobs', () => {
     fromMain(base);
   });
 
+  it("a fallback held by the chaos delay is a slow slide draw, not a hung one: it makes live progress each slice (the watchdog's HUNG is for a job with none)", async () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    fromMain({ ...base, testMode: true });
+    fromMain({ t: 'chaos', fallbackDelay: 300 });
+    try {
+      replies.length = 0;
+      send({
+        t: 'job',
+        job: slideJob({ video: undefined, key: 'chf7' }),
+        role: 'live',
+        fallback: { fallbackFor: 'ch7', rank: 0, gen: 3, job: 28, go: 1 },
+      });
+      await vi.waitFor(() => expect(replies.some((r) => r.t === 'done' && r.key === 'chf7')).toBe(true));
+      const done = replies.findIndex((r) => r.t === 'done' && r.key === 'chf7');
+      const beats = replies.slice(0, done).filter((r) => r.t === 'beat') as Extract<
+        FromAsset,
+        { t: 'beat' }
+      >[];
+      // The longest stretch with no live work event while the job was held (the watchdog's HUNG measure): about
+      // one slice (SLICE_CAP_MS 50), never the whole 300 ms hold.
+      let still = 0;
+      for (let k = 1, since = beats[0]!.at; k < beats.length; k++) {
+        if (beats[k]!.liveWork !== beats[k - 1]!.liveWork) since = beats[k]!.at;
+        still = Math.max(still, beats[k]!.at - since);
+      }
+      expect(beats.length).toBeGreaterThan(4);
+      expect(still).toBeLessThan(2 * SLICE_CAP_MS);
+    } finally {
+      fromMain({ t: 'chaos', fallbackDelay: 0 });
+      fromMain(base);
+    }
+  });
+
   it('a picture or fallback cancelled while a chaos delay holds it never starts (the delay models a slow job, not one past its cancel)', async () => {
     const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
     const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;

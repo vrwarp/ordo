@@ -79,6 +79,7 @@ import {
   monoNow,
   PICTURE_MAX_WIDTH,
   type PictureJob,
+  SLICE_CAP_MS,
   unhandled,
 } from './picture-contract.ts';
 import { type DecodeResult, PictureQueue, type Run, type StandInResult } from './picture-decode.ts';
@@ -507,11 +508,19 @@ const pictures = new PictureQueue<ImageBitmap>({
     // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation and job).
     fallbackIds.set(job, ids);
     let go = false;
-    // Test mode's fallback delay: a cancel during it ends the job unstarted (as the lanes drop a queued one).
-    const push = (x: Parameters<typeof lanes.push>[0]) =>
-      chaos.fallbackDelay
-        ? setTimeout(() => (r.cancelled ? settled() : lanes.push(x)), chaos.fallbackDelay)
-        : lanes.push(x);
+    // Test mode's fallback delay models a SLOW slide draw, not a hung one: a work event each slice (SLICE_CAP_MS,
+    // as the lanes' slice ends) while it is held, so the watchdog's HUNG (no progress for 400 ms) does not judge
+    // it. A cancel during it ends the job unstarted (as the lanes drop a queued one).
+    const push = (x: Parameters<typeof lanes.push>[0]) => {
+      const ms = chaos.fallbackDelay;
+      if (!ms) return lanes.push(x);
+      const slices = setInterval(() => pictures.progress(job.key), SLICE_CAP_MS);
+      setTimeout(() => {
+        clearInterval(slices);
+        if (r.cancelled) settled();
+        else lanes.push(x);
+      }, ms);
+    };
     push({
       key: job.key,
       chain: `layer ${job.layer}`,
