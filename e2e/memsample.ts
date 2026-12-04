@@ -1,17 +1,20 @@
 /**
  * B1 "Pictures on": memory samples of arm N (the 222-GO memory window, design/29 B1; rebuild plan Track E). Pure
- * helpers, unit-tested in memsample.test.ts; the arm supplies the reader (a CDP or `performance` heap figure of the
- * output page) and the numbers.
+ * helpers, unit-tested in memsample.test.ts; the arm's reader is `procPssReader`: the summed PSS of every Chromium
+ * process (never the page JS heap: bitmaps live in workers and the GPU process; guidance 3 A12, 12 B1, 73), and
+ * `bitmapBalance` judges the output's bitmap counters, which see what bytes do not.
  *
  * RECONSTRUCTION: the round-8 `memBounds` source was lost; its name and its use (arm N's S5 memory figures, "with a
- * deadline") survived. The rules here are stated, not recovered: enough samples after a warm-up, an optional ceiling,
- * and the late-window median no larger than the early-window median times a growth ratio. The arm names its ceiling
- * and ratio and says why; nothing here is an owner bound.
+ * deadline") survived. The rules here are stated, not recovered: enough samples after a warm-up, a ceiling, and the
+ * late-window median no larger than the early-window median times a growth ratio. Both bounds are REQUIRED; the arm
+ * names them and says why; nothing here is an owner bound.
  *
  * The deadline: arm N hung for an hour on the LO hub at 3840 in round 7. `sampleMemory` races every read and the
  * whole run against a deadline and returns `timedOut` with what it has, never hangs; the arm's gate
  * (reportonly.ts `gatedWith`) then fails a blocking arm on it and prints it for a report-only one (Q108, Q114).
  */
+import { readFile } from 'node:fs/promises';
+import type { Browser, CDPSession } from '@playwright/test';
 import { quantile } from './flipring.ts';
 
 export type MemSample = { at: number; bytes: number };
@@ -104,18 +107,23 @@ export type MemVerdict = {
 const MB = 1024 * 1024;
 
 /**
- * Judges arm N's samples: the first `warmup` samples are left out (cold caches, the first decodes); at least
- * `minSamples` (default 6) must remain; the largest must not exceed `ceilingBytes` (when given); and the median of
- * the last third must not exceed the median of the first third times `growthRatio` (when given). A sampling that
- * timed out is not judged here: it fails or prints through the arm's gate first.
+ * Judges arm N's sampling: a sampling that timed out or stopped on a read error FAILS (the arm's gate then decides
+ * whether that fails the run or prints, reportonly.ts); the first `warmup` samples are left out (cold caches, the
+ * first decodes); at least `minSamples` (default 6) must remain; the largest must not exceed `ceilingBytes`; and the
+ * median of the last third must not exceed the median of the first third times `growthRatio`. Both bounds are
+ * required (a missing, zero or NaN one fails).
  */
 export function memBounds(
-  samples: readonly MemSample[],
-  opts: { arm: string; warmup?: number; minSamples?: number; ceilingBytes?: number; growthRatio?: number },
+  sampling: Sampling,
+  opts: { arm: string; warmup?: number; minSamples?: number; ceilingBytes: number; growthRatio: number },
 ): MemVerdict {
-  const judged = samples.slice(opts.warmup ?? 0);
-  const n = judged.length;
   const reasons: string[] = [];
+  if (sampling.timedOut) reasons.push(`sampling timed out: ${sampling.reason ?? 'no reason'}`);
+  else if (sampling.reason) reasons.push(`sampling stopped: ${sampling.reason}`);
+  if (!(opts.ceilingBytes > 0) || !(opts.growthRatio >= 1))
+    reasons.push('ceilingBytes > 0 and growthRatio >= 1 are required');
+  const judged = sampling.samples.slice(opts.warmup ?? 0);
+  const n = judged.length;
   const minSamples = opts.minSamples ?? 6;
   const bytes = judged.map((s) => s.bytes);
   const third = Math.max(1, Math.floor(n / 3));
@@ -136,10 +144,10 @@ export function memBounds(
   }
   if (n < minSamples) reasons.push(`${n} samples after the warm-up, ${minSamples} needed`);
   if (bytes.some((b) => !Number.isFinite(b) || b < 0)) reasons.push('a sample is not a byte count');
-  if (opts.ceilingBytes !== undefined && max > opts.ceilingBytes) {
+  if (max > opts.ceilingBytes) {
     reasons.push(`max ${(max / MB).toFixed(1)} MB > ceiling ${(opts.ceilingBytes / MB).toFixed(1)} MB`);
   }
-  if (opts.growthRatio !== undefined && n >= minSamples && lateMedian > earlyMedian * opts.growthRatio) {
+  if (n >= minSamples && lateMedian > earlyMedian * opts.growthRatio) {
     reasons.push(
       `late median ${(lateMedian / MB).toFixed(1)} MB > early median ${(earlyMedian / MB).toFixed(1)} MB x ${opts.growthRatio}`,
     );
@@ -150,4 +158,108 @@ export function memBounds(
     `${(lateMedian / MB).toFixed(1)} MB, max ${(max / MB).toFixed(1)} MB, slope ${(slopePerMin / MB).toFixed(2)} MB/min: ` +
     (ok ? 'ok' : `FAIL (${reasons.join('; ')})`);
   return { ok, reasons, stats: { n, max, earlyMedian, lateMedian, slopePerMin }, line };
+}
+
+/** `Pss:   123 kB` of /proc/<pid>/smaps_rollup, in bytes; null when the line is missing. */
+export function parsePssKb(rollup: string): number | null {
+  const m = /^Pss:\s+(\d+)\s+kB$/m.exec(rollup);
+  return m ? Number(m[1]) * 1024 : null;
+}
+
+export type Proc = { pid: number; type: string };
+
+/**
+ * Sums PSS over the processes. One that exited between the listing and the read (ENOENT, ESRCH) counts 0; but no
+ * readable 'renderer' or no readable 'browser' process throws: a wrong figure must not look like a small one.
+ */
+export async function sumPss(
+  procs: readonly Proc[],
+  readRollup: (pid: number) => Promise<string>,
+): Promise<number> {
+  let sum = 0;
+  const read = new Set<string>();
+  for (const p of procs) {
+    let text: string;
+    try {
+      text = await readRollup(p.pid);
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === 'ENOENT' || code === 'ESRCH') continue;
+      throw new Error(`PSS of ${p.type} process ${p.pid}: ${String(err)}`);
+    }
+    const b = parsePssKb(text);
+    if (b === null) throw new Error(`PSS of ${p.type} process ${p.pid}: no Pss line`);
+    sum += b;
+    read.add(p.type);
+  }
+  for (const t of ['browser', 'renderer'])
+    if (!read.has(t)) throw new Error(`PSS: no readable ${t} process among ${procs.length}`);
+  return sum;
+}
+
+/**
+ * Arm N's `read`: the summed PSS of every process Chromium lists (browser, renderer, GPU, utility; SwiftShader
+ * textures are ordinary memory of the GPU process). Linux only: elsewhere it throws, and `sampleMemory` turns that
+ * into a stop reason that `memBounds` fails; never a silent fallback to a page heap figure.
+ */
+export function procPssReader(browser: Browser): () => Promise<number> {
+  let cdp: CDPSession | undefined;
+  return async () => {
+    if (process.platform !== 'linux') throw new Error('PSS reader is Linux only');
+    cdp ??= await browser.newBrowserCDPSession();
+    const { processInfo } = (await cdp.send('SystemInfo.getProcessInfo')) as {
+      processInfo: { id: number; type: string }[];
+    };
+    return sumPss(
+      processInfo.map((p) => ({ pid: p.id, type: p.type })),
+      (pid) => readFile(`/proc/${pid}/smaps_rollup`, 'utf8'),
+    );
+  };
+}
+
+/** One worker's bitmap counters (apps/output bitmap counters, test mode). */
+export type WorkerCounts = { created: number; received: number; closed: number; transferred: number };
+
+/**
+ * The output's bitmap accounting at quiescence (guidance 12 B1, 73 1d): what each worker holds open by its counters
+ * equals what its containers hold (render: stacks and stand-in slots; asset: its caches); the render worker holds at
+ * most `perLayer` (6) a layer; every bitmap the asset worker transferred arrived; and the counters saw at least
+ * `minReceived` arrivals (counters never installed read all zeros and would pass the rest).
+ */
+export function bitmapBalance(
+  c: { render: WorkerCounts & { held: number }; asset: WorkerCounts & { cached: number } },
+  opts: { arm: string; layers: number; perLayer?: number; minReceived: number },
+): { ok: boolean; reasons: string[]; line: string } {
+  const reasons: string[] = [];
+  const perLayer = opts.perLayer ?? 6;
+  const all = [
+    c.render.created,
+    c.render.received,
+    c.render.closed,
+    c.render.transferred,
+    c.render.held,
+    c.asset.created,
+    c.asset.received,
+    c.asset.closed,
+    c.asset.transferred,
+    c.asset.cached,
+  ];
+  if (all.some((v) => !Number.isInteger(v) || v < 0)) reasons.push('a count is not a non-negative integer');
+  const rOpen = c.render.created + c.render.received - c.render.closed - c.render.transferred;
+  if (rOpen !== c.render.held)
+    reasons.push(`render: ${rOpen} bitmaps open by the counters, ${c.render.held} held`);
+  if (c.render.held > opts.layers * perLayer)
+    reasons.push(`render: ${c.render.held} held > ${opts.layers} layers x ${perLayer}`);
+  const aOpen = c.asset.created + c.asset.received - c.asset.closed - c.asset.transferred;
+  if (aOpen !== c.asset.cached)
+    reasons.push(`asset: ${aOpen} bitmaps open by the counters, ${c.asset.cached} cached`);
+  if (c.asset.transferred !== c.render.received)
+    reasons.push(`asset transferred ${c.asset.transferred}, render received ${c.render.received}`);
+  if (c.render.received < opts.minReceived)
+    reasons.push(`render received ${c.render.received} bitmaps, at least ${opts.minReceived} expected`);
+  const ok = reasons.length === 0;
+  const line =
+    `${opts.arm}: bitmaps render ${JSON.stringify(c.render)}, asset ${JSON.stringify(c.asset)}: ` +
+    (ok ? 'balanced' : `FAIL (${reasons.join('; ')})`);
+  return { ok, reasons, line };
 }
