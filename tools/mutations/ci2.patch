@@ -1,0 +1,19 @@
+ci2: LayerStack.expectFlip keeps one key a layer (the second replaces the first). Red: packages/renderer/src/stacks.test.ts "expectFlip names two keys of one layer ...", apps/output/src/render-side.contract.test.ts "expectFlip may name two keys of one layer ..." (real), apps/output/src/picture-link.test.ts R1 and R3 on the real sides.
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index aa1b158..082fd8b 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -270,10 +270,8 @@ export class LayerStack<B> {
+    * it (at most two: a GO's fallback and picture on one layer, C1-int R1); '' clears both.
+    */
+   expectFlip(key: string): void {
+-    if (key === '' || this.expectKey === '' || this.expectKey === key) {
+-      this.expectKey = key;
+-      this.expectKey2 = '';
+-    } else this.expectKey2 = key;
++    this.expectKey = key;
++    this.expectKey2 = '';
+   }
+ 
+   /**

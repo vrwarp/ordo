@@ -1,0 +1,14 @@
+ci1: the GO's expectFlip names only the slide's fallback key, not its picture (C1-int R1). Red: apps/output/src/picture-link.test.ts "R1: an older arm ..." (all three delays) and "R3: a two-layer cue ...", real and fake sides.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 64d7374..b88603f 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -396,7 +396,6 @@ export class PictureLink implements PictureClient {
+           // arm that overtakes the flipCue may evict neither (C1-int R1; the stack keeps two expected keys).
+           layers: [
+             { layer: s.layer, key: s.fallbackKey },
+-            ...(e.picFailed ? [] : [{ layer: s.layer, key: s.pictureKey }]),
+             ...(e.drawn ? [] : (this.d.companions?.(e.cue, undefined) ?? [])),
+           ],
+           cue: e.cue,
