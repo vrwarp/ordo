@@ -110,7 +110,10 @@ const RECORDED = {
   // frame loop) are no drawing source of a picture: NOT_PIXELS, proved by guard (c) (bake.ts's closure reaches
   // neither). Their B1 edits (the whole-pixel composite scale, explicit bilinear smoothing equal to the default, the
   // stand-in slot's flip, the drawn-frame count) change no bitmap a bake makes. Recorded in the same commit.
-  digest: '2b0be2b9e5e11483a023944054730ad52bf1c580018aff9f83b3ae91eb7e32ea',
+  // B1 AB2 slice labels (same pixels, PRERENDER_VERSION unchanged): pictures.ts passes a label with each prepare slice
+  // ('picture-prepare', 'picture-first', 'picture-band') to the job's lanes, which only name the step in the job's
+  // timing; the same calls run in the same order (pictures.test.ts). Recorded in the same commit.
+  digest: 'bc4189c0a06f2c9a838e5600aedd68dd4e0585ccefb19b2e9c439ed6daf9d11b',
 };
 
 /** The source without comments and layout. */

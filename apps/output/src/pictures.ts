@@ -87,7 +87,8 @@ export const FRAME_PICTURE_LIMITS: PictureLimits = {
 
 /** How a job runs synchronous work (its turns in the raster lanes) and learns that it was cancelled. */
 export type PreloadSteps = {
-  slice<T>(fn: () => T): Promise<T>;
+  /** `label`: the step, named in the job's timing when its slice is the longest (guidance 56). */
+  slice<T>(fn: () => T, label?: string): Promise<T>;
   check(): void;
 };
 
@@ -114,12 +115,15 @@ async function prepareIn<B extends Bitmap>(
   src: B,
   t: PictureTarget,
 ): Promise<B | undefined> {
-  if (!decoder.prepareSteps) return steps.slice(() => decoder.prepare(src, t));
+  if (!decoder.prepareSteps) return steps.slice(() => decoder.prepare(src, t), 'picture-prepare');
   const g = decoder.prepareSteps(src, t);
   let done = false;
+  // The first band also makes the canvas and the source's mipmaps; the later ones draw their rows.
+  let label = 'picture-first';
   try {
     for (;;) {
-      const r = await steps.slice(() => g.next());
+      const r = await steps.slice(() => g.next(), label);
+      label = 'picture-band';
       if (r.done) {
         done = true;
         return r.value;

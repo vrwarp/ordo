@@ -203,9 +203,11 @@ describe('preloadPictures', () => {
 function counting(cancelAt = Number.POSITIVE_INFINITY) {
   let n = 0;
   let cancelled = false;
+  const labels: (string | undefined)[] = [];
   const steps: PreloadSteps = {
-    async slice(fn) {
+    async slice(fn, label) {
       if (cancelled) throw new Cancelled();
+      labels.push(label);
       const r = fn();
       if (++n >= cancelAt) cancelled = true;
       return r;
@@ -214,7 +216,7 @@ function counting(cancelAt = Number.POSITIVE_INFINITY) {
       if (cancelled) throw new Cancelled();
     },
   };
-  return { steps, slices: () => n, cancel: () => (cancelled = true) };
+  return { steps, slices: () => n, labels, cancel: () => (cancelled = true) };
 }
 
 describe('preloadPictures in the raster lanes (design/27 §7.5)', () => {
@@ -306,6 +308,42 @@ describe('preloadPictures in the raster lanes (design/27 §7.5)', () => {
     ).toBe(true);
     // The first file's target was made and cached; the second one never was.
     expect(fresh.size).toBe(1);
+  });
+
+  it('labels its slices: a whole prepare, the first band of a banded one, its later bands (guidance 56 D)', async () => {
+    // The labels name the step of a long slice in the asset worker's `done` (longestLabel): the first band pays for
+    // the canvas and the source's mipmaps, the later ones for their rows only.
+    const cache = new BitmapCache<Bmp>(DEFAULT_BITMAP_BUDGET, 64);
+    const { d } = decoder();
+    const banded: PictureDecoder<Bmp> = {
+      ...d,
+      *prepareSteps(src, t) {
+        yield;
+        yield;
+        return d.prepare(src, t);
+      },
+    };
+    const s: Slide = { id: 's', objects: [full, image(1, 'm1', { x: 0, y: 0, w: 300, h: 200 })] };
+    const map = { m0: 'h0', m1: 'h1' };
+    const b = counting();
+    (
+      await preloadPictures(cache, banded, map, slidePictures(s, { scale: 1 }), OUT, undefined, b.steps)
+    ).release();
+    const band = ['picture-first', 'picture-band', 'picture-band'];
+    expect(b.labels).toEqual([...band, ...band]);
+    const whole = counting();
+    (
+      await preloadPictures(
+        new BitmapCache<Bmp>(DEFAULT_BITMAP_BUDGET, 64),
+        d,
+        map,
+        slidePictures(s, { scale: 1 }),
+        OUT,
+        undefined,
+        whole.steps,
+      )
+    ).release();
+    expect(whole.labels).toEqual(['picture-prepare', 'picture-prepare']);
   });
 
   it('closes the reduced source when the job is cancelled during the reduce', async () => {
