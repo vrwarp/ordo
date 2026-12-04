@@ -1,0 +1,16 @@
+ea40: classifyLost subtracts no scheduled wait from a stand-in hold (Q141 not applied). Red: e2e/flipring.test.ts 'Q141: the scheduled wait is subtracted from a stand-in hold only'.
+Run: pnpm mutate ea40 -- npx vitest run e2e/flipring.test.ts
+
+diff --git a/e2e/flipring.ts b/e2e/flipring.ts
+index eb1ab49..7ac6319 100644
+--- a/e2e/flipring.ts
++++ b/e2e/flipring.ts
+@@ -417,7 +417,7 @@ export function classifyLost(input: {
+           holdMs: flipAt - from,
+           ...(input.holdsByIndex?.get(i) ??
+             holdInputsFor(go, flipAt, successorAt, input.lagGaps, input.giveups)),
+-          ...(flip!.what === 'standin' && go.schedMs !== undefined ? { schedMs: go.schedMs } : {}),
++
+         },
+         boundMs,
+       );
