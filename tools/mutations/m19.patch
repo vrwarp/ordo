@@ -1,0 +1,18 @@
+m19: (plan m19, liveSince) the first-draw clock gives up at once for a cue live before its first send (due = the GO's receipt, not max(receipt, sendAt) + 150): a window opened on a live cue flips its stand-in or nothing at the send. Red: e2e/prerender.spec.ts 'S7e liveSince: ...' on 'a give-up of the live cue within 150 ms of its first send'; unit: apps/output/src/giveup-clock.test.ts. After a run: pnpm -s build again (the dist holds the mutant).
+Build: pnpm -s build
+Run: pnpm mutate m19 -- npx vitest run apps/output/src/giveup-clock.test.ts
+Run: pnpm mutate m19 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "S7e" --reporter=list,json
+
+diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+index fc28b36..987e638 100644
+--- a/apps/output/src/giveup-clock.ts
++++ b/apps/output/src/giveup-clock.ts
+@@ -67,7 +67,7 @@ export class GiveUpClock {
+     const e = this.e;
+     if (e.due !== undefined) return;
+     e.sendAt = this.deps.now();
+-    e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
++    e.due = e.receipt;
+     this.arm();
+   }
+ 
