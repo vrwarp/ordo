@@ -1,0 +1,14 @@
+c1aj: the link never finds a picture row (the picture path is unreachable, so the C11 test would prove nothing). Red: apps/output/src/link-core.test.ts 'pictures off ... (C11 ...)' (its 'the guard can fail' part), 'a pictured live cue ...'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -715,7 +715,7 @@
+       !r.standby;
+     const row =
+       [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
+-    if (!row) return undefined;
++    if (row || !row) return undefined;
+     const pictureKey = `pic|${row.file}|${row.size}`;
+     if (this.pictures?.hasFailed(pictureKey)) return undefined;
+     const w = Math.min(row.size, PICTURE_MAX_WIDTH);

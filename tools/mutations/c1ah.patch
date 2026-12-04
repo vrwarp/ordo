@@ -1,9 +1,9 @@
-c1ah: the give-up is not recorded when the picture flips at due (guidance 6 #6: no lateness to subtract) and fires before applying. Red: apps/output/src/picture-link.test.ts 'nothing held at +150 but the stand-in ...', 'Q131 ...'.
+c1ah: the give-up writes no 'giveup' record (no lateness to subtract, guidance 6 #6). Red: apps/output/src/picture-link.test.ts 'nothing held at +150 but the stand-in ...', 'Q131 ...', 'the give-up is checked on every message ...'.
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -426,7 +426,8 @@
+@@ -453,7 +453,8 @@
      const fb = this.isHeld(s.fallbackKey);
      const real = e.shown === 'fallback' || e.shown === 'picture';
      const shown = !real && !pic && !fb && standIn ? 'standin' : 'none';
@@ -11,5 +11,5 @@ diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 +    void shown;
 +    void lateness;
      if (real) return;
-     if (pic) return this.flip(e, s.pictureKey, 'picture');
-     if (fb) return this.flip(e, s.fallbackKey, 'fallback');
+     if (pic) {
+       this.flip(e, s.pictureKey, 'picture');

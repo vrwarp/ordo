@@ -2016,3 +2016,117 @@ describe('the saved record of a window (live-by-ref)', () => {
     t.close();
   });
 });
+
+/**
+ * B1 (design/29 b1:chain): the fixture service with every slide pre-rendered (no live set) and a 1920 picture row
+ * per slide in `resolved.prerenders`; synthetic hashes.
+ */
+function pictured(s: LiveState): LiveState {
+  const r = structuredClone(s.resolved!);
+  const rows: NonNullable<typeof r.prerenders> = [];
+  let n = 0;
+  for (const c of s.cues) {
+    if (!c.presentationId || !c.slideId) continue;
+    const find = (o: unknown): object | undefined => {
+      if (!o || typeof o !== 'object') return undefined;
+      const x = o as { id?: unknown; objects?: unknown };
+      if (x.id === c.slideId && Array.isArray(x.objects)) return x;
+      for (const v of Object.values(o)) {
+        const f = find(v);
+        if (f) return f;
+      }
+      return undefined;
+    };
+    const sl = find(r.presentations[c.presentationId]);
+    if (!sl) continue;
+    (sl as { prerender?: unknown }).prerender = { why: [], live: [] };
+    const h = (n++).toString(16).padStart(64, '0');
+    rows.push({ presentationId: c.presentationId, slideId: c.slideId, key: h, size: 1920, file: h });
+  }
+  r.prerenders = rows;
+  return { ...s, resolved: r };
+}
+
+describe('link worker core: B1 pictures (C1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** One run: a pictured service live on cue 0, then cue 1; the streams to render and asset. */
+  async function run(deps: Partial<ConstructorParameters<typeof LinkCore>[0]>, plain = false) {
+    const t = setup(deps);
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const s0 = slideLive(0);
+    const s1 = { ...slideLive(1), seq: 2 };
+    t.hub.emit('state', stateMsg(plain ? s0 : pictured(s0)));
+    await tick(20);
+    t.hub.emit('state', stateMsg(plain ? s1 : pictured(s1)));
+    await tick(20);
+    t.close();
+    // the hub clock offset is measured (resent on a 0.5 ms change), not part of the stream
+    const toRender = t.toRender.filter((m) => m.t !== 'clock');
+    // posts to main: the measured clock and the periodic view are not part of the stream
+    const posts = t.posts.filter((p) => p.t !== 'clock' && p.t !== 'view');
+    return { toRender, toAsset: t.toAsset, posts, core: t.core };
+  }
+  const PICTURE_T = new Set([
+    'flipCue',
+    'expectFlip',
+    'picture',
+    'standIn',
+    'watch',
+    'rerank',
+    'admit',
+    'ring',
+  ]);
+  const pictureMsgs = (r: { toRender: { t: string }[]; toAsset: { t: string }[] }) =>
+    [...r.toRender, ...r.toAsset].filter((m) => PICTURE_T.has(m.t) || 'fallback' in m);
+
+  it('pictures off, unknown, or off at the hub: the message streams are the base path (C11, guidance 65 T5)', async () => {
+    const on = () => Promise.resolve({ prerender: 'on' });
+    const base = await run({ fetchHealth: () => Promise.resolve({ prerender: 'off' }) });
+    const variants = [
+      await run({ picture: 'off', fetchHealth: on }),
+      await run({ picture: 'on', fetchHealth: () => Promise.reject(new Error('offline')) }),
+      await run({ picture: 'on', fetchHealth: () => Promise.resolve({}) }),
+    ];
+    for (const v of variants) {
+      expect(v.toRender).toEqual(base.toRender);
+      expect(v.toAsset).toEqual(base.toAsset);
+      expect(v.posts).toEqual(base.posts);
+      expect(pictureMsgs(v)).toEqual([]);
+    }
+    // a plain service (no picture rows) with the hub on is the base path too
+    const plainOff = await run({ fetchHealth: () => Promise.resolve({ prerender: 'off' }) }, true);
+    const plainOn = await run({ fetchHealth: on }, true);
+    expect(pictureMsgs(plainOn).filter((m) => m.t !== 'watch')).toEqual([]);
+    expect(plainOn.toRender).toEqual(plainOff.toRender);
+    expect(plainOn.toAsset.filter((m) => m.t !== 'watch')).toEqual(plainOff.toAsset);
+    // the guard can fail: pictures on at the hub with rows takes the picture path
+    const pics = await run({ fetchHealth: on });
+    expect(pics.toAsset.some((m) => m.t === 'picture')).toBe(true);
+    expect(pics.toAsset.some((m) => m.t === 'job' && 'fallback' in m)).toBe(true);
+    expect(pics.toRender.some((m) => m.t === 'flip' && m.layer === 1 && m.key !== '')).toBe(false);
+  });
+
+  it('a pictured live cue: watch, then fallback, picture, stand-in in the GO turn; trace records complete', async () => {
+    const pics = await run({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    const kinds = pics.toAsset.map((m) => m.t);
+    expect(kinds[0]).toBe('watch');
+    const job = pics.toAsset.find((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>;
+    expect(job.fallback).toMatchObject({ rank: 0, go: expect.any(Number) });
+    expect(job.job.key.startsWith('sl|')).toBe(true);
+    const p = pics.toAsset.find((m) => m.t === 'picture') as Extract<ToAsset, { t: 'picture' }>;
+    expect(p.job).toMatchObject({ role: 'live', rank: 1, w: 1920, h: 1080 });
+    expect(p.job.key).toBe(`pic|${p.job.hash}|1920`);
+    const snap = pics.core.traceSnapshot();
+    expect(snap.dropped).toBe(0);
+    expect(snap.records.map((r) => r.kind)).toEqual(expect.arrayContaining(['go', 'send', 'fbstart']));
+  });
+});

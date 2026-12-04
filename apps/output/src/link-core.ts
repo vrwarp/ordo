@@ -15,6 +15,7 @@ import {
   drawnMediaIds,
   isHiddenCue,
   playableFile,
+  screenFiles,
   stillFile,
 } from '@ordo/domain';
 import { checkInvariants, reduce, startSlideSound } from '@ordo/live-state';
@@ -81,7 +82,17 @@ import {
   findCorrupt,
   fillStreaming,
 } from './opfs.ts';
-import { type PictureClient, type PictureSwitch, unhandled } from './picture-contract.ts';
+import { LinkTrace } from './link-trace.ts';
+import {
+  type FallbackFields,
+  type LinkTraceSnapshot,
+  PICTURE_MAX_WIDTH,
+  type PictureSwitch,
+  monoNow,
+  unhandled,
+} from './picture-contract.ts';
+import { picturesOn } from './picture-gate.ts';
+import { PictureLink, type PicturedSlide } from './picture-link.ts';
 
 const DELIVERED_GRACE_MS = 1500;
 const ERROR_RETRY_MS = 3000;
@@ -295,7 +306,13 @@ export class LinkCore {
    * B1 (picture-contract.ts `PictureClient`, Track C1): the link's picture half, fed only from `onRender` and
    * `onAsset`. Undefined = pictures off = main's behaviour (the base path).
    */
-  private pictures?: PictureClient;
+  private pictures?: PictureLink;
+  /** The hub's public health `prerender` answer (undefined: not known yet; the gate is then off). */
+  private hubPrerender: unknown;
+  /** Whether the picture path ran on the last sync (a change turns the race off once). */
+  private picturesWereOn = false;
+  /** B1 link trace (O9: records only in test mode). */
+  private readonly trace: LinkTrace;
   private delivered = new Map<string, number>();
   /** Arm errors by key; the key is not tried again before `until`. */
   private errors = new Map<string, { error: string; at: number; until: number }>();
@@ -436,6 +453,10 @@ export class LinkCore {
 
   private deps: LinkCoreDeps;
   constructor(deps: LinkCoreDeps) {
+    this.trace = new LinkTrace(
+      { now: Date.now, mono: monoNow },
+      { enabled: deps.testMode, strict: deps.testMode },
+    );
     this.deps = deps;
     this.link = deps.link;
     this.store = deps.store;
@@ -543,6 +564,10 @@ export class LinkCore {
     this.requestSync();
 
     this.link.mirror.on('change', ({ event }) => {
+      // B1: the GO is stamped here, in the handler, before the state is applied (the 150 ms anchor, Q127.a).
+      const ev = event as { k?: string; cueIndex?: number } | undefined;
+      if (ev?.k === 'go' && typeof ev.cueIndex === 'number' && this.pictures && this.picturesActive())
+        this.pictures.goReceived(ev.cueIndex);
       this.cachedState = undefined;
       this.onMirrorChange(event === undefined);
     });
@@ -559,6 +584,7 @@ export class LinkCore {
       this.diagLog(`bus: ${bus}${reason ? ` (${reason})` : ''}`);
       this.sendClock();
       if (bus === 'hub' && !this.config) void this.loadConfig();
+      if (bus === 'hub') void this.loadHealth();
       this.queueView();
     });
     this.link.on('rtc', (m) => this.post({ t: 'rtc', m }));
@@ -573,6 +599,7 @@ export class LinkCore {
     this.link.hub.on('preview', (m) => this.onPreview(m));
     this.link.start();
     void this.loadConfig();
+    void this.loadHealth();
     void this.probeStore();
 
     setInterval(() => this.sendClock(), 500);
@@ -614,6 +641,108 @@ export class LinkCore {
     this.diagLog(`${what}: ${(err as Error)?.message ?? String(err)}`);
     if (this.budget.record('opfs', (err as Error)?.message).exceeded || what === 'OPFS unavailable')
       this.post({ t: 'reload', reason: `${what}: the service cache is unusable` });
+  }
+
+  // ---------------------------------------------------------------- B1 pictures
+
+  /**
+   * The hub's effective picture answer (public `GET /health` `prerender`), at start and whenever the hub bus
+   * comes back. A failed fetch keeps the last answer; none yet = off (picture-gate.ts).
+   */
+  private async loadHealth(): Promise<void> {
+    try {
+      const h = await (this.deps.fetchHealth ?? (() => api<{ prerender?: unknown }>('/health')))();
+      if (h && this.hubPrerender !== h.prerender) {
+        this.hubPrerender = h.prerender;
+        this.requestSync();
+      }
+    } catch {
+      /* unknown stays as it was */
+    }
+  }
+
+  /** The one gate (guidance 65): the switch, the hub's answer and the watchdog's budget (O4). */
+  private picturesActive(): boolean {
+    if (!picturesOn(this.deps.picture ?? 'on', this.hubPrerender)) return false;
+    if (!this.pictures) {
+      this.pictures = new PictureLink({
+        now: monoNow,
+        hubNow: () => clock.now(),
+        after: (ms, fn) => {
+          const t = setTimeout(fn, ms);
+          return () => clearTimeout(t);
+        },
+        postRender: (m) => this.postRender(m),
+        postAsset: (m) => this.postAsset(m),
+        sendFallback: (job, fields) => this.job(job, 'live', fields),
+        held: (k) => this.heldSet.has(k),
+        flipped: (layer, key, cue) => {
+          this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
+        },
+        requestSync: () => this.requestSync(),
+        restartAsset: (gen, reason) => this.post({ t: 'restartWorker', name: 'asset', reason, gen }),
+        diag: (l) => this.diagLog(l),
+        trace: this.trace,
+      });
+      if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
+    }
+    return this.pictures.allowed();
+  }
+
+  /** The link trace (test mode; `__ordo.trace()`), oldest first. */
+  traceSnapshot(): LinkTraceSnapshot {
+    return this.trace.snapshot();
+  }
+
+  /**
+   * The slide of `plan` drawn from its picture (design/29 b1:chain item 1), or undefined (the base path): the
+   * authored look, a slide whose pre-render has no live set and no clip in place, and a row of the slide
+   * (`state.prerendered` first, the newest last; then `resolved.prerenders`) no wider than PICTURE_MAX_WIDTH, not
+   * a stand-by, whose picture has not failed in this window.
+   */
+  private pictureFor(plan: FramePlan | undefined, state: LiveState): PicturedSlide | undefined {
+    const d = plan?.slide.desc;
+    if (!plan || !d || d.video || !plan.slide.key) return undefined;
+    if (clampLook(this.look).layers.slide.mode !== 'authored') return undefined;
+    // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
+    const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
+    const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
+    if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
+    const fits = (r: { presentationId: string; slideId: string; size: number; standby?: boolean }) =>
+      r.presentationId === d.presentationId &&
+      r.slideId === d.slideId &&
+      r.size <= PICTURE_MAX_WIDTH &&
+      !r.standby;
+    const row =
+      [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
+    if (!row) return undefined;
+    const pictureKey = `pic|${row.file}|${row.size}`;
+    if (this.pictures?.hasFailed(pictureKey)) return undefined;
+    const w = Math.min(row.size, PICTURE_MAX_WIDTH);
+    return {
+      cue: d.cueIndex,
+      layer: LAYER_INDEX.slide,
+      fallbackKey: plan.slide.key,
+      pictureKey,
+      hash: row.file,
+      w,
+      h: Math.round((w * 9) / 16),
+      job: {
+        kind: 'slide',
+        layer: LAYER_INDEX.slide,
+        key: plan.slide.key,
+        cueIndex: d.cueIndex,
+        slide: d.slide,
+        ...(d.full ? { full: d.full } : {}),
+        nextSlide: d.nextSlide,
+        isSong: d.isSong,
+        presentationKind: d.presentationKind,
+        look: this.look,
+        images: this.slideImages(d.full ?? d.slide, d.nextSlide),
+      },
+      fadeMs: this.awaitingCover ? 0 : plan.slide.fadeMs,
+      at: plan.slide.at,
+    };
   }
 
   /**
@@ -663,8 +792,15 @@ export class LinkCore {
     }
     this.renderPort = render;
     this.assetPort = asset;
-    render.onmessage = (ev: MessageEvent<FromRender>) => this.onRender(ev.data);
-    asset.onmessage = (ev: MessageEvent<FromAsset>) => this.onAsset(ev.data);
+    // B1: apply the message, then check the give-up (guidance 6 #6: the best thing held is known at the check).
+    render.onmessage = (ev: MessageEvent<FromRender>) => {
+      this.onRender(ev.data);
+      this.pictures?.check();
+    };
+    asset.onmessage = (ev: MessageEvent<FromAsset>) => {
+      this.onAsset(ev.data);
+      this.pictures?.check();
+    };
     // An asset worker restarted while drawing a job (it missed its heartbeat): that job counts as an arm
     // failure, so a slide whose content blocks the worker is quarantined after a few restarts instead of
     // being sent again until the supervisor gives the worker up for the rest of the service.
@@ -725,6 +861,11 @@ export class LinkCore {
         }
       }
     }
+    // B1: a new render worker holds nothing; a new asset worker is watched first, then the live cue's jobs again.
+    if (this.pictures) {
+      if (renderChanged) this.pictures.onRenderGen();
+      if (assetChanged || firstStart) this.pictures.onAssetGen(gens.asset);
+    }
     this.ensureFiles();
     this.sendClock();
     this.requestSync();
@@ -755,6 +896,7 @@ export class LinkCore {
   onTick(): void {
     this.sampleStall();
     this.lastTick = performance.now();
+    this.pictures?.check();
   }
 
   private sampleStall(): void {
@@ -772,6 +914,7 @@ export class LinkCore {
       this.presentedSeen.rafAt = Date.now();
     }
     this.endedFromHost();
+    this.pictures?.check();
   }
 
   /**
@@ -1127,11 +1270,26 @@ export class LinkCore {
       this.postRender({ t: 'clear', color: look.clearColor });
     }
 
+    // B1: the slide layer of a cue that has a picture runs the picture race (picture-link.ts); every other layer,
+    // and every cue without a picture row, takes the base path untouched (C11).
+    const on = !this.preview && state.mode === 'live' && this.picturesActive();
+    if (this.picturesWereOn && !on) this.pictures?.off();
+    this.picturesWereOn = on;
+    const livePic = on ? this.pictureFor(live, state) : undefined;
+    const armedPic = on && armed ? this.pictureFor(armed, state) : undefined;
+    if (on) {
+      if (livePic) this.pictures!.live(livePic);
+      else this.pictures!.livePlain();
+      this.pictures!.arm(armedPic && armedPic.fallbackKey !== live.slide.key ? armedPic : undefined);
+    }
     for (const name of PLAN_LAYERS) {
       const lp = live[name] as LayerPlan<{ key: string }>;
-      this.ensureContent(name, lp, live, state, 'live');
+      const raced = name === 'slide' && !!livePic;
+      if (!raced) this.ensureContent(name, lp, live, state, 'live');
       const ap = armed?.[name] as LayerPlan<{ key: string }> | undefined;
-      if (ap && ap.key !== lp.key) this.ensureContent(name, ap, armed!, state, 'armed');
+      if (ap && ap.key !== lp.key && !(name === 'slide' && armedPic))
+        this.ensureContent(name, ap, armed!, state, 'armed');
+      if (raced) continue;
       // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
       // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
       // would be seen half-done. Cuts, until the screen is covered by the renderer again.
@@ -1562,13 +1720,14 @@ export class LinkCore {
   }
 
   /** Send a job to the asset worker; `role`: whether it draws for the live or the armed cue (its lane). */
-  private job(job: AssetJob, role?: JobRole): void {
+  private job(job: AssetJob, role?: JobRole, fallback?: FallbackFields): void {
     if (!this.assetPort) return;
     this.inflight.add(job.key);
     this.inflightRole.set(job.key, role);
     this.assetInflight.delete(job.key);
     this.assetInflight.add(job.key);
-    this.postAsset(role ? { t: 'job', job, role } : { t: 'job', job });
+    if (fallback) this.postAsset({ t: 'job', job, role, fallback });
+    else this.postAsset(role ? { t: 'job', job, role } : { t: 'job', job });
   }
 
   /** Load a file into a host media slot; resolves when its first frame is available. */
@@ -1965,7 +2124,10 @@ export class LinkCore {
   private ensureFiles(): void {
     const state = this.state();
     const files = new Map<string, ManifestFile>();
-    for (const f of state.resolved?.files ?? []) files.set(f.hash, f);
+    // A screen never decodes a picture wider than PICTURE_MAX_WIDTH: the files only 3840 rows name are not fetched
+    // (design/29 b1:chain item 1; guidance 63 step 1a). The manifest and its id stay the hub's.
+    for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
+      files.set(f.hash, f);
     for (const m of this.preview?.media ?? [])
       for (const f of [playableFile(m), m.poster])
         if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
@@ -2305,6 +2467,7 @@ export class LinkCore {
         return;
       case 'telemetry':
         this.tel = m.tel;
+        this.pictures?.presented(m.tel.slideCue);
         this.compositor = m.tel.compositor;
         this.renderTelAt = Date.now();
         return;

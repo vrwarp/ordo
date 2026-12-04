@@ -455,8 +455,14 @@ export class PictureLink implements PictureClient {
     const shown = !real && !pic && !fb && standIn ? 'standin' : 'none';
     this.d.trace.emit({ kind: 'giveup', key: s.fallbackKey, cue: e.cue, go: e.go, shown, lateness });
     if (real) return;
-    if (pic) return this.flip(e, s.pictureKey, 'picture');
-    if (fb) return this.flip(e, s.fallbackKey, 'fallback');
+    if (pic) {
+      this.flip(e, s.pictureKey, 'picture');
+      return;
+    }
+    if (fb) {
+      this.flip(e, s.fallbackKey, 'fallback');
+      return;
+    }
     if (standIn) {
       this.flip(e, e.siKey, 'standin', true);
       this.d.trace.emit({

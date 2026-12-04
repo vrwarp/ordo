@@ -1,0 +1,14 @@
+c1ai: the link ignores the picture gate (?picture=off, unknown or off hub answers take the picture path; m22/m13). Red: apps/output/src/link-core.test.ts 'pictures off, unknown, or off at the hub: ... base path (C11 ...)'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -660,7 +660,7 @@
+ 
+   /** The one gate (guidance 65): the switch, the hub's answer and the watchdog's budget (O4). */
+   private picturesActive(): boolean {
+-    if (!picturesOn(this.deps.picture ?? 'on', this.hubPrerender)) return false;
++    if (!picturesOn('on', 'on')) return false;
+     if (!this.pictures) {
+       this.pictures = new PictureLink({
+         now: monoNow,
