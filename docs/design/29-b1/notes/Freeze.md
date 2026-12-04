@@ -201,6 +201,7 @@ apps/output/src/picture-contract.suite.test-util.ts, commit 69a26c1.
 
 ### Red first (mutations f30-f37, `pnpm mutate fNN -- npx vitest run apps/output/src/picture-contract.test.ts -t
 property`, each exit 0 = red, 2 runs each at 02:34Z after pinning the examples; before pinning, f31 was red 2/3, f34
+
 1/3, f32 and f35 0/3, which led to the weights, the in-flight cancel and cancelled resend ops, and the pinned examples)
 
 - f30 requeueOvertaken off: "expected -1 to be greater than or equal to 2" (P1).
