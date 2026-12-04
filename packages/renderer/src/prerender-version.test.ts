@@ -113,7 +113,12 @@ const RECORDED = {
   // B1 AB2 slice labels (same pixels, PRERENDER_VERSION unchanged): pictures.ts passes a label with each prepare slice
   // ('picture-prepare', 'picture-first', 'picture-band') to the job's lanes, which only name the step in the job's
   // timing; the same calls run in the same order (pictures.test.ts). Recorded in the same commit.
-  digest: 'bc4189c0a06f2c9a838e5600aedd68dd4e0585ccefb19b2e9c439ed6daf9d11b',
+  // B1 AB2 slice cap (same pixels, PRERENDER_VERSION unchanged): picture.ts prepares a picture in bands of 2^19 px
+  // (PREPARE_STEP_PIXELS, was 2^21), a turned one in the 2^21 of before (TURNED_STEP_PIXELS). Bands are the one pass
+  // byte for byte for every picture but a turned one's own edge (asset.lanes.browser.test.ts at 2^19 px, masked,
+  // mirrored, cropped and sub-pixel; picture-effects at 2^18 with a soft edge), which keeps its bands, so every
+  // picture a bake makes keeps its pixels. Recorded in the same commit.
+  digest: 'bb5886a232e78efdc8d6d902758a97bf61421972bd168c82eb50bfacba336740',
 };
 
 /** The source without comments and layout. */

@@ -634,11 +634,22 @@ export function sourceSize(img: PictureSource): [number, number] {
 export type PictureFrom = { iw: number; ih: number; x: number; y: number; w: number; h: number };
 
 /**
- * Device pixels a preparation draws per step (`preparePictureSteps`): 2 MiB-pixels, so a 1080p target is one
- * step and a 4K one four. Measured in headless Chromium 153 (software canvas, a loaded 4-core container): a
- * 24 MP photo prepared for a full 4K frame took 70-150 ms as one task, and 14-50 ms per quarter.
+ * Device pixels a preparation draws per step (`preparePictureSteps`): 512 Ki-pixels, so a full 1080p target is
+ * four steps and a 4K one sixteen. Measured in headless Chromium 153 (software canvas, a loaded 4-core container): a
+ * 24 MP photo prepared for a full 4K frame took 70-150 ms as one task, and 14-50 ms per quarter. The B1 slice cap
+ * (Q128 a, O1, guidance 56 D): with 2 Mi-pixels a full 1080p target was one step, named by a labelled run on 2 CPUs
+ * as the asset worker's long prepare slice ('picture-first', up to 62.5 ms); at 512 Ki-pixels no picture slice was a
+ * job's longest over 24.7 ms (docs/design/29-b1/notes/AB2.md). Bands are the one pass byte for byte, masked,
+ * mirrored and cropped pictures included (asset.lanes.browser.test.ts), so the pixels are those of before.
  */
-export const PREPARE_STEP_PIXELS = 1 << 21;
+export const PREPARE_STEP_PIXELS = 1 << 19;
+
+/**
+ * Device pixels a step of a TURNED picture (`rotation`): 2 Mi-pixels, the bands of before the slice cap. Chromium
+ * anti-aliases a turned picture's own edge differently under a band's clip (a few levels on a few edge pixels), so
+ * smaller bands would move its pixels, and those of every picture made with it.
+ */
+export const TURNED_STEP_PIXELS = 1 << 21;
 
 /**
  * Resample the part of `src` that `t` shows into a new sRGB bitmap of exactly `t.w` x `t.h` (colour profile
@@ -677,7 +688,7 @@ export function* preparePictureSteps(
   src: PictureSource,
   t: PictureTarget,
   from?: PictureFrom,
-  stepPixels = PREPARE_STEP_PIXELS,
+  stepPixels = t.rotation ? TURNED_STEP_PIXELS : PREPARE_STEP_PIXELS,
 ): Generator<void, ImageBitmap | undefined, void> {
   if (typeof OffscreenCanvas === 'undefined') return undefined;
   const canvas = new OffscreenCanvas(t.w, t.h);

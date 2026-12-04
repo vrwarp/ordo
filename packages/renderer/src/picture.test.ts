@@ -22,6 +22,7 @@ import {
   preparePictureSteps,
   preparedKey,
   sourceSize,
+  TURNED_STEP_PIXELS,
 } from './picture.ts';
 import { drawImageFit, drawObject, drawSlide2D, slidePictures } from './text2d.ts';
 
@@ -427,10 +428,12 @@ describe('crop-aware decode: the part of a picture a target shows (design/27 §7
 });
 
 describe('preparePictureSteps: a large target in bands (design/27 §7.5)', () => {
-  it('draws a 4K target in four bands of whole rows, then takes the bitmap', () => {
+  // At 2^21 px a step (TURNED_STEP_PIXELS, PREPARE_STEP_PIXELS before the B1 slice cap): the band mechanics. The
+  // default step of an unturned target is pinned in picture.steps.test.ts.
+  it('draws a 4K target in four bands of whole rows at 2^21 px a step, then takes the bitmap', () => {
     const made = stubOffscreen();
     const t = pictureTarget({ box: box(0, 0, 1920, 1080), fit: 'cover' }, 2)!;
-    const steps = preparePictureSteps(source(6000, 4000), t);
+    const steps = preparePictureSteps(source(6000, 4000), t, undefined, TURNED_STEP_PIXELS);
     let n = 0;
     let r = steps.next();
     while (!r.done) {
@@ -454,10 +457,10 @@ describe('preparePictureSteps: a large target in bands (design/27 §7.5)', () =>
     expect(preparedKey(r.value!)).toBe(t.key);
   });
 
-  it('is one step, the very calls of preparePicture, for a target up to the step size', () => {
+  it('is one step, the very calls of preparePicture, for a target up to the step size (2^21 px)', () => {
     const made = stubOffscreen();
     const t = pictureTarget({ box: box(0, 0, 1920, 1080), fit: 'cover' }, 1)!;
-    const r = preparePictureSteps(source(6000, 4000), t).next();
+    const r = preparePictureSteps(source(6000, 4000), t, undefined, TURNED_STEP_PIXELS).next();
     expect(r.done).toBe(true);
     preparePicture(source(6000, 4000), t);
     expect(made[0]!.rec.calls).toEqual(made[1]!.rec.calls);

@@ -139,6 +139,31 @@ describe('picture steps (M9 render-seams)', () => {
     expect(got).toEqual(BEFORE);
   });
 
+  it('a full-frame 1080 target is prepared in bands of at most 2^19 px; a turned one in the bands of before (O1)', () => {
+    // The slice cap (Q128 a, O1, guidance 56 D): a labelled run named the first band of a full-frame 1080 picture
+    // ('picture-first', up to 62.5 ms on 2 CPUs) when it was one band. Bands are the one pass byte for byte except
+    // at a turned picture's own edge (asset.lanes.browser.test.ts), so a turned one keeps 2^21 px a band: the
+    // pictures made before, baked ones included, keep their pixels.
+    const bandsOf = (o: PictureDraw, scale: number) => {
+      made.length = 0;
+      const t = pictureTarget(o, scale)!;
+      const g = preparePictureSteps(photo, t);
+      let steps = 1;
+      while (!g.next().done) steps++;
+      const fills = made[0]!.ctx.trace.filter((e) => e[1] === 'drawImage').length;
+      return { steps, fills, px: t.w * t.h };
+    };
+    const full = picture({ box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 } });
+    // 1920 x 273 rows = 524,160 px a band: 4 bands, no step over 2^19 px.
+    expect(bandsOf(full, 1)).toEqual({ steps: 4, fills: 4, px: 1920 * 1080 });
+    expect(Math.floor((1 << 19) / 1920) * 1920).toBeLessThanOrEqual(1 << 19);
+    // At 4K: 3840 x 136 rows a band, 16 bands.
+    expect(bandsOf(full, 2).steps).toBe(16);
+    // A turned masked picture of 1.86 M px (under 2^21) stays one pass, as before.
+    const turned = CASES['turned in a mask']!;
+    expect(bandsOf(turned.o, turned.scale)).toMatchObject({ steps: 1 });
+  });
+
   const vector: VectorPicture = { kind: 'vector', width: 1600, height: 1000, bytes: 4096, close() {} };
 
   it('draws a vector picture through the source step that accepts it, where drawImage draws a bitmap', () => {
