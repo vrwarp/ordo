@@ -1,0 +1,501 @@
+import { type APIRequestContext, type BrowserContext, type Page, expect, test } from '@playwright/test';
+import type { LinkTraceRecord, RingRecord } from '../apps/output/src/picture-contract.ts';
+import {
+  HOLD_BOUND_MS,
+  PICTURE_FIRST_DRAW_MS,
+  WATCHDOG_E2E_LIMIT_MS,
+  WATCHDOG_E2E_STALL_MS,
+} from '../apps/output/src/picture-contract.ts';
+import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
+import { type Snap, snap } from './armhelpers.ts';
+import { presentationBody } from './bakefixtures.ts';
+import { FRAME_MS, holdVerdict } from './flipring.ts';
+import { HubProcess } from './hubproc.ts';
+import { hubApi } from './linkhelpers.ts';
+import { portOf } from './ports.ts';
+import { apiJson, cacheReady, cueOn, type OutputRec, roleWindow } from './pptxlive.ts';
+import { type SeedApi, seedPicture } from './prerender-seed.ts';
+
+/**
+ * B1 picture arms on a hub WITHOUT LibreOffice (PR CI; rebuild plan Track E and C1-int, guidance 23 step 3 and 78):
+ * one output at 1920x1080 in test mode (Canvas 2D), a synthetic deck of pictured slides (text, a pre-render record
+ * with no live set) whose 1920 pictures are seeded through the hub's PUT route before Go live (prerender-seed.ts),
+ * GOs sent as the hub's live events. Every arm reads the link trace and the flip ring through `snap` (which fails
+ * on a wrapped one) and judges each GO by its first flip record in the ring (`what`: picture, fallback, standin)
+ * against the link's receipt of the GO (the trace 'go' record): hold = ring flip `at` - trace go `mono`, both
+ * timeOrigin-based in one page, judged by holdVerdict (HOLD_BOUND_MS 183.3, with the give-up timer's own lateness).
+ *
+ * Hooks: the host's test-mode chaos (`__ordo.chaos`): `pictureDelay(ms, 'decode'|'deliver')`, `fallbackDelay`,
+ * `pictureFail`, `stallAsset`. A hook that is not wired fails the arm (never a skip).
+ *
+ * Reconstructed (no recovered source): every threshold here except HOLD_BOUND_MS, PICTURE_FIRST_DRAW_MS and the
+ * watchdog constants (owner-pinned) is named and listed in the PR as a reconstruction.
+ */
+
+const PORT = portOf('prerender', 0);
+const SLIDES = 14;
+const Q = 'test=1&renderer=2d&res=1920x1080';
+/** RECONSTRUCTION (Q125 "about 0.6-1.3 s"): GO to the full slide after a stand-in, 1.3 s x 1.5. */
+const STANDIN_REPLACE_MS = 2000;
+/**
+ * Stall: GO to the full slide after the watchdog's respawn, under the Supervisor's own 5 s restart (guidance 23).
+ * Provisional until 10 measured runs set it (2x the worst), and it stays under 4000.
+ */
+const STALL_FULL_SLIDE_MS = 3000;
+
+type Chaos = {
+  stallAsset(ms: number): void;
+  pictureDelay(ms: number, stage: 'decode' | 'deliver'): void;
+  pictureFail(key: string, atMs: number): void;
+  fallbackDelay(ms: number): void;
+};
+type OrdoWin = {
+  __ordo: {
+    chaos?: Partial<Chaos>;
+    state(): { workers: { name: string; generation: number; restarts: number }[] };
+    telemetry(): Record<string, unknown>;
+  };
+};
+
+function pictured(s: number) {
+  return {
+    id: `ps${s}`,
+    objects: [
+      {
+        id: `pt${s}`,
+        type: 'text',
+        box: { x: 120, y: 340, w: 1680, h: 400, rotation: 0 },
+        text: `Pictured slide ${s + 1}`,
+        style: { ...DEFAULT_LYRIC_STYLE },
+        opacity: 1,
+      },
+    ],
+    // A pre-rendered slide with no live set: the screens show its picture (design/29 §1.6).
+    prerender: { why: ['count'], live: [] },
+  };
+}
+
+let hub: HubProcess;
+let api: APIRequestContext;
+let playlistId = '';
+let out: OutputRec;
+let evN = 0;
+
+const event = (e: Record<string, unknown>) =>
+  apiJson(api, 'live/events', { post: { id: `b1-${Date.now()}-${evN++}`, event: e } });
+const goTo = (cue: number) => event({ k: 'go', cueIndex: cue, at: Date.now() });
+
+test.describe('B1 pictures, hub without LibreOffice', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium only (the B1 output arms)');
+
+  test.beforeAll(async () => {
+    test.setTimeout(240_000);
+    hub = HubProcess.fresh(PORT);
+    hub.env.ORDO_LIBREOFFICE = 'off';
+    hub.env.ORDO_PRERENDER = 'on';
+    await hub.start();
+    api = await hubApi(PORT);
+    const health = await apiJson<{ prerender?: string }>(api, 'health');
+    if (health.prerender !== 'on') throw new Error(`hub /health prerender is ${health.prerender}, not on`);
+    const deck = await apiJson<{ id: string }>(api, 'presentations', {
+      post: presentationBody(
+        'B1 pictured',
+        Array.from({ length: SLIDES }, (_, s) => pictured(s)),
+      ),
+    });
+    const seedApi = api as unknown as SeedApi;
+    for (let s = 0; s < SLIDES; s++) {
+      const r = await seedPicture(seedApi, deck.id, {
+        size: 1920,
+        slideId: `ps${s}`,
+        rgb: [(s * 53) % 200, 90, 150],
+        noise: 0.35,
+      });
+      if (!r.ok) throw new Error(`seeding slide ${s}: ${r.status} ${r.message}`);
+    }
+    const pl = await apiJson<{ id: string }>(api, 'playlists', {
+      post: { name: 'B1 pictured', items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }] },
+    });
+    playlistId = pl.id;
+    const outs = await apiJson<OutputRec[]>(api, 'settings/outputs');
+    out = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
+  });
+
+  test.afterAll(() => hub?.kill());
+
+  /** Go live (a fresh service), open the output, wait for its cache, show cue `start` and let it settle. */
+  async function liveOn(context: BrowserContext, start = 0): Promise<Page> {
+    await event({ k: 'goLive', playlistId });
+    const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, Q);
+    await cacheReady(p);
+    await p.bringToFront();
+    await goTo(start);
+    await p.waitForTimeout(1500);
+    return p;
+  }
+
+  async function endLive(p: Page): Promise<void> {
+    await p.close();
+    await event({ k: 'endService', at: Date.now() });
+  }
+
+  /** Call a chaos hook of the output window; an unwired one fails the arm. */
+  async function hook<K extends keyof Chaos>(p: Page, name: K, ...args: Parameters<Chaos[K]>): Promise<void> {
+    const ok = await p.evaluate(
+      ([n, a]) => {
+        const c = (window as unknown as OrdoWin).__ordo.chaos as Record<string, (...x: unknown[]) => void>;
+        if (!c || typeof c[n] !== 'function') return false;
+        c[n](...a);
+        return true;
+      },
+      [name, args] as [string, unknown[]],
+    );
+    if (!ok) throw new Error(`contract: __ordo.chaos.${name} is not wired (test mode)`);
+  }
+
+  const assetGen = (p: Page) =>
+    p.evaluate(
+      () =>
+        (window as unknown as OrdoWin).__ordo.state().workers.find((w) => w.name === 'asset')?.generation ??
+        -1,
+    );
+
+  /** The last GO of `cue` the link received (its trace record). */
+  function goOf(s: Snap, cue: number): LinkTraceRecord {
+    const g = s.gos.findLast((x) => x.cue === cue);
+    if (!g) throw new Error(`no GO of cue ${cue} in the trace`);
+    return g;
+  }
+
+  /** The ring's flip records of the GO `g` (its link GO number), in order. */
+  const flipsOf = (s: Snap, g: LinkTraceRecord): RingRecord[] =>
+    s.ring.records.filter((r) => r.kind === 'flip' && r.go === g.go);
+
+  /**
+   * The worker's spans ('jobstart'/'jobend') of the jobs the link sent for the GO `g` (a span carries its key and
+   * job number, not the GO: matched through the link's 'send' records).
+   */
+  function spansOf(s: Snap, g: LinkTraceRecord, kind?: LinkTraceRecord['jobKind']): LinkTraceRecord[] {
+    const ids = new Set(
+      s.trace.records
+        .filter((r) => r.kind === 'send' && r.go === g.go && (kind === undefined || r.jobKind === kind))
+        .map((r) => `${r.key}#${r.job}`),
+    );
+    return s.trace.records.filter(
+      (r) => (r.kind === 'jobstart' || r.kind === 'jobend') && ids.has(`${r.key}#${r.job}`),
+    );
+  }
+
+  /** The first presentation of a GO and its hold verdict (with the give-up timer's own lateness). */
+  function holdOf(s: Snap, cue: number) {
+    const g = goOf(s, cue);
+    const f = flipsOf(s, g)[0];
+    if (!f) throw new Error(`cue ${cue} (GO ${g.go}): never flipped`);
+    const gu = s.trace.records.find((r) => r.kind === 'giveup' && r.go === g.go);
+    const v = holdVerdict({ holdMs: f.at - g.mono, giveupLatenessMs: gu?.lateness }, HOLD_BOUND_MS);
+    return { g, f, v };
+  }
+
+  test('stand-in: prepared cues never show a stand-in; every first flip is the picture or the fallback within the bound', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const p = await liveOn(context, 0);
+    try {
+      for (let c = 1; c <= 10; c++) {
+        await goTo(c);
+        await p.waitForTimeout(1500);
+      }
+      const s = await snap(p, 'standin');
+      const lines: string[] = [];
+      for (let c = 1; c <= 10; c++) {
+        const h = holdOf(s, c);
+        lines.push(`cue ${c}: ${h.f.what} ${h.v.line}`);
+        expect(['picture', 'fallback'], `cue ${c} first flip`).toContain(h.f.what);
+        expect(h.v.ok, h.v.line).toBe(true);
+      }
+      console.log(`standin-prepared (${s.compositor}):\n  ${lines.join('\n  ')}`);
+      const standins = s.ring.records.filter((r) => r.kind === 'flip' && r.what === 'standin');
+      expect(standins, 'stand-in flips on prepared cues').toEqual([]);
+      expect(s.trace.records.filter((r) => r.kind === 'giveup')).toEqual([]);
+    } finally {
+      await endLive(p);
+    }
+  });
+
+  test('Q125 jump: an unprepared cue shows its stand-in at +150..183.3, then the full slide while live', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const p = await liveOn(context, 2);
+    try {
+      // Unprepared, deterministically on a hub without LibreOffice: the picture and the fallback are held back.
+      await hook(p, 'pictureDelay', 600, 'deliver');
+      await hook(p, 'fallbackDelay', 600);
+      await goTo(9);
+      await p.waitForTimeout(STANDIN_REPLACE_MS + 500);
+      const s = await snap(p, 'standin');
+      const h = holdOf(s, 9);
+      const fl = flipsOf(s, h.g);
+      expect(fl[0]!.what, 'first presentation of the jumped-to cue').toBe('standin');
+      expect(fl[0]!.at - h.g.mono, 'not before the give-up').toBeGreaterThanOrEqual(
+        PICTURE_FIRST_DRAW_MS - 1,
+      );
+      expect(h.v.ok, h.v.line).toBe(true);
+      expect(
+        fl.filter((r) => r.what === 'standin'),
+        'stand-in shown exactly once',
+      ).toHaveLength(1);
+      const full = fl.find((r) => r.what === 'picture' || r.what === 'fallback');
+      expect(full, 'replaced by the full slide').toBeTruthy();
+      expect(full!.at - h.g.mono, 'GO to full slide').toBeLessThanOrEqual(STANDIN_REPLACE_MS);
+      expect(full!.at - h.g.mono, 'the hook applied').toBeGreaterThanOrEqual(600 - FRAME_MS);
+      console.log(
+        `Q125 jump: GO->standin ${(fl[0]!.at - h.g.mono).toFixed(1)} ms, GO->${full!.what} ${(full!.at - h.g.mono).toFixed(1)} ms; ${h.v.line}`,
+      );
+    } finally {
+      await endLive(p);
+    }
+  });
+
+  test('Q125 jump away: a result that lands after its cue stopped being live is never flipped', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const p = await liveOn(context, 2);
+    try {
+      await hook(p, 'pictureDelay', 800, 'deliver');
+      await hook(p, 'fallbackDelay', 800);
+      await goTo(9);
+      await p.waitForTimeout(300); // the stand-in is shown at about +150
+      await hook(p, 'pictureDelay', 0, 'deliver');
+      await hook(p, 'fallbackDelay', 0);
+      await goTo(3);
+      await p.waitForTimeout(2000);
+      const s = await snap(p, 'standin');
+      const g9 = goOf(s, 9);
+      const g3 = goOf(s, 3);
+      expect(
+        flipsOf(s, g9).filter((r) => r.what === 'standin'),
+        'cue 9 showed its stand-in',
+      ).toHaveLength(1);
+      // Vacuity guard: cue 9's picture WAS decoded and handed on before the GO away (its job ended), so a late
+      // result really was on its way to the renderer when cue 3 went live.
+      const ended = spansOf(s, g9, 'picture').filter(
+        (r) => r.kind === 'jobend' && !r.cancelled && r.mono < g3.mono,
+      );
+      if (ended.length === 0) throw new Error('void: cue 9 had no finished picture job before the GO away');
+      const late = s.ring.records.filter((r) => r.kind === 'flip' && r.cue === 9 && r.at > g3.mono);
+      expect(late, 'a flip of cue 9 after cue 3 went live').toEqual([]);
+      const h3 = holdOf(s, 3);
+      expect(h3.v.ok, h3.v.line).toBe(true);
+      const last = s.ring.records.filter((r) => r.kind === 'flip').at(-1)!;
+      expect(last.cue, 'the screen ends on the live cue').toBe(3);
+    } finally {
+      await endLive(p);
+    }
+  });
+
+  /** Stall S2/S3: the asset thread blocked around a GO to a cue whose picture and fallback are held back. */
+  async function stallCase(context: BrowserContext, when: 'afterGo' | 'beforeGo') {
+    const p = await liveOn(context, 4);
+    try {
+      const gen0 = await assetGen(p);
+      // the cue's picture never comes in time: the chain needs the asset worker (its fallback) after the stall
+      await hook(p, 'pictureDelay', 5000, 'decode');
+      // and its fallback: only a respawned worker (which starts without the hooks) draws the full slide
+      await hook(p, 'fallbackDelay', 5000);
+      if (when === 'beforeGo') {
+        await hook(p, 'stallAsset', WATCHDOG_E2E_STALL_MS);
+        await p.waitForTimeout(30);
+      }
+      await goTo(11);
+      if (when === 'afterGo') {
+        await p.waitForTimeout(30);
+        await hook(p, 'stallAsset', WATCHDOG_E2E_STALL_MS);
+      }
+      await p.waitForTimeout(5000);
+      const s = await snap(p, 'stall');
+      const g = goOf(s, 11);
+      const fl = flipsOf(s, g);
+      const stalls = s.trace.records.filter((r) => r.kind === 'stall');
+      const resp = s.trace.records.filter((r) => r.kind === 'respawn');
+      const full = fl.find((r) => r.what === 'picture' || r.what === 'fallback');
+      console.log(
+        `stall ${when}: flips ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - g.mono)]))}, stalls ${stalls.length}, respawns ${resp.map((r) => Math.round(r.mono - g.mono))}, stall records ${JSON.stringify(stalls.map((r) => [r.why, r.gen, r.cue, Math.round(r.mono - g.mono)]))}, gen ${gen0} -> ${await assetGen(p)}`,
+      );
+      expect(resp.length, 'respawns in 5 s').toBe(1);
+      expect(resp[0]!.mono - g.mono, 'GO -> respawn').toBeLessThanOrEqual(WATCHDOG_E2E_LIMIT_MS);
+      expect(full, 'the full slide after the respawn').toBeTruthy();
+      expect(full!.at - g.mono, 'GO -> full slide').toBeLessThanOrEqual(STALL_FULL_SLIDE_MS);
+      expect(full!.at, 'no result of the stalled generation').toBeGreaterThan(resp[0]!.mono);
+      expect(await assetGen(p), 'one new asset generation').toBe(gen0 + 1);
+      return { s, g, fl };
+    } finally {
+      await endLive(p);
+    }
+  }
+
+  test('stall S2: the asset thread blocked just after a GO: the watchdog respawns it and the slide comes', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    await stallCase(context, 'afterGo');
+  });
+
+  test('stall S3: the asset thread already blocked at the GO: the watchdog respawns it and the slide comes', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    await stallCase(context, 'beforeGo');
+  });
+
+  test('stall S4: the asset thread blocked while the live cue is fully shown and nothing is wanted: no flip, no respawn', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    // The last cue: nothing is armed after it. O4: the watchdog judges only with a live job outstanding, so a stall
+    // with nothing wanted asks for no respawn (S4_RESPAWNS 0); the Supervisor's own 5 s limit is not reached in 3 s.
+    const S4_RESPAWNS = 0;
+    const p = await liveOn(context, SLIDES - 1);
+    try {
+      const before = await snap(p, 'stall');
+      const shown = before.ring.records.filter((r) => r.kind === 'flip').at(-1);
+      expect(shown?.cue, 'the last cue is shown').toBe(SLIDES - 1);
+      expect(['picture', 'fallback']).toContain(shown!.what);
+      await hook(p, 'stallAsset', WATCHDOG_E2E_STALL_MS);
+      await p.waitForTimeout(3000);
+      const s = await snap(p, 'stall');
+      const after = s.ring.records.filter((r) => r.kind === 'flip' && r.seq >= before.ring.seq);
+      expect(after, 'flips during the stall').toEqual([]);
+      expect(s.trace.records.filter((r) => r.kind === 'respawn')).toHaveLength(S4_RESPAWNS);
+      expect(s.trace.records.filter((r) => r.kind === 'stall')).toHaveLength(0);
+    } finally {
+      await endLive(p);
+    }
+  });
+
+  /** P1: the fallback is shown when the picture cannot be had (a jump, so nothing was prepared). */
+  for (const cause of ['error', 'late'] as const)
+    test(`P1 ${cause}: the fallback is shown when the picture ${cause === 'error' ? 'fails to decode (chaos pictureFail, the corrupt-file path)' : 'comes late (deliver delay 400 ms)'}`, async ({
+      context,
+    }) => {
+      test.setTimeout(180_000);
+      const P = 7;
+      const p = await liveOn(context, 2);
+      try {
+        if (cause === 'error') await hook(p, 'pictureFail', '*', 0);
+        else await hook(p, 'pictureDelay', 400, 'deliver');
+        await goTo(P);
+        await p.waitForTimeout(1500);
+        await hook(p, 'pictureFail', '', 0);
+        await hook(p, 'pictureDelay', 0, 'deliver');
+        await goTo(P + 1);
+        await p.waitForTimeout(1000);
+        const s = await snap(p, 'P1');
+        const h = holdOf(s, P);
+        const fl = flipsOf(s, h.g);
+        console.log(
+          `P1 ${cause}: ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - h.g.mono)]))}; ${h.v.line}`,
+        );
+        expect(h.v.ok, `first presentation: ${h.v.line}`).toBe(true);
+        expect(
+          fl.filter((r) => r.what === 'fallback'),
+          `the fallback of cue ${P}`,
+        ).toHaveLength(1);
+        // Pinned: a late picture replaces the fallback in place exactly once while its cue is live; a failed one never.
+        expect(fl.filter((r) => r.what === 'picture')).toHaveLength(cause === 'late' ? 1 : 0);
+        const si = fl.filter((r) => r.what === 'standin');
+        expect(si.length).toBeLessThanOrEqual(1);
+        const fb = fl.find((r) => r.what === 'fallback')!;
+        expect(fb.at - h.g.mono, 'GO to the fallback').toBeLessThanOrEqual(STANDIN_REPLACE_MS);
+        if (cause === 'error')
+          expect(
+            spansOf(s, h.g, 'picture').filter((r) => r.kind === 'jobend'),
+            'the failed decode ended',
+          ).not.toHaveLength(0);
+        // The next GO is shown (its armed picture may have failed too under '*': it is then drawn on the base path,
+        // which writes no flip record, so the screen's own cue mark is read).
+        if (flipsOf(s, goOf(s, P + 1)).length > 0) {
+          const n = holdOf(s, P + 1);
+          expect(n.v.ok, `next GO: ${n.v.line}`).toBe(true);
+        } else await expect.poll(() => cueOn(p), { timeout: 5000 }).toBe(P + 1);
+      } finally {
+        await endLive(p);
+      }
+    });
+
+  test('S7a: a picture error near the bound does not delay the fallback: it was posted AT the GO (Q119)', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const A = 8;
+    const p = await liveOn(context, 2);
+    try {
+      await hook(p, 'pictureFail', '*', 140);
+      await goTo(A);
+      await p.waitForTimeout(1500);
+      const s = await snap(p, 'S7');
+      const h = holdOf(s, A);
+      expect(h.v.ok, h.v.line).toBe(true);
+      const fbs = s.trace.records.find((r) => r.kind === 'fbstart' && r.go === h.g.go);
+      expect(fbs, 'the fallback was started').toBeTruthy();
+      expect(fbs!.mono - h.g.mono, 'fallback posted AT the GO (Q119)').toBeLessThanOrEqual(FRAME_MS);
+      const fl = flipsOf(s, h.g);
+      expect(
+        fl.find((r) => r.what === 'fallback'),
+        'the fallback shown',
+      ).toBeTruthy();
+      expect(
+        fl.filter((r) => r.what === 'picture'),
+        'no picture of a failed decode',
+      ).toEqual([]);
+      console.log(
+        `S7a: fallback posted at +${(fbs!.mono - h.g.mono).toFixed(1)} ms; flips ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - h.g.mono)]))}`,
+      );
+    } finally {
+      await endLive(p);
+    }
+  });
+
+  test('S7b: the jobs of a superseded GO are cancelled; nothing of it flips after the newer GO', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const A = 6;
+    const B = 10;
+    const p = await liveOn(context, 2);
+    try {
+      await hook(p, 'pictureDelay', 1000, 'decode');
+      await hook(p, 'fallbackDelay', 1000);
+      await goTo(A);
+      await p.waitForTimeout(100);
+      await goTo(B);
+      await p.waitForTimeout(2500);
+      const s = await snap(p, 'S7');
+      const gA = goOf(s, A);
+      const gB = goOf(s, B);
+      const sendsA = s.trace.records.filter((r) => r.kind === 'send' && r.go === gA.go);
+      expect(sendsA.length, 'void: A sent no job').toBeGreaterThan(0);
+      const spansA = spansOf(s, gA);
+      expect(spansA.filter((r) => r.kind === 'jobstart').length, 'void: no job of A started').toBeGreaterThan(
+        0,
+      );
+      const startedA = spansA.filter((r) => r.kind === 'jobstart' && r.mono > gB.mono);
+      expect(startedA, 'a job of A started after the newer GO').toEqual([]);
+      const cancels = s.trace.records.filter(
+        (r) => (r.kind === 'pcancel' || r.kind === 'fbcancel') && r.cue === A && r.mono >= gB.mono,
+      );
+      expect(cancels.length, "A's picture and fallback cancelled at the newer GO").toBeGreaterThanOrEqual(2);
+      const deliveredA = spansA.filter((r) => r.kind === 'jobend' && r.jobKind === 'picture' && !r.cancelled);
+      expect(deliveredA, 'a picture of A finished after all').toEqual([]);
+      expect(
+        s.ring.records.filter((r) => r.kind === 'flip' && r.cue === A && r.at > gB.mono),
+        'a flip of A after the newer GO',
+      ).toEqual([]);
+      expect(holdOf(s, B).f.cue).toBe(B);
+    } finally {
+      await endLive(p);
+    }
+  });
+});
