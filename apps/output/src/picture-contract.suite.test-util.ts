@@ -98,6 +98,30 @@ export function renderSideContract(
       expect(r.held(1).armed).toBe('C');
     });
 
+    it("expectFlip may name two keys of one layer (a GO's fallback and picture): an arm that overtakes the flipCue evicts neither (C1-int R1)", () => {
+      const r = make();
+      exp(
+        r,
+        1,
+        1,
+        [
+          { layer: 1, key: 'F' },
+          { layer: 1, key: 'P' },
+        ],
+        1,
+      );
+      r.offer(1, 'P', 1); // the picture lands first
+      r.offer(1, 'N', 2); // the next cue's content, before the link's flipCue is in
+      r.offer(1, 'F', 3); // the fallback lands too: the newcomer N is let go
+      r.offer(1, 'M', 4);
+      expect([r.held(1).armed, r.held(1).queued].sort()).toEqual(['F', 'P']);
+      r.take();
+      flip(r, { layers: [{ layer: 1, key: 'P' }], at: 5, cue: 1, seq: 2, go: 1 }, 5);
+      expect(acks(r.take())).toEqual([{ t: 'flipAck', seq: 2, cue: 1, outcome: 'ok' }]);
+      r.frame(6, 16);
+      expect(r.held(1).live).toBe('P');
+    });
+
     it('an acknowledged flip protects its target until it presents', () => {
       const r = make();
       r.offer(1, 'A', 0);

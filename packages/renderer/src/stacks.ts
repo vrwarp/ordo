@@ -141,8 +141,12 @@ export class LayerStack<B> {
 
   flipPending = false;
   flipKey = '';
-  /** B1 protected targets (`expectFlip`, `holdFlip`); '' none. */
+  /**
+   * B1 protected targets (`expectFlip`, `holdFlip`); '' none. `expectKey2`: a second expected key of this layer (a
+   * GO's fallback AND picture, whichever lands first is flipped: both are its targets, C1-int R1).
+   */
   expectKey = '';
+  expectKey2 = '';
   holdKey = '';
   flipAt = 0;
   flipFadeMs = 0;
@@ -262,10 +266,14 @@ export class LayerStack<B> {
    * B1 (`picture-contract.ts` ExpectFlip): `key` is the armed target of the next GO on this layer ('' none); until
    * it is replaced or cleared no later offer evicts it, from the armed stack or from the queue (`offer`). Content
    * offered meanwhile queues (latest wins) and is promoted after the flip; while the queue itself holds a protected
-   * target, a newcomer is let go (the link re-arms what it sees is not held).
+   * target, a newcomer is let go (the link re-arms what it sees is not held). A second call with another key adds
+   * it (at most two: a GO's fallback and picture on one layer, C1-int R1); '' clears both.
    */
   expectFlip(key: string): void {
-    this.expectKey = key;
+    if (key === '' || this.expectKey === '' || this.expectKey === key) {
+      this.expectKey = key;
+      this.expectKey2 = '';
+    } else this.expectKey2 = key;
   }
 
   /**
@@ -280,7 +288,7 @@ export class LayerStack<B> {
   /** Whether `key` is a protected B1 target on this layer (`expectFlip`, `holdFlip`). */
   protects(key: string): boolean {
     /* @hot */
-    return key !== '' && (key === this.expectKey || key === this.holdKey);
+    return key !== '' && (key === this.expectKey || key === this.expectKey2 || key === this.holdKey);
   }
 
   /** Whether this layer holds `key` (live, armed or queued): a flip to it can present without a new offer. */
@@ -456,6 +464,7 @@ export class LayerStack<B> {
     this.fading = false;
     this.flipPending = false;
     this.expectKey = '';
+    this.expectKey2 = '';
     this.holdKey = '';
     this.dirty = true;
   }

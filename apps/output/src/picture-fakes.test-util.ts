@@ -195,8 +195,12 @@ type FakeLayer = {
   live: string;
   armed: string;
   queued: string;
-  /** stacks.ts `expectKey` (the expected cue's target) and `holdKey` (an acknowledged flip's), kept apart. */
+  /**
+   * stacks.ts `expectKey` (the expected cue's target) and `holdKey` (an acknowledged flip's), kept apart;
+   * `expectKey2` a second expected key of the layer (a GO's fallback and picture, C1-int R1).
+   */
   expectKey: string;
+  expectKey2: string;
   holdKey: string;
   flipPending: boolean;
   flipKey: string;
@@ -256,6 +260,7 @@ export class FakeRenderSide implements RenderSide {
         armed: '',
         queued: '',
         expectKey: '',
+        expectKey2: '',
         holdKey: '',
         flipPending: false,
         flipKey: '',
@@ -268,7 +273,7 @@ export class FakeRenderSide implements RenderSide {
   }
 
   private protects(l: FakeLayer, k: string): boolean {
-    return k !== '' && (k === l.expectKey || k === l.holdKey);
+    return k !== '' && (k === l.expectKey || k === l.expectKey2 || k === l.holdKey);
   }
 
   private holds(l: FakeLayer, k: string): boolean {
@@ -404,8 +409,16 @@ export class FakeRenderSide implements RenderSide {
   send(m: ToRenderPicture, at: number): void {
     switch (m.t) {
       case 'expectFlip':
-        for (const l of this.layers.values()) l.expectKey = '';
-        for (const x of m.layers) this.layer(x.layer).expectKey = x.key;
+        for (const l of this.layers.values()) {
+          l.expectKey = '';
+          l.expectKey2 = '';
+        }
+        // two keys of one layer: both expected (stacks.ts expectFlip adds the second)
+        for (const x of m.layers) {
+          const l = this.layer(x.layer);
+          if (l.expectKey === '' || l.expectKey === x.key) l.expectKey = x.key;
+          else l.expectKey2 = x.key;
+        }
         this.expectCue = m.cue;
         this.prune(at);
         return;
@@ -424,7 +437,10 @@ export class FakeRenderSide implements RenderSide {
         }
         // The cue's expectFlip is now covered by the flip's own hold (cue-flip.ts).
         if (m.cue === this.expectCue) {
-          for (const l of this.layers.values()) l.expectKey = '';
+          for (const l of this.layers.values()) {
+            l.expectKey = '';
+            l.expectKey2 = '';
+          }
           this.expectCue = -1;
         }
         for (const x of m.layers) {

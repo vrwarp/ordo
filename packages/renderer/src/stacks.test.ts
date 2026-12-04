@@ -292,6 +292,23 @@ describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; design/29 B1 §1
     expect(ls.armedStack.key).toBe('Z');
   });
 
+  it("expectFlip names two keys of one layer (a GO's fallback and picture, C1-int R1): neither is evicted", () => {
+    const { ls, offer, released } = setup();
+    ls.expectFlip('F');
+    ls.expectFlip('P');
+    offer('P'); // the picture lands first
+    offer('N'); // the next cue's arm overtakes the GO's flipCue
+    expect(ls.heldKeys()).toEqual({ live: '', armed: 'P', queued: 'N' });
+    offer('F'); // the fallback lands too: both targets held, the newcomer N let go
+    expect(ls.heldKeys()).toEqual({ live: '', armed: 'P', queued: 'F' });
+    offer('M'); // a later arm never evicts either
+    expect(ls.heldKeys()).toEqual({ live: '', armed: 'P', queued: 'F' });
+    expect(released).toEqual(['N', 'M']);
+    expect(ls.protects('F') && ls.protects('P')).toBe(true);
+    ls.expectFlip(''); // cleared: neither protected
+    expect(ls.protects('F') || ls.protects('P')).toBe(false);
+  });
+
   it('a protected target in the queue (armed during a fade) is not evicted: the newcomer is let go', () => {
     const { ls, offer, released } = setup();
     offer('L');
