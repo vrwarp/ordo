@@ -27,6 +27,12 @@ export function applyHubEvent(
   const s = live.state;
   if (s.mode !== 'live' || !s.resolved?.prerenderKeys?.includes(e.key)) return undefined;
   if (!slideFor(s, e.presentationId, e.slideId)) return undefined;
+  // A picture the service already has (a baker's retry answered with the stored file, guidance 68 step 4): the
+  // reducer would drop and re-append it, spending a seq and a journal row for nothing.
+  const same = (p: { presentationId: string; slideId: string; key: string; size: number }) =>
+    p.presentationId === e.presentationId && p.slideId === e.slideId && p.key === e.key && p.size === e.size;
+  if (s.prerendered?.some((p) => same(p) && p.file === e.file)) return undefined;
+  if (s.resolved.prerenders?.some((r) => same(r) && r.file === e.file && !r.standby)) return undefined;
   try {
     return live.apply(e);
   } catch (err) {

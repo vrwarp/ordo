@@ -453,6 +453,43 @@ describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
     ]);
   });
 
+  it('spends no seq on a picture the service already has (guidance 68 step 4)', async () => {
+    const { op, p, key } = await live();
+    const { applyHubEvent } = await import('../src/hubevents.ts');
+    const ev = {
+      k: 'prerender.add',
+      presentationId: p.id,
+      slideId: 'big',
+      key,
+      size: 1920,
+      file: 'b'.repeat(64),
+    };
+    const before = await state(op);
+    expect(applyHubEvent(hub!.live, ev)).toBe(before.seq + 1);
+    // the same picture again (a baker's retry answered with the stored file): nothing moves
+    expect(applyHubEvent(hub!.live, ev)).toBeUndefined();
+    expect((await state(op)).seq).toBe(before.seq + 1);
+    // another file for the same slide and size is news
+    expect(applyHubEvent(hub!.live, { ...ev, file: 'c'.repeat(64) })).toBe(before.seq + 2);
+  });
+
+  it('spends no seq on a picture the goLive already listed (guidance 68 step 4)', async () => {
+    const s = await setup();
+    const r = await put(s.ed, s.p.id, s.key, makePng(1920, 1080), 1920);
+    const file = ((await r.json()) as { hash: string }).hash;
+    const pl = await s.ed.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: s.p.id }] },
+    });
+    await s.op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    const { applyHubEvent } = await import('../src/hubevents.ts');
+    const before = await state(s.op);
+    const ev = { k: 'prerender.add', presentationId: s.p.id, slideId: 'big', key: s.key, size: 1920, file };
+    expect(applyHubEvent(hub!.live, ev)).toBeUndefined();
+    expect((await state(s.op)).seq).toBe(before.seq);
+    expect((await state(s.op)).state.prerendered).toBeUndefined();
+  });
+
   it('applies nothing and moves no seq for a key or a slide the service does not have (PA1)', async () => {
     const { op } = await live();
     const { applyHubEvent } = await import('../src/hubevents.ts');
