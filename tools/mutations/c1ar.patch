@@ -1,0 +1,14 @@
+c1ar: every restart remakes all three channels. Red: apps/output/src/wire-plan.test.ts 'an asset restart remakes only the two asset channels'.
+
+diff --git a/apps/output/src/wire-plan.ts b/apps/output/src/wire-plan.ts
+--- a/apps/output/src/wire-plan.ts
++++ b/apps/output/src/wire-plan.ts
+@@ -10,7 +10,7 @@
+  * travelling on it is not lost; `'all'` is the startup wire.
+  */
+ export function planWire(restarted: ReadonlySet<WorkerName> | 'all'): Channel[] {
+-  if (restarted === 'all') return ['ar', 'lr', 'la'];
++  if (restarted === 'all' || restarted) return ['ar', 'lr', 'la'];
+   const has = (n: WorkerName) => restarted.has(n);
+   return [
+     ...(has('asset') || has('render') ? (['ar'] as const) : []),

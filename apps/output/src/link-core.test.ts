@@ -2164,6 +2164,71 @@ describe('link worker core: B1 pictures (C1)', () => {
   });
 });
 
+describe('link worker core: B1 asset restart keeps the render channel (guidance 61 T2)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ports without a render port: the flipCue in flight is acked on the kept port, the old asset port closes', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(20);
+    const fb = t.toAsset.find((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>;
+    expect(fb).toBeDefined();
+    const cue = (fb.job as { cueIndex: number }).cueIndex;
+    // the renderer holds the fallback: the link flips the cue
+    t.render.port2.postMessage({
+      t: 'pictureHeld',
+      layer: 1,
+      key: fb.job.key,
+      at: 0,
+      seq: 1,
+      slot: 'stack',
+      cue,
+      job: fb.fallback!.job,
+      what: 'fallback',
+    });
+    await tick(5);
+    const flip = t.toRender.find((m) => m.t === 'flipCue') as Extract<ToRender, { t: 'flipCue' }>;
+    expect(flip).toBeDefined();
+    // the asset worker restarts before the ack: only the asset channel is new
+    const a2 = new MessageChannel();
+    const toAsset2: ToAsset[] = [];
+    a2.port2.onmessage = (e) => toAsset2.push(e.data);
+    const before = t.toRender.length;
+    t.core.onPorts(undefined, a2.port1, { link: 0, render: 0, asset: 1 });
+    t.render.port2.postMessage({ t: 'flipAck', seq: flip.seq, cue: flip.cue, outcome: 'ok' });
+    await tick(5);
+    const flips = t.core.traceSnapshot().records.filter((r) => r.kind === 'flip');
+    expect(flips).toHaveLength(1);
+    expect(flips[0]).toMatchObject({ cue: flip.cue, flipSeq: flip.seq });
+    // the kept render port still carries the link's messages; the new asset worker is watched first
+    expect(t.toRender.length).toBeGreaterThan(before);
+    expect(toAsset2[0]).toMatchObject({ t: 'watch', gen: 1 });
+    // the old asset port is closed: what the dead worker posts on it is never applied
+    const fromOld = t.core.traceSnapshot().records.length;
+    t.asset.port2.postMessage({
+      t: 'pictureReport',
+      key: 'pic|x|1920',
+      gen: 0,
+      job: 1,
+      outcome: 'delivered',
+    });
+    await tick(5);
+    expect(t.core.traceSnapshot().records.length).toBe(fromOld);
+    a2.port1.close();
+    a2.port2.close();
+    t.close();
+  });
+});
+
 describe('link worker core: B1 test-mode probes (guidance 62 T3)', () => {
   const ring = { records: [], seq: 3, dropped: 0, capacity: 65_536 };
   it('answers the trace at once and the ring through the render port, in order; never outside test mode', async () => {

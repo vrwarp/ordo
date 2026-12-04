@@ -40,7 +40,9 @@ import {
   type RingSnapshot,
   unhandled,
 } from './picture-contract.ts';
-import { pictureInit, shouldRestart } from './picture-gate.ts';
+import { linkInit } from './link-init.ts';
+import { shouldRestart } from './picture-gate.ts';
+import { onGaveUp, planWire } from './wire-plan.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent';
 
@@ -171,6 +173,8 @@ export class OutputHost {
   private logBuffer: string[] = [];
   private gens: Record<WorkerName, number> = { link: 0, render: 0, asset: 0 };
   private wireQueued = false;
+  /** Workers restarted since the last wire (guidance 61 change 3): only their channels are remade. */
+  private wireDirty = new Set<WorkerName>();
 
   // Fallback bus carriers
   private readonly outputId: string;
@@ -232,9 +236,12 @@ export class OutputHost {
       this.log(`worker ${name} restarted (generation ${generation}): ${reason}`);
     });
     this.sup.on('gaveUp', ({ name, reason }) => {
-      this.log(`worker ${name} keeps failing; supervisor gave up: ${reason}`);
-      if (name === 'render' || name === 'link')
-        this.diag.showFatal(`The output's ${name} worker keeps crashing.`, reason);
+      onGaveUp(name as WorkerName, reason, {
+        log: (l) => this.log(l),
+        fatal: (n, r) => this.diag.showFatal(`The output's ${n} worker keeps crashing.`, r),
+        revive: (n) => this.sup.revive(n),
+        after: (ms, fn) => void setTimeout(fn, ms),
+      });
     });
   }
 
@@ -264,6 +271,7 @@ export class OutputHost {
         new Worker(new URL('./asset.worker.ts', import.meta.url), { type: 'module', name: 'ordo-asset' }),
       start: (w, gen) => this.startAsset(w, gen),
     });
+    for (const n of ['link', 'render', 'asset'] as const) this.wireDirty.add(n);
     this.wire();
 
     // Fallback-bus ports from the opener (the operator's worker then talks to the link worker directly).
@@ -313,8 +321,7 @@ export class OutputHost {
     } catch {
       /* storage blocked */
     }
-    const init: MainToLink = {
-      t: 'init',
+    const init = linkInit({
       outputId: this.outputId,
       token: this.token,
       width: this.opts.width,
@@ -323,9 +330,9 @@ export class OutputHost {
       generation: gen,
       bridge: bridge.port2,
       busPort,
-      reloadReason: gen === 0 ? reloadReason : undefined,
-      ...pictureInit(this.opts.picture),
-    };
+      reloadReason,
+      picture: this.opts.picture,
+    });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
     // What the media elements did is in the first status the link receives (review 2026-11-04 item 2):
@@ -339,7 +346,7 @@ export class OutputHost {
     if (gen > 0) {
       // The bus port died with the old worker: ask the operator for a new one (the relay works meanwhile).
       requestPort(this.operatorOrigin, this.outputId);
-      this.scheduleWire();
+      this.scheduleWire('link');
     }
   }
 
@@ -391,7 +398,7 @@ export class OutputHost {
       clockOffset: this.hubOffset,
     };
     w.postMessage(init, [offscreen]);
-    if (gen > 0) this.scheduleWire();
+    if (gen > 0) this.scheduleWire('render');
   }
 
   private startAsset(w: Worker, gen: number): void {
@@ -411,7 +418,7 @@ export class OutputHost {
       ...(this.opts.drawing ? { drawing: this.opts.drawing } : {}),
     };
     w.postMessage(init);
-    if (gen > 0) this.scheduleWire();
+    if (gen > 0) this.scheduleWire('asset');
   }
 
   /**
@@ -440,7 +447,9 @@ export class OutputHost {
     w.postMessage(answer, bitmap ? [bitmap] : []);
   }
 
-  private scheduleWire(): void {
+  /** Two workers restarted in one turn give one wire with the union of their channels. */
+  private scheduleWire(...names: WorkerName[]): void {
+    for (const n of names) this.wireDirty.add(n);
     if (this.wireQueued) return;
     this.wireQueued = true;
     queueMicrotask(() => {
@@ -451,28 +460,46 @@ export class OutputHost {
 
   /**
    * Fresh channels between the workers (asset↔render, link↔render, link↔asset), sent to each. Runs at
-   * startup and after any worker restart, so arming never crosses the main thread.
+   * startup and after any worker restart, so arming never crosses the main thread. Only the channels with a
+   * restarted end are remade (wire-plan.ts): an asset restart keeps link↔render, so a flipCue or its ack in
+   * flight is not lost. A worker missing (the Supervisor gave it up) keeps the restarts pending: its next
+   * start wires the union. The link always hears of the wire, with the generations, in the same message.
    */
   private wire(): void {
     const link = this.sup.worker<Worker>('link');
     const render = this.sup.worker<Worker>('render');
     const asset = this.sup.worker<Worker>('asset');
     if (!link || !render || !asset) return;
-    const ar = new MessageChannel();
-    const lr = new MessageChannel();
-    const la = new MessageChannel();
-    render.postMessage({ t: 'ports', asset: ar.port2, link: lr.port2 } satisfies ToRender, [
-      ar.port2,
-      lr.port2,
-    ]);
-    asset.postMessage({ t: 'ports', render: ar.port1, link: la.port2 } satisfies ToAsset, [
-      ar.port1,
-      la.port2,
-    ]);
-    link.postMessage(
-      { t: 'ports', render: lr.port1, asset: la.port1, gens: { ...this.gens } } satisfies MainToLink,
-      [lr.port1, la.port1],
-    );
+    const ch = new Set(planWire(this.wireDirty));
+    this.wireDirty.clear();
+    if (!ch.size) return;
+    const ar = ch.has('ar') ? new MessageChannel() : undefined;
+    const lr = ch.has('lr') ? new MessageChannel() : undefined;
+    const la = ch.has('la') ? new MessageChannel() : undefined;
+    // Asset first, render, link last: the link then watches the new asset worker before it re-issues the jobs.
+    if (ar || la) {
+      const m: ToAsset = {
+        t: 'ports',
+        ...(ar ? { render: ar.port1 } : {}),
+        ...(la ? { link: la.port2 } : {}),
+      };
+      asset.postMessage(m, [...(ar ? [ar.port1] : []), ...(la ? [la.port2] : [])]);
+    }
+    if (ar || lr) {
+      const m: ToRender = {
+        t: 'ports',
+        ...(ar ? { asset: ar.port2 } : {}),
+        ...(lr ? { link: lr.port2 } : {}),
+      };
+      render.postMessage(m, [...(ar ? [ar.port2] : []), ...(lr ? [lr.port2] : [])]);
+    }
+    const m: MainToLink = {
+      t: 'ports',
+      ...(lr ? { render: lr.port1 } : {}),
+      ...(la ? { asset: la.port1 } : {}),
+      gens: { ...this.gens },
+    };
+    link.postMessage(m, [...(lr ? [lr.port1] : []), ...(la ? [la.port1] : [])]);
   }
 
   // ---------------------------------------------------------------- fallback bus relay

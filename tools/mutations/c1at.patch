@@ -1,0 +1,15 @@
+c1at: an asset worker given up stays down (no revive a minute later). Red: apps/output/src/wire-plan.test.ts 'the asset worker is not fatal: pictures off, one revive a minute later'.
+
+diff --git a/apps/output/src/wire-plan.ts b/apps/output/src/wire-plan.ts
+--- a/apps/output/src/wire-plan.ts
++++ b/apps/output/src/wire-plan.ts
+@@ -45,8 +45,5 @@
+   d.log(
+     `pictures and prepared slides are off: the asset worker kept failing; it starts again in ${ASSET_REVIVE_MS / 1000} s`,
+   );
+-  d.after(ASSET_REVIVE_MS, () => {
+-    d.log('asset worker: started again after its give-up');
+-    d.revive('asset');
+-  });
++
+ }

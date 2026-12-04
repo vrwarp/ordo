@@ -504,6 +504,30 @@ describe('B1 picture race on the contract fakes (guidance 59; plan C1 tests)', (
     expect(t.restarts).toEqual([3]);
   });
 
+  it('an asset worker gone for good: the live cue gives up at +150 (the previous slide stays), no restart loop (guidance 61 T7)', () => {
+    // Every job blocks the worker's thread: no fallback, no picture, no stand-in ever comes, and after the
+    // respawn the new generation never beats (the Supervisor gave it up, or it never starts).
+    const t = rig({ blockOf: () => 600_000 });
+    t.watch(0);
+    t.run(10);
+    t.go(1);
+    t.run(150);
+    // the give-up does not wait for the watchdog: at +150 nothing is held, the previous slide stays (Q131)
+    const g = t.records('giveup');
+    expect(g).toEqual([expect.objectContaining({ cue: 1, shown: 'none' })]);
+    expect(g[0]!.lateness).toBeLessThan(16);
+    expect(t.flipCues()).toEqual([]);
+    t.run(600);
+    expect(t.restarts).toEqual([0]);
+    // the respawned generation never beats: it is never judged, so never restarted again, however long
+    t.watch(1);
+    t.go(2);
+    t.run(120_000);
+    expect(t.restarts).toEqual([0]);
+    expect(t.records('giveup').map((r) => r.cue)).toEqual([1, 2]);
+    expect(t.pl.noStandIn).toBe(2);
+  });
+
   it("base-path content held ('other') is neither kept nor traced; kept keys stay bounded", () => {
     const t = rig();
     const held = (key: string, what: 'other' | 'picture') =>

@@ -279,8 +279,9 @@ scope.onmessage = (ev) => {
       canvasWaiter = null;
       return;
     case 'ports':
-      attachAsset(m.asset);
-      attachLink(m.link);
+      // Only the channels whose other end restarted come (wire-plan.ts): a kept one stays attached.
+      if (m.asset) attachAsset(m.asset);
+      if (m.link) attachLink(m.link);
       return;
     case 'init':
       void init(m);

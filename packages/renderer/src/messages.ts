@@ -72,7 +72,7 @@ export type ToRender =
   /** A fresh canvas, sent in answer to `needCanvas`. */
   | { t: 'canvas'; canvas: OffscreenCanvas }
   /** (main → render) New channel ends after a (re)start: bitmaps from the asset worker, commands from the link. */
-  | { t: 'ports'; asset: MessagePort; link: MessagePort }
+  | { t: 'ports'; asset?: MessagePort; link?: MessagePort }
   /** B1 pictures (`picture-contract.ts`): a cue's flip on one frame, its armed targets, the flip ring. */
   | ToRenderPicture;
 
@@ -269,7 +269,7 @@ export type ToAsset =
       drawing?: DrawingSwitches;
     }
   /** (main → asset) New channel ends after a (re)start: bitmaps go to `render`, jobs arrive on `link`. */
-  | { t: 'ports'; render: MessagePort; link: MessagePort }
+  | { t: 'ports'; render?: MessagePort; link?: MessagePort }
   | { t: 'fonts'; fonts: FontLoad[] }
   /**
    * `fallback` (B1, `picture-contract.ts` FallbackFields): the slide job is a picture's fallback, ranked R0 with

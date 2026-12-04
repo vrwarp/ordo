@@ -1975,15 +1975,19 @@ scope.onmessage = (ev) => {
       applyDrawing(m.drawing ?? {});
       return;
     case 'ports':
+      // Only the channels whose other end restarted come (wire-plan.ts): a fresh asset worker gets both; after a
+      // render restart only `render` comes, and the link channel (its jobs in flight) stays.
       try {
-        port?.close();
-        linkPort?.close();
+        if (m.render) port?.close();
+        if (m.link) linkPort?.close();
       } catch {
         /* closed */
       }
-      port = m.render;
-      linkPort = m.link;
-      linkPort.onmessage = (e: MessageEvent<ToAsset>) => onJobMessage(e.data);
+      if (m.render) port = m.render;
+      if (m.link) {
+        linkPort = m.link;
+        linkPort.onmessage = (e: MessageEvent<ToAsset>) => onJobMessage(e.data);
+      }
       // The switches this worker draws with, for the link's diagnostics.
       post({ t: 'drawing', switches: drawing });
       return;

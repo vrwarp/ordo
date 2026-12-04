@@ -1,0 +1,22 @@
+c1as: an asset restart closes and replaces the render port too. Red: apps/output/src/link-core.test.ts 'ports without a render port: the flipCue in flight is acked on the kept port, the old asset port closes'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -819,14 +819,14 @@
+     const firstStart = this.gens.render < 0;
+     this.gens = { ...gens };
+     try {
+-      if (render) this.renderPort?.close();
++      this.renderPort?.close();
+       if (asset) this.assetPort?.close();
+     } catch {
+       /* already closed */
+     }
+     // B1: apply the message, then check the give-up (guidance 6 #6: the best thing held is known at the check).
++    this.renderPort = render;
+     if (render) {
+-      this.renderPort = render;
+       render.onmessage = (ev: MessageEvent<FromRender>) => {
+         this.onRender(ev.data);
+         this.pictures?.check();

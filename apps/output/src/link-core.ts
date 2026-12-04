@@ -804,29 +804,41 @@ export class LinkCore {
 
   // ---------------------------------------------------------------- ports and workers
 
-  /** New channel ends to the render and asset workers (first start, or after any worker restart). */
-  onPorts(render: MessagePort, asset: MessagePort, gens: Record<WorkerName, number>): void {
+  /**
+   * New channel ends to the render and asset workers (first start, or after any worker restart). Only the
+   * channels whose other end restarted come (wire-plan.ts): after an asset restart the render port is kept, so
+   * a flipCue or its ack in flight on it completes.
+   */
+  onPorts(
+    render: MessagePort | undefined,
+    asset: MessagePort | undefined,
+    gens: Record<WorkerName, number>,
+  ): void {
     const renderChanged = gens.render !== this.gens.render;
     const assetChanged = gens.asset !== this.gens.asset;
     const firstStart = this.gens.render < 0;
     this.gens = { ...gens };
     try {
-      this.renderPort?.close();
-      this.assetPort?.close();
+      if (render) this.renderPort?.close();
+      if (asset) this.assetPort?.close();
     } catch {
       /* already closed */
     }
-    this.renderPort = render;
-    this.assetPort = asset;
     // B1: apply the message, then check the give-up (guidance 6 #6: the best thing held is known at the check).
-    render.onmessage = (ev: MessageEvent<FromRender>) => {
-      this.onRender(ev.data);
-      this.pictures?.check();
-    };
-    asset.onmessage = (ev: MessageEvent<FromAsset>) => {
-      this.onAsset(ev.data);
-      this.pictures?.check();
-    };
+    if (render) {
+      this.renderPort = render;
+      render.onmessage = (ev: MessageEvent<FromRender>) => {
+        this.onRender(ev.data);
+        this.pictures?.check();
+      };
+    }
+    if (asset) {
+      this.assetPort = asset;
+      asset.onmessage = (ev: MessageEvent<FromAsset>) => {
+        this.onAsset(ev.data);
+        this.pictures?.check();
+      };
+    }
     // An asset worker restarted while drawing a job (it missed its heartbeat): that job counts as an arm
     // failure, so a slide whose content blocks the worker is quarantined after a few restarts instead of
     // being sent again until the supervisor gives the worker up for the rest of the service.

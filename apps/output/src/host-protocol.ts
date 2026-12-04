@@ -105,7 +105,7 @@ export type MainToLink =
       picture?: 'off';
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
-  | { t: 'ports'; render: MessagePort; asset: MessagePort; gens: Record<WorkerName, number> }
+  | { t: 'ports'; render?: MessagePort; asset?: MessagePort; gens: Record<WorkerName, number> }
   /** A new fallback-bus port from the opener (offerPort/acceptPorts). */
   | { t: 'busPort'; port: MessagePort }
   /** Main-thread watchdog tick, every 250 ms. */
