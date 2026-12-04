@@ -1,0 +1,15 @@
+f36: rerank of a decode in flight decodes it again. Red: picture-contract.test.ts property (widened) P2/P5/P7. (guidance 47 2e)
+Run: pnpm mutate f36 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index cd3be5c..00fcf33 100644
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -798,6 +798,7 @@ export class FakeAssetSide implements AssetSide {
+             (q) => q.key === it.key && q.job === it.job && !q.cancelled && !q.mute,
+           );
+           if (!e) continue; // unknown key or job number: ignored, no answer
++          if (!this.queue.includes(e)) this.queue.push({ ...e, n: this.n++, startedAt: -1, settledAt: -1, resume: false });
+           e.rank = it.rank;
+           e.role = it.role;
+           e.go = it.go;

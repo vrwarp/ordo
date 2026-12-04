@@ -1,0 +1,15 @@
+f30: a draw that took its slot runs its first slice even when a more urgent or a live job arrived meanwhile. Red: picture-contract.test.ts property (widened) P1.
+Run: pnpm mutate f30 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index cd3be5c..870e6f1 100644
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -934,7 +934,6 @@ export class FakeAssetSide implements AssetSide {
+   private pump(resume = false): void {
+     for (;;) {
+       if (this.blocked()) return;
+-      this.requeueOvertaken();
+       const cands = [...this.queue, ...(resume ? [...this.running.values()].filter((r) => r.resume) : [])];
+       const order = this.ignoreRank ? cands.sort((a, b) => a.n - b.n) : cands.sort(urgency);
+       // A decode takes no thread time: it starts before the thread is taken by a draw, unless a draw of its own rank

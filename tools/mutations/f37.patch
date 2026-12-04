@@ -1,0 +1,15 @@
+f37: no 'work' beat at a slice end (timers starved while a slice runs). Red: picture-contract.test.ts property (beats) gap, and Q8.
+Run: pnpm mutate f37 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index cd3be5c..cb98499 100644
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -1071,7 +1071,6 @@ export class FakeAssetSide implements AssetSide {
+     this.clock.after(len, () => {
+       e.left -= len;
+       if (e.left > 0 && !e.cancelled && !e.mute) {
+-        this.workDone(e);
+         e.resume = true;
+       } else this.settle(e);
+       this.yieldThenPump();

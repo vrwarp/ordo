@@ -1,0 +1,16 @@
+f32: rerank relabels a waiting job but does not move it in the queue. Red: picture-contract.test.ts property (widened) P1. (guidance 47 2a)
+Run: pnpm mutate f32 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index cd3be5c..cf39332 100644
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -798,7 +798,7 @@ export class FakeAssetSide implements AssetSide {
+             (q) => q.key === it.key && q.job === it.job && !q.cancelled && !q.mute,
+           );
+           if (!e) continue; // unknown key or job number: ignored, no answer
+-          e.rank = it.rank;
++          if (!this.queue.includes(e)) e.rank = it.rank;
+           e.role = it.role;
+           e.go = it.go;
+         }

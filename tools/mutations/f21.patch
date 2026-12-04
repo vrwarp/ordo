@@ -2,12 +2,13 @@ f21: only the single most urgent waiting job may start (no live job of another k
 Run: pnpm mutate f21 -- npx vitest run apps/output/src/picture-contract.test.ts
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index 0c2ec6e..d66710f 100644
 --- a/apps/output/src/picture-fakes.test-util.ts
 +++ b/apps/output/src/picture-fakes.test-util.ts
-@@ -946,7 +946,7 @@
-             this.startable(x) &&
-             !draws.some((d) => d.rank === x.rank && urgency(d, x) < 0),
-         ) ?? draws[0];
+@@ -950,7 +950,7 @@ export class FakeAssetSide implements AssetSide {
+         (pic && this.startable(pic) && !draws.some((d) => d.rank === pic.rank && urgency(d, pic) < 0)
+           ? pic
+           : undefined) ?? draws[0];
 -      if (!e) return;
 +      if (!e || e !== order.find((x) => !x.resume || resume)) return;
        if (e.resume) this.slice(e);

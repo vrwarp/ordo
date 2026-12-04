@@ -1,0 +1,16 @@
+f35: a key resent after its in-flight job was cancelled inherits the cancel. Red: picture-contract.test.ts property (widened) P6. (guidance 47 2d)
+Run: pnpm mutate f35 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index cd3be5c..b44cbe4 100644
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -890,7 +890,7 @@ export class FakeAssetSide implements AssetSide {
+     this.queue.push({
+       ...e,
+       n: this.n++,
+-      cancelled: false,
++      cancelled: [...this.running.values()].some((r) => r.key === e.key && r.cancelled),
+       mute: false,
+       startedAt: -1,
+       settledAt: -1,

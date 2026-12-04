@@ -651,7 +651,9 @@ type Entry = {
  *   draws (one) and stand-in draws (one); draws run on the worker's ONE thread in slices of `watch.sliceMs` (a
  *   stand-in in one slice), so nothing starts while a slice runs and a message waits for the slice end;
  * - start rule: per kind the most urgent waiting job (rank, then stand-in before picture, then arrival); a non-live
- *   job never starts while any live job waits; a live stand-in runs at the next slice boundary of a fallback;
+ *   job never starts while any live job waits; a live stand-in runs at the next slice boundary of a fallback; a draw
+ *   that took its slot re-picks at its first slice (the most urgent then); a waiting picture the rule holds back
+ *   holds back every less urgent picture too (the window's held armed pictures step aside);
  * - admission (`admit`): no armed job starts or is delivered in [goAt - w, goAt + w); a one-shot timer ends it;
  * - same key resent: waiting -> replaced; in flight -> adopted (new job, one report); cancelled in flight -> new job;
  * - cancel: a queued job is dropped, a running one settles (its picture bitmap closed), never reports;
@@ -934,24 +936,49 @@ export class FakeAssetSide implements AssetSide {
   private pump(resume = false): void {
     for (;;) {
       if (this.blocked()) return;
+      this.requeueOvertaken();
       const cands = [...this.queue, ...(resume ? [...this.running.values()].filter((r) => r.resume) : [])];
       const order = this.ignoreRank ? cands.sort((a, b) => a.n - b.n) : cands.sort(urgency);
       // A decode takes no thread time: it starts before the thread is taken by a draw, unless a draw of its own rank
       // comes first (within a rank a stand-in starts before a picture).
       const draws = order.filter((x) => x.kind !== 'picture' && this.startable(x));
+      // Per kind the most urgent waiting picture or none (one held by the window steps aside).
+      const pic = order.find(
+        (x) => x.kind === 'picture' && (this.ignoreRank || !(x.role === 'armed' && this.inWindow())),
+      );
       const e =
-        order.find(
-          (x) =>
-            x.kind === 'picture' &&
-            this.startable(x) &&
-            !draws.some((d) => d.rank === x.rank && urgency(d, x) < 0),
-        ) ?? draws[0];
+        (pic && this.startable(pic) && !draws.some((d) => d.rank === pic.rank && urgency(d, pic) < 0)
+          ? pic
+          : undefined) ?? draws[0];
       if (!e) return;
       if (e.resume) this.slice(e);
       else {
         this.queue = this.queue.filter((q) => q !== e);
         this.start(e);
       }
+    }
+  }
+
+  /**
+   * A draw that took its slot but has not run its first slice gives the slot back when, by now, it may not start:
+   * a more urgent job of its kind arrived, a live job waits and it is not live, or it is armed inside a window. At
+   * its thread turn the worker picks the most urgent job then, not the one picked when the slot freed.
+   */
+  private requeueOvertaken(): void {
+    if (this.ignoreRank) return;
+    for (const r of [...this.running.values()]) {
+      if (!r.resume || r.startedAt >= 0 || r.cancelled || r.mute) continue;
+      this.running.delete(r.n); // as if the slot were free again: would it be r's turn?
+      const overtaken =
+        (r.role === 'armed' && this.inWindow()) ||
+        (!isLiveRank(r.rank) && this.queue.some((q) => isLiveRank(q.rank))) ||
+        this.queue.some((q) => q.kind === r.kind && urgency(q, r) < 0 && this.startable(q));
+      if (!overtaken) {
+        this.running.set(r.n, r);
+        continue;
+      }
+      r.resume = false;
+      this.queue.push(r);
     }
   }
 

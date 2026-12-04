@@ -1,0 +1,16 @@
+f31: a waiting picture held back steps aside for a less urgent one (not per kind the most urgent or none). Red: picture-contract.test.ts property (widened) P1.
+Run: pnpm mutate f31 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index cd3be5c..6aaac6c 100644
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -942,7 +942,7 @@ export class FakeAssetSide implements AssetSide {
+       const draws = order.filter((x) => x.kind !== 'picture' && this.startable(x));
+       // Per kind the most urgent waiting picture or none (one held by the window steps aside).
+       const pic = order.find(
+-        (x) => x.kind === 'picture' && (this.ignoreRank || !(x.role === 'armed' && this.inWindow())),
++        (x) => x.kind === 'picture' && this.startable(x) && !draws.some((d) => d.rank === x.rank && urgency(d, x) < 0),
+       );
+       const e =
+         (pic && this.startable(pic) && !draws.some((d) => d.rank === pic.rank && urgency(d, pic) < 0)

@@ -6,6 +6,7 @@ import {
   type FlipLayer,
   type FromRenderPicture,
   isLiveRank,
+  isStandInKey,
   type JobRank,
   type JobSpan,
   type PictureGone,
@@ -14,6 +15,7 @@ import {
   type PictureReport,
   RANK_LIVE_FALLBACK,
   RANK_LIVE_PICTURE,
+  RANK_LIVE_STANDIN,
   RANK_NEXT_PICTURE,
   RANK_OTHER,
   RING_STALL_MS,
@@ -1099,5 +1101,334 @@ export function assetSideContract(
         { numRuns: 200 },
       );
     });
+
+    /** The op stream of the widened properties (guidance 47 section 2). */
+    type WideOp =
+      | { op: 'push'; rank: PictureRank }
+      | { op: 'standIn'; role: 'live' | 'armed' }
+      | { op: 'cancel'; pick: number }
+      | { op: 'rerank'; pick: number }
+      | { op: 'resend'; pick: number }
+      | { op: 'admit'; inMs: number; w: number }
+      | { op: 'admitOff' }
+      | { op: 'wait'; ms: number };
+    const wideOp = (withAdmission: boolean): fc.Arbitrary<WideOp> => {
+      // Weighted so queues build up (pushes outnumber waits, most waits shorter than a job) and every op that
+      // changes the queue is common enough for its red mutation to show within the runs (guidance 47 section 2).
+      const w = <T>(weight: number, arbitrary: fc.Arbitrary<T>) => ({ weight, arbitrary });
+      const ops: { weight: number; arbitrary: fc.Arbitrary<WideOp> }[] = [
+        w(5, fc.record({ op: fc.constant('push' as const), rank: fc.constantFrom<PictureRank>(0, 1, 2, 3) })),
+        w(
+          2,
+          fc.record({
+            op: fc.constant('standIn' as const),
+            role: fc.constantFrom<'live' | 'armed'>('live', 'armed'),
+          }),
+        ),
+        w(2, fc.record({ op: fc.constant('cancel' as const), pick: fc.nat(50) })),
+        w(
+          3,
+          fc.record({
+            op: fc.constant('wait' as const),
+            ms: fc.oneof(fc.integer({ min: 1, max: 20 }), fc.integer({ min: 1, max: 60 })),
+          }),
+        ),
+      ];
+      if (withAdmission)
+        ops.push(
+          w(3, fc.record({ op: fc.constant('rerank' as const), pick: fc.nat(50) })),
+          w(3, fc.record({ op: fc.constant('resend' as const), pick: fc.nat(50) })),
+          w(
+            2,
+            fc.record({
+              op: fc.constant('admit' as const),
+              inMs: fc.integer({ min: 0, max: 80 }),
+              w: fc.integer({ min: 1, max: 60 }),
+            }),
+          ),
+          w(1, fc.record({ op: fc.constant('admitOff' as const) })),
+        );
+      return fc.oneof(...ops);
+    };
+
+    needs('rerank', 'admit')(
+      'property (widened): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks',
+      () => {
+        fc.assert(
+          fc.property(fc.array(wideOp(true), { maxLength: 40 }), (ops) => {
+            const a = make({ durationOf: () => 25 });
+            watch(a, 0, 10_000);
+            type K = 'picture' | 'fallback' | 'standin';
+            const rank = new Map<string, JobRank>();
+            const role = new Map<string, 'live' | 'armed'>();
+            const kind = new Map<string, K>();
+            const jobOf = new Map<string, number>();
+            const waiting = new Set<string>();
+            const cancelled = new Set<string>();
+            /** Keys whose current job has reported (or was delivered as 'done'). */
+            const reported = new Set<string>();
+            const started = new Set<string>();
+            const reportedJobs = new Set<string>();
+            let win: { from: number; to: number } | null = null;
+            let delivered = 0;
+            let n = 0;
+            let j = 0;
+            const inWin = (at: number) => win !== null && at >= win.from && at < win.to;
+            const check = () => {
+              const out = a.take();
+              for (const s of spans(out)) {
+                if (s.phase !== 'start') continue;
+                expect(cancelled.has(s.key)).toBe(false);
+                const id = `${s.key}#${s.job}`;
+                expect(started.has(id)).toBe(false); // P2 no job starts twice
+                started.add(id);
+                expect(s.job).toBe(jobOf.get(s.key)); // P3 the newest job of its key
+                const r = rank.get(s.key)!;
+                for (const w of waiting) {
+                  if (w === s.key || (role.get(w) === 'armed' && inWin(s.at))) continue;
+                  if (kind.get(w) === kind.get(s.key)) expect(rank.get(w)!).toBeGreaterThanOrEqual(r); // P1
+                  if (!isLiveRank(r)) expect(isLiveRank(rank.get(w)!)).toBe(false);
+                }
+                if (role.get(s.key) === 'armed') expect(inWin(s.at)).toBe(false); // P4
+                waiting.delete(s.key);
+              }
+              const done = out.filter((m): m is Extract<AssetOut, { t: 'done' }> => m.t === 'done') as {
+                key: string;
+                job?: number;
+              }[];
+              const delivers = reports(out).filter((m) => m.outcome === 'delivered').length;
+              delivered += delivers;
+              for (const m of [...reports(out), ...standIns(out), ...done]) {
+                const id = `${m.key}#${m.job}`;
+                expect(reportedJobs.has(id)).toBe(false); // P5 one report per job
+                reportedJobs.add(id);
+                expect(cancelled.has(m.key)).toBe(false);
+                expect(m.job).toBe(jobOf.get(m.key));
+                expect(waiting.has(m.key)).toBe(false);
+                if (role.get(m.key) === 'armed') expect(inWin(a.now())).toBe(false);
+                reported.add(m.key);
+              }
+            };
+            const sendKey = (key: string) => {
+              const job = ++j;
+              jobOf.set(key, job);
+              const k = kind.get(key)!;
+              const r = rank.get(key)!;
+              if (k === 'fallback') a.send(fallbackSend(key, `p-${key}`, { job }));
+              else if (k === 'standin')
+                a.send(standInSend(key.slice(standInKey('').length), { role: role.get(key)!, job }));
+              else
+                a.send({
+                  t: 'picture',
+                  job: pictureJob(key, { rank: r as PictureRank, role: role.get(key)!, job }),
+                });
+            };
+            for (const o of ops) {
+              if (o.op === 'push') {
+                const key = `k${n++}`;
+                rank.set(key, o.rank);
+                kind.set(key, o.rank === RANK_LIVE_FALLBACK ? 'fallback' : 'picture');
+                role.set(key, isLiveRank(o.rank) ? 'live' : 'armed');
+                waiting.add(key);
+                sendKey(key);
+              } else if (o.op === 'standIn') {
+                const key = standInKey(`f${n++}`);
+                rank.set(key, o.role === 'live' ? RANK_LIVE_STANDIN : RANK_NEXT_PICTURE);
+                kind.set(key, 'standin');
+                role.set(key, o.role);
+                waiting.add(key);
+                sendKey(key);
+              } else if (o.op === 'cancel') {
+                // A waiting job, or one in flight (started, not yet reported: running, or settled and held).
+                const inFlight = [...kind.keys()].filter(
+                  (k) => started.has(`${k}#${jobOf.get(k)}`) && !reported.has(k) && !cancelled.has(k),
+                );
+                const keys = [...waiting, ...inFlight];
+                const key = keys[o.pick % Math.max(1, keys.length)];
+                if (key) {
+                  a.send({ t: 'cancel', keys: [key] });
+                  waiting.delete(key);
+                  cancelled.add(key);
+                }
+              } else if (o.op === 'rerank' || o.op === 'resend') {
+                // Pictures not yet reported: waiting or in flight (resend also takes a cancelled one, Q7c).
+                // An even pick prefers a waiting one (the queue order is what rerank changes).
+                const open = [...kind.keys()].filter(
+                  (k) =>
+                    kind.get(k) === 'picture' && !reported.has(k) && (o.op === 'resend' || !cancelled.has(k)),
+                );
+                const queued = open.filter((k) => waiting.has(k));
+                const keys = o.pick % 2 === 0 && queued.length > 0 ? queued : open;
+                const key = keys[Math.floor(o.pick / 2) % Math.max(1, keys.length)];
+                if (!key) continue;
+                if (o.op === 'rerank') {
+                  rank.set(key, RANK_LIVE_PICTURE);
+                  role.set(key, 'live');
+                  a.send({
+                    t: 'rerank',
+                    items: [{ key, job: jobOf.get(key)!, rank: RANK_LIVE_PICTURE, role: 'live', go: 1 }],
+                  });
+                } else {
+                  // Waiting: replaced. In flight: adopted (the new job, one decode). Cancelled: runs again.
+                  if (cancelled.delete(key)) waiting.add(key);
+                  sendKey(key);
+                }
+              } else if (o.op === 'admit') {
+                const goAt = a.now() + o.inMs;
+                win = { from: goAt - o.w, to: goAt + o.w };
+                a.send({ t: 'admit', goAt, windowMs: o.w, go: 0 });
+              } else if (o.op === 'admitOff') {
+                win = null;
+                a.send({ t: 'admit', goAt: null, windowMs: 0, go: 0 });
+              } else {
+                // 1 ms steps: a report is checked against the window at the time it was sent.
+                for (let i = 0; i < o.ms; i++) {
+                  a.advance(1);
+                  check();
+                }
+              }
+              check();
+            }
+            win = null;
+            a.send({ t: 'admit', goAt: null, windowMs: 0, go: 0 });
+            a.advance(5000);
+            check();
+            expect([...waiting]).toEqual([]); // P6 liveness: everything not cancelled started ...
+            expect([...kind.keys()].filter((k) => !cancelled.has(k) && !reported.has(k))).toEqual([]); // ... and reported
+            expect(a.bitmaps().created - a.bitmaps().closed).toBe(delivered); // P7 no leak
+          }),
+          {
+            numRuns: 200,
+            // Shrunk counterexamples of the red mutations (tools/mutations/f30-f36), always run first.
+            examples: [
+              [
+                [
+                  { op: 'standIn', role: 'armed' },
+                  { op: 'standIn', role: 'live' },
+                ],
+              ], // f30
+              [
+                [
+                  { op: 'standIn', role: 'armed' },
+                  { op: 'push', rank: 2 },
+                  { op: 'push', rank: 3 },
+                ],
+              ], // f31
+              [
+                [
+                  { op: 'push', rank: 0 },
+                  { op: 'push', rank: 3 },
+                  { op: 'rerank', pick: 0 },
+                  { op: 'push', rank: 2 },
+                ],
+              ], // f32
+              [
+                [
+                  { op: 'standIn', role: 'live' },
+                  { op: 'wait', ms: 1 },
+                  { op: 'push', rank: 1 },
+                  { op: 'resend', pick: 0 },
+                ],
+              ], // f33
+              [
+                [
+                  { op: 'admit', inMs: 0, w: 1 },
+                  { op: 'standIn', role: 'armed' },
+                  { op: 'standIn', role: 'armed' },
+                  { op: 'wait', ms: 1 },
+                ],
+              ], // f34
+              [
+                [
+                  { op: 'push', rank: 3 },
+                  { op: 'cancel', pick: 0 },
+                  { op: 'resend', pick: 0 },
+                ],
+              ], // f35
+              [
+                [
+                  { op: 'push', rank: 1 },
+                  { op: 'rerank', pick: 0 },
+                ],
+              ], // f36
+            ],
+          },
+        );
+      },
+    );
+
+    needs('beats')(
+      'property (beats): work and liveWork never decrease, liveWork <= work, liveOpen ends 0, no beat gap over beatMs + slice',
+      () => {
+        fc.assert(
+          fc.property(
+            fc.array(wideOp(false), { maxLength: 40 }),
+            fc.array(fc.integer({ min: 1, max: 200 }), { minLength: 64, maxLength: 64 }),
+            (ops, ms) => {
+              // A stand-in is drawn in one slice (contract): its draw fits one.
+              const dur = (k: string) => {
+                const d = ms[Number(k.replace(/\D/g, '')) % ms.length]!;
+                return isStandInKey(k) ? Math.min(d, SLICE_CAP_MS) : d;
+              };
+              const a = make({ durationOf: dur });
+              watch(a, 0, 40, SLICE_CAP_MS);
+              const beats: AssetBeat[] = [];
+              const waiting: string[] = [];
+              let n = 0;
+              for (const o of ops) {
+                if (o.op === 'push') {
+                  const key = `k${n++}`;
+                  waiting.push(key);
+                  if (o.rank === RANK_LIVE_FALLBACK) a.send(fallbackSend(key, `p-${key}`, { job: n }));
+                  else
+                    a.send({
+                      t: 'picture',
+                      job: pictureJob(key, {
+                        rank: o.rank,
+                        role: isLiveRank(o.rank) ? 'live' : 'armed',
+                        job: n,
+                      }),
+                    });
+                } else if (o.op === 'standIn') {
+                  const f = `f${n++}`;
+                  waiting.push(standInKey(f));
+                  a.send(standInSend(f, { role: o.role, job: n }));
+                } else if (o.op === 'cancel') {
+                  const key = waiting[o.pick % Math.max(1, waiting.length)];
+                  if (key) a.send({ t: 'cancel', keys: [key] });
+                } else if (o.op === 'wait') a.advance(o.ms);
+                beats.push(...beatsOf(a.take()));
+              }
+              a.advance(5000);
+              beats.push(...beatsOf(a.take()));
+              for (let i = 1; i < beats.length; i++) {
+                const [p, b] = [beats[i - 1]!, beats[i]!];
+                expect(b.work).toBeGreaterThanOrEqual(p.work);
+                expect(b.liveWork).toBeGreaterThanOrEqual(p.liveWork);
+                expect(b.at - p.at).toBeLessThanOrEqual(40 + SLICE_CAP_MS);
+              }
+              for (const b of beats) {
+                expect(b.liveWork).toBeLessThanOrEqual(b.work);
+                expect(b.liveOpen).toBeGreaterThanOrEqual(0);
+              }
+              expect(beats.at(-1)!.liveOpen).toBe(0);
+            },
+          ),
+          {
+            numRuns: 200,
+            // The shrunk counterexample of f37 (no 'work' beat at a slice end), always run first.
+            examples: [
+              [
+                [
+                  { op: 'push', rank: 0 },
+                  { op: 'push', rank: 0 },
+                ],
+                [1, 91, ...Array<number>(62).fill(1)],
+              ],
+            ],
+          },
+        );
+      },
+    );
   });
 }
