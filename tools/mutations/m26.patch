@@ -1,0 +1,18 @@
+m26: (guidance 73 1c, the chain's proof) the render engine's stacks never close a bitmap they let go (engine.ts LayerStack release): one bitmap retained per replaced content, which PSS does not show within a window. Red: e2e/prerender.spec.ts 'arm I: ...' on its bitmap balance (render: bitmaps open by the counters > held). After a run: pnpm -s build again (the dist holds the mutant).
+Build: pnpm -s build
+Run: pnpm mutate m26 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm I:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm I: no live job waits behind picture work \(real decodes, jumps in pairs\)
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 5df2ef6..9a63fa4 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -89,7 +89,7 @@ async function probeAdapter(): Promise<GPUAdapter | null> {
+ 
+ export class RenderEngine {
+   readonly layers: LayerStack<ImageBitmap>[] = LAYERS.map(
+-    () => new LayerStack<ImageBitmap>((b) => b.close()),
++    () => new LayerStack<ImageBitmap>((_b) => {}),
+   );
+   readonly video: VideoFrames = {
+     frames: Array.from({ length: MAX_VIDEO_SLOTS }, () => null),
