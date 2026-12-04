@@ -1,0 +1,14 @@
+c1n: a beat counts as live progress (HUNG unreachable, guidance 6 #1). Red: apps/output/src/watchdog.test.ts 'beats alone for 2 s ... HUNG at 400'.
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -99,7 +99,7 @@
+         firstBeatAt: s.firstBeatAt ?? ev.at,
+         lastBeatAt: Math.max(s.lastBeatAt, ev.at),
+         liveWork: ev.liveWork !== undefined ? Math.max(s.liveWork, ev.liveWork) : s.liveWork,
+-        lastLiveWorkAt: rose ? Math.max(s.lastLiveWorkAt, ev.at) : s.lastLiveWorkAt,
++        lastLiveWorkAt: Math.max(s.lastLiveWorkAt, ev.at),
+       };
+     }
+     case 'liveStart': {

@@ -1,0 +1,14 @@
+c1m: SILENT strictly after 120 ms (> instead of >=). Red: apps/output/src/watchdog.test.ts 'SILENT at 120 ms ...'.
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -152,7 +152,7 @@
+   if (state.firstBeatAt === null) return out('ok', 'none');
+   const silentFor = q.now - state.lastBeatAt;
+   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+-  const stalled = silentFor >= HEARTBEAT_MISS_MS || hungFor >= JOB_HARD_LIMIT_MS;
++  const stalled = silentFor > HEARTBEAT_MISS_MS || hungFor >= JOB_HARD_LIMIT_MS;
+   if (!stalled) return out('ok', 'none');
+   if (q.linkGapMs >= LAG_METER_MIN_GAP_MS && !q.deferred) return out('defer', 'recheck');
+   const why: StallWhy = silentFor >= HEARTBEAT_MISS_MS ? 'silent' : 'hung';

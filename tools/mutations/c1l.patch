@@ -1,0 +1,13 @@
+c1l: the watchdog judges without a live job (armed always). Red: apps/output/src/watchdog.test.ts 'is idle without a live job'.
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -148,7 +148,6 @@
+     forMs,
+     state,
+   });
+-  if (state.live.length === 0) return out('idle', 'none');
+   if (state.firstBeatAt === null) return out('ok', 'none');
+   const silentFor = q.now - state.lastBeatAt;
+   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);

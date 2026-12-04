@@ -1,0 +1,14 @@
+c1s: arming resets the SILENT clock (base max(lastBeatAt, armedAt)). Red: apps/output/src/watchdog.test.ts 'the HUNG clock starts at arming; SILENT is not reset ...'.
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -150,7 +150,7 @@
+   });
+   if (state.live.length === 0) return out('idle', 'none');
+   if (state.firstBeatAt === null) return out('ok', 'none');
+-  const silentFor = q.now - state.lastBeatAt;
++  const silentFor = q.now - Math.max(state.lastBeatAt, state.armedAt ?? 0);
+   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+   const stalled = silentFor >= HEARTBEAT_MISS_MS || hungFor >= JOB_HARD_LIMIT_MS;
+   if (!stalled) return out('ok', 'none');

@@ -1,0 +1,231 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  type WatchdogEvent,
+  type WatchdogState,
+  WATCHDOG_RESPAWN_MAX,
+  WATCHDOG_RESPAWN_WINDOW_MS,
+  initial,
+  judge,
+  picturesAllowed,
+  step,
+} from './watchdog.ts';
+
+const run = (s: WatchdogState, evs: WatchdogEvent[]) => evs.reduce(step, s);
+/** Generation 1 watched, a beat at t0, one live job sent at t0. */
+const armed = (t0 = 0) =>
+  run(initial(1), [
+    { e: 'watch', gen: 1 },
+    { e: 'beat', gen: 1, at: t0 },
+    { e: 'liveStart', key: 'k', now: t0 },
+  ]);
+const q = (
+  now: number,
+  o: Partial<{ linkGapMs: number; deferred: boolean; liveCueShown: boolean }> = {},
+) => ({
+  now,
+  linkGapMs: 0,
+  deferred: false,
+  liveCueShown: false,
+  ...o,
+});
+const beats = (s: WatchdogState, from: number, to: number, every = 40) => {
+  let x = s;
+  for (let t = from; t <= to; t += every) x = step(x, { e: 'beat', gen: x.gen, at: t });
+  return x;
+};
+/** A stall at `t`: respawn, then the new generation watched, beating and armed again. */
+const stallAndRespawn = (s: WatchdogState, t: number) => {
+  const j = judge(s, q(t));
+  const next = run(j.state, [
+    { e: 'respawned', now: t },
+    { e: 'watch', gen: s.gen + 1 },
+    { e: 'beat', gen: s.gen + 1, at: t + 1 },
+    { e: 'liveStart', key: 'k', now: t + 1 },
+  ]);
+  return { j, next };
+};
+
+describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
+  it('is idle without a live job, however long the silence', () => {
+    const s = run(initial(1), [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+    ]);
+    expect(judge(s, q(10_000))).toMatchObject({ verdict: 'idle', action: 'none' });
+  });
+
+  it('SILENT at 120 ms without a beat, not at 119', () => {
+    const s = armed(0);
+    expect(judge(s, q(119)).verdict).toBe('ok');
+    expect(judge(s, q(120))).toMatchObject({
+      verdict: 'silent',
+      action: 'respawn',
+      forMs: 120,
+      flipStandin: true,
+    });
+  });
+
+  it('one late beat is no stall', () => {
+    const s = step(armed(0), { e: 'beat', gen: 1, at: 110 });
+    expect(judge(s, q(131)).verdict).toBe('ok');
+  });
+
+  it('beats alone for 2 s with a live job: HUNG at 400 ms, not before (a beat is not progress)', () => {
+    const s = beats(armed(0), 0, 2000);
+    expect(judge(s, q(399)).verdict).toBe('ok');
+    expect(judge(s, q(400))).toMatchObject({ verdict: 'hung', action: 'respawn', forMs: 400 });
+  });
+
+  it('live progress restarts the HUNG clock (a rising liveWork in a beat counts)', () => {
+    let s = beats(armed(0), 0, 2000);
+    s = step(s, { e: 'liveWork', gen: 1, at: 390 });
+    expect(judge(s, q(789)).verdict).toBe('ok');
+    expect(judge(s, q(790)).verdict).toBe('hung');
+    let u = beats(armed(0), 0, 2000);
+    u = step(u, { e: 'beat', gen: 1, at: 390, liveWork: 1 });
+    expect(judge(u, q(789)).verdict).toBe('ok');
+  });
+
+  it('a healthy 900 ms cold job with slices is never stalled', () => {
+    let s = armed(0);
+    for (let t = 0; t <= 900; t += 10) {
+      if (t % 40 === 0) s = step(s, { e: 'beat', gen: 1, at: t });
+      if (t % 150 === 0) s = step(s, { e: 'liveWork', gen: 1, at: t });
+      expect(judge(s, q(t)).verdict, String(t)).toBe('ok');
+    }
+  });
+
+  it('the HUNG clock starts at arming; SILENT is not reset by arming', () => {
+    let s = run(initial(1), [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+    ]);
+    s = beats(s, 0, 5400);
+    s = step(s, { e: 'liveStart', key: 'k', now: 5000 });
+    expect(judge(s, q(5100)).verdict).toBe('ok');
+    expect(judge(s, q(5400)).verdict).toBe('hung');
+    const u = run(initial(1), [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+      { e: 'liveStart', key: 'k', now: 1000 },
+    ]);
+    expect(judge(u, q(1000)).verdict).toBe('silent');
+  });
+
+  it("is judged on the beat's own time, which never moves back", () => {
+    const s = step(armed(0), { e: 'beat', gen: 1, at: 190 });
+    expect(judge(s, q(200)).verdict).toBe('ok');
+    const u = step(armed(0), { e: 'beat', gen: 1, at: 0 });
+    expect(judge(u, q(200)).verdict).toBe('silent');
+    const w = run(armed(0), [
+      { e: 'beat', gen: 1, at: 100 },
+      { e: 'beat', gen: 1, at: 60 },
+    ]);
+    expect(w.lastBeatAt).toBe(100);
+  });
+
+  it("defers once for the link's own lag, then judges", () => {
+    const s = armed(0);
+    expect(judge(s, q(200, { linkGapMs: 20 }))).toMatchObject({ verdict: 'defer', action: 'recheck' });
+    expect(judge(s, q(200, { linkGapMs: 19 })).verdict).toBe('silent');
+    expect(judge(s, q(200, { linkGapMs: 500, deferred: true })).verdict).toBe('silent');
+    // the beats queued while the link was away were read before the re-check
+    const later = step(s, { e: 'beat', gen: 1, at: 190 });
+    expect(judge(later, q(200, { linkGapMs: 500, deferred: true })).verdict).toBe('ok');
+  });
+
+  it("is not judged before the generation's first beat, and ignores an older generation's beats", () => {
+    let s = run(armed(0), [
+      { e: 'watch', gen: 2 },
+      { e: 'liveStart', key: 'k', now: 0 },
+      { e: 'beat', gen: 1, at: 500 },
+    ]);
+    expect(s.firstBeatAt).toBeNull();
+    expect(judge(s, q(600)).verdict).toBe('ok');
+    s = step(s, { e: 'beat', gen: 2, at: 600 });
+    expect(judge(s, q(720)).verdict).toBe('silent');
+  });
+
+  it('`watch` resets judging and keeps the budget', () => {
+    const s = run(armed(0), [
+      { e: 'respawned', now: 100 },
+      { e: 'watch', gen: 2 },
+    ]);
+    expect(s.respawns).toEqual([100]);
+    expect(s.firstBeatAt).toBeNull();
+    expect(s.gen).toBe(2);
+  });
+
+  it('budget: two respawns a window, the third stall turns pictures off until the oldest is a window old', () => {
+    let s = armed(0);
+    const actions: string[] = [];
+    for (const t of [1000, 10_000, 20_000]) {
+      const r = stallAndRespawn(beats(s, s.lastBeatAt, t - 200), t);
+      actions.push(r.j.action);
+      if (r.j.action === 'respawn') s = r.next;
+      else s = r.j.state;
+    }
+    expect(actions).toEqual(['respawn', 'respawn', 'picturesOff']);
+    expect(s.offUntil).toBe(1000 + WATCHDOG_RESPAWN_WINDOW_MS);
+    expect(picturesAllowed(s, 30_000)).toBe(false);
+    // while off: no kill, the verdict is still given
+    expect(judge(s, q(30_000))).toMatchObject({ verdict: 'silent', action: 'none' });
+    // the window empties: pictures back, a fresh stall respawns (the 1000 respawn left the window)
+    expect(picturesAllowed(s, 61_000)).toBe(true);
+    expect(judge(s, q(61_000)).action).toBe('respawn');
+  });
+
+  it('respawns older than the window do not count', () => {
+    const s = run(armed(0), [
+      { e: 'respawned', now: 0 },
+      { e: 'respawned', now: 61_000 },
+    ]);
+    expect(judge(s, q(62_000)).action).toBe('respawn');
+  });
+
+  it('never flips the stand-in over a live cue already shown; flips it otherwise, also when pictures go off', () => {
+    expect(judge(armed(0), q(200, { liveCueShown: true }))).toMatchObject({
+      action: 'respawn',
+      flipStandin: false,
+    });
+    const s = run(armed(0), [
+      { e: 'respawned', now: 10 },
+      { e: 'respawned', now: 20 },
+    ]);
+    expect(judge(s, q(200))).toMatchObject({ action: 'picturesOff', flipStandin: true });
+  });
+
+  it('the last live job ending disarms; one of two ending keeps it armed', () => {
+    const s = step(armed(0), { e: 'liveEnd', key: 'k', gen: 1, at: 10 });
+    expect(judge(s, q(10_000)).verdict).toBe('idle');
+    let u = step(armed(0), { e: 'liveStart', key: 'b', now: 0 });
+    u = beats(step(u, { e: 'liveEnd', key: 'k', gen: 1, at: 300 }), 0, 1000);
+    expect(judge(u, q(699)).verdict).toBe('ok');
+    expect(judge(u, q(700)).verdict).toBe('hung');
+  });
+
+  it('a non-live job never moves the HUNG clock (only liveWork, a live end, a rising liveWork)', () => {
+    let s = beats(armed(0), 0, 1000);
+    s = step(s, { e: 'liveEnd', key: 'unknown', gen: 1, at: 390 });
+    s = step(s, { e: 'beat', gen: 1, at: 390, liveWork: 0 });
+    expect(judge(s, q(400)).verdict).toBe('hung');
+  });
+
+  it('is pure: no clock, no timer, input never mutated', () => {
+    const src = readFileSync(new URL('./watchdog.ts', import.meta.url), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+    expect(src).not.toMatch(/Date\.now|performance|setTimeout|setInterval/);
+    const s = Object.freeze({ ...armed(0), live: Object.freeze(['k']), respawns: Object.freeze([10, 20]) });
+    expect(() => judge(s, q(200))).not.toThrow();
+    expect(judge(s, q(200))).toEqual(judge(s, q(200)));
+  });
+
+  it("stays below the Supervisor's restart budget", () => {
+    expect(WATCHDOG_RESPAWN_MAX).toBe(2);
+    expect(WATCHDOG_RESPAWN_WINDOW_MS).toBe(60_000);
+    // packages/client isolation.ts: the Supervisor's default budget is 5 restarts a minute (restated here).
+    expect(WATCHDOG_RESPAWN_MAX).toBeLessThan(5);
+  });
+});

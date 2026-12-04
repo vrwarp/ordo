@@ -1,0 +1,13 @@
+c1o: the link's own lag never defers the verdict. Red: apps/output/src/watchdog.test.ts 'defers once ...'.
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -154,7 +154,6 @@
+   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+   const stalled = silentFor >= HEARTBEAT_MISS_MS || hungFor >= JOB_HARD_LIMIT_MS;
+   if (!stalled) return out('ok', 'none');
+-  if (q.linkGapMs >= LAG_METER_MIN_GAP_MS && !q.deferred) return out('defer', 'recheck');
+   const why: StallWhy = silentFor >= HEARTBEAT_MISS_MS ? 'silent' : 'hung';
+   const forMs = why === 'silent' ? silentFor : hungFor;
+   if (state.offUntil !== null) return out(why, 'none', forMs);
