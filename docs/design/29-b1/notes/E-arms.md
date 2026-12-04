@@ -323,3 +323,46 @@ Same worktree and branch, at origin e24cc2b (nothing unpushed, tree clean). Scra
   held 2); Q2: every staleness rule passed on both windows (picture +1863/+1876 ms after the edit, pixel exact), then
   O11 FAILED on the 3840 window: warm 162.4 ms (gen 1), fresh 386.3 ms, one respawn (F1). The 1920 window's warm gap
   was 118.5 ms, 1.5 ms under HEARTBEAT_MISS_MS, with a 3840 window of the same browser drawing beside it.
+
+### 8.5 Expect lines for the e2e mutations (ticket 75 open item)
+
+`pnpm mutate <id> --learn` in this worktree under the heavy lock (baseline on the clean build, mutant build, run,
+revert, rebuild), 21:56Z-22:14Z, each red with its Expect lines written: m19 (giveup-clock.test.ts 12/13 failed;
+S7e 1/1: "give-ups (ms from the send) [["none",1]]"), m14e (arm I), m11 (stall S2, S3), m16 (P1 error, late,
+missing), m17 (arm Q), m18a (S7a), m18b (S7b), m18c (S7c), m18e (S7c), m24 (Q125 jump), m25 (Q125 jump away).
+A first sweep (21:54Z) stopped at m19 with "NOT restored ... lock kept": I had committed notes while it ran, so the
+tree hash changed under it (code reverted and rebuilt, verified, lock removed by hand); rerun with the tree untouched.
+A sweep from a fresh worktree failed its baselines ("Process from config.webServer was not able to start"): a
+baseline needs a built dist (recorded for whoever runs the sweep in CI).
+
+- **m23 STAYED GREEN** (22:09Z-22:11Z, baseline and mutant both passed "stand-in: prepared cues never show a stand-in
+  ..."): the flip path preferring the slot's stand-in over a held picture no longer reddens the arm at this head
+  (C1-int recorded it red at 10:10Z). Not diagnosed here (C1-int's row; the gate's stop rule: a mutation that stays
+  green is a STOP). Likely a prepared GO at this head has no stand-in in its slot when it flips (the arm then cannot
+  tell); a case where both are present is needed.
+- Not learnable here: m22 (baseline red: F4, pre-flip safety), ab44-ab47 (baseline red without WebGPU, 8.4),
+  hubops-record (its Run is a compound `sh -c` with a hub rebuild; left as is), Q2's row (Q2 is red at this head on
+  O11, F1, so no mutation of it can be verified: when F1 is fixed, add a Run line `-g "arm Q2:"` to m18e).
+
+### 8.6 Findings added
+
+- F7: the 3840 window of arm Q2 fails O11 on both hubs (warm 210.3 / 162.4 ms, respawns), the same 3840 slide draw as
+  F1; the 1920 window beside it reached 118.5 ms on the LO hub. F1's ask covers it.
+- F8: m23 stays green (8.5).
+- Unattributed-wait bound (ticket 72 1.8) against the off arm: structurally not available. The base path
+  (?picture=off) must keep the link's message stream equal to base (plan 1.7, C11), so it sends no `watch`, the
+  asset worker posts no spans, and the off window traces no waits. The bound would need spans on the base path, i.e.
+  a change of the base stream. Asked (non-blocking): keep it printed-only, or trace base-path spans in test mode only.
+
+### 8.7 Open (plan items of this step not done), replacing section 6's list
+
+- S7f liveSince hub restart with a live cue mid-flight (and a late-send case): not built (S7e covers take-over; arm M
+  covers render restart and is red on F5; with late rows the cue is already drawn, so the give-up never arms: a
+  late-send e2e cannot redden m19).
+- Mutation rows not verified: m22 (F4), Q2 (F1), ab44-ab47 (no WebGPU here), m23 green (F8).
+- E-arm mutations deterministically red for J, K, L: none (unit-only, as before).
+- The 30-run and 15-run gate counts are the gate's.
+
+Checks and pushes of this continuation: 21:16Z 810e9f9, 21:53Z 8af1a7e, then this notes' head; before each,
+typecheck 0, lint 0 errors, vitest apps/output + packages/renderer + e2e + tools under the lock (last: 237 files, 2986
+tests).
