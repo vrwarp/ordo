@@ -28,6 +28,19 @@ else if (v === '1') { report(false); process.exit(0); }
 else { report(true); process.exit(1); }
 `;
 
+/**
+ * A command that is neither vitest nor Playwright (a golden script): `node gold.mjs <name>`; red on the mutant, it
+ * writes a Playwright-shaped report to MUTATE_REPORT_FILE when the runner sets one.
+ */
+const GOLD = `
+import { readFileSync, writeFileSync } from 'node:fs';
+const name = process.argv[2];
+const v = readFileSync('v.txt', 'utf8').trim();
+const out = process.env.MUTATE_REPORT_FILE;
+if (out) writeFileSync(out, JSON.stringify({ suites: [{ title: 'gold', specs: [{ title: name, ok: v === '1' }] }] }));
+process.exit(v === '1' ? 0 : 1);
+`;
+
 const repos: string[] = [];
 afterEach(() => {
   for (const r of repos.splice(0)) rmSync(r, { recursive: true, force: true });
@@ -42,6 +55,7 @@ function repo(header: string, opts: { content?: string; build?: string } = {}): 
   sh(['config', 'user.name', 't']);
   writeFileSync(join(d, 'v.txt'), '1\n');
   writeFileSync(join(d, 'fake.mjs'), FAKE);
+  writeFileSync(join(d, 'gold.mjs'), GOLD);
   writeFileSync(
     join(d, 'build.mjs'),
     `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -224,6 +238,15 @@ describe('mutate runner', () => {
     writeFileSync(join(d, 'fake.mjs'), `${FAKE}\n`);
     expect(run(d, ['--all', '--no-baseline']).status).toBe(2);
     expect(readFileSync(join(d, 'v.txt'), 'utf8')).toBe('1\n');
+  });
+
+  it('a command of its own (no vitest, no Playwright) reports through MUTATE_REPORT_FILE: its Expect lines are checked', () => {
+    const d = repo(H('Run: pnpm mutate x -- node gold.mjs scaled-opaque\nExpect: gold > scaled-opaque'));
+    const r = run(d, ['x', '--run', '--no-baseline']);
+    expect(r.stdout).toMatch(/every Expect matched/);
+    expect(r.status).toBe(0);
+    const miss = repo(H('Run: pnpm mutate x -- node gold.mjs scaled-opaque\nExpect: gold > another-case'));
+    expect(run(miss, ['x', '--run', '--no-baseline']).status).toBe(2);
   });
 
   it('--learn writes the failed tests as Expect lines', () => {

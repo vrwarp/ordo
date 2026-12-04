@@ -27,7 +27,8 @@
 // timed out, ran no test, was red for another reason; baseline already red; stale patch; lock present; dirty files)
 // | 3 could not revert or rebuild (the lock stays) | 130 interrupted (reverted).
 // A vitest Run gets a JSON report through --outputFile.json; a Playwright run writes one when its command asks for the
-// json reporter (PLAYWRIGHT_JSON_OUTPUT_FILE is set for it). A Run with no Expect line is judged by its exit code
+// json reporter (PLAYWRIGHT_JSON_OUTPUT_FILE is set for it); any other command may write one in Playwright's shape to
+// MUTATE_REPORT_FILE ({ suites: [{ title, specs: [{ title, ok }] }] }; golden:compositor does). A Run with no Expect line is judged by its exit code
 // alone, with the word "unverified"; --all refuses it (exit 2).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -163,8 +164,11 @@ function exec(argv, timeoutMs) {
       stdio: 'inherit',
       shell: false,
       // Playwright's JSON report to the file, for a Playwright run only (a vitest run that lists Playwright tests
-      // itself must keep its stdout).
-      env: args.includes('vitest') ? process.env : { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: json },
+      // itself must keep its stdout). MUTATE_REPORT_FILE: a command of its own (golden:compositor) writes a report in
+      // Playwright's shape there, so its Expect lines can be checked too.
+      env: args.includes('vitest')
+        ? process.env
+        : { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: json, MUTATE_REPORT_FILE: json },
     });
     child = c;
     const timer = setTimeout(() => {

@@ -148,6 +148,24 @@ async function main(): Promise<number> {
     failures++;
   }
   if (failures) console.error(`golden:compositor: ${failures} failure(s); images in ${outDir}`);
+  // tools/mutate.mjs: a report in Playwright's shape, so a mutation's Expect lines name the case that must fail.
+  const report = process.env.MUTATE_REPORT_FILE;
+  if (report)
+    writeFileSync(
+      report,
+      JSON.stringify({
+        suites: [
+          {
+            title: 'golden:compositor',
+            specs: [
+              ...r.results.map((c) => ({ title: c.name, ok: c.ok })),
+              { title: 'the run', ok: r.ok || r.results.some((c) => !c.ok) },
+              { title: 'Canvas 2D draws scene video', ok: r.canvas2dScenes },
+            ],
+          },
+        ],
+      }),
+    );
   return failures ? 1 : 0;
 }
 
