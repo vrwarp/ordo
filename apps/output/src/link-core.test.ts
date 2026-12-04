@@ -2405,7 +2405,9 @@ describe('link worker core: B1 pictures (C1)', () => {
     const goTurn = t.toRender.slice(mark);
     expect(goTurn.filter((m) => m.t === 'flip' && m.layer === 0)).toEqual([]);
     const ex = goTurn.find((m) => m.t === 'expectFlip') as Extract<ToRender, { t: 'expectFlip' }>;
-    expect(ex.layers.map((l) => l.layer)).toEqual([1, 0]);
+    // the slide layer names both of its GO targets, the fallback and the picture (C1-int R1), then the background
+    expect(ex.layers.map((l) => l.layer)).toEqual([1, 1, 0]);
+    expect(ex.layers[1]!.key.startsWith('pic|')).toBe(true);
     // the slide's fallback is held: ONE flipCue moves the slide and the background together, nothing else
     const fbKey = await holdFallback(2, 'missing');
     const flips = t.toRender.slice(mark).filter((m) => m.t === 'flipCue') as Extract<

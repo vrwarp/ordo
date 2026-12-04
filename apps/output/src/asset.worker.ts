@@ -423,7 +423,10 @@ function chaosDecode(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageB
 
 function decodeOrFail(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageBitmap>) => void): void {
   const f = chaos.pictureFail;
-  if (!f || (f.key !== '*' && f.key !== job.key)) return decodePicture(job, run, settled);
+  if (!f || (f.key !== '*' && f.key !== job.key)) {
+    decodePicture(job, run, settled);
+    return;
+  }
   const t0 = monoNow();
   const atMs = f.atMs;
   decodePicture(job, run, (r) => {
