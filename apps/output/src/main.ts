@@ -64,6 +64,8 @@ declare global {
       /** B1 test mode only: the link trace and the render flip ring (e2e/armhelpers.ts `snap`). */
       trace?: () => Promise<LinkTraceSnapshot>;
       ring?: () => Promise<RingSnapshot>;
+      /** B1 test mode only (guidance 73 1c): the workers' bitmap counters (e2e/armhelpers.ts `bitmapCounts`). */
+      bitmapCounts?: OutputHost['bitmapCounts'];
     };
   }
 }
@@ -74,6 +76,7 @@ window.__ordo = {
   chaos: testMode ? host.chaos() : undefined,
   trace: testMode ? () => host.trace() : undefined,
   ring: testMode ? () => host.ring() : undefined,
+  bitmapCounts: testMode ? () => host.bitmapCounts() : undefined,
 };
 
 // The GitHub Pages demo answers the hub's API from a service worker at the site root (apps/demo): start

@@ -2718,6 +2718,7 @@ export class LinkCore {
       case 'snapshot':
         m.bitmap.close();
         return;
+      case 'bitmapCounts':
       case 'needCanvas':
       case 'canvasUnused':
         return;

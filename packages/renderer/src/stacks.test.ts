@@ -559,3 +559,47 @@ describe('LayerStack: B1 stand-in slot (Q129 a; contract D2, D3)', () => {
     expect(ls.liveStack.key).toBe('');
   });
 });
+
+describe('LayerStack.addBitmaps (B1 test mode, guidance 73 1c: the render worker walks its stacks)', () => {
+  it('finds exactly the bitmaps not released: live, armed, queued, the incoming copy and the stand-in slot', () => {
+    const made: B[] = [];
+    const ls = new LayerStack<B>((b) => {
+      b.closed = true;
+    });
+    const bmp = (id: string): B => {
+      const b = { id, closed: false };
+      made.push(b);
+      return b;
+    };
+    const check = () => {
+      const held = new Set<B>();
+      ls.addBitmaps(held);
+      expect([...held].map((b) => b.id).sort()).toEqual(
+        made
+          .filter((b) => !b.closed)
+          .map((b) => b.id)
+          .sort(),
+      );
+      return held.size;
+    };
+    ls.offer({ key: 'A', kind: SRC_BITMAP, bitmap: bmp('a1') });
+    ls.requestFlip('A', 0, 300, 0);
+    ls.tick(0, F);
+    // Fading: an offer waits in the queue.
+    ls.offer({ key: 'B', kind: SRC_BITMAP, bitmap: bmp('b1') });
+    expect(ls.hasQueued).toBe(true);
+    expect(check()).toBe(2);
+    ls.tick(400, F);
+    expect(check()).toBe(2);
+    // A refresh of the live copy fades in over it (incoming).
+    ls.offer({ key: 'A', kind: SRC_BITMAP, bitmap: bmp('a2'), refresh: true, refreshFadeMs: 300 });
+    ls.tick(500, F);
+    expect(check()).toBe(3);
+    ls.putStandIn({ key: 'si:C', kind: SRC_BITMAP, bitmap: bmp('si:C') }, 3);
+    expect(check()).toBe(4);
+    ls.tick(900, F);
+    expect(check()).toBe(3);
+    ls.dropStandIn();
+    expect(check()).toBe(2);
+  });
+});

@@ -8,6 +8,7 @@ import {
 } from '@ordo/domain';
 import {
   type AssetJob,
+  type AssetToMain,
   type AssetToRender,
   type FromAsset,
   type ToAsset,
@@ -410,6 +411,35 @@ function slideJob(over: Partial<Extract<AssetJob, { kind: 'slide' }>> = {}): Ass
     ...over,
   };
 }
+
+/** The worker's answer to a test-mode `bitmapCounts` readout (guidance 73 1c), caught off its main-thread port. */
+async function readBitmaps(): Promise<Extract<AssetToMain, { t: 'bitmapCounts' }>> {
+  const was = scope.postMessage;
+  let got: Extract<AssetToMain, { t: 'bitmapCounts' }> | undefined;
+  scope.postMessage = (m: unknown) => {
+    if ((m as { t?: string }).t === 'bitmapCounts') got = m as typeof got;
+    else was(m);
+  };
+  try {
+    scope.onmessage!({ data: { t: 'bitmapCounts', id: 7 } });
+  } finally {
+    scope.postMessage = was;
+  }
+  if (!got) throw new Error('no bitmapCounts answer');
+  return got;
+}
+
+describe('asset worker: test-mode bitmap counters (guidance 73 1c)', () => {
+  it('init without testMode leaves createImageBitmap unpatched and the counters at zero', async () => {
+    const before = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
+    const before2 = FakeOffscreenCanvas.prototype.transferToImageBitmap;
+    scope.onmessage!({ data: { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } });
+    expect((globalThis as { createImageBitmap?: unknown }).createImageBitmap).toBe(before);
+    expect(FakeOffscreenCanvas.prototype.transferToImageBitmap).toBe(before2);
+    const r = await readBitmaps();
+    expect(r).toMatchObject({ id: 7, counts: { created: 0, received: 0, closed: 0, transferred: 0 } });
+  });
+});
 
 describe('asset worker: slide jobs whose video plays in its box', () => {
   it('answers SRC_SCENE under the unchanged key: base, over, plane, slot and generation', async () => {
@@ -2671,6 +2701,27 @@ describe('asset worker: B1 picture jobs', () => {
       expect(still).toBeLessThan(2 * SLICE_CAP_MS);
     } finally {
       fromMain({ t: 'chaos', fallbackDelay: 0 });
+      fromMain(base);
+    }
+  });
+
+  it('with testMode a picture job counts one bitmap created and one transferred; the readout counts the caches', async () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    fromMain({ ...base, testMode: true });
+    try {
+      const a = await readBitmaps();
+      rendered.length = 0;
+      replies.length = 0;
+      send({ t: 'picture', job: pic('bc1', { hash: 'bc1.png', job: 41 }) });
+      await vi.waitFor(() => expect(reps().filter((r) => r.key === 'bc1')).toHaveLength(1));
+      expect(rendered).toHaveLength(1);
+      const b = await readBitmaps();
+      expect(b.counts.created - a.counts.created).toBe(1);
+      expect(b.counts.transferred - a.counts.transferred).toBe(1);
+      expect(b.counts.received - a.counts.received).toBe(0);
+      expect(Number.isInteger(b.cached) && b.cached >= 0).toBe(true);
+    } finally {
       fromMain(base);
     }
   });

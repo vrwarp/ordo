@@ -320,6 +320,17 @@ export class LayerStack<B> {
     return true;
   }
 
+  /**
+   * B1 test mode (guidance 73 1c): add every bitmap this layer holds (live, armed, queued, incoming copy, stand-in
+   * slot; a scene's base and over) to `into`: the render worker's `held`, walked from the stacks themselves.
+   */
+  addBitmaps(into: Set<B>): void {
+    for (const s of [this.stacks[0], this.stacks[1], this.queued, this.incoming, this.standIn]) {
+      if (s.bitmap) into.add(s.bitmap);
+      if (s.over) into.add(s.over);
+    }
+  }
+
   /** Close the stand-in slot (and forget a pending stand-in flip). */
   dropStandIn(): void {
     this.standInPending = false;

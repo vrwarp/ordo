@@ -30,6 +30,7 @@ const TO_ASSET: Record<ToAsset['t'], true> = {
   stall: true,
   wanted: true,
   chaos: true,
+  bitmapCounts: true,
 };
 
 const TO_RENDER: Record<ToRender['t'], true> = {
@@ -42,6 +43,7 @@ const TO_RENDER: Record<ToRender['t'], true> = {
   vclear: true,
   snapshot: true,
   frames: true,
+  bitmapCounts: true,
   tick: true,
   canvas: true,
   ports: true,
@@ -54,6 +56,7 @@ const FROM_RENDER: Record<FromRender['t'], true> = {
   ready: true,
   telemetry: true,
   frames: true,
+  bitmapCounts: true,
   held: true,
   snapshot: true,
   lost: true,

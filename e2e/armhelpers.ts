@@ -5,6 +5,7 @@ import type {
   RingSnapshot,
 } from '../apps/output/src/picture-contract.ts';
 import { assertNoDrops } from './flipring.ts';
+import type { bitmapBalance } from './memsample.ts';
 
 /**
  * B1 arms read one output window through `snap` (guidance 62 T4): the link trace and the render flip ring, in that
@@ -60,6 +61,19 @@ export async function snap(page: Page, arm: string): Promise<Snap> {
     };
   });
   return checkSnap(raw, arm);
+}
+
+/** One read of the output's bitmap counters (guidance 73 1c, test mode only; judged by memsample `bitmapBalance`). */
+export async function bitmapCounts(page: Page): Promise<Parameters<typeof bitmapBalance>[0]> {
+  return page.evaluate(async () => {
+    const o = (
+      window as unknown as {
+        __ordo: { bitmapCounts?: () => Promise<Parameters<typeof bitmapBalance>[0]> };
+      }
+    ).__ordo;
+    if (!o.bitmapCounts) throw new Error('bitmapCounts: the output is not in test mode');
+    return o.bitmapCounts();
+  });
 }
 
 /** O11: a run's longest gap between asset beats as the link saw them, fresh and warm generations apart (ms). */

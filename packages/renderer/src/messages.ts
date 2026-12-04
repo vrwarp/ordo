@@ -67,6 +67,8 @@ export type ToRender =
   /** Period of the small frame copies sent back to the main thread (0 disables). */
   | { t: 'snapshot'; everyMs: number; width: number; height: number }
   | { t: 'frames' }
+  /** (main → render) B1 test mode (guidance 73 1c): read the bitmap counters; answered by a 'bitmapCounts'. */
+  | { t: 'bitmapCounts'; id: number }
   /** Main-thread watchdog tick (every 250 ms); the worker reports the longest gap as mainThreadStallMs. */
   | { t: 'tick' }
   /** A fresh canvas, sent in answer to `needCanvas`. */
@@ -133,6 +135,11 @@ export type FromRender =
   | { t: 'held'; layers: HeldKeys[] }
   /** A downscaled frame copy and the slide cue it shows (-1 none). */
   | { t: 'snapshot'; bitmap: ImageBitmap; cue?: number }
+  /**
+   * (render → main) B1 test mode (guidance 73 1c): this worker's bitmap counters (all zero outside test mode) and
+   * `held`, the bitmaps its stacks and stand-in slots hold, counted by walking them.
+   */
+  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; held: number }
   | { t: 'lost'; reason: string }
   | { t: 'restored'; compositor: 'webgpu' | '2d' }
   | { t: 'fatal'; error: string }
@@ -329,6 +336,8 @@ export type ToAsset =
       fallbackDelay?: number;
       fallbackFail?: boolean;
     }
+  /** (main → asset) B1 test mode (guidance 73 1c): read the bitmap counters; answered by a 'bitmapCounts'. */
+  | { t: 'bitmapCounts'; id: number }
   /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, rerank, admit, the stall hook. */
   | ToAssetPicture;
 
@@ -336,7 +345,16 @@ export type ToAsset =
  * Asset worker → the output window (its main thread), beside the supervisor's heartbeats: draw an SVG the
  * worker cannot decode (`createImageBitmap` has no SVG decoder) and answer with a 'svgRaster' `ToAsset`.
  */
-export type AssetToMain = { t: 'svgRaster'; id: number; hash: string; blob: Blob };
+export type AssetToMain =
+  | { t: 'svgRaster'; id: number; hash: string; blob: Blob }
+  /**
+   * B1 test mode (guidance 73 1c): this worker's bitmap counters (all zero outside test mode) and `cached`, the
+   * bitmaps its caches hold (decoded images and geometry units), counted from the caches themselves.
+   */
+  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; cached: number };
+
+/** B1 test mode (guidance 73 1c, apps/output/src/bitmap-count.ts): one worker's ImageBitmap counters. */
+export type BitmapCountsMsg = { created: number; received: number; closed: number; transferred: number };
 
 // ---- asset -> link (port) ----
 export type FromAsset =

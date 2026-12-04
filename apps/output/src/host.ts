@@ -12,7 +12,14 @@ import {
   windowEndpoint,
 } from '@ordo/client';
 import { API_PREFIX } from '@ordo/protocol';
-import type { AssetToMain, DrawingSwitches, FromRender, ToAsset, ToRender } from '@ordo/renderer';
+import type {
+  AssetToMain,
+  BitmapCountsMsg,
+  DrawingSwitches,
+  FromRender,
+  ToAsset,
+  ToRender,
+} from '@ordo/renderer';
 import { vframeClock } from '@ordo/renderer/frame-ring.ts';
 import { Diagnostics } from './diagnostics.ts';
 import {
@@ -30,6 +37,8 @@ import {
 } from './host-protocol.ts';
 
 type ProbeMsg = Extract<LinkToMain, { t: 'probe' }>;
+/** A worker's answer to `bitmapCounts` (render: `held`; asset: `cached`). */
+type BitmapAnswer = Extract<FromRender | AssetToMain, { t: 'bitmapCounts' }>;
 import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
@@ -410,7 +419,12 @@ export class OutputHost {
     // The worker's only request of the window: an SVG it cannot decode (design/14 "Pictures").
     w.onmessage = (ev: MessageEvent<AssetToMain | { __ordo?: string }>) => {
       const d = ev.data as AssetToMain & { __ordo?: string };
-      if (d.__ordo || d.t !== 'svgRaster') return;
+      if (d.__ordo) return;
+      if (d.t === 'bitmapCounts') {
+        if (this.sup.worker('asset') === w) this.onBitmapCounts(d);
+        return;
+      }
+      if (d.t !== 'svgRaster') return;
       void this.drawSvg(w, d);
     };
     const init: ToAsset = {
@@ -430,7 +444,7 @@ export class OutputHost {
    * Draw an SVG for the asset worker (svg.ts) and hand the bitmap over. A legacy library's SVG without the
    * still the uploading client draws now; logged, as it costs this thread the draw.
    */
-  private async drawSvg(w: Worker, req: AssetToMain): Promise<void> {
+  private async drawSvg(w: Worker, req: Extract<AssetToMain, { t: 'svgRaster' }>): Promise<void> {
     const t0 = performance.now();
     let bitmap: ImageBitmap | undefined;
     let error: string | undefined;
@@ -887,6 +901,9 @@ export class OutputHost {
       case 'canvasUnused':
         this.pendingCanvas = undefined;
         return;
+      case 'bitmapCounts':
+        this.onBitmapCounts(m);
+        return;
       // The link worker's messages (it hears them on its port; the main thread acts on none of them).
       case 'telemetry':
       case 'frames':
@@ -1176,6 +1193,46 @@ export class OutputHost {
     const m = await this.probe('ring');
     if (!m.ring) throw new Error(m.error ?? 'ring: no snapshot');
     return m.ring;
+  }
+
+  private bitmapSeq = 0;
+  private bitmapWaits = new Map<number, { ok: (m: BitmapAnswer) => void; timer: number }>();
+
+  /** One worker's bitmap counters (test mode only); rejects after 2 s, so a dead worker is an error, not a hang. */
+  private askBitmaps(name: 'render' | 'asset'): Promise<BitmapAnswer> {
+    if (!this.opts.testMode) return Promise.reject(new Error('test mode only'));
+    const w = this.sup.worker<Worker>(name);
+    if (!w) return Promise.reject(new Error(`bitmapCounts: no ${name} worker`));
+    return new Promise((ok, no) => {
+      const id = ++this.bitmapSeq;
+      const timer = window.setTimeout(() => {
+        this.bitmapWaits.delete(id);
+        no(new Error(`bitmapCounts: the ${name} worker did not answer in 2 s`));
+      }, 2000);
+      this.bitmapWaits.set(id, { ok, timer });
+      w.postMessage({ t: 'bitmapCounts', id } satisfies ToRender & ToAsset);
+    });
+  }
+
+  /**
+   * B1 test mode (guidance 73 1c; `__ordo.bitmapCounts()`): the render and asset workers' bitmap counters, with the
+   * bitmaps the renderer's stacks hold and the asset worker's caches hold (e2e/memsample.ts `bitmapBalance`).
+   */
+  async bitmapCounts(): Promise<{
+    render: BitmapCountsMsg & { held: number };
+    asset: BitmapCountsMsg & { cached: number };
+  }> {
+    const [r, a] = await Promise.all([this.askBitmaps('render'), this.askBitmaps('asset')]);
+    if (!('held' in r) || !('cached' in a)) throw new Error('bitmapCounts: answers crossed');
+    return { render: { ...r.counts, held: r.held }, asset: { ...a.counts, cached: a.cached } };
+  }
+
+  private onBitmapCounts(m: BitmapAnswer): void {
+    const wait = this.bitmapWaits.get(m.id);
+    if (!wait) return;
+    this.bitmapWaits.delete(m.id);
+    window.clearTimeout(wait.timer);
+    wait.ok(m);
   }
 
   private onProbe(m: ProbeMsg): void {

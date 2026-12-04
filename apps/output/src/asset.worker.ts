@@ -90,6 +90,7 @@ import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './p
 import './prepare/tables.ts';
 import { framePictures } from './prepare/frame.ts';
 import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } from './prepare/units.ts';
+import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
 /**
  * Asset worker: OPFS reads, image decoding, font loading and text rasterization at output resolution.
@@ -179,6 +180,11 @@ const store = new OpfsStore();
 // unrotated is kept at its displayed device size (design/27 §7.1); any other is reduced to the output size.
 // What a cue's draw holds is pinned from its preload until the draw is done (pictures.ts).
 const images = new BitmapCache<ImageBitmap>(DEFAULT_BITMAP_BUDGET, 64);
+/**
+ * B1 test mode (guidance 73 1c): this worker's bitmap counters, installed by a test-mode `init` (production: none).
+ * Its `createImageBitmap` calls look the global up when they run, so the patched one counts them.
+ */
+let bitmaps: BitmapCounter = noCount;
 /** Which decoded files have no transparency (opaque.ts): read from their headers when they are decoded. */
 const opaqueFiles = new OpaqueFiles();
 
@@ -458,6 +464,7 @@ function toRender(msg: AssetToRender, bitmap: ImageBitmap): void {
     bitmap.close();
     return;
   }
+  bitmaps.transferred([bitmap]);
   port.postMessage(msg, [bitmap]);
 }
 
@@ -502,7 +509,10 @@ const pictures = new PictureQueue<ImageBitmap>({
     // Test mode's 'deliver' delay holds the finished picture before the renderer gets it (no cancel reaches it).
     const d = chaos.pictureDelay;
     if (d && d.stage === 'deliver' && d.ms > 0) setTimeout(() => toRender(msg, bitmap), d.ms);
-    else port.postMessage(msg, [bitmap]);
+    else {
+      bitmaps.transferred([bitmap]);
+      port.postMessage(msg, [bitmap]);
+    }
   },
   fallback: (job, role, ids, r, settled) => {
     // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation and job).
@@ -592,6 +602,7 @@ const pictures = new PictureQueue<ImageBitmap>({
       gen: meta.gen,
       ...(s !== 1 ? { scale: s } : {}),
     };
+    bitmaps.transferred([bitmap]);
     port.postMessage(msg, [bitmap]);
   },
   block,
@@ -735,6 +746,7 @@ function svgFromWindow(hash: string, blob: Blob): Promise<ImageBitmap> {
 
 /** The window's answer to `svgFromWindow`. */
 function onSvgRaster(m: { id: number; bitmap?: ImageBitmap; error?: string }): void {
+  bitmaps.received(m.bitmap);
   const w = svgWaits.get(m.id);
   if (!w) {
     m.bitmap?.close();
@@ -1809,7 +1821,9 @@ function deliver(job: AssetJob, d: Drawn, t0: number): number {
     over?.close();
     throw new UnavailableError('render port not connected');
   }
-  port.postMessage(msg, over ? [bitmap, over] : [bitmap]);
+  const list = over ? [bitmap, over] : [bitmap];
+  bitmaps.transferred(list);
+  port.postMessage(msg, list);
   return performance.now() - t0;
 }
 
@@ -2077,6 +2091,7 @@ function onJobMessage(m: ToAsset): void {
     // `stall` and `chaos` are the host's chaos hooks (test mode only): never honoured from the link port.
     case 'stall':
     case 'chaos':
+    case 'bitmapCounts':
     case 'init':
     case 'ports':
     case 'resize':
@@ -2121,6 +2136,17 @@ scope.onmessage = (ev) => {
       apiPrefix = m.apiPrefix;
       applyDrawing(m.drawing ?? {});
       testMode = m.testMode === true;
+      if (testMode && bitmaps === noCount)
+        bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
+      return;
+    case 'bitmapCounts':
+      // Test mode's readout (guidance 73 1c): the counters and the bitmaps the caches hold, counted from the caches.
+      scope.postMessage({
+        t: 'bitmapCounts',
+        id: m.id,
+        counts: bitmaps.counts(),
+        cached: images.size + unitCache.count('unit'),
+      } satisfies AssetToMain);
       return;
     case 'stall':
       // Test mode's chaos hook (host.ts stallAsset, the watchdog's e2e): only from the main thread, only in test mode.

@@ -4,6 +4,7 @@ import { RenderEngine } from '@ordo/renderer/engine.ts';
 import { CueFlips, type OfferMeta } from '@ordo/renderer/cue-flip.ts';
 import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
 import { pictureFits, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
+import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
 /**
  * Render worker: owns the OffscreenCanvas and the RenderEngine. From the main thread it receives only its
@@ -34,6 +35,19 @@ let assetPort: MessagePort | null = null;
  * the engine's stacks. Every offer goes through it (it reports `pictureHeld`); it sees every frame (`afterFrame`).
  */
 let cueFlips: CueFlips<ImageBitmap> | null = null;
+/** B1 test mode (guidance 73 1c): this worker's bitmap counters, installed by a test-mode `init`. */
+let bitmaps: BitmapCounter = noCount;
+
+/** The bitmaps this worker holds: its layers' stacks and stand-in slots, and offers waiting for the engine. */
+function heldBitmaps(): number {
+  const held = new Set<ImageBitmap>();
+  for (const ls of engine?.layers ?? []) ls.addBitmaps(held);
+  for (const o of earlyOffers) {
+    if (o.c.bitmap) held.add(o.c.bitmap);
+    if (o.c.over) held.add(o.c.over);
+  }
+  return held.size;
+}
 
 /** To the main thread (canvas, snapshots, lifecycle). */
 function postMain(m: FromRender, transfer: Transferable[] = []): void {
@@ -79,6 +93,9 @@ const wallNow = monoNow;
 let readyMsg: FromRender | null = null;
 
 async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
+  // First, in the message's own turn: no asset content is counted before it (host.ts posts init before ports).
+  if (m.testPixel && bitmaps === noCount)
+    bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
   const e = new RenderEngine(
     {
       canvas: m.canvas,
@@ -94,7 +111,10 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
       raf,
       wallNow,
       onHeld: (layers) => postLink({ t: 'held', layers }),
-      onSnapshot: (bitmap, cue) => postMain({ t: 'snapshot', bitmap, cue }, [bitmap]),
+      onSnapshot: (bitmap, cue) => {
+        bitmaps.transferred([bitmap]);
+        postMain({ t: 'snapshot', bitmap, cue }, [bitmap]);
+      },
       onLost: (reason) => lifecycle({ t: 'lost', reason }),
       onRestored: (compositor) => lifecycle({ t: 'restored', compositor }),
       requestCanvas: () =>
@@ -157,6 +177,8 @@ function attachAsset(port: MessagePort): void {
   port.onmessage = (ev: MessageEvent<AssetToRender>) => {
     const a = ev.data;
     if (a.t !== 'content') return;
+    bitmaps.received(a.bitmap);
+    bitmaps.received(a.over);
     const c: StackContent<ImageBitmap> =
       a.kind === SRC_SCENE
         ? {
@@ -262,6 +284,7 @@ function handle(m: ToRender): void {
       cueFlips!.postRing();
       return;
     case 'tick':
+    case 'bitmapCounts':
     case 'init':
     case 'canvas':
     case 'ports':
@@ -287,6 +310,9 @@ scope.onmessage = (ev) => {
       return;
     case 'init':
       void init(m);
+      return;
+    case 'bitmapCounts':
+      postMain({ t: 'bitmapCounts', id: m.id, counts: bitmaps.counts(), held: heldBitmaps() });
       return;
     default:
       handle(m);
