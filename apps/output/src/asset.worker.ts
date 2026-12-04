@@ -415,7 +415,12 @@ function chaosDecode(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageB
   const d = chaos.pictureDelay;
   if (d && d.stage === 'decode' && d.ms > 0) {
     const ms = d.ms;
-    setTimeout(() => decodeOrFail(job, run, settled), ms);
+    // A cancel during the delay reaches no lane job yet (the decode is not pushed): it ends here, never started,
+    // as the lanes drop a queued job. The delay models a slow job, not one that outlives its cancel.
+    setTimeout(
+      () => (run.cancelled ? settled({ ok: false, cancelled: true }) : decodeOrFail(job, run, settled)),
+      ms,
+    );
     return;
   }
   decodeOrFail(job, run, settled);
@@ -502,8 +507,11 @@ const pictures = new PictureQueue<ImageBitmap>({
     // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation and job).
     fallbackIds.set(job, ids);
     let go = false;
+    // Test mode's fallback delay: a cancel during it ends the job unstarted (as the lanes drop a queued one).
     const push = (x: Parameters<typeof lanes.push>[0]) =>
-      chaos.fallbackDelay ? setTimeout(() => lanes.push(x), chaos.fallbackDelay) : lanes.push(x);
+      chaos.fallbackDelay
+        ? setTimeout(() => (r.cancelled ? settled() : lanes.push(x)), chaos.fallbackDelay)
+        : lanes.push(x);
     push({
       key: job.key,
       chain: `layer ${job.layer}`,

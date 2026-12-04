@@ -540,8 +540,11 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
     const B = 10;
     const p = await liveOn(context, 2);
     try {
-      await hook(p, 'pictureDelay', 1000, 'decode');
-      await hook(p, 'fallbackDelay', 1000);
+      // A's picture and fallback are held 300 ms, below the watchdog's 400 ms hung limit (JOB_HARD_LIMIT_MS): with
+      // longer holds the watchdog respawned the worker and A's jobs died with it, so the test passed with both of
+      // the link's cancel paths removed (m18b green, continuation 2). No respawn is allowed in this window below.
+      await hook(p, 'pictureDelay', 300, 'decode');
+      await hook(p, 'fallbackDelay', 300);
       await goTo(A);
       await p.waitForTimeout(100);
       await goTo(B);
@@ -559,6 +562,10 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       expect(spansA.filter((r) => r.kind === 'jobstart').length, 'void: no job of A started').toBeGreaterThan(
         0,
       );
+      expect(
+        s.trace.records.filter((r) => (r.kind === 'respawn' || r.kind === 'stall') && r.mono >= gA.mono),
+        'void: the watchdog judged the worker (its jobs died with it, not by a cancel)',
+      ).toEqual([]);
       const startedA = spansA.filter((r) => r.kind === 'jobstart' && r.mono > gB.mono);
       console.log(
         `S7b: A sends ${JSON.stringify(sendsA.map((r) => [r.jobKind, r.role, Math.round(r.mono - gA.mono)]))}, A spans ${JSON.stringify(spansA.map((r) => [r.kind, r.jobKind, Math.round(r.mono - gA.mono), r.cancelled ?? false]))}, A cancels ${JSON.stringify(s.trace.records.filter((r) => (r.kind === 'pcancel' || r.kind === 'fbcancel') && r.cue === A).map((r) => [r.kind, Math.round(r.mono - gA.mono)]))}, B at +${Math.round(gB.mono - gA.mono)}`,

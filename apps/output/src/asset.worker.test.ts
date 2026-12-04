@@ -2640,6 +2640,35 @@ describe('asset worker: B1 picture jobs', () => {
     fromMain({ t: 'chaos', pictureDelay: { ms: 0, stage: 'deliver' } });
     fromMain(base);
   });
+
+  it('a picture or fallback cancelled while a chaos delay holds it never starts (the delay models a slow job, not one past its cancel)', async () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    fromMain({ ...base, testMode: true });
+    fromMain({ t: 'chaos', pictureDelay: { ms: 60, stage: 'decode' }, fallbackDelay: 60 });
+    try {
+      replies.length = 0;
+      send({ t: 'picture', job: pic('ch6', { hash: 'pa.png', job: 26 }) });
+      send({
+        t: 'job',
+        job: slideJob({ video: undefined, key: 'chf6' }),
+        role: 'live',
+        fallback: { fallbackFor: 'ch6', rank: 0, gen: 3, job: 27, go: 1 },
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      send({ t: 'cancel', keys: ['ch6', 'chf6'] });
+      await new Promise((r) => setTimeout(r, 150));
+      const of = (k: string) =>
+        replies
+          .filter((r) => 'key' in r && r.key === k)
+          .map((r) => (r.t === 'span' ? `span ${r.phase}` : r.t));
+      expect(of('ch6')).toEqual([]);
+      expect(of('chf6')).toEqual([]);
+    } finally {
+      fromMain({ t: 'chaos', pictureDelay: { ms: 0, stage: 'decode' }, fallbackDelay: 0 });
+      fromMain(base);
+    }
+  });
 });
 
 describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)', () => {
