@@ -50,6 +50,7 @@ const host = new OutputHost({
   allowFallbackAdapter: switches.allowFallbackAdapter,
   drawing: switches.drawing,
   picture: switches.picture,
+  armH: switches.armH,
 });
 
 declare global {

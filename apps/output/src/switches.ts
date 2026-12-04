@@ -19,6 +19,31 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`.
  */
 
+/**
+ * Arm H's test-mode toggles (`?h=` a comma list; guidance 79 section 1.1, rebuild plan "Arm H design"), each one
+ * change of the shipping behaviour, compared run against run on one build:
+ * - `order`: the next cue is armed at the GO (the order before the D4 rule: arm before the live flip is acked);
+ * - `nonext`: the next cue's picture job is not sent (its stand-in and the base path's warm stay);
+ * - `admit`: each GO opens the asset worker's admission window (`admit`, ADMIT_WINDOW_MS): no armed job starts or
+ *   is delivered within it (the fix candidate, plan 1.2);
+ * - `nofill`: the service cache fill skips the picture files (a picture is read on demand when its job runs).
+ * Refused (and said in the console) outside test mode, and a token it does not know refuses the whole switch.
+ */
+export const ARM_H_TOKENS = ['order', 'nonext', 'admit', 'nofill'] as const;
+export type ArmHToken = (typeof ARM_H_TOKENS)[number];
+export type ArmHSwitches = Partial<Record<ArmHToken, true>>;
+
+/** `?h=` parsed (undefined: absent, or refused when `bad`). */
+export function armHSwitches(value: string | null): { armH?: ArmHSwitches; bad: boolean } {
+  if (value === null || value === '') return { bad: false };
+  const armH: ArmHSwitches = {};
+  for (const t of value.split(',')) {
+    if (!(ARM_H_TOKENS as readonly string[]).includes(t)) return { bad: true };
+    armH[t as ArmHToken] = true;
+  }
+  return { armH, bad: false };
+}
+
 export type OutputSwitches = {
   forceCanvas2d: boolean;
   allowFallbackAdapter: boolean;
@@ -26,6 +51,8 @@ export type OutputSwitches = {
   drawing: DrawingSwitches;
   /** `?picture=off` in test mode: 'off' (the base path, no slide pictures); 'on' otherwise. */
   picture: PictureSwitch;
+  /** `?h=` in test mode (arm H's toggles); absent: the shipping behaviour. */
+  armH?: ArmHSwitches;
   /** Switches this window would not take (test-mode ones outside test mode). */
   refused: string[];
 };
@@ -51,11 +78,16 @@ export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwi
     if (testMode) picture = 'off';
     else refused.push(PICTURE_SWITCH_PARAM);
   }
+  const h = armHSwitches(q.get('h'));
+  let armH: ArmHSwitches | undefined;
+  if (h.bad || (h.armH && !testMode)) refused.push('h');
+  else armH = h.armH;
   return {
     forceCanvas2d: q.get('renderer') === '2d',
     allowFallbackAdapter: q.get('renderer') === 'webgpu',
     drawing,
     picture,
+    ...(armH ? { armH } : {}),
     refused,
   };
 }

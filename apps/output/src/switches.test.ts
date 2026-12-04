@@ -55,6 +55,22 @@ describe('output URL switches', () => {
     expect(venue.drawing).toEqual({ late: 'next' });
     expect(venue.refused).toEqual(['unitTurnMs']);
   });
+  it('takes ?h= (arm H toggles) only in test mode; an unknown token refuses the whole switch (guidance 79)', () => {
+    expect(outputSwitches(q('h=nonext,admit'), true)).toMatchObject({
+      armH: { nonext: true, admit: true },
+      refused: [],
+    });
+    expect(outputSwitches(q('h=order,nofill'), true).armH).toEqual({ order: true, nofill: true });
+    const venue = outputSwitches(q('h=nonext'), false);
+    expect(venue.armH).toBeUndefined();
+    expect(venue.refused).toEqual(['h']);
+    const typo = outputSwitches(q('h=nonext,nonxt'), true);
+    expect(typo.armH).toBeUndefined();
+    expect(typo.refused).toEqual(['h']);
+    expect(outputSwitches(q(''), true).armH).toBeUndefined();
+    expect(outputSwitches(q('h='), true)).toMatchObject({ refused: [] });
+  });
+
   it('takes ?picture=off only in test mode, as the exact value off, and refuses it outside test mode (B1)', () => {
     expect(outputSwitches(q(''), true).picture).toBe('on');
     expect(outputSwitches(q('picture=off'), true)).toMatchObject({ picture: 'off', refused: [] });

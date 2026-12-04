@@ -1,6 +1,7 @@
 import type { MainToLink } from './host-protocol.ts';
 import type { PictureSwitch } from './picture-contract.ts';
 import { pictureInit } from './picture-gate.ts';
+import type { ArmHSwitches } from './switches.ts';
 
 export type LinkInit = Extract<MainToLink, { t: 'init' }>;
 
@@ -19,6 +20,7 @@ export function linkInit(o: {
   busPort: MessagePort | undefined;
   reloadReason: string | undefined;
   picture: PictureSwitch | undefined;
+  armH?: ArmHSwitches | undefined;
 }): LinkInit {
   return {
     t: 'init',
@@ -32,5 +34,6 @@ export function linkInit(o: {
     busPort: o.busPort,
     reloadReason: o.generation === 0 ? o.reloadReason : undefined,
     ...pictureInit(o.picture),
+    ...(o.armH ? { armH: o.armH } : {}),
   };
 }

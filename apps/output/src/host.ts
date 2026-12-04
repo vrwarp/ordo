@@ -43,6 +43,7 @@ import {
 import { linkInit } from './link-init.ts';
 import { shouldRestart } from './picture-gate.ts';
 import { onGaveUp, planWire } from './wire-plan.ts';
+import type { ArmHSwitches } from './switches.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent';
 
@@ -60,6 +61,8 @@ export type HostOptions = {
   drawing?: DrawingSwitches;
   /** B1 `?picture=off` (switches.ts, test mode): carried to the link worker's init; absent or 'on': pictures on. */
   picture?: PictureSwitch;
+  /** Arm H's test-mode toggles (switches.ts `?h=`): carried to the link worker's init. */
+  armH?: ArmHSwitches;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -332,6 +335,7 @@ export class OutputHost {
       busPort,
       reloadReason,
       picture: this.opts.picture,
+      armH: this.opts.armH,
     });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);

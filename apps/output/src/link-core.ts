@@ -95,6 +95,7 @@ import {
 } from './picture-contract.ts';
 import { picturesOn } from './picture-gate.ts';
 import { PictureLink, type PicturedSlide } from './picture-link.ts';
+import type { ArmHSwitches } from './switches.ts';
 
 const DELIVERED_GRACE_MS = 1500;
 const ERROR_RETRY_MS = 3000;
@@ -183,6 +184,8 @@ export type LinkCoreDeps = {
   fetchNetwork?: (hash: string, signal?: AbortSignal) => Promise<FileBody>;
   /** B1 `?picture=off` (test mode): the base path whatever the hub says. Absent: 'on'. */
   picture?: PictureSwitch;
+  /** Arm H's test-mode toggles (switches.ts `?h=`); absent: the shipping behaviour. */
+  armH?: ArmHSwitches;
   /** The hub's public health (default: GET /health); its `prerender` field feeds the B1 picture gate. */
   fetchHealth?: () => Promise<{ prerender?: unknown }>;
 };
