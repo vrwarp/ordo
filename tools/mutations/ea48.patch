@@ -1,0 +1,17 @@
+ea48: transferToImageBitmap is not patched (the slide draws' bitmaps would go uncounted). Red: apps/output/src/bitmap-count.test.ts 'transferToImageBitmap counts as created'.
+Run: pnpm mutate ea48 -- npx vitest run apps/output/src/bitmap-count.test.ts
+Expect: apps/output/src/bitmap-count\.test\.ts > installBitmapCounter \(guidance 73 1c\) > transferToImageBitmap counts as created
+
+diff --git a/apps/output/src/bitmap-count.ts b/apps/output/src/bitmap-count.ts
+index 56c3483..ea4e550 100644
+--- a/apps/output/src/bitmap-count.ts
++++ b/apps/output/src/bitmap-count.ts
+@@ -54,7 +54,7 @@ export function installBitmapCounter(g: CounterGlobals): BitmapCounter {
+       })) as typeof realCreate;
+   }
+   const oc = g.OffscreenCanvas?.prototype;
+-  if (oc) {
++  if (oc && false) {
+     const realTransfer = oc.transferToImageBitmap;
+     oc.transferToImageBitmap = function (this: unknown): object {
+       const b = realTransfer.call(this);

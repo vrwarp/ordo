@@ -1,0 +1,16 @@
+ea45: the counter's close keeps the bitmap open (no WeakSet delete): a second close counts again. Red: apps/output/src/bitmap-count.test.ts 'counts a created bitmap once and its close once'.
+Run: pnpm mutate ea45 -- npx vitest run apps/output/src/bitmap-count.test.ts
+Expect: apps/output/src/bitmap-count\.test\.ts > installBitmapCounter \(guidance 73 1c\) > counts a created bitmap once and its close once
+
+diff --git a/apps/output/src/bitmap-count.ts b/apps/output/src/bitmap-count.ts
+index 56c3483..fcc85f6 100644
+--- a/apps/output/src/bitmap-count.ts
++++ b/apps/output/src/bitmap-count.ts
+@@ -67,7 +67,6 @@ export function installBitmapCounter(g: CounterGlobals): BitmapCounter {
+     const realClose = ib.close;
+     ib.close = function (this: object): void {
+       if (open.has(this)) {
+-        open.delete(this);
+         c.closed++;
+       }
+       realClose.call(this);

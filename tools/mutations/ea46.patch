@@ -1,0 +1,16 @@
+ea46: a transferred bitmap stays open in the counter (no delete in transferred): its later close counts. Red: apps/output/src/bitmap-count.test.ts 'a transferred bitmap closed later is not a close'.
+Run: pnpm mutate ea46 -- npx vitest run apps/output/src/bitmap-count.test.ts
+Expect: apps/output/src/bitmap-count\.test\.ts > installBitmapCounter \(guidance 73 1c\) > a transferred bitmap closed later is not a close
+
+diff --git a/apps/output/src/bitmap-count.ts b/apps/output/src/bitmap-count.ts
+index 56c3483..a9afb7b 100644
+--- a/apps/output/src/bitmap-count.ts
++++ b/apps/output/src/bitmap-count.ts
+@@ -83,7 +83,6 @@ export function installBitmapCounter(g: CounterGlobals): BitmapCounter {
+     transferred: (list) => {
+       for (const b of list) {
+         if (b && typeof b === 'object' && open.has(b)) {
+-          open.delete(b);
+           c.transferred++;
+         }
+       }
