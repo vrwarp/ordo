@@ -9,8 +9,13 @@
  * Every other arm and shape is BLOCKING.
  *
  * `gatedWith` runs an arm's judging under a deadline. A blocking arm fails on a failed verdict, on an error, and on
- * the deadline (a hang fails it: round 7's arm N hung for an hour). A report-only arm prints all of these as its
- * outcome and never fails the run.
+ * the deadline (a hang fails it: round 7's arm N hung for an hour). A report-only arm prints a failed verdict and
+ * the deadline as its outcome; an error (a throw from the judging: a crash, dropped ring records, a bug in the arm)
+ * fails it like a blocking arm (guidance 3 A11, 74).
+ *
+ * Contract for the arms: an invalid measurement THROWS from `judge` (dropped > 0 on a ring or trace, zero GOs
+ * sampled, the compositor not the pinned one, the page closed); `{ok: false}` means only "measured, and a figure is
+ * over its limit".
  */
 
 export type ArmName =
@@ -63,13 +68,15 @@ export type Verdict = { ok: boolean; lines: string[] };
 
 export type GateOutcome = 'pass' | 'fail' | 'error' | 'deadline';
 
-export type Gated = { outcome: GateOutcome; reportOnly: string | null; lines: string[] };
+/** What `gatedWith` returns: never 'error' (an error always throws). */
+export type Gated = { outcome: Exclude<GateOutcome, 'error'>; reportOnly: string | null; lines: string[] };
 
 /**
  * Runs `judge` under `deadlineMs`. The signal passed to it is aborted at the deadline (stop sampling, close pages).
  * - Blocking (`reportOnly` null): 'pass' returns; 'fail', 'error' and 'deadline' throw with every line, so the test
  *   fails.
- * - Report-only: every outcome is printed with its reason and returned; nothing throws.
+ * - Report-only: 'fail' and 'deadline' are printed with the reason and returned; 'error' throws (report-only covers a
+ *   failed verdict and the deadline, never an error).
  * `log` prints (default console.log); every line is prefixed with the arm and, when report-only, the reason.
  */
 export async function gatedWith(
@@ -102,11 +109,16 @@ export async function gatedWith(
     clearTimeout(timer);
     stop.abort();
   }
-  const head = reportOnly
-    ? `${arm}: REPORT-ONLY (${reportOnly}): ${outcome}`
-    : `${arm}: ${outcome === 'pass' ? 'pass' : `FAIL (${outcome})`}`;
+  const head =
+    reportOnly && outcome === 'error'
+      ? `${arm}: FAIL (error; report-only covers a failed verdict and the deadline, not an error) (${reportOnly})`
+      : reportOnly
+        ? `${arm}: REPORT-ONLY (${reportOnly}): ${outcome}`
+        : `${arm}: ${outcome === 'pass' ? 'pass' : `FAIL (${outcome})`}`;
+  if (reportOnly && outcome === 'deadline')
+    lines = [...lines, 'judging was still running at the deadline; errors after it are not seen'];
   const out = [head, ...lines.map((l) => `  ${l}`)];
   for (const l of out) log(l);
-  if (!reportOnly && outcome !== 'pass') throw new Error(out.join('\n'));
+  if (outcome === 'error' || (!reportOnly && outcome !== 'pass')) throw new Error(out.join('\n'));
   return { outcome, reportOnly, lines };
 }

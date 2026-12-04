@@ -78,17 +78,38 @@ describe('gatedWith', () => {
     await expect(p).rejects.toThrow(/FAIL \(error\)\n {2}arm X: the flip ring dropped 9 records/);
   });
 
-  it('a report-only arm prints a failure, an error and a hang as its outcome and never throws', async () => {
+  it('a report-only arm prints a failed verdict and a hang as its outcome and does not throw', async () => {
     const why = 'Q108/Q114: 3840 on the 2-CPU LibreOffice hub, known gap shipped';
     const fail = run(why, async () => ({ ok: false, lines: ['GO 4 late'] }));
     await expect(fail.p).resolves.toMatchObject({ outcome: 'fail', reportOnly: why });
     expect(fail.lines).toEqual([`arm X: REPORT-ONLY (${why}): fail`, '  GO 4 late']);
-    const hang = run(why, () => new Promise(() => {}), 30);
+    let aborted = false;
+    const hang = run(
+      why,
+      (signal) =>
+        new Promise(() => {
+          signal.addEventListener('abort', () => {
+            aborted = true;
+          });
+        }),
+      20,
+    );
     await expect(hang.p).resolves.toMatchObject({ outcome: 'deadline' });
     expect(hang.lines[0]).toBe(`arm X: REPORT-ONLY (${why}): deadline`);
+    expect(hang.lines).toContain('  judging was still running at the deadline; errors after it are not seen');
+    expect(aborted).toBe(true);
+  });
+
+  it('a report-only arm whose judging THROWS fails (dropped records, a crash)', async () => {
+    const why = 'Q108';
     const err = run(why, async () => {
-      throw new Error('boom');
+      throw new Error('the flip ring dropped 9 records');
     });
-    await expect(err.p).resolves.toMatchObject({ outcome: 'error', lines: ['boom'] });
+    await expect(err.p).rejects.toThrow(/FAIL \(error.*\n {2}the flip ring dropped 9 records/);
+    expect(err.lines[0]).toContain('(Q108)');
+    const sync = run(why, (() => {
+      throw new Error('the flip ring dropped 9 records');
+    }) as unknown as Parameters<typeof gatedWith>[2]);
+    await expect(sync.p).rejects.toThrow(/FAIL \(error.*\n {2}the flip ring dropped 9 records/);
   });
 });
