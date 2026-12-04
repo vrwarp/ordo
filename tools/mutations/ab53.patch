@@ -1,0 +1,16 @@
+ab53: a waiting job is not replaced by a newer one of the same kind and key. Red: apps/output/src/asset.worker.test.ts "an edit replaces a held stand-in".
+Run: pnpm mutate ab53 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+index ed358ac..9580e69 100644
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -490,7 +490,7 @@ export class PictureQueue<B extends Bitmap> {
+       return;
+     }
+     // Waiting under the same kind and key: replaced (the link's latest word on it).
+-    this.waiting = this.waiting.filter((w) => !(w.kind === e.kind && w.key === e.key));
++    this.waiting = this.waiting.filter(() => true);
+     this.waiting.push({ ...e, n: this.n++, cancelled: false, mute: false, startedAt: -1 });
+     this.pump();
+   }

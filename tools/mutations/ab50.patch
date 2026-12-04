@@ -1,0 +1,30 @@
+ab50: the stand-in draws on the shared canvas (surface/take) instead of its own. Red: apps/output/src/asset.worker.test.ts "leaves the fallback's picture whole (its own canvas)" (the shared canvas used outside a draw turn).
+Run: pnpm mutate ab50 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 3104681..d89d329 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -385,20 +385,12 @@ async function runStandIn(
+     const drawStartAt = monoNow();
+     const { slide, empty } = standInSlide(job.slide);
+     if (empty) return { ok: true as const, empty: true as const, drawStartAt, drawEndAt: monoNow() };
+-    if (!standInCanvas) standInCanvas = new OffscreenCanvas(w, h);
+-    if (standInCanvas.width !== w || standInCanvas.height !== h) {
+-      standInCanvas.width = w;
+-      standInCanvas.height = h;
+-    }
+-    const c = standInCanvas.getContext('2d');
+-    if (!c) throw new Error('2D context unavailable');
+-    c.setTransform(1, 0, 0, 1, 0, 0);
+-    c.clearRect(0, 0, w, h);
++    const c = surface(w, h);
+     rasterSlide(c, slide, job.look, scale, NO_IMAGES, {
+       isSong: job.isSong,
+       presentationKind: job.presentationKind,
+     });
+-    const bitmap = standInCanvas.transferToImageBitmap();
++    const bitmap = take();
+     return { ok: true as const, bitmap, drawStartAt, drawEndAt: monoNow() };
+   }, 'standin');
+ }

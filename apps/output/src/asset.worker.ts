@@ -141,6 +141,29 @@ let apiPrefix = '/api/v1';
 let canvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
 /**
+ * The shared canvas's one-turn rule (guidance 56 C, O1): `canvas` is used only inside a draw turn (`drawTurn`, the
+ * 'draw' slice of `run`), and a draw turn ends with nothing left on it (taken, or shrunk to 1x1 to measure), so no
+ * other job's draw can land on a half-drawn picture between two turns. A breach is counted (`done.canvasOutsideTurn`;
+ * expected never), not thrown: the picture it makes may still be whole.
+ */
+let drawTurn = false;
+let canvasOutsideTurn = 0;
+
+/** Run `fn` as the draw turn of the shared canvas, checking that it leaves no picture on it. */
+function inDrawTurn<T>(fn: () => T): T {
+  drawTurn = true;
+  try {
+    return fn();
+  } finally {
+    drawTurn = false;
+    if (canvas && !fresh && canvas.width * canvas.height > 1) noteOutsideTurn();
+  }
+}
+
+function noteOutsideTurn(): void {
+  if (canvasOutsideTurn++ === 0) console.error('[ordo asset] the shared canvas was used outside a draw turn');
+}
+/**
  * The output's drawing switches (`init`, `DrawingSwitches`: `?late=next`, `?warm=off`, `?effects=base`, and in
  * test mode `?unitTurnMs=`). `effects: 'base'` turns effect units off in this worker (`setEffectUnits(false)`,
  * C6, in `applyDrawing`): effects and decorations drawn as 62a1c3a drew them.
@@ -629,6 +652,7 @@ async function loadFonts(list: FontLoad[]): Promise<void> {
  * bench/sprites.ts), which a sprite must not pay for the whole frame.
  */
 function measuring(): OffscreenCanvasRenderingContext2D {
+  if (!drawTurn) noteOutsideTurn();
   if (!canvas) {
     // A software-backed surface: bitmaps from an accelerated canvas live in this worker's GPU context
     // and turn black on screen the moment this worker dies (found by the chaos e2e). CPU-backed bitmaps
@@ -1543,16 +1567,21 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     // Measured, drawn, taken and sent in one turn: nothing can cancel it half-way.
     const timing: DrawTiming = { ms: 0, text: null };
     let made: ReturnType<typeof effectsMade> | undefined;
-    const ms = await steps.slice(() => {
-      const before = effectWork();
-      const d = timed(timing, draw);
-      // The effect sprites this draw had to make (none when they were cached): content, not the computer.
-      made = effectsMade(before, effectWork(), scale);
-      release?.();
-      release = undefined;
-      return deliver(job, d, t0);
-      // One turn on the shared canvas by design: never split while `canvas` is shared (guidance 56 C/E, O1).
-    }, 'draw');
+    const ms = await steps.slice(
+      () =>
+        inDrawTurn(() => {
+          const before = effectWork();
+          const d = timed(timing, draw);
+          // The effect sprites this draw had to make (none when they were cached): content, not the computer.
+          made = effectsMade(before, effectWork(), scale);
+          release?.();
+          release = undefined;
+          return deliver(job, d, t0);
+          // One turn on the shared canvas by design: never split while `canvas` is shared (guidance 56 C/E, O1); the
+          // turn checks that it leaves nothing on it (`inDrawTurn`).
+        }),
+      'draw',
+    );
     // Drawn: its units stay pinned while it is its layer's last job of its role (live or armed): a hurried job's
     // cue is live, and a re-draw's is live when it fades in (`refreshFadeMs`), else armed.
     const held =
@@ -1708,6 +1737,7 @@ function done(
     ...(t.longestLabel ? { longestLabel: t.longestLabel } : {}),
     ...(t.overCap ? { overCap: t.overCap } : {}),
     lateMs: round(pictures.takeLateness()),
+    ...(canvasOutsideTurn ? { canvasOutsideTurn } : {}),
     unitsLeft: unitsLeft || undefined,
     unitsMade: unitWork().made,
     unitCacheBytes: unitCache.bytes('unit'),

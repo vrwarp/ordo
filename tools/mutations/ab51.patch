@@ -1,0 +1,16 @@
+ab51: the slide draw's slice does not open the shared canvas's draw turn. Red: apps/output/src/asset.worker.test.ts "the shared canvas is used only inside draw turns".
+Run: pnpm mutate ab51 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 3104681..64920c9 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -151,7 +151,7 @@ let canvasOutsideTurn = 0;
+ 
+ /** Run `fn` as the draw turn of the shared canvas, checking that it leaves no picture on it. */
+ function inDrawTurn<T>(fn: () => T): T {
+-  drawTurn = true;
++  drawTurn = false;
+   try {
+     return fn();
+   } finally {

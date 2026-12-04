@@ -1,0 +1,15 @@
+ab52: a taken picture leaves the shared canvas marked as holding one (a draw turn that ends with a picture on it). Red: apps/output/src/asset.worker.test.ts "the shared canvas is used only inside draw turns".
+Run: pnpm mutate ab52 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 3104681..66ef05b 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -1373,7 +1373,6 @@ type SceneParts = {
+ /** The surface's picture; the surface is left transparent for the next draw. */
+ function take(): ImageBitmap {
+   const b = canvas!.transferToImageBitmap();
+-  fresh = true;
+   return b;
+ }
+ 

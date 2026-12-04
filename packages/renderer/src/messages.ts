@@ -367,6 +367,12 @@ export type FromAsset =
       overCap?: number;
       lateMs?: number;
       /**
+       * B1 (guidance 56 C; diagnostics, expected never): how many times this worker's shared drawing canvas was used
+       * outside a draw turn, or a draw turn ended with a picture on it not yet taken (a draw split across turns, where
+       * another job's draw could land on it). Cumulative since the worker started; absent while 0.
+       */
+      canvasOutsideTurn?: number;
+      /**
        * Units of the slide's plan the job drew as legacy copies because it did not wait (a live or hurried
        * job): a late job makes them and `unitsReady` says when (design/14 "Late units").
        */

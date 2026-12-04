@@ -2631,4 +2631,122 @@ describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)
       vi.useFakeTimers({ toFake: ['setInterval'] });
     }
   });
+
+  function held() {
+    let open!: () => void;
+    const p = new Promise<void>((r) => (open = r));
+    return { p, open };
+  }
+  const textOps = (m: AssetToRender) =>
+    ((m as unknown as { bitmap: { ops: string[] } }).bitmap.ops ?? []).filter((o) => o.startsWith('text:'));
+  const dones = () => replies.filter((r) => r.t === 'done') as Extract<FromAsset, { t: 'done' }>[];
+
+  it("does not wait behind the layer's live fallback: drawn while the fallback waits on its photo", async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const photo = held();
+    slowDecodes.set('fb10.jpg', photo.p);
+    try {
+      // The layer's live draw (chain `layer 1`) holds at its photo's decode.
+      send({
+        t: 'job',
+        job: slideJob({ key: 'sl|fb10', video: undefined, images: { vposter: 'fb10.jpg' } }),
+        role: 'live',
+      });
+      await vi.waitFor(() => expect(decoded).toContain('fb10.jpg'));
+      const job = sjob('fb10', [text('t1', 'Standing', box(100, 100, 600, 100))]);
+      send({
+        t: 'standIn',
+        job: { ...job, key: 'si:fb10' },
+        meta: { layer: 1, key: 'si:fb10', cue: 3, role: 'live', gen: 5, job: 40, go: 4 },
+      });
+      await vi.waitFor(() =>
+        expect(reps().map((r) => [r.key, r.outcome])).toEqual([['si:fb10', 'delivered']]),
+      );
+      expect(rendered.map((r) => r.msg.key)).toEqual(['si:fb10']);
+    } finally {
+      photo.open();
+      slowDecodes.delete('fb10.jpg');
+    }
+    await vi.waitFor(() => expect(dones().map((d) => d.key)).toEqual(['sl|fb10']));
+    expect(rendered.map((r) => r.msg.key)).toEqual(['si:fb10', 'sl|fb10']);
+  });
+
+  it("a stand-in drawn while the layer's fallback is part-way leaves the fallback's picture whole (its own canvas)", async () => {
+    // The fallback alone first: the text it draws.
+    rendered.length = 0;
+    replies.length = 0;
+    const slide = (key: string) =>
+      slideJob({
+        key,
+        video: undefined,
+        images: { vposter: `${key}.jpg` },
+        slide: slideOf([clip, text('t1', 'Whole', box(100, 600, 900, 100))]),
+      });
+    send({ t: 'job', job: slide('sl|solo'), role: 'live' });
+    await vi.waitFor(() => expect(dones().map((d) => d.key)).toEqual(['sl|solo']));
+    const solo = textOps(rendered.find((r) => r.msg.key === 'sl|solo')!.msg);
+    expect(solo.length).toBeGreaterThan(0);
+    // The same slide again, held after its prepare at its photo; a stand-in is drawn meanwhile.
+    rendered.length = 0;
+    replies.length = 0;
+    const photo = held();
+    slowDecodes.set('sl|part.jpg', photo.p);
+    try {
+      send({ t: 'job', job: slide('sl|part'), role: 'live' });
+      await vi.waitFor(() => expect(decoded).toContain('sl|part.jpg'));
+      const job = sjob('part', [text('t1', 'Interloper', box(100, 100, 600, 100))]);
+      send({
+        t: 'standIn',
+        job: { ...job, key: 'si:part' },
+        meta: { layer: 1, key: 'si:part', cue: 3, role: 'live', gen: 5, job: 41, go: 5 },
+      });
+      await vi.waitFor(() => expect(reps().map((r) => r.key)).toEqual(['si:part']));
+    } finally {
+      photo.open();
+      slowDecodes.delete('sl|part.jpg');
+    }
+    await vi.waitFor(() => expect(dones().map((d) => d.key)).toEqual(['sl|part']));
+    const part = rendered.find((r) => r.msg.key === 'sl|part')!.msg;
+    const standIn = rendered.find((r) => r.msg.key === 'si:part')!.msg;
+    expect(textOps(part)).toEqual(solo);
+    expect(textOps(standIn).join()).toContain('Interloper');
+    expect(textOps(standIn).join()).not.toContain('Whole');
+    expect(dones()[0]).not.toHaveProperty('canvasOutsideTurn');
+  });
+
+  it('an edit replaces a held stand-in: two sends for one key inside the admit window give one content, of the edited text', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    // An armed stand-in neither starts nor is delivered inside the admit window around a GO.
+    send({ t: 'admit', goAt: performance.timeOrigin + performance.now() + 200, windowMs: 1000, go: 9 }); // monoNow
+    const meta = { layer: 2, key: 'si:ed', cue: 9, role: 'armed' as const, gen: 5, go: 9 };
+    const first = sjob('ed', [text('t1', 'Before', box(100, 100, 600, 100))]);
+    send({ t: 'standIn', job: { ...first, layer: 2, key: 'si:ed' }, meta: { ...meta, job: 50 } });
+    const edited = sjob('ed', [text('t1', 'Edited', box(100, 100, 600, 100))]);
+    send({ t: 'standIn', job: { ...edited, layer: 2, key: 'si:ed' }, meta: { ...meta, job: 51 } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(rendered).toEqual([]);
+    send({ t: 'admit', goAt: null, windowMs: 0, go: 9 });
+    await vi.waitFor(() => expect(reps()).toHaveLength(1));
+    expect(reps()[0]).toMatchObject({ key: 'si:ed', job: 51, outcome: 'delivered' });
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0]!.msg).toMatchObject({ key: 'si:ed', job: 51 });
+    expect(textOps(rendered[0]!.msg).join()).toContain('Edited');
+    expect(textOps(rendered[0]!.msg).join()).not.toContain('Before');
+  });
+
+  it('the shared canvas is used only inside draw turns (guidance 56 C): a slide, a scene and a lower third side by side, and every job of this file before them', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    send({ t: 'job', job: slideJob({ key: 'sl|c1', video: undefined }), role: 'live' });
+    send({ t: 'job', job: slideJob({ key: 'sl|c2', layer: 3 }), role: 'live' });
+    send({
+      t: 'job',
+      job: { kind: 'lowerThird', layer: 2, key: 'lt|c3', text: 'Synthetic', look: LOOK_MAIN } as AssetJob,
+      role: 'live',
+    });
+    await vi.waitFor(() => expect(dones()).toHaveLength(3));
+    for (const d of dones()) expect(d).not.toHaveProperty('canvasOutsideTurn');
+  });
 });
