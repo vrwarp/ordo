@@ -114,7 +114,7 @@ jobs:
       # The picture arms (e2e/prerender.spec.ts, e2e/prerender-lo.spec.ts) are not in these shards: the job
       # picture-arms below runs them at retries 0 (under ORDO_CI a failing test is retried once here, which would
       # hide a 1-in-10 failure; owner decision Q124.a), and nightly.yml the @nightly ones. Shard counts without the
-      # arms (re-derived 2026-12-04 with arms Q2 and S7e, `--list`, three projects): 93 and 93 (103 and 102 if the
+      # arms (re-derived 2026-12-04 with arms Q2, S7e and S7f, `--list`, three projects): 93 and 93 (103 and 103 if the
       # arms were left in). The JSON report is kept on every run; the step after this one fails the job when a test
       # of any other prerender file passed only on its retry.
       - name: End-to-end tests (Chromium venue PC, WebKit iPad)
@@ -153,8 +153,8 @@ jobs:
   picture-arms:
     name: End-to-end, picture arms (retries 0)
     runs-on: ubuntu-24.04
-    # Set-up as the shards (3 to 34 minutes on a slow mirror) plus the arms: about 14 tests, 6 minutes locally on
-    # two CPUs (E-arms notes), so 60 leaves room for a slow runner.
+    # Set-up as the shards (3 to 34 minutes on a slow mirror) plus the arms: 20 tests since S7f (14 of them took 6
+    # minutes locally on two CPUs, E-arms notes; not re-timed), so 60 leaves room for a slow runner.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
