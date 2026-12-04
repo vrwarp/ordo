@@ -11,9 +11,9 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
-  pptxHub,
   roleWindow,
   settledOn,
   ssim,
@@ -77,11 +77,7 @@ test('line art past the slide budget is drawn whole on the Audience screens, as 
   expect(converted.error).toBeUndefined();
 
   // A hub without LibreOffice: the deck's slide is the converter's drawing, as on the lite image.
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  const hub = await pptxHub(PORT);
-  if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-  else process.env.ORDO_LIBREOFFICE = before;
+  const hub = await liteHub(PORT, 'on');
   try {
     const a = await hubApi(PORT);
     const job = await importPptx(a, deckFile);

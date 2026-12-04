@@ -11,9 +11,9 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
-  pptxHub,
   roleWindow,
   settledOn,
   telemetryOf,
@@ -114,14 +114,8 @@ function blackShare(img: Pixels, box: { x: number; y: number; w: number; h: numb
 
 /** A hub without LibreOffice: the slide is the converter's drawing, as on the lite image. */
 async function hubWithoutLibreOffice(port: number) {
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  try {
-    return await pptxHub(port);
-  } finally {
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
-  }
+  // Q120: pictures are on by default since B1 (0.13.0); this test is about the plan of before (the guard's cut), so it pins ORDO_PRERENDER=off. The on plan of the same deck: pptx-prerender-import.spec.ts.
+  return liteHub(port, 'off');
 }
 
 test('dense decks import through the upload route, each as much of itself as ordo can read, and the rest is said', async ({

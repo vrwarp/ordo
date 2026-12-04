@@ -18,12 +18,23 @@ import { decodePng, type Pixels } from './png.ts';
  * goes into this hub's environment only: the test worker's `process.env` stays as it was, so a later spec's hub
  * in the same worker does not inherit it.
  */
-export async function pptxHub(port: number): Promise<HubProcess> {
+export async function pptxHub(port: number, env: Record<string, string> = {}): Promise<HubProcess> {
   const hub = HubProcess.fresh(port);
   hub.env.ORDO_FONTS_DIR = process.env.ORDO_FONTS_DIR ?? '/usr/share/fonts';
+  // `env`: this hub's own variables (HubProcess.env, never written into `process.env`: nothing leaks to a later hub)
+  Object.assign(hub.env, env);
   await hub.start();
   return hub;
 }
+
+/**
+ * A hub without LibreOffice (guidance 77). `prerender` is required: no such hub starts without the spec saying which
+ * plan it is about, since pictures are on by default since B1 (Q120) and the import plan of a hub without
+ * LibreOffice follows them. 'off' = the plan of before B1 (the guard's cut); 'on' = the shipped default, pinned so an
+ * exported ORDO_PRERENDER cannot turn a kept-on spec into an off one.
+ */
+export const liteHub = (port: number, prerender: 'on' | 'off', env: Record<string, string> = {}) =>
+  pptxHub(port, { ORDO_LIBREOFFICE: 'off', ORDO_PRERENDER: prerender, ...env });
 
 export type ImportJob = { id: string; state: string; log: string[]; result?: { presentationId: string } };
 

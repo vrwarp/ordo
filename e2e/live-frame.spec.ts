@@ -13,9 +13,10 @@ import {
   cacheReady,
   capture,
   diffShare,
+  liteHub,
   liveEvent,
   type OutputRec,
-  pptxHub,
+  type pptxHub,
   roleWindow,
   settledOn,
   telemetryOf,
@@ -284,14 +285,7 @@ const stateOf = (p: Page) =>
   p.evaluate(() => (window as unknown as { __ordo: { state(): unknown } }).__ordo.state()) as Promise<State>;
 
 async function hubWithoutLibreOffice(port: number) {
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  try {
-    return await pptxHub(port);
-  } finally {
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
-  }
+  return liteHub(port, 'on');
 }
 
 test.describe.configure({ mode: 'serial' });

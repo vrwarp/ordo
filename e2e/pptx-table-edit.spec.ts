@@ -24,9 +24,9 @@ import {
   apiJson,
   cacheReady,
   capture,
+  liteHub,
   liveEvent,
   type OutputRec,
-  pptxHub,
   roleWindow,
   settledOn,
   telemetryOf,
@@ -59,18 +59,6 @@ type Box = { x: number; y: number; w: number; h: number };
 type Obj = { id: string; type: string; box: Box; table?: Table };
 type State = EditorInspect & { cell?: number; inline?: { objectId: string; cell?: number } };
 type Job = { id: string; kind: string; state: string; log: string[]; result?: { presentationId: string } };
-
-/** A hub without LibreOffice on `port` (the variable set for its start only). */
-async function liteHub(port: number) {
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  try {
-    return await pptxHub(port);
-  } finally {
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
-  }
-}
 
 /** The bulletin slide's one table object. */
 function bulletinTable(p: Pick<PresentationRec, 'sections'>): Obj {
@@ -168,7 +156,7 @@ test('a PowerPoint table imported on a hub without LibreOffice, a cell edited on
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   const deck = await tableDeck(OUT);
-  const hub = await liteHub(PORT);
+  const hub = await liteHub(PORT, 'on');
   try {
     const a = await hubApi(PORT);
 
@@ -257,7 +245,7 @@ test('a long text grows its row: a reading-plan cell typed past its fixed row, l
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const deck = await tableDeck(out);
-  const hub = await liteHub(PORT);
+  const hub = await liteHub(PORT, 'on');
   try {
     const a = await hubApi(PORT);
     const id = await importEditable(page, a, deck);

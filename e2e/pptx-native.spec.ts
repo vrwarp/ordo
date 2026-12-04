@@ -12,9 +12,10 @@ import {
   capture,
   diffShare,
   importPptx,
+  liteHub,
   liveEvent,
-  type OutputRec,
   outputFaces,
+  type OutputRec,
   pptxHub,
   roleWindow,
   settledOn,
@@ -423,16 +424,16 @@ test.describe('without LibreOffice on the hub (ORDO_LIBREOFFICE=off)', () => {
     });
     writeFileSync(deck, (await p.write({ outputType: 'nodebuffer' })) as Buffer);
 
-    const before = process.env.ORDO_LIBREOFFICE;
-    process.env.ORDO_LIBREOFFICE = 'off';
-    const hub = await pptxHub(LITE_PORT);
+    const hub = await liteHub(LITE_PORT, 'on');
     try {
       const a = await hubApi(LITE_PORT);
-      const caps = await apiJson<{ libreoffice: { state: string }; pptx: Record<string, boolean> }>(
-        a,
-        'capabilities',
-      );
+      const caps = await apiJson<{
+        libreoffice: { state: string };
+        pptx: Record<string, boolean>;
+        prerender: { state: string };
+      }>(a, 'capabilities');
       expect(caps.libreoffice.state).toBe('off');
+      expect(caps.prerender.state).toBe('on');
       expect(caps.pptx).toMatchObject({ pictures: false, reference: false, art: false });
 
       await login(page, `http://op.localhost:${LITE_PORT}`);
@@ -466,8 +467,6 @@ test.describe('without LibreOffice on the hub (ORDO_LIBREOFFICE=off)', () => {
       expect(slides[1]!.objects.some((o) => o.text === 'Giving this year')).toBe(true);
     } finally {
       hub.kill();
-      if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-      else process.env.ORDO_LIBREOFFICE = before;
     }
   });
 });

@@ -10,6 +10,7 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
   pptxHub,
@@ -152,26 +153,23 @@ test("on a hub with LibreOffice the guard's left-out pictures are its art: the t
   }
 });
 
-test("on a hub without LibreOffice the guard's left-out pictures are listed, as before", async ({
+test("on a hub without LibreOffice and with pictures off the guard's left-out pictures are listed, as before", async ({
   context,
 }) => {
   test.setTimeout(240_000);
   rmSync(join(OUT, 'nolo'), { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   const deck = await guardDeck(join(OUT, 'nolo'));
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  let hub: Awaited<ReturnType<typeof pptxHub>>;
-  try {
-    hub = await pptxHub(NOLO_PORT);
-  } finally {
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
-  }
+  // Q120: pictures are on by default since B1 (0.13.0); this test is about the plan of before (the guard's cut), so it pins ORDO_PRERENDER=off. The on plan of the same deck: pptx-prerender-import.spec.ts.
+  const hub = await liteHub(NOLO_PORT, 'off');
   try {
     const a = await hubApi(NOLO_PORT);
-    const caps = await apiJson<{ libreoffice: { state: string } }>(a, 'capabilities');
+    const caps = await apiJson<{ libreoffice: { state: string }; prerender: { state: string } }>(
+      a,
+      'capabilities',
+    );
     expect(caps.libreoffice.state).toBe('off');
+    expect(caps.prerender.state).toBe('off');
     const job = await importPptx(a, deck);
     const jobs = await settled(a);
     expect(jobs.filter((j) => j.kind === 'pptx-lo')).toHaveLength(0);

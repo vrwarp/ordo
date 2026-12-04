@@ -173,6 +173,8 @@ const audienceOf = async (a: Api): Promise<OutputRec> => {
 async function hubWithoutLibreOffice(port: number, env: Record<string, string> = {}): Promise<HubProcess> {
   const hub = HubProcess.fresh(port);
   hub.env.ORDO_LIBREOFFICE = 'off';
+  // pictures on, the shipped default (Q120), pinned; a caller's `env` may still say otherwise
+  hub.env.ORDO_PRERENDER = 'on';
   Object.assign(hub.env, env);
   await hub.start();
   return hub;

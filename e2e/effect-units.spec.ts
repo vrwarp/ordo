@@ -12,6 +12,7 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
   pptxHub,
@@ -176,11 +177,7 @@ test('hostile lone line art is drawn on the Audience screens, as the harness dra
   mkdirSync(harnessDir, { recursive: true });
   const converted = await convertDeck(deckFile, harnessDir);
   expect(converted.error).toBeUndefined();
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  const hub = await pptxHub(port);
-  if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-  else process.env.ORDO_LIBREOFFICE = before;
+  const hub = await liteHub(port, 'on');
   try {
     const a = await hubApi(port);
     const job = await importPptx(a, deckFile);

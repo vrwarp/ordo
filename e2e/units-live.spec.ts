@@ -9,9 +9,9 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
-  pptxHub,
   roleWindow,
   telemetryOf,
 } from './pptxlive.ts';
@@ -127,14 +127,7 @@ async function lineArt(a: Awaited<ReturnType<typeof hubApi>>, variant: number): 
 
 /** A hub without LibreOffice on `port` (the deck's slide is the converter's drawing, as on the lite image). */
 async function hubWithoutLibreOffice(port: number) {
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  try {
-    return await pptxHub(port);
-  } finally {
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
-  }
+  return liteHub(port, 'on');
 }
 
 /**
