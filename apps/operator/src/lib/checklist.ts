@@ -21,6 +21,8 @@ export function buildChecklist(s: Settings, opUrl: string): ChecklistSection[] {
       title: 'Before the service',
       ordered: true,
       items: [
+        // Q133 (owner's words): pictures of heavy slides are made by an open operator page, never during a service
+        'After importing or editing slides, leave ordo open on this computer for a few minutes before the service so it can make pictures.',
         'Turn on the projectors and TVs, then the presentation PC.',
         `Open Chrome and go to ${opUrl}. Sign in with the operate PIN (tick "Remember this device").`,
         'Check the top bar: Hub dot green.',
