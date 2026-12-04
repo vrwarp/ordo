@@ -108,6 +108,14 @@ function noVerdict(s: Snap, since: number): void {
 }
 
 /**
+ * Timing arms record no screencast (JoinFix, O11): Playwright's trace screenshots make the GPU process composite
+ * every frame in software, about 77 % of one core on a 2-CPU runner (Chrome trace: VizCompositorThread), which
+ * starved the asset and render threads (tasks of 80-117 ms wall at 20-25 ms CPU) and showed as beat gaps of
+ * 140-250 ms and missed frames. The trace keeps its actions and snapshots for a failure.
+ */
+test.use({ trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
+
+/**
  * O11: print the run's longest gap between asset beats, fresh and warm generations apart; in a run with NO fault
  * injected (no chaos hook, no stall) a warm gap of HEARTBEAT_MISS_MS or more fails the arm (a defect, not a print).
  */

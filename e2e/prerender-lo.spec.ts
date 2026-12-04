@@ -97,6 +97,14 @@ type Row = {
 
 const pct = (xs: number[], q: number) => (xs.length ? quantile(xs, q) : Number.NaN);
 
+/**
+ * Timing arms record no screencast (JoinFix, O11): Playwright's trace screenshots make the GPU process composite
+ * every frame in software, about 77 % of one core on a 2-CPU runner (Chrome trace: VizCompositorThread), which
+ * starved the asset and render threads (tasks of 80-117 ms wall at 20-25 ms CPU) and showed as beat gaps of
+ * 140-250 ms and missed frames. The trace keeps its actions and snapshots for a failure.
+ */
+test.use({ trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
+
 test.describe('B1 arm H, hub with LibreOffice', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium only (the B1 output arms)');
 
