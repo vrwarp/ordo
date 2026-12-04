@@ -385,7 +385,8 @@ export class PrerenderKeys {
         if (this.stopped || !slide.prerender) continue;
         const w = this.plan(slide);
         if (!w) continue;
-        if (idx.keysAt(id, p.rev).some((r) => r.slideId === slide.id && r.sig === w.sig)) continue;
+        // skip only when the slide's NEWEST row has the sig: an older row with it is computed again and re-put last
+        if (idx.newestKeyRow(id, p.rev, slide.id)?.sig === w.sig) continue;
         const rows = await this.compute([w]);
         if (rows.length) idx.addKeys(id, p.rev, rows);
         await new Promise((r) => setTimeout(r, JOB_PAUSE_MS));

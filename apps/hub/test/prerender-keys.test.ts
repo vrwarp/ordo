@@ -358,6 +358,20 @@ describe('the jobs (PK6, PK7, PK9)', () => {
     expect(at.map((r) => r.key)).toContain(want.key);
   });
 
+  it('a font uploaded then deleted again gives the slide its old key back (A, B, A; guidance 68 step 3)', async () => {
+    const { p } = await pre();
+    const old = rows(p.id)[0]!;
+    const f = font('Inter', 'e'.repeat(64));
+    await hub!.prerenderKeys.idle();
+    await until(() => rows(p.id).filter((r) => r.rev === current(p.id)).length === 2, 8000, 'the new row');
+    expect(hub!.lib.prerenderIndex.keySet(p.id)).not.toEqual([old.key]);
+    hub!.lib.deleteFont(f.id);
+    hub!.lib.emit([{ kind: 'font', id: f.id, deleted: true }]);
+    await hub!.prerenderKeys.idle();
+    await until(() => hub!.lib.prerenderIndex.keySet(p.id)[0] === old.key, 8000, 'the old key back');
+    expect(hub!.lib.prerenderIndex.keySet(p.id)).toEqual([old.key]);
+  });
+
   it('adds nothing for a font no head names, and for a media item no head draws (PK6)', async () => {
     const { p } = await pre();
     font('Zzz Unrelated', 'f'.repeat(64));

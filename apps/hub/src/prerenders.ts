@@ -116,12 +116,13 @@ export class PrerenderIndex {
    * (a font or picture change adds the new key beside the old one, prerenderkeys.ts, so a bake that started before the
    * change still lands), but only the newest is the slide's key: an older one's picture is a stand-by when its stand-by
    * id is the newest row's (a font upload, W39), else no picture of the slide (a picture file replaced: drawn live).
+   * NEWEST = the last inserted (rowid), never the clock (a stepped clock must not bring an old key back).
    */
   private currentRows(presentationId: string): { slide_id: string; key: string; standby_id: string }[] {
     const all = this.db
       .prepare(
         `SELECT k.slide_id, k.key, k.standby_id FROM prerender_keys k JOIN presentations p ON p.id = k.presentation_id AND p.rev = k.rev
-         WHERE k.presentation_id = ? ORDER BY k.slide_id, k.created_at DESC, k.rowid DESC`,
+         WHERE k.presentation_id = ? ORDER BY k.slide_id, k.rowid DESC`,
       )
       .all(presentationId) as { slide_id: string; key: string; standby_id: string }[];
     const out: { slide_id: string; key: string; standby_id: string }[] = [];
@@ -163,15 +164,31 @@ export class PrerenderIndex {
     );
   }
 
-  /** Rows added beside the ones a revision has (a font or picture change): an existing key is left as it is. */
+  /**
+   * Rows added beside the ones a revision has (a font or picture change). A key added again becomes the slide's newest
+   * row (REPLACE deletes the old row and inserts it with a new, largest rowid) with its new sig and stand-by id: a
+   * font removed again brings the old key back as the slide's key (A, B, A).
+   */
   addKeys(presentationId: string, rev: number, rows: readonly KeyRow[]): void {
     const ins = this.db.prepare(
-      `INSERT OR IGNORE INTO prerender_keys (presentation_id, rev, slide_id, key, standby_id, sig, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO prerender_keys (presentation_id, rev, slide_id, key, standby_id, sig, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     );
     const at = Date.now();
     this.db.transaction(() => {
       for (const r of rows) ins.run(presentationId, rev, r.slideId, r.key, r.standbyId, r.sig, at);
     })();
+  }
+
+  /** The newest row of one slide at a revision (currentRows' order). */
+  newestKeyRow(presentationId: string, rev: number, slideId: string): KeyRow | undefined {
+    const r = this.db
+      .prepare(
+        `SELECT slide_id, key, standby_id, sig FROM prerender_keys WHERE presentation_id = ? AND rev = ? AND slide_id = ? ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(presentationId, rev, slideId) as
+      | { slide_id: string; key: string; standby_id: string; sig: string }
+      | undefined;
+    return r && { slideId: r.slide_id, key: r.key, standbyId: r.standby_id, sig: r.sig };
   }
 
   /** Presentations that have any key row: what a font or picture change may touch. */
