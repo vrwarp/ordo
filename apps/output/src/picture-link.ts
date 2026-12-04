@@ -662,10 +662,14 @@ export class PictureLink implements PictureClient {
 
   onGone(m: PictureGone): void {
     this.turn();
+    let kept: boolean;
     if (m.slot === 'standIn') {
-      if (this.slot.get(m.layer) === m.key) this.slot.delete(m.layer);
-    } else this.stack.delete(m.key);
-    this.d.trace.emit({ kind: 'gone', key: m.key, cue: -1 });
+      kept = this.slot.get(m.layer) === m.key;
+      if (kept) this.slot.delete(m.layer);
+    } else kept = this.stack.delete(m.key);
+    // Like `held`: the base path's content is not traced; a key kept here, or a picture or stand-in refused, is.
+    if (kept || m.key.startsWith('pic|') || m.key.startsWith('si:'))
+      this.d.trace.emit({ kind: 'gone', key: m.key, cue: -1 });
   }
 
   onRing(_ring: RingSnapshot): void {}

@@ -552,6 +552,17 @@ describe('B1 picture race on the contract fakes (guidance 59; plan C1 tests)', (
       t.pl.onHeld({ t: 'pictureHeld', layer: 0, key, at: 0, seq: 1, slot: 'stack', cue: -1, job: 0, what });
     for (let i = 0; i < 100; i++) held(`bg|${i}`, 'other');
     expect(t.records('held')).toEqual([]);
+    for (let i = 0; i < 100; i++)
+      t.pl.onGone({
+        t: 'pictureGone',
+        layer: 0,
+        key: `bg|${i}`,
+        at: 0,
+        seq: 2,
+        slot: 'stack',
+        why: 'evicted',
+      });
+    expect(t.records('gone')).toEqual([]);
     for (let i = 0; i < 100; i++) held(`pic|${i}`, 'picture');
     expect((t.pl as unknown as { stack: Set<string> }).stack.size).toBeLessThanOrEqual(32);
     expect((t.pl as unknown as { stack: Set<string> }).stack.has('pic|99')).toBe(true);
