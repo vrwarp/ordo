@@ -1,0 +1,18 @@
+hubops-1920: the encoder no longer decodes and compares the 1920 PNG it sends (guidance 70 S5). Red: packages/renderer/src/bake.browser.test.ts E4b (a changed row or a cut 1920 file is ok: true).
+Run: pnpm mutate hubops-1920 -- npx vitest run packages/renderer/src/bake.browser.test.ts -t E4b
+
+diff --git a/packages/renderer/src/bake.ts b/packages/renderer/src/bake.ts
+index 6cbc71d..5011e74 100644
+--- a/packages/renderer/src/bake.ts
++++ b/packages/renderer/src/bake.ts
+@@ -907,10 +907,6 @@ export async function encodePicture(made: BakeMade, opts: EncodeOptions = {}): P
+     const checked = await verifyPicture(big, source, { opaque: made.opaque });
+     ms.verify = Math.round(now() - t8);
+     if (!checked.ok) return fail('verify', checked.detail);
+-    // the picture screens show: the 3840 check proves the draw, this one the file that is sent and drawn
+-    const checkedMid = await verifyPicture(mid, half.canvas, { opaque: made.opaque });
+-    ms.verify = Math.round(now() - t8);
+-    if (!checkedMid.ok) return fail('verify', `1920: ${checkedMid.detail}`);
+     return { ok: true, pictures, opaque: made.opaque, stats: { ms } };
+   } catch (err) {
+     return fail('canvas', String((err as Error)?.message ?? err).slice(0, 100));
