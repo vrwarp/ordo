@@ -226,7 +226,10 @@ export class PictureLink implements PictureClient {
       // A key change of the cue on screen is a re-draw: the old content stays until the new one is held.
       e.s = s;
       e.siKey = standInKey(s.fallbackKey);
-      e.started = e.drawn;
+      e.started = false;
+      e.fbJob = 0;
+      e.picJob = 0;
+      e.siJob = 0;
       e.picFailed = this.failed.has(s.pictureKey);
     } else e.s = s;
     this.drive(e);
@@ -354,11 +357,14 @@ export class PictureLink implements PictureClient {
   private drive(e: LiveEntry): void {
     const s = e.s;
     if (this.isHeld(s.pictureKey)) {
-      if (e.shown !== 'picture') this.flip(e, s.pictureKey, 'picture');
+      if (e.flipKey !== s.pictureKey) this.flip(e, s.pictureKey, 'picture');
       return;
     }
     const fb = this.isHeld(s.fallbackKey);
-    if (fb && (e.shown === 'none' || e.shown === 'standin')) this.flip(e, s.fallbackKey, 'fallback');
+    // A fallback replaces nothing but a stand-in, the previous frame, or an older key of this cue (a re-draw).
+    const current = e.flipKey === s.pictureKey || e.flipKey === s.fallbackKey;
+    if (fb && (e.shown === 'none' || e.shown === 'standin' || !current))
+      this.flip(e, s.fallbackKey, 'fallback');
     if (!e.started) {
       e.started = true;
       if (!fb) {
@@ -374,7 +380,11 @@ export class PictureLink implements PictureClient {
           if (!e.picFailed && !e.picJob) e.picJob = this.sendPicture(s, 'live', e.go);
           if (!e.siJob && this.slot.get(s.layer) !== e.siKey) e.siJob = this.sendStandIn(s, 'live', e.go);
           this.giveUp.sent(e.cue);
-        } else this.sendFallbackFor(e);
+        } else {
+          // A re-draw of the cue on screen: no stand-in, no give-up; the old content stays until the new one is held.
+          this.sendFallbackFor(e);
+          if (!e.picFailed && !e.picJob) e.picJob = this.sendPicture(s, 'live', e.go);
+        }
       } else if (!e.picFailed && !e.picJob) e.picJob = this.sendPicture(s, 'live', e.go);
     }
     if (e.needFallback && !e.fbJob && !fb) this.sendFallbackFor(e);

@@ -2115,6 +2115,39 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(pics.toRender.some((m) => m.t === 'flip' && m.layer === 1 && m.key !== '')).toBe(false);
   });
 
+  it('the fill never fetches a file only a 3840 picture row names (screenFiles, guidance 63 step 1a)', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    const hd = '1'.repeat(64);
+    const uhd = '2'.repeat(64);
+    const shared = '3'.repeat(64);
+    const r = liveState().resolved!;
+    const files = [hd, uhd, shared].map((hash) => ({ hash, bytes: 10, mime: 'image/webp' }));
+    const row = (size: 1920 | 3840, file: string, slideId: string) => ({
+      presentationId: 'song',
+      slideId,
+      key: file,
+      size,
+      file,
+    });
+    const prerenders = [
+      row(1920, hd, 's1'),
+      row(3840, uhd, 's1'),
+      row(1920, shared, 's2'),
+      row(3840, shared, 's2'),
+    ];
+    t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...r, files, prerenders } })));
+    await tick(40);
+    expect(asked.sort()).toEqual([hd, shared].sort());
+    t.close();
+  });
+
   it('a pictured live cue: watch, then fallback, picture, stand-in in the GO turn; trace records complete', async () => {
     const pics = await run({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     const kinds = pics.toAsset.map((m) => m.t);

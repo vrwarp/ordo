@@ -3,12 +3,12 @@ c1y: the probe takes a held stand-in as ready (D5 broken: a text-only stand-in s
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -336,7 +336,7 @@
-       if (e.shown !== 'picture') this.flip(e, s.pictureKey, 'picture');
+@@ -360,7 +360,7 @@
+       if (e.flipKey !== s.pictureKey) this.flip(e, s.pictureKey, 'picture');
        return;
      }
 -    const fb = this.isHeld(s.fallbackKey);
 +    const fb = this.isHeld(s.fallbackKey) || this.slot.get(s.layer) === e.siKey;
-     if (fb && (e.shown === 'none' || e.shown === 'standin')) this.flip(e, s.fallbackKey, 'fallback');
-     if (!e.started) {
-       e.started = true;
+     // A fallback replaces nothing but a stand-in, the previous frame, or an older key of this cue (a re-draw).
+     const current = e.flipKey === s.pictureKey || e.flipKey === s.fallbackKey;
+     if (fb && (e.shown === 'none' || e.shown === 'standin' || !current))

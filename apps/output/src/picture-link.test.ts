@@ -172,6 +172,12 @@ function rig(o: Opts = {}) {
       armed = next === undefined ? undefined : slide(next);
       sync();
     },
+    /** A live edit of the live cue (same cue, new keys): no GO. */
+    edit(o: Partial<PicturedSlide>) {
+      const cue = live!.cue;
+      live = slide(cue, { ...o, job: fallbackJob(o.fallbackKey ?? fb(cue), { layer: LAYER, cue }) });
+      sync();
+    },
     /** The state shows `cue` live with no GO seen (restore, take-over). */
     setLive(cue: number | undefined, next?: number) {
       live = cue === undefined ? undefined : slide(cue);
@@ -409,6 +415,29 @@ describe('B1 picture race on the contract fakes (guidance 59; plan C1 tests)', (
     expect(t.flipCues()).toEqual([]);
     t.run(1);
     expect(t.flipCues()).toHaveLength(1);
+  });
+
+  it('a re-draw of the cue on screen never gives up to a stand-in; the old slide stays until the new one is held (guidance 64 C6)', () => {
+    let slow = false;
+    const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : slow ? 1000 : k.startsWith('pic|') ? 5000 : 30) });
+    t.watch();
+    t.go(1);
+    t.run(300);
+    expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
+    slow = true;
+    const edited = { fallbackKey: `${fb(1)}e`, pictureKey: `${pic(1)}e` };
+    t.edit(edited);
+    t.run(900);
+    // nothing flipped while the new content is drawn: no stand-in, no give-up record for the re-draw
+    expect(t.flipCues()).toHaveLength(1);
+    expect(t.records('giveup')).toEqual([]);
+    expect(t.sends('standIn')).toHaveLength(1);
+    t.run(300);
+    const f = t.flipCues();
+    expect(f.map((x) => x.layers[0]!.key)).toEqual(
+      [fb(1), edited.fallbackKey, edited.pictureKey].slice(0, f.length),
+    );
+    expect(f[1]).toMatchObject({ cue: 1, fadeMs: REFRESH_FADE_MS });
   });
 
   it('a duplicate GO keeps the first stamp (one go record and one dup)', () => {

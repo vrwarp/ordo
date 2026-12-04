@@ -1,0 +1,15 @@
+c1ak: the link fills every manifest file, 3840-only picture files included (guidance 63 step 1a undone). Red: apps/output/src/link-core.test.ts 'the fill never fetches a file only a 3840 picture row names ...'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -2126,8 +2126,7 @@
+     const files = new Map<string, ManifestFile>();
+     // A screen never decodes a picture wider than PICTURE_MAX_WIDTH: the files only 3840 rows name are not fetched
+     // (design/29 b1:chain item 1; guidance 63 step 1a). The manifest and its id stay the hub's.
+-    for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
+-      files.set(f.hash, f);
++    for (const f of state.resolved?.files ?? []) files.set(f.hash, f);
+     for (const m of this.preview?.media ?? [])
+       for (const f of [playableFile(m), m.poster])
+         if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });

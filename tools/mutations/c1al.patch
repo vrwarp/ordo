@@ -1,0 +1,13 @@
+c1al: a re-draw of the cue on screen races as a first draw (a stand-in over a correct slide, guidance 1 #14). Red: apps/output/src/picture-link.test.ts 'a re-draw of the cue on screen never gives up to a stand-in ...'.
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -226,6 +226,7 @@
+       // A key change of the cue on screen is a re-draw: the old content stays until the new one is held.
+       e.s = s;
+       e.siKey = standInKey(s.fallbackKey);
++      e.drawn = false;
+       e.started = false;
+       e.fbJob = 0;
+       e.picJob = 0;

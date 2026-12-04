@@ -3,10 +3,10 @@ c1z: a ready GO still posts the fallback (Q119: a fast GO must add zero worker w
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -334,6 +334,7 @@
+@@ -358,6 +358,7 @@
      const s = e.s;
      if (this.isHeld(s.pictureKey)) {
-       if (e.shown !== 'picture') this.flip(e, s.pictureKey, 'picture');
+       if (e.flipKey !== s.pictureKey) this.flip(e, s.pictureKey, 'picture');
 +      this.sendFallbackFor(e);
        return;
      }
