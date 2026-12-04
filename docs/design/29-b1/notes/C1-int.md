@@ -272,3 +272,103 @@ times (827, 898, 532, 422, 534, 890, 828, 790, 822, 920 ms) are all under the pi
   picture rows (p99 about 92 against 49 off) is not attributed beyond "with rows, on the render side"; the A/A
   tolerance is undecided (proposal fails against this box's spread); H7 not judged (no click stamp).
 - Plan section 6 row m11 should read "about 5-6 s (Supervisor)" (orchestrator).
+
+## Continuation 3 (2026-12-04, 14:53Z-; branch head 15c0ae5 at start, nothing stashed, worktree clean)
+
+### S7b judged the respawn, not the cancel (found, fixed; mutation m18b now red)
+
+Why m18b (both link cancel paths off) stayed green: S7b held A's picture and fallback 1000 ms with the chaos hooks.
+A live job with no progress for 400 ms is HUNG (O4, JOB_HARD_LIMIT_MS), so the watchdog respawned the worker at about
++470 ms and A's queued jobs died with it. Seen with a debug run of m18b (14:55Z): A's picture and fallback were
+`start`ed in the picture queue at +0 and never `started` in the lanes, then B's jobs ran on a new generation.
+Fix (test infra, commit a1a8f7f): S7b holds 300 ms (below the hung limit), waits 200 ms between A and B (a run at
+15:10Z had A's sends at +50 on a busy link and its stand-in starting at +121 while B's cancel, emitted at +112, was
+still in flight: a test race, not a product one), and the chaos hooks end a job cancelled during its delay unstarted
+(the delay is before the lanes push, so `lanes.cancel` could not reach it; the lanes drop a queued job the same way).
+Unit case red first (15:57Z, both hunks reverted): "expected [ 'span start', 'span end' ] to deeply equal []"
+(picture) and "[ 'span start', 'done', 'span end' ]" (fallback). Runs: S7b 3/3 and 5/5 green (A's cancels at
++114..+240, no job of A after B); m18b red 14:59Z: "a job of A started after the newer GO" (A's fallback at +306,
+picture at +307, the picture delivered at +374). m18b committed (tools/mutations/m18b.patch; unit: 10 red cases).
+
+### Q125 jump passed through the HUNG respawn too (found, fixed)
+
+A `noVerdict` guard (no 'stall' or 'respawn' record since the GO) now voids every non-stall arm (Q125 jump, jump away,
+P1 error/late, S7b). Its first run (15:04Z) reddened Q125 jump: `[stall hung gen 0 +474], [respawn ...]`: the 600 ms
+chaos fallback delay had no progress, so the full slide came from a respawned worker. The fallback delay now models
+a slow slide draw (a live work event each SLICE_CAP_MS while held, as lane slice ends; commit b6f268e); unit red
+first: "expected 254.08 to be less than 100" (longest stretch without live work while held). Jump away and P1 were
+not affected (deliver-stage delays: the job has ended).
+
+### Q125 jump: the stand-in hold over 183.3 ms on 2 CPUs (open; asked)
+
+With the guard, Q125 jump failed 7 of 32 isolated runs (`-g "Q125 jump:"`, a fresh hub per run, load1 2-7 from other
+workers' unlocked work on CPUs 2,3): holds 183.7, 185.8, 186.2, 190.6, 191.1, 192.1, 192.2 ms; passing holds
+162-183. It passed in all 3 full-file runs (162.1, 169.3, 171.4). Attribution (trace and ring printed on a failure):
+- Two failures had the give-up itself late by about 25 ms with a timer lateness of 0.5-3.6 ms: the GO was
+  "scheduled" (its hub `at` ahead of this window's hub clock estimate), and the give-up and flip wait for `at` by
+  design (giveup-clock.ts, guidance 58). The 'go' trace record now carries `schedMs` and `rttMs` (commit d6a37a6;
+  unit red first: "actual value must be number or bigint, received undefined"); the hold lines print them and the
+  verdict is unchanged. In later runs `schedMs` was 0-16 ms.
+- The others: give-up on time (150-152), the flipCue posted at once, but the render worker received it 20-22 ms later
+  and presented it 36-41 ms after the give-up; the ring shows a 33.4 ms frame (one missed vsync) overlapping. Example
+  (15:24Z): giveup 152.0, link 'flip standin' 174.1, ring receipt 173.5, presented 193.3, stall-run at 144.4 (33.4).
+So the stand-in path is give-up (150) + message hop + up to two frames; one missed frame at 2 CPUs puts it over
+183.3. holdVerdict subtracts the link's lag and the timer's lateness, not a renderer frame miss or a scheduled wait.
+Not changed (no loosening): asked whether the stand-in hold may subtract the scheduled wait and render frame misses,
+or whether the give-up flip should be scheduled on the render side ahead of time (a design change of the race).
+
+### Mutations for P1 and S7c (open items of continuation 2)
+
+- m16 (plan row: the picture's fallback disabled): P1 error, late and missing all red (15:53Z: "cue 7 (GO 2): never
+  flipped", "the fallback of cue 7", "cue 5 (GO 2): never flipped"); unit: 29 red. Committed.
+- m18e (a screen that remembers the last picture row it used for a slide and draws it when the hub lists none): S7c
+  red on its POST-EDIT oracle (16:05Z: "the old picture shown for the edited slide (its stand-by row)"). Committed.
+- Stayed GREEN, not committed: m18d, two forms on the hub side: goLive's key check removed (domain; 1 unit red), and
+  the hub's Go live taking a slide's picture by any key it ever had (2 hub unit red). S7c does not see them: in its
+  flow the edited deck's old picture is no longer offered (the edit leaves nothing to list until the new key's
+  picture is made: the slide is drawn live, 'other' at +13..+18), so the post-edit oracle guards the screen side
+  only; the hub side is held by its unit tests (prerender-golive, prerender-on ON4).
+
+### Full L3 file (no-LO hub, lock, 0,1, retries 0) at aa21784
+
+16:06Z, 16:08Z, 16:10Z: 12/12 passed each (load1 2.9-5.3). Stall full-slide times 459-861 ms (bound 2200).
+
+### Arm H batch 4: the 'pairs' deck splits the plain GOs' render-side slowdown (16:13Z-16:24Z)
+
+New `ARMH_DECK=pairs` (pictured, pictured, plain, plain, ...; spec e2e/prerender-lo.spec.ts, batch script passes it,
+armh-table.py prints the split): a plain GO either LEAVES a pictured cue and arms a plain one (cues 2, 6, ...) or
+leaves a plain cue and ARMS a pictured one (3, 7, ...), 50 of each a run. LO hub, taskset 0,1, lock per run, nothing
+else heavy of mine running, load1 3.0-3.8, build aa21784 (the spec change uncommitted at run time; product code the
+same), order off, on, on, off, on, off. Medians over runs, ms:
+
+    variant/deck runs late  plain P50 P99  | leaving a picture: P50 P99 renderP99 | arming a picture: P50 P99 renderP99
+    off/pairs    3    0     11.5     36.9  |                    11.9 34.8 32.0     |                   10.7 38.5 36.3
+    on/pairs     3    0     23.5     73.3  |                    33.3 84.2 81.6     |                   15.8 61.2 60.9
+
+Reading: the slowdown with picture rows is mostly in the flip AWAY from a shown picture (P50 33 against 11 off, all
+of it the renderer's part; the link's part p99 8-9 ms in both); arming the next picture costs less (P50 16, P99 61).
+The renderer composites the outgoing picture (a 1920 ImageBitmap) during the plain cue's fade; that is the render
+worker's draw/upload of a finished picture, the work Q118/O1 defers ("banded draws of a finished picture"). By this
+step's instruction the item stops here and is asked (non-blocking). Late plain GOs: still 0 (300 more GOs on).
+Not measured: a render-side profile of that composite (Canvas 2D at 2 CPUs), and whether a fade of 0 removes it.
+(The deck switch is measurement harness, no assertion of its own: no red run. Its guards are the spec's existing ones,
+which held: one go record per GO, the variant echoed.)
+
+### Pushes and checks (continuation 3)
+
+- 15:51Z pushed d6a37a6: `pnpm typecheck` 0, `pnpm lint` 0 errors (31 warnings, main's), `pnpm test` 619 files,
+  7584 passed, 1 skipped (the existing skip), 0 failed.
+
+## Open items of this step (after continuation 3)
+
+- Watchdog false positives on a fresh asset worker (class W, continuation 2): not fixed; asked in continuation 2
+  (needs an O4/Q128 reading). The new `noVerdict` guard makes such a run fail visibly instead of passing silently.
+- Q125 jump stand-in hold over 183.3 on 2 CPUs in about 1 of 5 isolated runs (scheduled-GO wait or one missed render
+  frame): asked.
+- Arm H: the plain GOs' render-side slowdown is the flip away from a shown picture (the render worker's composite of
+  a finished picture, Q118/O1 deferral): stopped and asked. No late plain GO on the shipping configuration (23 'on'
+  runs). The A/A tolerance (guidance 79 decision 4) is still the orchestrator's; H7 not judged (no click stamp).
+- L2: the render worker's half of the conformance subset, render clock agreement, bitmap accounting across a
+  terminate, a never-settling decode: not built.
+- Hub-side stale-picture mutations (m18d forms) are not seen by S7c (its flow offers no old row); held by hub units.
+- Plan section 6 row m11 should read "about 5-6 s (Supervisor)" (orchestrator).
