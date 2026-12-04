@@ -228,3 +228,14 @@ Open (plan items of this step not done):
 Asks: F1, F3, F5 need a product decision or fix before the gate (F1: O11 at 3840 against Q142's one-turn draw; F3:
 what a GO shows when the fallback draw fails; F5: the live cue after a render restart); F4 whether the output should
 skip picture files when the capability is off.
+
+## 7. Checks and pushes
+
+- Pushes: 18:32Z 2ce52ef, 18:40Z 8644016, 19:15Z 2df46f6, 19:43Z 3f3b736, 19:59Z dc3c4e9, 20:19Z 776a41b, then this
+  notes' head. Before each: typecheck 0, lint 0 errors, vitest e2e + tools (+ asset.worker.test.ts after the hook) in a
+  clean check worktree at the pushed sha (the last: 69 files, 906 tests).
+- Whole suite at a0d9bc4 (the head before these notes; lock held, nothing else heavy, 20:29Z-20:38Z): typecheck 0,
+  lint 0 errors, `pnpm test` 623 files: 7748 passed, 1 skipped, 1 failed: apps/hub/test/review2.test.ts item 6 "a
+  runaway parse fails inside its worker" (26,976 ms against its 20,000 ms wall-clock bound), the pre-existing
+  load-sensitive bound JoinFix recorded (code identical to main); alone at taskset 0,1 right after (20:40Z): passed
+  in 19,289 ms. Not loosened.
