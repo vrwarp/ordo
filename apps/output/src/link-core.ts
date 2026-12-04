@@ -1318,6 +1318,10 @@ export class LinkCore {
     this.picturesWereOn = on;
     const livePic = on ? this.pictureFor(live, state) : undefined;
     const armedPic = on && armed ? this.pictureFor(armed, state) : undefined;
+    // A GO to a pictured cue cancels the older cue's jobs (its fallback is a slide key: the need-set's cancel)
+    // before the new live cue's first job, so the worker never starts one of them first (plan 1.2, guidance 64
+    // C3). Only on the race path: a plain cue's stream stays the base path's (C11).
+    if (livePic) this.cancelSuperseded(false);
     if (on) {
       if (livePic) this.pictures!.live(livePic);
       else this.pictures!.livePlain();
@@ -1455,8 +1459,9 @@ export class LinkCore {
    * job ran (Next pressed quickly), a props second passed, the warm cue moved on. The asset worker drops
    * them, or stops them at their next step, and answers nothing; they are forgotten here at once, so a
    * key needed again later is simply sent again. A slide that waited for a late image keeps waiting for it.
+   * `warm` false (the early call at a pictured GO): the warm job is judged at the end of the sync only.
    */
-  private cancelSuperseded(): void {
+  private cancelSuperseded(warm = true): void {
     const need = new Set<string>();
     for (const p of [this.livePlan, this.armedPlan])
       if (p) for (const n of PLAN_LAYERS) need.add((p[n] as LayerPlan<{ key: string }>).key);
@@ -1468,7 +1473,7 @@ export class LinkCore {
       this.inflightRole.delete(k);
       if (this.missingImages.has(k)) this.refreshKeys.add(k);
     }
-    if (this.warmRunning && this.warmRunning !== this.warmWanted) {
+    if (warm && this.warmRunning && this.warmRunning !== this.warmWanted) {
       gone.push(this.warmRunning);
       this.warmRunning = '';
     }

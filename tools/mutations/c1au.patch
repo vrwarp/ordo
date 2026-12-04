@@ -1,0 +1,14 @@
+c1au: a pictured GO cancels the older cue's fallback only at the end of the sync, after the new cue's jobs. Red: apps/output/src/link-core.test.ts 'a GO cancels the older cue's race before the new live cue's first job (guidance 64 T3)'.
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -1321,7 +1321,7 @@
+     // A GO to a pictured cue cancels the older cue's jobs (its fallback is a slide key: the need-set's cancel)
+     // before the new live cue's first job, so the worker never starts one of them first (plan 1.2, guidance 64
+     // C3). Only on the race path: a plain cue's stream stays the base path's (C11).
+-    if (livePic) this.cancelSuperseded(false);
++
+     if (on) {
+       if (livePic) this.pictures!.live(livePic);
+       else this.pictures!.livePlain();

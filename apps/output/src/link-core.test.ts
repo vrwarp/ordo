@@ -2148,6 +2148,71 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
+  /** A pictured service live on cue 0 (cue 1 armed), the hub's pictures on; nothing answered by the fakes. */
+  async function pictured0() {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(30);
+    return t;
+  }
+  /** Every key a message to the asset worker sends work for (a job, a picture, a stand-in). */
+  const sentKeys = (ms: ToAsset[]) =>
+    ms.flatMap((m) =>
+      m.t === 'job' ? [m.job.key] : m.t === 'picture' ? [m.job.key] : m.t === 'standIn' ? [m.meta.key] : [],
+    );
+
+  it('keeps the picture, fallback and stand-in jobs of the live and armed cues across syncs (guidance 64 T1)', async () => {
+    const t = await pictured0();
+    // the armed cue is armed only after the live flip's ack: the live cue's three jobs are out
+    const first = sentKeys(t.toAsset);
+    expect(t.toAsset.some((m) => m.t === 'picture')).toBe(true);
+    expect(t.toAsset.some((m) => m.t === 'standIn')).toBe(true);
+    // the same state three times (rising seq), nothing answered: no cancel, nothing sent again
+    for (const seq of [2, 3, 4]) {
+      t.hub.emit('state', stateMsg({ ...pictured(slideLive(0)), seq }));
+      await tick(30);
+    }
+    expect(t.toAsset.filter((m) => m.t === 'cancel')).toEqual([]);
+    const all = sentKeys(t.toAsset);
+    expect(all).toEqual(first);
+    expect(new Set(all).size).toBe(all.length);
+    expect(
+      t.core.traceSnapshot().records.filter((r) => r.kind === 'fbcancel' || r.kind === 'pcancel'),
+    ).toEqual([]);
+    t.close();
+  });
+
+  it("a GO cancels the older cue's race before the new live cue's first job (guidance 64 T3)", async () => {
+    const t = await pictured0();
+    const oldKeys = new Set(sentKeys(t.toAsset));
+    const mark = t.toAsset.length;
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(1)), seq: 2 }));
+    await tick(30);
+    const after = t.toAsset.slice(mark);
+    const isCancel = (m: ToAsset) => m.t === 'cancel';
+    const cancelled = after.flatMap((m) => (m.t === 'cancel' ? m.keys : []));
+    // the old cue's picture, stand-in and fallback (a slide key: the need-set's cancel) all go before any new job
+    const oldPic = [...oldKeys].find((k) => k.startsWith('pic|'))!;
+    const oldSi = [...oldKeys].find((k) => k.startsWith('si:'))!;
+    const oldFb = [...oldKeys].find((k) => k.startsWith('sl|'))!;
+    expect(cancelled).toEqual(expect.arrayContaining([oldPic, oldSi, oldFb]));
+    const firstNewJob = after.findIndex(
+      (m) => (m.t === 'job' && 'fallback' in m) || m.t === 'picture' || m.t === 'standIn',
+    );
+    expect(firstNewJob).toBeGreaterThan(-1);
+    const lastCancel = after.reduce((i, m, j) => (isCancel(m) ? j : i), -1);
+    expect(lastCancel).toBeGreaterThan(-1);
+    expect(lastCancel).toBeLessThan(firstNewJob);
+    // no cancel names a key of the new cue
+    const newKeys = new Set(sentKeys(after));
+    expect(cancelled.filter((k) => newKeys.has(k))).toEqual([]);
+    t.close();
+  });
+
   it('a pictured live cue: watch, then fallback, picture, stand-in in the GO turn; trace records complete', async () => {
     const pics = await run({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     const kinds = pics.toAsset.map((m) => m.t);
