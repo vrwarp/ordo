@@ -2,7 +2,7 @@
 # B1 arm H batch driver (guidance 79 section 4, rebuild plan "Arm H design"): run e2e/prerender-lo.spec.ts N times
 # for one variant, one fresh hub per run, each run under the heavy lock on CPUs 0,1 (not niced), the ledger line
 # appended to docs/design/29-b1/notes/armH-ledger.jsonl (a run that fails before its summary gets a "void" line).
-#   tools/b1/armh-batch.sh <variant> <runs> [logdir]
+#   tools/b1/armh-batch.sh <variant> <runs> [logdir]   (ARMH_DECK=pairs passes through: the deck, see the spec)
 # Variants: off on order nonext norows admit nofill defer. Needs a build (pnpm build) of the code under test.
 set -u
 v=$1
@@ -15,7 +15,7 @@ for i in $(seq 1 "$n"); do
   run="$v-$(date -u +%Y%m%dT%H%M%SZ)-$i"
   log=$logs/$run.log
   before=$(wc -l < "$ledger" 2>/dev/null || echo 0)
-  flock /dev/shm/b1/heavy.lock bash -c "cd '$root' && echo \"uptime: \$(uptime)\" > '$log' && ARMH_VARIANT=$v ARMH_RUN=$run ARMH_CPUS=0,1 ARMH_LEDGER='$ledger' taskset -c 0,1 pnpm -s exec playwright test e2e/prerender-lo.spec.ts --project=chromium --retries=0 --reporter=list >> '$log' 2>&1"
+  flock /dev/shm/b1/heavy.lock bash -c "cd '$root' && echo \"uptime: \$(uptime)\" > '$log' && ARMH_VARIANT=$v ARMH_DECK=${ARMH_DECK:-alt} ARMH_RUN=$run ARMH_CPUS=0,1 ARMH_LEDGER='$ledger' taskset -c 0,1 pnpm -s exec playwright test e2e/prerender-lo.spec.ts --project=chromium --retries=0 --reporter=list >> '$log' 2>&1"
   code=$?
   after=$(wc -l < "$ledger" 2>/dev/null || echo 0)
   if [ "$after" = "$before" ]; then

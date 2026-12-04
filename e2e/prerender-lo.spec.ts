@@ -54,7 +54,15 @@ const VARIANTS: Record<string, { q: string; seed: boolean; armH: string }> = {
   defer: { q: '&h=defer', seed: true, armH: 'defer' },
 };
 
-const pictured = (s: number) => s % 2 === 0;
+/**
+ * The deck (`ARMH_DECK`): 'alt' (default) alternates pictured and plain slides, so every plain GO leaves a pictured
+ * cue AND arms a pictured one; 'pairs' (continuation 3) is pictured, pictured, plain, plain, ...: a plain GO either
+ * leaves a pictured cue and arms a plain one (cues 2, 6, ...) or leaves a plain cue and arms a pictured one (3, 7,
+ * ...), so the summary's split tells the outgoing picture's cost from the next cue's.
+ */
+const DECK = process.env.ARMH_DECK ?? 'alt';
+if (DECK !== 'alt' && DECK !== 'pairs') throw new Error(`ARMH_DECK ${DECK} is neither alt nor pairs`);
+const pictured = (s: number) => (DECK === 'pairs' ? s % 4 < 2 : s % 2 === 0);
 
 function slide(s: number) {
   return {
@@ -112,7 +120,8 @@ test.describe('B1 arm H, hub with LibreOffice', () => {
         ),
       });
       if (v.seed)
-        for (let s = 0; s < SLIDES; s += 2) {
+        for (let s = 0; s < SLIDES; s++) {
+          if (!pictured(s)) continue;
           const r = await seedPicture(a as unknown as SeedApi, deck.id, {
             size: 1920,
             slideId: `hs${s}`,
@@ -201,6 +210,22 @@ test.describe('B1 arm H, hub with LibreOffice', () => {
           process.env.ARMH_DUMP,
           JSON.stringify({ gos: s.gos, trace: s.trace.records, ring: s.ring.records }),
         );
+      function splitByPrev() {
+        const after = (pic: boolean) => plain.filter((r) => r.cue > 0 && pictured(r.cue - 1) === pic);
+        const o: Record<string, number> = {};
+        for (const [k, xs] of [
+          ['afterPic', after(true)],
+          ['afterPlain', after(false)],
+        ] as const) {
+          if (!xs.length) continue;
+          o[`plain_${k}_n`] = xs.length;
+          o[`plain_${k}_P50`] = +pct(holds(xs), 0.5).toFixed(1);
+          o[`plain_${k}_P99`] = +pct(holds(xs), 0.99).toFixed(1);
+          o[`plain_${k}_renderP50`] = +pct(renderOf(xs), 0.5).toFixed(1);
+          o[`plain_${k}_renderP99`] = +pct(renderOf(xs), 0.99).toFixed(1);
+        }
+        return o;
+      }
       const classes: Record<string, number> = {};
       for (const r of rows) if (r.late) classes[r.cls] = (classes[r.cls] ?? 0) + 1;
       const lateRows = rows.filter((r) => r.late);
@@ -227,6 +252,9 @@ test.describe('B1 arm H, hub with LibreOffice', () => {
         plainRenderP50: +pct(renderOf(plain), 0.5).toFixed(1),
         plainRenderP99: +pct(renderOf(plain), 0.99).toFixed(1),
         picturedMax: +Math.max(...holds(pic)).toFixed(1),
+        deck: DECK,
+        // The plain GOs by the cue they leave (the one before: pictured or plain), whole hold and renderer's part.
+        ...splitByPrev(),
         classes,
         dropped: s.trace.dropped + s.ring.dropped,
         stallRuns: s.ring.records.filter((r) => r.kind === 'stall-run').length,
