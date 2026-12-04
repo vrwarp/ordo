@@ -118,8 +118,8 @@ describe('the pictures of a service on an on hub (ON2-ON4)', () => {
         standby,
       })),
     ).toEqual([
-      { slideId: 'big', size: 3840, file: f4k, k: key, standby: undefined },
       { slideId: 'big', size: 1920, file: f1080, k: key, standby: undefined },
+      { slideId: 'big', size: 3840, file: f4k, k: key, standby: undefined },
     ]);
     const hashes = r.files.map((f) => f.hash);
     expect(hashes).toEqual(expect.arrayContaining([f4k, f1080]));
@@ -175,8 +175,8 @@ describe('the pictures of a service on an on hub (ON2-ON4)', () => {
     // the slide's key is the newest one: the old key is no key of the service (prerender.add refuses it while live)
     expect(r.prerenderKeys).toEqual([fresh]);
     expect(r.prerenders).toMatchObject([
-      { slideId: 'big', key, size: 3840, standby: true },
       { slideId: 'big', key, size: 1920, standby: true },
+      { slideId: 'big', key, size: 3840, standby: true },
     ]);
     // a stand-by is a picture: no W33 line
     expect(pictureLines(r)).toEqual([]);

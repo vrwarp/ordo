@@ -40,6 +40,11 @@ export type PrerenderPicture = z.infer<typeof PrerenderPicture>;
 /** At most this many pictures and keys a goLive carries. */
 export const PRERENDERS_MAX = 20_000;
 /**
+ * The widest picture a screen decodes: the output's PICTURE_MAX_WIDTH (renderer picture-contract.ts; the output's
+ * bounds.test.ts holds the two equal). W33 counts a slide as pictured only with a row of at most this width (O3).
+ */
+export const SCREEN_PICTURE_MAX = 1920;
+/**
  * At most this many pictures `state.prerendered` keeps (the go-live bake's, newest last): two sizes of the
  * slides of a long service. Past it the oldest go; their slides are drawn live, never cut.
  */

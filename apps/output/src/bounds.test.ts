@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { SCREEN_PICTURE_MAX } from '@ordo/domain';
 import * as C from './picture-contract.ts';
 
 /**
@@ -50,6 +51,8 @@ describe('B1 bounds', () => {
     expect(C.HOLD_BOUND_MS.toFixed(1)).toBe('183.3');
     expect(C.LATE_TIMER_FAIL_MS).toBe(150);
     expect(C.PICTURE_MAX_WIDTH).toBe(1920);
+    // W33's judgement (domain) counts a picture a screen decodes: the same width (O3)
+    expect(SCREEN_PICTURE_MAX).toBe(C.PICTURE_MAX_WIDTH);
     expect(C.PICTURE_MAX_HEIGHT).toBe(1080);
     expect(C.HEARTBEAT_MISS_MS).toBe(120);
     expect(C.JOB_HARD_LIMIT_MS).toBe(400);

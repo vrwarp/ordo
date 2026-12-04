@@ -1,6 +1,12 @@
 import { expandCues } from './cues.ts';
 import { newId } from './ids.ts';
-import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPlaylist } from './live.ts';
+import {
+  type ManifestFile,
+  PRERENDERS_MAX,
+  type PrerenderSize,
+  type ResolvedPlaylist,
+  SCREEN_PICTURE_MAX,
+} from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
 import { drawnShapeFileRefs } from './m9-readers.ts';
 import { type MissingKind, missingKinds, missingLabel } from './missing.ts';
@@ -540,7 +546,10 @@ const SLIDE_FILE_MARK = ' full copy on the hub, ';
 /** The degraded line of pre-rendered slides of one presentation without a picture yet (W33; critical). */
 function pictureMissing(title: string, n: number): string {
   const which = n === 1 ? `1 slide of "${title}" has` : `${n} slides of "${title}" have`;
-  return `${which} no picture yet. Until a picture is ready, the screens draw the slide themselves, so it may appear a moment late.`;
+  const them = n === 1 ? 'it' : 'them';
+  const they = n === 1 ? 'it' : 'they';
+  // Q132/Q138: no promise that a picture becomes ready (the line is computed once, at goLive).
+  return `${which} no picture yet. In this service the screens draw ${them} themselves, so ${they} may appear a moment late.`;
 }
 const PICTURE_MARK = ' no picture yet. ';
 
@@ -608,6 +617,9 @@ function geomFiles(
       list.push(r);
       bySlide.set(r.slideId, list);
     }
+    // 1920 before 3840 whatever the hub's order (stable within a size), so the row cap never keeps a slide's 3840
+    // row and drops its 1920 one (the one a screen reads).
+    for (const l of bySlide.values()) l.sort((a, b) => a.size - b.size);
     rows.set(p.id, bySlide);
   }
   out.keys = [...keys];
@@ -631,7 +643,8 @@ function geomFiles(
         const before = seen.size;
         add(r.file.hash, r.file);
         if (seen.size === before && !seen.has(r.file.hash)) continue;
-        pictured = true;
+        // O3: pictured only by a row a screen decodes; a wider row is still listed (a later 4K reader).
+        if (r.size <= SCREEN_PICTURE_MAX) pictured = true;
         out.prerenders.push({
           presentationId: p.id,
           slideId: s.id,
