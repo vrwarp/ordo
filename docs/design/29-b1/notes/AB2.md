@@ -126,7 +126,11 @@ closed: +0 } …"), b5, b6 ("expected 10 to be greater than or equal to 80"). to
   output + tools + e2e unit: 222 files, 2492 passed, 15 skipped.
 - Track A rebased at 44c2d1e (heavy lock): typecheck 0, biome 31 warnings, 224 files, 2538 passed, 15 skipped. The
   push then lost a race (two C1 commits); rebased again with Track B.
-- Track A + B at the pushed head: see the last section.
+- Track A + B at 8da9e5d (on c6a50c0, heavy lock, 03:48Z-04:00Z): typecheck exit 0; biome 0 errors, 32 warnings (one
+  unused import, removed in 8fdd43c); renderer + output + domain + tools + e2e unit: 273 files, 3085 passed, 0 skipped
+  (every contract cap built on both real sides).
+- Pushed head 124968f (heavy lock, 04:00Z-04:03Z; the delta from 8da9e5d is apps/output and docs only): typecheck
+  exit 0; biome 0 errors, 31 warnings (main's count); output + tools unit: 81 files, 1011 passed. Pushed 04:03Z.
 
 ## Open items of this step (not done)
 
