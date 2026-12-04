@@ -3,7 +3,7 @@ import { type ArmName, gatedWith, reportOnlyFor } from './reportonly.ts';
 
 /** Which arms are report-only (Q108, Q114, Q109.b exactly), and the gate's blocking-hang-fails rule. */
 
-const ALL: ArmName[] = ['E', 'E4k', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'P1', 'Q', 'S7', 'stall'];
+const ALL: ArmName[] = ['E', 'E4k', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'P1', 'Q', 'S7', 'stall', 'standin'];
 
 describe('reportOnlyFor', () => {
   it('is report-only for J, K, L and N at 3840 on the LO hub, and for nothing else at any size or hub', () => {

@@ -13,7 +13,21 @@
  * outcome and never fails the run.
  */
 
-export type ArmName = 'E' | 'E4k' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P1' | 'Q' | 'S7' | 'stall';
+export type ArmName =
+  | 'E'
+  | 'E4k'
+  | 'H'
+  | 'I'
+  | 'J'
+  | 'K'
+  | 'L'
+  | 'M'
+  | 'N'
+  | 'P1'
+  | 'Q'
+  | 'S7'
+  | 'stall'
+  | 'standin';
 
 /** An output resolution, `{w, h}` or a `?res=` value such as '3840x2160'. */
 export type Res = { w: number; h: number } | string;
