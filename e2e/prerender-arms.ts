@@ -1,4 +1,4 @@
-import { renameSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { type APIRequestContext, type BrowserContext, type Page, expect, test } from '@playwright/test';
@@ -99,6 +99,8 @@ function pictured(s: number) {
  */
 function noVerdict(s: Snap, since: number): void {
   const v = s.trace.records.find((r) => (r.kind === 'respawn' || r.kind === 'stall') && r.mono >= since);
+  if (v && process.env.ARMS_DUMP)
+    writeFileSync(process.env.ARMS_DUMP, JSON.stringify({ trace: s.trace.records, ring: s.ring.records }));
   if (v)
     console.log(
       `watchdog verdict at +${Math.round(v.mono - since)} ms; the link's records in the 1.5 s before it (ms from it): ${JSON.stringify(
@@ -1115,7 +1117,9 @@ export function pictureArms(o: ArmsOptions): void {
     arm('arm Q: a 3840 window shows the 1920 picture upscaled to the whole canvas', async ({ context }) => {
       test.setTimeout(180_000);
       const C = 5;
-      const p = await liveOn(context, 2, 0, 'test=1&renderer=2d&res=3840x2160');
+      // From the cue before: the picture is armed, so it is the first flip (a jump showed the fallback first and, once,
+      // the picture evicted on arrival, held and gone in one turn, 19:31Z: the cue stayed on its fallback).
+      const p = await liveOn(context, C - 1, 0, 'test=1&renderer=2d&res=3840x2160');
       try {
         await goTo(C);
         await p.waitForTimeout(1500);
@@ -1123,7 +1127,6 @@ export function pictureArms(o: ArmsOptions): void {
         console.log(
           `arm Q: watchdog records of the window (ms from the GO) ${JSON.stringify(s.trace.records.filter((r) => r.kind === 'stall' || r.kind === 'respawn' || r.kind === 'beatgap').map((r) => [r.kind, r.why ?? '', r.gen, r.fresh ?? '', r.gapMs ?? '', Math.round(r.mono - goOf(s, C).mono)]))}`,
         );
-        gapCheck(s, 'arm Q', true);
         const g = goOf(s, C);
         noVerdict(s, g.mono);
         expect(s.res, 'the canvas is 3840x2160').toEqual({ width: 3840, height: 2160 });
@@ -1159,6 +1162,8 @@ export function pictureArms(o: ArmsOptions): void {
         expect(d, `the picture's colour at 90 % of the canvas (${JSON.stringify(rgb)})`).toBeLessThanOrEqual(
           12,
         );
+        // O11 last: a failure of the scale rule above reads as that, not as a beat gap.
+        gapCheck(s, 'arm Q', true);
       } finally {
         await endLive(p);
       }

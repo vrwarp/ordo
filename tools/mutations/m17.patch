@@ -1,0 +1,16 @@
+m17: (plan m17, e2e) Canvas 2D draws an opaque picture that covers the frame 1:1, not by its composite scale (a 1920 picture on a 3840 window fills a quarter). Red: e2e/prerender.spec.ts 'arm Q: ...' on its pixel at 90 % of the canvas. After a run: pnpm -s build again (the dist holds the mutant).
+Run: pnpm mutate m17 -- bash -c 'pnpm -s build && taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q:"'
+
+diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+index e1d20b8..25006eb 100644
+--- a/packages/renderer/src/canvas2d.ts
++++ b/packages/renderer/src/canvas2d.ts
+@@ -167,7 +167,7 @@ export class Canvas2DCompositor implements Compositor {
+       const top = f.layers[first]!.liveStack;
+       const b = top.bitmap!;
+       // Covers the frame (opaqueLive): whole px, never short of it ('copy' would leave the rest black).
+-      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
++      ctx.drawImage(b, 0, 0, b.width, b.height);
+       ctx.globalCompositeOperation = 'source-over';
+       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
+     } else {
