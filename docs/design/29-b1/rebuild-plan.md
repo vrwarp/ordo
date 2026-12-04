@@ -349,3 +349,8 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - **Q139, watchdog on a fresh worker: grace.** A newly started or respawned asset-worker generation is judged SILENT against a longer limit, 400 ms (the HUNG limit), until its first job ends. After that the normal 120 ms (HEARTBEAT_MISS_MS) applies. A worker that never beats at birth is still caught, at 400 ms. HUNG is unchanged. This refines O4.
 - **Q140, arm H: keep deferred.** The render-side cost of compositing the outgoing finished picture stays deferred (Q118/O1) and goes on the post-B1 list. Arm H blocks only on late plain GOs (over 183.3 ms); the P50/P99 split is printed as evidence.
 - **Q141, Q125 jump hold: subtract the scheduled wait.** The stand-in hold verdict subtracts the GO's deliberate scheduled wait (the trace field `schedMs`, clamped at 0) as well as link lag and give-up timer lateness. It does not allow for a missed render frame: a missed frame still fails.
+- **Q142, slide draw in one piece: known exception.** The asset worker's slide draw stays one turn, an exception to the Q128 50 ms slice cap. The release notes record it: typically 40-53 ms, at most about 100 ms on 2 CPUs. Splitting it (one more canvas per layer: about 8 MB at 1080, 33 MB at 4K) goes on the post-B1 list.
+
+## Orchestrator decisions (third batch)
+
+- **O11.** The gate prints the longest gap between asset beats as the link sees it, per run, warm and fresh generations apart. If a warm generation's longest gap in a run with no fault injected reaches HEARTBEAT_MISS_MS (120 ms), that is a defect to fix before merge, not a print-only finding.
