@@ -319,3 +319,27 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - QD1 (a): the service-worker demo hub (`?hub=legacy`) keeps answering prerender off; it has no picture store or routes. The VM demo hub follows the one switch (Q120).
 - QD2 (a): no bake in the demo; on the VM demo hub a heavy slide goes live with the W33 line and the screens draw it live.
 - Q105.d (orchestrator reading of the recovered text "4K alarms move to Diagnostics"): timing alarms of a screen running above 1080 (over the 1080 bound but within the relaxed 4K ceiling) are reported in the operator's Diagnostics, not as live-banner alarms; the 1080 bounds keep their banner behaviour.
+
+## Owner answers (2026-12-04, second batch)
+
+- Q130 (a): in the nightly pull_request run, an arm I failure on the LibreOffice hub of exactly the Q118 form (causal check true positive) within a wait-size limit is printed as a stated outcome and the run stays green; any other failure is red. No re-run until green.
+- Q131 (a): when nothing is held and no stand-in is ready at +150 ms (a fresh worker, or a photo-only slide whose stand-in is empty), the previous slide stays until the stand-in or the slide is ready; logged to Diagnostics and counted. Never an older cue after a newer one was shown.
+- Q134 (a): gate void runs only for a fixed, code-checked list of environment reasons (browser crash, compositor not acquired, hub not started), fixed before the gate starts, at most 2 per 30 runs, each listed in the PR.
+- Q137 (a): the 12-hour ceiling covers the blocking runs; print-only runs (3840 report-only, arm E, the pptx-media comparison) run afterwards as evidence on the same code.
+- 4K uploads (a): the operator uploads and requires only the 1920 picture and the 640 preview; the hub lists only 1920 rows to screens until a screen can draw 3840; the hub still accepts 3840 PUTs; stored pixels and PRERENDER_VERSION unchanged.
+- Q132/Q138 (a): W33 reads 'N slides of "T" have no picture yet. In this service the screens draw them themselves, so they may appear a moment late.' (PICTURE_MARK kept), for every hub including the demo, and stays critical.
+- Q133 (a): the checklist gets 'After importing or editing slides, leave ordo open on this computer for a few minutes before the service so it can make pictures.' Q78.a's sentence ('Press Make the pictures now before Go live', recovered-history.md) returns with the button.
+- Q136 (a): the PR is squash-merged; the squash message is the PR summary with one trailer pair.
+
+## Orchestrator decisions (2026-12-04, from the advisor guidance in docs/design/29-b1/guidance/)
+
+- O1 Q118 vs Q128: Q128 (later) wins for the asset worker's prepare and slide-draw slices; Q118's deferral covers only the render worker's draw/upload of a finished picture. The slide draw stays one slice until labelled measurements name it (guidance 56); the largest remaining gap is reported and arm I's rate re-measured after slicing; the causal check reasons per slice.
+- O2 Q125 "armed and warm": exactly one bitmap armed per layer, the picture if ready, otherwise main's live-drawn slide; one flip record per GO.
+- O3 W33 counts a slide as pictured only with a row of size <= 1920 (guidance 67).
+- O4 Watchdog: SILENT = no beat of the current generation for 120 ms; HUNG = beats but no progress of a live job (slice end, decode/read settle, report) for 400 ms; judged only with a live job outstanding and after the generation's first beat; respawn budget 2 per 60 s, then pictures off for that window until the oldest counted respawn is 60 s old (guidance 60); no stand-in flip when the live cue is already shown.
+- O5 Stand-in slot: owned by the held (flipping) cue first, else the expected cue (guidance 48 amendment to guidance 21 D3); a stand-in flip parks the pending real cue instead of settling it (guidance 49). One spelling 'standin' everywhere. The stand-in draws on its own canvas (guidance 55); an empty stand-in (no visible text) is never flipped (Q131).
+- O6 Q105.d: every raster/upload alarm of a screen whose raster budget is above the 1080 budget is a Diagnostics note (guidance 66).
+- O7 e2e specs at the flip: decided per file in writing (guidance 77: 3 pinned off, 11 on), no blanket pin.
+- O8 Arm I allowance gains a wait-size limit and prints the interval for k/30.
+- O9 Link trace: 131,072 records, recorded only in test mode or behind the trace switch (guidance 42, 62).
+- O10 Before merge: docs/design/29-b1/ (plan, recovered-*, notes, guidance) does not land on main; decisions move to ADR 0017 (guidance 38, 80).
