@@ -239,3 +239,87 @@ skip picture files when the capability is off.
   runaway parse fails inside its worker" (26,976 ms against its 20,000 ms wall-clock bound), the pre-existing
   load-sensitive bound JoinFix recorded (code identical to main); alone at taskset 0,1 right after (20:40Z): passed
   in 19,289 ms. Not loosened.
+
+## 8. Continuation 2 (2026-12-04, 20:45Z-)
+
+Same worktree and branch, at origin e24cc2b (nothing unpushed, tree clean). Scratch logs in the scratchpad, ea2/.
+
+### 8.1 Ticket 73 1c: bitmap counters (done)
+
+- apps/output/src/bitmap-count.ts: `installBitmapCounter(globals)` patches `createImageBitmap`,
+  `OffscreenCanvas.prototype.transferToImageBitmap` and `ImageBitmap.prototype.close` once (a WeakSet of open counted
+  bitmaps); `received`, `transferred`; `noCount` in production. Installed on `globalThis` (the worker's `self`; in the
+  asset unit tests `self` is a fake scope while the bare `createImageBitmap` is the global).
+- Wiring: render worker installs in a test-mode `init` (first statement), counts asset content received (bitmap and
+  over) and the snapshot it transfers to the window; the asset worker installs in a test-mode `init`, counts every
+  transfer to the renderer (4 sites) and the window's SVG answer. Readout `{ t: 'bitmapCounts', id }` on
+  ToRender/ToAsset, answered on FromRender (`held`: the distinct bitmaps of every layer's live, armed, queued, incoming
+  and stand-in stacks, `LayerStack.addBitmaps`, plus offers waiting for the engine) and AssetToMain (`cached`: the
+  decoded-image LRU plus the geometry units). host.ts `bitmapCounts()` (2 s timeout each), `__ordo.bitmapCounts`,
+  e2e/armhelpers.ts `bitmapCounts(page)`.
+- Arms: I (PR, blocking) and N judge `bitmapBalance` at quiescence (polled up to 5 s), layers 1 (RECONSTRUCTION).
+- Reds: ea45-ea49 (one per counter rule, bitmap-count.test.ts), ea50 (no count at the deliver post), ea51 (installed
+  without test mode; it first STAYED GREEN: the identity case compared with globals the worker's first init had
+  already patched; the case now compares with the globals before the import, then red), ea52 (the stack walk misses
+  incoming and stand-in), m26 (e2e, the chain proof of guidance 73: the render stacks never close a bitmap):
+  21:04Z-21:06Z "arm I: bitmaps render {created 42, received 64, closed 5, transferred 42, held 3} ... FAIL (render:
+  59 bitmaps open by the counters, 3 held)" (baseline the same run: balanced).
+- Runs (retries 0, ORDO_PRERENDER=on, lock, taskset 0,1): arm I no-LO 21:04Z balanced (render created 38 received 65
+  closed 62 transferred 38 held 3; asset 65/65); arm I LO 21:16Z balanced (held 3); arm N no-LO 21:17Z-21:23Z green,
+  balanced (render received 643 closed 640 held 3; asset 643 transferred), PSS early/late median 446.0/455.9 MB, max
+  465.5 MB in steady state (512 in the warm-up); arm N LO green, balanced (received 642, held 3), 451.5/454.4 MB.
+
+### 8.2 Ticket 72 1.7: the causal check per slice (done)
+
+- Contract: `JobSlice` (FromAsset, packages/renderer picture-contract.ts): one run of a PICTURE job of the queue, after
+  `watch`: 'run' (a lanes slice on the worker's thread) or 'decode' (a decode from start to settle: off the thread but
+  on the same CPUs, kept as picture work), `from`..`to` on the worker's monotonic clock. Trace kind 'slice' (ONE record
+  with the worker's `from`/`to` and `sliceOf`, not the ticket's slicestart/sliceend pair: the link stamps `mono` at
+  receipt, so a pair stamped there would carry no run time). TRACE_REQUIRED slice: job, gen, from, to, sliceOf.
+  LINK_TRACE_PER_GO 24 -> 28 (slice 4 a GO; arm I measured 22 slices in 15 GOs); 28 x 6.67 x 333 x 2 = 124,320 < 2^17
+  (bounds.test.ts went red on the 19th kind first, then green; docs/b1-contracts.md row updated).
+- Producer: picture-decode.ts `slice(key, what, ms)` posts for a running, started, unmuted picture entry; asset worker
+  lanes `onProgress` calls it. Link: link-core `case 'slice'` -> picture-link `onSlice` (current generation only).
+- e2e/causalcheck.ts: `Span.runs` (its slices, or `[[start, end]]` when it traced none), `overlapRuns`; the offender
+  rule and the never-started rule use the runs, overlap summed over the picture spans; pictureBlockedMs keeps the
+  whole span (a permit is held across yields); a slice with no open span of its key and gen throws.
+- Reds: T7, T7b, T7c, T7d, T7e red before the change (5 failed | 23 passed); mutations e8n (offender by whole span),
+  e8o (blocked by runs), e8p (slice without a span dropped), e8q (no default run), ea53 (no JobSlice posted), ea54
+  (any generation traced), each red; e8 and e8p re-cut on the changed lines (red as before).
+- Runs: arm I no-LO 21:34Z with the slices in the trace (22 'slice' records, no throw): 41 waits, max 6.7 ms, 0
+  offenders, bitmaps balanced.
+
+### 8.3 Arm Q2 and S7e (new PR arms)
+
+- Arm Q2 (plan arm Q: an edited cue across a 3840 and a 1920 window on one hub): Audience 1 at 1920 and Audience 2 at
+  `?res=3840x2160` (two windows of ONE output: the second takes the output over, the first then receives nothing: a
+  first form failed "void: the 1920 window did not show the edited slide" with an empty trace after the edit). After
+  the edit between two services neither window flips the old picture; both end on the new 1920 picture, nothing of a
+  3840 file, colour at 90 % on both. 21:31Z no-LO: every staleness rule passed on both windows (flips after the edit:
+  other +22/+8, fallback +1649/+1654, picture +1747/+1735; pixel [210,60,40] both), then FAILED O11 on the 3840 window:
+  warm gap 210.3 ms (gen 2), fresh 488.2 ms, generations 0, 1, 2 (two respawns), no fault injected: finding F1 again
+  (3840 slide draw), not loosened. The edit is retried while the hub answers 423 (the end of the service applied
+  13-14 ms after the event; printed).
+- S7e liveSince take-over (plan 1.2): a window opened while a pictured cue is live (cache warm from a window before it
+  in the same browser context): no give-up of the cue within 150 ms of its first live send, its first flip within
+  183.3 ms of that send, the next GO in bound. 21:23Z no-LO green: sends at +0, give-up 'none' at +151, first flip at
+  +68.8 ms ('other': the base path's slide flip, before the picture race); LO 21:25Z green: no give-up, first flip
+  +50.9 ms.
+- Mutation m19 (plan m19): the first-draw clock gives up at once (due = receipt). Section 8.5.
+- e2e/prerender-nightly.test.ts: Q2 and S7e listed as untagged PR arms (red before the arms existed: "arm Q2:: expected
+  [] to deeply equal [ false ]").
+- Shard counts re-derived 21:5xZ (`--list`, three projects, ORDO_E2E_WEBKIT=1): with ORDO_E2E_NO_PICTURE_ARMS=1 93 and
+  93 (unchanged); without it 103 and 102. ci.yml comment updated.
+
+### 8.4 Runner: Expect lines for commands of their own (ticket 75)
+
+- tools/mutate.mjs sets MUTATE_REPORT_FILE for every non-vitest run; a command may write a Playwright-shaped report
+  there. golden:compositor writes one (a spec per case, 'the run', 'Canvas 2D draws scene video'). Self-test in
+  mutate.runner.test.ts (red first: "expected 'mutation x: baseline skipped ...' to match /every Expect matched/").
+- ab44-ab47 still have no Expect lines: their baseline is RED on this machine ("scaled-opaque: ok (webgpu not run ...)
+  golden:compositor: 1 failure(s)": the golden never passes without WebGPU), so their earlier "red by exit code" proved
+  nothing here. They need a WebGPU-capable runner for `pnpm mutate abNN --learn`.
+- LO (21:53Z, arm I and Q2 together): arm I green with slices (41 waits, max 11.2 ms, 0 offenders, bitmaps balanced,
+  held 2); Q2: every staleness rule passed on both windows (picture +1863/+1876 ms after the edit, pixel exact), then
+  O11 FAILED on the 3840 window: warm 162.4 ms (gen 1), fresh 386.3 ms, one respawn (F1). The 1920 window's warm gap
+  was 118.5 ms, 1.5 ms under HEARTBEAT_MISS_MS, with a 3840 window of the same browser drawing beside it.
