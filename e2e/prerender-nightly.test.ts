@@ -16,7 +16,11 @@ function listed(file: string): Listed[] {
   const out = execFileSync(
     'npx',
     ['playwright', 'test', '--list', '--reporter=json', '--project=chromium', file],
-    { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ORDO_E2E_NO_PICTURE_ARMS: '' } },
+    {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, ORDO_E2E_NO_PICTURE_ARMS: '', PLAYWRIGHT_JSON_OUTPUT_FILE: '' },
+    },
   );
   const rows: Listed[] = [];
   const walk = (s: { specs?: { title: string; tags?: string[] }[]; suites?: unknown[] }) => {

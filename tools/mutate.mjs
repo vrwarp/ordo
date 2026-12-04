@@ -162,7 +162,9 @@ function exec(argv, timeoutMs) {
       cwd: ROOT,
       stdio: 'inherit',
       shell: false,
-      env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: json },
+      // Playwright's JSON report to the file, for a Playwright run only (a vitest run that lists Playwright tests
+      // itself must keep its stdout).
+      env: args.includes('vitest') ? process.env : { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: json },
     });
     child = c;
     const timer = setTimeout(() => {
