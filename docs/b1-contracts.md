@@ -176,6 +176,7 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
 | PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                          |
 | HEARTBEAT_MISS_MS     | 120    | owner       | Q123.a, Q128.a: SILENT, no beat of the current generation, judged only while a live job is outstanding          |
 | JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a: HUNG, no progress (slice end, decode settle, report) of a live job; not wall time               |
+| FRESH_SILENT_MS       | 400    | owner       | Q139: SILENT for a fresh generation (no job of it ended yet); 120 after its first job end                       |
 | SLICE_CAP_MS          | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                   |
 | WATCHDOG_KILLS_PER_GO | 1      | engineering | stops kill, re-issue, kill for one GO                                                                           |
 | WATCHDOG_STANDIN_MS   | 450    | owner       | Q123.a "about 450 ms": the worst case of HUNG; the flip is at min(GO + 150, verdict)                            |

@@ -3,13 +3,14 @@ import { join } from 'node:path';
 import { type APIRequestContext, type BrowserContext, type Page, expect, test } from '@playwright/test';
 import type { LinkTraceRecord, RingRecord } from '../apps/output/src/picture-contract.ts';
 import {
+  HEARTBEAT_MISS_MS,
   HOLD_BOUND_MS,
   PICTURE_FIRST_DRAW_MS,
   WATCHDOG_E2E_LIMIT_MS,
   WATCHDOG_E2E_STALL_MS,
 } from '../apps/output/src/picture-contract.ts';
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
-import { type Snap, snap } from './armhelpers.ts';
+import { beatGaps, type Snap, snap } from './armhelpers.ts';
 import { presentationBody } from './bakefixtures.ts';
 import { FRAME_MS, holdVerdict, standInFlips } from './flipring.ts';
 import { HubProcess } from './hubproc.ts';
@@ -104,6 +105,21 @@ function noVerdict(s: Snap, since: number): void {
       .map((r) => [r.kind, r.why ?? '', r.gen, Math.round(r.mono - since)]),
     'void: the watchdog judged the asset worker during the arm',
   ).toEqual([]);
+}
+
+/**
+ * O11: print the run's longest gap between asset beats, fresh and warm generations apart; in a run with NO fault
+ * injected (no chaos hook, no stall) a warm gap of HEARTBEAT_MISS_MS or more fails the arm (a defect, not a print).
+ */
+function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
+  const g = beatGaps(s.trace);
+  console.log(
+    `O11 ${arm}: longest beat gap warm ${g.warm.ms} ms (gen ${g.warm.gen}), fresh ${g.fresh.ms} ms (gen ${g.fresh.gen}); gens ${g.gens.join(',')}; ${faultFree ? 'no fault injected' : 'fault injected'}`,
+  );
+  if (faultFree)
+    expect(g.warm.ms, `O11 ${arm}: a warm generation's beat gap with no fault injected`).toBeLessThan(
+      HEARTBEAT_MISS_MS,
+    );
 }
 
 test.describe('B1 pictures, hub without LibreOffice', () => {
@@ -226,9 +242,17 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
     const f = flipsOf(s, g)[0];
     if (!f) throw new Error(`cue ${cue} (GO ${g.go}): never flipped`);
     const gu = s.trace.records.find((r) => r.kind === 'giveup' && r.go === g.go);
-    const v = holdVerdict({ holdMs: f.at - g.mono, giveupLatenessMs: gu?.lateness }, HOLD_BOUND_MS);
-    // Printed, not subtracted: how far the GO's `at` was ahead of this window's hub clock estimate (the flip and the
-    // give-up wait for it) and the estimate's round trip.
+    // Q141: a stand-in hold also subtracts the GO's scheduled wait (how far its `at` was ahead of this window's hub
+    // clock estimate: the give-up and the flip wait for it), clamped at 0; never a missed render frame. Other holds
+    // print it only.
+    const v = holdVerdict(
+      {
+        holdMs: f.at - g.mono,
+        giveupLatenessMs: gu?.lateness,
+        ...(f.what === 'standin' ? { schedMs: g.schedMs ?? 0 } : {}),
+      },
+      HOLD_BOUND_MS,
+    );
     const line = `${v.line}; at ahead of hub clock ${g.schedMs ?? '?'} ms (rtt ${g.rttMs ?? '?'})`;
     return { g, f, v: { ...v, line } };
   }
@@ -244,6 +268,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         await p.waitForTimeout(1500);
       }
       const s = await snap(p, 'standin');
+      gapCheck(s, 'standin-prepared', true);
       const lines: string[] = [];
       for (let c = 1; c <= 10; c++) {
         const h = holdOf(s, c);
@@ -272,6 +297,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await goTo(9);
       await p.waitForTimeout(STANDIN_REPLACE_MS + 500);
       const s = await snap(p, 'standin');
+      gapCheck(s, 'Q125 jump', false);
       const h = holdOf(s, 9);
       if (!h.v.ok) {
         // On a failure: the link trace and the flip ring around the hold (ms from the GO's receipt).
@@ -336,6 +362,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await goTo(3);
       await p.waitForTimeout(2000);
       const s = await snap(p, 'standin');
+      gapCheck(s, 'Q125 jump away', false);
       const g9 = goOf(s, 9);
       const g3 = goOf(s, 3);
       noVerdict(s, g9.mono);
@@ -380,6 +407,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       }
       await p.waitForTimeout(5000);
       const s = await snap(p, 'stall');
+      gapCheck(s, 'stall', false);
       const g = goOf(s, 11);
       const fl = flipsOf(s, g);
       const stalls = s.trace.records.filter((r) => r.kind === 'stall');
@@ -434,6 +462,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await hook(p, 'stallAsset', WATCHDOG_E2E_STALL_MS);
       await p.waitForTimeout(3000);
       const s = await snap(p, 'stall');
+      gapCheck(s, 'stall S4', false);
       const after = s.ring.records.filter((r) => r.kind === 'flip' && r.seq >= before.ring.seq);
       const t0 = before.trace.records.at(-1)?.mono ?? 0;
       console.log(
@@ -468,6 +497,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         await goTo(P + 1);
         await p.waitForTimeout(1000);
         const s = await snap(p, 'P1');
+        gapCheck(s, 'P1 chaos', false);
         const h = holdOf(s, P);
         noVerdict(s, h.g.mono);
         const fl = flipsOf(s, h.g);
@@ -519,6 +549,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await goTo(P + 1);
       await p.waitForTimeout(1000);
       const s = await snap(p, 'P1');
+      gapCheck(s, 'P1 missing', true);
       const h = holdOf(s, P);
       const fl = flipsOf(s, h.g);
       console.log(
@@ -555,6 +586,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await goTo(A);
       await p.waitForTimeout(1500);
       const s = await snap(p, 'S7');
+      gapCheck(s, 'S7a', false);
       const h = holdOf(s, A);
       expect(h.v.ok, h.v.line).toBe(true);
       const fbs = s.trace.records.find((r) => r.kind === 'fbstart' && r.go === h.g.go);
@@ -602,6 +634,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
       await hook(p, 'fallbackDelay', 0);
       await p.waitForTimeout(1500);
       const s = await snap(p, 'S7');
+      gapCheck(s, 'S7b', false);
       const gA = goOf(s, A);
       const gB = goOf(s, B);
       const sendsA = s.trace.records.filter((r) => r.kind === 'send' && r.go === gA.go);
@@ -686,6 +719,7 @@ test.describe('B1 pictures, hub without LibreOffice', () => {
         .toBe(true);
       await p.waitForTimeout(1000);
       const s = await snap(p, 'S7');
+      gapCheck(s, 'S7c', true);
       const after = s.trace.records.filter((x) => x.kind === 'flip' && x.mono > tEdit);
       console.log(
         `S7c: flips after the GO of the edited slide ${JSON.stringify(after.map((x) => [x.what, x.key.slice(0, 14), Math.round(x.mono - tEdit)]))}`,

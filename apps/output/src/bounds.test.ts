@@ -56,6 +56,8 @@ describe('B1 bounds', () => {
     expect(C.PICTURE_MAX_HEIGHT).toBe(1080);
     expect(C.HEARTBEAT_MISS_MS).toBe(120);
     expect(C.JOB_HARD_LIMIT_MS).toBe(400);
+    // Q139: a fresh generation's SILENT limit is the HUNG limit.
+    expect(C.FRESH_SILENT_MS).toBe(C.JOB_HARD_LIMIT_MS);
     expect(C.WATCHDOG_STANDIN_MS).toBe(450);
     expect(C.SLICE_CAP_MS).toBe(50);
     expect(C.WATCHDOG_KILLS_PER_GO).toBe(1);
@@ -72,6 +74,9 @@ describe('B1 bounds', () => {
       `no heartbeat for ${C.HEARTBEAT_MISS_MS} ms, or no progress of the live cue's job for ${C.JOB_HARD_LIMIT_MS} ms`,
     );
     expect(b).toContain(`slices are capped at ${C.SLICE_CAP_MS} ms`);
+    expect(b).toContain(
+      `a newly started or replaced worker is allowed ${C.FRESH_SILENT_MS} ms without a heartbeat until its first job ends, Q139`,
+    );
     expect(b).not.toContain('a job past');
     expect(b).toContain(`may exceed the ${C.PICTURE_FIRST_DRAW_MS} ms first-draw bound`);
   });
@@ -113,7 +118,8 @@ describe('B1 bounds', () => {
   it('TRACE_REQUIRED names every kind and only real fields', () => {
     const kinds = Object.keys(C.TRACE_REQUIRED);
     // go arm flip held gone giveup fbstart fbcancel pcancel jobstart jobend send rerank admit standin stall respawn
-    expect(kinds).toHaveLength(17);
+    // beatgap (O11: per generation, not per GO)
+    expect(kinds).toHaveLength(18);
     for (const k of kinds) {
       const req: readonly string[] = C.TRACE_REQUIRED[k as C.LinkTraceKind];
       expect(new Set(req).size, k).toBe(req.length);

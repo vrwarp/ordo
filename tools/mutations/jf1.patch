@@ -1,0 +1,23 @@
+jf1: (Q139 host wiring) the link never tells the watchdog that a job of the generation ended (no 'jobEnd' from a span end, a report, a stand-in report or a fallback done), so every generation stays fresh (400 ms SILENT) for ever. Red: apps/output/src/picture-link.test.ts "Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 120 ms" (no restart at the second GO) and "O11: warm beat gaps are traced apart ..." (no warm gap), fake and real sides.
+Run: pnpm mutate jf1 -- npx vitest run apps/output/src/picture-link.test.ts -t Q139
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -767,7 +767,6 @@
+         ...(m.cancelled ? { cancelled: true } : {}),
+       });
+     if (m.role === 'live') this.ws = step(this.ws, { e: 'liveWork', gen: m.gen, at: m.at });
+-    if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
+     if (m.phase === 'end') this.liveEnd(m.key, m.job);
+   }
+ 
+@@ -786,7 +785,7 @@
+ 
+   /** Q139: a job of the current generation ended (a report, at the link's receipt): the generation is warm. */
+   private jobEnded(gen: number): void {
+-    this.ws = step(this.ws, { e: 'jobEnd', gen, at: this.d.now() });
++    void gen;
+   }
+ 
+   /** O11: trace a new longest beat gap of this generation (fresh and warm apart), by at least 1 ms. */

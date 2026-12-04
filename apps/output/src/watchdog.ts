@@ -1,4 +1,5 @@
 import {
+  FRESH_SILENT_MS,
   HEARTBEAT_MISS_MS,
   JOB_HARD_LIMIT_MS,
   LAG_METER_MIN_GAP_MS,
@@ -12,6 +13,8 @@ import {
  *
  * - SILENT: no beat of the current generation for HEARTBEAT_MISS_MS (120), judged on the beat's own `at` (the
  *   worker's clock), never on its receipt. Not reset by arming: a worker already blocked at the GO is caught at once.
+ *   A FRESH generation (no job of it has ended yet: `warmAt` null) is judged against FRESH_SILENT_MS (400) instead
+ *   (owner Q139): its first draws may run single turns over 120 ms; one that never beats is still caught at 400.
  * - HUNG: beats arrive but no progress of a live job (`AssetBeat.liveWork` rising, a live job's span or report) for
  *   JOB_HARD_LIMIT_MS (400), counted from the later of the last progress and the moment a job first became live.
  *   NOT wall time in flight: a cold fallback that keeps settling decodes is healthy. A beat is never progress.
@@ -44,6 +47,11 @@ export type WatchdogState = {
   live: readonly string[];
   /** When `live` went from empty to one; null while unarmed. */
   armedAt: number | null;
+  /** The `at` of this generation's first job end (span end, report); null while the generation is fresh (Q139). */
+  warmAt: number | null;
+  /** O11: this generation's longest gap between consecutive beats (`at`), fresh and warm apart (0: none yet). */
+  maxGapFresh: number;
+  maxGapWarm: number;
   /** Respawns this module ordered, within the window. */
   respawns: readonly number[];
   /** Pictures are off until this time (budget spent); null: allowed. */
@@ -56,6 +64,8 @@ export type WatchdogEvent =
   | { e: 'liveStart'; key: string; now: number }
   | { e: 'liveWork'; gen: number; at: number }
   | { e: 'liveEnd'; key: string; gen: number; at: number }
+  /** Any job of the generation ended (not a cancel): the generation is warm from `at` on (Q139). */
+  | { e: 'jobEnd'; gen: number; at: number }
   | { e: 'respawned'; now: number };
 
 export type Verdict = 'idle' | 'ok' | 'defer' | StallWhy;
@@ -66,6 +76,8 @@ export type Judgement = {
   flipStandin: boolean;
   /** The measured gap (trace 'stall'). */
   forMs: number;
+  /** The generation was fresh: SILENT was judged against FRESH_SILENT_MS (Q139). */
+  fresh: boolean;
   state: WatchdogState;
 };
 
@@ -76,6 +88,9 @@ export function initial(gen: number): WatchdogState {
     lastBeatAt: 0,
     lastLiveWorkAt: 0,
     liveWork: 0,
+    warmAt: null,
+    maxGapFresh: 0,
+    maxGapWarm: 0,
     live: [],
     armedAt: null,
     respawns: [],
@@ -94,8 +109,13 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
     case 'beat': {
       if (ev.gen !== s.gen) return s;
       const rose = ev.liveWork !== undefined && ev.liveWork > s.liveWork;
+      // O11: the gap since the previous beat, fresh if it began before the generation's first job end.
+      const gap = s.firstBeatAt !== null ? ev.at - s.lastBeatAt : 0;
+      const warmGap = s.warmAt !== null && s.warmAt <= s.lastBeatAt;
       return {
         ...s,
+        maxGapFresh: !warmGap && gap > s.maxGapFresh ? gap : s.maxGapFresh,
+        maxGapWarm: warmGap && gap > s.maxGapWarm ? gap : s.maxGapWarm,
         firstBeatAt: s.firstBeatAt ?? ev.at,
         lastBeatAt: Math.max(s.lastBeatAt, ev.at),
         liveWork: ev.liveWork !== undefined ? Math.max(s.liveWork, ev.liveWork) : s.liveWork,
@@ -125,6 +145,9 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
         lastLiveWorkAt: Math.max(s.lastLiveWorkAt, ev.at),
       };
     }
+    case 'jobEnd':
+      if (ev.gen !== s.gen || s.warmAt !== null) return s;
+      return { ...s, warmAt: ev.at };
     case 'respawned':
       return { ...s, respawns: [...prune(s.respawns, ev.now), ev.now] };
   }
@@ -146,16 +169,18 @@ export function judge(
     action,
     flipStandin: (verdict === 'silent' || verdict === 'hung') && !q.liveCueShown,
     forMs,
+    fresh: state.warmAt === null,
     state,
   });
   if (state.live.length === 0) return out('idle', 'none');
   if (state.firstBeatAt === null) return out('ok', 'none');
   const silentFor = q.now - state.lastBeatAt;
+  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : HEARTBEAT_MISS_MS;
   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
-  const stalled = silentFor >= HEARTBEAT_MISS_MS || hungFor >= JOB_HARD_LIMIT_MS;
+  const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
   if (!stalled) return out('ok', 'none');
   if (q.linkGapMs >= LAG_METER_MIN_GAP_MS && !q.deferred) return out('defer', 'recheck');
-  const why: StallWhy = silentFor >= HEARTBEAT_MISS_MS ? 'silent' : 'hung';
+  const why: StallWhy = silentFor >= silentLimit ? 'silent' : 'hung';
   const forMs = why === 'silent' ? silentFor : hungFor;
   if (state.offUntil !== null) return out(why, 'none', forMs);
   const respawns = prune(state.respawns, q.now);

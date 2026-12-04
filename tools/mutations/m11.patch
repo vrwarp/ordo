@@ -2,15 +2,14 @@ m11: the link watchdog never judges a stall (every judgement idle). Red: e2e/pre
 Run: pnpm mutate m11 -- bash -c 'pnpm -s build && taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g stall'
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
-index 3bc0f33..5ea6513 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -148,7 +148,7 @@ export function judge(
-     forMs,
+@@ -172,7 +172,7 @@
+     fresh: state.warmAt === null,
      state,
    });
 -  if (state.live.length === 0) return out('idle', 'none');
 +  if (state.live.length >= 0) return out('idle', 'none');
    if (state.firstBeatAt === null) return out('ok', 'none');
    const silentFor = q.now - state.lastBeatAt;
-   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+   const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : HEARTBEAT_MISS_MS;

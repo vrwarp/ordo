@@ -111,10 +111,15 @@ class Rig {
       const s = m as JobSpan;
       if (s.gen !== this.gen) return;
       if (s.role === 'live') this.ws = step(this.ws, { e: 'liveWork', gen: s.gen, at: s.at });
+      // Q139: the generation is warm from its first job end (not a cancel), as picture-link.ts feeds it.
+      if (s.phase === 'end' && !s.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: s.gen, at: s.at });
       if (s.phase === 'end') this.liveEnd(s.key);
     } else if (m.t === 'picture') {
       const p = m as PictureReport;
-      if (p.gen === this.gen) this.liveEnd(p.key);
+      if (p.gen === this.gen) {
+        this.ws = step(this.ws, { e: 'jobEnd', gen: p.gen, at: rx });
+        this.liveEnd(p.key);
+      }
     }
   }
 

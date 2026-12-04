@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { FRESH_SILENT_MS, JOB_HARD_LIMIT_MS } from './picture-contract.ts';
 import {
   type WatchdogEvent,
   type WatchdogState,
@@ -12,8 +13,16 @@ import {
 } from './watchdog.ts';
 
 const run = (s: WatchdogState, evs: WatchdogEvent[]) => evs.reduce(step, s);
-/** Generation 1 watched, a beat at t0, one live job sent at t0. */
+/** Generation 1 watched, a beat at t0, warm (a job of it ended at t0, Q139), one live job sent at t0. */
 const armed = (t0 = 0) =>
+  run(initial(1), [
+    { e: 'watch', gen: 1 },
+    { e: 'beat', gen: 1, at: t0 },
+    { e: 'jobEnd', gen: 1, at: t0 },
+    { e: 'liveStart', key: 'k', now: t0 },
+  ]);
+/** The same, but FRESH: no job of generation 1 has ended (Q139). */
+const armedFresh = (t0 = 0) =>
   run(initial(1), [
     { e: 'watch', gen: 1 },
     { e: 'beat', gen: 1, at: t0 },
@@ -41,6 +50,7 @@ const stallAndRespawn = (s: WatchdogState, t: number) => {
     { e: 'respawned', now: t },
     { e: 'watch', gen: s.gen + 1 },
     { e: 'beat', gen: s.gen + 1, at: t + 1 },
+    { e: 'jobEnd', gen: s.gen + 1, at: t + 1 },
     { e: 'liveStart', key: 'k', now: t + 1 },
   ]);
   return { j, next };
@@ -55,7 +65,7 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     expect(judge(s, q(10_000))).toMatchObject({ verdict: 'idle', action: 'none' });
   });
 
-  it('SILENT at 120 ms without a beat, not at 119', () => {
+  it('SILENT at 120 ms without a beat, not at 119 (a warm generation)', () => {
     const s = armed(0);
     expect(judge(s, q(119)).verdict).toBe('ok');
     expect(judge(s, q(120))).toMatchObject({
@@ -108,6 +118,7 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     const u = run(initial(1), [
       { e: 'watch', gen: 1 },
       { e: 'beat', gen: 1, at: 0 },
+      { e: 'jobEnd', gen: 1, at: 0 },
       { e: 'liveStart', key: 'k', now: 1000 },
     ]);
     expect(judge(u, q(1000)).verdict).toBe('silent');
@@ -143,7 +154,16 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     ]);
     expect(s.firstBeatAt).toBeNull();
     expect(judge(s, q(600)).verdict).toBe('ok');
-    s = step(s, { e: 'beat', gen: 2, at: 600 });
+    s = run(s, [
+      { e: 'beat', gen: 2, at: 600 },
+      { e: 'liveWork', gen: 2, at: 600 },
+      { e: 'jobEnd', gen: 1, at: 600 },
+    ]);
+    // generation 2 is fresh: an older generation's job end does not warm it (Q139)
+    expect(s.warmAt).toBeNull();
+    expect(judge(s, q(720)).verdict).toBe('ok');
+    expect(judge(s, q(1000)).verdict).toBe('silent');
+    s = step(s, { e: 'jobEnd', gen: 2, at: 610 });
     expect(judge(s, q(720)).verdict).toBe('silent');
   });
 
@@ -154,7 +174,69 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     ]);
     expect(s.respawns).toEqual([100]);
     expect(s.firstBeatAt).toBeNull();
+    expect(s.warmAt).toBeNull();
     expect(s.gen).toBe(2);
+  });
+
+  it('Q139: a fresh generation is SILENT at 400 ms (FRESH_SILENT_MS), not at 120 or 399; caught at 400 if it never beats again', () => {
+    const s = armedFresh(0);
+    expect(FRESH_SILENT_MS).toBe(JOB_HARD_LIMIT_MS);
+    expect(judge(s, q(120)).verdict).toBe('ok');
+    expect(judge(s, q(399)).verdict).toBe('ok');
+    expect(judge(s, q(400))).toMatchObject({
+      verdict: 'silent',
+      action: 'respawn',
+      forMs: 400,
+      fresh: true,
+      flipStandin: true,
+    });
+  });
+
+  it('Q139: the first job end warms the generation: 120 ms from then on; a cancelled end is not sent as one', () => {
+    let s = beats(armedFresh(0), 0, 200);
+    expect(judge(s, q(330)).verdict).toBe('ok');
+    s = step(s, { e: 'jobEnd', gen: 1, at: 210 });
+    expect(s.warmAt).toBe(210);
+    expect(judge(s, q(319)).verdict).toBe('ok');
+    expect(judge(s, q(320))).toMatchObject({ verdict: 'silent', fresh: false, forMs: 120 });
+    // a later job end never moves warmAt
+    expect(step(s, { e: 'jobEnd', gen: 1, at: 500 }).warmAt).toBe(210);
+  });
+
+  it('Q139: a respawned generation is fresh again; HUNG is unchanged on a fresh generation', () => {
+    const r = stallAndRespawn(armed(0), 200);
+    expect(r.j.verdict).toBe('silent');
+    const fresh = run(r.j.state, [
+      { e: 'respawned', now: 200 },
+      { e: 'watch', gen: 2 },
+      { e: 'beat', gen: 2, at: 201 },
+      { e: 'liveStart', key: 'k', now: 201 },
+    ]);
+    expect(judge(fresh, q(201 + 399)).verdict).toBe('ok');
+    expect(judge(fresh, q(201 + 400)).verdict).toBe('silent');
+    // beats keep coming, no progress: HUNG at 400 as on a warm generation
+    const hung = beats(fresh, 201, 1000);
+    expect(judge(hung, q(600)).verdict).toBe('ok');
+    expect(judge(hung, q(601))).toMatchObject({ verdict: 'hung', fresh: true, forMs: 400 });
+  });
+
+  it('O11: the longest beat gap of a generation, fresh and warm apart (a gap is fresh if it began before the first job end)', () => {
+    let s = run(initial(1), [{ e: 'watch', gen: 1 }]);
+    s = run(s, [
+      { e: 'beat', gen: 1, at: 0 },
+      { e: 'beat', gen: 1, at: 150 }, // fresh gap 150
+      { e: 'beat', gen: 1, at: 190 },
+      { e: 'jobEnd', gen: 1, at: 200 }, // warm from 200: the gap 190-260 began before it
+      { e: 'beat', gen: 1, at: 260 }, // fresh gap 70 (not a new max)
+      { e: 'beat', gen: 1, at: 300 }, // warm gap 40
+      { e: 'beat', gen: 1, at: 390 }, // warm gap 90
+      { e: 'beat', gen: 1, at: 380 }, // out of order: no gap
+      { e: 'beat', gen: 2, at: 900 }, // another generation: ignored
+    ]);
+    expect([s.maxGapFresh, s.maxGapWarm]).toEqual([150, 90]);
+    // a new generation starts from zero
+    s = step(s, { e: 'watch', gen: 2 });
+    expect([s.maxGapFresh, s.maxGapWarm]).toEqual([0, 0]);
   });
 
   it('budget: two respawns a window, the third stall turns pictures off until the oldest is a window old', () => {

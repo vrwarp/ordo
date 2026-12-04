@@ -3,12 +3,12 @@ c1r: the stand-in flips over a live cue already shown. Red: apps/output/src/watc
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -144,7 +144,7 @@
+@@ -167,7 +167,7 @@
    const out = (verdict: Verdict, action: Judgement['action'], forMs = 0): Judgement => ({
      verdict,
      action,
 -    flipStandin: (verdict === 'silent' || verdict === 'hung') && !q.liveCueShown,
 +    flipStandin: verdict === 'silent' || verdict === 'hung',
      forMs,
+     fresh: state.warmAt === null,
      state,
-   });

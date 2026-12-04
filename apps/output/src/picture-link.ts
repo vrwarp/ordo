@@ -156,6 +156,8 @@ export class PictureLink implements PictureClient {
   private wdCancel?: () => void;
   private restartRequested = -1;
   private lastTurn = 0;
+  /** O11: the longest beat gaps of this generation already traced ('beatgap'), fresh and warm. */
+  private gapTraced = { fresh: 0, warm: 0 };
   /** Q131: give-ups with nothing held and no stand-in (the previous slide stayed). */
   noStandIn = 0;
   giveUps = 0;
@@ -212,6 +214,7 @@ export class PictureLink implements PictureClient {
     this.gen = gen;
     this.restartRequested = -1;
     this.ws = step(this.ws, { e: 'watch', gen });
+    this.gapTraced = { fresh: 0, warm: 0 };
     this.liveJobs.clear();
     this.d.postAsset({ t: 'watch', gen, beatMs: HEARTBEAT_MS, sliceMs: SLICE_CAP_MS });
     const e = this.e;
@@ -718,6 +721,7 @@ export class PictureLink implements PictureClient {
   onReport(m: PictureReport): void {
     this.turn();
     if (m.gen !== this.gen) return;
+    this.jobEnded(m.gen);
     this.liveEnd(m.key, m.job);
     if (m.outcome === 'delivered') return;
     this.failed.add(m.key);
@@ -735,6 +739,7 @@ export class PictureLink implements PictureClient {
   onStandIn(m: StandInReport): void {
     this.turn();
     if (m.gen !== this.gen) return;
+    this.jobEnded(m.gen);
     this.liveEnd(m.key, m.job);
   }
 
@@ -742,6 +747,7 @@ export class PictureLink implements PictureClient {
     this.turn();
     if (m.gen !== this.gen) return;
     this.ws = step(this.ws, { e: 'beat', gen: m.gen, at: m.at, liveWork: m.liveWork });
+    this.traceGaps();
   }
 
   onSpan(m: JobSpan): void {
@@ -761,12 +767,14 @@ export class PictureLink implements PictureClient {
         ...(m.cancelled ? { cancelled: true } : {}),
       });
     if (m.role === 'live') this.ws = step(this.ws, { e: 'liveWork', gen: m.gen, at: m.at });
+    if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
     if (m.phase === 'end') this.liveEnd(m.key, m.job);
   }
 
   onFallbackDone(key: string, gen: number | undefined, job: number | undefined): void {
     this.turn();
     if (job === undefined || gen !== this.gen) return;
+    this.jobEnded(gen);
     this.liveEnd(key, job);
   }
 
@@ -774,6 +782,29 @@ export class PictureLink implements PictureClient {
 
   private turn(): void {
     this.lastTurn = this.d.now();
+  }
+
+  /** Q139: a job of the current generation ended (a report, at the link's receipt): the generation is warm. */
+  private jobEnded(gen: number): void {
+    this.ws = step(this.ws, { e: 'jobEnd', gen, at: this.d.now() });
+  }
+
+  /** O11: trace a new longest beat gap of this generation (fresh and warm apart), by at least 1 ms. */
+  private traceGaps(): void {
+    for (const fresh of [true, false]) {
+      const gap = fresh ? this.ws.maxGapFresh : this.ws.maxGapWarm;
+      const k = fresh ? 'fresh' : 'warm';
+      if (gap < this.gapTraced[k] + 1) continue;
+      this.gapTraced[k] = gap;
+      this.d.trace.emit({
+        kind: 'beatgap',
+        key: '',
+        cue: -1,
+        gen: this.ws.gen,
+        gapMs: Math.round(gap * 10) / 10,
+        fresh,
+      });
+    }
   }
 
   private liveStart(key: string, job: number): void {
@@ -824,6 +855,7 @@ export class PictureLink implements PictureClient {
         go: e?.go ?? 0,
         why: j.verdict,
         gen: this.gen,
+        fresh: j.fresh,
       });
       if (j.flipStandin && e && e.shown === 'none') {
         if (this.slot.get(e.s.layer) === e.siKey) {

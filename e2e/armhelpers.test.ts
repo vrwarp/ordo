@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkTraceRecord, LinkTraceSnapshot } from '../apps/output/src/picture-contract.ts';
-import { checkSnap, goRecords } from './armhelpers.ts';
+import { beatGaps, checkSnap, goRecords } from './armhelpers.ts';
 
 const rec = (seq: number, o: Partial<LinkTraceRecord>): LinkTraceRecord => ({
   seq,
@@ -47,5 +47,29 @@ describe('e2e arm helpers (guidance 62 T4)', () => {
       checkSnap(raw({ ...trace([rec(0, {})]), invalid: 1 } as LinkTraceSnapshot), 'arm H'),
     ).toThrow(/arm H: the link trace has 1 invalid records/);
     expect(checkSnap(raw(trace([rec(0, {})])), 'arm E').gos).toHaveLength(1);
+  });
+});
+
+describe('beatGaps (O11): the longest beat gap of a run, warm and fresh generations apart', () => {
+  const gap = (seq: number, gen: number, gapMs: number, fresh: boolean) =>
+    rec(seq, { kind: 'beatgap', gen, gapMs, fresh, go: undefined, cue: -1 });
+  it('takes the largest record of each kind over every generation, and names its generation', () => {
+    const g = beatGaps(
+      trace([
+        gap(0, 0, 60, true),
+        gap(1, 0, 230, true),
+        gap(2, 0, 45, false),
+        gap(3, 1, 70, false),
+        gap(4, 1, 140, true),
+      ]),
+    );
+    expect(g).toEqual({ fresh: { ms: 230, gen: 0 }, warm: { ms: 70, gen: 1 }, gens: [0, 1] });
+  });
+  it('a run with no record: both 0 (a generation that never beat twice), the line says so', () => {
+    expect(beatGaps(trace([rec(0, {})]))).toEqual({
+      fresh: { ms: 0, gen: -1 },
+      warm: { ms: 0, gen: -1 },
+      gens: [],
+    });
   });
 });

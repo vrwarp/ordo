@@ -3,11 +3,11 @@ c1l: the watchdog judges without a live job (armed always). Red: apps/output/src
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -148,7 +148,6 @@
-     forMs,
+@@ -172,7 +172,6 @@
+     fresh: state.warmAt === null,
      state,
    });
 -  if (state.live.length === 0) return out('idle', 'none');
    if (state.firstBeatAt === null) return out('ok', 'none');
    const silentFor = q.now - state.lastBeatAt;
-   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+   const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : HEARTBEAT_MISS_MS;

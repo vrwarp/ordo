@@ -28,6 +28,8 @@ const FULL: Omit<TraceInput, 'kind' | 'key' | 'cue'> = {
   lane: 'live',
   gen: 0,
   cancelled: false,
+  fresh: false,
+  gapMs: 50,
 };
 
 describe('B1 link trace (guidance 62 T1, O9)', () => {

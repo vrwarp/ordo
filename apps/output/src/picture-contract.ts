@@ -79,6 +79,15 @@ export const HEARTBEAT_MISS_MS = 120;
  */
 export const JOB_HARD_LIMIT_MS = 400;
 
+/**
+ * SILENT for a FRESH generation (owner Q139, refining O4): a newly started or respawned asset worker is judged
+ * SILENT against this longer limit (the HUNG limit) until its first job ends (its first span end, report or
+ * stand-in report that is not a cancel); after that HEARTBEAT_MISS_MS applies. A worker that never beats at birth
+ * is still caught, at this limit. HUNG is unchanged. Why: a fresh worker's first draws (cold fonts, first canvas)
+ * ran single turns over 120 ms and were respawned with no stall (C1-int class W).
+ */
+export const FRESH_SILENT_MS = JOB_HARD_LIMIT_MS;
+
 /** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */
 export const WATCHDOG_KILLS_PER_GO = 1;
 
@@ -129,7 +138,8 @@ export const ADMIT_WINDOW_MS = 200;
  * send 3 (fallback, stand-in, next picture), jobstart 3, jobend 3, held 2, fbstart 1, fbcancel 1, pcancel 1, arm 1,
  * flip 1, gone 1, giveup 1, standin 1, stall 1, respawn 1 = 24. The link traces job spans of kind picture,
  * fallback and standin ONLY: spans of slide/image/warm jobs are not per-GO and would unbound this sum. Beats are
- * never traced.
+ * traced only as 'beatgap' (O11): a generation's new longest gap, fresh and warm apart; that is per generation, not
+ * per GO (each record raises the maximum by at least 1 ms), so it is outside this sum.
  */
 export const LINK_TRACE_PER_GO = 24;
 
@@ -146,6 +156,9 @@ export const LINK_TRACE_RECORDS = 131_072;
  * of the same GO; a first send for a cue already live counts as a GO with `mono` = the send). 'pcancel': any ranked
  * non-fallback job cancelled (`jobKind` says which; its span still ends only at the worker's 'jobend'). 'standin':
  * the link sent a flipCue that targets a stand-in (`why` 'giveup' or a StallWhy). 'gone': a `pictureGone` read.
+ * 'beatgap' (O11): the current generation's longest gap between consecutive beats grew (`gapMs`, on the beats' own
+ * `at`; `fresh` when the gap began before the generation's first job end), so a run's longest warm and fresh gaps
+ * are the last such records of each kind.
  */
 export type LinkTraceKind =
   | 'go'
@@ -164,7 +177,8 @@ export type LinkTraceKind =
   | 'admit'
   | 'standin'
   | 'stall'
-  | 'respawn';
+  | 'respawn'
+  | 'beatgap';
 
 /**
  * One link trace record: `seq` its number, `t` Date.now() (trace only), `mono` monoNow() (every comparison), `key`
@@ -208,6 +222,13 @@ export type LinkTraceRecord = {
   lane?: string;
   gen?: number;
   cancelled?: boolean;
+  /**
+   * 'stall': the generation was fresh (no job of it had ended: the Q139 limit FRESH_SILENT_MS applied). 'beatgap':
+   * the gap was in a fresh generation (it began before the generation's first job end).
+   */
+  fresh?: boolean;
+  /** 'beatgap': the generation's new longest gap between two consecutive beats, on the beats' own `at` (ms). */
+  gapMs?: number;
 };
 
 /**
@@ -233,6 +254,7 @@ export const TRACE_REQUIRED = {
   standin: ['go', 'why', 'flipSeq'],
   stall: ['go', 'why', 'gen'],
   respawn: ['gen'],
+  beatgap: ['gen', 'gapMs', 'fresh'],
 } as const satisfies Record<LinkTraceKind, readonly (keyof LinkTraceRecord)[]>;
 
 /** The fields of TRACE_REQUIRED a record lacks ([] when complete). */

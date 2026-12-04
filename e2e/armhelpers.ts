@@ -61,3 +61,31 @@ export async function snap(page: Page, arm: string): Promise<Snap> {
   });
   return checkSnap(raw, arm);
 }
+
+/** O11: a run's longest gap between asset beats as the link saw them, fresh and warm generations apart (ms). */
+export type BeatGaps = {
+  fresh: { ms: number; gen: number };
+  warm: { ms: number; gen: number };
+  /** The generations that traced a gap. */
+  gens: number[];
+};
+
+/**
+ * O11 (orchestrator, third batch): the longest gap between consecutive asset beats in a run, read from the link's
+ * 'beatgap' records (each a generation's new longest gap, on the beats' own `at`; `fresh` when the gap began before
+ * the generation's first job end, Q139). A warm gap of HEARTBEAT_MISS_MS (120) or more in a run with no fault
+ * injected is a defect to fix, not a print.
+ */
+export function beatGaps(trace: LinkTraceSnapshot): BeatGaps {
+  const out: BeatGaps = { fresh: { ms: 0, gen: -1 }, warm: { ms: 0, gen: -1 }, gens: [] };
+  for (const r of trace.records) {
+    if (r.kind !== 'beatgap' || r.gapMs === undefined || r.gen === undefined) continue;
+    if (!out.gens.includes(r.gen)) out.gens.push(r.gen);
+    const k = r.fresh ? out.fresh : out.warm;
+    if (r.gapMs > k.ms) {
+      k.ms = r.gapMs;
+      k.gen = r.gen;
+    }
+  }
+  return out;
+}

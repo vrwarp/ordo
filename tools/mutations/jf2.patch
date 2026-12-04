@@ -1,0 +1,15 @@
+jf2: (Q139 removed) a fresh asset-worker generation is judged SILENT at 120 ms like a warm one. Red: apps/output/src/watchdog.test.ts "Q139: a fresh generation is SILENT at 400 ms ..." and "... respawned generation is fresh again ..."; apps/output/src/picture-link.test.ts "Q139: a fresh generation is SILENT only at 400 ms ..." (restart at the first GO).
+Run: pnpm mutate jf2 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts -t Q139
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -175,7 +175,7 @@
+   if (state.live.length === 0) return out('idle', 'none');
+   if (state.firstBeatAt === null) return out('ok', 'none');
+   const silentFor = q.now - state.lastBeatAt;
+-  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : HEARTBEAT_MISS_MS;
++  const silentLimit = state.warmAt === null ? HEARTBEAT_MISS_MS : HEARTBEAT_MISS_MS;
+   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+   const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
+   if (!stalled) return out('ok', 'none');

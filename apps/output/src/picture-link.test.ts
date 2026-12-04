@@ -584,6 +584,64 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.restarts).toEqual([3]);
     });
 
+    it('Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 120 ms (the stall record says which)', () => {
+      // The stand-in draw of cues 1 and 2 blocks the thread 250 ms when it starts (a first draw on cold fonts): on
+      // a fresh generation that is healthy (no restart); once a job of the generation ended, the same silence is
+      // SILENT (120 ms) and the worker is restarted.
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 30),
+        blockOf: (k) => (k === standInKey(fb(1)) || k === standInKey(fb(2)) ? 250 : 0),
+      });
+      t.watch(3);
+      t.run(10);
+      t.go(1);
+      t.run(600);
+      expect(t.restarts).toEqual([]);
+      expect(t.records('stall')).toEqual([]);
+      // O11: the fresh gap is traced (beatgap, fresh), at least the 250 ms block
+      const fresh = t.records('beatgap').filter((r) => r.fresh);
+      expect(fresh.at(-1)?.gapMs).toBeGreaterThanOrEqual(250);
+      expect(fresh.every((r) => r.gen === 3)).toBe(true);
+      t.go(2);
+      t.run(600);
+      expect(t.restarts).toEqual([3]);
+      expect(t.records('stall')).toEqual([
+        expect.objectContaining({ why: 'silent', gen: 3, go: 2, fresh: false }),
+      ]);
+    });
+
+    it('Q139: a fresh generation that never beats again is still caught, at 400 ms', () => {
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 30),
+        blockOf: (k) => (k.endsWith('|s1|') ? 10_000 : 0),
+      });
+      t.watch(4);
+      t.run(10);
+      t.go(1);
+      t.run(380);
+      expect(t.restarts).toEqual([]);
+      t.run(220);
+      expect(t.restarts).toEqual([4]);
+      expect(t.records('stall')).toEqual([expect.objectContaining({ why: 'silent', gen: 4, fresh: true })]);
+    });
+
+    it('O11: warm beat gaps are traced apart from fresh ones, a new record only for a longer gap', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 30) });
+      t.watch(5);
+      t.run(10);
+      t.go(1, 2);
+      t.run(400);
+      const warm = t.records('beatgap').filter((r) => r.fresh === false);
+      expect(warm.length).toBeGreaterThan(0);
+      // each record is a new maximum of its kind and generation
+      for (let i = 1; i < warm.length; i++) expect(warm[i]!.gapMs!).toBeGreaterThan(warm[i - 1]!.gapMs!);
+      expect(warm.at(-1)!.gapMs!).toBeLessThan(120);
+      const n = t.records('beatgap').length;
+      t.run(2000);
+      // a steady beat makes no new record
+      expect(t.records('beatgap').length).toBe(n);
+    });
+
     it('an asset worker gone for good: the live cue gives up at +150 (the previous slide stays), no restart loop (guidance 61 T7)', () => {
       // Every job blocks the worker's thread: no fallback, no picture, no stand-in ever comes, and after the
       // respawn the new generation never beats (the Supervisor gave it up, or it never starts).
@@ -648,7 +706,7 @@ describe.each<Pair>(['fake', 'real'])(
       expect(snap.records.filter((r) => r.kind === 'go')).toHaveLength(2222);
     });
 
-    it('every record of a run satisfies TRACE_REQUIRED, and beats are never traced', () => {
+    it('every record of a run satisfies TRACE_REQUIRED, and a beat is traced only as a new longest gap', () => {
       const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 300 : 200) });
       t.watch();
       for (let c = 1; c <= 6; c++) {
