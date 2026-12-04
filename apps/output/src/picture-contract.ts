@@ -59,6 +59,8 @@ export const LAG_METER_MIN_GAP_MS = 20;
  * Owner (Q128.a): slide draw and picture prepare slices in the asset worker are capped at this, so the heartbeat
  * keeps coming. A target per slice, not a guarantee for one non-preemptible call (Phase 0 measured single calls of
  * 143-170 ms): a slice over the cap is a defect to fix in the worker, never a reason to widen the watchdog.
+ * Known exception (owner Q142): the slide draw itself stays one turn (typically 40-53 ms, at most about 100 ms on
+ * 2 CPUs); splitting it is on the post-B1 list (one more canvas per layer: about 8 MB at 1080, 33 MB at 4K).
  */
 export const SLICE_CAP_MS = 50;
 

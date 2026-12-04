@@ -74,6 +74,8 @@ describe('B1 bounds', () => {
       `no heartbeat for ${C.HEARTBEAT_MISS_MS} ms, or no progress of the live cue's job for ${C.JOB_HARD_LIMIT_MS} ms`,
     );
     expect(b).toContain(`slices are capped at ${C.SLICE_CAP_MS} ms`);
+    expect(b).toContain('except the slide draw itself, which stays one turn');
+    expect(b).toContain('a known exception, Q142');
     expect(b).toContain(
       `a newly started or replaced worker is allowed ${C.FRESH_SILENT_MS} ms without a heartbeat until its first job ends, Q139`,
     );

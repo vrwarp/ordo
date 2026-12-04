@@ -4,9 +4,9 @@ Run: pnpm mutate f24 -- npx vitest run apps/output/src/bounds.test.ts
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
 --- a/apps/output/src/picture-contract.ts
 +++ b/apps/output/src/picture-contract.ts
-@@ -60,7 +60,7 @@
-  * keeps coming. A target per slice, not a guarantee for one non-preemptible call (Phase 0 measured single calls of
-  * 143-170 ms): a slice over the cap is a defect to fix in the worker, never a reason to widen the watchdog.
+@@ -62,7 +62,7 @@
+  * Known exception (owner Q142): the slide draw itself stays one turn (typically 40-53 ms, at most about 100 ms on
+  * 2 CPUs); splitting it is on the post-B1 list (one more canvas per layer: about 8 MB at 1080, 33 MB at 4K).
   */
 -export const SLICE_CAP_MS = 50;
 +export const SLICE_CAP_MS = 80;
