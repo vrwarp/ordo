@@ -1,0 +1,15 @@
+c1i: the give-up fires on every check after due (no once guard) and records no lateness. Red: apps/output/src/giveup-clock.test.ts 'fires once, with its own lateness'.
+
+diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+--- a/apps/output/src/giveup-clock.ts
++++ b/apps/output/src/giveup-clock.ts
+@@ -93,7 +93,8 @@
+     e.fired = now;
+     this.cancel?.();
+     this.cancel = undefined;
+-    this.fire(e, now, now - e.due);
++    e.fired = undefined;
++    this.fire(e, now, 0);
+   }
+ 
+   private arm(): void {

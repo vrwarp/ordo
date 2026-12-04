@@ -1,0 +1,13 @@
+c1g: a duplicate GO restamps the receipt. Red: apps/output/src/giveup-clock.test.ts 'a duplicate GO keeps the first receipt'.
+
+diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+--- a/apps/output/src/giveup-clock.ts
++++ b/apps/output/src/giveup-clock.ts
+@@ -44,7 +44,6 @@
+ 
+   /** The GO for `cue` was received. Returns false for a second copy of the GO already stamped. */
+   go(cue: number): boolean {
+-    if (this.e?.cue === cue) return false;
+     this.disarm();
+     this.e = { cue, receipt: this.deps.now() };
+     return true;

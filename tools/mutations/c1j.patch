@@ -1,0 +1,25 @@
+c1j: check() is a no-op, only the timer fires the give-up (m7: a late timer makes a long hold). Red: apps/output/src/giveup-clock.test.ts 'fires once ...', 'a check alone fires it ...'.
+
+diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+--- a/apps/output/src/giveup-clock.ts
++++ b/apps/output/src/giveup-clock.ts
+@@ -81,7 +81,9 @@
+     return this.e?.cue === cue && this.e.fired !== undefined;
+   }
+ 
+-  check(): void {
++  check(): void {}
++
++  private timerCheck(): void {
+     const e = this.e;
+     if (!e || e.due === undefined || e.fired !== undefined) return;
+     const now = this.deps.now();
+@@ -102,7 +104,7 @@
+     if (!e || e.due === undefined) return;
+     this.cancel = this.deps.after(Math.max(0, e.due - this.deps.now()), () => {
+       this.cancel = undefined;
+-      this.check();
++      this.timerCheck();
+     });
+   }
+ 

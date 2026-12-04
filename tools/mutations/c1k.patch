@@ -1,0 +1,13 @@
+c1k: presented does not disarm the clock. Red: apps/output/src/giveup-clock.test.ts 'presented disarms'.
+
+diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+--- a/apps/output/src/giveup-clock.ts
++++ b/apps/output/src/giveup-clock.ts
+@@ -73,7 +73,6 @@
+ 
+   /** The cue was presented: nothing more to wait for. */
+   presented(cue: number): void {
+-    if (this.e?.cue === cue) this.disarm();
+   }
+ 
+   /** Whether the clock fired for `cue` (its give-up happened). */
