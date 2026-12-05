@@ -354,3 +354,14 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 ## Orchestrator decisions (third batch)
 
 - **O11.** The gate prints the longest gap between asset beats as the link sees it, per run, warm and fresh generations apart. If a warm generation's longest gap in a run with no fault injected reaches HEARTBEAT_MISS_MS (120 ms), that is a defect to fix before merge, not a print-only finding.
+
+## Owner answers and orchestrator decisions (fourth batch, 2026-12-05)
+
+- **Q143, 4K: a longer silence limit (owner).** The SILENT limit scales with the window's pixel count: HEARTBEAT_MISS_MS (120) × max(1, w×h / (1920×1080)), capped at the HUNG limit (400 ms). So 1920×1080 stays 120 ms and 3840×2160 is 400 ms. The fresh-generation grace (Q139) is unchanged at 400 ms. O11's warm-gap rule uses the window's scaled limit. The 1920 window's 118.5 ms on the LibreOffice hub stays inside 120 ms; the gate prints it.
+- **O12, F3 (picture and fallback both fail).** Q131 decides it: when the stand-in is ready at +150 ms, it stays on screen. The link must not flip the base path's undrawn slide key over a held, ready stand-in. The asset worker reports a failed fallback draw to the link, and the link counts and logs it. This is fixed before the gate.
+- **O13, F5 (no live key after a render restart).** This is a blocking liveSince case (plan 1.2), fixed before the gate. After the Supervisor restarts the render worker, the live cue is redrawn: its picture if it is held, otherwise the stand-in or the base path.
+- **O14, F4 (downloads with the capability off).** When the picture capability is off or unknown, the output requests no picture files: plan 1.7 and guidance 24 want zero picture requests. Arm pre-flip safety asserts 0, and m22's baseline follows.
+- **O15, F2 (HUNG after a live rerank).** The watchdog counts only jobs the asset worker has started and not ended. A picture reranked or queued without a job start is not a live job. Fix it with a red-first unit case; arms K and Q must not respawn without a fault.
+- **O16.** The unattributed-wait bound against the off arm stays print-only. The base path's message stream is not changed, not even in test mode.
+- **O17.** O11 is judged over the whole run, as built.
+- **O18.** apps/hub review2 item 6 and pptx-scene smartart M6 are pre-existing load-sensitive wall-clock tests, identical on main 4c712d2. They are not changed in B1 and are not loosened. The gate runs the unit suite under the heavy lock with nothing else heavy running. A failure of either is re-run once alone and reported in the PR as load-sensitive. Any other failure is red. A follow-up issue is listed in guidance 36.
