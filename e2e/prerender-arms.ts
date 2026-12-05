@@ -16,6 +16,7 @@ import {
   armIOutcome,
   beatGaps,
   o11WarmLimit,
+  watchdogVerdicts,
   bitmapCounts,
   giveupMarks,
   goMarks,
@@ -163,9 +164,9 @@ function noVerdict(s: Snap, since: number): void {
 export const ARMS_TRACE = { mode: 'retain-on-failure', screenshots: false, snapshots: true } as const;
 
 /**
- * O11: print the run's longest gap between asset beats, fresh and warm generations apart; in a run with NO fault
- * injected (no chaos hook, no stall) a warm gap of the window's SILENT limit or more fails the arm (a defect, not a
- * print). The limit is the window's (Q143, `o11WarmLimit`): 160 ms at 1920x1080 (Q144), 400 ms at 3840x2160.
+ * O11: print the run's longest gap between asset beats, fresh and warm generations apart, and the watchdog's
+ * verdicts and respawns; in a run with NO fault injected (no chaos hook, no stall) a warm gap of the window's SILENT
+ * limit or more, or any verdict or respawn (`watchdogVerdicts`), fails the arm (a defect, not a print). The limit is the window's (Q143, `o11WarmLimit`): 160 ms at 1920x1080 (Q144), 400 ms at 3840x2160.
  */
 function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
   const g = beatGaps(s.trace);
@@ -183,6 +184,11 @@ function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
   }
   if (faultFree)
     expect(g.warm.ms, `O11 ${arm}: a warm generation's beat gap with no fault injected`).toBeLessThan(limit);
+  // EFix2 (O15, Q145): no watchdog verdict and no respawn in a run with no fault injected, fresh generations included.
+  const judged = watchdogVerdicts(s.trace);
+  console.log(`O11 ${arm}: watchdog verdicts and respawns ${JSON.stringify(judged)}`);
+  if (faultFree)
+    expect(judged, `O11 ${arm}: a watchdog verdict or respawn with no fault injected`).toEqual([]);
 }
 
 /** Options of one registration of the arms: which hub, its port, the describe's title. */

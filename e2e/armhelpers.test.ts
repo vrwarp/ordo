@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkTraceRecord, LinkTraceSnapshot } from '../apps/output/src/picture-contract.ts';
-import { beatGaps, checkSnap, goRecords, o11WarmLimit } from './armhelpers.ts';
+import { beatGaps, checkSnap, goRecords, o11WarmLimit, watchdogVerdicts } from './armhelpers.ts';
 
 const rec = (seq: number, o: Partial<LinkTraceRecord>): LinkTraceRecord => ({
   seq,
@@ -71,6 +71,21 @@ describe('beatGaps (O11): the longest beat gap of a run, warm and fresh generati
       warm: { ms: 0, gen: -1 },
       gens: [],
     });
+  });
+  it('EFix2: watchdogVerdicts lists every stall verdict and respawn of a run (fresh ones too), nothing else', () => {
+    const t = trace([
+      rec(0, { kind: 'beatgap', gen: 0, gapMs: 300, fresh: true }),
+      rec(1, {}),
+      rec(2, { kind: 'stall', why: 'silent', gen: 0, fresh: true, cue: 4 }),
+      rec(3, { kind: 'respawn', gen: 1, cue: 4 }),
+      rec(4, { kind: 'stall', why: 'hung', gen: 1, fresh: false, cue: 5 }),
+    ]);
+    expect(watchdogVerdicts(t)).toEqual([
+      ['stall', 'silent', 0, true, 4],
+      ['respawn', '', 1, '', 4],
+      ['stall', 'hung', 1, false, 5],
+    ]);
+    expect(watchdogVerdicts(trace([rec(0, {}), rec(1, { kind: 'beatgap', gen: 0, gapMs: 90 })]))).toEqual([]);
   });
   it("Q143, Q144: O11's warm-gap limit is the window's scaled SILENT limit (160 at 1920x1080, 400 at 3840x2160)", () => {
     expect(o11WarmLimit({ width: 1920, height: 1080 })).toBe(160);

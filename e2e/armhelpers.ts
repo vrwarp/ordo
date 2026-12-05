@@ -114,6 +114,18 @@ export function o11WarmLimit(res: { width: number; height: number }): number {
 }
 
 /**
+ * EFix2 (O15, Q145): every watchdog verdict ('stall') and respawn of a run, as [kind, why, gen, fresh, cue]. An arm
+ * with no fault injected allows none: the watchdog must never restart a healthy worker, fresh generations included.
+ */
+export function watchdogVerdicts(
+  trace: LinkTraceSnapshot,
+): [string, string, number | '', boolean | '', number][] {
+  return trace.records
+    .filter((r) => r.kind === 'respawn' || r.kind === 'stall')
+    .map((r) => [r.kind, r.why ?? '', r.gen ?? '', r.fresh ?? '', r.cue]);
+}
+
+/**
  * Q130.a (owner) and O8: the longest wait of the Q118 data (round 8's arm I failures on the 2-CPU LibreOffice hub:
  * live waits of 156, 112 and 45 ms behind a picture job; recovered-knowledge.md, round 8 item 3). An arm I failure on
  * the LibreOffice hub of exactly the Q118 form (every offender a causal true positive: a live job that STARTED after
