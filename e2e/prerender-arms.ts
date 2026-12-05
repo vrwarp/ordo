@@ -127,6 +127,17 @@ function pictured(s: number) {
  * through the respawn path instead of the path it names (found with S7b, continuation 3).
  */
 function noVerdict(s: Snap, since: number): void {
+  verdictContext(s, since);
+  expect(
+    s.trace.records
+      .filter((r) => (r.kind === 'respawn' || r.kind === 'stall') && r.mono >= since)
+      .map((r) => [r.kind, r.why ?? '', r.gen, Math.round(r.mono - since)]),
+    'void: the watchdog judged the asset worker during the arm',
+  ).toEqual([]);
+}
+
+/** Prints the link's records in the 1.5 s before the first watchdog verdict since `since` (ARMS_DUMP: the whole snap). */
+function verdictContext(s: Snap, since: number): void {
   const v = s.trace.records.find((r) => (r.kind === 'respawn' || r.kind === 'stall') && r.mono >= since);
   if (v && process.env.ARMS_DUMP)
     writeFileSync(process.env.ARMS_DUMP, JSON.stringify({ trace: s.trace.records, ring: s.ring.records }));
@@ -146,12 +157,6 @@ function noVerdict(s: Snap, since: number): void {
           ]),
       )}`,
     );
-  expect(
-    s.trace.records
-      .filter((r) => (r.kind === 'respawn' || r.kind === 'stall') && r.mono >= since)
-      .map((r) => [r.kind, r.why ?? '', r.gen, Math.round(r.mono - since)]),
-    'void: the watchdog judged the asset worker during the arm',
-  ).toEqual([]);
 }
 
 /**
@@ -187,6 +192,7 @@ function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
   // EFix2 (O15, Q145): no watchdog verdict and no respawn in a run with no fault injected, fresh generations included.
   const judged = watchdogVerdicts(s.trace);
   console.log(`O11 ${arm}: watchdog verdicts and respawns ${JSON.stringify(judged)}`);
+  if (faultFree && judged.length > 0) verdictContext(s, 0);
   if (faultFree)
     expect(judged, `O11 ${arm}: a watchdog verdict or respawn with no fault injected`).toEqual([]);
 }
