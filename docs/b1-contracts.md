@@ -175,7 +175,7 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
 | PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106                                                                                                    |
 | PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                          |
 | HEARTBEAT_MISS_MS     | 120    | owner       | Q123.a, Q128.a: SILENT at 1920x1080 (scaled with the window, Q143, below), judged while a live job is out       |
-| JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a: HUNG, no progress (slice end, decode settle, report) of a live job; not wall time               |
+| JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a: HUNG, no progress of a live job the worker started and has not ended (O15); not wall time       |
 | FRESH_SILENT_MS       | 400    | owner       | Q139: SILENT for a fresh generation (no job of it ended yet); 120 after its first job end                       |
 | SLICE_CAP_MS          | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                   |
 | WATCHDOG_KILLS_PER_GO | 1      | engineering | stops kill, re-issue, kill for one GO                                                                           |

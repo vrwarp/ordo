@@ -17,7 +17,11 @@ import {
  *   A FRESH generation (no job of it has ended yet: `warmAt` null) is judged against FRESH_SILENT_MS (400) instead
  *   (owner Q139): its first draws may run single turns over 120 ms; one that never beats is still caught at 400.
  * - HUNG: beats arrive but no progress of a live job (`AssetBeat.liveWork` rising, a live job's span or report) for
- *   JOB_HARD_LIMIT_MS (400), counted from the later of the last progress and the moment a job first became live.
+ *   JOB_HARD_LIMIT_MS (400), counted from the later of the last progress and the moment a job first became counted.
+ *   Counted (O15): a job the link names live AND the worker has started and not ended (its span start, no end or
+ *   report since). A picture reranked or queued live without a start is not a live job; one that ended before the
+ *   link named it live (a rerank of a finished job, E-arms F2) is not either. SILENT needs no start: a frozen
+ *   thread starts nothing, so it is judged while a live job is outstanding, started or not.
  *   NOT wall time in flight: a cold fallback that keeps settling decodes is healthy. A beat is never progress.
  * - Judged only while a live-role job is outstanding and only after the generation's first beat (a respawned
  *   worker boots and loads fonts first).
@@ -46,9 +50,11 @@ export type WatchdogState = {
   lastLiveWorkAt: number;
   /** The newest `liveWork` count a beat carried (a rise is progress). */
   liveWork: number;
-  /** Keys of the outstanding live-role jobs. */
+  /** Keys of the outstanding live-role jobs (sent, or reranked, live; not ended). SILENT is judged while any. */
   live: readonly string[];
-  /** When `live` went from empty to one; null while unarmed. */
+  /** Keys of this generation's jobs the worker started and has not ended (O15). */
+  started: readonly string[];
+  /** When the counted jobs (`live` and `started`, O15) went from none to one; null while none (HUNG unarmed). */
   armedAt: number | null;
   /** The `at` of this generation's first job end (span end, report); null while the generation is fresh (Q139). */
   warmAt: number | null;
@@ -67,6 +73,10 @@ export type WatchdogEvent =
   | { e: 'liveStart'; key: string; now: number }
   | { e: 'liveWork'; gen: number; at: number }
   | { e: 'liveEnd'; key: string; gen: number; at: number }
+  /** The worker started a job of `key` (its span start, O15). */
+  | { e: 'jobStart'; key: string; gen: number; now: number }
+  /** The worker ended a job of `key` (span end, cancelled or not; a report; O15). */
+  | { e: 'jobStop'; key: string; gen: number; at: number }
   /** Any job of the generation ended (not a cancel): the generation is warm from `at` on (Q139). */
   | { e: 'jobEnd'; gen: number; at: number }
   | { e: 'respawned'; now: number };
@@ -96,6 +106,7 @@ export function initial(gen: number, silentMs: number = HEARTBEAT_MISS_MS): Watc
     maxGapFresh: 0,
     maxGapWarm: 0,
     live: [],
+    started: [],
     armedAt: null,
     respawns: [],
     offUntil: null,
@@ -103,6 +114,18 @@ export function initial(gen: number, silentMs: number = HEARTBEAT_MISS_MS): Watc
 }
 
 const prune = (r: readonly number[], now: number) => r.filter((t) => t > now - WATCHDOG_RESPAWN_WINDOW_MS);
+
+/** O15: the jobs HUNG judges, live and started. */
+const counted = (s: Pick<WatchdogState, 'live' | 'started'>) => s.live.filter((k) => s.started.includes(k));
+
+/** After `live` or `started` changed: arm the HUNG clock at `now` when the counted jobs went from none to one. */
+function rearm(prev: WatchdogState, next: WatchdogState, now: number): WatchdogState {
+  const was = counted(prev).length > 0;
+  const is = counted(next).length > 0;
+  if (!is) return { ...next, armedAt: null };
+  if (was) return next;
+  return { ...next, armedAt: now, lastLiveWorkAt: Math.max(next.lastLiveWorkAt, now) };
+}
 
 export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
   switch (ev.e) {
@@ -126,28 +149,31 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
         lastLiveWorkAt: rose ? Math.max(s.lastLiveWorkAt, ev.at) : s.lastLiveWorkAt,
       };
     }
-    case 'liveStart': {
+    case 'liveStart':
       if (s.live.includes(ev.key)) return s;
-      const first = s.live.length === 0;
-      return {
-        ...s,
-        live: [...s.live, ev.key],
-        armedAt: first ? ev.now : s.armedAt,
-        lastLiveWorkAt: first ? Math.max(s.lastLiveWorkAt, ev.now) : s.lastLiveWorkAt,
-      };
+      return rearm(s, { ...s, live: [...s.live, ev.key] }, ev.now);
+    case 'jobStart':
+      if (ev.gen !== s.gen || s.started.includes(ev.key)) return s;
+      return rearm(s, { ...s, started: [...s.started, ev.key] }, ev.now);
+    case 'jobStop': {
+      if (ev.gen !== s.gen || !s.started.includes(ev.key)) return s;
+      const wasCounted = counted(s).includes(ev.key);
+      const next = { ...s, started: s.started.filter((k) => k !== ev.key) };
+      // A live job's end is progress (as `liveEnd`).
+      if (wasCounted) next.lastLiveWorkAt = Math.max(s.lastLiveWorkAt, ev.at);
+      return rearm(s, next, ev.at);
     }
     case 'liveWork':
       if (ev.gen !== s.gen) return s;
       return { ...s, lastLiveWorkAt: Math.max(s.lastLiveWorkAt, ev.at) };
     case 'liveEnd': {
       if (ev.gen !== s.gen || !s.live.includes(ev.key)) return s;
-      const live = s.live.filter((k) => k !== ev.key);
-      return {
+      const next = {
         ...s,
-        live,
-        armedAt: live.length ? s.armedAt : null,
+        live: s.live.filter((k) => k !== ev.key),
         lastLiveWorkAt: Math.max(s.lastLiveWorkAt, ev.at),
       };
+      return rearm(s, next, ev.at);
     }
     case 'jobEnd':
       if (ev.gen !== s.gen || s.warmAt !== null) return s;
@@ -180,7 +206,8 @@ export function judge(
   if (state.firstBeatAt === null) return out('ok', 'none');
   const silentFor = q.now - state.lastBeatAt;
   const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
-  const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+  // O15: HUNG only while a counted job (live and started) is out.
+  const hungFor = state.armedAt === null ? 0 : q.now - Math.max(state.lastLiveWorkAt, state.armedAt);
   const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
   if (!stalled) return out('ok', 'none');
   if (q.linkGapMs >= LAG_METER_MIN_GAP_MS && !q.deferred) return out('defer', 'recheck');

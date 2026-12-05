@@ -726,6 +726,7 @@ export class PictureLink implements PictureClient {
     this.turn();
     if (m.gen !== this.gen) return;
     this.jobEnded(m.gen);
+    this.jobStopped(m.key, m.gen);
     this.liveEnd(m.key, m.job);
     if (m.outcome === 'delivered') return;
     this.failed.add(m.key);
@@ -744,6 +745,7 @@ export class PictureLink implements PictureClient {
     this.turn();
     if (m.gen !== this.gen) return;
     this.jobEnded(m.gen);
+    this.jobStopped(m.key, m.gen);
     this.liveEnd(m.key, m.job);
   }
 
@@ -771,7 +773,11 @@ export class PictureLink implements PictureClient {
         ...(m.cancelled ? { cancelled: true } : {}),
       });
     if (m.role === 'live') this.ws = step(this.ws, { e: 'liveWork', gen: m.gen, at: m.at });
+    // O15: the watchdog counts a live job only while the worker runs it (started, not ended).
+    if (m.phase === 'start')
+      this.ws = step(this.ws, { e: 'jobStart', key: m.key, gen: m.gen, now: this.d.now() });
     if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
+    if (m.phase === 'end') this.jobStopped(m.key, m.gen);
     if (m.phase === 'end') this.liveEnd(m.key, m.job);
   }
 
@@ -795,6 +801,7 @@ export class PictureLink implements PictureClient {
     this.turn();
     if (job === undefined || gen !== this.gen) return;
     this.jobEnded(gen);
+    this.jobStopped(key, gen);
     this.liveEnd(key, job);
   }
 
@@ -802,6 +809,11 @@ export class PictureLink implements PictureClient {
 
   private turn(): void {
     this.lastTurn = this.d.now();
+  }
+
+  /** O15: the worker no longer runs a job of `key` (a span end, a report): it is not counted by HUNG. */
+  private jobStopped(key: string, gen: number): void {
+    this.ws = step(this.ws, { e: 'jobStop', key, gen, at: this.d.now() });
   }
 
   /** Q139: a job of the current generation ended (a report, at the link's receipt): the generation is warm. */

@@ -86,7 +86,7 @@ const STALL_FULL_SLIDE_MS = 2200;
 type Chaos = {
   killWorker(name: 'render' | 'asset' | 'link'): void;
   stallAsset(ms: number): void;
-  pictureDelay(ms: number, stage: 'decode' | 'deliver'): void;
+  pictureDelay(ms: number, stage: 'decode' | 'run' | 'deliver'): void;
   pictureFail(key: string, atMs: number): void;
   fallbackDelay(ms: number): void;
   fallbackFail(on: boolean): void;

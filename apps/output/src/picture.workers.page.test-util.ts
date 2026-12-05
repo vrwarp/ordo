@@ -111,6 +111,9 @@ class Rig {
       const s = m as JobSpan;
       if (s.gen !== this.gen) return;
       if (s.role === 'live') this.ws = step(this.ws, { e: 'liveWork', gen: s.gen, at: s.at });
+      // O15: a job counts for HUNG only while the worker runs it, as picture-link.ts feeds it.
+      if (s.phase === 'start') this.ws = step(this.ws, { e: 'jobStart', key: s.key, gen: s.gen, now: rx });
+      if (s.phase === 'end') this.ws = step(this.ws, { e: 'jobStop', key: s.key, gen: s.gen, at: rx });
       // Q139: the generation is warm from its first job end (not a cancel), as picture-link.ts feeds it.
       if (s.phase === 'end' && !s.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: s.gen, at: s.at });
       if (s.phase === 'end') this.liveEnd(s.key);
@@ -118,6 +121,7 @@ class Rig {
       const p = m as PictureReport;
       if (p.gen === this.gen) {
         this.ws = step(this.ws, { e: 'jobEnd', gen: p.gen, at: rx });
+        this.ws = step(this.ws, { e: 'jobStop', key: p.key, gen: p.gen, at: rx });
         this.liveEnd(p.key);
       }
     }
@@ -715,7 +719,8 @@ const renderApi = {
     const [h] = await picturesIn(1, 500);
     const rig = new Rig(url, 11);
     try {
-      rig.worker.postMessage({ t: 'chaos', pictureDelay: { ms: 30_000, stage: 'decode' } });
+      // 'run': the decode has started (its span start), then never settles (O15: a job not started is not counted).
+      rig.worker.postMessage({ t: 'chaos', pictureDelay: { ms: 30_000, stage: 'run' } });
       rig.watch();
       await rig.until(() => rig.beats().length > 0, 5000);
       const t0 = monoNow();

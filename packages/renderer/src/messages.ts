@@ -323,7 +323,9 @@ export type ToAsset =
   /**
    * (main → asset) B1 C1-int (guidance 78 P-a): the host's chaos hooks for the e2e arms, from the main thread only and
    * honoured only in test mode (as `stall`); a respawned worker starts without them. `pictureDelay` holds a picture
-   * `ms` before its decode ('decode': a cancel meanwhile drops it) or after it, before the bitmap goes to the renderer
+   * `ms` before its decode ('decode': a cancel meanwhile drops it; the job has not started), after its start and
+   * before its decode ('run': a started decode that makes no progress, the watchdog's HUNG input, O15) or after it,
+   * before the bitmap goes to the renderer
    * ('deliver': the finished result, no cancel reaches it); `pictureFail` fails the decode of `key` ('*': every
    * picture) `atMs` after it starts; `fallbackDelay` starts each fallback draw `ms` late; `fallbackFail` makes each
    * fallback draw fail (E-arms S7d, a picture AND its fallback failing). A field given replaces that
@@ -331,7 +333,7 @@ export type ToAsset =
    */
   | {
       t: 'chaos';
-      pictureDelay?: { ms: number; stage: 'decode' | 'deliver' };
+      pictureDelay?: { ms: number; stage: 'decode' | 'run' | 'deliver' };
       pictureFail?: { key: string; atMs: number } | null;
       fallbackDelay?: number;
       fallbackFail?: boolean;

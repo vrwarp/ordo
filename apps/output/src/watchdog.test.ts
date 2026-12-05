@@ -13,12 +13,13 @@ import {
 } from './watchdog.ts';
 
 const run = (s: WatchdogState, evs: WatchdogEvent[]) => evs.reduce(step, s);
-/** Generation 1 watched, a beat at t0, warm (a job of it ended at t0, Q139), one live job sent at t0. */
+/** Generation 1 watched, a beat at t0, warm (a job of it ended at t0, Q139), one live job sent and started at t0 (O15). */
 const armed = (t0 = 0) =>
   run(initial(1), [
     { e: 'watch', gen: 1 },
     { e: 'beat', gen: 1, at: t0 },
     { e: 'jobEnd', gen: 1, at: t0 },
+    { e: 'jobStart', key: 'k', gen: 1, now: t0 },
     { e: 'liveStart', key: 'k', now: t0 },
   ]);
 /** The same, but FRESH: no job of generation 1 has ended (Q139). */
@@ -26,6 +27,7 @@ const armedFresh = (t0 = 0) =>
   run(initial(1), [
     { e: 'watch', gen: 1 },
     { e: 'beat', gen: 1, at: t0 },
+    { e: 'jobStart', key: 'k', gen: 1, now: t0 },
     { e: 'liveStart', key: 'k', now: t0 },
   ]);
 const q = (
@@ -51,6 +53,7 @@ const stallAndRespawn = (s: WatchdogState, t: number) => {
     { e: 'watch', gen: s.gen + 1 },
     { e: 'beat', gen: s.gen + 1, at: t + 1 },
     { e: 'jobEnd', gen: s.gen + 1, at: t + 1 },
+    { e: 'jobStart', key: 'k', gen: s.gen + 1, now: t + 1 },
     { e: 'liveStart', key: 'k', now: t + 1 },
   ]);
   return { j, next };
@@ -117,6 +120,56 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     expect(initial(1).silentMs).toBe(HEARTBEAT_MISS_MS);
   });
 
+  it('O15: a live job the worker has not started is not counted: beats for 2 s, never HUNG; SILENT is still judged', () => {
+    let s = run(initial(1), [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+      { e: 'jobEnd', gen: 1, at: 0 },
+      { e: 'liveStart', key: 'k', now: 0 },
+    ]);
+    expect(judge(beats(s, 0, 2000), q(2000)).verdict).toBe('ok');
+    // no beat at all: SILENT at the window's limit, started or not (a frozen thread starts nothing)
+    expect(judge(s, q(120)).verdict).toBe('silent');
+    // started at 300: HUNG counts from the start, 400 later
+    s = step(beats(s, 0, 2000), { e: 'jobStart', key: 'k', gen: 1, now: 300 });
+    expect(judge(s, q(699)).verdict).toBe('ok');
+    expect(judge(s, q(700))).toMatchObject({ verdict: 'hung', forMs: 400 });
+  });
+
+  it('O15: a job that ended is not counted, even when it is named live after its end (a rerank of a finished job)', () => {
+    let s = run(initial(1), [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+      { e: 'jobStart', key: 'p', gen: 1, now: 0 },
+      { e: 'jobStop', key: 'p', gen: 1, at: 20 },
+      { e: 'liveStart', key: 'p', now: 30 },
+    ]);
+    s = beats(s, 0, 2000);
+    expect(judge(s, q(2000)).verdict).toBe('ok');
+    // started, then named live, then ended: counted only while it ran
+    let u = run(initial(1), [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+      { e: 'jobStart', key: 'p', gen: 1, now: 0 },
+      { e: 'liveStart', key: 'p', now: 100 },
+    ]);
+    u = beats(u, 0, 2000);
+    expect(judge(u, q(500)).verdict).toBe('hung');
+    u = step(u, { e: 'jobStop', key: 'p', gen: 1, at: 450 });
+    expect(judge(u, q(2000)).verdict).toBe('ok');
+    // a start or stop of another generation is not this one's
+    const v = run(initial(1), [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+      { e: 'jobStart', key: 'p', gen: 0, now: 0 },
+      { e: 'liveStart', key: 'p', now: 0 },
+    ]);
+    expect(judge(beats(v, 0, 2000), q(2000)).verdict).toBe('ok');
+    // a new generation forgets what the old one started
+    const w = step(step(u, { e: 'jobStart', key: 'p', gen: 1, now: 1000 }), { e: 'watch', gen: 2 });
+    expect(w.started).toEqual([]);
+  });
+
   it('one late beat is no stall', () => {
     const s = step(armed(0), { e: 'beat', gen: 1, at: 110 });
     expect(judge(s, q(131)).verdict).toBe('ok');
@@ -153,6 +206,7 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
       { e: 'beat', gen: 1, at: 0 },
     ]);
     s = beats(s, 0, 5400);
+    s = step(s, { e: 'jobStart', key: 'k', gen: 1, now: 4000 });
     s = step(s, { e: 'liveStart', key: 'k', now: 5000 });
     expect(judge(s, q(5100)).verdict).toBe('ok');
     expect(judge(s, q(5400)).verdict).toBe('hung');
@@ -251,6 +305,7 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
       { e: 'respawned', now: 200 },
       { e: 'watch', gen: 2 },
       { e: 'beat', gen: 2, at: 201 },
+      { e: 'jobStart', key: 'k', gen: 2, now: 201 },
       { e: 'liveStart', key: 'k', now: 201 },
     ]);
     expect(judge(fresh, q(201 + 399)).verdict).toBe('ok');
@@ -322,7 +377,10 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
   it('the last live job ending disarms; one of two ending keeps it armed', () => {
     const s = step(armed(0), { e: 'liveEnd', key: 'k', gen: 1, at: 10 });
     expect(judge(s, q(10_000)).verdict).toBe('idle');
-    let u = step(armed(0), { e: 'liveStart', key: 'b', now: 0 });
+    let u = run(armed(0), [
+      { e: 'jobStart', key: 'b', gen: 1, now: 0 },
+      { e: 'liveStart', key: 'b', now: 0 },
+    ]);
     u = beats(step(u, { e: 'liveEnd', key: 'k', gen: 1, at: 300 }), 0, 1000);
     expect(judge(u, q(699)).verdict).toBe('ok');
     expect(judge(u, q(700)).verdict).toBe('hung');

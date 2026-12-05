@@ -579,6 +579,29 @@ describe.each<Pair>(['fake', 'real'])(
       expect(cancels).not.toContain(pic(2));
     });
 
+    it('O15 (F2): a GO reranks the armed picture whose job already ended (the link no longer counts it held): no job is outstanding, no HUNG, no respawn', () => {
+      // The armed picture of cue 2 is decoded and delivered (its span ended, its report in), then the link reads a
+      // 'gone' of it from the stack, so the GO reranks it live. The worker no longer works on it: no start, end or
+      // report of it follows.
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 20) });
+      t.watch(3);
+      t.run(10);
+      t.go(1, 2);
+      let ended = false;
+      for (let i = 0; i < 400 && !ended; i++) {
+        t.run(1);
+        ended = t.records('jobend').some((r) => r.key === pic(2));
+      }
+      expect(ended, "the armed picture's job ended").toBe(true);
+      t.run(50);
+      t.pl.onGone({ t: 'pictureGone', layer: LAYER, key: pic(2), slot: 'stack' });
+      t.go(2);
+      expect(t.records('rerank').map((r) => r.key)).toContain(pic(2));
+      t.run(1500);
+      expect(t.records('stall')).toEqual([]);
+      expect(t.restarts).toEqual([]);
+    });
+
     it('a stalled asset worker: SILENT -> the stand-in flips (live cue not shown) and a restart of that generation', () => {
       const t = rig({
         dur: (k) => (k.startsWith('si:') ? 5 : 3000),
