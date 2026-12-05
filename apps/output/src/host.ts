@@ -928,6 +928,8 @@ export class OutputHost {
     const old = this.opts.canvas;
     const c = document.createElement('canvas');
     c.className = old.className;
+    // The same element id: what reads the output canvas by it (main.ts at start, the e2e arms) finds the new one.
+    c.id = old.id;
     c.width = this.opts.width;
     c.height = this.opts.height;
     this.pendingCanvas = c;
