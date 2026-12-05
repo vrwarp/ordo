@@ -183,6 +183,14 @@ Warm gaps in the PR sets: 1920 windows with no fault at most 138.5 ms (arm I, LO
   would have deferred. Whether a deferral would have been enough is not known (the rest arrived 20 ms later). Not
   changed: part of ask A2.
 
+### Whole suite (O18) at e40a141
+
+- Lock held, nothing else heavy, `taskset -c 0-3`, 19:01Z-19:10Z: typecheck 0; biome lint 0 errors; `pnpm test` 624
+  files: 7835 passed, 1 skipped, 1 failed: apps/hub review2 item 6 (30 s timeout). Re-run once alone under the lock
+  (19:10Z): red (23.0 s), as at 28263e5 and f173caf; apps/hub unchanged. O18's load-sensitive item, reported, not
+  loosened. Before push 2 of this continuation (18:22Z-18:25Z): typecheck 0, lint 0 errors, vitest apps/output +
+  packages/renderer + e2e + tools 3040 passed (the first try, 18:17Z, failed only c1ad's stale patch, re-cut).
+
 ## 8. Open (plan items of this step not done)
 
 - Arm Q2 is not 15/15: 1 O11 failure in 15 runs (F14, 165.2 ms on the 1920 window, LO hub). The 160 ms limit was
