@@ -4,14 +4,15 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > a GO to the armed cue whose picture is still in flight promotes it by rerank, never cancel \+ resend \(D7\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 2dbba39..e38bfb7 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -308,7 +308,7 @@
-     };
-     // The armed cue went live: its picture (and stand-in) are promoted, never cancelled and sent again (D7).
+@@ -419,7 +419,7 @@ export class PictureLink implements PictureClient {
+     // not held it is sent again live (the worker's decode cache makes it quick), else it is flipped. (An armed
+     // stand-in the slot refused stays as it was: the live cue's give-up finds no stand-in, Q131.)
      const a = this.armed;
 -    if (a && a.cue === s.cue && a.s.pictureKey === s.pictureKey) {
 +    if (a && a.cue === -2) {
-       e.picJob = a.picJob;
+       e.picJob = a.picEnded ? 0 : a.picJob;
        e.siJob = a.siJob;
        const items: RerankItem[] = [];

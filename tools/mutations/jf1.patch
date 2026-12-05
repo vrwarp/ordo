@@ -4,18 +4,18 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 120 ms \(the stall record says which\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 2fd3631..b71a25b 100644
+index 2dbba39..b8f58a7 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -776,7 +776,6 @@ export class PictureLink implements PictureClient {
+@@ -809,7 +809,6 @@ export class PictureLink implements PictureClient {
      // O15: the watchdog counts a live job only while the worker runs it (started, not ended).
      if (m.phase === 'start')
        this.ws = step(this.ws, { e: 'jobStart', key: m.key, gen: m.gen, now: this.d.now() });
 -    if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
      if (m.phase === 'end') this.jobStopped(m.key, m.gen);
+     if (m.phase === 'end') this.armedEnded(m.key, m.job);
      if (m.phase === 'end') this.liveEnd(m.key, m.job);
-   }
-@@ -818,7 +817,7 @@ export class PictureLink implements PictureClient {
+@@ -878,7 +877,7 @@ export class PictureLink implements PictureClient {
  
    /** Q139: a job of the current generation ended (a report, at the link's receipt): the generation is warm. */
    private jobEnded(gen: number): void {
