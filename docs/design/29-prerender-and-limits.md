@@ -653,8 +653,10 @@ stand-in.
 index (`apps/hub/src/liveproc.ts:227-237`).
 
 <!-- b1:chain -->
-**B1 (0.13.0, "Pictures on"): the chain the outputs ship with.** The owner's decisions Q104-Q119, Q123 and Q127 replace
-the chain above for this release; the slide pages stay unread by screens (`PRERENDER_FILES` and `GOLIVE_SLIDE_PAGES`
+**B1 (0.13.0, "Pictures on"): the chain the outputs ship with.** The owner's decisions Q104-Q120, Q123, Q125, Q127-Q129
+and Q131 replace the chain above for this release ([ADR 0017](../adr/0017-b1-picture-chain.md) lists every decision);
+`PRERENDER_ON` is true, so every hub on `auto` is on, the demo's VM hub and a shell-started hub included (Q120). The
+slide pages stay unread by screens (`PRERENDER_FILES` and `GOLIVE_SLIDE_PAGES`
 stay false), so step 2 is the live draw of the slide as the presentation stores it, not of its file.
 1. **Picture.** The link worker picks a row of `resolved.prerenders` or `state.prerendered` when the look is
    `authored`; whether its file is there is the link worker's to know. A screen never decodes a picture wider than 1920
@@ -665,8 +667,16 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
 2. **Fallback**: the slide drawn live, started AT THE GO when the link's cache probe says the picture is not ready
    (Q119; a ready picture adds no fallback job). Whichever of picture and fallback is ready first is shown; a later
    picture replaces the fallback only while that cue is still the live cue, never an older one. The probe is checked
-   again when the flip happens: a picture evicted in between starts the fallback at once.
-3. **Stand-in**, flipped at the give-up if neither is held, then the hold image. The give-up comes 150 ms after the
+   again when the flip happens: a picture evicted in between starts the fallback at once. The next cue's fallback
+   stays armed and warm as before B1 (Q125); only a jump to a cue that was not prepared pays the full draw: the
+   stand-in at +150 ms, the slide when ready, about 0.6-1.3 s for a photo-heavy slide on a 2-CPU hub with
+   LibreOffice.
+3. **Stand-in**, flipped at the give-up if neither is held, then the hold image. The stand-in is the cue's own (text
+   and colours, no photos): the asset worker sends it with the arm for each armed and live cue, and the render worker
+   keeps it for exactly those cues in a per-layer slot, about two 1080 bitmaps (Q129.a). When nothing is held and no
+   stand-in is ready at the give-up (a fresh worker, or a photo-only slide whose stand-in is empty and is never
+   flipped), the previous slide stays until the stand-in or the slide is ready, logged to Diagnostics and counted;
+   never an older cue after a newer one was shown (Q131.a). The give-up comes 150 ms after the
    link RECEIVED the GO (`PICTURE_FIRST_DRAW_MS`), on a monotonic clock (Q127; the wall clock only in the trace), checked
    on every link message and render tick as well as by its timer; a cue already live when its job is first sent (a render
    restart, late rows, a take-over, a hub restart) gives up 150 ms after that send, never at once. The hold bound the
@@ -688,7 +698,8 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
 Every GO's older jobs (picture and fallback) are cancelled; the newest live GO's fallback ranks first in the asset
 worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,
 never drawn) is not a lost GO (Q109.a); everything else is. Rapid GOs on a 2-CPU hub with LibreOffice can still leave a
-cue drawn only by its fallback; the residue is printed by the timing arms and listed in the release notes.
+cue drawn only by its fallback; the residue is printed by the timing arms and listed in the pull request and in
+ADR 0017.
 <!-- /b1:chain -->
 
 ### 1.7 Outputs: fetch, cache, fade, overrides
@@ -858,12 +869,20 @@ hub process), told to every operator by `GET /capabilities` (`prerender.{ state,
 (apps/hub/src/config.ts). The table: `auto` is `on` = the constant, `store` open; `on` is on, store open; `off` is off, store closed.
 `on` is what operators are told and what the Go-live picture line (W33) follows; `store` (the picture `PUT`, the keys at save and their
 jobs, and the picture rows and key set of a goLive) is closed ONLY by an explicit `off`. That is why `auto` is not 'closed while the
-constant is false': under auto before the release's switch commit the hub is exactly the 0.10.0 hub (store open, W33 off, operators
+constant is false': under auto before the release's switch commit (B1, 0.13.0) the hub was exactly the 0.10.0 hub (store open, W33 off, operators
 told off), so nothing changes for anyone and no sub-wave 2 test changes meaning at the switch commit; the hub's test helpers pin
 that hub (`testPrerender`) whatever the constant becomes. `off` keeps whatever is stored (Q36.b) and the picture routes' listing, `DELETE` and
 `failed` keep answering. The 503 `prerender_off` and `bad_kind` are the contract the baker reads (`paused_during_service` is the
 one it retries; `prerender_off` is a stop).
 <!-- /store-2:switch -->
+
+<!-- b1:switch -->
+**B1 (0.13.0).** `PRERENDER_ON` is true, so `auto` is on for every hub: a shell-started hub and the demo's VM hub
+follow the one switch (Q120). The demo's service-worker hub (`?hub=legacy`) keeps answering off: it has no picture
+store or routes (QD1). The demo bakes nothing: a heavy slide goes live with the W33 line and the screens draw it live
+(QD2). `?picture=off` on an output (test mode only, like `?unitTurnMs=`; only the value `off`) is the base path, its
+message stream equal to 0.12.5's. [ADR 0017](../adr/0017-b1-picture-chain.md) lists the decisions.
+<!-- /b1:switch -->
 
 **The one pre-render switch.** `PRERENDER_ON` (`packages/domain/src/prerender.ts`, true since B1, 0.13.0) is read by every
 pre-render path: the import plan (`prerender` in `M9_HELD_BACK`, tied to the switch by a test), the editor's

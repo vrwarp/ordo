@@ -136,6 +136,28 @@ describe('B1 bounds', () => {
     }
   });
 
+  it('the chain block cites every decision it applies, and ADR 0017', () => {
+    const b = chainBlock();
+    const decisions = 'Q105 Q106 Q109 Q110 Q112 Q116 Q119 Q120 Q123 Q125 Q127 Q128 Q129 Q131'.split(' ');
+    for (const q of decisions) {
+      expect(b, q).toContain(q);
+    }
+    expect(b).toContain('ADR 0017');
+  });
+
+  it('ADR 0017 holds the same pinned numbers', () => {
+    const adr = flat(readFileSync(`${ROOT}docs/adr/0017-b1-picture-chain.md`, 'utf8'));
+    expect(adr).toContain(`${C.PICTURE_FIRST_DRAW_MS} ms after the link received the GO`);
+    expect(adr).toContain(`hold bound is ${C.HOLD_BOUND_MS.toFixed(1)} ms`);
+    expect(adr).toContain(`SILENT after ${C.HEARTBEAT_MISS_MS} ms without a heartbeat`);
+    expect(adr).toContain(`HUNG after ${C.JOB_HARD_LIMIT_MS} ms without progress`);
+    expect(adr).toContain(`${C.FRESH_SILENT_MS} ms grace`);
+    expect(adr).toContain(`waits up to ${C.PING_CONFIRM_MS} ms`);
+    expect(adr).toContain(`about ${C.WATCHDOG_STANDIN_MS} ms from the stall`);
+    expect(adr).toContain(`capped at ${C.SLICE_CAP_MS} ms`);
+    expect(adr).toContain(`at most a ${C.PICTURE_MAX_WIDTH}-wide picture`);
+  });
+
   it('the derived values keep their derivations', () => {
     // The stand-in flips after the hard limit plus at least a frame; the e2e limit tells it from the injected stall.
     // (WATCHDOG_STANDIN_MS is the worst case of HUNG: no-progress limit + a frame.)
