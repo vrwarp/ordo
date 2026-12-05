@@ -1,0 +1,19 @@
+ef12: (O13, F5) a render restart keeps the live entry's job numbers: nothing of the live cue is sent again and the new renderer holds no key of it. Red: apps/output/src/picture-link.test.ts 'O13 (F5) ...'; e2e arm M.
+Build: pnpm -s build
+Run: pnpm mutate ef12 -- npx vitest run apps/output/src/picture-link.test.ts
+Run: pnpm mutate ef12 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm M:" --reporter=list,json
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 3834a3f..3dd49c6 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -259,9 +259,6 @@ export class PictureLink implements PictureClient {
+       e.shown = 'none';
+       e.flipKey = '';
+       e.drawn = false;
+-      e.fbJob = 0;
+-      e.picJob = 0;
+-      e.siJob = 0;
+       e.noStandInCounted = false;
+       this.giveUp.resend(e.cue);
+     }
