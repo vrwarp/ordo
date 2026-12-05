@@ -1,5 +1,6 @@
 ef14: (O14) a change of the hub's picture answer does not re-run the file list (the pictures come only with the next state change). Red: apps/output/src/link-core.test.ts 'O14 (F4) ...' (on).
 Run: pnpm mutate ef14 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > O14 \(F4\): with the picture capability off or unknown the fill requests no picture file \(manifest rows nor baked ones\); on, it does
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index 8bfdf65..a0bbbb1 100644
