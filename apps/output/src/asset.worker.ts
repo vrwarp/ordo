@@ -437,8 +437,8 @@ function chaosDecode(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageB
   if (d && d.stage === 'run' && d.ms > 0) {
     // Started, then held: a decode that runs and makes no progress (O15: the watchdog counts only started jobs).
     // Not started (overtaken): the decode takes its own path at once.
-    if (!run.started()) return decodeOrFail(job, run, settled);
-    setTimeout(() => decodeOrFail(job, run, settled), d.ms);
+    if (!run.started()) decodeOrFail(job, run, settled);
+    else setTimeout(() => decodeOrFail(job, run, settled), d.ms);
     return;
   }
   decodeOrFail(job, run, settled);
