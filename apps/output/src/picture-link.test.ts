@@ -594,7 +594,15 @@ describe.each<Pair>(['fake', 'real'])(
       }
       expect(ended, "the armed picture's job ended").toBe(true);
       t.run(50);
-      t.pl.onGone({ t: 'pictureGone', layer: LAYER, key: pic(2), slot: 'stack' });
+      t.pl.onGone({
+        t: 'pictureGone',
+        layer: LAYER,
+        key: pic(2),
+        at: t.clock.now(),
+        seq: 1e6,
+        slot: 'stack',
+        why: 'evicted',
+      });
       t.go(2);
       expect(t.records('rerank').map((r) => r.key)).toContain(pic(2));
       t.run(1500);
