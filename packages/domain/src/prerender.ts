@@ -34,13 +34,13 @@ import { type SlideFile, SlideFileRefusal, slideFileOf } from './slidefile.ts';
 
 /**
  * The one pre-render switch (design/29 §4, the r2b plan §5). Every pre-render path reads it: the import plan
- * (`prerender` in `M9_HELD_BACK`, tied to it by prerender-import's test), the editor's Drawing card (hidden while
- * off, so no slide gets `why: 'chosen'`), the bake triggers (after a save, at Go live), the outputs' picture
- * form (off: the slide is drawn live) and the operator's `prerender.use`. Each path is tested both ways in the
- * track that builds it. It stays false until sub-wave 4's gate passes (fidelity, memory, census, e2e on both
- * kinds of hub); its integrator lifts it in one commit. Nothing writes `Slide.prerender` while it is off.
+ * (whole slides on a hub without LibreOffice, `wholeSlidesFor`), the editor's Drawing card, the bake triggers (after a
+ * save, at Go live), the outputs' picture form and the operator's `prerender.use`. Each path is tested both ways in the
+ * track that builds it. It is the default of every hub's `ORDO_PRERENDER=auto` (`prerenderConfig`), the demo's VM hub
+ * included (Q120: one switch for all hubs); `ORDO_PRERENDER=off` turns a hub back to the drawing of before. On since
+ * B1 (0.13.0, "Pictures on"), lifted in one commit after its gate.
  */
-export const PRERENDER_ON = false;
+export const PRERENDER_ON = true;
 
 /**
  * The renderer's drawing version of pictures: part of every key, so a renderer that draws a pre-rendered slide

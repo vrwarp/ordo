@@ -24,7 +24,7 @@ reviews (§8), from the owner's decisions of that day ("incorporate the pre-rend
 removed where possible. add in a warning where it would be critical") and four sweeps of the code: storage and
 transport, import, render and outputs, pre-render groundwork. The owner's defaults of §5 are applied as listed
 there; the r2b plan's review revised this design in §9, and the tracks of §4 build it in four sub-waves behind one
-switch, `PRERENDER_ON` (§4), which stays false until the last one. File and line references are to `1e70a19` (head
+switch, `PRERENDER_ON` (§4), which stayed false until the last one; B1 (0.13.0, "Pictures on") turned it on. File and line references are to `1e70a19` (head
 of vrwarp/ordo#27, wave r2a) unless they name another commit; wave r2b re-cited the ones its first sub-wave reads
 at `62a1c3a` (main after #27), where they say the same, except `PresentationBody` (`apps/hub/src/routes.ts:117`
 there). `add91d9` is decor-render's unmerged plate work. Figures marked "measured" were taken for this design on a shared, loaded 4-vCPU 2.1 GHz
@@ -865,7 +865,7 @@ that hub (`testPrerender`) whatever the constant becomes. `off` keeps whatever i
 one it retries; `prerender_off` is a stop).
 <!-- /store-2:switch -->
 
-**The one pre-render switch.** `PRERENDER_ON` (`packages/domain/src/prerender.ts`, false) is read by every
+**The one pre-render switch.** `PRERENDER_ON` (`packages/domain/src/prerender.ts`, true since B1, 0.13.0) is read by every
 pre-render path: the import plan (`prerender` in `M9_HELD_BACK`, tied to the switch by a test), the editor's
 Drawing card (hidden while off, so no slide gets `why: 'chosen'`), the bake triggers (§1.4), the outputs' picture
 form (off: the slide is drawn live) and the operator's `prerender.use`. Each path is tested both ways in the track
@@ -1628,7 +1628,8 @@ rejected whole. R1 is the first review (28 findings), R2 the second (22).
 The r2b plan (two critics against `62a1c3a`) changed this design where it is built:
 
 - **r2b.1 One switch.** `PRERENDER_ON` covers every pre-render path (§1.11, §4); the tracks build each path behind
-  it and test it both ways; sub-wave 4's integrator lifts it in one commit after the gate of §4.
+  it and test it both ways; sub-wave 4's integrator lifts it in one commit after the gate of §4. B1 (0.13.0) lifted it,
+  for every hub on `auto`, the demo's VM hub included (Q120).
 - **r2b.2 Question 5 dormant.** The no-backdrop variant is made only by the go-live bake, which stays off until a
   venue PC measures it; meanwhile a cue with a background override draws its slide live (§1.5).
 - **r2b.3 `prerender.add` from the hub only.** `LiveCommand` excludes it, so a client's `live.event` carrying it is
