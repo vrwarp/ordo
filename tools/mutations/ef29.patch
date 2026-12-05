@@ -2,6 +2,8 @@ ef29: (Q146) the asset worker never answers a ping. Red: apps/output/src/picture
 Run: pnpm mutate ef29 -- npx vitest run apps/output/src/picture-decode.test.ts
 Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q146 ping: one pong at the next turn echoing gen and seq, naming the started jobs with their last progress; none without watch or for another generation
 Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q146 ping: a draw that ran a slice reports that slice end as its last progress
+Run: pnpm mutate ef29 -- npx vitest run apps/output/src/picture.workers.browser.test.ts
+Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > the render worker's half, bitmaps across an asset terminate, a decode that never settles
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
 --- a/apps/output/src/picture-decode.ts
