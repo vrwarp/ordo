@@ -1468,6 +1468,12 @@ export function pictureArms(o: ArmsOptions): void {
       noVerdict(w.s, w.t0);
       gapCheck(w.s, arm, !hooked);
       const c = classify(arm, w);
+      // ARMS_DUMP: the whole snap of a run with a lost GO too (F13), as verdictContext does for a verdict.
+      if (c.lost.length && process.env.ARMS_DUMP)
+        writeFileSync(
+          `${process.env.ARMS_DUMP}.${arm.replace(/\W+/g, '-')}.json`,
+          JSON.stringify({ t0: w.t0, trace: w.s.trace.records, ring: w.s.ring.records }),
+        );
       assertAllDrawn(c, arm);
       const rank = rankOrder(w.s, w.t0);
       const si = standInFlips(w.s.ring, { arm });
