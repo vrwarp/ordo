@@ -1,0 +1,26 @@
+m21c: design/29's chain block no longer cites the decision it applies for the stand-in slot (Q129). Red: apps/output/src/bounds.test.ts.
+Run: pnpm mutate m21c -- npx vitest run apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the chain block cites every decision it applies, and ADR 0017
+
+diff --git a/docs/design/29-prerender-and-limits.md b/docs/design/29-prerender-and-limits.md
+index f210737..f09a560 100644
+--- a/docs/design/29-prerender-and-limits.md
++++ b/docs/design/29-prerender-and-limits.md
+@@ -653,7 +653,7 @@ stand-in.
+ index (`apps/hub/src/liveproc.ts:227-237`).
+ 
+ <!-- b1:chain -->
+-**B1 (0.13.0, "Pictures on"): the chain the outputs ship with.** The owner's decisions Q104-Q120, Q123, Q125, Q127-Q129
++**B1 (0.13.0, "Pictures on"): the chain the outputs ship with.** The owner's decisions Q104-Q120, Q123, Q125, Q127, Q128
+ and Q131 replace the chain above for this release ([ADR 0017](../adr/0017-b1-picture-chain.md) lists every decision);
+ `PRERENDER_ON` is true, so every hub on `auto` is on, the demo's VM hub and a shell-started hub included (Q120). The
+ slide pages stay unread by screens (`PRERENDER_FILES` and `GOLIVE_SLIDE_PAGES`
+@@ -673,7 +673,7 @@ stay false), so step 2 is the live draw of the slide as the presentation stores
+    LibreOffice.
+ 3. **Stand-in**, flipped at the give-up if neither is held, then the hold image. The stand-in is the cue's own (text
+    and colours, no photos): the asset worker sends it with the arm for each armed and live cue, and the render worker
+-   keeps it for exactly those cues in a per-layer slot, about two 1080 bitmaps (Q129.a). When nothing is held and no
++   keeps it for exactly those cues in a per-layer slot, about two 1080 bitmaps. When nothing is held and no
+    stand-in is ready at the give-up (a fresh worker, or a photo-only slide whose stand-in is empty and is never
+    flipped), the previous slide stays until the stand-in or the slide is ready, logged to Diagnostics and counted;
+    never an older cue after a newer one was shown (Q131.a). The give-up comes 150 ms after the
