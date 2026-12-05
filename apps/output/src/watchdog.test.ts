@@ -4,6 +4,7 @@ import {
   FRESH_SILENT_MS,
   HEARTBEAT_MISS_MS,
   JOB_HARD_LIMIT_MS,
+  PING_CONFIRM_MS,
   freshSilentLimitMs,
   silentLimitMs,
 } from './picture-contract.ts';
@@ -14,6 +15,7 @@ import {
   WATCHDOG_RESPAWN_WINDOW_MS,
   initial,
   judge,
+  pingOutcome,
   picturesAllowed,
   step,
 } from './watchdog.ts';
@@ -482,5 +484,149 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     expect(WATCHDOG_RESPAWN_WINDOW_MS).toBe(60_000);
     // packages/client isolation.ts: the Supervisor's default budget is 5 restarts a minute (restated here).
     expect(WATCHDOG_RESPAWN_MAX).toBeLessThan(5);
+  });
+});
+
+describe('B1 watchdog Q146: a ping before a verdict acts (owner, 2026-12-05)', () => {
+  /** A verdict at `t` pinged: the state the link keeps while it waits (judge's own state is NOT adopted). */
+  const pinged = (s: WatchdogState, t: number, seq = 1) => {
+    const j = judge(s, q(t));
+    expect(['silent', 'hung']).toContain(j.verdict);
+    return step(s, { e: 'ping', why: j.verdict as 'silent' | 'hung', seq, now: t });
+  };
+
+  it('PING_CONFIRM_MS is 400 (owner)', () => {
+    expect(PING_CONFIRM_MS).toBe(400);
+  });
+
+  it('SILENT: nothing from the generation for 400 ms confirms; 399 ms waits', () => {
+    const s = pinged(armed(0), 160);
+    expect(s.ping).toMatchObject({ why: 'silent', seq: 1, sentAt: 160 });
+    expect(pingOutcome(s, 559)).toEqual({ outcome: 'wait' });
+    expect(pingOutcome(s, 560)).toEqual({ outcome: 'confirmed' });
+    // the budget is untouched by a verdict that only pinged
+    expect(s.respawns).toEqual([]);
+  });
+
+  it('SILENT: any message of the current generation in the window cancels (a delayed beat, a pong, a span)', () => {
+    for (const what of ['beat', 'pong', 'span', 'report'] as const) {
+      const s = step(pinged(armed(0), 160), { e: 'heard', gen: 1, what });
+      expect(pingOutcome(s, 300), what).toEqual({ outcome: 'cancelled', by: what });
+    }
+    // an older generation's message cancels nothing
+    const old = step(pinged(armed(0), 160), { e: 'heard', gen: 0, what: 'beat' });
+    expect(pingOutcome(old, 560)).toEqual({ outcome: 'confirmed' });
+  });
+
+  it('HUNG: a beat or any other message does not cancel; progress of the live job does', () => {
+    const s = pinged(beats(armed(0), 0, 2000), 400);
+    expect(s.ping?.why).toBe('hung');
+    const beat = step(step(s, { e: 'beat', gen: 1, at: 420 }), { e: 'heard', gen: 1, what: 'beat' });
+    expect(pingOutcome(beat, 799)).toEqual({ outcome: 'wait' });
+    expect(pingOutcome(beat, 800)).toEqual({ outcome: 'confirmed' });
+    const work = step(s, { e: 'liveWork', gen: 1, at: 380 });
+    expect(pingOutcome(work, 450)).toEqual({ outcome: 'cancelled', by: 'progress' });
+    const rose = step(s, { e: 'beat', gen: 1, at: 430, liveWork: 1 });
+    expect(pingOutcome(rose, 450)).toEqual({ outcome: 'cancelled', by: 'progress' });
+    const ended = step(s, { e: 'jobStop', key: 'k', gen: 1, at: 440 });
+    expect(pingOutcome(ended, 450)).toEqual({ outcome: 'cancelled', by: 'progress' });
+  });
+
+  it('HUNG: a pong naming the live job running with recent progress cancels; stale progress or another job does not', () => {
+    const s = pinged(beats(armed(0), 0, 2000), 400);
+    const pong = (running: { key: string; lastWorkAt: number }[], at = 450) =>
+      step(s, {
+        e: 'pong',
+        gen: 1,
+        seq: 1,
+        at,
+        running: running.map((r) => ({ ...r, job: 1, role: 'live' as const })),
+      });
+    expect(pingOutcome(pong([{ key: 'k', lastWorkAt: 300 }]), 460)).toEqual({
+      outcome: 'cancelled',
+      by: 'pong',
+    });
+    // the job's last progress is 400 ms or more before the pong: still hung (a decode that never settles)
+    expect(pingOutcome(pong([{ key: 'k', lastWorkAt: 50 }]), 460)).toEqual({ outcome: 'wait' });
+    expect(pingOutcome(pong([{ key: 'k', lastWorkAt: 50 }]), 800)).toEqual({ outcome: 'confirmed' });
+    // another job running is not the live job's progress
+    expect(pingOutcome(pong([{ key: 'other', lastWorkAt: 449 }]), 800)).toEqual({ outcome: 'confirmed' });
+    // the pong restarts the HUNG clock at the job's progress it reported
+    const c = step(pong([{ key: 'k', lastWorkAt: 300 }]), { e: 'pingEnd', now: 460, cancelled: true });
+    expect(c.ping).toBeNull();
+    expect(judge(c, q(699)).verdict).toBe('ok');
+    expect(judge(c, q(700)).verdict).toBe('hung');
+  });
+
+  it('SILENT: a pong also tells the link the thread turns (cancels), but is not a beat for O11', () => {
+    const s = step(step(pinged(armed(0), 160), { e: 'pong', gen: 1, seq: 1, at: 300, running: [] }), {
+      e: 'heard',
+      gen: 1,
+      what: 'pong',
+    });
+    expect(pingOutcome(s, 310)).toEqual({ outcome: 'cancelled', by: 'pong' });
+    expect(s.maxGapWarm).toBe(0);
+  });
+
+  it('after a cancelled SILENT ping, SILENT counts from the cancel at the earliest (one message never starts a ping loop)', () => {
+    let s = step(pinged(armed(0), 160), { e: 'heard', gen: 1, what: 'span' });
+    s = step(s, { e: 'pingEnd', now: 200, cancelled: true });
+    expect(judge(s, q(359)).verdict).toBe('ok');
+    expect(judge(s, q(360)).verdict).toBe('silent');
+    // a confirmed one leaves the clock as it was
+    const c = step(pinged(armed(0), 160), { e: 'pingEnd', now: 560, cancelled: false });
+    expect(judge(c, q(560)).verdict).toBe('silent');
+  });
+
+  it('a new generation (`watch`) drops a pending ping', () => {
+    const s = step(pinged(armed(0), 160), { e: 'watch', gen: 2 });
+    expect(s.ping).toBeNull();
+  });
+
+  it('the budget counts confirmed verdicts only: pinged verdicts that were cancelled never turn pictures off', () => {
+    let s = armed(0);
+    for (let i = 0; i < 10; i++) {
+      const t = 1000 + i * 1000;
+      s = beats(s, s.lastBeatAt, t - 200);
+      s = step(pinged(s, t, i + 1), { e: 'heard', gen: 1, what: 'beat' });
+      s = step(s, { e: 'pingEnd', now: t + 10, cancelled: true });
+    }
+    expect(s.respawns).toEqual([]);
+    expect(s.offUntil).toBeNull();
+    expect(picturesAllowed(s, 11_000)).toBe(true);
+  });
+});
+
+describe('B1 watchdog Q147: a warm gap that is one one-turn draw (owner, 2026-12-05)', () => {
+  it('a draw span that covers the gap but for at most a beat period explains it: maxGapWarm keeps it, maxGapWarmBare leaves it out', () => {
+    let s = beats(armed(0), 0, 100, 20);
+    s = step(s, { e: 'draw', gen: 1, from: 105, to: 270 });
+    s = step(s, { e: 'beat', gen: 1, at: 280 });
+    expect(s.maxGapWarm).toBe(180);
+    expect(s.maxGapWarmDrawMs).toBe(165);
+    expect(s.maxGapWarmBare).toBe(20);
+  });
+
+  it('a draw that covers less of the gap (the rest longer than a beat period), or lies outside it, does not', () => {
+    let s = beats(armed(0), 0, 100, 20);
+    s = step(s, { e: 'draw', gen: 1, from: 105, to: 205 });
+    s = step(s, { e: 'beat', gen: 1, at: 280 });
+    expect(s.maxGapWarmBare).toBe(180);
+    expect(s.maxGapWarmDrawMs).toBeNull();
+    let u = beats(armed(0), 0, 100, 20);
+    u = step(u, { e: 'draw', gen: 1, from: 50, to: 95 });
+    u = step(u, { e: 'beat', gen: 1, at: 280 });
+    expect(u.maxGapWarmBare).toBe(180);
+    // another generation's draw explains nothing
+    let w = beats(armed(0), 0, 100, 20);
+    w = step(w, { e: 'draw', gen: 0, from: 105, to: 270 });
+    w = step(w, { e: 'beat', gen: 1, at: 280 });
+    expect(w.maxGapWarmBare).toBe(180);
+  });
+
+  it('the explanation changes no verdict: SILENT is judged as before', () => {
+    let s = beats(armed(0), 0, 100, 20);
+    s = step(s, { e: 'draw', gen: 1, from: 105, to: 270 });
+    expect(judge(s, q(260)).verdict).toBe('silent');
   });
 });

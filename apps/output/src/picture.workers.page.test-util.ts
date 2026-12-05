@@ -1,5 +1,6 @@
 import {
   type AssetBeat,
+  type AssetPong,
   HEARTBEAT_MS,
   type JobSpan,
   monoNow,
@@ -9,13 +10,14 @@ import {
   RANK_NEXT_PICTURE,
   SLICE_CAP_MS,
 } from './picture-contract.ts';
-import { initial, judge, step, type WatchdogState } from './watchdog.ts';
+import { type HeardBy, initial, judge, pingOutcome, step, type WatchdogState } from './watchdog.ts';
 
 /**
  * Headless Chromium side of picture.workers.browser.test.ts (B1 C1-int L2, guidance 23 step 2): the REAL asset
  * worker (bundled) on its own thread, this page playing the link: it sends `watch` and picture jobs over a real
  * MessagePort, reads the real beats, spans and reports, and feeds them to the PURE watchdog module (watchdog.ts) on
- * the link's own cadence (one judgement every HEARTBEAT_MS while a live job is outstanding), as picture-link.ts does.
+ * the link's own cadence (one judgement every HEARTBEAT_MS while a live job is outstanding), as picture-link.ts does;
+ * a verdict posts a real `ping` and waits for its outcome (Q146), as the link does.
  * The pictures are 1920x1080 noise PNGs made here and written to the worker's OPFS cache (`ordo-cache/<hash>`), so
  * the decode is real and not trivially cheap.
  *
@@ -65,7 +67,10 @@ class Rig {
   private link: MessagePort;
   private render: MessagePort;
   ws: WatchdogState;
-  verdicts: { verdict: string; at: number; forMs: number }[] = [];
+  verdicts: Verdict[] = [];
+  /** Q146: the pongs of this generation. */
+  readonly pongs: AssetPong[] = [];
+  private pingSeq = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
   private live = new Map<string, number>();
   private lastTurn = monoNow();
@@ -103,6 +108,22 @@ class Rig {
     const rx = monoNow();
     this.lastTurn = rx;
     this.events.push({ m, rx });
+    // Q146: any message of the generation is heard by a waiting ping, as picture-link.ts feeds it.
+    const heard: Record<string, HeardBy> = {
+      beat: 'beat',
+      pong: 'pong',
+      span: 'span',
+      slice: 'slice',
+      picture: 'report',
+    };
+    if (heard[m.t] && (m as { gen?: number }).gen === this.gen) {
+      if (m.t === 'pong') {
+        const p = m as AssetPong;
+        this.pongs.push(p);
+        this.ws = step(this.ws, { e: 'pong', gen: p.gen, seq: p.seq, at: p.at, running: p.running });
+      }
+      this.ws = step(this.ws, { e: 'heard', gen: this.gen, what: heard[m.t]! });
+    }
     if (m.t === 'beat') {
       const b = m as AssetBeat;
       if (b.gen === this.gen)
@@ -142,14 +163,26 @@ class Rig {
   private tick(): void {
     if (this.ws.live.length === 0) return;
     const now = monoNow();
+    if (this.ws.ping) {
+      // Q146: the verdict waits for its ping's outcome.
+      const o = pingOutcome(this.ws, now);
+      if (o.outcome === 'wait') return;
+      const v = this.verdicts.at(-1)!;
+      v.ping = o.outcome;
+      v.pingWaitMs = now - this.ws.ping.sentAt;
+      this.ws = step(this.ws, { e: 'pingEnd', now, cancelled: o.outcome === 'cancelled' });
+      // A respawn would follow a confirmed verdict: the rig forgets the live jobs so one stall is one verdict.
+      if (o.outcome === 'confirmed') for (const k of [...this.live.keys()]) this.liveEnd(k);
+      return;
+    }
     let j = judge(this.ws, { now, linkGapMs: now - this.lastTurn, deferred: false, liveCueShown: false });
     if (j.action === 'recheck')
       j = judge(j.state, { now: monoNow(), linkGapMs: 0, deferred: true, liveCueShown: false });
-    this.ws = j.state;
     if (j.verdict === 'silent' || j.verdict === 'hung') {
-      this.verdicts.push({ verdict: j.verdict, at: now, forMs: j.forMs });
-      // A respawn would follow here: the rig forgets the live jobs so one stall is one verdict.
-      for (const k of [...this.live.keys()]) this.liveEnd(k);
+      this.verdicts.push({ verdict: j.verdict, at: now, forMs: j.forMs, ping: 'wait' });
+      const seq = ++this.pingSeq;
+      this.ws = step(this.ws, { e: 'ping', why: j.verdict, seq, now });
+      this.link.postMessage({ t: 'ping', gen: this.gen, seq });
     }
   }
 
@@ -235,7 +268,7 @@ export type ColdResult = {
 };
 
 export type HangResult = {
-  verdicts: { verdict: string; at: number; forMs: number }[];
+  verdicts: Verdict[];
   lastProgressAt: number;
   lastBeatAt: number;
 };
@@ -273,8 +306,13 @@ export type TerminateResult = {
   maxHeldPerKey: number;
 };
 
+/** A verdict of the L2 rig and its ping's outcome (Q146): 'wait' until the outcome is taken. */
+export type Verdict = { verdict: string; at: number; forMs: number; ping: string; pingWaitMs?: number };
+
 export type NeverSettlesResult = {
-  verdicts: { verdict: string; at: number; forMs: number }[];
+  verdicts: Verdict[];
+  /** Q146: per pong of the generation, its `at` less the hung job's `lastWorkAt` (the job named running). */
+  pongAges: number[];
   /** Beats of the generation after the job started (the thread kept turning while the decode waited). */
   beatsAfterStart: number;
   reports: number;
@@ -728,6 +766,9 @@ const renderApi = {
       await sleep(1500);
       return {
         verdicts: rig.verdicts,
+        pongAges: rig.pongs.flatMap((p) =>
+          p.running.filter((r) => r.key === k).map((r) => p.at - r.lastWorkAt),
+        ),
         beatsAfterStart: rig.beats().filter((b) => b.at > t0).length,
         reports: rig.reports(k).length,
         spanEnds: rig.spans(k).filter((x) => x.phase === 'end').length,

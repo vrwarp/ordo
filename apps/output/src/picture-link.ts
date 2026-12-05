@@ -5,6 +5,7 @@ import type { LinkTrace } from './link-trace.ts';
 import {
   ADMIT_WINDOW_MS,
   type AssetBeat,
+  type AssetPong,
   type ContentWhat,
   type FallbackFields,
   type FlipAck,
@@ -16,6 +17,7 @@ import {
   type PictureGone,
   type PictureHeld,
   type PictureReport,
+  PING_CONFIRM_MS,
   type RerankItem,
   RANK_LIVE_FALLBACK,
   RANK_LIVE_PICTURE,
@@ -28,7 +30,16 @@ import {
   standInKey,
 } from './picture-contract.ts';
 import type { ArmHSwitches } from './switches.ts';
-import { type WatchdogState, initial, judge, picturesAllowed, step } from './watchdog.ts';
+import {
+  type HeardBy,
+  type Judgement,
+  type WatchdogState,
+  initial,
+  judge,
+  pingOutcome,
+  picturesAllowed,
+  step,
+} from './watchdog.ts';
 
 /**
  * The link's picture half (design/29 b1:chain; B1 §1.2-1.4; guidance 1, 58, 59, 60, 64): the race of a pictured
@@ -170,8 +181,12 @@ export class PictureLink implements PictureClient {
   private wdCancel?: () => void;
   private restartRequested = -1;
   private lastTurn = 0;
-  /** O11: the longest beat gaps of this generation already traced ('beatgap'), fresh and warm. */
-  private gapTraced = { fresh: 0, warm: 0 };
+  /** Q146: the number of the watchdog's last ping (D1-like: restarts at 1 with a new link). */
+  private pingSeq = 0;
+  /** Q147: the span start (`at`) of each slide, fallback or stand-in draw of this generation running now. */
+  private drawStarts = new Map<string, number>();
+  /** O11: the longest beat gaps of this generation already traced ('beatgap'), fresh, warm and warm-bare (Q147). */
+  private gapTraced = { fresh: 0, warm: 0, bare: 0 };
   /** Q131: give-ups with nothing held and no stand-in (the previous slide stayed). */
   noStandIn = 0;
   giveUps = 0;
@@ -237,10 +252,13 @@ export class PictureLink implements PictureClient {
 
   /** The asset worker generation from `ports` (its first one included): watch it, send the live cue's jobs again. */
   onAssetGen(gen: number): void {
+    // Q146: a ping of the older generation has no outcome any more.
+    if (this.ws.ping) this.endPing('void');
     this.gen = gen;
     this.restartRequested = -1;
     this.ws = step(this.ws, { e: 'watch', gen });
-    this.gapTraced = { fresh: 0, warm: 0 };
+    this.drawStarts.clear();
+    this.gapTraced = { fresh: 0, warm: 0, bare: 0 };
     this.liveJobs.clear();
     this.d.postAsset({ t: 'watch', gen, beatMs: HEARTBEAT_MS, sliceMs: SLICE_CAP_MS });
     const e = this.e;
@@ -765,10 +783,12 @@ export class PictureLink implements PictureClient {
   onReport(m: PictureReport): void {
     this.turn();
     if (m.gen !== this.gen) return;
+    this.heard('report');
     this.jobEnded(m.gen);
     this.jobStopped(m.key, m.gen);
     this.armedEnded(m.key, m.job);
     this.liveEnd(m.key, m.job);
+    this.pingCheck();
     if (m.outcome === 'delivered') return;
     this.failed.add(m.key);
     this.d.diag(`picture ${m.key.slice(0, 40)}: ${m.outcome}${m.error ? ` (${m.error})` : ''}; drawn live`);
@@ -785,22 +805,48 @@ export class PictureLink implements PictureClient {
   onStandIn(m: StandInReport): void {
     this.turn();
     if (m.gen !== this.gen) return;
+    this.heard('report');
     this.jobEnded(m.gen);
     this.jobStopped(m.key, m.gen);
     this.armedEnded(m.key, m.job);
     this.liveEnd(m.key, m.job);
+    this.pingCheck();
   }
 
   onBeat(m: AssetBeat): void {
     this.turn();
     if (m.gen !== this.gen) return;
+    this.heard('beat');
     this.ws = step(this.ws, { e: 'beat', gen: m.gen, at: m.at, liveWork: m.liveWork });
     this.traceGaps();
+    this.pingCheck();
+  }
+
+  /**
+   * The worker's answer to a ping (Q146): it tells the link the thread turns (a SILENT verdict is cancelled); it
+   * cancels a HUNG one only when it names the live job running with recent progress. Not traced itself.
+   */
+  onPong(m: AssetPong): void {
+    this.turn();
+    if (m.gen !== this.gen) return;
+    this.ws = step(this.ws, { e: 'pong', gen: m.gen, seq: m.seq, at: m.at, running: m.running });
+    this.heard('pong');
+    this.pingCheck();
   }
 
   onSpan(m: JobSpan): void {
     this.turn();
     if (m.gen !== this.gen) return;
+    this.heard('span');
+    // Q147: a slide, fallback or stand-in draw's span (worker clock), to tell a gap that is one such turn.
+    if (m.kind === 'slide' || m.kind === 'fallback' || m.kind === 'standin') {
+      if (m.phase === 'start') this.drawStarts.set(m.key, m.at);
+      else {
+        const from = this.drawStarts.get(m.key);
+        this.drawStarts.delete(m.key);
+        if (from !== undefined) this.ws = step(this.ws, { e: 'draw', gen: m.gen, from, to: m.at });
+      }
+    }
     if (m.kind === 'picture' || m.kind === 'fallback' || m.kind === 'standin')
       this.d.trace.emit({
         kind: m.phase === 'start' ? 'jobstart' : 'jobend',
@@ -822,12 +868,15 @@ export class PictureLink implements PictureClient {
     if (m.phase === 'end') this.jobStopped(m.key, m.gen);
     if (m.phase === 'end') this.armedEnded(m.key, m.job);
     if (m.phase === 'end') this.liveEnd(m.key, m.job);
+    this.pingCheck();
   }
 
   /** A run of a picture job of this generation (guidance 72 1.7): traced only, for the causal check per slice. */
   onSlice(m: JobSlice): void {
     this.turn();
     if (m.gen !== this.gen) return;
+    this.heard('slice');
+    this.pingCheck();
     this.d.trace.emit({
       kind: 'slice',
       key: m.key,
@@ -850,7 +899,11 @@ export class PictureLink implements PictureClient {
     if (gen !== this.gen) return;
     const e = this.e;
     const mine = (e && e.s.fallbackKey === key && e.fbJob === job) || this.liveJobs.get(key) === job;
-    if (!mine) return;
+    this.heard('report');
+    if (!mine) {
+      this.pingCheck();
+      return;
+    }
     this.fallbackFailed++;
     this.d.diag(
       `cue ${e && e.s.fallbackKey === key ? e.cue : '?'}: its fallback draw failed (${error.slice(0, 80)}); ${e?.shown === 'standin' || (e && this.slot.get(e.s.layer) === e.siKey) ? 'the stand-in stays' : 'the previous slide stays until the stand-in'}`,
@@ -858,20 +911,62 @@ export class PictureLink implements PictureClient {
     this.jobEnded(gen);
     this.jobStopped(key, gen);
     this.liveEnd(key, job);
+    this.pingCheck();
   }
 
   onFallbackDone(key: string, gen: number | undefined, job: number | undefined): void {
     this.turn();
     if (job === undefined || gen !== this.gen) return;
+    this.heard('report');
     this.jobEnded(gen);
     this.jobStopped(key, gen);
     this.liveEnd(key, job);
+    this.pingCheck();
   }
 
   // ------------------------------------------------------------ the watchdog (guidance 60 caller side)
 
   private turn(): void {
     this.lastTurn = this.d.now();
+  }
+
+  /** Q146: a message of the current generation reached the link (a waiting SILENT ping is cancelled by it). */
+  private heard(what: HeardBy): void {
+    if (this.ws.ping) this.ws = step(this.ws, { e: 'heard', gen: this.gen, what });
+  }
+
+  /**
+   * Q146: after a message is read: a waiting ping that is cancelled now (or void: no live job outstanding) ends here,
+   * and the watchdog goes back to its cadence. A confirmation is only ever taken by the ping's own timer.
+   */
+  private pingCheck(): void {
+    if (!this.ws.ping) return;
+    const o = pingOutcome(this.ws, this.d.now());
+    if (o.outcome !== 'cancelled' && o.outcome !== 'void') return;
+    this.endPing(o.outcome, o.outcome === 'cancelled' ? o.by : undefined);
+    this.wdCancel?.();
+    this.wdCancel = undefined;
+    if (this.ws.live.length > 0) this.scheduleWatch();
+  }
+
+  /** Q146: the ping's outcome: traced (its verdict, outcome, what cancelled it and the wait) and cleared. */
+  private endPing(outcome: 'cancelled' | 'confirmed' | 'void', by?: HeardBy | 'progress'): void {
+    const p = this.ws.ping;
+    if (!p) return;
+    const now = this.d.now();
+    const e = this.e;
+    this.d.trace.emit({
+      kind: 'ping',
+      key: '',
+      cue: e?.cue ?? -1,
+      ...(e ? { go: e.go } : {}),
+      why: p.why,
+      gen: this.ws.gen,
+      outcome,
+      ...(by ? { by } : {}),
+      waitMs: Math.round((now - p.sentAt) * 10) / 10,
+    });
+    this.ws = step(this.ws, { e: 'pingEnd', now, cancelled: outcome === 'cancelled' });
   }
 
   /** F2: the armed cue's picture job ended at the worker (a span end, a report). */
@@ -890,21 +985,35 @@ export class PictureLink implements PictureClient {
     this.ws = step(this.ws, { e: 'jobEnd', gen, at: this.d.now() });
   }
 
-  /** O11: trace a new longest beat gap of this generation (fresh and warm apart), by at least 1 ms. */
+  /**
+   * O11: trace a new longest beat gap of this generation (fresh and warm apart), by at least 1 ms. Q147: a warm one
+   * that is one known one-turn draw carries `drawMs`; the longest warm gap that is not (bare) is traced as its own
+   * series (a new bare maximum that is not a new warm maximum gets a record without `drawMs`).
+   */
   private traceGaps(): void {
-    for (const fresh of [true, false]) {
-      const gap = fresh ? this.ws.maxGapFresh : this.ws.maxGapWarm;
-      const k = fresh ? 'fresh' : 'warm';
-      if (gap < this.gapTraced[k] + 1) continue;
-      this.gapTraced[k] = gap;
+    const emit = (gapMs: number, fresh: boolean, drawMs: number | null) =>
       this.d.trace.emit({
         kind: 'beatgap',
         key: '',
         cue: -1,
         gen: this.ws.gen,
-        gapMs: Math.round(gap * 10) / 10,
+        gapMs: Math.round(gapMs * 10) / 10,
         fresh,
+        ...(drawMs !== null ? { drawMs: Math.round(drawMs * 10) / 10 } : {}),
       });
+    const t = this.gapTraced;
+    if (this.ws.maxGapFresh >= t.fresh + 1) {
+      t.fresh = this.ws.maxGapFresh;
+      emit(t.fresh, true, null);
+    }
+    if (this.ws.maxGapWarm >= t.warm + 1) {
+      t.warm = this.ws.maxGapWarm;
+      emit(t.warm, false, this.ws.maxGapWarmDrawMs);
+      if (this.ws.maxGapWarmDrawMs === null) t.bare = Math.max(t.bare, t.warm);
+    }
+    if (this.ws.maxGapWarmBare >= t.bare + 1) {
+      t.bare = this.ws.maxGapWarmBare;
+      emit(t.bare, false, null);
     }
   }
 
@@ -929,61 +1038,121 @@ export class PictureLink implements PictureClient {
   }
 
   private watchTick(deferred: boolean): void {
-    if (this.ws.live.length === 0) return;
+    if (this.ws.live.length === 0) {
+      if (this.ws.ping) this.endPing('void');
+      return;
+    }
     if (this.restartRequested === this.gen) return;
     const now = this.d.now();
     const e = this.e;
-    const j = judge(this.ws, {
+    const q = {
       now,
       linkGapMs: deferred ? 0 : now - this.lastTurn,
       deferred,
       liveCueShown: !!e && (e.drawn || e.shown === 'fallback' || e.shown === 'picture'),
-    });
-    this.ws = j.state;
+    };
+    const p = this.ws.ping;
+    if (p) {
+      // Q146: a verdict waits for its ping. Its outcome: cancelled by a message (normally taken at that message),
+      // still waiting, or confirmed (nothing for PING_CONFIRM_MS), after reading what queued while the link was away.
+      const o = pingOutcome(this.ws, now);
+      if (o.outcome === 'cancelled' || o.outcome === 'void') {
+        this.endPing(o.outcome, o.outcome === 'cancelled' ? o.by : undefined);
+        this.scheduleWatch();
+        return;
+      }
+      if (o.outcome === 'wait') {
+        this.wdCancel = this.d.after(Math.max(1, PING_CONFIRM_MS - (now - p.sentAt)), () => {
+          this.wdCancel = undefined;
+          this.watchTick(false);
+        });
+        return;
+      }
+      const j = judge(this.ws, q);
+      if (j.action === 'recheck') {
+        this.recheck();
+        return;
+      }
+      if (j.verdict !== 'silent' && j.verdict !== 'hung') {
+        // The verdict no longer holds (e.g. a fresh generation now in one long turn, judged by its grace: O20).
+        this.endPing('void');
+        this.ws = { ...j.state, ping: null };
+        this.scheduleWatch();
+        return;
+      }
+      // Confirmed: the verdict acts, and only now its state (the respawn budget) is taken (Q146).
+      this.endPing('confirmed');
+      this.ws = { ...j.state, ping: null, quietFrom: this.ws.quietFrom };
+      if (this.act(j, now)) this.scheduleWatch();
+      return;
+    }
+    const j = judge(this.ws, q);
     if (j.action === 'recheck') {
-      this.wdCancel = this.d.after(0, () => {
-        this.wdCancel = undefined;
-        this.watchTick(true);
-      });
+      this.recheck();
       return;
     }
     if (j.verdict === 'silent' || j.verdict === 'hung') {
-      this.stalls++;
-      this.d.trace.emit({
-        kind: 'stall',
-        key: '',
-        cue: e?.cue ?? -1,
-        go: e?.go ?? 0,
-        why: j.verdict,
-        gen: this.gen,
-        fresh: j.fresh,
+      // Q146: no action yet: ping the asset port and wait up to PING_CONFIRM_MS for any message of the generation.
+      const seq = ++this.pingSeq;
+      this.ws = step(this.ws, { e: 'ping', why: j.verdict, seq, now });
+      this.d.postAsset({ t: 'ping', gen: this.gen, seq });
+      this.wdCancel = this.d.after(PING_CONFIRM_MS, () => {
+        this.wdCancel = undefined;
+        this.watchTick(false);
       });
-      if (j.flipStandin && e && e.shown === 'none') {
-        if (this.slot.get(e.s.layer) === e.siKey) {
-          this.flip(e, e.siKey, 'standin', true);
-          this.d.trace.emit({
-            kind: 'standin',
-            key: e.siKey,
-            cue: e.cue,
-            go: e.go,
-            why: j.verdict,
-            flipSeq: e.flipSeq,
-          });
-        } else this.countNoStandIn(e, 'stall');
-      }
-      if (j.action === 'respawn') {
-        this.restartRequested = this.gen;
-        this.ws = step(this.ws, { e: 'respawned', now });
-        this.d.trace.emit({ kind: 'respawn', key: '', cue: -1, gen: this.gen });
-        this.d.restartAsset(this.gen, `the asset worker stalled (${j.verdict}, ${Math.round(j.forMs)} ms)`);
-        return;
-      }
-      if (j.action === 'picturesOff') {
-        this.d.diag('the asset worker stalled again: pictures off for a minute, slides drawn live');
-        this.d.requestSync();
-        return;
-      }
+      return;
     }
+    this.ws = j.state;
     this.scheduleWatch();
+  }
+
+  /** The link's own lag: judge again one turn later, after the messages queued meanwhile. */
+  private recheck(): void {
+    this.wdCancel = this.d.after(0, () => {
+      this.wdCancel = undefined;
+      this.watchTick(true);
+    });
+  }
+
+  /** A confirmed verdict acts (Q146): trace, the stand-in, the respawn or pictures off. Whether to keep watching. */
+  private act(j: Judgement, now: number): boolean {
+    if (j.verdict !== 'silent' && j.verdict !== 'hung') return true;
+    const e = this.e;
+    this.stalls++;
+    this.d.trace.emit({
+      kind: 'stall',
+      key: '',
+      cue: e?.cue ?? -1,
+      go: e?.go ?? 0,
+      why: j.verdict,
+      gen: this.gen,
+      fresh: j.fresh,
+    });
+    if (j.flipStandin && e && e.shown === 'none') {
+      if (this.slot.get(e.s.layer) === e.siKey) {
+        this.flip(e, e.siKey, 'standin', true);
+        this.d.trace.emit({
+          kind: 'standin',
+          key: e.siKey,
+          cue: e.cue,
+          go: e.go,
+          why: j.verdict,
+          flipSeq: e.flipSeq,
+        });
+      } else this.countNoStandIn(e, 'stall');
+    }
+    if (j.action === 'respawn') {
+      this.restartRequested = this.gen;
+      this.ws = step(this.ws, { e: 'respawned', now });
+      this.d.trace.emit({ kind: 'respawn', key: '', cue: -1, gen: this.gen });
+      this.d.restartAsset(this.gen, `the asset worker stalled (${j.verdict}, ${Math.round(j.forMs)} ms)`);
+      return false;
+    }
+    if (j.action === 'picturesOff') {
+      this.d.diag('the asset worker stalled again: pictures off for a minute, slides drawn live');
+      this.d.requestSync();
+      return false;
+    }
+    return true;
   }
 }

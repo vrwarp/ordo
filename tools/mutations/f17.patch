@@ -5,9 +5,9 @@ Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
 --- a/apps/output/src/picture-fakes.test-util.ts
 +++ b/apps/output/src/picture-fakes.test-util.ts
-@@ -983,7 +983,7 @@
-   private workDone(e: Entry): void {
+@@ -1067,7 +1067,7 @@ export class FakeAssetSide implements AssetSide {
      if (!this.watching || e.mute) return;
+     e.workAt = this.clock.now();
      this.work++;
 -    if (e.role === 'live') this.liveWork++;
 +    this.liveWork++;

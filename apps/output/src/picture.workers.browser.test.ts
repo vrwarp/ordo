@@ -145,6 +145,8 @@ describe.skipIf(!executablePath)(
         `L2 hang: ${JSON.stringify(hang.verdicts)}; verdict - last beat ${(hang.verdicts[0]?.at ?? Number.NaN) - hang.lastBeatAt} ms`,
       );
       expect(hang.verdicts.length, 'verdicts for one 2 s stall').toBe(1);
+      // Q146: the real worker's thread is blocked, so nothing answers the ping: the verdict is confirmed
+      expect(hang.verdicts[0]!.ping, 'the ping of a blocked thread').toBe('confirmed');
       expect(hang.verdicts[0]!.at).toBeGreaterThan(hang.lastProgressAt);
       expect(hang.verdicts[0]!.at).toBeGreaterThan(hang.lastBeatAt);
     }, 180_000);
@@ -226,6 +228,10 @@ describe.skipIf(!executablePath)(
       console.log(`L2 never settles: ${JSON.stringify(never)}`);
       expect(never.beatsAfterStart, 'the thread beats while only awaiting').toBeGreaterThan(5);
       expect(never.verdicts.map((v) => v.verdict)).toEqual(['hung']);
+      // Q146: the real worker answers the ping, naming the job with its stale progress: still confirmed
+      expect(never.verdicts.map((v) => v.ping)).toEqual(['confirmed']);
+      expect(never.pongAges.length, 'pongs naming the hung job').toBeGreaterThan(0);
+      for (const age of never.pongAges) expect(age).toBeGreaterThanOrEqual(400);
       expect(never.reports).toBe(0);
       expect(never.spanEnds).toBe(0);
     }, 180_000);

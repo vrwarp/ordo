@@ -678,9 +678,12 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
    and picture prepare slices are capped at 50 ms so the heartbeat keeps coming, except the slide draw itself, which
    stays one turn of typically 40-53 ms, at most about 100 ms on 2 CPUs, a known exception, Q142; a newly started or
    replaced worker is allowed 400 ms without a heartbeat until its first job ends, Q139, scaled with the window's
-   pixels the same way, 400 x max(1, w x h / (1920 x 1080)) (1600 ms at 3840x2160), Q145): the stand-in or hold
-   image is flipped at once, the worker is replaced, and only the live cue's jobs are sent again; this path may
-   exceed the 150 ms first-draw bound.
+   pixels the same way, 400 x max(1, w x h / (1920 x 1080)) (1600 ms at 3840x2160), Q145; before it acts on either
+   verdict the link pings the worker and waits up to 400 ms: any message of the worker cancels a silent verdict, only
+   progress of the live job (or a reply that names it running with recent progress) cancels a hung one, Q146; the
+   stand-in draw also stays one turn, Q147): once the verdict is confirmed the stand-in or hold image is flipped, the
+   worker is replaced, and only the live cue's jobs are sent again; this path may exceed the 150 ms first-draw
+   bound.
 
 Every GO's older jobs (picture and fallback) are cancelled; the newest live GO's fallback ranks first in the asset
 worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,

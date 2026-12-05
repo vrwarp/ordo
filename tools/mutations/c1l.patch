@@ -6,11 +6,11 @@ Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -213,7 +213,6 @@
+@@ -353,7 +353,6 @@ export function judge(
      fresh: state.warmAt === null,
      state,
    });
 -  if (state.live.length === 0) return out('idle', 'none');
    if (state.firstBeatAt === null) return out('ok', 'none');
-   const silentFor = q.now - state.lastBeatAt;
-   const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
+   // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
+   const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom);

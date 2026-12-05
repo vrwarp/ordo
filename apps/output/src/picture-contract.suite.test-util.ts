@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   type AssetBeat,
+  type AssetPong,
   type FlipAck,
   type FlipLayer,
   type FromRenderPicture,
@@ -581,6 +582,7 @@ export function renderSideContract(
 
 const reports = (o: AssetOut[]) => o.filter((m): m is PictureReport => m.t === 'picture');
 const spans = (o: AssetOut[]) => o.filter((m): m is JobSpan => m.t === 'span');
+const pongsOf = (o: AssetOut[]) => o.filter((m): m is AssetPong => m.t === 'pong');
 const beatsOf = (o: AssetOut[]) => o.filter((m): m is AssetBeat => m.t === 'beat');
 const standIns = (o: AssetOut[]) => o.filter((m): m is StandInReport => m.t === 'standIn');
 const startsOf = (o: AssetOut[]) =>
@@ -984,6 +986,66 @@ export function assetSideContract(
         for (const x of b) expect(x.at).toBeLessThanOrEqual(a.now());
       },
     );
+
+    needs('beats')(
+      'Q146 ping: one pong at the next turn echoing gen and seq, naming the started jobs with their last progress; none without watch or for another generation',
+      () => {
+        const a = make({ hangKey: 'H', durationOf: () => 30 });
+        a.send({ t: 'ping', gen: 0, seq: 1 });
+        a.advance(10);
+        expect(pongsOf(a.take())).toEqual([]);
+        watch(a, 2, 40, 50);
+        a.send({
+          t: 'picture',
+          job: pictureJob('H', { role: 'live', rank: RANK_LIVE_PICTURE, job: 4, go: 1, gen: 2 }),
+        });
+        a.advance(5);
+        const startAt = spans(a.take()).find((x) => x.phase === 'start')?.at;
+        expect(startAt).toBeDefined();
+        a.advance(500);
+        a.take();
+        a.send({ t: 'ping', gen: 1, seq: 2 });
+        a.send({ t: 'ping', gen: 2, seq: 3 });
+        a.advance(1);
+        const p = pongsOf(a.take());
+        expect(p).toEqual([
+          {
+            t: 'pong',
+            gen: 2,
+            seq: 3,
+            at: expect.any(Number),
+            running: [{ key: 'H', job: 4, role: 'live', lastWorkAt: startAt }],
+          },
+        ]);
+        // a hung decode's last progress is its start: the link's HUNG verdict stands (Q146)
+        expect(p[0]!.at - p[0]!.running[0]!.lastWorkAt).toBeGreaterThanOrEqual(500);
+        // a thread held by a stall answers when it is free again, not before
+        a.send({ t: 'stall', ms: 300 });
+        a.send({ t: 'ping', gen: 2, seq: 4 });
+        a.advance(299);
+        expect(pongsOf(a.take())).toEqual([]);
+        a.advance(2);
+        const late = pongsOf(a.take());
+        expect(late.map((x) => x.seq)).toEqual([4]);
+        expect(late[0]!.at).toBeGreaterThanOrEqual(a.now() - 2);
+      },
+    );
+
+    needs('beats')('Q146 ping: a draw that ran a slice reports that slice end as its last progress', () => {
+      const a = make({ durationOf: () => 200 });
+      watch(a, 0, 40, 50);
+      a.send(fallbackSend('F', 'P', { gen: 0, job: 3, go: 1 }));
+      a.advance(120);
+      a.take();
+      a.send({ t: 'ping', gen: 0, seq: 1 });
+      a.advance(60);
+      const p = pongsOf(a.take());
+      expect(p).toHaveLength(1);
+      const r = p[0]!.running.find((x) => x.key === 'F');
+      expect(r).toMatchObject({ job: 3, role: 'live' });
+      // its first slice ended 50 ms after its start: progress, not the start
+      expect(p[0]!.at - r!.lastWorkAt).toBeLessThan(SLICE_CAP_MS + 1);
+    });
 
     needs('beats')('Q9 a hung live job: timer beats go on, liveWork stays flat, liveOpen stays 1', () => {
       const a = make({ hangKey: 'H', durationOf: () => 30 });

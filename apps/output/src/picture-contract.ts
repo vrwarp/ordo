@@ -12,6 +12,7 @@
 
 import type {
   AssetBeat,
+  AssetPong,
   ContentWhat,
   FlipAck,
   JobRank,
@@ -122,6 +123,17 @@ export function freshSilentLimitMs(w: number, h: number): number {
   return FRESH_SILENT_MS * windowScale(w, h);
 }
 
+/**
+ * Owner (Q146): when the watchdog reaches a SILENT or HUNG verdict it does not respawn at once: it posts a `ping` on
+ * the asset port and waits up to this long. Any message of the current generation in that window cancels a SILENT
+ * verdict (a pong, a delayed beat, anything); a HUNG one is cancelled only by progress of the live job, or by a pong
+ * that names the live job running with progress within JOB_HARD_LIMIT_MS. Only a window with nothing of the kind
+ * confirms the verdict, and only a confirmed verdict flips the stand-in, respawns, or counts in the respawn budget.
+ * Why (EFix2 F12): under the 2-CPU load the asset-to-link channel delivered a turning worker's messages 270-430 ms
+ * late, which read as SILENT or HUNG. A frozen worker is caught at most this much later than before.
+ */
+export const PING_CONFIRM_MS = 400;
+
 /** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */
 export const WATCHDOG_KILLS_PER_GO = 1;
 
@@ -135,16 +147,18 @@ export type StallWhy = 'silent' | 'hung';
 export const HEARTBEAT_MS = 40;
 
 /**
- * The stand-in flips at min(GO + 150, the stall verdict). Q123.a's "about 450 ms" is the worst case of HUNG: the
- * 400 ms no-progress limit plus the link's check period and one frame.
+ * The stand-in flips at min(GO + 150, the confirmed stall verdict). Q123.a's "about 450 ms" is the worst case of
+ * HUNG: the 400 ms no-progress limit plus the link's check period and one frame; Q146 adds the ping's wait
+ * (PING_CONFIRM_MS, 400): 850.
  */
-export const WATCHDOG_STANDIN_MS = 450;
+export const WATCHDOG_STANDIN_MS = 850;
 
 /**
- * The stall e2e asserts the stand-in flipped within this long of the injected stall (B1 §1.3): wide enough for a
- * 2-CPU runner, narrow enough to tell a working watchdog (about 450 ms) from none (the 10 s stall).
+ * The stall e2e asserts the respawn within this long of the GO (B1 §1.3): wide enough for a 2-CPU runner, narrow
+ * enough to tell a working watchdog (about 850 ms with Q146's ping) from none (the 10 s stall). 1000 before Q146,
+ * plus the ping's 400.
  */
-export const WATCHDOG_E2E_LIMIT_MS = 1000;
+export const WATCHDOG_E2E_LIMIT_MS = 1400;
 
 /** The injected stall of the watchdog e2e (`stall` message, ms). */
 export const WATCHDOG_E2E_STALL_MS = 10_000;
@@ -171,16 +185,17 @@ export const ADMIT_WINDOW_MS = 200;
  * The most records one GO can put in the link trace (upper bound, not all co-occur): go 1, admit 1, rerank 1,
  * send 3 (fallback, stand-in, next picture), jobstart 3, jobend 3, held 2, fbstart 1, fbcancel 1, pcancel 1, arm 1,
  * flip 1, gone 1, giveup 1, standin 1, stall 1, respawn 1, slice 4 (guidance 72 1.7: the live and the next picture
- * job, a decode and a run each; arm I measured 22 slices in 15 GOs) = 28. The link traces job spans of kind picture,
+ * job, a decode and a run each; arm I measured 22 slices in 15 GOs), ping 1 (Q146: one record a ping, at its
+ * outcome; a cancelled SILENT ping restarts the silence at the cancel, so at most one a silence limit) = 29. The link traces job spans of kind picture,
  * fallback and standin ONLY: spans of slide/image/warm jobs are not per-GO and would unbound this sum. Beats are
- * traced only as 'beatgap' (O11): a generation's new longest gap, fresh and warm apart; that is per generation, not
- * per GO (each record raises the maximum by at least 1 ms), so it is outside this sum.
+ * traced only as 'beatgap' (O11): a generation's new longest gap, fresh, warm and warm-bare (Q147) apart; that is per
+ * generation, not per GO (each record raises a maximum by at least 1 ms), so it is outside this sum.
  */
-export const LINK_TRACE_PER_GO = 28;
+export const LINK_TRACE_PER_GO = 29;
 
 /**
  * Records the link trace ring holds before it wraps (O9): LINK_TRACE_PER_GO x one GO every 150 ms (6.67/s) x 333 s
- * (arm N's window) x 2 = 124,320, rounded up to 2^17. The causal check refuses a trace with dropped > 0, so the
+ * (arm N's window) x 2 = 128,760, rounded up to 2^17. The causal check refuses a trace with dropped > 0, so the
  * ring must hold a whole arm-N run. Memory rule (O9, guidance 12): the ring grows on demand and records only in
  * test mode or with the trace switch on; a venue output allocates nothing for it.
  */
@@ -193,7 +208,9 @@ export const LINK_TRACE_RECORDS = 131_072;
  * the link sent a flipCue that targets a stand-in (`why` 'giveup' or a StallWhy). 'gone': a `pictureGone` read.
  * 'beatgap' (O11): the current generation's longest gap between consecutive beats grew (`gapMs`, on the beats' own
  * `at`; `fresh` when the gap began before the generation's first job end), so a run's longest warm and fresh gaps
- * are the last such records of each kind.
+ * are the last such records of each kind; a warm gap that is one known one-turn draw carries `drawMs` (Q147), and
+ * the longest warm gap WITHOUT it (bare) has records of its own. 'ping' (Q146): one record a watchdog ping, at its
+ * outcome (`outcome`, `by`, `waitMs`); 'stall' and 'respawn' are written only for a confirmed verdict.
  */
 export type LinkTraceKind =
   | 'go'
@@ -214,7 +231,8 @@ export type LinkTraceKind =
   | 'stall'
   | 'respawn'
   | 'beatgap'
-  | 'slice';
+  | 'slice'
+  | 'ping';
 
 /**
  * One link trace record: `seq` its number, `t` Date.now() (trace only), `mono` monoNow() (every comparison), `key`
@@ -266,6 +284,21 @@ export type LinkTraceRecord = {
   /** 'beatgap': the generation's new longest gap between two consecutive beats, on the beats' own `at` (ms). */
   gapMs?: number;
   /**
+   * 'beatgap' (owner Q147): the gap is one known one-turn draw (a slide, fallback or stand-in draw whose span lies in
+   * the gap and covers all of it but at most one beat period, HEARTBEAT_MS): that draw's length (ms). Absent: the gap
+   * is bare. A warm generation's records are new maxima of two series: every warm gap, and the bare ones.
+   */
+  drawMs?: number;
+  /**
+   * 'ping' (owner Q146): the verdict the ping was for is `why`; `outcome` 'cancelled' (a message of the generation,
+   * `by`), 'confirmed' (nothing for PING_CONFIRM_MS: the verdict acts) or 'void' (no live job outstanding any more,
+   * or the verdict no longer holds at the confirmation); `waitMs` from the ping's post to the outcome. The record's
+   * `mono` is the outcome; the post is `mono - waitMs`.
+   */
+  outcome?: 'cancelled' | 'confirmed' | 'void';
+  by?: 'beat' | 'pong' | 'span' | 'slice' | 'report' | 'progress';
+  waitMs?: number;
+  /**
    * 'slice' (the worker's `JobSlice`, guidance 72 1.7): one run of a picture job, `from`..`to` on the worker's
    * monotonic clock (the record's own `mono` is its receipt), `sliceOf` 'run' (on the worker's thread) or 'decode'.
    */
@@ -299,6 +332,7 @@ export const TRACE_REQUIRED = {
   respawn: ['gen'],
   beatgap: ['gen', 'gapMs', 'fresh'],
   slice: ['job', 'gen', 'from', 'to', 'sliceOf'],
+  ping: ['why', 'gen', 'outcome', 'waitMs'],
 } as const satisfies Record<LinkTraceKind, readonly (keyof LinkTraceRecord)[]>;
 
 /** The fields of TRACE_REQUIRED a record lacks ([] when complete). */
@@ -349,6 +383,8 @@ export interface PictureClient {
   onSpan(m: JobSpan): void;
   /** A run of a picture job (guidance 72 1.7): traced for the causal check only. */
   onSlice(m: JobSlice): void;
+  /** The asset worker's answer to the watchdog's ping (Q146). */
+  onPong(m: AssetPong): void;
   /** A slide job's 'done' (a fallback's when `job` is set); called before main's delivery bookkeeping. */
   onFallbackDone(key: string, gen: number | undefined, job: number | undefined): void;
 }

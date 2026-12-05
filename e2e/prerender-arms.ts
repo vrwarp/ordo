@@ -7,6 +7,7 @@ import type { LinkTraceRecord, LinkTraceSnapshot, RingRecord } from '../apps/out
 import {
   HOLD_BOUND_MS,
   PICTURE_FIRST_DRAW_MS,
+  PING_CONFIRM_MS,
   WATCHDOG_E2E_LIMIT_MS,
   WATCHDOG_E2E_STALL_MS,
 } from '../apps/output/src/picture-contract.ts';
@@ -15,6 +16,7 @@ import { armHGate, classifyGo, type HClass } from './armh-classify.ts';
 import {
   armIOutcome,
   beatGaps,
+  o11Judge,
   o11WarmLimit,
   watchdogVerdicts,
   bitmapCounts,
@@ -80,9 +82,10 @@ const STANDIN_REPLACE_MS = 2000;
 /**
  * Stall: GO to the full slide after the watchdog's respawn, under the Supervisor's own 5 s restart (guidance 23).
  * Pinned at 2x the worst of 16 measured S2/S3 runs (C1-int notes, 2026-12-04: 412-1097 ms at taskset 0,1, worst
- * 1097 ms), rounded up; it stays under 4000.
+ * 1097 ms), rounded up (2200), plus Q146's ping wait (PING_CONFIRM_MS, 400: the respawn comes at most that much
+ * later; EFix3); it stays under 4000.
  */
-const STALL_FULL_SLIDE_MS = 2200;
+const STALL_FULL_SLIDE_MS = 2200 + PING_CONFIRM_MS;
 
 type Chaos = {
   killWorker(name: 'render' | 'asset' | 'link'): void;
@@ -169,16 +172,17 @@ function verdictContext(s: Snap, since: number): void {
 export const ARMS_TRACE = { mode: 'retain-on-failure', screenshots: false, snapshots: true } as const;
 
 /**
- * O11: print the run's longest gap between asset beats, fresh and warm generations apart, and the watchdog's
- * verdicts and respawns; in a run with NO fault injected (no chaos hook, no stall) a warm gap of the window's SILENT
- * limit or more, or any verdict or respawn (`watchdogVerdicts`), fails the arm (a defect, not a print). The limit is the window's (Q143, `o11WarmLimit`): 160 ms at 1920x1080 (Q144), 400 ms at 3840x2160.
+ * O11: print the run's longest gap between asset beats, fresh, warm and warm-bare (Q147) apart, the watchdog's pings
+ * (Q146) and its confirmed verdicts and respawns; in a run with NO fault injected (no chaos hook, no stall) the arm
+ * fails on what `o11Judge` names: a warm gap of the window's SILENT limit or more that is not one known one-turn draw
+ * (Q147: such a draw with no confirmed verdict is printed, not failed), or any confirmed verdict or respawn. The
+ * limit is the window's (Q143, `o11WarmLimit`): 160 ms at 1920x1080 (Q144), 400 ms at 3840x2160.
  */
 function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
   const g = beatGaps(s.trace);
   const limit = o11WarmLimit(s.res);
-  console.log(
-    `O11 ${arm}: longest beat gap warm ${g.warm.ms} ms (gen ${g.warm.gen}), fresh ${g.fresh.ms} ms (gen ${g.fresh.gen}); gens ${g.gens.join(',')}; limit ${Math.round(limit * 10) / 10} ms at ${s.res.width}x${s.res.height}; ${faultFree ? 'no fault injected' : 'fault injected'}`,
-  );
+  const j = o11Judge(s.trace, s.res, faultFree);
+  for (const l of j.lines) console.log(`O11 ${arm}: ${l}`);
   if (faultFree && g.warm.ms >= limit) {
     // What the window was doing around the gap (the record that set the longest warm gap ends it).
     const end = s.trace.records.find((r) => r.kind === 'beatgap' && !r.fresh && r.gapMs === g.warm.ms);
@@ -187,14 +191,8 @@ function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
         `O11 ${arm}: records around the gap (ms from its end) ${JSON.stringify(s.trace.records.filter((r) => Math.abs(r.mono - end.mono) <= 300 && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.what ?? r.why ?? '', r.role ?? '', r.cue, r.key.slice(0, 14), Math.round(r.mono - end.mono)]))}`,
       );
   }
-  if (faultFree)
-    expect(g.warm.ms, `O11 ${arm}: a warm generation's beat gap with no fault injected`).toBeLessThan(limit);
-  // EFix2 (O15, Q145): no watchdog verdict and no respawn in a run with no fault injected, fresh generations included.
-  const judged = watchdogVerdicts(s.trace);
-  console.log(`O11 ${arm}: watchdog verdicts and respawns ${JSON.stringify(judged)}`);
-  if (faultFree && judged.length > 0) verdictContext(s, 0);
-  if (faultFree)
-    expect(judged, `O11 ${arm}: a watchdog verdict or respawn with no fault injected`).toEqual([]);
+  if (faultFree && watchdogVerdicts(s.trace).length > 0) verdictContext(s, 0);
+  expect(j.fail, `O11 ${arm}`).toEqual([]);
 }
 
 /** Options of one registration of the arms: which hub, its port, the describe's title. */

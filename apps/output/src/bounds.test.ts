@@ -65,7 +65,10 @@ describe('B1 bounds', () => {
     // Q145: the fresh grace scales the same way from 400, not capped: 1600 ms at 3840x2160.
     expect(C.freshSilentLimitMs(1920, 1080)).toBe(C.FRESH_SILENT_MS);
     expect(C.freshSilentLimitMs(3840, 2160)).toBe(1600);
-    expect(C.WATCHDOG_STANDIN_MS).toBe(450);
+    // Q146: a verdict pings and waits this long for any message of the generation before it acts.
+    expect(C.PING_CONFIRM_MS).toBe(400);
+    // Q123.a's "about 450 ms" plus Q146's ping wait (a frozen worker is caught at most 400 ms later).
+    expect(C.WATCHDOG_STANDIN_MS).toBe(850);
     expect(C.SLICE_CAP_MS).toBe(50);
     expect(C.WATCHDOG_KILLS_PER_GO).toBe(1);
   });
@@ -89,6 +92,10 @@ describe('B1 bounds', () => {
     expect(b).toContain(
       `the ${C.HEARTBEAT_MISS_MS} ms is for a 1920x1080 window and scales with the window's pixels, ${C.HEARTBEAT_MISS_MS} x max(1, w x h / (1920 x 1080)), at most ${C.JOB_HARD_LIMIT_MS} ms (${C.silentLimitMs(3840, 2160)} ms at 3840x2160), Q143, Q144`,
     );
+    expect(b).toContain(
+      `before it acts on either verdict the link pings the worker and waits up to ${C.PING_CONFIRM_MS} ms: any message of the worker cancels a silent verdict, only progress of the live job (or a reply that names it running with recent progress) cancels a hung one, Q146`,
+    );
+    expect(b).toContain('the stand-in draw also stays one turn, Q147');
     expect(b).not.toContain('a job past');
     expect(b).toContain(`may exceed the ${C.PICTURE_FIRST_DRAW_MS} ms first-draw bound`);
   });
@@ -107,6 +114,15 @@ describe('B1 bounds', () => {
     expect(doc).toContain('2560x1440: 711.1 ms; 3840x2160: 1600 ms');
   });
 
+  it("docs/b1-contracts.md states Q146's ping before a verdict with the code's numbers", () => {
+    const doc = flat(readFileSync(`${ROOT}docs/b1-contracts.md`, 'utf8'));
+    expect(doc).toContain(
+      `A SILENT or HUNG verdict first posts \`{t:'ping', gen, seq}\` and waits up to PING_CONFIRM_MS (${C.PING_CONFIRM_MS} ms)`,
+    );
+    expect(doc).toContain('The respawn budget counts confirmed verdicts only');
+    expect(doc).toContain("`{t:'pong', gen, seq, at, running}`");
+  });
+
   it("docs/b1-contracts.md's table lists every constant with the code's value, and nothing else", () => {
     const table = contractTable();
     const code = new Map(numeric.filter(([k]) => !RANKS.has(k)).map(([k, v]) => [k, v]));
@@ -123,7 +139,10 @@ describe('B1 bounds', () => {
   it('the derived values keep their derivations', () => {
     // The stand-in flips after the hard limit plus at least a frame; the e2e limit tells it from the injected stall.
     // (WATCHDOG_STANDIN_MS is the worst case of HUNG: no-progress limit + a frame.)
-    expect(C.WATCHDOG_STANDIN_MS).toBeGreaterThanOrEqual(C.JOB_HARD_LIMIT_MS + C.FRAME_MS_60);
+    // Q146: plus the ping wait before the verdict acts.
+    expect(C.WATCHDOG_STANDIN_MS).toBeGreaterThanOrEqual(
+      C.JOB_HARD_LIMIT_MS + C.PING_CONFIRM_MS + C.FRAME_MS_60,
+    );
     expect(C.WATCHDOG_E2E_LIMIT_MS).toBeGreaterThan(C.WATCHDOG_STANDIN_MS);
     expect(C.WATCHDOG_E2E_LIMIT_MS).toBeLessThan(C.WATCHDOG_E2E_STALL_MS / 2);
     // A capped slice plus a beat fit inside one miss window (50 + 40 < 160): an honest worker is never SILENT.
@@ -143,8 +162,9 @@ describe('B1 bounds', () => {
   it('TRACE_REQUIRED names every kind and only real fields', () => {
     const kinds = Object.keys(C.TRACE_REQUIRED);
     // go arm flip held gone giveup fbstart fbcancel pcancel jobstart jobend send rerank admit standin stall respawn
-    // beatgap (O11: per generation, not per GO) slice (guidance 72 1.7)
-    expect(kinds).toHaveLength(19);
+    // beatgap (O11: per generation, not per GO) slice (guidance 72 1.7) ping (Q146: one record a ping, at its outcome)
+    expect(kinds).toHaveLength(20);
+    expect(C.TRACE_REQUIRED.ping).toEqual(['why', 'gen', 'outcome', 'waitMs']);
     for (const k of kinds) {
       const req: readonly string[] = C.TRACE_REQUIRED[k as C.LinkTraceKind];
       expect(new Set(req).size, k).toBe(req.length);

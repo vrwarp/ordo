@@ -5,12 +5,12 @@ Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -215,7 +215,7 @@
-   });
+@@ -356,7 +356,7 @@ export function judge(
    if (state.live.length === 0) return out('idle', 'none');
    if (state.firstBeatAt === null) return out('ok', 'none');
--  const silentFor = q.now - state.lastBeatAt;
-+  const silentFor = q.now - Math.max(state.lastBeatAt, state.armedAt ?? 0);
+   // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
+-  const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom);
++  const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom, state.armedAt ?? 0);
    const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
    // O15: HUNG only while a counted job (live and started) is out. O4: HUNG is "beats but no progress": a thread
    // that has not beaten for the warm limit is in one long turn, judged by SILENT alone (on a fresh generation that

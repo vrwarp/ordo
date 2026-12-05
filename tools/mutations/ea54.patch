@@ -4,14 +4,13 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > a picture job's run \(JobSlice\) is traced as 'slice' with the worker's times, of the current generation only \(guidance 72 1\.7\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 3fc27aa..c50c015 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -775,7 +775,6 @@ export class PictureLink implements PictureClient {
+@@ -874,7 +874,6 @@ export class PictureLink implements PictureClient {
    /** A run of a picture job of this generation (guidance 72 1.7): traced only, for the causal check per slice. */
    onSlice(m: JobSlice): void {
      this.turn();
 -    if (m.gen !== this.gen) return;
+     this.heard('slice');
+     this.pingCheck();
      this.d.trace.emit({
-       kind: 'slice',
-       key: m.key,

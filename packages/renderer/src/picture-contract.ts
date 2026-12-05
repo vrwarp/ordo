@@ -222,13 +222,18 @@ export type RerankItem = { key: string; job: number; rank: JobRank; role: 'live'
  *   worker's own one-shot timer, with no other event needed. A newer admit replaces the older (and its timer);
  *   goAt null clears at once. `go` 0 for a predicted GO. Live-role jobs and jobs reranked to live are never held.
  * - `stall`: test mode only (the host's chaos hook): block the worker's thread for `ms`, the watchdog's e2e.
+ * - `ping` (owner Q146): the link's watchdog reached a SILENT or HUNG verdict and asks whether the worker of
+ *   generation `gen` still turns before it respawns it. After `watch` of that generation the worker answers at
+ *   its next turn with ONE `pong` (`AssetPong`) echoing `seq`; without `watch`, or for another generation, it
+ *   answers nothing.
  */
 export type ToAssetPicture =
   | { t: 'picture'; job: PictureJob }
   | { t: 'watch'; gen: number; beatMs: number; sliceMs: number }
   | { t: 'rerank'; items: RerankItem[] }
   | { t: 'admit'; goAt: MonoMs | null; windowMs: number; go: number }
-  | { t: 'stall'; ms: number };
+  | { t: 'stall'; ms: number }
+  | { t: 'ping'; gen: number; seq: number };
 
 // ---- asset -> link ----
 
@@ -331,7 +336,24 @@ export type JobSlice = {
   to: MonoMs;
 };
 
-export type FromAssetPicture = PictureReport | StandInReport | AssetBeat | JobSpan | JobSlice;
+/**
+ * The answer to a `ping` (owner Q146), sent at the worker's next turn: `gen` and `seq` echo the ping, `at` is when
+ * it was answered (monoNow()). `running`: the jobs of the picture queue that have STARTED and not ended (a picture
+ * decode, a fallback or stand-in draw), each with its `role` and `lastWorkAt`, the time of its last progress (its
+ * start, a slice end, a read or decode settle). Any message of the generation tells the link the thread turns
+ * (it cancels a SILENT verdict); a HUNG verdict is cancelled only by progress of the live job, or by a pong that
+ * names the live job running with a `lastWorkAt` within JOB_HARD_LIMIT_MS of `at`. A pong is never progress
+ * itself and is never written to the link trace (the link traces the ping's outcome).
+ */
+export type AssetPong = {
+  t: 'pong';
+  gen: number;
+  seq: number;
+  at: MonoMs;
+  running: { key: string; job: number; role: 'live' | 'armed'; lastWorkAt: MonoMs }[];
+};
+
+export type FromAssetPicture = PictureReport | StandInReport | AssetBeat | JobSpan | JobSlice | AssetPong;
 
 // ---- link -> render ----
 

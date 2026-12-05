@@ -1,5 +1,6 @@
 import type { AssetJob, JobRole } from '@ordo/renderer/messages.ts';
 import {
+  type AssetPong,
   ADMIT_WINDOW_MS,
   type FallbackFields,
   type FromAssetPicture,
@@ -161,6 +162,8 @@ type Entry = {
   mute: boolean;
   /** Took its slot (`start`); `startedAt` >= 0 once its host really runs it. */
   startedAt: number;
+  /** Its last progress (its start, a slice end, a read or decode settle): a pong's `lastWorkAt` (Q146). */
+  workAt: number;
   picture?: PictureJob;
   fallback?: { job: FallbackJob; role: JobRole; ids: FallbackFields };
   standIn?: { job: FallbackJob; meta: StandInMeta };
@@ -342,6 +345,21 @@ export class PictureQueue<B extends Bitmap> {
     return this.watching?.sliceMs ?? SLICE_CAP_MS;
   }
 
+  /**
+   * The watchdog's ping (owner Q146): one pong at once (the worker reads this at its next turn), echoing `seq`,
+   * naming the jobs that started and have not ended with their last progress. Nothing without `watch` or for
+   * another generation.
+   */
+  ping(gen: number, seq: number): void {
+    const w = this.watching;
+    if (!w || w.gen !== gen) return;
+    const running: AssetPong['running'] = [];
+    for (const e of this.running)
+      if (!e.mute && e.startedAt >= 0)
+        running.push({ key: e.key, job: e.job, role: e.role, lastWorkAt: e.workAt });
+    this.host.post({ t: 'pong', gen: w.gen, seq, at: this.host.now(), running });
+  }
+
   /** Block the thread (test mode's chaos hook): no beats, starts or settles meanwhile. */
   stall(ms: number): void {
     const t = Math.min(STALL_MAX_MS, Math.max(0, Number.isFinite(ms) ? ms : 0));
@@ -362,6 +380,7 @@ export class PictureQueue<B extends Bitmap> {
         if (e.key === key && !e.mute) {
           mine = true;
           live = e.role === 'live';
+          if (e.startedAt >= 0) e.workAt = this.host.now();
           break;
         }
     this.worked(mine, live);
@@ -490,7 +509,7 @@ export class PictureQueue<B extends Bitmap> {
     if (it.job !== undefined) e.job = it.job;
   }
 
-  private enqueue(e: Omit<Entry, 'n' | 'cancelled' | 'mute' | 'startedAt'>): void {
+  private enqueue(e: Omit<Entry, 'n' | 'cancelled' | 'mute' | 'startedAt' | 'workAt'>): void {
     // In flight (or settled and held) and not cancelled: the newcomer adopts it, one decode, one report.
     const sameWork = (r: Entry) =>
       r.kind === e.kind &&
@@ -509,7 +528,7 @@ export class PictureQueue<B extends Bitmap> {
     }
     // Waiting under the same kind and key: replaced (the link's latest word on it).
     this.waiting = this.waiting.filter((w) => !(w.kind === e.kind && w.key === e.key));
-    this.waiting.push({ ...e, n: this.n++, cancelled: false, mute: false, startedAt: -1 });
+    this.waiting.push({ ...e, n: this.n++, cancelled: false, mute: false, startedAt: -1, workAt: -1 });
     this.pump();
   }
 
@@ -596,6 +615,7 @@ export class PictureQueue<B extends Bitmap> {
         }
         started = true;
         e.startedAt = this.host.now();
+        e.workAt = e.startedAt;
         this.entrySpan(e, 'start');
         this.pump();
         return true;

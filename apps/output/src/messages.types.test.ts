@@ -28,6 +28,7 @@ const TO_ASSET: Record<ToAsset['t'], true> = {
   rerank: true,
   admit: true,
   stall: true,
+  ping: true,
   wanted: true,
   chaos: true,
   bitmapCounts: true,
@@ -83,6 +84,7 @@ const FROM_ASSET: Record<FromAsset['t'], true> = {
   beat: true,
   span: true,
   slice: true,
+  pong: true,
   want: true,
 };
 

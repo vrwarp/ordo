@@ -7,7 +7,7 @@ Expect: apps/output/src/bounds\.test\.ts > B1 bounds > docs/b1-contracts\.md sta
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
 --- a/apps/output/src/picture-contract.ts
 +++ b/apps/output/src/picture-contract.ts
-@@ -119,7 +119,7 @@
+@@ -120,7 +120,7 @@ export function silentLimitMs(w: number, h: number): number {
   * 1080.
   */
  export function freshSilentLimitMs(w: number, h: number): number {
@@ -15,4 +15,4 @@ diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contr
 +  return Math.min(JOB_HARD_LIMIT_MS, FRESH_SILENT_MS * windowScale(w, h));
  }
  
- /** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */
+ /**

@@ -7,6 +7,7 @@ import {
   type FlipCue,
   type FromRenderPicture,
   type LinkTraceRecord,
+  PING_CONFIRM_MS,
   RANK_LIVE_FALLBACK,
   RANK_LIVE_PICTURE,
   type ToRenderPicture,
@@ -17,6 +18,7 @@ import {
 } from './picture-contract.ts';
 import {
   type AssetIn,
+  type AssetOut,
   type FailOf,
   FakeAssetSide,
   FakeRenderSide,
@@ -61,6 +63,8 @@ type Opts = {
   dur?: (key: string) => number;
   failOf?: FailOf;
   blockOf?: (key: string) => number;
+  /** A job of this key never settles (the asset side's HUNG input). */
+  hangKey?: string;
   deadTimers?: boolean;
   /** The sides (default 'fake'). */
   pair?: Pair;
@@ -96,6 +100,7 @@ function rigOn(o: Opts = {}) {
     durationOf: (k: string) => (k.startsWith('si:') ? Math.min(40, o.dur?.(k) ?? 5) : (o.dur?.(k) ?? 20)),
     failOf: o.failOf,
     blockOf: o.blockOf,
+    hangKey: o.hangKey,
   };
   const real = o.pair === 'real';
   const asset = real ? new RealAssetSide(sideOpts) : new FakeAssetSide(sideOpts);
@@ -164,9 +169,22 @@ function rigOn(o: Opts = {}) {
   });
   let live: PicturedSlide | undefined;
   let armed: PicturedSlide | undefined;
+  /** Q146 (F12): asset -> link messages taken before `holdUntil` wait and arrive then, in order (a port delay). */
+  let holdUntil = Number.NEGATIVE_INFINITY;
+  let heldBack: AssetOut[] = [];
+  const fromAsset = (): AssetOut[] => {
+    const got = asset.take();
+    if (clock.now() < holdUntil) {
+      heldBack.push(...got);
+      return [];
+    }
+    const all = [...heldBack, ...got];
+    heldBack = [];
+    return all;
+  };
   const pump = () => {
     for (let i = 0; i < 4; i++) {
-      for (const m of asset.take()) {
+      for (const m of fromAsset()) {
         const now = clock.now();
         if (m.t === 'picture') {
           if (m.outcome === 'delivered' && !o.lostOffer?.(m.key)) {
@@ -187,6 +205,7 @@ function rigOn(o: Opts = {}) {
           pl.onFallbackDone(m.key, m.gen, m.job);
         } else if (m.t === 'beat') pl.onBeat(m);
         else if (m.t === 'span') pl.onSpan(m);
+        else if (m.t === 'pong') pl.onPong(m);
         pl.check();
       }
       for (const m of render.take()) {
@@ -269,6 +288,10 @@ function rigOn(o: Opts = {}) {
     watch(gen = 0) {
       pl.onAssetGen(gen);
       sync();
+    },
+    /** Q146 (F12): the asset port delivers nothing to the link for `ms` from now, then all of it at once. */
+    holdAsset(ms: number) {
+      holdUntil = clock.now() + ms;
     },
     flipCues: () => toRender.filter((m): m is FlipCue & { at0: number } => m.t === 'flipCue'),
     sends: (t: string) => toAsset.filter((m) => m.t === t),
@@ -787,10 +810,21 @@ describe.each<Pair>(['fake', 'real'])(
       t.watch(3);
       t.run(10);
       t.go(1);
-      t.run(600);
+      // Q146: the verdict pings first; nothing answers, so it is confirmed PING_CONFIRM_MS later (and not before)
+      for (let i = 0; i < 1000 && t.sends('ping').length === 0; i++) t.run(1);
+      expect(t.sends('ping')).toEqual([expect.objectContaining({ t: 'ping', gen: 3 })]);
+      expect(t.restarts).toEqual([]);
+      t.run(PING_CONFIRM_MS - 1);
+      expect(t.restarts).toEqual([]);
+      t.run(20);
       expect(t.restarts).toEqual([3]);
+      expect(t.records('ping')).toEqual([
+        expect.objectContaining({ why: 'silent', gen: 3, outcome: 'confirmed', waitMs: PING_CONFIRM_MS }),
+      ]);
       expect(t.records('stall')).toEqual([expect.objectContaining({ why: 'silent', gen: 3, go: 1 })]);
       expect(t.records('respawn')).toEqual([expect.objectContaining({ gen: 3 })]);
+      const sentAt = t.sends('ping')[0]!.at0;
+      expect(t.records('respawn')[0]!.mono - sentAt).toBeGreaterThanOrEqual(PING_CONFIRM_MS);
       // one restart per generation, however long the stall, and a GO meanwhile asks for no second one
       t.run(2000);
       t.go(2);
@@ -798,13 +832,103 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.restarts).toEqual([3]);
     });
 
+    it('Q146 (F12): a delivery delay on the asset port reads as SILENT; the ping waits, the late burst cancels it: no restart, no stall', () => {
+      // Cue 1 warms the generation; cue 2's picture takes 300 ms (a live job outstanding). The asset port then
+      // delivers nothing to the link for 380 ms though the worker turns (F12: 270-430 ms measured on a 2-CPU hub).
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k === pic(2) ? 300 : 30) });
+      t.watch(3);
+      t.run(10);
+      t.go(1);
+      t.run(400);
+      t.go(2);
+      t.run(20);
+      t.holdAsset(380);
+      t.run(1200);
+      expect(t.restarts).toEqual([]);
+      expect(t.records('stall')).toEqual([]);
+      expect(t.records('respawn')).toEqual([]);
+      const pings = t.records('ping');
+      // cancelled by the first message of the late burst (whatever it is: any message of the generation, Q146)
+      expect(pings).toEqual([
+        expect.objectContaining({
+          why: 'silent',
+          gen: 3,
+          outcome: 'cancelled',
+          by: expect.stringMatching(/^(beat|span|slice|report)$/),
+        }),
+      ]);
+      expect(pings[0]!.waitMs).toBeGreaterThan(0);
+      expect(pings[0]!.waitMs).toBeLessThan(PING_CONFIRM_MS);
+      expect(t.sends('ping')).toHaveLength(1);
+      expect(t.pl.stalls).toBe(0);
+      // cue 2's picture still comes
+      expect(t.flipCues().some((f) => f.cue === 2 && f.layers.some((l) => l.key === pic(2)))).toBe(true);
+    });
+
+    it('Q146: HUNG on a decode that never settles: the pong names the job with its stale progress, so the verdict is confirmed at +400', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 30), hangKey: pic(1) });
+      t.watch(3);
+      t.run(10);
+      t.go(1);
+      t.run(400);
+      expect(t.restarts).toEqual([]);
+      t.run(500);
+      expect(t.restarts).toEqual([3]);
+      expect(t.records('ping')).toEqual([
+        expect.objectContaining({ why: 'hung', gen: 3, outcome: 'confirmed', waitMs: PING_CONFIRM_MS }),
+      ]);
+      expect(t.records('stall')).toEqual([expect.objectContaining({ why: 'hung', gen: 3, go: 1 })]);
+    });
+
+    it('Q146: HUNG is cancelled by a pong that names the live job running with recent progress (the link had not received it)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 30), hangKey: pic(1) });
+      t.watch(3);
+      t.run(10);
+      t.go(1);
+      // the HUNG verdict pings (beats arrive, no progress of the started live picture)
+      for (let i = 0; i < 200 && t.sends('ping').length === 0; i++) t.run(5);
+      expect(t.sends('ping')).toHaveLength(1);
+      const p = t.sends('ping')[0]!;
+      if (p.t !== 'ping') throw new Error('not a ping');
+      t.pl.onPong({
+        t: 'pong',
+        gen: 3,
+        seq: p.seq,
+        at: t.clock.now(),
+        running: [{ key: pic(1), job: 0, role: 'live', lastWorkAt: t.clock.now() - 10 }],
+      });
+      expect(t.records('ping')).toEqual([
+        expect.objectContaining({ why: 'hung', outcome: 'cancelled', by: 'pong' }),
+      ]);
+      t.run(300);
+      expect(t.restarts).toEqual([]);
+    });
+
+    it('Q146: a pong of an older generation, or a render message, cancels nothing', () => {
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 3000),
+        blockOf: (k) => (k.startsWith('sl|') ? 10_000 : 0),
+      });
+      t.watch(3);
+      t.run(10);
+      t.go(1);
+      for (let i = 0; i < 200 && t.sends('ping').length === 0; i++) t.run(5);
+      expect(t.sends('ping')).toHaveLength(1);
+      t.pl.onPong({ t: 'pong', gen: 2, seq: 1, at: t.clock.now(), running: [] });
+      t.run(450);
+      expect(t.restarts).toEqual([3]);
+      expect(t.records('ping')).toEqual([expect.objectContaining({ outcome: 'confirmed' })]);
+    });
+
     it('Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 160 ms (the stall record says which)', () => {
       // The stand-in draw of cues 1 and 2 blocks the thread 250 ms when it starts (a first draw on cold fonts): on
       // a fresh generation that is healthy (no restart); once a job of the generation ended, the same silence is
       // SILENT (160 ms, Q144) and the worker is restarted.
+      // Q146: a verdict waits PING_CONFIRM_MS (400) for any message, so the warm block is 600 ms (160 + 400 < 600;
+      // judged at the fresh grace it would be 400 + 400 > 600, no restart).
       const t = rig({
         dur: (k) => (k.startsWith('si:') ? 5 : 30),
-        blockOf: (k) => (k === standInKey(fb(1)) || k === standInKey(fb(2)) ? 250 : 0),
+        blockOf: (k) => (k === standInKey(fb(1)) ? 250 : k === standInKey(fb(2)) ? 600 : 0),
       });
       t.watch(3);
       t.run(10);
@@ -812,12 +936,13 @@ describe.each<Pair>(['fake', 'real'])(
       t.run(600);
       expect(t.restarts).toEqual([]);
       expect(t.records('stall')).toEqual([]);
+      expect(t.records('ping')).toEqual([]);
       // O11: the fresh gap is traced (beatgap, fresh), at least the 250 ms block
       const fresh = t.records('beatgap').filter((r) => r.fresh);
       expect(fresh.at(-1)?.gapMs).toBeGreaterThanOrEqual(250);
       expect(fresh.every((r) => r.gen === 3)).toBe(true);
       t.go(2);
-      t.run(600);
+      t.run(900);
       expect(t.restarts).toEqual([3]);
       expect(t.records('stall')).toEqual([
         expect.objectContaining({ why: 'silent', gen: 3, go: 2, fresh: false }),
@@ -843,11 +968,17 @@ describe.each<Pair>(['fake', 'real'])(
       const k4 = at(silentLimitMs(3840, 2160));
       expect(k4.restarts).toEqual([]);
       expect(k4.records('stall')).toEqual([]);
+      // no verdict at all within its 400 ms limit
+      expect(k4.records('ping')).toEqual([]);
       const warm = k4.records('beatgap').filter((r) => r.fresh === false);
       expect(warm.at(-1)?.gapMs).toBeGreaterThanOrEqual(250);
+      // the 1080 window reaches its verdict at 160 and pings (Q146); the draw's end (a message) cancels it
       const hd = at(undefined);
-      expect(hd.restarts).toEqual([3]);
-      expect(hd.records('stall')).toEqual([expect.objectContaining({ why: 'silent', go: 2, fresh: false })]);
+      expect(hd.records('ping')).toEqual([
+        expect.objectContaining({ why: 'silent', gen: 3, outcome: 'cancelled' }),
+      ]);
+      expect(hd.restarts).toEqual([]);
+      expect(hd.records('stall')).toEqual([]);
     });
 
     it('Q145: a fresh 3840 generation keeps its first draws through a 1000 ms turn (its grace is 1600); a 1080 one does not', () => {
@@ -884,9 +1015,44 @@ describe.each<Pair>(['fake', 'real'])(
       t.go(1);
       t.run(380);
       expect(t.restarts).toEqual([]);
-      t.run(220);
+      // Q146: then the ping waits 400 ms
+      t.run(400);
+      expect(t.restarts).toEqual([]);
+      t.run(100);
       expect(t.restarts).toEqual([4]);
+      expect(t.records('ping')).toEqual([expect.objectContaining({ why: 'silent', outcome: 'confirmed' })]);
       expect(t.records('stall')).toEqual([expect.objectContaining({ why: 'silent', gen: 4, fresh: true })]);
+    });
+
+    it('Q147: a warm gap that is one stand-in draw is traced with the draw (drawMs); one that is not stays bare', () => {
+      // cue 1 warms the generation; cue 2's stand-in draw is one 120 ms turn (a 1080 window: no verdict, 120 < 160)
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 30),
+        blockOf: (k) => (k === standInKey(fb(2)) ? 120 : 0),
+      });
+      t.watch(3);
+      t.run(10);
+      t.go(1);
+      t.run(400);
+      t.go(2);
+      t.run(400);
+      const warm = t.records('beatgap').filter((r) => r.fresh === false);
+      const top = warm.reduce((a, r) => (r.gapMs! > a.gapMs! ? r : a));
+      expect(top.gapMs).toBeGreaterThanOrEqual(120);
+      expect(top.drawMs).toBeGreaterThanOrEqual(120);
+      expect(top.gapMs! - top.drawMs!).toBeLessThanOrEqual(40);
+      // the bare (unexplained) warm gaps stay short
+      expect(Math.max(...warm.filter((r) => r.drawMs === undefined).map((r) => r.gapMs!))).toBeLessThan(120);
+      // a thread stall (no draw) is a bare gap
+      const u = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 30) });
+      u.watch(3);
+      u.run(10);
+      u.go(1);
+      u.run(400);
+      u.asset.send({ t: 'stall', ms: 120 });
+      u.run(400);
+      const bare = u.records('beatgap').filter((r) => r.fresh === false && r.drawMs === undefined);
+      expect(Math.max(...bare.map((r) => r.gapMs!))).toBeGreaterThanOrEqual(120);
     });
 
     it('O11: warm beat gaps are traced apart from fresh ones, a new record only for a longer gap', () => {
@@ -897,8 +1063,14 @@ describe.each<Pair>(['fake', 'real'])(
       t.run(400);
       const warm = t.records('beatgap').filter((r) => r.fresh === false);
       expect(warm.length).toBeGreaterThan(0);
-      // each record is a new maximum of its kind and generation
-      for (let i = 1; i < warm.length; i++) expect(warm[i]!.gapMs!).toBeGreaterThan(warm[i - 1]!.gapMs!);
+      // each record is a new maximum of its kind and generation: of every warm gap, or (Q147) of the bare ones
+      let all = 0;
+      let bare = 0;
+      for (const r of warm) {
+        expect(r.gapMs! > all || (r.drawMs === undefined && r.gapMs! > bare), JSON.stringify(r)).toBe(true);
+        all = Math.max(all, r.gapMs!);
+        if (r.drawMs === undefined) bare = Math.max(bare, r.gapMs!);
+      }
       expect(warm.at(-1)!.gapMs!).toBeLessThan(120);
       const n = t.records('beatgap').length;
       t.run(2000);
@@ -919,7 +1091,8 @@ describe.each<Pair>(['fake', 'real'])(
       expect(g).toEqual([expect.objectContaining({ cue: 1, shown: 'none' })]);
       expect(g[0]!.lateness).toBeLessThan(16);
       expect(t.flipCues()).toEqual([]);
-      t.run(600);
+      // the fresh grace (400) and the ping's wait (400, Q146)
+      t.run(1000);
       expect(t.restarts).toEqual([0]);
       // the respawned generation never beats: it is never judged, so never restarted again, however long
       t.watch(1);

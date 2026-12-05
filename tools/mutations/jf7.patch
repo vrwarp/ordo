@@ -7,15 +7,14 @@ Run: pnpm mutate jf7 -- npx vitest run apps/output/src/picture.workers.browser.t
 Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > the render worker's half, bitmaps across an asset terminate, a decode that never settles
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
-index 9f7a01a..3b58d0d 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -146,7 +146,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
+@@ -236,7 +236,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
          firstBeatAt: s.firstBeatAt ?? ev.at,
          lastBeatAt: Math.max(s.lastBeatAt, ev.at),
          liveWork: ev.liveWork !== undefined ? Math.max(s.liveWork, ev.liveWork) : s.liveWork,
 -        lastLiveWorkAt: rose ? Math.max(s.lastLiveWorkAt, ev.at) : s.lastLiveWorkAt,
 +        lastLiveWorkAt: Math.max(s.lastLiveWorkAt, ev.at),
+         ping: rose ? progressed(s.ping) : s.ping,
        };
      }
-     case 'liveStart':

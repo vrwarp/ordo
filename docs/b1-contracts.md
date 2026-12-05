@@ -25,7 +25,7 @@ drop. The decisions are stated in the header of packages/renderer/src/picture-co
 - D6 watchdog (O4): SILENT = no beat of the current generation for 160 ms at 1920x1080 (Q144; scaled with the
   window, Q143; a fresh generation's grace, Q139, Q145; below); HUNG = beats but no progress (`liveWork` did not rise:
   no slice end, no decode/read settle, no report) of a started live job for 400 ms (O15); judged only with a live job
-  outstanding and after the generation's first beat.
+  outstanding and after the generation's first beat. A verdict acts only after a ping is confirmed (Q146, below).
 - D7 promotion at a GO is `rerank`, never cancel + resend.
 - D8 one spelling: every string value is 'standin' (job kind, span kind, trace kind, `ContentWhat`, `shown`).
 - Picks the freeze made where the guidance left a choice: a span ends at the work's settle, never at an
@@ -102,6 +102,8 @@ Link to asset (`ToAsset`):
 - `{t:'watch', gen, beatMs, sliceMs}`: start the heartbeat (one at once) and the job spans, stamped `gen`; slices
   capped at `sliceMs` (SLICE_CAP_MS).
 - `{t:'stall', ms}`: test mode only, block the thread for `ms` (watchdog e2e).
+- `{t:'ping', gen, seq}` (owner Q146): the watchdog reached a verdict and asks whether the worker turns; after `watch`
+  of `gen` the worker answers at its next turn with one `pong`; otherwise nothing.
 
 Asset to link (`FromAsset`):
 
@@ -116,6 +118,9 @@ Asset to link (`FromAsset`):
 - `{t:'span', phase, key, job, kind, role, lane, pool, gen, at, cancelled?}`: start when the job starts running, end at
   the real settle. `kind` 'picture' | 'fallback' | 'standin' | 'slide' | 'image' | 'warm' | 'other'; `job` 0 and `role`
   'none' for main's unranked jobs. `pool` 'picture' for picture decodes.
+- `{t:'pong', gen, seq, at, running}` (owner Q146): the answer to a ping, at the worker's next turn; `running` lists the
+  queue's jobs that started and have not ended, each `{key, job, role, lastWorkAt}` (its last progress: start, slice
+  end, read or decode settle). Not progress itself and not traced.
 
 Ranks (highest first): a live stand-in (-1, ordering only), R0 the newest live GO's fallback, R1 its picture, R2 the
 next cue's picture (and an armed stand-in), R3 everything else. See "The freeze" for the start rule.
@@ -148,15 +153,16 @@ Render to link (`FromRender`):
   operator's GO.
 
 Link trace (C1, `LinkTraceRecord`): `{seq, t, mono, kind, key, cue}` plus the optional `go, job, jobKind, role, rank,
-what, flipSeq, why, shown, goAt, windowMs, dup, lateness, pool, lane, gen, cancelled`; kinds go, arm, flip, held, gone,
-giveup, fbstart, fbcancel, pcancel, jobstart, jobend, send, rerank, admit, standin, stall, respawn; required fields per
+what, flipSeq, why, shown, goAt, windowMs, dup, lateness, pool, lane, gen, cancelled, fresh, gapMs, drawMs, from, to,
+sliceOf, outcome, by, waitMs`; kinds go, arm, flip, held, gone, giveup, fbstart, fbcancel, pcancel, jobstart, jobend,
+send, rerank, admit, standin, stall, respawn, beatgap, slice, ping; required fields per
 kind: `TRACE_REQUIRED` (checked by `traceMissing`); snapshot `{records, seq, dropped, capacity}`. The causal check
 refuses a trace with `dropped > 0`. The link traces spans of picture, fallback and stand-in jobs only, never beats. It
 records only in test mode or with the trace switch on, growing on demand (O9). A first send for a cue already live
 counts as a GO (`go` record with `mono` = the send), so `go` is always present on 'stall' and 'giveup'.
 
 `PictureClient` (C1): the link's picture half as link-core sees it (`onFlipAck`, `onHeld`, `onGone`, `onRing`,
-`onReport`, `onStandIn`, `onBeat`, `onSpan`, `onFallbackDone`); link-core holds `pictures?: PictureClient` and feeds it
+`onReport`, `onStandIn`, `onBeat`, `onSpan`, `onSlice`, `onPong`, `onFallbackDone`); link-core holds `pictures?: PictureClient` and feeds it
 only from its two port handlers.
 
 Switch: `?picture=off` (test mode only, like `?unitTurnMs=`; C2 parses it): the base path, message stream equal to
@@ -181,14 +187,15 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
 | FRESH_SILENT_MS       | 400    | owner       | Q139: SILENT for a fresh generation at 1920x1080 (scaled, Q145, below); the warm limit after its first job end  |
 | SLICE_CAP_MS          | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                   |
 | WATCHDOG_KILLS_PER_GO | 1      | engineering | stops kill, re-issue, kill for one GO                                                                           |
-| WATCHDOG_STANDIN_MS   | 450    | owner       | Q123.a "about 450 ms": the worst case of HUNG; the flip is at min(GO + 150, verdict)                            |
+| PING_CONFIRM_MS       | 400    | owner       | Q146: a verdict pings the asset port and acts only when nothing of the generation answers in this long          |
+| WATCHDOG_STANDIN_MS   | 850    | owner       | Q123.a "about 450 ms" (the worst case of HUNG) plus Q146's 400 ms ping; the flip is at min(GO + 150, verdict)   |
 | HEARTBEAT_MS          | 40     | engineering | a capped slice plus a beat fit inside one miss window (50 + 40 < 160)                                           |
-| WATCHDOG_E2E_LIMIT_MS | 1000   | engineering | plan 1.3: tells about 450 ms from the 10 s stall                                                                |
+| WATCHDOG_E2E_LIMIT_MS | 1400   | engineering | plan 1.3: tells about 850 ms (Q146) from the 10 s stall; 1000 before Q146, plus its 400                         |
 | WATCHDOG_E2E_STALL_MS | 10000  | engineering | plan 1.3                                                                                                        |
 | RING_STALL_MS         | 25     | engineering | 605d348 (lost, rebuilt); Phase 0 kept it                                                                        |
 | FLIP_RING_RECORDS     | 65536  | engineering | (30 stall runs/s + 4 records a GO x 6.67 GOs/s) x 333 s x 2 = 37,740, rounded to 2^16                           |
-| LINK_TRACE_PER_GO     | 28     | engineering | upper bound of records one GO writes (sum in picture-contract.ts)                                               |
-| LINK_TRACE_RECORDS    | 131072 | engineering | O9: 24 x 6.67 GO/s x 333 s x 2 = 106,560, rounded to 2^17                                                       |
+| LINK_TRACE_PER_GO     | 29     | engineering | upper bound of records one GO writes (sum in picture-contract.ts; Q146 added one 'ping')                        |
+| LINK_TRACE_RECORDS    | 131072 | engineering | O9: 29 x 6.67 GO/s x 333 s x 2 = 128,760, rounded to 2^17                                                       |
 | LAG_METER_MIN_GAP_MS  | 20     | engineering | Q112.a lag meter (gaps of 20 ms and more)                                                                       |
 | ADMIT_WINDOW_MIN_MS   | 170    | measured    | Phase 0, before the 50 ms slice cap: the longest non-preemptible slice, 169.5 ms; re-measure after it           |
 | ADMIT_WINDOW_MS       | 200    | provisional | arm H (C1 M1) sets it; never below ADMIT_WINDOW_MIN_MS                                                          |
@@ -202,6 +209,25 @@ The fresh grace of a generation is `freshSilentLimitMs(w, h)`: 400 x max(1, w x 
 Q145). 1920x1080 and smaller: 400 ms; 2560x1440: 711.1 ms; 3840x2160: 1600 ms. It holds only until the generation's
 first job ends. HUNG (400 ms with no progress of a started live job) is unchanged and, as O4 states it, needs beats: a
 thread that has not beaten for its warm limit is in one long turn and is judged by SILENT (this grace) alone.
+
+Ping before a verdict acts (owner Q146). A SILENT or HUNG verdict first posts `{t:'ping', gen, seq}` and waits up to
+PING_CONFIRM_MS (400 ms) on the asset port. Any message of the current generation in that window (a pong, a delayed
+beat, a span, a report) cancels a SILENT verdict; a HUNG verdict is cancelled only by progress of the live job (a live
+job's work, end or report, a rising `liveWork`) or by a pong that names the live job running with `lastWorkAt` within
+400 ms of the pong's `at` (a decode that never settles reports its start as its last progress, so it stays HUNG). Only a
+window with nothing of the kind confirms the verdict: then, and only then, the stand-in flips (live cue not shown),
+the worker is respawned, and the verdict's state is taken. The respawn budget counts confirmed verdicts only. After a
+cancelled SILENT ping the silence counts from the cancel at the earliest, so one message never starts a ping loop. The
+link traces one 'ping' record per ping at its outcome (`why`, `gen`, `outcome` 'cancelled' | 'confirmed' | 'void',
+`by`, `waitMs`); 'stall' and 'respawn' are written for a confirmed verdict only. A frozen worker is caught at most
+400 ms later than before. Why (EFix2 F12): under the 2-CPU load the asset-to-link channel delivered a turning worker's
+messages 270-430 ms late.
+
+The stand-in draw in one turn (owner Q147). Like the slide draw (Q142), the stand-in draw stays one turn. A warm
+'beatgap' record whose gap is one known one-turn draw (the span of one slide, fallback or stand-in draw of the
+generation lies in the gap and covers all of it but at most one beat period, HEARTBEAT_MS) carries `drawMs`; the longest
+warm gap without it (bare) is traced as its own series. O11 prints, and does not fail, a warm gap over the limit that
+is such a draw when no verdict was confirmed; a bare one over the limit, or any confirmed fault-free respawn, fails.
 
 ## Open decisions that touch the contract
 

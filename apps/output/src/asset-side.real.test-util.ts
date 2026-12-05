@@ -301,6 +301,12 @@ export class RealAssetSide implements AssetSide {
         return this.queue.watch(m.gen, m.beatMs, m.sliceMs);
       case 'stall':
         return this.queue.stall(m.ms);
+      case 'ping': {
+        // Q146: the worker reads the ping only at its next turn (its `at` is then), not while a slice or stall
+        // holds the thread.
+        const { gen, seq } = m;
+        return this.onThread(() => this.queue.ping(gen, seq));
+      }
       default:
         return unhandled(m);
     }

@@ -7,12 +7,12 @@ Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -111,7 +111,7 @@
+@@ -214,7 +214,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
        const rose = ev.liveWork !== undefined && ev.liveWork > s.liveWork;
        // O11: the gap since the previous beat, fresh if it began before the generation's first job end.
        const gap = s.firstBeatAt !== null ? ev.at - s.lastBeatAt : 0;
 -      const warmGap = s.warmAt !== null && s.warmAt <= s.lastBeatAt;
 +      const warmGap = false && s.warmAt !== null && s.warmAt <= s.lastBeatAt;
-       return {
-         ...s,
-         maxGapFresh: !warmGap && gap > s.maxGapFresh ? gap : s.maxGapFresh,
+       // Q147: the gap is one one-turn draw when the newest draw lies in it and leaves at most a beat period of it.
+       const d = s.lastDraw;
+       const drawMs =

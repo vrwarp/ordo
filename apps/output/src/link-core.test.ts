@@ -2165,7 +2165,8 @@ describe('link worker core: B1 pictures (C1)', () => {
       span('end', 'warm', 0, 'none');
       span('start', pj!.key, pj!.job, 'live');
       beat();
-      await tick(250);
+      // Q146: a verdict pings and waits PING_CONFIRM_MS (400) before the restart: 250 ms of silence + 400
+      await tick(650);
       t.close();
       return t.posts.filter((p) => p.t === 'restartWorker');
     };
@@ -2173,6 +2174,76 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(await at(1920, 1080)).toEqual([
       expect.objectContaining({ t: 'restartWorker', name: 'asset', reason: expect.stringMatching(/silent/) }),
     ]);
+  });
+
+  it('Q146: a SILENT verdict pings the asset port; a pong of the current generation cancels it (no restart, the ping traced with its outcome)', async () => {
+    const at = async (answer: boolean) => {
+      const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+      await tick(20);
+      const watch = t.toAsset.find((m) => m.t === 'watch');
+      const gen = watch!.t === 'watch' ? watch!.gen : -1;
+      const pj = t.toAsset.find((m) => m.t === 'picture');
+      const p = pj!.t === 'picture' ? pj!.job : undefined;
+      t.asset.port2.postMessage({
+        t: 'beat',
+        gen,
+        at: monoNow(),
+        why: 'timer',
+        work: 0,
+        liveWork: 0,
+        liveOpen: 1,
+      } satisfies FromAsset);
+      for (const phase of ['start', 'end'] as const)
+        t.asset.port2.postMessage({
+          t: 'span',
+          phase,
+          key: 'warm',
+          job: 0,
+          kind: 'slide',
+          role: 'none',
+          lane: 'l',
+          pool: 'general',
+          gen,
+          at: monoNow(),
+        } satisfies FromAsset);
+      // the worker answers the ping (when it comes) with a pong, as a worker that turns does
+      for (let i = 0; i < 80; i++) {
+        await tick(10);
+        const ping = t.toAsset.find((m) => m.t === 'ping');
+        if (ping && ping.t === 'ping') {
+          if (answer)
+            t.asset.port2.postMessage({
+              t: 'pong',
+              gen: ping.gen,
+              seq: ping.seq,
+              at: monoNow(),
+              running: [{ key: p!.key, job: p!.job, role: 'live', lastWorkAt: monoNow() }],
+            } satisfies FromAsset);
+          break;
+        }
+      }
+      await tick(500);
+      t.close();
+      return {
+        restarts: t.posts.filter((m) => m.t === 'restartWorker'),
+        pings: t.core.traceSnapshot().records.filter((r) => r.kind === 'ping'),
+      };
+    };
+    const answered = await at(true);
+    expect(answered.restarts).toEqual([]);
+    expect(answered.pings).toEqual([
+      expect.objectContaining({ why: 'silent', outcome: 'cancelled', by: 'pong' }),
+    ]);
+    const silent = await at(false);
+    expect(silent.restarts).toEqual([
+      expect.objectContaining({ t: 'restartWorker', name: 'asset', reason: expect.stringMatching(/silent/) }),
+    ]);
+    expect(silent.pings).toEqual([expect.objectContaining({ why: 'silent', outcome: 'confirmed' })]);
   });
 
   it('Q145: the watchdog gives a FRESH 3840x2160 generation 1600 ms (a 700 ms silence is healthy), a fresh 1920x1080 one 400', async () => {
@@ -2201,7 +2272,8 @@ describe('link worker core: B1 pictures (C1)', () => {
         liveWork: 0,
         liveOpen: 1,
       } satisfies FromAsset);
-      await tick(700);
+      // Q146: 700 ms of silence + the 400 ms ping wait
+      await tick(1100);
       t.close();
       return t.posts.filter((p) => p.t === 'restartWorker');
     };

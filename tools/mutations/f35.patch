@@ -3,10 +3,9 @@ Run: pnpm mutate f35 -- npx vitest run apps/output/src/picture-contract.test.ts 
 Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
-index cd3be5c..b44cbe4 100644
 --- a/apps/output/src/picture-fakes.test-util.ts
 +++ b/apps/output/src/picture-fakes.test-util.ts
-@@ -890,7 +890,7 @@ export class FakeAssetSide implements AssetSide {
+@@ -933,7 +933,7 @@ export class FakeAssetSide implements AssetSide {
      this.queue.push({
        ...e,
        n: this.n++,
@@ -14,4 +13,4 @@ index cd3be5c..b44cbe4 100644
 +      cancelled: [...this.running.values()].some((r) => r.key === e.key && r.cancelled),
        mute: false,
        startedAt: -1,
-       settledAt: -1,
+       workAt: -1,

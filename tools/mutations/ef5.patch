@@ -5,11 +5,10 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sid
 Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > O15: a live job the worker has not started is not counted: beats for 2 s, never HUNG; SILENT is still judged
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
-index 9f7a01a..a461f01 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -116,7 +116,7 @@ export function initial(gen: number, silentMs: number = HEARTBEAT_MISS_MS): Watc
- const prune = (r: readonly number[], now: number) => r.filter((t) => t > now - WATCHDOG_RESPAWN_WINDOW_MS);
+@@ -192,7 +192,7 @@ const progressed = (p: PingWait | null): PingWait | null =>
+   p && !p.progressed ? { ...p, progressed: true } : p;
  
  /** O15: the jobs HUNG judges, live and started. */
 -const counted = (s: Pick<WatchdogState, 'live' | 'started'>) => s.live.filter((k) => s.started.includes(k));

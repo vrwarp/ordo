@@ -2108,6 +2108,10 @@ function onJobMessage(m: ToAsset): void {
     case 'admit':
       pictures.admit(m.goAt, m.windowMs, m.go);
       return;
+    case 'ping':
+      // The watchdog's ping (Q146): answered at this turn with a pong; reading it at all proves the thread turns.
+      pictures.ping(m.gen, m.seq);
+      return;
     // Main-thread messages (scope.onmessage handles them): named so that a new member fails the build here.
     // `stall` and `chaos` are the host's chaos hooks (test mode only): never honoured from the link port.
     case 'stall':

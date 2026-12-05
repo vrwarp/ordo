@@ -340,7 +340,7 @@ export type ToAsset =
     }
   /** (main → asset) B1 test mode (guidance 73 1c): read the bitmap counters; answered by a 'bitmapCounts'. */
   | { t: 'bitmapCounts'; id: number }
-  /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, rerank, admit, the stall hook. */
+  /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, rerank, admit, the stall hook, the watchdog's ping (Q146). */
   | ToAssetPicture;
 
 /**
@@ -510,7 +510,7 @@ export type FromAsset =
    * (a short while) instead of a second GET. `n` pairs the answer (`wanted`).
    */
   | { t: 'want'; hash: string; n: number }
-  /** B1 pictures (`picture-contract.ts`): picture and stand-in reports, heartbeats, job spans. */
+  /** B1 pictures (`picture-contract.ts`): picture and stand-in reports, heartbeats, job spans, slices, the pong to a ping (Q146). */
   | FromAssetPicture;
 
 export function fontLoads(fonts: Font[]): FontLoad[] {

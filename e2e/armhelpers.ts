@@ -81,6 +81,8 @@ export async function bitmapCounts(page: Page): Promise<Parameters<typeof bitmap
 export type BeatGaps = {
   fresh: { ms: number; gen: number };
   warm: { ms: number; gen: number };
+  /** Q147: the longest warm gap that is NOT one known one-turn draw (a 'beatgap' record without `drawMs`). */
+  bare: { ms: number; gen: number };
   /** The generations that traced a gap. */
   gens: number[];
 };
@@ -92,15 +94,23 @@ export type BeatGaps = {
  * 1920x1080) or more in a run with no fault injected is a defect to fix, not a print.
  */
 export function beatGaps(trace: LinkTraceSnapshot): BeatGaps {
-  const out: BeatGaps = { fresh: { ms: 0, gen: -1 }, warm: { ms: 0, gen: -1 }, gens: [] };
+  const out: BeatGaps = {
+    fresh: { ms: 0, gen: -1 },
+    warm: { ms: 0, gen: -1 },
+    bare: { ms: 0, gen: -1 },
+    gens: [],
+  };
+  const take = (k: { ms: number; gen: number }, ms: number, gen: number) => {
+    if (ms > k.ms) {
+      k.ms = ms;
+      k.gen = gen;
+    }
+  };
   for (const r of trace.records) {
     if (r.kind !== 'beatgap' || r.gapMs === undefined || r.gen === undefined) continue;
     if (!out.gens.includes(r.gen)) out.gens.push(r.gen);
-    const k = r.fresh ? out.fresh : out.warm;
-    if (r.gapMs > k.ms) {
-      k.ms = r.gapMs;
-      k.gen = r.gen;
-    }
+    take(r.fresh ? out.fresh : out.warm, r.gapMs, r.gen);
+    if (!r.fresh && r.drawMs === undefined) take(out.bare, r.gapMs, r.gen);
   }
   return out;
 }
@@ -123,6 +133,56 @@ export function watchdogVerdicts(
   return trace.records
     .filter((r) => r.kind === 'respawn' || r.kind === 'stall')
     .map((r) => [r.kind, r.why ?? '', r.gen ?? '', r.fresh ?? '', r.cue]);
+}
+
+/** Q146: every watchdog ping of a run, as [why, gen, outcome, by, waitMs, cue]. */
+export function pingOutcomes(
+  trace: LinkTraceSnapshot,
+): [string, number | '', string, string, number, number][] {
+  return trace.records
+    .filter((r) => r.kind === 'ping')
+    .map((r) => [r.why ?? '', r.gen ?? '', r.outcome ?? '', r.by ?? '', r.waitMs ?? Number.NaN, r.cue]);
+}
+
+/**
+ * O11 as the owner's Q146 and Q147 refine it, for one run: printed always; with no fault injected it FAILS on
+ * - a warm beat gap of the window's SILENT limit or more that is not one known one-turn draw (`bare`, Q147);
+ * - such a gap that is one draw while a watchdog verdict was confirmed ('stall' or 'respawn' in the trace);
+ * - any confirmed verdict or respawn (EFix2, O15, Q145, Q147: a confirmed fault-free respawn fails the arm).
+ * A ping cancelled by the worker's own messages (Q146) is printed, never failed: the link did not act on it.
+ */
+export function o11Judge(
+  trace: LinkTraceSnapshot,
+  res: { width: number; height: number },
+  faultFree: boolean,
+): { fail: string[]; lines: string[] } {
+  const g = beatGaps(trace);
+  const limit = o11WarmLimit(res);
+  const lim = Math.round(limit * 10) / 10;
+  const judged = watchdogVerdicts(trace);
+  const lines = [
+    `longest beat gap warm ${g.warm.ms} ms (gen ${g.warm.gen}), bare ${g.bare.ms} ms, fresh ${g.fresh.ms} ms (gen ${g.fresh.gen}); gens ${g.gens.join(',')}; limit ${lim} ms at ${res.width}x${res.height}; ${faultFree ? 'no fault injected' : 'fault injected'}`,
+    `watchdog pings ${JSON.stringify(pingOutcomes(trace))}`,
+    `confirmed verdicts and respawns ${JSON.stringify(judged)}`,
+  ];
+  const fail: string[] = [];
+  if (g.warm.ms >= limit && g.bare.ms < limit) {
+    const top = trace.records.find(
+      (r) => r.kind === 'beatgap' && !r.fresh && r.gapMs === g.warm.ms && r.drawMs !== undefined,
+    );
+    lines.push(
+      `Q147: the warm gap of ${g.warm.ms} ms is one one-turn draw of ${top?.drawMs ?? '?'} ms (gen ${g.warm.gen}); ${judged.length ? 'a verdict was confirmed' : 'no verdict confirmed: printed, not failed'}`,
+    );
+    if (faultFree && judged.length)
+      fail.push(`a warm beat gap of ${g.warm.ms} ms (limit ${lim} ms) with a confirmed watchdog verdict`);
+  }
+  if (faultFree && g.bare.ms >= limit)
+    fail.push(
+      `a warm beat gap of ${g.bare.ms} ms (limit ${lim} ms) with no fault injected, not one one-turn draw`,
+    );
+  if (faultFree && judged.length)
+    fail.push(`a confirmed watchdog verdict or respawn with no fault injected: ${JSON.stringify(judged)}`);
+  return { fail, lines };
 }
 
 /**

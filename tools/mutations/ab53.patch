@@ -3,15 +3,14 @@ Run: pnpm mutate ab53 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > an edit replaces a held stand-in: two sends for one key inside the admit window give one content, of the edited text
 
 diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
-index ed358ac..9580e69 100644
 --- a/apps/output/src/picture-decode.ts
 +++ b/apps/output/src/picture-decode.ts
-@@ -490,7 +490,7 @@ export class PictureQueue<B extends Bitmap> {
+@@ -527,7 +527,7 @@ export class PictureQueue<B extends Bitmap> {
        return;
      }
      // Waiting under the same kind and key: replaced (the link's latest word on it).
 -    this.waiting = this.waiting.filter((w) => !(w.kind === e.kind && w.key === e.key));
 +    this.waiting = this.waiting.filter(() => true);
-     this.waiting.push({ ...e, n: this.n++, cancelled: false, mute: false, startedAt: -1 });
+     this.waiting.push({ ...e, n: this.n++, cancelled: false, mute: false, startedAt: -1, workAt: -1 });
      this.pump();
    }

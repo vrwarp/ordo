@@ -33,6 +33,10 @@ const FULL: Omit<TraceInput, 'kind' | 'key' | 'cue'> = {
   from: 10,
   to: 20,
   sliceOf: 'run',
+  drawMs: 40,
+  outcome: 'confirmed',
+  by: 'beat',
+  waitMs: 400,
 };
 
 describe('B1 link trace (guidance 62 T1, O9)', () => {
@@ -73,6 +77,7 @@ describe('B1 link trace (guidance 62 T1, O9)', () => {
         'jobend',
         'pcancel',
         'slice',
+        'ping',
       ]),
     );
     for (const kind of kinds) {

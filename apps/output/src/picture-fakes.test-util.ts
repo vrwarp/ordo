@@ -1,6 +1,7 @@
 import type { AssetJob, HeldKeys } from '@ordo/renderer/messages.ts';
 import {
   type AssetBeat,
+  type AssetPong,
   type ContentWhat,
   type FallbackFields,
   type FlipLayer,
@@ -576,10 +577,12 @@ export type AssetIn =
   | { t: 'admit'; goAt: MonoMs | null; windowMs: number; go: number }
   | { t: 'cancel'; keys: string[] }
   | { t: 'watch'; gen: number; beatMs: number; sliceMs: number }
-  | { t: 'stall'; ms: number };
+  | { t: 'stall'; ms: number }
+  | { t: 'ping'; gen: number; seq: number };
 
 /** Asset -> link messages under the contract ('done' is a fallback's, as main's slide jobs answer). */
 export type AssetOut =
+  | AssetPong
   | PictureReport
   | StandInReport
   | AssetBeat
@@ -655,6 +658,8 @@ type Entry = {
   /** Of an older generation: settles silently (no span, no report, no beat), its bitmap closed. */
   mute: boolean;
   startedAt: number;
+  /** Its last progress (start, slice end, settle): a pong's `lastWorkAt` (Q146). */
+  workAt: number;
   settledAt: number;
   /** A draw's time left (ms) and whether it waits for its next slice. */
   left: number;
@@ -880,6 +885,20 @@ export class FakeAssetSide implements AssetSide {
         this.block(m.ms);
         this.clock.after(m.ms, () => this.onThread(() => this.pump(true)));
         return;
+      case 'ping': {
+        // Q146: answered at the thread's next turn (not while a slice or a stall holds it), after `watch` of `gen`.
+        const gen = m.gen;
+        const seq = m.seq;
+        this.onThread(() => {
+          if (!this.watching || this.watching.gen !== gen) return;
+          const running: AssetPong['running'] = [];
+          for (const r of this.running.values())
+            if (!r.mute && r.startedAt >= 0)
+              running.push({ key: r.key, job: r.job, role: r.role, lastWorkAt: r.workAt });
+          this.out.push({ t: 'pong', gen, seq, at: this.clock.now(), running });
+        });
+        return;
+      }
     }
   }
 
@@ -890,7 +909,10 @@ export class FakeAssetSide implements AssetSide {
   }
 
   private enqueue(
-    e: Omit<Entry, 'n' | 'cancelled' | 'mute' | 'startedAt' | 'settledAt' | 'left' | 'resume' | 'parked'>,
+    e: Omit<
+      Entry,
+      'n' | 'cancelled' | 'mute' | 'startedAt' | 'workAt' | 'settledAt' | 'left' | 'resume' | 'parked'
+    >,
   ): void {
     // A WAITING job sent again under its key is replaced (by key, as picture-decode.ts): one start, the new job.
     this.queue = this.queue.filter((q) => q.key !== e.key);
@@ -914,6 +936,7 @@ export class FakeAssetSide implements AssetSide {
       cancelled: false,
       mute: false,
       startedAt: -1,
+      workAt: -1,
       settledAt: -1,
       left: 0,
       resume: false,
@@ -1042,6 +1065,7 @@ export class FakeAssetSide implements AssetSide {
   /** A slice ended or a decode settled: progress (a 'work' beat). */
   private workDone(e: Entry): void {
     if (!this.watching || e.mute) return;
+    e.workAt = this.clock.now();
     this.work++;
     if (e.role === 'live') this.liveWork++;
     this.beat('work');
@@ -1060,6 +1084,7 @@ export class FakeAssetSide implements AssetSide {
       return;
     }
     e.startedAt = this.clock.now();
+    e.workAt = e.startedAt;
     this.started.push(e.key);
     this.span(e, 'start');
     if (e.key === this.hangKey) return; // never settles
@@ -1075,6 +1100,7 @@ export class FakeAssetSide implements AssetSide {
         return;
       }
       e.startedAt = this.clock.now();
+      e.workAt = e.startedAt;
       this.started.push(e.key);
       this.span(e, 'start');
       if (e.key === this.hangKey) return; // never settles; the thread stays free
