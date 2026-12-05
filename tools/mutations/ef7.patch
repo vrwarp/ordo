@@ -1,5 +1,6 @@
 ef7: (O15) the chaos 'run' stage holds the decode before its start (as 'decode'): the L2 never-settling decode is no started job and is never judged. Red: apps/output/src/picture.workers.browser.test.ts (a decode that never settles).
 Run: pnpm mutate ef7 -- npx vitest run apps/output/src/picture.workers.browser.test.ts
+Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > the render worker's half, bitmaps across an asset terminate, a decode that never settles
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index 545e6dc..01ecfbc 100644
