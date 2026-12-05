@@ -70,48 +70,48 @@ unlocked work on CPUs 2,3 at nice 19. Logs in the scratchpad (ef/, ef/runs/).
 
 ## 2. Red first (quoted)
 
-| case | red (before the fix) |
-| --- | --- |
-| watchdog Q143 x2 | `TypeError: (0 , silentLimitMs) is not a function` (2 failed, 22 passed) |
-| picture-link Q143 x2 | `expected [ 3 ] to deeply equal []` (a 1080-limit respawn at 3840) |
-| bounds x2 | design/29 chain block and b1-contracts.md texts missing (2 failed, 5 passed) |
-| armhelpers Q143 | `TypeError: (0 , o11WarmLimit) is not a function` |
-| link-core Q143 (wiring) | red through ef2 (1/72) |
-| watchdog O15 x2 | unknown events (every case red), then the O15 rules |
-| picture-link O15 x2 | `expected [ { kind: 'stall', key: '', …(8) } ] to deeply equal []` |
-| L2 never settles (O15) | `{"verdicts":[],"beatsAfterStart":37,...}` with the 'decode' stage |
-| picture-link F2 x2 | `sent again, live: expected [ 'armed' ] to deeply equal [ 'armed', 'live' ]` |
-| link-core O12 | `a base flip of the slide layer: expected [ { t: 'flip', layer: 1, …(4) } ] to deeply equal []` |
-| picture-link O12 x2 | `TypeError: pl.onFallbackFailed is not a function` / `pl.keeps is not a function` |
-| asset worker O12 | `expected [] to deeply equal [ ObjectContaining{…} ]` (no error reply with ids) |
-| picture-link O13 x4 | `the live cue's jobs go out again: expected [] to deeply equal ArrayContaining{…}` |
-| picture-link O13 x4 (D4) | `the armed cue before the live flip: expected [ { t: 'standIn', …(3) }, …(1) ] to deeply equal []` |
-| arm M | `render: the live cue again` (Expected 3, Received null; 20 s), then `Cannot read properties of null (reading 'width')` |
-| link-core O14 | `hub off: expected [ …(3) ] to deeply equal [ Array(1) ]` |
-| arm pre-flip safety | E-arms F4 (6 of 6 seeded files fetched) |
+| case                     | red (before the fix)                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| watchdog Q143 x2         | `TypeError: (0 , silentLimitMs) is not a function` (2 failed, 22 passed)                                                |
+| picture-link Q143 x2     | `expected [ 3 ] to deeply equal []` (a 1080-limit respawn at 3840)                                                      |
+| bounds x2                | design/29 chain block and b1-contracts.md texts missing (2 failed, 5 passed)                                            |
+| armhelpers Q143          | `TypeError: (0 , o11WarmLimit) is not a function`                                                                       |
+| link-core Q143 (wiring)  | red through ef2 (1/72)                                                                                                  |
+| watchdog O15 x2          | unknown events (every case red), then the O15 rules                                                                     |
+| picture-link O15 x2      | `expected [ { kind: 'stall', key: '', …(8) } ] to deeply equal []`                                                      |
+| L2 never settles (O15)   | `{"verdicts":[],"beatsAfterStart":37,...}` with the 'decode' stage                                                      |
+| picture-link F2 x2       | `sent again, live: expected [ 'armed' ] to deeply equal [ 'armed', 'live' ]`                                            |
+| link-core O12            | `a base flip of the slide layer: expected [ { t: 'flip', layer: 1, …(4) } ] to deeply equal []`                         |
+| picture-link O12 x2      | `TypeError: pl.onFallbackFailed is not a function` / `pl.keeps is not a function`                                       |
+| asset worker O12         | `expected [] to deeply equal [ ObjectContaining{…} ]` (no error reply with ids)                                         |
+| picture-link O13 x4      | `the live cue's jobs go out again: expected [] to deeply equal ArrayContaining{…}`                                      |
+| picture-link O13 x4 (D4) | `the armed cue before the live flip: expected [ { t: 'standIn', …(3) }, …(1) ] to deeply equal []`                      |
+| arm M                    | `render: the live cue again` (Expected 3, Received null; 20 s), then `Cannot read properties of null (reading 'width')` |
+| link-core O14            | `hub off: expected [ …(3) ] to deeply equal [ Array(1) ]`                                                               |
+| arm pre-flip safety      | E-arms F4 (6 of 6 seeded files fetched)                                                                                 |
 
 ## 3. Mutation rows of this step (each run red with its Expect lines; `pnpm mutate <id> --run`)
 
-| id | rule broken | red |
-| --- | --- | --- |
-| ef1 | warm SILENT at 120 whatever the window | watchdog Q143, picture-link Q143 x2 (3/111) |
-| ef2 | LinkCore does not pass its size | link-core Q143 (1/72) |
-| ef3 | the scaled limit not capped | watchdog + bounds Q143 cases (4/31) |
-| ef4 | O11 at 120 at every size | armhelpers Q143 (1/5) |
-| ef5 | HUNG counts every job named live | watchdog O15 x2 + picture-link O15 x2 (4/119) |
-| ef6 | the link never feeds jobStop | picture-link O15 x2 (2/93) |
-| ef7 | the chaos 'run' stage does not start the job | L2 browser (1/2), lock |
-| ef8 | LinkCore drops a failed-picture live cue | link-core O12 (1/74); arm S7d (1/1: "cue 9 (GO 2): never flipped") |
-| ef9 | failed fallback reported without ids | asset worker chaos case (1/100) |
-| ef10 | LinkCore does not route the failure | link-core O12 (1/73) |
-| ef11 | the race never keeps a failed-picture cue | picture-link O12 x2 and the failed-picture case (4/87) |
-| ef12 | render restart keeps the job numbers | picture-link O13 x4 (4/93); arm M (1/1: "render: the live cue again") |
-| ef13 | picture files fetched whatever the capability | link-core O14 (1/74); pre-flip safety ("a seeded picture file fetched") |
-| ef14 | a late hub answer does not re-run the file list | link-core O14 'answered late' (first STAYED GREEN; case added; then 1/74) |
-| ef15 | an ended armed picture is promoted | picture-link F2 x2 (2/93) |
-| ef16 | D4 not held on the new renderer | picture-link O13 x4 (4/93); arm M (1/1) |
-| m22 (re-cut) | the gate takes the hub's 'off' as on | pre-flip safety (1/1: "picture-path records with the capability off") |
-| m18e | (existing) + Run line for arm Q2 | S7c 1/1 and Q2 1/1 ("the 1920 window flipped the old picture for the edited slide") |
+| id           | rule broken                                     | red                                                                                 |
+| ------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| ef1          | warm SILENT at 120 whatever the window          | watchdog Q143, picture-link Q143 x2 (3/111)                                         |
+| ef2          | LinkCore does not pass its size                 | link-core Q143 (1/72)                                                               |
+| ef3          | the scaled limit not capped                     | watchdog + bounds Q143 cases (4/31)                                                 |
+| ef4          | O11 at 120 at every size                        | armhelpers Q143 (1/5)                                                               |
+| ef5          | HUNG counts every job named live                | watchdog O15 x2 + picture-link O15 x2 (4/119)                                       |
+| ef6          | the link never feeds jobStop                    | picture-link O15 x2 (2/93)                                                          |
+| ef7          | the chaos 'run' stage does not start the job    | L2 browser (1/2), lock                                                              |
+| ef8          | LinkCore drops a failed-picture live cue        | link-core O12 (1/74); arm S7d (1/1: "cue 9 (GO 2): never flipped")                  |
+| ef9          | failed fallback reported without ids            | asset worker chaos case (1/100)                                                     |
+| ef10         | LinkCore does not route the failure             | link-core O12 (1/73)                                                                |
+| ef11         | the race never keeps a failed-picture cue       | picture-link O12 x2 and the failed-picture case (4/87)                              |
+| ef12         | render restart keeps the job numbers            | picture-link O13 x4 (4/93); arm M (1/1: "render: the live cue again")               |
+| ef13         | picture files fetched whatever the capability   | link-core O14 (1/74); pre-flip safety ("a seeded picture file fetched")             |
+| ef14         | a late hub answer does not re-run the file list | link-core O14 'answered late' (first STAYED GREEN; case added; then 1/74)           |
+| ef15         | an ended armed picture is promoted              | picture-link F2 x2 (2/93)                                                           |
+| ef16         | D4 not held on the new renderer                 | picture-link O13 x4 (4/93); arm M (1/1)                                             |
+| m22 (re-cut) | the gate takes the hub's 'off' as on            | pre-flip safety (1/1: "picture-path records with the capability off")               |
+| m18e         | (existing) + Run line for arm Q2                | S7c 1/1 and Q2 1/1 ("the 1920 window flipped the old picture for the edited slide") |
 
 Re-cut on changed lines, same rule each, each re-run red with every Expect matched: c1l, c1m, c1n, c1o, c1p, c1s
 (it first STAYED GREEN: its case armed a job never started; the case now starts it, O15), f29, jf1, jf2, jf7 (unit
@@ -135,14 +135,14 @@ and L2), m11 (unit and stall S2/S3 under the lock: "respawns in 5 s"), ef1, c1aj
 
 ### The PR-job picture arms (the 20 untagged arms of prerender.spec.ts; their 19 counterparts on the LO hub), 3 runs a hub
 
-| run | hub | window (Z) | result |
-| --- | --- | --- | --- |
-| 1 | no LO | 10:04-10:09 | 20 passed |
-| 1 | LO | 10:09-10:14 | 19 passed |
-| 2 | no LO | 10:14-10:19 | 19 passed, S7c failed O11: warm 126.1 ms at 1920 (gap ends at an armed picture's decode settle, F9) |
-| 2 | LO | 10:19-10:24 | 18 passed, Q2 failed O11: 1920 window warm 121.7 ms (F9) |
-| 3 | no LO | 10:24-10:29 | 20 passed |
-| 3 | LO | 10:29-10:33 | 19 passed |
+| run | hub   | window (Z)  | result                                                                                              |
+| --- | ----- | ----------- | --------------------------------------------------------------------------------------------------- |
+| 1   | no LO | 10:04-10:09 | 20 passed                                                                                           |
+| 1   | LO    | 10:09-10:14 | 19 passed                                                                                           |
+| 2   | no LO | 10:14-10:19 | 19 passed, S7c failed O11: warm 126.1 ms at 1920 (gap ends at an armed picture's decode settle, F9) |
+| 2   | LO    | 10:19-10:24 | 18 passed, Q2 failed O11: 1920 window warm 121.7 ms (F9)                                            |
+| 3   | no LO | 10:24-10:29 | 20 passed                                                                                           |
+| 3   | LO    | 10:29-10:33 | 19 passed                                                                                           |
 
 Every other arm green in every run: stand-in, Q125 jump and away, stall S2-S4, P1 x3, S7a, S7b, S7d (6/6, the stand-in
 at +150..183.3 and nothing else of the cue), S7e, S7f, I, Q, pre-flip safety (0 picture records, 0 seeded files
