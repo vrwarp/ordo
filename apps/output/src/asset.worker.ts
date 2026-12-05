@@ -553,13 +553,13 @@ const pictures = new PictureQueue<ImageBitmap>({
       settled: () => {
         if (go) settled();
       },
-      // Test mode's fallback failure (S7d): the draw throws as a failed slide draw does.
-      run: (steps) =>
-        go
-          ? chaos.fallbackFail
-            ? Promise.reject(new Error('chaos: fallback failed'))
-            : run(job, steps, role)
-          : Promise.resolve(),
+      // Test mode's fallback failure (S7d): the draw fails as a failed slide draw does, reported to the link (O12).
+      run: (steps) => {
+        if (!go) return Promise.resolve();
+        if (!chaos.fallbackFail) return run(job, steps, role);
+        postError(job, new Error('chaos: fallback failed'));
+        return Promise.resolve();
+      },
     });
   },
   standIn: (job, meta, r, settled) => {
@@ -1750,17 +1750,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     done(job, ms, timing, steps, skipped, missing, uncovered, heavy, left.length);
   } catch (err) {
     if (err instanceof Cancelled) return;
-    const d = err instanceof DecodeError ? err : undefined;
-    post({
-      t: 'error',
-      layer: job.layer,
-      key: job.key,
-      error: (err as Error).message || String(err),
-      hash: d?.hash,
-      source: d?.source,
-      cause:
-        err instanceof MissingError ? 'missing' : err instanceof UnavailableError ? 'unavailable' : 'invalid',
-    });
+    postError(job, err);
   } finally {
     release?.();
     units?.release();
@@ -1836,6 +1826,26 @@ function deliver(job: AssetJob, d: Drawn, t0: number): number {
   bitmaps.transferred(list);
   port.postMessage(msg, list);
   return performance.now() - t0;
+}
+
+/**
+ * Say to the link that a job failed. A picture's fallback echoes its generation and job number (O12: the link counts
+ * and logs a failed fallback draw; without them it could not tell it from another job of the same key).
+ */
+function postError(job: AssetJob, err: unknown): void {
+  const d = err instanceof DecodeError ? err : undefined;
+  const ids = fallbackIds.get(job);
+  post({
+    t: 'error',
+    layer: job.layer,
+    key: job.key,
+    error: (err as Error).message || String(err),
+    hash: d?.hash,
+    source: d?.source,
+    cause:
+      err instanceof MissingError ? 'missing' : err instanceof UnavailableError ? 'unavailable' : 'invalid',
+    ...(ids ? { gen: ids.gen, job: ids.job } : {}),
+  });
 }
 
 /** Say to the link that a job was sent, with its lane timing and the characters no face covers. */

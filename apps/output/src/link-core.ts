@@ -771,7 +771,10 @@ export class LinkCore {
       [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
     if (!row) return undefined;
     const pictureKey = `pic|${row.file}|${row.size}`;
-    if (this.pictures?.hasFailed(pictureKey)) return undefined;
+    // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
+    // stays in its race (O12: its stand-in or fallback, never the base path's undrawn slide key over them).
+    if (this.pictures?.hasFailed(pictureKey) && !this.pictures.keeps(d.cueIndex, pictureKey))
+      return undefined;
     const w = Math.min(row.size, PICTURE_MAX_WIDTH);
     return {
       cue: d.cueIndex,
@@ -2811,6 +2814,9 @@ export class LinkCore {
         return;
       }
       case 'error': {
+        // B1 (O12): a picture's fallback draw failed (its generation and job echoed): the race counts and logs it.
+        if (m.gen !== undefined && m.job !== undefined)
+          this.pictures?.onFallbackFailed(m.key, m.gen, m.job, m.error);
         this.inflight.delete(m.key);
         this.inflightRole.delete(m.key);
         this.assetInflight.delete(m.key);
@@ -3212,6 +3218,14 @@ export class LinkCore {
       size: `${this.width}x${this.height}`,
       resyncs: this.gaps,
       invariantResyncs: this.invariantResyncs,
+      pictures: this.pictures
+        ? {
+            giveUps: this.pictures.giveUps,
+            noStandIn: this.pictures.noStandIn,
+            stalls: this.pictures.stalls,
+            fallbackFailed: this.pictures.fallbackFailed,
+          }
+        : null,
       log: [...this.log],
     };
   }

@@ -488,6 +488,12 @@ export type FromAsset =
        */
       /** `missing`: the hub answered 404/410 for the file (retried slowly, logged once). */
       cause?: 'unavailable' | 'invalid' | 'missing';
+      /**
+       * B1 (O12): a picture's fallback draw that failed echoes its generation and job number (as its `done` would),
+       * so the link counts and logs it; absent on any other job's error.
+       */
+      gen?: number;
+      job?: number;
     }
   | {
       t: 'fonts';

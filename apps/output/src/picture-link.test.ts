@@ -73,6 +73,8 @@ type Opts = {
   armH?: ArmHSwitches;
   /** The window's warm SILENT limit (Q143, `silentLimitMs`); absent: the 1080 one. */
   silentMs?: number;
+  /** A fallback draw of these keys fails: the worker answers an 'error' with its ids, not a 'done' (O12). */
+  fallbackFails?: (key: string) => boolean;
   /** Called right after the render side was offered a delivered picture (C1-int R1/R3: an arm that overtakes). */
   afterOffer?: (key: string, offer: (layer: number, key: string, cue: number) => void) => void;
 };
@@ -172,6 +174,8 @@ function rigOn(o: Opts = {}) {
           if (m.outcome === 'delivered')
             render.offer(m.layer, m.key, now, { standIn: { cue: m.cue }, what: 'standin', job: m.job });
           pl.onStandIn(m);
+        } else if (m.t === 'done' && o.fallbackFails?.(m.key)) {
+          pl.onFallbackFailed(m.key, m.gen, m.job, 'chaos: fallback failed');
         } else if (m.t === 'done') {
           render.offer(m.layer, m.key, now, { what: 'fallback', job: m.job, cue: cueOf.get(m.key) ?? -1 });
           pl.onFallbackDone(m.key, m.gen, m.job);
@@ -189,7 +193,8 @@ function rigOn(o: Opts = {}) {
     }
   };
   const sync = () => {
-    if (live) pl.live(live);
+    // As LinkCore (pictureFor): a cue whose picture failed is no longer pictured, unless the race keeps it (O12).
+    if (live && (!pl.hasFailed(live.pictureKey) || pl.keeps(live.cue, live.pictureKey))) pl.live(live);
     else pl.livePlain();
     pl.arm(armed);
     pump();
@@ -495,6 +500,33 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.sends('picture')).toHaveLength(1);
       expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
       expect(t.pl.hasFailed(pic(1))).toBe(true);
+    });
+
+    it('O12 (F3): a picture AND its fallback fail: the stand-in flips at +150 and stays; the failed draw is counted and logged', () => {
+      const t = rig({
+        failOf: (k) => (k.startsWith('pic|') ? 'corrupt' : undefined),
+        fallbackFails: (k) => k === fb(1),
+        dur: (k) => (k.startsWith('si:') ? 5 : 30),
+      });
+      t.watch();
+      t.go(1);
+      t.run(1000);
+      expect(t.pl.hasFailed(pic(1))).toBe(true);
+      expect(t.pl.keeps(1, pic(1)), 'the live cue stays in the race').toBe(true);
+      expect(t.flipCues().map((x) => [x.cue, x.layers[0]!.key, !!x.layers[0]!.standIn])).toEqual([
+        [1, standInKey(fb(1)), true],
+      ]);
+      expect(t.flipCues()[0]!.at0).toBe(150);
+      expect(t.pl.fallbackFailed).toBe(1);
+      expect(t.diag.join('\n')).toMatch(/cue 1: its fallback draw failed \(chaos: fallback failed\)/);
+      // a report of another generation or job is not this race's
+      t.pl.onFallbackFailed(fb(1), 99, 1, 'x');
+      expect(t.pl.fallbackFailed).toBe(1);
+      // the next GO is shown as usual
+      t.go(2);
+      t.run(400);
+      expect(t.flipCues().at(-1)).toMatchObject({ cue: 2 });
+      expect(t.pl.keeps(1, pic(1))).toBe(false);
     });
 
     it('a cue already live when first seen (restore, take-over): it gives up 150 ms after its first send (liveSince)', () => {

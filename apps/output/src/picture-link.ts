@@ -165,6 +165,8 @@ export class PictureLink implements PictureClient {
   noStandIn = 0;
   giveUps = 0;
   stalls = 0;
+  /** O12: fallback draws of this race that failed (the worker's 'error' with their ids). */
+  fallbackFailed = 0;
 
   constructor(d: PictureLinkDeps) {
     this.d = d;
@@ -178,6 +180,15 @@ export class PictureLink implements PictureClient {
   /** Whether pictures may be drawn now (the watchdog's budget, O4). */
   allowed(): boolean {
     return picturesAllowed(this.ws, this.d.now());
+  }
+
+  /**
+   * O12: whether the live cue `cue` with this picture stays in the race though its picture failed (LinkCore keeps it
+   * pictured): its stand-in, fallback or the previous slide (Q131), never the base path's undrawn key over them.
+   */
+  keeps(cue: number, pictureKey: string): boolean {
+    const e = this.e;
+    return !!e && e.cue === cue && e.s.pictureKey === pictureKey;
   }
 
   /** The failed picture keys (LinkCore arms their slides by the live draw). */
@@ -795,6 +806,26 @@ export class PictureLink implements PictureClient {
       to: m.to,
       sliceOf: m.what,
     });
+  }
+
+  /**
+   * O12: a fallback draw of this race failed (the asset worker's 'error' with its generation and job). Counted and
+   * logged; the job ended. What is on screen stays: the stand-in, or the previous slide (Q131); the draw is not sent
+   * again for this showing (a failing draw would loop).
+   */
+  onFallbackFailed(key: string, gen: number, job: number, error: string): void {
+    this.turn();
+    if (gen !== this.gen) return;
+    const e = this.e;
+    const mine = (e && e.s.fallbackKey === key && e.fbJob === job) || this.liveJobs.get(key) === job;
+    if (!mine) return;
+    this.fallbackFailed++;
+    this.d.diag(
+      `cue ${e && e.s.fallbackKey === key ? e.cue : '?'}: its fallback draw failed (${error.slice(0, 80)}); ${e?.shown === 'standin' || (e && this.slot.get(e.s.layer) === e.siKey) ? 'the stand-in stays' : 'the previous slide stays until the stand-in'}`,
+    );
+    this.jobEnded(gen);
+    this.jobStopped(key, gen);
+    this.liveEnd(key, job);
   }
 
   onFallbackDone(key: string, gen: number | undefined, job: number | undefined): void {

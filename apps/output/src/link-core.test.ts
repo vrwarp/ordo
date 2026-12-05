@@ -2175,6 +2175,56 @@ describe('link worker core: B1 pictures (C1)', () => {
     ]);
   });
 
+  it('O12 (F3): the live picture fails, then its fallback draw: the cue stays in the race (no base flip of its undrawn slide key, the fallback not cancelled), the failed draw counted and logged', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(20);
+    const pj = t.toAsset.find((m) => m.t === 'picture');
+    const fj = t.toAsset.find((m) => m.t === 'job' && 'fallback' in m && !!m.fallback);
+    expect(pj && fj, 'the live picture and its fallback are sent').toBeTruthy();
+    const p = pj!.t === 'picture' ? pj!.job : undefined;
+    const f = fj!.t === 'job' ? fj! : undefined;
+    const before = t.toRender.length;
+    const cancelsBefore = t.toAsset.length;
+    t.asset.port2.postMessage({
+      t: 'picture',
+      layer: p!.layer,
+      key: p!.key,
+      gen: p!.gen,
+      job: p!.job,
+      outcome: 'error',
+      error: 'corrupt',
+      cause: 'invalid',
+    } satisfies FromAsset);
+    await tick(30);
+    t.asset.port2.postMessage({
+      t: 'error',
+      layer: 1,
+      key: f!.job.key,
+      error: 'chaos: fallback failed',
+      gen: f!.fallback!.gen,
+      job: f!.fallback!.job,
+    } satisfies FromAsset);
+    await tick(30);
+    t.core.sync();
+    await tick(10);
+    t.close();
+    const later = t.toRender.slice(before);
+    expect(
+      later.filter((m) => m.t === 'flip' && m.layer === 1 && m.key !== ''),
+      'a base flip of the slide layer',
+    ).toEqual([]);
+    const cancelled = t.toAsset.slice(cancelsBefore).flatMap((m) => (m.t === 'cancel' ? m.keys : []));
+    expect(cancelled, 'the fallback cancelled').not.toContain(f!.job.key);
+    const st = t.core.introspect() as { log: string[]; pictures?: { fallbackFailed: number } };
+    expect(st.log.join('\n')).toMatch(/its fallback draw failed \(chaos: fallback failed\)/);
+    expect(st.pictures?.fallbackFailed).toBe(1);
+  });
+
   it('pictures off: the trace (test mode) still marks each GO received, numbered, and its base slide flip sent (arm H off windows)', async () => {
     const t = setup({ picture: 'off', fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     await t.core.start();

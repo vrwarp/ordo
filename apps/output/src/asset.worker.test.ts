@@ -2785,6 +2785,10 @@ describe('asset worker: B1 picture jobs', () => {
     fromMain({ t: 'chaos', fallbackFail: true });
     try {
       expect(await fallback('chff2', 32)).toBe('failed');
+      // O12: the failed draw is reported to the link with the fallback's generation and job
+      expect(replies.filter((r) => r.t === 'error' && r.key === 'chff2')).toEqual([
+        expect.objectContaining({ t: 'error', key: 'chff2', gen: 3, job: 32, error: 'chaos: fallback failed' }),
+      ]);
     } finally {
       fromMain({ t: 'chaos', fallbackFail: false });
     }
