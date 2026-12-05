@@ -214,6 +214,7 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
       { e: 'watch', gen: 1 },
       { e: 'beat', gen: 1, at: 0 },
       { e: 'jobEnd', gen: 1, at: 0 },
+      { e: 'jobStart', key: 'k', gen: 1, now: 1000 },
       { e: 'liveStart', key: 'k', now: 1000 },
     ]);
     expect(judge(u, q(1000)).verdict).toBe('silent');

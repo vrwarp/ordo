@@ -1,15 +1,17 @@
-ef6: (O15, F2) the link never tells the watchdog that a job stopped (a span end): a finished picture named live again is counted. Red: apps/output/src/picture-link.test.ts 'O15 (F2) ...'.
+ef6: (O15, F2) the link never tells the watchdog that a job stopped (span end, report, stand-in report, fallback done): a finished picture named live again is counted. Red: apps/output/src/picture-link.test.ts 'O15 (F2) ...'.
 Run: pnpm mutate ef6 -- npx vitest run apps/output/src/picture-link.test.ts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 2fd3631..72448d7 100644
+index 2fd3631..5e2da5b 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -777,7 +777,6 @@ export class PictureLink implements PictureClient {
-     if (m.phase === 'start')
-       this.ws = step(this.ws, { e: 'jobStart', key: m.key, gen: m.gen, now: this.d.now() });
-     if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
--    if (m.phase === 'end') this.jobStopped(m.key, m.gen);
-     if (m.phase === 'end') this.liveEnd(m.key, m.job);
+@@ -813,7 +813,8 @@ export class PictureLink implements PictureClient {
+ 
+   /** O15: the worker no longer runs a job of `key` (a span end, a report): it is not counted by HUNG. */
+   private jobStopped(key: string, gen: number): void {
+-    this.ws = step(this.ws, { e: 'jobStop', key, gen, at: this.d.now() });
++    void key;
++    void gen;
    }
  
+   /** Q139: a job of the current generation ended (a report, at the link's receipt): the generation is warm. */
