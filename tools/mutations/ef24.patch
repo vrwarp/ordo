@@ -1,0 +1,18 @@
+ef24: (Q146) the link acts on a verdict at once, before its ping is answered (the EFix2 F12 respawn of a turning worker). Red: apps/output/src/picture-link.test.ts 'Q146 (F12): ...' and 'a stalled asset worker ...', link-core.test.ts 'Q146: ...'.
+Run: pnpm mutate ef24 -- npx vitest run apps/output/src/picture-link.test.ts apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms \(a 250 ms silence is healthy\), a 1920x1080 window at 160 \(Q144\)
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > Q146: a SILENT verdict pings the asset port; a pong of the current generation cancels it \(no restart, the ping traced with its outcome\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > a stalled asset worker: SILENT -> the stand-in flips \(live cue not shown\) and a restart of that generation
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -1093,6 +1093,8 @@ export class PictureLink implements PictureClient {
+     }
+     if (j.verdict === 'silent' || j.verdict === 'hung') {
+       // Q146: no action yet: ping the asset port and wait up to PING_CONFIRM_MS for any message of the generation.
++      if (this.act(j, now)) this.scheduleWatch();
++      if (j.action !== 'none') return;
+       const seq = ++this.pingSeq;
+       this.ws = step(this.ws, { e: 'ping', why: j.verdict, seq, now });
+       this.d.postAsset({ t: 'ping', gen: this.gen, seq });

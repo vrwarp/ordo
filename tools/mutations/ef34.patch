@@ -1,0 +1,15 @@
+ef34: (Q146) link-core drops the asset worker's pong. Red: apps/output/src/link-core.test.ts 'Q146: a SILENT verdict pings ...'.
+Run: pnpm mutate ef34 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > Q146: a SILENT verdict pings the asset port; a pong of the current generation cancels it \(no restart, the ping traced with its outcome\)
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -2923,7 +2923,6 @@ export class LinkCore {
+         this.pictures?.onSlice(m);
+         return;
+       case 'pong':
+-        this.pictures?.onPong(m);
+         return;
+       case 'want': {
+         // A worker's read missed OPFS (guidance 63 step 4): if the fill downloads that file, answer once it is

@@ -1,0 +1,16 @@
+ef33: (Q147) O11 no longer fails a bare warm gap over the limit. Red: e2e/armhelpers.test.ts 'an unexplained gap over the limit fails ...'.
+Run: pnpm mutate ef33 -- npx vitest run e2e/armhelpers.test.ts
+Expect: e2e/armhelpers\.test\.ts > Q147 \(owner\): O11 prints, not fails, a warm gap that is one known one-turn draw with no confirmed verdict > an unexplained gap over the limit fails; so does an explained one with a confirmed verdict
+
+diff --git a/e2e/armhelpers.ts b/e2e/armhelpers.ts
+--- a/e2e/armhelpers.ts
++++ b/e2e/armhelpers.ts
+@@ -176,7 +176,7 @@ export function o11Judge(
+     if (faultFree && judged.length)
+       fail.push(`a warm beat gap of ${g.warm.ms} ms (limit ${lim} ms) with a confirmed watchdog verdict`);
+   }
+-  if (faultFree && g.bare.ms >= limit)
++  if (faultFree && g.bare.ms >= limit && g.bare.ms < 0)
+     fail.push(
+       `a warm beat gap of ${g.bare.ms} ms (limit ${lim} ms) with no fault injected, not one one-turn draw`,
+     );

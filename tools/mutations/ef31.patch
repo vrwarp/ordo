@@ -1,0 +1,18 @@
+ef31: (Q147) no warm gap is ever one one-turn draw (every gap bare). Red: apps/output/src/watchdog.test.ts 'a draw span that covers the gap ...', picture-link.test.ts 'Q147: ...'.
+Run: pnpm mutate ef31 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q147: a warm gap that is one stand-in draw is traced with the draw \(drawMs\); one that is not stays bare
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q147: a warm gap that is one stand-in draw is traced with the draw \(drawMs\); one that is not stays bare
+Expect: apps/output/src/watchdog\.test\.ts > B1 watchdog Q147: a warm gap that is one one-turn draw \(owner, 2026-12-05\) > a draw span that covers the gap but for at most a beat period explains it: maxGapWarm keeps it, maxGapWarmBare leaves it out
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -219,7 +219,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
+       const d = s.lastDraw;
+       const drawMs =
+         warmGap &&
+-        gap > 0 &&
++        gap < 0 &&
+         d &&
+         d.from >= s.lastBeatAt &&
+         d.to <= ev.at &&

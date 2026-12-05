@@ -1,0 +1,16 @@
+ef28: (Q146) the respawn budget counts every pinged verdict, cancelled ones too. Red: apps/output/src/watchdog.test.ts 'the budget counts confirmed verdicts only ...'.
+Run: pnpm mutate ef28 -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 watchdog Q146: a ping before a verdict acts \(owner, 2026-12-05\) > SILENT: nothing from the generation for 400 ms confirms; 399 ms waits
+Expect: apps/output/src/watchdog\.test\.ts > B1 watchdog Q146: a ping before a verdict acts \(owner, 2026-12-05\) > the budget counts confirmed verdicts only: pinged verdicts that were cancelled never turn pictures off
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -254,6 +254,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
+           progressed: false,
+           pongRunning: false,
+         },
++        respawns: [...s.respawns, ev.now],
+       };
+     case 'heard':
+       if (ev.gen !== s.gen || !s.ping || s.ping.heard) return s;

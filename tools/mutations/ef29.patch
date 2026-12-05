@@ -1,0 +1,17 @@
+ef29: (Q146) the asset worker never answers a ping. Red: apps/output/src/picture-decode.test.ts 'Q146 ping: ...' (real side), picture.workers.browser.test.ts (L2: no pong names the hung job).
+Run: pnpm mutate ef29 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q146 ping: one pong at the next turn echoing gen and seq, naming the started jobs with their last progress; none without watch or for another generation
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q146 ping: a draw that ran a slice reports that slice end as its last progress
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -352,7 +352,7 @@ export class PictureQueue<B extends Bitmap> {
+    */
+   ping(gen: number, seq: number): void {
+     const w = this.watching;
+-    if (!w || w.gen !== gen) return;
++    if (!w || w.gen !== gen || w) return;
+     const running: AssetPong['running'] = [];
+     for (const e of this.running)
+       if (!e.mute && e.startedAt >= 0)

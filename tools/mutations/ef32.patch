@@ -1,0 +1,20 @@
+ef32: (Q147) any draw of the generation explains a warm gap, wherever it lies and however little of the gap it covers. Red: apps/output/src/watchdog.test.ts 'a draw that covers less of the gap ...'.
+Run: pnpm mutate ef32 -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 watchdog Q147: a warm gap that is one one-turn draw \(owner, 2026-12-05\) > a draw that covers less of the gap \(the rest longer than a beat period\), or lies outside it, does not
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -221,9 +221,9 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
+         warmGap &&
+         gap > 0 &&
+         d &&
+-        d.from >= s.lastBeatAt &&
+-        d.to <= ev.at &&
+-        gap - (d.to - d.from) <= HEARTBEAT_MS
++        d.from >= -Infinity &&
++        d.to <= Infinity &&
++        gap >= 0
+           ? d.to - d.from
+           : null;
+       const newWarm = warmGap && gap > s.maxGapWarm;

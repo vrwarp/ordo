@@ -1,0 +1,18 @@
+ef27: (Q146) a pong naming the live job running cancels HUNG whatever its last progress (a never-settling decode answers pongs). Red: apps/output/src/watchdog.test.ts 'HUNG: a pong naming ...', picture-link.test.ts 'Q146: HUNG on a decode that never settles ...'.
+Run: pnpm mutate ef27 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q146: HUNG on a decode that never settles: the pong names the job with its stale progress, so the verdict is confirmed at \+400
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q146: HUNG on a decode that never settles: the pong names the job with its stale progress, so the verdict is confirmed at \+400
+Expect: apps/output/src/watchdog\.test\.ts > B1 watchdog Q146: a ping before a verdict acts \(owner, 2026-12-05\) > HUNG: a pong naming the live job running with recent progress cancels; stale progress or another job does not
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -264,7 +264,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
+       // progress restarts the HUNG clock (the link had not received it).
+       const live = counted(s);
+       const recent = ev.running.filter(
+-        (r) => live.includes(r.key) && ev.at - r.lastWorkAt < JOB_HARD_LIMIT_MS,
++        (r) => live.includes(r.key),
+       );
+       if (!recent.length || !s.ping) return s;
+       const workAt = Math.max(...recent.map((r) => r.lastWorkAt));
