@@ -73,6 +73,8 @@ type Opts = {
   armH?: ArmHSwitches;
   /** The window's warm SILENT limit (Q143, `silentLimitMs`); absent: the 1080 one. */
   silentMs?: number;
+  /** A delivered picture that never reaches the render side (evicted on arrival): true drops this delivery. */
+  lostOffer?: (key: string) => boolean;
   /** A fallback draw of these keys fails: the worker answers an 'error' with its ids, not a 'done' (O12). */
   fallbackFails?: (key: string) => boolean;
   /** Called right after the render side was offered a delivered picture (C1-int R1/R3: an arm that overtakes). */
@@ -163,7 +165,7 @@ function rigOn(o: Opts = {}) {
       for (const m of asset.take()) {
         const now = clock.now();
         if (m.t === 'picture') {
-          if (m.outcome === 'delivered') {
+          if (m.outcome === 'delivered' && !o.lostOffer?.(m.key)) {
             render.offer(m.layer, m.key, now, { what: 'picture', job: m.job, cue: cueOf.get(m.key) ?? -1 });
             o.afterOffer?.(m.key, (layer, key, cue) =>
               render.offer(layer, key, clock.now(), { what: 'picture', cue }),
@@ -651,34 +653,76 @@ describe.each<Pair>(['fake', 'real'])(
       expect(cancels).not.toContain(pic(2));
     });
 
-    it('O15 (F2): a GO reranks the armed picture whose job already ended (the link no longer counts it held): no job is outstanding, no HUNG, no respawn', () => {
-      // The armed picture of cue 2 is decoded and delivered (its span ended, its report in), then the link reads a
-      // 'gone' of it from the stack, so the GO reranks it live. The worker no longer works on it: no start, end or
-      // report of it follows.
-      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 20) });
+    it('O15 (F2): a GO reranks the armed stand-in whose job already ended (the slot refused it): no job is outstanding, no HUNG, no respawn', () => {
+      // Arm H's `nonext`: cue 2 is armed with its stand-in only; the stand-in is drawn (its span ends) and the slot
+      // gives it up. The GO to cue 2 reranks it live, though the worker no longer works on it; the cue's picture
+      // fails, its fallback is flipped, and the stand-in key stays named live.
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 20),
+        failOf: (k) => (k === pic(2) ? 'corrupt' : undefined),
+        armH: { nonext: true },
+      });
       t.watch(3);
       t.run(10);
       t.go(1, 2);
       let ended = false;
       for (let i = 0; i < 400 && !ended; i++) {
         t.run(1);
-        ended = t.records('jobend').some((r) => r.key === pic(2));
+        ended = t.records('jobend').some((r) => r.key === standInKey(fb(2)));
       }
-      expect(ended, "the armed picture's job ended").toBe(true);
+      expect(ended, "the armed stand-in's job ended").toBe(true);
       t.run(50);
       t.pl.onGone({
         t: 'pictureGone',
         layer: LAYER,
-        key: pic(2),
+        key: standInKey(fb(2)),
         at: t.clock.now(),
         seq: 1e6,
-        slot: 'stack',
+        slot: 'standIn',
         why: 'evicted',
       });
       t.go(2);
-      expect(t.records('rerank').map((r) => r.key)).toContain(pic(2));
+      expect(t.records('rerank').map((r) => r.key)).toContain(standInKey(fb(2)));
       t.run(1500);
+      expect(
+        t
+          .flipCues()
+          .filter((f) => f.cue === 2)
+          .map((f) => f.layers[0]!.key),
+      ).toContain(fb(2));
       expect(t.records('stall')).toEqual([]);
+      expect(t.restarts).toEqual([]);
+    });
+
+    it('F2: a GO to the armed cue whose armed picture was delivered but is not held sends the picture again live (a rerank would wait for nothing)', () => {
+      let lost = 0;
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 20),
+        // the armed picture of cue 2 reaches no render stack (evicted on arrival); its next delivery does
+        lostOffer: (k) => k === pic(2) && lost++ === 0,
+      });
+      t.watch(3);
+      t.run(10);
+      t.go(1, 2);
+      t.run(400);
+      const p2 = () =>
+        (t.sends('picture') as Extract<ToAsset, { t: 'picture' }>[]).filter((m) => m.job.cue === 2);
+      expect(p2().map((m) => m.job.role)).toEqual(['armed']);
+      expect(t.records('held').some((r) => r.key === pic(2))).toBe(false);
+      t.go(2);
+      expect(
+        p2().map((m) => m.job.role),
+        'sent again, live',
+      ).toEqual(['armed', 'live']);
+      const rr = (t.sends('rerank') as Extract<ToAsset, { t: 'rerank' }>[]).flatMap((r) => r.items);
+      expect(rr.map((i) => i.key)).not.toContain(pic(2));
+      t.run(300);
+      expect(
+        t
+          .flipCues()
+          .filter((f) => f.cue === 2)
+          .map((f) => f.layers[0]!.key),
+      ).toContain(pic(2));
       expect(t.restarts).toEqual([]);
     });
 

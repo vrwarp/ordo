@@ -140,7 +140,15 @@ export class PictureLink implements PictureClient {
   private stamped?: { cue: number; go: number };
   private e?: LiveEntry;
   /** The pictured armed cue whose jobs are out: its keys and job numbers. */
-  private armed?: { cue: number; s: PicturedSlide; picJob: number; siJob: number; expectSent: boolean };
+  private armed?: {
+    cue: number;
+    s: PicturedSlide;
+    picJob: number;
+    siJob: number;
+    expectSent: boolean;
+    /** Its picture job ended at the worker (span end or report): nothing of it runs any more (F2). */
+    picEnded?: boolean;
+  };
   /** The live cue's flip was acked 'ok' (D4: only then the next cue is expected). */
   private liveAcked = true;
   /** Arm H `defer`: the newest GO's receipt, and the timer that re-syncs when its window ends. */
@@ -406,13 +414,16 @@ export class PictureLink implements PictureClient {
       flipWhat: 'other',
       noStandInCounted: false,
     };
-    // The armed cue went live: its picture (and stand-in) are promoted, never cancelled and sent again (D7).
+    // The armed cue went live: its picture (and stand-in) are promoted, never cancelled and sent again (D7). A picture
+    // whose job already ENDED at the worker is not promoted (E-arms F2: a rerank of it waits for nothing): when it is
+    // not held it is sent again live (the worker's decode cache makes it quick), else it is flipped. (An armed
+    // stand-in the slot refused stays as it was: the live cue's give-up finds no stand-in, Q131.)
     const a = this.armed;
     if (a && a.cue === s.cue && a.s.pictureKey === s.pictureKey) {
-      e.picJob = a.picJob;
+      e.picJob = a.picEnded ? 0 : a.picJob;
       e.siJob = a.siJob;
       const items: RerankItem[] = [];
-      if (a.picJob && !this.stack.has(s.pictureKey))
+      if (e.picJob && !this.stack.has(s.pictureKey))
         items.push({ key: s.pictureKey, job: a.picJob, rank: RANK_LIVE_PICTURE, role: 'live', go });
       if (a.siJob && this.slot.get(s.layer) !== e.siKey)
         items.push({ key: e.siKey, job: a.siJob, rank: RANK_LIVE_STANDIN, role: 'live', go });
@@ -747,6 +758,7 @@ export class PictureLink implements PictureClient {
     if (m.gen !== this.gen) return;
     this.jobEnded(m.gen);
     this.jobStopped(m.key, m.gen);
+    this.armedEnded(m.key, m.job);
     this.liveEnd(m.key, m.job);
     if (m.outcome === 'delivered') return;
     this.failed.add(m.key);
@@ -766,6 +778,7 @@ export class PictureLink implements PictureClient {
     if (m.gen !== this.gen) return;
     this.jobEnded(m.gen);
     this.jobStopped(m.key, m.gen);
+    this.armedEnded(m.key, m.job);
     this.liveEnd(m.key, m.job);
   }
 
@@ -798,6 +811,7 @@ export class PictureLink implements PictureClient {
       this.ws = step(this.ws, { e: 'jobStart', key: m.key, gen: m.gen, now: this.d.now() });
     if (m.phase === 'end' && !m.cancelled) this.ws = step(this.ws, { e: 'jobEnd', gen: m.gen, at: m.at });
     if (m.phase === 'end') this.jobStopped(m.key, m.gen);
+    if (m.phase === 'end') this.armedEnded(m.key, m.job);
     if (m.phase === 'end') this.liveEnd(m.key, m.job);
   }
 
@@ -849,6 +863,12 @@ export class PictureLink implements PictureClient {
 
   private turn(): void {
     this.lastTurn = this.d.now();
+  }
+
+  /** F2: the armed cue's picture job ended at the worker (a span end, a report). */
+  private armedEnded(key: string, job: number): void {
+    const a = this.armed;
+    if (a && job === a.picJob && key === a.s.pictureKey) a.picEnded = true;
   }
 
   /** O15: the worker no longer runs a job of `key` (a span end, a report): it is not counted by HUNG. */
