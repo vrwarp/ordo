@@ -3,7 +3,7 @@ import { appendFileSync, renameSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { type APIRequestContext, type BrowserContext, type Page, expect, test } from '@playwright/test';
-import type { LinkTraceRecord, RingRecord } from '../apps/output/src/picture-contract.ts';
+import type { LinkTraceRecord, LinkTraceSnapshot, RingRecord } from '../apps/output/src/picture-contract.ts';
 import {
   HOLD_BOUND_MS,
   PICTURE_FIRST_DRAW_MS,
@@ -1708,9 +1708,44 @@ export function pictureArms(o: ArmsOptions): void {
               // again (the screen's own cue mark: a restarted renderer's new ring may hold no flip of a cue it redraws).
               if (what !== 'reload')
                 await expect.poll(gens, { timeout: 20_000, message: `${what}: restarted` }).not.toBe(g0);
-              await expect
-                .poll(() => heldCue(p), { timeout: 20_000, message: `${what}: the live cue again` })
-                .toBe(cue);
+              const t1 = await p.evaluate(() => performance.now());
+              try {
+                await expect
+                  .poll(() => heldCue(p), { timeout: 20_000, message: `${what}: the live cue again` })
+                  .toBe(cue);
+              } catch (err) {
+                // What the link did after the restart (its trace), before failing.
+                const s = await p
+                  .evaluate(() =>
+                    (
+                      window as unknown as { __ordo: { trace: () => Promise<LinkTraceSnapshot> } }
+                    ).__ordo.trace(),
+                  )
+                  .then((trace) => ({ trace }))
+                  .catch((e: Error) => {
+                    console.log(`arm M ${what}: no trace (${e.message})`);
+                    return undefined;
+                  });
+                const st = await p
+                  .evaluate(() => {
+                    const x = (window as unknown as OrdoWin).__ordo.state() as unknown as Record<
+                      string,
+                      unknown
+                    >;
+                    return JSON.stringify({
+                      held: x.held,
+                      keys: x.keys,
+                      inflight: x.inflight,
+                      errors: x.errors,
+                    });
+                  })
+                  .catch(() => '?');
+                console.log(`arm M ${what}: state ${st.slice(0, 1500)}`);
+                console.log(
+                  `arm M ${what}: link records since the restart ${JSON.stringify(s?.trace.records.filter((r) => r.mono >= t1 - 6000 && r.kind !== 'beatgap' && r.kind !== 'slice').map((r) => [r.kind, r.jobKind ?? r.what ?? r.why ?? '', r.role ?? '', r.cue, r.key.slice(0, 14), Math.round(r.mono - t1)]))}`,
+                );
+                throw err;
+              }
               lines.push(
                 `arm M ${what}: workers ${g0} -> ${await gens()}; the live cue ${cue} shown again within ${Date.now() - t0} ms`,
               );

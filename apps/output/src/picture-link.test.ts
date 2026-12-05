@@ -548,17 +548,26 @@ describe.each<Pair>(['fake', 'real'])(
         let slow = false;
         const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : slow ? 1000 : 20) });
         t.watch();
-        t.go(1);
+        t.go(1, 2);
         t.run(300);
         expect(t.flipCues().at(-1)).toMatchObject({ cue: 1, layers: [{ key: pic(1) }] });
         const sends = t.toAsset.length;
         const flips = t.flipCues().length;
         slow = ready === 'nothing';
         t.restartRender();
-        const resent = t.toAsset.slice(sends).map((m) => m.t);
-        expect(resent, "the live cue's jobs go out again").toEqual(
-          expect.arrayContaining(['job', 'picture', 'standIn']),
-        );
+        const resent = t.toAsset.slice(sends);
+        expect(
+          resent.map((m) => m.t),
+          "the live cue's jobs go out again",
+        ).toEqual(expect.arrayContaining(['job', 'picture', 'standIn']));
+        // D4 on the new renderer: the armed cue (2) is armed only after the live cue's flip there is acked, so its
+        // content never competes with the live cue's for the new stacks
+        expect(
+          resent.filter(
+            (m) => (m.t === 'picture' && m.job.cue === 2) || (m.t === 'standIn' && m.meta.cue === 2),
+          ),
+          'the armed cue before the live flip',
+        ).toEqual([]);
         t.run(ready === 'picture' ? 100 : 160);
         const after = t.flipCues().slice(flips);
         expect(after.length, 'a flip of the live cue after the restart').toBeGreaterThan(0);

@@ -260,7 +260,9 @@ export class PictureLink implements PictureClient {
     this.stack.clear();
     this.slot.clear();
     this.missing.clear();
-    this.liveAcked = true;
+    // D4 on the new renderer: with a live cue, the next cue is armed only after its flip there is acked (else the
+    // armed content competes with the live cue's for the new stacks and evicts it, arm M).
+    this.liveAcked = !this.e;
     const e = this.e;
     if (e) {
       e.started = false;
