@@ -1,6 +1,7 @@
 m22: (plan m22, e2e) with the hub's picture capability off the output still takes the picture path for the rows a Go live lists (the gate ignores the hub's answer). Re-cut (EFix): the first form made the hub list the rows, which it does with the capability off anyway (store open, E-arms F4), so after O14 it stayed green. Red: e2e/prerender.spec.ts 'pre-flip safety: ...' (picture-path records with the capability off; a seeded file fetched).
 Build: pnpm -s build
 Run: pnpm mutate m22 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "pre-flip safety" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pre-flip safety, hub without LibreOffice > pre-flip safety: with the capability off and picture rows stored the output takes the base path
 
 diff --git a/apps/output/src/picture-gate.ts b/apps/output/src/picture-gate.ts
 index a5ded26..60d9785 100644
