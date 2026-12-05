@@ -1,4 +1,4 @@
-# EFix2 notes: Q144 base silence 160 ms, Q145 scaled fresh grace, the arm reruns (2026-12-05, 16:21Z-18:00Z)
+# EFix2 notes: Q144 base silence 160 ms, Q145 scaled fresh grace, the arm reruns (2026-12-05, 16:21Z-19:25Z)
 
 Worktree /home/user/wt/EFix2, branch b1r/EFix2, new from origin/claude/gallant-cray-w126y8 1094349 (nothing to
 stash). Read: the plan with every owner-answer section (fifth batch: Q144, Q145, O19), O1-O19, the EFix notes (F9,
@@ -40,32 +40,32 @@ CPUs 2,3 at nice 19. Logs in the scratchpad (ef2/, ef2/runs/).
 
 ## 2. Red first (quoted)
 
-| case                                     | red (before the fix)                                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
-| watchdog Q144 160 / 159                  | `expected 120 to be 160`                                                                   |
-| watchdog Q143, Q144 scaled limit         | `expected 213.33333333333331 to be close to 284.44444444444446`                            |
-| watchdog 2560 window (284.4)             | `expected 'silent' to be 'ok'`                                                             |
-| watchdog Q145 x2                         | `TypeError: (0 , freshSilentLimitMs) is not a function`                                    |
-| watchdog O15 / Q139 first job end        | `expected 'silent' to be 'ok'` (the 120 base)                                              |
-| watchdog Q145 with O4 (HUNG needs beats) | `expected 'hung' to be 'ok'`                                                               |
+| case                                     | red (before the fix)                                                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| watchdog Q144 160 / 159                  | `expected 120 to be 160`                                                                                               |
+| watchdog Q143, Q144 scaled limit         | `expected 213.33333333333331 to be close to 284.44444444444446`                                                        |
+| watchdog 2560 window (284.4)             | `expected 'silent' to be 'ok'`                                                                                         |
+| watchdog Q145 x2                         | `TypeError: (0 , freshSilentLimitMs) is not a function`                                                                |
+| watchdog O15 / Q139 first job end        | `expected 'silent' to be 'ok'` (the 120 base)                                                                          |
+| watchdog Q145 with O4 (HUNG needs beats) | `expected 'hung' to be 'ok'`                                                                                           |
 | picture-link Q145 x2 (fake, real sides)  | `TypeError: (0 , freshSilentLimitMs) is not a function`, then `expected [ 3 ] to deeply equal []` (HUNG at 410, fresh) |
-| link-core Q145 (wiring)                  | `expected [ { t: 'restartWorker', …(3) } ] to deeply equal []`                             |
-| bounds x3                                | `expected 120 to be 160`; `freshSilentLimitMs is not a function`; `expected '213.3' to be '284.4'` |
-| armhelpers Q144                          | `expected 120 to be 160`                                                                   |
-| armhelpers watchdogVerdicts (ef22)       | `expected [ [ 'stall', 'hung', 1, false, 5 ] ] to deeply equal [ …(3) ]`                    |
+| link-core Q145 (wiring)                  | `expected [ { t: 'restartWorker', …(3) } ] to deeply equal []`                                                         |
+| bounds x3                                | `expected 120 to be 160`; `freshSilentLimitMs is not a function`; `expected '213.3' to be '284.4'`                     |
+| armhelpers Q144                          | `expected 120 to be 160`                                                                                               |
+| armhelpers watchdogVerdicts (ef22)       | `expected [ [ 'stall', 'hung', 1, false, 5 ] ] to deeply equal [ …(3) ]`                                               |
 
 14 failed of 210 in the first red run (watchdog, bounds, picture-link, link-core, armhelpers), before any code change.
 
 ## 3. Mutation rows of this step (`pnpm mutate <id> --run`, each red with every Expect matched)
 
-| id   | rule broken                                                 | red        |
-| ---- | ----------------------------------------------------------- | ---------- |
-| ef17 | HEARTBEAT_MISS_MS back at 120 (Q144)                        | 11/41      |
-| ef18 | the watchdog judges a fresh generation at 400 at any size   | 4/124      |
-| ef19 | LinkCore passes the 1080 fresh grace                        | 1/75       |
-| ef20 | the fresh grace capped at 400                               | 6/36       |
-| ef21 | HUNG judged while the thread is silent (O4)                 | 3/124      |
-| ef22 | the arms' check sees only warm stall verdicts               | 1/6        |
+| id   | rule broken                                               | red   |
+| ---- | --------------------------------------------------------- | ----- |
+| ef17 | HEARTBEAT_MISS_MS back at 120 (Q144)                      | 11/41 |
+| ef18 | the watchdog judges a fresh generation at 400 at any size | 4/124 |
+| ef19 | LinkCore passes the 1080 fresh grace                      | 1/75  |
+| ef20 | the fresh grace capped at 400                             | 6/36  |
+| ef21 | HUNG judged while the thread is silent (O4)               | 3/124 |
+| ef22 | the arms' check sees only warm stall verdicts             | 1/6   |
 
 Re-cut on changed lines (same rule each; Expect lines renamed where a test title changed), each re-run red: c1l 2/29,
 c1m 9/29, c1o 1/29, c1p 1/29, c1s 1/29, ef1 4/124, ef2 1/75, ef3 6/36, ef4 1/5, f24 3/7, f29 1/7, jf2 6/124, m11
@@ -92,14 +92,14 @@ red, 2/95).
 
 ### The PR-job picture arms (20 untagged on the no-LO hub; their 19 counterparts on the LO hub), 3 runs a hub
 
-| run | hub   | window (Z)  | result                                                                           |
-| --- | ----- | ----------- | -------------------------------------------------------------------------------- |
-| 1   | no LO | 17:08-17:13 | 20 passed                                                                        |
-| 1   | LO    | 17:13-17:18 | 19 passed                                                                        |
-| 2   | no LO | 17:21-17:26 | 20 passed                                                                        |
-| 2   | LO    | 17:26-17:31 | 19 passed                                                                        |
-| 3   | no LO | 17:31-17:36 | 20 passed                                                                        |
-| 3   | LO    | 17:36-17:41 | 18 passed, Q2 failed: the 1920 window's warm SILENT respawn at cue 10 (F12)      |
+| run | hub   | window (Z)  | result                                                                      |
+| --- | ----- | ----------- | --------------------------------------------------------------------------- |
+| 1   | no LO | 17:08-17:13 | 20 passed                                                                   |
+| 1   | LO    | 17:13-17:18 | 19 passed                                                                   |
+| 2   | no LO | 17:21-17:26 | 20 passed                                                                   |
+| 2   | LO    | 17:26-17:31 | 19 passed                                                                   |
+| 3   | no LO | 17:31-17:36 | 20 passed                                                                   |
+| 3   | LO    | 17:36-17:41 | 18 passed, Q2 failed: the 1920 window's warm SILENT respawn at cue 10 (F12) |
 
 Warm gaps in the PR sets: 1920 windows with no fault at most 138.5 ms (arm I, LO run 2); arm Q
 (3840) w 49.4-123.3 ms, f 77.8-277.3 ms, no verdict; arm Q2 3840 f up to 430.3 ms (no-LO run 1) without a respawn
@@ -191,8 +191,36 @@ Warm gaps in the PR sets: 1920 windows with no fault at most 138.5 ms (arm I, LO
   loosened. Before push 2 of this continuation (18:22Z-18:25Z): typecheck 0, lint 0 errors, vitest apps/output +
   packages/renderer + e2e + tools 3040 passed (the first try, 18:17Z, failed only c1ad's stale patch, re-cut).
 
-## 8. Open (plan items of this step not done)
+## 8. Continuation 3 (19:13Z-19:25Z): arm Q2 and S7c again at ac49814
 
-- Arm Q2 is not 15/15: 1 O11 failure in 15 runs (F14, 165.2 ms on the 1920 window, LO hub). The 160 ms limit was
-  not loosened. F12 (fault-free respawns) did not recur here but its cause is unchanged (A2).
+Code under test identical to 340764d (only notes changed since; the e2e build of 18:10:57Z is after the last code
+commit 7d7023f). Lock per run, `taskset -c 0,1`, not niced, retries 0, ORDO_PRERENDER=on, ARMS_DUMP on for Q2.
+
+- Arm Q2, LO hub, 10 runs 19:14Z-19:18Z: 10/10 green. 1920 w 55-72.3 ms (limit 160), f 32.4-118.8 ms; 3840 w
+  61.1-250.2 ms (limit 400), f 100.1-482 ms (inside the 1600 grace). No verdict, no respawn. F14 (the 165.2 ms
+  1920 gap of continuation 2) did not recur.
+- Arm Q2, no-LO hub, 5 runs 19:18Z-19:20Z: 3 green, 2 red, both the 3840 window at cue 10's live picture with no
+  fault injected (F12 recurred). 1920 w 56.5-81.1 ms, no verdict in 5/5. 3840 w 118.9-285 ms.
+  - Run 1: `["stall","hung",0,false,10]`, respawn. The live picture's decode ran 160 ms and settled 237 ms before
+    the verdict (worker stamps), its work beat and slice posted then; the link received them, with the job end,
+    only 32.7 ms AFTER the verdict. The last counted progress it had was the fallback's end 507 ms before.
+  - Run 3: `["stall","silent",0,false,10]`, respawn, although the longest gap between beat STAMPS in that window
+    was 170 ms (limit 400). The link received nothing on the asset port from -364.7 ms to +30.2 ms, then one burst:
+    four beats (gaps 26.3, 28.9, 36.6, 170 ms), the live picture's decode slice (ended -24.8 ms) and the fallback's
+    job end. Meanwhile the link turned (the render side's 'held' of the fallback reached it at -12.1 ms), so the lag
+    meter did not defer.
+  - Both are F12: a delivery delay of 270-400 ms on the asset-to-link MessageChannel ('la', host.ts) under the
+    2-CPU load, not a silent or hung asset thread. Not fixed: every fix changes the contract (ask A2, unanswered).
+- S7c, no-LO hub, 5 runs 19:20Z-19:21Z: 5/5 green; w 43.7-115.2 ms, f 33.4-186.5 ms; no verdict, no respawn.
+- PR-job picture arms 3 a hub: not re-run; the three sets per hub of section 7 (340764d, 20/20 x3 and 19/19 x3) ran
+  the same code as this head.
+- Whole suite (O18): the run at e40a141 (section 7) stands; nothing outside these notes changed since.
+
+Arm Q2 over continuations 2 and 3 (30 runs): LO 19/20, no-LO 8/10; fault-free respawns 2 of 30 (both no-LO, 3840,
+F12), one O11 failure (F14, LO, 1920, 165.2 ms). No limit loosened.
+
+## 9. Open (plan items of this step not done)
+
+- Arm Q2 is not green on every run: F12 (asset-to-link delivery delay read as SILENT/HUNG; 2 of 5 no-LO runs at
+  ac49814, 7 of 33 at f173caf) needs the owner's choice (A2); F14 (1 of 30). Limits not loosened.
 - ab44-ab47 Expect lines: need a WebGPU-capable runner (unchanged).
