@@ -1,0 +1,18 @@
+ef20: (Q145) the fresh grace capped at 400 like the warm limit (400 at 3840, not 1600). Red: apps/output/src/watchdog.test.ts and bounds.test.ts (the Q145 cases).
+Run: pnpm mutate ef20 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the owner-pinned values are the decided ones
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > docs/b1-contracts\.md states Q143's scaled SILENT limit \(Q144's base\) and Q145's scaled grace with the code's numbers
+
+diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
+--- a/apps/output/src/picture-contract.ts
++++ b/apps/output/src/picture-contract.ts
+@@ -119,7 +119,7 @@
+  * 1080.
+  */
+ export function freshSilentLimitMs(w: number, h: number): number {
+-  return FRESH_SILENT_MS * windowScale(w, h);
++  return Math.min(JOB_HARD_LIMIT_MS, FRESH_SILENT_MS * windowScale(w, h));
+ }
+ 
+ /** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */

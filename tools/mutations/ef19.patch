@@ -1,0 +1,16 @@
+ef19: (Q145) LinkCore does not pass its window's fresh grace to the picture link (every window judged as 1080). Red: apps/output/src/link-core.test.ts 'Q145: the watchdog gives a FRESH 3840x2160 generation ...'.
+Run: pnpm mutate ef19 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > Q145: the watchdog gives a FRESH 3840x2160 generation 1600 ms \(a 700 ms silence is healthy\), a fresh 1920x1080 one 400
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -715,7 +715,7 @@
+         // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
+         silentMs: silentLimitMs(this.width, this.height),
+         // Q145: so does the fresh grace (1600 ms at 3840x2160).
+-        freshMs: freshSilentLimitMs(this.width, this.height),
++        freshMs: freshSilentLimitMs(1920, 1080),
+       });
+       if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
+     }

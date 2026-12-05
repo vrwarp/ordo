@@ -1,0 +1,18 @@
+ef18: (Q145) the watchdog judges a fresh generation at 400 ms whatever the window (the scaled grace ignored). Red: apps/output/src/watchdog.test.ts 'Q145: a fresh 3840 generation ...' and picture-link.test.ts 'Q145: a fresh 3840 generation keeps ...'.
+Run: pnpm mutate ef18 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q145: a fresh 3840 generation keeps its first draws through a 1000 ms turn \(its grace is 1600\); a 1080 one does not
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q145: a fresh 3840 generation keeps its first draws through a 1000 ms turn \(its grace is 1600\); a 1080 one does not
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > Q145: a fresh 3840 generation is SILENT at 1600 ms, not at 1599; its first job end brings the warm 400; `watch` keeps both limits
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -216,7 +216,7 @@
+   if (state.live.length === 0) return out('idle', 'none');
+   if (state.firstBeatAt === null) return out('ok', 'none');
+   const silentFor = q.now - state.lastBeatAt;
+-  const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
++  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
+   // O15: HUNG only while a counted job (live and started) is out. O4: HUNG is "beats but no progress": a thread
+   // that has not beaten for the warm limit is in one long turn, judged by SILENT alone (on a fresh generation that
+   // is the Q145 grace; on a warm one SILENT's limit is reached first anyway).
