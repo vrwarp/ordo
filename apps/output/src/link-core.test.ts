@@ -2323,6 +2323,11 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(await run(() => Promise.reject(new Error('offline'))), 'no answer').toEqual([media]);
     expect(await run(on, 'off'), '?picture=off').toEqual([media]);
     expect(await run(on), 'on').toEqual([pic, baked, media].sort());
+    // on, but the hub's answer comes after the state: the picture files follow it
+    let answer!: (v: { prerender?: unknown }) => void;
+    const late = new Promise<{ prerender?: unknown }>((r) => (answer = r));
+    setTimeout(() => answer({ prerender: 'on' }), 25);
+    expect(await run(() => late), 'on, answered late').toEqual([pic, baked, media].sort());
   });
 
   it('the fill never fetches a file only a 3840 picture row names (screenFiles, guidance 63 step 1a)', async () => {
