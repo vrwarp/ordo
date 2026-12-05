@@ -192,6 +192,7 @@ Each mutation is a committed patch under tools/mutations/<id>.patch applied by a
 | ef20 | watchdog, bounds             | fresh grace capped at 400 (Q145)                                                                                                                             | Q145 values and docs                                        |
 | ef21 | watchdog, picture-link       | HUNG judged while the thread is silent (O4 'beats but no progress')                                                                                          | Q145 with O4; fresh 3840 long first draw                    |
 | ef22 | armhelpers (arms' O11 check) | fault-free check misses fresh verdicts and respawns                                                                                                          | watchdogVerdicts unit case                                  |
+| ef23 | picture-link                 | a flipAck 'missing' of what was held at the GO sends only the fallback (no expectFlip, no live stand-in; F13)                                                | F13 not-ready GO after a missing ack (fake and real sides)  |
 
 Unit-only items that remain (listed in the PR as pins, not proofs): the contract-order pin between link send order and stack behaviour on the fakes (real pair covered by C1-int), A2b/U6-style stack cases not reproducible end to end, and anything else the review lens 4 finds without an e2e.
 

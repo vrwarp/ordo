@@ -135,7 +135,8 @@ Render to link (`FromRender`):
 
 - `{t:'flipAck', seq, cue, outcome, missing?}` ('ok' | 'missing' | 'unsupported'): revalidated on receipt. 'missing'
   names the keys no longer held and NO layer flips; the link starts their fallback at once (never waits for the
-  give-up). A missing stand-in key: nothing flips, the previous frame stays, no retry. An 'ok' flip protects its keys
+  give-up). The GO is then a not-ready GO (Q119, F13): the expectFlip, the fallback, the picture if it has no job and
+  the live stand-in if the slot lacks it, in that turn. A missing stand-in key: nothing flips, the previous frame stays, no retry. An 'ok' flip protects its keys
   until it presents.
 - `{t:'pictureHeld', layer, key, at, seq, slot, cue, job, what}` (`slot` 'stack' | 'standIn') for every content KEPT.
 - `{t:'pictureGone', layer, key, at, seq, slot, why}` (`why` 'evicted' | 'refused' | 'released') for a key never
