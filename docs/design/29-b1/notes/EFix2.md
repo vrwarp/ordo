@@ -144,8 +144,47 @@ Warm gaps in the PR sets: 1920 windows with no fault at most 138.5 ms (arm I, LO
   every PR-set arm with no fault.
 - F10 closed for fresh windows: no fresh respawn in any run (3840 fresh gaps up to 430.3 ms).
 
-## 7. Open (plan items of this step not done)
+## 7. Continuation 2 (18:03Z-19:10Z): F13 fixed, the reruns at the new head
 
-- Arm Q2 with no fault-free respawn on either hub: not reached (F12, 7 of 33 runs; asked, A2).
-- Arm K green on the LibreOffice hub: 2 of 4 (F13).
+### F13: a GO whose held slide is gone at the flip
+
+- Dumps (ARMS_DUMP now also writes the snap of a J/K run with a lost GO, `<dump>.<arm>.json`): arm K hook, LO hub,
+  4 runs at 0f70fd0 18:05Z-18:09Z, 1 green, 3 red, always GO 13 (cue 4, a revisit): the GO's turn sent the picture
+  first and then the fallback, and no stand-in. LinkCore's `held` said cue 4's slide was in the stack (drawn at an
+  earlier visit), so `drive` took the held path and flipped it; the render side answered 'missing'; `onFlipAck` set
+  `needFallback` and called `drive`, which only sent the fallback: `e.started` was already true, so no expectFlip
+  (the stack refused the slide: no 'held' for it) and no live stand-in (the give-up at +155 found nothing, Q131
+  count), and the picture flipped at +183.6 / +193.9 / +204.1 ms (bound 183.3).
+- Fix (picture-link.ts `onFlipAck`): a 'missing' ack makes the GO a not-ready GO (Q119): `e.started = false`
+  before `drive`, so the same turn posts the expectFlip, the fallback, the picture if it has no job and the live
+  stand-in. b1-contracts.md (flipAck) says so.
+- Red first: picture-link.test.ts 'F13: a flipAck 'missing' of the fallback held at the GO makes it a not-ready GO
+  ...' on both sides: `an expectFlip for the slide layer: expected undefined to match object { cue: 1 }` (2 failed).
+  Mutation ef23 (`e.started = true`, the old behaviour): `ef23 run 1 2/97 red, 2/97 failed, every Expect matched`.
+  c1ad re-cut on the changed lines (same rule), re-run red (its 2 Expect cases, plus the 2 F13 cases also red).
+- Arm K after the fix (build 18:11Z): LO hub 5/5 green (18:11Z-18:15Z), no-LO 2/2 green (18:15Z-18:17Z); hook
+  halves 25/25 ok in all 7, no verdict.
+
+### Runs at 340764d (lock, `taskset -c 0,1`, retries 0, ORDO_PRERENDER=on)
+
+- PR-job picture arms, 3 a hub, 18:25Z-18:54Z: no LO 20/20, 20/20, 20/20; LO 19/19, 19/19, 19/19. Fault-free 1920
+  warm gaps at most 117.7 ms; the only verdicts are the stall arms' injected ones.
+- Arm Q2, LO hub, 10 runs 18:54Z-18:58Z: 9 green, 1 red (run 4: O11, the 1920 window's warm gap 165.2 ms over 160;
+  no verdict, no respawn). 1920 w 58.1-165.2 ms; 3840 w 102.5-225.8 ms, f 33.7-502.8 ms (inside the 1600 grace).
+  Run 4's gap ends with the ARMED stand-in job of cue 10 (jobstart -140 ms, jobend 0) right after the live
+  picture's decode: a 140 ms stand-in draw on the asset thread under the 2-CPU load (F14).
+- Arm Q2, no-LO hub, 5 runs 18:57Z-18:59Z: 5/5 green; 1920 w 57.1-82.3 ms; 3840 w 108.4-173.2 ms, f up to 163.3 ms.
+- S7c, no-LO hub, 5 runs 18:59Z-19:01Z: 5/5 green; w 43.3-57 ms, f 41.8-143.2 ms; no verdict.
+- No fault-free respawn and no watchdog verdict in any of these 20 Q2/S7c runs (F12 did not recur: 0 of 15 Q2 runs,
+  against 7 of 33 before; not claimed fixed, nothing in the watchdog changed).
+- F12, more evidence from the LO dump run 2 (0f70fd0): the link recorded nothing for 463 ms before the verdict, read
+  ONE beat 0.3 ms before it, and the rest 20-30 ms after it. The link's lag meter (`now - lastTurn`, `lastTurn` set by
+  any asset message) read 0.3 ms, so the one-turn deferral did not apply; measured on the tick's own lateness it
+  would have deferred. Whether a deferral would have been enough is not known (the rest arrived 20 ms later). Not
+  changed: part of ask A2.
+
+## 8. Open (plan items of this step not done)
+
+- Arm Q2 is not 15/15: 1 O11 failure in 15 runs (F14, 165.2 ms on the 1920 window, LO hub). The 160 ms limit was
+  not loosened. F12 (fault-free respawns) did not recur here but its cause is unchanged (A2).
 - ab44-ab47 Expect lines: need a WebGPU-capable runner (unchanged).
