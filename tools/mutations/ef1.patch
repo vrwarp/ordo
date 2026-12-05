@@ -1,5 +1,8 @@
 ef1: (Q143) the watchdog judges a warm generation at 120 ms whatever the window (the scaled limit ignored). Red: apps/output/src/watchdog.test.ts 'Q143: a 2560x1440 window ...' and picture-link.test.ts 'Q143: a 3840 window keeps ...'.
 Run: pnpm mutate ef1 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q143: a 3840 window keeps a warm generation through a 250 ms turn \(its limit is 400\); a 1080 window does not
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q143: a 3840 window keeps a warm generation through a 250 ms turn \(its limit is 400\); a 1080 window does not
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > Q143: a 2560x1440 window is SILENT at its scaled limit \(213\.3 ms\), a 3840 window at 400; `watch` keeps the limit; the fresh grace stays 400
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 index e9d0f10..6d24a5c 100644

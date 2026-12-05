@@ -1,5 +1,6 @@
 ef2: (Q143) LinkCore does not pass its window's limit to the picture link (every window judged as 1080). Red: apps/output/src/link-core.test.ts 'Q143: the watchdog judges a 3840x2160 window ...'.
 Run: pnpm mutate ef2 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms \(a 250 ms silence is healthy\), a 1920x1080 window at 120
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index 99dd042..2667308 100644
