@@ -365,3 +365,9 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - **O16.** The unattributed-wait bound against the off arm stays print-only. The base path's message stream is not changed, not even in test mode.
 - **O17.** O11 is judged over the whole run, as built.
 - **O18.** apps/hub review2 item 6 and pptx-scene smartart M6 are pre-existing load-sensitive wall-clock tests, identical on main 4c712d2. They are not changed in B1 and are not loosened. The gate runs the unit suite under the heavy lock with nothing else heavy running. A failure of either is re-run once alone and reported in the PR as load-sensitive. Any other failure is red. A follow-up issue is listed in guidance 36.
+
+## Owner answers (fifth batch, 2026-12-05)
+
+- **Q144, base silence limit 160 ms (owner).** HEARTBEAT_MISS_MS becomes 160. The warm SILENT limit is 160 × max(1, w×h / (1920×1080)), capped at 400. So 1920×1080 is 160 ms and 3840×2160 is 400 ms. O11's warm-gap rule uses that limit. This replaces Q143's 120 ms base and the 120 ms in Q123a and O4.
+- **Q145, the fresh grace scales too (owner).** A fresh or respawned generation's grace is 400 × max(1, w×h / (1920×1080)): 400 ms at 1080 and 1600 ms at 3840. It holds only until the generation's first job ends. HUNG (400 ms with no progress on a started live job) is unchanged.
+- **O19.** O15 is read this way, as built: HUNG counts only started, not-ended live jobs, and SILENT is judged while any live job is outstanding, started or not.
