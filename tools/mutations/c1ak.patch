@@ -2,13 +2,13 @@ c1ak: the link fills every manifest file, 3840-only picture files included (guid
 Run: pnpm mutate c1ak -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > the fill never fetches a file only a 3840 picture row names \(screenFiles, guidance 63 step 1a\)
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index e7a862f..1b4bcf2 100644
+index 8bfdf65..8865798 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -2263,8 +2263,7 @@ export class LinkCore {
-     const pictureFiles = this.deps.armH?.nofill
-       ? new Set((state.resolved?.prerenders ?? []).map((r) => r.file))
-       : undefined;
+@@ -2294,8 +2294,7 @@ export class LinkCore {
+           .filter((h) => !kept.has(h)),
+       );
+     }
 -    for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
 -      if (!pictureFiles?.has(f.hash)) files.set(f.hash, f);
 +    for (const f of state.resolved?.files ?? []) if (!pictureFiles?.has(f.hash)) files.set(f.hash, f);
