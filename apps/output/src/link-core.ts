@@ -678,6 +678,8 @@ export class LinkCore {
       const h = await (this.deps.fetchHealth ?? (() => api<{ prerender?: unknown }>('/health')))();
       if (h && this.hubPrerender !== h.prerender) {
         this.hubPrerender = h.prerender;
+        // O14: the picture files are fetched only while the capability is on.
+        this.ensureFiles();
         this.requestSync();
       }
     } catch {
@@ -2275,9 +2277,23 @@ export class LinkCore {
     // A screen never decodes a picture wider than PICTURE_MAX_WIDTH: the files only 3840 rows name are not fetched
     // (design/29 b1:chain item 1; guidance 63 step 1a). The manifest and its id stay the hub's.
     // Arm H's `nofill` (test mode): the picture files are left out (each is read when its job runs).
-    const pictureFiles = this.deps.armH?.nofill
-      ? new Set((state.resolved?.prerenders ?? []).map((r) => r.file))
-      : undefined;
+    // O14 (plan 1.7): with the picture capability off or not known (the switch or the hub's answer) no picture file
+    // is requested at all; a file a media item or font also names stays.
+    const picturesWanted = picturesOn(this.deps.picture ?? 'on', this.hubPrerender);
+    let pictureFiles: Set<string> | undefined;
+    if (this.deps.armH?.nofill) pictureFiles = new Set((state.resolved?.prerenders ?? []).map((r) => r.file));
+    else if (!picturesWanted) {
+      const kept = new Set(
+        manifestFiles(Object.values(state.resolved?.media ?? {}), state.resolved?.fonts ?? []).map(
+          (f) => f.hash,
+        ),
+      );
+      pictureFiles = new Set(
+        [...(state.resolved?.prerenders ?? []), ...(state.prerendered ?? [])]
+          .map((r) => r.file)
+          .filter((h) => !kept.has(h)),
+      );
+    }
     for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
       if (!pictureFiles?.has(f.hash)) files.set(f.hash, f);
     // Pictures baked during the service (`prerender.add`) are in no manifest (frozen at goLive): fetched like it
@@ -2285,7 +2301,7 @@ export class LinkCore {
     // (`bytes` 0: any non-empty body is taken, and the cache check skips it); the hub bakes WebP by default, the
     // decoder reads the bytes either way. Only those a screen decodes.
     for (const r of state.prerendered ?? [])
-      if (r.size <= PICTURE_MAX_WIDTH && !files.has(r.file) && !this.deps.armH?.nofill)
+      if (r.size <= PICTURE_MAX_WIDTH && !files.has(r.file) && !this.deps.armH?.nofill && picturesWanted)
         files.set(r.file, { hash: r.file, bytes: 0, mime: 'image/webp' });
     for (const m of this.preview?.media ?? [])
       for (const f of [playableFile(m), m.poster])

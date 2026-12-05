@@ -2285,9 +2285,51 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(pics.toRender.some((m) => m.t === 'flip' && m.layer === 1 && m.key !== '')).toBe(false);
   });
 
+  it('O14 (F4): with the picture capability off or unknown the fill requests no picture file (manifest rows nor baked ones); on, it does', async () => {
+    const pic = '5'.repeat(64);
+    const baked = '6'.repeat(64);
+    const media = '7'.repeat(64);
+    const run = async (fetchHealth: () => Promise<{ prerender?: unknown }>, picture?: 'off') => {
+      const asked: string[] = [];
+      const t = setup({
+        fetchHealth,
+        ...(picture ? { picture } : {}),
+        fetchNetwork: async (h) => {
+          asked.push(h);
+          return new Blob([new Uint8Array(10)]);
+        },
+      });
+      await t.core.start();
+      await tick(5);
+      const r = liveState().resolved!;
+      const files = [pic, media].map((hash) => ({ hash, bytes: 10, mime: 'image/webp' }));
+      const prerenders = [
+        { presentationId: 'song', slideId: 's1', key: pic, size: 1920 as const, file: pic },
+      ];
+      const prerendered = [
+        { presentationId: 'song', slideId: 's2', key: baked, size: 1920 as const, file: baked },
+      ];
+      t.hub.emit(
+        'state',
+        stateMsg(liveState({ seq: 3, resolved: { ...r, files, prerenders }, prerendered })),
+      );
+      await tick(40);
+      t.close();
+      return asked.sort();
+    };
+    const on = () => Promise.resolve({ prerender: 'on' });
+    expect(await run(() => Promise.resolve({ prerender: 'off' })), 'hub off').toEqual([media]);
+    expect(await run(() => Promise.resolve({})), 'hub answer unknown').toEqual([media]);
+    expect(await run(() => Promise.reject(new Error('offline'))), 'no answer').toEqual([media]);
+    expect(await run(on, 'off'), '?picture=off').toEqual([media]);
+    expect(await run(on), 'on').toEqual([pic, baked, media].sort());
+  });
+
   it('the fill never fetches a file only a 3840 picture row names (screenFiles, guidance 63 step 1a)', async () => {
     const asked: string[] = [];
     const t = setup({
+      // pictures on at the hub (O14: off or unknown, no picture file is fetched at all)
+      fetchHealth: () => Promise.resolve({ prerender: 'on' }),
       fetchNetwork: async (h) => {
         asked.push(h);
         return new Blob([new Uint8Array(10)]);
@@ -2356,6 +2398,7 @@ describe('link worker core: B1 pictures (C1)', () => {
   it('the fill takes pictures after the media they have no fallback for, nearest cue first; a GO fetches nothing again (guidance 63 T5)', async () => {
     const asked: string[] = [];
     const t = setup({
+      fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
       fetchNetwork: async (h) => {
         asked.push(h);
         return new Blob([new Uint8Array(10)]);
@@ -2392,6 +2435,7 @@ describe('link worker core: B1 pictures (C1)', () => {
   it('the fill fetches the pictures baked during the service no wider than a screen decodes (guidance 63 1c, T1b)', async () => {
     const asked: string[] = [];
     const t = setup({
+      fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
       fetchNetwork: async (h) => {
         asked.push(h);
         return new Blob([new Uint8Array(10)]);
@@ -2432,6 +2476,7 @@ describe('link worker core: B1 pictures (C1)', () => {
   it('a far picture download waits while a live job draws; media do not (guidance 63 T7)', async () => {
     const asked: string[] = [];
     const t = setup({
+      fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
       fetchNetwork: async (h) => {
         asked.push(h);
         return new Blob([new Uint8Array(10)]);
