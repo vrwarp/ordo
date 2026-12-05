@@ -393,6 +393,8 @@ export class OutputHost {
       this.restoredSnapPending = false;
       const c = document.createElement('canvas');
       c.className = this.opts.canvas.className;
+      // The same element id (as replaceCanvas): what reads the output canvas by it finds the new one.
+      c.id = this.opts.canvas.id;
       c.width = this.opts.width;
       c.height = this.opts.height;
       this.pendingCanvas = c;
