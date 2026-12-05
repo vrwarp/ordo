@@ -721,6 +721,10 @@ export class PictureLink implements PictureClient {
       this.missing.add(k);
     }
     e.needFallback = true;
+    // F13: the GO was not ready after all (what was held at it is gone): it runs the not-ready GO's turn now (Q119):
+    // the expectFlip (a stack that does not expect the slide refuses it), the fallback, the picture and the live
+    // stand-in, so the give-up has a stand-in to show.
+    e.started = false;
     this.drive(e);
     this.giveUp.sent(e.cue);
   }

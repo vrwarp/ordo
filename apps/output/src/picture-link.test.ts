@@ -488,6 +488,46 @@ describe.each<Pair>(['fake', 'real'])(
       expect(jobs[0]!.at0).toBe(305);
     });
 
+    it("F13: a flipAck 'missing' of the fallback held at the GO makes it a not-ready GO: expectFlip, the fallback, the live stand-in (Q119)", () => {
+      // LinkCore's `held` said the slide was in the stack at the GO (an old report); at the flip the stack no longer
+      // has it. The GO is then not ready: the slide's fallback alone, with no expectFlip, lands in a stack that does
+      // not expect it, and with no stand-in the give-up finds nothing (arm K hook, LibreOffice hub, GO 13).
+      const t = rig({ dur: (k) => (k.startsWith('pic|') ? 1000 : 5) });
+      t.watch();
+      t.go(1);
+      t.run(100);
+      t.go(2);
+      t.run(100);
+      // a report says cue 1's slide is held (it was drawn at its first visit); GO back to it
+      t.pl.onHeld({
+        t: 'pictureHeld',
+        layer: LAYER,
+        key: fb(1),
+        at: 0,
+        seq: 1,
+        slot: 'stack',
+        cue: 1,
+        job: 0,
+        what: 'fallback',
+      });
+      const flips = t.flipCues().length;
+      t.go(1);
+      const f = t.flipCues().slice(flips);
+      expect(f.map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
+      const from = t.toRender.length;
+      const fromAsset = t.toAsset.length;
+      t.pl.onFlipAck({ t: 'flipAck', seq: f[0]!.seq, cue: 1, outcome: 'missing', missing: [fb(1)] });
+      const after = t.toRender.slice(from);
+      const ex = after.find((m) => m.t === 'expectFlip');
+      expect(ex, 'an expectFlip for the slide layer').toMatchObject({ cue: 1 });
+      expect((ex as { layers: { key: string }[] }).layers.map((l) => l.key)).toContain(fb(1));
+      const sent = t.toAsset.slice(fromAsset);
+      expect(sent.filter((m) => m.t === 'job').map(jobCue)).toEqual([1]);
+      expect(
+        sent.filter((m) => m.t === 'standIn').map((m) => (m as { meta: { cue: number } }).meta.cue),
+      ).toEqual([1]);
+    });
+
     it("a flipAck 'missing' of the stand-in flips nothing more (no loop)", () => {
       const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
       t.watch();
