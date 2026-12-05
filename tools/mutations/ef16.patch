@@ -1,7 +1,11 @@
 ef16: (O13, arm M) after a render restart the next cue is armed at once (D4 not held on the new renderer): its content evicts the live cue's from the new stacks. Red: apps/output/src/picture-link.test.ts 'O13 (F5) ...' (the armed cue before the live flip); e2e arm M.
 Build: pnpm -s build
 Run: pnpm mutate ef16 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > O13 \(F5\): after a render worker restart the live cue is drawn again \(picture ready at the asset worker\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > O13 \(F5\): after a render worker restart the live cue is drawn again \(nothing ready at the asset worker\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > O13 \(F5\): after a render worker restart the live cue is drawn again \(picture ready at the asset worker\)
 Run: pnpm mutate ef16 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm M:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm M: after a render or asset worker restart and a reload the live cue is shown again and the next GO is in bound
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index dbd0522..388556d 100644

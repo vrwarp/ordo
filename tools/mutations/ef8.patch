@@ -1,7 +1,9 @@
 ef8: (O12, F3) LinkCore drops a live cue whose picture failed to the base path (the race does not keep it): the base path flips the undrawn slide key over the stand-in. Red: apps/output/src/link-core.test.ts 'O12 (F3) ...'; e2e S7d.
 Build: pnpm -s build
 Run: pnpm mutate ef8 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > O12 \(F3\): the live picture fails, then its fallback draw: the cue stays in the race \(no base flip of its undrawn slide key, the fallback not cancelled\), the failed draw counted and logged
 Run: pnpm mutate ef8 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "S7d" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7d: a picture that fails AND a fallback that fails leave the stand-in on screen; the next GO is shown
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index d9bc79d..21e9dc1 100644
