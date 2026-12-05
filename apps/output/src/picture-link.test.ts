@@ -10,6 +10,7 @@ import {
   RANK_LIVE_FALLBACK,
   RANK_LIVE_PICTURE,
   type ToRenderPicture,
+  freshSilentLimitMs,
   silentLimitMs,
   standInKey,
   traceMissing,
@@ -73,6 +74,8 @@ type Opts = {
   armH?: ArmHSwitches;
   /** The window's warm SILENT limit (Q143, `silentLimitMs`); absent: the 1080 one. */
   silentMs?: number;
+  /** The window's fresh grace (Q145, `freshSilentLimitMs`); absent: the 1080 one. */
+  freshMs?: number;
   /** A delivered picture that never reaches the render side (evicted on arrival): true drops this delivery. */
   lostOffer?: (key: string) => boolean;
   /** A fallback draw of these keys fails: the worker answers an 'error' with its ids, not a 'done' (O12). */
@@ -157,6 +160,7 @@ function rigOn(o: Opts = {}) {
     trace,
     ...(o.armH ? { armH: o.armH } : {}),
     ...(o.silentMs !== undefined ? { silentMs: o.silentMs } : {}),
+    ...(o.freshMs !== undefined ? { freshMs: o.freshMs } : {}),
   });
   let live: PicturedSlide | undefined;
   let armed: PicturedSlide | undefined;
@@ -754,10 +758,10 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.restarts).toEqual([3]);
     });
 
-    it('Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 120 ms (the stall record says which)', () => {
+    it('Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 160 ms (the stall record says which)', () => {
       // The stand-in draw of cues 1 and 2 blocks the thread 250 ms when it starts (a first draw on cold fonts): on
       // a fresh generation that is healthy (no restart); once a job of the generation ended, the same silence is
-      // SILENT (120 ms) and the worker is restarted.
+      // SILENT (160 ms, Q144) and the worker is restarted.
       const t = rig({
         dur: (k) => (k.startsWith('si:') ? 5 : 30),
         blockOf: (k) => (k === standInKey(fb(1)) || k === standInKey(fb(2)) ? 250 : 0),
@@ -804,6 +808,30 @@ describe.each<Pair>(['fake', 'real'])(
       const hd = at(undefined);
       expect(hd.restarts).toEqual([3]);
       expect(hd.records('stall')).toEqual([expect.objectContaining({ why: 'silent', go: 2, fresh: false })]);
+    });
+
+    it('Q145: a fresh 3840 generation keeps its first draws through a 1000 ms turn (its grace is 1600); a 1080 one does not', () => {
+      // As the Q139 case, on a FRESH generation: cue 1's stand-in draw blocks the thread 1000 ms when it starts.
+      const at = (size: [number, number] | undefined) => {
+        const t = rig({
+          dur: (k) => (k.startsWith('si:') ? 5 : 30),
+          blockOf: (k) => (k === standInKey(fb(1)) ? 1000 : 0),
+          ...(size ? { silentMs: silentLimitMs(...size), freshMs: freshSilentLimitMs(...size) } : {}),
+        });
+        t.watch(3);
+        t.run(10);
+        t.go(1);
+        t.run(1500);
+        return t;
+      };
+      const k4 = at([3840, 2160]);
+      expect(k4.restarts).toEqual([]);
+      expect(k4.records('stall')).toEqual([]);
+      const fresh = k4.records('beatgap').filter((r) => r.fresh);
+      expect(fresh.at(-1)?.gapMs).toBeGreaterThanOrEqual(1000);
+      const hd = at(undefined);
+      expect(hd.restarts).toEqual([3]);
+      expect(hd.records('stall')).toEqual([expect.objectContaining({ why: 'silent', gen: 3, fresh: true })]);
     });
 
     it('Q139: a fresh generation that never beats again is still caught, at 400 ms', () => {

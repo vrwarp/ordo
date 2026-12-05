@@ -5,10 +5,9 @@ Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > stall S2: t
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > stall S3: the asset thread already blocked at the GO: the watchdog respawns it and the slide comes
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
-index 9f7a01a..7dfd65e 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -202,7 +202,7 @@ export function judge(
+@@ -213,7 +213,7 @@
      fresh: state.warmAt === null,
      state,
    });
@@ -16,4 +15,4 @@ index 9f7a01a..7dfd65e 100644
 +  if (state.live.length >= 0) return out('idle', 'none');
    if (state.firstBeatAt === null) return out('ok', 'none');
    const silentFor = q.now - state.lastBeatAt;
-   const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
+   const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;

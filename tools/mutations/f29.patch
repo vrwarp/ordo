@@ -3,15 +3,14 @@ Run: pnpm mutate f29 -- npx vitest run apps/output/src/bounds.test.ts
 Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
 
 diff --git a/docs/design/29-prerender-and-limits.md b/docs/design/29-prerender-and-limits.md
-index e036ca7..32d6f43 100644
 --- a/docs/design/29-prerender-and-limits.md
 +++ b/docs/design/29-prerender-and-limits.md
-@@ -671,7 +671,7 @@ stay false), so step 2 is the live draw of the slide as the presentation stores
+@@ -671,7 +671,7 @@
     on every link message and render tick as well as by its timer; a cue already live when its job is first sent (a render
     restart, late rows, a take-over, a hub restart) gives up 150 ms after that send, never at once. The hold bound the
     tests apply is 183.3 ms (150 + two frames at 60 Hz), less the timer's own measured lateness (Q112.a, Q116.a).
--4. **A stalled asset worker** (no heartbeat for 120 ms, or no progress of the live cue's job for 400 ms: no slice
-+4. **A stalled asset worker** (no heartbeat for 120 ms, or a job past 400 ms: no slice
-    end, no decode settle; Q123.a as redefined by Q128.a; the 120 ms is for a 1920x1080 window and scales with the
-    window's pixels, 120 x max(1, w x h / (1920 x 1080)), at most 400 ms (400 ms at 3840x2160), Q143; the 400 ms
-    counts only a live job the worker has started and not ended, O15; slide draw and picture prepare slices are
+-4. **A stalled asset worker** (no heartbeat for 160 ms, or no progress of the live cue's job for 400 ms: no slice
++4. **A stalled asset worker** (no heartbeat for 160 ms, or a job past 400 ms: no slice
+    end, no decode settle; Q123.a as redefined by Q128.a; the 160 ms is for a 1920x1080 window and scales with the
+    window's pixels, 160 x max(1, w x h / (1920 x 1080)), at most 400 ms (400 ms at 3840x2160), Q143, Q144; the 400 ms
+    counts only a live job the worker has started and not ended, O15, while the worker still beats, O4; slide draw

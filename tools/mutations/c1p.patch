@@ -3,14 +3,13 @@ Run: pnpm mutate c1p -- npx vitest run apps/output/src/watchdog.test.ts
 Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > is not judged before the generation's first beat, and ignores an older generation's beats
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
-index 9f7a01a..c6fb61c 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -203,7 +203,6 @@ export function judge(
+@@ -214,7 +214,6 @@
      state,
    });
    if (state.live.length === 0) return out('idle', 'none');
 -  if (state.firstBeatAt === null) return out('ok', 'none');
    const silentFor = q.now - state.lastBeatAt;
-   const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
-   // O15: HUNG only while a counted job (live and started) is out.
+   const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
+   // O15: HUNG only while a counted job (live and started) is out. O4: HUNG is "beats but no progress": a thread

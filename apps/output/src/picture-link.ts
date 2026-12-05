@@ -53,9 +53,10 @@ import { type WatchdogState, initial, judge, picturesAllowed, step } from './wat
  *   counted (`noStandIn`) and logged, never an older cue after a newer one.
  * - A newer GO cancels the older cue's picture, fallback and stand-in jobs at once.
  * - A re-draw of the cue on screen never gives up to a stand-in (first draw only).
- * - Watchdog (O4): SILENT 120 / HUNG 400 on live progress, judged while a live job is outstanding; a stall flips
- *   the stand-in when the live cue is not shown yet, and asks the host to restart the asset worker of THAT
- *   generation; past the respawn budget pictures are off until the window empties.
+ * - Watchdog (O4): SILENT 160 (Q144, scaled with the window; a fresh generation's grace, Q145) / HUNG 400 on
+ *   live progress, judged while a live job is outstanding; a stall flips the stand-in when the live cue is not
+ *   shown yet, and asks the host to restart the asset worker of THAT generation; past the respawn budget pictures
+ *   are off until the window empties.
  */
 
 /** A pictured slide of the live or armed cue, as LinkCore planned it. */
@@ -102,6 +103,8 @@ export type PictureLinkDeps = {
   armH?: ArmHSwitches;
   /** The window's warm SILENT limit (owner Q143: `silentLimitMs` of its size). Absent: HEARTBEAT_MISS_MS. */
   silentMs?: number;
+  /** The window's fresh grace (owner Q145: `freshSilentLimitMs` of its size). Absent: FRESH_SILENT_MS. */
+  freshMs?: number;
 };
 
 type Shown = 'none' | 'standin' | 'fallback' | 'picture';
@@ -178,7 +181,7 @@ export class PictureLink implements PictureClient {
 
   constructor(d: PictureLinkDeps) {
     this.d = d;
-    if (d.silentMs !== undefined) this.ws = initial(0, d.silentMs);
+    if (d.silentMs !== undefined || d.freshMs !== undefined) this.ws = initial(0, d.silentMs, d.freshMs);
     this.giveUp = new GiveUpClock({ now: d.now, after: d.after }, (e, now, late) =>
       this.onGiveUp(e, now, late),
     );

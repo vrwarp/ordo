@@ -90,6 +90,7 @@ import {
   type LinkTraceSnapshot,
   PICTURE_MAX_WIDTH,
   type PictureSwitch,
+  freshSilentLimitMs,
   monoNow,
   silentLimitMs,
   unhandled,
@@ -713,6 +714,8 @@ export class LinkCore {
         ...(this.deps.armH ? { armH: this.deps.armH } : {}),
         // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
         silentMs: silentLimitMs(this.width, this.height),
+        // Q145: so does the fresh grace (1600 ms at 3840x2160).
+        freshMs: freshSilentLimitMs(this.width, this.height),
       });
       if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
     }

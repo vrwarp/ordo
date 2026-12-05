@@ -4,14 +4,13 @@ Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(
 Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > the last live job ending disarms; one of two ending keeps it armed
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
-index 9f7a01a..1d26949 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -202,7 +202,6 @@ export function judge(
+@@ -213,7 +213,6 @@
      fresh: state.warmAt === null,
      state,
    });
 -  if (state.live.length === 0) return out('idle', 'none');
    if (state.firstBeatAt === null) return out('ok', 'none');
    const silentFor = q.now - state.lastBeatAt;
-   const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
+   const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;

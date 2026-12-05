@@ -1,19 +1,18 @@
-ef3: (Q143) the scaled limit is not capped at the HUNG limit (480 ms at 3840). Red: apps/output/src/watchdog.test.ts and bounds.test.ts (the Q143 cases).
+ef3: (Q143) the scaled limit is not capped at the HUNG limit (640 ms at 3840). Red: apps/output/src/watchdog.test.ts and bounds.test.ts (the Q143 cases).
 Run: pnpm mutate ef3 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/bounds.test.ts
 Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the owner-pinned values are the decided ones
 Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
-Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > Q143: the warm SILENT limit scales with the window: 120 x max\(1, w x h / \(1920 x 1080\)\), capped at 400
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > Q143, Q144: the warm SILENT limit scales with the window: 160 x max\(1, w x h / \(1920 x 1080\)\), capped at 400
 
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
-index a157cb6..844d4a5 100644
 --- a/apps/output/src/picture-contract.ts
 +++ b/apps/output/src/picture-contract.ts
-@@ -104,7 +104,7 @@ const SILENT_REF_PIXELS = 1920 * 1080;
+@@ -109,7 +109,7 @@
+  * as no limit). O11's warm-gap rule uses this limit.
+  */
  export function silentLimitMs(w: number, h: number): number {
-   const px = w * h;
-   const ratio = Number.isFinite(px) && w > 0 && h > 0 ? px / SILENT_REF_PIXELS : 1;
--  return Math.min(JOB_HARD_LIMIT_MS, HEARTBEAT_MISS_MS * Math.max(1, ratio));
-+  return HEARTBEAT_MISS_MS * Math.max(1, ratio);
+-  return Math.min(JOB_HARD_LIMIT_MS, HEARTBEAT_MISS_MS * windowScale(w, h));
++  return HEARTBEAT_MISS_MS * windowScale(w, h);
  }
  
- /** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */
+ /**

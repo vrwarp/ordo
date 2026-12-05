@@ -72,9 +72,9 @@ describe('beatGaps (O11): the longest beat gap of a run, warm and fresh generati
       gens: [],
     });
   });
-  it("Q143: O11's warm-gap limit is the window's scaled SILENT limit (120 at 1920x1080, 400 at 3840x2160)", () => {
-    expect(o11WarmLimit({ width: 1920, height: 1080 })).toBe(120);
+  it("Q143, Q144: O11's warm-gap limit is the window's scaled SILENT limit (160 at 1920x1080, 400 at 3840x2160)", () => {
+    expect(o11WarmLimit({ width: 1920, height: 1080 })).toBe(160);
     expect(o11WarmLimit({ width: 3840, height: 2160 })).toBe(400);
-    expect(o11WarmLimit({ width: 2560, height: 1440 }).toFixed(1)).toBe('213.3');
+    expect(o11WarmLimit({ width: 2560, height: 1440 }).toFixed(1)).toBe('284.4');
   });
 });

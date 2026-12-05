@@ -174,13 +174,13 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
 | LATE_TIMER_FAIL_MS    | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction) |
 | PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106                                                                                                    |
 | PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                          |
-| HEARTBEAT_MISS_MS     | 120    | owner       | Q123.a, Q128.a: SILENT at 1920x1080 (scaled with the window, Q143, below), judged while a live job is out       |
-| JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a: HUNG, no progress of a live job the worker started and has not ended (O15); not wall time       |
-| FRESH_SILENT_MS       | 400    | owner       | Q139: SILENT for a fresh generation (no job of it ended yet); 120 after its first job end                       |
+| HEARTBEAT_MISS_MS     | 160    | owner       | Q144 (was 120, Q123.a, Q128.a): SILENT at 1920x1080 (scaled, Q143, below), judged while a live job is out       |
+| JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a: HUNG, beats but no progress of a started, not-ended live job (O4, O15); not wall time           |
+| FRESH_SILENT_MS       | 400    | owner       | Q139: SILENT for a fresh generation at 1920x1080 (scaled, Q145, below); the warm limit after its first job end  |
 | SLICE_CAP_MS          | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                   |
 | WATCHDOG_KILLS_PER_GO | 1      | engineering | stops kill, re-issue, kill for one GO                                                                           |
 | WATCHDOG_STANDIN_MS   | 450    | owner       | Q123.a "about 450 ms": the worst case of HUNG; the flip is at min(GO + 150, verdict)                            |
-| HEARTBEAT_MS          | 40     | engineering | a capped slice plus a beat fit inside one miss window (50 + 40 < 120)                                           |
+| HEARTBEAT_MS          | 40     | engineering | a capped slice plus a beat fit inside one miss window (50 + 40 < 160)                                           |
 | WATCHDOG_E2E_LIMIT_MS | 1000   | engineering | plan 1.3: tells about 450 ms from the 10 s stall                                                                |
 | WATCHDOG_E2E_STALL_MS | 10000  | engineering | plan 1.3                                                                                                        |
 | RING_STALL_MS         | 25     | engineering | 605d348 (lost, rebuilt); Phase 0 kept it                                                                        |
@@ -191,10 +191,15 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
 | ADMIT_WINDOW_MIN_MS   | 170    | measured    | Phase 0, before the 50 ms slice cap: the longest non-preemptible slice, 169.5 ms; re-measure after it           |
 | ADMIT_WINDOW_MS       | 200    | provisional | arm H (C1 M1) sets it; never below ADMIT_WINDOW_MIN_MS                                                          |
 
-The SILENT limit of a warm generation is `silentLimitMs(w, h)`: 120 x max(1, w x h / (1920 x 1080)), capped at 400
-(owner Q143; picture-contract.ts). 1920x1080 and smaller: 120 ms; 2560x1440: 213.3 ms; 3840x2160: 400 ms. The window's
-size is the output's canvas (LinkCore's width and height); the fresh grace (FRESH_SILENT_MS, Q139) is unchanged; O11's
-warm-gap rule in the arms uses the same scaled limit.
+The SILENT limit of a warm generation is `silentLimitMs(w, h)`: 160 x max(1, w x h / (1920 x 1080)), capped at 400
+(owner Q143, base 160 from Q144; picture-contract.ts). 1920x1080 and smaller: 160 ms; 2560x1440: 284.4 ms; 3840x2160:
+400 ms. The window's size is the output's canvas (LinkCore's width and height); O11's warm-gap rule in the arms uses
+the same scaled limit.
+
+The fresh grace of a generation is `freshSilentLimitMs(w, h)`: 400 x max(1, w x h / (1920 x 1080)), not capped (owner
+Q145). 1920x1080 and smaller: 400 ms; 2560x1440: 711.1 ms; 3840x2160: 1600 ms. It holds only until the generation's
+first job ends. HUNG (400 ms with no progress of a started live job) is unchanged and, as O4 states it, needs beats: a
+thread that has not beaten for its warm limit is in one long turn and is judged by SILENT (this grace) alone.
 
 ## Open decisions that touch the contract
 

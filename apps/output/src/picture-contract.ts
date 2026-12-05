@@ -5,7 +5,7 @@
  * file adds the link side: the first-draw clock, the hold bound, the watchdog, the link trace and the switch.
  *
  * Owner-pinned numbers (not re-derived; `bounds.test.ts` fails if one changes without the docs): 150, 183.3, the
- * 150 ms late-timer check, the watchdog's 120 and 400 (as redefined by Q128.a: time with NO progress), the 50 ms
+ * 150 ms late-timer check, the watchdog's 160 and 400 (as redefined by Q128.a: time with NO progress), the 50 ms
  * slice cap. Engineering choices are marked as such. FROZEN with the renderer contract (see its header): names and
  * shapes change only through the orchestrator.
  */
@@ -66,11 +66,11 @@ export const LAG_METER_MIN_GAP_MS = 20;
 export const SLICE_CAP_MS = 50;
 
 /**
- * SILENT (Q128.a, owner 120 ms): no `beat` of the CURRENT generation reached the link for this long. Judged only
- * while a live-role job is outstanding and only after that generation's first beat. A beat is evidence the thread
- * turns; it is NOT progress of a job.
+ * SILENT (Q128.a; owner Q144: 160 ms, replacing Q123.a's and Q143's 120): no `beat` of the CURRENT generation
+ * reached the link for this long. Judged only while a live-role job is outstanding and only after that generation's
+ * first beat. A beat is evidence the thread turns; it is NOT progress of a job.
  */
-export const HEARTBEAT_MISS_MS = 120;
+export const HEARTBEAT_MISS_MS = 160;
 
 /**
  * HUNG (Q128.a, owner 400 ms): beats arrive, a live-role job is outstanding, and for this long no progress event
@@ -85,26 +85,41 @@ export const JOB_HARD_LIMIT_MS = 400;
 /**
  * SILENT for a FRESH generation (owner Q139, refining O4): a newly started or respawned asset worker is judged
  * SILENT against this longer limit (the HUNG limit) until its first job ends (its first span end, report or
- * stand-in report that is not a cancel); after that HEARTBEAT_MISS_MS applies. A worker that never beats at birth
- * is still caught, at this limit. HUNG is unchanged. Why: a fresh worker's first draws (cold fonts, first canvas)
- * ran single turns over 120 ms and were respawned with no stall (C1-int class W).
+ * stand-in report that is not a cancel); after that the warm limit (`silentLimitMs`) applies. This is the 1920x1080
+ * value: a larger window's grace scales with its pixels (owner Q145, `freshSilentLimitMs`). A worker that never
+ * beats at birth is still caught, at its grace. HUNG is unchanged. Why: a fresh worker's first draws (cold fonts,
+ * first canvas) ran single turns over 120 ms (the base then) and were respawned with no stall (C1-int class W).
  */
 export const FRESH_SILENT_MS = JOB_HARD_LIMIT_MS;
 
-/** Q143: the window size the warm SILENT limit (HEARTBEAT_MISS_MS) is stated for. */
+/** Q143: the window size the warm SILENT limit (HEARTBEAT_MISS_MS) and the fresh grace are stated for. */
 const SILENT_REF_PIXELS = 1920 * 1080;
 
+/** w x h / (1920 x 1080), at least 1; a size that is not a positive finite number is judged as 1080 (1). */
+function windowScale(w: number, h: number): number {
+  const px = w * h;
+  return Number.isFinite(px) && w > 0 && h > 0 ? Math.max(1, px / SILENT_REF_PIXELS) : 1;
+}
+
 /**
- * The warm SILENT limit of a window `w` x `h` (owner Q143): HEARTBEAT_MISS_MS x max(1, w x h / (1920 x 1080)),
- * capped at the HUNG limit (JOB_HARD_LIMIT_MS). 1920x1080 and smaller: 120 ms; 3840x2160: 400 ms. The slide draw
- * stays one turn (Q142) and its time grows with the canvas, so a larger window's thread may be away longer between
- * beats. A size that is not a positive finite number is judged as 1080 (never as no limit). The fresh-generation
- * grace (FRESH_SILENT_MS, Q139) is unchanged; O11's warm-gap rule uses this limit.
+ * The warm SILENT limit of a window `w` x `h` (owner Q143, base Q144): HEARTBEAT_MISS_MS x max(1, w x h /
+ * (1920 x 1080)), capped at the HUNG limit (JOB_HARD_LIMIT_MS). 1920x1080 and smaller: 160 ms; 2560x1440: 284.4 ms;
+ * 3840x2160: 400 ms. The slide draw stays one turn (Q142) and its time grows with the canvas, so a larger window's
+ * thread may be away longer between beats. A size that is not a positive finite number is judged as 1080 (never
+ * as no limit). O11's warm-gap rule uses this limit.
  */
 export function silentLimitMs(w: number, h: number): number {
-  const px = w * h;
-  const ratio = Number.isFinite(px) && w > 0 && h > 0 ? px / SILENT_REF_PIXELS : 1;
-  return Math.min(JOB_HARD_LIMIT_MS, HEARTBEAT_MISS_MS * Math.max(1, ratio));
+  return Math.min(JOB_HARD_LIMIT_MS, HEARTBEAT_MISS_MS * windowScale(w, h));
+}
+
+/**
+ * The fresh grace of a window `w` x `h` (owner Q145): FRESH_SILENT_MS x max(1, w x h / (1920 x 1080)), NOT capped.
+ * 1920x1080 and smaller: 400 ms; 3840x2160: 1600 ms. It holds only until the generation's first job ends; HUNG
+ * (JOB_HARD_LIMIT_MS on a started live job) is unchanged. A size that is not a positive finite number is judged as
+ * 1080.
+ */
+export function freshSilentLimitMs(w: number, h: number): number {
+  return FRESH_SILENT_MS * windowScale(w, h);
 }
 
 /** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */
@@ -115,7 +130,7 @@ export type StallWhy = 'silent' | 'hung';
 
 /**
  * How often the asset worker beats (`watch.beatMs`). Engineering choice: a capped slice plus a beat fit inside one
- * miss window (50 + 40 < 120), so a thread that turns between capped slices is never SILENT.
+ * miss window (50 + 40 < 160), so a thread that turns between capped slices is never SILENT.
  */
 export const HEARTBEAT_MS = 40;
 

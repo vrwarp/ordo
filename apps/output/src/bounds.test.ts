@@ -6,7 +6,7 @@ import * as C from './picture-contract.ts';
 
 /**
  * B1 bounds (design/29 B1 §1.8): the pinned constants and the numbers the docs state cannot drift apart. A change
- * to 150, 183.3, the 150 ms late-timer check, the watchdog's 120/400, the 50 ms slice cap or the 1920 cap must change
+ * to 150, 183.3, the 150 ms late-timer check, the watchdog's 160/400 (and the fresh grace, 400 at 1080), the 50 ms slice cap or the 1920 cap must change
  * design/29's B1 chain block (and docs/b1-contracts.md's table) in the same commit, or this test is red.
  */
 
@@ -54,13 +54,17 @@ describe('B1 bounds', () => {
     // W33's judgement (domain) counts a picture a screen decodes: the same width (O3)
     expect(SCREEN_PICTURE_MAX).toBe(C.PICTURE_MAX_WIDTH);
     expect(C.PICTURE_MAX_HEIGHT).toBe(1080);
-    expect(C.HEARTBEAT_MISS_MS).toBe(120);
+    // Q144: the base SILENT limit is 160 ms (it replaced Q143's 120).
+    expect(C.HEARTBEAT_MISS_MS).toBe(160);
     expect(C.JOB_HARD_LIMIT_MS).toBe(400);
     // Q139: a fresh generation's SILENT limit is the HUNG limit.
     expect(C.FRESH_SILENT_MS).toBe(C.JOB_HARD_LIMIT_MS);
     // Q143: the warm SILENT limit scales with the window's pixels, capped at the HUNG limit.
     expect(C.silentLimitMs(1920, 1080)).toBe(C.HEARTBEAT_MISS_MS);
     expect(C.silentLimitMs(3840, 2160)).toBe(C.JOB_HARD_LIMIT_MS);
+    // Q145: the fresh grace scales the same way from 400, not capped: 1600 ms at 3840x2160.
+    expect(C.freshSilentLimitMs(1920, 1080)).toBe(C.FRESH_SILENT_MS);
+    expect(C.freshSilentLimitMs(3840, 2160)).toBe(1600);
     expect(C.WATCHDOG_STANDIN_MS).toBe(450);
     expect(C.SLICE_CAP_MS).toBe(50);
     expect(C.WATCHDOG_KILLS_PER_GO).toBe(1);
@@ -80,22 +84,27 @@ describe('B1 bounds', () => {
     expect(b).toContain('except the slide draw itself, which stays one turn');
     expect(b).toContain('a known exception, Q142');
     expect(b).toContain(
-      `a newly started or replaced worker is allowed ${C.FRESH_SILENT_MS} ms without a heartbeat until its first job ends, Q139`,
+      `a newly started or replaced worker is allowed ${C.FRESH_SILENT_MS} ms without a heartbeat until its first job ends, Q139, scaled with the window's pixels the same way, ${C.FRESH_SILENT_MS} x max(1, w x h / (1920 x 1080)) (${C.freshSilentLimitMs(3840, 2160)} ms at 3840x2160), Q145`,
     );
     expect(b).toContain(
-      `the ${C.HEARTBEAT_MISS_MS} ms is for a 1920x1080 window and scales with the window's pixels, ${C.HEARTBEAT_MISS_MS} x max(1, w x h / (1920 x 1080)), at most ${C.JOB_HARD_LIMIT_MS} ms (${C.silentLimitMs(3840, 2160)} ms at 3840x2160), Q143`,
+      `the ${C.HEARTBEAT_MISS_MS} ms is for a 1920x1080 window and scales with the window's pixels, ${C.HEARTBEAT_MISS_MS} x max(1, w x h / (1920 x 1080)), at most ${C.JOB_HARD_LIMIT_MS} ms (${C.silentLimitMs(3840, 2160)} ms at 3840x2160), Q143, Q144`,
     );
     expect(b).not.toContain('a job past');
     expect(b).toContain(`may exceed the ${C.PICTURE_FIRST_DRAW_MS} ms first-draw bound`);
   });
 
-  it("docs/b1-contracts.md states Q143's scaled SILENT limit with the code's numbers", () => {
+  it("docs/b1-contracts.md states Q143's scaled SILENT limit (Q144's base) and Q145's scaled grace with the code's numbers", () => {
     const doc = flat(readFileSync(`${ROOT}docs/b1-contracts.md`, 'utf8'));
     expect(doc).toContain(
       `SILENT limit of a warm generation is \`silentLimitMs(w, h)\`: ${C.HEARTBEAT_MISS_MS} x max(1, w x h / (1920 x 1080)), capped at ${C.JOB_HARD_LIMIT_MS}`,
     );
-    expect(C.silentLimitMs(2560, 1440).toFixed(1)).toBe('213.3');
-    expect(doc).toContain('2560x1440: 213.3 ms');
+    expect(C.silentLimitMs(2560, 1440).toFixed(1)).toBe('284.4');
+    expect(doc).toContain('2560x1440: 284.4 ms');
+    expect(doc).toContain(
+      `fresh grace of a generation is \`freshSilentLimitMs(w, h)\`: ${C.FRESH_SILENT_MS} x max(1, w x h / (1920 x 1080)), not capped`,
+    );
+    expect(C.freshSilentLimitMs(2560, 1440).toFixed(1)).toBe('711.1');
+    expect(doc).toContain('2560x1440: 711.1 ms; 3840x2160: 1600 ms');
   });
 
   it("docs/b1-contracts.md's table lists every constant with the code's value, and nothing else", () => {
@@ -117,8 +126,7 @@ describe('B1 bounds', () => {
     expect(C.WATCHDOG_STANDIN_MS).toBeGreaterThanOrEqual(C.JOB_HARD_LIMIT_MS + C.FRAME_MS_60);
     expect(C.WATCHDOG_E2E_LIMIT_MS).toBeGreaterThan(C.WATCHDOG_STANDIN_MS);
     expect(C.WATCHDOG_E2E_LIMIT_MS).toBeLessThan(C.WATCHDOG_E2E_STALL_MS / 2);
-    // A capped slice plus a beat fit inside one miss window (50 + 40 < 120): an honest worker is never SILENT.
-    // NOT 2 x slice + beat (140 > 120 at the owner's numbers).
+    // A capped slice plus a beat fit inside one miss window (50 + 40 < 160): an honest worker is never SILENT.
     expect(C.SLICE_CAP_MS + C.HEARTBEAT_MS).toBeLessThan(C.HEARTBEAT_MISS_MS);
     expect(C.HEARTBEAT_MISS_MS).toBeLessThan(C.JOB_HARD_LIMIT_MS);
     expect(C.ADMIT_WINDOW_MS).toBeGreaterThanOrEqual(C.ADMIT_WINDOW_MIN_MS);

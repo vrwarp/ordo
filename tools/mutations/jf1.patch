@@ -1,7 +1,7 @@
 jf1: (Q139 host wiring) the link never tells the watchdog that a job of the generation ended (no 'jobEnd' from a span end, a report, a stand-in report or a fallback done), so every generation stays fresh (400 ms SILENT) for ever. Red: apps/output/src/picture-link.test.ts "Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 120 ms" (no restart at the second GO) and "O11: warm beat gaps are traced apart ..." (no warm gap), fake and real sides.
 Run: pnpm mutate jf1 -- npx vitest run apps/output/src/picture-link.test.ts -t Q139
-Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 120 ms \(the stall record says which\)
-Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 120 ms \(the stall record says which\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 160 ms \(the stall record says which\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 160 ms \(the stall record says which\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index 2dbba39..b8f58a7 100644

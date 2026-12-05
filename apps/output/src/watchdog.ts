@@ -11,13 +11,17 @@ import {
  * Pure: no timers, no clocks, no ports. Every time is monoNow() ms the link passes in; the link owns the timer
  * (one check per HEARTBEAT_MS while a live job is outstanding), the trace and the restart request.
  *
- * - SILENT: no beat of the current generation for the window's limit (`silentMs`: HEARTBEAT_MISS_MS, 120, at
+ * - SILENT: no beat of the current generation for the window's limit (`silentMs`: HEARTBEAT_MISS_MS, 160 (Q144), at
  *   1920x1080, scaled with the window's pixels up to 400 at 3840x2160, owner Q143, `silentLimitMs`), judged on the
  *   beat's own `at` (the worker's clock), never on its receipt. Not reset by arming: a worker already blocked at the GO is caught at once.
- *   A FRESH generation (no job of it has ended yet: `warmAt` null) is judged against FRESH_SILENT_MS (400) instead
- *   (owner Q139): its first draws may run single turns over 120 ms; one that never beats is still caught at 400.
+ *   A FRESH generation (no job of it has ended yet: `warmAt` null) is judged against the window's fresh grace
+ *   instead (`freshMs`: FRESH_SILENT_MS, 400, at 1920x1080, scaled with the pixels, 1600 at 3840x2160, not capped;
+ *   owner Q139, Q145, `freshSilentLimitMs`): its first draws may run long single turns; one that never beats is
+ *   still caught at that grace.
  * - HUNG: beats arrive but no progress of a live job (`AssetBeat.liveWork` rising, a live job's span or report) for
  *   JOB_HARD_LIMIT_MS (400), counted from the later of the last progress and the moment a job first became counted.
+ *   "Beats arrive" (O4): the generation beat within its warm limit (`silentMs`); a thread away longer is in one long
+ *   turn and SILENT alone judges it, so a fresh generation keeps its Q145 grace through a long first draw.
  *   Counted (O15): a job the link names live AND the worker has started and not ended (its span start, no end or
  *   report since). A picture reranked or queued live without a start is not a live job; one that ended before the
  *   link named it live (a rerank of a finished job, E-arms F2) is not either. SILENT needs no start: a frozen
@@ -42,6 +46,8 @@ export type WatchdogState = {
   gen: number;
   /** The warm SILENT limit of this window (Q143, `silentLimitMs`); kept across generations. */
   silentMs: number;
+  /** The fresh grace of this window (Q139, Q145, `freshSilentLimitMs`); kept across generations. */
+  freshMs: number;
   /** This generation's first beat `at`; null: not judged yet. */
   firstBeatAt: number | null;
   /** The newest beat `at` of this generation (the worker's clock). */
@@ -89,15 +95,20 @@ export type Judgement = {
   flipStandin: boolean;
   /** The measured gap (trace 'stall'). */
   forMs: number;
-  /** The generation was fresh: SILENT was judged against FRESH_SILENT_MS (Q139). */
+  /** The generation was fresh: SILENT was judged against the fresh grace (`freshMs`, Q139, Q145). */
   fresh: boolean;
   state: WatchdogState;
 };
 
-export function initial(gen: number, silentMs: number = HEARTBEAT_MISS_MS): WatchdogState {
+export function initial(
+  gen: number,
+  silentMs: number = HEARTBEAT_MISS_MS,
+  freshMs: number = FRESH_SILENT_MS,
+): WatchdogState {
   return {
     gen,
     silentMs,
+    freshMs,
     firstBeatAt: null,
     lastBeatAt: 0,
     lastLiveWorkAt: 0,
@@ -132,7 +143,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
     case 'watch':
       // A new generation: judging starts over at its first beat; the budget stays. The caller sends the live
       // jobs again (liveStart) after `watch`.
-      return { ...initial(ev.gen, s.silentMs), respawns: s.respawns, offUntil: s.offUntil };
+      return { ...initial(ev.gen, s.silentMs, s.freshMs), respawns: s.respawns, offUntil: s.offUntil };
     case 'beat': {
       if (ev.gen !== s.gen) return s;
       const rose = ev.liveWork !== undefined && ev.liveWork > s.liveWork;
@@ -205,9 +216,13 @@ export function judge(
   if (state.live.length === 0) return out('idle', 'none');
   if (state.firstBeatAt === null) return out('ok', 'none');
   const silentFor = q.now - state.lastBeatAt;
-  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
-  // O15: HUNG only while a counted job (live and started) is out.
-  const hungFor = state.armedAt === null ? 0 : q.now - Math.max(state.lastLiveWorkAt, state.armedAt);
+  const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
+  // O15: HUNG only while a counted job (live and started) is out. O4: HUNG is "beats but no progress": a thread
+  // that has not beaten for the warm limit is in one long turn, judged by SILENT alone (on a fresh generation that
+  // is the Q145 grace; on a warm one SILENT's limit is reached first anyway).
+  const beating = silentFor < state.silentMs;
+  const hungFor =
+    state.armedAt === null || !beating ? 0 : q.now - Math.max(state.lastLiveWorkAt, state.armedAt);
   const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
   if (!stalled) return out('ok', 'none');
   if (q.linkGapMs >= LAG_METER_MIN_GAP_MS && !q.deferred) return out('defer', 'recheck');

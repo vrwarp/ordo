@@ -1,17 +1,16 @@
 ef2: (Q143) LinkCore does not pass its window's limit to the picture link (every window judged as 1080). Red: apps/output/src/link-core.test.ts 'Q143: the watchdog judges a 3840x2160 window ...'.
 Run: pnpm mutate ef2 -- npx vitest run apps/output/src/link-core.test.ts
-Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms \(a 250 ms silence is healthy\), a 1920x1080 window at 120
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms \(a 250 ms silence is healthy\), a 1920x1080 window at 160 \(Q144\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index 99dd042..2667308 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -710,7 +710,7 @@ export class LinkCore {
+@@ -713,7 +713,7 @@
          trace: this.trace,
          ...(this.deps.armH ? { armH: this.deps.armH } : {}),
          // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
 -        silentMs: silentLimitMs(this.width, this.height),
 +        silentMs: silentLimitMs(1920, 1080),
+         // Q145: so does the fresh grace (1600 ms at 3840x2160).
+         freshMs: freshSilentLimitMs(this.width, this.height),
        });
-       if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
-     }

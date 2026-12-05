@@ -7,7 +7,7 @@ Expect: apps/output/src/bounds\.test\.ts > B1 bounds > docs/b1-contracts\.md's t
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
 --- a/apps/output/src/picture-contract.ts
 +++ b/apps/output/src/picture-contract.ts
-@@ -62,7 +62,7 @@
+@@ -63,7 +63,7 @@
   * Known exception (owner Q142): the slide draw itself stays one turn (typically 40-53 ms, at most about 100 ms on
   * 2 CPUs); splitting it is on the post-B1 list (one more canvas per layer: about 8 MB at 1080, 33 MB at 4K).
   */
@@ -15,4 +15,4 @@ diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contr
 +export const SLICE_CAP_MS = 80;
  
  /**
-  * SILENT (Q128.a, owner 120 ms): no `beat` of the CURRENT generation reached the link for this long. Judged only
+  * SILENT (Q128.a; owner Q144: 160 ms, replacing Q123.a's and Q143's 120): no `beat` of the CURRENT generation

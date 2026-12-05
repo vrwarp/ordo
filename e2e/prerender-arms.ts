@@ -165,7 +165,7 @@ export const ARMS_TRACE = { mode: 'retain-on-failure', screenshots: false, snaps
 /**
  * O11: print the run's longest gap between asset beats, fresh and warm generations apart; in a run with NO fault
  * injected (no chaos hook, no stall) a warm gap of the window's SILENT limit or more fails the arm (a defect, not a
- * print). The limit is the window's (Q143, `o11WarmLimit`): 120 ms at 1920x1080, 400 ms at 3840x2160.
+ * print). The limit is the window's (Q143, `o11WarmLimit`): 160 ms at 1920x1080 (Q144), 400 ms at 3840x2160.
  */
 function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
   const g = beatGaps(s.trace);

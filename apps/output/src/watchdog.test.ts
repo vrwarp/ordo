@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FRESH_SILENT_MS, HEARTBEAT_MISS_MS, JOB_HARD_LIMIT_MS, silentLimitMs } from './picture-contract.ts';
+import {
+  FRESH_SILENT_MS,
+  HEARTBEAT_MISS_MS,
+  JOB_HARD_LIMIT_MS,
+  freshSilentLimitMs,
+  silentLimitMs,
+} from './picture-contract.ts';
 import {
   type WatchdogEvent,
   type WatchdogState,
@@ -68,21 +74,23 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     expect(judge(s, q(10_000))).toMatchObject({ verdict: 'idle', action: 'none' });
   });
 
-  it('SILENT at 120 ms without a beat, not at 119 (a warm generation)', () => {
+  it('Q144: SILENT at 160 ms without a beat, not at 159 (a warm generation)', () => {
     const s = armed(0);
-    expect(judge(s, q(119)).verdict).toBe('ok');
-    expect(judge(s, q(120))).toMatchObject({
+    expect(HEARTBEAT_MISS_MS).toBe(160);
+    expect(judge(s, q(159)).verdict).toBe('ok');
+    expect(judge(s, q(160))).toMatchObject({
       verdict: 'silent',
       action: 'respawn',
-      forMs: 120,
+      forMs: 160,
       flipStandin: true,
     });
   });
 
-  it('Q143: the warm SILENT limit scales with the window: 120 x max(1, w x h / (1920 x 1080)), capped at 400', () => {
+  it('Q143, Q144: the warm SILENT limit scales with the window: 160 x max(1, w x h / (1920 x 1080)), capped at 400', () => {
     expect(silentLimitMs(1920, 1080)).toBe(HEARTBEAT_MISS_MS);
     expect(silentLimitMs(1280, 720)).toBe(HEARTBEAT_MISS_MS);
-    expect(silentLimitMs(2560, 1440)).toBeCloseTo((120 * 2560 * 1440) / (1920 * 1080), 9);
+    expect(silentLimitMs(2560, 1440)).toBeCloseTo((160 * 2560 * 1440) / (1920 * 1080), 9);
+    expect(silentLimitMs(2560, 1440).toFixed(1)).toBe('284.4');
     expect(silentLimitMs(3840, 2160)).toBe(JOB_HARD_LIMIT_MS);
     expect(silentLimitMs(7680, 4320)).toBe(JOB_HARD_LIMIT_MS);
     // a size not known (or nonsense) is judged as 1080, never as no limit
@@ -95,7 +103,7 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
       expect(silentLimitMs(w, h), `${w}x${h}`).toBe(HEARTBEAT_MISS_MS);
   });
 
-  it('Q143: a 2560x1440 window is SILENT at its scaled limit (213.3 ms), a 3840 window at 400; `watch` keeps the limit; the fresh grace stays 400', () => {
+  it('Q143, Q144: a 2560x1440 window is SILENT at its scaled limit (284.4 ms), a 3840 window at 400; `watch` keeps the limit; a fresh grace not given is 400', () => {
     const lim = silentLimitMs(2560, 1440);
     const at = (silentMs: number, fresh = false) =>
       run(initial(1, silentMs), [
@@ -104,8 +112,8 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
         ...(fresh ? [] : [{ e: 'jobEnd', gen: 1, at: 0 } as const]),
         { e: 'liveStart', key: 'k', now: 0 },
       ]);
-    expect(judge(at(lim), q(213)).verdict).toBe('ok');
-    expect(judge(at(lim), q(214))).toMatchObject({ verdict: 'silent', action: 'respawn' });
+    expect(judge(at(lim), q(284)).verdict).toBe('ok');
+    expect(judge(at(lim), q(285))).toMatchObject({ verdict: 'silent', action: 'respawn' });
     const k4 = at(silentLimitMs(3840, 2160));
     // beats until 0 only: at 399 neither SILENT (400) nor HUNG (400)
     expect(judge(k4, q(399)).verdict).toBe('ok');
@@ -113,11 +121,48 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     // a respawned generation of the same window keeps the window's limit
     const next = step(at(lim), { e: 'watch', gen: 2 });
     expect(next.silentMs).toBe(lim);
-    // fresh: FRESH_SILENT_MS (400) whatever the window
+    // fresh, no grace given: FRESH_SILENT_MS (400); the window's own grace is Q145's case below
     expect(judge(at(lim, true), q(399)).verdict).toBe('ok');
     expect(judge(at(lim, true), q(400))).toMatchObject({ verdict: 'silent', fresh: true });
     // the default is the 1080 limit
     expect(initial(1).silentMs).toBe(HEARTBEAT_MISS_MS);
+  });
+
+  it('Q145: the fresh grace scales with the window: 400 x max(1, w x h / (1920 x 1080)), not capped (1600 at 3840x2160)', () => {
+    expect(freshSilentLimitMs(1920, 1080)).toBe(FRESH_SILENT_MS);
+    expect(freshSilentLimitMs(1280, 720)).toBe(FRESH_SILENT_MS);
+    expect(freshSilentLimitMs(2560, 1440).toFixed(1)).toBe('711.1');
+    expect(freshSilentLimitMs(3840, 2160)).toBe(1600);
+    expect(freshSilentLimitMs(7680, 4320)).toBe(6400);
+    for (const [w, h] of [
+      [Number.NaN, 1080],
+      [0, 0],
+      [-1, 1080],
+      [Number.POSITIVE_INFINITY, 1080],
+    ] as const)
+      expect(freshSilentLimitMs(w, h), `${w}x${h}`).toBe(FRESH_SILENT_MS);
+  });
+
+  it('Q145: a fresh 3840 generation is SILENT at 1600 ms, not at 1599; its first job end brings the warm 400; `watch` keeps both limits', () => {
+    const k4 = initial(1, silentLimitMs(3840, 2160), freshSilentLimitMs(3840, 2160));
+    expect(k4.freshMs).toBe(1600);
+    const fresh = run(k4, [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+      { e: 'liveStart', key: 'k', now: 0 },
+    ]);
+    // no job started: HUNG is not judged (O15), so only SILENT can speak
+    expect(judge(fresh, q(1599)).verdict).toBe('ok');
+    expect(judge(fresh, q(1600))).toMatchObject({ verdict: 'silent', fresh: true, forMs: 1600 });
+    // the grace holds only until the generation's first job ends
+    const warm = step(beats(fresh, 0, 1000), { e: 'jobEnd', gen: 1, at: 1000 });
+    expect(judge(warm, q(1399)).verdict).toBe('ok');
+    expect(judge(warm, q(1400))).toMatchObject({ verdict: 'silent', fresh: false, forMs: 400 });
+    // a respawned generation of the same window is fresh again, with the same grace
+    const next = step(warm, { e: 'watch', gen: 2 });
+    expect(next.freshMs).toBe(1600);
+    expect(next.silentMs).toBe(400);
+    expect(initial(1).freshMs).toBe(FRESH_SILENT_MS);
   });
 
   it('O15: a live job the worker has not started is not counted: beats for 2 s, never HUNG; SILENT is still judged', () => {
@@ -129,11 +174,38 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     ]);
     expect(judge(beats(s, 0, 2000), q(2000)).verdict).toBe('ok');
     // no beat at all: SILENT at the window's limit, started or not (a frozen thread starts nothing)
-    expect(judge(s, q(120)).verdict).toBe('silent');
+    expect(judge(s, q(159)).verdict).toBe('ok');
+    expect(judge(s, q(160)).verdict).toBe('silent');
     // started at 300: HUNG counts from the start, 400 later
     s = step(beats(s, 0, 2000), { e: 'jobStart', key: 'k', gen: 1, now: 300 });
     expect(judge(s, q(699)).verdict).toBe('ok');
     expect(judge(s, q(700))).toMatchObject({ verdict: 'hung', forMs: 400 });
+  });
+
+  it('Q145 with O4: HUNG is "beats but no progress": a fresh generation in one long turn (no beat) is judged by its grace, not by HUNG at 400', () => {
+    const k4 = run(initial(1, silentLimitMs(3840, 2160), freshSilentLimitMs(3840, 2160)), [
+      { e: 'watch', gen: 1 },
+      { e: 'beat', gen: 1, at: 0 },
+      { e: 'jobStart', key: 'k', gen: 1, now: 0 },
+      { e: 'liveStart', key: 'k', now: 0 },
+    ]);
+    // the started live job's thread is away (no beat, no progress): not HUNG at 400, SILENT at the grace (1600)
+    expect(judge(k4, q(400)).verdict).toBe('ok');
+    expect(judge(k4, q(1599)).verdict).toBe('ok');
+    expect(judge(k4, q(1600))).toMatchObject({ verdict: 'silent', fresh: true });
+    // beats arrive but the live job makes no progress: HUNG at 400, unchanged
+    expect(judge(beats(k4, 0, 400), q(399)).verdict).toBe('ok');
+    expect(judge(beats(k4, 0, 400), q(400))).toMatchObject({ verdict: 'hung', forMs: 400, fresh: true });
+    // the turn ends with the live job's progress and beats again: judged from that progress
+    const back = run(k4, [
+      { e: 'liveWork', gen: 1, at: 1000 },
+      { e: 'beat', gen: 1, at: 1000 },
+    ]);
+    expect(judge(beats(back, 1000, 1400), q(1399)).verdict).toBe('ok');
+    expect(judge(beats(back, 1000, 1400), q(1400)).verdict).toBe('hung');
+    // a warm generation is unchanged: a silent thread is SILENT at its limit
+    const warm = step(k4, { e: 'jobEnd', gen: 1, at: 0 });
+    expect(judge(warm, q(400))).toMatchObject({ verdict: 'silent', fresh: false });
   });
 
   it('O15: a job that ended is not counted, even when it is named live after its end (a rerank of a finished job)', () => {
@@ -260,7 +332,8 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     expect(judge(s, q(720)).verdict).toBe('ok');
     expect(judge(s, q(1000)).verdict).toBe('silent');
     s = step(s, { e: 'jobEnd', gen: 2, at: 610 });
-    expect(judge(s, q(720)).verdict).toBe('silent');
+    expect(judge(s, q(759)).verdict).toBe('ok');
+    expect(judge(s, q(760)).verdict).toBe('silent');
   });
 
   it('`watch` resets judging and keeps the budget', () => {
@@ -274,10 +347,10 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     expect(s.gen).toBe(2);
   });
 
-  it('Q139: a fresh generation is SILENT at 400 ms (FRESH_SILENT_MS), not at 120 or 399; caught at 400 if it never beats again', () => {
+  it('Q139: a fresh generation is SILENT at 400 ms (FRESH_SILENT_MS), not at 160 or 399; caught at 400 if it never beats again', () => {
     const s = armedFresh(0);
     expect(FRESH_SILENT_MS).toBe(JOB_HARD_LIMIT_MS);
-    expect(judge(s, q(120)).verdict).toBe('ok');
+    expect(judge(s, q(160)).verdict).toBe('ok');
     expect(judge(s, q(399)).verdict).toBe('ok');
     expect(judge(s, q(400))).toMatchObject({
       verdict: 'silent',
@@ -288,13 +361,13 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     });
   });
 
-  it('Q139: the first job end warms the generation: 120 ms from then on; a cancelled end is not sent as one', () => {
+  it('Q139: the first job end warms the generation: 160 ms from then on; a cancelled end is not sent as one', () => {
     let s = beats(armedFresh(0), 0, 200);
     expect(judge(s, q(330)).verdict).toBe('ok');
     s = step(s, { e: 'jobEnd', gen: 1, at: 210 });
     expect(s.warmAt).toBe(210);
-    expect(judge(s, q(319)).verdict).toBe('ok');
-    expect(judge(s, q(320))).toMatchObject({ verdict: 'silent', fresh: false, forMs: 120 });
+    expect(judge(s, q(359)).verdict).toBe('ok');
+    expect(judge(s, q(360))).toMatchObject({ verdict: 'silent', fresh: false, forMs: 160 });
     // a later job end never moves warmAt
     expect(step(s, { e: 'jobEnd', gen: 1, at: 500 }).warmAt).toBe(210);
   });

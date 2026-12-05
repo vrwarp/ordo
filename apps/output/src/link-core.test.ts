@@ -2121,7 +2121,7 @@ describe('link worker core: B1 pictures (C1)', () => {
       expect(gos.every((r) => typeof r.rttMs === 'number')).toBe(true);
     });
 
-  it('Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms (a 250 ms silence is healthy), a 1920x1080 window at 120', async () => {
+  it('Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms (a 250 ms silence is healthy), a 1920x1080 window at 160 (Q144)', async () => {
     const at = async (width: number, height: number) => {
       const t = setup({ width, height, fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
       await t.core.start();
@@ -2166,6 +2166,42 @@ describe('link worker core: B1 pictures (C1)', () => {
       span('start', pj!.key, pj!.job, 'live');
       beat();
       await tick(250);
+      t.close();
+      return t.posts.filter((p) => p.t === 'restartWorker');
+    };
+    expect(await at(3840, 2160)).toEqual([]);
+    expect(await at(1920, 1080)).toEqual([
+      expect.objectContaining({ t: 'restartWorker', name: 'asset', reason: expect.stringMatching(/silent/) }),
+    ]);
+  });
+
+  it('Q145: the watchdog gives a FRESH 3840x2160 generation 1600 ms (a 700 ms silence is healthy), a fresh 1920x1080 one 400', async () => {
+    const at = async (width: number, height: number) => {
+      const t = setup({ width, height, fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+      await tick(20);
+      const watch = t.toAsset.find((m) => m.t === 'watch');
+      expect(watch, 'the asset worker is watched').toBeDefined();
+      const gen = watch!.t === 'watch' ? watch!.gen : -1;
+      expect(
+        t.toAsset.some((m) => m.t === 'picture'),
+        "the live cue's picture is sent",
+      ).toBe(true);
+      // the generation beats once and goes silent with no job of it ended (fresh, Q139) and none started (no HUNG, O15)
+      t.asset.port2.postMessage({
+        t: 'beat',
+        gen,
+        at: monoNow(),
+        why: 'timer',
+        work: 0,
+        liveWork: 0,
+        liveOpen: 1,
+      } satisfies FromAsset);
+      await tick(700);
       t.close();
       return t.posts.filter((p) => p.t === 'restartWorker');
     };
