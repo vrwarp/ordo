@@ -8,7 +8,10 @@ Two hubs serve it (`packages/client/src/demo.ts`, `DemoHubMode`). By default the
 unmodified, in a Linux machine that the operator tab runs in a Web Worker (unkernel: Linux compiled to WebAssembly),
 resumed from a snapshot the build took ("The VM hub" below). Where the browser cannot run that machine (no JSPI:
 Chrome or Edge before 137, Firefox before 153, Safari before 27), or with `?hub=legacy`, the **service-worker hub**:
-the hub's REST API reimplemented in the site's service worker ("The demo hub" below).
+the hub's REST API reimplemented in the site's service worker ("The demo hub" below). It answers prerender off: it
+has no picture store or routes (QD1). The VM hub follows the hub's one switch, so pictures are on there (Q120); the
+demo bakes nothing, so a heavy slide goes live with the W33 line and the screens draw it live (QD2;
+[ADR 0017](../adr/0017-b1-picture-chain.md)).
 
 ## Shape
 
@@ -188,7 +191,7 @@ files checked) and the hub console running a command; a ProPresenter bundle goes
 save and a reload that resumes it; Go live on the hub, Launch outputs, the output on the hub's socket showing the slide,
 End service; a change made just before a reload that boots the machine on the visitor's disk and keeps it; Reset demo.
 
-`e2e/pages-demo.spec.ts` drives the service-worker hub (`?hub=legacy`), served under `/ordo/` exactly as Pages does
+`e2e/pages-demo.spec.ts` drives the service-worker hub (`?hub=legacy`, pictures off), served under `/ordo/` exactly as Pages does
 (anything outside answers 404): the sample library, a ProPresenter bundle imported with its background, an SVG
 uploaded with its still (and the "moves in previews only" note), persistence across a reload, Go live,
 Launch outputs, a GO reaching the output window, the aurora moving on the Audience screen, End service,

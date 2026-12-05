@@ -51,10 +51,10 @@ What ordo cannot reasonably model (charts, SmartArt without a drawing, OLE, 3D, 
    - _hybrid_: one locked, transparent LibreOffice art `ImageObject` covering the z-range of the residual elements, with native objects below and above it.
    - _picture_: a whole-slide LibreOffice picture plus text boxes keyed by shown index. This is the last resort.
 4. **Drawing is split between Canvas 2D and WebGPU.**
-   - Canvas 2D, in the asset worker, draws everything static at each output's device resolution: text, vectors, pictures and effects.
+   - Canvas 2D, in the asset worker, draws everything static at the output's render size (1920x1080 by default whatever the display's pixel ratio, 3840x2160 with `?res=3840x2160`; design/29 §1.6, Q105.a): text, vectors, pictures and effects.
    - WebGPU composites the layers. It plays an in-slide video in its box, at its z-order, inside the slide layer, with an exact crossfade. This is the new `SRC_SCENE` stack.
    - The Canvas 2D compositor mirrors every GPU feature.
-   - There is no GPU text. Rasterizing at device resolution is already crisp at 4K, and GPU text would fork shaping, bidi and font fallback away from the editor.
+   - There is no GPU text. Rasterizing at the render size is crisp; a 4K screen at the default shows the 1080 raster upscaled at composite, and GPU text would fork shaping, bidi and font fallback away from the editor.
 5. **One text engine, shared by every drawer.**
    - It lays out in logical px, so 1080p, 4K, the editor and thumbnails break lines identically.
    - It uses LibreOffice's line model and autofit (ported from `pptx-render/src/page.ts`), UAX#14 line breaking and UAX#9 bidi.
@@ -1886,7 +1886,7 @@ prerender-store and their continuations; the wave's integrations measure them: `
   to 32 MiB, a packed reader for traced artwork, 50,000 shapes a slide, a deck read slide by slide up to 1 GB of
   slide XML, W9, W10 and W17 in the import report; the presentation budget is 8 MiB, owner question Q1.c); the hub's
   disk floor and the pre-rendered slide files' storage exist and nothing calls them (prerender-store; PRERENDER_ON
-  stays false); the 40 WordArt warps exist as data and geometry and nothing draws them (warp-geom); kerning is
+  stays false; on since B1, 0.13.0); the 40 WordArt warps exist as data and geometry and nothing draws them (warp-geom); kerning is
   measured once per piece (followups-1c); the History list of a deck reads a summary per revision (library-revisions).
 - _Left after sub-wave 2:_ the take-over still holds the live loop about 0.25 s at 20 MiB (the gate is 0.2 s; about 50
   ms are left to gain by computing the cue list's JSON and hash in golive-prepare's worker) and a reconnect storm of

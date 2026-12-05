@@ -562,6 +562,16 @@ is a runner error, exit 2), with a baseline run on the clean tree first and a lo
 a mutation is applied; `pnpm mutate --all --unit` sweeps them (`tools/mutate.mjs`, its own tests in a throwaway
 repository).
 
+Since B1 (0.13.0) `PRERENDER_ON` is true, so the shared web-server hub and every own hub that does not pin
+`ORDO_PRERENDER` have pictures on (ADR 0017). CI installs LibreOffice, so the shared hub's imports keep their plan
+there; on a machine without LibreOffice the shared hub keeps heavy slides whole, so a local pptx result can differ from
+CI's. `apps/output/src/bounds.test.ts` ties `picture-contract.ts` to design/29's `b1:chain` block and ADR 0017: a
+pinned number (150, 183.3, 160, 400, 50, 1920) changes in code and docs together or the test is red. The release
+gate of B1 runs at the final head with retries 0: the unit suite alone under one lock, the Chromium end-to-end suite
+whole (CI's shard split needs WebKit), phones, the shell under xvfb, the fidelity ratchets and the picture arms
+on each hub; the goldens, WebKit and the VM demo are CI's evidence. `pnpm mutate --list` lists every
+mutation with its rule.
+
 The end-to-end, goldens and fidelity jobs install the image's bundled font packages (Carlito, Caladea,
 Liberation 2, Noto core, Inter) next to ffmpeg, poppler and LibreOffice Impress where they need them, not its CJK
 package, which only LibreOffice and the hub's measuring use (design/27 §10); the goldens and fidelity jobs add the

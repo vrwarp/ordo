@@ -35,6 +35,18 @@ for the link, 3 s for the renderer, 5 s for the asset worker; a stall-tolerant c
 thread does not condemn healthy workers) and restarts a dead or `fatal` worker, at most 5 times a
 minute, then gives up and says so. Restarts per worker are in `health.workers`.
 
+Picture watchdog (B1, 0.13.0; design/29 §1.6, [ADR 0017](../adr/0017-b1-picture-chain.md)). Separate from the
+Supervisor, which stays as it is, the link worker judges the asset worker while a live cue's job is outstanding: SILENT
+after 160 ms without a heartbeat (the asset worker beats every 40 ms to the link; the limit scales with the window's
+pixels, at most 400 ms) and HUNG after 400 ms with no progress of a started live job. A fresh worker has a 400 ms grace
+(scaled) until its first job ends. A verdict first pings the worker and waits up to 400 ms; only then does the link flip
+the cue's stand-in, replace the asset worker and resend only the live cue's jobs (at most 2 replacements a minute).
+Asset-worker prepare slices are capped at 50 ms; the slide draw and the stand-in draw are one turn each. The render
+worker keeps a per-layer stand-in slot (the armed and live cues' stand-ins, sent with the arm) and a flip ring of
+65,536 records (GO, flip and coalesced stalled-frame records). Outputs render at 1920x1080 by default whatever the
+display's pixel ratio; `?res=3840x2160` is the override (a 1920 picture is upscaled at composite) and
+`?picture=off` (test mode only) is the base path without pictures.
+
 Liveness is judged on the host's timers, so it assumes a visible window. That holds by design: an output
 is a fullscreen window on its own display and is never hidden or occluded during a service (Chrome
 throttles a hidden window's timers to once a second and, after five minutes, to once a minute; the
@@ -101,7 +113,7 @@ refusal is in `health.error` for the rest of the window (review 2026-11-04 item 
 ## Abrupt worker death
 
 What the audience sees when the render worker dies without a supervised restart was measured in headless
-Chromium (review 2026-11-04, "two things to know"; experiment pages under `/tmp/claude-0/limits`, headless
+Chromium (review 2026-11-04, "two things to know"; experiment pages, not kept; headless
 Chromium 1243 with SwiftShader; WebGPU works there with `--use-vulkan=swiftshader
 --enable-features=Vulkan`, while the default ANGLE SwiftShader loses its device at start).
 
