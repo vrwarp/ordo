@@ -1,0 +1,18 @@
+ef16: (O13, arm M) after a render restart the next cue is armed at once (D4 not held on the new renderer): its content evicts the live cue's from the new stacks. Red: apps/output/src/picture-link.test.ts 'O13 (F5) ...' (the armed cue before the live flip); e2e arm M.
+Build: pnpm -s build
+Run: pnpm mutate ef16 -- npx vitest run apps/output/src/picture-link.test.ts
+Run: pnpm mutate ef16 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm M:" --reporter=list,json
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index dbd0522..388556d 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -262,7 +262,7 @@ export class PictureLink implements PictureClient {
+     this.missing.clear();
+     // D4 on the new renderer: with a live cue, the next cue is armed only after its flip there is acked (else the
+     // armed content competes with the live cue's for the new stacks and evicts it, arm M).
+-    this.liveAcked = !this.e;
++    this.liveAcked = true;
+     const e = this.e;
+     if (e) {
+       e.started = false;
