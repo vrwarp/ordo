@@ -1,0 +1,17 @@
+ef10: (O12) LinkCore does not pass a failed fallback draw to the race (not counted, not logged). Red: apps/output/src/link-core.test.ts 'O12 (F3) ...'.
+Run: pnpm mutate ef10 -- npx vitest run apps/output/src/link-core.test.ts
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index d9bc79d..57e18da 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -2815,8 +2815,7 @@ export class LinkCore {
+       }
+       case 'error': {
+         // B1 (O12): a picture's fallback draw failed (its generation and job echoed): the race counts and logs it.
+-        if (m.gen !== undefined && m.job !== undefined)
+-          this.pictures?.onFallbackFailed(m.key, m.gen, m.job, m.error);
++        if (m.gen !== undefined && m.job !== undefined) void m.error;
+         this.inflight.delete(m.key);
+         this.inflightRole.delete(m.key);
+         this.assetInflight.delete(m.key);

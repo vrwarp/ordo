@@ -1,0 +1,16 @@
+ef9: (O12) a failed fallback draw is reported without its generation and job (the link cannot count it). Red: apps/output/src/asset.worker.test.ts (the chaos fallback failure case).
+Run: pnpm mutate ef9 -- npx vitest run apps/output/src/asset.worker.test.ts
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index a01d8a5..5f73ae4 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -1844,7 +1844,7 @@ function postError(job: AssetJob, err: unknown): void {
+     source: d?.source,
+     cause:
+       err instanceof MissingError ? 'missing' : err instanceof UnavailableError ? 'unavailable' : 'invalid',
+-    ...(ids ? { gen: ids.gen, job: ids.job } : {}),
++    ...(ids && !ids ? { gen: ids.gen, job: ids.job } : {}),
+   });
+ }
+ 

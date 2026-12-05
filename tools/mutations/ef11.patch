@@ -1,0 +1,16 @@
+ef11: (O12) the race never keeps a live cue whose picture failed. Red: apps/output/src/picture-link.test.ts 'O12 (F3) ...'.
+Run: pnpm mutate ef11 -- npx vitest run apps/output/src/picture-link.test.ts
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index ce495c0..f730f36 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -188,7 +188,7 @@ export class PictureLink implements PictureClient {
+    */
+   keeps(cue: number, pictureKey: string): boolean {
+     const e = this.e;
+-    return !!e && e.cue === cue && e.s.pictureKey === pictureKey;
++    return !!e && e.cue === cue && e.s.pictureKey === pictureKey && false;
+   }
+ 
+   /** The failed picture keys (LinkCore arms their slides by the live draw). */
