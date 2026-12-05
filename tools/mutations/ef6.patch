@@ -1,5 +1,7 @@
 ef6: (O15, F2) the link never tells the watchdog that a job stopped (span end, report, stand-in report, fallback done): a finished picture named live again is counted. Red: apps/output/src/picture-link.test.ts 'O15 (F2) ...'.
 Run: pnpm mutate ef6 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > O15 \(F2\): a GO reranks the armed stand-in whose job already ended \(the slot refused it\): no job is outstanding, no HUNG, no respawn
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > O15 \(F2\): a GO reranks the armed stand-in whose job already ended \(the slot refused it\): no job is outstanding, no HUNG, no respawn
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index 2fd3631..5e2da5b 100644

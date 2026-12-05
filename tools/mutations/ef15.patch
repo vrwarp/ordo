@@ -1,5 +1,7 @@
 ef15: (F2) the GO promotes the armed picture though its job ended unheld (a rerank that waits for nothing). Red: apps/output/src/picture-link.test.ts 'F2: a GO to the armed cue ...'; e2e arm Q (LibreOffice hub, when the armed picture is not held).
 Run: pnpm mutate ef15 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > F2: a GO to the armed cue whose armed picture was delivered but is not held sends the picture again live \(a rerank would wait for nothing\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > F2: a GO to the armed cue whose armed picture was delivered but is not held sends the picture again live \(a rerank would wait for nothing\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index 2dbba39..48a4ded 100644

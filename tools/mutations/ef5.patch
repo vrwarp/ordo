@@ -1,5 +1,8 @@
 ef5: (O15, F2) HUNG counts every job named live, started or not (a rerank of a finished picture hangs). Red: apps/output/src/watchdog.test.ts 'O15: ...' and picture-link.test.ts 'O15 (F2) ...'.
 Run: pnpm mutate ef5 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > O15 \(F2\): a GO reranks the armed stand-in whose job already ended \(the slot refused it\): no job is outstanding, no HUNG, no respawn
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > O15 \(F2\): a GO reranks the armed stand-in whose job already ended \(the slot refused it\): no job is outstanding, no HUNG, no respawn
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > O15: a live job the worker has not started is not counted: beats for 2 s, never HUNG; SILENT is still judged
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 index 9f7a01a..a461f01 100644
