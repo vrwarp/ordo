@@ -243,10 +243,15 @@ export class PictureLink implements PictureClient {
     this.d.requestSync();
   }
 
-  /** A new render worker: nothing it held is held; the live cue's give-up re-anchors at its next send. */
+  /**
+   * A new render worker: nothing it held is held; the live cue's give-up re-anchors at its next send. O13 (E-arms
+   * F5): the live cue is drawn again, so its jobs go out again (their earlier results went to the old worker): its
+   * picture (the asset worker's cache makes it quick when it was decoded), the stand-in and the fallback.
+   */
   onRenderGen(): void {
     this.stack.clear();
     this.slot.clear();
+    this.missing.clear();
     this.liveAcked = true;
     const e = this.e;
     if (e) {
@@ -254,6 +259,10 @@ export class PictureLink implements PictureClient {
       e.shown = 'none';
       e.flipKey = '';
       e.drawn = false;
+      e.fbJob = 0;
+      e.picJob = 0;
+      e.siJob = 0;
+      e.noStandInCounted = false;
       this.giveUp.resend(e.cue);
     }
     this.armed = undefined;

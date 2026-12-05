@@ -96,7 +96,7 @@ function rigOn(o: Opts = {}) {
   const asset = real ? new RealAssetSide(sideOpts) : new FakeAssetSide(sideOpts);
   const engine = real ? enginePool.shift() : undefined;
   if (real && !engine) throw new Error('engine pool exhausted: raise its size');
-  const render = engine ? new RealRenderSide(engine) : new FakeRenderSide();
+  let render = engine ? new RealRenderSide(engine) : new FakeRenderSide();
   const toRender: (ToRenderPicture & { at0: number })[] = [];
   const toAsset: (ToAsset & { at0: number })[] = [];
   const fromRender: (FromRenderPicture & { at0: number })[] = [];
@@ -250,6 +250,16 @@ function rigOn(o: Opts = {}) {
     },
     /** A sync with no change (C1-int R7). */
     sync,
+    /** The render worker restarted (Supervisor): a new render side that holds nothing, the link told, a sync. */
+    restartRender() {
+      if (real) {
+        const next = enginePool.shift();
+        if (!next) throw new Error('engine pool exhausted: raise its size');
+        render = new RealRenderSide(next);
+      } else render = new FakeRenderSide();
+      pl.onRenderGen();
+      sync();
+    },
     watch(gen = 0) {
       pl.onAssetGen(gen);
       sync();
@@ -528,6 +538,36 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.flipCues().at(-1)).toMatchObject({ cue: 2 });
       expect(t.pl.keeps(1, pic(1))).toBe(false);
     });
+
+    for (const ready of ['picture', 'nothing'] as const)
+      it(`O13 (F5): after a render worker restart the live cue is drawn again (${ready} ready at the asset worker)`, () => {
+        // 'nothing': every job of the cue takes 1 s after the restart; the stand-in (5 ms) is flipped at the
+        // give-up, 150 ms after the new send (liveSince: a render restart is a first send), then the slide.
+        let slow = false;
+        const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : slow ? 1000 : 20) });
+        t.watch();
+        t.go(1);
+        t.run(300);
+        expect(t.flipCues().at(-1)).toMatchObject({ cue: 1, layers: [{ key: pic(1) }] });
+        const sends = t.toAsset.length;
+        const flips = t.flipCues().length;
+        slow = ready === 'nothing';
+        t.restartRender();
+        const resent = t.toAsset.slice(sends).map((m) => m.t);
+        expect(resent, "the live cue's jobs go out again").toEqual(
+          expect.arrayContaining(['job', 'picture', 'standIn']),
+        );
+        t.run(ready === 'picture' ? 100 : 160);
+        const after = t.flipCues().slice(flips);
+        expect(after.length, 'a flip of the live cue after the restart').toBeGreaterThan(0);
+        expect(after[0]!.cue).toBe(1);
+        if (ready === 'nothing') {
+          expect(after[0]!.layers[0]).toMatchObject({ key: standInKey(fb(1)), standIn: true });
+          t.run(1200);
+        }
+        expect(t.flipCues().at(-1)!.layers[0]!.key, 'the picture again at last').toBe(pic(1));
+        expect(t.restarts).toEqual([]);
+      });
 
     it('a cue already live when first seen (restore, take-over): it gives up 150 ms after its first send (liveSince)', () => {
       const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 2000) });
