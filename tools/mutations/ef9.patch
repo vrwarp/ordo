@@ -1,5 +1,6 @@
 ef9: (O12) a failed fallback draw is reported without its generation and job (the link cannot count it). Red: apps/output/src/asset.worker.test.ts (the chaos fallback failure case).
 Run: pnpm mutate ef9 -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > the chaos fallback failure \(E-arms S7d\) makes a live fallback draw fail, in test mode only
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
 index a01d8a5..5f73ae4 100644

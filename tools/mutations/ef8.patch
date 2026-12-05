@@ -1,0 +1,18 @@
+ef8: (O12, F3) LinkCore drops a live cue whose picture failed to the base path (the race does not keep it): the base path flips the undrawn slide key over the stand-in. Red: apps/output/src/link-core.test.ts 'O12 (F3) ...'; e2e S7d.
+Build: pnpm -s build
+Run: pnpm mutate ef8 -- npx vitest run apps/output/src/link-core.test.ts
+Run: pnpm mutate ef8 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "S7d" --reporter=list,json
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index d9bc79d..21e9dc1 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -773,7 +773,7 @@ export class LinkCore {
+     const pictureKey = `pic|${row.file}|${row.size}`;
+     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
+     // stays in its race (O12: its stand-in or fallback, never the base path's undrawn slide key over them).
+-    if (this.pictures?.hasFailed(pictureKey) && !this.pictures.keeps(d.cueIndex, pictureKey))
++    if (this.pictures?.hasFailed(pictureKey) && !!this.pictures.keeps)
+       return undefined;
+     const w = Math.min(row.size, PICTURE_MAX_WIDTH);
+     return {

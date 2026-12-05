@@ -1,5 +1,6 @@
 ef10: (O12) LinkCore does not pass a failed fallback draw to the race (not counted, not logged). Red: apps/output/src/link-core.test.ts 'O12 (F3) ...'.
 Run: pnpm mutate ef10 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > O12 \(F3\): the live picture fails, then its fallback draw: the cue stays in the race \(no base flip of its undrawn slide key, the fallback not cancelled\), the failed draw counted and logged
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index d9bc79d..57e18da 100644

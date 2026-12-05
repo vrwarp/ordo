@@ -1,5 +1,8 @@
 ef11: (O12) the race never keeps a live cue whose picture failed. Red: apps/output/src/picture-link.test.ts 'O12 (F3) ...'.
 Run: pnpm mutate ef11 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > a picture that fails: the slide is drawn live, never a loop of posts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > O12 \(F3\): a picture AND its fallback fail: the stand-in flips at \+150 and stays; the failed draw is counted and logged
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > a picture that fails: the slide is drawn live, never a loop of posts
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 index ce495c0..f730f36 100644
