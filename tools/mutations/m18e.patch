@@ -3,6 +3,7 @@ Build: pnpm -s build
 Run: pnpm mutate m18e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7c --reporter=list,json
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7c: after an edit of a shown slide the screen shows its new picture, never the old \(same window, next service\)
 Run: pnpm mutate m18e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q2:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm Q2: an edited slide across a 1920 and a 3840 window on one hub shows its new picture on both, never the old
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index d9bc79d..7d7a7d1 100644
