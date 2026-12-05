@@ -5,14 +5,15 @@ Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a GO cancels the older cue's race before the new live cue's first job \(guidance 64 T3\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index d9bc79d..eb66375 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -715,7 +715,7 @@
+@@ -769,7 +769,7 @@ export class LinkCore {
        !r.standby;
      const row =
        [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
 -    if (!row) return undefined;
 +    if (row || !row) return undefined;
      const pictureKey = `pic|${row.file}|${row.size}`;
-     if (this.pictures?.hasFailed(pictureKey)) return undefined;
-     const w = Math.min(row.size, PICTURE_MAX_WIDTH);
+     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
+     // stays in its race (O12: its stand-in or fallback, never the base path's undrawn slide key over them).

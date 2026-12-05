@@ -4,10 +4,10 @@ Run: pnpm mutate m18e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerend
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7c: after an edit of a shown slide the screen shows its new picture, never the old \(same window, next service\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index 4f5d856..e8da7f8 100644
+index d9bc79d..7d7a7d1 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -218,6 +218,8 @@ export class SlotMirror {
+@@ -219,6 +219,8 @@ export class SlotMirror {
   * for this output's look, prepares any content the render worker does not hold, schedules the flips and
   * drives the host's media elements.
   */
@@ -16,7 +16,7 @@ index 4f5d856..e8da7f8 100644
  export class LinkCore {
    readonly link: OutputLink;
    private store: StreamStore;
-@@ -764,9 +766,13 @@ export class LinkCore {
+@@ -767,9 +769,13 @@ export class LinkCore {
        r.slideId === d.slideId &&
        r.size <= PICTURE_MAX_WIDTH &&
        !r.standby;
@@ -29,5 +29,5 @@ index 4f5d856..e8da7f8 100644
      if (!row) return undefined;
 +    SLIDE_PICTURE_MEMO.set(memo, row);
      const pictureKey = `pic|${row.file}|${row.size}`;
-     if (this.pictures?.hasFailed(pictureKey)) return undefined;
-     const w = Math.min(row.size, PICTURE_MAX_WIDTH);
+     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
+     // stays in its race (O12: its stand-in or fallback, never the base path's undrawn slide key over them).
