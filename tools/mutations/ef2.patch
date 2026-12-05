@@ -1,0 +1,16 @@
+ef2: (Q143) LinkCore does not pass its window's limit to the picture link (every window judged as 1080). Red: apps/output/src/link-core.test.ts 'Q143: the watchdog judges a 3840x2160 window ...'.
+Run: pnpm mutate ef2 -- npx vitest run apps/output/src/link-core.test.ts
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 99dd042..2667308 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -710,7 +710,7 @@ export class LinkCore {
+         trace: this.trace,
+         ...(this.deps.armH ? { armH: this.deps.armH } : {}),
+         // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
+-        silentMs: silentLimitMs(this.width, this.height),
++        silentMs: silentLimitMs(1920, 1080),
+       });
+       if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
+     }

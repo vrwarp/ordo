@@ -1,0 +1,16 @@
+ef3: (Q143) the scaled limit is not capped at the HUNG limit (480 ms at 3840). Red: apps/output/src/watchdog.test.ts and bounds.test.ts (the Q143 cases).
+Run: pnpm mutate ef3 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/bounds.test.ts
+
+diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
+index a157cb6..844d4a5 100644
+--- a/apps/output/src/picture-contract.ts
++++ b/apps/output/src/picture-contract.ts
+@@ -104,7 +104,7 @@ const SILENT_REF_PIXELS = 1920 * 1080;
+ export function silentLimitMs(w: number, h: number): number {
+   const px = w * h;
+   const ratio = Number.isFinite(px) && w > 0 && h > 0 ? px / SILENT_REF_PIXELS : 1;
+-  return Math.min(JOB_HARD_LIMIT_MS, HEARTBEAT_MISS_MS * Math.max(1, ratio));
++  return HEARTBEAT_MISS_MS * Math.max(1, ratio);
+ }
+ 
+ /** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */
