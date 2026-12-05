@@ -1,0 +1,18 @@
+ef13: (O14, F4) the fill requests the picture files whatever the capability. Red: apps/output/src/link-core.test.ts 'O14 (F4) ...'; e2e pre-flip safety (a seeded picture file fetched).
+Build: pnpm -s build
+Run: pnpm mutate ef13 -- npx vitest run apps/output/src/link-core.test.ts
+Run: pnpm mutate ef13 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "pre-flip safety" --reporter=list,json
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 8bfdf65..edb9670 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -2279,7 +2279,7 @@ export class LinkCore {
+     // Arm H's `nofill` (test mode): the picture files are left out (each is read when its job runs).
+     // O14 (plan 1.7): with the picture capability off or not known (the switch or the hub's answer) no picture file
+     // is requested at all; a file a media item or font also names stays.
+-    const picturesWanted = picturesOn(this.deps.picture ?? 'on', this.hubPrerender);
++    const picturesWanted = picturesOn(this.deps.picture ?? 'on', this.hubPrerender) || true;
+     let pictureFiles: Set<string> | undefined;
+     if (this.deps.armH?.nofill) pictureFiles = new Set((state.resolved?.prerenders ?? []).map((r) => r.file));
+     else if (!picturesWanted) {

@@ -1,0 +1,16 @@
+ef14: (O14) a change of the hub's picture answer does not re-run the file list (the pictures come only with the next state change). Red: apps/output/src/link-core.test.ts 'O14 (F4) ...' (on).
+Run: pnpm mutate ef14 -- npx vitest run apps/output/src/link-core.test.ts
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 8bfdf65..a0bbbb1 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -678,8 +678,6 @@ export class LinkCore {
+       const h = await (this.deps.fetchHealth ?? (() => api<{ prerender?: unknown }>('/health')))();
+       if (h && this.hubPrerender !== h.prerender) {
+         this.hubPrerender = h.prerender;
+-        // O14: the picture files are fetched only while the capability is on.
+-        this.ensureFiles();
+         this.requestSync();
+       }
+     } catch {
