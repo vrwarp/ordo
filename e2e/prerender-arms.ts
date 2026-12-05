@@ -173,6 +173,14 @@ function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
   console.log(
     `O11 ${arm}: longest beat gap warm ${g.warm.ms} ms (gen ${g.warm.gen}), fresh ${g.fresh.ms} ms (gen ${g.fresh.gen}); gens ${g.gens.join(',')}; limit ${Math.round(limit * 10) / 10} ms at ${s.res.width}x${s.res.height}; ${faultFree ? 'no fault injected' : 'fault injected'}`,
   );
+  if (faultFree && g.warm.ms >= limit) {
+    // What the window was doing around the gap (the record that set the longest warm gap ends it).
+    const end = s.trace.records.find((r) => r.kind === 'beatgap' && !r.fresh && r.gapMs === g.warm.ms);
+    if (end)
+      console.log(
+        `O11 ${arm}: records around the gap (ms from its end) ${JSON.stringify(s.trace.records.filter((r) => Math.abs(r.mono - end.mono) <= 300 && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.what ?? r.why ?? '', r.role ?? '', r.cue, r.key.slice(0, 14), Math.round(r.mono - end.mono)]))}`,
+      );
+  }
   if (faultFree)
     expect(g.warm.ms, `O11 ${arm}: a warm generation's beat gap with no fault injected`).toBeLessThan(limit);
 }
