@@ -175,7 +175,7 @@ function rigOn(o: Opts = {}) {
             render.offer(m.layer, m.key, now, { standIn: { cue: m.cue }, what: 'standin', job: m.job });
           pl.onStandIn(m);
         } else if (m.t === 'done' && o.fallbackFails?.(m.key)) {
-          pl.onFallbackFailed(m.key, m.gen, m.job, 'chaos: fallback failed');
+          pl.onFallbackFailed(m.key, m.gen ?? -1, m.job ?? -1, 'chaos: fallback failed');
         } else if (m.t === 'done') {
           render.offer(m.layer, m.key, now, { what: 'fallback', job: m.job, cue: cueOf.get(m.key) ?? -1 });
           pl.onFallbackDone(m.key, m.gen, m.job);
