@@ -1,0 +1,16 @@
+ef15: (F2) the GO promotes the armed picture though its job ended unheld (a rerank that waits for nothing). Red: apps/output/src/picture-link.test.ts 'F2: a GO to the armed cue ...'; e2e arm Q (LibreOffice hub, when the armed picture is not held).
+Run: pnpm mutate ef15 -- npx vitest run apps/output/src/picture-link.test.ts
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 2dbba39..48a4ded 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -420,7 +420,7 @@ export class PictureLink implements PictureClient {
+     // stand-in the slot refused stays as it was: the live cue's give-up finds no stand-in, Q131.)
+     const a = this.armed;
+     if (a && a.cue === s.cue && a.s.pictureKey === s.pictureKey) {
+-      e.picJob = a.picEnded ? 0 : a.picJob;
++      e.picJob = a.picJob;
+       e.siJob = a.siJob;
+       const items: RerankItem[] = [];
+       if (e.picJob && !this.stack.has(s.pictureKey))
