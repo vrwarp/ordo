@@ -940,6 +940,9 @@ export function pictureArms(o: ArmsOptions): void {
           ] as const;
           for (const w of wins) {
             const s = await snap(w.p, 'Q2');
+            console.log(
+              `arm Q2 ${w.name} before the edit: cue ${A} records ${JSON.stringify(s.trace.records.filter((r) => r.cue === A && r.kind !== 'beatgap').map((r) => [r.kind, r.what ?? r.jobKind ?? r.why ?? '', r.key.slice(0, 14), Math.round(r.mono)]))}`,
+            );
             expect(s.res.width, `the ${w.name} window's canvas`).toBe(w.name === '1920' ? 1920 : 3840);
             expect(
               s.trace.records.some((r) => r.kind === 'flip' && r.cue === A && r.key === oldPic),
@@ -1196,7 +1199,7 @@ export function pictureArms(o: ArmsOptions): void {
      * S7d (plan arms list: "fallback that also errors"): a jump to a cue whose picture fails AND whose fallback draw
      * fails (test-mode hooks pictureFail '*' and fallbackFail). The stand-in is shown at +150..183.3 (Q129, Q141) and
      * stays: nothing else of the cue is flipped; the watchdog does not judge (the jobs ended, they did not hang); with
-     * the hooks cleared the next GO is shown in bound (the link is alive). Reconstructed; what the screen shows was
+     * the hooks cleared the next GO (to a cue not armed under the hooks) is shown in bound (the link is alive). Reconstructed; what the screen shows was
      * chosen by Q131 (the stand-in, else the previous slide stays).
      */
     arm(
@@ -1204,6 +1207,9 @@ export function pictureArms(o: ArmsOptions): void {
       async ({ context }) => {
         test.setTimeout(180_000);
         const A = 9;
+        // The next GO goes to a cue that was not armed while the hooks were on: the cue armed after A (A + 1) had
+        // its picture fail under the hook, so it is drawn on the base path from then on (its flips carry no GO).
+        const B = A + 2;
         const p = await liveOn(context, 2);
         try {
           await hook(p, 'pictureFail', '*', 0);
@@ -1212,14 +1218,17 @@ export function pictureArms(o: ArmsOptions): void {
           await p.waitForTimeout(1500);
           await hook(p, 'pictureFail', '', 0);
           await hook(p, 'fallbackFail', false);
-          await goTo(A + 1);
+          await goTo(B);
           await p.waitForTimeout(1500);
           const s = await snap(p, 'S7');
           gapCheck(s, 'S7d', false);
           const gA = goOf(s, A);
-          const g1 = goOf(s, A + 1);
+          const g1 = goOf(s, B);
           console.log(
-            `S7d: flips of cue ${A} ${JSON.stringify(flipsOf(s, gA).map((r) => [r.what, Math.round(r.at - gA.mono)]))}; link records ${JSON.stringify(s.trace.records.filter((r) => r.mono >= gA.mono && r.mono < g1.mono && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.role ?? '', r.cue, r.key.slice(0, 12), Math.round(r.mono - gA.mono)]))}`,
+            `S7d: flips of cue ${A} ${JSON.stringify(flipsOf(s, gA).map((r) => [r.what, Math.round(r.at - gA.mono)]))}; link records ${JSON.stringify(s.trace.records.filter((r) => r.mono >= gA.mono && r.kind !== 'beatgap' && r.kind !== 'slice').map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.role ?? '', r.cue, r.key.slice(0, 12), Math.round(r.mono - gA.mono)]))}`,
+          );
+          console.log(
+            `S7d: ring after GO ${B}: ${JSON.stringify(s.ring.records.filter((r) => r.at >= g1.mono - 50 && r.kind !== 'stall-run').map((r) => [r.kind, r.what, r.cue, r.go, Math.round(r.at - g1.mono)]))}`,
           );
           const h = holdOf(s, A);
           const fl = flipsOf(s, h.g);
@@ -1230,7 +1239,7 @@ export function pictureArms(o: ArmsOptions): void {
             fl.filter((r) => r.what !== 'standin').map((r) => r.what),
             'nothing else of the cue is shown (picture and fallback failed)',
           ).toEqual([]);
-          const n = holdOf(s, A + 1);
+          const n = holdOf(s, B);
           expect(n.v.ok, `next GO: ${n.v.line}`).toBe(true);
         } finally {
           await endLive(p);
