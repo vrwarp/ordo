@@ -6,12 +6,15 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sid
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -544,8 +544,6 @@
+@@ -720,11 +720,5 @@
        this.stack.delete(k);
        this.missing.add(k);
      }
 -    e.needFallback = true;
+-    // F13: the GO was not ready after all (what was held at it is gone): it runs the not-ready GO's turn now (Q119):
+-    // the expectFlip (a stack that does not expect the slide refuses it), the fallback, the picture and the live
+-    // stand-in, so the give-up has a stand-in to show.
+-    e.started = false;
 -    this.drive(e);
      this.giveUp.sent(e.cue);
    }
- 
