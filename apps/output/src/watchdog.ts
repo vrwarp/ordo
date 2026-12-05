@@ -11,8 +11,9 @@ import {
  * Pure: no timers, no clocks, no ports. Every time is monoNow() ms the link passes in; the link owns the timer
  * (one check per HEARTBEAT_MS while a live job is outstanding), the trace and the restart request.
  *
- * - SILENT: no beat of the current generation for HEARTBEAT_MISS_MS (120), judged on the beat's own `at` (the
- *   worker's clock), never on its receipt. Not reset by arming: a worker already blocked at the GO is caught at once.
+ * - SILENT: no beat of the current generation for the window's limit (`silentMs`: HEARTBEAT_MISS_MS, 120, at
+ *   1920x1080, scaled with the window's pixels up to 400 at 3840x2160, owner Q143, `silentLimitMs`), judged on the
+ *   beat's own `at` (the worker's clock), never on its receipt. Not reset by arming: a worker already blocked at the GO is caught at once.
  *   A FRESH generation (no job of it has ended yet: `warmAt` null) is judged against FRESH_SILENT_MS (400) instead
  *   (owner Q139): its first draws may run single turns over 120 ms; one that never beats is still caught at 400.
  * - HUNG: beats arrive but no progress of a live job (`AssetBeat.liveWork` rising, a live job's span or report) for
@@ -35,6 +36,8 @@ export const WATCHDOG_RESPAWN_WINDOW_MS = 60_000;
 
 export type WatchdogState = {
   gen: number;
+  /** The warm SILENT limit of this window (Q143, `silentLimitMs`); kept across generations. */
+  silentMs: number;
   /** This generation's first beat `at`; null: not judged yet. */
   firstBeatAt: number | null;
   /** The newest beat `at` of this generation (the worker's clock). */
@@ -81,9 +84,10 @@ export type Judgement = {
   state: WatchdogState;
 };
 
-export function initial(gen: number): WatchdogState {
+export function initial(gen: number, silentMs: number = HEARTBEAT_MISS_MS): WatchdogState {
   return {
     gen,
+    silentMs,
     firstBeatAt: null,
     lastBeatAt: 0,
     lastLiveWorkAt: 0,
@@ -105,7 +109,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
     case 'watch':
       // A new generation: judging starts over at its first beat; the budget stays. The caller sends the live
       // jobs again (liveStart) after `watch`.
-      return { ...initial(ev.gen), respawns: s.respawns, offUntil: s.offUntil };
+      return { ...initial(ev.gen, s.silentMs), respawns: s.respawns, offUntil: s.offUntil };
     case 'beat': {
       if (ev.gen !== s.gen) return s;
       const rose = ev.liveWork !== undefined && ev.liveWork > s.liveWork;
@@ -175,7 +179,7 @@ export function judge(
   if (state.live.length === 0) return out('idle', 'none');
   if (state.firstBeatAt === null) return out('ok', 'none');
   const silentFor = q.now - state.lastBeatAt;
-  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : HEARTBEAT_MISS_MS;
+  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
   const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
   if (!stalled) return out('ok', 'none');

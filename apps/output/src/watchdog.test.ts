@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FRESH_SILENT_MS, JOB_HARD_LIMIT_MS } from './picture-contract.ts';
+import { FRESH_SILENT_MS, HEARTBEAT_MISS_MS, JOB_HARD_LIMIT_MS, silentLimitMs } from './picture-contract.ts';
 import {
   type WatchdogEvent,
   type WatchdogState,
@@ -74,6 +74,47 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
       forMs: 120,
       flipStandin: true,
     });
+  });
+
+  it('Q143: the warm SILENT limit scales with the window: 120 x max(1, w x h / (1920 x 1080)), capped at 400', () => {
+    expect(silentLimitMs(1920, 1080)).toBe(HEARTBEAT_MISS_MS);
+    expect(silentLimitMs(1280, 720)).toBe(HEARTBEAT_MISS_MS);
+    expect(silentLimitMs(2560, 1440)).toBeCloseTo((120 * 2560 * 1440) / (1920 * 1080), 9);
+    expect(silentLimitMs(3840, 2160)).toBe(JOB_HARD_LIMIT_MS);
+    expect(silentLimitMs(7680, 4320)).toBe(JOB_HARD_LIMIT_MS);
+    // a size not known (or nonsense) is judged as 1080, never as no limit
+    for (const [w, h] of [
+      [Number.NaN, 1080],
+      [0, 0],
+      [-1, 1080],
+      [Number.POSITIVE_INFINITY, 1080],
+    ] as const)
+      expect(silentLimitMs(w, h), `${w}x${h}`).toBe(HEARTBEAT_MISS_MS);
+  });
+
+  it('Q143: a 2560x1440 window is SILENT at its scaled limit (213.3 ms), a 3840 window at 400; `watch` keeps the limit; the fresh grace stays 400', () => {
+    const lim = silentLimitMs(2560, 1440);
+    const at = (silentMs: number, fresh = false) =>
+      run(initial(1, silentMs), [
+        { e: 'watch', gen: 1 },
+        { e: 'beat', gen: 1, at: 0 },
+        ...(fresh ? [] : [{ e: 'jobEnd', gen: 1, at: 0 } as const]),
+        { e: 'liveStart', key: 'k', now: 0 },
+      ]);
+    expect(judge(at(lim), q(213)).verdict).toBe('ok');
+    expect(judge(at(lim), q(214))).toMatchObject({ verdict: 'silent', action: 'respawn' });
+    const k4 = at(silentLimitMs(3840, 2160));
+    // beats until 0 only: at 399 neither SILENT (400) nor HUNG (400)
+    expect(judge(k4, q(399)).verdict).toBe('ok');
+    expect(judge(k4, q(400)).verdict).toBe('silent');
+    // a respawned generation of the same window keeps the window's limit
+    const next = step(at(lim), { e: 'watch', gen: 2 });
+    expect(next.silentMs).toBe(lim);
+    // fresh: FRESH_SILENT_MS (400) whatever the window
+    expect(judge(at(lim, true), q(399)).verdict).toBe('ok');
+    expect(judge(at(lim, true), q(400))).toMatchObject({ verdict: 'silent', fresh: true });
+    // the default is the 1080 limit
+    expect(initial(1).silentMs).toBe(HEARTBEAT_MISS_MS);
   });
 
   it('one late beat is no stall', () => {

@@ -174,7 +174,7 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
 | LATE_TIMER_FAIL_MS    | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction) |
 | PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106                                                                                                    |
 | PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                          |
-| HEARTBEAT_MISS_MS     | 120    | owner       | Q123.a, Q128.a: SILENT, no beat of the current generation, judged only while a live job is outstanding          |
+| HEARTBEAT_MISS_MS     | 120    | owner       | Q123.a, Q128.a: SILENT at 1920x1080 (scaled with the window, Q143, below), judged while a live job is out       |
 | JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a: HUNG, no progress (slice end, decode settle, report) of a live job; not wall time               |
 | FRESH_SILENT_MS       | 400    | owner       | Q139: SILENT for a fresh generation (no job of it ended yet); 120 after its first job end                       |
 | SLICE_CAP_MS          | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                   |
@@ -190,6 +190,11 @@ re-derived; "engineering" values may be tuned with data, through the orchestrato
 | LAG_METER_MIN_GAP_MS  | 20     | engineering | Q112.a lag meter (gaps of 20 ms and more)                                                                       |
 | ADMIT_WINDOW_MIN_MS   | 170    | measured    | Phase 0, before the 50 ms slice cap: the longest non-preemptible slice, 169.5 ms; re-measure after it           |
 | ADMIT_WINDOW_MS       | 200    | provisional | arm H (C1 M1) sets it; never below ADMIT_WINDOW_MIN_MS                                                          |
+
+The SILENT limit of a warm generation is `silentLimitMs(w, h)`: 120 x max(1, w x h / (1920 x 1080)), capped at 400
+(owner Q143; picture-contract.ts). 1920x1080 and smaller: 120 ms; 2560x1440: 213.3 ms; 3840x2160: 400 ms. The window's
+size is the output's canvas (LinkCore's width and height); the fresh grace (FRESH_SILENT_MS, Q139) is unchanged; O11's
+warm-gap rule in the arms uses the same scaled limit.
 
 ## Open decisions that touch the contract
 

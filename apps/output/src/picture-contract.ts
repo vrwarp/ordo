@@ -91,6 +91,22 @@ export const JOB_HARD_LIMIT_MS = 400;
  */
 export const FRESH_SILENT_MS = JOB_HARD_LIMIT_MS;
 
+/** Q143: the window size the warm SILENT limit (HEARTBEAT_MISS_MS) is stated for. */
+const SILENT_REF_PIXELS = 1920 * 1080;
+
+/**
+ * The warm SILENT limit of a window `w` x `h` (owner Q143): HEARTBEAT_MISS_MS x max(1, w x h / (1920 x 1080)),
+ * capped at the HUNG limit (JOB_HARD_LIMIT_MS). 1920x1080 and smaller: 120 ms; 3840x2160: 400 ms. The slide draw
+ * stays one turn (Q142) and its time grows with the canvas, so a larger window's thread may be away longer between
+ * beats. A size that is not a positive finite number is judged as 1080 (never as no limit). The fresh-generation
+ * grace (FRESH_SILENT_MS, Q139) is unchanged; O11's warm-gap rule uses this limit.
+ */
+export function silentLimitMs(w: number, h: number): number {
+  const px = w * h;
+  const ratio = Number.isFinite(px) && w > 0 && h > 0 ? px / SILENT_REF_PIXELS : 1;
+  return Math.min(JOB_HARD_LIMIT_MS, HEARTBEAT_MISS_MS * Math.max(1, ratio));
+}
+
 /** Engineering: at most this many watchdog kills per GO; a further verdict for the same GO is traced, not acted on. */
 export const WATCHDOG_KILLS_PER_GO = 1;
 

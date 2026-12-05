@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkTraceRecord, LinkTraceSnapshot } from '../apps/output/src/picture-contract.ts';
-import { beatGaps, checkSnap, goRecords } from './armhelpers.ts';
+import { beatGaps, checkSnap, goRecords, o11WarmLimit } from './armhelpers.ts';
 
 const rec = (seq: number, o: Partial<LinkTraceRecord>): LinkTraceRecord => ({
   seq,
@@ -71,5 +71,10 @@ describe('beatGaps (O11): the longest beat gap of a run, warm and fresh generati
       warm: { ms: 0, gen: -1 },
       gens: [],
     });
+  });
+  it("Q143: O11's warm-gap limit is the window's scaled SILENT limit (120 at 1920x1080, 400 at 3840x2160)", () => {
+    expect(o11WarmLimit({ width: 1920, height: 1080 })).toBe(120);
+    expect(o11WarmLimit({ width: 3840, height: 2160 })).toBe(400);
+    expect(o11WarmLimit({ width: 2560, height: 1440 }).toFixed(1)).toBe('213.3');
   });
 });

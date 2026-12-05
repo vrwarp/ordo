@@ -58,6 +58,9 @@ describe('B1 bounds', () => {
     expect(C.JOB_HARD_LIMIT_MS).toBe(400);
     // Q139: a fresh generation's SILENT limit is the HUNG limit.
     expect(C.FRESH_SILENT_MS).toBe(C.JOB_HARD_LIMIT_MS);
+    // Q143: the warm SILENT limit scales with the window's pixels, capped at the HUNG limit.
+    expect(C.silentLimitMs(1920, 1080)).toBe(C.HEARTBEAT_MISS_MS);
+    expect(C.silentLimitMs(3840, 2160)).toBe(C.JOB_HARD_LIMIT_MS);
     expect(C.WATCHDOG_STANDIN_MS).toBe(450);
     expect(C.SLICE_CAP_MS).toBe(50);
     expect(C.WATCHDOG_KILLS_PER_GO).toBe(1);
@@ -79,8 +82,20 @@ describe('B1 bounds', () => {
     expect(b).toContain(
       `a newly started or replaced worker is allowed ${C.FRESH_SILENT_MS} ms without a heartbeat until its first job ends, Q139`,
     );
+    expect(b).toContain(
+      `the ${C.HEARTBEAT_MISS_MS} ms is for a 1920x1080 window and scales with the window's pixels, ${C.HEARTBEAT_MISS_MS} x max(1, w x h / (1920 x 1080)), at most ${C.JOB_HARD_LIMIT_MS} ms (${C.silentLimitMs(3840, 2160)} ms at 3840x2160), Q143`,
+    );
     expect(b).not.toContain('a job past');
     expect(b).toContain(`may exceed the ${C.PICTURE_FIRST_DRAW_MS} ms first-draw bound`);
+  });
+
+  it("docs/b1-contracts.md states Q143's scaled SILENT limit with the code's numbers", () => {
+    const doc = flat(readFileSync(`${ROOT}docs/b1-contracts.md`, 'utf8'));
+    expect(doc).toContain(
+      `SILENT limit of a warm generation is \`silentLimitMs(w, h)\`: ${C.HEARTBEAT_MISS_MS} x max(1, w x h / (1920 x 1080)), capped at ${C.JOB_HARD_LIMIT_MS}`,
+    );
+    expect(C.silentLimitMs(2560, 1440).toFixed(1)).toBe('213.3');
+    expect(doc).toContain('2560x1440: 213.3 ms');
   });
 
   it("docs/b1-contracts.md's table lists every constant with the code's value, and nothing else", () => {

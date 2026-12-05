@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
-import type {
-  LinkTraceRecord,
-  LinkTraceSnapshot,
-  RingSnapshot,
+import {
+  type LinkTraceRecord,
+  type LinkTraceSnapshot,
+  type RingSnapshot,
+  silentLimitMs,
 } from '../apps/output/src/picture-contract.ts';
 import { assertNoDrops } from './flipring.ts';
 import type { bitmapBalance } from './memsample.ts';
@@ -87,8 +88,8 @@ export type BeatGaps = {
 /**
  * O11 (orchestrator, third batch): the longest gap between consecutive asset beats in a run, read from the link's
  * 'beatgap' records (each a generation's new longest gap, on the beats' own `at`; `fresh` when the gap began before
- * the generation's first job end, Q139). A warm gap of HEARTBEAT_MISS_MS (120) or more in a run with no fault
- * injected is a defect to fix, not a print.
+ * the generation's first job end, Q139). A warm gap of the window's SILENT limit (`o11WarmLimit`, Q143: 120 at
+ * 1920x1080) or more in a run with no fault injected is a defect to fix, not a print.
  */
 export function beatGaps(trace: LinkTraceSnapshot): BeatGaps {
   const out: BeatGaps = { fresh: { ms: 0, gen: -1 }, warm: { ms: 0, gen: -1 }, gens: [] };
@@ -102,6 +103,14 @@ export function beatGaps(trace: LinkTraceSnapshot): BeatGaps {
     }
   }
   return out;
+}
+
+/**
+ * O11 as Q143 states it: a warm beat gap with no fault injected fails at the window's own SILENT limit
+ * (`silentLimitMs`: 120 ms at 1920x1080, scaled with the pixels, 400 ms at 3840x2160), the limit the link judges by.
+ */
+export function o11WarmLimit(res: { width: number; height: number }): number {
+  return silentLimitMs(res.width, res.height);
 }
 
 /**

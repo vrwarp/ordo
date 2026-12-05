@@ -91,6 +91,7 @@ import {
   PICTURE_MAX_WIDTH,
   type PictureSwitch,
   monoNow,
+  silentLimitMs,
   unhandled,
 } from './picture-contract.ts';
 import { picturesOn } from './picture-gate.ts';
@@ -708,6 +709,8 @@ export class LinkCore {
         diag: (l) => this.diagLog(l),
         trace: this.trace,
         ...(this.deps.armH ? { armH: this.deps.armH } : {}),
+        // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
+        silentMs: silentLimitMs(this.width, this.height),
       });
       if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
     }

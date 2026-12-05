@@ -7,6 +7,7 @@ import { liveState, slideLive } from '../../../packages/renderer/src/fixtures.te
 import type { OutputConfigRes } from '@ordo/protocol';
 import type { HostStatus, LinkToMain, SlotStatus } from './host-protocol.ts';
 import { LinkCore } from './link-core.ts';
+import { monoNow } from './picture-contract.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
 /** A minimal output config: this output is (or is not) the audio master. */
@@ -2119,6 +2120,60 @@ describe('link worker core: B1 pictures (C1)', () => {
       expect(gos[1]!.schedMs).toBe(0);
       expect(gos.every((r) => typeof r.rttMs === 'number')).toBe(true);
     });
+
+  it('Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms (a 250 ms silence is healthy), a 1920x1080 window at 120', async () => {
+    const at = async (width: number, height: number) => {
+      const t = setup({ width, height, fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+      await tick(20);
+      const watch = t.toAsset.find((m) => m.t === 'watch');
+      expect(watch, 'the asset worker is watched').toBeDefined();
+      const gen = watch!.t === 'watch' ? watch!.gen : -1;
+      const job = t.toAsset.find((m) => m.t === 'picture');
+      expect(job, "the live cue's picture is sent").toBeDefined();
+      const pj = job!.t === 'picture' ? job!.job : undefined;
+      // the generation beats, starts the live picture and ends another job (warm, Q139), then goes silent
+      const beat = () =>
+        t.asset.port2.postMessage({
+          t: 'beat',
+          gen,
+          at: monoNow(),
+          why: 'timer',
+          work: 0,
+          liveWork: 0,
+          liveOpen: 1,
+        } satisfies FromAsset);
+      const span = (phase: 'start' | 'end', key: string, job: number, role: 'live' | 'none') =>
+        t.asset.port2.postMessage({
+          t: 'span',
+          phase,
+          key,
+          job,
+          kind: role === 'live' ? 'picture' : 'slide',
+          role,
+          lane: 'l',
+          pool: role === 'live' ? 'picture' : 'general',
+          gen,
+          at: monoNow(),
+        } satisfies FromAsset);
+      beat();
+      span('start', 'warm', 0, 'none');
+      span('end', 'warm', 0, 'none');
+      span('start', pj!.key, pj!.job, 'live');
+      beat();
+      await tick(250);
+      t.close();
+      return t.posts.filter((p) => p.t === 'restartWorker');
+    };
+    expect(await at(3840, 2160)).toEqual([]);
+    expect(await at(1920, 1080)).toEqual([
+      expect.objectContaining({ t: 'restartWorker', name: 'asset', reason: expect.stringMatching(/silent/) }),
+    ]);
+  });
 
   it('pictures off: the trace (test mode) still marks each GO received, numbered, and its base slide flip sent (arm H off windows)', async () => {
     const t = setup({ picture: 'off', fetchHealth: () => Promise.resolve({ prerender: 'on' }) });

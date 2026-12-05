@@ -10,6 +10,7 @@ import {
   RANK_LIVE_FALLBACK,
   RANK_LIVE_PICTURE,
   type ToRenderPicture,
+  silentLimitMs,
   standInKey,
   traceMissing,
 } from './picture-contract.ts';
@@ -70,6 +71,8 @@ type Opts = {
   companion?: number;
   /** Arm H's toggles (switches.ts `?h=`). */
   armH?: ArmHSwitches;
+  /** The window's warm SILENT limit (Q143, `silentLimitMs`); absent: the 1080 one. */
+  silentMs?: number;
   /** Called right after the render side was offered a delivered picture (C1-int R1/R3: an arm that overtakes). */
   afterOffer?: (key: string, offer: (layer: number, key: string, cue: number) => void) => void;
 };
@@ -149,6 +152,7 @@ function rigOn(o: Opts = {}) {
     diag: (l) => diag.push(l),
     trace,
     ...(o.armH ? { armH: o.armH } : {}),
+    ...(o.silentMs !== undefined ? { silentMs: o.silentMs } : {}),
   });
   let live: PicturedSlide | undefined;
   let armed: PicturedSlide | undefined;
@@ -618,6 +622,32 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.records('stall')).toEqual([
         expect.objectContaining({ why: 'silent', gen: 3, go: 2, fresh: false }),
       ]);
+    });
+
+    it('Q143: a 3840 window keeps a warm generation through a 250 ms turn (its limit is 400); a 1080 window does not', () => {
+      // As the Q139 case: cue 1 warms the generation; cue 2's stand-in draw blocks the thread 250 ms.
+      const at = (silentMs: number | undefined) => {
+        const t = rig({
+          dur: (k) => (k.startsWith('si:') ? 5 : 30),
+          blockOf: (k) => (k === standInKey(fb(2)) ? 250 : 0),
+          ...(silentMs !== undefined ? { silentMs } : {}),
+        });
+        t.watch(3);
+        t.run(10);
+        t.go(1);
+        t.run(600);
+        t.go(2);
+        t.run(600);
+        return t;
+      };
+      const k4 = at(silentLimitMs(3840, 2160));
+      expect(k4.restarts).toEqual([]);
+      expect(k4.records('stall')).toEqual([]);
+      const warm = k4.records('beatgap').filter((r) => r.fresh === false);
+      expect(warm.at(-1)?.gapMs).toBeGreaterThanOrEqual(250);
+      const hd = at(undefined);
+      expect(hd.restarts).toEqual([3]);
+      expect(hd.records('stall')).toEqual([expect.objectContaining({ why: 'silent', go: 2, fresh: false })]);
     });
 
     it('Q139: a fresh generation that never beats again is still caught, at 400 ms', () => {

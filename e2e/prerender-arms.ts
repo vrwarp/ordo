@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { type APIRequestContext, type BrowserContext, type Page, expect, test } from '@playwright/test';
 import type { LinkTraceRecord, RingRecord } from '../apps/output/src/picture-contract.ts';
 import {
-  HEARTBEAT_MISS_MS,
   HOLD_BOUND_MS,
   PICTURE_FIRST_DRAW_MS,
   WATCHDOG_E2E_LIMIT_MS,
@@ -16,6 +15,7 @@ import { armHGate, classifyGo, type HClass } from './armh-classify.ts';
 import {
   armIOutcome,
   beatGaps,
+  o11WarmLimit,
   bitmapCounts,
   giveupMarks,
   goMarks,
@@ -164,17 +164,17 @@ export const ARMS_TRACE = { mode: 'retain-on-failure', screenshots: false, snaps
 
 /**
  * O11: print the run's longest gap between asset beats, fresh and warm generations apart; in a run with NO fault
- * injected (no chaos hook, no stall) a warm gap of HEARTBEAT_MISS_MS or more fails the arm (a defect, not a print).
+ * injected (no chaos hook, no stall) a warm gap of the window's SILENT limit or more fails the arm (a defect, not a
+ * print). The limit is the window's (Q143, `o11WarmLimit`): 120 ms at 1920x1080, 400 ms at 3840x2160.
  */
 function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
   const g = beatGaps(s.trace);
+  const limit = o11WarmLimit(s.res);
   console.log(
-    `O11 ${arm}: longest beat gap warm ${g.warm.ms} ms (gen ${g.warm.gen}), fresh ${g.fresh.ms} ms (gen ${g.fresh.gen}); gens ${g.gens.join(',')}; ${faultFree ? 'no fault injected' : 'fault injected'}`,
+    `O11 ${arm}: longest beat gap warm ${g.warm.ms} ms (gen ${g.warm.gen}), fresh ${g.fresh.ms} ms (gen ${g.fresh.gen}); gens ${g.gens.join(',')}; limit ${Math.round(limit * 10) / 10} ms at ${s.res.width}x${s.res.height}; ${faultFree ? 'no fault injected' : 'fault injected'}`,
   );
   if (faultFree)
-    expect(g.warm.ms, `O11 ${arm}: a warm generation's beat gap with no fault injected`).toBeLessThan(
-      HEARTBEAT_MISS_MS,
-    );
+    expect(g.warm.ms, `O11 ${arm}: a warm generation's beat gap with no fault injected`).toBeLessThan(limit);
 }
 
 /** Options of one registration of the arms: which hub, its port, the describe's title. */

@@ -100,6 +100,8 @@ export type PictureLinkDeps = {
   trace: LinkTrace;
   /** Arm H's test-mode toggles (switches.ts `?h=`): `order`, `nonext`, `admit` act here. Absent: shipping. */
   armH?: ArmHSwitches;
+  /** The window's warm SILENT limit (owner Q143: `silentLimitMs` of its size). Absent: HEARTBEAT_MISS_MS. */
+  silentMs?: number;
 };
 
 type Shown = 'none' | 'standin' | 'fallback' | 'picture';
@@ -166,6 +168,7 @@ export class PictureLink implements PictureClient {
 
   constructor(d: PictureLinkDeps) {
     this.d = d;
+    if (d.silentMs !== undefined) this.ws = initial(0, d.silentMs);
     this.giveUp = new GiveUpClock({ now: d.now, after: d.after }, (e, now, late) =>
       this.onGiveUp(e, now, late),
     );
