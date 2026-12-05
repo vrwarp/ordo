@@ -3,10 +3,11 @@ Run: pnpm mutate c1o -- npx vitest run apps/output/src/watchdog.test.ts
 Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > defers once for the link's own lag, then judges
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 9f7a01a..b990284 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -179,7 +179,6 @@
-   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+@@ -210,7 +210,6 @@ export function judge(
+   const hungFor = state.armedAt === null ? 0 : q.now - Math.max(state.lastLiveWorkAt, state.armedAt);
    const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
    if (!stalled) return out('ok', 'none');
 -  if (q.linkGapMs >= LAG_METER_MIN_GAP_MS && !q.deferred) return out('defer', 'recheck');

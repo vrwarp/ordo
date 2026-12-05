@@ -5,15 +5,15 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sid
 Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > Q143: a 2560x1440 window is SILENT at its scaled limit \(213\.3 ms\), a 3840 window at 400; `watch` keeps the limit; the fresh grace stays 400
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
-index e9d0f10..6d24a5c 100644
+index 9f7a01a..aee75da 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -179,7 +179,7 @@ export function judge(
+@@ -205,7 +205,7 @@ export function judge(
    if (state.live.length === 0) return out('idle', 'none');
    if (state.firstBeatAt === null) return out('ok', 'none');
    const silentFor = q.now - state.lastBeatAt;
 -  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
 +  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : HEARTBEAT_MISS_MS;
-   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+   // O15: HUNG only while a counted job (live and started) is out.
+   const hungFor = state.armedAt === null ? 0 : q.now - Math.max(state.lastLiveWorkAt, state.armedAt);
    const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
-   if (!stalled) return out('ok', 'none');

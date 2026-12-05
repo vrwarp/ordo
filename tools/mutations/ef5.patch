@@ -1,0 +1,16 @@
+ef5: (O15, F2) HUNG counts every job named live, started or not (a rerank of a finished picture hangs). Red: apps/output/src/watchdog.test.ts 'O15: ...' and picture-link.test.ts 'O15 (F2) ...'.
+Run: pnpm mutate ef5 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 9f7a01a..a461f01 100644
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -116,7 +116,7 @@ export function initial(gen: number, silentMs: number = HEARTBEAT_MISS_MS): Watc
+ const prune = (r: readonly number[], now: number) => r.filter((t) => t > now - WATCHDOG_RESPAWN_WINDOW_MS);
+ 
+ /** O15: the jobs HUNG judges, live and started. */
+-const counted = (s: Pick<WatchdogState, 'live' | 'started'>) => s.live.filter((k) => s.started.includes(k));
++const counted = (s: Pick<WatchdogState, 'live' | 'started'>) => s.live.filter((k) => s.started.length >= 0 || k);
+ 
+ /** After `live` or `started` changed: arm the HUNG clock at `now` when the counted jobs went from none to one. */
+ function rearm(prev: WatchdogState, next: WatchdogState, now: number): WatchdogState {

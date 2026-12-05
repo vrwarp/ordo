@@ -5,14 +5,15 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 120 ms \(the stall record says which\)
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 9f7a01a..029fff4 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -175,7 +175,7 @@
+@@ -205,7 +205,7 @@ export function judge(
    if (state.live.length === 0) return out('idle', 'none');
    if (state.firstBeatAt === null) return out('ok', 'none');
    const silentFor = q.now - state.lastBeatAt;
--  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : HEARTBEAT_MISS_MS;
-+  const silentLimit = state.warmAt === null ? HEARTBEAT_MISS_MS : HEARTBEAT_MISS_MS;
-   const hungFor = q.now - Math.max(state.lastLiveWorkAt, state.armedAt ?? 0);
+-  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
++  const silentLimit = state.warmAt === null ? state.silentMs : state.silentMs;
+   // O15: HUNG only while a counted job (live and started) is out.
+   const hungFor = state.armedAt === null ? 0 : q.now - Math.max(state.lastLiveWorkAt, state.armedAt);
    const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
-   if (!stalled) return out('ok', 'none');
