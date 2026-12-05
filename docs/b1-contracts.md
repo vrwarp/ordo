@@ -22,8 +22,9 @@ drop. The decisions are stated in the header of packages/renderer/src/picture-co
   released when its cue presents the real key or is neither held nor expected.
 - D4 order: `expectFlip(N+1)` only after `flipAck(N)` 'ok'; at a jump, `expectFlip(N)` before N's stand-in job.
 - D5 probe: only `pictureHeld.slot === 'stack'` makes a layer ready for the real key.
-- D6 watchdog (O4): SILENT = no beat of the current generation for 120 ms; HUNG = beats but no progress (`liveWork`
-  did not rise: no slice end, no decode/read settle, no report) of a live job for 400 ms; judged only with a live job
+- D6 watchdog (O4): SILENT = no beat of the current generation for 160 ms at 1920x1080 (Q144; scaled with the
+  window, Q143; a fresh generation's grace, Q139, Q145; below); HUNG = beats but no progress (`liveWork` did not rise:
+  no slice end, no decode/read settle, no report) of a started live job for 400 ms (O15); judged only with a live job
   outstanding and after the generation's first beat.
 - D7 promotion at a GO is `rerank`, never cancel + resend.
 - D8 one spelling: every string value is 'standin' (job kind, span kind, trace kind, `ContentWhat`, `shown`).
