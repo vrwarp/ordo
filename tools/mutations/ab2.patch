@@ -4,10 +4,11 @@ Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip o
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a cue presented by a frame that began before its flipCue is stamped at or after its go
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index 71eb06f..1e8fed9 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -324,7 +324,7 @@
-   afterFrame(frameAt: number, drew = true, now = monoNow()): void {
+@@ -388,7 +388,7 @@ export class CueFlips<B> {
+     /* @hot */
      if (this.lastFrameAt >= 0) this.ring.frame(this.lastFrameAt, frameAt - this.lastFrameAt);
      this.lastFrameAt = frameAt;
 -    this.presented(Math.max(now, frameAt), drew);

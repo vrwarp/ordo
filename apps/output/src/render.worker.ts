@@ -76,6 +76,7 @@ const rafNative =
 /** The engine's frame loop, followed by the B1 cue flip's frame step (ring frame gaps, presented cues). */
 let engineFrame: ((ts: number) => void) | null = null;
 const afterEngineFrame = (ts: number): void => {
+  /* @hot */
   const drawn = engine?.framesDrawn ?? 0;
   engineFrame?.(ts);
   // The rAF time measures the frame gaps; the flip is stamped monoNow at this callback (never before its go), and

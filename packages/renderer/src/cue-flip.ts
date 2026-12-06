@@ -248,6 +248,7 @@ export class CueFlips<B> {
 
   /** Close every slot whose owner is neither a held cue nor the expected cue (D3, O5). */
   private prune(at: number): void {
+    /* @hot */
     const layers = this.host.layers;
     for (let i = 0; i < layers.length; i++) {
       const c = layers[i]!.standInCue;
@@ -384,6 +385,7 @@ export class CueFlips<B> {
    * then the cues whose layers all show their targets now are flipped, stamped no earlier than `now`.
    */
   afterFrame(frameAt: number, drew = true, now = monoNow()): void {
+    /* @hot */
     if (this.lastFrameAt >= 0) this.ring.frame(this.lastFrameAt, frameAt - this.lastFrameAt);
     this.lastFrameAt = frameAt;
     this.presented(Math.max(now, frameAt), drew);
@@ -395,6 +397,7 @@ export class CueFlips<B> {
    * can no longer show its key (a newer flip on that layer, a reset) is superseded (holds released, no `flip`).
    */
   presented(at: number, drew = true): void {
+    /* @hot */
     const layers = this.host.layers;
     const b = this.base;
     if (b && layers[LAYER_INDEX.slide]!.liveStack.key === b.key) {
@@ -441,7 +444,7 @@ export class CueFlips<B> {
         if (doneOf[s] && ls.standInCue === p.cue) this.releaseSlot(x.layer, at);
         // A hold is released unless a cue still pending flips the same key on that layer.
         if (ls.holdKey !== x.key) continue;
-        if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue;
+        if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue; // alloc-ok: settle only
         ls.holdFlip('');
       }
     }
