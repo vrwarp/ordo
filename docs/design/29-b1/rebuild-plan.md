@@ -401,3 +401,10 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 Owner answer, 2026-12-06 (Q155):
 
 - **O27 (Q155).** The four 3840 arms (J, K, L, N) are first run on main at 3840 on 2 pinned CPUs without LibreOffice, with the ?picture=off sides, by the same harness and counts. If main also loses or lates GOs there, the 3840 arms block only on the full 4-CPU run and are report-only on 2 CPUs, and the PR prints both sides' counts. If main keeps up on 2 CPUs where head does not, it is a regression and is found and fixed before merge. No bound is loosened.
+
+Owner answers, 2026-12-06 (Q156-Q158), and orchestrator decision O31:
+
+- **O28 (Q158).** The 3840 regression in arms J and K (bilinear 2x upscale at composite) is fixed by pre-scaling: each picture and stand-in is scaled to the window size once, when the render worker receives it (and again on a window resize), not on every frame. Smoothing stays linear, so the look and the WebGPU parity are unchanged. This replaces Q106 and Q110.c for the upscale. The extra memory (about 33 MB per held 3840 bitmap) is counted in the Q114 budget; if the budget would be exceeded, the step stops and asks. Proof: J and K at 3840 on 2 pinned CPUs keep up as main does (same harness and counts as O27), red first, plus a mutation that restores the per-frame upscale.
+- **O29 (Q156).** O24 is closed: units-live :192 failed 25/40 at head and 31/40 on main, run alternately on 2 pinned CPUs. Main's rate is listed in the PR as a pre-existing 2-CPU limit. The bound is not loosened.
+- **O30 (Q157).** O23 is closed: the 'never showed cue 1' form did not reproduce (0/40 head, 0/20 main; 2 of 60 head runs over both sessions). The PR states the earlier 2 failures, that they did not reproduce, and the white-screen rates on both.
+- **O31.** After O28, the 3840 arms are re-run on 4 CPUs. The hooked windows and arm N, which main cannot run, block on 4 CPUs by O27. If they still fail there after O28, the cause is found and fixed; if the fix would conflict with a recorded decision, it is asked.
