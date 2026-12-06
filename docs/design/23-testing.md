@@ -542,8 +542,9 @@ Playwright's list). Arm I's failure of exactly the Q118 form on the LibreOffice 
 stated outcome that keeps the run green (owner decision Q130.a): the arm prints `I-Q118` lines and the workflow
 shows them as a warning. Under `ORDO_CI` a failing test is retried once, so a real 1-in-10 failure would pass
 about nine times in ten there; here it fails the run. One job per hub (`e2e/prerender-lo.spec.ts` pinned to two CPUs
-with `taskset -c 0,1`, as the release gate runs it, and `e2e/prerender.spec.ts`), 120 minutes as a backstop (a hang
-fails a blocking arm on its own deadline, `e2e/reportonly.ts`), a list step that fails when the spec has no
+with `taskset -c 0,1`, as the release gate runs it, and `e2e/prerender.spec.ts`), 120 minutes as a backstop (arm N
+judges under `gatedWith` and fails on its own deadline, `e2e/reportonly.ts`; every other arm on Playwright's test
+timeout), a list step that fails when the spec has no
 `@nightly` test, `--forbid-only`, a check that every listed arm ran once and passed, and the traces and the JSON and
 HTML reports uploaded on every run. It runs every night on main, by
 hand (`workflow_dispatch`) on any branch, and on a pull request that changes the picture chain or the arms (its
@@ -554,7 +555,9 @@ The arms judge from pure helpers that have unit tests of their own on synthetic 
 `pnpm test`): `flipring.ts` (no dropped ring records, real stalled frames, the hold verdict of Q112.a/Q116.a, the
 strict lost-GO classes of Q109.a and the S1 residue), `causalcheck.ts` (arm I's causal rule, Q115.a, Q113.a, Q117),
 `memsample.ts` (arm N's memory samples with a deadline), `reportonly.ts` (report-only exactly per Q108, Q114 and
-Q109.b; a blocking arm that hangs fails) and `ranktest.ts` (arm E's one-sided Mann-Whitney test with its A/A and
+Q109.b; a blocking arm that hangs fails; NOT YET REACHED: only arm N at 1920x1080 calls it, and no arm runs J, K, L
+or N at 3840 or arm L on WebGPU over SwiftShader, so the Q108/Q114/Q109.b shapes are unreachable until those arms
+exist, review test-honesty-5, an owner question) and `ranktest.ts` (arm E's one-sided Mann-Whitney test with its A/A and
 power checks, Q102.a, Q103.a; arm E prints it and does not gate, Q105.b). Each rule has a committed mutation under
 `tools/mutations/` that turns its unit test red. `pnpm mutate <id> --run` applies one, runs its `Run:` lines and
 reverts; it is red only when every `Expect:` line matches a failed test of the JSON report (any other non-zero exit

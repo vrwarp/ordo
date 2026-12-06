@@ -88,8 +88,9 @@ jobs:
   arms:
     name: Picture arms @nightly (${{ matrix.hub }})
     runs-on: ubuntu-24.04
-    # A backstop, not a budget: a hang in a blocking arm fails it on its own deadline (e2e/reportonly.ts), and a
-    # report-only arm's deadline is a printed outcome (Q108, Q114). The set-up takes 3 to 34 minutes (ci.yml).
+    # A backstop, not a budget: arm N judges under its own deadline (e2e/reportonly.ts); the other arms end on
+    # Playwright's test timeout. No 3840 J/K/L/N or WebGPU arm L exists yet, so no arm is report-only (Q108, Q114,
+    # Q109.b; review test-honesty-5). The set-up takes 3 to 34 minutes (ci.yml).
     timeout-minutes: 120
     strategy:
       fail-fast: false
