@@ -1107,7 +1107,9 @@ characters, and generated CJK and Thai faces that the generic families resolve t
 alarm is a warning: the output's dot in the top bar turns amber, its tooltip says what it means in plain
 words, and a "things to check on the screens" tag opens Diagnostics. A missing font and characters without a
 font are notes: nothing a volunteer can do during the service, so the dot stays as it is and the top bar says
-nothing; the dot's tooltip and Diagnostics list them for the tech to fix before the next service. Each issue
+nothing; the dot's tooltip and Diagnostics list them for the tech to fix before the next service. The
+performance alarms of a screen running above 1080 are notes too (Q105.d, since 0.13.0): the 1080 bounds alone
+turn the dot amber. Each issue
 has a label for the volunteer at the desk (what the audience may notice and whom to tell, no figures: "This
 computer is slow to send new slides to the screen, so motion may stutter at a change.": the figure is the
 render worker's CPU time, so it does not blame the graphics card) and a detail for the tech, with the figures

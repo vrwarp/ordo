@@ -125,6 +125,15 @@ operator, Diagnostics, Retry download, Reconnect Stream Deck); a cache fill whos
 stops retrying until the operator asks, and the operator's own cache numbers then describe the new
 manifest (nothing filled), not the previous service's finished fill. The printed checklist lists each red state with its action.
 
+### Output health
+
+Each output reports its drawing figures; `outputIssues` (`src/lib/health.ts`) turns them into issues with a level
+(design/14 "Health message"). A performance alarm of a screen at 1080 or below is a warning: the output's dot in
+the top bar turns amber and the top bar says it. Since B1 (0.13.0) the performance alarms of a screen running above
+1080 (its raster budget is past the 1080 one, as with `?res=3840x2160`) are notes, like the font notes: only
+Diagnostics and the dot's tooltip list them, for the tech to look at before the next service (Q105.d,
+[ADR 0017](../adr/0017-b1-picture-chain.md)). The 1080 bounds keep their top-bar behaviour.
+
 ### Own service cache
 
 The core fills its Cache API store from the live manifest (`fillOwnCache`) so it can serve files to

@@ -138,6 +138,9 @@ that the product's own packages kept their copyright files.
 - Every pull request, merge to main, or manual run (`ci.yml`): lint, typecheck, unit tests, Playwright. `pnpm audit`
   runs too but never fails the build (`continue-on-error`); a weekly scheduled workflow
   (`audit.yml`, Mondays) reports advisories on its own.
+- Nightly (`nightly.yml`): the long and the 2-CPU-sensitive picture arms (tag `@nightly`, design/23 "CI",
+  design/29), at retries 0 on a hub without LibreOffice and on one with it: every night on main, by hand, and on a
+  pull request that changes the picture chain or those arms.
 - Every pull request (`docker-pr.yml`): the image is built for amd64 and arm64 without
   pushing, and the amd64 image is started and must pass its health check, start the PowerPoint renderers, draw
   the picture maker's 4K pictures (above), name the CJK face and carry every package's copyright notice.
