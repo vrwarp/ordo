@@ -82,6 +82,8 @@ type Opts = {
   freshMs?: number;
   /** A delivered picture that never reaches the render side (evicted on arrival): true drops this delivery. */
   lostOffer?: (key: string) => boolean;
+  /** The link's hub clock runs this far ahead of the render worker's (an offset step not yet sent on). */
+  hubSkew?: number;
   /** A delivered picture the render worker refuses (it does not fit the frame): a pictureGone 'refused'. */
   refuseOffer?: (key: string) => boolean;
   /** A fallback draw of these keys fails: the worker answers an 'error' with its ids, not a 'done' (O12). */
@@ -125,7 +127,7 @@ function rigOn(o: Opts = {}) {
   let syncs = 0;
   const pl: PictureLink = new PictureLink({
     now: () => clock.now(),
-    hubNow: () => clock.now(),
+    hubNow: () => clock.now() + (o.hubSkew ?? 0),
     after: (ms, fn) => (o.deadTimers ? () => {} : clock.after(ms + (o.timerLate ?? 0), fn)),
     postRender: (m) => {
       toRender.push({ ...m, at0: clock.now() });
@@ -491,8 +493,11 @@ describe.each<Pair>(['fake', 'real'])(
       expect(g[0]!.lateness).toBeLessThan(16);
       const f = t.flipCues();
       expect(f).toHaveLength(1);
-      expect(f[0]!.at).toBeGreaterThanOrEqual(at);
+      // the flip waits for it: posted after the scheduled time, and nothing of cue 1 presented before it
       expect(f[0]!.at0).toBeGreaterThanOrEqual(at + 150);
+      const shown = t.render.ring.snapshot().records.filter((r) => r.kind === 'flip' && r.cue === 1);
+      expect(shown.length).toBeGreaterThan(0);
+      for (const r of shown) expect(r.at).toBeGreaterThanOrEqual(at);
     });
 
     it('the give-up is checked on every message and tick: a dead timer still gives up at the first check after due', () => {
@@ -603,6 +608,16 @@ describe.each<Pair>(['fake', 'real'])(
       expect(g).toHaveLength(1);
       // due = the GO's flip + 150, not the ack's receipt (GO + 25) + 150
       expect((g[0]!.mono as number) - goAt).toBe(150);
+    });
+
+    it('a hub-offset step between the link and the render worker does not delay an unscheduled flip (review ordering-3)', () => {
+      // the link's offset rose by 500 ms and the render worker has not been told yet (it is sent every 500 ms)
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 30), hubSkew: 500 });
+      t.watch();
+      t.go(1);
+      t.run(120);
+      const flips = t.render.ring.snapshot().records.filter((r) => r.kind === 'flip' && r.cue === 1);
+      expect(flips.length, 'cue 1 presented within 120 ms of its GO').toBeGreaterThan(0);
     });
 
     it("a flipAck 'missing' of the stand-in flips nothing more (no loop)", () => {

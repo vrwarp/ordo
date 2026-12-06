@@ -548,7 +548,9 @@ export class PictureLink implements PictureClient {
     this.d.postRender({
       t: 'flipCue',
       layers: [standIn ? { layer: s.layer, key, standIn: true } : { layer: s.layer, key }, ...others],
-      at: Math.max(this.d.hubNow(), s.at),
+      // A scheduled GO flips at the hub's `at`; any other flip at once on the render worker's own clock (0), so a
+      // hub-offset step the render worker has not been told of yet never delays it (review ordering-3).
+      at: s.at > this.d.hubNow() ? s.at : 0,
       fadeMs,
       cue: e.cue,
       seq,
