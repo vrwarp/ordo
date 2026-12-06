@@ -717,33 +717,33 @@ values are pinned by owner decisions and are not re-derived; "engineering" value
 ranks (a live stand-in, then R0 the newest live GO's fallback, R1 its picture, R2 the next cue's picture, then the
 rest) are ordering only and are not listed.
 
-| Constant              | Value  | Kind        | Source                                                                                                              |
-| --------------------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------- |
-| PICTURE_FIRST_DRAW_MS | 150    | owner       | Q107; from the link's receipt of the GO, monotonic (Q127.a)                                                         |
-| FRAME_MS_60           | 16.7   | definition  | one frame at 60 Hz (1000 / 60)                                                                                      |
-| HOLD_BOUND_MS         | 183.3  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                    |
-| LATE_TIMER_FAIL_MS    | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction)     |
-| PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106, O28                                                                                                   |
-| PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                              |
-| HEARTBEAT_MISS_MS     | 160    | owner       | Q144 (was 120, Q123.a, Q128.a): SILENT at 1920x1080 (scaled, Q143, below), judged while a live job is out           |
-| JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a, counted as no-progress time: HUNG, beats but no progress of a started, not-ended live job (O4, O15) |
-| FRESH_SILENT_MS       | 400    | owner       | Q139: SILENT for a fresh generation at 1920x1080 (scaled, Q145, below); the warm limit after its first job end      |
-| SLICE_CAP_MS          | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                       |
-| WATCHDOG_KILLS_PER_GO | 1      | engineering | stops kill, re-issue, kill for one GO                                                                               |
-| PING_CONFIRM_MS       | 400    | owner       | Q146: a verdict pings the asset port and acts only when nothing of the generation answers in this long              |
-| WATCHDOG_STANDIN_MS   | 850    | owner       | Q123.a "about 450 ms" (the worst case of HUNG) plus Q146's 400 ms ping; the flip is at min(GO + 150, verdict)       |
-| HEARTBEAT_MS          | 40     | engineering | a capped slice plus a beat fit inside one miss window (50 + 40 < 160)                                               |
-| WATCHDOG_E2E_LIMIT_MS | 1400   | engineering | tells about 850 ms (Q146) from a 10 s injected stall; 1000 before Q146, plus its 400                                |
-| WATCHDOG_E2E_STALL_MS | 10000  | engineering | the injected stall of the watchdog e2e                                                                              |
-| RING_STALL_MS         | 25     | engineering | rebuilt; Phase 0 kept it                                                                                            |
-| FLIP_RING_RECORDS     | 65536  | engineering | (30 stall runs/s + 4 records a GO x 6.67 GOs/s) x 333 s x 2 = 37,740, rounded to 2^16                               |
-| LINK_TRACE_PER_GO     | 29     | engineering | upper bound of records one GO writes (sum in picture-contract.ts; Q146 added one 'ping')                            |
-| LINK_TRACE_RECORDS    | 131072 | engineering | O9: 29 x 6.67 GO/s x 333 s x 2 = 128,760, rounded to 2^17                                                           |
-| LAG_METER_MIN_GAP_MS  | 20     | engineering | Q112.a lag meter (gaps of 20 ms and more)                                                                           |
-| ADMIT_WINDOW_MIN_MS   | 170    | measured    | Phase 0, before the 50 ms slice cap: the longest non-preemptible slice, 169.5 ms; re-measure after it               |
-| ADMIT_WINDOW_MS       | 200    | engineering | never below ADMIT_WINDOW_MIN_MS; not re-derived in B1: arm H's render-side cost is deferred (Q140)                  |
-| MEMORY_CEILING_1080_MB| 680    | owner       | Q114: arm N's summed PSS at 1920x1080 (the first runs' 518 MB x 1.3); unchanged by O33                              |
-| MEMORY_CEILING_3840_MB| 800    | owner       | O33 (Q160): at 3840x2160, raised from 680 for O28's pre-scaled bitmaps; arm N blocks on it                          |
+| Constant               | Value  | Kind        | Source                                                                                                              |
+| ---------------------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| PICTURE_FIRST_DRAW_MS  | 150    | owner       | Q107; from the link's receipt of the GO, monotonic (Q127.a)                                                         |
+| FRAME_MS_60            | 16.7   | definition  | one frame at 60 Hz (1000 / 60)                                                                                      |
+| HOLD_BOUND_MS          | 183.3  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                    |
+| LATE_TIMER_FAIL_MS     | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction)     |
+| PICTURE_MAX_WIDTH      | 1920   | owner       | Q110.c, Q106, O28                                                                                                   |
+| PICTURE_MAX_HEIGHT     | 1080   | owner       | Q110.c                                                                                                              |
+| HEARTBEAT_MISS_MS      | 160    | owner       | Q144 (was 120, Q123.a, Q128.a): SILENT at 1920x1080 (scaled, Q143, below), judged while a live job is out           |
+| JOB_HARD_LIMIT_MS      | 400    | owner       | Q123.a, Q128.a, counted as no-progress time: HUNG, beats but no progress of a started, not-ended live job (O4, O15) |
+| FRESH_SILENT_MS        | 400    | owner       | Q139: SILENT for a fresh generation at 1920x1080 (scaled, Q145, below); the warm limit after its first job end      |
+| SLICE_CAP_MS           | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                       |
+| WATCHDOG_KILLS_PER_GO  | 1      | engineering | stops kill, re-issue, kill for one GO                                                                               |
+| PING_CONFIRM_MS        | 400    | owner       | Q146: a verdict pings the asset port and acts only when nothing of the generation answers in this long              |
+| WATCHDOG_STANDIN_MS    | 850    | owner       | Q123.a "about 450 ms" (the worst case of HUNG) plus Q146's 400 ms ping; the flip is at min(GO + 150, verdict)       |
+| HEARTBEAT_MS           | 40     | engineering | a capped slice plus a beat fit inside one miss window (50 + 40 < 160)                                               |
+| WATCHDOG_E2E_LIMIT_MS  | 1400   | engineering | tells about 850 ms (Q146) from a 10 s injected stall; 1000 before Q146, plus its 400                                |
+| WATCHDOG_E2E_STALL_MS  | 10000  | engineering | the injected stall of the watchdog e2e                                                                              |
+| RING_STALL_MS          | 25     | engineering | rebuilt; Phase 0 kept it                                                                                            |
+| FLIP_RING_RECORDS      | 65536  | engineering | (30 stall runs/s + 4 records a GO x 6.67 GOs/s) x 333 s x 2 = 37,740, rounded to 2^16                               |
+| LINK_TRACE_PER_GO      | 29     | engineering | upper bound of records one GO writes (sum in picture-contract.ts; Q146 added one 'ping')                            |
+| LINK_TRACE_RECORDS     | 131072 | engineering | O9: 29 x 6.67 GO/s x 333 s x 2 = 128,760, rounded to 2^17                                                           |
+| LAG_METER_MIN_GAP_MS   | 20     | engineering | Q112.a lag meter (gaps of 20 ms and more)                                                                           |
+| ADMIT_WINDOW_MIN_MS    | 170    | measured    | Phase 0, before the 50 ms slice cap: the longest non-preemptible slice, 169.5 ms; re-measure after it               |
+| ADMIT_WINDOW_MS        | 200    | engineering | never below ADMIT_WINDOW_MIN_MS; not re-derived in B1: arm H's render-side cost is deferred (Q140)                  |
+| MEMORY_CEILING_1080_MB | 680    | owner       | Q114: arm N's summed PSS at 1920x1080 (the first runs' 518 MB x 1.3); unchanged by O33                              |
+| MEMORY_CEILING_3840_MB | 800    | owner       | O33 (Q160): at 3840x2160, raised from 680 for O28's pre-scaled bitmaps; arm N blocks on it                          |
 
 The SILENT limit of a warm generation is `silentLimitMs(w, h)`: 160 x max(1, w x h / (1920 x 1080)), capped at 400
 (owner Q143, base 160 from Q144). 1920x1080 and smaller: 160 ms; 2560x1440: 284.4 ms; 3840x2160: 400 ms. The window's
