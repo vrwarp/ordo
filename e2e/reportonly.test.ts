@@ -1,26 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { type ArmName, gatedWith, reportOnlyFor } from './reportonly.ts';
+import { type ArmName, gatedWith, mainAt3840, O32_REASON, reportOnlyFor } from './reportonly.ts';
 
-/** Which arms are report-only (Q108, Q114, Q109.b exactly), and the gate's blocking-hang-fails rule. */
+/** Which arms are report-only (O32, Q109.b exactly), and the gate's blocking-hang-fails rule. */
 
 const ALL: ArmName[] = ['E', 'E4k', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'P1', 'Q', 'S7', 'stall', 'standin'];
 
 describe('reportOnlyFor', () => {
-  it('is report-only for J, K, L and N at 3840 on the LO hub, and for nothing else at any size or hub', () => {
+  it('O32 (Q159): J, K, L and N at 3840 are report-only on every CPU count and hub, and nothing else at any size', () => {
     for (const arm of ALL) {
       for (const lo of [false, true]) {
-        for (const res of ['1920x1080', '3840x2160', { w: 3840, h: 2160 }] as const) {
-          const big = (typeof res === 'string' ? res : `${res.w}x${res.h}`) === '3840x2160';
-          const expected = lo && big && ['J', 'K', 'L', 'N'].includes(arm);
-          expect(reportOnlyFor(arm, lo, res) !== null, `${arm} lo=${lo} ${JSON.stringify(res)}`).toBe(
-            expected,
-          );
+        for (const cpus of [1, 2, 3, 4, 8, undefined]) {
+          for (const res of ['1920x1080', '3840x2160', { w: 3840, h: 2160 }] as const) {
+            const big = (typeof res === 'string' ? res : `${res.w}x${res.h}`) === '3840x2160';
+            const expected = big && ['J', 'K', 'L', 'N'].includes(arm);
+            expect(
+              reportOnlyFor(arm, lo, res, { cpus }) !== null,
+              `${arm} lo=${lo} cpus=${cpus} ${JSON.stringify(res)}`,
+            ).toBe(expected);
+          }
         }
       }
     }
-    expect(reportOnlyFor('N', true, '3840x2160')).toBe(
-      'Q108/Q114: 3840 on the 2-CPU LibreOffice hub, known gap shipped',
-    );
+    // One reason on every hub and CPU count (it replaces O27's 4-CPU rule and Q108/Q114's LibreOffice-hub one).
+    for (const lo of [false, true])
+      for (const cpus of [2, 4, undefined])
+        expect(reportOnlyFor('J', lo, '3840x2160', { cpus })).toBe(O32_REASON);
   });
 
   it('is report-only for rapid GOs (L) on WebGPU over SwiftShader only (Q109.b)', () => {
@@ -32,22 +36,17 @@ describe('reportOnlyFor', () => {
     expect(reportOnlyFor('J', false, '1920x1080', { compositor: 'webgpu', swiftshader: true })).toBeNull();
   });
 
-  it('O27 (Q155): arm L at 3840 on a hub without LibreOffice is report-only below 4 CPUs, blocking at 4; J, K and N block', () => {
-    for (const arm of ALL) {
-      for (const cpus of [1, 2, 3, 4, 8, undefined]) {
-        for (const res of ['1920x1080', '3840x2160'] as const) {
-          const expected = res === '3840x2160' && arm === 'L' && cpus !== undefined && cpus < 4;
-          expect(reportOnlyFor(arm, false, res, { cpus }) !== null, `${arm} cpus=${cpus} ${res}`).toBe(
-            expected,
-          );
-        }
-      }
-    }
-    expect(reportOnlyFor('L', false, '3840x2160', { cpus: 2 })).toMatch(/^O27 \(Q155\)/);
-    expect(reportOnlyFor('J', false, '3840x2160', { cpus: 2 })).toBeNull();
-    // the LibreOffice hub keeps its own reason (Q108/Q114) at any CPU count
-    expect(reportOnlyFor('J', true, '3840x2160', { cpus: 4 })).toMatch(/^Q108\/Q114/);
-    expect(reportOnlyFor('J', true, '3840x2160', { cpus: 2 })).toMatch(/^Q108\/Q114/);
+  it("mainAt3840 prints main 4c712d2's counts for each 3840 timing arm (notes/Answers7.md section 2)", () => {
+    expect(mainAt3840('J')).toBe(
+      'main 4c712d2 at 3840, 2 CPUs, no LibreOffice (Answers7, 3 runs): arm J 0/30 0/30 0/30 lost; the hooked window not run (main has no chaos hooks)',
+    );
+    expect(mainAt3840('K')).toBe(
+      'main 4c712d2 at 3840, 2 CPUs, no LibreOffice (Answers7, 3 runs): arm K 0/25 0/25 0/25 lost; the hooked window not run (main has no chaos hooks)',
+    );
+    expect(mainAt3840('L')).toContain('w0 3/13 3/13 1/13');
+    expect(mainAt3840('L')).toContain('the hooked window not run');
+    expect(mainAt3840('N')).toContain('not measured on main (no bitmap counters)');
+    expect(() => mainAt3840('Q')).toThrow(/not a 3840 timing arm/);
   });
 
   it('refuses a resolution it cannot read', () => {

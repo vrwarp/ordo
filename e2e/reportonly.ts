@@ -3,11 +3,10 @@
  * §1.8; rebuild plan Track E). Unit-tested in reportonly.test.ts.
  *
  * Report-only, exactly (owner decisions; nothing else):
- * - Q108, Q114 "known gap, ship": arms J, K, L and N at 3840 on the 2-CPU LibreOffice hub (the persistent canvas,
- *   the WebGPU composite scale and the in-flight byte budget come after B1);
- * - O27 (Q155): arm L at 3840 on the hub without LibreOffice when it runs on fewer than 4 CPUs (main 4c712d2 loses
- *   GOs there too, by the same harness); it blocks on the full 4-CPU run. J and K are not: main keeps up there on
- *   2 CPUs (a regression to fix, O27), and N was not measured on main (no bitmap counters there);
+ * - O32 (Q159): the timing of arms J, K, L and N at 3840 (their hooked windows included) on every CPU count and hub.
+ *   It replaces Q108/Q114's LibreOffice-hub rule and O27/O31's 4-CPU rule. The verdict prints the arm's counts and
+ *   main's (`mainAt3840`); the PR lists the J/K gap against main on 2 CPUs as a known regression. Arm N's memory
+ *   check at 3840 is NOT timing: it blocks at the 3840 ceiling (O33) through its own blocking gate;
  * - Q109.b: rapid GOs (arm L) composited by WebGPU on SwiftShader (a venue GPU run is wanted; stated in the PR).
  * Every other arm and shape is BLOCKING.
  *
@@ -37,6 +36,10 @@ export type ArmName =
   | 'stall'
   | 'standin';
 
+/** O32 (Q159): why a 3840 timing arm is report-only. */
+export const O32_REASON =
+  'O32 (Q159): 3840 timing, report-only on every CPU count and hub; the gap against main is a known regression';
+
 /** An output resolution, `{w, h}` or a `?res=` value such as '3840x2160'. */
 export type Res = { w: number; h: number } | string;
 
@@ -48,26 +51,44 @@ function width(res: Res): number {
 }
 
 /**
- * Why this arm shape is report-only, or null when it is blocking. `lo`: the hub runs LibreOffice (the 2-CPU LO hub
- * of the arms). `compositor`/`swiftshader`: what the output window composited with (its telemetry).
+ * Why this arm shape is report-only, or null when it is blocking. `_lo`: the hub runs LibreOffice (the 2-CPU LO hub
+ * of the arms); since O32 no shape depends on it or on `cpus`, both kept so a call states the run's shape.
+ * `compositor`/`swiftshader`: what the output window composited with (its telemetry).
  */
 export function reportOnlyFor(
   arm: ArmName,
-  lo: boolean,
+  _lo: boolean,
   res: Res,
   gpu: { compositor?: 'webgpu' | 'canvas2d'; swiftshader?: boolean; cpus?: number } = {},
 ): string | null {
-  const big4 = width(res) >= 3840 && (arm === 'J' || arm === 'K' || arm === 'L' || arm === 'N');
-  if (lo && big4) {
-    return 'Q108/Q114: 3840 on the 2-CPU LibreOffice hub, known gap shipped';
-  }
-  if (arm === 'L' && width(res) >= 3840 && gpu.cpus !== undefined && gpu.cpus < 4) {
-    return 'O27 (Q155): arm L at 3840 on a hub without LibreOffice below 4 CPUs (main loses GOs there too); blocking on the 4-CPU run';
-  }
+  if (width(res) >= 3840 && (arm === 'J' || arm === 'K' || arm === 'L' || arm === 'N')) return O32_REASON;
   if (arm === 'L' && gpu.compositor === 'webgpu' && gpu.swiftshader === true) {
     return 'Q109.b: rapid GOs on WebGPU over SwiftShader, a venue GPU run is wanted';
   }
   return null;
+}
+
+/**
+ * Main 4c712d2's counts for a 3840 timing arm, by the same harness (notes/Answers7.md section 2, O27: 2 pinned CPUs,
+ * hub without LibreOffice, 3 runs, main given a measurement-only ring and trace), printed beside a report-only verdict
+ * (O32). Main has no chaos hooks (no hooked windows) and no bitmap counters (arm N throws before its GO line there).
+ * On main both of L's sides are main's live draw.
+ */
+export function mainAt3840(arm: ArmName): string {
+  const head = 'main 4c712d2 at 3840, 2 CPUs, no LibreOffice (Answers7, 3 runs)';
+  const noHook = 'the hooked window not run (main has no chaos hooks)';
+  switch (arm) {
+    case 'J':
+      return `${head}: arm J 0/30 0/30 0/30 lost; ${noHook}`;
+    case 'K':
+      return `${head}: arm K 0/25 0/25 0/25 lost; ${noHook}`;
+    case 'L':
+      return `${head}: arm L lost, pictures side (off side): w0 3/13 3/13 1/13 (1/13 4/13 3/13), w1 3/13 1/13 5/13 (3/13 3/13 2/13), w2 3/13 2/13 4/13 (3/13 4/13 3/13); ${noHook}`;
+    case 'N':
+      return 'arm N at 3840: not measured on main (no bitmap counters), its GO line is printed after the balance check';
+    default:
+      throw new Error(`arm ${arm} is not a 3840 timing arm`);
+  }
 }
 
 /** An arm's verdict: whether it holds, and the lines it prints either way. */

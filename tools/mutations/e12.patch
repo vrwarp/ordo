@@ -1,17 +1,17 @@
-e12: reportOnlyFor makes every arm report-only at 3840 on the LO hub, not only J, K, L and N (Q108/Q114 widened). Red: e2e/reportonly.test.ts.
+e12: reportOnlyFor makes every arm report-only at 3840, not only J, K, L and N (O32 widened). Red: e2e/reportonly.test.ts.
 Run: pnpm mutate e12 -- npx vitest run e2e/reportonly.test.ts
-Expect: e2e/reportonly\.test\.ts > reportOnlyFor > is report-only for J, K, L and N at 3840 on the LO hub, and for nothing else at any size or hub
+Expect: e2e/reportonly\.test\.ts > reportOnlyFor > O32 \(Q159\): J, K, L and N at 3840 are report-only on every CPU count and hub, and nothing else at any size
 
 diff --git a/e2e/reportonly.ts b/e2e/reportonly.ts
-index f052649..64ec2e5 100644
+index 3ab829b..5127d0e 100644
 --- a/e2e/reportonly.ts
 +++ b/e2e/reportonly.ts
-@@ -58,7 +58,7 @@ export function reportOnlyFor(
+@@ -61,7 +61,7 @@ export function reportOnlyFor(
+   res: Res,
    gpu: { compositor?: 'webgpu' | 'canvas2d'; swiftshader?: boolean; cpus?: number } = {},
  ): string | null {
-   const big4 = width(res) >= 3840 && (arm === 'J' || arm === 'K' || arm === 'L' || arm === 'N');
--  if (lo && big4) {
-+  if (lo && width(res) >= 3840) {
-     return 'Q108/Q114: 3840 on the 2-CPU LibreOffice hub, known gap shipped';
+-  if (width(res) >= 3840 && (arm === 'J' || arm === 'K' || arm === 'L' || arm === 'N')) return O32_REASON;
++  if (width(res) >= 3840) return O32_REASON;
+   if (arm === 'L' && gpu.compositor === 'webgpu' && gpu.swiftshader === true) {
+     return 'Q109.b: rapid GOs on WebGPU over SwiftShader, a venue GPU run is wanted';
    }
-   if (arm === 'L' && width(res) >= 3840 && gpu.cpus !== undefined && gpu.cpus < 4) {
