@@ -6,12 +6,12 @@ Items marked (unverified) I did not have time to confirm.
 ## State right now (00:42Z, container up since about 00:35Z)
 
 - origin/claude/gallant-cray-w126y8 = 38ee080, 54 commits over main. The root checkout is detached at the same sha.
-- Run wf_67e34490-65d is live: C1 and AB2 started, no result yet. AB2 has 3 uncommitted files and a vitest running.
+- Run <workflow run> is live: C1 and AB2 started, no result yet. AB2 has 3 uncommitted files and a vitest running.
 - Every worktree in /home/user/wt is ahead=0 of origin: nothing unpushed anywhere. No rebase-merge/rebase-apply
   directory, no `*.lock` under .git. The AUTO_MERGE files in B, C2, E-helpers, phase0 are harmless leftovers.
 - /dev/shm/b1 is empty (tmpfs, wiped by the restart). No browser, hub or soffice process survived the restart.
 - Disk 53 GB free, memory 14 GB free. A worktree with node_modules is about 0.9 GB by `du`.
-- The scratchpad and /root/.claude (journals) survived both restarts; the first loss was a container CHANGE, which
+- The scratchpad and <session journal> (journals) survived both restarts; the first loss was a container CHANGE, which
   takes the disk too. Only origin is durable.
 
 ## Ranked risks and fixes
@@ -38,9 +38,9 @@ goes on: C1-int would start with `C1: null` and no C1 on the branch; Integrate w
 
 ### 3. Resume: what is and is not cached
 
-- Journal: /root/.claude/projects/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/subagents/workflows/wf_67e34490-65d/journal.jsonl
+- Journal: <session journal>
   (`started` and `result` lines keyed by a hash per call). Relaunch with
-  `Workflow({scriptPath, resumeFromRunId: 'wf_67e34490-65d'})`; the unchanged prefix of calls returns from cache.
+  `Workflow({scriptPath, resumeFromRunId: '<workflow run>'})`; the unchanged prefix of calls returns from cache.
 - Every prompt contains COMMON. Editing COMMON, or any earlier step's text, changes that call and everything after:
   finished steps would run again. Today nothing has finished, so a COMMON edit is free only until C1 or AB2 returns.
   After that, put additions in a second constant used by steps that have not run yet.

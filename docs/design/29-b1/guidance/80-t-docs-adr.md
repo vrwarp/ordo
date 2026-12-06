@@ -223,7 +223,7 @@ red on "design/29's B1 chain block states the same numbers".
   (`git diff origin/main..HEAD -- packages/protocol/src/index.ts`), mirror it in "Pre-render messages" (:8 points
   there); a stand-in sent with the arm is a worker message, not a protocol one: say that in one clause, do not list it.
 - docs/design/14-output-renderer.md (verified: Supervision at :33-34 "250 ms heartbeat ... 5 s for the asset
-  worker"; :104 holds a `/tmp/claude-0/limits` experiment path, replace with "experiment pages, not kept"):
+  worker"; :104 holds a `<session tmp>` experiment path, replace with "experiment pages, not kept"):
   add after :34 and to the worker table: the picture watchdog (120 ms / 400 ms of no progress, replace the asset
   worker, resend only the live cue; separate from the 250 ms / 5 s supervisor, which stays), the 50 ms slice cap, the
   per-layer stand-in slot in the render worker, the flip ring (65,536 records), the 1920x1080 default with
@@ -290,13 +290,13 @@ Grep checks (each must print nothing; run at the D3 head and again at the bump h
 ```
 git grep -n "29-b1\|b1-contracts\|rebuild-plan\|recovered-\(history\|knowledge\)\|flip\.patch" -- . ':!pnpm-lock.yaml'
 git grep -n -i "scratchpad\|/home/user\|/tmp/claude\|\bwt/" -- docs apps packages e2e tools .github
-git grep -n -i -w "sonnet\|haiku\|claude\|anthropic\|advisor\|orchestrator" -- docs apps packages e2e tools .github
-git grep -n -i -w "opus" -- docs apps packages e2e tools .github ':!apps/demo/scripts/build-ffmpeg.sh'
+git grep -n -i -w -E "$MODEL_WORDS|claude|anthropic|advisor|orchestrator" -- docs apps packages e2e tools .github   # MODEL_WORDS: the model family names, kept out of tracked files
+git grep -n -i -w -E "$MODEL_WORDS" -- docs apps packages e2e tools .github ':!apps/demo/scripts/build-ffmpeg.sh'
 git grep -n "Track [A-E]\b\|\bC1 M1\b\|\bT0\b" -- docs apps packages e2e tools
 git grep -n "605d348" -- .
 git ls-files docs/design/29-b1 docs/b1-contracts.md
 ```
-Notes on the checks: the audio codec in apps/demo/scripts/build-ffmpeg.sh is a legitimate hit for "opus" (excluded);
+Notes on the checks: the audio codec in apps/demo/scripts/build-ffmpeg.sh is a legitimate hit for one of those words (an audio codec; excluded);
 "orchestrator" appears today in docs/b1-contracts.md:91 and in the Q105.d wording: in shipped docs write "read from
 the recovered words" instead. The private-deck check cannot be a committed grep (the names must not be written):
 run it from an untracked list file outside the repo, `git grep -n -i -F -f <list>` over the whole tree AND over

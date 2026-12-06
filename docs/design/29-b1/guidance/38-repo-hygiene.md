@@ -57,7 +57,7 @@ So: deleting or reshaping `docs/design/29-b1/` clears every finding at once. Not
   `docs/review-YYYY-MM-DD*.md`. docs/design/24-repo-conventions.md:108: a deviation from a design doc is a new ADR
   plus the design edit in the same PR.
 - Main already tolerates the phrase "scratchpad m9/..." as a provenance pointer (design/27 :862, :1729, :1764, :3149)
-  and one absolute path (design/14:104, `/tmp/claude-0/limits`, pre-existing, not from this branch). So a relative
+  and one absolute path (design/14:104, `<session tmp>`, pre-existing, not from this branch). So a relative
   "scratchpad" mention is within convention; absolute session paths are not. Fix design/14:104 while there (19 says
   the same).
 - vitest.config.ts:9 runs `tools/**/*.test.ts`, so tools/mutate.test.ts is in the unit run and keeps every mutation
@@ -111,7 +111,7 @@ Check to run on the final tree (expect no output from each):
 
     git grep -nE '29-b1|b1-contracts|b1-phase0|tools/b1/|rebuild.plan|recovered-' -- .
     git diff origin/main...HEAD | grep -E '^\+' | grep -E '/tmp/claude|/root/|/home/user/wt|claude\.ai/(artifact|code)|session_0|wf_[0-9a-f]{6}|toolu_'
-    git diff origin/main...HEAD | grep -E '^\+' | grep -iwE 'opus|sonnet|haiku|fable|gpt|gemini'
+    git diff origin/main...HEAD | grep -E '^\+' | grep -iwE "$MODEL_WORDS"   # MODEL_WORDS: the AI model family names (kept out of tracked files)
     git diff origin/main...HEAD | grep -E '^\+' | grep -E "Track [A-E]\b|round [0-9]|\bT0\b|claude/gallant"
 
 Squash note: with one PR (Q122) squash-merged, the deleted files leave main's history entirely, but they stay

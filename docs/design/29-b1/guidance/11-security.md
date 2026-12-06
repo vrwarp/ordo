@@ -12,11 +12,11 @@ from `currentRows`, and were already hardened on main. Ranked findings follow.
 
 P1 (medium, decide before PR-1). docs/design/29-b1/recovered-history.md (796 lines) and recovered-knowledge.md
 (273 lines) are raw session-history dumps committed to the repo:
-- recovered-history.md:580 holds a private artifact link (`claude.ai/artifact/QZ6k...`, the "pre-render roadmap").
+- recovered-history.md:580 holds a private artifact link (`<private link removed>`, the "pre-render roadmap").
   Private by default, but it is an identifier of a private document in a (public?) repo. Remove the URL.
 - The session id and container paths appear about 12 times (recovered-history.md:23,101,142,212,335,387,683;
-  recovered-knowledge.md:97,158,233,272): `/tmp/claude-0/-home-user-ordo/<session uuid>/scratchpad/...` and
-  `/root/.claude/projects/.../journal.jsonl`, plus workflow ids `wf_...`.
+  recovered-knowledge.md:97,158,233,272): `<session tmp>/scratchpad/...` and
+  `<session journal>`, plus workflow ids `wf_...`.
 - Verbatim agent prompts and tool-call JSON (recovered-history.md:683-773, recovered-knowledge.md:233,272), and the
   owner's standing rules quoted (recovered-knowledge.md:47-50, including the line that the e-mail is private; no
   address is present).
@@ -26,7 +26,7 @@ P1 (medium, decide before PR-1). docs/design/29-b1/recovered-history.md (796 lin
   place where free text from the session (owner answers, prompts) was pasted unreviewed, so it is the one place a deck
   name could hide. Guidance: before PR-1, either drop both recovered-* files from the PR (keep them on the branch
   only, or fold the Q98-Q103 decisions the plan cites into rebuild-plan.md, which already restates them at :305-311),
-  or scrub: the artifact URL, session uuid, /root/.claude path, tool-call JSON. A human or the orchestrator who knows
+  or scrub: the artifact URL, session uuid, <session journal> path, tool-call JSON. A human or the orchestrator who knows
   the private deck names must grep the two files for them; I could not.
 
 P2 (ok, keep it so). Measurement notes and fixtures are synthetic: notes/D-hub-go-cpu.jsonl holds only timings and
@@ -151,7 +151,7 @@ the render worker during a GO is an availability matter: guard with `if (!cueFli
 ## Short list for the orchestrator
 
 1. P1: scrub or drop recovered-history.md / recovered-knowledge.md before PR-1 (artifact URL at history:580,
-   session uuid and /root/.claude paths, tool-call JSON); someone who knows the deck names greps them.
+   session uuid and <session journal> paths, tool-call JSON); someone who knows the deck names greps them.
 2. H1: name the "client-made picture is trusted" property in the PR-4 body; record the server-side principal.
 3. Q1: bound `?res` (320..7680 x 180..4320, even) in switches.ts `outputResolution`, with a unit test.
 4. A3: size/type/header check before `createImageBitmap` in `decodePicture`.

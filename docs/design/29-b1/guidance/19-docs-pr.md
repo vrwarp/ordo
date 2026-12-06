@@ -13,7 +13,7 @@ no check runs on the head. Not verified: anything on worktrees (untouched), C1 (
 - `docs/design/29-b1/recovered-history.md`: 4 lines with model names (e.g. :108), 18 lines with scratchpad paths or
   workflow ids; it is a raw session transcript (68 KB), and it quotes the privacy rule itself (:695).
 - `recovered-knowledge.md` 6 lines, every `notes/*.md` line 3, `phase0.md`, and `docs/design/14-output-renderer.md:104`
-  (already on main) carry `/tmp/claude-0/...` or `/home/user/wt/...` paths.
+  (already on main) carry `<session tmp>` or `/home/user/wt/...` paths.
   Fix by the trim in item 3, and delete line 312 whatever else is kept. Main merges by squash (`(#65)` subjects), so the
   tree at the head is what lands; the branch history does not need rewriting.
   Private decks: I found no deck file name in docs/design/29-b1 or docs/b1-contracts.md (the only `.pptx` hits are the

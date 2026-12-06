@@ -94,7 +94,7 @@ Round 8 started at 07:18Z. It fixes the bug where loading the next cue threw awa
        - 3bb020e (design 29 round 8);
        - cf39467 (Q113.a queueComparison);
        - 1f643a3 (design 29 Q113/Q114).
-   - **Scratchpad** /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup/:
+   - **Scratchpad** <scratchpad>/regroup/:
      - plan.md: log updated through the round-8 launch at 07:18Z.
      - owner-questions.md: Q113, Q114 and Q115 appended.
      - r2b/b1/:
@@ -153,9 +153,9 @@ Round 8 started at 07:18Z. It fixes the bug where loading the next cue threw awa
    - (Earlier: "status" messages, and the answers to Q110, Q111 and Q112.)
 
 7. Pending Tasks:
-   - Wait for round-8 workflow wnrbip3ps (run wf_3c6e2d9f-2ed).
+   - Wait for round-8 workflow wnrbip3ps (run <workflow run>).
      - Then verify the shas.
-     - Save r8-verdicts.json and r8-critic.txt from the journal at /root/.claude/projects/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/subagents/workflows/wf_3c6e2d9f-2ed/journal.jsonl.
+     - Save r8-verdicts.json and r8-critic.txt from the journal at <session journal>
      - Read repair-8.md and report to the user.
      - Ask any new owner question as Q116+.
    - Further rounds until the verifiers hold.
@@ -182,7 +182,7 @@ Round 8 started at 07:18Z. It fixes the bug where loading the next cue threw awa
    - Task #385 is in progress.
 
 8. Current Work:
-   - Round 8 was just launched at 07:18Z: "Workflow launched in background. Task ID: wnrbip3ps … Run ID: wf_3c6e2d9f-2ed". It is logged in plan.md.
+   - Round 8 was just launched at 07:18Z: "Workflow launched in background. Task ID: wnrbip3ps … Run ID: <workflow run>". It is logged in plan.md.
    - I had already told the user, in the 07:08Z status, that round 8 would fix the eviction bug, build the Q115 causal check, and run all the long tests with no retries.
    - I have not yet told the user that round 8 has launched or that round 7 is complete; that was being written when the summary was requested.
 
@@ -230,7 +230,7 @@ Blockers, most important first:
 3. Arm L at 1080 on the LO hub still has the roughly 1-in-10 hold failure. After d0b8c00 it was 185 ms against 183.33 with lag 0, because the first-draw timer fired 35 ms late and the lag meter missed i
    Shell cwd was reset to /home/user/ordo
    --- 73 tool_use
-   {"command": "cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup/r2b/b1; python3 -c \"\nimport json;o=json.load(open('r8-all.json'));print(o['critic'][2500:])\n\"; python3 -c \"\nimport json;o=json.load(open('r8-all.json'));json.dump({k:o[k] for k in o if k.startswith('verify')},open('r8-verdicts.json','w'),indent=1);open('r8-critic.txt','w').write(o['critic'])\"; cd /home/user/ordo; git cat-file -t 06bc53c; git cat-file -t d0b8c00", "description": "Read the rest of the critic, save verdicts, verify shas"}
+   {"command": "cd <scratchpad>/regroup/r2b/b1; python3 -c \"\nimport json;o=json.load(open('r8-all.json'));print(o['critic'][2500:])\n\"; python3 -c \"\nimport json;o=json.load(open('r8-all.json'));json.dump({k:o[k] for k in o if k.startswith('verify')},open('r8-verdicts.json','w'),indent=1);open('r8-critic.txt','w').write(o['critic'])\"; cd /home/user/ordo; git cat-file -t 06bc53c; git cat-file -t d0b8c00", "description": "Read the rest of the critic, save verdicts, verify shas"}
    --- 74 tool_result
    t, so the Q112.a subtraction was 0. The worker stopped for an owner decision. The round-7 187 ms symptom never reproduced before the fix, so A1 has only unit proof (A1a and A1b red). There is no end-to-end red-to-green. The owner must decide: record the timer's own lateness in the give-up trace for the subtraction, leave the check, or change the bound. The bound must not move silently.
 
@@ -269,5 +269,5 @@ Owner questions pending: (a) arm I permit-wait check, remove or make causal; (b)
 commit
 commit
 --- 77 tool_use
-{"command": "cd /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/regroup; echo \"- $(date -u +%H:%MZ) round 8 DONE (wf_3c6e2d9f-2ed). head 06bc53c (verified). verdicts 0/5 hold; critic BLOCKS (r2b/b1/r8-critic.txt, r8-verdicts.json, r8-all.json). Blockers: arm H LO flaky in PR CI (3/7); arm I LO 2/5 (permit max-vs-max \u2192 Q117 print; causal \u2192 Q118 ship) + causal-check holes (job tail after cancel, trace wrap); arm L Q116; arm N ring wrap from 605d348; S1 unseen rapid GOs (Q119 asked); pptx-media:133 skew 431 ms 1/10; goldens need docker (CI); pr-notes-8 wrong; S7 weak; no edit-across-sizes e2e.\" >> plan.md", "description": "Log the round-8 outcome"}
+{"command": "cd <scratchpad>/regroup; echo \"- $(date -u +%H:%MZ) round 8 DONE (<workflow run>). head 06bc53c (verified). verdicts 0/5 hold; critic BLOCKS (r2b/b1/r8-critic.txt, r8-verdicts.json, r8-all.json). Blockers: arm H LO flaky in PR CI (3/7); arm I LO 2/5 (permit max-vs-max \u2192 Q117 print; causal \u2192 Q118 ship) + causal-check holes (job tail after cancel, trace wrap); arm L Q116; arm N ring wrap from 605d348; S1 unseen rapid GOs (Q119 asked); pptx-media:133 skew 431 ms 1/10; goldens need docker (CI); pr-notes-8 wrong; S7 weak; no edit-across-sizes e2e.\" >> plan.md", "description": "Log the round-8 outcome"}
 --- 78 tool

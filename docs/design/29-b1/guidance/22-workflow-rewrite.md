@@ -6,7 +6,7 @@ for the Workflow tool and are NOT syntax-checked by execution: read them once be
 
 ## Facts that shape the rewrite
 
-- Journal of wf_67e34490-65d has two `started` lines and ZERO `result` lines. Nothing is cached, so the whole
+- Journal of <workflow run> has two `started` lines and ZERO `result` lines. Nothing is cached, so the whole
   script, COMMON included, can be rewritten at no cost. Start a fresh run; `resumeFromRunId` of the old run buys nothing.
 - Branch head is now b7c1515 (docs-only commits over 38ee080). Main is still 4c712d2 = merge base.
 - Dirty worktrees from the stopped run, nothing unpushed: /home/user/wt/C1 has `apps/output/src/picture-contract.ts`
