@@ -151,11 +151,19 @@ describe('B1 bounds', () => {
 
   it('the chain block cites every decision it applies, and ADR 0017', () => {
     const b = chainBlock();
-    const decisions = 'Q105 Q106 Q109 Q110 Q112 Q116 Q119 Q120 Q123 Q125 Q127 Q128 Q129 Q131'.split(' ');
+    const decisions =
+      'Q105 Q106 Q109 Q110 Q112 Q116 Q119 Q120 Q123 Q125 Q127 Q128 Q129 Q131 Q148 Q151 Q152 O21'.split(' ');
     for (const q of decisions) {
       expect(b, q).toContain(q);
     }
     expect(b).toContain('ADR 0017');
+  });
+
+  it("ADR 0017 lists the seventh batch's decisions (Q148, Q151-Q153, O21-O26) and Q152 replacing Q76.a", () => {
+    const adr = flat(readFileSync(`${ROOT}docs/adr/0017-b1-picture-chain.md`, 'utf8'));
+    for (const id of 'Q148 Q151 Q152 Q153 O21 O22 O23 O24 O25 O26'.split(' '))
+      expect(adr, id).toMatch(new RegExp(`\\| ${id}\\b`));
+    expect(adr).toContain('replaces Q76.a');
   });
 
   it('ADR 0017 holds the same pinned numbers', () => {

@@ -2,7 +2,7 @@
 
 ## Context
 
-Status: accepted (owner decisions Q98-Q147, QD1, QD2). Date: 2026-12-05. Deviates from design/29 §1.6 (the
+Status: accepted (owner decisions Q98-Q153, QD1, QD2). Date: 2026-12-06. Deviates from design/29 §1.6 (the
 fallback chain) and §1.11 (the switch); design/29 is edited in the same change (design/24: a deviation is an ADR plus
 the design edit).
 
@@ -26,7 +26,10 @@ the design edit).
 2. **Fallback.** The slide as the presentation stores it, drawn live, started at the GO only when the link's cache
    probe says the picture is not ready (a ready picture adds no job). Whichever is ready first is shown; a later
    picture replaces the fallback only while that cue is still the live cue. Readiness is checked again at the flip: a
-   picture evicted in between starts the fallback at once.
+   picture evicted in between starts the fallback at once. "Ready" means held by the render worker (Q148): until
+   then the next cue's live-drawn slide is armed too, and it is released once the picture is held. A picture row
+   fits only while its key is current: a live text fix of a pictured slide is accepted and that slide's rows go
+   stale (Q152), so the slide is drawn live until it is rendered again.
 3. **Stand-in.** The asset worker sends each armed and live cue's stand-in (text and colours, no photos) with the arm;
    the render worker keeps it for exactly those cues in a per-layer slot (about two 1080 bitmaps). It is flipped
    150 ms after the link received the GO (monotonic clock) when neither picture nor fallback is held; an empty
@@ -44,7 +47,8 @@ the design edit).
    stand-in draw each stay one turn (typically 40-53 ms, at most about 100 ms on 2 CPUs), known exceptions.
 6. **Order.** At every GO every older cue's picture and fallback jobs are cancelled; the asset queue ranks the live
    cue's stand-in, then its fallback, then its picture, then the next cue's picture, then the rest. The next cue's
-   fallback stays armed and warm as before B1; a jump to an unprepared photo-heavy cue shows the stand-in at +150 ms
+   fallback stays armed and warm as before B1; a cancelled picture decode frees the picture slot at once and its late
+   bitmap is closed (Q151); a jump to an unprepared photo-heavy cue shows the stand-in at +150 ms
    and the slide when ready (about 0.6-1.3 s on a 2-CPU hub with LibreOffice).
 7. **Switch.** `PRERENDER_ON` is true: `ORDO_PRERENDER=auto` is on for every hub, the demo's VM hub and a
    shell-started hub included. The demo's service-worker hub (`?hub=legacy`) answers off; the demo bakes nothing.
@@ -107,12 +111,16 @@ the design edit).
 | Q145       | The fresh grace is 400 x max(1, w x h / (1920 x 1080)) ms, not capped                                                                                                                           | `freshSilentLimitMs`      |
 | Q146       | A verdict pings the worker and waits up to 400 ms (`PING_CONFIRM_MS`); only a quiet window confirms it; the respawn budget counts confirmed verdicts                                            | watchdog, link worker     |
 | Q147       | The stand-in draw stays one turn; a warm gap that is one known one-turn draw is printed, not failed, unless a verdict was confirmed                                                             | asset worker, arms        |
+| Q148       | "Ready" means held: until the render worker holds the cue's picture, main's live-drawn slide is also armed; a GO shows the picture if held, else that slide; released once held                 | link worker               |
+| Q151       | Cancelling a picture decode frees the picture slot at once; a late result is closed and dropped; bitmap accounting balances                                                                     | asset worker              |
+| Q152       | A live text fix on a pictured slide is accepted and its picture rows go stale (the link compares row.key); the operator's refusal is removed. It replaces Q76.a for B1                          | live state, link worker   |
+| Q153       | Arms J, K, L, N at 3840: blocking on the hub without LibreOffice, report-only on the LibreOffice hub; the WebGPU arm L is listed as not run (no GPU here)                                       | arms, pull request        |
 | QD1.a      | The demo's service-worker hub keeps answering prerender off (no picture store or routes)                                                                                                        | apps/demo                 |
 | QD2.a      | No bake in the demo; on the VM hub a heavy slide goes live with the W33 line and is drawn live                                                                                                  | apps/demo                 |
 
 Q126 (re-baselining the bundle budget) was not asked: the output bundle stays within its budget.
 
-## Engineering decisions taken during the rebuild (O1-O20)
+## Engineering decisions taken during the rebuild (O1-O26)
 
 | Id  | Decision                                                                                                                                                                               |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -136,6 +144,12 @@ Q126 (re-baselining the bundle budget) was not asked: the output bundle stays wi
 | O18 | Two load-sensitive wall-clock unit tests that predate B1 are not changed; the gate runs the unit suite alone; a failure of either is re-run once alone and reported                    |
 | O19 | HUNG counts started, not-ended live jobs; SILENT is judged while any live job is outstanding, started or not                                                                           |
 | O20 | HUNG is judged only while the generation beats within its warm limit; a silent thread is judged by SILENT                                                                              |
+| O21 | A generation that never beats is judged SILENT at its fresh grace counted from the watch, then the ping, then the budget (Q149)                                                        |
+| O22 | Arm L fails if a GO shown only by its stand-in is not replaced by its full slide within STANDIN_REPLACE_MS while live; the stand-in-only count is printed against `?picture=off`       |
+| O23 | chaos-output (d) 'never showed cue 1' after a reload (2 of 20 at the head, 0 of 20 on main) is investigated before merge; the test is not loosened                                     |
+| O24 | units-live :192 at the head against main on 2 pinned CPUs is compared and any difference fixed; main's own rate is a pre-existing 2-CPU limit; the bound is not loosened               |
+| O25 | Where the device cannot bake (the demo, phones) the import card and the PowerPoint report say 'made on a computer with Chrome or Edge'                                                 |
+| O26 | Arms J, K and L may be shown red by a timing mutation only; their rank and revisit rules stay held by unit mutations                                                                   |
 
 ## Consequences
 

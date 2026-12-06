@@ -653,13 +653,16 @@ stand-in.
 index (`apps/hub/src/liveproc.ts:227-237`).
 
 <!-- b1:chain -->
-**B1 (0.13.0, "Pictures on"): the chain the outputs ship with.** The owner's decisions Q104-Q120, Q123, Q125, Q127-Q129
-and Q131 replace the chain above for this release ([ADR 0017](../adr/0017-b1-picture-chain.md) lists every decision);
+**B1 (0.13.0, "Pictures on"): the chain the outputs ship with.** The owner's decisions Q104-Q120, Q123, Q125, Q127-Q129,
+Q131, Q148, Q151 and Q152 replace the chain above for this release ([ADR 0017](../adr/0017-b1-picture-chain.md) lists every decision);
 `PRERENDER_ON` is true, so every hub on `auto` is on, the demo's VM hub and a shell-started hub included (Q120). The
 slide pages stay unread by screens (`PRERENDER_FILES` and `GOLIVE_SLIDE_PAGES`
 stay false), so step 2 is the live draw of the slide as the presentation stores it, not of its file.
 1. **Picture.** The link worker picks a row of `resolved.prerenders` or `state.prerendered` when the look is
-   `authored`; whether its file is there is the link worker's to know. A screen never decodes a picture wider than 1920
+   `authored`; whether its file is there is the link worker's to know. A row fits only while its key is current: a
+   live text fix of a pictured slide is accepted (Q152, which replaces Q76.a for B1), the service records that
+   slide's picture rows as stale (`state.stalePictures`), the link compares each row's key with that list, so a
+   stale row never fits and the slide is drawn live with its fixed words until it is rendered again. A screen never decodes a picture wider than 1920
    (Q110.c): a wider window, `?res=3840x2160` included, upscales the 1920 copy when it composites (Q106), and the link
    leaves the files only a 3840 row names out of its cache fill (`screenFiles`, `goLive.ts`; the manifest and its id stay
    the hub's). Outputs default to 1920x1080 whatever the display's pixel ratio (Q105.a); 4K alarms go to Diagnostics
@@ -668,7 +671,9 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
    (Q119; a ready picture adds no fallback job). Whichever of picture and fallback is ready first is shown; a later
    picture replaces the fallback only while that cue is still the live cue, never an older one. The probe is checked
    again when the flip happens: a picture evicted in between starts the fallback at once. The next cue's fallback
-   stays armed and warm as before B1 (Q125); only a jump to a cue that was not prepared pays the full draw: the
+   stays armed and warm as before B1 (Q125), and "ready" means held (Q148): until the render worker holds the next
+   cue's picture, main's live-drawn slide is armed for that cue too, so a GO shows the picture if held, otherwise the
+   full live-drawn slide; once the picture is held the live-drawn arm is released. Only a jump to a cue that was not prepared pays the full draw: the
    stand-in at +150 ms, the slide when ready, about 0.6-1.3 s for a photo-heavy slide on a 2-CPU hub with
    LibreOffice.
 3. **Stand-in**, flipped at the give-up if neither is held, then the hold image. The stand-in is the cue's own (text
@@ -693,9 +698,11 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
    progress of the live job (or a reply that names it running with recent progress) cancels a hung one, Q146; the
    stand-in draw also stays one turn, Q147): once the verdict is confirmed the stand-in or hold image is flipped, the
    worker is replaced, and only the live cue's jobs are sent again; this path may exceed the 150 ms first-draw
-   bound.
+   bound. A generation that never beats is judged SILENT at its fresh grace counted from when the link watched it,
+   then the ping, then the respawn budget (O21, Q149).
 
-Every GO's older jobs (picture and fallback) are cancelled; the newest live GO's fallback ranks first in the asset
+Every GO's older jobs (picture and fallback) are cancelled; a cancelled picture decode frees the asset worker's
+picture slot at once, and its late result is closed and dropped, never shown, so the bitmaps balance (Q151). The newest live GO's fallback ranks first in the asset
 worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,
 never drawn) is not a lost GO (Q109.a); everything else is. Rapid GOs on a 2-CPU hub with LibreOffice can still leave a
 cue drawn only by its fallback; the residue is printed by the timing arms and listed in the pull request and in
