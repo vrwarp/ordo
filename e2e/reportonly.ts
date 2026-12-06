@@ -5,6 +5,9 @@
  * Report-only, exactly (owner decisions; nothing else):
  * - Q108, Q114 "known gap, ship": arms J, K, L and N at 3840 on the 2-CPU LibreOffice hub (the persistent canvas,
  *   the WebGPU composite scale and the in-flight byte budget come after B1);
+ * - O27 (Q155): arm L at 3840 on the hub without LibreOffice when it runs on fewer than 4 CPUs (main 4c712d2 loses
+ *   GOs there too, by the same harness); it blocks on the full 4-CPU run. J and K are not: main keeps up there on
+ *   2 CPUs (a regression to fix, O27), and N was not measured on main (no bitmap counters there);
  * - Q109.b: rapid GOs (arm L) composited by WebGPU on SwiftShader (a venue GPU run is wanted; stated in the PR).
  * Every other arm and shape is BLOCKING.
  *
@@ -52,10 +55,14 @@ export function reportOnlyFor(
   arm: ArmName,
   lo: boolean,
   res: Res,
-  gpu: { compositor?: 'webgpu' | 'canvas2d'; swiftshader?: boolean } = {},
+  gpu: { compositor?: 'webgpu' | 'canvas2d'; swiftshader?: boolean; cpus?: number } = {},
 ): string | null {
-  if (lo && width(res) >= 3840 && (arm === 'J' || arm === 'K' || arm === 'L' || arm === 'N')) {
+  const big4 = width(res) >= 3840 && (arm === 'J' || arm === 'K' || arm === 'L' || arm === 'N');
+  if (lo && big4) {
     return 'Q108/Q114: 3840 on the 2-CPU LibreOffice hub, known gap shipped';
+  }
+  if (arm === 'L' && width(res) >= 3840 && gpu.cpus !== undefined && gpu.cpus < 4) {
+    return 'O27 (Q155): arm L at 3840 on a hub without LibreOffice below 4 CPUs (main loses GOs there too); blocking on the 4-CPU run';
   }
   if (arm === 'L' && gpu.compositor === 'webgpu' && gpu.swiftshader === true) {
     return 'Q109.b: rapid GOs on WebGPU over SwiftShader, a venue GPU run is wanted';

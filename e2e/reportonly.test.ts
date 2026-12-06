@@ -32,6 +32,24 @@ describe('reportOnlyFor', () => {
     expect(reportOnlyFor('J', false, '1920x1080', { compositor: 'webgpu', swiftshader: true })).toBeNull();
   });
 
+  it('O27 (Q155): arm L at 3840 on a hub without LibreOffice is report-only below 4 CPUs, blocking at 4; J, K and N block', () => {
+    for (const arm of ALL) {
+      for (const cpus of [1, 2, 3, 4, 8, undefined]) {
+        for (const res of ['1920x1080', '3840x2160'] as const) {
+          const expected = res === '3840x2160' && arm === 'L' && cpus !== undefined && cpus < 4;
+          expect(reportOnlyFor(arm, false, res, { cpus }) !== null, `${arm} cpus=${cpus} ${res}`).toBe(
+            expected,
+          );
+        }
+      }
+    }
+    expect(reportOnlyFor('L', false, '3840x2160', { cpus: 2 })).toMatch(/^O27 \(Q155\)/);
+    expect(reportOnlyFor('J', false, '3840x2160', { cpus: 2 })).toBeNull();
+    // the LibreOffice hub keeps its own reason (Q108/Q114) at any CPU count
+    expect(reportOnlyFor('J', true, '3840x2160', { cpus: 4 })).toMatch(/^Q108\/Q114/);
+    expect(reportOnlyFor('J', true, '3840x2160', { cpus: 2 })).toMatch(/^Q108\/Q114/);
+  });
+
   it('refuses a resolution it cannot read', () => {
     expect(() => reportOnlyFor('J', true, '4k')).toThrow(/not a resolution/);
   });
