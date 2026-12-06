@@ -84,7 +84,7 @@ type Opts = {
   lostOffer?: (key: string) => boolean;
   /** The link's hub clock runs this far ahead of the render worker's (an offset step not yet sent on). */
   hubSkew?: number;
-  /** A delivered picture the render worker refuses (it does not fit the frame): a pictureGone 'refused'. */
+  /** A delivered picture the render worker does not keep: a pictureGone 'refused' (its stack let it go). */
   refuseOffer?: (key: string) => boolean;
   /** A fallback draw of these keys fails: the worker answers an 'error' with its ids, not a 'done' (O12). */
   fallbackFails?: (key: string) => boolean;
@@ -664,19 +664,28 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.pl.hasFailed(pic(1))).toBe(true);
     });
 
-    it('a picture the render worker refuses (pictureGone refused) fails like a failed decode: drawn live, never asked again (review performance-1)', () => {
-      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 30), refuseOffer: (k) => k === pic(1) });
+    it("a picture the render worker did not keep (pictureGone 'refused') is not failed: the cue's GO still races for it", () => {
+      // cue 2's armed picture reaches a stack that does not keep it (refused once); the link must not mark it failed,
+      // or the GO to cue 2 takes the base path (the S7f failure, 3 of 6 runs, while a refusal failed the picture)
+      let n = 0;
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : 30),
+        refuseOffer: (k) => k === pic(2) && n++ === 0,
+      });
       t.watch();
-      t.go(1);
-      t.run(300);
-      expect(t.pl.hasFailed(pic(1))).toBe(true);
-      expect(t.flipCues().map((x) => x.layers[0]!.key)).toContain(fb(1));
-      // the cue again later: its picture is not sent again
+      t.go(1, 2);
+      t.run(400);
+      expect(t.pl.hasFailed(pic(2))).toBe(false);
+      const before = t.flipCues().length;
       t.go(2);
-      t.run(300);
-      t.go(1);
-      t.run(300);
-      expect(t.sends('picture').filter((m) => m.t === 'picture' && m.job.key === pic(1))).toHaveLength(1);
+      t.run(400);
+      expect(
+        t
+          .flipCues()
+          .slice(before)
+          .filter((x) => x.cue === 2).length,
+        "cue 2's GO raced (a flipCue of it)",
+      ).toBeGreaterThan(0);
     });
 
     it('O12 (F3): a picture AND its fallback fail: the stand-in flips at +150 and stays; the failed draw is counted and logged', () => {
