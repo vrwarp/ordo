@@ -100,13 +100,49 @@ the code as it stands'), so no commit of the step is red there; the refreshed un
   build (04:59-05:04Z, 1 run): '20 passed (4.9m)' (stand-in, Q125 jump and jump away, stall S2/S3/S4, P1 x3, S7a-f,
   arm Q2, arm I, arm Q, pre-flip safety, arm H on). The LibreOffice hub and the @nightly arms were not run in this step.
 
+## 3c. Continuation 2 (05:24-06:00Z): the critic's e2e case for correctness-1, m20, S4, J, K, L
+
+All e2e runs on the hub without LibreOffice, `taskset -c 0,1`, retries 0, under the heavy lock, `pnpm mutate <id>
+--run` (build, baseline, mutant, rebuild) unless stated.
+
+- correctness-1, the critic's e2e hotfix-then-GO case (41b34d1): 'Q76.a hotfix then GO' (cue 5 live, cue 6 armed,
+  slide.editText of cue 6, GO 6) requires the GO in bound, a picture flip of cue 6 and the service's words unchanged.
+  A first form required the FIRST flip to be the picture and was red on the clean tree (a fallback won the race:
+  'Expected: "picture" Received: "fallback"', 05:25Z); the arm now starts at the cue before. fx1 (the reducer's
+  refusal removed), 05:26-05:27Z: baseline 'service words 'Pictured slide 7', first flip picture ... 1 passed';
+  mutant 'service words 'Fixed words', first flip fallback' then 'Expected: "Pictured slide 7" Received: "Fixed
+  words"' (the picture of the old words was flipped: the bug end to end), 'fx1 run 1 1/1 red, every Expect matched'.
+  fx1 against the unit file: the Q76.a case fails ('red for another reason' only because the patch's Expect names
+  the e2e case).
+- m20 (12115d1): written as the link dropping a fallback draw's error. Against S7d's screen checks it stayed GREEN
+  ('m20 run 1 0/1 stayed GREEN', 05:29Z): the asset worker ends the job itself and the stand-in stays either way.
+  S7d now also requires the link's failed-fallback count (`__ordo.state().pictures.fallbackFailed`, O12) to rise by
+  one; 05:31-05:32Z: baseline 1 passed, mutant 'the link handled the fallback error (counted once) ... Expected: 1
+  Received: 0', 'm20 run 1 1/1 red, every Expect matched'. (A first form read `telemetry()`, which has no picture
+  counts: red on the clean tree, 'Received: -1', fixed before commit.)
+- Stall S4 (50ceaa6): fx2 removes O4 at all three places (the link's watchTick, judge's idle case, pingOutcome's
+  void). 05:44-05:45Z: baseline 'watchdog records []' 1 passed; mutant '[["stall","silent",0,13,2067],
+  ["respawn","",0,-1,2067]]', 'Expected length: 0 Received length: 1', 'fx2 run 1 1/1 red, every Expect matched'.
+- Arms J, K, L (c1a3a17). Probes that stayed green: m24 (05:34-05:43Z; J and L green, K red only on an O11 warm gap
+  of 168.3 ms, a timing flake, not the mutation's fault); a trailing 200 ms debounce of the link's sync (05:46-05:52Z,
+  baseline 3 passed, mutant 3 passed: the race flips in goReceived, not in sync). fx3 (every flipCue at hub now +
+  200 ms), 05:52-05:56Z with --no-baseline (the clean tree's 3/3 green was the run just before, same code): 'arm J:
+  30 GOs: 0 ok ... 30 lost (30 late)', 'arm K: 25 GOs: 0 ok ... 25 lost (23 late, 2 unseen)', 'arm L w0 pictures: 13
+  GOs: 0 ok ... 13 lost', 'fx3 run 1 3/3 red, every Expect matched'. J's rank check and K's revisit check are not
+  shown catching a fault alone (Q154).
+- Stability at c1a3a17's build, 05:56-05:58Z: 'Q76.a hotfix', S7d, stall S4 with --repeat-each=3: '9 passed'.
+- Noted, not acted on: arm K's O11 judge failed once on a 168.3 ms warm beat gap with no fault in the window that
+  ran m24 (the gap is at a picture job's end; the 160 ms limit is owner-pinned, Q144).
+
 ## 4. Not done, and why
 
 Owner asks: Q148 (correctness-4), Q149 (ordering-2's reading), Q150 (test-honesty-4), Q151 (ordering-5),
-Q152 (correctness-1, refuse as built), Q153 (test-honesty-5: build 3840 J/K/L/N and WebGPU arm L?).
+Q152 (correctness-1, refuse as built), Q153 (test-honesty-5: build 3840 J/K/L/N and WebGPU arm L?), Q154 (J/K/L by fx3 only).
 Not done in this step: performance-5 (WebGPU stand-in pre-upload, no GPU here); performance-6 (a balance check with
-a proven red at 3840 and across a respawn); test-honesty-3's m20 and J/K/L/S4 mutations; correctness-1's e2e hotfix case; ci-ops-docs-privacy-3 (bump, not this step's), -4 (needs the PR's run);
+a proven red at 3840 and across a respawn); the link's row.key comparison for correctness-1 (no live path changes a
+pictured slide's words under Q76.a); ci-ops-docs-privacy-3 (bump, not this step's), -4 (needs the PR's run);
 the timing measurements the critic asked for on the LO hub at taskset 0,1 (correctness-2 window, ordering-1/3/4).
+Q154 (continuation 2): accept that arms J, K and L are shown red only by a timing fault (fx3)?
 
 ## 5. Outcomes (fix-outcomes.json)
 
@@ -116,10 +152,10 @@ the timing measurements the critic asked for on the LO hub at taskset 0,1 (corre
   "base": "fa54d70",
   "findings": {
     "correctness-1": {
-      "outcome": "partly fixed",
-      "sha": "8b769fd",
-      "how": "Q76.a (recorded owner decision in force for B1): the live reducer refuses slide.editText on a slide with a pre-render record; the operator's hotfix item is not offered there and a disabled entry says 'fix its text in the editor after the service'; shared-source digest recorded at 0.12.5 in the same commit. Red first: 'expected New words to be Verse 1'.",
-      "left": "The critic's e2e hotfix-then-GO case with a mutation is not built; the link's row.key comparison (defence in depth, correctness-3's residual) is not added. Owner ask Q152 (refuse, as built, or accept and drop the picture)."
+      "outcome": "fixed",
+      "sha": "8b769fd, 41b34d1",
+      "how": "Q76.a (recorded owner decision in force for B1): the live reducer refuses slide.editText on a slide with a pre-render record; the operator's hotfix item is not offered there and a disabled entry says 'fix its text in the editor after the service'; shared-source digest recorded at 0.12.5 in the same commit. Red first: 'expected New words to be Verse 1'. E2E (41b34d1): 'Q76.a hotfix then GO' sends slide.editText for an off-air pictured slide, GOs to it and requires the service's words unchanged with the picture flipped; mutation fx1 (the refusal removed) red: service words 'Fixed words' while the picture of the old words flipped (1/1, every Expect matched); the clean tree 1/1 then 3/3 green.",
+      "left": "Owner ask Q152 (refuse, as built, or accept and drop the picture). The link's row.key comparison (defence in depth) is not added: with the refusal no live path changes a pictured slide's words."
     },
     "correctness-2": {
       "outcome": "fixed",
@@ -202,10 +238,10 @@ the timing measurements the critic asked for on the LO hub at taskset 0,1 (corre
       "how": "A mixed-service unit case: a plain GO is main's base flip, with no race messages of its own; m13 (a slide with no row taken as pictured) turns it red, 1/78, every Expect matched."
     },
     "test-honesty-3": {
-      "outcome": "partly fixed",
-      "sha": "ef0578f",
-      "how": "m1, m3, m5 (unit, red as expected; m3 needed a new give-up case, nothing caught it before) and m13 (19a24c3) committed; table updated (609750a).",
-      "left": "m20 (e2e fallback error unhandled) not written; arms J, K, L and stall S4 still have no reddening mutation (a watchdog-judges-idle mutant for S4 stayed GREEN: the link does not tick the watchdog with nothing live). Listed as not verified."
+      "outcome": "fixed",
+      "sha": "ef0578f, 12115d1, 50ceaa6, c1a3a17",
+      "how": "m1, m3, m5 (unit, red as expected; m3 needed a new give-up case, nothing caught it before) and m13 (19a24c3) committed; table updated (609750a). m20 (12115d1): stayed GREEN against S7d's screen checks (the worker ends the job, the stand-in stays), so S7d now also requires the link's failed-fallback count to rise by one; m20 red (expected 1, received 0). Stall S4: fx2 (50ceaa6) removes O4 at the link's tick, judge's idle case and the ping's void: red on the forbidden respawn. Arms J, K, L: fx3 (c1a3a17, flipCue at hub now + 200 ms) red 3/3 (J 30/30 late, K 25/25 lost, L 13/13 lost per window).",
+      "left": "J, K and L are red only under a timing fault; m24 and a 200 ms debounce of the link's sync stayed green on all three, and no mutation shows J's rank check or K's revisit check catching a fault alone (asked as Q154)."
     },
     "test-honesty-4": {
       "outcome": "not fixed",
@@ -281,6 +317,14 @@ the timing measurements the critic asked for on the LO hub at taskset 0,1 (corre
       "sha": "2534a78",
       "how": "The PR-body draft has a Not verified section with the critic's list verbatim plus F-I1..F-I4, the Q118 arm I LO rate (unmeasured at the head), goldens CI only, WebGPU open with pptx-media :133, the @nightly evidence source and the 160/400/1600 numbers."
     }
+  },
+  "continuation2": {
+    "commits": [
+      "41b34d1",
+      "12115d1",
+      "50ceaa6",
+      "c1a3a17"
+    ]
   }
 }
 ```
