@@ -82,14 +82,30 @@ the code as it stands'), so no commit of the step is red there; the refreshed un
   held 3 ... balanced') but m26 against arm Q went red for another reason ('cue 5 (GO 2): never flipped'), so the
   check was not committed.
 
+## 3b. After the first push (6d8bb9b): a regression found and fixed, the e2e checks
+
+- The verification batch of the refreshed e2e mutations found m19's baseline red: S7f failed 'cue 9 (GO 3): never
+  flipped' (04:46Z, then 2 of 2 reruns, 1 of 4 debug reruns). The ring showed cue 9 flipped by the base path ([flip,
+  9, go 0, other]): its armed picture had been offered to a stack that did not keep it, the render worker answered
+  'refused', and 874b677 had made the link fail a picture on any 'refused'. 9d47994 takes that rule out (the decode
+  fix already removes the fit refusal) and turns the link case round: 'a picture the render worker did not keep ... is
+  not failed: the cue's GO still races for it', red with the old rule ('expected true to be false'), green after.
+  Rebuilt; S7f, arm Q and stand-in-prepared x6 at taskset -c 0,1 (04:51-04:57Z): 6 of 6 '3 passed'.
+- E2E mutations re-anchored in this step, each `pnpm mutate <id> --run` (build, baseline, mutant, rebuild; taskset 0,1;
+  hub without LibreOffice): ef12 red (unit 4/115 and arm M 1/1), m11 red (stall 2/3), m18b red (S7b 1/1), m19 red
+  (unit 12/13, S7e 1/1, S7f 1/1, 04:57-04:59Z after the fix); ab55 (browser) red 1/3; c1bf re-anchored again and red.
+- test-honesty-7 (0a25406): ab44-ab47 Expect lines; `--run --no-baseline` red as expected (ab44 1/3, ab45 1/3, ab46
+  2/4, ab47 1/3), the clean tree's case lines ok (heavy batch 1 reports).
+- The PR picture arms on the hub without LibreOffice, `--grep-invert @nightly`, retries 0, taskset -c 0,1, at 0a25406's
+  build (04:59-05:04Z, 1 run): '20 passed (4.9m)' (stand-in, Q125 jump and jump away, stall S2/S3/S4, P1 x3, S7a-f,
+  arm Q2, arm I, arm Q, pre-flip safety, arm H on). The LibreOffice hub and the @nightly arms were not run in this step.
+
 ## 4. Not done, and why
 
 Owner asks: Q148 (correctness-4), Q149 (ordering-2's reading), Q150 (test-honesty-4), Q151 (ordering-5),
 Q152 (correctness-1, refuse as built), Q153 (test-honesty-5: build 3840 J/K/L/N and WebGPU arm L?).
 Not done in this step: performance-5 (WebGPU stand-in pre-upload, no GPU here); performance-6 (a balance check with
-a proven red at 3840 and across a respawn); test-honesty-3's m20 and J/K/L/S4 mutations; test-honesty-7 (ab44-ab47
-Expect lines: the golden baseline exits 1 without WebGPU, the case lines are ok there: 'scaled-opaque ok, the run
-false'); correctness-1's e2e hotfix case; ci-ops-docs-privacy-3 (bump, not this step's), -4 (needs the PR's run);
+a proven red at 3840 and across a respawn); test-honesty-3's m20 and J/K/L/S4 mutations; correctness-1's e2e hotfix case; ci-ops-docs-privacy-3 (bump, not this step's), -4 (needs the PR's run);
 the timing measurements the critic asked for on the LO hub at taskset 0,1 (correctness-2 window, ordering-1/3/4).
 
 ## 5. Outcomes (fix-outcomes.json)
@@ -148,8 +164,8 @@ the timing measurements the critic asked for on the LO hub at taskset 0,1 (corre
     },
     "performance-1": {
       "outcome": "fixed",
-      "sha": "874b677",
-      "how": "Decode at exactly the window's size (pictureDecodeSize) and scale inside the frame (pictureScale; opaque only where pictureFits says it covers), pictures and stand-ins; a render-side 'refused' pictureGone fails the picture like a failed decode. Red first: '1680x944: expected false to be true' (1840 refused sizes before) and the link's refused case."
+      "sha": "874b677, 9d47994",
+      "how": "Decode at exactly the window's size (pictureDecodeSize) and scale inside the frame (pictureScale; opaque only where pictureFits says it covers), pictures and stand-ins. Red first: '1680x944: expected false to be true' (1840 refused sizes before). The first version also failed a picture on any render 'refused'; that broke e2e S7f (3 of 6 runs: a stack that did not keep an armed picture also answers 'refused') and was taken out in 9d47994 (S7f then 6/6 green): with the decode fitting, no fit refusal remains to re-request."
     },
     "performance-2": {
       "outcome": "fixed",
@@ -207,8 +223,9 @@ the timing measurements the critic asked for on the LO hub at taskset 0,1 (corre
       "how": "The widened property runs f14's counterexample and 'per kind' runs f21's, first; each red under its mutation, green at the head."
     },
     "test-honesty-7": {
-      "outcome": "not fixed",
-      "why": "ab44-ab47 still have no Expect line: their golden:compositor baseline report marks the case itself ok (e.g. scaled-opaque ok, 'the run' false without WebGPU), so an Expect on the case line is possible, but the mutant runs were not made in this step."
+      "outcome": "fixed",
+      "sha": "0a25406",
+      "how": "ab44-ab47 carry an Expect line on their golden case; with --no-baseline (the golden run exits 1 without WebGPU, the case line is ok on the clean tree) each is red as expected: ab44 1/3, ab45 1/3, ab46 2/4, ab47 1/3, every Expect matched."
     },
     "test-honesty-8": {
       "outcome": "fixed",
