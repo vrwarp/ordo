@@ -1,6 +1,6 @@
 /**
  * B1 "Pictures on": the message contract between the output's link, asset and render workers for pictures
- * (design/29 §1.6 "B1: the chain the outputs ship with"; docs/b1-contracts.md). Types and the renderer-side
+ * (design/29 §1.6 "B1: the chain the outputs ship with" and its constants block). Types and the renderer-side
  * constants only. The link-side constants (first-draw clock, hold bound, watchdog) are in apps/output
  * `picture-contract.ts`, which re-exports this file.
  *

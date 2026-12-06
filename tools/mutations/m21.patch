@@ -2,7 +2,7 @@ m21: PICTURE_FIRST_DRAW_MS (owner-pinned 150) changed in the code without the do
 Run: pnpm mutate m21 -- npx vitest run apps/output/src/bounds.test.ts
 Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the owner-pinned values are the decided ones
 Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
-Expect: apps/output/src/bounds\.test\.ts > B1 bounds > docs/b1-contracts\.md's table lists every constant with the code's value, and nothing else
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's constants block lists every constant with the code's value, and nothing else
 
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
 index ee56730..0707406 100644

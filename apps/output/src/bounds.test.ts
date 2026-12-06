@@ -7,7 +7,7 @@ import * as C from './picture-contract.ts';
 /**
  * B1 bounds (design/29 B1 §1.8): the pinned constants and the numbers the docs state cannot drift apart. A change
  * to 150, 183.3, the 150 ms late-timer check, the watchdog's 160/400 (and the fresh grace, 400 at 1080), the 50 ms slice cap or the 1920 cap must change
- * design/29's B1 chain block (and docs/b1-contracts.md's table) in the same commit, or this test is red.
+ * design/29's B1 chain block and its constants block in the same commit, or this test is red.
  */
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -21,13 +21,26 @@ function chainBlock(): string {
   return flat(m[1]!);
 }
 
-/** docs/b1-contracts.md's constant table: name -> the value as written. */
+/** design/29's B1 constants block (`<!-- b1:constants -->`), as written. */
+function constantsBlock(): string {
+  const doc = readFileSync(`${ROOT}docs/design/29-prerender-and-limits.md`, 'utf8');
+  const m = /<!-- b1:constants -->([\s\S]*?)<!-- \/b1:constants -->/.exec(doc);
+  if (!m) throw new Error('design/29 has no <!-- b1:constants --> block');
+  return m[1]!;
+}
+
+/**
+ * The constants block's table: name -> the value as written. Only the marked block is read: design/29's limit tables
+ * (§2.2) have rows of the same shape, and a stray one must not stand in for a constant.
+ */
 function contractTable(): Map<string, string> {
-  const doc = readFileSync(`${ROOT}docs/b1-contracts.md`, 'utf8');
   const rows = new Map<string, string>();
-  for (const line of doc.split('\n')) {
+  for (const line of constantsBlock().split('\n')) {
     const m = /^\|\s*([A-Z][A-Z0-9_]+)\s*\|\s*([0-9.]+)\s*\|/.exec(line);
-    if (m) rows.set(m[1]!, m[2]!);
+    if (m) {
+      if (rows.has(m[1]!)) throw new Error(`design/29's constants block lists ${m[1]} twice`);
+      rows.set(m[1]!, m[2]!);
+    }
   }
   return rows;
 }
@@ -100,8 +113,8 @@ describe('B1 bounds', () => {
     expect(b).toContain(`may exceed the ${C.PICTURE_FIRST_DRAW_MS} ms first-draw bound`);
   });
 
-  it("docs/b1-contracts.md states Q143's scaled SILENT limit (Q144's base) and Q145's scaled grace with the code's numbers", () => {
-    const doc = flat(readFileSync(`${ROOT}docs/b1-contracts.md`, 'utf8'));
+  it("design/29's constants block states Q143's scaled SILENT limit (Q144's base) and Q145's scaled grace with the code's numbers", () => {
+    const doc = flat(constantsBlock());
     expect(doc).toContain(
       `SILENT limit of a warm generation is \`silentLimitMs(w, h)\`: ${C.HEARTBEAT_MISS_MS} x max(1, w x h / (1920 x 1080)), capped at ${C.JOB_HARD_LIMIT_MS}`,
     );
@@ -114,8 +127,8 @@ describe('B1 bounds', () => {
     expect(doc).toContain('2560x1440: 711.1 ms; 3840x2160: 1600 ms');
   });
 
-  it("docs/b1-contracts.md states Q146's ping before a verdict with the code's numbers", () => {
-    const doc = flat(readFileSync(`${ROOT}docs/b1-contracts.md`, 'utf8'));
+  it("design/29's constants block states Q146's ping before a verdict with the code's numbers", () => {
+    const doc = flat(constantsBlock());
     expect(doc).toContain(
       `A SILENT or HUNG verdict first posts \`{t:'ping', gen, seq}\` and waits up to PING_CONFIRM_MS (${C.PING_CONFIRM_MS} ms)`,
     );
@@ -123,7 +136,7 @@ describe('B1 bounds', () => {
     expect(doc).toContain("`{t:'pong', gen, seq, at, running}`");
   });
 
-  it("docs/b1-contracts.md's table lists every constant with the code's value, and nothing else", () => {
+  it("design/29's constants block lists every constant with the code's value, and nothing else", () => {
     const table = contractTable();
     const code = new Map(numeric.filter(([k]) => !RANKS.has(k)).map(([k, v]) => [k, v]));
     expect([...table.keys()].sort()).toEqual([...code.keys()].sort());
@@ -132,7 +145,7 @@ describe('B1 bounds', () => {
       const ok = Number.isInteger(v)
         ? Number(written) === v
         : written === v.toFixed(written.split('.')[1]?.length ?? 0);
-      expect(ok, `${k}: code ${v}, docs/b1-contracts.md ${written}`).toBe(true);
+      expect(ok, `${k}: code ${v}, design/29 ${written}`).toBe(true);
     }
   });
 

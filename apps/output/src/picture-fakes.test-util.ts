@@ -31,7 +31,7 @@ import {
 } from './picture-contract.ts';
 
 /**
- * Test doubles of the B1 picture contract (`picture-contract.ts`, docs/b1-contracts.md), so the link (Track C1) can
+ * Test doubles of the B1 picture contract (`picture-contract.ts`, design/29's B1 blocks), so the link (Track C1) can
  * be built and tested before the real render stack (Track A) and asset worker (Track B) have every capability, and
  * so A and B have one suite to pass (`picture-contract.suite.test-util.ts`). Deterministic: time is a ManualClock.
  *

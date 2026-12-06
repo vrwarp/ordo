@@ -2,7 +2,7 @@ ef20: (Q145) the fresh grace capped at 400 like the warm limit (400 at 3840, not
 Run: pnpm mutate ef20 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/bounds.test.ts
 Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the owner-pinned values are the decided ones
 Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
-Expect: apps/output/src/bounds\.test\.ts > B1 bounds > docs/b1-contracts\.md states Q143's scaled SILENT limit \(Q144's base\) and Q145's scaled grace with the code's numbers
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's constants block states Q143's scaled SILENT limit \(Q144's base\) and Q145's scaled grace with the code's numbers
 
 diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
 --- a/apps/output/src/picture-contract.ts

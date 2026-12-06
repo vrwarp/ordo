@@ -702,6 +702,68 @@ cue drawn only by its fallback; the residue is printed by the timing arms and li
 ADR 0017.
 <!-- /b1:chain -->
 
+<!-- b1:constants -->
+**B1 constants.** `apps/output/src/bounds.test.ts` fails if a value here and in `picture-contract.ts` differ. "Owner"
+values are pinned by owner decisions and are not re-derived; "engineering" values may be tuned with data. The queue
+ranks (a live stand-in, then R0 the newest live GO's fallback, R1 its picture, R2 the next cue's picture, then the
+rest) are ordering only and are not listed.
+
+| Constant              | Value  | Kind        | Source                                                                                                              |
+| --------------------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| PICTURE_FIRST_DRAW_MS | 150    | owner       | Q107; from the link's receipt of the GO, monotonic (Q127.a)                                                         |
+| FRAME_MS_60           | 16.7   | definition  | one frame at 60 Hz (1000 / 60)                                                                                      |
+| HOLD_BOUND_MS         | 183.3  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                    |
+| LATE_TIMER_FAIL_MS    | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction)     |
+| PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106                                                                                                        |
+| PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                              |
+| HEARTBEAT_MISS_MS     | 160    | owner       | Q144 (was 120, Q123.a, Q128.a): SILENT at 1920x1080 (scaled, Q143, below), judged while a live job is out           |
+| JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a, counted as no-progress time: HUNG, beats but no progress of a started, not-ended live job (O4, O15) |
+| FRESH_SILENT_MS       | 400    | owner       | Q139: SILENT for a fresh generation at 1920x1080 (scaled, Q145, below); the warm limit after its first job end      |
+| SLICE_CAP_MS          | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                       |
+| WATCHDOG_KILLS_PER_GO | 1      | engineering | stops kill, re-issue, kill for one GO                                                                               |
+| PING_CONFIRM_MS       | 400    | owner       | Q146: a verdict pings the asset port and acts only when nothing of the generation answers in this long              |
+| WATCHDOG_STANDIN_MS   | 850    | owner       | Q123.a "about 450 ms" (the worst case of HUNG) plus Q146's 400 ms ping; the flip is at min(GO + 150, verdict)       |
+| HEARTBEAT_MS          | 40     | engineering | a capped slice plus a beat fit inside one miss window (50 + 40 < 160)                                               |
+| WATCHDOG_E2E_LIMIT_MS | 1400   | engineering | tells about 850 ms (Q146) from a 10 s injected stall; 1000 before Q146, plus its 400                                |
+| WATCHDOG_E2E_STALL_MS | 10000  | engineering | the injected stall of the watchdog e2e                                                                              |
+| RING_STALL_MS         | 25     | engineering | rebuilt; Phase 0 kept it                                                                                            |
+| FLIP_RING_RECORDS     | 65536  | engineering | (30 stall runs/s + 4 records a GO x 6.67 GOs/s) x 333 s x 2 = 37,740, rounded to 2^16                               |
+| LINK_TRACE_PER_GO     | 29     | engineering | upper bound of records one GO writes (sum in picture-contract.ts; Q146 added one 'ping')                            |
+| LINK_TRACE_RECORDS    | 131072 | engineering | O9: 29 x 6.67 GO/s x 333 s x 2 = 128,760, rounded to 2^17                                                           |
+| LAG_METER_MIN_GAP_MS  | 20     | engineering | Q112.a lag meter (gaps of 20 ms and more)                                                                           |
+| ADMIT_WINDOW_MIN_MS   | 170    | measured    | Phase 0, before the 50 ms slice cap: the longest non-preemptible slice, 169.5 ms; re-measure after it               |
+| ADMIT_WINDOW_MS       | 200    | engineering | never below ADMIT_WINDOW_MIN_MS; not re-derived in B1: arm H's render-side cost is deferred (Q140)                  |
+
+The SILENT limit of a warm generation is `silentLimitMs(w, h)`: 160 x max(1, w x h / (1920 x 1080)), capped at 400
+(owner Q143, base 160 from Q144). 1920x1080 and smaller: 160 ms; 2560x1440: 284.4 ms; 3840x2160: 400 ms. The window's
+size is the output's canvas; the timing arms' warm-gap rule (O11) uses the same scaled limit.
+
+The fresh grace of a generation is `freshSilentLimitMs(w, h)`: 400 x max(1, w x h / (1920 x 1080)), not capped (owner
+Q145). 1920x1080 and smaller: 400 ms; 2560x1440: 711.1 ms; 3840x2160: 1600 ms. It holds only until the generation's
+first job ends. HUNG (400 ms with no progress of a started live job) is unchanged and, as O4 states it, needs beats: a
+thread that has not beaten for its warm limit is in one long turn and is judged by SILENT (this grace) alone.
+
+Ping before a verdict acts (owner Q146). A SILENT or HUNG verdict first posts `{t:'ping', gen, seq}` and waits up to
+PING_CONFIRM_MS (400 ms) on the asset port; the worker answers at its next turn with `{t:'pong', gen, seq, at, running}`,
+`running` listing the jobs that started and have not ended, each with its last progress (`lastWorkAt`). Any message of
+the current generation in that window (a pong, a delayed beat, a span, a report) cancels a SILENT verdict; a HUNG
+verdict is cancelled only by progress of the live job or by a pong that names the live job running with `lastWorkAt`
+within 400 ms of the pong's `at` (a decode that never settles reports its start as its last progress, so it stays
+HUNG). Only a window with nothing of the kind confirms the verdict: then, and only then, the stand-in flips (live cue
+not shown), the worker is respawned, and the verdict's state is taken. The respawn budget counts confirmed verdicts
+only. After a cancelled SILENT ping the silence counts from the cancel at the earliest, so one message never starts a
+ping loop. The link traces one 'ping' record per ping at its outcome; 'stall' and 'respawn' are written for a
+confirmed verdict only. A frozen worker is caught at most 400 ms later than before. Why: under a 2-CPU load the
+asset-to-link channel delivered a turning worker's messages 270-430 ms late.
+
+The stand-in draw in one turn (owner Q147). Like the slide draw (Q142), the stand-in draw stays one turn. A warm
+beat gap that is one known one-turn draw (a slide, fallback or stand-in draw of the generation covers all of it but at
+most one beat period) is printed by the timing arms and does not fail them when no verdict was confirmed; any other
+warm gap over the limit, or any confirmed respawn without an injected fault, fails.
+
+Known limits and what comes next are listed in ADR 0017 (Consequences).
+<!-- /b1:constants -->
+
 ### 1.7 Outputs: fetch, cache, fade, overrides
 
 - goLive lists `ResolvedPlaylist.prerenders?: { presentationId, slideId, key, size, file, standby? }[]` (the newest

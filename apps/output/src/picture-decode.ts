@@ -24,7 +24,7 @@ import {
 
 /**
  * The asset worker's B1 picture path (design/29 B1 §1.1-1.3, Track B; the contract is `picture-contract.ts` and
- * docs/b1-contracts.md): the ranked queue of picture decodes, of the fallbacks that stand in for them and of the
+ * design/29's B1 blocks): the ranked queue of picture decodes, of the fallbacks that stand in for them and of the
  * stand-ins drawn for the first draw, the 1920 cap, cancel, admission, the job spans and the heartbeat to the link.
  *
  * - **Kinds and slots.** Picture decodes (`slots.picture`, one: a decode once started cannot be pre-empted),

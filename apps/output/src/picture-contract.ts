@@ -1,6 +1,6 @@
 /**
  * B1 "Pictures on" (0.13.0): the output's picture contract (design/29 §1.6 "B1: the chain the outputs ship with";
- * docs/b1-contracts.md). The worker message types and the renderer-side constants are in @ordo/renderer
+ * its constants block). The worker message types and the renderer-side constants are in @ordo/renderer
  * `picture-contract.ts` (re-exported here), because the message unions live in @ordo/renderer `messages.ts`; this
  * file adds the link side: the first-draw clock, the hold bound, the watchdog, the link trace and the switch.
  *
