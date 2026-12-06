@@ -44,8 +44,12 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
 
 ## Not verified
 
-- J, K, L and N at 3840 (Q153): built, failing on the 2-CPU hub without LibreOffice, also with pictures off; not in
-  the suite (owner question Q155).
+- J, K, L and N at 3840 (Q153, O27): built, not in the suite. Run by the same harness on main 4c712d2 at 3840 on 2
+  CPUs without LibreOffice (main given a measurement-only flip ring): main also loses GOs in arm L (1-5 of 13 a
+  window), so L is report-only below 4 CPUs; main keeps up in J and K (90/90, 75/75 in 3 runs) where the head loses
+  7-12 of 30 and 3-8 of 25, a regression by O27. Its cause is the bilinear 2x upscale of a 1920 picture at composite
+  on Canvas 2D (frames of 66-100 ms around picture flips; with smoothing off J and K lost 0 in 2 runs). On 4 CPUs J,
+  K, L's hooked window and N still fail. The fix is an owner question (Q158). Arm N was not measured on main.
 
 The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
 

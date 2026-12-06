@@ -1,0 +1,338 @@
+diff --git a/apps/output/src/host.ts b/apps/output/src/host.ts
+index 52d48e6..fc193e9 100644
+--- a/apps/output/src/host.ts
++++ b/apps/output/src/host.ts
+@@ -336,6 +336,10 @@ export class OutputHost {
+     this.renderBeat = performance.now();
+     w.onmessage = (ev: MessageEvent<FromRender | { __ordo?: string }>) => {
+       const d = ev.data as FromRender & { __ordo?: string };
++      if ((d as { t?: string }).t === 'o27ring') {
++        for (const r of this.o27Waiters.splice(0)) r((d as unknown as { ring: unknown }).ring);
++        return;
++      }
+       if (this.sup.worker('render') !== w) {
+         // A worker being replaced: its frame copies are of no use.
+         if ((d as { t?: string }).t === 'snapshot') (d as { bitmap: ImageBitmap }).bitmap.close();
+@@ -1034,6 +1038,22 @@ export class OutputHost {
+ 
+   // ---------------------------------------------------------------- introspection (synchronous)
+ 
++  /** O27 measurement only (tools/b1-o27): B1's `__ordo.ring()` (the render worker's flip ring). */
++  private o27Waiters: ((ring: unknown) => void)[] = [];
++  ring(): Promise<unknown> {
++    return new Promise((resolve) => {
++      this.o27Waiters.push(resolve);
++      (this.sup.worker('render') as Worker | undefined)?.postMessage({ t: 'o27ring' });
++    });
++  }
++
++  /** O27 measurement only: B1's `__ordo.trace()` with its 'go' records (a fresh view: the link publishes every 250 ms). */
++  async trace(): Promise<unknown> {
++    await new Promise((r) => setTimeout(r, 600));
++    const records = ((this.view?.telemetry as { o27Gos?: unknown[] } | undefined)?.o27Gos ?? []) as unknown[];
++    return { records, seq: records.length, dropped: 0, capacity: 65_536, invalid: 0 };
++  }
++
+   telemetry(): Record<string, unknown> {
+     return { ...(this.view?.telemetry ?? {}), workers: this.workerStats(), hold: !this.opts.hold.hidden };
+   }
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 1282a0a..cafb06c 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -213,6 +213,8 @@ export class LinkCore {
+   private lookSig = '';
+   private cachedState?: LiveState;
+   private compositor: 'webgpu' | '2d' | 'none' = 'none';
++  /** O27 measurement only (tools/b1-o27): B1's trace 'go' records. */
++  private o27Gos: Record<string, unknown>[] = [];
+   private renderNote?: string;
+   private fatal?: string;
+ 
+@@ -533,6 +535,18 @@ export class LinkCore {
+     this.requestSync();
+ 
+     this.link.mirror.on('change', ({ event }) => {
++      // O27 measurement only (tools/b1-o27): B1's trace 'go' record, stamped in the handler as B1 stamps it.
++      const ev = event as { k?: string; cueIndex?: number; at?: number } | undefined;
++      if (ev?.k === 'go' && typeof ev.cueIndex === 'number' && this.o27Gos.length < 65_536)
++        this.o27Gos.push({
++          seq: this.o27Gos.length,
++          kind: 'go',
++          key: '',
++          cue: ev.cueIndex,
++          go: this.o27Gos.length + 1,
++          mono: performance.timeOrigin + performance.now(),
++          schedMs: typeof ev.at === 'number' ? Math.max(0, Math.round((ev.at - clock.now()) * 10) / 10) : 0,
++        });
+       this.cachedState = undefined;
+       this.onMirrorChange(event === undefined);
+     });
+@@ -2718,6 +2732,7 @@ export class LinkCore {
+     const h = this.lastHealth ?? this.buildHealth();
+     return {
+       ...h,
++      o27Gos: this.o27Gos,
+       compositor: this.compositor,
+       bus: this.link.bus,
+       frameMs: this.tel.frameMs,
+diff --git a/apps/output/src/main.ts b/apps/output/src/main.ts
+index 067be96..ca4987b 100644
+--- a/apps/output/src/main.ts
++++ b/apps/output/src/main.ts
+@@ -74,6 +74,8 @@ window.__ordo = {
+   state: () => host.state(),
+   host,
+   chaos: testMode ? host.chaos() : undefined,
++  // O27 measurement only (tools/b1-o27): B1's test-mode ring and trace reads.
++  ...(testMode ? { ring: () => host.ring(), trace: () => host.trace() } : {}),
+ };
+ 
+ // The GitHub Pages demo answers the hub's API from a service worker at the site root (apps/demo): start
+diff --git a/apps/output/src/render.worker.ts b/apps/output/src/render.worker.ts
+index 21c3b9f..042d2c4 100644
+--- a/apps/output/src/render.worker.ts
++++ b/apps/output/src/render.worker.ts
+@@ -1,7 +1,8 @@
+ import { isControl, startHeartbeat } from '@ordo/client';
+ import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
+ import { RenderEngine } from '@ordo/renderer/engine.ts';
+-import { SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
++import { FlipRing } from '@ordo/renderer/o27-ring.ts';
++import { LAYER_INDEX, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
+ 
+ /**
+  * Render worker: owns the OffscreenCanvas and the RenderEngine. From the main thread it receives only its
+@@ -47,11 +48,33 @@ function lifecycle(m: FromRender): void {
+   postLink(m);
+ }
+ 
+-const raf =
++const rafNative =
+   typeof scope.requestAnimationFrame === 'function'
+     ? (cb: (ts: number) => void) => scope.requestAnimationFrame!(cb)
+     : (cb: (ts: number) => void) => setTimeout(() => cb(performance.now()), 16) as unknown as number;
+ 
++// O27 measurement only (tools/b1-o27): B1's flip ring on main's base path, recorded as B1's CueFlips.baseFlip and
++// afterFrame record it (a slide flip with a cue index is presented on the first frame its key is the live key).
++const o27Ring = new FlipRing();
++let o27Base: { key: string; cue: number } | null = null;
++let o27Last = -1;
++let o27Frame: ((ts: number) => void) | null = null;
++const o27After = (ts: number): void => {
++  o27Frame?.(ts);
++  const frameAt = performance.timeOrigin + ts;
++  if (o27Last >= 0) o27Ring.frame(o27Last, frameAt - o27Last);
++  o27Last = frameAt;
++  const b = o27Base;
++  if (b && engine && engine.layers[LAYER_INDEX.slide]!.liveStack.key === b.key) {
++    o27Ring.flip(b.cue, Math.max(performance.timeOrigin + performance.now(), frameAt), 0, 0, 'other', true);
++    o27Base = null;
++  }
++};
++const raf = (cb: (ts: number) => void): number => {
++  o27Frame = cb;
++  return rafNative(o27After);
++};
++
+ const wallNow = () => performance.timeOrigin + performance.now();
+ 
+ let readyMsg: FromRender | null = null;
+@@ -188,6 +211,7 @@ function handle(m: ToRender): void {
+       return;
+     case 'flip':
+       e.flip(m.layer, m.key, m.at, m.fadeMs, m.cueIndex);
++      if (m.layer === LAYER_INDEX.slide && m.cueIndex !== undefined) o27Base = { key: m.key, cue: m.cueIndex };
+       return;
+     case 'vframe':
+       e.setVideoFrame(m.slot, m.frame, m.gen, m.startedAt, m.loopMs);
+@@ -212,6 +236,10 @@ function handle(m: ToRender): void {
+ scope.onmessage = (ev) => {
+   const m = ev.data;
+   if (isControl(m)) return;
++  if ((m as { t?: string }).t === 'o27ring') {
++    scope.postMessage({ t: 'o27ring', ring: o27Ring.snapshot() });
++    return;
++  }
+   switch (m.t) {
+     case 'canvas':
+       canvasWaiter?.(m.canvas);
+diff --git a/packages/renderer/src/o27-ring.ts b/packages/renderer/src/o27-ring.ts
+new file mode 100644
+index 0000000..0a6320a
+--- /dev/null
++++ b/packages/renderer/src/o27-ring.ts
+@@ -0,0 +1,173 @@
++// O27 measurement only (tools/b1-o27): B1's flip ring (packages/renderer/src/ring.ts at the B1 head), its contract
++// types inlined, on main 4c712d2, so the B1 arms' harness can read main's base-path flips.
++type MonoMs = number;
++export type ContentWhat = 'picture' | 'fallback' | 'standin' | 'other';
++export type RingRecord = {
++  seq: number;
++  kind: 'go' | 'flip' | 'stall-run';
++  at: MonoMs;
++  cue: number;
++  flipSeq: number;
++  go: number;
++  what: ContentWhat;
++  drawn: boolean;
++  frames: number;
++  maxDur: number;
++  totalDur: number;
++};
++export type RingSnapshot = { records: RingRecord[]; seq: number; dropped: number; capacity: number };
++const WHAT_CODES: readonly ContentWhat[] = ['other', 'picture', 'fallback', 'standin'];
++const RING_STALL_MS = 25;
++const FLIP_RING_RECORDS = 65_536;
++
++const KIND_GO = 0;
++const KIND_FLIP = 1;
++const KIND_STALL = 2;
++const KINDS: RingRecord['kind'][] = ['go', 'flip', 'stall-run'];
++
++/** `flags`: bits 0-1 the WHAT_CODES index, bit 2 drawn. */
++const WHAT_MASK = 0x03;
++const DRAWN = 0x04;
++
++/** A ContentWhat's WHAT_CODES index (a branch chain: no allocation in the frame loop). */
++function whatCode(w: ContentWhat): number {
++  /* @hot */
++  return w === 'picture' ? 1 : w === 'fallback' ? 2 : w === 'standin' ? 3 : 0;
++}
++
++/**
++ * The render flip ring (design/29 B1 §1.4; contract in `picture-contract.ts`): every GO (`flipCue` received) and
++ * flip (the cue presented) with its `seq` (and the flipCue's `flipSeq`, `go`, worst `what`; a flip's `drawn`), and stalled frames (longer than RING_STALL_MS) run-length coalesced:
++ * consecutive stalled frames are ONE record {at of the first, frames, maxDur, totalDur}, so the record rate is
++ * bounded and the frame count stays exact (a GO, a flip or a frame within RING_STALL_MS ends a run).
++ *
++ * Backing store: typed arrays of `capacity` records (FLIP_RING_RECORDS), written in place: no allocation per
++ * record, so `go`, `flip` and `frame` are safe in the frame loop. On overflow the oldest record is overwritten and
++ * `dropped` counts it exactly; every arm asserts `dropped === 0`.
++ */
++export class FlipRing {
++  readonly capacity: number;
++  private readonly kind: Uint8Array;
++  private readonly cue: Int32Array;
++  private readonly frames: Int32Array;
++  private readonly at: Float64Array;
++  private readonly maxDur: Float64Array;
++  private readonly totalDur: Float64Array;
++  /** FlipCue.seq and FlipCue.go of a go/flip record (counters from 1; 0 on a stall run). */
++  private readonly flipSeq: Int32Array;
++  private readonly goId: Int32Array;
++  /** WHAT_CODES index | DRAWN. */
++  private readonly flags: Uint8Array;
++  /** Records ever written; the newest is `seq - 1`, at slot `(seq - 1) % capacity`. */
++  private seq = 0;
++  /** The seq of the open stall run (the newest record while stalled frames continue), or -1. */
++  private run = -1;
++
++  constructor(capacity = FLIP_RING_RECORDS) {
++    if (!Number.isInteger(capacity) || capacity < 1) throw new Error(`flip ring capacity ${capacity}`);
++    this.capacity = capacity;
++    this.kind = new Uint8Array(capacity);
++    this.cue = new Int32Array(capacity);
++    this.frames = new Int32Array(capacity);
++    this.at = new Float64Array(capacity);
++    this.maxDur = new Float64Array(capacity);
++    this.totalDur = new Float64Array(capacity);
++    this.flipSeq = new Int32Array(capacity);
++    this.goId = new Int32Array(capacity);
++    this.flags = new Uint8Array(capacity);
++  }
++
++  /** Records overwritten so far. */
++  get dropped(): number {
++    return Math.max(0, this.seq - this.capacity);
++  }
++
++  /** Every field is written every time: a slot reused after a wrap never keeps the overwritten record's values. */
++  private write(
++    kind: number,
++    at: number,
++    cue: number,
++    frames: number,
++    dur: number,
++    flipSeq: number,
++    go: number,
++    flags: number,
++  ): number {
++    /* @hot */
++    const s = this.seq++;
++    const i = s % this.capacity;
++    this.kind[i] = kind;
++    this.flipSeq[i] = flipSeq;
++    this.goId[i] = go;
++    this.flags[i] = flags;
++    this.at[i] = at;
++    this.cue[i] = cue;
++    this.frames[i] = frames;
++    this.maxDur[i] = dur;
++    this.totalDur[i] = dur;
++    return s;
++  }
++
++  /**
++   * A `flipCue` received for `cue` at monotonic time `at`, with its `seq` and `go` and the worst `what` of its
++   * layers. Ends a stall run.
++   */
++  go(cue: number, at: number, flipSeq: number, go: number, what: ContentWhat): void {
++    /* @hot */
++    this.run = -1;
++    this.write(KIND_GO, at, cue, 0, 0, flipSeq, go, whatCode(what) | DRAWN);
++  }
++
++  /**
++   * `cue` presented on the frame at monotonic time `at` (the flipCue's `seq`, `go`, worst `what`); `drawn` false when
++   * the engine did not draw that frame. Ends a stall run.
++   */
++  flip(cue: number, at: number, flipSeq: number, go: number, what: ContentWhat, drawn: boolean): void {
++    /* @hot */
++    this.run = -1;
++    this.write(KIND_FLIP, at, cue, 0, 0, flipSeq, go, whatCode(what) | (drawn ? DRAWN : 0));
++  }
++
++  /**
++   * A frame that started at monotonic `at` and lasted `dur` ms. Only frames longer than RING_STALL_MS are recorded;
++   * one within it ends the open run. A stalled frame extends the open run while that run is the newest record.
++   */
++  frame(at: number, dur: number): void {
++    /* @hot */
++    if (!(dur > RING_STALL_MS)) {
++      this.run = -1;
++      return;
++    }
++    if (this.run >= 0 && this.run === this.seq - 1) {
++      const i = this.run % this.capacity;
++      this.frames[i] = this.frames[i]! + 1;
++      if (dur > this.maxDur[i]!) this.maxDur[i] = dur;
++      this.totalDur[i] = this.totalDur[i]! + dur;
++      return;
++    }
++    this.run = this.write(KIND_STALL, at, -1, 1, dur, 0, 0, DRAWN);
++  }
++
++  /** The records held, oldest first (allocates: called on request, never per frame). */
++  snapshot(): RingSnapshot {
++    const n = Math.min(this.seq, this.capacity);
++    const records: RingRecord[] = [];
++    for (let s = this.seq - n; s < this.seq; s++) {
++      const i = s % this.capacity;
++      records.push({
++        seq: s,
++        kind: KINDS[this.kind[i]!]!,
++        at: this.at[i]!,
++        cue: this.cue[i]!,
++        flipSeq: this.flipSeq[i]!,
++        go: this.goId[i]!,
++        what: WHAT_CODES[this.flags[i]! & WHAT_MASK]!,
++        drawn: (this.flags[i]! & DRAWN) !== 0,
++        frames: this.frames[i]!,
++        maxDur: this.maxDur[i]!,
++        totalDur: this.totalDur[i]!,
++      });
++    }
++    return { records, seq: this.seq, dropped: this.dropped, capacity: this.capacity };
++  }
++}
