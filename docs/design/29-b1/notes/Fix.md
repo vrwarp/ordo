@@ -153,9 +153,63 @@ All e2e runs on the hub without LibreOffice, `taskset -c 0,1`, retries 0, under 
 - Not done in this step: O23 (chaos-output d after reload), O24 (units-live :192 at head vs main), O25 (W2 wording
   where deviceCanBake is false): not in the review's findings; left for the step that owns them.
 
+## 3e. Continuation 4 (07:38-): O25 built; O24 and O23 measured
+
+No owner answer to Q155 yet (plan read 07:38Z). O23, O24 and O25 had no step running them, so this continuation took
+them.
+
+- O25 (9dea506): the import card and the PowerPoint report pass `useDeviceCanBake()` (services/bakeGate.ts; the pure
+  `deviceCanBakeOf` in lib/capabilities.ts): false for the Pages demo and any device the bake gate calls unsupported
+  (a phone, compact layout, no OffscreenCanvas or Worker, ...), so the W2 form 'made on a computer with Chrome or Edge'
+  shows there; true where the device bakes; undefined (the default wording) while the gate is unknown or the hub's
+  switch is off. Red first: both containers rendered in node (no OffscreenCanvas, no Worker: the device cannot bake)
+  `Received: "... the screens show a picture of each, made on this computer ..."` (2 failed); the pure case with the
+  demo branch removed `expected true to be false`. Green after; operator suite 126 files, 1447 passed. design/29's
+  import-whole paragraph says so.
+- O24, units-live :192 ('a GO to a slide not prepared'), unmodified spec, chromium, retries 0, `taskset -c 0,1`, under
+  the heavy lock, head = this branch's build (output rebuilt 08:03Z), main = 4c712d2's build in its own worktree.
+  - First, back to back (07:45-07:50Z), 20 each: main 3/20 failed, head 7/20 (jump flip ms main up to 26.8, head up
+    to 39.5; the 50 ms-after-arm GO head up to 72.4).
+  - Then interleaved, 4 rounds of 10 (main, head, main, head, ...; 08:10-08:23Z): main 8, 9, 8, 6 = 31/40 failed,
+    head 4, 7, 7, 7 = 25/40 failed. Jump flip ms, main: 18.4 28.9 -4.0 14.6 29.7 8.7 23.2 10.2 4.4 13.6 | 8.6 19.7
+    19.5 5.8 -2.1 12.4 11.1 33.2 26.7 17.5 | 14.7 30.1 21.2 14.0 15.6 46.2 23.3 9.9 7.0 9.6 | 22.2 -3.8 8.5 -4.1
+    14.9 18.1 8.7 34.0 -7.7 -2.0; head: 0.6 10.3 8.0 2.1 26.0 -0.5 10.3 3.1 1.2 40.2 | 23.9 25.5 18.8 14.6 -5.1 8.0
+    12.8 1.2 21.3 27.7 | 23.8 14.3 18.9 29.6 28.6 28.8 -6.8 22.1 17.3 1.3 | -5.9 35.3 12.3 0.9 9.9 39.5 -7.1 7.3
+    13.1 20.2. No load besides the runs (uptime load 0.00 after them).
+  - What decides it: the frame cadence. The flip ring (debug print, not committed) shows the jump's flip sent by the
+    link 24-30 ms before its `at` every time, and the render worker's frames running at 33 ms ('stall-run' records,
+    max frame 33.3-50 ms) around it: a flip waits for the next frame, so a slipped vsync makes it 17-33 ms late. Idle
+    missed frames in 2 s (telemetry, 12 runs each, 07:54-07:58Z) main mean 1.5, head 4.5; repeated 08:03-08:10Z with
+    10 runs x 2 each, main 4.4, head 5.2: the first gap was drift, not the build. Chrome traces of 2 s idle (3 each):
+    render worker busy 399-467 ms main, 369-459 ms head; link worker 21-30 ms main, 32-34 ms head; head's asset
+    worker 13-14 ms (the 40 ms beats, about 60 wake-ups); every frame gap over 25 ms lies under a busy
+    VizCompositorThread on both builds. A build with the asset beats every 5 s (experiment, reverted, 08:00-08:03Z):
+    idle missed frames 0 0 4 4 7 12 7 8 10 1 8 7, 6/12 failed: the beats are not it.
+  - Result: on this machine, run against main in alternation, the head does not fail :192 more often than main (25/40
+    vs 31/40); the earlier 8-10/10 vs 4/10 (Integrate) and 7/20 vs 3/20 (above) were taken at different times on a
+    VM whose frame cadence drifts. No head-vs-main difference was found to fix, and nothing was changed; the 17 ms
+    bound is untouched. Main's own failure rate on 2 CPUs (4/10 to 31/40 here) is the PR's pre-existing 2-CPU limit
+    (O24). Asked as Q156 whether this evidence closes O24.
+- O23, chaos-output (d), CHAOS_DEBUG=1, retries 0, `taskset -c 0,1`, heavy lock, the head's build, with a debug dump of
+  the output's state on the 'never showed cue 1' path (not committed): 15 runs 08:31-08:46Z and 25 runs 08:46-09:10Z.
+  'never showed cue 1': 0/40 (Integrate: 2/20 at cd26c82). The white-before-first-frame form (pre-existing): 6/15 and
+  12/25 = 18/40; every passing run reached 3 device losses and Canvas 2D (first good frame 1781-2591 ms).
+  Main 4c712d2 in its own worktree, same settings, 20 runs 09:10-09:29Z: 'never showed cue 1' 0/20, the white form
+  6/20 (Integrate: 6/20), every passing run 3 losses. So the new form did not come back in 40 head runs (2/60 over both
+  sessions, 0/40 on main); the white form is 18/40 head vs 6/20 main today (Fisher p about 0.4), 26/60 vs 12/40 over
+  both sessions. With no failing run there is no trace to read: the dump on the failing path stayed unused. The code
+  read for the form Integrate described (black, cue null, 2 losses, hold released at about 4.4 s): the rebuild path
+  (engine.ts deviceLost, createCompositor's adoptStacks) is main's apart from `framesDrawn`; host.ts gives the
+  fresh canvas main's id (B1) but replaces it as main did; gpu.ts's composite scale is always a finite number in
+  [1, 4] (stacks.ts compositeScale), so no NaN reaches the shader. No cause found, nothing changed, the test
+  untouched. Asked as Q157.
+- Checks at this continuation's head (09:30-09:38Z): typecheck 0; biome lint 0 errors (31 warnings, as before); whole
+  unit suite, ORDO_CI=1, alone under the heavy lock: 625 files, 7922 passed, 1 skipped, 0 failed.
+
 ## 4. Not done, and why
 
 Owner asks Q148-Q154 are answered (seventh batch, O21-O26) and built above. Open: Q155 (the 3840 arms fail on 2 CPUs).
+Continuation 4: O25 built (9dea506); O24 and O23 measured, no head-only cause found (asked Q156, Q157).
 Not done in this step: performance-5 (WebGPU stand-in pre-upload, no GPU here); performance-6 (a balance check with
 a proven red at 3840 and across a respawn); ci-ops-docs-privacy-3 (bump, not this step's), -4 (needs the PR's run);
 the timing measurements the critic asked for on the LO hub at taskset 0,1 (correctness-2 window, ordering-1/3/4).
@@ -339,10 +393,40 @@ Q154 is answered by O26 (J, K, L red by fx3 only; their rank and revisit rules h
     }
   },
   "continuation2": {
-    "commits": ["41b34d1", "12115d1", "50ceaa6", "c1a3a17"]
+    "commits": [
+      "41b34d1",
+      "12115d1",
+      "50ceaa6",
+      "c1a3a17"
+    ]
   },
   "continuation3": {
-    "commits": ["768e9b7", "3ac8e79", "2519079", "9a94246"]
+    "commits": [
+      "768e9b7",
+      "3ac8e79",
+      "2519079",
+      "9a94246"
+    ]
+  },
+  "continuation4": {
+    "commits": [
+      "9dea506"
+    ],
+    "decisions": {
+      "O25": {
+        "outcome": "fixed",
+        "sha": "9dea506",
+        "how": "Import card and PowerPoint report pass useDeviceCanBake(): false for the demo and an unsupported device (W2 wording), true where it bakes, undefined while unknown or the hub is off. Red first: both containers rendered in node showed 'made on this computer'."
+      },
+      "O24": {
+        "outcome": "no head-only difference found",
+        "why": "units-live :192 run in alternation 4x10 at taskset 0,1 (08:10-08:23Z): head 25/40, main 31/40 failed; the earlier gaps were cadence drift on the VM (idle missed frames main 1.5 then 4.4, head 4.5 then 5.2); asset beats every 5 s did not help. Nothing changed, bound untouched. Asked Q156."
+      },
+      "O23": {
+        "outcome": "not reproduced",
+        "why": "chaos-output (d) 'never showed cue 1' 0/40 at head (08:31-09:10Z) and 0/20 on main (09:10-09:29Z); the white form 18/40 head vs 6/20 main. No failing run to read, no cause found, nothing changed. Asked Q157."
+      }
+    }
   }
 }
 ```
