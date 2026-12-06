@@ -214,3 +214,40 @@ Findings of this continuation:
 
 Open after continuation 2: the contracts fold into design/29 (with the trim, not this step); plan row m11 wording
 (the plan's owner). Pushed: see the return.
+
+## 10. Continuation 3 (2026-12-06, 02:15Z-)
+
+No new owner answer since the sixth batch (plan last changed 2026-12-05 20:15Z): F-I1, F-I2 and F-I4 stay asked.
+origin/main still 4c712d2 (02:17Z): no merge. The plan's row m11 already reads "about 5-6 s (Supervisor)" (orchestrator
+edit 913bbe6), so that open item is closed.
+
+The contracts fold (guidance 80 D1; the plan's file list says docs/b1-contracts.md is "temporary, deleted at
+Integrate"). It is not part of the docs/design/29-b1 trim, so it is done here:
+
+| commit  | what                                                                                                               |
+| ------- | ------------------------------------------------------------------------------------------------------------------ |
+| f81ec02 | design/29 gains `<!-- b1:constants -->` after the chain block: the 23-row table, Q143/Q144 scaled SILENT, Q145     |
+|         | scaled fresh grace, Q146 ping (with the ping/pong shapes), Q147 one-turn stand-in, a pointer to ADR 0017's limits; |
+|         | bounds.test.ts reads only the marked block (a duplicate row throws); `git rm docs/b1-contracts.md`; four comments  |
+|         | repointed; m21b re-cut against the block; Expect lines of m21, f24, f25, ef20 follow the renamed tests             |
+
+Row fixes while moving (guidance 80 section 2): RING_STALL_MS "rebuilt; Phase 0 kept it" (no lost commit id);
+WATCHDOG_E2E_* without "plan 1.3"; JOB_HARD_LIMIT_MS "counted as no-progress time"; ADMIT_WINDOW_MS kind engineering,
+"not re-derived in B1: arm H's render-side cost is deferred (Q140)" (no value was settled by arm H, so none is
+claimed); the Q146 paragraph's "Why" without the step name.
+
+Red first (bounds.test.ts repointed, design/29 not yet edited, 02:16Z): "Error: design/29 has no <!-- b1:constants -->
+block", 3 failed | 7 passed (10); green after the block: 10 passed. Mutations at f81ec02 (02:17Z), each "red as
+expected, reverted", every Expect matched: m21b 1/10, m21 4/10, f24 4/10, f25 2/10, ef20 6/51, m21c 1/10, f29 1/10.
+tools/mutate.test.ts + bounds.test.ts: 320 passed (every patch still applies).
+
+Checks at f81ec02: typecheck 0; biome lint 0 errors (31 warnings, as before); whole unit suite, ORDO_CI=1, alone under
+the heavy lock (02:21-02:27Z): 624 files, 7886 passed, 1 skipped, 0 failed
+(one more than at c2174dd: tools/mutate.test.ts checks one case per patch, and i1 came in continuation 2).
+
+No client code changed (comments only), so the build, bundle, e2e, VM, shell and fidelity runs of sections 4 and 9
+stand for this head; nothing was re-run for them.
+
+Open after continuation 3: none of this step's plan items. Still asked: F-I1 (chaos (d) "never showed cue 1"), F-I2
+(units-live :192 on 2 CPUs), F-I4 (kept-whole wording without `deviceCanBake`). Left for the trim step (by
+instruction): docs/design/29-b1 and the comment repoints that name it (guidance 80 section 7).
