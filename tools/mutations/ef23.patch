@@ -4,14 +4,15 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > F13: a flipAck 'missing' of the fallback held at the GO makes it a not-ready GO: expectFlip, the fallback, the live stand-in \(Q119\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 8712fc4..9416397 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -724,7 +724,7 @@
+@@ -757,7 +757,7 @@ export class PictureLink implements PictureClient {
      // F13: the GO was not ready after all (what was held at it is gone): it runs the not-ready GO's turn now (Q119):
      // the expectFlip (a stack that does not expect the slide refuses it), the fallback, the picture and the live
      // stand-in, so the give-up has a stand-in to show.
 -    e.started = false;
 +    e.started = true;
-     this.drive(e);
-     this.giveUp.sent(e.cue);
-   }
+     // Plan 1.2: due does not move: a fast-path GO's give-up runs from its first flip (about the GO's receipt), not
+     // from this answer's receipt (review ordering-4). A scheduled GO's wait is not hold, as in `drive`.
+     const wait = e.s.at - this.d.hubNow();

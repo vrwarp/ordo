@@ -8,10 +8,10 @@ Run: pnpm mutate ef12 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerend
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm M: after a render or asset worker restart and a reload the live cue is shown again and the next GO is in bound
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 3834a3f..3dd49c6 100644
+index 8712fc4..dbe7a85 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -259,9 +259,6 @@ export class PictureLink implements PictureClient {
+@@ -298,9 +298,6 @@ export class PictureLink implements PictureClient {
        e.shown = 'none';
        e.flipKey = '';
        e.drawn = false;
@@ -19,5 +19,5 @@ index 3834a3f..3dd49c6 100644
 -      e.picJob = 0;
 -      e.siJob = 0;
        e.noStandInCounted = false;
+       e.firstFlipAt = undefined;
        this.giveUp.resend(e.cue);
-     }

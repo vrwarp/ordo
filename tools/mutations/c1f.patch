@@ -5,12 +5,13 @@ Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\
 Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > a scheduled GO: the wait until its start is not hold \(due = start \+ 150\)
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+index 482f7de..9221394 100644
 --- a/apps/output/src/giveup-clock.ts
 +++ b/apps/output/src/giveup-clock.ts
-@@ -67,7 +67,7 @@
-     const e = this.e;
+@@ -69,7 +69,7 @@ export class GiveUpClock {
      if (e.due !== undefined) return;
-     e.sendAt = this.deps.now();
+     // `anchorAt`: the cue's work went out earlier than now (a fast-path flip answered 'missing'): that is the send.
+     e.sendAt = anchorAt !== undefined ? Math.min(anchorAt, this.deps.now()) : this.deps.now();
 -    e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
 +    e.due = e.receipt + PICTURE_FIRST_DRAW_MS;
      this.arm();

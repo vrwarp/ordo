@@ -145,6 +145,8 @@ type LiveEntry = {
   needFallback: boolean;
   flipSeq: number;
   flipKey: string;
+  /** When this GO's first flipCue was posted (the fast path's give-up anchor on a 'missing' answer); undefined: none. */
+  firstFlipAt?: number;
   flipWhat: ContentWhat;
   noStandInCounted: boolean;
 };
@@ -300,6 +302,7 @@ export class PictureLink implements PictureClient {
       e.picJob = 0;
       e.siJob = 0;
       e.noStandInCounted = false;
+      e.firstFlipAt = undefined;
       this.giveUp.resend(e.cue);
     }
     this.armed = undefined;
@@ -538,6 +541,7 @@ export class PictureLink implements PictureClient {
     // Rule g: the cue's first flip carries its other layers (those held); a replace in place carries the slide only.
     const others = e.shown === 'none' && !e.drawn ? (this.d.companions?.(e.cue, seq) ?? []) : [];
     e.flipSeq = seq;
+    e.firstFlipAt ??= this.d.now();
     e.flipKey = key;
     e.flipWhat = what;
     e.shown = standIn ? 'standin' : what === 'picture' ? 'picture' : 'fallback';
@@ -752,6 +756,10 @@ export class PictureLink implements PictureClient {
     // the expectFlip (a stack that does not expect the slide refuses it), the fallback, the picture and the live
     // stand-in, so the give-up has a stand-in to show.
     e.started = false;
+    // Plan 1.2: due does not move: a fast-path GO's give-up runs from its first flip (about the GO's receipt), not
+    // from this answer's receipt (review ordering-4). A scheduled GO's wait is not hold, as in `drive`.
+    const wait = e.s.at - this.d.hubNow();
+    this.giveUp.sent(e.cue, wait > 0 ? this.d.now() + wait : undefined, e.firstFlipAt);
     this.drive(e);
     this.giveUp.sent(e.cue);
   }

@@ -4,13 +4,14 @@ Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\
 Expect: apps/output/src/giveup-clock\.test\.ts > B1 give-up clock \(guidance 58\) > sent twice never re-anchors \(missing after the probe\)
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+index 482f7de..8d983c3 100644
 --- a/apps/output/src/giveup-clock.ts
 +++ b/apps/output/src/giveup-clock.ts
-@@ -65,7 +65,6 @@
+@@ -66,7 +66,6 @@ export class GiveUpClock {
        this.e = { cue, receipt: this.deps.now() };
      }
      const e = this.e;
 -    if (e.due !== undefined) return;
-     e.sendAt = this.deps.now();
+     // `anchorAt`: the cue's work went out earlier than now (a fast-path flip answered 'missing'): that is the send.
+     e.sendAt = anchorAt !== undefined ? Math.min(anchorAt, this.deps.now()) : this.deps.now();
      e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
-     this.arm();

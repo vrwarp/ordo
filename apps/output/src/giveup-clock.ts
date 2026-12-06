@@ -10,7 +10,8 @@ import { PICTURE_FIRST_DRAW_MS } from './picture-contract.ts';
  *   GO adds its start: the wait until the hub's `at` is not hold), so a cue
  *   already live when its job is first sent (render restart, late rows, take-over, hub restart) gives up 150 ms
  *   after that send, never at once (the liveSince rule). Idempotent: a `missing` after the probe, a resend, never
- *   moves `due`. `resend(cue)` (a render restart) clears due and keeps the receipt, so the next `sent` anchors anew.
+ *   moves `due`. A fast-path flip answered 'missing' passes the flip's post time as the send (`anchorAt`), so the
+ *   answer's round trip is not hold. `resend(cue)` (a render restart) clears due and keeps the receipt, so the next `sent` anchors anew.
  * - `check()` after EVERY applied message and on every render/host tick, as well as from the timer: the first
  *   check that sees now >= due fires, once per cue, with its own lateness (fired minus due), so a late timer alone
  *   never makes a long hold (Q116.a).
@@ -59,14 +60,15 @@ export class GiveUpClock {
    * scheduled GO (the hub's `at` in the future, guidance 58 1b point 5) passes `startsAt`, that time on this
    * monotonic clock: the wait until then is not hold, so due = max(receipt, now, startsAt) + 150.
    */
-  sent(cue: number, startsAt?: number): void {
+  sent(cue: number, startsAt?: number, anchorAt?: number): void {
     if (this.e?.cue !== cue) {
       this.disarm();
       this.e = { cue, receipt: this.deps.now() };
     }
     const e = this.e;
     if (e.due !== undefined) return;
-    e.sendAt = this.deps.now();
+    // `anchorAt`: the cue's work went out earlier than now (a fast-path flip answered 'missing'): that is the send.
+    e.sendAt = anchorAt !== undefined ? Math.min(anchorAt, this.deps.now()) : this.deps.now();
     e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
     this.arm();
   }

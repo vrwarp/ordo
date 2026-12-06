@@ -564,6 +564,47 @@ describe.each<Pair>(['fake', 'real'])(
       ).toEqual([1]);
     });
 
+    it("a flipAck 'missing' on the fast path keeps the give-up due at the GO's flip + 150, not the ack + 150 (review ordering-4)", () => {
+      // every message to the render worker takes 25 ms (a loaded 2-CPU machine): the 'missing' answer comes late
+      const t = rig({
+        dur: (k) => (k.startsWith('pic|') ? 1000 : k.startsWith('si:') ? 5 : 400),
+        renderDelay: 25,
+      });
+      t.watch();
+      t.go(1);
+      t.run(600);
+      t.go(2);
+      t.run(600);
+      // two other keys evict cue 1's slide from the render stack
+      t.render.offer(LAYER, 'zz|1', t.clock.now());
+      t.render.offer(LAYER, 'zz|2', t.clock.now());
+      t.run(50);
+      // LinkCore's `held` says cue 1's slide is held (an old report); the render stack no longer has it
+      t.pl.onHeld({
+        t: 'pictureHeld',
+        layer: LAYER,
+        key: fb(1),
+        at: 0,
+        seq: 1,
+        slot: 'stack',
+        cue: 1,
+        job: 0,
+        what: 'fallback',
+      });
+      const flips = t.flipCues().length;
+      const goAt = t.clock.now();
+      t.go(1);
+      const f = t.flipCues().slice(flips);
+      expect(f.map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
+      t.run(300);
+      const acks = t.fromRender.filter((m) => m.t === 'flipAck' && m.seq === f[0]!.seq);
+      expect(acks.map((m) => (m as { outcome: string }).outcome)).toEqual(['missing']);
+      const g = t.records('giveup').filter((r) => r.cue === 1 && (r.mono as number) > goAt);
+      expect(g).toHaveLength(1);
+      // due = the GO's flip + 150, not the ack's receipt (GO + 25) + 150
+      expect((g[0]!.mono as number) - goAt).toBe(150);
+    });
+
     it("a flipAck 'missing' of the stand-in flips nothing more (no loop)", () => {
       const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
       t.watch();

@@ -5,12 +5,13 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > a scheduled GO \(the hub at 500 ms ahead\): the flip and the give-up wait for it; the wait is not hold
 
 diff --git a/apps/output/src/giveup-clock.ts b/apps/output/src/giveup-clock.ts
+index 482f7de..e5f5f97 100644
 --- a/apps/output/src/giveup-clock.ts
 +++ b/apps/output/src/giveup-clock.ts
-@@ -67,7 +67,7 @@
-     const e = this.e;
+@@ -69,7 +69,7 @@ export class GiveUpClock {
      if (e.due !== undefined) return;
-     e.sendAt = this.deps.now();
+     // `anchorAt`: the cue's work went out earlier than now (a fast-path flip answered 'missing'): that is the send.
+     e.sendAt = anchorAt !== undefined ? Math.min(anchorAt, this.deps.now()) : this.deps.now();
 -    e.due = Math.max(e.receipt, e.sendAt, startsAt ?? e.sendAt) + PICTURE_FIRST_DRAW_MS;
 +    e.due = Math.max(e.receipt, e.sendAt) + PICTURE_FIRST_DRAW_MS;
      this.arm();
