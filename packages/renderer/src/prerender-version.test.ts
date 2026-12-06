@@ -51,6 +51,7 @@ const NOT_PIXELS: Record<string, string> = {
   'cache-policy.ts': 'cache policy of the live caches',
   'bitmap-cache.ts': 'a cache of decoded bitmaps',
   'plan.ts': 'the live planner: what a screen draws and when, not how a picture is drawn',
+  'prescale.ts': 'the scale-once of a received B1 picture or stand-in to the window on a screen (O28)',
   'props.ts': 'props on a live layer',
   'scene-raster.ts': 'the live layers and the video split',
   'stacks.ts': 'the live layer stacks',

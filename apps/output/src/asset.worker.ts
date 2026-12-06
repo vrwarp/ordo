@@ -286,8 +286,8 @@ const opaquePictures = new WeakMap<object, boolean>();
  * read from OPFS (or the hub while the fill runs, aborted by a cancel or after PICTURE_READ_TIMEOUT_MS), its header
  * checked BEFORE the decode (`refusePicture`: never a decode of a file too large, animated, not a picture, or not of
  * the window's aspect), decoded in the picture pool at most at the window's size (a narrower window gets a bitmap
- * resized in the decode; a wider one upscales the 1920 copy when it composites, `deliver`'s `scale`). The queue
- * checks the decoded size again (a header that lies).
+ * resized in the decode; on a wider one the render worker scales the 1920 copy to the window once, on receipt, by
+ * `deliver`'s `scale`: O28). The queue checks the decoded size again (a header that lies).
  */
 function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageBitmap>) => void): void {
   let told = false;
@@ -376,9 +376,9 @@ let standInCanvas: OffscreenCanvas | null = null;
 
 /**
  * Draw a B1 stand-in (Q129 a, guidance 55): the slide with text and colours only (`standInSlide`: no photo, no unit,
- * no WordArt bend), at most 1920 wide (a wider window upscales it, `scale`), on its OWN canvas in ONE slice (no
- * await inside), so a fallback's half-drawn frame on the shared canvas is never touched. A slide that shows no text
- * draws nothing ('empty', Q131 a). The slide's text never reaches a span, a report or an error.
+ * no WordArt bend), at most 1920 wide (on a wider window the render worker scales it once, on receipt, by `scale`:
+ * O28), on its OWN canvas in ONE slice (no await inside), so a fallback's half-drawn frame on the shared canvas is
+ * never touched. A slide that shows no text draws nothing ('empty', Q131 a). The slide's text never reaches a span, a report or an error.
  */
 async function runStandIn(
   job: Extract<AssetJob, { kind: 'slide' }>,
@@ -493,8 +493,9 @@ const pictures = new PictureQueue<ImageBitmap>({
   decode: chaosDecode,
   deliver: (job, bitmap) => {
     if (!port) throw new UnavailableError('render port not connected');
-    // A 1920 picture on a wider window is upscaled when it composites (window width / 1920); a narrower window got
-    // a bitmap decoded at its own size (scale 1). Opaque only when its file says so and it covers the frame.
+    // A 1920 picture on a wider window is scaled to it once by the render worker (window width / 1920, O28); a
+    // narrower window got a bitmap decoded at its own size (scale 1). Opaque only when its file says so and it covers
+    // the frame.
     // The scale keeps the drawn rect inside the frame (pictureFits, the render worker's check).
     const s = pictureScale(bitmap.width, bitmap.height, width, height);
     const opaque =

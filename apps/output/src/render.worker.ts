@@ -3,6 +3,7 @@ import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/message
 import { RenderEngine } from '@ordo/renderer/engine.ts';
 import { CueFlips, type OfferMeta } from '@ordo/renderer/cue-flip.ts';
 import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
+import { canvasScaler, prescaleContent, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
 import { pictureFits, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
@@ -148,10 +149,20 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
 }
 
 /**
+ * O28 (Q158): the scaler of B1 pictures and stand-ins narrower than the window, on one canvas of this worker
+ * (`prescaleContent`): each is scaled to the window once, when it arrives, never on every frame.
+ */
+const scaleOnce = canvasScaler<ImageBitmap>(
+  (w, h) => new OffscreenCanvas(w, h) as unknown as ScaleCanvas<ImageBitmap>,
+);
+
+/**
  * Offer asset content through the cue flip. A B1 picture or stand-in (content with `what`) whose drawn rect does not
  * fit the frame, or that is opaque and does not cover it, is refused here (closed, `pictureGone` 'refused'): the
  * sender decodes at the window's size and asks only for a window of the picture's aspect (guidance 52); the link
- * then draws the cue live. Never cropped, never shown over the clear colour.
+ * then draws the cue live. Never cropped, never shown over the clear colour. One that fits and is narrower than the
+ * window (a 1920 bitmap on a 3840 window) is scaled to the window here, once (O28, `prescaleContent`), and offered at
+ * scale 1.
  */
 function offerContent(layer: number, c: StackContent<ImageBitmap>, meta: OfferMeta): void {
   const e = engine!;
@@ -165,7 +176,7 @@ function offerContent(layer: number, c: StackContent<ImageBitmap>, meta: OfferMe
     cueFlips!.refuse(layer, c, monoNow());
     return;
   }
-  cueFlips!.offer(layer, c, monoNow(), meta);
+  cueFlips!.offer(layer, meta.what !== undefined ? prescaleContent(c, scaleOnce) : c, monoNow(), meta);
 }
 
 function attachAsset(port: MessagePort): void {

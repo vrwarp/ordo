@@ -78,8 +78,9 @@ export function unhandled(_m: never): void {}
 // ---- constants (renderer side) ----
 
 /**
- * A screen never decodes a picture wider or taller than this (Q110.c, Q106): a wider window (a `?res=3840x2160`
- * override) upscales the 1920 copy when it composites. A row wider than this is refused by the asset worker
+ * A screen never decodes a picture wider or taller than this (Q110.c): on a wider window (a `?res=3840x2160`
+ * override) the render worker scales the 1920 copy to the window once, when it receives it (O28, Q158, replacing
+ * Q106's upscale at composite; renderer `prescale.ts`). A row wider than this is refused by the asset worker
  * (`PictureReport.outcome` 'refused'), never decoded.
  */
 export const PICTURE_MAX_WIDTH = 1920;

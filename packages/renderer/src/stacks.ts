@@ -44,9 +44,11 @@ export type StackContent<B> = {
   y?: number;
   /**
    * SRC_BITMAP: device px per bitmap px when composited (default 1). A B1 picture is decoded at most 1920 wide
-   * (Q110.c) and a wider window upscales it here, at composite time (Canvas 2D: the drawImage destination size;
-   * WebGPU: the rect uniform and a clamped linear sample), never at decode. Kept in [1, MAX_COMPOSITE_SCALE]: a
-   * window narrower than the bitmap gets a bitmap decoded at its own size (scale 1).
+   * (Q110.c), never upscaled at decode; on a wider window the asset worker states the scale and the render worker
+   * scales the bitmap to the window once, when it receives it, and offers it at scale 1 (O28, Q158; `prescale.ts`).
+   * A scale above 1 still reaching a stack (a scaler that could not run) is drawn upscaled at composite time (Canvas
+   * 2D: the drawImage destination size; WebGPU: the rect uniform and a clamped linear sample). Kept in [1,
+   * MAX_COMPOSITE_SCALE]: a window narrower than the bitmap gets a bitmap decoded at its own size (scale 1).
    */
   scale?: number;
   /**
