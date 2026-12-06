@@ -320,6 +320,18 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
         { timeout: 300_000, message: 'the heavy deck in the VM hub' },
       )
       .not.toBe('');
+    // The import's follow-ups done before Go live (a Go live while the library still stores the deck can be told
+    // "The library did not answer", as a visitor would be: one run here went live before the jobs ended).
+    await expect
+      .poll(
+        async () => {
+          const r = await hubCall<{ state: string }[] | { jobs: { state: string }[] }>(page, 'jobs');
+          const jobs = Array.isArray(r) ? r : r.jobs;
+          return jobs.every((j) => j.state === 'done' || j.state === 'failed');
+        },
+        { timeout: 300_000, message: 'the import jobs of the heavy deck done' },
+      )
+      .toBe(true);
     const stored = await hubCall<{ sections: { slides: Stored[] }[] }>(page, `presentations/${deckId}`);
     const slides = stored.sections.flatMap((x) => x.slides);
     expect(slides).toHaveLength(WHOLE.slides.length);
@@ -341,9 +353,9 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
     const degraded = (
       await hubCall<{ state: { resolved?: { degraded?: { reason: string }[] } } }>(page, 'live')
     ).state.resolved?.degraded?.map((d) => d.reason);
-    expect(degraded?.find((r) => r.includes(' no picture yet. '))).toMatch(
-      /^2 slides of ".*" have no picture yet\./,
-    );
+    const w33 = degraded?.find((r) => r.includes(' no picture yet. '));
+    expect(w33, `W33 among ${JSON.stringify(degraded)}`).toBeDefined();
+    expect(w33).toMatch(/^2 slides of ".*" have no picture yet\./);
     await page.evaluate(() => {
       location.hash = '#/live';
     });
