@@ -84,6 +84,11 @@ describe('B1 bounds', () => {
     expect(C.WATCHDOG_STANDIN_MS).toBe(850);
     expect(C.SLICE_CAP_MS).toBe(50);
     expect(C.WATCHDOG_KILLS_PER_GO).toBe(1);
+    // Q114's memory ceiling (arm N, summed PSS): 1080 unchanged; 3840 raised to 800 MB by O33 (Q160).
+    expect(C.MEMORY_CEILING_1080_MB).toBe(680);
+    expect(C.MEMORY_CEILING_3840_MB).toBe(800);
+    expect(C.memoryCeilingMb(1920, 1080)).toBe(C.MEMORY_CEILING_1080_MB);
+    expect(C.memoryCeilingMb(3840, 2160)).toBe(C.MEMORY_CEILING_3840_MB);
   });
 
   it("design/29's B1 chain block states the same numbers", () => {
@@ -172,6 +177,15 @@ describe('B1 bounds', () => {
     const adr = flat(readFileSync(`${ROOT}docs/adr/0017-b1-picture-chain.md`, 'utf8'));
     for (const id of 'O27 O28 O29 O30 O31'.split(' ')) expect(adr, id).toMatch(new RegExp(`\\| ${id}\\b`));
     expect(adr).toContain('replaces Q106 and Q110.c for the upscale');
+  });
+
+  it('ADR 0017 lists the answers to Q159 and Q160 (O32, O33) and the 3840 memory ceiling', () => {
+    const adr = flat(readFileSync(`${ROOT}docs/adr/0017-b1-picture-chain.md`, 'utf8'));
+    for (const id of 'O32 O33'.split(' ')) expect(adr, id).toMatch(new RegExp(`\\| ${id}\\b`));
+    expect(adr).toContain(
+      `memory ceiling at 3840 is ${C.MEMORY_CEILING_3840_MB} MB (the 1080 ceiling stays ${C.MEMORY_CEILING_1080_MB} MB)`,
+    );
+    expect(adr).toContain('report-only on every CPU count and hub');
   });
 
   it('ADR 0017 holds the same pinned numbers', () => {

@@ -155,13 +155,18 @@ Q126 (re-baselining the bundle budget) was not asked: the output bundle stays wi
 | O29 | units-live :192 (O24) is closed: 25 of 40 failed at the head and 31 of 40 on main, run alternately on 2 pinned CPUs; main's rate is a pre-existing 2-CPU limit; the bound is not loosened (Q156)                                                                                                              |
 | O30 | chaos-output (d) 'never showed cue 1' (O23) is closed: it did not reproduce (0 of 40 at the head, 0 of 20 on main; 2 of 60 head runs over both sessions); the pull request states both and the white-screen rates (Q157)                                                                                      |
 | O31 | After O28 the 3840 arms are run again on 4 CPUs; the hooked windows and arm N, which main cannot run, block there (O27); a failure is found and fixed, or asked when the fix would conflict with a recorded decision                                                                                          |
+| O32 | The 3840 timing arms (J, K, L, N and their hooked windows) are report-only on every CPU count and hub, their counts printed against main's; the 3840 gap against main (J and K on 2 CPUs) is a known regression; O28 stays; nothing is decoded above 1920 (Q159)                                              |
+| O33 | Q114's memory ceiling at 3840 is 800 MB (the 1080 ceiling stays 680 MB); arm N's memory check at 3840 blocks at it, its lateness is report-only (Q160)                                                                                                                                                        |
 
 ## Consequences
 
 - Known limits, each stated with its cause and rate in the pull request: on a 2-CPU hub with LibreOffice, rapid GOs
   can leave a cue drawn only by its fallback, and arm I flags real picture-held waits about 1 run in 10-14 (Q118);
   the stall path exceeds 150 ms; 4K screens show an upscaled 1920 picture; there is no 3840 bake; the demo has no
-  bake; the slide draw and the stand-in draw are one turn each.
+  bake; the slide draw and the stand-in draw are one turn each. At 3840 the timing arms are report-only on every CPU
+  count and hub (O32): arms J and K lose GOs late on 2 CPUs where main does not, a known regression (the pre-scale of
+  O28 costs the render thread 37-45 ms a bitmap). The memory ceiling at 3840 is 800 MB (the 1080 ceiling stays
+  680 MB), O33.
 - Nightly evidence: a workflow that is not on the default branch cannot be dispatched, so before merge the evidence
   is the local retries-0 gate plus the pull request's own jobs; the first scheduled nightly run is after merge.
 - Next: banded picture draws, a persistent canvas, the 3840 bake, the lazy picture card and strip slot (Q99.a), the
