@@ -69,14 +69,16 @@ The review critic's list, verbatim (as of the review head fa54d70; the fix step'
 
 Also not verified, or verified only in part:
 
-- Integrate's open asks, now answered by O23-O25: F-I1 chaos-output (d) showed a new form 'never showed cue 1' in 2/20
-  runs at the head vs 0/20 on main; 40 more head runs on 2 pinned CPUs (fix step, continuation 4) and 20 more on main
-  showed it 0 times, so its cause is not found (asked). The pre-existing white-before-first-frame form of (d): head
-  18/40, main 6/20 that day. F-I2 units-live :192 on 2 pinned CPUs: 8/10 at the head vs 4/10 on main in Integrate;
-  run in alternation, 10 at a time (fix step), head 25/40 and main 31/40 failed: no head-only difference was found,
-  and main's own failure rate on 2 CPUs is a pre-existing 2-CPU limit (the 17 ms bound is not loosened; green on 4
-  CPUs). F-I3 local-golive :37 failed 1/5 at the head vs 0/5 on main (not diagnosed). F-I4 is fixed (O25): the demo
-  and a device that cannot make pictures show the W2 wording.
+- chaos-output (d) after a reload (F-I1, closed by O30, owner Q157): Integrate saw a new form, 'never showed cue 1',
+  in 2 of 20 runs at the head against 0 of 20 on main. It did not reproduce: 40 more head runs on 2 pinned CPUs (fix
+  step, continuation 4) and 20 more on main showed it 0 times (2 of 60 head runs over both sessions). The
+  pre-existing white-screen form of (d) (white before the first frame): head 18 of 40, main 6 of 20 that day. The test is not loosened.
+- units-live :192 on 2 pinned CPUs (F-I2, closed by O29, owner Q156): 8 of 10 at the head against 4 of 10 on main in
+  Integrate; run in alternation, 10 at a time (fix step), head 25 of 40 and main 31 of 40 failed. No head-only
+  difference was found; main's own rate is a pre-existing 2-CPU limit. The 17 ms bound is not loosened; green on 4
+  CPUs.
+- F-I3 local-golive :37 failed 1/5 at the head vs 0/5 on main (not diagnosed). F-I4 is fixed (O25): the demo and a
+  device that cannot make pictures show the W2 wording.
 - Arm I on the LibreOffice hub: the rate of the Q118 form (a stated outcome under Q130.a) has not been measured at
   the release head (the gate's 30 runs are pending).
 - Goldens run only in CI's pinned container; WebKit iPad and iPhone runs are CI only.
