@@ -572,6 +572,43 @@ whole (CI's shard split needs WebKit), phones, the shell under xvfb, the fidelit
 on each hub; the goldens, WebKit and the VM demo are CI's evidence. `pnpm mutate --list` lists every
 mutation with its rule.
 
+**B1's mutation table** (the release gate's item 2, moved here from the rebuild plan). Each row is a fault the
+picture chain must not be able to hide; the gate applies each committed patch, requires its named test red with
+every `Expect:` line matched, and reverts (`pnpm mutate <id> --run`, or `pnpm mutate <id> -- <test command>` for a
+row run by hand). A row marked unit is red by its unit test alone; e2e rows need the built site and a hub of their
+own. The plan's row names are kept so the PR and the notes can cite them; `pnpm mutate --list` is the whole
+catalogue (306 patches at 0.13.0, each naming its red test).
+
+| plan row   | the fault                                                               | committed mutation(s)      | red by |
+| ---------- | ----------------------------------------------------------------------- | -------------------------- | ------ |
+| m2         | the stacks protect no flip target (one layer of a multi-layer cue: m2b) | m2, m2b                    | unit   |
+| m4         | the fallback is not cancelled when the picture lands first              | c1aa                       | unit   |
+| m6         | no cancel of the older cue at a newer GO                                | c1ab; m18b (e2e, with S7b) | both   |
+| m7         | the lateness check never fires                                          | c1j                        | unit   |
+| m8         | the picture decode pool merged with the photo pool                      | m8                         | unit   |
+| m9         | the flip ring holds 256 records                                         | m9                         | unit   |
+| m10        | a 'missing' ack waits for the give-up instead of the fallback           | c1ad                       | unit   |
+| m11        | the watchdog never judges (the Supervisor restarts after about 5-6 s)   | m11                        | e2e    |
+| m12        | rank ignored in the picture queue                                       | b1, b2, ab20, ab30         | unit   |
+| m13, m22   | the link ignores the picture gate                                       | c1ai, m22                  | unit   |
+| m14        | picture work holds the one asset thread                                 | m14e                       | e2e    |
+| m15        | pictureBlockedMs miscounted                                             | e8o                        | unit   |
+| m16        | a missing or corrupt picture with the fallback disabled                 | m16                        | e2e    |
+| m17        | the 1920 picture not scaled up on a 3840 window                         | m17                        | e2e    |
+| m18        | S7a fallback late, S7b no cancel, S7c a stale picture after an edit     | m18a, m18b, m18c, m18e     | e2e    |
+| m19        | a cue live before its first send gives up at once                       | m19 (e2e), c1f (unit)      | both   |
+| m21        | an owner-pinned number changed in code or docs alone                    | m21, m21b, m21c, m21e      | unit   |
+| ef17-ef23  | Q144, Q145, O4 and F13 forms of the watchdog and the link               | ef17 ... ef23              | unit   |
+| Q125, Q131 | the stand-in flips over a held picture, a flip dropped, a stale flip    | m23, m24, m25              | e2e    |
+| arm N      | released bitmaps never closed                                           | m26                        | e2e    |
+
+Plan rows m1 (flip-before-arm order), m3 (give-up clock anchored at the arm), m5 (a later picture replaces a
+non-live cue) and m20 (a fallback error unhandled) have no patch named for them: the link's own unit suites
+(picture-link, giveup-clock, link-core) hold those orders, and the PR lists them as pins, not proofs. Since the switch
+m22 and ef13 are red by unit only: with `ORDO_PRERENDER=off` a hub lists no rows, so the pre-flip e2e arm (now the
+rollback) cannot see the gate. `apps/output/src/bounds.test.ts` ties `picture-contract.ts` to design/29's `b1:chain`
+block and ADR 0017.
+
 The end-to-end, goldens and fidelity jobs install the image's bundled font packages (Carlito, Caladea,
 Liberation 2, Noto core, Inter) next to ffmpeg, poppler and LibreOffice Impress where they need them, not its CJK
 package, which only LibreOffice and the hub's measuring use (design/27 §10); the goldens and fidelity jobs add the
