@@ -609,6 +609,7 @@ catalogue (312 patches at 0.13.0, each naming its red test).
 | Q125, Q131 | the stand-in flips over a held picture, a flip dropped, a stale flip    | m23, m24, m25                | e2e    |
 | arm N      | released bitmaps never closed                                           | m26                          | e2e    |
 | VM demo    | the go-live check writes no W33 line (guidance 4 A6)                    | i1                           | e2e    |
+| Q76.a      | a live text fix applied to a pictured slide (the picture's old words)   | fx1                          | e2e    |
 
 Plan row m20 (a fallback error unhandled, e2e) has no patch yet, and arms J, K, L and stall S4 have no mutation that
 turns them red (m23 against arm L stayed green): the PR lists them as not verified (review test-honesty-3). m18f

@@ -1,0 +1,17 @@
+fx1: (review correctness-1, the critic's e2e hotfix-then-GO case) the live reducer applies slide.editText on a slide with a pre-render record (Q76.a's refusal removed): the service holds the new words while its picture row stays and the GO shows the picture of the old ones. Red: e2e/prerender.spec.ts "Q76.a hotfix then GO ..." (the service's words are the fix's, the screen shows the picture); unit: packages/live-state/src/index.adjustments.test.ts.
+Build: pnpm -s build
+Run: pnpm mutate fx1 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "Q76.a hotfix" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > Q76\.a hotfix then GO: a live text fix of an off-air pictured slide is refused; its GO shows the picture of the words the service holds
+
+diff --git a/packages/live-state/src/index.ts b/packages/live-state/src/index.ts
+index 28e616a..4cdc03d 100644
+--- a/packages/live-state/src/index.ts
++++ b/packages/live-state/src/index.ts
+@@ -457,7 +457,6 @@ function applySlideEditText(
+       if (sl.pptx?.class === 'picture') return sl;
+       // Q76.a: a slide with a pre-render record is refused (its picture would show the old words); the operator
+       // fixes its text in the editor after the service.
+-      if ((sl as { prerender?: unknown }).prerender) return sl;
+       const objIdx = sl.objects.findIndex((o) => o.id === objectId && o.type === 'text');
+       if (objIdx < 0) return sl;
+       found = true;

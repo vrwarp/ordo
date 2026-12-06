@@ -469,6 +469,63 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     arm(
+      'Q76.a hotfix then GO: a live text fix of an off-air pictured slide is refused; its GO shows the picture of the words the service holds',
+      async ({ context }) => {
+        // Review correctness-1: a fix applied while the slide's picture row stays would put the old words on screen
+        // under new words in the service. Q76.a (in force for B1) refuses the fix on a slide with a pre-render record.
+        test.setTimeout(180_000);
+        const cue = 6;
+        // The cue before it is live: the pictured cue is armed (its picture prepared) when the fix comes.
+        const p = await liveOn(context, cue - 1);
+        try {
+          const words = `Pictured slide ${cue + 1}`;
+          const r = await api.post('live/events', {
+            data: {
+              id: `b1-fix-${Date.now()}-${evN++}`,
+              event: {
+                k: 'slide.editText',
+                presentationId: deckId,
+                slideId: `ps${cue}`,
+                objectId: `pt${cue}`,
+                text: 'Fixed words',
+              },
+            },
+          });
+          console.log(`Q76.a hotfix: the hub answered ${r.status()}`);
+          await goTo(cue);
+          await p.waitForTimeout(1500);
+          const live = await apiJson<{
+            state: {
+              resolved?: {
+                presentations: Record<
+                  string,
+                  { sections: { slides: { id: string; objects: { id: string; text?: string }[] }[] }[] }
+                >;
+              };
+            };
+          }>(api, 'live');
+          const held = live.state.resolved?.presentations[deckId]?.sections
+            .flatMap((sec) => sec.slides)
+            .find((sl) => sl.id === `ps${cue}`)
+            ?.objects.find((ob) => ob.id === `pt${cue}`)?.text;
+          const s = await snap(p, 'standin');
+          const h = holdOf(s, cue);
+          console.log(`Q76.a hotfix: service words '${held}', first flip ${h.f.what}; ${h.v.line}`);
+          expect(['picture', 'fallback'], 'the GO is shown in bound').toContain(h.f.what);
+          expect(h.v.ok, h.v.line).toBe(true);
+          expect(await heldCue(p), 'the picture of the GO cue is on screen').toBe(cue);
+          expect(
+            flipsOf(s, h.g).some((r) => r.what === 'picture'),
+            'the picture of the GO cue was flipped',
+          ).toBe(true);
+          expect(held, "the service holds the picture's words (the fix was refused)").toBe(words);
+        } finally {
+          await endLive(p);
+        }
+      },
+    );
+
+    arm(
       'Q125 jump: an unprepared cue shows its stand-in at +150..183.3, then the full slide while live',
       async ({ context }) => {
         test.setTimeout(180_000);
