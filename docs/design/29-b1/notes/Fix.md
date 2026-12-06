@@ -393,25 +393,13 @@ Q154 is answered by O26 (J, K, L red by fx3 only; their rank and revisit rules h
     }
   },
   "continuation2": {
-    "commits": [
-      "41b34d1",
-      "12115d1",
-      "50ceaa6",
-      "c1a3a17"
-    ]
+    "commits": ["41b34d1", "12115d1", "50ceaa6", "c1a3a17"]
   },
   "continuation3": {
-    "commits": [
-      "768e9b7",
-      "3ac8e79",
-      "2519079",
-      "9a94246"
-    ]
+    "commits": ["768e9b7", "3ac8e79", "2519079", "9a94246"]
   },
   "continuation4": {
-    "commits": [
-      "9dea506"
-    ],
+    "commits": ["9dea506"],
     "decisions": {
       "O25": {
         "outcome": "fixed",
