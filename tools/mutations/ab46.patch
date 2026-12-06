@@ -1,5 +1,7 @@
-ab46: Canvas 2D drawSource draws a scaled picture at its bitmap size. Red: the compositor golden cases scaled-over-sprite and scaled-hole-over-sprite (Canvas 2D against the reference, the right-edge probe); read the case lines.
+ab46: Canvas 2D drawSource draws a scaled picture at its bitmap size. Red: the compositor golden cases scaled-over-sprite and scaled-hole-over-sprite (Canvas 2D against the reference, the right-edge probe); read the case lines. Verify with `pnpm mutate ab46 --run --no-baseline`: the golden run exits 1 without WebGPU, while its case line is ok on the clean tree (the Expect lines judge the case).
 Run: pnpm mutate ab46 -- pnpm --filter @ordo/renderer golden:compositor --case scaled-over-sprite --case scaled-hole-over-sprite
+Expect: golden:compositor > scaled-over-sprite$
+Expect: golden:compositor > scaled-hole-over-sprite$
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
 index e1d20b8..d405367 100644

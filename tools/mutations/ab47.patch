@@ -1,5 +1,6 @@
-ab47: a scaled picture counts as opaque whatever its alpha (its hole hides the layers under it). Red: the compositor golden case scaled-hole-over-sprite (the hole probe, Canvas 2D against the reference); read the case line.
+ab47: a scaled picture counts as opaque whatever its alpha (its hole hides the layers under it). Red: the compositor golden case scaled-hole-over-sprite (the hole probe, Canvas 2D against the reference); read the case line. Verify with `pnpm mutate ab47 --run --no-baseline`: the golden run exits 1 without WebGPU, while its case line is ok on the clean tree (the Expect lines judge the case).
 Run: pnpm mutate ab47 -- pnpm --filter @ordo/renderer golden:compositor --case scaled-hole-over-sprite
+Expect: golden:compositor > scaled-hole-over-sprite$
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
 index e3eae3c..d34111a 100644
