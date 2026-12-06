@@ -376,7 +376,9 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
       )
       .toBeGreaterThanOrEqual(MIN_DRAWN);
     test.info().annotations.push({ type: 'heavy slide pictures drawn (of 300)', description: String(drawn) });
-    // No picture: none written from any page, none stored on the hub.
+    // No picture: none written from any page, none stored on the hub. (That the demo never bakes is unit-held,
+    // capabilities.test.ts C12: here a baking demo would not have written one yet, since the first sweep waits 15 s
+    // and nothing is made during a service.)
     const listing = await hubCall<{ keys: { sizes: number[] }[]; failures: unknown[] }>(
       page,
       `presentations/${deckId}/prerenders`,
