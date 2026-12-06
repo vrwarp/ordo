@@ -139,6 +139,8 @@ type LiveEntry = {
   drawn: boolean;
   started: boolean;
   fbJob: number;
+  /** The fallback job whose 'fbcancel' is recorded (the picture flipped first): never recorded twice. */
+  fbCancelled?: number;
   picJob: number;
   siJob: number;
   picFailed: boolean;
@@ -561,6 +563,7 @@ export class PictureLink implements PictureClient {
       // The picture first: its fallback and stand-in are no longer wanted.
       const drop = [s.fallbackKey, e.siKey].filter((k) => !this.stack.has(k) && this.slot.get(s.layer) !== k);
       if (e.fbJob && drop.includes(s.fallbackKey)) {
+        e.fbCancelled = e.fbJob;
         this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
         this.liveEnd(s.fallbackKey);
       }
@@ -590,7 +593,9 @@ export class PictureLink implements PictureClient {
       // Plan 1.2: every older cue's fallback is cancelled at a newer GO. LinkCore's need-set cancels it when no plan
       // names it; when one does (a GO BACK: it is the armed slide now) it is released here, before the new job.
       this.d.release?.(s.fallbackKey);
-      this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+      // Recorded once a job: a fallback the picture's flip already cancelled is not recorded again.
+      if (e.fbCancelled !== e.fbJob)
+        this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
     }
     if (keys.length) this.d.postAsset({ t: 'cancel', keys });
     for (const k of [s.pictureKey, s.fallbackKey, e.siKey]) this.liveEnd(k);

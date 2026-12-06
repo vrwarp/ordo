@@ -294,7 +294,10 @@ export class PictureQueue<B extends Bitmap> {
     this.pump();
   }
 
-  /** Drop the queued jobs with these keys (they never report); mark the running ones (they settle, then close). */
+  /**
+   * Drop the queued jobs with these keys (they never report); mark the running ones (they settle, then close; a
+   * cancelled picture decode gives its slot back at once, Q151).
+   */
   cancel(keys: Iterable<string>): void {
     const set = new Set(keys);
     if (!set.size) return;
@@ -532,9 +535,13 @@ export class PictureQueue<B extends Bitmap> {
     this.pump();
   }
 
+  /**
+   * The slots `kind` holds. Q151 (owner): a cancelled picture decode frees its picture slot at once; it still runs
+   * until it settles, and its late result is closed and dropped (`settlePicture`), never shown.
+   */
   private busy(kind: Kind): number {
     let k = 0;
-    for (const e of this.running) if (e.kind === kind) k++;
+    for (const e of this.running) if (e.kind === kind && !(kind === 'picture' && e.cancelled)) k++;
     return k;
   }
 

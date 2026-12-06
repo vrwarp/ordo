@@ -16,15 +16,17 @@ index 2c19a1a..f05ca73 100644
      for (const p of [this.livePlan, this.armedPlan])
        if (p) for (const n of PLAN_LAYERS) need.add((p[n] as LayerPlan<{ key: string }>).key);
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 8712fc4..1b62475 100644
+index 6cf48b5..22d30f0 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -589,10 +589,8 @@ export class PictureLink implements PictureClient {
+@@ -592,12 +592,10 @@ export class PictureLink implements PictureClient {
      if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey)) {
        // Plan 1.2: every older cue's fallback is cancelled at a newer GO. LinkCore's need-set cancels it when no plan
        // names it; when one does (a GO BACK: it is the armed slide now) it is released here, before the new job.
 -      this.d.release?.(s.fallbackKey);
-       this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+       // Recorded once a job: a fallback the picture's flip already cancelled is not recorded again.
+       if (e.fbCancelled !== e.fbJob)
+         this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
      }
 -    if (keys.length) this.d.postAsset({ t: 'cancel', keys });
      for (const k of [s.pictureKey, s.fallbackKey, e.siKey]) this.liveEnd(k);

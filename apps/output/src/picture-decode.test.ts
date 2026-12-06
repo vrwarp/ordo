@@ -250,12 +250,12 @@ function bare(o: { syncDecode?: boolean; manualTimer?: boolean } = {}) {
     block: () => undefined,
   };
   const q = new PictureQueue<Bitmap>(host);
-  const settle = (key: string) => {
+  const settle = (key: string, bitmap: Bitmap = { width: 1920, height: 1080, close: () => undefined }) => {
     const f = pendingDecodes.get(key)!;
     pendingDecodes.delete(key);
     f({
       ok: true,
-      bitmap: { width: 1920, height: 1080, close: () => undefined },
+      bitmap,
       decodeStartAt: 0,
       decodeEndAt: 1,
       bytes: 1,
@@ -313,6 +313,31 @@ describe('picture queue, second round (AB2: guidance 53, 56 B, 57)', () => {
       ['work', 6, 1, 1],
       ['work', 7, 2, 1],
     ]);
+  });
+
+  it('Q151: a cancelled running decode frees the picture slot at once; its late result is closed and never delivered', () => {
+    const b = bare();
+    b.q.watch(1, 1000, SLICE_CAP_MS);
+    // the next cue's picture takes the one picture slot and its decode never settles in time
+    b.q.picture(pictureJob('A', { role: 'armed', rank: RANK_NEXT_PICTURE, gen: 1, job: 1 }));
+    expect(b.starts).toEqual(['A']);
+    // the operator jumps: A is cancelled, the new live cue's picture starts at once (not behind A)
+    b.q.cancel(['A']);
+    b.q.picture(pictureJob('B', { role: 'live', rank: RANK_LIVE_PICTURE, gen: 1, job: 2 }));
+    expect(b.starts, 'B started while the cancelled A still runs').toEqual(['A', 'B']);
+    // A's late result: closed, no report of it, and the bitmaps balance (made 2, closed 1, delivered 1)
+    let closed = 0;
+    b.settle('A', { width: 1920, height: 1080, close: () => closed++ });
+    b.settle('B');
+    const reports = b.out
+      .filter((m) => m.t === 'picture')
+      .map((m) => m.t === 'picture' && [m.key, m.outcome]);
+    expect(reports).toEqual([['B', 'delivered']]);
+    expect(closed, "the cancelled decode's bitmap is closed").toBe(1);
+    // one slot again: the next picture waits behind a running one
+    b.q.picture(pictureJob('C', { role: 'armed', rank: RANK_NEXT_PICTURE, gen: 1, job: 3 }));
+    b.q.picture(pictureJob('D', { role: 'armed', rank: RANK_NEXT_PICTURE, gen: 1, job: 4 }));
+    expect(b.starts).toEqual(['A', 'B', 'C']);
   });
 
   it('liveOpen: a cancelled waiting live job leaves at once, a cancelled running one stays until it settles', () => {
