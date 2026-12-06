@@ -46,6 +46,8 @@ type HotfixTarget = {
 /** Primary editable text object on a native slide (excludes whole-slide pre-rendered pictures). */
 function editableTextObject(slide: Slide | undefined): TextObject | undefined {
   if (!slide || slide.pptx?.class === 'picture') return undefined;
+  // Q76.a: a slide with a pre-render record is not fixed live (its picture would show the old words).
+  if (slide.prerender) return undefined;
   if (slide.lyricObjectId) {
     const o = slide.objects.find((x): x is TextObject => x.id === slide.lyricObjectId && x.type === 'text');
     if (o) return o;
@@ -486,7 +488,15 @@ function PlaylistItemSection({
                                   }),
                               },
                             ]
-                          : []),
+                          : liveHere && !marks.live && own?.prerender && c.presentationId && c.slideId
+                            ? [
+                                {
+                                  label: 'Edit words: fix its text in the editor after the service',
+                                  disabled: true,
+                                  onSelect: () => undefined,
+                                },
+                              ]
+                            : []),
                         ...(marks.live
                           ? [
                               { kind: 'separator' as const },

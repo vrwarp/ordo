@@ -455,6 +455,9 @@ function applySlideEditText(
     const slides = sec.slides.map((sl) => {
       if (sl.id !== slideId) return sl;
       if (sl.pptx?.class === 'picture') return sl;
+      // Q76.a: a slide with a pre-render record is refused (its picture would show the old words); the operator
+      // fixes its text in the editor after the service.
+      if ((sl as { prerender?: unknown }).prerender) return sl;
       const objIdx = sl.objects.findIndex((o) => o.id === objectId && o.type === 'text');
       if (objIdx < 0) return sl;
       found = true;

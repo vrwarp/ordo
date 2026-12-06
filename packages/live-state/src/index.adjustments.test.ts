@@ -234,6 +234,48 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     expect(obj?.type === 'text' && obj.text).toBe('Fixed Lyric');
   });
 
+  it('Q76.a: slide.editText is refused on an off-air slide with a pre-render record (its picture would be stale)', () => {
+    const fx = makeFixture();
+    const s1 = fx.presentations.s1!;
+    const pictured = { ...s1.sections[0]!.slides[0]!, prerender: { why: ['chosen'], live: [] } } as Slide;
+    const resolved: ResolvedPlaylist = {
+      ...fx,
+      presentations: {
+        ...fx.presentations,
+        s1: {
+          ...s1,
+          sections: [
+            { ...s1.sections[0]!, slides: [pictured, ...s1.sections[0]!.slides.slice(1)] },
+            ...s1.sections.slice(1),
+          ],
+        },
+      },
+    };
+    let s = reduceAll(initialState(), [
+      { k: 'goLive', resolved },
+      { k: 'go', cueIndex: 0, at: 100 },
+    ]);
+    s = reduce(s, {
+      k: 'slide.editText',
+      presentationId: 's1',
+      slideId: 's1-1',
+      objectId: 's1-1-t',
+      text: 'New words',
+    });
+    expect(s.cues[1]?.label).toBe('Verse 1');
+    const obj = s.resolved?.presentations.s1?.sections[0]?.slides[0]?.objects[0];
+    expect(obj?.type === 'text' && obj.text).toBe('Verse 1');
+    // the plain slide beside it still takes a fix
+    s = reduce(s, {
+      k: 'slide.editText',
+      presentationId: 's1',
+      slideId: 's1-2',
+      objectId: 's1-2-t',
+      text: 'Fixed',
+    });
+    expect(s.cues[2]?.label).toBe('Fixed');
+  });
+
   it('isLiveEventShape accepts all four new adjustment events', () => {
     expect(isLiveEventShape({ k: 'item.skip', itemId: 'i1', skipped: true })).toBe(true);
     expect(isLiveEventShape({ k: 'item.arrange', itemId: 'i1', sections: ['a'] })).toBe(true);
