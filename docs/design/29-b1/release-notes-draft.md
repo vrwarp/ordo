@@ -36,7 +36,16 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
   rows go stale (the screens compare each row's key with the service's list of stale rows), so the slide is drawn
   live with its fixed words for the rest of the service; a picture of the old words is never shown.
 
+## Next cue and cancelled pictures (Q148, Q151)
+
+- The next cue's slide is also drawn live (armed) until its picture is ready on the screen: a GO before that shows
+  the full slide at once, never a wait for the picture.
+- A picture decode cancelled by a jump gives its place to the new cue's picture at once; its late result is closed.
+
 ## Not verified
+
+- J, K, L and N at 3840 (Q153): built, failing on the 2-CPU hub without LibreOffice, also with pictures off; not in
+  the suite (owner question Q155).
 
 The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
 

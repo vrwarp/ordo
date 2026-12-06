@@ -134,15 +134,32 @@ All e2e runs on the hub without LibreOffice, `taskset -c 0,1`, retries 0, under 
 - Noted, not acted on: arm K's O11 judge failed once on a 168.3 ms warm beat gap with no fault in the window that
   ran m24 (the gap is at a picture job's end; the 160 ms limit is owner-pinned, Q144).
 
+## 3d. Continuation 3 (06:06-07:20Z): the seventh batch of owner answers
+
+- Q152 (768e9b7): see correctness-1 below. The hub took the fix (200); baseline 'Q152 hotfix then GO' 1 passed
+  ('service words 'Fixed words', stale rows of the slide 1, held key sl|..., flips of cue 6 ["other"]'); fx1 red
+  ('held key pic|..., flips of cue 6 ["picture"]', 'fx1 run 1 1/1 red, every Expect matched', 06:19-06:20Z). A first
+  mutate run used a stale build (mutate's Build runs only around the mutant): the baseline was red, the build was
+  then made first. Unit mutations c1aj and m13 re-run red after re-anchoring.
+- Q151 (3ac8e79): see ordering-5. c1ab re-run red.
+- O22 (2519079): see test-honesty-4. Runs 06:45-06:53Z, taskset 0,1, hub without LO.
+- Q148 (9a94246): see correctness-4. PR picture arms (grep-invert @nightly) at its build: '21 passed (4.9m)'
+  (07:08-07:13Z); arms J, K, L at 1920: '3 passed (2.9m)' (07:14-07:17Z); the L2 browser test under the lock 2 passed.
+- Q153: built (patch kept in notes/Fix-q153-arms.patch.txt) and run twice, 06:55-07:04Z and 07:04-07:07Z: all four
+  3840 arms fail on the hub without LibreOffice, with the ?picture=off side of arm L also losing GOs ('arm L 3840 w1
+  off: 13 GOs: 11 ok ... 2 lost'); arm J 3840 '27 ok, 3 lost (3 late)' then hook '16 ok, 14 lost'; arm N 3840 '190
+  ok, 32 lost (32 late)'. The first run overlapped an unlocked browser unit run of mine on CPUs 2,3; the second was
+  clean. Blocking arms that fail are not committed; Q155 asks the owner.
+- Not done in this step: O23 (chaos-output d after reload), O24 (units-live :192 at head vs main), O25 (W2 wording
+  where deviceCanBake is false): not in the review's findings; left for the step that owns them.
+
 ## 4. Not done, and why
 
-Owner asks: Q148 (correctness-4), Q149 (ordering-2's reading), Q150 (test-honesty-4), Q151 (ordering-5),
-Q152 (correctness-1, refuse as built), Q153 (test-honesty-5: build 3840 J/K/L/N and WebGPU arm L?), Q154 (J/K/L by fx3 only).
+Owner asks Q148-Q154 are answered (seventh batch, O21-O26) and built above. Open: Q155 (the 3840 arms fail on 2 CPUs).
 Not done in this step: performance-5 (WebGPU stand-in pre-upload, no GPU here); performance-6 (a balance check with
-a proven red at 3840 and across a respawn); the link's row.key comparison for correctness-1 (no live path changes a
-pictured slide's words under Q76.a); ci-ops-docs-privacy-3 (bump, not this step's), -4 (needs the PR's run);
+a proven red at 3840 and across a respawn); ci-ops-docs-privacy-3 (bump, not this step's), -4 (needs the PR's run);
 the timing measurements the critic asked for on the LO hub at taskset 0,1 (correctness-2 window, ordering-1/3/4).
-Q154 (continuation 2): accept that arms J, K and L are shown red only by a timing fault (fx3)?
+Q154 is answered by O26 (J, K, L red by fx3 only; their rank and revisit rules held by unit mutations).
 
 ## 5. Outcomes (fix-outcomes.json)
 
@@ -153,9 +170,8 @@ Q154 (continuation 2): accept that arms J, K and L are shown red only by a timin
   "findings": {
     "correctness-1": {
       "outcome": "fixed",
-      "sha": "8b769fd, 41b34d1",
-      "how": "Q76.a (recorded owner decision in force for B1): the live reducer refuses slide.editText on a slide with a pre-render record; the operator's hotfix item is not offered there and a disabled entry says 'fix its text in the editor after the service'; shared-source digest recorded at 0.12.5 in the same commit. Red first: 'expected New words to be Verse 1'. E2E (41b34d1): 'Q76.a hotfix then GO' sends slide.editText for an off-air pictured slide, GOs to it and requires the service's words unchanged with the picture flipped; mutation fx1 (the refusal removed) red: service words 'Fixed words' while the picture of the old words flipped (1/1, every Expect matched); the clean tree 1/1 then 3/3 green.",
-      "left": "Owner ask Q152 (refuse, as built, or accept and drop the picture). The link's row.key comparison (defence in depth) is not added: with the refusal no live path changes a pictured slide's words."
+      "sha": "768e9b7 (Q152; replaces 8b769fd's Q76.a refusal), 41b34d1 (e2e case, rewritten in 768e9b7)",
+      "how": "Q152 (owner, replaces Q76.a): slide.editText of a pictured slide is accepted; the reducer records the slide's picture rows (go-live, stand-by, baked in service) in state.stalePictures (STALE_PICTURES_MAX, cleared at End service; prerender.add of a stale row not taken); link-core pictureFor compares row.key with that list so a stale row never fits and the slide is drawn live. The operator's refusal entry is removed. Red first: reducer 'expected Verse 1 to be New words', link 'the base path's flip of cue 1: expected undefined to be defined'. E2E 'Q152 hotfix then GO': baseline held key sl|..., flips of cue 6 [other], service words 'Fixed words'; fx1 (a stale row fits) red: held key pic|..., flips [picture] (1/1, every Expect matched, 06:19-06:20Z)."
     },
     "correctness-2": {
       "outcome": "fixed",
@@ -167,8 +183,10 @@ Q154 (continuation 2): accept that arms J, K and L are shown red only by a timin
       "why": "Refuted by the verifier, refutation upheld by the critic (routes.ts 423 lock, PrerenderStore.announce by current key). Its residual (a save racing goLive's resolve) is not closed: the link still matches rows without row.key (see correctness-1)."
     },
     "correctness-4": {
-      "outcome": "not fixed",
-      "why": "Owner decision: Q125 (a)+(b)/O2 'the picture if ready, otherwise main's live-drawn slide' - is 'ready' held or a row exists? Asked as Q148; code unchanged."
+      "outcome": "fixed",
+      "sha": "9a94246",
+      "how": "Q148 (owner, 'ready' means held): the next cue's live-drawn slide is armed while its picture is not held and released (in-flight job cancelled) once it is; a GO shows the picture if held, else that slide at once. Red first: 'expected [] to have a length of 1 but got +0', then 'expected [] to include sl|m1||1|s2|'. PR arms 21 passed and arms J, K, L (1920) 3 passed at this build (taskset 0,1, hub without LO).",
+      "left": "The cold-fallback timing on the LO hub was not re-measured."
     },
     "ordering-1": {
       "outcome": "fixed",
@@ -191,8 +209,9 @@ Q154 (continuation 2): accept that arms J, K and L are shown red only by a timin
       "how": "A fast-path flip answered 'missing' anchors the give-up at the GO's first flip (GiveUpClock.sent anchorAt); a render restart clears the anchor. Red first: give-up at GO + 175 with a 25 ms render delay, now GO + 150."
     },
     "ordering-5": {
-      "outcome": "not fixed",
-      "why": "Owner decision: whether a cancelled running decode counts toward HUNG or frees the picture slot (O15/O19 count only started live jobs). Asked as Q151."
+      "outcome": "fixed",
+      "sha": "3ac8e79",
+      "how": "Q151 (owner): PictureQueue.busy does not count a cancelled running picture decode; its late result is closed and dropped. Red first: 'B started while the cancelled A still runs: expected [ A ] to deeply equal [ A, B ]'. The fallback's 'fbcancel' trace record is now written once a job (it was written twice when the picture flipped first, which put arm N's cadence over guidance 62's 20 records a GO: 20.20; the budget is unchanged)."
     },
     "ordering-6": {
       "outcome": "no change needed",
@@ -244,14 +263,15 @@ Q154 (continuation 2): accept that arms J, K and L are shown red only by a timin
       "left": "J, K and L are red only under a timing fault; m24 and a 200 ms debounce of the link's sync stayed green on all three, and no mutation shows J's rank check or K's revisit check catching a fault alone (asked as Q154)."
     },
     "test-honesty-4": {
-      "outcome": "not fixed",
-      "why": "Owner decision: a bound on stand-in-only GOs in arm L (Q150)."
+      "outcome": "fixed",
+      "sha": "2519079",
+      "how": "O22: arm L fails when a stand-in-only GO is not replaced within STANDIN_REPLACE_MS while its cue is live (flipring.ts standInReplaced), count printed against ?picture=off; tail STANDIN_REPLACE_MS + 500; a hooked window of rapid jumps reaches the rule (arm L at 170 ms Next showed no stand-in, fx4 stayed GREEN there). fx4 red: 'GO 12 cue 13: stand-in not replaced in 2000 ms while live' (1/1)."
     },
     "test-honesty-5": {
       "outcome": "partly fixed",
       "sha": "f0882ab",
-      "how": "design/23 and nightly.yml no longer claim a deadline mechanism the arms do not use, and say the Q108/Q114/Q109.b shapes are unreached.",
-      "left": "No 3840 J/K/L/N arm on either hub and no WebGPU arm L built; asked as Q153."
+      "how": "design/23 and nightly.yml corrected (earlier). Q153: arms J, K, L and N parameterized at 3840 through gatedWith/reportOnlyFor (patch in notes/Fix-q153-arms.patch.txt, not committed).",
+      "left": "The 3840 arms fail on the 2-CPU hub without LibreOffice (blocking by Q153), also with ?picture=off: two runs 06:55-07:07Z, e.g. arm J 3840 3/30 and 14/30 lost (late), arm L 3840 off loses 1-2 GOs a window, arm N 3840 32/222 late. Not committed (no red commits); asked as Q155. The WebGPU arm L is listed as not run (Q153)."
     },
     "test-honesty-6": {
       "outcome": "fixed",
@@ -320,6 +340,9 @@ Q154 (continuation 2): accept that arms J, K and L are shown red only by a timin
   },
   "continuation2": {
     "commits": ["41b34d1", "12115d1", "50ceaa6", "c1a3a17"]
+  },
+  "continuation3": {
+    "commits": ["768e9b7", "3ac8e79", "2519079", "9a94246"]
   }
 }
 ```
