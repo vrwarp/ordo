@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { portOf } from './ports.ts';
 import { PRERENDER_ON } from '../packages/domain/src/prerender.ts';
+import { probeMedia, WHOLE, wholeCentre, wholeColor, wholeDeck } from './pptxdecks.ts';
+import { at, capture, settledOn } from './pptxlive.ts';
 
 /**
  * The GitHub Pages demo's VM hub (docs/design/26-pages-demo.md, "The VM hub"): the real hub, in a Linux machine
@@ -18,6 +20,10 @@ import { PRERENDER_ON } from '../packages/domain/src/prerender.ts';
  * relay into the real hub; the hub is saved and a reload resumes that save; Go live, the output window follows the
  * hub over its socket (bus 'hub', not the fallback bus); a change the hub had no time to save boots the machine on
  * the visitor's disk on the next load and keeps it; Reset demo starts again from the build's snapshot.
+ *
+ * A heavy deck in the demo (Q120, QD2; guidance 4 A6): the VM hub has no LibreOffice and follows the one switch, so with
+ * pictures on the import keeps the heavy slides whole with their pre-render record; the demo makes no pictures, so the
+ * deck goes live with the W33 line, the output draws the slide itself (the fallback), and nothing writes a picture.
  */
 const SITE = resolve('site');
 const PORT = portOf('pages-demo-vm');
@@ -103,6 +109,33 @@ async function saved(page: Page): Promise<void> {
     )
     .toBe(true);
 }
+
+/** Channel difference allowed between a picture's colour and what the output draws (pptx-prerender-import's). */
+const TOL = 12;
+/** Pictures of the 300 the output must draw at least (the render clamp's share; pptx-prerender-import's). */
+const MIN_DRAWN = 8;
+const OUT = 'test-results/pages-demo-vm';
+let deck = '';
+test.beforeAll(() => {
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(OUT, { recursive: true });
+  deck = wholeDeck(join(OUT, 'deck'), probeMedia(join(OUT, 'media')));
+});
+
+/** A hub call through the page (the relay), as the operator app makes it. */
+const hubCall = <T>(page: Page, path: string, init?: { method: string; body: unknown }) =>
+  page.evaluate(
+    async ({ path, init }) => {
+      const r = await fetch(`api/v1/${path}`, {
+        method: init?.method ?? 'GET',
+        headers: init ? { 'content-type': 'application/json', 'x-ordo': '1' } : {},
+        body: init ? JSON.stringify(init.body) : undefined,
+      });
+      if (!r.ok) throw new Error(`${init?.method ?? 'GET'} ${path}: ${r.status} ${await r.text()}`);
+      return r.json();
+    },
+    { path, init },
+  ) as Promise<T>;
 
 const venueName = (page: Page) =>
   page.evaluate(
@@ -263,6 +296,102 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
     )
     .not.toBe('live');
   await out.close();
+
+  // A heavy deck (Q120, QD2): kept whole with its record, live with the W33 line, drawn by the output, no picture written.
+  if (PRERENDER_ON) {
+    const pictureWrites: string[] = [];
+    context.on('request', (r) => {
+      if (r.method() !== 'GET' && /\/prerenders(\/|\?|$)/.test(new URL(r.url()).pathname))
+        pictureWrites.push(`${r.method()} ${r.url()}`);
+    });
+    await page.evaluate(() => {
+      location.hash = '#/library/import';
+    });
+    await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
+    type Stored = { id: string; prerender?: { why: string[] } };
+    let deckId = '';
+    await expect
+      .poll(
+        async () => {
+          const list = await hubCall<{ id: string; title?: string; name?: string }[]>(page, 'presentations');
+          deckId = list.find((p) => (p.title ?? p.name) === 'Whole slides')?.id ?? '';
+          return deckId;
+        },
+        { timeout: 300_000, message: 'the heavy deck in the VM hub' },
+      )
+      .not.toBe('');
+    const stored = await hubCall<{ sections: { slides: Stored[] }[] }>(page, `presentations/${deckId}`);
+    const slides = stored.sections.flatMap((x) => x.slides);
+    expect(slides).toHaveLength(WHOLE.slides.length);
+    expect(slides[0]!.prerender, 'an ordinary slide has no record').toBeUndefined();
+    expect(slides[1]!.prerender?.why, 'the 300-picture slide is kept whole').toContain('count');
+    expect(slides[2]!.prerender?.why, 'the long-text slide is kept whole').toContain('bytes');
+    const pl = await hubCall<{ id: string }>(page, 'playlists', {
+      method: 'POST',
+      body: { name: 'Heavy deck', items: [{ id: 'deck', kind: 'presentation', presentationId: deckId }] },
+    });
+    await page.evaluate((id) => {
+      location.hash = `#/playlists/${id}`;
+    }, pl.id);
+    await page.getByRole('button', { name: 'Go live', exact: true }).click();
+    await expect
+      .poll(async () => (await hubCall<{ mode: string }>(page, 'health')).mode, { timeout: 180_000 })
+      .toBe('live');
+    // W33: the hub's go-live check and the operator's banner say the two slides have no picture yet.
+    const degraded = (
+      await hubCall<{ state: { resolved?: { degraded?: { reason: string }[] } } }>(page, 'live')
+    ).state.resolved?.degraded?.map((d) => d.reason);
+    expect(degraded?.find((r) => r.includes(' no picture yet. '))).toMatch(
+      /^2 slides of ".*" have no picture yet\./,
+    );
+    await page.evaluate(() => {
+      location.hash = '#/live';
+    });
+    await expect(page.locator('[data-degraded]')).toContainText('no picture yet', { timeout: 30_000 });
+    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await expect.poll(() => outs().length, { timeout: 30_000 }).toBe(1);
+    const heavyOut = outs()[0]!;
+    const outErrors: string[] = [];
+    heavyOut.on('pageerror', (e) => outErrors.push(e.message));
+    await heavyOut.setViewportSize({ width: 1280, height: 720 });
+    await hubCall(page, 'live/events', {
+      method: 'POST',
+      body: { id: `vm-heavy-${Date.now()}`, event: { k: 'go', cueIndex: 1, at: Date.now() } },
+    });
+    await settledOn(heavyOut, 1);
+    // The output draws the slide itself: at least the render clamp's share of the 300 pictures.
+    let drawn = 0;
+    await expect
+      .poll(
+        async () => {
+          const shot = await capture(heavyOut, join(OUT, 'heavy-output.png'));
+          drawn = 0;
+          for (let i = 0; i < WHOLE.pictures; i++) {
+            const got = at(shot, wholeCentre(i));
+            if (got.every((v, k) => Math.abs(v - wholeColor(i)[k]!) <= TOL)) drawn++;
+          }
+          return drawn;
+        },
+        { timeout: 60_000, message: 'pictures of the heavy slide the output draws' },
+      )
+      .toBeGreaterThanOrEqual(MIN_DRAWN);
+    test.info().annotations.push({ type: 'heavy slide pictures drawn (of 300)', description: String(drawn) });
+    // No picture: none written from any page, none stored on the hub.
+    const listing = await hubCall<{ keys: { sizes: number[] }[]; failures: unknown[] }>(
+      page,
+      `presentations/${deckId}/prerenders`,
+    );
+    expect(listing.keys.map((k) => k.sizes)).toEqual([[], []]);
+    expect(pictureWrites).toEqual([]);
+    expect(outErrors).toEqual([]);
+    await page.bringToFront();
+    await page.getByRole('button', { name: 'End service' }).click();
+    await page.locator('.backdrop button', { hasText: 'End service' }).click();
+    await expect
+      .poll(async () => (await hubCall<{ mode: string }>(page, 'health')).mode, { timeout: 60_000 })
+      .not.toBe('live');
+    await heavyOut.close();
+  }
 
   // A change the hub had no time to save: the next load boots the machine on the visitor's disk, and keeps it.
   await saved(page);

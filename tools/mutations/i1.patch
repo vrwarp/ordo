@@ -1,0 +1,17 @@
+i1: (Integrate, guidance 4 A6) the Pages demo makes pictures like any hub (canBake loses its demo check), so the VM demo's operator bakes the heavy slides and writes their pictures. Red: e2e/pages-demo-vm.spec.ts on 'no picture written' or the stored sizes. Needs the VM site: the Build line runs build:pages, which builds the VM where ORDO_VM_NODE (and in this container ORDO_VM_EXTRA_CA, ORDO_VM_CACHE) are set.
+Build: sh -c "pnpm -s build && pnpm -s build:pages"
+Timeout: 3600
+Run: pnpm mutate i1 -- pnpm -s exec playwright test e2e/pages-demo-vm.spec.ts --project=chromium --retries=0 --reporter=list,json
+Expect: pages-demo-vm\.spec\.ts > the Pages demo runs the real hub in the browser: resume, relay, save, live outputs, boot, reset
+
+diff --git a/apps/operator/src/lib/capabilities.ts b/apps/operator/src/lib/capabilities.ts
+--- a/apps/operator/src/lib/capabilities.ts
++++ b/apps/operator/src/lib/capabilities.ts
+@@ -269,7 +269,6 @@
+   | { ok: false; why: 'off' | 'unsupported' | 'unknown'; list: boolean };
+ 
+ export function canBake(input: BakeInput, roles: readonly BakeRole[] = BAKE_ROLES): BakeVerdict {
+-  if (input.demo) return { ok: false, why: 'off', list: false };
+   if (input.hub === 'off') return { ok: false, why: 'off', list: false };
+   const list =
+     input.hub === 'on' &&
