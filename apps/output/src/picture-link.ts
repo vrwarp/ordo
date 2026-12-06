@@ -97,6 +97,12 @@ export type PictureLinkDeps = {
   sendFallback(job: Extract<AssetJob, { kind: 'slide' }>, fields: FallbackFields): void;
   /** The renderer holds `key` in a stack (LinkCore's `held` report). */
   held(key: string): boolean;
+  /**
+   * Cancel a superseded cue's live fallback job that LinkCore still tracks (a GO BACK: the armed plan names the
+   * same slide key, so its need-set keeps it): LinkCore forgets the key, so a later need sends it again at its own
+   * rank. Absent (the fakes): LinkCore's need-set cancel alone.
+   */
+  release?(key: string): void;
   /** The slide layer's flip as LinkCore records it (so its own flips never fight this one). */
   flipped(layer: number, key: string, cue: number): void;
   /**
@@ -574,9 +580,12 @@ export class PictureLink implements PictureClient {
       keys.push(e.siKey);
       this.d.trace.emit({ kind: 'pcancel', key: e.siKey, cue: e.cue, job: e.siJob, jobKind: 'standin' });
     }
-    if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey))
-      // LinkCore's need-set no longer names it: its own cancel follows in this sync; traced here.
+    if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey)) {
+      // Plan 1.2: every older cue's fallback is cancelled at a newer GO. LinkCore's need-set cancels it when no plan
+      // names it; when one does (a GO BACK: it is the armed slide now) it is released here, before the new job.
+      this.d.release?.(s.fallbackKey);
       this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+    }
     if (keys.length) this.d.postAsset({ t: 'cancel', keys });
     for (const k of [s.pictureKey, s.fallbackKey, e.siKey]) this.liveEnd(k);
   }

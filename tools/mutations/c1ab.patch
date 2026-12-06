@@ -5,12 +5,13 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO \(guidance 62\)
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 8712fc4..cb7b509 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -412,7 +412,6 @@
-     if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey))
-       // LinkCore's need-set no longer names it: its own cancel follows in this sync; traced here.
+@@ -592,7 +592,6 @@ export class PictureLink implements PictureClient {
+       this.d.release?.(s.fallbackKey);
        this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+     }
 -    if (keys.length) this.d.postAsset({ t: 'cancel', keys });
      for (const k of [s.pictureKey, s.fallbackKey, e.siKey]) this.liveEnd(k);
    }

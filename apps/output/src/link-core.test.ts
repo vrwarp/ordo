@@ -2684,6 +2684,34 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
+  it("a GO BACK cancels the older cue's live fallback too, before the new cue's first job (review ordering-1)", async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    // cue 1 live (pictured, nothing held): its live fallback is out at R0
+    t.hub.emit('state', stateMsg(pictured(slideLive(1))));
+    await tick(30);
+    const oldFb = (
+      t.toAsset.findLast((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>
+    ).job.key;
+    const mark = t.toAsset.length;
+    // GO BACK to cue 0: cue 1 becomes the armed cue, its slide key is the armed plan's
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(0)), seq: 2 }));
+    await tick(30);
+    const after = t.toAsset.slice(mark);
+    const cancelAt = after.findIndex((m) => m.t === 'cancel' && m.keys.includes(oldFb));
+    const firstNewJob = after.findIndex((m) => m.t === 'job' && 'fallback' in m);
+    expect(firstNewJob).toBeGreaterThan(-1);
+    expect(cancelAt).toBeGreaterThan(-1);
+    expect(cancelAt).toBeLessThan(firstNewJob);
+    // no R0 job of cue 1 is left: the only live fallback after the GO is cue 0's
+    const fbs = after.filter((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>[];
+    expect(fbs.map((m) => m.job.key)).not.toContain(oldFb);
+    t.close();
+  });
+
   it("rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it (guidance 59)", async () => {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     await t.core.start();

@@ -1,13 +1,13 @@
-m18b: (m6 with c1ab) neither cancel path runs at a newer GO: PictureLink posts no cancel of the older cue's picture and stand-in, and LinkCore's cancelSuperseded (both call sites: the early one at a pictured GO and the end of every sync) cancels nothing. Each alone stays green in e2e: the other path cancels the job. Red: e2e/prerender.spec.ts "S7b ..." on 'a job of A started after the newer GO' (A's fallback and picture start at about +306 ms, 14:59Z); unit link-core and picture-link cancel cases.
+m18b: (m6 with c1ab) neither cancel path runs at a newer GO: PictureLink posts no cancel of the older cue's picture and stand-in, and LinkCore's cancelSuperseded (both call sites: the early one at a pictured GO and the end of every sync) cancels nothing. Each alone stays green in e2e: the other path cancels the job. Red: e2e/prerender.spec.ts "S7b ..." on 'a job of A started after the newer GO' (A's fallback and picture start at about +306 ms, 14:59Z); unit link-core and picture-link cancel cases. (B1 review ordering-1 added a third path, PictureLink.supersede releasing a fallback LinkCore still tracks: the mutation removes it too.)
 Build: pnpm -s build
 Run: pnpm mutate m18b -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7b --reporter=list,json
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7b: the jobs of a superseded GO are cancelled; nothing of it flips after the newer GO
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index f7820b9..ba1eb8f 100644
+index 2c19a1a..f05ca73 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -1489,6 +1489,7 @@ export class LinkCore {
+@@ -1506,6 +1506,7 @@ export class LinkCore {
     * `warm` false (the early call at a pictured GO): the warm job is judged at the end of the sync only.
     */
    private cancelSuperseded(warm = true): void {
@@ -16,13 +16,16 @@ index f7820b9..ba1eb8f 100644
      for (const p of [this.livePlan, this.armedPlan])
        if (p) for (const n of PLAN_LAYERS) need.add((p[n] as LayerPlan<{ key: string }>).key);
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 287bb8d..2a1fae0 100644
+index 8712fc4..1b62475 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -500,7 +500,6 @@ export class PictureLink implements PictureClient {
-     if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey))
-       // LinkCore's need-set no longer names it: its own cancel follows in this sync; traced here.
+@@ -589,10 +589,8 @@ export class PictureLink implements PictureClient {
+     if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey)) {
+       // Plan 1.2: every older cue's fallback is cancelled at a newer GO. LinkCore's need-set cancels it when no plan
+       // names it; when one does (a GO BACK: it is the armed slide now) it is released here, before the new job.
+-      this.d.release?.(s.fallbackKey);
        this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+     }
 -    if (keys.length) this.d.postAsset({ t: 'cancel', keys });
      for (const k of [s.pictureKey, s.fallbackKey, e.siKey]) this.liveEnd(k);
    }

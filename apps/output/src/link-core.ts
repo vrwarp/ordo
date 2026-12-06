@@ -703,6 +703,7 @@ export class LinkCore {
         postAsset: (m) => this.postAsset(m),
         sendFallback: (job, fields) => this.job(job, 'live', fields),
         held: (k) => this.heldSet.has(k),
+        release: (k) => this.releaseJob(k),
         flipped: (layer, key, cue) => {
           this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
         },
@@ -1523,6 +1524,17 @@ export class LinkCore {
     if (!gone.length) return;
     this.laneStats.cancelled(gone.length);
     this.postAsset({ t: 'cancel', keys: gone });
+  }
+
+  /** A superseded live fallback a plan still names (picture-link `release`): cancelled and forgotten here. */
+  private releaseJob(key: string): void {
+    if (!this.assetInflight.has(key)) return;
+    this.assetInflight.delete(key);
+    this.inflight.delete(key);
+    this.inflightRole.delete(key);
+    if (this.missingImages.has(key)) this.refreshKeys.add(key);
+    this.laneStats.cancelled(1);
+    this.postAsset({ t: 'cancel', keys: [key] });
   }
 
   /**
