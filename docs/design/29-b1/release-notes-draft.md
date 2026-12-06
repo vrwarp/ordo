@@ -28,7 +28,8 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
   shows a new picture. The 3840 timing arms (J, K, L, N and their hooked windows) are report-only on every CPU count
   and hub; the 1920 arms stay blocking. Nothing is decoded above 1920 in the asset worker (Q110.c).
 - Memory at 3840: the ceiling on the summed memory of the browser's processes in arm N's 222-GO window is 800 MB at
-  3840 (owner Q160, O33; 680 MB at 1080, unchanged). See the Answers8 notes for the runs against it.
+  3840 (owner Q160, O33; 680 MB at 1080, unchanged). In the Answers8 runs arm N at 3840 was over it in 5 of 8
+  (max 742-876 MB; 632-645 before O28); asked as Q161, open.
 
 ## Watchdog on the asset worker (owners Q139, Q143-Q146)
 
