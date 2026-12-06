@@ -77,5 +77,6 @@ Also not verified, or verified only in part:
   performance-5).
 - Since the review (the fix step): correctness-1 has an end-to-end case ('Q76.a hotfix then GO', mutation fx1 red)
   and the fallback-also-errors row has its e2e mutation (m20, red on S7d through the link's failed-fallback count; the
-  screen alone cannot tell it, the stand-in stays either way). Arms J, K, L and stall S4 still have no reddening
-  mutation (review test-honesty-3).
+  screen alone cannot tell it, the stand-in stays either way). Stall S4 has one too (fx2: the watchdog judging with
+  nothing live respawns the worker). Arms J, K and L still have no reddening mutation (review test-honesty-3; m24 tried
+  against all three stayed green).
