@@ -78,5 +78,6 @@ Also not verified, or verified only in part:
 - Since the review (the fix step): correctness-1 has an end-to-end case ('Q76.a hotfix then GO', mutation fx1 red)
   and the fallback-also-errors row has its e2e mutation (m20, red on S7d through the link's failed-fallback count; the
   screen alone cannot tell it, the stand-in stays either way). Stall S4 has one too (fx2: the watchdog judging with
-  nothing live respawns the worker). Arms J, K and L still have no reddening mutation (review test-honesty-3; m24 tried
-  against all three stayed green).
+  nothing live respawns the worker). Arms J, K and L are red under fx3 (the race's flips scheduled 200 ms late) only;
+  m24 and a 200 ms debounce of the link's sync stayed green on all three, and no mutation shows J's rank check or K's
+  revisit check catching a fault alone (review test-honesty-3).
