@@ -620,6 +620,20 @@ describe.each<Pair>(['fake', 'real'])(
       expect(flips.length, 'cue 1 presented within 120 ms of its GO').toBeGreaterThan(0);
     });
 
+    it('a GO to the armed cue gives up 150 ms after the GO, not after the arm (m3)', () => {
+      // cue 2 is armed long before its GO; its picture and fallback take far longer than 150 ms
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 2000) });
+      t.watch();
+      t.go(1, 2);
+      t.run(1000);
+      const goAt = t.clock.now();
+      t.go(2);
+      t.run(300);
+      const g = t.records('giveup').filter((r) => r.cue === 2);
+      expect(g).toHaveLength(1);
+      expect((g[0]!.mono as number) - goAt).toBe(150);
+    });
+
     it("a flipAck 'missing' of the stand-in flips nothing more (no loop)", () => {
       const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 1000) });
       t.watch();

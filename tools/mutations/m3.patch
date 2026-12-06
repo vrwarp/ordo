@@ -1,0 +1,30 @@
+m3: (plan m3; review test-honesty-3) the give-up clock anchored at the arm instead of the GO: the arm stamps the cue's receipt and the first send anchors there. Red: picture-link.test.ts 'a GO to the armed cue gives up 150 ms after the GO, not after the arm (m3)' (the give-up fires at the GO).
+Run: pnpm mutate m3 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > a GO to the armed cue gives up 150 ms after the GO, not after the arm \(m3\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > a GO to the armed cue gives up 150 ms after the GO, not after the arm \(m3\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 8712fc4..360d41d 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -382,7 +382,10 @@ export class PictureLink implements PictureClient {
+         return;
+       }
+     }
+-    if (!this.armed) this.armed = { cue: s.cue, s, picJob: 0, siJob: 0, expectSent: false };
++    if (!this.armed) {
++      this.armed = { cue: s.cue, s, picJob: 0, siJob: 0, expectSent: false };
++      this.giveUp.go(s.cue);
++    }
+     const x = this.armed;
+     if (!x.expectSent) {
+       x.expectSent = true;
+@@ -514,7 +517,7 @@ export class PictureLink implements PictureClient {
+           if (!e.siJob && this.slot.get(s.layer) !== e.siKey) e.siJob = this.sendStandIn(s, 'live', e.go);
+           // A scheduled GO (the hub's `at` ahead): the flip waits for it, and so does the give-up.
+           const wait = s.at - this.d.hubNow();
+-          this.giveUp.sent(e.cue, wait > 0 ? this.d.now() + wait : undefined);
++          this.giveUp.sent(e.cue, wait > 0 ? this.d.now() + wait : undefined, this.giveUp.entry?.receipt);
+         } else {
+           // A re-draw of the cue on screen: no stand-in, no give-up; the old content stays until the new one is held.
+           this.sendFallbackFor(e);
