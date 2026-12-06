@@ -6,6 +6,7 @@ import { type APIRequestContext, type BrowserContext, type Page, expect, test } 
 import type { LinkTraceRecord, LinkTraceSnapshot, RingRecord } from '../apps/output/src/picture-contract.ts';
 import {
   HOLD_BOUND_MS,
+  memoryCeilingMb,
   PICTURE_FIRST_DRAW_MS,
   PING_CONFIRM_MS,
   WATCHDOG_E2E_LIMIT_MS,
@@ -52,7 +53,7 @@ import {
   type RawGo,
   rng,
 } from './ranktest.ts';
-import { gatedWith, reportOnlyFor } from './reportonly.ts';
+import { gatedWith, mainAt3840, reportOnlyFor } from './reportonly.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { PNG } from './png.ts';
@@ -78,6 +79,15 @@ import { keyOf, type SeedApi, seedPicture } from './prerender-seed.ts';
 
 const SLIDES = 14;
 const Q = 'test=1&renderer=2d&res=1920x1080';
+/**
+ * Q153: arms J, K, L and N also run at 3840. Their timing there is report-only on every CPU count and hub (O32,
+ * replacing Q108/Q114's and O27's rules); arm N's memory check at 3840 blocks at MEMORY_CEILING_3840_MB (O33).
+ */
+const RES_4K = '3840x2160';
+/** Whether an arm query's `res` is the 3840 one. */
+const width4k = (res: string) => res === RES_4K;
+/** The arm query at `res` (the 2D compositor, as Q). */
+const qAt = (res: string) => `test=1&renderer=2d&res=${res}`;
 /** RECONSTRUCTION (Q125 "about 0.6-1.3 s"): GO to the full slide after a stand-in, 1.3 s x 1.5. */
 const STANDIN_REPLACE_MS = 2000;
 /**
@@ -1444,6 +1454,29 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     /** One scripted window: a fresh service at `start`, then each GO and its wait; the trace and ring read at the end. */
+    /**
+     * Q153: an arm's failures through the gate (reportonly.ts): blocking unless the shape is report-only (O32: J, K
+     * and L at 3840 on every CPU count and hub), where a failed verdict is printed as the outcome. The verdict's lines
+     * are the arm's counts (lost/GOs a window), its failures, and at 3840 main's counts (O32).
+     */
+    async function gateArm(
+      arm: 'J' | 'K' | 'L',
+      name: string,
+      res: string,
+      counts: string[],
+      fails: string[],
+    ): Promise<void> {
+      const main = width4k(res) ? [mainAt3840(arm)] : [];
+      await gatedWith(
+        name,
+        reportOnlyFor(arm, o.lo, res, { cpus: availableParallelism() }),
+        async () => ({ ok: fails.length === 0, lines: [...counts, ...fails, ...main] }),
+        {
+          deadlineMs: 60_000,
+        },
+      );
+    }
+
     async function runWindow(
       context: BrowserContext,
       arm: string,
@@ -1464,6 +1497,14 @@ export function pictureArms(o: ArmsOptions): void {
       } finally {
         await endLive(p);
       }
+    }
+
+    /** A window's count for a gate verdict (O32 prints it at 3840): lost of GOs, and the lost GOs' classes. */
+    function countLine(arm: string, c: Classification): string {
+      const by = new Map<string, number>();
+      for (const g of c.lost) by.set(g.cls, (by.get(g.cls) ?? 0) + 1);
+      const kinds = [...by].map(([k, n]) => `${n} ${k}`).join(', ');
+      return `${arm}: ${c.lost.length}/${c.gos.length} lost${kinds ? ` (${kinds})` : ''}`;
     }
 
     /** Every GO of a window classed (Q109.a strict) by its GO number, with the give-ups of the trace. */
@@ -1524,93 +1565,104 @@ export function pictureArms(o: ArmsOptions): void {
      * shown only by its stand-in replaced by its full slide within STANDIN_REPLACE_MS while its cue is live (the
      * stand-in-only count printed against off). Printed: the fallback and picture costs, give-up lateness, stand-ins.
      */
-    nightly('arm L: rapid GOs: none lost, the residue against ?picture=off bounded', async ({ context }) => {
-      test.setTimeout(600_000);
-      /**
-       * RECONSTRUCTION: Next every 170 ms (the plan's 150-200 ms), three windows. The tail is STANDIN_REPLACE_MS +
-       * 500 ms (was 1.5 s) so the burst's last GO is live long enough for O22's stand-in rule to judge it.
-       */
-      const L_GAP_MS = 170;
-      const L_WINDOWS = 3;
-      /** RECONSTRUCTION (guidance 3 A7, proposal 2): GOs undrawn with pictures that the off side drew, per window. */
-      const L_RESIDUE_MAX = 2;
-      /**
-       * The hooked window's fallback delay: below the watchdog's hung limit (JOB_HARD_LIMIT_MS 400), as S7b's 300 ms,
-       * and long enough that a 170 ms GO's give-up comes first (its stand-in is shown).
-       */
-      const L_FALLBACK_DELAY_MS = 250;
-      const script = Array.from({ length: SLIDES - 1 }, (_, i) => ({
-        cue: i + 1,
-        waitMs: i === SLIDES - 2 ? STANDIN_REPLACE_MS + 500 : L_GAP_MS,
-      }));
-      const failures: string[] = [];
-      for (let w = 0; w < L_WINDOWS; w++) {
-        const on = await runWindow(context, 'L', script);
-        const off = await runWindow(context, 'L', script, { q: `${Q}&picture=off` });
-        noVerdict(on.s, on.t0);
-        gapCheck(on.s, `arm L window ${w}`, true);
-        const c = classify(`arm L w${w} pictures`, on);
-        const co = classify(`arm L w${w} off`, off);
-        assertAllDrawn(c, `arm L w${w}`);
-        const res = s1Residue(`arm L w${w}`, c, co, { max: L_RESIDUE_MAX });
-        const ex = excusedVerdict(`arm L w${w}`, c, co);
-        const si = standInFlips(on.s.ring, { arm: 'L' });
-        // O22: a GO shown only by its stand-in has its full slide within STANDIN_REPLACE_MS while its cue is live.
-        const rep = standInReplaced(`arm L w${w}`, c, co, STANDIN_REPLACE_MS, on.takenAt);
-        console.log(
-          [
-            ...c.lines,
-            ...co.lines,
-            res.line,
-            ex.line,
-            rep.line,
-            `arm L w${w}: ${si.length} stand-ins (${si.filter((x) => x.replacedAt !== undefined).length} replaced)`,
-            costLine(`arm L w${w}`, on.s),
-            `arm L w${w}: give-up lateness max ${Math.max(0, ...giveupMarks(on.s.trace).map((g) => g.lateness)).toFixed(1)} ms`,
-          ].join('\n'),
-        );
-        if (c.lost.length) failures.push(`w${w}: ${c.lost.length} lost GOs`);
-        const last = c.gos.at(-1)!;
-        if (last.cls !== 'ok') failures.push(`w${w}: the burst's last GO is ${last.cls}`);
-        if (!res.ok) failures.push(`w${w}: ${res.line}`);
-        if (!ex.ok) failures.push(`w${w}: ${ex.line}`);
-        failures.push(...rep.failures);
-        expect(c.gos.length, `w${w}: every GO received`).toBe(script.length);
-      }
-      // O22 reached (review test-honesty-4): a window of rapid jumps with slow pictures and fallbacks, so the GOs
-      // show their stand-ins; each must be replaced by its full slide within STANDIN_REPLACE_MS while its cue is live (the last
-      // GO, live for the tail), and none is lost. The S1 residue is the unhooked windows' rule.
-      {
-        const slow = async (p: Page) => {
-          await hook(p, 'pictureDelay', JK_DECODE_MS, 'decode');
-          await hook(p, 'fallbackDelay', L_FALLBACK_DELAY_MS);
-        };
-        // Every GO a jump of two (its cue was never the armed one), so no picture is prepared before its GO.
-        const jumps = [2, 4, 6, 8, 10, 12, 1, 3, 5, 7, 9, 11, 13].map((cue, i, a) => ({
-          cue,
-          waitMs: i === a.length - 1 ? STANDIN_REPLACE_MS + 500 : L_GAP_MS,
-        }));
-        const on = await runWindow(context, 'L', jumps, { before: slow });
-        const off = await runWindow(context, 'L', jumps, { q: `${Q}&picture=off` });
-        noVerdict(on.s, on.t0);
-        const c = classify('arm L hook pictures', on);
-        const co = classify('arm L hook off', off);
-        assertAllDrawn(c, 'arm L hook');
-        const rep = standInReplaced('arm L hook', c, co, STANDIN_REPLACE_MS, on.takenAt);
-        const si = standInFlips(on.s.ring, { arm: 'L' });
-        console.log(
-          [
-            ...c.lines,
-            rep.line,
-            `arm L hook: ${si.length} stand-ins (${si.filter((x) => x.replacedAt !== undefined).length} replaced)`,
-          ].join('\n'),
-        );
-        if (c.lost.length) failures.push(`hook: ${c.lost.length} lost GOs`);
-        failures.push(...rep.failures);
-        expect(si.length, 'void: the hooked window showed no stand-in (O22 not reached)').toBeGreaterThan(0);
-      }
-      expect(failures, 'arm L').toEqual([]);
-    });
+    for (const res of ['1920x1080', RES_4K])
+      nightly(
+        `arm L${res === RES_4K ? ' 3840' : ''}: rapid GOs: none lost, the residue against ?picture=off bounded`,
+        async ({ context }) => {
+          test.setTimeout(600_000);
+          const q = qAt(res);
+          const name = `arm L${res === RES_4K ? ' 3840' : ''}`;
+          /**
+           * RECONSTRUCTION: Next every 170 ms (the plan's 150-200 ms), three windows. The tail is STANDIN_REPLACE_MS +
+           * 500 ms (was 1.5 s) so the burst's last GO is live long enough for O22's stand-in rule to judge it.
+           */
+          const L_GAP_MS = 170;
+          const L_WINDOWS = 3;
+          /** RECONSTRUCTION (guidance 3 A7, proposal 2): GOs undrawn with pictures that the off side drew, per window. */
+          const L_RESIDUE_MAX = 2;
+          /**
+           * The hooked window's fallback delay: below the watchdog's hung limit (JOB_HARD_LIMIT_MS 400), as S7b's 300 ms,
+           * and long enough that a 170 ms GO's give-up comes first (its stand-in is shown).
+           */
+          const L_FALLBACK_DELAY_MS = 250;
+          const script = Array.from({ length: SLIDES - 1 }, (_, i) => ({
+            cue: i + 1,
+            waitMs: i === SLIDES - 2 ? STANDIN_REPLACE_MS + 500 : L_GAP_MS,
+          }));
+          const failures: string[] = [];
+          const counts: string[] = [];
+          for (let w = 0; w < L_WINDOWS; w++) {
+            const on = await runWindow(context, 'L', script, { q });
+            const off = await runWindow(context, 'L', script, { q: `${q}&picture=off` });
+            noVerdict(on.s, on.t0);
+            gapCheck(on.s, `arm L window ${w}`, true);
+            const c = classify(`${name} w${w} pictures`, on);
+            const co = classify(`${name} w${w} off`, off);
+            assertAllDrawn(c, `${name} w${w}`);
+            const resid = s1Residue(`${name} w${w}`, c, co, { max: L_RESIDUE_MAX });
+            const ex = excusedVerdict(`${name} w${w}`, c, co);
+            const si = standInFlips(on.s.ring, { arm: 'L' });
+            // O22: a GO shown only by its stand-in has its full slide within STANDIN_REPLACE_MS while its cue is live.
+            const rep = standInReplaced(`${name} w${w}`, c, co, STANDIN_REPLACE_MS, on.takenAt);
+            console.log(
+              [
+                ...c.lines,
+                ...co.lines,
+                resid.line,
+                ex.line,
+                rep.line,
+                `${name} w${w}: ${si.length} stand-ins (${si.filter((x) => x.replacedAt !== undefined).length} replaced)`,
+                costLine(`${name} w${w}`, on.s),
+                `${name} w${w}: give-up lateness max ${Math.max(0, ...giveupMarks(on.s.trace).map((g) => g.lateness)).toFixed(1)} ms`,
+              ].join('\n'),
+            );
+            counts.push(`${countLine(`${name} w${w} pictures`, c)}, off ${co.lost.length}/${co.gos.length}`);
+            if (c.lost.length) failures.push(`w${w}: ${c.lost.length} lost GOs`);
+            const last = c.gos.at(-1)!;
+            if (last.cls !== 'ok') failures.push(`w${w}: the burst's last GO is ${last.cls}`);
+            if (!resid.ok) failures.push(`w${w}: ${resid.line}`);
+            if (!ex.ok) failures.push(`w${w}: ${ex.line}`);
+            failures.push(...rep.failures);
+            expect(c.gos.length, `w${w}: every GO received`).toBe(script.length);
+          }
+          // O22 reached (review test-honesty-4): a window of rapid jumps with slow pictures and fallbacks, so the GOs
+          // show their stand-ins; each must be replaced by its full slide within STANDIN_REPLACE_MS while its cue is live (the last
+          // GO, live for the tail), and none is lost. The S1 residue is the unhooked windows' rule.
+          {
+            const slow = async (p: Page) => {
+              await hook(p, 'pictureDelay', JK_DECODE_MS, 'decode');
+              await hook(p, 'fallbackDelay', L_FALLBACK_DELAY_MS);
+            };
+            // Every GO a jump of two (its cue was never the armed one), so no picture is prepared before its GO.
+            const jumps = [2, 4, 6, 8, 10, 12, 1, 3, 5, 7, 9, 11, 13].map((cue, i, a) => ({
+              cue,
+              waitMs: i === a.length - 1 ? STANDIN_REPLACE_MS + 500 : L_GAP_MS,
+            }));
+            const on = await runWindow(context, 'L', jumps, { q, before: slow });
+            const off = await runWindow(context, 'L', jumps, { q: `${q}&picture=off` });
+            noVerdict(on.s, on.t0);
+            const c = classify(`${name} hook pictures`, on);
+            const co = classify(`${name} hook off`, off);
+            assertAllDrawn(c, `${name} hook`);
+            const rep = standInReplaced(`${name} hook`, c, co, STANDIN_REPLACE_MS, on.takenAt);
+            const si = standInFlips(on.s.ring, { arm: 'L' });
+            console.log(
+              [
+                ...c.lines,
+                rep.line,
+                `${name} hook: ${si.length} stand-ins (${si.filter((x) => x.replacedAt !== undefined).length} replaced)`,
+              ].join('\n'),
+            );
+            counts.push(`${countLine(`${name} hook pictures`, c)}, off ${co.lost.length}/${co.gos.length}`);
+            if (c.lost.length) failures.push(`hook: ${c.lost.length} lost GOs`);
+            failures.push(...rep.failures);
+            expect(si.length, 'void: the hooked window showed no stand-in (O22 not reached)').toBeGreaterThan(
+              0,
+            );
+          }
+          await gateArm('L', name, res, counts, failures);
+        },
+      );
 
     /**
      * J/K's late-picture hook: each picture decode starts this long late (a slow decode; a cancel meanwhile drops it).
@@ -1631,7 +1683,7 @@ export function pictureArms(o: ArmsOptions): void {
       arm: string,
       w: { s: Snap; t0: number; takenAt: number },
       hooked: boolean,
-    ): string[] {
+    ): { count: string; fails: string[] } {
       noVerdict(w.s, w.t0);
       gapCheck(w.s, arm, !hooked);
       const c = classify(arm, w);
@@ -1660,7 +1712,7 @@ export function pictureArms(o: ArmsOptions): void {
         if (g.successorAt - g.at >= STANDIN_REPLACE_MS)
           out.push(`${arm}: GO ${g.index} cue ${g.cue} ended on its stand-in`);
       out.push(...rank.map((x) => `${arm}: rank ${x}`));
-      return out;
+      return { count: countLine(arm, c), fails: out };
     }
 
     /**
@@ -1670,60 +1722,65 @@ export function pictureArms(o: ArmsOptions): void {
      * end state of a GO followed by 2 s of quiet, and the Q119 rank on the asset side (no armed job of a later cue
      * starts before a GO's first live job).
      */
-    nightly('arm J: random-order GOs: none lost, never stale, live jobs first', async ({ context }) => {
-      test.setTimeout(600_000);
-      const SEED = Number(process.env.ARM_J_SEED ?? 20261204);
-      const r = rng(SEED);
-      const script: { cue: number; waitMs: number }[] = [];
-      let prev = 0;
-      for (let i = 0; i < 30; i++) {
-        let cue = Math.floor(r() * SLIDES);
-        if (cue === prev) cue = (cue + 1) % SLIDES;
-        prev = cue;
-        script.push({ cue, waitMs: i === 29 ? 2500 : 400 + Math.floor(r() * 1100) });
-      }
-      console.log(`arm J seed ${SEED}: ${script.map((x) => `${x.cue}/${x.waitMs}`).join(' ')}`);
-      const fails: string[] = [];
-      fails.push(...judgeScripted('arm J', await runWindow(context, 'J', script), false));
-      fails.push(
-        ...judgeScripted(
-          'arm J hook',
-          await runWindow(context, 'J', script, {
-            before: (p) => hook(p, 'pictureDelay', JK_DECODE_MS, 'decode'),
-          }),
-          true,
-        ),
+    for (const res of ['1920x1080', RES_4K])
+      nightly(
+        `arm J${res === RES_4K ? ' 3840' : ''}: random-order GOs: none lost, never stale, live jobs first`,
+        async ({ context }) => {
+          test.setTimeout(600_000);
+          const q = qAt(res);
+          const name = `arm J${res === RES_4K ? ' 3840' : ''}`;
+          const SEED = Number(process.env.ARM_J_SEED ?? 20261204);
+          const r = rng(SEED);
+          const script: { cue: number; waitMs: number }[] = [];
+          let prev = 0;
+          for (let i = 0; i < 30; i++) {
+            let cue = Math.floor(r() * SLIDES);
+            if (cue === prev) cue = (cue + 1) % SLIDES;
+            prev = cue;
+            script.push({ cue, waitMs: i === 29 ? 2500 : 400 + Math.floor(r() * 1100) });
+          }
+          console.log(`arm J seed ${SEED}: ${script.map((x) => `${x.cue}/${x.waitMs}`).join(' ')}`);
+          const plain = judgeScripted(name, await runWindow(context, 'J', script, { q }), false);
+          const hooked = judgeScripted(
+            `${name} hook`,
+            await runWindow(context, 'J', script, {
+              q,
+              before: (p) => hook(p, 'pictureDelay', JK_DECODE_MS, 'decode'),
+            }),
+            true,
+          );
+          await gateArm('J', name, res, [plain.count, hooked.count], [...plain.fails, ...hooked.fails]);
+        },
       );
-      expect(fails, 'arm J').toEqual([]);
-    });
 
     /**
      * Arm K (RECONSTRUCTION, as J): revisits (A, B, A, B: a late result of the first visit must never serve the
      * second, gen matching) and jumps of +5/-7 to unprepared cues, without and with the late-picture hook.
      */
-    nightly(
-      'arm K: revisits and jumps: none lost, a first visit never serves a revisit',
-      async ({ context }) => {
-        test.setTimeout(600_000);
-        const cues = [3, 4, 3, 4, 9, 2, 7, 0, 5, 6, 5, 6, 11, 4, 9, 2, 7, 8, 7, 8, 13, 6, 11, 4, 9];
-        const script = cues.map((cue, i) => ({
-          cue,
-          waitMs: i === cues.length - 1 ? 2500 : i % 4 < 2 ? 450 : 900,
-        }));
-        const fails: string[] = [];
-        fails.push(...judgeScripted('arm K', await runWindow(context, 'K', script), false));
-        fails.push(
-          ...judgeScripted(
-            'arm K hook',
+    for (const res of ['1920x1080', RES_4K])
+      nightly(
+        `arm K${res === RES_4K ? ' 3840' : ''}: revisits and jumps: none lost, a first visit never serves a revisit`,
+        async ({ context }) => {
+          test.setTimeout(600_000);
+          const q = qAt(res);
+          const name = `arm K${res === RES_4K ? ' 3840' : ''}`;
+          const cues = [3, 4, 3, 4, 9, 2, 7, 0, 5, 6, 5, 6, 11, 4, 9, 2, 7, 8, 7, 8, 13, 6, 11, 4, 9];
+          const script = cues.map((cue, i) => ({
+            cue,
+            waitMs: i === cues.length - 1 ? 2500 : i % 4 < 2 ? 450 : 900,
+          }));
+          const plain = judgeScripted(name, await runWindow(context, 'K', script, { q }), false);
+          const hooked = judgeScripted(
+            `${name} hook`,
             await runWindow(context, 'K', script, {
+              q,
               before: (p) => hook(p, 'pictureDelay', JK_DECODE_MS, 'decode'),
             }),
             true,
-          ),
-        );
-        expect(fails, 'arm K').toEqual([]);
-      },
-    );
+          );
+          await gateArm('K', name, res, [plain.count, hooked.count], [...plain.fails, ...hooked.fails]);
+        },
+      );
 
     /**
      * Arm Q (Q110.c/Q106, plan 1.1): a 3840 window (`?res=3840x2160`) shows the 1920 picture UPSCALED to fill it: the
@@ -1793,71 +1850,88 @@ export function pictureArms(o: ArmsOptions): void {
      * hubs: the flip ring and the link trace dropped nothing and kept at least half their capacity free, no GO lost,
      * memory inside N_CEILING_BYTES and not growing past N_GROWTH (late third median over early third median), and
      * the sampling finished before its deadline. The judging runs under `gatedWith` with a deadline (a hang fails).
+     * At 3840 the memory gate blocks at O33's 800 MB on every hub and CPU count; the lost GOs (the timing) are
+     * report-only there (O32) and printed against main's.
      */
-    nightly('arm N: 222 GOs: no ring wrapped, none lost, memory bounded', async ({ context, browser }) => {
-      test.setTimeout(900_000);
-      const N_GOS = 222;
-      const N_GAP_MS = 1500;
-      /**
-       * RECONSTRUCTION (memsample.ts: the arm names its bounds): the ceiling is the largest summed PSS of the first two
-       * runs (2026-12-04, 2 CPUs: 518 MB without LibreOffice, 506 MB with it, both in the warm-up) x 1.3, rounded up;
-       * the growth ratio guidance 24's 1.15 (late/early medians of those runs: 449.6/445.4, 458.7/449.2 MB).
-       */
-      const N_CEILING_BYTES = Number(process.env.ARM_N_CEILING_MB ?? 680) * 1024 * 1024;
-      const N_GROWTH = 1.15;
-      const p = await liveOn(context, 0);
-      try {
-        const read = procPssReader(browser);
-        const t0 = await p.evaluate(() => performance.timeOrigin + performance.now());
-        const sampling = sampleMemory(read, { count: 36, everyMs: 10_000, deadlineMs: 400_000 });
-        for (let i = 1; i <= N_GOS; i++) {
-          await goTo(i % SLIDES);
-          await p.waitForTimeout(N_GAP_MS);
-        }
-        const samples = await sampling;
-        const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
-        const res = reportOnlyFor('N', o.lo, '1920x1080');
-        await gatedWith(
-          'arm N',
-          res,
-          async () => {
-            const s = await snap(p, 'N');
-            noVerdict(s, t0);
-            gapCheck(s, 'arm N', true);
-            const c = classify('arm N', { s, t0, takenAt });
-            assertAllDrawn(c, 'arm N');
-            const mem = memBounds(samples, {
-              arm: 'arm N',
-              warmup: 3,
-              ceilingBytes: N_CEILING_BYTES,
-              growthRatio: N_GROWTH,
-            });
-            const head = (x: { records: unknown[]; capacity: number }) => x.records.length * 2 <= x.capacity;
-            const bal = await bitmapCheck(p, 'arm N', N_GOS);
-            const lines = [
-              ...c.lines,
-              mem.line,
-              bal.line,
-              `arm N: memory samples (MB) ${samples.samples.map((x) => (x.bytes / 1048576).toFixed(0)).join(' ')}`,
-              `arm N: flip ring ${s.ring.records.length} of ${s.ring.capacity}, link trace ${s.trace.records.length} of ${s.trace.capacity}`,
-            ];
-            return {
-              ok:
-                c.lost.length === 0 &&
-                c.gos.length === N_GOS &&
-                mem.ok &&
-                bal.ok &&
-                head(s.ring) &&
-                head(s.trace),
-              lines,
-            };
-          },
-          { deadlineMs: 120_000 },
-        );
-      } finally {
-        await endLive(p);
-      }
-    });
+    for (const res of ['1920x1080', RES_4K])
+      nightly(
+        `arm N${res === RES_4K ? ' 3840' : ''}: 222 GOs: no ring wrapped, none lost, memory bounded`,
+        async ({ context, browser }) => {
+          test.setTimeout(900_000);
+          const name = `arm N${res === RES_4K ? ' 3840' : ''}`;
+          const N_GOS = 222;
+          const N_GAP_MS = 1500;
+          /**
+           * The ceiling (memsample.ts: the arm names its bounds) is picture-contract.ts's `memoryCeilingMb`: Q114's
+           * MEMORY_CEILING_1080_MB (680, unchanged) at 1080 and O33's MEMORY_CEILING_3840_MB (800) at 3840. The growth
+           * ratio guidance 24's 1.15 (late/early medians of the first runs: 449.6/445.4, 458.7/449.2 MB).
+           */
+          const [w, h] = res.split('x').map(Number) as [number, number];
+          const N_CEILING_BYTES = memoryCeilingMb(w, h) * 1024 * 1024;
+          const N_GROWTH = 1.15;
+          const p = await liveOn(context, 0, 0, qAt(res));
+          try {
+            const read = procPssReader(browser);
+            const t0 = await p.evaluate(() => performance.timeOrigin + performance.now());
+            const sampling = sampleMemory(read, { count: 36, everyMs: 10_000, deadlineMs: 400_000 });
+            for (let i = 1; i <= N_GOS; i++) {
+              await goTo(i % SLIDES);
+              await p.waitForTimeout(N_GAP_MS);
+            }
+            const samples = await sampling;
+            const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
+            let c: Classification | undefined;
+            // Blocking at every size and hub (O33 at 3840): every GO received and drawn, the bitmaps balanced, the
+            // rings at most half full, and the memory inside the ceiling and its growth ratio.
+            await gatedWith(
+              `${name} memory`,
+              null,
+              async () => {
+                const s = await snap(p, 'N');
+                noVerdict(s, t0);
+                gapCheck(s, 'arm N', true);
+                c = classify(name, { s, t0, takenAt });
+                assertAllDrawn(c, name);
+                const mem = memBounds(samples, {
+                  arm: name,
+                  warmup: 3,
+                  ceilingBytes: N_CEILING_BYTES,
+                  growthRatio: N_GROWTH,
+                });
+                const head = (x: { records: unknown[]; capacity: number }) =>
+                  x.records.length * 2 <= x.capacity;
+                const bal = await bitmapCheck(p, name, N_GOS);
+                const lines = [
+                  ...c.lines,
+                  countLine(name, c),
+                  mem.line,
+                  bal.line,
+                  `${name}: memory samples (MB) ${samples.samples.map((x) => (x.bytes / 1048576).toFixed(0)).join(' ')}`,
+                  `${name}: flip ring ${s.ring.records.length} of ${s.ring.capacity}, link trace ${s.trace.records.length} of ${s.trace.capacity}`,
+                ];
+                return {
+                  ok: c.gos.length === N_GOS && mem.ok && bal.ok && head(s.ring) && head(s.trace),
+                  lines,
+                };
+              },
+              { deadlineMs: 120_000 },
+            );
+            // The lateness: blocking at 1080, report-only at 3840 (O32), printed against main's at 3840.
+            const lost = c!;
+            await gatedWith(
+              `${name} timing`,
+              reportOnlyFor('N', o.lo, res, { cpus: availableParallelism() }),
+              async () => ({
+                ok: lost.lost.length === 0,
+                lines: [countLine(name, lost), ...(width4k(res) ? [mainAt3840('N')] : [])],
+              }),
+              { deadlineMs: 10_000 },
+            );
+          } finally {
+            await endLive(p);
+          }
+        },
+      );
 
     if (!o.lo)
       /**

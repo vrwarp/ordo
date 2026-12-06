@@ -554,10 +554,10 @@ prerender test that passed only on its retry counts as a failure.
 The arms judge from pure helpers that have unit tests of their own on synthetic data (`e2e/*.test.ts`, run by
 `pnpm test`): `flipring.ts` (no dropped ring records, real stalled frames, the hold verdict of Q112.a/Q116.a, the
 strict lost-GO classes of Q109.a and the S1 residue), `causalcheck.ts` (arm I's causal rule, Q115.a, Q113.a, Q117),
-`memsample.ts` (arm N's memory samples with a deadline), `reportonly.ts` (report-only exactly per Q108, Q114 and
-Q109.b; a blocking arm that hangs fails; NOT YET REACHED: only arm N at 1920x1080 calls it, and no arm runs J, K, L
-or N at 3840 or arm L on WebGPU over SwiftShader, so the Q108/Q114/Q109.b shapes are unreachable until those arms
-exist, review test-honesty-5, an owner question) and `ranktest.ts` (arm E's one-sided Mann-Whitney test with its A/A and
+`memsample.ts` (arm N's memory samples with a deadline), `reportonly.ts` (report-only exactly per O32 and
+Q109.b: the timing of arms J, K, L and N at 3840 on every CPU count and hub, printed with main's counts, O32 replacing
+Q108/Q114's and O27's rules; arm N's memory check at 3840 blocks at 800 MB through its own gate, O33; a blocking arm
+that hangs fails; arm L on WebGPU over SwiftShader is not run here, no GPU) and `ranktest.ts` (arm E's one-sided Mann-Whitney test with its A/A and
 power checks, Q102.a, Q103.a; arm E prints it and does not gate, Q105.b). Each rule has a committed mutation under
 `tools/mutations/` that turns its unit test red. `pnpm mutate <id> --run` applies one, runs its `Run:` lines and
 reverts; it is red only when every `Expect:` line matches a failed test of the JSON report (any other non-zero exit
@@ -618,6 +618,8 @@ catalogue (325 patches at 0.13.0, each naming its red test).
 | O21        | a generation that never beats is never judged SILENT                    | o21                          | unit   |
 | O22        | a stand-in-only GO never replaced while its cue is live (arm L)         | fx4                          | e2e    |
 | O28        | a picture or stand-in not scaled to the window on receipt (per frame)   | o28 (L2), o28u, m17          | both   |
+| O32        | 3840 timing arms blocking off the LO hub; any arm report-only at 3840   | o32, e12                     | unit   |
+| O33        | arm N's 3840 memory ceiling left at the 1080 figure (680 MB)            | o33                          | both   |
 
 Arms J, K and L are red under fx3 only, a timing fault (m23 against arm L, m24 and a 200 ms debounce of the
 link's sync against J, K and L stayed green): what J's rank check and K's revisit check would catch alone is
