@@ -408,3 +408,8 @@ Owner answers, 2026-12-06 (Q156-Q158), and orchestrator decision O31:
 - **O29 (Q156).** O24 is closed: units-live :192 failed 25/40 at head and 31/40 on main, run alternately on 2 pinned CPUs. Main's rate is listed in the PR as a pre-existing 2-CPU limit. The bound is not loosened.
 - **O30 (Q157).** O23 is closed: the 'never showed cue 1' form did not reproduce (0/40 head, 0/20 main; 2 of 60 head runs over both sessions). The PR states the earlier 2 failures, that they did not reproduce, and the white-screen rates on both.
 - **O31.** After O28, the 3840 arms are re-run on 4 CPUs. The hooked windows and arm N, which main cannot run, block on 4 CPUs by O27. If they still fail there after O28, the cause is found and fixed; if the fix would conflict with a recorded decision, it is asked.
+
+Owner answers, 2026-12-06 (Q159, Q160):
+
+- **O32 (Q159).** O28's pre-scale in the render worker stays as built (3ab8257). The 3840 timing arms (J, K, L, N, including the hooked windows) are report-only on every CPU count and hub; they are committed, run, and their counts printed against main's. The PR lists the 3840 timing gap against main (J and K on 2 CPUs) as a known regression. This replaces O27's and O31's blocking rule for 3840 timing. Nothing is decoded above 1920 in the asset worker (Q110.c stands). The 1920 arms stay blocking as before.
+- **O33 (Q160).** The Q114 memory ceiling at 3840 is raised to 800 MB; the 1080 ceiling is unchanged. Arm N's memory check at 3840 blocks at 800 MB (its lateness is report-only by O32). The constants block, ADR 0017 and the PR state the new 3840 figure.
