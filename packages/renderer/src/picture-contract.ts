@@ -383,7 +383,9 @@ export type FlipCue = {
  * The cue's armed targets: from now until its `flipCue`, no later offer (the next cue's arm) evicts any of these
  * keys from its layer (the eviction-safe stack). A newer `expectFlip` replaces the set. Also opens each layer's
  * stand-in slot for `cue` (D3) and makes the render side's present step run every frame until the cue flips or a
- * newer cue is expected.
+ * newer cue is expected. `go` 0: the next cue's arm. `go` > 0: a GO's expectFlip (a newer cue): every older cue's
+ * pending stand-in flip, and an older pending real flip on a layer it names, is dropped (Q131: never an older cue
+ * after a newer GO).
  */
 export type ExpectFlip = { t: 'expectFlip'; layers: FlipLayer[]; cue: number; go: number };
 

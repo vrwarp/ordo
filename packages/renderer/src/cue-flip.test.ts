@@ -188,7 +188,8 @@ describe('CueFlips', () => {
     const t = setup();
     t.offer(1, 'A');
     t.cf.flipCue(t.cue(1, [[1, 'A']], 100));
-    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'N' }], cue: 2, go: 2 });
+    // the next cue's arm (go 0; a GO's expectFlip carries its go > 0 and drops older pending flips)
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'N' }], cue: 2, go: 0 });
     t.offer(1, 'N'); // queued behind the held A
     t.offer(1, 'Z'); // the queue holds the protected N: Z let go
     expect(t.layers[1]!.heldKeys()).toEqual({ live: '', armed: 'A', queued: 'N' });
@@ -517,6 +518,90 @@ describe('CueFlips', () => {
     expect(t.live()[1]).toBe('si:N');
     expect(t.flips().map((r) => r.cue)).toEqual([2]);
     expect(t.layers[1]!.holdKey).toBe('');
+  });
+
+  it("a newer GO's expectFlip drops an older cue's pending stand-in flip: the older cue never shows after it", () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(5, [[1, 'A']], 0, 1), 0);
+    t.frame(10);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'F6' }], cue: 6, go: 6 });
+    t.standIn(1, 'si:F6', 6);
+    t.cf.flipCue(t.flipCue(6, [{ layer: 1, key: 'si:F6', standIn: true }], 170, 2, 6), 170);
+    // GO 7 (pictured, nothing held): only its expectFlip reaches the render worker before the next frame
+    t.cf.expectFlip(
+      {
+        t: 'expectFlip',
+        layers: [
+          { layer: 1, key: 'F7' },
+          { layer: 1, key: 'P7' },
+        ],
+        cue: 7,
+        go: 7,
+      },
+      172,
+    );
+    t.frame(180);
+    t.frame(197);
+    expect(t.live()[1]).toBe('A');
+    expect(t.flips().map((r) => r.cue)).toEqual([5]);
+  });
+
+  it("a newer GO's expectFlip drops an older cue's acked real flip still pending", () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(5, [[1, 'A']], 0, 1), 0);
+    t.frame(10);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'F6' }], cue: 6, go: 6 });
+    t.offer(1, 'F6');
+    t.cf.flipCue(t.cue(6, [[1, 'F6']], 165, 2), 165);
+    t.cf.expectFlip(
+      {
+        t: 'expectFlip',
+        layers: [
+          { layer: 1, key: 'F7' },
+          { layer: 1, key: 'P7' },
+        ],
+        cue: 7,
+        go: 7,
+      },
+      168,
+    );
+    t.frame(180);
+    expect(t.live()[1]).toBe('A');
+    expect(t.flips().map((r) => r.cue)).toEqual([5]);
+    expect(t.layers[1]!.holdKey).toBe('');
+  });
+
+  it("the next cue's arm (expectFlip go 0) keeps the live cue's pending stand-in flip", () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(5, [[1, 'A']], 0, 1), 0);
+    t.frame(10);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'F6' }], cue: 6, go: 6 });
+    t.standIn(1, 'si:F6', 6);
+    t.cf.flipCue(t.flipCue(6, [{ layer: 1, key: 'si:F6', standIn: true }], 170, 2, 6), 170);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P7' }], cue: 7, go: 0 }, 172);
+    t.frame(180);
+    expect(t.live()[1]).toBe('si:F6');
+  });
+
+  it("a base-path flip (a plain GO) drops an older cue's pending stand-in flip on the slide layer", () => {
+    const t = setup();
+    const S = 1;
+    t.offer(S, 'A');
+    t.cf.flipCue(t.cue(5, [[S, 'A']], 0, 1), 0);
+    t.frame(10);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: S, key: 'F6' }], cue: 6, go: 6 });
+    t.standIn(S, 'si:F6', 6);
+    t.cf.flipCue(t.flipCue(6, [{ layer: S, key: 'si:F6', standIn: true }], 170, 2, 6), 170);
+    // GO 7, plain and not armed: main's flip of slide-7 (content not there yet)
+    t.layers[S]!.requestFlip('slide-7', 172, 0, 172);
+    t.cf.baseFlip(S, 'slide-7', 172, 7);
+    t.frame(180);
+    t.frame(197);
+    expect(t.live()[S]).toBe('A');
+    expect(t.flips().map((r) => r.cue)).toEqual([5]);
   });
 
   it('an offer evicted by a later one is reported gone before the newcomer is held, on one seq', () => {

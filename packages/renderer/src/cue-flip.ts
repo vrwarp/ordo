@@ -256,6 +256,8 @@ export class CueFlips<B> {
   }
 
   expectFlip(m: ExpectFlip, at = monoNow()): void {
+    // A GO's expectFlip (go > 0; an arm sends go 0) is a newer cue: no older cue's pending flip shows after it.
+    if (m.go > 0) this.dropOlder(m.cue, m.layers);
     for (const ls of this.host.layers) ls.expectFlip('');
     for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
     this.expectCue = m.cue;
@@ -322,6 +324,29 @@ export class CueFlips<B> {
     this.prune(at);
   }
 
+  /**
+   * A newer GO of `cue` (Q131, plan 1.2): every older cue's pending stand-in flip is cancelled on every layer, and an
+   * older pending real flip on a layer the GO names is cancelled unless its key is one of the GO's targets there.
+   * The dropped cues settle as superseded on the next frame (holds released, no ring flip); the previous frame stays.
+   */
+  private dropOlder(cue: number, targets: readonly FlipLayer[]): void {
+    const layers = this.host.layers;
+    for (let i = 0; i < layers.length; i++) {
+      const si = this.standInFlipCue[i]!;
+      if (si !== -1 && si !== cue) {
+        layers[i]!.cancelStandInFlip();
+        this.standInFlipCue[i] = -1;
+      }
+    }
+    for (const x of targets) {
+      const ls = layers[x.layer];
+      if (!ls?.flipPending) continue;
+      if (targets.some((y) => y.layer === x.layer && y.key === ls.flipKey)) continue;
+      if (this.flipOwner(x.layer, ls.flipKey) === cue) continue;
+      ls.cancelFlip();
+    }
+  }
+
   /** The cue of the pending real flip of `key` on `layer`; -1 when no B1 cue asked for it (the base path). */
   private flipOwner(layer: number, key: string): number {
     for (let i = this.pending.length - 1; i >= 0; i--) {
@@ -338,6 +363,13 @@ export class CueFlips<B> {
    */
   baseFlip(layer: number, key: string, _at: number, cue?: number): void {
     if (layer !== LAYER_INDEX.slide || cue === undefined) return;
+    // A plain GO of a newer cue: an older cue's pending stand-in flip on the layer never shows after it (its real
+    // pending flip was replaced by this flip's own `requestFlip`).
+    const si = this.standInFlipCue[layer]!;
+    if (si !== -1 && si !== cue) {
+      this.host.layers[layer]!.cancelStandInFlip();
+      this.standInFlipCue[layer] = -1;
+    }
     this.base = { key, cue };
   }
 

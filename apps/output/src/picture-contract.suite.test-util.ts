@@ -392,7 +392,7 @@ export function renderSideContract(
         const r = make();
         withStandIn(r); // cue 1 expected, SI in the slot
         flip(r, { seq: 1, cue: 1, go: 1, layers: [si(1)], at: 150 }, 10); // cue 1 held (the GO, +150 pending)
-        exp(r, 2, 1, [{ layer: 1, key: 'N' }], 20); // the next cue's expectFlip after the ack (D4)
+        exp(r, 2, 0, [{ layer: 1, key: 'N' }], 20); // the next cue's arm (go 0) after the ack (D4)
         r.offer(1, standInKey('G'), 21, { standIn: { cue: 2 } }); // the expected cue's stand-in: refused
         expect(r.standIn(1)).toBe(SI);
         r.frame(156, 16);

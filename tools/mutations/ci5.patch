@@ -4,13 +4,13 @@ Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip o
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip superseded before it presents \(another key went live\) records nothing
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index 93735f0..ebc1283 100644
+index 71eb06f..16fc0d9 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -338,6 +338,7 @@ export class CueFlips<B> {
-    */
-   baseFlip(layer: number, key: string, _at: number, cue?: number): void {
-     if (layer !== LAYER_INDEX.slide || cue === undefined) return;
+@@ -371,6 +371,7 @@ export class CueFlips<B> {
+       this.host.layers[layer]!.cancelStandInFlip();
+       this.standInFlipCue[layer] = -1;
+     }
 +    if (key !== '') return;
      this.base = { key, cue };
    }
