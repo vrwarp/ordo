@@ -1184,7 +1184,19 @@ export function assetSideContract(
           check();
           expect([...waiting]).toEqual([]); // liveness: every key not cancelled started
         }),
-        { numRuns: 200 },
+        {
+          numRuns: 200,
+          // f21's shrunk counterexample, always run first (review test-honesty-6: random runs alone missed it once).
+          examples: [
+            [
+              [
+                { op: 'push', rank: 0 },
+                { op: 'push', rank: 0 },
+                { op: 'push', rank: 1 },
+              ],
+            ],
+          ],
+        },
       );
     });
 
@@ -1437,6 +1449,14 @@ export function assetSideContract(
                   { op: 'rerank', pick: 0 },
                 ],
               ], // f36
+              [
+                [
+                  { op: 'push', rank: 2 },
+                  { op: 'wait', ms: 10 },
+                  { op: 'admit', inMs: 20, w: 30 },
+                  { op: 'wait', ms: 30 },
+                ],
+              ], // f14: an armed job started before a window is not delivered inside it (review test-honesty-6)
             ],
           },
         );
