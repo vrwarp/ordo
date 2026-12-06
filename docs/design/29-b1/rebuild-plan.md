@@ -397,3 +397,7 @@ Two reviews were received (R1 "round-8 defects", R2 "plan/process"); items are l
 - **O24 (F-I2).** units-live :192 fails 8-10 of 10 at head against 4 of 10 on main, on 2 pinned CPUs, with pictures on or off. The difference between head and main is found and fixed before merge. Main's own 4 of 10 is listed in the PR as a pre-existing 2-CPU limit. The bound is not loosened.
 - **O25 (F-I4).** Where the device cannot bake (deviceCanBake false: the demo, phones), the import card and the PowerPoint report use the W2 wording, 'made on a computer with Chrome or Edge'.
 - **O26 (Q154).** Arms J, K and L may be shown red by a timing mutation only (fx3). Their rank and revisit rules stay held by unit mutations (guidance 24 G3.B4), and the PR says so.
+
+Owner answer, 2026-12-06 (Q155):
+
+- **O27 (Q155).** The four 3840 arms (J, K, L, N) are first run on main at 3840 on 2 pinned CPUs without LibreOffice, with the ?picture=off sides, by the same harness and counts. If main also loses or lates GOs there, the 3840 arms block only on the full 4-CPU run and are report-only on 2 CPUs, and the PR prints both sides' counts. If main keeps up on 2 CPUs where head does not, it is a regression and is found and fixed before merge. No bound is loosened.
