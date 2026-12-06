@@ -1,0 +1,269 @@
+# B1 rebuild, step Fix: the review's findings
+
+Worktree /home/user/wt/Fix, branch b1r/Fix from origin/claude/gallant-cray-w126y8 at fa54d70 (the reviewed head).
+Inputs: the five lens returns after verification (`*.verified.json`) and the critic's return (`critic.json`) in
+the session scratchpad's `b1r/review/`. Every finding with verdict confirmed or unclear, and every critic finding,
+is listed in the outcomes below (the JSON is copied at the end). Owner questions are in this step's asks.
+
+Machine: 4 CPUs (nproc). Unit runs `taskset -c 2,3 nice -n 19` unless stated; heavy runs (builds, e2e, browser
+tests, the whole unit suite) under `flock /dev/shm/b1/heavy.lock`, e2e pinned `taskset -c 0,1`, not niced.
+
+## 1. Code fixes, each red first
+
+Each fix commit also refreshes the committed mutations its code change made stale (tools/mutate.test.ts 'applies to
+the code as it stands'), so no commit of the step is red there; the refreshed unit mutations were re-run (section 3).
+
+- correctness-2 (6d85fde, cue-flip.ts). A GO's expectFlip (go > 0; the arm sends go 0) drops every older cue's
+  pending stand-in flip and an older pending real flip on a layer it names; main's base flip of a newer slide cue
+  drops an older stand-in flip. Red first (the review's three probes, now cases on real LayerStacks):
+  `expected 'si:F6' to be 'A'`, `expected 'F6' to be 'A'`, `expected 'si:F6' to be 'A'` (3 failed | 32 passed).
+  Two fixtures that sent the next cue's ARM as a GO's expectFlip (cue-flip 'does not unprotect', contract S5b) now
+  send go 0, as PictureLink.arm does.
+- correctness-1 (8b769fd, live-state, operator SlideGrid, protocol digest). Q76.a, the recorded decision in force for
+  B1: slide.editText is refused on a slide with a pre-render record; the hotfix item is not offered and a disabled
+  entry reads 'Edit words: fix its text in the editor after the service'. Red first: `expected 'New words' to be
+  'Verse 1'`. The shared-source digest is recorded at 0.12.5 in the same commit (219ac122...), the 0.13.0 bump covers
+  it. Q152 asks the owner to confirm refuse vs accept-and-drop-the-picture.
+- ordering-1 (56f4a4b, picture-link.ts, link-core.ts). A GO BACK releases the older cue's live fallback that
+  LinkCore still tracks (the armed plan names it): cancel before the new GO's R0 job, key forgotten. Red first: the
+  new case's cancel index -1 (the stream was [cancel pic+si only], job sl|m1||0|s1|, picture, standIn).
+- ordering-2 (8436ce3, watchdog.ts, picture-link.ts). Q139 over O4 (Q139 says it refines O4): the watch carries the
+  link's time and a generation that never beats is SILENT at its fresh grace from it. Red first: `expected 'ok' to
+  be 'silent'` (watch at 1000, now 1400). The L1 case 'an asset worker gone for good' pinned 'never restarted
+  again'; it now expects restarts [0, 1] and then the 2-per-60 s budget (no loop over 120 s).
+- performance-1, -2 (874b677, stacks.ts, asset.worker.ts, picture-link.ts). pictureDecodeSize / pictureScale; a
+  render 'refused' pictureGone fails the picture. Red first: `1680x944: expected false to be true` (the scan
+  refused 1840 sizes with the old rule) and the link case `expected false to be true` (hasFailed).
+- ordering-4 (6dc6041, giveup-clock.ts, picture-link.ts). Red first: `expected 175 to be 150` (render delay 25 ms).
+- ordering-3 (465e8df, picture-link.ts). Red first: `cue 1 presented within 120 ms of its GO: expected 0 to be
+  greater than 0` (link hub clock 500 ms ahead). The scheduled-GO case checks the screen instead of `at`.
+- performance-4 (5ad79c6). Red first: `expected { afterFrame: 'unmarked', ... } to deeply equal { afterFrame:
+  'hot', ... }`.
+
+## 2. Docs, CI and privacy
+
+- ci-ops-docs-privacy-2, -7 (40572c0): code and tool comments cite design/29 and ADR 0017, not docs/design/29-b1;
+  no product comment names the rebuild's roles; armh-batch.sh's ledger lives beside its logs.
+- ci-ops-docs-privacy-1 (2f4a997): the folder scrubbed of model names, scratchpad and journal paths, run ids, the
+  session uuid and the private link (placeholders). Check at the head: the lens-5 greps (the model family words,
+  the session scratchpad and journal path prefixes, run ids, artifact links, the session uuid) find nothing outside
+  main's docs/README.md link and the audio codec. The O10 trim is the landing step's.
+- ci-ops-docs-privacy-6 (73dadcf): nightly.yml pull_request paths cover the rest of the picture chain.
+- critic-1, ci-ops-docs-privacy-5, -8, test-honesty-9, performance-3 (2534a78): release-notes-draft.md has the
+  watchdog numbers of Q143-Q146, Q76.a, and a 'Not verified' section (the critic's list verbatim, F-I1..F-I4, arm
+  I's Q118 rate unmeasured at the head, goldens CI only, WebGPU and pptx-media :133, the @nightly evidence, arm N's
+  slope, the pre-flip safety arm as a pin, bitmap balance coverage, the WebGPU stand-in upload).
+- test-honesty-5 (f0882ab, part): design/23 and nightly.yml say only arm N judges under a deadline and that the
+  report-only shapes are unreached.
+
+## 3. Tests and mutations
+
+- test-honesty-1 (cce5b37): S7a and P1 error judge the ring's fallback flip less the worker's draw. Heavy run
+  2026-12-06 04:05-04:11Z, build then `pnpm mutate m18f --run` (baseline and mutant, taskset -c 0,1, retries 0,
+  hub without LibreOffice, 1 run each). Baseline: 'S7a: fallback on screen at +35.8 ms, its draw 15.2 ms (started
+  +3.5): 20.6 <= 183.3 ok'; 'P1 error: fallback on screen at +13.1 ms, its draw 5.9 ms (started +7.7): 7.2 <= 183.3
+  ok' (2 passed). m18f: 'S7a: fallback on screen at +1019.3 ms, its draw 2.1 ms (started +1001.4): 1017.2 <= 183.3
+  FAIL'; 'P1 error: [["standin",184],["fallback",1033]] ... 1024.5 <= 183.3 FAIL'; 'm18f run 1 2/2 red, every
+  Expect matched'.
+- test-honesty-2, -3 (19a24c3, ef0578f, 609750a): a mixed-service stream case and m13 ('red, 1/78 failed, every
+  Expect matched'); m1, m3 (with a new give-up case: `expected +0 to be 150` under m3), m5, each 'red as expected'
+  through `pnpm mutate <id> --run` (unit). Not done: m20 (e2e), a reddening mutation for J, K, L. A mutant for
+  stall S4 (the watchdog judging with nothing live) stayed GREEN ('ms4 run 1 0/1 stayed GREEN', 04:13Z): the link
+  ticks the watchdog only while a job is live, so it was dropped.
+- test-honesty-6 (9c9ef9f): the properties run f14's and f21's counterexamples first; under f14 the widened
+  property fails, under f21 'per kind' fails (Counterexample [[push 0, push 0, push 1]] 3/3 runs), both green at
+  the head (68 passed).
+- test-honesty-8 (f05fc3d): arm I prints the Q117 line (print only; not run in this step).
+- Mutation refresh: 25 committed patches went stale with the fixes; 20 re-anchored by offset, ab38, ab55, c1ad,
+  c1p, c1s, ci5 rewritten at their new place. Unit ones re-run with `pnpm mutate <id> --run`: ab2, ab36, ab38, ab56,
+  ab6, c1ab, c1ad, c1aw, c1bf, c1f, c1h, c1l, c1p, c1s, ci5, ef1, ef18, ef23, jf2, m2b all 'red as expected'. m18b
+  also removes the new release path (ordering-1). E2E ones and ab55: see section 4 / the batch below.
+- performance-6: arm Q's bitmap balance (3840) ran green ('render created 13, received 9, closed 6, transferred 13,
+  held 3 ... balanced') but m26 against arm Q went red for another reason ('cue 5 (GO 2): never flipped'), so the
+  check was not committed.
+
+## 4. Not done, and why
+
+Owner asks: Q148 (correctness-4), Q149 (ordering-2's reading), Q150 (test-honesty-4), Q151 (ordering-5),
+Q152 (correctness-1, refuse as built), Q153 (test-honesty-5: build 3840 J/K/L/N and WebGPU arm L?).
+Not done in this step: performance-5 (WebGPU stand-in pre-upload, no GPU here); performance-6 (a balance check with
+a proven red at 3840 and across a respawn); test-honesty-3's m20 and J/K/L/S4 mutations; test-honesty-7 (ab44-ab47
+Expect lines: the golden baseline exits 1 without WebGPU, the case lines are ok there: 'scaled-opaque ok, the run
+false'); correctness-1's e2e hotfix case; ci-ops-docs-privacy-3 (bump, not this step's), -4 (needs the PR's run);
+the timing measurements the critic asked for on the LO hub at taskset 0,1 (correctness-2 window, ordering-1/3/4).
+
+## 5. Outcomes (fix-outcomes.json)
+
+```json
+{
+  "step": "Fix",
+  "base": "fa54d70",
+  "findings": {
+    "correctness-1": {
+      "outcome": "partly fixed",
+      "sha": "8b769fd",
+      "how": "Q76.a (recorded owner decision in force for B1): the live reducer refuses slide.editText on a slide with a pre-render record; the operator's hotfix item is not offered there and a disabled entry says 'fix its text in the editor after the service'; shared-source digest recorded at 0.12.5 in the same commit. Red first: 'expected New words to be Verse 1'.",
+      "left": "The critic's e2e hotfix-then-GO case with a mutation is not built; the link's row.key comparison (defence in depth, correctness-3's residual) is not added. Owner ask Q152 (refuse, as built, or accept and drop the picture)."
+    },
+    "correctness-2": {
+      "outcome": "fixed",
+      "sha": "6d85fde",
+      "how": "CueFlips.expectFlip of a GO (go > 0) drops older cues' pending stand-in flips and older pending real flips on the layers it names; a base flip of a newer slide cue drops an older stand-in flip. 3 new cases on real LayerStacks red first (si:F6 / F6 on screen after GO 7). Contract S5b and one cue-flip case model the next cue's arm with go 0, as the link sends it. Window on the LO hub at taskset 0,1 not measured."
+    },
+    "correctness-3": {
+      "outcome": "no change needed",
+      "why": "Refuted by the verifier, refutation upheld by the critic (routes.ts 423 lock, PrerenderStore.announce by current key). Its residual (a save racing goLive's resolve) is not closed: the link still matches rows without row.key (see correctness-1)."
+    },
+    "correctness-4": {
+      "outcome": "not fixed",
+      "why": "Owner decision: Q125 (a)+(b)/O2 'the picture if ready, otherwise main's live-drawn slide' - is 'ready' held or a row exists? Asked as Q148; code unchanged."
+    },
+    "ordering-1": {
+      "outcome": "fixed",
+      "sha": "56f4a4b",
+      "how": "PictureLink.supersede releases a superseded fallback that LinkCore still tracks (a GO BACK: the armed plan names it): cancel posted before the new GO's R0 job, the key forgotten so a later need re-sends it at its own rank. Red first: no cancel of sl|m1||1|s2| before the new job."
+    },
+    "ordering-2": {
+      "outcome": "fixed",
+      "sha": "8436ce3",
+      "how": "Q139 (owner, refines O4): 'watch' carries the link's time; a generation that never beats is SILENT at its fresh grace from the watch (400 at 1080, 1600 at 3840), then the Q146 ping. The L1 case that pinned 'never judged' now sees one more respawn, then the budget turning pictures off. Q149 is asked to confirm the reading (non-blocking)."
+    },
+    "ordering-3": {
+      "outcome": "fixed",
+      "sha": "465e8df",
+      "how": "An unscheduled B1 flipCue is sent with at 0 (due at once on the render worker's clock); a scheduled GO keeps its hub 'at'. Red first: a 500 ms hub-offset step left cue 1 unpresented 120 ms after its GO. The scheduled-GO case now checks the screen (no flip before 'at') instead of the field. Not measured on the LO hub."
+    },
+    "ordering-4": {
+      "outcome": "fixed",
+      "sha": "6dc6041",
+      "how": "A fast-path flip answered 'missing' anchors the give-up at the GO's first flip (GiveUpClock.sent anchorAt); a render restart clears the anchor. Red first: give-up at GO + 175 with a 25 ms render delay, now GO + 150."
+    },
+    "ordering-5": {
+      "outcome": "not fixed",
+      "why": "Owner decision: whether a cancelled running decode counts toward HUNG or frees the picture slot (O15/O19 count only started live jobs). Asked as Q151."
+    },
+    "ordering-6": {
+      "outcome": "no change needed",
+      "why": "Refuted by the verifier, refutation upheld by the critic: off() calls supersede, which liveEnds all three keys."
+    },
+    "performance-1": {
+      "outcome": "fixed",
+      "sha": "874b677",
+      "how": "Decode at exactly the window's size (pictureDecodeSize) and scale inside the frame (pictureScale; opaque only where pictureFits says it covers), pictures and stand-ins; a render-side 'refused' pictureGone fails the picture like a failed decode. Red first: '1680x944: expected false to be true' (1840 refused sizes before) and the link's refused case."
+    },
+    "performance-2": {
+      "outcome": "fixed",
+      "sha": "874b677",
+      "how": "Same commit: every even size the aspect check accepts (W 320-7680) now fits, picture and stand-in; the standard wider sizes still cover."
+    },
+    "performance-3": {
+      "outcome": "partly fixed",
+      "sha": "2534a78",
+      "how": "The PR draft's Not verified section states arm N's printed, unjudged slope and its unknown cause.",
+      "left": "No slope bound (a new bound is an owner decision); no service-length window measured."
+    },
+    "performance-4": {
+      "outcome": "fixed",
+      "sha": "5ad79c6",
+      "how": "CueFlips.afterFrame, presented, prune and render.worker afterEngineFrame are @hot (settle-only hold check alloc-ok); the lint scans render.worker.ts; a case requires the markers (red first: afterFrame 'unmarked')."
+    },
+    "performance-5": {
+      "outcome": "not fixed",
+      "why": "A WebGPU stand-in pre-upload needs a texture slot for the stand-in in gpu.ts and a GPU to verify; none here. Listed in the draft's Not verified."
+    },
+    "performance-6": {
+      "outcome": "not fixed",
+      "why": "A bitmap balance in arm Q (3840) was written and ran green (render created 13, received 9, closed 6, transferred 13, held 3; balanced) but the only leak mutation tried (m26 against arm Q) went red for another reason ('cue 5 (GO 2): never flipped'), so it was not committed (failing-first); a respawn arm needs per-generation counts. Listed in Not verified."
+    },
+    "test-honesty-1": {
+      "outcome": "fixed",
+      "sha": "cce5b37",
+      "how": "S7a and P1 error require the ring's fallback flip, less the worker's draw of that job, within 183.3 ms. Baseline 20.6 / 7.2 ok; m18f (fallback posted 1 s late, records at the GO): 1017.2 / 1024.5 FAIL, red 2/2, every Expect matched (taskset 0,1, hub without LO)."
+    },
+    "test-honesty-2": {
+      "outcome": "fixed",
+      "sha": "19a24c3",
+      "how": "A mixed-service unit case: a plain GO is main's base flip, with no race messages of its own; m13 (a slide with no row taken as pictured) turns it red, 1/78, every Expect matched."
+    },
+    "test-honesty-3": {
+      "outcome": "partly fixed",
+      "sha": "ef0578f",
+      "how": "m1, m3, m5 (unit, red as expected; m3 needed a new give-up case, nothing caught it before) and m13 (19a24c3) committed; table updated (609750a).",
+      "left": "m20 (e2e fallback error unhandled) not written; arms J, K, L and stall S4 still have no reddening mutation (a watchdog-judges-idle mutant for S4 stayed GREEN: the link does not tick the watchdog with nothing live). Listed as not verified."
+    },
+    "test-honesty-4": {
+      "outcome": "not fixed",
+      "why": "Owner decision: a bound on stand-in-only GOs in arm L (Q150)."
+    },
+    "test-honesty-5": {
+      "outcome": "partly fixed",
+      "sha": "f0882ab",
+      "how": "design/23 and nightly.yml no longer claim a deadline mechanism the arms do not use, and say the Q108/Q114/Q109.b shapes are unreached.",
+      "left": "No 3840 J/K/L/N arm on either hub and no WebGPU arm L built; asked as Q153."
+    },
+    "test-honesty-6": {
+      "outcome": "fixed",
+      "sha": "9c9ef9f",
+      "how": "The widened property runs f14's counterexample and 'per kind' runs f21's, first; each red under its mutation, green at the head."
+    },
+    "test-honesty-7": {
+      "outcome": "not fixed",
+      "why": "ab44-ab47 still have no Expect line: their golden:compositor baseline report marks the case itself ok (e.g. scaled-opaque ok, 'the run' false without WebGPU), so an Expect on the case line is possible, but the mutant runs were not made in this step."
+    },
+    "test-honesty-8": {
+      "outcome": "fixed",
+      "sha": "f05fc3d",
+      "how": "Arm I prints permitWaitLine for its judged waits (no off window: stated in the line)."
+    },
+    "test-honesty-9": {
+      "outcome": "fixed",
+      "sha": "2534a78",
+      "how": "The draft's Not verified section lists the pre-flip safety arm as a pin (m22 unit only)."
+    },
+    "ci-ops-docs-privacy-1": {
+      "outcome": "partly fixed",
+      "sha": "2f4a997",
+      "how": "Model names, session paths, journal paths, run ids and the private link scrubbed from docs/design/29-b1 (0 hits for the lens-5 patterns at the head, outside docs/README.md which is main's).",
+      "left": "The O10 trim (the folder not landing) is the landing step's."
+    },
+    "ci-ops-docs-privacy-2": {
+      "outcome": "fixed",
+      "sha": "40572c0",
+      "how": "No shipped file points into docs/design/29-b1; armh-batch.sh keeps its ledger beside its logs (ARMH_LEDGER overrides)."
+    },
+    "ci-ops-docs-privacy-3": {
+      "outcome": "not fixed",
+      "why": "By rule of this step: APP_VERSION stays 0.12.5; the 0.13.0 bump is the release's last commit."
+    },
+    "ci-ops-docs-privacy-4": {
+      "outcome": "not fixed",
+      "why": "No GitHub Actions run can be made from here (Q122: the PR's pull_request run at the bump head is the route)."
+    },
+    "ci-ops-docs-privacy-5": {
+      "outcome": "fixed",
+      "sha": "2534a78",
+      "how": "The draft states 160 x max(1, w x h / 1920 x 1080) capped at 400, fresh 400/1600, the Q146 ping."
+    },
+    "ci-ops-docs-privacy-6": {
+      "outcome": "fixed",
+      "sha": "73dadcf",
+      "how": "nightly.yml's pull_request paths cover the watchdog, give-up clock, hosts, link, gates, engine, GPU, picture, goLive, hub live routes and live-state."
+    },
+    "ci-ops-docs-privacy-7": {
+      "outcome": "fixed",
+      "sha": "40572c0",
+      "how": "No product comment names the rebuild's roles ('orchestrator', 'advisor')."
+    },
+    "ci-ops-docs-privacy-8": {
+      "outcome": "fixed",
+      "sha": "2534a78",
+      "how": "F-I1, F-I2, F-I3, F-I4 in the draft's Not verified section."
+    },
+    "critic-1": {
+      "outcome": "fixed",
+      "sha": "2534a78",
+      "how": "The PR-body draft has a Not verified section with the critic's list verbatim plus F-I1..F-I4, the Q118 arm I LO rate (unmeasured at the head), goldens CI only, WebGPU open with pptx-media :133, the @nightly evidence source and the 160/400/1600 numbers."
+    }
+  }
+}
+```

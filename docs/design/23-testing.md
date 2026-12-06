@@ -580,7 +580,7 @@ picture chain must not be able to hide; the gate applies each committed patch, r
 every `Expect:` line matched, and reverts (`pnpm mutate <id> --run`, or `pnpm mutate <id> -- <test command>` for a
 row run by hand). A row marked unit is red by its unit test alone; e2e rows need the built site and a hub of their
 own. The plan's row names are kept so the PR and the notes can cite them; `pnpm mutate --list` is the whole
-catalogue (307 patches at 0.13.0, each naming its red test).
+catalogue (312 patches at 0.13.0, each naming its red test).
 
 | plan row   | the fault                                                               | committed mutation(s)        | red by |
 | ---------- | ----------------------------------------------------------------------- | ---------------------------- | ------ |
