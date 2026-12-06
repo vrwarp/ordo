@@ -139,13 +139,78 @@ the version bump commit (not this step) must record {0.13.0, digest} as guidance
 - F-I2 units-live :192 on 2 pinned CPUs: head 8-10/10 vs main 4/10, independent of pictures (section 3); green on 4
   CPUs. The 17 ms bound is not loosened. Asked.
 - F-I3 local-golive :37 1/5 at head vs 0/5 main (plus 1 in the whole run). Observed only.
-- Open (this step): the VM heavy-deck case of guidance 4 A6 is not written; docs/b1-contracts.md is not yet folded into
-  design/29's constants block (guidance 80 D1 move and its bounds.test.ts repoint), which goes with the trim that this
-  step was told not to do yet; design/15's Diagnostics line and design/22's Nightly line (guidance 80 section 5 "also")
-  not edited; plan section 6 row m11 wording (C1-int's note) left to the plan's owner.
+- Open after continuation 1 (done in continuation 2, section 9 below): the VM heavy-deck case of guidance 4 A6;
+  design/15's Diagnostics line and design/22's Nightly line; the mutation table into design/23. Still open:
+  docs/b1-contracts.md is not yet folded into design/29's constants block (guidance 80 D1 move and its
+  bounds.test.ts repoint), which goes with the trim that this step was told not to do yet; plan section 6 row m11
+  wording (C1-int's note) left to the plan's owner (design/23's table already says about 5-6 s).
 
 ## 8. Final checks (head c2174dd plus this note)
 
 - Whole unit suite, ORDO_CI=1, alone under the lock (00:54-01:00Z): 624 files, 7885 passed, 1 skipped, 0 failed.
 - Typecheck 0; biome lint 0 errors (31 warnings, as before); origin/main still 4c712d2 at the last fetch.
 - APP_VERSION stays 0.12.5; docs/design/29-b1 is not trimmed (both by instruction).
+
+## 9. Continuation 2 (2026-12-06, 01:04Z-)
+
+No new owner answer since the fifth and sixth batches (plan read at 01:04Z): F-I1 and F-I2 stay asked. origin/main
+still 4c712d2.
+
+Commits:
+
+| commit  | what                                                                                                             |
+| ------- | ---------------------------------------------------------------------------------------------------------------- |
+| e29dca5 | design/15 "Output health" (Q105.d: above-1080 performance alarms are Diagnostics notes), design/14 one sentence, |
+|         | design/22 CI list gains Nightly (guidance 19 item 5, guidance 80 section 5 "also")                               |
+| f0ada05 | design/23 holds B1's mutation table: plan rows to committed patches, unit or e2e; rows m1, m3, m5, m20 have no   |
+|         | patch named for them (said so, pins not proofs); m22 and ef13 unit-only since the switch                         |
+| effce58 | e2e/pages-demo-vm.spec.ts heavy-deck case (guidance 4 A6) and mutation i1 (first form)                           |
+| 32731fb | i1 re-cut: the go-live check writes no W33 line (the first form stayed GREEN, below)                             |
+| 990cae8 | the case waits for the import jobs before Go live; the W33 check names the list it read                          |
+
+The VM heavy-deck case (inside the one VM test, after the sample service ends, only while PRERENDER_ON): the
+synthetic whole-slide deck of pptx-prerender-import (pptxdecks.ts `wholeDeck`, 300 pictures, 108 KB of text, a video
+slide) imported through the operator's PowerPoint drop zone over the relay; the stored slides: ordinary no record,
+the picture slide `why` has 'count', the text slide 'bytes'; a playlist, Go live from the UI; the hub's resolved
+degraded list has "2 slides of ... have no picture yet." and the live view's banner shows "no picture yet"; Launch
+outputs, GO cue 1, the output (1280x720) draws at least 8 of the 300 pictures (it drew 16, the render clamp's share;
+capture test-results/pages-demo-vm/heavy-output.png); the hub's picture listing has the two rows with no sizes; no
+non-GET request to a /prerenders route from any page; no page error on the output. QD2's wording point (the W33 line
+says the screens draw the slide "until a picture is ready", and in the demo none will come) is noted in design/26
+already (QD2 accepted the behaviour; no wording invented).
+
+Runs (heavy lock, 4 CPUs):
+- VM build at e29dca5 + the spec edit (01:09-01:12Z, cached ffmpeg): "snapshot: hub healthy after 45 s"; spec
+  01:12-01:16Z: 1 passed (3.2 min), annotation "heavy slide pictures drawn (of 300): 16".
+- Mutation i1, first form (canBake without its demo check, 01:16-01:29Z): GREEN, "1 passed (3.2m)" with the
+  mutation applied. Cause: within the case's window a demo that bakes writes nothing yet (the first sweep waits 15 s
+  and nothing is made during a service). The demo-never-bakes rule stays unit-held (apps/operator/test/
+  capabilities.test.ts C12); the spec says so at its "no picture" check. (The runner kept its lock at the end:
+  exit 3, because this notes file was edited during the run and the tree hash differed; the tree itself was restored.
+  Lock removed by hand after checking `git status`.)
+- i1 re-cut (W33 line never written, packages/domain/src/goLive.ts), run 1 (01:31-01:46Z): RED, but on the wrong
+  line: the heavy deck's Go live was refused, "Could not go live: The library did not answer; try Go live again in a
+  moment" (trace screencast), while the operator showed "2 active jobs": the case went live while the import's
+  follow-ups still ran in the 768 MiB guest. Not counted as the red. The case now waits for every job to end first
+  (a visitor waits for the import too; nothing loosened).
+- i1 run 2 (01:46-01:59Z): baseline "1 passed (3.2m)"; with the mutation "1 failed" on the W33 line ("TypeError:
+  expect(received).toMatch(expected) Matcher error: received value must be a string": no W33 among the resolved
+  degraded list); "i1 run 1 1/1 red, 1/1 failed, every Expect matched". The check now states the list it read.
+- Green at 990cae8 (site built clean by the mutation runner's rebuild): 2 of 2 passed, 3.1 and 3.0 min
+  (01:59-02:05Z, heavy lock). Totals for the heavy-deck case today: green 5 of 5 unmutated runs (one first run, the
+  baseline of each of the three mutation runs, two after the fix), plus the one refused Go live above, which came in a
+  mutated run before the jobs wait.
+
+Findings of this continuation:
+
+- F-I4: the import card's and the PowerPoint report's kept-whole line always says "the screens show a picture of each,
+  made on this computer" (`wholeLine(n, deviceCanBake)`): neither PptxImportCard (ImportTab.tsx:77) nor PptxReport
+  (PresentationPanel.tsx:218, 223) passes `deviceCanBake`, so the W2 form ("made on a computer with Chrome or Edge")
+  is never shown, and in the demo (which makes no pictures, QD2) and on a phone the line promises a picture this
+  device will not make. Not changed: the demo's wording is the owner's (QD2, guidance 4 A6 "do not invent wording").
+  Asked.
+- The VM checkpoint logs "checkpoint failed; retrying soon" now and then (block requests in flight; a kernel thread
+  did not park) and the next checkpoint saves: seen in green runs too, not B1.
+
+Open after continuation 2: the contracts fold into design/29 (with the trim, not this step); plan row m11 wording
+(the plan's owner). Pushed: see the return.

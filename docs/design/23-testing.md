@@ -577,7 +577,7 @@ picture chain must not be able to hide; the gate applies each committed patch, r
 every `Expect:` line matched, and reverts (`pnpm mutate <id> --run`, or `pnpm mutate <id> -- <test command>` for a
 row run by hand). A row marked unit is red by its unit test alone; e2e rows need the built site and a hub of their
 own. The plan's row names are kept so the PR and the notes can cite them; `pnpm mutate --list` is the whole
-catalogue (306 patches at 0.13.0, each naming its red test).
+catalogue (307 patches at 0.13.0, each naming its red test).
 
 | plan row   | the fault                                                               | committed mutation(s)      | red by |
 | ---------- | ----------------------------------------------------------------------- | -------------------------- | ------ |
@@ -601,6 +601,7 @@ catalogue (306 patches at 0.13.0, each naming its red test).
 | ef17-ef23  | Q144, Q145, O4 and F13 forms of the watchdog and the link               | ef17 ... ef23              | unit   |
 | Q125, Q131 | the stand-in flips over a held picture, a flip dropped, a stale flip    | m23, m24, m25              | e2e    |
 | arm N      | released bitmaps never closed                                           | m26                        | e2e    |
+| VM demo    | the go-live check writes no W33 line (guidance 4 A6)                    | i1                         | e2e    |
 
 Plan rows m1 (flip-before-arm order), m3 (give-up clock anchored at the arm), m5 (a later picture replaces a
 non-live cue) and m20 (a fallback error unhandled) have no patch named for them: the link's own unit suites
