@@ -6,10 +6,10 @@ Run: pnpm mutate m18e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerend
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm Q2: an edited slide across a 1920 and a 3840 window on one hub shows its new picture on both, never the old
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index d9bc79d..7d7a7d1 100644
+index 0eb1bac..588ca99 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -219,6 +219,8 @@ export class SlotMirror {
+@@ -220,6 +220,8 @@ export class SlotMirror {
   * for this output's look, prepares any content the render worker does not hold, schedules the flips and
   * drives the host's media elements.
   */
@@ -18,10 +18,10 @@ index d9bc79d..7d7a7d1 100644
  export class LinkCore {
    readonly link: OutputLink;
    private store: StreamStore;
-@@ -767,9 +769,13 @@ export class LinkCore {
-       r.slideId === d.slideId &&
+@@ -781,9 +783,13 @@ export class LinkCore {
        r.size <= PICTURE_MAX_WIDTH &&
-       !r.standby;
+       !r.standby &&
+       !isStale(state, r);
 +    const memo = `${d.presentationId}/${d.slideId}`;
      const row =
 -      [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);

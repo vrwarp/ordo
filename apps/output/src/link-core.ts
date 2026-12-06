@@ -19,7 +19,7 @@ import {
   screenFiles,
   stillFile,
 } from '@ordo/domain';
-import { checkInvariants, reduce, startSlideSound } from '@ordo/live-state';
+import { checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth, ROUTES } from '@ordo/protocol';
 import {
   type AssetJob,
@@ -758,7 +758,7 @@ export class LinkCore {
    * The slide of `plan` drawn from its picture (design/29 b1:chain item 1), or undefined (the base path): the
    * authored look, a slide whose pre-render has no live set and no clip in place, and a row of the slide
    * (`state.prerendered` first, the newest last; then `resolved.prerenders`) no wider than PICTURE_MAX_WIDTH, not
-   * a stand-by, whose picture has not failed in this window.
+   * a stand-by, not stale (Q152), whose picture has not failed in this window.
    */
   private pictureFor(plan: FramePlan | undefined, state: LiveState): PicturedSlide | undefined {
     const d = plan?.slide.desc;
@@ -768,11 +768,19 @@ export class LinkCore {
     const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
     const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
     if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
-    const fits = (r: { presentationId: string; slideId: string; size: number; standby?: boolean }) =>
+    // Q152: a row whose key a live text fix made stale never fits (the slide is drawn live with its fixed words).
+    const fits = (r: {
+      presentationId: string;
+      slideId: string;
+      key: string;
+      size: number;
+      standby?: boolean;
+    }) =>
       r.presentationId === d.presentationId &&
       r.slideId === d.slideId &&
       r.size <= PICTURE_MAX_WIDTH &&
-      !r.standby;
+      !r.standby &&
+      !isStale(state, r);
     const row =
       [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
     if (!row) return undefined;

@@ -610,7 +610,7 @@ catalogue (312 patches at 0.13.0, each naming its red test).
 | Q125, Q131 | the stand-in flips over a held picture, a flip dropped, a stale flip    | m23, m24, m25                | e2e    |
 | arm N      | released bitmaps never closed                                           | m26                          | e2e    |
 | VM demo    | the go-live check writes no W33 line (guidance 4 A6)                    | i1                           | e2e    |
-| Q76.a      | a live text fix applied to a pictured slide (the picture's old words)   | fx1                          | e2e    |
+| Q152       | a stale picture row (its words fixed live) still taken by the link      | fx1                          | e2e    |
 | stall S4   | the watchdog judges with nothing live (O4 removed)                      | fx2                          | e2e    |
 | J, K, L    | the race's flips scheduled 200 ms late (hub now + 200)                  | fx3                          | e2e    |
 

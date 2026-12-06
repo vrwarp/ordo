@@ -5,11 +5,11 @@ Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a GO cancels the older cue's race before the new live cue's first job \(guidance 64 T3\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index d9bc79d..eb66375 100644
+index 0eb1bac..09bcc0d 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -769,7 +769,7 @@ export class LinkCore {
-       !r.standby;
+@@ -783,7 +783,7 @@ export class LinkCore {
+       !isStale(state, r);
      const row =
        [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
 -    if (!row) return undefined;

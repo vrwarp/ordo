@@ -1,4 +1,4 @@
-import { DRAW_OVERRIDE_MAX, type LiveState, PRERENDERED_MAX } from '@ordo/domain';
+import { DRAW_OVERRIDE_MAX, type LiveState, PRERENDERED_MAX, STALE_PICTURES_MAX } from '@ordo/domain';
 
 /**
  * Structural invariants of a live state (design/25). Every window checks them after applying a change;
@@ -88,6 +88,11 @@ export function checkInvariants(s: LiveState): string[] {
       if (!Array.isArray(s.drawOverride) || s.drawOverride.length > DRAW_OVERRIDE_MAX)
         v.push('draw overrides exceed the bound');
       else if (s.mode === 'idle' && s.drawOverride.length) v.push('idle state has draw overrides');
+    }
+    if (s.stalePictures !== undefined) {
+      if (!Array.isArray(s.stalePictures) || s.stalePictures.length > STALE_PICTURES_MAX)
+        v.push('stale pictures exceed the bound');
+      else if (s.mode === 'idle' && s.stalePictures.length) v.push('idle state has stale pictures');
     }
     if (s.blankText !== undefined) {
       if (typeof s.blankText !== 'boolean') v.push('blankText is not a boolean');

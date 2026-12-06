@@ -2393,6 +2393,40 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(pics.toRender.some((m) => m.t === 'flip' && m.layer === 1 && m.key !== '')).toBe(false);
   });
 
+  it('Q152: a slide whose picture rows are stale (its text fixed live) is the base path: its new words, no picture', async () => {
+    /** `pictured`, with cue `fixed`'s picture row listed in `stalePictures` (the reducer's record of a live fix). */
+    const fixed = (st: LiveState, cue: number): LiveState => {
+      const p = pictured(st);
+      const c = st.cues[cue]!;
+      const row = (p.resolved!.prerenders ?? []).find((x) => x.slideId === c.slideId)!;
+      return {
+        ...p,
+        stalePictures: [{ presentationId: row.presentationId, slideId: row.slideId, key: row.key }],
+      };
+    };
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(fixed(slideLive(0), 1)));
+    await tick(30);
+    const r0 = t.toRender.length;
+    const a0 = t.toAsset.length;
+    t.hub.emit('state', stateMsg({ ...fixed(slideLive(1), 1), seq: 2 }));
+    await tick(30);
+    const toRender = t.toRender.slice(r0);
+    const toAsset = t.toAsset.slice(a0);
+    const flip = toRender.find((m) => m.t === 'flip' && m.layer === 1 && m.key !== '');
+    expect(flip, "the base path's flip of cue 1 (its slide drawn live)").toBeDefined();
+    expect(
+      toRender.filter((m) => (m.t === 'flipCue' || (m.t === 'expectFlip' && m.go > 0)) && m.cue === 1),
+    ).toEqual([]);
+    expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 1)).toEqual([]);
+    expect(toAsset.filter((m) => m.t === 'standIn' && m.meta.cue === 1)).toEqual([]);
+    t.close();
+  });
+
   it('a plain GO in a pictured service is the base path: no race, no picture message of its own (m13, review test-honesty-2)', async () => {
     /** `pictured`, but cue `plain`'s slide has no picture row and no pre-render record. */
     const mixed = (st: LiveState, plain: number): LiveState => {

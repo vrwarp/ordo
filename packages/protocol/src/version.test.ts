@@ -92,12 +92,13 @@ import { APP_VERSION } from './index.ts';
 // 0.12.4 for tri-state clearSlide cycling (Blank slide -> Hold blank -> Show slide) in live-state actions.ts.
 // 0.12.5 for ADR 0016 (Hub H.264 remux, client WebCodecs pre-transcode, non-destructive trim): schemas.ts adds
 // optional Media.sourceDurationMs and GeneralSettings.clientVideoTranscode (default true).
-// B1 'Pictures on', recorded at the UNCHANGED version 0.12.5: live-state's slide.editText refuses a slide with a
-// pre-render record (Q76.a; a stale client would apply the fix the hub refuses, and its screens would show the old
-// picture). The release's one bump to 0.13.0, the last commit of its pull request, covers it and records the digest.
+// B1 'Pictures on', recorded at the UNCHANGED version 0.12.5: live-state's slide.editText of a pictured slide
+// records its picture rows in state.stalePictures and prerender.add skips a stale row (Q152; a stale client would
+// show the old picture of fixed words). The release's one bump to 0.13.0, the last commit of its pull request,
+// covers it and records the digest.
 const RECORDED = {
   version: '0.12.5',
-  digest: '219ac122179ed92a3653534be462d2c1cf69cacf5e48ba2393857c2269119ac9',
+  digest: '94e01e50a285c6a35f50fa04ea9098fe6e1140c558831a6a8ddee33c37e80e8d',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

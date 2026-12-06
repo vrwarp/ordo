@@ -469,16 +469,16 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     arm(
-      'Q76.a hotfix then GO: a live text fix of an off-air pictured slide is refused; its GO shows the picture of the words the service holds',
+      'Q152 hotfix then GO: a live text fix of an off-air pictured slide is accepted; its GO shows the fixed words drawn live, no old picture',
       async ({ context }) => {
-        // Review correctness-1: a fix applied while the slide's picture row stays would put the old words on screen
-        // under new words in the service. Q76.a (in force for B1) refuses the fix on a slide with a pre-render record.
+        // Review correctness-1, the critic's e2e case. Q152 (owner, replaces Q76.a for B1): the fix is accepted, the
+        // slide's picture rows go stale (the link compares row.key) and the slide is drawn live with its new words.
         test.setTimeout(180_000);
         const cue = 6;
         // The cue before it is live: the pictured cue is armed (its picture prepared) when the fix comes.
         const p = await liveOn(context, cue - 1);
         try {
-          const words = `Pictured slide ${cue + 1}`;
+          const fixedWords = 'Fixed words';
           const r = await api.post('live/events', {
             data: {
               id: `b1-fix-${Date.now()}-${evN++}`,
@@ -487,11 +487,12 @@ export function pictureArms(o: ArmsOptions): void {
                 presentationId: deckId,
                 slideId: `ps${cue}`,
                 objectId: `pt${cue}`,
-                text: 'Fixed words',
+                text: fixedWords,
               },
             },
           });
-          console.log(`Q76.a hotfix: the hub answered ${r.status()}`);
+          console.log(`Q152 hotfix: the hub answered ${r.status()}`);
+          expect(r.ok(), 'the hub took the fix').toBe(true);
           await goTo(cue);
           await p.waitForTimeout(1500);
           const live = await apiJson<{
@@ -502,23 +503,29 @@ export function pictureArms(o: ArmsOptions): void {
                   { sections: { slides: { id: string; objects: { id: string; text?: string }[] }[] }[] }
                 >;
               };
+              stalePictures?: { slideId: string; key: string }[];
             };
           }>(api, 'live');
           const held = live.state.resolved?.presentations[deckId]?.sections
             .flatMap((sec) => sec.slides)
             .find((sl) => sl.id === `ps${cue}`)
             ?.objects.find((ob) => ob.id === `pt${cue}`)?.text;
+          const stale = (live.state.stalePictures ?? []).filter((x) => x.slideId === `ps${cue}`).length;
+          const key = await p.evaluate(
+            () => (window as unknown as OrdoWin).__ordo.state().held?.[1]?.live ?? '',
+          );
           const s = await snap(p, 'standin');
-          const h = holdOf(s, cue);
-          console.log(`Q76.a hotfix: service words '${held}', first flip ${h.f.what}; ${h.v.line}`);
-          expect(['picture', 'fallback'], 'the GO is shown in bound').toContain(h.f.what);
-          expect(h.v.ok, h.v.line).toBe(true);
-          expect(await heldCue(p), 'the picture of the GO cue is on screen').toBe(cue);
-          expect(
-            flipsOf(s, h.g).some((r) => r.what === 'picture'),
-            'the picture of the GO cue was flipped',
-          ).toBe(true);
-          expect(held, "the service holds the picture's words (the fix was refused)").toBe(words);
+          const cueFlips = s.ring.records
+            .filter((x) => x.kind === 'flip' && x.cue === cue)
+            .map((x) => x.what);
+          console.log(
+            `Q152 hotfix: service words '${held}', stale rows of the slide ${stale}, held key ${key.slice(0, 40)}, flips of cue ${cue} ${JSON.stringify(cueFlips)}`,
+          );
+          expect(held, "the service holds the fix's words").toBe(fixedWords);
+          expect(stale, "the slide's picture row is stale").toBeGreaterThan(0);
+          expect(await heldCue(p), 'the GO cue is on screen').toBe(cue);
+          expect(key.startsWith('sl|'), `the slide is drawn live (held key ${key.slice(0, 40)})`).toBe(true);
+          expect(cueFlips.includes('picture'), 'no picture of the old words was flipped').toBe(false);
         } finally {
           await endLive(p);
         }

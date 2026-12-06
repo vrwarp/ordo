@@ -30,11 +30,11 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
 - Before any replacement the link pings the worker and waits up to 400 ms (PING_CONFIRM_MS, Q146): any message of
   the worker cancels a silence verdict. At most 2 replacements per 60 s, then pictures are off for that window.
 
-## Live text fix on a pictured slide (Q76.a)
+## Live text fix on a pictured slide (Q152)
 
-- A live typo fix (Edit words) is refused on a slide that has a pre-render record: its picture would show the old
-  words. The operator's menu shows "Edit words: fix its text in the editor after the service". Other slides take
-  the fix as before.
+- A live typo fix (Edit words) is accepted on a slide that has a picture, as on any other slide. The slide's picture
+  rows go stale (the screens compare each row's key with the service's list of stale rows), so the slide is drawn
+  live with its fixed words for the rest of the service; a picture of the old words is never shown.
 
 ## Not verified
 
@@ -75,7 +75,7 @@ Also not verified, or verified only in part:
 - Bitmap balance is checked in arms I and N only (1080); not in a respawn arm or at 3840 (review performance-6).
 - A WebGPU stand-in flip uploads the whole stand-in in the flip frame; its cost is not measured (review
   performance-5).
-- Since the review (the fix step): correctness-1 has an end-to-end case ('Q76.a hotfix then GO', mutation fx1 red)
+- Since the review (the fix step): correctness-1 has an end-to-end case ('Q152 hotfix then GO', mutation fx1 red)
   and the fallback-also-errors row has its e2e mutation (m20, red on S7d through the link's failed-fallback count; the
   screen alone cannot tell it, the stand-in stays either way). Stall S4 has one too (fx2: the watchdog judging with
   nothing live respawns the worker). Arms J, K and L are red under fx3 (the race's flips scheduled 200 ms late) only;

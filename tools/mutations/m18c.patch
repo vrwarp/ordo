@@ -4,14 +4,14 @@ Run: pnpm mutate m18c -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerend
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7c: after an edit of a shown slide the screen shows its new picture, never the old \(same window, next service\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index f7820b9..3aba779 100644
+index 0eb1bac..52523f2 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -756,7 +756,6 @@ export class LinkCore {
-     if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
-     const fits = (r: { presentationId: string; slideId: string; size: number; standby?: boolean }) =>
+@@ -777,7 +777,6 @@ export class LinkCore {
+       standby?: boolean;
+     }) =>
        r.presentationId === d.presentationId &&
 -      r.slideId === d.slideId &&
        r.size <= PICTURE_MAX_WIDTH &&
-       !r.standby;
-     const row =
+       !r.standby &&
+       !isStale(state, r);

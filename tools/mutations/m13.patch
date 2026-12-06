@@ -3,20 +3,21 @@ Run: pnpm mutate m13 -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a plain GO in a pictured service is the base path: no race, no picture message of its own \(m13, review test-honesty-2\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index 2c19a1a..cb8895e 100644
+index 0eb1bac..4e3417d 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -767,14 +767,16 @@ export class LinkCore {
+@@ -767,7 +767,7 @@ export class LinkCore {
      // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
      const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
      const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
 -    if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
 +    if (pre && (!Array.isArray(pre.live) || pre.live.length)) return undefined;
-     const fits = (r: { presentationId: string; slideId: string; size: number; standby?: boolean }) =>
-       r.presentationId === d.presentationId &&
-       r.slideId === d.slideId &&
-       r.size <= PICTURE_MAX_WIDTH &&
-       !r.standby;
+     // Q152: a row whose key a live text fix made stale never fits (the slide is drawn live with its fixed words).
+     const fits = (r: {
+       presentationId: string;
+@@ -782,7 +782,9 @@ export class LinkCore {
+       !r.standby &&
+       !isStale(state, r);
      const row =
 -      [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
 +      [...(state.prerendered ?? [])].reverse().find(fits) ??

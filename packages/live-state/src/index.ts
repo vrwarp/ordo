@@ -2,6 +2,7 @@ import {
   type AudioContent,
   type Cue,
   DRAW_OVERRIDE_MAX,
+  STALE_PICTURES_MAX,
   type LayerState,
   type LiveEvent,
   type LiveState,
@@ -223,6 +224,8 @@ export function reduce(prev: LiveState, e: LiveEvent): LiveState {
       // The hub's, for a picture of a key of the live service (design/29 §1.7); `resolved` is never changed.
       if (s.mode !== 'live' || !s.resolved?.prerenderKeys?.includes(e.key)) return s;
       if (!slideFor(s, e.presentationId, e.slideId)) return s;
+      // Q152: a picture of words a live text fix replaced is not taken.
+      if (isStale(s, e)) return s;
       const { k: _, ...pic } = e;
       const same = (p: typeof pic) =>
         p.presentationId === pic.presentationId &&
@@ -455,9 +458,6 @@ function applySlideEditText(
     const slides = sec.slides.map((sl) => {
       if (sl.id !== slideId) return sl;
       if (sl.pptx?.class === 'picture') return sl;
-      // Q76.a: a slide with a pre-render record is refused (its picture would show the old words); the operator
-      // fixes its text in the editor after the service.
-      if ((sl as { prerender?: unknown }).prerender) return sl;
       const objIdx = sl.objects.findIndex((o) => o.id === objectId && o.type === 'text');
       if (objIdx < 0) return sl;
       found = true;
@@ -472,6 +472,14 @@ function applySlideEditText(
     return secChanged ? { ...sec, slides } : sec;
   });
   if (!found) return s;
+  // Q152: the slide's picture rows (the go-live ones, stand-bys and those baked during the service) show the words
+  // the fix replaced: they go stale, so a screen draws the slide live until it is rendered again. A fix that would
+  // pass the bound is refused (a stale row must never fit again).
+  const stale = [...(s.stalePictures ?? [])];
+  for (const r of [...(s.resolved.prerenders ?? []), ...(s.prerendered ?? [])])
+    if (r.presentationId === presentationId && r.slideId === slideId && !isStale({ stalePictures: stale }, r))
+      stale.push({ presentationId, slideId, key: r.key });
+  if (stale.length > STALE_PICTURES_MAX) return s;
   const nextResolved: ResolvedPlaylist = {
     ...s.resolved,
     presentations: {
@@ -480,7 +488,22 @@ function applySlideEditText(
     },
   };
   const cues = expandCues(nextResolved);
-  return { ...s, resolved: nextResolved, cues };
+  return {
+    ...s,
+    resolved: nextResolved,
+    cues,
+    ...(stale.length !== (s.stalePictures?.length ?? 0) ? { stalePictures: stale } : {}),
+  };
+}
+
+/** Q152: whether a picture row of a slide was made of words a live text fix replaced. */
+export function isStale(
+  s: Pick<LiveState, 'stalePictures'>,
+  r: { presentationId: string; slideId: string; key: string },
+): boolean {
+  return (s.stalePictures ?? []).some(
+    (x) => x.key === r.key && x.slideId === r.slideId && x.presentationId === r.presentationId,
+  );
 }
 
 function goTo(s: LiveState, index: number, at: number): LiveState {
@@ -1019,6 +1042,7 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;
   if (x.prerendered !== undefined && !Array.isArray(x.prerendered)) return false;
   if (x.drawOverride !== undefined && !Array.isArray(x.drawOverride)) return false;
+  if (x.stalePictures !== undefined && !Array.isArray(x.stalePictures)) return false;
   if (x.resolved !== undefined) {
     const r = x.resolved;
     if (!isObj(r) || !isObj(r.playlist) || !Array.isArray(r.playlist.items)) return false;
