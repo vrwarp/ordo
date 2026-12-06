@@ -604,6 +604,65 @@ describe('CueFlips', () => {
     expect(t.flips().map((r) => r.cue)).toEqual([5]);
   });
 
+  it("the live cue's late picture is not evicted by the next cue's arm before the link flips it (Q119; arm Q2 at 3840)", () => {
+    const t = setup();
+    const S = 1;
+    const meta = (cue: number) => ({ what: 'picture' as const, cue });
+    // GO 10 not ready: its live-drawn slide (Q148) flips with a fade and presents; the cue is live on it.
+    t.offer(S, 'F10');
+    t.cf.flipCue({ ...t.cue(10, [[S, 'F10']], 0, 1), fadeMs: 300 }, 0);
+    t.frame(0);
+    expect(t.live()[S]).toBe('F10');
+    // The link arms the next cue (go 0) at once.
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: S, key: 'P11' }], cue: 11, go: 0 }, 5);
+    // GO 10's picture lands during the fade (queued), then the next cue's armed picture.
+    t.cf.offer(S, { key: 'P10', kind: SRC_BITMAP, bitmap: { id: 'P10' } }, 260, meta(10));
+    t.take();
+    t.cf.offer(S, { key: 'P11', kind: SRC_BITMAP, bitmap: { id: 'P11' } }, 310, meta(11));
+    const out = t.take();
+    expect(
+      out.filter((m) => m.t === 'pictureGone' && m.key === 'P10'),
+      "the live cue's picture was evicted by the next cue's arm",
+    ).toEqual([]);
+    expect(out.map((m) => [m.t, 'key' in m ? m.key : '', m.t === 'pictureGone' ? m.why : ''])).toEqual([
+      ['pictureGone', 'P11', 'refused'],
+    ]);
+    // The link flips the late picture: it is held, flips, presents; the hold is released.
+    t.cf.flipCue(t.cue(10, [[S, 'P10']], 360, 2), 360);
+    expect(t.take().filter((m) => m.t === 'flipAck')).toMatchObject([{ outcome: 'ok' }]);
+    t.frame(400);
+    expect(t.live()[S]).toBe('P10');
+    expect(t.layers[S]!.holdKey).toBe('');
+  });
+
+  it("a late picture's protection ends with a newer GO or a plain GO: an older cue's picture never blocks a newer arm", () => {
+    const t = setup();
+    const S = 1;
+    t.offer(S, 'F10');
+    t.cf.flipCue(t.cue(10, [[S, 'F10']], 0, 1), 0);
+    t.frame(0);
+    t.cf.offer(S, { key: 'P10', kind: SRC_BITMAP, bitmap: { id: 'P10' } }, 20, { what: 'picture', cue: 10 });
+    expect(t.layers[S]!.holdKey).toBe('P10');
+    // A newer GO (go > 0) before the link flipped it: the older cue's picture is not protected any more.
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: S, key: 'F12' }], cue: 12, go: 12 }, 30);
+    expect(t.layers[S]!.holdKey).toBe('');
+    // The same after a plain GO (main's flip).
+    const u = setup();
+    u.offer(S, 'F10');
+    u.cf.flipCue(u.cue(10, [[S, 'F10']], 0, 1), 0);
+    u.frame(0);
+    u.cf.offer(S, { key: 'P10', kind: SRC_BITMAP, bitmap: { id: 'P10' } }, 20, { what: 'picture', cue: 10 });
+    u.cf.baseFlip(S, 'slide-11', 30, 11);
+    expect(u.layers[S]!.holdKey).toBe('');
+    // A picture of a cue that is not the live one is never protected this way.
+    const v = setup();
+    v.offer(S, 'F10');
+    v.cf.flipCue(v.cue(10, [[S, 'F10']], 0, 1), 0);
+    v.frame(0);
+    v.cf.offer(S, { key: 'P11', kind: SRC_BITMAP, bitmap: { id: 'P11' } }, 20, { what: 'picture', cue: 11 });
+    expect(v.layers[S]!.holdKey).toBe('');
+  });
+
   it('an offer evicted by a later one is reported gone before the newcomer is held, on one seq', () => {
     const t = setup();
     t.offer(1, 'A');

@@ -100,6 +100,13 @@ export class CueFlips<B> {
   private readonly seenFlips: Int32Array;
   /** Frames the present step ran (a cue pending or expected): the contract's S10 counter. */
   presents = 0;
+  /**
+   * The cue of the newest `flipCue` answered 'ok' (the live B1 cue), -1 after a newer GO's `expectFlip` or a plain
+   * GO (`baseFlip`): its late picture is protected until the link flips it (`offer`).
+   */
+  private liveCue = -1;
+  /** Per layer: the late picture of `liveCue` this class protected with the layer's hold ('' none). */
+  private readonly lateHold: string[];
   /** The base path's (main's `flip`) pending slide flip of a cue: recorded in the ring when its key presents. */
   private base: { key: string; cue: number } | null = null;
 
@@ -112,6 +119,18 @@ export class CueFlips<B> {
     this.whats = Array.from({ length: n }, () => new Map());
     this.standInFlipCue = new Int32Array(n).fill(-1);
     this.seenFlips = new Int32Array(n);
+    this.lateHold = Array.from({ length: n }, () => '');
+  }
+
+  /** Drop the late-picture holds this class set (a newer GO, a plain GO): an older cue's picture never blocks. */
+  private dropLateHolds(): void {
+    const layers = this.host.layers;
+    for (let i = 0; i < layers.length; i++) {
+      const k = this.lateHold[i]!;
+      if (k === '') continue;
+      if (layers[i]!.holdKey === k) layers[i]!.holdFlip('');
+      this.lateHold[i] = '';
+    }
   }
 
   private gone(
@@ -155,10 +174,32 @@ export class CueFlips<B> {
       this.gone(layer, c.key, at, 'stack', 'refused');
       return;
     }
+    // Q119 (live work outranks armed; arm Q2 at 3840): a picture of the LIVE cue that lands after the cue was shown
+    // by its live-drawn slide waits for the link's flipCue in the armed stack or the queue. Until then the next cue's
+    // arm must not evict it (the queue keeps the latest offer): it takes the layer's hold, which no pending flip owns
+    // now, until the link flips it (its own hold then), a newer GO or a plain GO (`dropLateHolds`).
+    let late = false;
+    if (
+      ls &&
+      o.what === 'picture' &&
+      o.cue !== undefined &&
+      o.cue !== -1 &&
+      o.cue === this.liveCue &&
+      ls.liveStack.key !== c.key &&
+      ls.holdKey === ''
+    ) {
+      ls.holdFlip(c.key);
+      this.lateHold[layer] = c.key;
+      late = true;
+    }
     this.host.offer(layer, c);
     if (!ls || c.key === '') return;
     this.sweep(layer, at);
     if (!ls.holds(c.key)) {
+      if (late) {
+        ls.holdFlip('');
+        this.lateHold[layer] = '';
+      }
       this.gone(layer, c.key, at, 'stack', 'refused');
       return;
     }
@@ -258,7 +299,11 @@ export class CueFlips<B> {
 
   expectFlip(m: ExpectFlip, at = monoNow()): void {
     // A GO's expectFlip (go > 0; an arm sends go 0) is a newer cue: no older cue's pending flip shows after it.
-    if (m.go > 0) this.dropOlder(m.cue, m.layers);
+    if (m.go > 0) {
+      this.dropOlder(m.cue, m.layers);
+      this.liveCue = -1;
+      this.dropLateHolds();
+    }
     for (const ls of this.host.layers) ls.expectFlip('');
     for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
     this.expectCue = m.cue;
@@ -310,6 +355,8 @@ export class CueFlips<B> {
         this.host.flipStandIn(x.layer, m.at);
         this.standInFlipCue[x.layer] = m.cue;
       } else {
+        // The flip takes the layer's hold: a late picture's hold (this key or another) ends here.
+        this.lateHold[x.layer] = '';
         ls.holdFlip(x.key);
         this.host.flip(x.layer, x.key, m.at, m.fadeMs, x.layer === LAYER_INDEX.slide ? m.cue : undefined);
       }
@@ -321,6 +368,7 @@ export class CueFlips<B> {
       what,
       layers: m.layers.map((x) => (x.standIn ? { layer: x.layer, key: x.key, standIn: true } : { ...x })),
     });
+    this.liveCue = m.cue;
     this.post({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'ok' });
     this.prune(at);
   }
@@ -364,6 +412,8 @@ export class CueFlips<B> {
    */
   baseFlip(layer: number, key: string, _at: number, cue?: number): void {
     if (layer !== LAYER_INDEX.slide || cue === undefined) return;
+    this.liveCue = -1;
+    this.dropLateHolds();
     // A plain GO of a newer cue: an older cue's pending stand-in flip on the layer never shows after it (its real
     // pending flip was replaced by this flip's own `requestFlip`).
     const si = this.standInFlipCue[layer]!;
