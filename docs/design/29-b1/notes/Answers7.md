@@ -240,7 +240,7 @@ bitmap is scaled (scale 1), so arm N at 1080 is unchanged.
     on the window's first GO (cue 0, `shown: none`). 1 of 3; the earlier runs of this step had it 0 of 3. Open.
 - At 2d73241's tree (the Q153 patch stashed): typecheck 0; whole unit suite, ORDO_CI=1, alone under the heavy lock,
   `taskset -c 0-3`, 16:05-16:13Z: 626 files, 7941 passed, 1 skipped, 0 failed. Lint: bounds.test.ts needed the
-  formatter (fixed into d80feb3 before the push); see the final line below for the pushed head.
+  formatter (fixed into d80feb3 before the push). At c8d494a: typecheck 0, biome lint 0 errors (31 warnings), renderer, output and tools unit tests 2941 passed.
 
 ### 6.6 Open (this rerun)
 
