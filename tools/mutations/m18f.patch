@@ -1,0 +1,21 @@
+m18f: (review test-honesty-1; plan row m18, the ring's flip time) the live fallback job is posted 1000 ms after the GO while the link's 'fbstart' and 'send' records still say AT the GO. Red: e2e/prerender.spec.ts "S7a ..." and "P1 error ..." on the fallback's ring flip time less its draw (about +1000 against the 183.3 ms hold bound); before review test-honesty-1 both stayed GREEN (the stand-in met the first-flip bound and 'fbstart' was the oracle).
+Build: pnpm -s build
+Run: pnpm mutate m18f -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "S7a|P1 error" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7a: a picture error near the bound does not delay the fallback: it was posted AT the GO \(Q119\)
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > P1 error: the fallback is shown when the picture fails to decode
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 8712fc4..a2bc154 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -653,7 +653,9 @@ export class PictureLink implements PictureClient {
+       job,
+       go: e.go,
+     };
+-    this.d.sendFallback(e.s.job, fields);
++    setTimeout(() => {
++      this.d.sendFallback(e.s.job, fields);
++    }, 1000);
+     this.d.trace.emit({ kind: 'fbstart', key: e.s.fallbackKey, cue: e.cue, job, go: e.go });
+     this.d.trace.emit({
+       kind: 'send',

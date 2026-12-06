@@ -413,6 +413,32 @@ export function pictureArms(o: ArmsOptions): void {
       return { g, f, v: { ...v, line } };
     }
 
+    /**
+     * The fallback of the GO `g` reached the screen in time (review test-honesty-1, plan row m18): its ring flip, less
+     * the worker's own run of that fallback job (its 'jobstart' to 'jobend'), is within the hold bound of the GO. A
+     * fallback posted late, or started late by the worker, flips late by that much and fails; the link's own 'fbstart'
+     * record is not the oracle.
+     */
+    function fallbackInTime(
+      s: Snap,
+      g: LinkTraceRecord,
+      fb: RingRecord,
+      arm: string,
+    ): { ok: boolean; line: string } {
+      const sp = spansOf(s, g, 'fallback');
+      const start = sp.find((r) => r.kind === 'jobstart');
+      const end = sp.findLast((r) => r.kind === 'jobend' && !r.cancelled);
+      const cost = start && end ? end.mono - start.mono : 0;
+      const at = fb.at - g.mono;
+      const ok = !!start && !!end && at - cost <= HOLD_BOUND_MS;
+      return {
+        ok,
+        line:
+          `${arm}: fallback on screen at +${at.toFixed(1)} ms, its draw ${cost.toFixed(1)} ms ` +
+          `(started +${start ? (start.mono - g.mono).toFixed(1) : '?'}): ${(at - cost).toFixed(1)} <= ${HOLD_BOUND_MS.toFixed(1)} ${ok ? 'ok' : 'FAIL'}`,
+      };
+    }
+
     arm(
       'stand-in: prepared cues never show a stand-in; every first flip is the picture or the fallback within the bound',
       async ({ context }) => {
@@ -678,6 +704,12 @@ export function pictureArms(o: ArmsOptions): void {
             expect(si.length).toBeLessThanOrEqual(1);
             const fb = fl.find((r) => r.what === 'fallback')!;
             expect(fb.at - h.g.mono, 'GO to the fallback').toBeLessThanOrEqual(STANDIN_REPLACE_MS);
+            // A failed picture leaves the fallback the cue's content: it is on screen in time (the ring's flip).
+            if (cause === 'error') {
+              const t = fallbackInTime(s, h.g, fb, `P1 ${cause}`);
+              console.log(t.line);
+              expect(t.ok, t.line).toBe(true);
+            }
             if (cause === 'error')
               expect(
                 spansOf(s, h.g, 'picture').filter((r) => r.kind === 'jobend'),
@@ -758,10 +790,11 @@ export function pictureArms(o: ArmsOptions): void {
           expect(fbs, 'the fallback was started').toBeTruthy();
           expect(fbs!.mono - h.g.mono, 'fallback posted AT the GO (Q119)').toBeLessThanOrEqual(FRAME_MS);
           const fl = flipsOf(s, h.g);
-          expect(
-            fl.find((r) => r.what === 'fallback'),
-            'the fallback shown',
-          ).toBeTruthy();
+          const fb = fl.find((r) => r.what === 'fallback');
+          expect(fb, 'the fallback shown').toBeTruthy();
+          const t = fallbackInTime(s, h.g, fb!, 'S7a');
+          console.log(t.line);
+          expect(t.ok, t.line).toBe(true);
           expect(
             fl.filter((r) => r.what === 'picture'),
             'no picture of a failed decode',
