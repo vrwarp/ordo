@@ -5,12 +5,13 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sid
 Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > Q145: a fresh 3840 generation is SILENT at 1600 ms, not at 1599; its first job end brings the warm 400; `watch` keeps both limits
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 1fd416b..12cea6e 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -357,7 +357,7 @@ export function judge(
-   if (state.firstBeatAt === null) return out('ok', 'none');
+@@ -368,7 +368,7 @@ export function judge(
+   if (since === null) return out('ok', 'none');
    // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
-   const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom);
+   const silentFor = q.now - Math.max(since, state.quietFrom);
 -  const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
 +  const silentLimit = state.warmAt === null ? FRESH_SILENT_MS : state.silentMs;
    // O15: HUNG only while a counted job (live and started) is out. O4: HUNG is "beats but no progress": a thread

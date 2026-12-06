@@ -262,7 +262,7 @@ export class PictureLink implements PictureClient {
     if (this.ws.ping) this.endPing('void');
     this.gen = gen;
     this.restartRequested = -1;
-    this.ws = step(this.ws, { e: 'watch', gen });
+    this.ws = step(this.ws, { e: 'watch', gen, at: this.d.now() });
     this.drawStarts.clear();
     this.gapTraced = { fresh: 0, warm: 0, bare: 0 };
     this.liveJobs.clear();

@@ -4,13 +4,14 @@ Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(
 Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > the last live job ending disarms; one of two ending keeps it armed
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 1fd416b..14ec514 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -353,7 +353,6 @@ export function judge(
+@@ -362,7 +362,6 @@ export function judge(
      fresh: state.warmAt === null,
      state,
    });
 -  if (state.live.length === 0) return out('idle', 'none');
-   if (state.firstBeatAt === null) return out('ok', 'none');
-   // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
-   const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom);
+   // Q139 (refines O4): a generation that never beats at birth is still caught, at its fresh grace from its watch.
+   const since = state.firstBeatAt === null ? state.watchAt : state.lastBeatAt;
+   if (since === null) return out('ok', 'none');

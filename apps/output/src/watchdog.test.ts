@@ -76,6 +76,25 @@ describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
     expect(judge(s, q(10_000))).toMatchObject({ verdict: 'idle', action: 'none' });
   });
 
+  it('Q139: a generation that never beats at birth is SILENT at its fresh grace from its watch, not before (review ordering-2)', () => {
+    const s = run(initial(1), [
+      { e: 'watch', gen: 1, at: 1000 },
+      { e: 'liveStart', key: 'k', now: 1010 },
+    ]);
+    expect(judge(s, q(1000 + FRESH_SILENT_MS - 1)).verdict).toBe('ok');
+    const j = judge(s, q(1000 + FRESH_SILENT_MS));
+    expect(j.verdict).toBe('silent');
+    expect(j.action).toBe('respawn');
+    expect(j.fresh).toBe(true);
+    // at 3840x2160 the grace is 1600 (Q145)
+    const s4 = run(initial(1, silentLimitMs(3840, 2160), freshSilentLimitMs(3840, 2160)), [
+      { e: 'watch', gen: 1, at: 0 },
+      { e: 'liveStart', key: 'k', now: 0 },
+    ]);
+    expect(judge(s4, q(1599)).verdict).toBe('ok');
+    expect(judge(s4, q(1600)).verdict).toBe('silent');
+  });
+
   it('Q144: SILENT at 160 ms without a beat, not at 159 (a warm generation)', () => {
     const s = armed(0);
     expect(HEARTBEAT_MISS_MS).toBe(160);

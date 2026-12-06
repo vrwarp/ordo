@@ -5,14 +5,15 @@ Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > stall S2: t
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > stall S3: the asset thread already blocked at the GO: the watchdog respawns it and the slide comes
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 1fd416b..f8e727a 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -353,7 +353,7 @@ export function judge(
+@@ -362,7 +362,7 @@ export function judge(
      fresh: state.warmAt === null,
      state,
    });
 -  if (state.live.length === 0) return out('idle', 'none');
 +  if (state.live.length >= 0) return out('idle', 'none');
-   if (state.firstBeatAt === null) return out('ok', 'none');
-   // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
-   const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom);
+   // Q139 (refines O4): a generation that never beats at birth is still caught, at its fresh grace from its watch.
+   const since = state.firstBeatAt === null ? state.watchAt : state.lastBeatAt;
+   if (since === null) return out('ok', 'none');

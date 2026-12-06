@@ -1094,11 +1094,12 @@ describe.each<Pair>(['fake', 'real'])(
       // the fresh grace (400) and the ping's wait (400, Q146)
       t.run(1000);
       expect(t.restarts).toEqual([0]);
-      // the respawned generation never beats: it is never judged, so never restarted again, however long
+      // the respawned generation never beats: Q139 catches it at its fresh grace (and the ping's wait), once; then
+      // the respawn budget (2 per 60 s) turns pictures off for the window: no restart loop, however long
       t.watch(1);
       t.go(2);
       t.run(120_000);
-      expect(t.restarts).toEqual([0]);
+      expect(t.restarts).toEqual([0, 1]);
       expect(t.records('giveup').map((r) => r.cue)).toEqual([1, 2]);
       expect(t.pl.noStandIn).toBe(2);
     });

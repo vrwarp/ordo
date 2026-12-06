@@ -63,6 +63,8 @@ export type WatchdogState = {
   freshMs: number;
   /** This generation's first beat `at`; null: not judged yet. */
   firstBeatAt: number | null;
+  /** When the generation was watched (Q139: a generation that never beats is SILENT from here); null: unknown. */
+  watchAt: number | null;
   /** The newest beat `at` of this generation (the worker's clock). */
   lastBeatAt: number;
   /** The newest live-job progress `at` (or `liveWork` rising). */
@@ -120,7 +122,8 @@ export type PingOutcome =
   | { outcome: 'void' };
 
 export type WatchdogEvent =
-  | { e: 'watch'; gen: number }
+  /** A new generation watched at `at` (the link's monoNow; absent: judged from its first beat only). */
+  | { e: 'watch'; gen: number; at?: number }
   | { e: 'beat'; gen: number; at: number; liveWork?: number }
   | { e: 'liveStart'; key: string; now: number }
   | { e: 'liveWork'; gen: number; at: number }
@@ -166,6 +169,7 @@ export function initial(
     silentMs,
     freshMs,
     firstBeatAt: null,
+    watchAt: null,
     lastBeatAt: 0,
     lastLiveWorkAt: 0,
     liveWork: 0,
@@ -208,7 +212,12 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
     case 'watch':
       // A new generation: judging starts over at its first beat; the budget stays. The caller sends the live
       // jobs again (liveStart) after `watch`.
-      return { ...initial(ev.gen, s.silentMs, s.freshMs), respawns: s.respawns, offUntil: s.offUntil };
+      return {
+        ...initial(ev.gen, s.silentMs, s.freshMs),
+        watchAt: ev.at ?? null,
+        respawns: s.respawns,
+        offUntil: s.offUntil,
+      };
     case 'beat': {
       if (ev.gen !== s.gen) return s;
       const rose = ev.liveWork !== undefined && ev.liveWork > s.liveWork;
@@ -354,9 +363,11 @@ export function judge(
     state,
   });
   if (state.live.length === 0) return out('idle', 'none');
-  if (state.firstBeatAt === null) return out('ok', 'none');
+  // Q139 (refines O4): a generation that never beats at birth is still caught, at its fresh grace from its watch.
+  const since = state.firstBeatAt === null ? state.watchAt : state.lastBeatAt;
+  if (since === null) return out('ok', 'none');
   // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
-  const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom);
+  const silentFor = q.now - Math.max(since, state.quietFrom);
   const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
   // O15: HUNG only while a counted job (live and started) is out. O4: HUNG is "beats but no progress": a thread
   // that has not beaten for the warm limit is in one long turn, judged by SILENT alone (on a fresh generation that

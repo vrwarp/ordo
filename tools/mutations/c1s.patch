@@ -3,14 +3,15 @@ Run: pnpm mutate c1s -- npx vitest run apps/output/src/watchdog.test.ts
 Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(guidance 60, O4\) > the HUNG clock starts at arming; SILENT is not reset by arming
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 1fd416b..2851c04 100644
 --- a/apps/output/src/watchdog.ts
 +++ b/apps/output/src/watchdog.ts
-@@ -356,7 +356,7 @@ export function judge(
-   if (state.live.length === 0) return out('idle', 'none');
-   if (state.firstBeatAt === null) return out('ok', 'none');
+@@ -367,7 +367,7 @@ export function judge(
+   const since = state.firstBeatAt === null ? state.watchAt : state.lastBeatAt;
+   if (since === null) return out('ok', 'none');
    // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
--  const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom);
-+  const silentFor = q.now - Math.max(state.lastBeatAt, state.quietFrom, state.armedAt ?? 0);
+-  const silentFor = q.now - Math.max(since, state.quietFrom);
++  const silentFor = q.now - Math.max(since, state.quietFrom, state.armedAt ?? 0);
    const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
    // O15: HUNG only while a counted job (live and started) is out. O4: HUNG is "beats but no progress": a thread
    // that has not beaten for the warm limit is in one long turn, judged by SILENT alone (on a fresh generation that
