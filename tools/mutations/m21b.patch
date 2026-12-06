@@ -3,14 +3,15 @@ Run: pnpm mutate m21b -- npx vitest run apps/output/src/bounds.test.ts
 Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's constants block lists every constant with the code's value, and nothing else
 
 diff --git a/docs/design/29-prerender-and-limits.md b/docs/design/29-prerender-and-limits.md
+index a9f94c9..9f51f24 100644
 --- a/docs/design/29-prerender-and-limits.md
 +++ b/docs/design/29-prerender-and-limits.md
-@@ -712,7 +712,7 @@ rest) are ordering only and are not listed.
+@@ -721,7 +721,7 @@ rest) are ordering only and are not listed.
  | --------------------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------- |
  | PICTURE_FIRST_DRAW_MS | 150    | owner       | Q107; from the link's receipt of the GO, monotonic (Q127.a)                                                         |
  | FRAME_MS_60           | 16.7   | definition  | one frame at 60 Hz (1000 / 60)                                                                                      |
 -| HOLD_BOUND_MS         | 183.3  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                    |
 +| HOLD_BOUND_MS         | 185.0  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                    |
  | LATE_TIMER_FAIL_MS    | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction)     |
- | PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106                                                                                                        |
+ | PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106, O28                                                                                                   |
  | PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                              |

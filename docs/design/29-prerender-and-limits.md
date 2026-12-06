@@ -663,7 +663,9 @@ stay false), so step 2 is the live draw of the slide as the presentation stores 
    live text fix of a pictured slide is accepted (Q152, which replaces Q76.a for B1), the service records that
    slide's picture rows as stale (`state.stalePictures`), the link compares each row's key with that list, so a
    stale row never fits and the slide is drawn live with its fixed words until it is rendered again. A screen never decodes a picture wider than 1920
-   (Q110.c): a wider window, `?res=3840x2160` included, upscales the 1920 copy when it composites (Q106), and the link
+   (Q110.c): on a wider window, `?res=3840x2160` included, the 1920 copy and the cue's stand-in are scaled to the
+   window once, when the render worker receives them, with linear smoothing, and drawn 1:1 from then on (O28, Q158,
+   which replaces Q106's upscale at composite; about 33 MB a held bitmap at 3840x2160, in the Q114 budget), and the link
    leaves the files only a 3840 row names out of its cache fill (`screenFiles`, `goLive.ts`; the manifest and its id stay
    the hub's). Outputs default to 1920x1080 whatever the display's pixel ratio (Q105.a); 4K alarms go to Diagnostics
    (Q105.d: above 1080 the raster and upload alarms are notes in Diagnostics; the dot and the top bar do not show them).
@@ -721,7 +723,7 @@ rest) are ordering only and are not listed.
 | FRAME_MS_60           | 16.7   | definition  | one frame at 60 Hz (1000 / 60)                                                                                      |
 | HOLD_BOUND_MS         | 183.3  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                    |
 | LATE_TIMER_FAIL_MS    | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction)     |
-| PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106                                                                                                        |
+| PICTURE_MAX_WIDTH     | 1920   | owner       | Q110.c, Q106, O28                                                                                                   |
 | PICTURE_MAX_HEIGHT    | 1080   | owner       | Q110.c                                                                                                              |
 | HEARTBEAT_MISS_MS     | 160    | owner       | Q144 (was 120, Q123.a, Q128.a): SILENT at 1920x1080 (scaled, Q143, below), judged while a live job is out           |
 | JOB_HARD_LIMIT_MS     | 400    | owner       | Q123.a, Q128.a, counted as no-progress time: HUNG, beats but no progress of a started, not-ended live job (O4, O15) |

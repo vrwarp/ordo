@@ -152,7 +152,9 @@ describe('B1 bounds', () => {
   it('the chain block cites every decision it applies, and ADR 0017', () => {
     const b = chainBlock();
     const decisions =
-      'Q105 Q106 Q109 Q110 Q112 Q116 Q119 Q120 Q123 Q125 Q127 Q128 Q129 Q131 Q148 Q151 Q152 O21'.split(' ');
+      'Q105 Q106 Q109 Q110 Q112 Q116 Q119 Q120 Q123 Q125 Q127 Q128 Q129 Q131 Q148 Q151 Q152 O21 O28'.split(
+        ' ',
+      );
     for (const q of decisions) {
       expect(b, q).toContain(q);
     }
@@ -164,6 +166,12 @@ describe('B1 bounds', () => {
     for (const id of 'Q148 Q151 Q152 Q153 O21 O22 O23 O24 O25 O26'.split(' '))
       expect(adr, id).toMatch(new RegExp(`\\| ${id}\\b`));
     expect(adr).toContain('replaces Q76.a');
+  });
+
+  it('ADR 0017 lists the answers to Q155-Q158 and O31 (O27-O31), O28 replacing the upscale at composite', () => {
+    const adr = flat(readFileSync(`${ROOT}docs/adr/0017-b1-picture-chain.md`, 'utf8'));
+    for (const id of 'O27 O28 O29 O30 O31'.split(' ')) expect(adr, id).toMatch(new RegExp(`\\| ${id}\\b`));
+    expect(adr).toContain('replaces Q106 and Q110.c for the upscale');
   });
 
   it('ADR 0017 holds the same pinned numbers', () => {
