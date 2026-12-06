@@ -527,6 +527,11 @@ export class PictureLink implements PictureClient {
     if (e.needFallback && !e.fbJob && !fb) this.sendFallbackFor(e);
   }
 
+  /** Q148: whether the render worker holds `key` (a picture of the armed cue): its live-drawn arm may be released. */
+  holds(key: string): boolean {
+    return this.isHeld(key);
+  }
+
   /**
    * Held in a stack: a `pictureHeld` (minus `pictureGone`) or LinkCore's `held` report; never a key a `flipAck`
    * just named 'missing' until it is reported held again (the `held` report can be older than the ack).

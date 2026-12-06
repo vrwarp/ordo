@@ -3,9 +3,11 @@ Run: pnpm mutate c1ax -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it \(guidance 59\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index c73a84a..9933d90 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -681,7 +681,6 @@
+@@ -707,7 +707,6 @@ export class LinkCore {
          flipped: (layer, key, cue) => {
            this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
          },
@@ -13,9 +15,9 @@ diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
          requestSync: () => this.requestSync(),
          restartAsset: (gen, reason) => this.post({ t: 'restartWorker', name: 'asset', reason, gen }),
          diag: (l) => this.diagLog(l),
-@@ -1338,13 +1337,6 @@
-       if (ap && ap.key !== lp.key && !(name === 'slide' && armedPic))
-         this.ensureContent(name, ap, armed!, state, 'armed');
+@@ -1385,13 +1384,6 @@ export class LinkCore {
+       else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
+         this.releaseJob(ap.key);
        if (raced) continue;
 -      // Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`).
 -      if (

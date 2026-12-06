@@ -1363,6 +1363,7 @@ export class LinkCore {
     this.picturesWereOn = on;
     const livePic = on ? this.pictureFor(live, state) : undefined;
     const armedPic = on && armed ? this.pictureFor(armed, state) : undefined;
+    const armedPicHeld = !!armedPic && !!this.pictures?.holds(armedPic.pictureKey);
     // A GO to a pictured cue cancels the older cue's jobs (its fallback is a slide key: the need-set's cancel)
     // before the new live cue's first job, so the worker never starts one of them first (plan 1.2, guidance 64
     // C3). Only on the race path: a plain cue's stream stays the base path's (C11).
@@ -1377,8 +1378,12 @@ export class LinkCore {
       const raced = name === 'slide' && !!livePic;
       if (!raced) this.ensureContent(name, lp, live, state, 'live');
       const ap = armed?.[name] as LayerPlan<{ key: string }> | undefined;
-      if (ap && ap.key !== lp.key && !(name === 'slide' && armedPic))
+      // Q148: the next cue's live-drawn slide stays armed until the render worker holds its picture (a GO then shows
+      // the picture if held, else this slide at once); once the picture is held it is released.
+      if (ap && ap.key !== lp.key && !(name === 'slide' && armedPicHeld))
         this.ensureContent(name, ap, armed!, state, 'armed');
+      else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
+        this.releaseJob(ap.key);
       if (raced) continue;
       // Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`).
       if (

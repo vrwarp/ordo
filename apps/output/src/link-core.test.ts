@@ -2716,6 +2716,67 @@ describe('link worker core: B1 pictures (C1)', () => {
       m.t === 'job' ? [m.job.key] : m.t === 'picture' ? [m.job.key] : m.t === 'standIn' ? [m.meta.key] : [],
     );
 
+  it("Q148: the next cue's live-drawn slide is armed until its picture is held, then released", async () => {
+    const t = await pictured0();
+    // the live cue's fallback is held and its flip acked: the next cue (1) is armed
+    const fb = t.toAsset.find((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>;
+    t.render.port2.postMessage({
+      t: 'pictureHeld',
+      layer: 1,
+      key: fb.job.key,
+      at: 0,
+      seq: 1,
+      slot: 'stack',
+      cue: 0,
+      job: fb.fallback!.job,
+      what: 'fallback',
+    });
+    await tick(30);
+    const f = t.toRender.findLast((m) => m.t === 'flipCue') as Extract<ToRender, { t: 'flipCue' }>;
+    t.render.port2.postMessage({ t: 'flipAck', seq: f.seq, cue: 0, outcome: 'ok' });
+    await tick(30);
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(0)), seq: 2 }));
+    await tick(30);
+    const pic1 = t.toAsset.find((m) => m.t === 'picture' && m.job.cue === 1) as
+      | Extract<ToAsset, { t: 'picture' }>
+      | undefined;
+    expect(pic1, "the next cue's picture is armed").toBeDefined();
+    /** The next cue's live-drawn slide: a plain job of cue 1's slide, armed (not a race fallback). */
+    const armedSlide = (ms: ToAsset[]) =>
+      ms.filter(
+        (m) =>
+          m.t === 'job' &&
+          !('fallback' in m && m.fallback) &&
+          m.role === 'armed' &&
+          (m.job as { kind?: string; cueIndex?: number }).kind === 'slide' &&
+          (m.job as { cueIndex?: number }).cueIndex === 1,
+      );
+    expect(
+      armedSlide(t.toAsset),
+      "the next cue's live-drawn slide is armed while its picture is not held",
+    ).toHaveLength(1);
+    // the picture is held: a later sync arms the slide no more and releases it (cancel of its key)
+    const slideKey = (armedSlide(t.toAsset)[0] as Extract<ToAsset, { t: 'job' }>).job.key;
+    t.render.port2.postMessage({
+      t: 'pictureHeld',
+      layer: 1,
+      key: pic1!.job.key,
+      at: 0,
+      seq: 2,
+      slot: 'stack',
+      cue: 1,
+      job: pic1!.job.job,
+      what: 'picture',
+    });
+    await tick(30);
+    const mark = t.toAsset.length;
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(0)), seq: 3 }));
+    await tick(30);
+    expect(armedSlide(t.toAsset.slice(mark))).toEqual([]);
+    expect(t.toAsset.slice(mark).flatMap((m) => (m.t === 'cancel' ? m.keys : []))).toContain(slideKey);
+    t.close();
+  });
+
   it('keeps the picture, fallback and stand-in jobs of the live and armed cues across syncs (guidance 64 T1)', async () => {
     const t = await pictured0();
     // the armed cue is armed only after the live flip's ack: the live cue's three jobs are out
