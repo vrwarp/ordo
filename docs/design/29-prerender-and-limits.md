@@ -900,7 +900,8 @@ fit the slide budget: … left out" (:528), the tail and 200-character notes (:5
 **As built in sub-wave 3 (import-whole).** One static line says how many slides were kept whole (W1, W4): "N slides are very
 detailed and were kept whole; the screens show a picture of each, made on this computer" (singular and plural; W2 says
 "made on a computer with Chrome or Edge" for a device that cannot make the pictures: the props `deviceCanBake` of
-`PptxReportView` and `PptxImportCardView`, default true, wait for the device test of bake-worker). The text is
+`PptxReportView` and `PptxImportCardView`; their containers pass `useDeviceCanBake()`, false for the demo, a phone and
+any device the bake gate calls unsupported: O25). The text is
 `keptWholeLine` (`pptx-core.ts`); the hub writes it once into `source.log`, the result carries the count
 (`PptxNativeResult.whole`, present only when this hub keeps heavy slides whole), `importReport(p).whole` counts the slides
 that carry a record (absent for none), and the report and the import card show the line under the class counts. The

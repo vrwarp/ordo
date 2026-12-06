@@ -268,6 +268,17 @@ export type BakeVerdict =
   | { ok: true; list: true }
   | { ok: false; why: 'off' | 'unsupported' | 'unknown'; list: boolean };
 
+/**
+ * The `deviceCanBake` of the kept-whole line (design/29 W2, O25): false where THIS device makes no pictures (the Pages
+ * demo, a phone, or any device `canBake` calls unsupported), so the line says they are made on a computer with Chrome
+ * or Edge; true where it makes them; undefined (the default wording) while the gate is unknown or the hub's switch is off.
+ */
+export function deviceCanBakeOf(v: BakeVerdict, demo: boolean): boolean | undefined {
+  if (demo) return false;
+  if (v.ok) return true;
+  return v.why === 'unsupported' ? false : undefined;
+}
+
 export function canBake(input: BakeInput, roles: readonly BakeRole[] = BAKE_ROLES): BakeVerdict {
   if (input.demo) return { ok: false, why: 'off', list: false };
   if (input.hub === 'off') return { ok: false, why: 'off', list: false };

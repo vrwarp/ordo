@@ -8,6 +8,7 @@ import {
   bakeEngine,
   type CapabilityEnv,
   canBake,
+  deviceCanBakeOf,
   detectCapabilities,
   forcedProfile,
   profileFor,
@@ -542,5 +543,16 @@ describe('bake gate (who makes the pictures of heavy slides)', () => {
       vi.unstubAllGlobals();
       useCapabilities.setState({ caps: was });
     }
+  });
+});
+
+describe("the kept-whole line's device (O25: W2 where this device makes no pictures)", () => {
+  it('false for the demo and an unsupported device, true where it bakes, undefined while unknown or the hub is off', () => {
+    expect(deviceCanBakeOf({ ok: true, list: true }, true)).toBe(false);
+    expect(deviceCanBakeOf({ ok: false, why: 'off', list: false }, true)).toBe(false);
+    expect(deviceCanBakeOf({ ok: false, why: 'unsupported', list: false }, false)).toBe(false);
+    expect(deviceCanBakeOf({ ok: true, list: true }, false)).toBe(true);
+    expect(deviceCanBakeOf({ ok: false, why: 'unknown', list: true }, false)).toBeUndefined();
+    expect(deviceCanBakeOf({ ok: false, why: 'off', list: false }, false)).toBeUndefined();
   });
 });
