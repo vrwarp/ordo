@@ -5,12 +5,12 @@ Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a multi-layer cue: the next cue armed between expectFlip and flip evicts none of the layers; all flip on one frame
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index 71eb06f..e9fcd09 100644
+index 90b987b..1bce820 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -260,7 +260,7 @@ export class CueFlips<B> {
-     // A GO's expectFlip (go > 0; an arm sends go 0) is a newer cue: no older cue's pending flip shows after it.
-     if (m.go > 0) this.dropOlder(m.cue, m.layers);
+@@ -305,7 +305,7 @@ export class CueFlips<B> {
+       this.dropLateHolds();
+     }
      for (const ls of this.host.layers) ls.expectFlip('');
 -    for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
 +    for (const x of m.layers.slice(0, 1)) this.host.layers[x.layer]?.expectFlip(x.key);

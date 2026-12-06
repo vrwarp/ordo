@@ -5,13 +5,14 @@ Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > an offer evicted b
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > content of an older asset generation arriving after a newer one is closed, not stacked or slotted \(C6\)
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index 90b987b..9343124 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -137,7 +137,6 @@
+@@ -194,7 +194,6 @@ export class CueFlips<B> {
      }
      this.host.offer(layer, c);
      if (!ls || c.key === '') return;
 -    this.sweep(layer, at);
      if (!ls.holds(c.key)) {
-       this.gone(layer, c.key, at, 'stack', 'refused');
-       return;
+       if (late) {
+         ls.holdFlip('');

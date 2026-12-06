@@ -4,15 +4,15 @@ Run: pnpm mutate m24 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerende
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > Q125 jump: an unprepared cue shows its stand-in at \+150\.\.183\.3, then the full slide while live
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index db9cbc7..565b098 100644
+index 90b987b..ca33c68 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -304,6 +304,8 @@ export class CueFlips<B> {
+@@ -354,6 +354,8 @@ export class CueFlips<B> {
          if (ls.flipPending && this.flipOwner(x.layer, ls.flipKey) !== m.cue) ls.cancelFlip();
          this.host.flipStandIn(x.layer, m.at);
          this.standInFlipCue[x.layer] = m.cue;
 +      } else if (isStandInKey(ls.liveStack.key) || this.standInFlipCue[x.layer] === m.cue) {
 +        // m24: the full slide of a cue that shows (or is flipping to) its stand-in is dropped
        } else {
-         ls.holdFlip(x.key);
-         this.host.flip(x.layer, x.key, m.at, m.fadeMs, x.layer === LAYER_INDEX.slide ? m.cue : undefined);
+         // The flip takes the layer's hold: a late picture's hold (this key or another) ends here.
+         this.lateHold[x.layer] = '';

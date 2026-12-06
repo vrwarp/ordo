@@ -620,6 +620,7 @@ catalogue (325 patches at 0.13.0, each naming its red test).
 | O28        | a picture or stand-in not scaled to the window on receipt (per frame)   | o28 (L2), o28u, m17          | both   |
 | O32        | 3840 timing arms blocking off the LO hub; any arm report-only at 3840   | o32, e12                     | unit   |
 | O33        | arm N's 3840 memory ceiling left at the 1080 figure (680 MB)            | o33                          | both   |
+| Q2 (3840)  | the live cue's late picture evicted by the next cue's arm               | q2l                          | unit   |
 
 Arms J, K and L are red under fx3 only, a timing fault (m23 against arm L, m24 and a 200 ms debounce of the
 link's sync against J, K and L stayed green): what J's rank check and K's revisit check would catch alone is
