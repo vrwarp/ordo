@@ -319,12 +319,7 @@ Q154 (continuation 2): accept that arms J, K and L are shown red only by a timin
     }
   },
   "continuation2": {
-    "commits": [
-      "41b34d1",
-      "12115d1",
-      "50ceaa6",
-      "c1a3a17"
-    ]
+    "commits": ["41b34d1", "12115d1", "50ceaa6", "c1a3a17"]
   }
 }
 ```
