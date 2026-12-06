@@ -2166,11 +2166,12 @@ export function armH(o: ArmsOptions): void {
 }
 
 /**
- * Pre-flip safety (plan 1.7, hub without LibreOffice, PR job): with the hub's picture capability OFF while picture
- * rows exist (ORDO_PRERENDER=auto before the switch commit: the store is open, `on` follows PRERENDER_ON, false) the
- * output takes main's base path: no picture, stand-in or fallback job is sent, nothing is armed, no give-up, every
- * flip is the base path's ('other'), and no seeded picture file is fetched. At the switch commit (PRERENDER_ON true)
- * this arm throws until it is moved to ORDO_PRERENDER=off over rows stored before (guidance 77: decided per file).
+ * Pre-flip safety (plan 1.7, hub without LibreOffice, PR job): with the hub's picture capability OFF while pictures
+ * are stored the output takes main's base path: no picture, stand-in or fallback job is sent, nothing is armed, no
+ * give-up, every flip is the base path's ('other'), and no seeded picture file is fetched. Before the switch commit
+ * this was ORDO_PRERENDER=auto (store open, capability off); since B1 (PRERENDER_ON true) `auto` is on, so the arm
+ * stores the pictures on a hub started with ORDO_PRERENDER=on and restarts the same hub with ORDO_PRERENDER=off, the
+ * rollback of ADR 0017 (stored pictures are kept, Q36.b).
  */
 export function preFlipSafety(o: { port: number }): void {
   test.describe('B1 pre-flip safety, hub without LibreOffice', () => {
@@ -2181,15 +2182,10 @@ export function preFlipSafety(o: { port: number }): void {
       test.setTimeout(240_000);
       const hub = HubProcess.fresh(o.port);
       hub.env.ORDO_LIBREOFFICE = 'off';
-      hub.env.ORDO_PRERENDER = 'auto';
+      hub.env.ORDO_PRERENDER = 'on';
       await hub.start();
-      const api = await hubApi(o.port);
+      let api = await hubApi(o.port);
       try {
-        const caps = await apiJson<{ prerender: { state: string; setting: string } }>(api, 'capabilities');
-        if (caps.prerender.state !== 'off')
-          throw new Error(
-            `pre-flip safety: the hub's picture capability is ${caps.prerender.state} under auto: the switch commit moves this arm to ORDO_PRERENDER=off (guidance 77)`,
-          );
         const deck = await apiJson<{ id: string }>(api, 'presentations', {
           post: presentationBody(
             'B1 pre-flip',
@@ -2206,6 +2202,17 @@ export function preFlipSafety(o: { port: number }): void {
           if (!r.ok) throw new Error(`seeding slide ${s}: ${r.status} ${r.message}`);
           files.push(r.file);
         }
+        // The rollback: the same hub, its pictures stored, started again with the switch off.
+        await api.dispose();
+        hub.kill();
+        hub.env.ORDO_PRERENDER = 'off';
+        await hub.start();
+        api = await hubApi(o.port);
+        const caps = await apiJson<{ prerender: { state: string; setting: string } }>(api, 'capabilities');
+        expect(
+          caps.prerender.state,
+          "the hub's picture capability after the restart with ORDO_PRERENDER=off",
+        ).toBe('off');
         const pl = await apiJson<{ id: string }>(api, 'playlists', {
           post: {
             name: 'B1 pre-flip',
