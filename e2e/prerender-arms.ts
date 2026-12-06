@@ -26,7 +26,7 @@ import {
   type Snap,
   snap,
 } from './armhelpers.ts';
-import { causalCheck, unattributedBound } from './causalcheck.ts';
+import { causalCheck, permitWaitLine, unattributedBound } from './causalcheck.ts';
 import { presentationBody } from './bakefixtures.ts';
 import {
   assertAllDrawn,
@@ -1304,6 +1304,15 @@ export function pictureArms(o: ArmsOptions): void {
           const kinds = new Map<string, number>();
           for (const x of s.trace.records) kinds.set(x.kind, (kinds.get(x.kind) ?? 0) + 1);
           console.log(`arm I trace kinds: ${JSON.stringify([...kinds])}`);
+          // Q117: the permit-wait max-vs-max, printed only. Arm I has no ?picture=off window (the base path traces no
+          // job sends), so the off side prints 0 (review test-honesty-8).
+          console.log(
+            `${permitWaitLine(
+              'arm I',
+              r.checked.map((w) => w.waitMs),
+              [],
+            )} [off: no window, the base path traces no sends]`,
+          );
           try {
             console.log(unattributedBound('arm I', [r], []).line);
           } catch (e) {

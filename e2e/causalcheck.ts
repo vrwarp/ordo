@@ -362,7 +362,7 @@ export function unattributedBound(
 }
 
 /**
- * Q117: arm I's permit-wait max-vs-max, PRINTED for both arms and never asserted (the round-8
+ * Q117: arm I's permit-wait max-vs-max, PRINTED (with pictures; arm I has no off window) and never asserted (the round-8
  * `picturesPermitWaitMax <= offPermitWaitMax + FRAME_MS` is not a check any more).
  */
 export function permitWaitLine(arm: string, pictures: readonly number[], off: readonly number[]): string {
