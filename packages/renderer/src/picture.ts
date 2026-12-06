@@ -639,7 +639,7 @@ export type PictureFrom = { iw: number; ih: number; x: number; y: number; w: num
  * 24 MP photo prepared for a full 4K frame took 70-150 ms as one task, and 14-50 ms per quarter. The B1 slice cap
  * (Q128 a, O1, guidance 56 D): with 2 Mi-pixels a full 1080p target was one step, named by a labelled run on 2 CPUs
  * as the asset worker's long prepare slice ('picture-first', up to 62.5 ms); at 512 Ki-pixels no picture slice was a
- * job's longest over 24.7 ms (docs/design/29-b1/notes/AB2.md). Bands are the one pass byte for byte, masked,
+ * job's longest over 24.7 ms (B1 AB2 measurement, ADR 0017). Bands are the one pass byte for byte, masked,
  * mirrored and cropped pictures included (asset.lanes.browser.test.ts), so the pixels are those of before.
  */
 export const PREPARE_STEP_PIXELS = 1 << 19;

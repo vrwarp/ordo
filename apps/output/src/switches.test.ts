@@ -195,7 +195,7 @@ describe('output resolution (Q105.a)', () => {
   });
 
   it("keeps main's page-zoom behaviour: a pixel ratio below 1 shrinks the device pixels (pinned)", () => {
-    // Orchestrator: keep main's zoom behaviour (guidance 65 change 2 not taken) and pin it here.
+    // B1 decision: keep main's zoom behaviour (guidance 65 change 2 not taken) and pin it here.
     expect(r(null, 1920, 1080, 0.8)).toEqual({ width: 1536, height: 864 });
     expect(r(null, 1920, 1080, 0.5)).toEqual({ width: 960, height: 540 });
     expect(r(null, 1920, 1080, Number.NaN)).toEqual(HD);

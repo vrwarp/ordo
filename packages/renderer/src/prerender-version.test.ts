@@ -105,7 +105,7 @@ const RECORDED = {
   // B1 composite scale (same pixels, PRERENDER_VERSION unchanged): canvas2d.ts draws a bitmap at its `Stack.scale`
   // (destination size width x scale), which only a B1 picture sent with `scale` > 1 sets (a 1920 picture on a wider
   // window); every bitmap a bake or a screen drew before has scale 1 and the same 1:1 call (canvas2d.sprites.test.ts
-  // 'scale 1 draws exactly the 1:1 call of before'). Recorded in the same commit as the change (orchestrator, AB2).
+  // 'scale 1 draws exactly the 1:1 call of before'). Recorded in the same commit as the change (B1 AB2).
   // B1 AB2 (same slide pixels, PRERENDER_VERSION unchanged): canvas2d.ts (the Canvas 2D presenter) and engine.ts (the
   // frame loop) are no drawing source of a picture: NOT_PIXELS, proved by guard (c) (bake.ts's closure reaches
   // neither). Their B1 edits (the whole-pixel composite scale, explicit bilinear smoothing equal to the default, the

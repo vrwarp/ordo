@@ -7,8 +7,7 @@ import { create } from 'zustand';
  * THIS FILE IS A CONTRACT. The bake service (services/bake.ts) writes it; in this release it is read by tests and
  * `window.__ordo.bake` (the editor's line and the Go-live check are the picture card's, not shipped). It imports zustand and TYPES only (a test reads the
  * file's import lines), so any layout, the phone's compact one included, may import it. After the contract commit
- * the type names, the selectors and the action signatures change only by an ADDITIVE field and a line to the
- * orchestrator.
+ * the type names, the selectors and the action signatures change only by an ADDITIVE field, recorded in ADR 0017.
  *
  * Reading: `useBake((s) => pictureOf(s, presentationId, slideId))` (never undefined), `progressOf(s, ids?)` for
  * "5 of 12", `useBake((s) => s.gate)` for the words about this device, `s.hold` for why nothing is being made now.

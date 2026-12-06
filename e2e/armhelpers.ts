@@ -88,7 +88,7 @@ export type BeatGaps = {
 };
 
 /**
- * O11 (orchestrator, third batch): the longest gap between consecutive asset beats in a run, read from the link's
+ * O11 (B1 decision, ADR 0017): the longest gap between consecutive asset beats in a run, read from the link's
  * 'beatgap' records (each a generation's new longest gap, on the beats' own `at`; `fresh` when the gap began before
  * the generation's first job end, Q139). A warm gap of the window's SILENT limit (`o11WarmLimit`, Q143, Q144: 160 at
  * 1920x1080) or more in a run with no fault injected is a defect to fix, not a print.
@@ -187,7 +187,7 @@ export function o11Judge(
 
 /**
  * Q130.a (owner) and O8: the longest wait of the Q118 data (round 8's arm I failures on the 2-CPU LibreOffice hub:
- * live waits of 156, 112 and 45 ms behind a picture job; recovered-knowledge.md, round 8 item 3). An arm I failure on
+ * live waits of 156, 112 and 45 ms behind a picture job; the round 8 record, ADR 0017). An arm I failure on
  * the LibreOffice hub of exactly the Q118 form (every offender a causal true positive: a live job that STARTED after
  * waiting behind picture work) with no wait longer than this is a stated outcome, not a red run.
  */

@@ -1,4 +1,4 @@
-c1b: a pixel ratio below 1 is taken as 1 (guidance 65 change 2, not taken: the orchestrator keeps main's zoom). Red: apps/output/src/switches.test.ts 'keeps main's page-zoom behaviour'.
+c1b: a pixel ratio below 1 is taken as 1 (guidance 65 change 2, not taken: B1 keeps main's zoom). Red: apps/output/src/switches.test.ts 'keeps main's page-zoom behaviour'.
 Run: pnpm mutate c1b -- npx vitest run apps/output/src/switches.test.ts
 Expect: apps/output/src/switches\.test\.ts > output resolution \(Q105\.a\) > keeps main's page-zoom behaviour: a pixel ratio below 1 shrinks the device pixels \(pinned\)
 

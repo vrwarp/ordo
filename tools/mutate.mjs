@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// B1 mutation runner (docs/design/29-b1/rebuild-plan.md sections 2 and 6; guidance 14, 75): a mutation is a committed
+// B1 mutation runner (design/29 section 1.13, docs/design/23-testing.md): a mutation is a committed
 // patch, tools/mutations/<id>.patch, that breaks one guarded behaviour; the tests that guard it must go red, for the
 // reason the patch names.
 //

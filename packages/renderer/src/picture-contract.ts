@@ -7,8 +7,8 @@
  * It lives in @ordo/renderer because the worker message unions do (`messages.ts`, which adds these variants to
  * ToRender, FromRender, ToAsset and FromAsset): the renderer package cannot import from apps/output.
  *
- * FROZEN (the B1 contract freeze, docs/design/29-b1/guidance 21, 41-47, as amended by the orchestrator's O5): the
- * union members, case labels and field names below change only through the orchestrator; a track changes bodies.
+ * FROZEN (the B1 contract freeze, ADR 0017 and design/29 b1:chain, with the stand-in slot rule O5): the union
+ * members, case labels and field names below change only with a decision recorded there; bodies may change.
  * Every switch over these unions ends in `unhandled(m)`, so a new member is a build failure, never a silent drop.
  *
  * Rules every side codes to (the decisions of the freeze):

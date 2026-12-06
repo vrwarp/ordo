@@ -7,7 +7,7 @@
  * Owner-pinned numbers (not re-derived; `bounds.test.ts` fails if one changes without the docs): 150, 183.3, the
  * 150 ms late-timer check, the watchdog's 160 and 400 (as redefined by Q128.a: time with NO progress), the 50 ms
  * slice cap. Engineering choices are marked as such. FROZEN with the renderer contract (see its header): names and
- * shapes change only through the orchestrator.
+ * shapes change only with a decision recorded in ADR 0017.
  */
 
 import type {
@@ -175,7 +175,7 @@ export const ADMIT_WINDOW_MIN_MS = 170;
 /**
  * No decode or upload of the NEXT cue's picture starts within this long of an imminent or just-sent GO, nor while a
  * live job waits. PROVISIONAL (engineering placeholder at the measured floor plus a frame budget): arm H (C1 M1)
- * sets the value from its investigation; a change goes through the orchestrator (T0 owns this file).
+ * sets the value from its investigation; a change is recorded in ADR 0017.
  */
 export const ADMIT_WINDOW_MS = 200;
 

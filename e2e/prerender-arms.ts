@@ -1495,7 +1495,7 @@ export function pictureArms(o: ArmsOptions): void {
     }
 
     /**
-     * Arm J (RECONSTRUCTION: "random" of recovered-history's "rapid, random, revisit and jump GO tests (J, K, L)"):
+     * Arm J (RECONSTRUCTION: "random" of the recorded "rapid, random, revisit and jump GO tests (J, K, L)", design/29 section 1.13):
      * 30 GOs in a seeded random order at 400-1500 ms, without and with the late-picture hook (deliver 400 ms: the
      * fallback and stand-in paths run). Blocking: no lost GO, none superseded at this spacing, a stand-in never the
      * end state of a GO followed by 2 s of quiet, and the Q119 rank on the asset side (no armed job of a later cue

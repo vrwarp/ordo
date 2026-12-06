@@ -312,7 +312,7 @@ export const PORT_TABLE = {
     spec: 'pptx-raster.spec.ts',
     what: '0 hub without LibreOffice with Chromium and ORDO_PRERENDER=on (the picture of shapes, the screen, Reset slide, Re-import), 1 hub without LibreOffice and without Chromium (the same deck as today, and says so)',
   },
-  // B1 "Pictures on" (docs/design/29-b1/rebuild-plan.md, T0): the picture arms on a hub without LibreOffice (PR CI) and
+  // B1 "Pictures on" (design/29 section 1.13, ADR 0017): the picture arms on a hub without LibreOffice (PR CI) and
   // with it (its own file, the LO-hub H and I @nightly, Q124.a), and one spare block for a B1 spec not yet named.
   prerender: {
     offset: 600,

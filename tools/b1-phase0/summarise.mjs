@@ -1,4 +1,4 @@
-// B1 Phase 0: the figures of measure.spec.ts runs (docs/design/29-b1/rebuild-plan.md section 3 items 3 and 4).
+// B1 Phase 0: the figures of measure.spec.ts runs (design/29 section 1.13).
 // Usage: node tools/b1-phase0/summarise.mjs <run-0.json> [<run-1.json> ...]  (prints a plain report)
 import { readFileSync } from 'node:fs';
 

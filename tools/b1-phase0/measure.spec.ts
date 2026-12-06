@@ -10,7 +10,7 @@ import { hubApi } from '../../e2e/linkhelpers.ts';
 import { apiJson, cacheReady, type OutputRec, roleWindow } from '../../e2e/pptxlive.ts';
 
 /**
- * B1 Phase 0 items 3 and 4 (docs/design/29-b1/rebuild-plan.md section 3): the cost of the output's plain live draw
+ * B1 Phase 0 items 3 and 4 (design/29 section 1.13): the cost of the output's plain live draw
  * of a photo-heavy slide at 1920x1080, and the asset worker's load under rapid GOs, measured on a hub with
  * LibreOffice and `ORDO_PRERENDER=on`. Main has no picture path, so the live draw measured here is what B1's
  * fallback draws. Not a test of the product: it asserts only that the run happened and writes the raw records.

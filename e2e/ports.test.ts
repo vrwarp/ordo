@@ -159,7 +159,7 @@ describe('e2e port table', () => {
   });
 
   it('the B1 picture specs have their rows: the hub without LibreOffice and the LibreOffice hub in separate files', () => {
-    // docs/design/29-b1/rebuild-plan.md, T0 and Track E: LO-hub arms in their own file (Q124.a), each row with a
+    // B1 (design/29 section 1.13, ADR 0017): LO-hub arms in their own file (Q124.a), each row with a
     // hub and the port its restart or take-over uses.
     const b1 = { prerender: 'prerender.spec.ts', 'prerender-lo': 'prerender-lo.spec.ts' } as const;
     for (const [row, spec] of Object.entries(b1)) {

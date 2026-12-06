@@ -1,7 +1,7 @@
 #!/bin/bash
 # B1 arm H batch driver (guidance 79 section 4, rebuild plan "Arm H design"): run e2e/prerender-lo.spec.ts N times
 # for one variant, one fresh hub per run, each run under the heavy lock on CPUs 0,1 (not niced), the ledger line
-# appended to docs/design/29-b1/notes/armH-ledger.jsonl (a run that fails before its summary gets a "void" line).
+# appended to <logdir>/armH-ledger.jsonl (ARMH_LEDGER overrides) (a run that fails before its summary gets a "void" line).
 #   tools/b1/armh-batch.sh <variant> <runs> [logdir]   (ARMH_DECK=pairs passes through: the deck, see the spec)
 # Variants: off on order nonext norows admit nofill defer. Needs a build (pnpm build) of the code under test.
 set -u
@@ -9,7 +9,7 @@ v=$1
 n=$2
 logs=${3:-/dev/shm/b1/armh-logs}
 root=$(cd "$(dirname "$0")/../.." && pwd)
-ledger=$root/docs/design/29-b1/notes/armH-ledger.jsonl
+ledger=${ARMH_LEDGER:-$logs/armH-ledger.jsonl}
 mkdir -p "$logs" /dev/shm/b1
 for i in $(seq 1 "$n"); do
   run="$v-$(date -u +%Y%m%dT%H%M%SZ)-$i"

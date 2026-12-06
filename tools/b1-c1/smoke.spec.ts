@@ -7,7 +7,7 @@ import { hubApi } from '../../e2e/linkhelpers.ts';
 import { apiJson, cacheReady, type OutputRec, roleWindow, settledOn } from '../../e2e/pptxlive.ts';
 
 /**
- * B1 Track C1 acceptance smoke (docs/design/29-b1/rebuild-plan.md Track C1): one output at 1920x1080 in test mode,
+ * B1 Track C1 acceptance smoke (design/29 b1:chain, ADR 0017): one output at 1920x1080 in test mode,
  * a hub that says pictures are on (ORDO_PRERENDER=on, so the link's gate is open and the asset worker is watched),
  * a synthetic text deck, 40 GOs at 150 ms (rapid Next) and 40 jumps at 150 ms. Asserts that the output follows
  * (the last cue is drawn), that the link trace and the flip ring did not wrap, that the trace is valid, that no
