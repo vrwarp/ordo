@@ -1,0 +1,126 @@
+diff --git a/apps/output/src/render.worker.ts b/apps/output/src/render.worker.ts
+index b89aebd..1a0ca2d 100644
+--- a/apps/output/src/render.worker.ts
++++ b/apps/output/src/render.worker.ts
+@@ -3,8 +3,14 @@ import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/message
+ import { RenderEngine } from '@ordo/renderer/engine.ts';
+ import { CueFlips, type OfferMeta } from '@ordo/renderer/cue-flip.ts';
+ import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
+-import { canvasScaler, prescaleContent, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
+-import { pictureFits, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
++import {
++  compositeScale,
++  drawnPx,
++  pictureFits,
++  SRC_BITMAP,
++  SRC_SCENE,
++  type StackContent,
++} from '@ordo/renderer/stacks.ts';
+ import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
+ 
+ /**
+@@ -148,14 +154,6 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
+   setInterval(() => postLink({ t: 'telemetry', tel: e.telemetry() }), 250);
+ }
+ 
+-/**
+- * O28 (Q158): the scaler of B1 pictures and stand-ins narrower than the window, on one canvas of this worker
+- * (`prescaleContent`): each is scaled to the window once, when it arrives, never on every frame.
+- */
+-const scaleOnce = canvasScaler<ImageBitmap>(
+-  (w, h) => new OffscreenCanvas(w, h) as unknown as ScaleCanvas<ImageBitmap>,
+-);
+-
+ /**
+  * Offer asset content through the cue flip. A B1 picture or stand-in (content with `what`) whose drawn rect does not
+  * fit the frame, or that is opaque and does not cover it, is refused here (closed, `pictureGone` 'refused'): the
+@@ -176,7 +174,52 @@ function offerContent(layer: number, c: StackContent<ImageBitmap>, meta: OfferMe
+     cueFlips!.refuse(layer, c, monoNow());
+     return;
+   }
+-  cueFlips!.offer(layer, meta.what !== undefined ? prescaleContent(c, scaleOnce) : c, monoNow(), meta);
++  cueFlips!.offer(layer, c, monoNow(), meta);
++}
++
++// EXPERIMENT: scale on a helper thread; offers kept in arrival order.
++type Q = { layer: number; c: StackContent<ImageBitmap>; meta: OfferMeta; ready: boolean };
++const fifo: Q[] = [];
++let scaler: Worker | null = null;
++let nextId = 0;
++const waiting = new Map<number, Q>();
++function drain(): void {
++  while (fifo.length && fifo[0]!.ready) {
++    const q = fifo.shift()!;
++    if (engine && cueFlips) offerContent(q.layer, q.c, q.meta);
++    else earlyOffers.push({ layer: q.layer, c: q.c, meta: q.meta });
++  }
++}
++function receive(layer: number, c: StackContent<ImageBitmap>, meta: OfferMeta): void {
++  const s = compositeScale(c.scale);
++  const b = c.bitmap;
++  if (meta.what === undefined || c.kind !== SRC_BITMAP || !b || s === 1) {
++    fifo.push({ layer, c, meta, ready: true });
++    drain();
++    return;
++  }
++  if (!scaler) {
++    scaler = new Worker(new URL('./scale.worker.ts', import.meta.url), { type: 'module', name: 'ordo-scale' });
++    scaler.onmessage = (ev: MessageEvent<{ id: number; bitmap: ImageBitmap; failed?: boolean }>) => {
++      const q = waiting.get(ev.data.id);
++      if (!q) return;
++      waiting.delete(ev.data.id);
++      bitmaps.received(ev.data.bitmap);
++      if (ev.data.failed) q.c = { ...q.c, bitmap: ev.data.bitmap };
++      else {
++        const { scale: _s, ...rest } = q.c;
++        q.c = { ...rest, bitmap: ev.data.bitmap };
++      }
++      q.ready = true;
++      drain();
++    };
++  }
++  const id = ++nextId;
++  const q: Q = { layer, c, meta, ready: false };
++  waiting.set(id, q);
++  fifo.push(q);
++  bitmaps.transferred([b]);
++  scaler.postMessage({ id, bitmap: b, w: drawnPx(b.width, s), h: drawnPx(b.height, s) }, [b]);
+ }
+ 
+ function attachAsset(port: MessagePort): void {
+@@ -224,8 +267,7 @@ function attachAsset(port: MessagePort): void {
+     // B1: `what`, `job` and the cue are echoed by `pictureHeld` (absent on main's path: 'other', 0, -1); content
+     // with `standIn` goes to the layer's stand-in slot, never the stacks (contract D2, D3: CueFlips decides).
+     const meta: OfferMeta = { what: a.what, job: a.job, cue: a.cueIndex, standIn: a.standIn, gen: a.gen };
+-    if (engine && cueFlips) offerContent(a.layer, c, meta);
+-    else earlyOffers.push({ layer: a.layer, c, meta });
++    receive(a.layer, c, meta);
+   };
+ }
+ 
+diff --git a/apps/output/src/scale.worker.ts b/apps/output/src/scale.worker.ts
+new file mode 100644
+index 0000000..09b2180
+--- /dev/null
++++ b/apps/output/src/scale.worker.ts
+@@ -0,0 +1,20 @@
++import { canvasScaler, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
++
++// EXPERIMENT: the render worker's scale-once on its own thread.
++const scale = canvasScaler<ImageBitmap>(
++  (w, h) => new OffscreenCanvas(w, h) as unknown as ScaleCanvas<ImageBitmap>,
++);
++const scope = self as unknown as {
++  postMessage(m: unknown, t: Transferable[]): void;
++  onmessage: ((ev: MessageEvent<{ id: number; bitmap: ImageBitmap; w: number; h: number }>) => void) | null;
++};
++scope.onmessage = (ev) => {
++  const { id, bitmap, w, h } = ev.data;
++  try {
++    const out = scale(bitmap, w, h);
++    bitmap.close();
++    scope.postMessage({ id, bitmap: out }, [out]);
++  } catch {
++    scope.postMessage({ id, bitmap, failed: true }, [bitmap]);
++  }
++};

@@ -1,0 +1,28 @@
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 85d84b6..0353eef 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -337,9 +337,13 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+         // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one
+         // pixel, so the bitmap fits and covers the frame the render worker checks); never upscaled here.
+         const ds = pictureDecodeSize(ph!.width, ph!.height, w, h);
++        // EXPERIMENT: decode at the window size when wider (bilinear 'low').
++        const up = !ds && w > ph!.width;
+         const opts: ImageBitmapOptions | undefined = ds
+           ? { resizeWidth: ds.w, resizeHeight: ds.h, resizeQuality: 'high' }
+-          : undefined;
++          : up
++            ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' }
++            : undefined;
+         const bitmap = await steps.decode(() => {
+           decodeStartAt = monoNow();
+           return createImageBitmap(blob, opts);
+@@ -384,7 +388,7 @@ async function runStandIn(
+   job: Extract<AssetJob, { kind: 'slide' }>,
+   steps: Steps,
+ ): Promise<StandInResult<ImageBitmap>> {
+-  const w = Math.min(width, PICTURE_MAX_WIDTH);
++  const w = width; // EXPERIMENT: drawn at the window size
+   const f = w / width;
+   const h = Math.max(1, Math.round(height * f));
+   const scale = w / LOGICAL_WIDTH;

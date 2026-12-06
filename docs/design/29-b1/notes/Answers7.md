@@ -139,3 +139,116 @@ passed, 1 skipped, 0 failed.
 - performance-5 (WebGPU stand-in pre-upload, no GPU here) and performance-6 (a bitmap-balance check with a proven red
   at 3840 or across a respawn) are unchanged; Q151's balance is held at unit level (q151b red on six cases).
 - The critic's LO-hub timing measurements at taskset 0,1 (correctness-2 window, ordering-1/3/4) were not taken.
+
+## 6. Rerun for O28-O31 (owner answers Q156-Q158, 2026-12-06 14:07Z)
+
+Same worktree, rebased on 4573b73. Machine: 4 CPUs, idle at start (uptime 3 min). Runs as in the header; every
+e2e run below retries 0, `ORDO_PRERENDER=on`, hub without LibreOffice unless stated.
+
+### 6.1 O28 built: a picture or stand-in is scaled to the window once, when the render worker receives it
+
+- 3ab8257: renderer `prescale.ts` (`prescaleContent`, `canvasScaler`): content with `scale` above 1 is drawn into one
+  reused OffscreenCanvas at its drawn size (`drawnPx`) with bilinear 'low' smoothing (the compositors' setting), handed
+  over by `transferToImageBitmap`, the received bitmap closed, offered at scale 1. render.worker.ts `offerContent`
+  applies it to B1 content (`what`) after the `pictureFits` check. A scaler that throws leaves the content at its
+  stated scale (the compositors still upscale it). Doc comments (stacks.ts, picture-contract.ts, asset.worker.ts) say
+  O28. prescale.ts is in prerender-version's NOT_PIXELS (no bake reaches it; the digest test was red with it in:
+  'The drawing sources changed (digest f2a38eec...)').
+- 92fc220: L2 case (picture.workers.browser.test.ts, the real render worker at 3840x2160, test-mode counters): over
+  the two offers received +2, closed +2, kept (created - transferred) +2, both held, the picture flips ok and
+  presents. Seen: `{"created":3,"received":2,"closed":2,"transferred":1},"held":2,"ack":"ok","presented":true`.
+- Red first, committed mutations (`pnpm mutate <id> --run`):
+  - o28u (prescaleContent a no-op): `o28u run 1 3/7 red, 3/7 failed, every Expect matched`.
+  - o28 (the render worker offers the 1920 bitmap unscaled, the per-frame upscale restored): `o28 run 1 1/3 red, 1/3
+    failed, every Expect matched` (the L2 case).
+  - m17 re-cut (the scaler draws the 1920 picture 1:1 into the 3840 bitmap): `m17 run 1 2/7 red` (scaler unit
+    cases), `m17 run 2 1/1 red, every Expect matched` (arm Q). Note: arm Q went red on 'the 1920 picture flipped'
+    (the picture armed before the GO was not held at it under the mutant, twice), not on its 90 % pixel; the cause of
+    that form was not read.
+  - jf8 re-cut (its line moved): `jf8 run 1 1/3 red`. m21b re-cut (design/29 constants context): `1/12 red`; m21c,
+    m21e, f29 still red (1/12 each).
+- Docs (d80feb3): bounds.test.ts requires the chain block to cite O28 and ADR 0017 to list O27-O31 with "replaces Q106
+  and Q110.c for the upscale". Red first: `O28: expected ' **B1 (0.13.0, "Pictures on"): the ch...' to contain 'O28'`
+  and `O27: expected '# ADR 0017: ...' to match /\| O27\b/` (2 failed | 10 passed); green after (12 passed).
+- 2d73241: the PR note (release-notes-draft.md) states O29 and O30 with both sides' rates.
+- Arm Q (the PR job's 3840 arm) after O28: 3 of 3 passed (14:24-14:27Z, 2 CPUs).
+
+### 6.2 The O28 proof: J and K at 3840 on 2 CPUs do NOT keep up as main does
+
+Red baseline, the head before O28 (4573b73 + the Q153 patch), 14:10-14:12Z: J 15/30 lost (all late), J hook 27/30,
+K 6/25, K hook 14/25. Main 4c712d2 (section 2): J 0/30 x3, K 0/25 x3.
+
+With O28 (lost/GOs, all late unless stated):
+
+| run (2 CPUs unless stated)      | J     | J hook | K     | K hook | L w0-w2 pictures / off | L hook | N 3840 lost | N max PSS |
+| ------------------------------- | ----- | ------ | ----- | ------ | ---------------------- | ------ | ----------- | --------- |
+| fix r1 14:13-14:15Z (J, K only) | 9/30  | 5/30   | 7/25  | 6/25   | -                      | -      | -           | -         |
+| dump 14:15-14:17Z (J only)      | 5/30  | 5/30   | -     | -      | -                      | -      | -           | -         |
+| b1 r1 14:38-14:47Z              | 10/30 | 15/30  | 3/25  | 15/25  | 4,2,3 / 3,0,1          | 10/13  | 36/222      | 759.1 MB  |
+| b1 r2 15:16-15:25Z              | 4/30  | 3/30   | 10/25 | 4/25   | 4,2,2 / 2,5,2          | 13/13  | 44/222      | 733.7 MB  |
+| 4 CPUs r1 14:47-14:57Z          | 1/30  | 9/30   | 1/25  | 11/25  | 1,1,6 / 3,6,4          | 13/13  | 25/222      | 732.5 MB  |
+| LO hub r1 14:57-15:08Z (report) | 5/30  | 1/30   | 7/25  | 3/25   | 0,3,5 / 2,5,2          | 8/13   | 46/222      | 765.7 MB  |
+
+The batch's remaining runs (2-CPU r3, 4-CPU r2-r3, LO r2-r3) were stopped once arm N showed the Q114 budget
+exceeded (6.3): O28 says the step stops and asks.
+
+Cause (dump of one J run, ARMS_DUMP, and a micro-benchmark in headless Chromium in a worker on 2 pinned CPUs): the
+scale-once costs the render thread 37-45 ms per bitmap (bilinear 2x drawImage 24-27 ms plus transferToImageBitmap;
+`createImageBitmap` with resize 34-38 ms, and it blocks the thread too), and a GO in J makes a picture AND a stand-in
+(57 stand-ins, 44 pictures in 30 GOs). In the dump a picture's job ends at +54-88 ms and the render worker reports it
+held at +152-172 ms; stand-ins end at +27-32 and are held at +77-109; flips land at +195-274 (bound 183.3). The
+per-frame composite is cheap now (1:1 3840 draw 2.5-5 ms against 24 ms bilinear 2x), so what is left is the one
+scale per bitmap on the critical path.
+
+Experiments (not committed; patches kept as notes/Answers7-o28-exp-*.patch.txt):
+- exp1, the scale in the asset worker: a 1920 picture decoded at the window size in its decode
+  (`createImageBitmap(blob, {resizeWidth, resizeHeight, resizeQuality: 'low'})`) and the stand-in drawn at the
+  window size; the render worker gets scale-1 bitmaps. J 0/30, 0/30, K 0/25, 0/25 (as main), but the hooked windows
+  lost GOs unseen (J hook 8/30, 0/30; K hook 6/25, 6/25), not analysed. It is against O28's place ("when the render
+  worker receives it") and Q110.c's 1920 decode cap.
+- exp2, the render worker's scale on a helper thread of its own (a nested worker, offers kept in arrival order): J
+  15/30, 2/30; K 7/25, 3/25. No better: on 2 CPUs the scale's CPU time is the cost, not the thread it runs on.
+
+Asked as Q159 (blocking for the merge).
+
+### 6.3 The Q114 budget is exceeded at 3840 (O28: stop and ask)
+
+Arm N at 3840 on 2 CPUs (its ceiling N_CEILING_BYTES 680 MB, the Q114 bound the arm names): the head before O28
+(4573b73 + the Q153 patch, its own worktree and build) max 632.0 MB and 644.8 MB (15:02-15:32Z, 2 runs, 'ok'); with O28
+759.1 and 733.7 MB (2 CPUs), 732.5 MB (4 CPUs), 765.7 MB (LibreOffice hub): about +100 MB, over the ceiling in every
+run. Nothing was loosened and nothing was reverted; the step stops here on it and asks (Q160, blocking). At 1080 no
+bitmap is scaled (scale 1), so arm N at 1080 is unchanged.
+
+### 6.4 O29, O30, O31
+
+- O29, O30: closed in the PR note (2d73241) and ADR 0017 (d80feb3); nothing run.
+- O31 (the 3840 arms on 4 CPUs after O28): one run (6.2): J 1/30, K 1/25, the hooked windows 9/30 and 11/25, L hook
+  13/13, N 25/222 late and 732.5 MB. They still fail; the fix depends on Q159 and Q160.
+
+### 6.5 Checks
+
+- The PR-job picture arms, 3 runs a hub, head 92fc220's build with the Q153 patch applied (it touches only J, K, L
+  and N), 2 CPUs: without LibreOffice (`--grep-invert @nightly`) '21 passed' 15:17-15:37Z, '21 passed' 15:41-15:46Z,
+  '1 failed, 20 passed' 15:51-15:56Z; with LibreOffice (`--grep-invert "arm [EJKLN]"`) '1 failed, 19 passed'
+  15:37-15:42Z, '20 passed' 15:46-15:51Z, '20 passed' 15:56-16:01Z.
+  - The no-LO failure: arm Q2 on its 3840 window, 'the 3840 window showed the old picture before the edit': the
+    picture was held at +1227 ms and +141 ms after the two GOs, yet the link flipped the fallback both times (the form
+    arm Q's own comment records, 'the picture evicted on arrival, held and gone in one turn'). Q2 alone 5 more times
+    on each side, alternating, 16:01-16:05Z: head 5/5 passed, the head before O28 5/5 passed. 1 of 8 at the head;
+    not attributed. Open.
+  - The LO failure: the stand-in arm at 1920 (no picture is scaled at 1920, so O28 changes nothing there): a give-up
+    on the window's first GO (cue 0, `shown: none`). 1 of 3; the earlier runs of this step had it 0 of 3. Open.
+- At 2d73241's tree (the Q153 patch stashed): typecheck 0; whole unit suite, ORDO_CI=1, alone under the heavy lock,
+  `taskset -c 0-3`, 16:05-16:13Z: 626 files, 7941 passed, 1 skipped, 0 failed. Lint: bounds.test.ts needed the
+  formatter (fixed into d80feb3 before the push); see the final line below for the pushed head.
+
+### 6.6 Open (this rerun)
+
+- O28's proof fails: J and K at 3840 on 2 CPUs still lose 4-10 of 30 and 3-10 of 25 (main 0); Q159.
+- O28 exceeds the Q114 budget at 3840 (arm N 733-766 MB against 680; 632-645 before O28); the step stops here; Q160.
+- O31: the 3840 arms still fail on 4 CPUs (one run); the batch was stopped at the budget (6.2). Only 1-2 runs a hub
+  of the 3840 arms were taken, not 3.
+- The 3840 arms (notes/Answers7-q153-arms.patch.txt) are still not committed: they are red.
+- Arm Q2 1 of 8 and the LO stand-in arm 1 of 3 (6.5), not attributed.
+- m17's e2e red is on 'the 1920 picture flipped', not on arm Q's pixel (6.1).
+- Unchanged from section 5: performance-5, performance-6, the critic's LO-hub timing measurements, arm N on main.
