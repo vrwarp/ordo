@@ -1320,10 +1320,27 @@ export function pictureArms(o: ArmsOptions): void {
         const B = A + 2;
         const p = await liveOn(context, 2);
         try {
+          // The link's count of failed fallback draws (O12: counted, logged, the job ended; plan row m20).
+          const fbFailed = () =>
+            p.evaluate(
+              () =>
+                (
+                  ((window as unknown as OrdoWin).__ordo.state() as { pictures?: unknown }).pictures as
+                    | { fallbackFailed?: number }
+                    | null
+                    | undefined
+                )?.fallbackFailed ?? -1,
+            );
+          const failedBefore = await fbFailed();
+          expect(failedBefore, "the link's picture counts are published").toBeGreaterThanOrEqual(0);
           await hook(p, 'pictureFail', '*', 0);
           await hook(p, 'fallbackFail', true);
           await goTo(A);
           await p.waitForTimeout(1500);
+          // Plan row m20: the fallback's error is handled (the link counts it once) while the stand-in stays.
+          await expect
+            .poll(fbFailed, { message: 'the link handled the fallback error (counted once)', timeout: 3000 })
+            .toBe(failedBefore + 1);
           await hook(p, 'pictureFail', '', 0);
           await hook(p, 'fallbackFail', false);
           await goTo(B);

@@ -604,6 +604,7 @@ catalogue (312 patches at 0.13.0, each naming its red test).
 | m17        | the 1920 picture not scaled up on a 3840 window                         | m17                          | e2e    |
 | m18        | S7a fallback late, S7b no cancel, S7c a stale picture after an edit     | m18a, m18b, m18c, m18e, m18f | e2e    |
 | m19        | a cue live before its first send gives up at once                       | m19 (e2e), c1f (unit)        | both   |
+| m20        | a fallback error unhandled (S7d: the link's failed-fallback count)      | m20                          | e2e    |
 | m21        | an owner-pinned number changed in code or docs alone                    | m21, m21b, m21c, m21e        | unit   |
 | ef17-ef23  | Q144, Q145, O4 and F13 forms of the watchdog and the link               | ef17 ... ef23                | unit   |
 | Q125, Q131 | the stand-in flips over a held picture, a flip dropped, a stale flip    | m23, m24, m25                | e2e    |
@@ -611,7 +612,7 @@ catalogue (312 patches at 0.13.0, each naming its red test).
 | VM demo    | the go-live check writes no W33 line (guidance 4 A6)                    | i1                           | e2e    |
 | Q76.a      | a live text fix applied to a pictured slide (the picture's old words)   | fx1                          | e2e    |
 
-Plan row m20 (a fallback error unhandled, e2e) has no patch yet, and arms J, K, L and stall S4 have no mutation that
+Arms J, K, L and stall S4 have no mutation that
 turns them red (m23 against arm L stayed green): the PR lists them as not verified (review test-honesty-3). m18f
 (the fallback posted 1 s late while the link's own records say at the GO) turns S7a and P1 error red on the ring's
 flip time (review test-honesty-1). Since the switch

@@ -75,3 +75,7 @@ Also not verified, or verified only in part:
 - Bitmap balance is checked in arms I and N only (1080); not in a respawn arm or at 3840 (review performance-6).
 - A WebGPU stand-in flip uploads the whole stand-in in the flip frame; its cost is not measured (review
   performance-5).
+- Since the review (the fix step): correctness-1 has an end-to-end case ('Q76.a hotfix then GO', mutation fx1 red)
+  and the fallback-also-errors row has its e2e mutation (m20, red on S7d through the link's failed-fallback count; the
+  screen alone cannot tell it, the stand-in stays either way). Arms J, K, L and stall S4 still have no reddening
+  mutation (review test-honesty-3).
