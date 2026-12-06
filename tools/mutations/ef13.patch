@@ -1,9 +1,6 @@
-ef13: (O14, F4) the fill requests the picture files whatever the capability. Red: apps/output/src/link-core.test.ts 'O14 (F4) ...'; e2e pre-flip safety (a seeded picture file fetched).
-Build: pnpm -s build
+ef13: (O14, F4) the fill requests the picture files whatever the capability. Red: apps/output/src/link-core.test.ts 'O14 (F4) ...'; e2e pre-flip safety (a seeded picture file fetched). Since the switch commit (B1, 0.13.0) no hub state gives the capability off with rows listed (auto is on; off lists no rows), so the pre-flip e2e arm runs the rollback and cannot see this mutation: red is unit only (Integrate).
 Run: pnpm mutate ef13 -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > O14 \(F4\): with the picture capability off or unknown the fill requests no picture file \(manifest rows nor baked ones\); on, it does
-Run: pnpm mutate ef13 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "pre-flip safety" --reporter=list,json
-Expect: prerender\.spec\.ts > B1 pre-flip safety, hub without LibreOffice > pre-flip safety: with the capability off and picture rows stored the output takes the base path
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 index 8bfdf65..edb9670 100644

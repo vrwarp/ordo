@@ -1,7 +1,8 @@
-m22: (plan m22, e2e) with the hub's picture capability off the output still takes the picture path for the rows a Go live lists (the gate ignores the hub's answer). Re-cut (EFix): the first form made the hub list the rows, which it does with the capability off anyway (store open, E-arms F4), so after O14 it stayed green. Red: e2e/prerender.spec.ts 'pre-flip safety: ...' (picture-path records with the capability off; a seeded file fetched).
-Build: pnpm -s build
-Run: pnpm mutate m22 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "pre-flip safety" --reporter=list,json
-Expect: prerender\.spec\.ts > B1 pre-flip safety, hub without LibreOffice > pre-flip safety: with the capability off and picture rows stored the output takes the base path
+m22: (plan m22, e2e) with the hub's picture capability off the output still takes the picture path for the rows a Go live lists (the gate ignores the hub's answer). Re-cut (EFix): the first form made the hub list the rows, which it does with the capability off anyway (store open, E-arms F4), so after O14 it stayed green. Red: e2e/prerender.spec.ts 'pre-flip safety: ...' (picture-path records with the capability off; a seeded file fetched). Since the switch commit (B1, 0.13.0) no hub state gives the capability off with rows listed (auto is on; off lists no rows), so the pre-flip e2e arm runs the rollback and cannot see this mutation: red is unit only (Integrate).
+Run: pnpm mutate m22 -- npx vitest run apps/output/src/link-core.test.ts apps/output/src/picture-gate.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > pictures off, unknown, or off at the hub: the message streams are the base path \(C11, guidance 65 T5\)
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > O14 \(F4\): with the picture capability off or unknown the fill requests no picture file \(manifest rows nor baked ones\); on, it does
+Expect: apps/output/src/picture-gate\.test\.ts > the B1 picture gate \(guidance 65\) > is on only for the switch on AND the hub saying on; anything unknown is off
 
 diff --git a/apps/output/src/picture-gate.ts b/apps/output/src/picture-gate.ts
 index a5ded26..60d9785 100644
