@@ -8,8 +8,8 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
 
 - **The asset worker's slide draw is one turn (owner Q142).** Slide draw and picture prepare work in the asset
   worker is sliced at 50 ms so the worker's heartbeat keeps coming (Q128.a), except the slide draw itself: it stays
-  one uninterrupted turn, typically 40-53 ms and at most about 100 ms on a 2-CPU machine. The watchdog's 120 ms
-  heartbeat limit still holds over it (a beat comes before and after the draw). Splitting it needs one more canvas per
+  one uninterrupted turn, typically 40-53 ms and at most about 100 ms on a 2-CPU machine. The watchdog's warm silence
+  limit still holds over it (160 ms at 1920x1080, owner Q144; a beat comes before and after the draw). Splitting it needs one more canvas per
   layer (about 8 MB at 1080, 33 MB at 4K) and is on the post-B1 list (guidance 36 #37).
 - **The flip away from a shown picture costs the renderer more than a plain flip (owner Q140, kept deferred).** On a
   2-CPU hub with LibreOffice a plain GO that leaves a shown picture flips with a median of about 33 ms and a 99th
@@ -18,8 +18,60 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
   bound in the runs so far. Arm H blocks only on a plain GO over 183.3 ms; the split is printed as evidence. On the
   post-B1 list (guidance 36 #36).
 
-## Watchdog on a new asset worker (owner Q139)
+## Watchdog on the asset worker (owners Q139, Q143-Q146)
 
-- A newly started or replaced asset worker is allowed 400 ms without a heartbeat until its first job ends (its first
-  drawings load fonts and make the first canvas); after that the 120 ms limit applies. A worker that never beats is
-  still replaced, at 400 ms. The no-progress limit (400 ms) is unchanged.
+- Silence limit (SILENT): 160 ms without a heartbeat at 1920x1080 (HEARTBEAT_MISS_MS 160, Q144), scaled with the
+  window's pixels, 160 x max(1, w x h / (1920 x 1080)), capped at 400 ms (400 at 3840x2160; Q143).
+- A newly started or replaced asset worker is allowed 400 x max(1, w x h / (1920 x 1080)) ms without a heartbeat
+  until its first job ends (400 ms at 1080, 1600 ms at 3840; Q139, Q145): its first drawings load fonts and make the
+  first canvas. A worker that never beats at birth is still replaced at that grace, counted from when it was
+  watched (Q139; the release fixes the code that judged nothing before a first beat).
+- No progress on a started live job for 400 ms (HUNG, JOB_HARD_LIMIT_MS) is unchanged.
+- Before any replacement the link pings the worker and waits up to 400 ms (PING_CONFIRM_MS, Q146): any message of
+  the worker cancels a silence verdict. At most 2 replacements per 60 s, then pictures are off for that window.
+
+## Live text fix on a pictured slide (Q76.a)
+
+- A live typo fix (Edit words) is refused on a slide that has a pre-render record: its picture would show the old
+  words. The operator's menu shows "Edit words: fix its text in the editor after the service". Other slides take
+  the fix as before.
+
+## Not verified
+
+The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
+
+- No release gate (plan section 5) has run at HEAD fa54d70: no scratchpad/b1r/gate ledger exists; H x30, L x30, I x30, P1 x10 per hub, 3840 tiers, pptx-media x20 head vs main all not done at this head.
+- Arm H LO-hub evidence is from builds up to aa21784 (154 commits before HEAD), worker-run only (armH-ledger.jsonl).
+- Every confirmed finding's run was made by one reviewer plus at most one verifier, at 4 CPUs (nproc) unless stated; correctness-1/2 are unit only; the stale-picture-on-screen outcome of correctness-1 was not observed end to end.
+- Never run at 2 CPUs on the LibreOffice hub by any reviewer: ordering-1, ordering-3, ordering-4, correctness-2 window, test-honesty-4, performance-1 CPU cost, arm N on LO.
+- test-honesty-1 runs (th1, th1-p1) were at nproc 2 on a hub WITHOUT LibreOffice, 1 run each.
+- Unit only: correctness-1, correctness-2, ordering-1, ordering-2, ordering-4, ordering-6 refutation, contract-order pin between link send order and stack behaviour on fakes, A2b/U6 stack cases, fallback-also-errors (m20 missing), Canvas 2D composite scale variants ab44-ab47 (no Expect line).
+- Reconstructed: Integrate.md section 10 states build, bundle, e2e, VM, shell and fidelity runs at 98e7f48 'stand for this head'; unit suite 7886 passed at f81ec02 run by the Integrate worker only.
+- Only CI can check: pinned-container goldens, the picture-arms job, shard minutes, WebKit iPad, 2-CPU runner behaviour; no GitHub Actions run exists for this branch.
+- WebGPU: no arm runs the WebGPU compositor; real-GPU run is an open risk; stand-in whole upload stall (performance-5) unmeasured.
+- 3840: no J/K/L/N arm at 3840 on either hub (test-honesty-5).
+- Owner-asked, unanswered: F-I1 chaos (d) 'never showed cue 1' 2/20 head vs 0/20 main; F-I2 units-live :192 8/10 failed at head vs 4/10 main at taskset 0,1; F-I3 local-golive :37 1/5; F-I4 kept-whole wording without deviceCanBake.
+- Arm N growth (~4 MB/min, one no-LO 4-CPU run) unattributed; growth bound cannot see it (performance-3).
+- ordering-3 unclear: hub-offset step after flipCue posted, needs the gate-ledger LO run in the finding.
+
+Also not verified, or verified only in part:
+
+- Integrate's open asks, unanswered: F-I1 chaos-output (d) shows a new form 'never showed cue 1' in 2/20 runs at the
+  head vs 0/20 on main; F-I2 units-live :192 on 2 pinned CPUs failed 8/10 at the head vs 4/10 on main (green on 4
+  CPUs; the 17 ms bound is not loosened); F-I3 local-golive :37 failed 1/5 at the head vs 0/5 on main (not
+  diagnosed); F-I4 the kept-whole wording does not read deviceCanBake.
+- Arm I on the LibreOffice hub: the rate of the Q118 form (a stated outcome under Q130.a) has not been measured at
+  the release head (the gate's 30 runs are pending).
+- Goldens run only in CI's pinned container; WebKit iPad and iPhone runs are CI only.
+- WebGPU: no arm runs the WebGPU compositor; a real-GPU run is open; pptx-media.spec.ts :133 failed in this
+  container on its WebGPU environment ('webgpu' line 247), so its head and main rates are not measured here.
+- The @nightly arms' evidence is local retries-0 runs on the two hubs plus, once the PR is open, the pull_request run
+  of the jobs it adds (Q122); nightly.yml cannot be dispatched from this branch.
+- Arm N's memory slope (about 4 MB/min in one no-LO run) is printed, not judged, and its cause is unknown
+  (review performance-3); a service-length window was not measured.
+- The pre-flip safety arm in PR CI cannot see its own mutation (m22) since the switch: it runs the rollback
+  (ORDO_PRERENDER=off), so the capability-off gate is guarded by unit tests only (link-core.test.ts,
+  picture-gate.test.ts). It is a pin, not an end-to-end proof (review test-honesty-9).
+- Bitmap balance is checked in arms I and N only (1080); not in a respawn arm or at 3840 (review performance-6).
+- A WebGPU stand-in flip uploads the whole stand-in in the flip frame; its cost is not measured (review
+  performance-5).
