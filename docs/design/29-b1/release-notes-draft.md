@@ -18,6 +18,18 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
   bound in the runs so far. Arm H blocks only on a plain GO over 183.3 ms; the split is printed as evidence. On the
   post-B1 list (guidance 36 #36).
 
+## Known regression: 3840 timing (owner Q159, O32)
+
+- At 3840x2160 a screen keeps fewer GOs inside the 183.3 ms first-draw bound than main does. Main 4c712d2, by the
+  same harness on 2 pinned CPUs without LibreOffice (3 runs): arm J 0 of 30 lost, arm K 0 of 25. This release, same
+  machine and runs (Answers8, 2026-12-06): arm J 13, 9, 7 of 30 and arm K 11, 8, 10 of 25 lost, all late (4 CPUs: 3 and
+  3; LibreOffice hub: 16 and 11). The cause is the one-time scale of each 1920 picture and stand-in to the 3840 window
+  in the render worker (O28, 37-45 ms of render-thread time a bitmap on 2 CPUs), on the critical path of a GO that
+  shows a new picture. The 3840 timing arms (J, K, L, N and their hooked windows) are report-only on every CPU count
+  and hub; the 1920 arms stay blocking. Nothing is decoded above 1920 in the asset worker (Q110.c).
+- Memory at 3840: the ceiling on the summed memory of the browser's processes in arm N's 222-GO window is 800 MB at
+  3840 (owner Q160, O33; 680 MB at 1080, unchanged). See the Answers8 notes for the runs against it.
+
 ## Watchdog on the asset worker (owners Q139, Q143-Q146)
 
 - Silence limit (SILENT): 160 ms without a heartbeat at 1920x1080 (HEARTBEAT_MISS_MS 160, Q144), scaled with the
@@ -44,12 +56,10 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
 
 ## Not verified
 
-- J, K, L and N at 3840 (Q153, O27): built, not in the suite. Run by the same harness on main 4c712d2 at 3840 on 2
-  CPUs without LibreOffice (main given a measurement-only flip ring): main also loses GOs in arm L (1-5 of 13 a
-  window), so L is report-only below 4 CPUs; main keeps up in J and K (90/90, 75/75 in 3 runs) where the head loses
-  7-12 of 30 and 3-8 of 25, a regression by O27. Its cause is the bilinear 2x upscale of a 1920 picture at composite
-  on Canvas 2D (frames of 66-100 ms around picture flips; with smoothing off J and K lost 0 in 2 runs). On 4 CPUs J,
-  K, L's hooked window and N still fail. The fix is an owner question (Q158). Arm N was not measured on main.
+- J, K, L and N at 3840 (Q153): in the suite (@nightly) since the Answers8 step. By O32 (owner Q159) their timing is
+  report-only on every CPU count and hub; each verdict prints its lost GOs a window against main's (see Known
+  regression). Arm N's memory check at 3840 blocks at 800 MB (O33, owner Q160). The WebGPU arm L (Q109.b) is not run:
+  this machine has no working GPU.
 
 The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
 
@@ -62,7 +72,7 @@ The review critic's list, verbatim (as of the review head fa54d70; the fix step'
 - Reconstructed: Integrate.md section 10 states build, bundle, e2e, VM, shell and fidelity runs at 98e7f48 'stand for this head'; unit suite 7886 passed at f81ec02 run by the Integrate worker only.
 - Only CI can check: pinned-container goldens, the picture-arms job, shard minutes, WebKit iPad, 2-CPU runner behaviour; no GitHub Actions run exists for this branch.
 - WebGPU: no arm runs the WebGPU compositor; real-GPU run is an open risk; stand-in whole upload stall (performance-5) unmeasured.
-- 3840: no J/K/L/N arm at 3840 on either hub (test-honesty-5).
+- 3840: no J/K/L/N arm at 3840 on either hub (test-honesty-5). [Since Answers8: they run, timing report-only by O32.]
 - Owner-asked, unanswered: F-I1 chaos (d) 'never showed cue 1' 2/20 head vs 0/20 main; F-I2 units-live :192 8/10 failed at head vs 4/10 main at taskset 0,1; F-I3 local-golive :37 1/5; F-I4 kept-whole wording without deviceCanBake.
 - Arm N growth (~4 MB/min, one no-LO 4-CPU run) unattributed; growth bound cannot see it (performance-3).
 - ordering-3 unclear: hub-offset step after flipCue posted, needs the gate-ledger LO run in the finding.
