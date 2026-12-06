@@ -8,6 +8,7 @@ import type {
   ConformanceResult,
   HangResult,
   NeverSettlesResult,
+  PrescaleResult,
   RenderResult,
   TerminateResult,
 } from './picture.workers.page.test-util.ts';
@@ -32,6 +33,8 @@ import type {
  *   (every `pictureHeld` stamped between the page's send and its receipt). Bitmap accounting across a terminate: the
  *   real asset worker feeding the real render worker is terminated with two decodes started. A decode that never
  *   settles: the thread keeps beating, so the verdict is HUNG (O4), once.
+ * - O28 (Q158): on a 3840 window the REAL render worker scales a 1920 picture and stand-in once, on receipt (its
+ *   bitmap counters: one made and the received one closed for each), and the picture flips.
  * Skipped only when no Chromium is found; the C1-int acceptance run sets ORDO_TEST_CHROMIUM and reads the result
  * as passed, not skipped.
  */
@@ -234,6 +237,55 @@ describe.skipIf(!executablePath)(
       for (const age of never.pongAges) expect(age).toBeGreaterThanOrEqual(400);
       expect(never.reports).toBe(0);
       expect(never.spanEnds).toBe(0);
+    }, 180_000);
+
+    it('O28: a 1920 picture and stand-in on a 3840 window are scaled once, on receipt, by the render worker', async () => {
+      const esbuild = await loadEsbuild();
+      const [render, page] = await Promise.all([
+        bundle(esbuild, 'render.worker.ts'),
+        bundle(esbuild, 'picture.workers.page.test-util.ts'),
+      ]);
+      const { chromium } = await import('@playwright/test');
+      const browser = await chromium.launch({ headless: true, executablePath });
+      let pr: PrescaleResult;
+      const errors: string[] = [];
+      try {
+        const p = await browser.newPage();
+        p.on('pageerror', (e) => errors.push(e.message));
+        await p.route('https://l2.test/**', (route) => {
+          const url = new URL(route.request().url());
+          if (url.pathname === '/render.js')
+            return route.fulfill({ contentType: 'text/javascript', body: render });
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<!doctype html><html><body></body></html>',
+          });
+        });
+        await p.goto('https://l2.test/');
+        await p.addScriptTag({ content: page });
+        type L2 = { prescale(u: string): Promise<PrescaleResult> };
+        pr = await p.evaluate((u) => (window as unknown as { __l2: L2 }).__l2.prescale(u), RENDER_URL);
+      } finally {
+        await browser.close();
+      }
+      expect(errors).toEqual([]);
+      console.log(`L2 prescale: ${JSON.stringify(pr)}`);
+      expect(pr.ready, 'the render worker started (Canvas 2D, 3840x2160)').toBe(true);
+      // Deltas over the two offers. The engine's snapshots are made and handed on (created and transferred alike);
+      // each received 1920 bitmap is replaced by one scaled bitmap made here, and closed.
+      const b = pr.before!.counts;
+      const c = pr.after!.counts;
+      expect(
+        {
+          received: c.received - b.received,
+          closed: c.closed - b.closed,
+          kept: c.created - c.transferred - (b.created - b.transferred),
+        },
+        'scaled once on receipt: one made and the received one closed, each',
+      ).toEqual({ received: 2, closed: 2, kept: 2 });
+      expect(pr.after?.held, 'the picture and the stand-in are held').toBe(2);
+      expect(pr.ack, 'the scaled picture flips').toBe('ok');
+      expect(pr.presented, 'and presents (ring flip)').toBe(true);
     }, 180_000);
   },
 );

@@ -580,7 +580,7 @@ picture chain must not be able to hide; the gate applies each committed patch, r
 every `Expect:` line matched, and reverts (`pnpm mutate <id> --run`, or `pnpm mutate <id> -- <test command>` for a
 row run by hand). A row marked unit is red by its unit test alone; e2e rows need the built site and a hub of their
 own. The plan's row names are kept so the PR and the notes can cite them; `pnpm mutate --list` is the whole
-catalogue (312 patches at 0.13.0, each naming its red test).
+catalogue (325 patches at 0.13.0, each naming its red test).
 
 | plan row   | the fault                                                               | committed mutation(s)        | red by |
 | ---------- | ----------------------------------------------------------------------- | ---------------------------- | ------ |
@@ -617,11 +617,14 @@ catalogue (312 patches at 0.13.0, each naming its red test).
 | Q151       | a cancelled picture decode keeps its slot; its late bitmap not closed   | q151a, q151b                 | unit   |
 | O21        | a generation that never beats is never judged SILENT                    | o21                          | unit   |
 | O22        | a stand-in-only GO never replaced while its cue is live (arm L)         | fx4                          | e2e    |
+| O28        | a picture or stand-in not scaled to the window on receipt (per frame)   | o28 (L2), o28u, m17          | both   |
 
 Arms J, K and L are red under fx3 only, a timing fault (m23 against arm L, m24 and a 200 ms debounce of the
 link's sync against J, K and L stayed green): what J's rank check and K's revisit check would catch alone is
 not shown (review test-honesty-3). By O26 that is accepted: J, K and L may be shown red by the timing
-mutation only, and their rank and revisit rules stay held by unit mutations (guidance 24 G3.B4). m18f
+mutation only, and their rank and revisit rules stay held by unit mutations (guidance 24 G3.B4). Since O28 a picture
+reaches the compositor already at the window's size, so m17 breaks the render worker's scale-once step (a 1920
+picture drawn 1:1 into the 3840 bitmap) instead of Canvas 2D's opaque copy. m18f
 (the fallback posted 1 s late while the link's own records say at the GO) turns S7a and P1 error red on the ring's
 flip time (review test-honesty-1). Since the switch
 m22 and ef13 are red by unit only: with `ORDO_PRERENDER=off` a hub lists no rows, so the pre-flip e2e arm (now the

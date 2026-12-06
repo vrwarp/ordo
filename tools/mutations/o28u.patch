@@ -1,0 +1,19 @@
+o28u: (O28, Q158) a picture or stand-in narrower than the window is no longer scaled when the render worker receives it: prescaleContent returns every content as it came, so the compositors upscale it on every frame again (the per-frame upscale restored). Red: packages/renderer/src/prescale.test.ts (the scale-once cases).
+Run: pnpm mutate o28u -- npx vitest run packages/renderer/src/prescale.test.ts
+Expect: prescale\.test\.ts > prescaleContent \(O28\) > scales a 1920 picture on a 3840 window to 3840x2160 once, closes the received one, offers it at scale 1
+Expect: prescale\.test\.ts > prescaleContent \(O28\) > scales to the drawn size of the stated scale \(drawnPx\), the rect the compositors drew it at
+Expect: prescale\.test\.ts > prescaleContent \(O28\) > a stand-in \(no opaque, any key\) is scaled the same way
+
+diff --git a/packages/renderer/src/prescale.ts b/packages/renderer/src/prescale.ts
+index 8af1c4d..c18b4d0 100644
+--- a/packages/renderer/src/prescale.ts
++++ b/packages/renderer/src/prescale.ts
+@@ -26,7 +26,7 @@ export function prescaleContent<B extends ScaledBitmap>(
+ ): StackContent<B> {
+   const b = c.bitmap;
+   const s = compositeScale(c.scale);
+-  if (c.kind !== SRC_BITMAP || !b || s === 1) return c;
++  if (c.kind !== SRC_BITMAP || !b || s >= 1) return c;
+   let scaled: B;
+   try {
+     scaled = scaler(b, drawnPx(b.width, s), drawnPx(b.height, s));

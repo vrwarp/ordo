@@ -1,18 +1,20 @@
-m17: (plan m17, e2e) Canvas 2D draws an opaque picture that covers the frame 1:1, not by its composite scale (a 1920 picture on a 3840 window fills a quarter). Red: e2e/prerender.spec.ts 'arm Q: ...' on its pixel at 90 % of the canvas. After a run: pnpm -s build again (the dist holds the mutant).
+m17: (plan m17, e2e; re-cut for O28) the render worker's scale-once step draws a 1920 picture 1:1, not stretched to the window (a 1920 picture on a 3840 window fills a quarter). Before O28 the patch drew Canvas 2D's opaque copy 1:1; since O28 a picture reaches the compositor already at the window's size, so the scaler is where the upscale is made. Red: e2e/prerender.spec.ts 'arm Q: ...' on its pixel at 90 % of the canvas, and the scaler's unit case. After a run: pnpm -s build again (the dist holds the mutant).
 Build: pnpm -s build
+Run: pnpm mutate m17 -- npx vitest run packages/renderer/src/prescale.test.ts
+Expect: prescale\.test\.ts > canvasScaler \(O28\) > draws the bitmap stretched to w x h, bilinear \(low\), full alpha, and returns the transferred bitmap
 Run: pnpm mutate m17 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q:" --reporter=list,json
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm Q: a 3840 window shows the 1920 picture upscaled to the whole canvas
 
-diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
-index e1d20b8..25006eb 100644
---- a/packages/renderer/src/canvas2d.ts
-+++ b/packages/renderer/src/canvas2d.ts
-@@ -167,7 +167,7 @@ export class Canvas2DCompositor implements Compositor {
-       const top = f.layers[first]!.liveStack;
-       const b = top.bitmap!;
-       // Covers the frame (opaqueLive): whole px, never short of it ('copy' would leave the rest black).
--      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
-+      ctx.drawImage(b, 0, 0, b.width, b.height);
-       ctx.globalCompositeOperation = 'source-over';
-       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
-     } else {
+diff --git a/packages/renderer/src/prescale.ts b/packages/renderer/src/prescale.ts
+index 8af1c4d..ffe35bc 100644
+--- a/packages/renderer/src/prescale.ts
++++ b/packages/renderer/src/prescale.ts
+@@ -79,7 +79,7 @@ export function canvasScaler<B extends ScaledBitmap>(
+     ctx.imageSmoothingQuality = 'low';
+     ctx.globalAlpha = 1;
+     ctx.globalCompositeOperation = 'source-over';
+-    ctx.drawImage(b, 0, 0, w, h);
++    ctx.drawImage(b, 0, 0);
+     return canvas.transferToImageBitmap();
+   };
+ }

@@ -3,14 +3,15 @@ Run: pnpm mutate jf8 -- npx vitest run apps/output/src/picture.workers.browser.t
 Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > the render worker's half, bitmaps across an asset terminate, a decode that never settles
 
 diff --git a/apps/output/src/render.worker.ts b/apps/output/src/render.worker.ts
+index b89aebd..c95827b 100644
 --- a/apps/output/src/render.worker.ts
 +++ b/apps/output/src/render.worker.ts
-@@ -144,7 +144,7 @@
+@@ -176,7 +176,7 @@ function offerContent(layer: number, c: StackContent<ImageBitmap>, meta: OfferMe
      cueFlips!.refuse(layer, c, monoNow());
      return;
    }
--  cueFlips!.offer(layer, c, monoNow(), meta);
-+  cueFlips!.offer(layer, c, monoNow() - 5, meta);
+-  cueFlips!.offer(layer, meta.what !== undefined ? prescaleContent(c, scaleOnce) : c, monoNow(), meta);
++  cueFlips!.offer(layer, meta.what !== undefined ? prescaleContent(c, scaleOnce) : c, monoNow() - 5, meta);
  }
  
  function attachAsset(port: MessagePort): void {

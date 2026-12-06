@@ -9,6 +9,7 @@ import {
   RANK_LIVE_PICTURE,
   RANK_NEXT_PICTURE,
   SLICE_CAP_MS,
+  STANDIN_KEY_PREFIX,
 } from './picture-contract.ts';
 import { type HeardBy, initial, judge, pingOutcome, step, type WatchdogState } from './watchdog.ts';
 
@@ -291,6 +292,22 @@ export type RenderResult = {
   flipAfterSendMs: number;
 };
 
+/** The render worker's `bitmapCounts` answer (test mode). */
+export type RenderCounts = {
+  counts: { created: number; received: number; closed: number; transferred: number };
+  held: number;
+};
+
+export type PrescaleResult = {
+  ready: boolean;
+  /** The counters before the offers (all 0) and once both are held. */
+  before: RenderCounts | null;
+  after: RenderCounts | null;
+  /** The picture's flipCue ack and whether its flip presented (ring). */
+  ack: string;
+  presented: boolean;
+};
+
 export type TerminateResult = {
   /** Picture jobs whose decode had started when the asset worker was terminated. */
   started: number;
@@ -327,10 +344,14 @@ class RenderRig {
   readonly fromLink: { m: { t: string; [k: string]: unknown }; rx: number }[] = [];
   private seq = 0;
 
-  constructor(url: string, assetEnd?: MessagePort) {
+  constructor(
+    url: string,
+    assetEnd?: MessagePort,
+    size: { width: number; height: number; testPixel?: boolean } = { width: 1920, height: 1080 },
+  ) {
     const canvas = document.createElement('canvas');
-    canvas.width = 1920;
-    canvas.height = 1080;
+    canvas.width = size.width;
+    canvas.height = size.height;
     document.body.appendChild(canvas);
     const off = canvas.transferControlToOffscreen();
     this.worker = new Worker(url);
@@ -342,9 +363,10 @@ class RenderRig {
       {
         t: 'init',
         canvas: off,
-        width: 1920,
-        height: 1080,
-        testPixel: false,
+        width: size.width,
+        height: size.height,
+        // Test mode: the worker's bitmap counters are installed (bitmap-count.ts).
+        testPixel: size.testPixel === true,
         forceCanvas2d: true,
         clear: [0, 0, 0, 1],
         clockOffset: 0,
@@ -358,17 +380,34 @@ class RenderRig {
     // Lifecycle ('ready', 'fatal') goes to the main thread (and to the link port once attached).
     this.worker.onmessage = (e: MessageEvent<{ t?: string }>) => {
       if (e.data?.t === 'ready' || e.data?.t === 'fatal') this.main.push(String(e.data.t));
+      if (e.data?.t === 'bitmapCounts') this.counts.push(e.data as unknown as RenderCounts);
     };
   }
 
   readonly main: string[] = [];
+  readonly counts: RenderCounts[] = [];
+
+  /** The worker's bitmap counters (test mode) and the bitmaps its stacks and slots hold. */
+  async bitmapCounts(): Promise<RenderCounts | null> {
+    const before = this.counts.length;
+    this.worker.postMessage({ t: 'bitmapCounts', id: before + 1 });
+    return (await this.until(() => this.counts.length > before, 3000)) ? this.counts.at(-1)! : null;
+  }
 
   of(t: string): { m: { t: string; [k: string]: unknown }; rx: number }[] {
     return this.fromLink.filter((x) => x.m.t === t);
   }
 
-  /** A 1920x1080 opaque picture bitmap offered on `layer` as cue `cue`'s picture (the asset worker's message). */
-  async offer(layer: number, key: string, cue: number): Promise<number> {
+  /**
+   * A 1920x1080 opaque picture bitmap offered on `layer` as cue `cue`'s picture (the asset worker's message); with
+   * `o.scale` its composite scale (a wider window), with `o.standIn` as the cue's stand-in (not opaque).
+   */
+  async offer(
+    layer: number,
+    key: string,
+    cue: number,
+    o: { scale?: number; standIn?: boolean } = {},
+  ): Promise<number> {
     const c = new OffscreenCanvas(1920, 1080);
     const x = c.getContext('2d')!;
     x.fillStyle = `rgb(${(cue * 40) % 255}, 80, 120)`;
@@ -382,11 +421,11 @@ class RenderRig {
         key,
         kind: 1,
         bitmap,
-        opaque: true,
         cueIndex: cue,
-        what: 'picture',
         job: cue,
         gen: 0,
+        ...(o.standIn ? { what: 'standin', standIn: { cue } } : { what: 'picture', opaque: true }),
+        ...(o.scale !== undefined ? { scale: o.scale } : {}),
       },
       [bitmap],
     );
@@ -649,6 +688,40 @@ const renderApi = {
           minLagMs: Math.min(...lags),
         },
         flipAfterSendMs: flipA ? flipA.at - fA.at : Number.NaN,
+      };
+    } finally {
+      r.stop();
+    }
+  },
+
+  /**
+   * O28 (Q158): on a 3840x2160 window the render worker scales a 1920 picture and a 1920 stand-in (content `scale` 2)
+   * to the window once, when it receives them: each makes one bitmap (created) and closes the one received, so its
+   * counters read received 2, created 2, closed 2, and it holds 2. The picture then flips and presents. (Without the
+   * scale-once step the compositor upscales every frame: nothing created, nothing closed.)
+   */
+  async prescale(url: string): Promise<PrescaleResult> {
+    const r = new RenderRig(url, undefined, { width: 3840, height: 2160, testPixel: true });
+    try {
+      const ready = await r.until(() => r.main.includes('ready'), 10_000);
+      const before = await r.bitmapCounts();
+      const A = 'pic|l2s|1920';
+      const S = `${STANDIN_KEY_PREFIX}sl|l2s`;
+      r.expectFlip(1, A, 5, 1);
+      await r.offer(1, A, 5, { scale: 2 });
+      await r.offer(1, S, 5, { scale: 2, standIn: true });
+      await r.until(() => [A, S].every((k) => r.of('pictureHeld').some((x) => x.m.key === k)), 5000);
+      const after = await r.bitmapCounts();
+      const f = r.flipCue(1, A, 5, 1);
+      await r.until(() => r.ack(f.seq) !== null, 3000);
+      await sleep(300);
+      const ring = await r.ring();
+      return {
+        ready,
+        before,
+        after,
+        ack: r.ack(f.seq)?.outcome ?? 'none',
+        presented: !!ring?.records.some((x) => x.kind === 'flip' && x.cue === 5),
       };
     } finally {
       r.stop();
