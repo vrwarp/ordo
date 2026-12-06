@@ -82,6 +82,8 @@ type Opts = {
   freshMs?: number;
   /** A delivered picture that never reaches the render side (evicted on arrival): true drops this delivery. */
   lostOffer?: (key: string) => boolean;
+  /** A delivered picture the render worker refuses (it does not fit the frame): a pictureGone 'refused'. */
+  refuseOffer?: (key: string) => boolean;
   /** A fallback draw of these keys fails: the worker answers an 'error' with its ids, not a 'done' (O12). */
   fallbackFails?: (key: string) => boolean;
   /** Called right after the render side was offered a delivered picture (C1-int R1/R3: an arm that overtakes). */
@@ -187,13 +189,24 @@ function rigOn(o: Opts = {}) {
       for (const m of fromAsset()) {
         const now = clock.now();
         if (m.t === 'picture') {
-          if (m.outcome === 'delivered' && !o.lostOffer?.(m.key)) {
+          const refused = m.outcome === 'delivered' && !!o.refuseOffer?.(m.key);
+          if (m.outcome === 'delivered' && !refused && !o.lostOffer?.(m.key)) {
             render.offer(m.layer, m.key, now, { what: 'picture', job: m.job, cue: cueOf.get(m.key) ?? -1 });
             o.afterOffer?.(m.key, (layer, key, cue) =>
               render.offer(layer, key, clock.now(), { what: 'picture', cue }),
             );
           }
           pl.onReport(m);
+          if (refused)
+            pl.onGone({
+              t: 'pictureGone',
+              layer: m.layer,
+              key: m.key,
+              at: now,
+              seq: 1e6,
+              slot: 'stack',
+              why: 'refused',
+            });
         } else if (m.t === 'standIn') {
           if (m.outcome === 'delivered')
             render.offer(m.layer, m.key, now, { standIn: { cue: m.cue }, what: 'standin', job: m.job });
@@ -579,6 +592,21 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.sends('picture')).toHaveLength(1);
       expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
       expect(t.pl.hasFailed(pic(1))).toBe(true);
+    });
+
+    it('a picture the render worker refuses (pictureGone refused) fails like a failed decode: drawn live, never asked again (review performance-1)', () => {
+      const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : 30), refuseOffer: (k) => k === pic(1) });
+      t.watch();
+      t.go(1);
+      t.run(300);
+      expect(t.pl.hasFailed(pic(1))).toBe(true);
+      expect(t.flipCues().map((x) => x.layers[0]!.key)).toContain(fb(1));
+      // the cue again later: its picture is not sent again
+      t.go(2);
+      t.run(300);
+      t.go(1);
+      t.run(300);
+      expect(t.sends('picture').filter((m) => m.t === 'picture' && m.job.key === pic(1))).toHaveLength(1);
     });
 
     it('O12 (F3): a picture AND its fallback fail: the stand-in flips at +150 and stays; the failed draw is counted and logged', () => {

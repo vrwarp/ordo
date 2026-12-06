@@ -689,6 +689,30 @@ export function pictureAspectOk(bw: number, bh: number, W: number, H: number): b
   return Math.abs(Math.round(bh * (W / bw)) - H) <= 1;
 }
 
+/**
+ * The size a `bw` x `bh` picture is decoded at for a `W` x `H` window (undefined: as it is). A picture wider than the
+ * window is decoded at the window's size; with `pictureAspectOk` true that is at most one pixel off its aspect, so the
+ * decoded bitmap fits and covers the frame exactly (`pictureFits` agrees for every size the aspect check accepts).
+ */
+export function pictureDecodeSize(
+  bw: number,
+  _bh: number,
+  W: number,
+  H: number,
+): { w: number; h: number } | undefined {
+  if (!(bw > W)) return undefined;
+  return { w: Math.max(1, W), h: Math.max(1, H) };
+}
+
+/**
+ * The composite scale of a `bw` x `bh` bitmap (a picture or a stand-in) on a `W` x `H` window: 1 when it is not
+ * narrower than the window, else the scale that fits it inside the frame (`pictureFits` agrees for every size the
+ * aspect check accepts).
+ */
+export function pictureScale(bw: number, bh: number, W: number, H: number): number {
+  return W > bw ? Math.min(W / bw, H / bh) : 1;
+}
+
 /** A sprite offset: whole device px, at least 0, finite (bounded so an offset can never overflow a rect). */
 function offset(v: number | undefined): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Math.round(v), 1 << 16) : 0;

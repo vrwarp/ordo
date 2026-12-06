@@ -783,6 +783,10 @@ export class PictureLink implements PictureClient {
     // Like `held`: the base path's content is not traced; a key kept here, or a picture or stand-in refused, is.
     if (kept || m.key.startsWith('pic|') || m.key.startsWith('si:'))
       this.d.trace.emit({ kind: 'gone', key: m.key, cue: -1 });
+    // A picture the render worker refused (it does not fit the frame) is never shown in this window: like a failed
+    // decode, the cue is drawn live and the picture not asked for again (review performance-1).
+    if (m.slot === 'stack' && m.why === 'refused' && m.key.startsWith('pic|') && !this.failed.has(m.key))
+      this.pictureFailed(m.key, 'refused by the renderer');
   }
 
   onRing(_ring: RingSnapshot): void {}
@@ -799,15 +803,20 @@ export class PictureLink implements PictureClient {
     this.liveEnd(m.key, m.job);
     this.pingCheck();
     if (m.outcome === 'delivered') return;
-    this.failed.add(m.key);
-    this.d.diag(`picture ${m.key.slice(0, 40)}: ${m.outcome}${m.error ? ` (${m.error})` : ''}; drawn live`);
+    this.pictureFailed(m.key, `${m.outcome}${m.error ? ` (${m.error})` : ''}`);
+  }
+
+  /** A picture that will not be shown in this window: drawn live from now on, never asked for again. */
+  private pictureFailed(key: string, why: string): void {
+    this.failed.add(key);
+    this.d.diag(`picture ${key.slice(0, 40)}: ${why}; drawn live`);
     const e = this.e;
-    if (e && e.s.pictureKey === m.key) {
+    if (e && e.s.pictureKey === key) {
       e.picFailed = true;
       e.needFallback = true;
       this.drive(e);
     }
-    if (this.armed?.s.pictureKey === m.key) this.armed = undefined;
+    if (this.armed?.s.pictureKey === key) this.armed = undefined;
     this.d.requestSync();
   }
 

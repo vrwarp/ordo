@@ -59,7 +59,7 @@ import {
   underFrame,
   underSlides,
 } from '@ordo/renderer/frame.ts';
-import { pictureAspectOk } from '@ordo/renderer/stacks.ts';
+import { pictureAspectOk, pictureDecodeSize, pictureFits, pictureScale } from '@ordo/renderer/stacks.ts';
 import {
   setEffectUnits,
   UNIT_CACHE_BYTES,
@@ -334,16 +334,12 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
           (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);
         if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
         steps.check();
-        // Never above the window: a narrower window decodes at its own size; never upscaled here.
-        const k = Math.min(1, w / ph!.width);
-        const opts: ImageBitmapOptions | undefined =
-          k < 1
-            ? {
-                resizeWidth: Math.max(1, Math.round(ph!.width * k)),
-                resizeHeight: Math.max(1, Math.round(ph!.height * k)),
-                resizeQuality: 'high',
-              }
-            : undefined;
+        // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one
+        // pixel, so the bitmap fits and covers the frame the render worker checks); never upscaled here.
+        const ds = pictureDecodeSize(ph!.width, ph!.height, w, h);
+        const opts: ImageBitmapOptions | undefined = ds
+          ? { resizeWidth: ds.w, resizeHeight: ds.h, resizeQuality: 'high' }
+          : undefined;
         const bitmap = await steps.decode(() => {
           decodeStartAt = monoNow();
           return createImageBitmap(blob, opts);
@@ -499,11 +495,11 @@ const pictures = new PictureQueue<ImageBitmap>({
     if (!port) throw new UnavailableError('render port not connected');
     // A 1920 picture on a wider window is upscaled when it composites (window width / 1920); a narrower window got
     // a bitmap decoded at its own size (scale 1). Opaque only when its file says so and it covers the frame.
-    const s = width > bitmap.width ? width / bitmap.width : 1;
+    // The scale keeps the drawn rect inside the frame (pictureFits, the render worker's check).
+    const s = pictureScale(bitmap.width, bitmap.height, width, height);
     const opaque =
       opaquePictures.get(bitmap) === true &&
-      bitmap.width * s >= width - 0.5 &&
-      bitmap.height * s >= height - 0.5;
+      pictureFits(bitmap.width, bitmap.height, 0, 0, s, true, width, height);
     const msg: AssetToRender = {
       t: 'content',
       layer: job.layer,
@@ -599,7 +595,7 @@ const pictures = new PictureQueue<ImageBitmap>({
   },
   deliverStandIn: (_job, meta, bitmap) => {
     if (!port) throw new UnavailableError('render port not connected');
-    const s = width > bitmap.width ? width / bitmap.width : 1;
+    const s = pictureScale(bitmap.width, bitmap.height, width, height);
     const msg: AssetToRender = {
       t: 'content',
       layer: meta.layer,

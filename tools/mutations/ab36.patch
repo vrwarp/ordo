@@ -3,14 +3,15 @@ Run: pnpm mutate ab36 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a file that is not a PNG or WebP, or not of the window aspect, is never handed to createImageBitmap
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 7677a83..32c0f15 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -299,7 +299,7 @@
+@@ -332,7 +332,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
          const why =
            refusePicture(blob.size, ph) ??
            (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);
 -        if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
 +        if (why && ph) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
          steps.check();
-         // Never above the window: a narrower window decodes at its own size; never upscaled here.
-         const k = Math.min(1, w / ph!.width);
+         // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one
+         // pixel, so the bitmap fits and covers the frame the render worker checks); never upscaled here.

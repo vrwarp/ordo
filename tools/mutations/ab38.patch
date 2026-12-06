@@ -3,14 +3,15 @@ Run: pnpm mutate ab38 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > refuses a row above 1920 undecoded; a file whose header lies is decoded at the window size, never larger
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 7677a83..ba5abd7 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -302,7 +302,7 @@
-         if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
+@@ -336,7 +336,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
          steps.check();
-         // Never above the window: a narrower window decodes at its own size; never upscaled here.
--        const k = Math.min(1, w / ph!.width);
-+        const k = 1;
-         const opts: ImageBitmapOptions | undefined =
-           k < 1
-             ? {
+         // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one
+         // pixel, so the bitmap fits and covers the frame the render worker checks); never upscaled here.
+-        const ds = pictureDecodeSize(ph!.width, ph!.height, w, h);
++        const ds: { w: number; h: number } | undefined = undefined;
+         const opts: ImageBitmapOptions | undefined = ds
+           ? { resizeWidth: ds.w, resizeHeight: ds.h, resizeQuality: 'high' }
+           : undefined;

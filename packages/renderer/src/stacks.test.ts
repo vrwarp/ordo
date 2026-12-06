@@ -11,6 +11,8 @@ import {
   drawnPx,
   fitRect,
   pictureAspectOk,
+  pictureDecodeSize,
+  pictureScale,
   pictureFits,
 } from './stacks.ts';
 
@@ -423,6 +425,44 @@ describe('drawn size, fit and aspect of a B1 picture (guidance 51, 52)', () => {
       expect(drawnPx(1920, ls.liveStack.scale), `${W}`).toBe(W);
       expect(opaqueLive(ls, W, Math.round((W * 9) / 16)), `${W}`).toBe(true);
     }
+  });
+
+  it('every window the aspect check accepts for a 1920x1080 picture also fits it, picture and stand-in (review performance-1, -2)', () => {
+    const refused: string[] = [];
+    let accepted = 0;
+    for (let W = 320; W <= 7680; W += 2)
+      for (const H of [
+        Math.floor((W * 9) / 16 / 2) * 2,
+        Math.floor((W * 9) / 16 / 2) * 2 + 2,
+        Math.round((W * 9) / 16),
+      ]) {
+        if (!pictureAspectOk(1920, 1080, W, H)) continue;
+        accepted++;
+        const d = pictureDecodeSize(1920, 1080, W, H) ?? { w: 1920, h: 1080 };
+        const s = pictureScale(d.w, d.h, W, H);
+        // the picture is drawn whole inside the frame (opaque only where it also covers it, as the sender marks it)
+        const opaque = pictureFits(d.w, d.h, 0, 0, s, true, W, H);
+        if (!pictureFits(d.w, d.h, 0, 0, s, opaque, W, H)) refused.push(`${W}x${H}`);
+      }
+    // every narrower window, and the standard wider ones, are covered (opaque) too
+    for (const [W, H] of [
+      [1680, 944],
+      [1360, 764],
+      [1366, 768],
+      [1280, 720],
+      [2048, 1152],
+      [2560, 1440],
+      [3840, 2160],
+      [7680, 4320],
+    ] as const) {
+      const d = pictureDecodeSize(1920, 1080, W, H) ?? { w: 1920, h: 1080 };
+      expect(pictureFits(d.w, d.h, 0, 0, pictureScale(d.w, d.h, W, H), true, W, H), `${W}x${H}`).toBe(true);
+    }
+    expect(accepted).toBeGreaterThan(3000);
+    // two laptop sizes outputResolution gives (1680x1050 -> 1680x944, 1360x768 -> 1360x764) among them
+    expect(pictureAspectOk(1920, 1080, 1680, 944)).toBe(true);
+    expect(pictureAspectOk(1920, 1080, 1360, 764)).toBe(true);
+    expect(refused).toEqual([]);
   });
 
   it('pictureFits: inside the frame; an opaque one covers it; a scale below 1 counts as 1', () => {

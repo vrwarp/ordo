@@ -3,10 +3,10 @@ Run: pnpm mutate ab56 -- npx vitest run apps/output/src/asset.lanes.browser.test
 Expect: apps/output/src/asset\.lanes\.browser\.test\.ts > asset worker raster lanes in headless Chromium \(design/27 §7\.5\) > B1 pictures \(guidance 54 tests 12-13\): a 1920 PNG at 3840 arrives 1920 wide with scale 2, opaque; at 1280 it arrives 1280x720, whole; a 4000x3000 PNG is refused undecoded
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index 3104681..b322dc8 100644
+index 7677a83..90c3e54 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -319,8 +319,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+@@ -330,8 +330,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
          const head = new Uint8Array(await blob.slice(0, OPAQUE_HEAD_BYTES).arrayBuffer());
          const ph = pictureHead(head);
          const why =
@@ -15,4 +15,4 @@ index 3104681..b322dc8 100644
 +          null;
          if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
          steps.check();
-         // Never above the window: a narrower window decodes at its own size; never upscaled here.
+         // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one

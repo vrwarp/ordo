@@ -3,15 +3,15 @@ Run: pnpm mutate ab55 -- npx vitest run apps/output/src/asset.lanes.browser.test
 Expect: apps/output/src/asset\.lanes\.browser\.test\.ts > asset worker raster lanes in headless Chromium \(design/27 §7\.5\) > B1 pictures \(guidance 54 tests 12-13\): a 1920 PNG at 3840 arrives 1920 wide with scale 2, opaque; at 1280 it arrives 1280x720, whole; a 4000x3000 PNG is refused undecoded
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index 3104681..0a757b7 100644
+index 7677a83..b6cfee1 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -329,7 +329,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
-           k < 1
-             ? {
-                 resizeWidth: Math.max(1, Math.round(ph!.width * k)),
--                resizeHeight: Math.max(1, Math.round(ph!.height * k)),
-+                resizeHeight: Math.max(1, Math.round(ph!.width * k)),
-                 resizeQuality: 'high',
-               }
-             : undefined;
+@@ -338,7 +338,7 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+         // pixel, so the bitmap fits and covers the frame the render worker checks); never upscaled here.
+         const ds = pictureDecodeSize(ph!.width, ph!.height, w, h);
+         const opts: ImageBitmapOptions | undefined = ds
+-          ? { resizeWidth: ds.w, resizeHeight: ds.h, resizeQuality: 'high' }
++          ? { resizeWidth: ds.w, resizeHeight: ds.w, resizeQuality: 'high' }
+           : undefined;
+         const bitmap = await steps.decode(() => {
+           decodeStartAt = monoNow();
