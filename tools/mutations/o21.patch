@@ -1,0 +1,17 @@
+o21: (O21, Q149; review ordering-2) a generation that never beats is never judged: silence counts only from a first beat, so a worker that never starts is not caught at its fresh grace. Red: apps/output/src/watchdog.test.ts "Q139: a generation that never beats at birth is SILENT at its fresh grace ...".
+Run: pnpm mutate o21 -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: watchdog\.test\.ts > .* > Q139: a generation that never beats at birth is SILENT at its fresh grace from its watch, not before \(review ordering-2\)
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 1fd416b..9c59d95 100644
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -364,7 +364,7 @@ export function judge(
+   });
+   if (state.live.length === 0) return out('idle', 'none');
+   // Q139 (refines O4): a generation that never beats at birth is still caught, at its fresh grace from its watch.
+-  const since = state.firstBeatAt === null ? state.watchAt : state.lastBeatAt;
++  const since = state.firstBeatAt === null ? null : state.lastBeatAt;
+   if (since === null) return out('ok', 'none');
+   // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
+   const silentFor = q.now - Math.max(since, state.quietFrom);

@@ -1,0 +1,17 @@
+q148b: (Q148) the next cue's live-drawn slide is never released once its picture is held: its armed job stays in flight beside the held picture. Red: apps/output/src/link-core.test.ts "Q148: ... then released" (no cancel of the slide key).
+Run: pnpm mutate q148b -- npx vitest run apps/output/src/link-core.test.ts
+Expect: link-core\.test\.ts > .* > Q148: the next cue's live-drawn slide is armed until its picture is held, then released
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index c73a84a..845354f 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -1382,8 +1382,6 @@ export class LinkCore {
+       // the picture if held, else this slide at once); once the picture is held it is released.
+       if (ap && ap.key !== lp.key && !(name === 'slide' && armedPicHeld))
+         this.ensureContent(name, ap, armed!, state, 'armed');
+-      else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
+-        this.releaseJob(ap.key);
+       if (raced) continue;
+       // Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`).
+       if (

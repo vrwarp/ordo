@@ -613,10 +613,15 @@ catalogue (312 patches at 0.13.0, each naming its red test).
 | Q152       | a stale picture row (its words fixed live) still taken by the link      | fx1                          | e2e    |
 | stall S4   | the watchdog judges with nothing live (O4 removed)                      | fx2                          | e2e    |
 | J, K, L    | the race's flips scheduled 200 ms late (hub now + 200)                  | fx3                          | e2e    |
+| Q148       | the next cue's live-drawn slide not armed until its picture is held     | q148a, q148b                 | unit   |
+| Q151       | a cancelled picture decode keeps its slot; its late bitmap not closed   | q151a, q151b                 | unit   |
+| O21        | a generation that never beats is never judged SILENT                    | o21                          | unit   |
+| O22        | a stand-in-only GO never replaced while its cue is live (arm L)         | fx4                          | e2e    |
 
 Arms J, K and L are red under fx3 only, a timing fault (m23 against arm L, m24 and a 200 ms debounce of the
 link's sync against J, K and L stayed green): what J's rank check and K's revisit check would catch alone is
-not shown (review test-honesty-3). m18f
+not shown (review test-honesty-3). By O26 that is accepted: J, K and L may be shown red by the timing
+mutation only, and their rank and revisit rules stay held by unit mutations (guidance 24 G3.B4). m18f
 (the fallback posted 1 s late while the link's own records say at the GO) turns S7a and P1 error red on the ring's
 flip time (review test-honesty-1). Since the switch
 m22 and ef13 are red by unit only: with `ORDO_PRERENDER=off` a hub lists no rows, so the pre-flip e2e arm (now the
