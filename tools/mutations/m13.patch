@@ -1,0 +1,27 @@
+m13: (plan m13; review test-honesty-2) a plain GO in a pictured service runs the picture race: a slide with no picture row is taken as pictured (a placeholder row) when the service has rows. Red: link-core.test.ts 'a plain GO in a pictured service is the base path' (no base flip of the plain cue; its fallback, picture and stand-in jobs and give-up appear). Arm H's gate alone cannot see it (a raced plain GO flips by +150..170 ms, under 183.3).
+Run: pnpm mutate m13 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a plain GO in a pictured service is the base path: no race, no picture message of its own \(m13, review test-honesty-2\)
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 2c19a1a..cb8895e 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -767,14 +767,16 @@ export class LinkCore {
+     // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
+     const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
+     const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
+-    if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
++    if (pre && (!Array.isArray(pre.live) || pre.live.length)) return undefined;
+     const fits = (r: { presentationId: string; slideId: string; size: number; standby?: boolean }) =>
+       r.presentationId === d.presentationId &&
+       r.slideId === d.slideId &&
+       r.size <= PICTURE_MAX_WIDTH &&
+       !r.standby;
+     const row =
+-      [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
++      [...(state.prerendered ?? [])].reverse().find(fits) ??
++      (state.resolved?.prerenders ?? []).find(fits) ??
++      (state.resolved?.prerenders?.length ? { file: '0'.repeat(64), size: 1920 } : undefined);
+     if (!row) return undefined;
+     const pictureKey = `pic|${row.file}|${row.size}`;
+     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed

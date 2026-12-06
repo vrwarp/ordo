@@ -2393,6 +2393,52 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(pics.toRender.some((m) => m.t === 'flip' && m.layer === 1 && m.key !== '')).toBe(false);
   });
 
+  it('a plain GO in a pictured service is the base path: no race, no picture message of its own (m13, review test-honesty-2)', async () => {
+    /** `pictured`, but cue `plain`'s slide has no picture row and no pre-render record. */
+    const mixed = (st: LiveState, plain: number): LiveState => {
+      const p = pictured(st);
+      const id = st.cues[plain]!.slideId;
+      const r = structuredClone(p.resolved!);
+      r.prerenders = (r.prerenders ?? []).filter((x) => x.slideId !== id);
+      const clear = (o: unknown): void => {
+        if (!o || typeof o !== 'object') return;
+        const x = o as { id?: unknown; objects?: unknown; prerender?: unknown };
+        if (x.id === id && Array.isArray(x.objects)) delete x.prerender;
+        for (const v of Object.values(o)) clear(v);
+      };
+      clear(r.presentations);
+      return { ...p, resolved: r };
+    };
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(mixed(slideLive(0), 1)));
+    await tick(30);
+    const r0 = t.toRender.length;
+    const a0 = t.toAsset.length;
+    t.hub.emit('state', stateMsg({ ...mixed(slideLive(1), 1), seq: 2 }));
+    await tick(30);
+    const toRender = t.toRender.slice(r0);
+    const toAsset = t.toAsset.slice(a0);
+    // the base path's flip of the slide layer to cue 1, as on main
+    const flip = toRender.find((m) => m.t === 'flip' && m.layer === 1 && m.key !== '') as
+      | Extract<(typeof toRender)[number], { t: 'flip' }>
+      | undefined;
+    expect(flip, "the base path's flip of cue 1").toBeDefined();
+    const key = flip!.key;
+    // no race for cue 1: no GO expectFlip or flipCue of it, no live fallback, picture or stand-in job of it
+    expect(
+      toRender.filter((m) => (m.t === 'flipCue' || (m.t === 'expectFlip' && m.go > 0)) && m.cue === 1),
+    ).toEqual([]);
+    expect(toAsset.filter((m) => m.t === 'job' && 'fallback' in m && m.job.key === key)).toEqual([]);
+    expect(toAsset.filter((m) => m.t === 'picture' && m.job.cue === 1)).toEqual([]);
+    expect(toAsset.filter((m) => m.t === 'standIn' && m.meta.cue === 1)).toEqual([]);
+    expect(t.core.traceSnapshot().records.filter((r) => r.kind === 'giveup' && r.cue === 1)).toEqual([]);
+    t.close();
+  });
+
   it('O14 (F4): with the picture capability off or unknown the fill requests no picture file (manifest rows nor baked ones); on, it does', async () => {
     const pic = '5'.repeat(64);
     const baked = '6'.repeat(64);
