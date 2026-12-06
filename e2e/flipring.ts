@@ -590,3 +590,34 @@ export function standInFlips(ring: RingSnapshot, o: { arm: string; cues?: readon
   }
   return out;
 }
+
+/**
+ * O22 (arm L): every GO shown only by its stand-in has its full slide on screen within `replaceMs`
+ * (STANDIN_REPLACE_MS) while its cue is live: a stand-in still alone `replaceMs` after the GO, with the cue live
+ * until then (its successor or the window's end, `endAt`, no earlier), or replaced later than `replaceMs`, fails.
+ * The stand-in-only count is printed against the ?picture=off arm (`off`).
+ */
+export function standInReplaced(
+  arm: string,
+  on: Classification,
+  off: Classification,
+  replaceMs: number,
+  endAt: number,
+): { failures: string[]; line: string } {
+  const failures: string[] = [];
+  for (const g of on.gos) {
+    const liveUntil = Math.min(g.successorAt, endAt);
+    if (g.replacedAt !== undefined && g.replacedAt - g.at > replaceMs)
+      failures.push(
+        `${arm}: GO ${g.index} cue ${g.cue}: stand-in replaced +${(g.replacedAt - g.at).toFixed(1)} ms`,
+      );
+    else if (g.cls === 'standin' && liveUntil - g.at >= replaceMs)
+      failures.push(
+        `${arm}: GO ${g.index} cue ${g.cue}: stand-in not replaced in ${replaceMs} ms while live`,
+      );
+  }
+  const line =
+    `${arm}: ${on.standin.length} GOs shown only by their stand-in (off: ${off.standin.length}); ` +
+    `stand-in replaced within ${replaceMs} ms while live: ${failures.length ? `FAIL (${failures.length})` : 'ok'}`;
+  return { failures, line };
+}

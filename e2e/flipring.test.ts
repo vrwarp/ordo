@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { HOLD_BOUND_MS, LATE_TIMER_FAIL_MS } from '../apps/output/src/picture-contract.ts';
 import { FakeRing } from '../apps/output/src/picture-fakes.test-util.ts';
 import {
+  type ClassifiedGo,
+  type Classification,
   assertAllDrawn,
   assertNoDrops,
   classifyLost,
@@ -12,6 +14,7 @@ import {
   realFramesBetween,
   s1Residue,
   standInFlips,
+  standInReplaced,
 } from './flipring.ts';
 
 /**
@@ -838,5 +841,47 @@ describe('standInFlips (guidance 78 P-b)', () => {
       for (let i = 1; i <= 10; i++) r.flip(i, i * 10, i, i, 'standin');
     }, 4);
     expect(() => standInFlips(snap, { arm: 'arm S' })).toThrow(/arm S: the flip ring dropped/);
+  });
+});
+
+describe('standInReplaced (O22, arm L)', () => {
+  /** A classification of synthetic GOs (only the fields the rule reads). */
+  const cls = (gos: Partial<ClassifiedGo>[]): Classification => {
+    const all = gos.map((g, index) => ({
+      index,
+      cue: index + 1,
+      at: 0,
+      successorAt: Infinity,
+      cls: 'ok',
+      ...g,
+    }));
+    return {
+      gos: all,
+      standin: all.filter((g) => g.cls === 'standin'),
+    } as unknown as Classification;
+  };
+  const none = cls([]);
+
+  it('fails a stand-in alone for 2000 ms while its cue is live, and one replaced later than that', () => {
+    const on = cls([
+      { at: 0, successorAt: 170, cls: 'standin' }, // superseded at +170: not live long enough to judge
+      { at: 170, successorAt: 2500, cls: 'standin' }, // live 2330 ms on its stand-in
+      { at: 2500, successorAt: 5000, cls: 'ok', replacedAt: 4600 }, // replaced at +2100
+      { at: 5000, cls: 'ok', replacedAt: 6900 }, // replaced at +1900: ok
+    ]);
+    const v = standInReplaced('arm L', on, none, 2000, 9000);
+    expect(v.failures).toEqual([
+      'arm L: GO 1 cue 2: stand-in not replaced in 2000 ms while live',
+      'arm L: GO 2 cue 3: stand-in replaced +2100.0 ms',
+    ]);
+    expect(v.line).toBe(
+      'arm L: 2 GOs shown only by their stand-in (off: 0); stand-in replaced within 2000 ms while live: FAIL (2)',
+    );
+  });
+
+  it("the window's last GO is judged up to the window's end", () => {
+    const on = cls([{ at: 1000, cls: 'standin' }]);
+    expect(standInReplaced('arm L', on, none, 2000, 2900).failures).toEqual([]);
+    expect(standInReplaced('arm L', on, none, 2000, 3000).failures).toHaveLength(1);
   });
 });

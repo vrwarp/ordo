@@ -38,6 +38,7 @@ import {
   quantile,
   s1Residue,
   standInFlips,
+  standInReplaced,
 } from './flipring.ts';
 import { bitmapBalance, procPssReader, memBounds, sampleMemory } from './memsample.ts';
 import {
@@ -1519,19 +1520,28 @@ export function pictureArms(o: ArmsOptions): void {
      * L_GAP_MS, then a slow tail, with pictures and with `?picture=off` (sequential windows). Blocking on the pictures
      * side: no lost GO (late, unseen or stale; superseded only by the strict rule), every frame drawn, the burst's
      * last GO shown in bound, the S1 residue (GOs the pictures side never drew that the off side drew) at most
-     * L_RESIDUE_MAX a window, and no more GOs passing only by a lag/timer subtraction than off + 2. Printed: the
-     * fallback and picture costs, give-up lateness, stand-ins.
+     * L_RESIDUE_MAX a window, no more GOs passing only by a lag/timer subtraction than off + 2, and (O22) every GO
+     * shown only by its stand-in replaced by its full slide within STANDIN_REPLACE_MS while its cue is live (the
+     * stand-in-only count printed against off). Printed: the fallback and picture costs, give-up lateness, stand-ins.
      */
     nightly('arm L: rapid GOs: none lost, the residue against ?picture=off bounded', async ({ context }) => {
       test.setTimeout(600_000);
-      /** RECONSTRUCTION: Next every 170 ms (the plan's 150-200 ms), three windows, a 1.5 s tail. */
+      /**
+       * RECONSTRUCTION: Next every 170 ms (the plan's 150-200 ms), three windows. The tail is STANDIN_REPLACE_MS +
+       * 500 ms (was 1.5 s) so the burst's last GO is live long enough for O22's stand-in rule to judge it.
+       */
       const L_GAP_MS = 170;
       const L_WINDOWS = 3;
       /** RECONSTRUCTION (guidance 3 A7, proposal 2): GOs undrawn with pictures that the off side drew, per window. */
       const L_RESIDUE_MAX = 2;
+      /**
+       * The hooked window's fallback delay: below the watchdog's hung limit (JOB_HARD_LIMIT_MS 400), as S7b's 300 ms,
+       * and long enough that a 170 ms GO's give-up comes first (its stand-in is shown).
+       */
+      const L_FALLBACK_DELAY_MS = 250;
       const script = Array.from({ length: SLIDES - 1 }, (_, i) => ({
         cue: i + 1,
-        waitMs: i === SLIDES - 2 ? 1500 : L_GAP_MS,
+        waitMs: i === SLIDES - 2 ? STANDIN_REPLACE_MS + 500 : L_GAP_MS,
       }));
       const failures: string[] = [];
       for (let w = 0; w < L_WINDOWS; w++) {
@@ -1545,12 +1555,15 @@ export function pictureArms(o: ArmsOptions): void {
         const res = s1Residue(`arm L w${w}`, c, co, { max: L_RESIDUE_MAX });
         const ex = excusedVerdict(`arm L w${w}`, c, co);
         const si = standInFlips(on.s.ring, { arm: 'L' });
+        // O22: a GO shown only by its stand-in has its full slide within STANDIN_REPLACE_MS while its cue is live.
+        const rep = standInReplaced(`arm L w${w}`, c, co, STANDIN_REPLACE_MS, on.takenAt);
         console.log(
           [
             ...c.lines,
             ...co.lines,
             res.line,
             ex.line,
+            rep.line,
             `arm L w${w}: ${si.length} stand-ins (${si.filter((x) => x.replacedAt !== undefined).length} replaced)`,
             costLine(`arm L w${w}`, on.s),
             `arm L w${w}: give-up lateness max ${Math.max(0, ...giveupMarks(on.s.trace).map((g) => g.lateness)).toFixed(1)} ms`,
@@ -1561,7 +1574,40 @@ export function pictureArms(o: ArmsOptions): void {
         if (last.cls !== 'ok') failures.push(`w${w}: the burst's last GO is ${last.cls}`);
         if (!res.ok) failures.push(`w${w}: ${res.line}`);
         if (!ex.ok) failures.push(`w${w}: ${ex.line}`);
+        failures.push(...rep.failures);
         expect(c.gos.length, `w${w}: every GO received`).toBe(script.length);
+      }
+      // O22 reached (review test-honesty-4): a window of rapid jumps with slow pictures and fallbacks, so the GOs
+      // show their stand-ins; each must be replaced by its full slide within STANDIN_REPLACE_MS while its cue is live (the last
+      // GO, live for the tail), and none is lost. The S1 residue is the unhooked windows' rule.
+      {
+        const slow = async (p: Page) => {
+          await hook(p, 'pictureDelay', JK_DECODE_MS, 'decode');
+          await hook(p, 'fallbackDelay', L_FALLBACK_DELAY_MS);
+        };
+        // Every GO a jump of two (its cue was never the armed one), so no picture is prepared before its GO.
+        const jumps = [2, 4, 6, 8, 10, 12, 1, 3, 5, 7, 9, 11, 13].map((cue, i, a) => ({
+          cue,
+          waitMs: i === a.length - 1 ? STANDIN_REPLACE_MS + 500 : L_GAP_MS,
+        }));
+        const on = await runWindow(context, 'L', jumps, { before: slow });
+        const off = await runWindow(context, 'L', jumps, { q: `${Q}&picture=off` });
+        noVerdict(on.s, on.t0);
+        const c = classify('arm L hook pictures', on);
+        const co = classify('arm L hook off', off);
+        assertAllDrawn(c, 'arm L hook');
+        const rep = standInReplaced('arm L hook', c, co, STANDIN_REPLACE_MS, on.takenAt);
+        const si = standInFlips(on.s.ring, { arm: 'L' });
+        console.log(
+          [
+            ...c.lines,
+            rep.line,
+            `arm L hook: ${si.length} stand-ins (${si.filter((x) => x.replacedAt !== undefined).length} replaced)`,
+          ].join('\n'),
+        );
+        if (c.lost.length) failures.push(`hook: ${c.lost.length} lost GOs`);
+        failures.push(...rep.failures);
+        expect(si.length, 'void: the hooked window showed no stand-in (O22 not reached)').toBeGreaterThan(0);
       }
       expect(failures, 'arm L').toEqual([]);
     });

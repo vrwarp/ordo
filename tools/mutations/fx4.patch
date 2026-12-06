@@ -1,0 +1,17 @@
+fx4: (O22, review test-honesty-4) a stand-in is never replaced: once a GO shows its stand-in, the race no longer flips its fallback or picture over it, so the cue stays on its stand-in while live. Red: e2e/prerender.spec.ts "arm L ..." (its hooked window, O22: a stand-in not replaced within STANDIN_REPLACE_MS while live). Without the hooked window it stayed GREEN: arm L at 170 ms showed no stand-in (every cue prepared).
+Build: pnpm -s build
+Run: pnpm mutate fx4 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm L:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm L: rapid GOs: none lost, the residue against \?picture=off bounded
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 6cf48b5..5d55f9a 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -485,6 +485,7 @@ export class PictureLink implements PictureClient {
+ 
+   private drive(e: LiveEntry): void {
+     const s = e.s;
++    if (e.shown === 'standin') return;
+     if (this.isHeld(s.pictureKey)) {
+       if (e.flipKey !== s.pictureKey) this.flip(e, s.pictureKey, 'picture');
+       return;
