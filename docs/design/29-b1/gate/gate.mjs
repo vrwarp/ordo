@@ -95,6 +95,17 @@ const beat = () => {
 
 // ---------- one run (heavy lock held for this run only) ----------
 /**
+ * O39: every run's environment: the caller's, then the plan's `env` (CHROMIUM_KEEP_GL_SWITCHES=1: this container's
+ * Chromium wrapper then keeps the suite's --use-angle=swiftshader, as CI's browser does), then the run's own.
+ */
+export const runEnv = (base = process.env, extra = {}) => ({ ...base, ...(PLAN.env ?? {}), ...extra });
+/** O39: printed at every start: the plan's browser environment and the O35 void patterns kept as a backstop. */
+export const envLine = () =>
+  `GATE: runs with ${Object.entries(PLAN.env ?? {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join(' ')} (O39); void patterns kept as a backstop (O35): ${Object.keys(PLAN.voids.reasons).join(', ')}`;
+
+/**
  * Runs `cmd` under the heavy lock in its own process group; the group id is recorded in run-start so a resumed
  * driver kills exactly that group and nothing else. Machine time is measured from the moment the lock is held.
  */
@@ -111,7 +122,7 @@ function exec(cmd, base, { pin, quiet, cwd = ROOT, env = {} } = {}) {
       cwd,
       detached: true,
       stdio: ['ignore', fd, fd],
-      env: { ...process.env, ...env },
+      env: runEnv(process.env, env),
     });
     put('run-pid', { base, pgid: p.pid });
     const hb = setInterval(beat, 20_000);
@@ -402,6 +413,8 @@ async function mutChunk(tier, chunkId, ids) {
     ...(voided.length ? { voids: voided } : {}),
   });
   if (clean && voided.length) {
+    for (const v of voided)
+      console.log(`GATE: void (O35 backstop) tier ${tier} ${chunkId}: ${v.id} ${v.why}`);
     const before = mine().filter((x) => x.type === 'mutation' && x.tier === tier && x.verdict === 'void');
     const twice = voided.filter((v) => before.filter((x) => x.id === v.id).length > 1);
     if (
@@ -500,6 +513,8 @@ async function tier3Item(tier, item, pinned) {
     if (lastVoid) o.replaces = lastVoid.try;
     put('run-end', { tier: tier.n, item: item.id, idx: 0, try: t, exit: r.exit, min: r.min, files, ...o });
     if (o.outcome === 'void') {
+      for (const v of o.voids)
+        console.log(`GATE: void (O35 backstop) tier ${tier.n} ${item.id}: ${v.file} > ${v.title}: ${v.why}`);
       const nVoids = prevVoids.reduce((a, x) => a + x.voids.length, 0) + o.voids.length;
       const judged =
         rs
@@ -656,6 +671,7 @@ async function main() {
     console.log('GATE: projection over the ceiling at this code key; owner decision needed');
     return 3;
   }
+  console.log(envLine());
   const planHash = sha(JSON.stringify(PLAN));
   const start = rs.find((r) => r.type === 'gate-start');
   if (!start) {
@@ -668,6 +684,7 @@ async function main() {
       base: sh('git rev-parse origin/main').out,
       mutations: { total: st.ids.length, unit: st.ids.filter((id) => st.kinds[id] === 'unit').length },
       voidReasons: PLAN.voids.reasons,
+      env: PLAN.env ?? {},
     });
     // Inputs fixed before the gate starts: a patch that --all cannot judge is a tier-2 stop found before spending.
     if (st.bad.length) return stop(2, 'mutation-static', 0, 'mutation-error', st.bad) && 2;

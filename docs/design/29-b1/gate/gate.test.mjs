@@ -1,8 +1,9 @@
 // The gate driver's Q134 void list (gate-plan.json voids.reasons), checked on the messages each reason exists for and
 // on near misses that must stay red. Run: node --test docs/design/29-b1/gate/gate.test.mjs (from the worktree).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { baselineVoid, judgePlaywright, status, voidReason } from './gate.mjs';
+import { baselineVoid, envLine, judgePlaywright, runEnv, status, voidReason } from './gate.mjs';
 
 test('browser-crash, compositor and hub-start match their messages', () => {
   assert.equal(
@@ -118,4 +119,27 @@ test('status: a voided mutation baseline is a void of tier 2, not a failure', ()
   const t2 = status(rs, k).tiers[2];
   assert.equal(t2.failures, 0);
   assert.equal(t2.voids, 1);
+});
+
+// O39: the gate runs this container's Chromium with CHROMIUM_KEEP_GL_SWITCHES=1 (its wrapper then keeps the suite's
+// --use-angle=swiftshader, as CI's browser does). The O35 void patterns stay as a backstop, printed at the start.
+test('O39: the plan sets CHROMIUM_KEEP_GL_SWITCHES=1 and every run gets it, over the caller environment', () => {
+  const plan = JSON.parse(readFileSync(new URL('./gate-plan.json', import.meta.url), 'utf8'));
+  assert.deepEqual(plan.env, { CHROMIUM_KEEP_GL_SWITCHES: '1' });
+  const e = runEnv(
+    { PATH: '/bin', CHROMIUM_KEEP_GL_SWITCHES: '0' },
+    { PLAYWRIGHT_JSON_OUTPUT_FILE: 'r.json' },
+  );
+  assert.equal(e.CHROMIUM_KEEP_GL_SWITCHES, '1');
+  assert.equal(e.PATH, '/bin');
+  assert.equal(e.PLAYWRIGHT_JSON_OUTPUT_FILE, 'r.json');
+  assert.equal(runEnv({}).CHROMIUM_KEEP_GL_SWITCHES, '1');
+});
+
+test('O39: the start line names the browser setting and the O35 void patterns kept as a backstop', () => {
+  const l = envLine();
+  assert.match(l, /^GATE: runs with CHROMIUM_KEEP_GL_SWITCHES=1 \(O39\)/);
+  assert.match(l, /void patterns kept as a backstop \(O35\): browser-crash, compositor, hub-start/);
+  // the backstop itself is unchanged
+  assert.equal(voidReason([golden]), 'compositor');
 });
