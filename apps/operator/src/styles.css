@@ -295,7 +295,6 @@ button.tag:hover {
 }
 .dot.green {
   background: var(--green);
-  box-shadow: 0 0 6px #22c55e88;
 }
 .dot.amber {
   background: var(--amber);
@@ -378,23 +377,18 @@ table.list th {
   margin-left: 6px;
   padding: 2.5px 8px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   font-family: inherit;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #a5b4fc;
-  background: rgba(99, 102, 241, 0.16);
-  border: 1px solid rgba(129, 140, 248, 0.35);
-  border-radius: 9999px;
+  color: var(--fg2);
+  background: var(--bg4);
+  border: 1px solid var(--line);
+  border-radius: 4px;
   cursor: pointer;
   line-height: 1.25;
-  transition: all 0.15s ease;
 }
 .demo-badge-btn:hover {
-  background: rgba(99, 102, 241, 0.32);
-  color: #e0e7ff;
-  border-color: rgba(165, 180, 252, 0.6);
-  transform: translateY(-0.5px);
+  background: #2f3540;
+  color: var(--fg);
 }
 .unsaved-dot {
   color: var(--amber);
@@ -665,14 +659,13 @@ table.list th {
   background: var(--live);
   color: #fff;
   font-size: 10px;
-  animation: pulse-live 2s infinite;
 }
 .live-pill-mini {
   display: inline-flex;
   align-items: center;
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.03em;
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--live);
@@ -683,24 +676,15 @@ table.list th {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   padding: 2px 6px;
   border-radius: 4px;
   background: rgba(249, 115, 22, 0.16);
   color: #fb923c;
   border: 1px solid rgba(249, 115, 22, 0.38);
   line-height: 1.2;
-}
-@keyframes pulse-live {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.6;
-  }
 }
 .pl-item .kind {
   width: 26px;
@@ -2278,20 +2262,15 @@ input.color-hex-box {
   }
 }
 
-/* Editor UI Modernization (Proposals 1-6) */
-button.ed-saved-pill::before {
-  content: "✓ ";
-}
 button.ed-saved-pill {
-  background: rgba(34, 197, 94, 0.1);
-  border: 1px solid rgba(34, 197, 94, 0.25);
-  color: #86efac;
-  border-radius: 999px;
-  padding: 4px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--fg3);
+  border-radius: 4px;
+  padding: 4px 8px;
   min-height: 28px;
   font-size: 12px;
   font-weight: 500;
-  opacity: 0.9;
   cursor: default;
 }
 .ed-zoom-select {
@@ -2867,24 +2846,20 @@ details.ed-collapsible > summary {
 }
 .look-camera-sim {
   position: relative;
-  background:
-    radial-gradient(ellipse at 50% 28%, rgba(251, 191, 36, 0.28), transparent 56%),
-    radial-gradient(ellipse at 22% 45%, rgba(59, 130, 246, 0.24), transparent 52%),
-    radial-gradient(ellipse at 78% 42%, rgba(168, 85, 247, 0.2), transparent 50%),
-    linear-gradient(180deg, #1b2234 0%, #272235 52%, #0e111a 100%);
+  background: linear-gradient(180deg, #2b2e33 0%, #1c1e22 60%, #101215 100%);
 }
 .look-camera-badge {
   position: absolute;
   top: 6px;
   left: 6px;
   z-index: 1;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  padding: 2px 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.55);
-  color: rgba(255, 255, 255, 0.78);
+  background: rgba(0, 0, 0, 0.65);
+  color: rgba(255, 255, 255, 0.82);
   pointer-events: none;
 }
 .look-preview.interactive {

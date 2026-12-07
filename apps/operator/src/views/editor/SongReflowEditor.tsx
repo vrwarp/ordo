@@ -1220,7 +1220,6 @@ export function SongReflowEditor(props: {
                     </button>
                   </div>
                   <div className="pl-pane-scroll col" style={{ padding: 14, gap: 12 }}>
-                    <span className="muted small">Live preview across Audience, Stage, and Stream:</span>
                     <LookPreviews presentation={p} slideId={effectivePreviewSlideId} compact />
                   </div>
                 </div>

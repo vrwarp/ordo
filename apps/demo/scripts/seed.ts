@@ -490,9 +490,9 @@ async function main() {
             'Library → Import accepts .pro, .probundle and .proPlaylist.',
           ),
           card(
-            'Nothing leaves',
-            'It all runs in your browser',
-            'Click "demo" in the top bar to reset and start again from this sample.',
+            'Reset anytime',
+            'Make this sample your own',
+            'Click "demo" in the top bar whenever you want to reset back to this sample.',
           ),
         ],
         { backgroundMediaId: dusk.id },

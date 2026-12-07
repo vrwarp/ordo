@@ -128,10 +128,7 @@ function LookPreview({ look }: { look: Look }) {
     ctx.fillStyle = rgbaCss(look.clearColor);
     ctx.fillRect(0, 0, c.width, c.height);
     if (look.layers.background.visible) {
-      const g = ctx.createLinearGradient(0, 0, c.width, c.height);
-      g.addColorStop(0, '#1e3a8a');
-      g.addColorStop(1, '#581c87');
-      ctx.fillStyle = g;
+      ctx.fillStyle = '#161b24';
       ctx.fillRect(0, 0, c.width, c.height);
     }
     const useSermon = hasStageNotes && sampleKind === 'sermon';
@@ -340,7 +337,7 @@ export function LooksPage() {
             {look.kind === 'custom' &&
               'Custom look for auxiliary screens, choir monitors, or special displays.'}
           </span>
-          <div className="card col">
+          <div className="prop-section col" style={{ gap: 12, padding: '18px 0 20px' }}>
             <h4>Layers</h4>
             <Check
               label="Background layer"
@@ -366,7 +363,7 @@ export function LooksPage() {
               onChange={(visible) => setLayers({ media: { visible } })}
             />
           </div>
-          <div className="card col">
+          <div className="prop-section col" style={{ gap: 12, padding: '18px 0 20px' }}>
             <h4>Slide layer</h4>
             <Select
               value={rule.mode}
@@ -428,7 +425,10 @@ export function LooksPage() {
                   }
                 />
                 {rule.nextSlide && (
-                  <div className="card col">
+                  <div
+                    className="col"
+                    style={{ gap: 8, paddingLeft: 12, borderLeft: '1px solid var(--line)', marginTop: 4 }}
+                  >
                     <BoxEditor
                       value={rule.nextSlide.band}
                       rotation={false}
@@ -443,7 +443,7 @@ export function LooksPage() {
               </>
             )}
           </div>
-          <div className="card col">
+          <div className="prop-section col" style={{ gap: 12, padding: '18px 0 20px' }}>
             <h4>Props</h4>
             <div className="grid2">
               {(['logo', 'countdown', 'clock', 'messages', 'elapsed'] as const).map((k) => (
@@ -458,7 +458,7 @@ export function LooksPage() {
             {look.layers.props.countdown && look.kind !== 'stage' && (
               <>
                 <Field label="Countdown style">
-                  <div className="ed-seg-bar">
+                  <div className="ed-seg-bar" style={{ flexWrap: 'wrap' }}>
                     {COUNTDOWN_PRESETS.map((p) => {
                       const active = effectiveCountdownPreset(look) === p.id;
                       return (
@@ -478,7 +478,7 @@ export function LooksPage() {
                 </Field>
                 {effectiveCountdownPreset(look) !== 'centerHero' && (
                   <Field label="Countdown corner">
-                    <div className="ed-seg-bar">
+                    <div className="ed-seg-bar" style={{ flexWrap: 'wrap' }}>
                       {COUNTDOWN_CORNERS.map((c) => {
                         const active = effectiveCountdownCorner(look) === c.id;
                         return (
@@ -503,7 +503,7 @@ export function LooksPage() {
           {(look.kind === 'stage' || look.layers.props.notes) && (
             <StageNotesOptions look={look} onChange={(props) => setLayers({ props })} />
           )}
-          <div className="card col">
+          <div className="prop-section col" style={{ gap: 12, padding: '18px 0 20px' }}>
             <h4>Clear colour and transition</h4>
             <ColorField
               label="Clear colour (black, or the key colour for streaming)"

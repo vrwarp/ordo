@@ -149,26 +149,33 @@ function FolderSide(props: {
             );
           }}
         >
-          <span className="grow ellipsis">📁 {f.name}</span>
+          <span className="grow ellipsis row" style={{ gap: 6, alignItems: 'center' }}>
+            <Icon name="folder" size={13} />
+            <span className="ellipsis">{f.name}</span>
+          </span>
           <button
             type="button"
             className="ghost small"
+            aria-label={`Rename ${f.name}`}
             onClick={(e) => {
               e.stopPropagation();
               void rename(f);
             }}
           >
-            ✎<span className="touch-label">Rename</span>
+            <Icon name="edit" size={12} />
+            <span className="touch-label">Rename</span>
           </button>
           <button
             type="button"
             className="ghost small"
+            aria-label={`Delete ${f.name}`}
             onClick={(e) => {
               e.stopPropagation();
               void del(f);
             }}
           >
-            ✕<span className="touch-label">Delete</span>
+            <Icon name="trash" size={12} />
+            <span className="touch-label">Delete</span>
           </button>
         </span>
       ))}
@@ -428,10 +435,10 @@ export function PresentationsTab() {
                   </span>
                   <span className="muted ellipsis" style={{ fontSize: 10.5 }}>
                     {[
-                      p.kind,
+                      p.kind === 'song' ? 'Song' : p.kind === 'loop' ? 'Announcement loop' : 'Slides',
                       p.meta.author,
                       p.meta.ccli && `CCLI ${p.meta.ccli}`,
-                      `${p.sections.length} sections`,
+                      `${p.sections.length} ${p.sections.length === 1 ? 'section' : 'sections'}`,
                       p.meta.tags?.length ? p.meta.tags.join(', ') : '',
                     ]
                       .filter(Boolean)
@@ -530,8 +537,14 @@ export function PresentationsTab() {
         </div>
         <div className="prop-section">
           <div className="prop-section-title">Metadata</div>
-          <PropertyRow label="Kind">
-            <span className="tag">{selectedPres.kind}</span>
+          <PropertyRow label="Type">
+            <span className="tag">
+              {selectedPres.kind === 'song'
+                ? 'Song'
+                : selectedPres.kind === 'loop'
+                  ? 'Announcement loop'
+                  : 'Slides'}
+            </span>
           </PropertyRow>
           {folders.length > 0 && (
             <PropertyRow label="Folder">

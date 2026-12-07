@@ -95,10 +95,8 @@ describe('things to check on an output (design/27 §13, M7)', () => {
       expect(i.label).not.toMatch(/\d|ms\b|MB|p95|GPU|raster|texture/);
       expect(i.detail.length).toBeGreaterThan(20);
     }
-    expect(issues[0]!.detail).toMatch(/p50 12 ms, p95 34 ms over the last 40 slides; budget p95 30 ms/);
-    expect(issues[1]!.detail).toMatch(
-      /up to 5.1 ms of the render worker's time in one frame over the last minute; budget 4 ms/,
-    );
+    expect(issues[0]!.detail).toMatch(/p50 12 ms, p95 34 ms over the last 40 slides; target p95 ≤ 30 ms/);
+    expect(issues[1]!.detail).toMatch(/up to 5.1 ms in one frame over the last minute; target ≤ 4 ms/);
     expect(issues[1]!.detail).toMatch(/2 frame\(s\) uploaded what was on screen whole .* up to 9.1 ms/);
     // The label does not blame the graphics card for what the render worker's CPU time shows.
     expect(issues[1]!.label).toMatch(/^This computer/);

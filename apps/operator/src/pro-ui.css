@@ -2061,8 +2061,7 @@
   box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35);
 }
 .reflow-gutter {
-  width: 6px;
-  flex-shrink: 0;
+  display: none;
 }
 .reflow-slide-body {
   flex: 1 1 0;
