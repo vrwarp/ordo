@@ -1546,6 +1546,18 @@ export function pictureArms(o: ArmsOptions): void {
       return bad;
     }
 
+    /**
+     * The window's hub clock as its GOs saw it, printed (GateFix2): each GO's scheduled wait (`schedMs`, how far the
+     * GO's hub time was ahead of this window's hub clock) and the clock's round trip. Hub and window share one PC, so
+     * a window whose clock is right waits about 0; gate epoch 2 saw 15-22 ms with rttMs 0 (a late-read welcome).
+     */
+    function clockLine(arm: string, s: Snap): string {
+      const gos = s.trace.records.filter((r) => r.kind === 'go');
+      const sched = gos.map((r) => r.schedMs ?? 0);
+      const rtt = [...new Set(gos.map((r) => r.rttMs ?? 0))];
+      return `${arm}: clock schedMs max ${Math.max(0, ...sched).toFixed(1)} p50 ${quantile(sched, 0.5).toFixed(1)} over ${gos.length} GOs, rttMs ${rtt.join('/')}`;
+    }
+
     /** p50/p95 of the worker's job run times by kind, printed (plan 1.2: arm L prints the fallback and picture cost). */
     function costLine(arm: string, s: Snap): string {
       const c = jobCosts(s.trace);
@@ -1651,6 +1663,7 @@ export function pictureArms(o: ArmsOptions): void {
                 ...c.lines,
                 rep.line,
                 `${name} hook: ${si.length} stand-ins (${si.filter((x) => x.replacedAt !== undefined).length} replaced)`,
+                clockLine(`${name} hook`, on.s),
               ].join('\n'),
             );
             counts.push(`${countLine(`${name} hook pictures`, c)}, off ${co.lost.length}/${co.gos.length}`);
