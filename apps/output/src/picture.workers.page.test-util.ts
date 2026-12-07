@@ -308,6 +308,17 @@ export type PrescaleResult = {
   presented: boolean;
 };
 
+export type NarrowResult = {
+  /** The asset worker's report of the picture job ('delivered': decoded and sent to the render port). */
+  report: string | null;
+  /** The render worker's answers for the picture's key: held and gone (with its reason). */
+  held: number;
+  gone: string[];
+  /** The picture's flipCue ack and whether its flip presented (ring). */
+  ack: string;
+  presented: boolean;
+};
+
 export type TerminateResult = {
   /** Picture jobs whose decode had started when the asset worker was terminated. */
   started: number;
@@ -724,6 +735,68 @@ const renderApi = {
         presented: !!ring?.records.some((x) => x.kind === 'flip' && x.cue === 5),
       };
     } finally {
+      r.stop();
+    }
+  },
+
+  /**
+   * Review recheck-1 (performance-1's fix site): the REAL asset worker decodes a 1920x1080 picture for a 1680x944
+   * window (the aspect check accepts it: 1080 x 1680/1920 is 945, one pixel off) and sends it to the REAL render
+   * worker on a 1680x944 canvas, which refuses a bitmap that does not fit its frame (pictureFits, half a pixel). The
+   * picture must be held, not gone, and its flip must ack ok and present. Decoded at round(1080 x 1680/1920) = 945
+   * rows (the old proportional resize), it is refused: pictureGone 'refused', the flip acks missing.
+   */
+  async narrow(assetUrl: string, renderUrl: string): Promise<NarrowResult> {
+    const W = 1680;
+    const H = 944;
+    const [hash] = await picturesIn(1, 600);
+    const ar = new MessageChannel();
+    const r = new RenderRig(renderUrl, ar.port2, { width: W, height: H });
+    const asset = new Worker(assetUrl);
+    const l = new MessageChannel();
+    const reports: PictureReport[] = [];
+    l.port1.onmessage = (e: MessageEvent<Msg>) => {
+      if (e.data.t === 'picture') reports.push(e.data as PictureReport);
+    };
+    asset.postMessage({ t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1', testMode: true });
+    asset.postMessage({ t: 'ports', render: ar.port1, link: l.port2 }, [ar.port1, l.port2]);
+    try {
+      await r.until(() => r.main.includes('ready'), 10_000);
+      l.port1.postMessage({ t: 'watch', gen: 13, beatMs: HEARTBEAT_MS, sliceMs: SLICE_CAP_MS });
+      const key = `pic|${hash}|1920`;
+      const job: PictureJob = {
+        kind: 'picture',
+        layer: 1,
+        key,
+        hash: hash!,
+        w: 1920,
+        h: 1080,
+        cue: 60,
+        role: 'live',
+        rank: RANK_LIVE_PICTURE,
+        gen: 13,
+        job: 60,
+        go: 1,
+      };
+      r.expectFlip(1, key, 60, 1);
+      l.port1.postMessage({ t: 'picture', job });
+      const mine = (t: string) => r.of(t).filter((x) => x.m.key === key);
+      await r.until(() => mine('pictureHeld').length + mine('pictureGone').length > 0, 10_000);
+      await sleep(100);
+      const f = r.flipCue(1, key, 60, 1);
+      await r.until(() => r.ack(f.seq) !== null, 3000);
+      await sleep(300);
+      const ring = await r.ring();
+      const rep = reports.find((x) => x.key === key);
+      return {
+        report: rep ? `${rep.outcome}${rep.error ? `: ${rep.error}` : ''}` : null,
+        held: mine('pictureHeld').length,
+        gone: mine('pictureGone').map((x) => String(x.m.why)),
+        ack: r.ack(f.seq)?.outcome ?? 'none',
+        presented: !!ring?.records.some((x) => x.kind === 'flip' && x.cue === 60),
+      };
+    } finally {
+      asset.terminate();
       r.stop();
     }
   },

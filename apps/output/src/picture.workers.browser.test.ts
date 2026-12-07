@@ -7,6 +7,7 @@ import type {
   ColdResult,
   ConformanceResult,
   HangResult,
+  NarrowResult,
   NeverSettlesResult,
   PrescaleResult,
   RenderResult,
@@ -35,6 +36,8 @@ import type {
  *   settles: the thread keeps beating, so the verdict is HUNG (O4), once.
  * - O28 (Q158): on a 3840 window the REAL render worker scales a 1920 picture and stand-in once, on receipt (its
  *   bitmap counters: one made and the received one closed for each), and the picture flips.
+ * - Review recheck-1 (performance-1's fix site): on a 1680x944 window the REAL asset worker's 1920x1080 picture
+ *   reaches the REAL render worker at a size that fits its frame: held (not refused), flipped ok and presented.
  * Skipped only when no Chromium is found; the C1-int acceptance run sets ORDO_TEST_CHROMIUM and reads the result
  * as passed, not skipped.
  */
@@ -286,6 +289,51 @@ describe.skipIf(!executablePath)(
       expect(pr.after?.held, 'the picture and the stand-in are held').toBe(2);
       expect(pr.ack, 'the scaled picture flips').toBe('ok');
       expect(pr.presented, 'and presents (ring flip)').toBe(true);
+    }, 180_000);
+
+    it('a 1920x1080 picture on a 1680x944 window is decoded to fit the frame: held, flipped and presented (review recheck-1)', async () => {
+      const esbuild = await loadEsbuild();
+      const [asset, render, page] = await Promise.all([
+        bundle(esbuild, 'asset.worker.ts'),
+        bundle(esbuild, 'render.worker.ts'),
+        bundle(esbuild, 'picture.workers.page.test-util.ts'),
+      ]);
+      const { chromium } = await import('@playwright/test');
+      const browser = await chromium.launch({ headless: true, executablePath });
+      let nr: NarrowResult;
+      const errors: string[] = [];
+      try {
+        const p = await browser.newPage();
+        p.on('pageerror', (e) => errors.push(e.message));
+        await p.route('https://l2.test/**', (route) => {
+          const url = new URL(route.request().url());
+          if (url.pathname === '/asset.js')
+            return route.fulfill({ contentType: 'text/javascript', body: asset });
+          if (url.pathname === '/render.js')
+            return route.fulfill({ contentType: 'text/javascript', body: render });
+          if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 404, body: '' });
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<!doctype html><html><body></body></html>',
+          });
+        });
+        await p.goto('https://l2.test/');
+        await p.addScriptTag({ content: page });
+        type L2 = { narrow(a: string, r: string): Promise<NarrowResult> };
+        nr = await p.evaluate(([a, r]) => (window as unknown as { __l2: L2 }).__l2.narrow(a, r), [
+          URL_,
+          RENDER_URL,
+        ] as [string, string]);
+      } finally {
+        await browser.close();
+      }
+      expect(errors).toEqual([]);
+      console.log(`L2 narrow (1680x944): ${JSON.stringify(nr)}`);
+      expect(nr.report, 'the asset worker decoded and sent the picture').toBe('delivered');
+      expect(nr.gone, 'the render worker did not refuse it').toEqual([]);
+      expect(nr.held, 'the render worker holds it').toBe(1);
+      expect(nr.ack, 'its flip').toBe('ok');
+      expect(nr.presented, 'and presents (ring flip)').toBe(true);
     }, 180_000);
   },
 );
