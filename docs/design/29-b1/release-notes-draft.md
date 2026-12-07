@@ -18,6 +18,16 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
   bound in the runs so far. Arm H blocks only on a plain GO over 183.3 ms; the split is printed as evidence. On the
   post-B1 list (guidance 36 #36).
 
+- **Arm L's hooked window: the stand-in hold tail on 2 CPUs (owner Q164, O37).** In arm L's hooked window (a GO
+  every 170 ms, the 150 ms give-up, a slow decode hooked in) the stand-in hold is judged against 183.3 ms as
+  blocking only on 4 CPUs. On 2 pinned CPUs it is report-only: every stand-in hold is printed against the bound, and
+  a GO lost only by a hold over it does not fail the arm. After the clock fix (50dd1f5), 2 of 11 clean runs on 2
+  pinned CPUs had one hold over the bound, 185.0 and 189.6 ms (GateFix2): the parts after the give-up (the render
+  worker's turn, the next frame, the draw) leave two frames, and one or two stalled frames on 2 CPUs exceed them.
+  A stale or unseen GO, a late picture or fallback, a late give-up timer and O22's stand-in replacement still block
+  on every CPU count, and the give-up stays anchored at max(receipt, send) (guidance 58 rule #1). Mutation fx4 is
+  judged on 4 CPUs.
+
 ## Known regression: 3840 timing (owner Q159, O32)
 
 - At 3840x2160 a screen keeps fewer GOs inside the 183.3 ms first-draw bound than main does. Main 4c712d2, by the
