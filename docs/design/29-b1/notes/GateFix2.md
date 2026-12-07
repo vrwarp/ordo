@@ -67,9 +67,9 @@ dfed2a5 adds `clockLine` to arm L's hooked window. It prints `arm L hook: clock 
 These are diagnostic runs, not gate evidence. Logs are in scratchpad gf2/ (fix-1..10.log, dump-1..6.log and
 .hook.json; the dump runs had a temporary GF2_DUMP line, since removed).
 
-| runs                | load (1 min) | result                                                                          |
-| ------------------- | ------------ | ------------------------------------------------------------------------------- |
-| fix-1..5 13:55-14:00 | 7-29         | CONTAMINATED: my own typecheck (`pnpm -r --parallel`, CPUs 2,3) overlapped them |
+| runs                  | load (1 min) | result                                                                          |
+| --------------------- | ------------ | ------------------------------------------------------------------------------- |
+| fix-1..5 13:55-14:00  | 7-29         | CONTAMINATED: my own typecheck (`pnpm -r --parallel`, CPUs 2,3) overlapped them |
 | fix-6..10 14:00-14:05 | 1.6-5        | 3 pass, 2 FAIL (late, see below)                                                |
 | dump-1..6 14:06-14:12 | 1.5-2.4      | 6 of 6 pass                                                                     |
 
@@ -87,13 +87,13 @@ I do not count them either way. That was my error: unlocked work should not have
 
   The 78 stand-in GOs of the 6 dump runs split the hold into parts. Each line gives min / p50 / p90 / max in ms:
 
-  | part                                     | min   | p50   | p90   | max   | note                           |
-  | ---------------------------------------- | ----- | ----- | ----- | ----- | ------------------------------ |
-  | receipt to first job send                | 0.1   | 0.4   | 3.2   | 9.7   | the give-up anchors on the send |
-  | receipt to give-up                       | 150.3 | 150.9 | 155.0 | 160.3 | 150 plus the send delay        |
-  | give-up to the render worker's flipCue   | 0.0   | 0.4   | 9.1   | 12.4  | the worker is busy in a frame  |
-  | flipCue to drawn (rAF plus draw)         | 4.4   | 10.8  | 19.4  | 24.8  |                                |
-  | hold (receipt to drawn)                  | 155.1 | 167.0 | 174.8 | 181.8 |                                |
+  | part                                   | min   | p50   | p90   | max   | note                            |
+  | -------------------------------------- | ----- | ----- | ----- | ----- | ------------------------------- |
+  | receipt to first job send              | 0.1   | 0.4   | 3.2   | 9.7   | the give-up anchors on the send |
+  | receipt to give-up                     | 150.3 | 150.9 | 155.0 | 160.3 | 150 plus the send delay         |
+  | give-up to the render worker's flipCue | 0.0   | 0.4   | 9.1   | 12.4  | the worker is busy in a frame   |
+  | flipCue to drawn (rAF plus draw)       | 4.4   | 10.8  | 19.4  | 24.8  |                                 |
+  | hold (receipt to drawn)                | 155.1 | 167.0 | 174.8 | 181.8 |                                 |
 
   The bound leaves 33.3 ms (two frames) after the 150 ms give-up. The parts after it add up to about 47 ms at
   their maxima. Their sum stays under 33.3 in a typical GO. One or two stalled frames on 2 pinned CPUs push it over.
@@ -124,9 +124,9 @@ No fix for the residual is made here. Every candidate changes a recorded rule or
 3. Stand-in bound: unchanged. Arm L still fails a stand-in drawn over 183.3 ms. The residual above is that check
    working, not hidden.
 4. and 5. Arm I's causal check and the report-only scope are untouched.
-6. No `.skip`, retry, loosened bound or widened tolerance. The e2e diff adds one print line, and no verdict reads it.
-7. Labels: the clock line is print only. The residual figures are diagnostic, and I name them so.
-8. Fakes: FakeWebSocket answers pings at once (RTT 0). A real hub answers in 1-2 ms. The test's after-pings bound
+5. No `.skip`, retry, loosened bound or widened tolerance. The e2e diff adds one print line, and no verdict reads it.
+6. Labels: the clock line is print only. The residual figures are diagnostic, and I name them so.
+7. Fakes: FakeWebSocket answers pings at once (RTT 0). A real hub answers in 1-2 ms. The test's after-pings bound
    (<= 1) holds with the fake. The real runs show RTT 0-2 and schedMs 0, so nothing passes only on the fake.
 
 Verdict: PASS for the fix's test. The residual is open (ask below).
