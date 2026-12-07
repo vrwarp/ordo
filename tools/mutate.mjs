@@ -22,6 +22,9 @@
 //                                        ("<file> > <describe> > <title>" from the JSON report)
 //   Build: <command>                     0..1: run after the patch is applied and again after it is reverted
 //   Timeout: <seconds>                   0..1 (default 180, 1800 with Build or a Playwright run)
+//   Baseline: expected                   0..1: the clean-tree baseline is judged by the tests the Expect lines name
+//                                        (each must be in the report and pass), not by the exit code and the other
+//                                        tests (ab44-ab47: the golden run exits 1 wherever WebGPU does not draw)
 //
 // Exit: 0 red as expected | 1 stayed green | 2 runner error, NOT red (the command could not start, was killed or
 // timed out, ran no test, was red for another reason; baseline already red; stale patch; lock present; dirty files)
@@ -78,6 +81,7 @@ export function parseHeader(text, id) {
   const runs = [];
   let build;
   let timeout;
+  let baseline;
   for (const l of lines.slice(1)) {
     const run = /^Run: pnpm mutate (\S+) -- (.+)$/.exec(l);
     if (run) {
@@ -95,33 +99,74 @@ export function parseHeader(text, id) {
     if (b) build = tokens(b[1]);
     const t = /^Timeout: (\d+)$/.exec(l);
     if (t) timeout = Number(t[1]);
+    const bl = /^Baseline: (.*)$/.exec(l);
+    if (bl) {
+      if (bl[1] !== 'expected')
+        throw new Exit(2, `mutation ${id}: Baseline: ${bl[1]} (only "expected" is known)`);
+      baseline = 'expected';
+    }
   }
   const e2e = !!build || runs.some((r) => r.text.includes('playwright'));
-  return { desc: lines[0] ?? '', runs, build, e2e, timeoutMs: 1000 * (timeout ?? (e2e ? 1800 : 180)) };
+  return {
+    desc: lines[0] ?? '',
+    runs,
+    build,
+    e2e,
+    baseline,
+    timeoutMs: 1000 * (timeout ?? (e2e ? 1800 : 180)),
+  };
 }
 
 /** Total and failed test names of a vitest or Playwright JSON report. */
 export function readReport(rep) {
   if (Array.isArray(rep.testResults)) {
     const failed = [];
+    const names = [];
     for (const f of rep.testResults)
-      for (const a of f.assertionResults ?? [])
-        if (a.status === 'failed')
-          failed.push([relative(ROOT, f.name), ...(a.ancestorTitles ?? []), a.title].join(' > '));
-    return { total: rep.numTotalTests ?? 0, failed };
+      for (const a of f.assertionResults ?? []) {
+        const n = [relative(ROOT, f.name), ...(a.ancestorTitles ?? []), a.title].join(' > ');
+        names.push(n);
+        if (a.status === 'failed') failed.push(n);
+      }
+    return { total: rep.numTotalTests ?? 0, failed, names };
   }
   const failed = [];
+  const names = [];
   let total = 0;
   const walk = (s, path) => {
     const p = s.title ? [...path, s.title] : path;
     for (const x of s.specs ?? []) {
       total++;
-      if (x.ok === false) failed.push([...p, x.title].join(' > '));
+      const n = [...p, x.title].join(' > ');
+      names.push(n);
+      if (x.ok === false) failed.push(n);
     }
     for (const c of s.suites ?? []) walk(c, p);
   };
   for (const s of rep.suites ?? []) walk(s, []);
-  return { total, failed };
+  return { total, failed, names };
+}
+
+/**
+ * Whether a clean-tree run is a green baseline (null) or why not. Plain: it exits 0, reports no failed test and, with a
+ * report, ran at least one. 'expected' (a Baseline: expected header): only the tests the Expect lines name are judged;
+ * each Expect must match a test of the report, and none of the tests it matches may have failed.
+ */
+export function baselineWhy(r, expect, mode) {
+  if (r.error || r.signal || r.code === null)
+    return `runner error (${r.error ?? r.signal ?? 'no exit code'})`;
+  if (mode !== 'expected') {
+    if (r.code !== 0 || r.failed.length || (r.report && r.total === 0)) return 'red on the clean tree';
+    return null;
+  }
+  if (!expect.length) return 'Baseline: expected with no Expect line';
+  if (!r.report) return 'no JSON report to judge the Expect lines by';
+  for (const e of expect) {
+    if (!r.names.some((n) => e.test(n))) return `no test of the clean run matches ${e}`;
+    const bad = r.failed.filter((n) => e.test(n));
+    if (bad.length) return `already red: ${bad.join(' | ')}`;
+  }
+  return null;
 }
 
 /** The verdict of one Run: [0 red | 1 green | 2 runner error, reason]. */
@@ -181,7 +226,7 @@ function exec(argv, timeoutMs) {
     c.on('close', (code, signal) => {
       clearTimeout(timer);
       child = null;
-      const r = { code, signal, error, total: 0, failed: [], report: false };
+      const r = { code, signal, error, total: 0, failed: [], names: [], report: false };
       try {
         Object.assign(r, readReport(JSON.parse(readFileSync(json, 'utf8'))), { report: true });
       } catch {
@@ -225,10 +270,13 @@ async function runOne(id, opts) {
     for (const run of runs) {
       if (baselines.has(run.text)) continue;
       const r = await exec(run.argv, h.timeoutMs);
-      if (r.error || r.signal || r.code !== 0 || r.failed.length || (r.report && r.total === 0))
+      const why = baselineWhy(r, run.expect, h.baseline);
+      if (why)
         throw new Exit(
           2,
-          `mutation ${id}: baseline is not green (already red on the clean tree) for: ${run.text}`,
+          h.baseline === 'expected'
+            ? `mutation ${id}: baseline is not green (Baseline: expected; ${why}) for: ${run.text}`
+            : `mutation ${id}: baseline is not green (already red on the clean tree) for: ${run.text}`,
         );
       baselines.set(run.text, true);
     }

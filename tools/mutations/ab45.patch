@@ -1,6 +1,7 @@
-ab45: Canvas 2D coverOf ignores the composite scale (a crossfade's rect stops at the scaled picture's bitmap size). Red: the compositor golden case scaled-over-sprite (sprite -> scaled fade; Canvas 2D against the reference); scaled-fade stays green (its 'from' covers the frame); read the case line. Verify with `pnpm mutate ab45 --run --no-baseline`: the golden run exits 1 without WebGPU, while its case line is ok on the clean tree (the Expect lines judge the case).
+ab45: Canvas 2D coverOf ignores the composite scale (a crossfade's rect stops at the scaled picture's bitmap size). Red: the compositor golden case scaled-over-sprite (sprite -> scaled fade; Canvas 2D against the reference); scaled-fade stays green (its 'from' covers the frame); read the case line. Baseline: expected (the runner judges the clean tree by the named case lines, not by the exit code): the golden run exits 1 where WebGPU does not draw, while its case line is ok on the clean tree; `pnpm mutate ab45 --run` and `pnpm mutate --all` both run that baseline.
 Run: pnpm mutate ab45 -- pnpm --filter @ordo/renderer golden:compositor --case scaled-over-sprite
 Expect: golden:compositor > scaled-over-sprite$
+Baseline: expected
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
 index e1d20b8..2b249f3 100644

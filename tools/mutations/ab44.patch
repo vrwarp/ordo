@@ -1,6 +1,7 @@
-ab44: Canvas 2D's opaque copy draw of a scaled picture at its bitmap size (a quarter of the frame, the clear colour beside it). Red: the compositor golden case scaled-opaque (Canvas 2D against the reference, edge probes); the run exits 1 anyway without WebGPU, so read the case line. Verify with `pnpm mutate ab44 --run --no-baseline`: the golden run exits 1 without WebGPU, while its case line is ok on the clean tree (the Expect lines judge the case).
+ab44: Canvas 2D's opaque copy draw of a scaled picture at its bitmap size (a quarter of the frame, the clear colour beside it). Red: the compositor golden case scaled-opaque (Canvas 2D against the reference, edge probes); the run exits 1 anyway without WebGPU, so read the case line. Baseline: expected (the runner judges the clean tree by the named case lines, not by the exit code): the golden run exits 1 where WebGPU does not draw, while its case line is ok on the clean tree; `pnpm mutate ab44 --run` and `pnpm mutate --all` both run that baseline.
 Run: pnpm mutate ab44 -- pnpm --filter @ordo/renderer golden:compositor --case scaled-opaque
 Expect: golden:compositor > scaled-opaque$
+Baseline: expected
 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
 index e1d20b8..25006eb 100644

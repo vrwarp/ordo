@@ -41,6 +41,22 @@ if (out) writeFileSync(out, JSON.stringify({ suites: [{ title: 'gold', specs: [{
 process.exit(v === '1' ? 0 : 1);
 `;
 
+/**
+ * A golden script on a machine without WebGPU (ab44-ab47 in this container): every run exits 1 and reports 'the run'
+ * failed (WebGPU unavailable), while its Canvas 2D case is ok on the clean code and red on the mutant. Logs each run.
+ */
+const NOGPU = `
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+const name = process.argv[2];
+const caseOk = process.argv[3] !== 'case-red';
+const v = readFileSync('v.txt', 'utf8').trim();
+appendFileSync('log.txt', 'gold ' + v + '\\n');
+const out = process.env.MUTATE_REPORT_FILE;
+if (out) writeFileSync(out, JSON.stringify({ suites: [{ title: 'gold', specs: [
+  { title: name, ok: v === '1' && caseOk }, { title: 'the run', ok: false } ] }] }));
+process.exit(1);
+`;
+
 const repos: string[] = [];
 afterEach(() => {
   for (const r of repos.splice(0)) rmSync(r, { recursive: true, force: true });
@@ -56,6 +72,7 @@ function repo(header: string, opts: { content?: string; build?: string } = {}): 
   writeFileSync(join(d, 'v.txt'), '1\n');
   writeFileSync(join(d, 'fake.mjs'), FAKE);
   writeFileSync(join(d, 'gold.mjs'), GOLD);
+  writeFileSync(join(d, 'nogpu.mjs'), NOGPU);
   writeFileSync(
     join(d, 'build.mjs'),
     `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -255,5 +272,60 @@ describe('mutate runner', () => {
     expect(readFileSync(join(d, 'tools', 'mutations', 'x.patch'), 'utf8')).toContain(
       'Expect: t\\.test\\.ts > s > bites\n',
     );
+  });
+
+  // Answers10 (O35): ab44-ab47's golden run exits 1 wherever WebGPU does not draw, so its plain baseline is never green
+  // here; their headers used to prescribe --no-baseline, which --all has no per-patch form of. 'Baseline: expected'
+  // judges the baseline by the tests the Expect lines name: each must be in the clean run's report and pass there.
+  const NG = (extra = '', mode = '') =>
+    H(
+      `Run: pnpm mutate x -- node nogpu.mjs scaled-opaque${mode ? ` ${mode}` : ''}\nExpect: gold > scaled-opaque$${extra}`,
+    );
+
+  it('a run that exits 1 on the clean tree for a reason outside its Expect lines fails a plain baseline', () => {
+    const d = repo(NG());
+    const r = run(d, ['--all']);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/^x\terror\t.*baseline is not green/m);
+    clean(d);
+  });
+
+  it("'Baseline: expected': the baseline runs and judges only the named tests; red under --all", () => {
+    const d = repo(NG('\nBaseline: expected'));
+    const r = run(d, ['--all']);
+    expect(r.stdout, r.stderr).toMatch(/^x\tred\t/m);
+    expect(r.status).toBe(0);
+    // the baseline ran on the clean code (gold 1), then the mutant (gold 2)
+    expect(readFileSync(join(d, 'log.txt'), 'utf8')).toBe('gold 1\ngold 2\n');
+    clean(d);
+  });
+
+  it("'Baseline: expected': a named test already red on the clean tree stops before the patch", () => {
+    const d = repo(NG('\nBaseline: expected', 'case-red'));
+    const r = run(d, ['--all']);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/^x\terror\t.*baseline is not green.*scaled-opaque/m);
+    expect(readFileSync(join(d, 'log.txt'), 'utf8')).toBe('gold 1\n');
+    clean(d);
+  });
+
+  it("'Baseline: expected': an Expect line that names no test of the clean run stops before the patch", () => {
+    const d = repo(
+      H(
+        'Run: pnpm mutate x -- node nogpu.mjs scaled-opaque\nExpect: gold > another-case$\nBaseline: expected',
+      ),
+    );
+    const r = run(d, ['--all']);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/^x\terror\t.*baseline is not green.*another-case/m);
+    expect(readFileSync(join(d, 'log.txt'), 'utf8')).toBe('gold 1\n');
+  });
+
+  it('a Baseline line other than "expected" is a runner error', () => {
+    const d = repo(NG('\nBaseline: none'));
+    const r = run(d, ['x', '--run']);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/Baseline/);
+    clean(d);
   });
 });
