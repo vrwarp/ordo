@@ -57,7 +57,25 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
   the full slide at once, never a wait for the picture.
 - A picture decode cancelled by a jump gives its place to the new cue's picture at once; its late result is closed.
 
-## Not verified
+## Decided by CI, not in the build container (O35, owner Q162)
+
+The build container's own Chromium (a 158 build behind a wrapper script) drops the suite's `--use-angle=swiftshader`,
+and its WebGPU then does not draw. The same checks fail the same way on main 4c712d2 there, so the gate voids exactly
+these two messages (Q134's compositor reason) and CI's runners, on Playwright's pinned Chromium 153 with the flag,
+decide them:
+
+- `WebGPU acquired but its frame differs from Canvas 2D on 100.0% of the background` (the compositor golden, and the
+  baselines of mutations ab44-ab47). In the container: main 5 of 5 failed (its older golden: "uploads did not
+  settle", compositor none), head 5 of 5. With the flag kept (`CHROMIUM_KEEP_GL_SWITCHES=1`): main 5 of 5 and head 5
+  of 5 passed. ab44-ab47 now run their baseline under `pnpm mutate --all` by their named Canvas 2D cases
+  (`Baseline: expected`) and are red for their stated reason there.
+- `Expected: "webgpu" / Received: "2d"` (pptx-text :83, and the same line in pptx-media, pptx-native and the other
+  `renderer=webgpu` checks). pptx-text :83 in the container on 4 CPUs: main 0 of 5, head 0 of 5 failed; pinned to 2
+  CPUs: main 5 of 10, head 3 of 10; with the flag kept, 0 of 5 each on 4 CPUs and 0 of 5
+  each pinned to 2 CPUs.
+
+The gate lists each such void in the PR (at most 2 per 30 runs of an item).
+
 
 - J, K, L and N at 3840 (Q153): in the suite (@nightly) since the Answers8 step. By O32 (owner Q159) their timing is
   report-only on every CPU count and hub; each verdict prints its lost GOs a window against main's (see Known
