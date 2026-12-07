@@ -1,0 +1,18 @@
+rvp1: (review performance-1, 874b677; the helper) pictureDecodeSize returns the old proportional size, round(bh x W/bw) rows, which the render worker's frame check refuses on 600 of 1601 default window sizes (1680x944 among them). Red: packages/renderer/src/stacks.test.ts. The decode site itself: rvp1w.
+Run: pnpm mutate rvp1 -- npx vitest run packages/renderer/src/stacks.test.ts
+Expect: packages/renderer/src/stacks\.test\.ts > drawn size, fit and aspect of a B1 picture \(guidance 51, 52\) > every window the aspect check accepts for a 1920x1080 picture also fits it, picture and stand-in \(review performance-1, -2\)
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index b34ea0e..0401500 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -703,7 +703,8 @@ export function pictureDecodeSize(
+   H: number,
+ ): { w: number; h: number } | undefined {
+   if (!(bw > W)) return undefined;
+-  return { w: Math.max(1, W), h: Math.max(1, H) };
++  const k = W / bw;
++  return { w: Math.max(1, Math.round(bw * k)), h: Math.max(1, Math.round(_bh * k)) };
+ }
+ 
+ /**

@@ -1,0 +1,18 @@
+rvo3: (review ordering-3, 465e8df) an unscheduled B1 flip is sent with the link's hub now as its 'at' again, so a hub-offset step the render worker has not been told of delays it. Red: apps/output/src/picture-link.test.ts.
+Run: pnpm mutate rvo3 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > a hub-offset step between the link and the render worker does not delay an unscheduled flip \(review ordering-3\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > a hub-offset step between the link and the render worker does not delay an unscheduled flip \(review ordering-3\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index a6635f7..d08465e 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -557,7 +557,7 @@ export class PictureLink implements PictureClient {
+       layers: [standIn ? { layer: s.layer, key, standIn: true } : { layer: s.layer, key }, ...others],
+       // A scheduled GO flips at the hub's `at`; any other flip at once on the render worker's own clock (0), so a
+       // hub-offset step the render worker has not been told of yet never delays it (review ordering-3).
+-      at: s.at > this.d.hubNow() ? s.at : 0,
++      at: Math.max(this.d.hubNow(), s.at),
+       fadeMs,
+       cue: e.cue,
+       seq,

@@ -1,0 +1,18 @@
+rvo4: (review ordering-4, 6dc6041) a fast-path flip answered 'missing' arms its give-up at the answer's receipt, not the GO's first flip: the round trip moves due past GO + 150. Red: apps/output/src/picture-link.test.ts.
+Run: pnpm mutate rvo4 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > a flipAck 'missing' on the fast path keeps the give-up due at the GO's flip \+ 150, not the ack \+ 150 \(review ordering-4\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > a flipAck 'missing' on the fast path keeps the give-up due at the GO's flip \+ 150, not the ack \+ 150 \(review ordering-4\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index a6635f7..efb99a5 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -771,7 +771,7 @@ export class PictureLink implements PictureClient {
+     // Plan 1.2: due does not move: a fast-path GO's give-up runs from its first flip (about the GO's receipt), not
+     // from this answer's receipt (review ordering-4). A scheduled GO's wait is not hold, as in `drive`.
+     const wait = e.s.at - this.d.hubNow();
+-    this.giveUp.sent(e.cue, wait > 0 ? this.d.now() + wait : undefined, e.firstFlipAt);
++    this.giveUp.sent(e.cue, wait > 0 ? this.d.now() + wait : undefined);
+     this.drive(e);
+     this.giveUp.sent(e.cue);
+   }

@@ -1,0 +1,17 @@
+rvc2a: (review correctness-2, 6d85fde) a GO's expectFlip no longer drops an older cue's pending flips (dropOlder not called): an older cue's stand-in or real flip can still reach the screen after a newer GO (Q131). Red: packages/renderer/src/cue-flip.test.ts.
+Run: pnpm mutate rvc2a -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a newer GO's expectFlip drops an older cue's pending stand-in flip: the older cue never shows after it
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a newer GO's expectFlip drops an older cue's acked real flip still pending
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index 90b987b..99da011 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -300,7 +300,6 @@ export class CueFlips<B> {
+   expectFlip(m: ExpectFlip, at = monoNow()): void {
+     // A GO's expectFlip (go > 0; an arm sends go 0) is a newer cue: no older cue's pending flip shows after it.
+     if (m.go > 0) {
+-      this.dropOlder(m.cue, m.layers);
+       this.liveCue = -1;
+       this.dropLateHolds();
+     }

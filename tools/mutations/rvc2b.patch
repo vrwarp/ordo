@@ -1,0 +1,20 @@
+rvc2b: (review correctness-2, 6d85fde) main's base flip of a newer slide cue no longer cancels an older cue's pending stand-in flip: the older stand-in can show after the plain GO. Red: packages/renderer/src/cue-flip.test.ts.
+Run: pnpm mutate rvc2b -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip \(a plain GO\) drops an older cue's pending stand-in flip on the slide layer
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index 90b987b..25e6584 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -416,11 +416,6 @@ export class CueFlips<B> {
+     this.dropLateHolds();
+     // A plain GO of a newer cue: an older cue's pending stand-in flip on the layer never shows after it (its real
+     // pending flip was replaced by this flip's own `requestFlip`).
+-    const si = this.standInFlipCue[layer]!;
+-    if (si !== -1 && si !== cue) {
+-      this.host.layers[layer]!.cancelStandInFlip();
+-      this.standInFlipCue[layer] = -1;
+-    }
+     this.base = { key, cue };
+   }
+ 

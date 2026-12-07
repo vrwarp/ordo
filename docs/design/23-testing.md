@@ -580,7 +580,7 @@ picture chain must not be able to hide; the gate applies each committed patch, r
 every `Expect:` line matched, and reverts (`pnpm mutate <id> --run`, or `pnpm mutate <id> -- <test command>` for a
 row run by hand). A row marked unit is red by its unit test alone; e2e rows need the built site and a hub of their
 own. The plan's row names are kept so the PR and the notes can cite them; `pnpm mutate --list` is the whole
-catalogue (325 patches at 0.13.0, each naming its red test).
+catalogue (334 patches at 0.13.0, each naming its red test).
 
 | plan row   | the fault                                                               | committed mutation(s)        | red by |
 | ---------- | ----------------------------------------------------------------------- | ---------------------------- | ------ |
@@ -622,6 +622,10 @@ catalogue (325 patches at 0.13.0, each naming its red test).
 | O33        | arm N's 3840 memory ceiling left at the 1080 figure (680 MB)            | o33                          | both   |
 | Q2 (3840)  | the live cue's late picture evicted by the next cue's arm               | q2l                          | unit   |
 | perf-1     | a picture decoded one row off a narrower window (1680x944): refused     | rvp1w (L2), rvp1             | unit   |
+| corr-2     | a newer GO's expectFlip or base flip keeps an older cue's pending flip  | rvc2a, rvc2b                 | unit   |
+| ord-1      | a GO BACK leaves the older cue's live fallback queued ahead of the GO's | rvo1                         | unit   |
+| ord-3      | an unscheduled flip sent at the link's hub now (an offset step delays)  | rvo3                         | unit   |
+| ord-4      | a fast-path 'missing' answer re-anchors the give-up at its receipt      | rvo4                         | unit   |
 
 Arms J, K and L are red under fx3 only, a timing fault (m23 against arm L, m24 and a 200 ms debounce of the
 link's sync against J, K and L stayed green): what J's rank check and K's revisit check would catch alone is

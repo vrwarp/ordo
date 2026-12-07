@@ -1,0 +1,16 @@
+rvo1: (review ordering-1, 56f4a4b) a GO BACK no longer releases the older cue's live fallback through LinkCore (the armed plan names its key, so the need-set keeps it): the asset worker runs it ahead of the new GO's first job. Red: apps/output/src/link-core.test.ts.
+Run: pnpm mutate rvo1 -- npx vitest run apps/output/src/link-core.test.ts apps/output/src/picture-link.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a GO BACK cancels the older cue's live fallback too, before the new cue's first job \(review ordering-1\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index a6635f7..e7c3380 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -597,7 +597,6 @@ export class PictureLink implements PictureClient {
+     if (e.fbJob && !this.stack.has(s.fallbackKey) && !this.d.held(s.fallbackKey)) {
+       // Plan 1.2: every older cue's fallback is cancelled at a newer GO. LinkCore's need-set cancels it when no plan
+       // names it; when one does (a GO BACK: it is the armed slide now) it is released here, before the new job.
+-      this.d.release?.(s.fallbackKey);
+       // Recorded once a job: a fallback the picture's flip already cancelled is not recorded again.
+       if (e.fbCancelled !== e.fbJob)
+         this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
