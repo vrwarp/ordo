@@ -28,7 +28,8 @@
 //
 // Exit: 0 red as expected | 1 stayed green | 2 runner error, NOT red (the command could not start, was killed or
 // timed out, ran no test, was red for another reason; baseline already red; stale patch; lock present; dirty files)
-// | 3 could not revert or rebuild (the lock stays) | 130 interrupted (reverted).
+// | 3 could not revert or rebuild (the lock stays) | 130 interrupted (reverted). A baseline that is not green leaves its
+// JSON report at test-results/mutate-baseline/<id>.json (the release gate reads it).
 // A vitest Run gets a JSON report through --outputFile.json; a Playwright run writes one when its command asks for the
 // json reporter (PLAYWRIGHT_JSON_OUTPUT_FILE is set for it); any other command may write one in Playwright's shape to
 // MUTATE_REPORT_FILE ({ suites: [{ title, specs: [{ title, ok }] }] }; golden:compositor does). A Run with no Expect line is judged by its exit code
@@ -226,9 +227,10 @@ function exec(argv, timeoutMs) {
     c.on('close', (code, signal) => {
       clearTimeout(timer);
       child = null;
-      const r = { code, signal, error, total: 0, failed: [], names: [], report: false };
+      const r = { code, signal, error, total: 0, failed: [], names: [], report: false, raw: undefined };
       try {
-        Object.assign(r, readReport(JSON.parse(readFileSync(json, 'utf8'))), { report: true });
+        r.raw = readFileSync(json, 'utf8');
+        Object.assign(r, readReport(JSON.parse(r.raw)), { report: true });
       } catch {
         // no report: judged by the exit code (and Expect lines then cannot be checked)
       }
@@ -265,12 +267,18 @@ async function runOne(id, opts) {
   if (gitOut(['status', '--porcelain', '--', ...files]) !== '')
     throw new Exit(2, `mutation ${id}: files the mutation touches are modified`);
   const before = treeSha();
+  rmSync(join(ROOT, 'test-results', 'mutate-baseline', `${id}.json`), { force: true });
   if (opts.noBaseline) console.log(`mutation ${id}: baseline skipped`);
   else
     for (const run of runs) {
       if (baselines.has(run.text)) continue;
       const r = await exec(run.argv, h.timeoutMs);
       const why = baselineWhy(r, run.expect, h.baseline);
+      if (why && r.raw !== undefined) {
+        // For the release gate (tier 2): it re-runs a baseline whose only failures are a listed environment reason.
+        mkdirSync(join(ROOT, 'test-results', 'mutate-baseline'), { recursive: true });
+        writeFileSync(join(ROOT, 'test-results', 'mutate-baseline', `${id}.json`), r.raw);
+      }
       if (why)
         throw new Exit(
           2,

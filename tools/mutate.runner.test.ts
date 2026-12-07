@@ -328,4 +328,21 @@ describe('mutate runner', () => {
     expect(r.stderr).toMatch(/Baseline/);
     clean(d);
   });
+
+  // Answers10 (O35): the gate's tier 2 re-runs a baseline that failed only for a listed environment reason, so it
+  // must see what failed: a baseline that is not green leaves its report at test-results/mutate-baseline/<id>.json.
+  it('a baseline that is not green leaves its report for the gate; a green one leaves none', () => {
+    const d = repo(NG());
+    const r = run(d, ['--all']);
+    expect(r.status).toBe(2);
+    const saved = join(d, 'test-results', 'mutate-baseline', 'x.json');
+    expect(existsSync(saved)).toBe(true);
+    expect(JSON.parse(readFileSync(saved, 'utf8')).suites[0].specs[1]).toEqual({
+      title: 'the run',
+      ok: false,
+    });
+    const g = repo(NG('\nBaseline: expected'));
+    expect(run(g, ['--all']).status).toBe(0);
+    expect(existsSync(join(g, 'test-results', 'mutate-baseline', 'x.json'))).toBe(false);
+  });
 });
