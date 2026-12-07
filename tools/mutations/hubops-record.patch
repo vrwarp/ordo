@@ -1,6 +1,9 @@
-hubops-record: every imported slide gets a picture record, a light one included (the import plans light slides too and planRecord ignores easyPlan). Red: e2e/pptx-tables.spec.ts :327 and e2e/pptx-text.spec.ts (a light deck stores no picture record), hub rebuilt with the mutation (red on both the browser-parsed and the hub-parsed copy).
-Run: pnpm mutate hubops-record -- sh -c 'pnpm --filter @ordo/hub build && npx playwright test --project=chromium --retries=0 -g "uploaded to a hub without|picture-filled text" e2e/pptx-tables.spec.ts e2e/pptx-text.spec.ts'; then rebuild the hub (pnpm --filter @ordo/hub build)
-
+hubops-record: every imported slide gets a picture record, a light one included (the import plans light slides too and planRecord ignores easyPlan). Red: e2e/pptx-tables.spec.ts :327 and e2e/pptx-text.spec.ts (a light deck stores no picture record), every app rebuilt with the mutation by the Build line, and again after the revert (red on both the browser-parsed and the hub-parsed copy). pptx-text then asserts its Audience window on WebGPU: where WebGPU is not acquired its clean baseline is red, so run 2 cannot be judged there.
+Build: pnpm -s build
+Run: pnpm mutate hubops-record -- pnpm -s exec playwright test e2e/pptx-tables.spec.ts --project=chromium --retries=0 -g "uploaded to a hub without" --reporter=list,json
+Expect: pptx-tables\.spec\.ts > tables uploaded to a hub without LibreOffice are table objects
+Run: pnpm mutate hubops-record -- pnpm -s exec playwright test e2e/pptx-text.spec.ts --project=chromium --retries=0 -g "picture-filled text" --reporter=list,json
+Expect: pptx-text\.spec\.ts > picture-filled text imported in the browser and by the hub draws its letters filled on Audience
 diff --git a/packages/domain/src/prerender.ts b/packages/domain/src/prerender.ts
 index cfd2e6e..1e6970d 100644
 --- a/packages/domain/src/prerender.ts

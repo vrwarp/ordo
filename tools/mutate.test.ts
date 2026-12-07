@@ -49,6 +49,22 @@ describe('B1 mutations', () => {
     }
   });
 
+  // `pnpm mutate --all` (the release gate's tier 2) refuses a Run with no Expect line, and the runner spawns a Run
+  // without a shell: a shell operator or prose outside the quotes becomes argv words, not a second command (GateFix1:
+  // hubops-record stopped the gate on both).
+  it('every Run has an Expect line and is one command (no shell operator outside its quotes)', () => {
+    for (const f of patches) {
+      const text = readFileSync(join(DIR, f), 'utf8');
+      const head = text.slice(0, text.indexOf('\ndiff --git ')).split('\n').slice(1);
+      head.forEach((l, i) => {
+        if (!l.startsWith('Run: ')) return;
+        expect(head[i + 1] ?? '', `${f}: the Run "${l}" has no Expect line`).toMatch(/^Expect: /);
+        const bare = l.replace(/"[^"]*"|'[^']*'/g, '');
+        expect(bare, `${f}: a shell operator outside the quotes of "${l}"`).not.toMatch(/[;&|()<>]/);
+      });
+    }
+  });
+
   it('no mutation is applied (the runner lock is absent)', () => {
     expect(existsSync(join(DIR, '.applied'))).toBe(false);
   });
