@@ -143,3 +143,49 @@ test('O39: the start line names the browser setting and the O35 void patterns ke
   // the backstop itself is unchanged
   assert.equal(voidReason([golden]), 'compositor');
 });
+
+// O40: the print-only tier 6 follows O32 and O34. The 3840 timing arms (J, K, L; N's lateness) are report-only and
+// run in tier 6 as evidence; arm N's 3840 memory gate blocks at 950 MB, so arm N at 3840 runs in a blocking tier.
+const PLAN_JSON = JSON.parse(readFileSync(new URL('./gate-plan.json', import.meta.url), 'utf8'));
+const grepOf = (cmd) => {
+  const m = /-g '([^']+)'/.exec(cmd);
+  assert.ok(m, `no -g in ${cmd}`);
+  return new RegExp(m[1]);
+};
+const TITLES = {
+  J: 'arm J 3840: random-order GOs: none lost, never stale, live jobs first',
+  K: 'arm K 3840: revisits and jumps: none lost, a first visit never serves a revisit',
+  L: 'arm L 3840: rapid GOs: none lost, the residue against ?picture=off bounded',
+  N: 'arm N 3840: 222 GOs: no ring wrapped, none lost, memory bounded',
+};
+const runsOf = (tiers, title) =>
+  tiers.flatMap((t) =>
+    (t.items ?? [])
+      .filter((i) => i.cmd && /-g '/.test(i.cmd) && grepOf(i.cmd).test(title))
+      .map((i) => ({ tier: t.n, ...i, hub: /prerender-lo\.spec/.test(i.cmd) ? 'lo' : 'nolo' })),
+  );
+
+test('O40: tier 6 is print-only and runs J, K and L at 3840 on both hubs; no blocking tier runs them', () => {
+  const t6 = PLAN_JSON.tiers.find((t) => t.n === 6);
+  assert.equal(t6.evidence, true);
+  assert.ok(!PLAN_JSON.blockingTiers.includes(6));
+  assert.ok(t6.items.length > 0);
+  for (const i of t6.items) assert.equal(i.rule, 'print', i.id);
+  const blocking = PLAN_JSON.tiers.filter((t) => PLAN_JSON.blockingTiers.includes(t.n));
+  for (const arm of ['J', 'K', 'L']) {
+    assert.deepEqual(runsOf(blocking, TITLES[arm]), [], `arm ${arm} 3840 in a blocking tier`);
+    const r = runsOf([t6], TITLES[arm]);
+    assert.deepEqual([...new Set(r.map((x) => x.hub))].sort(), ['lo', 'nolo'], `arm ${arm} 3840 hubs`);
+  }
+  assert.deepEqual(runsOf([t6], TITLES.N), [], 'arm N 3840 is not print-only (O34)');
+});
+
+test("O40: arm N at 3840 (its memory gate at 950 MB, O34) runs in a blocking tier on both hubs, rule 'zero'", () => {
+  const blocking = PLAN_JSON.tiers.filter((t) => PLAN_JSON.blockingTiers.includes(t.n));
+  const r = runsOf(blocking, TITLES.N);
+  assert.deepEqual([...new Set(r.map((x) => x.hub))].sort(), ['lo', 'nolo']);
+  for (const x of r) assert.equal(x.rule, 'zero', x.id);
+  // the 1080 arm N items do not reach the 3840 test, and the 3840 items do not reach the 1080 one
+  const n1080 = 'arm N: 222 GOs: no ring wrapped, none lost, memory bounded';
+  for (const x of r) assert.ok(!grepOf(x.cmd).test(n1080), x.id);
+});

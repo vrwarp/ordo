@@ -165,7 +165,7 @@
       "n": 5,
       "roundRobin": true,
       "pin": "0,1",
-      "about": "LO 1080 arms at taskset 0,1 (M and N-nolo on the hub without LibreOffice).",
+      "about": "LO 1080 arms at taskset 0,1 (M and N-nolo on the hub without LibreOffice), and arm N at 3840 on both hubs (O34/O40: its memory gate blocks at 950 MB; its timing prints report-only by O32).",
       "items": [
         {
           "id": "H-lo",
@@ -216,13 +216,42 @@
           "n": 1,
           "rule": "zero",
           "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm N: 222'"
+        },
+        {
+          "id": "N-3840-nolo",
+          "n": 1,
+          "rule": "zero",
+          "about": "O34/O40: arm N at 3840, its memory gate blocks at 950 MB (with its growth, bitmap-balance, ring and every-GO-drawn checks); its lateness prints REPORT-ONLY (O32) and does not fail the test.",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm N 3840: 222'"
+        },
+        {
+          "id": "N-3840-lo",
+          "n": 1,
+          "rule": "zero",
+          "about": "O34/O40: as N-3840-nolo, on the hub with LibreOffice.",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'arm N 3840: 222'"
         }
       ]
     },
     {
       "n": 6,
       "evidence": true,
-      "about": "3840 arms: report-only by O32 except arm N's memory gate (O34); outside the ceiling by Q137 only where print-only"
+      "pin": "0,1",
+      "about": "O40: the 3840 timing arms J, K and L, print-only (O32: report-only on every CPU count and hub; their counts printed against main's), after the blocking tiers and outside the ceiling (Q137). Rule 'print': the run's verdict lines are kept; a failed test is listed in the PR, never a gate stop. Arm N at 3840 is not here: its memory gate blocks at 950 MB (O34), so it runs in tier 5 (N-3840-nolo, N-3840-lo).",
+      "items": [
+        {
+          "id": "JKL-3840-nolo",
+          "n": 1,
+          "rule": "print",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm [JKL] 3840: '"
+        },
+        {
+          "id": "JKL-3840-lo",
+          "n": 1,
+          "rule": "print",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'arm [JKL] 3840: '"
+        }
+      ]
     },
     { "n": 7, "evidence": true, "about": "pptx-media.spec.ts:133 x20, head vs main, printed" },
     { "n": 8, "evidence": true, "about": "overload check at 1080" }
