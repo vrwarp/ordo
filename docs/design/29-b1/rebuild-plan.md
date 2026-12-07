@@ -417,3 +417,8 @@ Owner answers, 2026-12-06 (Q159, Q160):
 Owner answer, 2026-12-07 (Q161):
 
 - **O34 (Q161).** The 3840 memory ceiling is 950 MB (replacing O33's 800 MB); 1080 stays at 680 MB. Arm N's 3840 memory gate keeps judging the maximum and stays blocking, as do its growth, bitmap-balance, ring and every-GO-drawn checks. The constants block, bounds test, ADR 0017 and the PR state 950 MB and the observed 742-876 MB.
+
+Owner answers, 2026-12-07 (Q162, Q163):
+
+- **O35 (Q162).** WebGPU in this container (no GPU): the failing WebGPU checks (mutations ab44-ab47's golden:compositor baseline, 'WebGPU acquired but its frame differs from Canvas 2D on 100.0% of the background'; pptx-text :83 'Expected: webgpu, Received: 2d', 2 of 5) are first run on main 4c712d2 in this container by the same commands and counts. If main shows the same behaviour, they are excused locally (a void pattern for exactly these messages, the tier 2 driver may re-run a baseline that failed only by it), CI's runners decide them, and the PR lists them. If only the head shows it, the cause is found and fixed before merge.
+- **O36 (Q163).** e2e split-full :220 (g), which fails 5/5 on main and at head in this container, is diagnosed and fixed before the gate, not voided. The fix is failing-first; if the cause is outside the product (the container or the harness), the fix goes where the cause is, and nothing is loosened.
