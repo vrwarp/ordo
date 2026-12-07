@@ -413,3 +413,7 @@ Owner answers, 2026-12-06 (Q159, Q160):
 
 - **O32 (Q159).** O28's pre-scale in the render worker stays as built (3ab8257). The 3840 timing arms (J, K, L, N, including the hooked windows) are report-only on every CPU count and hub; they are committed, run, and their counts printed against main's. The PR lists the 3840 timing gap against main (J and K on 2 CPUs) as a known regression. This replaces O27's and O31's blocking rule for 3840 timing. Nothing is decoded above 1920 in the asset worker (Q110.c stands). The 1920 arms stay blocking as before.
 - **O33 (Q160).** The Q114 memory ceiling at 3840 is raised to 800 MB; the 1080 ceiling is unchanged. Arm N's memory check at 3840 blocks at 800 MB (its lateness is report-only by O32). The constants block, ADR 0017 and the PR state the new 3840 figure.
+
+Owner answer, 2026-12-07 (Q161):
+
+- **O34 (Q161).** The 3840 memory ceiling is 950 MB (replacing O33's 800 MB); 1080 stays at 680 MB. Arm N's 3840 memory gate keeps judging the maximum and stays blocking, as do its growth, bitmap-balance, ring and every-GO-drawn checks. The constants block, bounds test, ADR 0017 and the PR state 950 MB and the observed 742-876 MB.
