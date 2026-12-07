@@ -2825,6 +2825,34 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
+  // Since 56f4a4b PictureLink.supersede releases the older live cue's fallback itself, so the case above holds without
+  // LinkCore's early need-set cancel. A jump GO still needs it: the older ARMED cue's slide job is LinkCore's alone.
+  it("a jump GO cancels the older armed cue's slide job before the new live cue's first job (guidance 64 T3)", async () => {
+    const t = await pictured0();
+    // cue 0 live, cue 1 armed: its slide job (role 'armed') is out
+    const armedJob = t.toAsset.find((m) => m.t === 'job' && m.role === 'armed') as Extract<
+      ToAsset,
+      { t: 'job' }
+    >;
+    expect(armedJob).toBeDefined();
+    const oldArmed = armedJob.job.key;
+    const mark = t.toAsset.length;
+    // GO to cue 2 (a jump): no plan names cue 1's slide any more
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(2)), seq: 2 }));
+    await tick(30);
+    const after = t.toAsset.slice(mark);
+    const cancelAt = after.findIndex((m) => m.t === 'cancel' && m.keys.includes(oldArmed));
+    const firstNewJob = after.findIndex(
+      (m) => (m.t === 'job' && 'fallback' in m) || m.t === 'picture' || m.t === 'standIn',
+    );
+    expect(firstNewJob).toBeGreaterThan(-1);
+    expect(cancelAt).toBeGreaterThan(-1);
+    expect(cancelAt).toBeLessThan(firstNewJob);
+    const newKeys = new Set(sentKeys(after));
+    expect(newKeys.has(oldArmed)).toBe(false);
+    t.close();
+  });
+
   it("a GO BACK cancels the older cue's live fallback too, before the new cue's first job (review ordering-1)", async () => {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     await t.core.start();

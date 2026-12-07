@@ -1,6 +1,6 @@
-c1au: a pictured GO cancels the older cue's fallback only at the end of the sync, after the new cue's jobs. Red: apps/output/src/link-core.test.ts 'a GO cancels the older cue's race before the new live cue's first job (guidance 64 T3)'.
+c1au: a pictured GO cancels the older cues' jobs (LinkCore's need-set cancel) only at the end of the sync, after the new cue's jobs. Red: apps/output/src/link-core.test.ts 'a jump GO cancels the older armed cue's slide job before the new live cue's first job (guidance 64 T3)'. Since 56f4a4b PictureLink.supersede releases the older live cue's fallback itself, so the live-fallback case beside it stays green; the older armed cue's slide job is LinkCore's alone (GateFix1).
 Run: pnpm mutate c1au -- npx vitest run apps/output/src/link-core.test.ts
-Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a GO cancels the older cue's race before the new live cue's first job \(guidance 64 T3\)
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a jump GO cancels the older armed cue's slide job before the new live cue's first job \(guidance 64 T3\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 --- a/apps/output/src/link-core.ts
