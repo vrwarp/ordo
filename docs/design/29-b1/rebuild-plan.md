@@ -429,3 +429,7 @@ Owner answer, 2026-12-07 (Q164), and orchestrator decisions O38-O40:
 - **O38.** A frame committed before a newer GO but drawn after the GO's receipt stays classed 'stale' (lost); no reclassification.
 - **O39.** The gate runs this container's Chromium with CHROMIUM_KEEP_GL_SWITCHES=1, so it keeps the suite's --use-angle=swiftshader as CI does (Answers10: with it, the compositor golden and pptx-text :83 pass 5/5 on main and head). The O35 void patterns stay as a backstop and any void is printed.
 - **O40.** The 3840 timing arms are report-only (O32); arm N's 3840 memory gate blocks at 950 MB (O34). The print-only tier 6 follows these.
+
+Orchestrator decision, 2026-12-08 (O41, replacing O39's scope):
+
+- **O41.** O39's CHROMIUM_KEEP_GL_SWITCHES=1 put every gate run on SwiftShader. The timing tiers then ran 1.3-5x slower (tier 0 projected 955 min against 720), and arm N's GPU process grew about 7 MB/s (max 2995 MB at 1080, 4199 MB at 3840) where without it arm N stayed flat (max 464 MB). O39 now applies only to tiers 1-3 (correctness and goldens, as CI runs them). Timing tiers 0, 4 and 5 and tier 6 run as before O39. Before the gate restarts, the GPU-process growth under SwiftShader is compared with main 4c712d2: the same long cue cycle on the same deck, both with the switch on, sampling per-process RSS. If main's GPU process grows alike, it is SwiftShader and is listed in the PR as CI-decided; if only head grows, it is a product leak of GPU-side resources, found and fixed failing-first before merge.
