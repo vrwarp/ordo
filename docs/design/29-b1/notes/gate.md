@@ -1,66 +1,103 @@
 # Gate: epoch 1, group 1-3, attempt 1 (2026-12-07)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
-12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate, from
-origin/claude/gallant-cray-w126y8 at 6c3d255.
+12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
+docs/design/29-b1/gate/ (outside the code key). Ledger:
+/tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Two starts so
+far, each at its own code key; both stopped in tier 2. Nothing in this step fixes a stop.
 
-## Result: STOPPED at tier 2 before any run (code key 42b276bd0af28cea, head 6c3d255)
+## Start 2: STOPPED at tier 2, mutation ab5 stayed GREEN (code key 54f353d82331cd9f, head 68d3b51)
+
+Driver started 09:32:37Z at 68d3b51 (GateFix1, O35 void patterns and Baseline: expected, O36 split-full fix), plan
+hash dfa76571c5bd2cab, node v22.23.5, 4 CPUs. The verdict below is `gate.mjs status` over the ledger (143 records at
+this key).
 
 | tier                                                  | status  | runs | failures | voids |
 | ----------------------------------------------------- | ------- | ---- | -------- | ----- |
-| 0 timing pass                                         | not run | 0    | 0        | 0     |
-| 1 lint, typecheck, unit, build, bundle                | not run | 0    | 0        | 0     |
-| 2 mutation sweep (`pnpm mutate --all`)                | FAIL    | 0    | 1        | 0     |
+| 0 timing pass and projection                          | pass    | 18   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | FAIL    | 63   | 2        | 0     |
 | 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
 
-Ledger: /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl (2
-records: `gate-start` at 02:51:10Z, `stop` at 02:51:10Z). Machine time spent: 0 min of 720. No projection was made:
-the stop came first.
+(Tier 2's "2 failures" are one event counted twice by `status`: the chunk's run-end `fail` and the mutation's
+`GREEN` record.) Machine time spent: 47.07 min of 720.
 
-The stop is sticky at this code key. A fix changes the key (tools/mutations/ is in it), and the next attempt starts
-from tier 0 at the new key.
+### Tier 1 (09:32:37-09:43:27Z, each under the heavy lock)
 
-## The stop: tier 2, mutation `hubops-record` has a Run with no Expect line
+| item      | min  | result                                                              |
+| --------- | ---- | ------------------------------------------------------------------- |
+| lint      | 0.09 | exit 0 (`biome check .`, 31 warnings, pre-existing)                 |
+| typecheck | 1.99 | exit 0                                                              |
+| unit      | 7.59 | exit 0: 7962 passed, 1 skipped (7963); O18's pair passed in the run |
+| build     | 1.17 | exit 0 (`pnpm build && ORDO_VM=off pnpm build:pages`); dist pinned  |
+| bundle    | 0.01 | exit 0 (`tools/bundle-report.mjs --check`)                          |
 
-The driver checks every committed patch before it spends any run. Each patch must apply at the head, and each of its
-Run lines must have an Expect line, because `pnpm mutate --all` refuses a Run without one. One patch of 334 fails:
+### Tier 0 (09:43-10:12Z): projection 417 min of 720, ok
 
-- `tools/mutations/hubops-record.patch` (added by 0b4b0f1, 2026-12-04, HubOps / guidance 77): one Run line
-  (`sh -c 'pnpm --filter @ordo/hub build && npx playwright test ... e2e/pptx-tables.spec.ts e2e/pptx-text.spec.ts'`,
-  followed by the prose "; then rebuild the hub ...") and no Expect line.
-- The runner says so itself (02:51:14Z, clean tree):
+One timed run of every tier 4-5 item (no nice; tier 5 items under `taskset -c 0,1`; each waited for load <= 1.5
+inside the lock), every one exit 0. Minutes per run: H-nolo 2.66, L-nolo 1.23, I-nolo 0.38, P1-nolo 0.45, Q 0.47, S7
+0.72, stall 0.71, liveSince 0.57, H-lo 1.71, L-lo 1.10, I-lo 0.74, P1-lo 0.64, JK 2.35, M 0.48, N-lo 6.06, N-nolo
+6.09. Mutation sample in /home/user/wt/Gate-mut: 6 unit ids (a17, a17b, a18, a4, a6, ab1) in 0.33 min (0.06 per
+id), m11 in 2.15 min. Budget record: projected 417 min (309 unit x 0.06 + 25 e2e x 2.15; tier 3 from estMin, marked
+estimate, 105 min; tiers 4-5 n x tier-0 minutes; tiers 0-1 as spent, 39.69 min). Under the 720-min ceiling, so the
+gate went on to tier 2.
 
-  ```
-  id	verdict	seconds	detail
-  hubops-record	error	0	mutation hubops-record: a Run without an Expect line
-  exit 2
-  ```
+### Tier 2 (10:12-10:20Z): 59 red, 1 GREEN, then the stop
 
-So the sweep cannot be all red. By the stop rule this is a stop: a mutation that is not shown red for its named
-reason. Every other patch applies at 6c3d255 and has an Expect line for every Run.
+Chunks of 20 unit ids, `pnpm mutate --all --grep '^(...)$'` in /home/user/wt/Gate-mut at 68d3b51:
 
-No flip ring or trace is involved: this is a gap in the gate's inputs, not a timing failure. I did not fix it (this
-step does not fix). What the fix needs: give hubops-record an Expect line for each Run (`pnpm mutate hubops-record
---learn` writes them from a red run). Its Run line also ends in prose after the closing quote, which the parser turns
-into extra argv words. Check that the Run line still does what it says.
-
-## Diagnosis beyond the stop (not gate evidence): ab44-ab47 will error under `--all` in this container
-
-These are diagnostic runs, not gate runs. I made them so the next attempt does not stop on the next deterministic
-error. They ran in /home/user/wt/Gate-mut at the same head, under the heavy lock, 02:51:26-02:51:36Z:
+- mut-unit-00: 0.86 min, 20 red.
+- mut-unit-01: 3.28 min, 20 red.
+- mut-unit-02 (ab45-ab57, ab5-ab9, b1, b2): 3.24 min, exit 1, 19 red and ab5 GREEN. ab44-ab47's "Baseline:
+  expected" ran as built in Answers10 (red, every Expect matched).
 
 ```
-ab44	error	3	mutation ab44: baseline is not green (already red on the clean tree) for: pnpm --filter @ordo/renderer golden:compositor --case scaled-opaque
-ab45	error	2	... --case scaled-over-sprite
-ab46	error	2	... --case scaled-over-sprite --case scaled-hole-over-sprite
-ab47	error	2	... --case scaled-hole-over-sprite
+ab5  run 1  0/37  stayed GREEN  (npx vitest run packages/renderer/src/cue-flip.test.ts)
+GATE STOP tier 2 mut-unit-02 #0: mutation-green {"bad":[["ab5",1,"stayed GREEN"]],"missing":[]}
 ```
 
-The cause in every one: `golden:compositor: WebGPU unavailable: WebGPU acquired but its frame differs from Canvas 2D on
-100.0% of the background`, then `1 failure(s)`. The Canvas 2D case lines are ok (`scaled-opaque: ok (webgpu not run; 2d
-vs ref 0.000% (max 1))`). Each patch header prescribes `--no-baseline` for this reason. `--all` has no per-patch form of
-that flag. A plain `pnpm mutate --all` therefore exits 2 on these four here, and the gate would stop on ab44 even after
-hubops-record is fixed. This needs a decision before the next gate start (see asks).
+The stop is sticky at code key 54f353d82331cd9f. 250 unit ids and all 25 e2e mutations were not run; tier 3 was not
+run.
+
+### Diagnosis (unit only: no flip ring or trace is involved)
+
+ab5 (AB2, 80d8d47) mutates the stand-in branch of `CueFlips.flipCue` in packages/renderer/src/cue-flip.ts:354:
+
+```
+-        if (ls.flipPending && this.flipOwner(x.layer, ls.flipKey) !== m.cue) ls.cancelFlip();
++        if (ls.flipPending && this.flipOwner(x.layer, ls.flipKey) === -2) ls.cancelFlip();
+```
+
+Its test, cue-flip.test.ts:508 "an older cue's pending real flip never shows after a newer cue's stand-in on that
+layer", sends cue 2's expectFlip with `go: 2` (:512) before the stand-in flip. Since review correctness-2 (6d85fde,
+2026-12-06), `expectFlip` with go > 0 calls `dropOlder`, which already cancels cue 1's pending real flip of 'A' on
+layer 1 (it is not one of cue 2's targets). By the time the stand-in flip runs, `ls.flipPending` is false, so the
+mutated guard is never reached by this test, and the test passes with or without it. The mutation was red at AB2
+(notes/AB2.md) and went stale when 6d85fde added the earlier drop; no later run of ab5 caught it.
+
+Diagnostic runs (not gate evidence), /home/user/wt/Gate-mut at 68d3b51, 10:20-10:21Z, CPUs 2,3 nice 19, the tree
+restored clean after:
+
+- ab5 applied, the test file as committed: `Tests 37 passed (37)` (GREEN, as the gate saw).
+- ab5 applied and :512 changed to `go: 0` (an arm's expectFlip, which skips `dropOlder`): `× CueFlips > an older
+  cue's pending real flip never shows after a newer cue's stand-in on that layer`, `AssertionError: expected 'A' to
+  be 'si:N'`, `Tests 1 failed | 36 passed (37)`.
+- ab5 reverted, :512 still `go: 0`: `Tests 37 passed (37)`.
+
+So the guard at :354 is still live code, reachable on the go 0 path (an arm's expectFlip) and by any flip whose
+expectFlip did not drop the older pending flip; only its test stopped reaching it. Not a product regression.
+
+What a fix needs (for the next step, not done here): a case that reaches :354 with an older pending real flip still
+in place, for example the existing case with `go: 0`, or a second case beside it, shown red under ab5 and green
+without it; ab5's Expect line then names that case (`pnpm mutate ab5 --learn`). The fix changes the code key, so the
+next attempt starts at tier 0 again (its projection and tiers 1-2 re-run).
+
+## Start 1: STOPPED at tier 2 input check (code key 42b276bd0af28cea, head 6c3d255, 02:51Z)
+
+`tools/mutations/hubops-record.patch` had a Run line with no Expect line, which `pnpm mutate --all` refuses (exit
+2); found by the driver's static check before any run. Fixed by GateFix1 (50200fa). ab44-ab47's baseline (WebGPU
+frame differs from Canvas 2D in this container) was settled by Answers10 under O35 ("Baseline: expected", void
+pattern).
 
 ## The driver (built here; it executed only up to the stop)
 
@@ -114,21 +151,14 @@ are outside the code key. Plan hash at gate-start: c998b38937fd9a45 (`sha(JSON.s
   - split-full :220 (g): 5/5 on main;
   - chaos-output (d) and local-golive :37: load-sensitive.
 
-  With a zero-failure tier 3, the split-full failure is expected to stop the gate there unless it is diagnosed or
-  decided first.
+  split-full (g) was fixed by Answers10 (7866598, O36).
 
 ## Open items of this step
 
-- Tiers 0, 1, 2 and 3 were not run at a passing code key: the gate stopped at its input check.
+- Tier 2 from mut-unit-02 on (250 unit ids, 25 e2e ids) and all of tier 3 were not run: the gate stopped on ab5 at
+  code key 54f353d82331cd9f. The next attempt, at the fixed code key, starts from tier 0.
 
 ## Asks
 
-- (non-blocking, orchestrator or owner) ab44-ab47 cannot have a green baseline in this container (WebGPU frame differs
-  from Canvas 2D). For the gate's sweep, choose one before the next gate start:
-  - (a) run these four with `--no-baseline`, as their headers prescribe, with the Canvas 2D case lines judged by their
-    Expect lines;
-  - (b) list them as CI-only, run where WebGPU works.
-
-  The choice goes into gate-plan.json, fixed before the next gate start.
-- (non-blocking) e2e split-full :220 (g) fails 5/5 on main and at head in this container (Integrate). At retries 0 with
-  zero failures allowed, tier 3 will stop on it unless it is decided first. It is not on the Q134 void list.
+- None blocking. Answers10's non-blocking ask (export `CHROMIUM_KEEP_GL_SWITCHES=1` for tiers 1-3) is still open;
+  this start ran as built (O35: void, CI decides), and no compositor void occurred before the stop.
