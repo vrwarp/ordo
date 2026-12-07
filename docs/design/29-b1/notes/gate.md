@@ -1,12 +1,136 @@
-# Gate: epoch 1, group 1-3, attempt 1 (2026-12-07)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1, 2026-12-07)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
 docs/design/29-b1/gate/ (outside the code key). Ledger:
-/tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Two starts so
-far, each at its own code key; both stopped in tier 2. Nothing in this step fixes a stop.
+/tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Three starts so
+far (epoch 1: two; epoch 2: one), each at its own code key; all stopped in tier 2. Nothing in this step fixes a stop.
 
-## Start 2: STOPPED at tier 2, mutation ab5 stayed GREEN (code key 54f353d82331cd9f, head 68d3b51)
+## Epoch 2, attempt 1: STOPPED at tier 2, fx4's baseline (arm L, no-LO hub) red on the clean tree (code key d44fb582c02ed52d, head b9dc365)
+
+Driver started 11:42:59Z at b9dc365 (GateFix1: ab5 and c1au reach their guards again), the same driver and plan as
+epoch 1 (plan hash dfa76571c5bd2cab), node v22.23.5, 4 CPUs, base origin/main 4c712d2, 334 mutations (309 unit).
+Output in scratchpad b1r/gate/driver-1143.out. The table is `gate.mjs status` over the ledger (459 records at this
+key).
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 18   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | FAIL    | 339  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+(Tier 2's 2 failures are one event: fx4's chunk run-end `fail` and its mutation record `error`.) Machine time
+108.39 min of 720.
+
+### Tier 1 (11:42:59-11:53Z): pass
+
+lint exit 0 (0.05 min); typecheck exit 0 (1.72); unit exit 0, `Test Files 626 passed (626)`, `Tests 7965 passed | 1
+skipped (7966)` (7.12); build exit 0 (1.12), dist pinned cc49d96f3462200b; bundle exit 0 (0.01).
+
+### Tier 0 (11:53-12:22Z): projection 409 min of 720, ok
+
+Minutes per timed run (no nice; tier 5 on CPUs 0,1): H-nolo 2.49, L-nolo 1.08, I-nolo 0.37, P1-nolo 0.45, Q 0.63, S7
+0.67, stall 0.5, liveSince 0.89, H-lo 1.71, L-lo 1.12, I-lo 0.57, P1-lo 0.66, JK 2.63, M 0.63, N-lo 6.13, N-nolo
+6.42; mutation sample a17, a17b, a18, a4, a6, ab1 0.33 min, m11 2.17 min. Budget record: 409 min projected, 39.47
+spent at the projection.
+
+Tier 0 records exits and does not judge them (guidance 27 :297; tier-0 runs never count in a tier's n). Two timing
+runs exited 1. They belong to the tier 4-5 group and are listed here because they bear on it:
+
+- L-nolo (11:55Z, unpinned, load 0.63): `arm L hook pictures: 2/13 lost (2 stale)`, `GO 0 cue 2: stale (LOST), flip
++179.6 ms (picture), successor +179.1 ms` and GO 1 cue 4 the same form (+179.5 vs +178.6). The same failure as the
+  stop below.
+- N-lo (1080, LO hub): `arm N memory: FAIL (error)`, O11's check: `a warm beat gap of 257.3 ms (limit 160 ms) with no
+fault injected, not one one-turn draw`. Not diagnosed here (tier 5's group).
+
+### Tier 2 (12:22-13:31Z): 315 red, then the stop
+
+- All 309 unit ids red in 16 chunks, 44.95 min in all (0.145 min an id; the tier-0 sample said 0.06, so the
+  projection under-counts tier 2 by about 27 min; still far under the ceiling). ab5 red now (mut-unit-02, 3.32 min).
+- e2e ids, one per run: ef12 (2.35 min), ef16 (2.31), ef8 (2.24), fx1 (1.32), fx2 (1.38), fx3 (13.16) red, every
+  Expect matched.
+- fx4 (13:30-13:31Z, 1.21 min), exit 2. `pnpm mutate` runs each e2e mutation's command on the clean tree first; that
+  baseline failed:
+
+```
+arm L hook pictures: 13 GOs: 4 ok, 8 stand-in only, 0 superseded-unseen, 1 lost (1 late, 0 unseen, 0 stale), 0 excused by lag/timer
+  arm L hook pictures GO 10 cue 9: late (LOST), flip +191.9 ms (standin), successor +203.3 ms; hold 191.9 ms, lag 0.0, timer late 2.2, sched 3.0: 186.7 vs 183.3 ms FAIL (hold 191.9 ms - 5.2 ms (sched) = 186.7 ms > 183.3 ms); 3 stalled frames
+arm L: FAIL (fail)
+fx4	error	72	mutation fx4: baseline is not green (already red on the clean tree) for: taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm L:" --reporter=list,json
+GATE STOP tier 2 mut-e2e-fx4 #0: mutation-error {"bad":[["fx4",2,"mutation fx4: baseline is not green (already red on the clean tree) ..."]],"missing":[]}
+```
+
+The stop is sticky at code key d44fb582c02ed52d. Not run: 18 of the 25 e2e mutations (the ids after fx4 in order)
+and all of tier 3.
+
+### Diagnosis: arm L's hooked window (O22) has no margin on this box; three forms seen
+
+What fails is a blocking arm on the CLEAN tree, not the mutation: arm L on the hub without LibreOffice (tier 4, 15
+runs zero failures), in its hooked window only (prerender-arms.ts:1628-1660: jumps of two every 170 ms, `pictureDelay`
+150 ms on decode, `fallbackDelay` 250 ms, so each GO gives up at 150 ms and shows its stand-in). Windows w0-w2 (no
+hook) were 0 lost in every run here.
+
+Diagnostic runs (not gate evidence): /home/user/wt/Gate-mut at b9dc365 (same product code as the gate's pin; the only
+code difference from its built dist at 68d3b51 is tests and patches), each under the heavy lock, 13:32-13:48Z, with a
+temporary one-line ARMS_DUMP of the hooked window's GO classes, trace and flip ring (removed after; the tree is clean).
+Dumps and logs: scratchpad b1r/gate/diag-fx4/ (L-run1..14.log and .hook.json, L-run10-timeline.txt, the baseline's
+trace.zip).
+
+| runs                                        | where               | arm L result     |
+| ------------------------------------------- | ------------------- | ---------------- |
+| tier-0 L-nolo (gate)                        | unpinned, load 0.63 | FAIL (2 stale)   |
+| fx4 baseline (gate)                         | CPUs 0,1, load 2.8  | FAIL (1 late)    |
+| diag 1-6 (`pnpm e2e ... -g 'arm L: rapid'`) | unpinned            | 6/6 pass         |
+| diag 7-14 (fx4's command, `taskset -c 0,1`) | CPUs 0,1            | 6/8 pass, 2 FAIL |
+
+So 4 failures in 16 clean runs here: 1 of 7 unpinned, 3 of 9 on two CPUs. Epoch 1's single tier-0 run passed. Per
+GO, from the dumps (`go` = the ring's decision record, `flip` = the drawn frame):
+
+1. **Clock skew pushes every give-up past the next GO (diag 10: 7 lost, 3 unseen and 4 stale).** In this run every GO
+   carried `schedMs` 15-22 (`link-core.ts:588`: how far the GO's `at` is ahead of this window's hub clock; the flip
+   waits for it). In the other 13 dumps it was 0-7. The give-up came at GO +166..176 ms, not +150..161. The stand-in
+   frame was drawn 8-32 ms after its decision, so at +180..200 ms. The next GO arrived at +182..193 ms (170 ms gap
+   plus send overhead). Timeline of GO 0 (cue 2):
+   - `171.8 giveup ... lateness 0.6`
+   - `179.9 RING go cue 2 standin`
+   - `182.8 TRACE go cue 4`, with no drawn flip of cue 2 before it: unseen.
+     For GO 2 (cue 6): `543.5 RING go cue 6 standin`, `546.4 RING go cue 6 picture`, `558.4 TRACE go cue 8`, `560.2
+RING flip cue 6 picture`. The frame was committed before the newer GO and drawn 1.8 ms after its receipt: stale.
+     Open: why this window's clock ran about 20 ms behind the hub with rttMs 0 (a clock-sync sample taken during a
+     stall is one candidate; not checked).
+2. **A stalled frame delays the stand-in (diag 11: 1 late, the burst's last GO).** The give-up was on time:
+   - `150.3 giveup ... lateness 0`
+   - `150.3 RING go cue 13 standin`
+   - `154.2 RING stall-run frames 1 maxDur 83.4`
+   - `242.7 RING flip cue 13 standin`
+     One 83 ms frame on two CPUs while the live picture decode (`153.5 jobstart`, slice 183-184) ran. Its verdict:
+     hold 242.7 ms - 1.0 (sched) = 241.7 ms > 183.3. The fx4 baseline is the same form at a smaller size: 186.7 vs 183.3
+     ms with 3 stalled frames.
+3. **The picture lands on the next GO (tier-0 L-nolo, unpinned).** cue 2's picture flip was drawn at +179.6 ms, 0.5
+   ms after cue 4's GO receipt (+179.1). No dump was taken for that run. Its timing matches the window's arithmetic:
+   150 ms decode hook + about 15 ms decode + about 10 ms to the frame, against a 170 ms GO gap (178-199 ms as
+   received).
+
+Common cause: the hooked window budgets about 20 ms between the stand-in or picture becoming drawable (+150..175 ms)
+and the next GO (+178..199 ms). A 20 ms clock skew, one 83 ms frame or a decode finishing at the gap loses a GO. Its
+classes are the strict ones (stale and unseen are never excused; Q109.a). The product behaved as specified in each
+case: give-up on time, no older flip decided after a newer GO, the newer GO cancelling the older cue's jobs (`pcancel`,
+`fbcancel`). Two things remain unproven, and both are product-side candidates for the fix step:
+
+- the 20 ms skew in form 1;
+- whether a frame committed before a GO but drawn after it should count as stale.
+
+What a fix must decide (for the next step and the owner, not done here):
+
+- Whether the hooked window's spacing (170 ms against a 150 ms give-up plus one frame) is the test's design margin or
+  the product's. Changing the gap, the hook or the stale rule is a change to a test bound or an O22 rule, so it needs
+  an owner answer. It is not something a worker may loosen.
+- Whether the form-1 clock skew is a product defect (clock sync) to find and fix.
+
+Any fix changes the code key, so the next attempt starts again at tier 1 and tier 0.
+
+## Epoch 1, start 2: STOPPED at tier 2, mutation ab5 stayed GREEN (code key 54f353d82331cd9f, head 68d3b51)
 
 Driver started 09:32:37Z at 68d3b51 (GateFix1, O35 void patterns and Baseline: expected, O36 split-full fix), plan
 hash dfa76571c5bd2cab, node v22.23.5, 4 CPUs. The verdict below is `gate.mjs status` over the ledger (143 records at
@@ -80,8 +204,8 @@ restored clean after:
 
 - ab5 applied, the test file as committed: `Tests 37 passed (37)` (GREEN, as the gate saw).
 - ab5 applied and :512 changed to `go: 0` (an arm's expectFlip, which skips `dropOlder`): `× CueFlips > an older
-  cue's pending real flip never shows after a newer cue's stand-in on that layer`, `AssertionError: expected 'A' to
-  be 'si:N'`, `Tests 1 failed | 36 passed (37)`.
+cue's pending real flip never shows after a newer cue's stand-in on that layer`, `AssertionError: expected 'A' to
+be 'si:N'`, `Tests 1 failed | 36 passed (37)`.
 - ab5 reverted, :512 still `go: 0`: `Tests 37 passed (37)`.
 
 So the guard at :354 is still live code, reachable on the go 0 path (an arm's expectFlip) and by any flip whose
@@ -92,7 +216,7 @@ in place, for example the existing case with `go: 0`, or a second case beside it
 without it; ab5's Expect line then names that case (`pnpm mutate ab5 --learn`). The fix changes the code key, so the
 next attempt starts at tier 0 again (its projection and tiers 1-2 re-run).
 
-## Start 1: STOPPED at tier 2 input check (code key 42b276bd0af28cea, head 6c3d255, 02:51Z)
+## Epoch 1, start 1: STOPPED at tier 2 input check (code key 42b276bd0af28cea, head 6c3d255, 02:51Z)
 
 `tools/mutations/hubops-record.patch` had a Run line with no Expect line, which `pnpm mutate --all` refuses (exit
 2); found by the driver's static check before any run. Fixed by GateFix1 (50200fa). ab44-ab47's baseline (WebGPU
@@ -153,12 +277,31 @@ are outside the code key. Plan hash at gate-start: c998b38937fd9a45 (`sha(JSON.s
 
   split-full (g) was fixed by Answers10 (7866598, O36).
 
-## Open items of this step
+## Open items (epoch 1; superseded below)
 
 - Tier 2 from mut-unit-02 on (250 unit ids, 25 e2e ids) and all of tier 3 were not run: the gate stopped on ab5 at
   code key 54f353d82331cd9f. The next attempt, at the fixed code key, starts from tier 0.
 
-## Asks
+## Asks (epoch 1)
 
 - None blocking. Answers10's non-blocking ask (export `CHROMIUM_KEEP_GL_SWITCHES=1` for tiers 1-3) is still open;
   this start ran as built (O35: void, CI decides), and no compositor void occurred before the stop.
+
+## Open items (epoch 2, attempt 1)
+
+- Tier 2 from fx4 on (fx4 and the 17 e2e ids after it) and all of tier 3 were not run. The gate stopped at code key
+  d44fb582c02ed52d on arm L's clean-tree failure. The next attempt is at the fixed code key and starts from tier 1.
+
+## Asks (epoch 2, attempt 1)
+
+- (blocking for the next gate attempt; owner) Arm L's hooked window (O22) fails on the clean tree: 4 of 16 local runs,
+  3 of 9 on two CPUs, 1 of 7 unpinned. The window's margin is about 20 ms. Choose one:
+  - (a) diagnose and fix the 20 ms clock skew (form 1) and the 83 ms frame (form 2) as product defects, with the
+    window unchanged;
+  - (b) widen the hooked window's GO spacing, for example to 200 ms or 250 ms. This is a test-bound change and needs
+    your approval;
+  - (c) both.
+    Also say whether a frame committed before a newer GO and drawn after its receipt stays 'stale' (lost), as
+    flipring.ts classes it now.
+- (non-blocking; tier 4-5 group) N-lo at 1080 failed its tier-0 timing run on O11's warm beat gap (257.3 ms against
+  160 ms). It was not diagnosed here.
