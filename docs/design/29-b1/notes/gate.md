@@ -1,10 +1,119 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1, 2026-12-07)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempt 1, 2026-12-07)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
 docs/design/29-b1/gate/ (outside the code key). Ledger:
 /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Three starts so
 far (epoch 1: two; epoch 2: one), each at its own code key; all stopped in tier 2. Nothing in this step fixes a stop.
+
+## Epoch 3, attempt 1: OVER BUDGET at tier 0, projection 955 min of 720 (code key d7e75f5beacd04e4, head 208360f)
+
+Driver started 19:14:07Z at 208360f (Answers11: O37 switch, O39 gate env, O40 tier 6), the same driver as epoch 2
+plus Answers11's O39 `env`, plan with tier 5 now holding `N-3840-nolo` and `N-3840-lo` (O40). Start line: `GATE: runs
+with CHROMIUM_KEEP_GL_SWITCHES=1 (O39); void patterns kept as a backstop (O35): browser-crash, compositor,
+hub-start`. 4 CPUs, node v22.23.5. Output scratchpad b1r/gate/driver-1914.out; table from `gate.mjs status` over the
+ledger at this key. The driver exited 21:49:16Z with `GATE projection 955 min of 720: OVER` (exit 3). Per Q137 the
+gate stops here; tiers 2 and 3 were not started at this key. Nothing was fixed in this step.
+
+| tier                                                  | status      | runs | failures | voids |
+| ----------------------------------------------------- | ----------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | over-budget | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass        | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | not run     | 0    | 0        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run     | 0    | 0        | 0     |
+
+Machine time spent 155.05 min of 720.
+
+### Tier 1 (19:14-19:24Z): pass
+
+lint exit 0 (0.1 min); typecheck exit 0 (1.6); unit exit 0 (6.9); build exit 0 (1.08); bundle exit 0 (0.01).
+
+### Tier 0 (19:24-21:49Z): projection 955 min, over the 720-minute ceiling
+
+Minutes per timed run, this epoch against epoch 2 (same driver, same box; epoch 3 runs Chromium with the suite's
+`--use-angle=swiftshader` kept, O39):
+
+| item (n in the plan)  | epoch 2 | epoch 3 | exit (e3) |
+| --------------------- | ------- | ------- | --------- |
+| H-nolo (15)           | 2.49    | 3.19    | 0         |
+| L-nolo (15)           | 1.08    | 2.66    | 0         |
+| I-nolo (15)           | 0.37    | 1.85    | 0         |
+| P1-nolo (10)          | 0.45    | 1.59    | 0         |
+| Q (1)                 | 0.63    | 11.44   | 1         |
+| S7 (1)                | 0.67    | 2.19    | 0         |
+| stall (1)             | 0.5     | 1.79    | 0         |
+| liveSince (1)         | 0.89    | 1.89    | 0         |
+| H-lo (30)             | 1.71    | 3.06    | 0         |
+| L-lo (30)             | 1.12    | 4.4     | 0         |
+| I-lo (30)             | 0.57    | 2.36    | 0         |
+| P1-lo (10)            | 0.66    | 2.02    | 0         |
+| JK (2)                | 2.63    | 9.64    | 0         |
+| M (1)                 | 0.63    | 2.23    | 0         |
+| N-lo (1)              | 6.13    | 22.64   | 1         |
+| N-nolo (1)            | 6.42    | 22.63   | 1         |
+| N-3840-nolo (1, new)  | -       | 22.7    | 1         |
+| N-3840-lo (1, new)    | -       | 22.69   | 1         |
+| mutation sample, unit | 0.06/id | 0.06/id | 0         |
+| mutation sample, m11  | 2.17    | 4.05    | 0         |
+
+Projection (the budget record): spent 155.05; tier 2 310 unit ids x 0.06 + 25 e2e ids x 4.05 = 120; tier 3 105
+(the plan's estimates); tier 4 149; tier 5 427 (H-lo 92, L-lo 132, I-lo 71, P1-lo 20, JK 19, M 2, the four N runs
+91). Total 955. Epoch 2's was 409 with the same tiers less the two 3840 N runs. Load at each tier-0 start was 2.4-4.5
+(epoch 2: 0.6-2.8); nothing but the gate's own runs was on the box (`ps` checked at 19:42Z and 21:49Z).
+
+Tier 0 records exits and does not judge them, but four of the six non-zero exits are blocking arms of tier 5 and bear
+on the next attempt:
+
+- Q (tier 4, 11.44 min): arm Q2 `Test timeout of 240000ms exceeded`, `Fixture "trace recording" timeout of 120000ms
+  exceeded during setup`; arm Q `Tearing down "context" exceeded the test timeout of 180000ms`. Both test bodies had
+  printed their checks as passing (Q: hold 14.1 vs 183.3 ms ok, pixel distance 0, longest beat gap 48.8 ms of 400;
+  Q2 1920: the new picture's pixel; Q2 3840 flips other, fallback, picture). The failures are the time limits.
+- N-lo, N-nolo (1080) and N-3840-nolo, N-3840-lo: arm N memory FAIL, then `Tearing down "context" exceeded the test
+  timeout of 900000ms`:
+  - `arm N: memory 33 samples, early median 1073.0 MB, late median 2718.7 MB, max 2995.0 MB, slope 439.70 MB/min:
+    FAIL (max 2995.0 MB > ceiling 680.0 MB; ...)` (N-nolo; N-lo the same form, max 2985.2 MB);
+  - `arm N 3840: memory 33 samples, early median 1509.3 MB, late median 3794.4 MB, max 4199.4 MB, slope 606.42
+    MB/min: FAIL (max 4199.4 MB > ceiling 950.0 MB; ...)` (N-3840-nolo; N-3840-lo max 4162.3 MB).
+
+  Epoch 2's N runs at 1080 were flat: `early median 451.5 MB, late median 461.3 MB, max 463.0 MB, slope 2.07 MB/min:
+  ok`.
+
+### Diagnosis: O39's kept SwiftShader GL triples the arms' cost and grows the GPU process without bound in arm N
+
+Diagnostic runs after the stop (not gate evidence), /home/user/wt/Gate at 208360f with the gate's tier-1 build,
+`taskset -c 0,1`, under the heavy lock, not niced; logs in scratchpad b1r/gate/diag-e3/:
+
+1. 21:49:56-21:56:00Z, arm N 1080 no-LO hub (the gate's N-nolo command) with `CHROMIUM_KEEP_GL_SWITCHES=0`: `1
+   passed (6.1m)`, `arm N: memory 33 samples, early median 447.6 MB, late median 456.6 MB, max 464.3 MB, slope 2.04
+   MB/min: ok`. Same code, same pin: the product's memory is flat without the kept switch.
+2. 21:56:10-22:01:03Z, the same command with `CHROMIUM_KEEP_GL_SWITCHES=1`, per-process RSS every 25 s, then stopped
+   by its recorded process groups (23184, 23213, 23307; nothing left after). The GPU process alone grows, at about 7
+   MB/s, while it uses 185% CPU of the two pinned CPUs; the browser (140 MB) and the renderers (233-237 and 86 MB)
+   stay flat:
+
+   ```
+   21:59:23 gpu-process 1467 MB 184%   renderer 233 MB 7.1%
+   21:59:48 gpu-process 1635 MB 185%   renderer 233 MB
+   22:00:13 gpu-process 1823 MB 185%   renderer 235 MB
+   22:00:38 gpu-process 1998 MB 185%   renderer 237 MB
+   22:01:03 gpu-process 2179 MB 185%   renderer 235 MB
+   ```
+
+   During tier 0's Q run the GPU process was at 362% CPU on 4 CPUs (`ps`, 19:42Z).
+
+The Chromium wrapper in this container says why: `--use-angle=swiftshader moves all drawing, not just WebGL, onto
+SwiftShader, for up to several times the CPU`. O39 keeps that switch for the whole gate (to match CI's browser for the
+compositor golden and pptx-text :83). The effect on the gate:
+
+- every timing arm costs 1.3-5x its epoch-2 time, which alone puts tier 5 at 427 min and the gate at 955;
+- arm N's GPU process grows linearly (440 MB/min at 1080, 605 MB/min at 3840), so all four N runs fail their memory
+  gate (blocking, rule `zero`, O33/O34) and hit the 900 s test timeout; Q and Q2 hit their test timeouts.
+
+Not proven here, and for the fix step or the owner: whether the GPU-process growth is a SwiftShader backlog (the GPU
+process saturating both pinned CPUs and queueing frames) or a product leak of GPU-side resources (textures, GPU-backed
+canvases or ImageBitmaps not released) that only shows when drawing goes through a GL backend. Run 1 shows no growth in
+the plain launch. Whether CI's runners (which keep the switch) show the same growth in arm N is unknown; arm N is
+`@nightly`.
 
 ## Epoch 2, attempt 1: STOPPED at tier 2, fx4's baseline (arm L, no-LO hub) red on the clean tree (code key d44fb582c02ed52d, head b9dc365)
 
@@ -305,3 +414,22 @@ are outside the code key. Plan hash at gate-start: c998b38937fd9a45 (`sha(JSON.s
     flipring.ts classes it now.
 - (non-blocking; tier 4-5 group) N-lo at 1080 failed its tier-0 timing run on O11's warm beat gap (257.3 ms against
   160 ms). It was not diagnosed here.
+
+## Open items (epoch 3, attempt 1)
+
+- Tiers 2 and 3 were not run at code key d7e75f5beacd04e4: the gate stopped over budget after tier 0 (Q137). The
+  stop is the budget record at this key; the next attempt needs an owner answer below, and starts at tier 1 if the
+  code key changes.
+
+## Asks (epoch 3, attempt 1)
+
+- (blocking for the next gate attempt; owner) With O39 (`CHROMIUM_KEEP_GL_SWITCHES=1` for every run) the projection is
+  955 min of the 720-minute ceiling, and arm N fails its memory gate at both sizes on both hubs (GPU process growing
+  about 440-605 MB/min; flat at 450 MB without the switch, same code). Choose one:
+  - (a) keep O39 for tiers 1-3 only (the goldens and pptx-text it was made for) and run the timing arms of tiers 0, 4
+    and 5 as before O39 (epoch 2's projection was 409 min);
+  - (b) keep O39 everywhere and raise the ceiling (a Q137 change), with arm N's memory failure diagnosed first as a
+    product leak or a SwiftShader artifact;
+  - (c) keep O39 everywhere and treat arm N's GPU-process growth as a product defect to find and fix before the gate.
+- (non-blocking; owner) Say whether a CI nightly run of arm N with the switch kept should be checked before deciding
+  the ask above.
