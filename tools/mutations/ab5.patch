@@ -1,6 +1,7 @@
-ab5: a stand-in flip keeps an OLDER cue's pending real flip on its layer (the older cue shows after the newer). Red: packages/renderer/src/cue-flip.test.ts (an older cue's pending real flip never shows after a newer cue's stand-in on that layer).
+ab5: a stand-in flip keeps an OLDER cue's pending real flip on its layer (the older cue shows after the newer). Red: packages/renderer/src/cue-flip.test.ts (the two cases that reach the stand-in branch with the older pending real flip still in place: after an arm's go-0 expectFlip, and after a GO whose expectFlip names the older key; the go-2 case beside them is dropped earlier by dropOlder and stays green, GateFix1).
 Run: pnpm mutate ab5 -- npx vitest run packages/renderer/src/cue-flip.test.ts
-Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > an older cue's pending real flip never shows after a newer cue's stand-in on that layer
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a newer cue's stand-in drops an older cue's pending real flip that only an arm's expectFlip preceded
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a newer GO's stand-in drops an older cue's pending real flip of a key the GO also expects
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 --- a/packages/renderer/src/cue-flip.ts

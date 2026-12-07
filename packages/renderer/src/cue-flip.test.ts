@@ -520,6 +520,49 @@ describe('CueFlips', () => {
     expect(t.layers[1]!.holdKey).toBe('');
   });
 
+  // The two cases below reach the stand-in branch's own drop with the older pending real flip still in place: the GO
+  // expectFlip above already drops it (dropOlder), so that case alone cannot show the branch's guard is needed.
+  it("a newer cue's stand-in drops an older cue's pending real flip that only an arm's expectFlip preceded", () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 1000, 1), 1);
+    // An arm's expectFlip (go 0) is not a newer cue: cue 1's flip stays pending until the stand-in flip itself.
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'N' }], cue: 2, go: 0 });
+    t.standIn(1, 'si:N', 2);
+    expect(t.layers[1]!.flipPending).toBe(true);
+    t.cf.flipCue(t.flipCue(2, [{ layer: 1, key: 'si:N', standIn: true }], 0, 2), 5);
+    t.frame(20);
+    expect(t.live()[1]).toBe('si:N');
+    t.frame(1010);
+    expect(t.live()[1]).toBe('si:N');
+    expect(t.flips().map((r) => r.cue)).toEqual([2]);
+    expect(t.layers[1]!.holdKey).toBe('');
+  });
+
+  it("a newer GO's stand-in drops an older cue's pending real flip of a key the GO also expects", () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(1, [[1, 'A']], 1000, 1), 1);
+    // The GO names 'A' among its targets, so its expectFlip keeps cue 1's pending flip of 'A' (dropOlder skips it).
+    t.cf.expectFlip({
+      t: 'expectFlip',
+      layers: [
+        { layer: 1, key: 'N' },
+        { layer: 1, key: 'A' },
+      ],
+      cue: 2,
+      go: 2,
+    });
+    t.standIn(1, 'si:N', 2);
+    expect(t.layers[1]!.flipPending).toBe(true);
+    t.cf.flipCue(t.flipCue(2, [{ layer: 1, key: 'si:N', standIn: true }], 0, 2), 5);
+    t.frame(20);
+    expect(t.live()[1]).toBe('si:N');
+    t.frame(1010);
+    expect(t.live()[1]).toBe('si:N'); // cue 1's 'A' never shows after cue 2's stand-in
+    expect(t.flips().map((r) => r.cue)).toEqual([2]);
+  });
+
   it("a newer GO's expectFlip drops an older cue's pending stand-in flip: the older cue never shows after it", () => {
     const t = setup();
     t.offer(1, 'A');
