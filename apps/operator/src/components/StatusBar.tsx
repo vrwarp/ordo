@@ -40,7 +40,11 @@ export function StatusBar() {
   const showCache = cachePct !== null && cachePct < 100;
 
   return (
-    <footer className="studio-statusbar no-print" aria-label="Status bar">
+    <footer
+      className="studio-statusbar no-print"
+      aria-label="Status bar"
+      data-sb-hub-status={isOffline ? (authority === 'fallback' ? 'fallback' : 'offline') : 'connected'}
+    >
       <div className="sb-left">
         {isOffline && (
           <span className="sb-item" title={connLabel}>

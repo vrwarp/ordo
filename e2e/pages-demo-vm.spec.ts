@@ -124,7 +124,9 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
   // First visit: the build's snapshot, signed in, the sample service, and the app's hub socket connected.
   await page.goto(BASE);
   expect(await vmUp(page)).toBe('snapshot');
-  await expect(page.getByText('Hub connected')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.studio-statusbar')).toHaveAttribute('data-sb-hub-status', 'connected', {
+    timeout: 30_000,
+  });
   const health = await page.evaluate(async () => (await fetch('api/v1/health')).json());
   expect(health).toMatchObject({ ok: true, library: 'up' });
   await page.evaluate(() => {
@@ -195,7 +197,9 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
   await saved(page);
   await page.reload();
   expect(await vmUp(page)).toBe('checkpoint');
-  await expect(page.getByText('Hub connected')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.studio-statusbar')).toHaveAttribute('data-sb-hub-status', 'connected', {
+    timeout: 30_000,
+  });
   await page.evaluate(() => {
     location.hash = '#/library';
   });
