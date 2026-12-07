@@ -168,9 +168,24 @@ export function pwRows(report) {
 }
 const VOID_RE = Object.entries(PLAN.voids.reasons).map(([k, re]) => [k, new RegExp(re)]);
 /** Q134: the void reason of a failed test, from the fixed list only (null: not void). */
+const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 export function voidReason(errors) {
-  for (const [k, re] of VOID_RE) if (errors.some((m) => re.test(m))) return k;
+  // Playwright's JSON report keeps the terminal colour codes in its messages.
+  const plain = errors.map((m) => m.replace(ANSI, ''));
+  for (const [k, re] of VOID_RE) if (plain.some((m) => re.test(m))) return k;
   return null;
+}
+/**
+ * O35 (tier 2): the void reason of a mutation that errored only because its clean-tree baseline failed for a listed
+ * environment reason, read from the runner's saved baseline report (test-results/mutate-baseline/<id>.json); null for
+ * any other error, a report without a failed test, or a failed test outside the list.
+ */
+export function baselineVoid(row, report) {
+  if (row.verdict !== 2 || !/baseline is not green/.test(String(row.detail)) || !report) return null;
+  const failed = pwRows(report).filter((r) => r.status === 'unexpected' || r.status === 'flaky');
+  if (!failed.length) return null;
+  const whys = failed.map((r) => voidReason(r.errors));
+  return whys.every(Boolean) ? whys[0] : null;
 }
 export const voidCap = (judged) => PLAN.voids.perThirty * Math.max(1, Math.ceil(judged / 30));
 
@@ -341,25 +356,65 @@ async function mutChunk(tier, chunkId, ids) {
   const grep = `^(${ids.join('|')})$`;
   const item = { id: chunkId, cmd: `pnpm mutate --all --grep '${grep}'` };
   rmSync(join(wt, 'test-results/mutations.json'), { force: true });
+  rmSync(join(wt, 'test-results/mutate-baseline'), { recursive: true, force: true });
   const { r, base, t } = await runPlain(tier, item, 0, { cwd: wt });
   let rows = [];
   try {
     rows = JSON.parse(readFileSync(join(wt, 'test-results/mutations.json'), 'utf8'));
     writeFileSync(`${base}.json`, JSON.stringify(rows, null, 1));
   } catch {}
+  const missing = ids.filter((id) => !rows.some((x) => x.id === id));
+  // O35: a baseline that failed only for a listed environment reason (the runner's saved report) is void, once per
+  // mutation; its mutation is run again alone. Anything else not red stops the gate.
+  const voided = [];
+  for (const x of rows) {
+    if (x.verdict === 0) continue;
+    let rep;
+    try {
+      rep = JSON.parse(readFileSync(join(wt, 'test-results/mutate-baseline', `${x.id}.json`), 'utf8'));
+    } catch {}
+    const why = baselineVoid(x, rep);
+    if (why) voided.push({ id: x.id, why });
+  }
+  const bad = rows.filter((x) => x.verdict !== 0 && !voided.some((v) => v.id === x.id));
   for (const row of rows)
     put('mutation', {
       tier,
       chunk: chunkId,
       id: row.id,
-      verdict: ['red', 'GREEN', 'error', 'NOT RESTORED'][row.verdict] ?? String(row.verdict),
+      verdict: voided.some((v) => v.id === row.id)
+        ? 'void'
+        : (['red', 'GREEN', 'error', 'NOT RESTORED'][row.verdict] ?? String(row.verdict)),
       seconds: row.seconds,
       detail: String(row.detail).slice(0, 600),
     });
-  const missing = ids.filter((id) => !rows.some((x) => x.id === id));
-  const bad = rows.filter((x) => x.verdict !== 0);
-  const outcome = !bad.length && !missing.length && r.exit === 0 ? 'pass' : 'fail';
-  put('run-end', { tier, item: chunkId, idx: 0, try: t, exit: r.exit, min: r.min, outcome, missing });
+  const clean = !bad.length && !missing.length;
+  const outcome = clean && (r.exit === 0 || voided.length) ? (voided.length ? 'void' : 'pass') : 'fail';
+  put('run-end', {
+    tier,
+    item: chunkId,
+    idx: 0,
+    try: t,
+    exit: r.exit,
+    min: r.min,
+    outcome,
+    missing,
+    ...(voided.length ? { voids: voided } : {}),
+  });
+  if (clean && voided.length) {
+    const before = mine().filter((x) => x.type === 'mutation' && x.tier === tier && x.verdict === 'void');
+    const twice = voided.filter((v) => before.filter((x) => x.id === v.id).length > 1);
+    if (
+      twice.length ||
+      before.length > voidCap(before.length + mine().filter((x) => x.type === 'mutation').length)
+    )
+      return stop(tier, chunkId, 0, 'void-cap', { voids: voided, twice: twice.map((v) => v.id) });
+    for (const v of voided) {
+      const s = await mutChunk(tier, `${chunkId}-void-${v.id}`, [v.id]);
+      if (s) return s;
+    }
+    return null;
+  }
   if (bad.length || missing.length)
     return stop(tier, chunkId, 0, bad.some((x) => x.verdict === 1) ? 'mutation-green' : 'mutation-error', {
       bad: bad.map((x) => [x.id, x.verdict, String(x.detail).slice(0, 300)]),
@@ -676,7 +731,7 @@ export function status(all, key) {
       runs: ends.length + muts.length,
       failures:
         ends.filter((r) => r.outcome === 'fail' || r.outcome === 'error').length +
-        muts.filter((r) => r.verdict !== 'red').length,
+        muts.filter((r) => r.verdict !== 'red' && r.verdict !== 'void').length,
       voids: ends.filter((r) => r.outcome === 'void').reduce((a, r) => a + (r.voids?.length ?? 0), 0),
     };
   });

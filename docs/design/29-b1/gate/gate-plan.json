@@ -6,11 +6,11 @@
   "quietWaitMin": 10,
   "interruptCap": 3,
   "voids": {
-    "about": "Q134: the fixed, code-checked list of environment reasons. A failed test is void only when one of its error messages matches its reason's pattern; at most 2 per 30 judged runs of an item (cap = 2 x ceil(judged / 30)); each void is replaced by one re-run and listed in the PR.",
+    "about": "Q134: the fixed, code-checked list of environment reasons (O35 adds to compositor the two WebGPU messages main 4c712d2 shows equally in this container: a webgpu window that fell back to 2d, and the golden whose WebGPU does not draw; CI decides them). Messages are matched with their colour codes removed. A failed test is void only when one of its error messages matches its reason's pattern; at most 2 per 30 judged runs of an item (cap = 2 x ceil(judged / 30)); each void is replaced by one re-run and listed in the PR.",
     "perThirty": 2,
     "reasons": {
       "browser-crash": "Target page, context or browser has been closed|[Bb]rowser has (been )?disconnected|Page crashed|Target crashed|browserType\\.launch: ",
-      "compositor": "WebGPU device lost \\d+ times in a minute|compositor (was )?not acquired|requestAdapter\\(\\) returned null",
+      "compositor": "WebGPU device lost \\d+ times in a minute|compositor (was )?not acquired|requestAdapter\\(\\) returned null|Expected: \"webgpu\"\\nReceived: \"2d\"|WebGPU acquired but its frame differs from Canvas 2D on \\d+\\.\\d% of the background",
       "hub-start": "hub did not start|Timed out waiting \\d+ms from config\\.webServer|webServer.*exited|Process from config\\.webServer"
     }
   },
