@@ -422,3 +422,10 @@ Owner answers, 2026-12-07 (Q162, Q163):
 
 - **O35 (Q162).** WebGPU in this container (no GPU): the failing WebGPU checks (mutations ab44-ab47's golden:compositor baseline, 'WebGPU acquired but its frame differs from Canvas 2D on 100.0% of the background'; pptx-text :83 'Expected: webgpu, Received: 2d', 2 of 5) are first run on main 4c712d2 in this container by the same commands and counts. If main shows the same behaviour, they are excused locally (a void pattern for exactly these messages, the tier 2 driver may re-run a baseline that failed only by it), CI's runners decide them, and the PR lists them. If only the head shows it, the cause is found and fixed before merge.
 - **O36 (Q163).** e2e split-full :220 (g), which fails 5/5 on main and at head in this container, is diagnosed and fixed before the gate, not voided. The fix is failing-first; if the cause is outside the product (the container or the harness), the fix goes where the cause is, and nothing is loosened.
+
+Owner answer, 2026-12-07 (Q164), and orchestrator decisions O38-O40:
+
+- **O37 (Q164).** Arm L's hooked window (GO every 170 ms, 150 ms give-up, decode hook) judges the 183.3 ms stand-in hold as blocking only on 4 CPUs; on 2 pinned CPUs it is report-only and prints each hold against the bound. The PR lists the 2-CPU tail (185.0-189.6 ms in about 2 of 11 clean runs after the clock fix 50dd1f5) as a known limit. Guidance 58 rule #1 (give-up anchored at max(receipt, send)) stands. Mutation fx4's baseline runs on 4 CPUs so it is judged where the hold blocks. Arm L's other windows are unchanged.
+- **O38.** A frame committed before a newer GO but drawn after the GO's receipt stays classed 'stale' (lost); no reclassification.
+- **O39.** The gate runs this container's Chromium with CHROMIUM_KEEP_GL_SWITCHES=1, so it keeps the suite's --use-angle=swiftshader as CI does (Answers10: with it, the compositor golden and pptx-text :83 pass 5/5 on main and head). The O35 void patterns stay as a backstop and any void is printed.
+- **O40.** The 3840 timing arms are report-only (O32); arm N's 3840 memory gate blocks at 950 MB (O34). The print-only tier 6 follows these.
