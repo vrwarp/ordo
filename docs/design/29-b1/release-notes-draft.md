@@ -27,9 +27,11 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
   in the render worker (O28, 37-45 ms of render-thread time a bitmap on 2 CPUs), on the critical path of a GO that
   shows a new picture. The 3840 timing arms (J, K, L, N and their hooked windows) are report-only on every CPU count
   and hub; the 1920 arms stay blocking. Nothing is decoded above 1920 in the asset worker (Q110.c).
-- Memory at 3840: the ceiling on the summed memory of the browser's processes in arm N's 222-GO window is 800 MB at
-  3840 (owner Q160, O33; 680 MB at 1080, unchanged). In the Answers8 runs arm N at 3840 was over it in 5 of 8
-  (max 742-876 MB; 632-645 before O28); asked as Q161, open.
+- Memory at 3840: the ceiling on the summed memory of the browser's processes in arm N's 222-GO window is 950 MB at
+  3840 (owner Q161, O34, replacing O33's 800 MB; 680 MB at 1080, unchanged). Arm N at 3840 measured a maximum of
+  742-876 MB in the Answers8 runs (632-645 MB before O28); against 950 MB in the Answers9 runs (3 on 2 CPUs, 1 on 4
+  CPUs, 1 on the LibreOffice hub) its maximum was 737-794 MB and its memory gate (the maximum, the growth, bitmap
+  balance, rings, every GO received and drawn) passed in all 5.
 
 ## Watchdog on the asset worker (owners Q139, Q143-Q146)
 
@@ -59,7 +61,7 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
 
 - J, K, L and N at 3840 (Q153): in the suite (@nightly) since the Answers8 step. By O32 (owner Q159) their timing is
   report-only on every CPU count and hub; each verdict prints its lost GOs a window against main's (see Known
-  regression). Arm N's memory check at 3840 blocks at 800 MB (O33, owner Q160). The WebGPU arm L (Q109.b) is not run:
+  regression). Arm N's memory check at 3840 blocks at 950 MB (O34, owner Q161, replacing O33's 800 MB). The WebGPU arm L (Q109.b) is not run:
   this machine has no working GPU.
 
 The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
