@@ -29,15 +29,15 @@ CPUs (nproc). Unit work `taskset -c 2,3 nice -n 19`; the build, e2e and the whol
 and drawn, bitmaps balanced with render held 3, rings, ceiling, growth); no watchdog ping, no confirmed verdict, no
 respawn; the timing gate printed `REPORT-ONLY (O32 ...)` (lost GOs below, all late).
 
-| run                    | time (Z)          | max PSS  | early / late median | slope MB/min | lost (late) | flip ring / trace     | O11 warm gap | result   |
-| ---------------------- | ----------------- | -------- | ------------------- | ------------ | ----------- | --------------------- | ------------ | -------- |
-| 2 CPU r1               | 00:38:47-00:44:56 | 774.5 MB | 695.2 / 702.4       | 1.72         | 64/222      | 5093 / 4737           | 153.6 ms     | 1 passed |
-| 2 CPU r2               | 00:44:56-00:51:03 | 769.8 MB | 700.8 / 708.7       | 5.38         | 67/222      | 5196 / 4713           | 138.6 ms     | 1 passed |
-| 2 CPU r3               | 00:51:03-00:57:07 | 793.7 MB | 722.3 / 709.3       | 6.51         | 65/222      | 5235 / 4738           | 158.7 ms     | 1 passed |
-| 4 CPU r1               | 00:57:07-01:03:10 | 736.9 MB | 700.3 / 704.2       | 2.08         | 14/222      | 4797 / 4786           | 86.8 ms      | 1 passed |
-| LibreOffice hub r1     | 01:03:10-01:09:16 | 737.3 MB | 703.5 / 707.5       | 0.38         | 49/222      | 5188 / 4717           | 118.6 ms     | 1 passed |
-| o33 baseline 1 (2 CPU) | 01:09-01:15       | 825.9 MB | 789.9 / 795.2       | 2.34         | -           | -                     | -            | passed   |
-| o33 baseline 2 (2 CPU) | 01:29-01:35       | 844.2 MB | 758.7 / 764.0       | 2.74         | -           | -                     | -            | passed   |
+| run                    | time (Z)          | max PSS  | early / late median | slope MB/min | lost (late) | flip ring / trace | O11 warm gap | result   |
+| ---------------------- | ----------------- | -------- | ------------------- | ------------ | ----------- | ----------------- | ------------ | -------- |
+| 2 CPU r1               | 00:38:47-00:44:56 | 774.5 MB | 695.2 / 702.4       | 1.72         | 64/222      | 5093 / 4737       | 153.6 ms     | 1 passed |
+| 2 CPU r2               | 00:44:56-00:51:03 | 769.8 MB | 700.8 / 708.7       | 5.38         | 67/222      | 5196 / 4713       | 138.6 ms     | 1 passed |
+| 2 CPU r3               | 00:51:03-00:57:07 | 793.7 MB | 722.3 / 709.3       | 6.51         | 65/222      | 5235 / 4738       | 158.7 ms     | 1 passed |
+| 4 CPU r1               | 00:57:07-01:03:10 | 736.9 MB | 700.3 / 704.2       | 2.08         | 14/222      | 4797 / 4786       | 86.8 ms      | 1 passed |
+| LibreOffice hub r1     | 01:03:10-01:09:16 | 737.3 MB | 703.5 / 707.5       | 0.38         | 49/222      | 5188 / 4717       | 118.6 ms     | 1 passed |
+| o33 baseline 1 (2 CPU) | 01:09-01:15       | 825.9 MB | 789.9 / 795.2       | 2.34         | -           | -                 | -            | passed   |
+| o33 baseline 2 (2 CPU) | 01:29-01:35       | 844.2 MB | 758.7 / 764.0       | 2.74         | -           | -                 | -            | passed   |
 
 Rings are of 65536 (flip) and 131072 (trace). The LibreOffice hub reported `libreoffice {"state":"available",
 "version":"24.2.7.2"}, nproc 2`. Every maximum is under 950 MB (737-844 MB here, 742-876 MB in Answers8); nothing
@@ -80,3 +80,6 @@ watches for them:
 
 - None of this step. Unchanged from Answers8: the two unattributed O11 warm gaps (section 4); performance-5,
   performance-6, the critic's LO-hub timing measurements at 2 CPUs, arm N on main, the WebGPU arm L not run.
+
+Note: 1271ef0 (this file's first commit) was pushed with the table above unformatted (`pnpm lint`: 1 error, biome's
+formatter on this file; my piped lint check before the push hid the exit code); fixed in the next commit.
