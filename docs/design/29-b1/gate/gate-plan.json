@@ -5,8 +5,9 @@
   "loadMax": 1.5,
   "quietWaitMin": 10,
   "interruptCap": 3,
-  "envAbout": "O39: every run's environment (gate.mjs runEnv). CHROMIUM_KEEP_GL_SWITCHES=1 makes this container's Chromium wrapper keep the suite's --use-angle=swiftshader, as CI's browser does (Answers10: the compositor golden and pptx-text :83 then pass 5 of 5 on main and head). The O35 void patterns stay as a backstop; the start line prints both, and any void is printed.",
+  "envAbout": "O39, scoped by O41: the environment of the runs of the tiers in envTiers (gate.mjs runEnv). CHROMIUM_KEEP_GL_SWITCHES=1 makes this container's Chromium wrapper keep the suite's --use-angle=swiftshader, as CI's browser does (Answers10: the compositor golden and pptx-text :83 then pass 5 of 5 on main and head). O41: only tiers 1-3 (correctness and goldens, as CI runs them) get it; tiers 0, 4, 5 and 6 (and the evidence tiers 7 and 8) run without it, as before O39 (with it every timing arm cost 1.3-5x and the projection was 955 min; Answers12 compares arm N's GPU process under it with main). The O35 void patterns stay as a backstop; the start line prints both, and any void is printed.",
   "env": { "CHROMIUM_KEEP_GL_SWITCHES": "1" },
+  "envTiers": [1, 2, 3],
   "voids": {
     "about": "Q134: the fixed, code-checked list of environment reasons (O35 adds to compositor the two WebGPU messages main 4c712d2 shows equally in this container: a webgpu window that fell back to 2d, and the golden whose WebGPU does not draw; CI decides them). Messages are matched with their colour codes removed. A failed test is void only when one of its error messages matches its reason's pattern; at most 2 per 30 judged runs of an item (cap = 2 x ceil(judged / 30)); each void is replaced by one re-run and listed in the PR.",
     "perThirty": 2,

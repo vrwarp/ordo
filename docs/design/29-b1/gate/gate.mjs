@@ -95,21 +95,35 @@ const beat = () => {
 
 // ---------- one run (heavy lock held for this run only) ----------
 /**
- * O39: every run's environment: the caller's, then the plan's `env` (CHROMIUM_KEEP_GL_SWITCHES=1: this container's
- * Chromium wrapper then keeps the suite's --use-angle=swiftshader, as CI's browser does), then the run's own.
+ * O39, scoped by O41: a run's environment is the caller's, then the plan's `env` (CHROMIUM_KEEP_GL_SWITCHES=1: this
+ * container's Chromium wrapper then keeps the suite's --use-angle=swiftshader, as CI's browser does) for the tiers in
+ * the plan's `envTiers` (1-3: correctness and goldens), then the run's own. Runs of any other tier (0, 4, 5, 6: the
+ * timing tiers and the evidence tier) run without the plan's keys, even if the caller has them set, as in epoch 2.
+ * Every run names its tier; a run without one is refused.
  */
-export const runEnv = (base = process.env, extra = {}) => ({ ...base, ...(PLAN.env ?? {}), ...extra });
-/** O39: printed at every start: the plan's browser environment and the O35 void patterns kept as a backstop. */
-export const envLine = () =>
-  `GATE: runs with ${Object.entries(PLAN.env ?? {})
+export const runEnv = (base = process.env, extra = {}, tier) => {
+  if (!Number.isInteger(tier)) throw new Error(`runEnv: a run needs its tier (got ${String(tier)})`);
+  const plan = PLAN.env ?? {};
+  if ((PLAN.envTiers ?? []).includes(tier)) return { ...base, ...plan, ...extra };
+  const e = { ...base, ...extra };
+  for (const k of Object.keys(plan)) delete e[k];
+  return e;
+};
+/** O39/O41: printed at every start: which tiers get the plan's browser environment, and the O35 backstop. */
+export const envLine = () => {
+  const on = PLAN.envTiers ?? [];
+  const off = [0, ...PLAN.tiers.map((t) => t.n)].filter((n) => !on.includes(n));
+  const kv = Object.entries(PLAN.env ?? {})
     .map(([k, v]) => `${k}=${v}`)
-    .join(' ')} (O39); void patterns kept as a backstop (O35): ${Object.keys(PLAN.voids.reasons).join(', ')}`;
+    .join(' ');
+  return `GATE: tiers ${on.join(', ')} run with ${kv} (O39, O41); tiers ${off.join(', ')} without; void patterns kept as a backstop (O35): ${Object.keys(PLAN.voids.reasons).join(', ')}`;
+};
 
 /**
  * Runs `cmd` under the heavy lock in its own process group; the group id is recorded in run-start so a resumed
  * driver kills exactly that group and nothing else. Machine time is measured from the moment the lock is held.
  */
-function exec(cmd, base, { pin, quiet, cwd = ROOT, env = {} } = {}) {
+function exec(cmd, base, { tier, pin, quiet, cwd = ROOT, env = {} } = {}) {
   const t0f = `${base}.t0`;
   const waitQuiet = quiet
     ? `for i in $(seq 1 ${PLAN.quietWaitMin * 6}); do awk '{exit !($1 <= ${PLAN.loadMax})}' /proc/loadavg && break; sleep 10; done; awk '{exit !($1 <= ${PLAN.loadMax})}' /proc/loadavg || { echo 'GATE: not quiet' >&2; exit 97; }; `
@@ -122,7 +136,7 @@ function exec(cmd, base, { pin, quiet, cwd = ROOT, env = {} } = {}) {
       cwd,
       detached: true,
       stdio: ['ignore', fd, fd],
-      env: runEnv(process.env, env),
+      env: runEnv(process.env, env, tier),
     });
     put('run-pid', { base, pgid: p.pid });
     const hb = setInterval(beat, 20_000);
@@ -266,7 +280,7 @@ async function runPlain(tier, item, idx, opts = {}) {
   const t = tries(mine(), tier, item.id, idx) + 1;
   const base = logBase(tier, item.id, idx, t);
   put('run-start', { tier, item: item.id, idx, try: t, log: `${base}.log`, load1: loadOf() });
-  const r = await exec(opts.cmd ?? item.cmd, base, opts);
+  const r = await exec(opts.cmd ?? item.cmd, base, { ...opts, tier });
   return { r, base, t };
 }
 const loadOf = () => Number(readFileSync('/proc/loadavg', 'utf8').split(' ')[0]);
@@ -297,6 +311,7 @@ async function tier1Item(tier, item) {
         const rr = await exec(
           `pnpm exec vitest run ${f.file} -t ${JSON.stringify(f.title.split(' ').slice(-6).join(' '))}`,
           `${base}-o18-${again.length}`,
+          { tier: tier.n },
         );
         again.push({ ...f, exit: rr.exit, min: rr.min });
       }
@@ -549,8 +564,8 @@ async function goldens(tier, item, t, base) {
   const diffs = [];
   const exits = [];
   for (const [k, c] of item.cmds.entries()) {
-    const h = await exec(c, `${base}-head-${k}`);
-    const m = await exec(c, `${base}-main-${k}`, { cwd: wt });
+    const h = await exec(c, `${base}-head-${k}`, { tier: tier.n });
+    const m = await exec(c, `${base}-main-${k}`, { tier: tier.n, cwd: wt });
     min += h.min + m.min;
     exits.push([c, h.exit, m.exit]);
     const a = norm(readFileSync(`${base}-head-${k}.log`, 'utf8'));

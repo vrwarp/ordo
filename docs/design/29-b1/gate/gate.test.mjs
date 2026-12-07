@@ -121,24 +121,59 @@ test('status: a voided mutation baseline is a void of tier 2, not a failure', ()
   assert.equal(t2.voids, 1);
 });
 
-// O39: the gate runs this container's Chromium with CHROMIUM_KEEP_GL_SWITCHES=1 (its wrapper then keeps the suite's
-// --use-angle=swiftshader, as CI's browser does). The O35 void patterns stay as a backstop, printed at the start.
-test('O39: the plan sets CHROMIUM_KEEP_GL_SWITCHES=1 and every run gets it, over the caller environment', () => {
+// O39 scoped by O41: the gate runs this container's Chromium with CHROMIUM_KEEP_GL_SWITCHES=1 (its wrapper then keeps
+// the suite's --use-angle=swiftshader, as CI's browser does) for tiers 1-3 only (correctness and goldens). The timing
+// tiers 0, 4 and 5 and tier 6 run without it, as in epoch 2. The O35 void patterns stay as a backstop.
+test('O39/O41: the plan sets CHROMIUM_KEEP_GL_SWITCHES=1 for tiers 1, 2 and 3 only', () => {
   const plan = JSON.parse(readFileSync(new URL('./gate-plan.json', import.meta.url), 'utf8'));
   assert.deepEqual(plan.env, { CHROMIUM_KEEP_GL_SWITCHES: '1' });
-  const e = runEnv(
-    { PATH: '/bin', CHROMIUM_KEEP_GL_SWITCHES: '0' },
-    { PLAYWRIGHT_JSON_OUTPUT_FILE: 'r.json' },
-  );
-  assert.equal(e.CHROMIUM_KEEP_GL_SWITCHES, '1');
-  assert.equal(e.PATH, '/bin');
-  assert.equal(e.PLAYWRIGHT_JSON_OUTPUT_FILE, 'r.json');
-  assert.equal(runEnv({}).CHROMIUM_KEEP_GL_SWITCHES, '1');
+  assert.deepEqual(plan.envTiers, [1, 2, 3]);
 });
 
-test('O39: the start line names the browser setting and the O35 void patterns kept as a backstop', () => {
+test('O41: runs of tiers 1-3 get the switch over the caller environment', () => {
+  for (const tier of [1, 2, 3]) {
+    const e = runEnv(
+      { PATH: '/bin', CHROMIUM_KEEP_GL_SWITCHES: '0' },
+      { PLAYWRIGHT_JSON_OUTPUT_FILE: 'r.json' },
+      tier,
+    );
+    assert.equal(e.CHROMIUM_KEEP_GL_SWITCHES, '1', `tier ${tier}`);
+    assert.equal(e.PATH, '/bin');
+    assert.equal(e.PLAYWRIGHT_JSON_OUTPUT_FILE, 'r.json');
+    assert.equal(runEnv({}, {}, tier).CHROMIUM_KEEP_GL_SWITCHES, '1', `tier ${tier}`);
+  }
+});
+
+test('O41: runs of tiers 0, 4, 5 and 6 run without the switch, even when the caller has it set', () => {
+  for (const tier of [0, 4, 5, 6]) {
+    assert.equal('CHROMIUM_KEEP_GL_SWITCHES' in runEnv({ PATH: '/bin' }, {}, tier), false, `tier ${tier}`);
+    const e = runEnv({ PATH: '/bin', CHROMIUM_KEEP_GL_SWITCHES: '1' }, { X: 'y' }, tier);
+    assert.equal('CHROMIUM_KEEP_GL_SWITCHES' in e, false, `tier ${tier}`);
+    assert.equal(e.PATH, '/bin');
+    assert.equal(e.X, 'y');
+  }
+});
+
+test('O41: a run with no tier is refused, so no run picks the switch up by default', () => {
+  assert.throws(() => runEnv({}), /tier/);
+  assert.throws(() => runEnv({}, {}, 'unit'), /tier/);
+});
+
+test('O41: every exec call in the driver names its tier', () => {
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const calls = [...src.matchAll(/await exec\(([^;]*?)\);/gs)].map((m) => m[1]);
+  assert.ok(calls.length >= 3, `found ${calls.length} exec calls`);
+  for (const c of calls) assert.match(c, /\btier\b/, c);
+  const plain = /async function runPlain\(tier[\s\S]*?exec\(([^;]*?)\);/.exec(src)?.[1] ?? '';
+  assert.match(plain, /\btier\b/, 'runPlain passes its tier to exec');
+});
+
+test('O41: the start line names the tiers with the switch and those without, and the O35 backstop', () => {
   const l = envLine();
-  assert.match(l, /^GATE: runs with CHROMIUM_KEEP_GL_SWITCHES=1 \(O39\)/);
+  assert.match(
+    l,
+    /^GATE: tiers 1, 2, 3 run with CHROMIUM_KEEP_GL_SWITCHES=1 \(O39, O41\); tiers 0, 4, 5, 6(, \d+)* without/,
+  );
   assert.match(l, /void patterns kept as a backstop \(O35\): browser-crash, compositor, hub-start/);
   // the backstop itself is unchanged
   assert.equal(voidReason([golden]), 'compositor');
