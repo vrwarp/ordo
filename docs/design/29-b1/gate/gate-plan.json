@@ -1,0 +1,228 @@
+{
+  "about": "B1 release gate plan (rebuild plan section 5, Q134, Q137, guidance 27). Data read by gate.mjs; fixed before a gate starts at a code key (its hash is in gate-start). ceilingMin covers the blocking tiers 1-5 only (Q137); tiers 6-8 are evidence after them on the same code key.",
+  "ceilingMin": 720,
+  "blockingTiers": [1, 2, 3, 4, 5],
+  "loadMax": 1.5,
+  "quietWaitMin": 10,
+  "interruptCap": 3,
+  "voids": {
+    "about": "Q134: the fixed, code-checked list of environment reasons. A failed test is void only when one of its error messages matches its reason's pattern; at most 2 per 30 judged runs of an item (cap = 2 x ceil(judged / 30)); each void is replaced by one re-run and listed in the PR.",
+    "perThirty": 2,
+    "reasons": {
+      "browser-crash": "Target page, context or browser has been closed|[Bb]rowser has (been )?disconnected|Page crashed|Target crashed|browserType\\.launch: ",
+      "compositor": "WebGPU device lost \\d+ times in a minute|compositor (was )?not acquired|requestAdapter\\(\\) returned null",
+      "hub-start": "hub did not start|Timed out waiting \\d+ms from config\\.webServer|webServer.*exited|Process from config\\.webServer"
+    }
+  },
+  "loadSensitive": {
+    "about": "O18: pre-existing wall-clock unit tests, identical on main. A failure of one of these alone is re-run once alone and reported as load-sensitive; any other failure is red.",
+    "tests": [
+      { "file": "apps/hub/test/review2.test.ts", "title": "a runaway parse fails inside its worker" },
+      {
+        "file": "packages/pptx-scene/src/smartart.test.ts",
+        "title": "SmartArt from its drawing cache \\(M6\\)"
+      }
+    ]
+  },
+  "mutations": {
+    "worktree": "/home/user/wt/Gate-mut",
+    "unitChunk": 20,
+    "sampleUnit": 6,
+    "sampleE2e": ["m11"]
+  },
+  "tiers": [
+    {
+      "n": 1,
+      "items": [
+        { "id": "lint", "cmd": "pnpm lint", "estMin": 1 },
+        { "id": "typecheck", "cmd": "pnpm typecheck", "estMin": 4 },
+        { "id": "unit", "kind": "vitest", "cmd": "ORDO_CI=1 pnpm test", "estMin": 10 },
+        {
+          "id": "build",
+          "cmd": "pnpm build && ORDO_VM=off pnpm build:pages",
+          "then": "pin-dist",
+          "estMin": 4
+        },
+        {
+          "id": "bundle",
+          "cmd": "node tools/bundle-report.mjs --check --json test-results/bundle.json",
+          "estMin": 1
+        }
+      ]
+    },
+    { "n": 2, "kind": "mutations" },
+    {
+      "n": 3,
+      "items": [
+        {
+          "id": "e2e-chromium",
+          "kind": "playwright",
+          "about": "CI's shards 1/2 and 2/2, Chromium part, run whole (local shard slices are not CI's; no WebKit here: webkit-ipad and webkit-ipad-portrait are CI only).",
+          "cmd": "ORDO_E2E_NO_PICTURE_ARMS=1 pnpm e2e --project=chromium --grep-invert '@nightly(\\s|$)' --retries=0 --forbid-only --reporter=list,json",
+          "estMin": 45
+        },
+        {
+          "id": "picture-arms",
+          "kind": "playwright",
+          "everyListed": true,
+          "about": "ci.yml picture-arms: the untagged arms on the hub without LibreOffice, retries 0; every listed arm ran and passed (tools/arms-ran.mjs).",
+          "list": "pnpm e2e --list --project=chromium --grep-invert '@nightly(\\s|$)' e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
+          "cmd": "pnpm e2e --project=chromium --grep-invert '@nightly(\\s|$)' --retries=0 --forbid-only --reporter=list,json e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
+          "estMin": 30
+        },
+        {
+          "id": "phones",
+          "kind": "playwright",
+          "about": "ci.yml e2e-phones without webkit-iphone (no WebKit here: CI only).",
+          "cmd": "pnpm e2e --project=chromium-android --project=chromium-tablet --retries=0 --forbid-only --reporter=list,json",
+          "estMin": 5
+        },
+        {
+          "id": "shell",
+          "kind": "playwright",
+          "noSkips": true,
+          "cmd": "xvfb-run -a pnpm e2e --project=electron-shell --retries=0 --forbid-only --reporter=list,json",
+          "estMin": 2
+        },
+        {
+          "id": "fidelity-pro7",
+          "cmd": "pnpm --filter @ordo/pro7-fidelity start -- --corpus --out test-results/pro7-fidelity --baseline tools/pro7-fidelity/pro7-baseline.json --ratchet",
+          "estMin": 6
+        },
+        { "id": "fidelity-census", "cmd": "pnpm --filter @ordo/pptx-fidelity census:ratchet", "estMin": 5 },
+        {
+          "id": "goldens-local",
+          "kind": "goldens",
+          "about": "No Docker daemon: the three golden commands at head and in a worktree of origin/main, outputs compared line by line after removing timing figures; equal = no change seen (not a pass); the pinned-container CI job is the gate.",
+          "mainWorktree": "/home/user/wt/Gate-main",
+          "cmds": [
+            "pnpm --filter @ordo/renderer golden",
+            "pnpm --filter @ordo/renderer late-font",
+            "pnpm --filter @ordo/renderer golden:compositor"
+          ],
+          "estMin": 12
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "roundRobin": true,
+      "about": "no-LO 1080 arms, 4 CPUs. Commands are timed by tier 0; the verdict parser for arms belongs to the group that runs tier 4.",
+      "items": [
+        {
+          "id": "H-nolo",
+          "n": 15,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm H: the first GO'"
+        },
+        {
+          "id": "L-nolo",
+          "n": 15,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm L: rapid'"
+        },
+        {
+          "id": "I-nolo",
+          "n": 15,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm I: '"
+        },
+        {
+          "id": "P1-nolo",
+          "n": 10,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'P1 '"
+        },
+        {
+          "id": "Q",
+          "n": 1,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm Q2?: '"
+        },
+        {
+          "id": "S7",
+          "n": 1,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'S7[a-d]: '"
+        },
+        {
+          "id": "stall",
+          "n": 1,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'stall S'"
+        },
+        {
+          "id": "liveSince",
+          "n": 1,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'S7[ef] liveSince'"
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "roundRobin": true,
+      "pin": "0,1",
+      "about": "LO 1080 arms at taskset 0,1 (M and N-nolo on the hub without LibreOffice).",
+      "items": [
+        {
+          "id": "H-lo",
+          "n": 30,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'arm H: the first GO'"
+        },
+        {
+          "id": "L-lo",
+          "n": 30,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'arm L: rapid'"
+        },
+        {
+          "id": "I-lo",
+          "n": 30,
+          "rule": "q118",
+          "kMax": 5,
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'arm I: '"
+        },
+        {
+          "id": "P1-lo",
+          "n": 10,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'P1 '"
+        },
+        {
+          "id": "JK",
+          "n": 2,
+          "rule": "zero",
+          "about": "J and K, pictures on and ?picture=off sides (n 2: on and off; the off command is fixed by the tier-5 group, timed here as the same arms)",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'arm [JK]: '"
+        },
+        {
+          "id": "M",
+          "n": 1,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm M: '"
+        },
+        {
+          "id": "N-lo",
+          "n": 1,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'arm N: 222'"
+        },
+        {
+          "id": "N-nolo",
+          "n": 1,
+          "rule": "zero",
+          "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender.spec.ts -g 'arm N: 222'"
+        }
+      ]
+    },
+    {
+      "n": 6,
+      "evidence": true,
+      "about": "3840 arms: report-only by O32 except arm N's memory gate (O34); outside the ceiling by Q137 only where print-only"
+    },
+    { "n": 7, "evidence": true, "about": "pptx-media.spec.ts:133 x20, head vs main, printed" },
+    { "n": 8, "evidence": true, "about": "overload check at 1080" }
+  ]
+}

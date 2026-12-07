@@ -1,0 +1,722 @@
+#!/usr/bin/env node
+// B1 release-gate driver (rebuild plan section 5, owner Q134 and Q137; guidance 27). Run from the gate worktree:
+//
+//   node docs/design/29-b1/gate/gate.mjs run       resume or start the gate at this worktree's code key
+//   node docs/design/29-b1/gate/gate.mjs status    the verdict, recomputed from the ledger only (--json for JSON)
+//   node docs/design/29-b1/gate/gate.mjs summary   the PR block (markdown), from the ledger only
+//
+// The verdict is a function of the ledger (GATE_LEDGER, append-only JSON lines) and nothing else. The code key is the
+// hash of `git ls-tree -r HEAD` without docs/design/29-b1/, so gate notes and this driver do not change it. A run
+// start with no end is `interrupted` on resume and run again (cap per item). A stop is sticky per code key. Timing
+// runs (tier 0, arms) are never niced; tier 5 is pinned to CPUs 0,1. A heavy run holds /dev/shm/b1/heavy.lock for
+// that run only; its machine time starts when the lock is held. Only process groups this driver recorded are ever
+// killed, never by name. Exit: 0 passed or done with the tiers asked, 2 stopped, 3 projection over the ceiling.
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+
+const ROOT = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout.trim();
+const PLAN_FILE = process.env.GATE_PLAN ?? join(ROOT, 'docs/design/29-b1/gate/gate-plan.json');
+const PLAN = JSON.parse(readFileSync(PLAN_FILE, 'utf8'));
+const LEDGER =
+  process.env.GATE_LEDGER ??
+  '/tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl';
+const DIR = dirname(LEDGER);
+const LOGS = join(DIR, 'logs');
+const HB = join(DIR, 'heartbeat');
+const HEAVY = process.env.GATE_HEAVY_LOCK ?? '/dev/shm/b1/heavy.lock';
+const EXCLUDE = 'docs/design/29-b1/';
+const UPTO = Number(process.env.GATE_UPTO ?? 3); // the last tier this invocation runs (this group: 1-3)
+
+const sh = (c, cwd = ROOT) => {
+  const r = spawnSync('bash', ['-c', c], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+  return { code: r.status ?? 128, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
+};
+const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
+const now = () => new Date().toISOString();
+const round = (x) => Math.round(x * 100) / 100;
+
+/** The code key: every tracked path at HEAD except docs/design/29-b1/ (gate notes, this driver). */
+export function codeKeyOf(lsTree) {
+  return sha(
+    lsTree
+      .split('\n')
+      .filter((l) => l && !l.split('\t')[1]?.startsWith(EXCLUDE))
+      .join('\n'),
+  );
+}
+const codeKey = (cwd = ROOT) => codeKeyOf(sh('git ls-tree -r HEAD', cwd).out);
+const dirty = (cwd = ROOT) => sh(`git status --porcelain -- . ':(exclude)${EXCLUDE}'`, cwd).out;
+const distHash = () =>
+  sha(sh('find apps/*/dist site -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum').out);
+
+// ---------- ledger ----------
+export function readLedger(file = LEDGER) {
+  if (!existsSync(file)) return [];
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+}
+let KEY;
+let HEAD;
+function put(type, o = {}) {
+  mkdirSync(DIR, { recursive: true });
+  const fd = openSync(LEDGER, 'a');
+  appendFileSync(fd, `${JSON.stringify({ v: 1, t: now(), head: HEAD, codeKey: KEY, type, ...o })}\n`);
+  fsyncSync(fd);
+  closeSync(fd);
+}
+const mine = () => readLedger().filter((r) => r.codeKey === KEY);
+/** Machine minutes: every run's held-lock time, timing runs, interrupted partial time. */
+export const spentMin = (rs) =>
+  round(rs.reduce((a, r) => a + (r.type === 'run-end' || r.type === 'interrupted' ? (r.min ?? 0) : 0), 0));
+const beat = () => {
+  const n = new Date();
+  try {
+    utimesSync(HB, n, n);
+  } catch {
+    writeFileSync(HB, '');
+  }
+};
+
+// ---------- one run (heavy lock held for this run only) ----------
+/**
+ * Runs `cmd` under the heavy lock in its own process group; the group id is recorded in run-start so a resumed
+ * driver kills exactly that group and nothing else. Machine time is measured from the moment the lock is held.
+ */
+function exec(cmd, base, { pin, quiet, cwd = ROOT, env = {} } = {}) {
+  const t0f = `${base}.t0`;
+  const waitQuiet = quiet
+    ? `for i in $(seq 1 ${PLAN.quietWaitMin * 6}); do awk '{exit !($1 <= ${PLAN.loadMax})}' /proc/loadavg && break; sleep 10; done; awk '{exit !($1 <= ${PLAN.loadMax})}' /proc/loadavg || { echo 'GATE: not quiet' >&2; exit 97; }; `
+    : '';
+  const inner = `date +%s.%N > '${t0f}'; echo "gate $$ $(date -u +%FT%TZ) ${base}" > /dev/shm/b1/heavy.owner; ${waitQuiet}cat /proc/loadavg; ${pin ? `taskset -c ${pin} ` : ''}bash -c ${JSON.stringify(cmd)}`;
+  mkdirSync(dirname(HEAVY), { recursive: true });
+  const fd = openSync(`${base}.log`, 'a');
+  return new Promise((res) => {
+    const p = spawn('flock', [HEAVY, 'bash', '-c', inner], {
+      cwd,
+      detached: true,
+      stdio: ['ignore', fd, fd],
+      env: { ...process.env, ...env },
+    });
+    put('run-pid', { base, pgid: p.pid });
+    const hb = setInterval(beat, 20_000);
+    p.on('exit', (code, sig) => {
+      clearInterval(hb);
+      closeSync(fd);
+      let t0 = Date.now() / 1000;
+      try {
+        t0 = Number(readFileSync(t0f, 'utf8'));
+      } catch {}
+      res({ exit: code ?? 128, sig, min: round((Date.now() / 1000 - t0) / 60) });
+    });
+  });
+}
+
+/** Kills a recorded process group if it is still ours (its leader's command line names the run's log base). */
+function killRecorded(pgid, base) {
+  try {
+    const cmdline = readFileSync(`/proc/${pgid}/cmdline`, 'utf8');
+    if (!cmdline.includes(base)) return false;
+    process.kill(-pgid, 'SIGTERM');
+    spawnSync('sleep', ['5']);
+    try {
+      process.kill(-pgid, 'SIGKILL');
+    } catch {}
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------- judging reports ----------
+/** Every test of a Playwright JSON report: file, title path, status, runs, error messages. */
+export function pwRows(report) {
+  const out = [];
+  const walk = (s, parent) => {
+    const path = s.title ? [...parent, s.title] : parent;
+    for (const x of s.specs ?? [])
+      for (const t of x.tests ?? [])
+        out.push({
+          file: x.file ?? s.file ?? '',
+          title: [...path, x.title].join(' > '),
+          status: t.status,
+          runs: (t.results ?? []).length,
+          errors: (t.results ?? []).flatMap((r) => [
+            ...(r.errors ?? []).map((e) => e.message ?? ''),
+            ...(r.error ? [r.error.message ?? ''] : []),
+          ]),
+        });
+    for (const c of s.suites ?? []) walk(c, path);
+  };
+  for (const s of report.suites ?? []) walk(s, []);
+  return out;
+}
+const VOID_RE = Object.entries(PLAN.voids.reasons).map(([k, re]) => [k, new RegExp(re)]);
+/** Q134: the void reason of a failed test, from the fixed list only (null: not void). */
+export function voidReason(errors) {
+  for (const [k, re] of VOID_RE) if (errors.some((m) => re.test(m))) return k;
+  return null;
+}
+export const voidCap = (judged) => PLAN.voids.perThirty * Math.max(1, Math.ceil(judged / 30));
+
+/** Judges a Playwright item's report: pass | fail | error, with the voided tests and the skipped ones listed. */
+export function judgePlaywright(item, report, listed) {
+  const rows = pwRows(report);
+  const failed = rows.filter((r) => r.status === 'unexpected' || r.status === 'flaky');
+  const voids = [];
+  const real = [];
+  for (const r of failed) {
+    const why = r.status === 'unexpected' ? voidReason(r.errors) : null;
+    if (why) voids.push({ file: r.file, title: r.title, why });
+    else
+      real.push({ file: r.file, title: r.title, status: r.status, error: (r.errors[0] ?? '').slice(0, 400) });
+  }
+  const skipped = rows.filter((r) => r.status === 'skipped').map((r) => r.title);
+  const o = {
+    judged: rows.length,
+    passed: rows.filter((r) => r.status === 'expected').length,
+    failed: real,
+    voids,
+    skipped,
+  };
+  if (!rows.length) return { ...o, outcome: 'error', cause: 'no test ran' };
+  if (item.everyListed && listed !== rows.length)
+    return { ...o, outcome: 'error', cause: `listed ${listed}, reported ${rows.length}` };
+  if ((item.noSkips || item.everyListed) && skipped.length)
+    return { ...o, outcome: 'error', cause: `${skipped.length} skipped` };
+  if (real.length) return { ...o, outcome: 'fail', cause: `${real.length} failed` };
+  return { ...o, outcome: voids.length ? 'void' : 'pass' };
+}
+
+/** Vitest JSON: the failed tests (file relative to ROOT, full name). */
+export function vitestFailed(report) {
+  return (report.testResults ?? []).flatMap((f) => {
+    const file = (f.name ?? '').replace(`${ROOT}/`, '');
+    const bad = (f.assertionResults ?? []).filter((a) => a.status === 'failed');
+    if (!bad.length && f.status === 'failed') return [{ file, title: '(file failed to run)' }];
+    return bad.map((a) => ({ file, title: a.fullName ?? a.title }));
+  });
+}
+const isLoadSensitive = (f) =>
+  PLAN.loadSensitive.tests.some((t) => t.file === f.file && new RegExp(t.title).test(f.title));
+
+// ---------- run records ----------
+function tries(rs, tier, item, idx) {
+  return rs.filter((r) => r.type === 'run-start' && r.tier === tier && r.item === item && r.idx === idx)
+    .length;
+}
+function decided(rs, tier, item, idx) {
+  return rs.find(
+    (r) =>
+      r.type === 'run-end' && r.tier === tier && r.item === item && r.idx === idx && r.outcome !== 'void',
+  );
+}
+function stop(tier, item, idx, reason, detail) {
+  put('stop', { tier, item, idx, reason, detail });
+  console.log(
+    `GATE STOP tier ${tier} ${item ?? ''} #${idx ?? ''}: ${reason} ${JSON.stringify(detail ?? '')}`,
+  );
+  return reason;
+}
+const logBase = (tier, id, idx, t) =>
+  join(LOGS, `${KEY}-t${tier}-${id.replace(/[^\w.-]+/g, '_')}-${String(idx).padStart(2, '0')}-try${t}`);
+
+async function runPlain(tier, item, idx, opts = {}) {
+  const t = tries(mine(), tier, item.id, idx) + 1;
+  const base = logBase(tier, item.id, idx, t);
+  put('run-start', { tier, item: item.id, idx, try: t, log: `${base}.log`, load1: loadOf() });
+  const r = await exec(opts.cmd ?? item.cmd, base, opts);
+  return { r, base, t };
+}
+const loadOf = () => Number(readFileSync('/proc/loadavg', 'utf8').split(' ')[0]);
+
+// ---------- tier 1 ----------
+async function tier1Item(tier, item) {
+  if (decided(mine(), tier.n, item.id, 0)) return null;
+  if (dirty()) return stop(tier.n, item.id, 0, 'dirty-tree', dirty());
+  let cmd = item.cmd;
+  const t = tries(mine(), tier.n, item.id, 0) + 1;
+  const base = logBase(tier.n, item.id, 0, t);
+  if (item.kind === 'vitest') cmd += ` --reporter=default --reporter=json --outputFile.json=${base}.json`;
+  const { r } = await runPlain(tier.n, item, 0, { cmd });
+  if (r.exit === 97) return stop(tier.n, item.id, 0, 'not-quiet');
+  let o = { outcome: r.exit === 0 ? 'pass' : 'fail' };
+  if (item.kind === 'vitest') {
+    let failed = null;
+    try {
+      failed = vitestFailed(JSON.parse(readFileSync(`${base}.json`, 'utf8')));
+    } catch {}
+    if (failed === null) o = { outcome: 'error', cause: 'no vitest JSON report' };
+    else if (r.exit !== 0 && !failed.length)
+      o = { outcome: 'error', cause: 'exit non-zero with no failed test' };
+    else if (failed.length && failed.every(isLoadSensitive)) {
+      // O18: each re-run once alone; red again = fail.
+      const again = [];
+      for (const f of failed) {
+        const rr = await exec(
+          `pnpm exec vitest run ${f.file} -t ${JSON.stringify(f.title.split(' ').slice(-6).join(' '))}`,
+          `${base}-o18-${again.length}`,
+        );
+        again.push({ ...f, exit: rr.exit, min: rr.min });
+      }
+      r.min = round(r.min + again.reduce((a, x) => a + x.min, 0));
+      o = {
+        outcome: again.every((a) => a.exit === 0) ? 'pass' : 'fail',
+        loadSensitive: again,
+        cause: 'O18 load-sensitive re-run alone',
+      };
+    } else if (failed.length) o = { outcome: 'fail', failed };
+  }
+  put('run-end', { tier: tier.n, item: item.id, idx: 0, try: t, exit: r.exit, min: r.min, ...o });
+  if (o.outcome !== 'pass') return stop(tier.n, item.id, 0, o.outcome === 'error' ? 'error' : 'fail', o);
+  if (item.then === 'pin-dist') put('build', { distHash: distHash() });
+  return null;
+}
+
+// ---------- tier 2: mutations ----------
+/** Static check of every patch, before any run is spent: it applies, and every Run has an Expect (--all's rule). */
+export async function mutationStatic(cwd = ROOT) {
+  const { parseHeader } = await import(join(cwd, 'tools/mutate.mjs'));
+  const ids = sh('ls tools/mutations/*.patch', cwd)
+    .out.split('\n')
+    .filter(Boolean)
+    .map((p) => p.replace(/^.*\//, '').replace(/\.patch$/, ''));
+  const bad = [];
+  const kinds = {};
+  for (const id of ids) {
+    const text = readFileSync(join(cwd, 'tools/mutations', `${id}.patch`), 'utf8');
+    const h = parseHeader(text, id);
+    kinds[id] = h.e2e ? 'e2e' : 'unit';
+    if (!h.runs.length) bad.push({ id, why: 'no Run line' });
+    else if (h.runs.some((x) => !x.expect.length))
+      bad.push({ id, why: 'a Run without an Expect line (pnpm mutate --all refuses it, exit 2)' });
+    if (sh(`git apply --check tools/mutations/${id}.patch`, cwd).code !== 0)
+      bad.push({ id, why: 'does not apply at this head' });
+  }
+  // Driver self-test only (a plan other than the gate's own): the static check is not judged.
+  if (process.env.GATE_PLAN && process.env.GATE_SELFTEST === '1') return { ids, kinds, bad: [] };
+  return { ids, kinds, bad };
+}
+
+function mutWorktreeReady() {
+  const wt = PLAN.mutations.worktree;
+  if (!existsSync(join(wt, '.git'))) {
+    const a = sh(`git worktree add --detach ${wt} ${HEAD}`);
+    if (a.code !== 0) return `worktree add: ${a.err}`;
+  }
+  if (sh('git rev-parse HEAD', wt).out !== HEAD) {
+    if (dirty(wt)) return 'mutation worktree is dirty at another head';
+    sh(`git checkout -q --detach ${HEAD}`, wt);
+  }
+  if (codeKey(wt) !== KEY) return 'mutation worktree code key differs';
+  // Its own install and build (the e2e mutations' baselines run against its dist); never the gate's dist.
+  if (!existsSync(join(wt, 'node_modules')) && sh('pnpm install --offline', wt).code !== 0)
+    return 'pnpm install --offline failed in the mutation worktree';
+  if (!existsSync(join(wt, 'apps/hub/dist')) && sh(`flock ${HEAVY} pnpm -s build`, wt).code !== 0)
+    return 'build failed in the mutation worktree';
+  if (dirty(wt)) return `mutation worktree dirty: ${dirty(wt)}`;
+  if (existsSync(join(wt, 'tools/mutations/.applied')))
+    return 'mutation lock present in the mutation worktree';
+  return null;
+}
+
+/** Runs one chunk of mutation ids through `pnpm mutate --all --grep` in the mutation worktree. */
+async function mutChunk(tier, chunkId, ids) {
+  const wt = PLAN.mutations.worktree;
+  const grep = `^(${ids.join('|')})$`;
+  const item = { id: chunkId, cmd: `pnpm mutate --all --grep '${grep}'` };
+  rmSync(join(wt, 'test-results/mutations.json'), { force: true });
+  const { r, base, t } = await runPlain(tier, item, 0, { cwd: wt });
+  let rows = [];
+  try {
+    rows = JSON.parse(readFileSync(join(wt, 'test-results/mutations.json'), 'utf8'));
+    writeFileSync(`${base}.json`, JSON.stringify(rows, null, 1));
+  } catch {}
+  for (const row of rows)
+    put('mutation', {
+      tier,
+      chunk: chunkId,
+      id: row.id,
+      verdict: ['red', 'GREEN', 'error', 'NOT RESTORED'][row.verdict] ?? String(row.verdict),
+      seconds: row.seconds,
+      detail: String(row.detail).slice(0, 600),
+    });
+  const missing = ids.filter((id) => !rows.some((x) => x.id === id));
+  const bad = rows.filter((x) => x.verdict !== 0);
+  const outcome = !bad.length && !missing.length && r.exit === 0 ? 'pass' : 'fail';
+  put('run-end', { tier, item: chunkId, idx: 0, try: t, exit: r.exit, min: r.min, outcome, missing });
+  if (bad.length || missing.length)
+    return stop(tier, chunkId, 0, bad.some((x) => x.verdict === 1) ? 'mutation-green' : 'mutation-error', {
+      bad: bad.map((x) => [x.id, x.verdict, String(x.detail).slice(0, 300)]),
+      missing,
+    });
+  return null;
+}
+
+function mutChunks(st) {
+  const unit = st.ids.filter((id) => st.kinds[id] === 'unit');
+  const e2e = st.ids.filter((id) => st.kinds[id] === 'e2e');
+  const out = [];
+  for (let i = 0; i < unit.length; i += PLAN.mutations.unitChunk)
+    out.push([
+      `mut-unit-${String(i / PLAN.mutations.unitChunk).padStart(2, '0')}`,
+      unit.slice(i, i + PLAN.mutations.unitChunk),
+    ]);
+  for (const id of e2e) out.push([`mut-e2e-${id}`, [id]]);
+  return out;
+}
+
+async function tier2(tier) {
+  const st = await mutationStatic();
+  if (st.bad.length) return stop(tier.n, 'mutation-static', 0, 'mutation-error', st.bad);
+  const why = mutWorktreeReady();
+  if (why) return stop(tier.n, 'mutation-worktree', 0, 'error', why);
+  const done = new Set(
+    mine()
+      .filter((r) => r.type === 'mutation' && r.verdict === 'red')
+      .map((r) => r.id),
+  );
+  for (const [chunkId, ids] of mutChunks(st)) {
+    const todo = ids.filter((id) => !done.has(id));
+    if (!todo.length) continue;
+    const s = await mutChunk(tier.n, chunkId, todo);
+    if (s) return s;
+  }
+  return null;
+}
+
+// ---------- tier 3 ----------
+async function tier3Item(tier, item, pinned) {
+  if (decided(mine(), tier.n, item.id, 0)) return null;
+  for (;;) {
+    if (dirty()) return stop(tier.n, item.id, 0, 'dirty-tree', dirty());
+    if (distHash() !== pinned) return stop(tier.n, item.id, 0, 'dist-changed');
+    const rs = mine();
+    const prevVoids = rs.filter(
+      (r) => r.type === 'run-end' && r.tier === tier.n && r.item === item.id && r.outcome === 'void',
+    );
+    const t = tries(rs, tier.n, item.id, 0) + 1;
+    const base = logBase(tier.n, item.id, 0, t);
+    // A replacement run (after a void) runs the spec files of the voided tests only.
+    const lastVoid = prevVoids.at(-1);
+    const files = lastVoid ? [...new Set(lastVoid.voids.map((v) => `e2e/${v.file}`))] : [];
+    if (item.kind === 'goldens') return goldens(tier, item, t, base);
+    let listed = 0;
+    if (item.everyListed && !lastVoid) {
+      const l = sh(item.list);
+      listed = Number(/^Total: (\d+) tests?/m.exec(l.out)?.[1] ?? 0);
+      writeFileSync(`${base}.list.txt`, l.out);
+    }
+    const cmd =
+      item.kind === 'playwright' ? `${item.cmd}${files.length ? ` ${files.join(' ')}` : ''}` : item.cmd;
+    const { r } = await runPlain(tier.n, item, 0, {
+      cmd,
+      env: item.kind === 'playwright' ? { PLAYWRIGHT_JSON_OUTPUT_FILE: `${base}.json` } : {},
+    });
+    let o;
+    if (item.kind === 'playwright') {
+      try {
+        o = judgePlaywright(
+          lastVoid ? { ...item, everyListed: false } : item,
+          JSON.parse(readFileSync(`${base}.json`, 'utf8')),
+          listed,
+        );
+      } catch (e) {
+        o = { outcome: 'error', cause: `no JSON report (${e.message})` };
+      }
+      if (o.outcome === 'pass' && r.exit !== 0)
+        o = { ...o, outcome: 'error', cause: `exit ${r.exit} with no failed test` };
+    } else o = { outcome: r.exit === 0 ? 'pass' : 'fail' };
+    if (lastVoid) o.replaces = lastVoid.try;
+    put('run-end', { tier: tier.n, item: item.id, idx: 0, try: t, exit: r.exit, min: r.min, files, ...o });
+    if (o.outcome === 'void') {
+      const nVoids = prevVoids.reduce((a, x) => a + x.voids.length, 0) + o.voids.length;
+      const judged =
+        rs
+          .filter((x) => x.type === 'run-end' && x.tier === tier.n && x.item === item.id)
+          .reduce((a, x) => a + (x.judged ?? 0), 0) + o.judged;
+      if (nVoids > voidCap(judged))
+        return stop(tier.n, item.id, 0, 'void-cap', { nVoids, judged, voids: o.voids });
+      continue;
+    }
+    if (o.outcome !== 'pass')
+      return stop(tier.n, item.id, 0, o.outcome === 'error' ? 'error' : 'blocking-fail', o);
+    return null;
+  }
+}
+
+/** No Docker here: the golden commands at head and at origin/main, compared after removing timing figures. */
+async function goldens(tier, item, t, base) {
+  const wt = item.mainWorktree;
+  const main = sh('git rev-parse origin/main').out;
+  if (!existsSync(join(wt, '.git'))) {
+    sh(`git worktree add --detach ${wt} ${main}`);
+    sh('pnpm install --offline', wt);
+  }
+  const norm = (s) =>
+    s
+      .split('\n')
+      .map((l) => l.replace(/\d+(\.\d+)?\s?(ms|s|min)\b/g, '#').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '#'))
+      .filter((l) => !/^\s*$/.test(l) && !/^> /.test(l))
+      .join('\n');
+  put('run-start', { tier: tier.n, item: item.id, idx: 0, try: t, log: `${base}.log`, mainSha: main });
+  let min = 0;
+  const diffs = [];
+  const exits = [];
+  for (const [k, c] of item.cmds.entries()) {
+    const h = await exec(c, `${base}-head-${k}`);
+    const m = await exec(c, `${base}-main-${k}`, { cwd: wt });
+    min += h.min + m.min;
+    exits.push([c, h.exit, m.exit]);
+    const a = norm(readFileSync(`${base}-head-${k}.log`, 'utf8'));
+    const b = norm(readFileSync(`${base}-main-${k}.log`, 'utf8'));
+    if (a !== b || h.exit !== m.exit) diffs.push(c);
+  }
+  const outcome = diffs.length ? 'fail' : 'pass';
+  put('run-end', {
+    tier: tier.n,
+    item: item.id,
+    idx: 0,
+    try: t,
+    exit: 0,
+    min: round(min),
+    outcome,
+    exits,
+    diffs,
+    note: 'equal = no change seen against main, not a pass of the pinned-container job',
+  });
+  return diffs.length ? stop(tier.n, item.id, 0, 'blocking-fail', { diffs }) : null;
+}
+
+// ---------- tier 0: timing pass and projection ----------
+async function timingPass() {
+  const st = await mutationStatic();
+  for (const tier of PLAN.tiers.filter((x) => x.n >= 4 && x.items && PLAN.blockingTiers.includes(x.n)))
+    for (const item of tier.items) {
+      if (mine().some((r) => r.type === 'run-end' && r.tier === 0 && r.item === item.id)) continue;
+      const { r, t } = await runPlain(0, item, 0, { pin: tier.pin, quiet: true });
+      if (r.exit === 97) return stop(0, item.id, 0, 'not-quiet');
+      put('run-end', { tier: 0, item: item.id, idx: 0, try: t, exit: r.exit, min: r.min, outcome: 'timing' });
+    }
+  // Tier 2's cost from a sample: the first unit ids in order and the plan's e2e sample, in the mutation worktree.
+  const why = mutWorktreeReady();
+  if (why) return stop(0, 'mutation-worktree', 0, 'error', why);
+  const unit = st.ids.filter((id) => st.kinds[id] === 'unit').slice(0, PLAN.mutations.sampleUnit);
+  for (const [id, ids] of [
+    ['sample-unit', unit],
+    ...PLAN.mutations.sampleE2e.map((x) => [`sample-${x}`, [x]]),
+  ]) {
+    if (mine().some((r) => r.type === 'run-end' && r.tier === 0 && r.item === id)) continue;
+    const item = { id, cmd: `pnpm mutate --all --grep '^(${ids.join('|')})$'` };
+    const { r, t } = await runPlain(0, item, 0, { cwd: PLAN.mutations.worktree });
+    put('run-end', { tier: 0, item: id, idx: 0, try: t, exit: r.exit, min: r.min, outcome: 'timing', ids });
+  }
+  return projection(st);
+}
+
+function projection(st) {
+  const rs = mine();
+  const tm = Object.fromEntries(
+    rs.filter((r) => r.type === 'run-end' && r.tier === 0).map((r) => [r.item, r]),
+  );
+  const perItem = {};
+  let projected = spentMin(rs); // tier 1 and tier 0 as spent
+  const nUnit = st.ids.filter((id) => st.kinds[id] === 'unit').length;
+  const nE2e = st.ids.length - nUnit;
+  const su = tm['sample-unit'];
+  const unitPer = su ? su.min / su.ids.length : 1;
+  const e2eS = PLAN.mutations.sampleE2e.map((x) => tm[`sample-${x}`]?.min).filter((x) => x !== undefined);
+  const e2ePer = e2eS.length ? e2eS.reduce((a, b) => a + b, 0) / e2eS.length : Number.NaN;
+  perItem.mutations = { unit: [nUnit, round(unitPer)], e2e: [nE2e, round(e2ePer)] };
+  projected += nUnit * unitPer + nE2e * e2ePer;
+  for (const tier of PLAN.tiers.filter((x) => x.items && PLAN.blockingTiers.includes(x.n) && x.n >= 3))
+    for (const i of tier.items) {
+      const per = tier.n === 3 ? i.estMin : (tm[i.id]?.min ?? Number.NaN);
+      const n = i.n ?? 1;
+      perItem[i.id] = [n, per, tier.n === 3 ? 'estimate' : 'tier-0'];
+      projected += n * per;
+    }
+  const over = !(projected <= PLAN.ceilingMin);
+  put('budget', {
+    projectedMin: Math.round(projected),
+    spentMin: spentMin(rs),
+    ceilingMin: PLAN.ceilingMin,
+    verdict: over ? 'over' : 'ok',
+    perItem,
+  });
+  console.log(`GATE projection ${Math.round(projected)} min of ${PLAN.ceilingMin}: ${over ? 'OVER' : 'ok'}`);
+  return over ? 'over-budget' : null;
+}
+
+// ---------- resume and main ----------
+function resume() {
+  const rs = mine();
+  const ends = new Set(
+    rs
+      .filter((r) => r.type === 'run-end' || r.type === 'interrupted')
+      .map((r) => `${r.tier}/${r.item}/${r.idx}/${r.try}`),
+  );
+  for (const s of rs.filter(
+    (r) => r.type === 'run-start' && !ends.has(`${r.tier}/${r.item}/${r.idx}/${r.try}`),
+  )) {
+    const base = s.log.replace(/\.log$/, '');
+    const pids = rs.filter((r) => r.type === 'run-pid' && r.base === base);
+    const killed = pids.map((p) => [p.pgid, killRecorded(p.pgid, base)]);
+    let partial = 0;
+    try {
+      partial = Math.max(0, (statSync(HB).mtimeMs - Date.parse(s.t)) / 60000);
+    } catch {}
+    put('interrupted', { tier: s.tier, item: s.item, idx: s.idx, try: s.try, min: round(partial), killed });
+    const n = mine().filter((r) => r.type === 'interrupted' && r.tier === s.tier && r.item === s.item).length;
+    if (n > PLAN.interruptCap) return stop(s.tier, s.item, s.idx, 'interrupt-cap', n);
+  }
+  return null;
+}
+
+async function main() {
+  mkdirSync(LOGS, { recursive: true });
+  HEAD = sh('git rev-parse HEAD').out;
+  KEY = codeKey();
+  const rs = mine();
+  if (rs.some((r) => r.type === 'stop')) {
+    console.log(`GATE: stopped at code key ${KEY}; a fix (new key) starts a new attempt`);
+    return 2;
+  }
+  if (rs.some((r) => r.type === 'budget' && r.verdict === 'over') && !process.env.GATE_CEILING_RAISED) {
+    console.log('GATE: projection over the ceiling at this code key; owner decision needed');
+    return 3;
+  }
+  const planHash = sha(JSON.stringify(PLAN));
+  const start = rs.find((r) => r.type === 'gate-start');
+  if (!start) {
+    const st = await mutationStatic();
+    put('gate-start', {
+      plan: planHash,
+      node: process.version,
+      nproc: sh('nproc').out,
+      ceilingMin: PLAN.ceilingMin,
+      base: sh('git rev-parse origin/main').out,
+      mutations: { total: st.ids.length, unit: st.ids.filter((id) => st.kinds[id] === 'unit').length },
+      voidReasons: PLAN.voids.reasons,
+    });
+    // Inputs fixed before the gate starts: a patch that --all cannot judge is a tier-2 stop found before spending.
+    if (st.bad.length) return stop(2, 'mutation-static', 0, 'mutation-error', st.bad) && 2;
+  } else if (start.plan !== planHash) {
+    console.log('GATE: the plan changed after gate-start at this code key; refused');
+    return 2;
+  }
+  if (resume()) return 2;
+  const tiers = Object.fromEntries(PLAN.tiers.map((t) => [t.n, t]));
+  // Tier 1.
+  if (UPTO >= 1) for (const item of tiers[1].items) if (await tier1Item(tiers[1], item)) return 2;
+  const pinned = mine().findLast((r) => r.type === 'build')?.distHash;
+  if (!pinned) return 2;
+  if (distHash() !== pinned) return stop(1, 'build', 0, 'dist-changed', 'after restart') && 2;
+  if (!mine().some((r) => r.type === 'tier-end' && r.tier === 1))
+    put('tier-end', { tier: 1, status: 'pass' });
+  // Tier 0 (needs the build), then its projection.
+  if (!mine().some((r) => r.type === 'budget')) {
+    const why = await timingPass();
+    if (why === 'over-budget') return 3;
+    if (why) return 2;
+  }
+  // Tier 2.
+  if (UPTO >= 2 && !mine().some((r) => r.type === 'tier-end' && r.tier === 2)) {
+    if (await tier2(tiers[2])) return 2;
+    put('tier-end', { tier: 2, status: 'pass' });
+  }
+  // Tier 3.
+  if (UPTO >= 3 && !mine().some((r) => r.type === 'tier-end' && r.tier === 3)) {
+    for (const item of tiers[3].items) if (await tier3Item(tiers[3], item, pinned)) return 2;
+    put('tier-end', { tier: 3, status: 'pass' });
+  }
+  console.log(`GATE: tiers up to ${UPTO} done at code key ${KEY}`);
+  return 0;
+}
+
+// ---------- status and summary (ledger only) ----------
+export function status(all, key) {
+  const rs = all.filter((r) => r.codeKey === key);
+  const stopRec = rs.find((r) => r.type === 'stop');
+  const budget = rs.findLast((r) => r.type === 'budget');
+  const tiers = [0, 1, 2, 3, 4, 5].map((n) => {
+    const ends = rs.filter((r) => r.type === 'run-end' && r.tier === n);
+    const muts = rs.filter((r) => r.type === 'mutation' && r.tier === n);
+    const st = rs.some((r) => r.type === 'tier-end' && r.tier === n)
+      ? 'pass'
+      : stopRec?.tier === n
+        ? 'fail'
+        : n === 0 && budget
+          ? budget.verdict === 'over'
+            ? 'over-budget'
+            : 'pass'
+          : ends.length || rs.some((r) => r.type === 'run-start' && r.tier === n)
+            ? stopRec
+              ? 'incomplete'
+              : 'running'
+            : 'not-run';
+    return {
+      tier: String(n),
+      status: st,
+      runs: ends.length + muts.length,
+      failures:
+        ends.filter((r) => r.outcome === 'fail' || r.outcome === 'error').length +
+        muts.filter((r) => r.verdict !== 'red').length,
+      voids: ends.filter((r) => r.outcome === 'void').reduce((a, r) => a + (r.voids?.length ?? 0), 0),
+    };
+  });
+  return {
+    codeKey: key,
+    heads: [...new Set(rs.map((r) => r.head))],
+    stopped: stopRec ?? null,
+    budget: budget ?? null,
+    spentMin: spentMin(rs),
+    tiers,
+  };
+}
+
+const cmd = process.argv[2];
+if (cmd === 'status' || cmd === 'summary') {
+  HEAD = sh('git rev-parse HEAD').out;
+  KEY = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : codeKey();
+  const s = status(readLedger(), KEY);
+  console.log(JSON.stringify(s, null, process.argv.includes('--json') ? 0 : 1));
+} else if (cmd === 'run') {
+  if (!process.env.GATE_LOCKED) {
+    mkdirSync(DIR, { recursive: true });
+    const r = spawnSync(
+      'flock',
+      ['-n', join(DIR, 'driver.lock'), process.execPath, ...process.argv.slice(1)],
+      {
+        stdio: 'inherit',
+        env: { ...process.env, GATE_LOCKED: '1' },
+      },
+    );
+    process.exit(r.status ?? 1);
+  }
+  main().then(
+    (c) => process.exit(c),
+    (e) => {
+      console.error(e);
+      process.exit(4);
+    },
+  );
+} else if (cmd) {
+  console.error('usage: gate.mjs run | status [key] [--json] | summary [key]');
+  process.exit(2);
+}
