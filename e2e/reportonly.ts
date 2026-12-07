@@ -6,7 +6,7 @@
  * - O32 (Q159): the timing of arms J, K, L and N at 3840 (their hooked windows included) on every CPU count and hub.
  *   It replaces Q108/Q114's LibreOffice-hub rule and O27/O31's 4-CPU rule. The verdict prints the arm's counts and
  *   main's (`mainAt3840`); the PR lists the J/K gap against main on 2 CPUs as a known regression. Arm N's memory
- *   check at 3840 is NOT timing: it blocks at the 3840 ceiling (O33) through its own blocking gate;
+ *   check at 3840 is NOT timing: it blocks at the 3840 ceiling (O34) through its own blocking gate;
  * - Q109.b: rapid GOs (arm L) composited by WebGPU on SwiftShader (a venue GPU run is wanted; stated in the PR).
  * Every other arm and shape is BLOCKING.
  *

@@ -183,17 +183,18 @@ export const ADMIT_WINDOW_MS = 200;
 
 /**
  * Arm N's ceiling on the summed PSS of the browser's processes at 1920x1080, MB (Q114). RECONSTRUCTION, unchanged
- * by O33: the largest summed PSS of the first two runs (2026-12-04, 2 CPUs: 518 MB without LibreOffice, 506 MB with
+ * by O33 and O34: the largest summed PSS of the first two runs (2026-12-04, 2 CPUs: 518 MB without LibreOffice, 506 MB with
  * it) x 1.3, rounded up.
  */
 export const MEMORY_CEILING_1080_MB = 680;
 
 /**
- * The same ceiling at 3840x2160, MB: owner O33 (Q160) raised it to 800 for O28's pre-scaled bitmaps (about 33 MB a
- * held 3840 bitmap; arm N measured 733-766 MB with O28, 632-645 before). Arm N's memory check at 3840 BLOCKS at it;
- * its lateness there is report-only (O32).
+ * The same ceiling at 3840x2160, MB: owner O34 (Q161) set it to 950, replacing O33's 800 (Q160), for O28's
+ * pre-scaled bitmaps (about 33 MB a held 3840 bitmap; arm N measured 742-876 MB in the Answers8 runs, 733-766 MB in
+ * Answers7 with O28, 632-645 before). Arm N's memory check at 3840 BLOCKS at it (the maximum sample is judged); its
+ * lateness there is report-only (O32).
  */
-export const MEMORY_CEILING_3840_MB = 800;
+export const MEMORY_CEILING_3840_MB = 950;
 
 /** Arm N's memory ceiling for a w x h window: the 3840 figure above 1920 x 1080 pixels, else the 1080 one. */
 export function memoryCeilingMb(w: number, h: number): number {

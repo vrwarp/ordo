@@ -742,8 +742,8 @@ rest) are ordering only and are not listed.
 | LAG_METER_MIN_GAP_MS   | 20     | engineering | Q112.a lag meter (gaps of 20 ms and more)                                                                           |
 | ADMIT_WINDOW_MIN_MS    | 170    | measured    | Phase 0, before the 50 ms slice cap: the longest non-preemptible slice, 169.5 ms; re-measure after it               |
 | ADMIT_WINDOW_MS        | 200    | engineering | never below ADMIT_WINDOW_MIN_MS; not re-derived in B1: arm H's render-side cost is deferred (Q140)                  |
-| MEMORY_CEILING_1080_MB | 680    | owner       | Q114: arm N's summed PSS at 1920x1080 (the first runs' 518 MB x 1.3); unchanged by O33                              |
-| MEMORY_CEILING_3840_MB | 800    | owner       | O33 (Q160): at 3840x2160, raised from 680 for O28's pre-scaled bitmaps; arm N blocks on it                          |
+| MEMORY_CEILING_1080_MB | 680    | owner       | Q114: arm N's summed PSS at 1920x1080 (the first runs' 518 MB x 1.3); unchanged by O33 and O34                      |
+| MEMORY_CEILING_3840_MB | 950    | owner       | O34 (Q161), replacing O33's 800: at 3840x2160, for O28's pre-scaled bitmaps (742-876 MB seen); arm N blocks on it   |
 
 The SILENT limit of a warm generation is `silentLimitMs(w, h)`: 160 x max(1, w x h / (1920 x 1080)), capped at 400
 (owner Q143, base 160 from Q144). 1920x1080 and smaller: 160 ms; 2560x1440: 284.4 ms; 3840x2160: 400 ms. The window's

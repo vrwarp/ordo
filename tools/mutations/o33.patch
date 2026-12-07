@@ -1,4 +1,4 @@
-o33: (O33, Q160) arm N's memory ceiling at 3840 stays at the 1080 figure (680 MB, not 800): the memory check is a blocking gate, so arm N at 3840 goes red on its memory line (with O28 it measured 733-766 MB). Red: apps/output/src/bounds.test.ts "the owner-pinned values" and e2e/prerender.spec.ts 'arm N 3840: ...' (its memory gate).
+o33: (O33, Q160; O34, Q161) arm N's memory ceiling at 3840 stays at the 1080 figure (680 MB, not O34's 950): the memory check is a blocking gate, so arm N at 3840 goes red on its memory line (with O28 it measured 742-876 MB). Red: apps/output/src/bounds.test.ts "the owner-pinned values" and e2e/prerender.spec.ts 'arm N 3840: ...' (its memory gate).
 Run: pnpm mutate o33 -- npx vitest run apps/output/src/bounds.test.ts
 Expect: bounds\.test\.ts > B1 bounds > the owner-pinned values are the decided ones
 Run: pnpm mutate o33 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm N 3840:" --reporter=list,json

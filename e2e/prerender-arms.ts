@@ -81,7 +81,7 @@ const SLIDES = 14;
 const Q = 'test=1&renderer=2d&res=1920x1080';
 /**
  * Q153: arms J, K, L and N also run at 3840. Their timing there is report-only on every CPU count and hub (O32,
- * replacing Q108/Q114's and O27's rules); arm N's memory check at 3840 blocks at MEMORY_CEILING_3840_MB (O33).
+ * replacing Q108/Q114's and O27's rules); arm N's memory check at 3840 blocks at MEMORY_CEILING_3840_MB (O34).
  */
 const RES_4K = '3840x2160';
 /** Whether an arm query's `res` is the 3840 one. */
@@ -1850,7 +1850,7 @@ export function pictureArms(o: ArmsOptions): void {
      * hubs: the flip ring and the link trace dropped nothing and kept at least half their capacity free, no GO lost,
      * memory inside N_CEILING_BYTES and not growing past N_GROWTH (late third median over early third median), and
      * the sampling finished before its deadline. The judging runs under `gatedWith` with a deadline (a hang fails).
-     * At 3840 the memory gate blocks at O33's 800 MB on every hub and CPU count; the lost GOs (the timing) are
+     * At 3840 the memory gate blocks at O34's 950 MB on every hub and CPU count; the lost GOs (the timing) are
      * report-only there (O32) and printed against main's.
      */
     for (const res of ['1920x1080', RES_4K])
@@ -1863,7 +1863,7 @@ export function pictureArms(o: ArmsOptions): void {
           const N_GAP_MS = 1500;
           /**
            * The ceiling (memsample.ts: the arm names its bounds) is picture-contract.ts's `memoryCeilingMb`: Q114's
-           * MEMORY_CEILING_1080_MB (680, unchanged) at 1080 and O33's MEMORY_CEILING_3840_MB (800) at 3840. The growth
+           * MEMORY_CEILING_1080_MB (680, unchanged) at 1080 and O34's MEMORY_CEILING_3840_MB (950) at 3840. The growth
            * ratio guidance 24's 1.15 (late/early medians of the first runs: 449.6/445.4, 458.7/449.2 MB).
            */
           const [w, h] = res.split('x').map(Number) as [number, number];
@@ -1881,7 +1881,7 @@ export function pictureArms(o: ArmsOptions): void {
             const samples = await sampling;
             const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
             let c: Classification | undefined;
-            // Blocking at every size and hub (O33 at 3840): every GO received and drawn, the bitmaps balanced, the
+            // Blocking at every size and hub (O34 at 3840): every GO received and drawn, the bitmaps balanced, the
             // rings at most half full, and the memory inside the ceiling and its growth ratio.
             await gatedWith(
               `${name} memory`,

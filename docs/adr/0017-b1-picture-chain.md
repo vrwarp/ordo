@@ -120,7 +120,7 @@ the design edit).
 
 Q126 (re-baselining the bundle budget) was not asked: the output bundle stays within its budget.
 
-## Engineering decisions taken during the rebuild (O1-O31)
+## Engineering decisions taken during the rebuild (O1-O34)
 
 | Id  | Decision                                                                                                                                                                                                                                                                                                      |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -157,6 +157,7 @@ Q126 (re-baselining the bundle budget) was not asked: the output bundle stays wi
 | O31 | After O28 the 3840 arms are run again on 4 CPUs; the hooked windows and arm N, which main cannot run, block there (O27); a failure is found and fixed, or asked when the fix would conflict with a recorded decision                                                                                          |
 | O32 | The 3840 timing arms (J, K, L, N and their hooked windows) are report-only on every CPU count and hub, their counts printed against main's; the 3840 gap against main (J and K on 2 CPUs) is a known regression; O28 stays; nothing is decoded above 1920 (Q159)                                              |
 | O33 | Q114's memory ceiling at 3840 is 800 MB (the 1080 ceiling stays 680 MB); arm N's memory check at 3840 blocks at it, its lateness is report-only (Q160)                                                                                                                                                        |
+| O34 | The 3840 memory ceiling is 950 MB, replacing O33's 800 MB (the 1080 ceiling stays 680 MB); arm N at 3840 measured 742-876 MB in the Answers8 runs; its memory gate judges the maximum and blocks, as do its growth, bitmap-balance, ring and every-GO-drawn checks (Q161)                                     |
 
 ## Consequences
 
@@ -165,8 +166,8 @@ Q126 (re-baselining the bundle budget) was not asked: the output bundle stays wi
   the stall path exceeds 150 ms; 4K screens show an upscaled 1920 picture; there is no 3840 bake; the demo has no
   bake; the slide draw and the stand-in draw are one turn each. At 3840 the timing arms are report-only on every CPU
   count and hub (O32): arms J and K lose GOs late on 2 CPUs where main does not, a known regression (the pre-scale of
-  O28 costs the render thread 37-45 ms a bitmap). The memory ceiling at 3840 is 800 MB (the 1080 ceiling stays
-  680 MB), O33.
+  O28 costs the render thread 37-45 ms a bitmap). The memory ceiling at 3840 is 950 MB (the 1080 ceiling stays
+  680 MB), O34 replacing O33's 800 MB; arm N at 3840 measured 742-876 MB.
 - Nightly evidence: a workflow that is not on the default branch cannot be dispatched, so before merge the evidence
   is the local retries-0 gate plus the pull request's own jobs; the first scheduled nightly run is after merge.
 - Next: banded picture draws, a persistent canvas, the 3840 bake, the lazy picture card and strip slot (Q99.a), the
