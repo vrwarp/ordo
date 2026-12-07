@@ -150,3 +150,66 @@ export async function gatedWith(
   if (outcome === 'error' || (!reportOnly && outcome !== 'pass')) throw new Error(out.join('\n'));
   return { outcome, reportOnly, lines };
 }
+
+/**
+ * O37 (owner, Q164): arm L's hooked window (GO every 170 ms, 150 ms give-up, decode hook) judges the stand-in hold
+ * against HOLD_BOUND_MS (183.3) as BLOCKING only on 4 CPUs. On fewer (the 2 pinned CPUs of the timing tiers) a GO lost
+ * ONLY because its stand-in hold is over the bound is report-only: printed against the bound, never failing the arm.
+ * The PR lists the 2-CPU tail (185.0-189.6 ms in about 2 of 11 clean runs after 50dd1f5) as a known limit. Everything
+ * else stays blocking on every CPU count: a stale or unseen GO (O38: stale stays lost), a late picture or fallback, a
+ * stand-in hold that also fails another check (the give-up timer late, a link stall), and O22's stand-in replacement.
+ * Guidance 58 rule #1 (the give-up anchored at max(receipt, send)) is unchanged. Arm L's other windows are unchanged.
+ */
+export const O37_REASON =
+  "O37 (Q164): arm L's hooked window below 4 CPUs, the 183.3 ms stand-in hold is report-only (the 2-CPU tail is a known limit)";
+
+/** O37: whether the hooked window's stand-in hold blocks at this CPU count (4 or more: yes). */
+export function hookedStandinHoldBlocks(cpus: number): boolean {
+  return cpus >= 4;
+}
+
+/** The fields of a classified GO (flipring.ts ClassifiedGo) that O37's split reads. */
+export type HoldGo = {
+  index: number;
+  cue: number;
+  cls: string;
+  lost: boolean;
+  what?: string;
+  hold?: { ok: boolean; effectiveMs: number; reasons: string[]; line: string };
+};
+
+/**
+ * O37: splits the hooked window's lost GOs into the blocking ones and the report-only ones (a stand-in hold over
+ * `boundMs` and nothing else, below 4 CPUs), and prints every stand-in GO's hold against the bound.
+ */
+export function hookedStandinHolds(
+  arm: string,
+  gos: readonly HoldGo[],
+  cpus: number,
+  boundMs: number,
+): { blocking: HoldGo[]; reported: HoldGo[]; lines: string[] } {
+  const blocks = hookedStandinHoldBlocks(cpus);
+  const holdOnly = (g: HoldGo) =>
+    g.cls === 'late' &&
+    g.what === 'standin' &&
+    g.hold !== undefined &&
+    !g.hold.ok &&
+    g.hold.effectiveMs > boundMs &&
+    g.hold.reasons.length === 1;
+  const lost = gos.filter((g) => g.lost);
+  const reported = blocks ? [] : lost.filter(holdOnly);
+  const blocking = lost.filter((g) => !reported.includes(g));
+  const standins = gos.filter((g) => g.what === 'standin' && g.hold);
+  const lines = [
+    `${arm}: stand-in holds against ${boundMs.toFixed(1)} ms on ${cpus} CPUs: ${
+      blocks ? 'BLOCKING' : `REPORT-ONLY (${O37_REASON})`
+    }; ${standins.filter((g) => g.hold!.effectiveMs > boundMs).length} of ${standins.length} over, ${
+      reported.length
+    } reported only`,
+    ...standins.map(
+      (g) =>
+        `  ${arm} GO ${g.index} cue ${g.cue}: ${g.hold!.line}${reported.includes(g) ? ' [report-only, O37]' : ''}`,
+    ),
+  ];
+  return { blocking, reported, lines };
+}

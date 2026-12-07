@@ -53,7 +53,7 @@ import {
   type RawGo,
   rng,
 } from './ranktest.ts';
-import { gatedWith, mainAt3840, reportOnlyFor } from './reportonly.ts';
+import { gatedWith, hookedStandinHolds, mainAt3840, reportOnlyFor } from './reportonly.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { PNG } from './png.ts';
@@ -1576,6 +1576,8 @@ export function pictureArms(o: ArmsOptions): void {
      * L_RESIDUE_MAX a window, no more GOs passing only by a lag/timer subtraction than off + 2, and (O22) every GO
      * shown only by its stand-in replaced by its full slide within STANDIN_REPLACE_MS while its cue is live (the
      * stand-in-only count printed against off). Printed: the fallback and picture costs, give-up lateness, stand-ins.
+     * O37 (Q164): in the hooked window the 183.3 ms stand-in hold blocks on 4 CPUs only; on fewer (2 pinned) a GO lost
+     * only by that hold is report-only and every stand-in hold is printed against the bound (reportonly.ts).
      */
     for (const res of ['1920x1080', RES_4K])
       nightly(
@@ -1658,16 +1660,22 @@ export function pictureArms(o: ArmsOptions): void {
             assertAllDrawn(c, `${name} hook`);
             const rep = standInReplaced(`${name} hook`, c, co, STANDIN_REPLACE_MS, on.takenAt);
             const si = standInFlips(on.s.ring, { arm: 'L' });
+            // O37 (Q164): the 183.3 ms stand-in hold blocks on 4 CPUs only; below, a GO lost only by it is printed.
+            const holds = hookedStandinHolds(`${name} hook`, c.gos, availableParallelism(), HOLD_BOUND_MS);
             console.log(
               [
                 ...c.lines,
+                ...holds.lines,
                 rep.line,
                 `${name} hook: ${si.length} stand-ins (${si.filter((x) => x.replacedAt !== undefined).length} replaced)`,
                 clockLine(`${name} hook`, on.s),
               ].join('\n'),
             );
             counts.push(`${countLine(`${name} hook pictures`, c)}, off ${co.lost.length}/${co.gos.length}`);
-            if (c.lost.length) failures.push(`hook: ${c.lost.length} lost GOs`);
+            if (holds.blocking.length)
+              failures.push(
+                `hook: ${holds.blocking.length} lost GOs${holds.reported.length ? ` (+${holds.reported.length} report-only, O37)` : ''}`,
+              );
             failures.push(...rep.failures);
             expect(si.length, 'void: the hooked window showed no stand-in (O22 not reached)').toBeGreaterThan(
               0,

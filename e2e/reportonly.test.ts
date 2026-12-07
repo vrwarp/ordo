@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { type ArmName, gatedWith, mainAt3840, O32_REASON, reportOnlyFor } from './reportonly.ts';
+import {
+  type ArmName,
+  gatedWith,
+  type HoldGo,
+  hookedStandinHoldBlocks,
+  hookedStandinHolds,
+  mainAt3840,
+  O32_REASON,
+  O37_REASON,
+  reportOnlyFor,
+} from './reportonly.ts';
 
 /** Which arms are report-only (O32, Q109.b exactly), and the gate's blocking-hang-fails rule. */
 
@@ -128,5 +138,64 @@ describe('gatedWith', () => {
       throw new Error('the flip ring dropped 9 records');
     }) as unknown as Parameters<typeof gatedWith>[2]);
     await expect(sync.p).rejects.toThrow(/FAIL \(error.*\n {2}the flip ring dropped 9 records/);
+  });
+});
+
+describe("O37 (Q164): arm L's hooked window, the stand-in hold blocks on 4 CPUs only", () => {
+  const B = 183.3;
+  const v = (holdMs: number, extra: string[] = []) => {
+    const over = holdMs > B ? [`hold ${holdMs} ms - 0.0 ms (none) = ${holdMs} ms > ${B} ms`] : [];
+    const reasons = [...over, ...extra];
+    return {
+      ok: reasons.length === 0,
+      effectiveMs: holdMs,
+      reasons,
+      line: `hold ${holdMs} ms: ${holdMs} vs ${B} ms`,
+    };
+  };
+  const go = (index: number, cls: string, what: string | undefined, hold?: HoldGo['hold']): HoldGo => ({
+    index,
+    cue: index + 2,
+    cls,
+    lost: cls === 'late' || cls === 'stale' || cls === 'unseen',
+    ...(what ? { what } : {}),
+    ...(hold ? { hold } : {}),
+  });
+  // GateFix2's two clean-run forms (189.6 and 185.0 over 183.3), a stand-in in bound, and the GOs that always block.
+  const gos: HoldGo[] = [
+    go(0, 'ok', 'standin', v(167.0)),
+    go(1, 'late', 'standin', v(189.6)),
+    go(2, 'late', 'standin', v(185.0)),
+    go(3, 'late', 'standin', v(186.0, ['the give-up timer fired 151.0 ms late (> 150 ms)'])),
+    go(4, 'late', 'picture', v(190.0)),
+    go(5, 'stale', 'standin'),
+    go(6, 'unseen', undefined),
+  ];
+
+  it('blocks at 4 CPUs and more, and is report-only below', () => {
+    expect([1, 2, 3, 4, 8].map(hookedStandinHoldBlocks)).toEqual([false, false, false, true, true]);
+  });
+
+  it('on 4 CPUs every lost GO blocks, the stand-in holds over the bound included', () => {
+    const r = hookedStandinHolds('arm L hook', gos, 4, B);
+    expect(r.reported).toEqual([]);
+    expect(r.blocking.map((g) => g.index)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(r.lines[0]).toBe(
+      'arm L hook: stand-in holds against 183.3 ms on 4 CPUs: BLOCKING; 3 of 4 over, 0 reported only',
+    );
+  });
+
+  it('on 2 CPUs only a stand-in hold over the bound and nothing else is report-only; each hold is printed', () => {
+    const r = hookedStandinHolds('arm L hook', gos, 2, B);
+    expect(r.reported.map((g) => g.index)).toEqual([1, 2]);
+    // a late timer, a late picture, stale (O38) and unseen GOs still block
+    expect(r.blocking.map((g) => g.index)).toEqual([3, 4, 5, 6]);
+    expect(r.lines).toEqual([
+      `arm L hook: stand-in holds against 183.3 ms on 2 CPUs: REPORT-ONLY (${O37_REASON}); 3 of 4 over, 2 reported only`,
+      '  arm L hook GO 0 cue 2: hold 167 ms: 167 vs 183.3 ms',
+      '  arm L hook GO 1 cue 3: hold 189.6 ms: 189.6 vs 183.3 ms [report-only, O37]',
+      '  arm L hook GO 2 cue 4: hold 185 ms: 185 vs 183.3 ms [report-only, O37]',
+      '  arm L hook GO 3 cue 5: hold 186 ms: 186 vs 183.3 ms',
+    ]);
   });
 });
