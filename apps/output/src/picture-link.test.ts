@@ -360,8 +360,11 @@ describe.each<Pair>(['fake', 'real'])(
       expect(job.fallback).toMatchObject({ fallbackFor: pic(1), rank: RANK_LIVE_FALLBACK, go: 1 });
       const p = t.sends('picture')[0] as Extract<ToAsset, { t: 'picture' }>;
       expect(p.job).toMatchObject({ rank: RANK_LIVE_PICTURE, role: 'live', go: 1 });
-      // D4: the expectFlip goes out before the stand-in job (the slot refuses an unexpected cue)
-      expect(t.toRender[0]).toMatchObject({ t: 'expectFlip', cue: 1, go: 1 });
+      // D4: the expectFlip goes out before the stand-in job (the slot refuses an unexpected cue); only the GO's
+      // goSeen (in its handler, GateFix3) precedes it
+      expect(t.toRender.map((m) => m.t)).toEqual(['goSeen', 'expectFlip']);
+      expect(t.toRender[0]).toMatchObject({ t: 'goSeen', cue: 1, go: 1 });
+      expect(t.toRender[1]).toMatchObject({ t: 'expectFlip', cue: 1, go: 1 });
       expect(t.flipCues()).toEqual([]);
     });
 
@@ -424,6 +427,35 @@ describe.each<Pair>(['fake', 'real'])(
       const cancels = (t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[]).flatMap((c) => c.keys);
       expect(cancels).toContain(pic(1));
       expect(t.records('pcancel').map((r) => r.key)).toContain(pic(1));
+    });
+
+    it("GateFix3 (arm M reload): an upgrade of the older cue committed just before a GO is not drawn after the GO's receipt while the link plans the new state", () => {
+      const t = rig({ dur: (k) => (k.startsWith('pic|') ? 60 : 20) });
+      t.watch();
+      t.go(5);
+      // cue 5 is on screen (its fallback); then its picture lands and the link commits the upgrade flip
+      let upgrade: FlipCue | undefined;
+      for (let i = 0; i < 500 && !upgrade; i++) {
+        t.run(1);
+        upgrade = t.flipCues().find((f) => f.cue === 5 && f.layers[0]!.key === pic(5));
+      }
+      expect(upgrade).toBeDefined();
+      const ring = () => t.render.ring.snapshot().records;
+      expect(
+        ring()
+          .filter((r) => r.kind === 'flip')
+          .map((r) => [r.cue, r.what]),
+      ).toEqual([[5, 'fallback']]);
+      // GO 6 reaches the link before the render worker's next frame; the link's plan of the new state (the sync
+      // that sends GO 6's expectFlip) takes 20 ms here, as it does on 2 CPUs (up to 16.5 ms in the gate's rings)
+      t.pl.goReceived(6);
+      const goAt = t.clock.now();
+      t.run(20);
+      t.go(6);
+      t.run(200);
+      const after = ring().filter((r) => r.kind === 'flip' && r.at > goAt && r.cue !== 6);
+      expect(after.map((r) => [r.cue, r.what, r.at - goAt])).toEqual([]);
+      expect(ring().some((r) => r.kind === 'flip' && r.cue === 6)).toBe(true);
     });
 
     it("a newer GO cancels the older cue's jobs before the new cue's first job (test 7)", () => {

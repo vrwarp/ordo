@@ -460,6 +460,18 @@ export class FakeRenderSide implements RenderSide {
         this.prune(at);
         return;
       }
+      case 'goSeen':
+        // cue-flip.ts `goSeen`: an older B1 cue's pending flip of the slide layer (1 in these rigs), or its pending
+        // stand-in flip on any layer, is dropped at the GO's receipt; it settles superseded on the next frame.
+        for (const [i, l] of this.layers) {
+          if (!l.flipPending) continue;
+          const owner = this.pending.findLast((p) =>
+            p.layers.some((x) => x.layer === i && x.key === l.flipKey),
+          );
+          const x = owner?.layers.find((y) => y.layer === i && y.key === l.flipKey);
+          if (owner && owner.cue !== m.cue && (i === 1 || x?.standIn)) l.flipPending = false;
+        }
+        return;
       case 'ring':
         this.out.push({ t: 'ring', ring: this.ring.snapshot() });
         return;

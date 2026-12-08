@@ -292,6 +292,9 @@ function handle(m: ToRender): void {
     case 'expectFlip':
       cueFlips!.expectFlip(m);
       return;
+    case 'goSeen':
+      cueFlips!.goSeen(m);
+      return;
     case 'ring':
       cueFlips!.postRing();
       return;

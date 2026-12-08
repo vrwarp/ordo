@@ -123,6 +123,7 @@ export class RealRenderSide implements RenderSide {
     this.s.clock.t = at;
     if (m.t === 'flipCue') this.flips.flipCue(m, at);
     else if (m.t === 'expectFlip') this.flips.expectFlip(m, at);
+    else if (m.t === 'goSeen') this.flips.goSeen(m);
     else this.flips.postRing();
   }
 

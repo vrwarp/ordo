@@ -4,6 +4,7 @@ import {
   type FlipCue,
   type FlipLayer,
   type FromRenderPicture,
+  type GoSeen,
   isStandInKey,
   monoNow,
   type PictureGone,
@@ -308,6 +309,27 @@ export class CueFlips<B> {
     for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
     this.expectCue = m.cue;
     this.prune(at);
+  }
+
+  /**
+   * A GO for `m.cue` reached the link (`GoSeen`, before its `expectFlip` or `flipCue`): an older B1 cue's pending
+   * slide-layer flip and every older cue's pending stand-in flip are dropped now, not when the GO's own message
+   * comes. The dropped cues settle as superseded on the next frame (holds released, no ring flip); what is on the
+   * screen stays. The cue's own flips, the base path's and the other layers' are left to the GO's messages.
+   */
+  goSeen(m: GoSeen): void {
+    const layers = this.host.layers;
+    for (let i = 0; i < layers.length; i++) {
+      const si = this.standInFlipCue[i]!;
+      if (si !== -1 && si !== m.cue) {
+        layers[i]!.cancelStandInFlip();
+        this.standInFlipCue[i] = -1;
+      }
+    }
+    const ls = layers[LAYER_INDEX.slide];
+    if (!ls?.flipPending) return;
+    const owner = this.flipOwner(LAYER_INDEX.slide, ls.flipKey);
+    if (owner !== -1 && owner !== m.cue) ls.cancelFlip();
   }
 
   private whatOf(x: FlipLayer): ContentWhat {

@@ -50,6 +50,7 @@ const TO_RENDER: Record<ToRender['t'], true> = {
   ports: true,
   flipCue: true,
   expectFlip: true,
+  goSeen: true,
   ring: true,
 };
 

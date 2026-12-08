@@ -616,6 +616,80 @@ describe('CueFlips', () => {
     expect(t.layers[1]!.holdKey).toBe('');
   });
 
+  it("a GO seen (goSeen) drops the older cue's pending slide upgrade before the GO's own message: not drawn after the GO's receipt (GateFix3, arm M reload)", () => {
+    const t = setup();
+    t.offer(1, 'F5', 'fallback');
+    t.cf.flipCue(t.cue(5, [[1, 'F5']], 0, 1), 0);
+    t.frame(10);
+    // cue 5's picture lands and its upgrade is committed (acked, pending the next frame) ...
+    t.offer(1, 'P5', 'picture');
+    t.cf.flipCue(t.cue(5, [[1, 'P5']], 0, 2), 20);
+    // ... then GO 6 reaches the link, which tells the render worker at once; its expectFlip comes a frame later
+    t.cf.goSeen({ t: 'goSeen', cue: 6, go: 6 });
+    t.frame(27);
+    expect(t.live()[1]).toBe('F5');
+    expect(t.flips().map((r) => [r.cue, r.what])).toEqual([[5, 'fallback']]);
+    expect(t.layers[1]!.holdKey).toBe('');
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'F6' }], cue: 6, go: 6 }, 40);
+    t.offer(1, 'F6', 'fallback');
+    t.cf.flipCue(t.cue(6, [[1, 'F6']], 0, 3), 41);
+    t.frame(44);
+    expect(t.live()[1]).toBe('F6');
+    expect(t.flips().map((r) => r.cue)).toEqual([5, 6]);
+  });
+
+  it("a GO seen drops an older cue's pending stand-in flip on any layer and keeps the GO's own cue's pending flip", () => {
+    const t = setup();
+    t.offer(1, 'A');
+    t.cf.flipCue(t.cue(4, [[1, 'A']], 0, 1), 0);
+    t.frame(10);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'F5' }], cue: 5, go: 5 }, 11);
+    t.standIn(1, 'si:F5', 5);
+    t.cf.flipCue(t.flipCue(5, [{ layer: 1, key: 'si:F5', standIn: true }], 0, 2, 5), 12);
+    t.cf.goSeen({ t: 'goSeen', cue: 6, go: 6 });
+    t.frame(20);
+    expect(t.live()[1]).toBe('A');
+    expect(t.flips().map((r) => r.cue)).toEqual([4]);
+    // a GO seen for the cue whose flip is pending (a repeated GO of it) leaves that flip alone
+    t.offer(1, 'B');
+    t.cf.flipCue(t.cue(7, [[1, 'B']], 0, 3), 30);
+    t.cf.goSeen({ t: 'goSeen', cue: 7, go: 8 });
+    t.frame(37);
+    expect(t.live()[1]).toBe('B');
+    expect(t.flips().map((r) => r.cue)).toEqual([4, 7]);
+  });
+
+  it("a GO seen leaves the base path's pending flip and an older cue's other layers to the GO's own messages (rule g companions)", () => {
+    const t = setup();
+    t.offer(0, 'bg');
+    t.offer(1, 'F5', 'fallback');
+    t.cf.flipCue(
+      t.cue(
+        5,
+        [
+          [1, 'F5'],
+          [0, 'bg'],
+        ],
+        0,
+        1,
+      ),
+      0,
+    );
+    t.cf.goSeen({ t: 'goSeen', cue: 6, go: 6 });
+    t.frame(10);
+    // the slide layer of cue 5 was dropped; its background (which cue 6 may name as well) still flips
+    expect(t.live()).toEqual(expect.arrayContaining(['bg']));
+    expect(t.live()[1]).toBe('');
+    expect(t.flips()).toEqual([]);
+    // a plain GO's slide flip (the base path, no B1 cue) is not dropped
+    t.offer(1, 'slide-8');
+    t.layers[1]!.requestFlip('slide-8', 0, 0, 11);
+    t.cf.baseFlip(1, 'slide-8', 0, 8);
+    t.cf.goSeen({ t: 'goSeen', cue: 9, go: 9 });
+    t.frame(20);
+    expect(t.live()[1]).toBe('slide-8');
+  });
+
   it("the next cue's arm (expectFlip go 0) keeps the live cue's pending stand-in flip", () => {
     const t = setup();
     t.offer(1, 'A');

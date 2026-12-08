@@ -245,6 +245,10 @@ export class PictureLink implements PictureClient {
     this.stamped = { cue, go: ++this.goSeq };
     this.lastGoAt = this.d.now();
     this.d.trace.emit({ kind: 'go', key: '', cue, go: this.stamped.go, ...clk });
+    // GateFix3 (arm M): the render worker drops an older cue's pending upgrade now, not when this GO's expectFlip or
+    // flipCue comes after the state is planned (a frame or more on 2 CPUs): O38 counts a flip of it drawn after this
+    // receipt as stale.
+    this.d.postRender({ t: 'goSeen', cue, go: this.stamped.go });
     // Arm H (e), the admission rule: no armed job starts or is delivered within ADMIT_WINDOW_MS of this GO.
     if (this.d.armH?.admit) {
       const goAt = this.d.now();
