@@ -1,0 +1,18 @@
+gs2: the render worker ignores goSeen: the replaced cue's pending upgrade and stand-in flips wait for the GO's own message (GateFix3). Red: packages/renderer/src/cue-flip.test.ts (the goSeen cases) and apps/output/src/picture-link.test.ts (GateFix3 case, real side).
+Run: pnpm mutate gs2 -- npx vitest run packages/renderer/src/cue-flip.test.ts apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > GateFix3 \(arm M reload\): an upgrade of the older cue committed just before a GO is not drawn after the GO's receipt while the link plans the new state
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a GO seen \(goSeen\) drops the older cue's pending slide upgrade before the GO's own message: not drawn after the GO's receipt \(GateFix3, arm M reload\)
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a GO seen drops an older cue's pending stand-in flip on any layer and keeps the GO's own cue's pending flip
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index 2240878..2607165 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -318,6 +318,7 @@ export class CueFlips<B> {
+    * screen stays. The cue's own flips, the base path's and the other layers' are left to the GO's messages.
+    */
+   goSeen(m: GoSeen): void {
++    if (m.go > 0) return;
+     const layers = this.host.layers;
+     for (let i = 0; i < layers.length; i++) {
+       const si = this.standInFlipCue[i]!;

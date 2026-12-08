@@ -1,0 +1,18 @@
+gs1: the link does not tell the render worker of a GO at its receipt (no goSeen): an upgrade of the replaced cue committed just before the GO is drawn after it while the link plans the new state (GateFix3, arm M reload). Red: apps/output/src/picture-link.test.ts (GateFix3 case, fake and real sides; the Q119 GO turn's message order).
+Run: pnpm mutate gs1 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > not ready at the GO: expectFlip, fallback R0, picture R1 and the live stand-in, all in the GO turn \(Q119\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > GateFix3 \(arm M reload\): an upgrade of the older cue committed just before a GO is not drawn after the GO's receipt while the link plans the new state
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > not ready at the GO: expectFlip, fallback R0, picture R1 and the live stand-in, all in the GO turn \(Q119\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index dd55682..7acb7da 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -248,7 +248,6 @@ export class PictureLink implements PictureClient {
+     // GateFix3 (arm M): the render worker drops an older cue's pending upgrade now, not when this GO's expectFlip or
+     // flipCue comes after the state is planned (a frame or more on 2 CPUs): O38 counts a flip of it drawn after this
+     // receipt as stale.
+-    this.d.postRender({ t: 'goSeen', cue, go: this.stamped.go });
+     // Arm H (e), the admission rule: no armed job starts or is delivered within ADMIT_WINDOW_MS of this GO.
+     if (this.d.armH?.admit) {
+       const goAt = this.d.now();
