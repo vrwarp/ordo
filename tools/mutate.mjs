@@ -157,7 +157,8 @@ export function baselineWhy(r, expect, mode) {
   if (r.error || r.signal || r.code === null)
     return `runner error (${r.error ?? r.signal ?? 'no exit code'})`;
   if (mode !== 'expected') {
-    if (r.code !== 0 || r.failed.length || (r.report && r.total === 0)) return 'red on the clean tree';
+    if (r.code !== 0 || r.failed.length || (r.report && r.total === 0))
+      return 'already red on the clean tree';
     return null;
   }
   if (!expect.length) return 'Baseline: expected with no Expect line';
@@ -196,6 +197,61 @@ export function verdict(r, expect) {
 let child = null;
 let interrupted = false;
 
+/**
+ * Stopping a run (a timeout or an interrupt). The run is spawned as a process-group leader. Its descendants are noted
+ * first, then the group gets SIGINT, as a terminal's Ctrl-C would, so Playwright stops gracefully and writes its report;
+ * whatever of the group is left after the grace gets SIGKILL (Playwright's workers ignore SIGINT and SIGTERM). Last,
+ * every process group a noted descendant leads is killed: Playwright starts its web server and its browser each in a
+ * group of its own, and under `pnpm exec` the runner can die before it stops them. A plain SIGTERM to the leader left
+ * Playwright's worker, browser and web server running (gate epoch 6; GateFix6).
+ */
+const GRACE_MS = Number(process.env.MUTATE_KILL_GRACE_MS ?? 90000);
+const kill = (pid, s) => {
+  try {
+    process.kill(pid, s);
+    return true;
+  } catch {
+    return false; // gone
+  }
+};
+/** The descendants of a process, as [pid, pgid] pairs, from one `ps` listing. */
+function descendants(root) {
+  const ps = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,pgid='], { encoding: 'utf8' }).stdout ?? '';
+  const rows = ps
+    .split('\n')
+    .map((l) => l.trim().split(/\s+/).map(Number))
+    .filter((r) => r.length === 3);
+  const out = [];
+  const seen = new Set([root]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [pid, ppid, pgid] of rows)
+      if (seen.has(ppid) && !seen.has(pid)) {
+        seen.add(pid);
+        out.push([pid, pgid]);
+        grew = true;
+      }
+  }
+  return out;
+}
+function stopRun(c) {
+  if (c.stopping) return;
+  c.stopping = descendants(c.pid);
+  kill(-c.pid, 'SIGINT');
+  c.graceTimer = setTimeout(() => kill(-c.pid, 'SIGKILL'), GRACE_MS);
+}
+/** After the leader of a stopped run exits: waits for its group (the grace's SIGKILL ends it), then sweeps the rest. */
+async function reapRun(c) {
+  const t0 = Date.now();
+  while (kill(-c.pid, 0) && Date.now() - t0 < GRACE_MS + 5000) await new Promise((ok) => setTimeout(ok, 100));
+  clearTimeout(c.graceTimer);
+  const own = new Set([c.pid, process.pid]);
+  for (const [pid, pgid] of c.stopping) {
+    if (pgid === pid && !own.has(pgid)) kill(-pgid, 'SIGKILL');
+    kill(pid, 'SIGKILL');
+  }
+}
+
 /** Run one command: resolves {code, signal, error, total, failed[], report} (report: a JSON report was read). */
 function exec(argv, timeoutMs) {
   const tmp = mkdtempSync(join(tmpdir(), 'mutate-'));
@@ -209,6 +265,8 @@ function exec(argv, timeoutMs) {
       cwd: ROOT,
       stdio: 'inherit',
       shell: false,
+      // its own process group, so a timeout or an interrupt stops every process of the run (stopRun)
+      detached: true,
       // Playwright's JSON report to the file, for a Playwright run only (a vitest run that lists Playwright tests
       // itself must keep its stdout). MUTATE_REPORT_FILE: a command of its own (golden:compositor) writes a report in
       // Playwright's shape there, so its Expect lines can be checked too.
@@ -218,15 +276,16 @@ function exec(argv, timeoutMs) {
     });
     child = c;
     const timer = setTimeout(() => {
-      error = 'timeout';
-      c.kill('SIGTERM');
+      error = `timeout after ${Math.round(timeoutMs / 1000)} s`;
+      stopRun(c);
     }, timeoutMs);
     c.on('error', (e) => {
       error = e.code ?? String(e);
     });
-    c.on('close', (code, signal) => {
+    c.on('close', async (code, signal) => {
       clearTimeout(timer);
       child = null;
+      if (c.stopping) await reapRun(c);
       const r = { code, signal, error, total: 0, failed: [], names: [], report: false, raw: undefined };
       try {
         r.raw = readFileSync(json, 'utf8');
@@ -284,7 +343,7 @@ async function runOne(id, opts) {
           2,
           h.baseline === 'expected'
             ? `mutation ${id}: baseline is not green (Baseline: expected; ${why}) for: ${run.text}`
-            : `mutation ${id}: baseline is not green (already red on the clean tree) for: ${run.text}`,
+            : `mutation ${id}: baseline is not green (${why}) for: ${run.text}`,
         );
       baselines.set(run.text, true);
     }
@@ -350,7 +409,7 @@ function learn(id, results) {
 
 const onSig = () => {
   interrupted = true;
-  child?.kill('SIGTERM');
+  if (child) stopRun(child);
 };
 
 async function main(argv) {

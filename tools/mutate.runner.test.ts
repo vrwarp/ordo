@@ -23,7 +23,17 @@ const report = (failed, total = 1) => out && writeFileSync(out, JSON.stringify({
 if (mode === 'kill') process.kill(process.pid, 'SIGKILL');
 if (mode === 'none') { report(false, 0); process.exit(1); }
 if (mode === 'pass') { report(false); process.exit(0); }
-if (mode === 'sleep') { writeFileSync('started', '1'); setTimeout(() => {}, 30000); }
+if (mode === 'tree') {
+  // Playwright's shape under pnpm (GateFix6): a worker in the command's process group that ignores SIGINT and SIGTERM,
+  // a web server in a process group of its own that nothing in the command stops, and a graceful exit on SIGINT.
+  const { spawn } = await import('node:child_process');
+  const deaf = 'process.on("SIGINT", () => {}); process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);';
+  const worker = spawn(process.execPath, ['-e', deaf], { stdio: 'ignore' });
+  const server = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000);'], { stdio: 'ignore', detached: true });
+  writeFileSync('pids', worker.pid + ' ' + server.pid);
+  process.on('SIGINT', () => { writeFileSync('graceful', '1'); process.exit(130); });
+}
+if (mode === 'sleep' || mode === 'tree') { writeFileSync('started', '1'); setTimeout(() => {}, 30000); }
 else if (v === '1') { report(false); process.exit(0); }
 else { report(true); process.exit(1); }
 `;
@@ -59,8 +69,31 @@ process.exit(1);
 
 const repos: string[] = [];
 afterEach(() => {
-  for (const r of repos.splice(0)) rmSync(r, { recursive: true, force: true });
+  for (const r of repos.splice(0)) {
+    // a 'tree' run's processes, whatever the runner left (so a red run of the case below leaks nothing)
+    const pids = existsSync(join(r, 'pids'))
+      ? readFileSync(join(r, 'pids'), 'utf8').split(' ').map(Number)
+      : [];
+    for (const p of pids)
+      try {
+        process.kill(p, 'SIGKILL');
+      } catch {
+        // gone
+      }
+    rmSync(r, { recursive: true, force: true });
+  }
 });
+
+/** Whether a process is still running (a zombie counts as gone). */
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  const st = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
+  return st !== '' && !st.startsWith('Z');
+};
 
 function repo(header: string, opts: { content?: string; build?: string } = {}): string {
   const d = mkdtempSync(join(tmpdir(), 'mutate-test-'));
@@ -81,7 +114,7 @@ ${opts.build ?? ''}`,
   );
   writeFileSync(
     join(d, '.gitignore'),
-    'log.txt\nbuild.log\ndist.txt\nstarted\ntools/mutations/.applied\ntest-results\n',
+    'log.txt\nbuild.log\ndist.txt\nstarted\npids\ngraceful\ntools/mutations/.applied\ntest-results\n',
   );
   sh(['add', '-A']);
   sh(['commit', '-qm', 'base']);
@@ -194,6 +227,38 @@ describe('mutate runner', () => {
       c.on('close', (k) => resolve(k));
     });
     expect(code).toBe(130);
+    clean(d);
+  }, 20_000);
+
+  // GateFix6: gate epoch 6 stopped on fx3, whose clean-tree baseline ran past the runner's time limit; the runner said
+  // "already red on the clean tree", and left the run's processes running (Playwright's worker, its browser and web
+  // server) after it gave up.
+  it('a baseline that runs past its Timeout is reported as a timeout, not as red on the clean tree', () => {
+    const d = repo(H(`Timeout: 1\n${V('sleep')}\nExpect: bites`));
+    const r = run(d, ['--all']);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/^x\terror\t.*baseline is not green \(runner error \(timeout after 1 s\)\)/m);
+    expect(r.stdout).not.toContain('already red');
+    clean(d);
+  }, 20_000);
+
+  it('a run stopped at its Timeout gets SIGINT first, then leaves no process behind, its own process groups included', () => {
+    const d = repo(H(`Timeout: 1\n${V('tree')}\nExpect: bites`));
+    const r = spawnSync('node', [RUNNER, 'x', '--no-baseline', '--run'], {
+      cwd: d,
+      encoding: 'utf8',
+      env: { ...process.env, MUTATE_ROOT: d, MUTATE_KILL_GRACE_MS: '1000' },
+      // a runner that cannot stop its run hangs on it: fail here instead
+      timeout: 15_000,
+      killSignal: 'SIGKILL',
+    });
+    expect(r.status, 'the runner returned').toBe(2);
+    expect(r.stdout + r.stderr).toContain('timeout after 1 s');
+    const [worker, server] = readFileSync(join(d, 'pids'), 'utf8').split(' ').map(Number) as [number, number];
+    const t0 = Date.now();
+    while ((alive(worker) || alive(server)) && Date.now() - t0 < 3000) spawnSync('sleep', ['0.1']);
+    expect({ worker: alive(worker), server: alive(server) }).toEqual({ worker: false, server: false });
+    expect(existsSync(join(d, 'graceful')), 'the command got SIGINT (a graceful stop) first').toBe(true);
     clean(d);
   }, 20_000);
 
