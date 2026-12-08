@@ -124,6 +124,12 @@ const RENDER_SILENT_MS = 1000;
  * no-frame check acts on it only once that restart is this late, as for a worker the supervisor gave up on.
  */
 const RENDER_RESTART_DUE_MS = 2 * RENDER_DEAD_AFTER_MS;
+/**
+ * The no-frame check runs with the health tick (every 1 s). A longer gap between its runs means this thread, or
+ * the whole page or machine, was paused (a suspend, a long stall): nothing could be presented or posted meanwhile,
+ * so the check judges again from the resume (the supervisor's own rule, isolation.ts `check`; Answers13, arm M).
+ */
+const RENDER_CHECK_GAP_MS = 4000;
 /** A persisted operator hold is honoured after a reload for at most this long (one long service day). */
 const HELD_MAX_AGE_MS = 8 * 60 * 60 * 1000;
 /** Cached files are checked against the manifest this often while live. */
@@ -439,6 +445,9 @@ export class LinkCore {
   private presentedSeen = { count: -1, at: Date.now(), raf: -1, rafAt: Date.now() };
   /** When the render worker last posted its telemetry (0 never). */
   private renderTelAt = 0;
+  /** The no-frame check's previous run (-1 none) and the end of the last gap between its runs (0 none). */
+  private renderCheckAt = -1;
+  private renderResumedAt = 0;
   private stallRestarts: number[] = [];
   /** A GPU device rebuild in progress since (0 none): the no-frame check waits for it. */
   private rebuildingSince = 0;
@@ -3157,6 +3166,13 @@ export class LinkCore {
    */
   private checkRenderer(): void {
     const now = Date.now();
+    const gap = this.renderCheckAt < 0 ? 0 : now - this.renderCheckAt;
+    this.renderCheckAt = now;
+    if (gap > RENDER_CHECK_GAP_MS) {
+      this.presentedSeen.at = now;
+      this.renderResumedAt = now;
+      return;
+    }
     const presented = this.tel.presented;
     if (presented !== this.presentedSeen.count) {
       this.presentedSeen.count = presented;
@@ -3179,7 +3195,7 @@ export class LinkCore {
     // its last heartbeat, about when this check would. A restart from here raced that one and counted a crash
     // as a stall, so a second crash within STALL_RELOAD_WINDOW_MS reloaded the window (chaos-output e2e under
     // load). Wait for the supervisor; act only once its restart is overdue.
-    const silent = now - this.renderTelAt;
+    const silent = now - Math.max(this.renderTelAt, this.renderResumedAt);
     if (silent >= RENDER_SILENT_MS && silent < RENDER_RESTART_DUE_MS) return;
     this.presentedSeen.at = now;
     this.stallRestarts = this.stallRestarts.filter((t) => now - t < STALL_RELOAD_WINDOW_MS);

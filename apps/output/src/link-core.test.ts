@@ -455,6 +455,99 @@ describe('link worker core', () => {
     }
   });
 
+  it('Answers13 (arm M reload, never flipped): a pause of the whole page is not a stuck renderer; the check judges again from the resume', async () => {
+    // Arm M, O43 batch 1 run 50: the machine paused for about 21.6 s (the test runner, the page and its workers)
+    // 2 s after the reload step's GO. At the resume this check ran first: no frame presented and no render
+    // telemetry for 21.6 s on the wall clock, the page painting again, so it took the silence for a supervisor
+    // restart long overdue and restarted a healthy render worker (its new ring was empty: the GO 'never flipped').
+    // The supervisor does not judge across its own thread's stall (isolation.ts check); this check does the same:
+    // after a gap between its runs it judges again from the resume.
+    const t = setup();
+    await t.core.start();
+    t.hub.emit('state', stateMsg(slideLive(0)));
+    const c = t.core as unknown as {
+      renderStartedAt: number;
+      presentedSeen: { at: number; rafAt: number; count: number };
+      compositor: string;
+      checkRenderer(): void;
+      onRender(m: unknown): void;
+      host?: HostStatus;
+    };
+    c.host = hostStatus();
+    c.compositor = '2d';
+    const t0 = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    const at = (ms: number) => {
+      clock.mockReturnValue(t0 + ms);
+      c.presentedSeen.rafAt = t0 + ms; // the page paints (after the resume: its first rAF ticks)
+    };
+    let presented = 500;
+    const telemetry = (more = true) =>
+      c.onRender({
+        t: 'telemetry',
+        tel: { ...EMPTY_TELEMETRY, presented: more ? ++presented : presented, compositor: '2d' },
+      });
+    const acted = () => t.posts.filter((p) => p.t === 'restartWorker' || p.t === 'reload');
+    try {
+      c.renderStartedAt = t0 - 60_000;
+      for (const ms of [0, 1000, 2000]) {
+        at(ms);
+        telemetry();
+        c.checkRenderer();
+      }
+      // Paused from 2.0 s to 23.6 s: nothing ran. At the resume the check runs before any telemetry arrives.
+      at(23_600);
+      c.checkRenderer();
+      expect(acted(), 'a restart of a healthy render worker at the resume').toEqual([]);
+      // The render worker talks and presents again: nothing acts.
+      for (const ms of [23_700, 24_600, 25_600, 26_600, 27_600]) {
+        at(ms);
+        telemetry();
+        c.checkRenderer();
+      }
+      expect(acted()).toEqual([]);
+
+      // Kept: after a pause, a render worker that talks but presents nothing is still stuck, 3 s after the resume.
+      at(28_600);
+      telemetry();
+      c.checkRenderer();
+      at(60_000); // a second pause
+      c.checkRenderer();
+      for (const ms of [61_000, 62_000]) {
+        at(ms);
+        telemetry(false);
+        c.checkRenderer();
+      }
+      expect(acted(), 'stuck: not before 3 s after the resume').toEqual([]);
+      at(63_000);
+      telemetry(false);
+      c.checkRenderer();
+      expect(acted().map((p) => p.t)).toEqual(['restartWorker']);
+
+      // Kept: after a pause, a render worker that never talks again is acted on once its supervisor's restart is
+      // overdue, counted from the resume (the second stall within two minutes reloads, as before).
+      at(64_000);
+      telemetry();
+      c.checkRenderer();
+      at(90_000); // a third pause; from here the render worker is silent
+      c.checkRenderer();
+      for (const ms of [91_000, 92_000, 93_000, 94_000, 95_000]) {
+        at(ms);
+        c.checkRenderer();
+      }
+      expect(
+        acted().map((p) => p.t),
+        'silent: not before 6 s after the resume',
+      ).toEqual(['restartWorker']);
+      at(96_000);
+      c.checkRenderer();
+      expect(acted().map((p) => p.t)).toEqual(['restartWorker', 'reload']);
+    } finally {
+      clock.mockRestore();
+      t.close();
+    }
+  });
+
   it('refetches its config on every hub welcome and settings change; a stale answer never wins', async () => {
     const answers: ((c: OutputConfigRes) => void)[] = [];
     const t = setup({ fetchConfig: () => new Promise<OutputConfigRes>((r) => answers.push(r)) });
