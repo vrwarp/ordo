@@ -1,10 +1,85 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempt 1, 2026-12-07)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2, 2026-12-07 to 2026-12-08)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
 docs/design/29-b1/gate/ (outside the code key). Ledger:
 /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Three starts so
 far (epoch 1: two; epoch 2: one), each at its own code key; all stopped in tier 2. Nothing in this step fixes a stop.
+
+## Epoch 3, attempt 2 (reopened under O41): STOPPED at tier 2 on ef16's baseline (code key d7e75f5beacd04e4)
+
+Reopened at 378a87b with `gate.mjs reopen O41` (01:05:01Z, plan 6f8a77001de42c11): tiers 1-3 run with
+`CHROMIUM_KEEP_GL_SWITCHES=1`, tiers 0, 4, 5 without (O41). The machine rebooted at about 02:16Z with the driver in
+tier 2 (mut-unit-09 running). Resumed 02:17Z at f5776b8 (same code key; f5776b8 changes only the driver's log names,
+attempt 2 logs are `-a2`). On resume the ledger gave `interrupted` for mut-unit-09 (`killed: [[17582, false]]`: its
+recorded group was already gone, nothing killed) and the driver ran it again. Before the resume, the mutation worktree
+/home/user/wt/Gate-mut held ea51 applied with its lock (`{"id":"ea51","pid":17598}`, pid dead after the reboot);
+restored with `pnpm mutate ea51 --revert` (tree clean, lock gone), no other change. Driver output scratchpad
+b1r/gate/driver-0217.out; it exited 02:40:15Z with `GATE STOP tier 2 mut-e2e-ef16 #0: mutation-error`.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | STOP    | 330  | 1        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time this attempt 92.2 min (all attempts at this key 223.75 + this resume).
+
+- Tier 1 (01:05-01:14Z): lint 0 (0.04 min), typecheck 0 (1.52), unit 0 (6.41), build 0 (0.99, dist 5d58839fab248c59),
+  bundle 0 (0.01).
+- Tier 0 (01:14-01:54Z, no switch): H-nolo 2.65, L-nolo 1.04, I-nolo 0.37, P1-nolo 0.44, Q 0.41, S7 0.5, stall 0.48,
+  liveSince 1.01, H-lo 1.69, L-lo 1.23, I-lo 0.4, P1-lo 0.5, JK 2.13, M 0.44, N-lo 6.04, N-nolo 6.04, N-3840-nolo 6.06,
+  N-3840-lo 6.71 min, every exit 0; mutation sample 0.05 min per unit id, m11 1.95. Budget record: projection 422 min
+  of 720, verdict ok (spent 49.38 at that point). The four N runs now exit 0 without the switch (epoch 3 attempt 1:
+  exit 1 with it), as O41 expected.
+- Tier 2 (01:54-02:40Z, with the switch): all 310 unit mutations red (every Expect matched), e2e ef12 red; then ef16's
+  clean-tree baseline failed, which the runner reports as an error (exit 2), and the driver stopped. 23 e2e ids after
+  ef16 were not run. No void: the failure matches none of the three Q134 patterns.
+
+### The stop: arm M (hub without LibreOffice), reload step, a flip of cue 5 after GO 6
+
+Command (baseline, clean tree, Gate-mut at f5776b8's code): `taskset -c 0,1 pnpm -s exec playwright test
+e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm M:"` with `CHROMIUM_KEEP_GL_SWITCHES=1`. Red output:
+
+```
+  ✘  1 [chromium] › e2e/prerender-arms.ts:224:50 › B1 pictures, hub without LibreOffice › arm M: after a render or asset worker restart and a reload the live cue is shown again and the next GO is in bound @nightly (45.7s)
+    Error: reload: a flip of another cue after the GO
+    - Array []
+    + Array [
+    +   5,
+    + ]
+      at e2e/prerender-arms.ts:2044:17
+```
+
+The render and asset steps passed; at the reload step the live cue 5 was shown again and GO 6's own hold was in
+bound (the `h.v.ok` expect before it passed), but the flip ring holds a flip of cue 5 with `at` after GO 6's record.
+Evidence kept in scratchpad b1r/gate/diag-e3a2-ef16/ (trace.zip, error-context, hub log, baseline report). The test
+prints the ring only on success, so the failing run's ring records are not in the evidence.
+
+Diagnosis runs (02:40-03:03Z, the same command under the heavy lock, taskset 0,1, the switch on, in Gate-mut with a
+temporary uncommitted dump of the snap after each step via ARMS_DUMP, reverted after; the code is unchanged):
+**0 of 26 failed**. What the 26 rings show at the reload step:
+
+- After the reload the welcome replays GO 5; cue 5 is flipped first as `other` (the live-drawn slide), then upgraded
+  (`fallback` and/or `picture`). The test sends GO 6 as soon as the screen's held cue is 5, i.e. after the first flip,
+  while cue 5's upgrades are still coming.
+- GO 6 arrived 31-266 ms after cue 5's last upgrade flip (26 runs; median 96 ms). In two runs cue 5's picture
+  never flipped before GO 6 (superseded, as it should). Cue 6's first flip came 2-24 ms after GO 6 every time.
+- So the failing run is cue 5's upgrade flip (picture or fallback of the cue being replaced) landing after GO 6's
+  receipt: either in flight from before the GO (committed before, drawn after: O38 classes that 'stale') or sent after
+  it (a missing cancel of the older cue's upgrade at GO). The ring alone cannot tell them apart, and it is not known
+  whether the cue-5 flip came before or after cue 6's first flip (after it would be an older cue on screen after a
+  newer one, which Q131 forbids).
+- The render and asset steps never come close: GO next was 646-937 ms (render) and 6.5-7.7 s (asset) after the
+  previous cue's last flip. Only the reload step sends a GO inside the old cue's upgrade window.
+- The failing run's hub log shows the GO after the reload 25.6 s after the previous GO (612.97 s against 587.39 s
+  hub time), so that reload and cache wait were long; the passing runs' hub logs were not kept, so this is not
+  compared.
+
+Not decided here (no fix in this step): whether this is a product defect (an older cue's upgrade flip allowed after a
+newer GO's receipt) or the arm's own window (a GO sent inside the replaced cue's upgrade). Either way the stop rule
+holds: the stop is sticky at this code key, and the next attempt is at the fixed code key from tier 1.
 
 ## Epoch 3, attempt 1: OVER BUDGET at tier 0, projection 955 min of 720 (code key d7e75f5beacd04e4, head 208360f)
 
@@ -65,18 +140,18 @@ Tier 0 records exits and does not judge them, but four of the six non-zero exits
 on the next attempt:
 
 - Q (tier 4, 11.44 min): arm Q2 `Test timeout of 240000ms exceeded`, `Fixture "trace recording" timeout of 120000ms
-  exceeded during setup`; arm Q `Tearing down "context" exceeded the test timeout of 180000ms`. Both test bodies had
+exceeded during setup`; arm Q `Tearing down "context" exceeded the test timeout of 180000ms`. Both test bodies had
   printed their checks as passing (Q: hold 14.1 vs 183.3 ms ok, pixel distance 0, longest beat gap 48.8 ms of 400;
   Q2 1920: the new picture's pixel; Q2 3840 flips other, fallback, picture). The failures are the time limits.
 - N-lo, N-nolo (1080) and N-3840-nolo, N-3840-lo: arm N memory FAIL, then `Tearing down "context" exceeded the test
-  timeout of 900000ms`:
+timeout of 900000ms`:
   - `arm N: memory 33 samples, early median 1073.0 MB, late median 2718.7 MB, max 2995.0 MB, slope 439.70 MB/min:
-    FAIL (max 2995.0 MB > ceiling 680.0 MB; ...)` (N-nolo; N-lo the same form, max 2985.2 MB);
+FAIL (max 2995.0 MB > ceiling 680.0 MB; ...)` (N-nolo; N-lo the same form, max 2985.2 MB);
   - `arm N 3840: memory 33 samples, early median 1509.3 MB, late median 3794.4 MB, max 4199.4 MB, slope 606.42
-    MB/min: FAIL (max 4199.4 MB > ceiling 950.0 MB; ...)` (N-3840-nolo; N-3840-lo max 4162.3 MB).
+MB/min: FAIL (max 4199.4 MB > ceiling 950.0 MB; ...)` (N-3840-nolo; N-3840-lo max 4162.3 MB).
 
   Epoch 2's N runs at 1080 were flat: `early median 451.5 MB, late median 461.3 MB, max 463.0 MB, slope 2.07 MB/min:
-  ok`.
+ok`.
 
 ### Diagnosis: O39's kept SwiftShader GL triples the arms' cost and grows the GPU process without bound in arm N
 
@@ -84,8 +159,8 @@ Diagnostic runs after the stop (not gate evidence), /home/user/wt/Gate at 208360
 `taskset -c 0,1`, under the heavy lock, not niced; logs in scratchpad b1r/gate/diag-e3/:
 
 1. 21:49:56-21:56:00Z, arm N 1080 no-LO hub (the gate's N-nolo command) with `CHROMIUM_KEEP_GL_SWITCHES=0`: `1
-   passed (6.1m)`, `arm N: memory 33 samples, early median 447.6 MB, late median 456.6 MB, max 464.3 MB, slope 2.04
-   MB/min: ok`. Same code, same pin: the product's memory is flat without the kept switch.
+passed (6.1m)`, `arm N: memory 33 samples, early median 447.6 MB, late median 456.6 MB, max 464.3 MB, slope 2.04
+MB/min: ok`. Same code, same pin: the product's memory is flat without the kept switch.
 2. 21:56:10-22:01:03Z, the same command with `CHROMIUM_KEEP_GL_SWITCHES=1`, per-process RSS every 25 s, then stopped
    by its recorded process groups (23184, 23213, 23307; nothing left after). The GPU process alone grows, at about 7
    MB/s, while it uses 185% CPU of the two pinned CPUs; the browser (140 MB) and the renderers (233-237 and 86 MB)
@@ -433,3 +508,20 @@ are outside the code key. Plan hash at gate-start: c998b38937fd9a45 (`sha(JSON.s
   - (c) keep O39 everywhere and treat arm N's GPU-process growth as a product defect to find and fix before the gate.
 - (non-blocking; owner) Say whether a CI nightly run of arm N with the switch kept should be checked before deciding
   the ask above.
+
+## Open items (epoch 3, attempt 2)
+
+- Tier 2 from ef16 on (ef16 and the 23 e2e ids after it) and all of tier 3 were not run at code key
+  d7e75f5beacd04e4: the gate stopped on arm M's clean-tree baseline. The stop is sticky; the next attempt is at the
+  fixed code key and starts from tier 1 (tier 0 again if the plan asks for a projection at the new key).
+
+## Asks (epoch 3, attempt 2)
+
+- (blocking for the next gate attempt; orchestrator or owner) Arm M's reload step failed once on the clean tree (a flip
+  of cue 5 after GO 6), 0 of 26 since. Name the fix step: (a) find, failing-first, whether an older cue's upgrade flip
+  (fallback or picture) can be drawn after a newer GO's receipt, and fix it in the product if so (cancel or drop the
+  replaced cue's pending upgrade at the GO); (b) if the flip was committed before the GO and only drawn after it, O38
+  keeps it 'stale', so the product must not commit an upgrade of a cue that a GO is about to replace any later than
+  the GO: also (a); (c) any change to the arm (waiting for cue 5's upgrades to settle before GO 6, or printing the
+  ring on failure) is a test change and needs a decision, since it would no longer exercise a GO inside the upgrade
+  window. The arm should print its ring on failure either way, so the next stop carries its own evidence.
