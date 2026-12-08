@@ -86,6 +86,20 @@ decide them:
 
 The gate lists each such void in the PR (at most 2 per 30 runs of an item).
 
+O41 keeps the flag (`CHROMIUM_KEEP_GL_SWITCHES=1`) for the gate's tiers 1-3 only (correctness and goldens, as CI runs
+them). The timing tiers and the long arms run without it: with it, all drawing in the container goes through
+SwiftShader in the GPU process, the timing arms ran 1.3-5x slower, and arm N's GPU process grew without bound. That
+growth is SwiftShader's, measured against main 4c712d2 in the container (arm N's cue cycle, 222 GOs in 335 s, two
+pinned CPUs; Answers12 notes):
+
+- With the flag, main's GPU process grows too: 192 MB/min at 1920x1080 (head with `?picture=off` 194). Head with
+  pictures grows 478 MB/min: the same per-minute part plus about one queued 1920x1080 picture upload per GO.
+- The GPU process is then saturated (186-190% of two CPUs) and its queued work grows; a window's teardown waits 10-15
+  minutes for it. Where it keeps up (a 640x360 window, 157%), head stays bounded with the flag through the same 222
+  GOs (107-158 MB), as main does (93-111 MB): nothing is kept by the product. Without the flag both are flat at 1080
+  (head 127-128 MB, main 109-119 MB).
+- Whether CI's runners (which keep the flag) show the growth in arm N (`@nightly`) is for CI to show; arm N's memory
+  gate in the container's gate runs without the flag.
 
 - J, K, L and N at 3840 (Q153): in the suite (@nightly) since the Answers8 step. By O32 (owner Q159) their timing is
   report-only on every CPU count and hub; each verdict prints its lost GOs a window against main's (see Known

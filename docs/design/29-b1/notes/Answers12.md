@@ -61,19 +61,68 @@ scratchpad a12/ (per run `<label>.jsonl`, `<label>.log`). Figures by a least-squ
 | head-on-slow 22:58Z   | 1      | seeded, shown | 56 x 6 s    | 190-1548          | 241.9            | 190%    | 256-237     | 146-144    |
 | main-on-slow 23:23Z   | 1      | none (main)   | 56 x 6 s    | 110-1060          | 164.3            | 190%    | 169-179     | 112-111    |
 | head-on-picoff 23:40Z | 1      | `picture=off` | 222 x 1.5 s | 95-1220           | 194.0            | 189%    | 170-187     | 108-111    |
+| head-on-540 23:56Z    | 1      | seeded, shown | 222 x 1.5 s | 109-1482          | 242.1            | 188%    | 180-234     | 114-144    |
+| main-on-540 00:16Z    | 1      | none (main)   | 222 x 1.5 s | 119-1082          | 175.0            | 189%    | 168-183     | 111-111    |
+| head-on-360 00:33Z    | 1      | seeded, shown | 222 x 1.5 s | 107-141 (max 158) | 2.8              | 157%    | 250-234     | 144-144    |
+| main-on-360 00:39Z    | 1      | none (main)   | 222 x 1.5 s | 93-108 (max 111)  | 0.4              | 112%    | 168-185     | 112-113    |
 
-Reading so far:
+The -540 runs ask for `res=960x540` in the 1920x1080 window; the -360 runs use a 640x360 window with `res=640x360`
+(`O41_RES`, `O41_VIEW`). Each run's wall time (test body 5.6 min of cycle plus set-up, then the context's teardown):
+main-on 17.8 min, head-on over its 900 s limit in teardown (`Tearing down "context" exceeded the test timeout of
+900000ms`), head-off 5.8, main-off 5.8, head-on-slow over its limit in teardown, main-on-slow 16.5, head-on-picoff
+16.5, head-on-540 20.0, main-on-540 17.1, head-on-360 5.8, main-on-360 5.8. With the switch and a saturated GPU
+process, the teardown waits 10-15 minutes for it; where it keeps up (360) the teardown is immediate.
 
-- With the switch both main and head grow their GPU process linearly while it holds both pinned CPUs (186-190%);
-  the browser and renderer processes stay flat. Without it both are flat (head 127-128 MB, main 109-119 MB). Main's
-  teardown after the cycle took 11.8 min (the context close waits for the GPU process), head's longer (head-on and
-  head-on-slow hit the test's limit in teardown).
+GPU-process RSS of head-on-360, every 5 s (MB): 107 115 118 122 124 129 132 135 142 146 148 145 148 135 141 141 145
+149 150 142 141 143 144 149 155 137 139 143 146 155 152 141 147 143 145 148 150 136 139 144 146 148 152 135 140 142
+146 147 152 137 140 146 147 148 158 143 141 146 147 149 152 137 139 146 146 154 151 141: a saw-tooth between 135 and
+158 MB through 222 GOs, each GO's picture uploaded and freed.
+
+### Reading
+
+- With the switch, main's GPU process grows too (192.2 MB/min at 1080, 175.0 at 540) while it holds both pinned CPUs
+  (188-190%); the browser and renderer processes stay flat on both. Without the switch both are flat (head 127-128 MB,
+  main 109-119 MB).
 - Head with `?picture=off` grows as main does (194.0 against 192.2 MB/min): the base path is alike.
-- Head with pictures grows faster. Splitting the growth into time and GOs from the fast and slow runs (equal 335 s):
-  main about 159 MB/min plus about 0.9 MB per GO; head about 162 MB/min plus about 8.1 MB per GO. The per-minute part
-  is the same on both (SwiftShader); the per-GO part on head is about one 1920x1080 RGBA frame (8.3 MB) per GO,
-  which only head's picture path has.
-- A window of 960x540 (head-on-540) kept the GPU process at 186%: the window size does not unload it.
+- Head with pictures grows faster at 1080 (477.9 MB/min). Splitting the growth into time and GOs from the fast and slow
+  runs (both 335 s): main about 159 MB/min plus about 0.9 MB per GO; head about 162 MB/min plus about 8.1 MB per GO.
+  The per-minute part is the same on both; the per-GO part on head is about one 1920x1080 RGBA picture (8.3 MB): the
+  upload of the GO's picture, which only head's picture path makes.
+- That per-GO part is not kept by the product. Where the GPU process keeps up (the 640x360 window: 157% CPU, not
+  saturated), head's GPU process stays bounded through the same 222 GOs with the switch on (107-158 MB, saw-tooth, 2.8
+  MB/min against 477.9 at 1080), as main's does (93-111 MB). A picture texture, ImageBitmap or canvas kept by head
+  would grow there by about 0.9 MB per GO (a 640x360 picture), about 200 MB over the window; it does not.
+- So the growth is SwiftShader's: with `--use-angle=swiftshader` all drawing runs on SwiftShader in the GPU process,
+  which at 1080 (and at 540 in a 1080 window) cannot keep up with a 60 Hz output on two CPUs; the work queued for it
+  (each frame's commands and, on head, each GO's picture upload) grows until it is processed, which is also why a
+  context's teardown then waits 10-15 minutes. Main shows it at the same per-minute rate; head adds the queued uploads
+  of the pictures it shows. Without the switch, and with the switch where the GPU process keeps up, head is flat.
+- Decision under O41: SwiftShader behaviour, not a product leak; no product change. Recorded in the PR draft's
+  'Decided by CI' section. Arm N in tier 5 runs without the switch (section 1), where it was flat in epoch 2
+  (max 463.0 MB) and in the gate's diagnostic run 1 (max 464.3 MB).
 
-In progress at this commit: the 640x360 window runs (whether a GPU process that keeps up still grows by GO on head),
-then the decision under O41 (SwiftShader behaviour or a product leak).
+The measurement spec has no assertion: it is a measuring tool, not a test, so it has no red-first run. No product
+code changed in this step, so no mutation.
+
+## Checks
+
+| what                                 | when (UTC)         | where                         | result                                                                         |
+| ------------------------------------ | ------------------ | ----------------------------- | ------------------------------------------------------------------------------ |
+| `node --test .../gate/gate.test.mjs` | 22:04Z, 00:00Z     | CPUs 2,3                      | 15 of 15                                                                       |
+| `pnpm typecheck`                     | 00:21:14-00:22:30Z | CPUs 2,3, nice 19             | exit 0                                                                         |
+| `pnpm lint` (`biome check .`)        | 00:24Z             | CPUs 2,3, nice 19             | exit 0 after 2fc207b (facd927's run table was not formatted: fixed by 2fc207b) |
+| whole unit suite (`pnpm test`)       | 00:45:39-01:02:22Z | heavy lock, CPUs 2,3, nice 19 | exit 0; 626 files, 7970 passed and 1 skipped (the existing skip)               |
+
+## Open items
+
+None of this step.
+
+## Asks
+
+- (non-blocking; owner) Tier 0's mutation sample now runs without the switch (tier 0 by O41), while tier 2 itself runs
+  with it (O39 for tiers 1-3). Epoch 3 measured m11's sample at 4.05 min with the switch against 2.17 without, so the
+  projection's tier-2 estimate may read low by about that ratio for the e2e mutations. Say whether the sample should
+  run with the switch (as the tier it estimates) or stay in tier 0's environment as built.
+- (non-blocking; owner) CI's runners keep `--use-angle=swiftshader`. If their GPU process is saturated by a 1080 output
+  as this container's is, nightly arm N (`@nightly`, memory gate 680 MB at 1080) could fail there by SwiftShader's
+  queue, not by the product. Say whether a nightly run of arm N on CI should be checked before merge.
