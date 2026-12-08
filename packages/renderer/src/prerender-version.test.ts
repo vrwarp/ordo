@@ -42,6 +42,7 @@ const NOT_PIXELS: Record<string, string> = {
   'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
   'engine.ts': 'the render engine: the frame loop that presents the live layers on a screen',
   'gpu.ts': 'the WebGPU presenter',
+  'go-counter.ts': 'the GO counter shared by the output link and render workers (O46, presentation)',
   'frame-ring.ts': 'the output frame ring (presentation)',
   'health.ts': 'telemetry',
   'messages.ts': 'worker message types',

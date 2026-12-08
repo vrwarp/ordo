@@ -187,6 +187,130 @@ export class LayerStack<B> {
     this.release = release;
   }
 
+  // ---- O46 (Q167): a frame's checkpoint (`checkpoint`, `restore`, `commit`), allocation free ----
+
+  /** A checkpoint is open: bitmaps let go meanwhile wait in `deferred` until `commit` (or come back on `restore`). */
+  private holding = false;
+  private readonly deferred: (B | null)[] = [null, null, null, null, null, null, null, null];
+  private nDeferred = 0;
+  private readonly shadows = [new Stack<B>(), new Stack<B>(), new Stack<B>(), new Stack<B>(), new Stack<B>()];
+  private readonly shadowNums = new Float64Array(14);
+  private readonly shadowFlags = new Uint8Array(9);
+
+  /** Let a bitmap go, or keep it until `commit` while a checkpoint is open. */
+  private free(b: B): void {
+    /* @hot */
+    if (!this.holding) {
+      this.release(b);
+      return;
+    }
+    if (this.nDeferred === this.deferred.length)
+      this.deferred.push(b); // alloc-ok (more than eight in one frame)
+    else this.deferred[this.nDeferred] = b;
+    this.nDeferred++;
+  }
+
+  private ownStacks(i: number): Stack<B> {
+    /* @hot */
+    return i < 2 ? this.stacks[i]! : i === 2 ? this.queued : i === 3 ? this.incoming : this.standIn;
+  }
+
+  /**
+   * Keep this layer's state as it is now, before a frame ticks it (O46): `restore` puts it back (the frame's flips
+   * and fades undone, every bitmap it let go held again), `commit` keeps the frame's state and lets those go.
+   */
+  checkpoint(): void {
+    /* @hot */
+    for (let i = 0; i < 5; i++) copyStack(this.shadows[i]!, this.ownStacks(i));
+    const n = this.shadowNums;
+    n[0] = this.live;
+    n[1] = this.fadeStart;
+    n[2] = this.fadeMs;
+    n[3] = this.flipAt;
+    n[4] = this.flipFadeMs;
+    n[5] = this.flipRequestedAt;
+    n[6] = this.lateFlips;
+    n[7] = this.flips;
+    n[8] = this.refadeStart;
+    n[9] = this.refadeMs;
+    n[10] = this.standInCue;
+    n[11] = this.standInAt;
+    const f = this.shadowFlags;
+    f[0] = this.hasQueued ? 1 : 0;
+    f[1] = this.fading ? 1 : 0;
+    f[2] = this.flipPending ? 1 : 0;
+    f[3] = this.hasIncoming ? 1 : 0;
+    f[4] = this.refading ? 1 : 0;
+    f[5] = this.standInPending ? 1 : 0;
+    this.shadowKey = this.flipKey;
+    this.holding = true;
+    this.nDeferred = 0;
+  }
+
+  private shadowKey = '';
+
+  /** Back to the checkpoint: the frame's flips and fades undone, its let-go bitmaps held again (not released). */
+  restore(): void {
+    /* @hot */
+    if (!this.holding) return;
+    for (let i = 0; i < 5; i++) {
+      const s = this.ownStacks(i);
+      const sh = this.shadows[i]!;
+      // Content not moved keeps what the compositor did meanwhile (an upload made it ready).
+      const ready = sh.version === s.version ? s.ready : sh.ready;
+      copyStack(s, sh);
+      s.ready = ready;
+    }
+    const n = this.shadowNums;
+    this.live = n[0]!;
+    this.fadeStart = n[1]!;
+    this.fadeMs = n[2]!;
+    this.flipAt = n[3]!;
+    this.flipFadeMs = n[4]!;
+    this.flipRequestedAt = n[5]!;
+    this.lateFlips = n[6]!;
+    this.flips = n[7]!;
+    this.refadeStart = n[8]!;
+    this.refadeMs = n[9]!;
+    this.standInCue = n[10]!;
+    this.standInAt = n[11]!;
+    const f = this.shadowFlags;
+    this.hasQueued = f[0] === 1;
+    this.fading = f[1] === 1;
+    this.flipPending = f[2] === 1;
+    this.hasIncoming = f[3] === 1;
+    this.refading = f[4] === 1;
+    this.standInPending = f[5] === 1;
+    this.flipKey = this.shadowKey;
+    for (let i = 0; i < this.nDeferred; i++) this.deferred[i] = null;
+    this.nDeferred = 0;
+    this.dirty = true;
+  }
+
+  /** Whether this layer flipped (a real or a stand-in flip) since its open checkpoint. */
+  flippedSinceCheckpoint(): boolean {
+    /* @hot */
+    return this.holding && this.flips !== this.shadowNums[7];
+  }
+
+  /** Keep the frame's state: the checkpoint closes and the bitmaps the frame let go are released now. */
+  commit(): void {
+    /* @hot */
+    if (!this.holding) return;
+    this.holding = false;
+    for (let i = 0; i < this.nDeferred; i++) {
+      const b = this.deferred[i]!;
+      this.deferred[i] = null;
+      this.release(b);
+    }
+    this.nDeferred = 0;
+    for (let i = 0; i < 5; i++) {
+      const sh = this.shadows[i]!;
+      sh.bitmap = null;
+      sh.over = null;
+    }
+  }
+
   get liveStack(): Stack<B> {
     return this.stacks[this.live]!;
   }
@@ -235,8 +359,8 @@ export class LayerStack<B> {
       }
       if (!this.fading) {
         // Already live (a duplicate arm): refresh nothing, drop the copy.
-        if (c.bitmap) this.release(c.bitmap);
-        if (c.over) this.release(c.over);
+        if (c.bitmap) this.free(c.bitmap);
+        if (c.over) this.free(c.over);
         return;
       }
     }
@@ -252,8 +376,8 @@ export class LayerStack<B> {
       if (this.hasQueued && this.protects(this.queued.key) && c.key !== this.queued.key) {
         // The queue holds a protected target (armed during a fade): it is never evicted. The newcomer is let go;
         // the link sees it is not held (`held`) and arms it again after the flip.
-        if (c.bitmap) this.release(c.bitmap);
-        if (c.over) this.release(c.over);
+        if (c.bitmap) this.free(c.bitmap);
+        if (c.over) this.free(c.over);
         return;
       }
       this.assign(this.queued, c);
@@ -312,8 +436,8 @@ export class LayerStack<B> {
    */
   putStandIn(c: StackContent<B>, cue: number): boolean {
     if (c.kind !== SRC_BITMAP || !c.bitmap || c.key === '' || cue === -1) {
-      if (c.bitmap) this.release(c.bitmap);
-      if (c.over) this.release(c.over);
+      if (c.bitmap) this.free(c.bitmap);
+      if (c.over) this.free(c.over);
       return false;
     }
     this.assign(this.standIn, c);
@@ -505,7 +629,7 @@ export class LayerStack<B> {
     /* @hot */
     const live = this.liveStack;
     const inc = this.incoming;
-    if (live.bitmap && live.bitmap !== inc.bitmap) this.release(live.bitmap);
+    if (live.bitmap && live.bitmap !== inc.bitmap) this.free(live.bitmap);
     live.bitmap = inc.bitmap;
     live.x = inc.x;
     live.y = inc.y;
@@ -546,8 +670,8 @@ export class LayerStack<B> {
   /** Move `q`'s content into `a` (releasing `a`'s own), leaving `q` empty: one owner of every bitmap. */
   private move(a: Stack<B>, q: Stack<B>): void {
     /* @hot */
-    if (a.bitmap && a.bitmap !== q.bitmap) this.release(a.bitmap);
-    if (a.over && a.over !== q.over) this.release(a.over);
+    if (a.bitmap && a.bitmap !== q.bitmap) this.free(a.bitmap);
+    if (a.over && a.over !== q.over) this.free(a.over);
     a.key = q.key;
     a.kind = q.kind;
     a.bitmap = q.bitmap;
@@ -573,8 +697,8 @@ export class LayerStack<B> {
 
   private clearStack(s: Stack<B>): void {
     /* @hot */
-    if (s.bitmap) this.release(s.bitmap);
-    if (s.over) this.release(s.over);
+    if (s.bitmap) this.free(s.bitmap);
+    if (s.over) this.free(s.over);
     s.bitmap = null;
     s.over = null;
     s.key = '';
@@ -594,8 +718,8 @@ export class LayerStack<B> {
   }
 
   private assign(s: Stack<B>, c: StackContent<B>): void {
-    if (s.bitmap && s.bitmap !== c.bitmap) this.release(s.bitmap);
-    if (s.over && s.over !== c.over) this.release(s.over);
+    if (s.bitmap && s.bitmap !== c.bitmap) this.free(s.bitmap);
+    if (s.over && s.over !== c.over) this.free(s.over);
     s.key = c.key;
     s.kind = c.key === '' ? SRC_EMPTY : c.kind;
     s.bitmap = c.bitmap ?? null;
@@ -629,6 +753,28 @@ export class LayerStack<B> {
       s.ready = !gated || !holdsBitmaps(s);
     }
   }
+}
+
+/** Copy every field of `src` into `dst` (O46's checkpoint; `plane` by value). */
+function copyStack<B>(dst: Stack<B>, src: Stack<B>): void {
+  /* @hot */
+  dst.key = src.key;
+  dst.kind = src.kind;
+  dst.bitmap = src.bitmap;
+  dst.x = src.x;
+  dst.y = src.y;
+  dst.scale = src.scale;
+  dst.opaque = src.opaque;
+  dst.videoSlot = src.videoSlot;
+  dst.fit = src.fit;
+  dst.cueIndex = src.cueIndex;
+  dst.over = src.over;
+  dst.overX = src.overX;
+  dst.overY = src.overY;
+  dst.plane.set(src.plane);
+  dst.videoGen = src.videoGen;
+  dst.version = src.version;
+  dst.ready = src.ready;
 }
 
 /** Whether a stack holds bitmaps a compositor uploads (a picture, or a scene's base or over). */

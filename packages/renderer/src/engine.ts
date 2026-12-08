@@ -38,7 +38,25 @@ export type EngineHost = {
   /** Override of the adapter probe that finds software adapters (tests); see `isFallbackAdapter`. */
   probeAdapter?: () => Promise<unknown>;
   setTimeout?: (fn: () => void, ms: number) => unknown;
+  /**
+   * O46 (Q167): the GO counter's frame guard (`CueFlips.goGuard`); absent when the window shares no memory with its
+   * workers (the render worker then learns of a GO only from its `goSeen` message, between frames).
+   */
+  goGuard?: FrameGuard;
 };
+
+/** O46 (Q167): what the engine asks of the GO counter at a frame (`CueFlips.goGuard`). */
+export type FrameGuard = {
+  /** Apply the newest GO the counter shows (drop an older cue's pending flips); true when there was one. */
+  apply(): boolean;
+  /** The frame's stamp (monoNow), taken after the draw and before `changed`. */
+  stamp(): void;
+  /** Whether a GO arrived since the last `apply` (its counter write has begun). */
+  changed(): boolean;
+};
+
+/** O46: at most this many times is one frame taken back and drawn again for GOs that arrive during its draws. */
+export const GUARD_REDRAWS = 3;
 
 export type EngineOptions = {
   canvas: OffscreenCanvas;
@@ -127,6 +145,12 @@ export class RenderEngine {
   private markerLive = -1;
   /** Hub time of the frame that first drew `markerLive` (e2e: the outputs' flip skew). */
   private markerFlipAt = 0;
+  /** O46: the cue marker at the frame's checkpoint (`checkpointIfFlips`). */
+  private cpMarkerPending = false;
+  private cpMarkerLive = -1;
+  private cpMarkerFlipAt = 0;
+  /** O46: frames taken back and drawn again because a GO arrived during their draw (`guardFrame`). */
+  guardRedraws = 0;
   // Snapshots
   private snapEvery = 1000;
   private snapLast = 0;
@@ -538,28 +562,26 @@ export class RenderEngine {
     const now = this.hubNow();
     const frameMs = this.clock.frameMs;
     this.inputs.now = now;
-    this.tickLayers(now, frameMs, false);
+    const g = this.host.goGuard;
+    // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
+    if (g) g.apply();
+    const cp = g !== undefined && this.checkpointIfFlips();
+    this.tickFrame(now, frameMs);
     const c = this.compositor;
-    // A flip held for its upload: what fits this frame's budget is uploaded now and flips on time.
-    if (c?.uploadDue?.(this.inputs, now, frameMs)) this.tickLayers(now, frameMs, true);
-    if (
-      this.markerPending &&
-      flipDue(now, this.markerAt, frameMs) &&
-      !this.layers[LAYER_INDEX.slide]!.flipPending
-    ) {
-      this.markerPending = false;
-      this.markerLive = this.markerCue;
-      this.markerFlipAt = now;
+    if (!c) {
+      // rebuilding after device loss; the main thread shows the last frame copy
+      if (cp) this.commitLayers();
+      return;
     }
-    this.videoRing.select(now, frameMs);
-    if (this.opts.testPixel) this.updateTestPixel();
-    if (!c) return; // rebuilding after device loss; the main thread shows the last frame copy
     try {
       this.drawFrame(c);
+      if (g) this.guardFrame(g, cp, c, now, frameMs);
     } catch (err) {
+      if (cp) this.commitLayers();
       this.error = `draw failed: ${(err as Error).message}`; // alloc-ok (error path)
       return;
     }
+    if (cp) this.commitLayers();
     this.clock.tick(ts);
     // Canvas 2D never presents garbage: its first frame can be copied at once (review F2).
     if (this.snapNotBefore === 0) this.snapNotBefore = this.kind === '2d' ? now : now + SNAP_SETTLE_MS;
@@ -584,6 +606,82 @@ export class RenderEngine {
         createImageBitmap(this.opts.canvas, this.snapOpts).then(this.onSnapDone, this.onSnapFail);
       }
     }
+  }
+
+  /** One frame's state step: the layers' flips and fades, uploads due, the cue marker, video frames, test pixel. */
+  private tickFrame(now: number, frameMs: number): void {
+    /* @hot */
+    this.tickLayers(now, frameMs, false);
+    // A flip held for its upload: what fits this frame's budget is uploaded now and flips on time.
+    if (this.compositor?.uploadDue?.(this.inputs, now, frameMs)) this.tickLayers(now, frameMs, true);
+    if (
+      this.markerPending &&
+      flipDue(now, this.markerAt, frameMs) &&
+      !this.layers[LAYER_INDEX.slide]!.flipPending
+    ) {
+      this.markerPending = false;
+      this.markerLive = this.markerCue;
+      this.markerFlipAt = now;
+    }
+    this.videoRing.select(now, frameMs);
+    if (this.opts.testPixel) this.updateTestPixel();
+  }
+
+  /**
+   * O46 (Q167): a checkpoint of every layer (and the cue marker) when a flip may happen on this frame, so a frame that
+   * drew an older cue's flip while a GO arrived can be taken back (`guardFrame`). False: nothing to flip.
+   */
+  private checkpointIfFlips(): boolean {
+    /* @hot */
+    let any = false;
+    for (let i = 0; i < this.layers.length; i++) {
+      const l = this.layers[i]!;
+      if (l.flipPending || l.standInPending) any = true;
+    }
+    if (!any) return false;
+    for (let i = 0; i < this.layers.length; i++) this.layers[i]!.checkpoint();
+    this.cpMarkerPending = this.markerPending;
+    this.cpMarkerLive = this.markerLive;
+    this.cpMarkerFlipAt = this.markerFlipAt;
+    return true;
+  }
+
+  private commitLayers(): void {
+    /* @hot */
+    for (let i = 0; i < this.layers.length; i++) this.layers[i]!.commit();
+  }
+
+  /**
+   * O46 (Q167), after the draw: the frame is stamped (`stamp`), then the GO counter is read. A GO that arrived while
+   * this frame flipped a layer takes the frame back: the layers return to their checkpoint, the GO drops the older
+   * cue's pending flips, and the frame is ticked and drawn again, its other flips on the same frame (no flip waits).
+   * Stamping before reading makes it exact: a GO the read misses is written, so stamped by the link, after the stamp.
+   * A GO during a frame that flipped nothing is applied now, before the frame's presented cues are settled.
+   */
+  private guardFrame(g: FrameGuard, cp: boolean, c: Compositor, now: number, frameMs: number): void {
+    /* @hot */
+    for (let k = 0; ; k++) {
+      g.stamp();
+      if (!g.changed()) return;
+      if (!cp || k >= GUARD_REDRAWS || !this.flippedSinceCheckpoint()) {
+        g.apply();
+        return;
+      }
+      for (let i = 0; i < this.layers.length; i++) this.layers[i]!.restore();
+      this.markerPending = this.cpMarkerPending;
+      this.markerLive = this.cpMarkerLive;
+      this.markerFlipAt = this.cpMarkerFlipAt;
+      g.apply();
+      this.guardRedraws++;
+      this.tickFrame(now, frameMs);
+      this.drawFrame(c);
+    }
+  }
+
+  private flippedSinceCheckpoint(): boolean {
+    /* @hot */
+    for (let i = 0; i < this.layers.length; i++) if (this.layers[i]!.flippedSinceCheckpoint()) return true;
+    return false;
   }
 
   /**

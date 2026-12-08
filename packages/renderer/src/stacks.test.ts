@@ -30,6 +30,109 @@ function setup() {
   return { ls, released, offer };
 }
 
+describe('LayerStack checkpoint (O46: a frame taken back)', () => {
+  const state = (ls: LayerStack<B>) => [
+    ls.liveStack.key,
+    ls.armedStack.key,
+    ls.hasQueued ? ls.queued.key : '',
+    ls.standInKey,
+    ls.flipPending,
+    ls.standInPending,
+    ls.fading,
+    ls.flips,
+  ];
+
+  it('restore undoes a flip that promoted the queue (the old live content let go): nothing is released', () => {
+    const { ls, released, offer } = setup();
+    offer('A');
+    ls.requestFlip('A', 0, 0, 0);
+    ls.tick(0, F);
+    offer('P');
+    ls.holdFlip('P');
+    offer('N'); // queued behind the protected target
+    ls.requestFlip('P', 16, 0, 10);
+    const before = state(ls);
+    ls.checkpoint();
+    expect(ls.tick(16, F)).toBe(true);
+    expect(ls.flippedSinceCheckpoint()).toBe(true);
+    expect(state(ls)).not.toEqual(before);
+    ls.restore();
+    expect(state(ls)).toEqual(before);
+    expect(ls.flippedSinceCheckpoint()).toBe(false);
+    expect(released).toEqual([]);
+    expect(ls.liveStack.bitmap?.closed).toBe(false);
+    // the frame ticked again after the GO dropped the flip: nothing flips; commit releases nothing
+    ls.cancelFlip();
+    expect(ls.tick(16, F)).toBe(false);
+    ls.commit();
+    expect(released).toEqual([]);
+    expect(ls.liveStack.key).toBe('A');
+  });
+
+  it('restore undoes a stand-in shown over the live content; commit after a kept frame releases each let-go bitmap once', () => {
+    const { ls, released, offer } = setup();
+    offer('A');
+    ls.requestFlip('A', 0, 0, 0);
+    ls.tick(0, F);
+    ls.putStandIn({ key: 'si:F5', kind: SRC_BITMAP, bitmap: { id: 'si:F5', closed: false } }, 5);
+    ls.flipStandIn(16);
+    const before = state(ls);
+    ls.checkpoint();
+    ls.tick(16, F);
+    expect(ls.liveStack.key).toBe('si:F5');
+    expect(released).toEqual([]); // A waits for commit
+    ls.restore();
+    expect(state(ls)).toEqual(before);
+    expect(ls.standIn.bitmap?.id).toBe('si:F5');
+    // kept this time: A is let go at commit, once
+    ls.tick(16, F);
+    ls.commit();
+    expect(released).toEqual(['A']);
+    ls.commit();
+    expect(released).toEqual(['A']);
+  });
+
+  it('restore keeps a running crossfade as it was', () => {
+    const { ls, offer } = setup();
+    offer('A');
+    ls.requestFlip('A', 0, 0, 0);
+    ls.tick(0, F);
+    offer('B');
+    ls.requestFlip('B', 16, 300, 10);
+    ls.tick(16, F);
+    expect(ls.fading).toBe(true);
+    offer('C'); // queued during the fade
+    ls.requestFlip('C', 100, 0, 90);
+    const before = state(ls);
+    const w = ls.weight(160);
+    ls.checkpoint();
+    expect(ls.tick(100, F)).toBe(true);
+    expect(ls.fading).toBe(false);
+    ls.restore();
+    expect(state(ls)).toEqual(before);
+    expect(ls.fading).toBe(true);
+    expect(ls.weight(160)).toBe(w);
+  });
+
+  it('restore keeps what an upload in the frame did to content the frame did not move (it is not uploaded twice)', () => {
+    const { ls, offer } = setup();
+    ls.resetUploads(true); // a compositor that uploads (WebGPU)
+    offer('A');
+    ls.liveStack.ready = true;
+    ls.armedStack.ready = true;
+    ls.requestFlip('A', 0, 0, 0);
+    ls.tick(0, F);
+    offer('B');
+    expect(ls.armedStack.ready).toBe(false);
+    ls.requestFlip('B', 16, 0, 10);
+    ls.checkpoint();
+    ls.armedStack.ready = true; // uploaded in this frame, just before its flip
+    expect(ls.tick(16, F)).toBe(true);
+    ls.restore();
+    expect([ls.liveStack.key, ls.armedStack.key, ls.armedStack.ready]).toEqual(['A', 'B', true]);
+  });
+});
+
 describe('LayerStack', () => {
   it('arms into the armed stack and flips at the scheduled time with a crossfade', () => {
     const { ls, offer } = setup();

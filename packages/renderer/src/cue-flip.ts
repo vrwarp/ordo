@@ -10,6 +10,8 @@ import {
   type PictureGone,
   WHAT_ORDER,
 } from './picture-contract.ts';
+import type { FrameGuard } from './engine.ts';
+import type { GoCounterReader } from './go-counter.ts';
 import { FlipRing } from './ring.ts';
 import { LAYER_INDEX, type LayerStack, type StackContent } from './stacks.ts';
 
@@ -320,11 +322,11 @@ export class CueFlips<B> {
    * (holds released, no ring flip); what is on the screen stays. The cue's own flips and the other layers' are left
    * to the GO's messages.
    */
-  goSeen(m: GoSeen, at = monoNow()): void {
+  goSeen(m: GoSeen, at = monoNow(), byCounter = false): void {
     // O46 (Q167): when this GO reached the render worker, once per GO (the window from the link's receipt).
     if (m.go !== this.seenGo) {
       this.seenGo = m.go;
-      this.ring.seen(m.cue, at, m.go, false);
+      this.ring.seen(m.cue, at, m.go, byCounter);
     }
     const layers = this.host.layers;
     for (let i = 0; i < layers.length; i++) {
@@ -360,6 +362,40 @@ export class CueFlips<B> {
     for (const p of older) this.release(p, false, monoNow());
     older.length = 0;
   }
+
+  /**
+   * O46 (Q167): the engine's frame guard on the link's GO counter (`go-counter.ts`). `apply` takes the newest GO the
+   * counter shows and applies it as its `goSeen` would (the message, when it comes later, finds nothing more to drop);
+   * `stamp` is the frame's stamp for `afterFrame` (`takeStamp`), taken after the draw and before `changed` reads.
+   */
+  goGuard(reader: GoCounterReader): FrameGuard {
+    const seen: GoSeen = { t: 'goSeen', cue: -1, go: 0 };
+    return {
+      apply: () => {
+        /* @hot */
+        if (!reader.take()) return false;
+        seen.cue = reader.cue;
+        seen.go = reader.go;
+        this.goSeen(seen, monoNow(), true);
+        return true;
+      },
+      stamp: () => {
+        /* @hot */
+        this.frameStamp = monoNow();
+      },
+      changed: () => reader.changed(),
+    };
+  }
+
+  /** The guarded frame's stamp (`goGuard`), once: -1 when the frame took none (no guard, or no draw). */
+  takeStamp(): number {
+    /* @hot */
+    const s = this.frameStamp;
+    this.frameStamp = -1;
+    return s;
+  }
+
+  private frameStamp = -1;
 
   /**
    * A settled cue's holds released (unless a cue still pending flips the same key on that layer); `done`: it

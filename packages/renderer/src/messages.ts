@@ -39,6 +39,11 @@ export type RenderInit = {
   assetPort?: MessagePort;
   clear: Rgba;
   clockOffset: number;
+  /**
+   * O46 (Q167): the GO counter the link worker writes at a GO's receipt (`go-counter.ts`); read at every frame.
+   * Absent when the window shares no memory with its workers (not cross-origin isolated).
+   */
+  goCounter?: SharedArrayBuffer;
 };
 
 export type ToRender =
