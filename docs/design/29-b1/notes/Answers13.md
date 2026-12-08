@@ -18,10 +18,10 @@ failing run: scratchpad a13/batch1, a13/batch2.
 
 ## Counts
 
-| batch | head    | window (UTC)        | runs | passed | failed                              |
-| ----- | ------- | ------------------- | ---- | ------ | ----------------------------------- |
+| batch | head    | window (UTC)        | runs | passed | failed                                 |
+| ----- | ------- | ------------------- | ---- | ------ | -------------------------------------- |
 | 1     | 328fd6c | 06:09:34 - 06:49:40 | 50   | 49     | 1 (run 50: cue 6 (GO 2) never flipped) |
-| 2     | 715895e | 08:40:22 - 09:20:56 | 50   | 50     | 0                                   |
+| 2     | 715895e | 08:40:22 - 09:20:56 | 50   | 50     | 0                                      |
 
 The reload step's next-GO hold: batch 1 (49 passing runs) min 3.8, median 13.2, max 31.1 ms; batch 2 (50 runs) min 3.5,
 median 11.2, max 31.2 ms (bound 183.3). The render and asset steps passed in every run of both batches.
@@ -58,11 +58,11 @@ step's GO and polls the workers after SIGCONT. In this container the page's own 
 check ran every 1001 ms through the freeze; the browser and GPU processes, so the page's rAF and frames, were
 stopped). Results, each run under the heavy lock:
 
-| build                           | runs | render worker restarted at the resume ('no frame presented for 3 s') |
-| ------------------------------- | ---- | -------------------------------------------------------------------- |
-| cb40577 with pz1 applied        | 6    | 1 (pre-4)                                                            |
-| cb40577 (fix 1)                 | 25   | 4 (post-4, 11, 12, 25)                                               |
-| 31c5a71 (fix 1 and fix 2)       | 12   | 0                                                                    |
+| build                     | runs | render worker restarted at the resume ('no frame presented for 3 s') |
+| ------------------------- | ---- | -------------------------------------------------------------------- |
+| cb40577 with pz1 applied  | 6    | 1 (pre-4)                                                            |
+| cb40577 (fix 1)           | 25   | 4 (post-4, 11, 12, 25)                                               |
+| 31c5a71 (fix 1 and fix 2) | 12   | 0                                                                    |
 
 (The first two pre runs, with a broken first version of the hook, are not counted. The commit messages of 31c5a71
 say '2 of 6 runs before cb40577, 2 of 14 after it'; these counts, from the run logs, replace them.)
