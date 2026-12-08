@@ -1,11 +1,23 @@
 // The gate driver's Q134 void list (gate-plan.json voids.reasons), checked on the messages each reason exists for and
 // on near misses that must stay red. Run: node --test docs/design/29-b1/gate/gate.test.mjs (from the worktree).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   attemptOf,
   baselineVoid,
+  docsLintPreflight,
   envLine,
   judgePlaywright,
   logBaseOf,
@@ -291,4 +303,110 @@ test('reopen: a reopened attempt writes its logs under new names; attempt 1 keep
   const a2 = logBaseOf('/l', 'k', 2, 0, 'H-nolo', 0, 1);
   assert.equal(a1, '/l/k-t0-H-nolo-00-try1');
   assert.equal(a2, '/l/k-a2-t0-H-nolo-00-try1');
+});
+
+// O44: a lint slip in docs/design/29-b1/ (outside the code key) must not use a code key. `run` checks that folder with
+// biome before gate-start and refuses to start, writing nothing; `reopen` accepts a stop whose only failure is the
+// tier-1 lint run once the whole tree passes biome again (the code key fixes every file outside the folder, so the
+// error was in it). Every other stop stays sticky.
+test('O44: the docs lint preflight passes a clean check and refuses a failing one', () => {
+  assert.equal(docsLintPreflight({ code: 0, out: 'Checked 40 files', err: '' }), null);
+  const why = docsLintPreflight({ code: 1, out: '', err: 'notes/x.md format' });
+  assert.match(why, /biome check docs\/design\/29-b1\/ fails/);
+  assert.match(why, /no record written/);
+  assert.match(why, /notes\/x\.md/);
+});
+
+test('O44: run refuses to start (exit 5) and writes no ledger record when docs/design/29-b1/ fails biome', () => {
+  const real = new URL('../../../../', import.meta.url).pathname;
+  const repo = mkdtempSync(join(tmpdir(), 'gate-o44-'));
+  const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+  git('init', '-q');
+  copyFileSync(join(real, 'biome.json'), join(repo, 'biome.json'));
+  mkdirSync(join(repo, 'docs/design/29-b1'), { recursive: true });
+  writeFileSync(join(repo, 'docs/design/29-b1/slip.mjs'), 'export const a   =  1\n');
+  git('add', '.');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x');
+  const state = join(repo, '.state');
+  const ledger = join(state, 'ledger.jsonl');
+  const r = spawnSync(process.execPath, [new URL('./gate.mjs', import.meta.url).pathname, 'run'], {
+    cwd: repo,
+    encoding: 'utf8',
+    timeout: 60000,
+    env: {
+      ...process.env,
+      GATE_LEDGER: ledger,
+      GATE_PLAN: new URL('./gate-plan.json', import.meta.url).pathname,
+      GATE_BIOME: join(real, 'node_modules/.bin/biome'),
+      GATE_HEAVY_LOCK: join(state, 'heavy.lock'),
+      GATE_UPTO: '1',
+    },
+  });
+  const ledgerWritten = existsSync(ledger);
+  rmSync(repo, { recursive: true, force: true });
+  assert.equal(r.status, 5, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /not started at [0-9a-f]{16}: biome check docs\/design\/29-b1\/ fails/);
+  assert.match(r.stderr, /slip\.mjs/, 'the failing file is named');
+  assert.equal(ledgerWritten, false, 'no ledger record');
+});
+
+// The epoch 4 stop at 7bd3369204ca04c0, as the ledger has it.
+const lintStop = [
+  at('gate-start', { plan: 'p1' }),
+  at('run-start', { tier: 1, item: 'lint', idx: 0, try: 1 }),
+  at('run-end', { tier: 1, item: 'lint', idx: 0, try: 1, exit: 1, min: 0.05, outcome: 'fail' }),
+  at('stop', { tier: 1, item: 'lint', idx: 0, reason: 'fail', detail: { outcome: 'fail' } }),
+];
+const clean = () => ({ docs: true, all: true });
+
+test('O44: reopen accepts a lint-only stop once docs/design/29-b1/ and the whole tree pass biome', () => {
+  assert.equal(reopenRefusal(lintStop, 'p1', 'O44', clean), null);
+  assert.equal(reopenRefusal(lintStop, 'p2', 'O44', clean), null);
+  assert.match(reopenRefusal(lintStop, 'p1', 'because', clean), /decision/);
+  const after = [...lintStop, at('reopen', { decision: 'O44', plan: 'p1', cause: 'docs-lint-stop' })];
+  assert.deepEqual(attemptOf(after), []);
+  assert.equal(status(after, 'k').attempt, 2);
+});
+
+test('O44: reopen still refuses while docs/design/29-b1/ fails biome', () => {
+  assert.match(
+    reopenRefusal(lintStop, 'p1', 'O44', () => ({ docs: false, all: false })),
+    /not cleared/,
+  );
+});
+
+test('O44: a lint stop with an error outside docs/design/29-b1/ stays sticky', () => {
+  assert.match(
+    reopenRefusal(lintStop, 'p1', 'O44', () => ({ docs: true, all: false })),
+    /sticky/,
+  );
+  // the default (no lint check given) never reopens a stop
+  assert.match(reopenRefusal(lintStop, 'p1', 'O44'), /not cleared|sticky/);
+});
+
+test('O44: a test failure, a lint crash or any other stop stays sticky, and biome is not consulted', () => {
+  const never = () => assert.fail('lintNow called for a stop that is not lint-only');
+  const unit = [
+    at('gate-start', { plan: 'p1' }),
+    at('run-end', { tier: 1, item: 'lint', idx: 0, exit: 0, outcome: 'pass' }),
+    at('run-end', {
+      tier: 1,
+      item: 'unit',
+      idx: 0,
+      exit: 1,
+      outcome: 'fail',
+      failed: [{ file: 'a', title: 'b' }],
+    }),
+    at('stop', { tier: 1, item: 'unit', idx: 0, reason: 'fail', detail: { outcome: 'fail' } }),
+  ];
+  assert.match(reopenRefusal(unit, 'p2', 'O44', never), /sticky/);
+  const crash = lintStop.map((r) => (r.type === 'run-end' ? { ...r, exit: 137 } : r));
+  assert.match(reopenRefusal(crash, 'p1', 'O44', never), /sticky/);
+  const dirtyStop = [
+    at('gate-start', { plan: 'p1' }),
+    at('stop', { tier: 1, item: 'lint', reason: 'dirty-tree' }),
+  ];
+  assert.match(reopenRefusal(dirtyStop, 'p1', 'O44', never), /sticky/);
+  const t2 = [...lintStop.slice(0, 3), at('stop', { tier: 2, item: 'x', reason: 'fail' })];
+  assert.match(reopenRefusal(t2, 'p1', 'O44', never), /sticky/);
 });

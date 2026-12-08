@@ -4,14 +4,16 @@
 //   node docs/design/29-b1/gate/gate.mjs run       resume or start the gate at this worktree's code key
 //   node docs/design/29-b1/gate/gate.mjs status    the verdict, recomputed from the ledger only (--json for JSON)
 //   node docs/design/29-b1/gate/gate.mjs summary   the PR block (markdown), from the ledger only
-//   node docs/design/29-b1/gate/gate.mjs reopen O<n>  a new attempt at this code key after an over-budget exit
+//   node docs/design/29-b1/gate/gate.mjs reopen O<n>  a new attempt at this code key after an over-budget exit, or
+//                                                    after a stop on lint confined to docs/design/29-b1/ (O44)
 //
 // The verdict is a function of the ledger (GATE_LEDGER, append-only JSON lines) and nothing else. The code key is the
 // hash of `git ls-tree -r HEAD` without docs/design/29-b1/, so gate notes and this driver do not change it. A run
 // start with no end is `interrupted` on resume and run again (cap per item). A stop is sticky per code key. Timing
 // runs (tier 0, arms) are never niced; tier 5 is pinned to CPUs 0,1. A heavy run holds /dev/shm/b1/heavy.lock for
 // that run only; its machine time starts when the lock is held. Only process groups this driver recorded are ever
-// killed, never by name. Exit: 0 passed or done with the tiers asked, 2 stopped, 3 projection over the ceiling.
+// killed, never by name. Exit: 0 passed or done with the tiers asked, 2 stopped, 3 projection over the ceiling, 5 not
+// started because `biome check docs/design/29-b1/` fails (O44: no record written, so a docs slip never uses a key).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -41,6 +43,7 @@ const HB = join(DIR, 'heartbeat');
 const HEAVY = process.env.GATE_HEAVY_LOCK ?? '/dev/shm/b1/heavy.lock';
 const EXCLUDE = 'docs/design/29-b1/';
 const UPTO = Number(process.env.GATE_UPTO ?? 3); // the last tier this invocation runs (this group: 1-3)
+const BIOME = process.env.GATE_BIOME ?? 'pnpm exec biome';
 
 const sh = (c, cwd = ROOT) => {
   const r = spawnSync('bash', ['-c', c], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -60,6 +63,13 @@ export function codeKeyOf(lsTree) {
   );
 }
 const codeKey = (cwd = ROOT) => codeKeyOf(sh('git ls-tree -r HEAD', cwd).out);
+/** `biome check` at error level over the given paths (O44); its exit code and output. */
+const biome = (paths) => sh(`${BIOME} check --diagnostic-level=error ${paths}`);
+/** O44: why `run` may not start (the docs folder fails biome), or null. Pure over the check's result. */
+export const docsLintPreflight = (r) =>
+  r.code === 0
+    ? null
+    : `biome check ${EXCLUDE} fails (exit ${r.code}); fix it before the gate starts (no record written)\n${r.out}\n${r.err}`.trim();
 const dirty = (cwd = ROOT) => sh(`git status --porcelain -- . ':(exclude)${EXCLUDE}'`, cwd).out;
 const distHash = () =>
   sha(sh('find apps/*/dist site -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum').out);
@@ -88,11 +98,36 @@ function put(type, o = {}) {
  * the gate runs). Earlier attempts stay in the ledger and in the summary's machine time.
  */
 export const attemptOf = (rs) => rs.slice(rs.findLastIndex((r) => r.type === 'reopen') + 1);
-/** Why the current attempt may not be reopened, or null. A stop is sticky; only an owner-decided budget exit reopens. */
-export function reopenRefusal(rs, planHash, decision) {
+/**
+ * O44: a stop whose only failure is the tier-1 lint run (exit 1, biome's error exit) is a docs-only stop when the
+ * whole tree now passes `biome check` and docs/design/29-b1/ does too. The code key covers every tracked path outside
+ * that folder and tier 1 refuses a dirty tree, so the files outside it are the ones the stopped run linted: if they
+ * pass now they passed then, and the error was confined to docs/design/29-b1/. `lintNow()` runs the two checks and
+ * is called only for a stop of that shape.
+ */
+export function docsLintStopRefusal(cur, lintNow) {
+  const st = cur.filter((r) => r.type === 'stop');
+  const bad = cur.filter((r) => r.type === 'run-end' && r.outcome !== 'pass' && r.outcome !== 'void');
+  const s = st[0];
+  if (st.length !== 1 || s.tier !== 1 || s.item !== 'lint' || s.reason !== 'fail')
+    return 'the attempt stopped: a stop is sticky per code key';
+  if (bad.length !== 1 || bad[0].item !== 'lint' || bad[0].exit !== 1)
+    return 'the attempt stopped: a stop is sticky per code key (not a lint-only failure)';
+  const now = lintNow();
+  if (!now.docs) return `the lint stop is not cleared: biome check ${EXCLUDE} still fails`;
+  if (!now.all)
+    return 'the attempt stopped: a stop is sticky per code key (lint fails outside docs/design/29-b1/)';
+  return null;
+}
+/** Why the current attempt may not be reopened, or null. A stop is sticky (except a docs-only lint stop, O44); a
+ * stop-free attempt reopens only after an owner-decided budget exit. */
+export function reopenRefusal(rs, planHash, decision, lintNow = () => ({ docs: false, all: false })) {
   const cur = attemptOf(rs);
   if (!cur.length) return 'nothing to reopen at this code key';
-  if (cur.some((r) => r.type === 'stop')) return 'the attempt stopped: a stop is sticky per code key';
+  if (cur.some((r) => r.type === 'stop')) {
+    if (!/^[OQ]\d+$/.test(decision ?? '')) return 'name the owner or orchestrator decision (O<n> or Q<n>)';
+    return docsLintStopRefusal(cur, lintNow);
+  }
   if (cur.findLast((r) => r.type === 'budget')?.verdict !== 'over')
     return 'only an over-budget attempt (Q137) is reopened';
   if (!/^[OQ]\d+$/.test(decision ?? '')) return 'name the owner or orchestrator decision (O<n> or Q<n>)';
@@ -713,6 +748,11 @@ async function main() {
     console.log('GATE: projection over the ceiling at this code key; owner decision needed');
     return 3;
   }
+  const pre = docsLintPreflight(biome(EXCLUDE));
+  if (pre) {
+    console.error(`GATE: not started at ${KEY}: ${pre}`);
+    return 5;
+  }
   console.log(envLine());
   const planHash = sha(JSON.stringify(PLAN));
   const start = rs.find((r) => r.type === 'gate-start');
@@ -838,16 +878,15 @@ if (cmd === 'status' || cmd === 'summary') {
   KEY = codeKey();
   const decision = process.argv[3];
   const planHash = sha(JSON.stringify(PLAN));
-  const why = reopenRefusal(
-    readLedger().filter((r) => r.codeKey === KEY),
-    planHash,
-    decision,
-  );
+  const rs = readLedger().filter((r) => r.codeKey === KEY);
+  const lintNow = () => ({ docs: biome(EXCLUDE).code === 0, all: biome('.').code === 0 });
+  const why = reopenRefusal(rs, planHash, decision, lintNow);
   if (why) {
     console.error(`GATE: reopen refused at ${KEY}: ${why}`);
     process.exit(2);
   }
-  put('reopen', { decision, plan: planHash });
+  const cause = attemptOf(rs).some((r) => r.type === 'stop') ? 'docs-lint-stop' : 'over-budget';
+  put('reopen', { decision, plan: planHash, cause });
   console.log(`GATE: new attempt at ${KEY} after ${decision}; plan ${planHash}`);
 } else if (cmd) {
   console.error('usage: gate.mjs run | status [key] [--json] | summary [key] | reopen <decision>');
