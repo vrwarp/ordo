@@ -1,3 +1,4 @@
+import { GO_COUNTER_INTS, GoCounterReader, GoCounterWriter } from '@ordo/renderer/go-counter.ts';
 import type { ToAsset } from '@ordo/renderer/messages.ts';
 import { describe, expect, it } from 'vitest';
 import { REFRESH_FADE_MS } from './late.ts';
@@ -1523,5 +1524,57 @@ describe("B1 arm H's toggles in the race (guidance 79; switches.ts `?h=`)", () =
       [310, ADMIT_WINDOW_MS, 2],
     ]);
     expect(t.records('admit')).toHaveLength(2);
+  });
+});
+
+describe('O46 (Q167): the GO counter at the link', () => {
+  /** PictureLink alone, its trace stamping on a clock the test moves; the counter read at every trace record. */
+  function bare() {
+    let now = 100;
+    const buf = new SharedArrayBuffer(GO_COUNTER_INTS * 4);
+    const reader = new GoCounterReader(buf);
+    const seen: [string, number, number | null][] = [];
+    const trace = new LinkTrace({ now: () => now, mono: () => now }, { enabled: true, strict: true });
+    const emit = trace.emit.bind(trace);
+    trace.emit = (r) => {
+      // what a render frame stamped just before this record would read
+      seen.push([r.kind, r.go ?? 0, reader.take() ? reader.go : null]);
+      emit(r);
+      now += 1;
+    };
+    const toRender: ToRenderPicture[] = [];
+    const pl = new PictureLink({
+      now: () => now,
+      hubNow: () => now,
+      after: () => () => {},
+      postRender: (m) => toRender.push(m),
+      postAsset: () => {},
+      sendFallback: () => {},
+      held: () => false,
+      flipped: () => {},
+      requestSync: () => {},
+      restartAsset: () => {},
+      diag: () => {},
+      trace,
+      goCounter: new GoCounterWriter(buf),
+    });
+    return { pl, seen, reader, toRender };
+  }
+
+  it("is written at a GO's receipt before the receipt is stamped; a GO the state ignored and a second copy write nothing", () => {
+    const t = bare();
+    t.pl.goReceived(5);
+    t.pl.goReceived(6);
+    expect(t.seen.filter((x) => x[0] === 'go')).toEqual([
+      ['go', 1, 1],
+      ['go', 2, 2],
+    ]);
+    t.pl.goReceived(6); // a second copy of GO 6
+    t.pl.goReceived(7, undefined, false); // a GO the state ignored
+    expect(t.reader.take()).toBe(false);
+    expect(t.toRender.filter((m) => m.t === 'goSeen').map((m) => m.t === 'goSeen' && [m.cue, m.go])).toEqual([
+      [5, 1],
+      [6, 2],
+    ]);
   });
 });

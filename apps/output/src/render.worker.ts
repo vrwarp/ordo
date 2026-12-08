@@ -1,7 +1,8 @@
 import { isControl, startHeartbeat } from '@ordo/client';
 import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
-import { RenderEngine } from '@ordo/renderer/engine.ts';
+import { type FrameGuard, RenderEngine } from '@ordo/renderer/engine.ts';
 import { CueFlips, type OfferMeta } from '@ordo/renderer/cue-flip.ts';
+import { GoCounterReader } from '@ordo/renderer/go-counter.ts';
 import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
 import { canvasScaler, prescaleContent, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
 import { pictureFits, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
@@ -81,8 +82,12 @@ const afterEngineFrame = (ts: number): void => {
   const drawn = engine?.framesDrawn ?? 0;
   engineFrame?.(ts);
   // The rAF time measures the frame gaps; the flip is stamped monoNow at this callback (never before its go), and
-  // marked undrawn when the engine skipped the frame (no compositor while rebuilding, a draw that threw).
-  cueFlips?.afterFrame(performance.timeOrigin + ts, (engine?.framesDrawn ?? 0) !== drawn, monoNow());
+  // marked undrawn when the engine skipped the frame (no compositor while rebuilding, a draw that threw). O46: with
+  // the GO counter, the stamp the engine's guard took after the draw, before it read the counter.
+  const cf = cueFlips;
+  if (!cf) return;
+  const st = cf.takeStamp();
+  cf.afterFrame(performance.timeOrigin + ts, (engine?.framesDrawn ?? 0) !== drawn, st >= 0 ? st : monoNow());
 };
 const raf = (cb: (ts: number) => void): number => {
   engineFrame = cb;
@@ -98,6 +103,16 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
   // First, in the message's own turn: no asset content is counted before it (host.ts posts init before ports).
   if (m.testPixel && bitmaps === noCount)
     bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
+  // O46 (Q167): the GO counter's frame guard, bound once the cue flip exists (the engine is made first).
+  let guard: FrameGuard | null = null;
+  const reader = m.goCounter ? new GoCounterReader(m.goCounter) : null;
+  const goGuard: FrameGuard | undefined = reader
+    ? {
+        apply: () => guard?.apply() ?? false,
+        stamp: () => guard?.stamp(),
+        changed: () => guard?.changed() ?? false,
+      }
+    : undefined;
   const e = new RenderEngine(
     {
       canvas: m.canvas,
@@ -125,11 +140,13 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
           postMain({ t: 'needCanvas' });
         }),
       canvasUnused: () => postMain({ t: 'canvasUnused' }),
+      ...(goGuard ? { goGuard } : {}),
     },
   );
   if (m.assetPort) attachAsset(m.assetPort);
   try {
     cueFlips = new CueFlips(e, postLink);
+    if (reader) guard = cueFlips.goGuard(reader);
     const r = await e.start();
     engine = e;
     readyMsg = { t: 'ready', compositor: r.kind, note: r.note };

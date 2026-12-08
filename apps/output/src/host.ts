@@ -21,6 +21,7 @@ import type {
   ToRender,
 } from '@ordo/renderer';
 import { vframeClock } from '@ordo/renderer/frame-ring.ts';
+import { goCounterBuffer } from '@ordo/renderer/go-counter.ts';
 import { Diagnostics } from './diagnostics.ts';
 import {
   type AudioCommand,
@@ -154,6 +155,11 @@ export class OutputHost {
   private master = false;
   private handles = new Map<HTMLMediaElement, SourceHandle>();
   private hubOffset = 0;
+  /**
+   * O46 (Q167): the GO counter the link worker writes and the render worker reads at its frames, one buffer for every
+   * worker generation; undefined when this window is not cross-origin isolated (`go-counter.ts`).
+   */
+  private readonly goCounter = goCounterBuffer();
   private pendingBlob = new Map<string, { blob?: Blob; url: string }>();
 
   private view?: LinkView;
@@ -345,6 +351,7 @@ export class OutputHost {
       reloadReason,
       picture: this.opts.picture,
       armH: this.opts.armH,
+      goCounter: this.goCounter,
     });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
@@ -411,6 +418,7 @@ export class OutputHost {
       allowFallbackAdapter: this.opts.allowFallbackAdapter,
       clear: { r: 0, g: 0, b: 0, a: 1 },
       clockOffset: this.hubOffset,
+      ...(this.goCounter ? { goCounter: this.goCounter } : {}),
     };
     w.postMessage(init, [offscreen]);
     if (gen > 0) this.scheduleWire('render');

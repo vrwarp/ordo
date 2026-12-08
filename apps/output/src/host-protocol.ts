@@ -105,6 +105,8 @@ export type MainToLink =
       picture?: 'off';
       /** Arm H's test-mode toggles (switches.ts `?h=`); absent: the shipping behaviour. */
       armH?: Partial<Record<'order' | 'nonext' | 'admit' | 'nofill', true>>;
+      /** O46 (Q167): the GO counter (`go-counter.ts`), the same buffer for every generation; absent: not isolated. */
+      goCounter?: SharedArrayBuffer;
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
   | { t: 'ports'; render?: MessagePort; asset?: MessagePort; gens: Record<WorkerName, number> }

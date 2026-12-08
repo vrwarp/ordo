@@ -21,6 +21,7 @@ export function linkInit(o: {
   reloadReason: string | undefined;
   picture: PictureSwitch | undefined;
   armH?: ArmHSwitches | undefined;
+  goCounter?: SharedArrayBuffer | undefined;
 }): LinkInit {
   return {
     t: 'init',
@@ -35,5 +36,6 @@ export function linkInit(o: {
     reloadReason: o.generation === 0 ? o.reloadReason : undefined,
     ...pictureInit(o.picture),
     ...(o.armH ? { armH: o.armH } : {}),
+    ...(o.goCounter ? { goCounter: o.goCounter } : {}),
   };
 }

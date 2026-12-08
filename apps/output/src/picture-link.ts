@@ -1,4 +1,5 @@
 import type { AssetJob, ToAsset } from '@ordo/renderer/messages.ts';
+import type { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
 import { GiveUpClock, type GiveUpEntry } from './giveup-clock.ts';
 import { REFRESH_FADE_MS } from './late.ts';
 import type { LinkTrace } from './link-trace.ts';
@@ -114,6 +115,11 @@ export type PictureLinkDeps = {
   companions?(cue: number, seq: number | undefined): FlipLayer[];
   requestSync(): void;
   restartAsset(gen: number, reason: string): void;
+  /**
+   * O46 (Q167): the GO counter the render worker reads at its frames (`go-counter.ts`), written at a GO's receipt
+   * before the receipt is stamped. Absent: the window shares no memory with its workers (the `goSeen` message only).
+   */
+  goCounter?: GoCounterWriter;
   diag(line: string): void;
   trace: LinkTrace;
   /** Arm H's test-mode toggles (switches.ts `?h=`): `order`, `nonext`, `admit` act here. Absent: shipping. */
@@ -246,6 +252,9 @@ export class PictureLink implements PictureClient {
       return;
     }
     this.stamped = { cue, go: ++this.goSeq };
+    // O46 (Q167): the counter first, then the receipt's stamp: a frame the render worker stamps before it reads the
+    // counter unchanged is stamped before this receipt.
+    if (moved) this.d.goCounter?.write(cue, this.stamped.go);
     this.lastGoAt = this.d.now();
     this.d.trace.emit({ kind: 'go', key: '', cue, go: this.stamped.go, ...clk });
     // GateFix3 (arm M): the render worker drops an older cue's pending upgrade now, not when this GO's expectFlip or

@@ -27,3 +27,7 @@ only for the fallback bus when the hub is unreachable, and for Relaunch.
 - Outputs verify `event.origin` and `event.source === window.opener` before accepting
   fallback messages.
 - An operator reload loses handles; Relaunch by stable window name recovers them.
+- Outputs send `Document-Isolation-Policy: isolate-and-credentialless` (design/29 B1, owner answer Q167, O46):
+  the output window is cross-origin isolated without COOP, so the opener handle stays and its link and render
+  workers share memory (the GO counter, `packages/renderer/src/go-counter.ts`). A browser without the header, or
+  a page that is not a secure context, is simply not isolated; the output then works as before without the counter.

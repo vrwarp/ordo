@@ -19,6 +19,7 @@ import {
   screenFiles,
   stillFile,
 } from '@ordo/domain';
+import { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
 import { checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth, ROUTES } from '@ordo/protocol';
 import {
@@ -192,6 +193,8 @@ export type LinkCoreDeps = {
   fetchNetwork?: (hash: string, signal?: AbortSignal) => Promise<FileBody>;
   /** B1 `?picture=off` (test mode): the base path whatever the hub says. Absent: 'on'. */
   picture?: PictureSwitch;
+  /** O46 (Q167): the GO counter shared with the render worker (`go-counter.ts`); absent when the window shares none. */
+  goCounter?: SharedArrayBuffer;
   /** Arm H's test-mode toggles (switches.ts `?h=`); absent: the shipping behaviour. */
   armH?: ArmHSwitches;
   /** The hub's public health (default: GET /health); its `prerender` field feeds the B1 picture gate. */
@@ -723,6 +726,7 @@ export class LinkCore {
         diag: (l) => this.diagLog(l),
         trace: this.trace,
         ...(this.deps.armH ? { armH: this.deps.armH } : {}),
+        ...(this.deps.goCounter ? { goCounter: new GoCounterWriter(this.deps.goCounter) } : {}),
         // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
         silentMs: silentLimitMs(this.width, this.height),
         // Q145: so does the fresh grace (1600 ms at 3840x2160).

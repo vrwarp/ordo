@@ -414,7 +414,7 @@ export function pictureArms(o: ArmsOptions): void {
       const near = (t: number) => t >= g.mono - 1500 && t <= g.mono + 500;
       return `${label}: ring and link records around GO ${g.go} (cue ${g.cue}) ${JSON.stringify([
         ...s.ring.records
-          .filter((r) => (r.kind === 'go' || r.kind === 'flip') && near(r.at))
+          .filter((r) => (r.kind === 'go' || r.kind === 'flip' || r.kind === 'seen') && near(r.at))
           .map((r) => ['R', r.kind, r.what, r.cue, r.go, r.flipSeq, r.drawn, ms(r.at)]),
         ...s.trace.records
           .filter((r) => near(r.mono) && r.kind !== 'beatgap' && r.kind !== 'slice')
