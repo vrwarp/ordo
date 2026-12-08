@@ -110,6 +110,8 @@ export class CueFlips<B> {
   private readonly lateHold: string[];
   /** The base path's (main's `flip`) pending slide flip of a cue: recorded in the ring when its key presents. */
   private base: { key: string; cue: number } | null = null;
+  /** The GO number (the link's) this worker saw last (`goSeen`): its `seen` ring record is written once. */
+  private seenGo = 0;
 
   constructor(host: CueFlipHost<B>, post: (m: FromRenderPicture) => void, ring = new FlipRing()) {
     this.host = host;
@@ -318,7 +320,12 @@ export class CueFlips<B> {
    * (holds released, no ring flip); what is on the screen stays. The cue's own flips and the other layers' are left
    * to the GO's messages.
    */
-  goSeen(m: GoSeen): void {
+  goSeen(m: GoSeen, at = monoNow()): void {
+    // O46 (Q167): when this GO reached the render worker, once per GO (the window from the link's receipt).
+    if (m.go !== this.seenGo) {
+      this.seenGo = m.go;
+      this.ring.seen(m.cue, at, m.go, false);
+    }
     const layers = this.host.layers;
     for (let i = 0; i < layers.length; i++) {
       const si = this.standInFlipCue[i]!;

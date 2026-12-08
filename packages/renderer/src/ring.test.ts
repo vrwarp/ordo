@@ -79,23 +79,24 @@ describe('FlipRing', () => {
 
   it("holds arm N's worst window at the Phase 0 peak rate without dropping (size derived, not guessed)", () => {
     // Phase 0 (notes/phase0.md): 30 coalesced stall runs/s (every frame alternating stall/short at 60 Hz) plus, with
-    // B1's stand-in, up to four records per GO (go + flip of the stand-in, go + flip of the picture) at a GO every
-    // 150 ms, over arm N's 222-GO window at 1.5 s per GO = 333 s, with a 2x margin.
-    const peakPerS = 30 + (1000 / 150) * 4;
+    // B1's stand-in, up to five records per GO (go + flip of the stand-in, go + flip of the picture, O46's seen) at a
+    // GO every 150 ms, over arm N's 222-GO window at 1.5 s per GO = 333 s, with a 2x margin.
+    const peakPerS = 30 + (1000 / 150) * 5;
     const windowS = 222 * 1.5;
     const need = Math.ceil(peakPerS * windowS * 2);
-    expect(need).toBe(37_740);
+    expect(need).toBe(42_180);
     expect(FLIP_RING_RECORDS).toBeGreaterThanOrEqual(need);
     // Drive the default ring with that many records at the worst shape (alternating stalled and short frames).
     const r = new FlipRing();
     let t = 0;
     let written = 0;
     for (let go = 0; go < 222; go++) {
+      r.seen(go, t, go, false);
       r.go(go, t, 1, go, 'standin');
       r.flip(go, t + 16, 1, go, 'standin', true);
       r.go(go, t + 20, 2, go, 'picture');
       r.flip(go, t + 32, 2, go, 'picture', true);
-      written += 4;
+      written += 5;
       while (written < ((go + 1) * need) / 222) {
         r.frame(t, 30);
         r.frame(t + 30, 10);
@@ -157,6 +158,24 @@ describe('FlipRing', () => {
     r.frame(0, 30);
     r.frame(30, 60);
     expect(ids(r)).toEqual([['stall-run', 0, 0, 'other', true]]);
+  });
+
+  it("O46: a seen record carries the GO's cue and go, how it was seen in frames (1 counter, 0 message), and ends a run", () => {
+    const r = new FlipRing(8);
+    r.frame(0, 30);
+    r.seen(6, 31.5, 12, false);
+    r.frame(31.5, 40);
+    r.seen(7, 80, 13, true);
+    expect(rows(r)).toEqual([
+      [0, 'stall-run', 0, -1, 1, 30, 30],
+      [1, 'seen', 31.5, 6, 0, 0, 0],
+      [2, 'stall-run', 31.5, -1, 1, 40, 40],
+      [3, 'seen', 80, 7, 1, 0, 0],
+    ]);
+    expect(ids(r).filter((x) => x[0] === 'seen')).toEqual([
+      ['seen', 0, 12, 'other', true],
+      ['seen', 0, 13, 'other', true],
+    ]);
   });
 
   it('ids are counters: the largest Int32 round-trips', () => {

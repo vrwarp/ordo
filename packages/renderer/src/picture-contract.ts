@@ -96,8 +96,8 @@ export const RING_STALL_MS = 25;
  * Records the render flip ring holds before it wraps (`RingSnapshot.dropped` counts what it lost). Sized from the
  * Phase 0 rate on the LibreOffice hub under load (2 CPUs, GOs every 150 ms): about 21 records/s. The theoretical
  * coalesced maximum: 30 stall runs/s (60 Hz alternating stalled and short frames) plus, with B1's stand-in, up to
- * FOUR records per GO (go + flip of the stand-in at +150, go + flip of the picture later) at 6.67 GOs/s = 56.7/s;
- * x 333 s (arm N's 222-GO window at 1.5 s) x 2 = 37,740, rounded up to 2^16. Memory: 42 B a record (kind 1, cue 4,
+ * FIVE records per GO (go + flip of the stand-in at +150, go + flip of the picture later, and O46's `seen`) at 6.67
+ * GOs/s = 63.3/s; x 333 s (arm N's 222-GO window at 1.5 s) x 2 = 42,180, rounded up to 2^16. Memory: 42 B a record (kind 1, cue 4,
  * frames 4, flipSeq 4, go 4, flags 1, at/maxDur/totalDur 3 x 8) = 2.75 MB, allocated once in the render worker.
  */
 export const FLIP_RING_RECORDS = 65_536;
@@ -465,10 +465,13 @@ export type PictureGone = {
  * among the cue's layers; a stall run has `cue` -1, `flipSeq` 0, `go` 0 and `what` 'other'. `drawn` (flip only):
  * the engine drew the frame the cue went live on (false: the frame was skipped, a compositor rebuilding after a
  * device loss or a draw that threw: helpers count such a flip as not presented); always true on go and stall-run.
+ * 'seen' (O46, Q167): a GO the link received reached the render worker (`go` the link's GO number, `cue` its cue,
+ * `flipSeq` 0, `what` 'other'); `frames` 1 when its GO counter showed it at a frame, 0 when its `goSeen` message did.
+ * One per GO, whichever came first.
  */
 export type RingRecord = {
   seq: number;
-  kind: 'go' | 'flip' | 'stall-run';
+  kind: 'go' | 'flip' | 'stall-run' | 'seen';
   at: MonoMs;
   cue: number;
   flipSeq: number;

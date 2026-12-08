@@ -10,7 +10,8 @@ import {
 const KIND_GO = 0;
 const KIND_FLIP = 1;
 const KIND_STALL = 2;
-const KINDS: RingRecord['kind'][] = ['go', 'flip', 'stall-run'];
+const KIND_SEEN = 3;
+const KINDS: RingRecord['kind'][] = ['go', 'flip', 'stall-run', 'seen'];
 
 /** `flags`: bits 0-1 the WHAT_CODES index, bit 2 drawn. */
 const WHAT_MASK = 0x03;
@@ -103,6 +104,17 @@ export class FlipRing {
     /* @hot */
     this.run = -1;
     this.write(KIND_GO, at, cue, 0, 0, flipSeq, go, whatCode(what) | DRAWN);
+  }
+
+  /**
+   * O46 (Q167): a GO for `cue` (the link's `go` number) reached this worker at monotonic `at`: by its GO counter at
+   * a frame (`byCounter`, recorded in `frames` as 1) or by its `goSeen` message (0), whichever came first. Measures
+   * the window from the link's receipt of the GO (its trace `go` record) to the render worker's. Ends a stall run.
+   */
+  seen(cue: number, at: number, go: number, byCounter: boolean): void {
+    /* @hot */
+    this.run = -1;
+    this.write(KIND_SEEN, at, cue, byCounter ? 1 : 0, 0, 0, go, DRAWN);
   }
 
   /**

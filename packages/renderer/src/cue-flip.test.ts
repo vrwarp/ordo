@@ -638,6 +638,22 @@ describe('CueFlips', () => {
     expect(t.flips().map((r) => r.cue)).toEqual([5, 6]);
   });
 
+  it('O46: each GO seen writes one seen record at its receipt (the render side of the in-frame window)', () => {
+    const t = setup();
+    t.cf.goSeen({ t: 'goSeen', cue: 6, go: 6 }, 31.25);
+    t.cf.goSeen({ t: 'goSeen', cue: 6, go: 6 }, 32);
+    t.cf.goSeen({ t: 'goSeen', cue: 7, go: 7 }, 40);
+    expect(
+      t
+        .records()
+        .filter((r) => r.kind === 'seen')
+        .map((r) => [r.cue, r.go, r.at, r.frames]),
+    ).toEqual([
+      [6, 6, 31.25, 0],
+      [7, 7, 40, 0],
+    ]);
+  });
+
   it("a GO seen drops an older cue's pending stand-in flip on any layer and keeps the GO's own cue's pending flip", () => {
     const t = setup();
     t.offer(1, 'A');
