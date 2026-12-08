@@ -2036,12 +2036,51 @@ export function pictureArms(o: ArmsOptions): void {
               const h = holdOf(s, cue);
               lines.push(`arm M ${what}: next GO cue ${cue}: ${h.f.what} ${h.v.line}`);
               expect(h.v.ok, `${what}: ${h.v.line}`).toBe(true);
-              expect(
-                s.ring.records
-                  .filter((r) => r.kind === 'flip' && r.at > h.g.mono && r.cue !== cue)
-                  .map((r) => r.cue),
-                `${what}: a flip of another cue after the GO`,
-              ).toEqual([]);
+              const others = s.ring.records
+                .filter((r) => r.kind === 'flip' && r.at > h.g.mono && r.cue !== cue)
+                .map((r) => r.cue);
+              // GateFix3: a failure carries its own evidence: the ring's go and flip records and the link's records
+              // of the last 1.5 s before the GO and 0.5 s after it (ms from the GO's receipt).
+              if (others.length)
+                console.log(
+                  `arm M ${what}: ring and link records around GO ${h.g.go} (cue ${cue}) ${JSON.stringify([
+                    ...s.ring.records
+                      .filter(
+                        (r) =>
+                          (r.kind === 'go' || r.kind === 'flip') &&
+                          r.at >= h.g.mono - 1500 &&
+                          r.at <= h.g.mono + 500,
+                      )
+                      .map((r) => [
+                        'R',
+                        r.kind,
+                        r.what,
+                        r.cue,
+                        r.go,
+                        r.flipSeq,
+                        r.drawn,
+                        Math.round((r.at - h.g.mono) * 10) / 10,
+                      ]),
+                    ...s.trace.records
+                      .filter(
+                        (r) =>
+                          r.mono >= h.g.mono - 1500 &&
+                          r.mono <= h.g.mono + 500 &&
+                          r.kind !== 'beatgap' &&
+                          r.kind !== 'slice',
+                      )
+                      .map((r) => [
+                        'L',
+                        r.kind,
+                        r.jobKind ?? r.what ?? r.why ?? '',
+                        r.cue,
+                        r.go,
+                        r.key.slice(0, 14),
+                        Math.round((r.mono - h.g.mono) * 10) / 10,
+                      ]),
+                  ])}`,
+                );
+              expect(others, `${what}: a flip of another cue after the GO`).toEqual([]);
             }
             console.log(lines.join('\n'));
           } finally {
