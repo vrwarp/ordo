@@ -1,11 +1,98 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5), 2026-12-07 to 2026-12-08)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1, 2026-12-07 to 2026-12-08)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
 docs/design/29-b1/gate/ (outside the code key). Ledger:
 /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Earlier starts
 (epochs 1-3) stopped in tier 2 or over budget; epoch 4 stopped in tier 1; epoch 5 (O45, the reopened epoch 4 key)
-stopped in tier 2 on arm M's clean-tree baseline. Nothing in this step fixes a stop.
+stopped in tier 2 on arm M's clean-tree baseline; epoch 6 (O47, after the O46 fix) stopped in tier 2 on fx3's
+clean-tree baseline (the mutation runner's 30-minute limit). Nothing in this step fixes a stop.
+
+## Epoch 6 (O47): attempt 1 at 09c63ec33cd9513f (head fda302b): STOPPED at tier 2 on fx3's baseline (30-minute limit)
+
+Worktree /home/user/wt/Gate rebased to fda302b (origin/claude/gallant-cray-w126y8 after Answers15, the O46 fix); a
+fresh code key with nothing in the ledger before. The machine was idle at the start (load 0.59, only this session's
+processes in `ps`). Driver started 17:15:20Z (`gate.mjs run`, output scratchpad b1r/gate/driver-1716.out); the O44
+preflight passed. It exited 2 at 19:28:56Z with `GATE STOP tier 2 mut-e2e-fx3 #0: mutation-error`. Logs are the
+`09c63ec33cd9513f-*` files under scratchpad b1r/gate/logs/.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | STOP    | 357  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 133.47 min. The tier 2 "2 failures" are one stop counted twice (the fx3 record, verdict `error`, and its
+chunk's run-end).
+
+- Tier 1 (17:15-17:24Z, with the switch): lint 0 (0.07 min), typecheck 0 (1.52), unit 0 (6.22), build 0 (0.97),
+  bundle 0 (0.00).
+- Tier 0 (17:24-18:04Z, no switch): H-nolo 2.46, L-nolo 1.04, I-nolo 0.69, P1-nolo 0.39, Q 1.05, S7 0.48, stall 0.50,
+  liveSince 0.51, H-lo 1.66, L-lo 1.08, I-lo 0.40, P1-lo 0.60, JK 1.94, M 0.46, N-lo 6.05, N-nolo 6.05, N-3840-nolo
+  6.04, N-3840-lo 6.36 min; mutation sample 0.30 min (6 unit ids), m11 2.03. Budget record: projection 419 min of
+  720, verdict ok (spent 48.87). Every timing run exited 0 except L-nolo (exit 1, below).
+- Tier 2 (18:04-19:29Z, with the switch): all 328 unit mutations red (every Expect matched); e2e ef12, ef16, ef8, fx1,
+  fx2 red. ef16 is arm M, whose clean-tree baseline stopped epochs 3 and 5: its baseline passed this time and the
+  mutation was red (`red, 4/118 failed, every Expect matched; red, 1/1 failed, every Expect matched`, 157 s). Then
+  fx3's clean-tree baseline hit the runner's limit and the driver stopped. The 19 e2e ids after fx3 were not run. No
+  void: the failure matches none of the three Q134 patterns.
+
+### The stop: fx3's clean-tree baseline (arms J, K, L at 1080 and 3840) ran past `pnpm mutate`'s 1800 s limit
+
+Command (baseline, clean tree in /home/user/wt/Gate-mut at fda302b's code): `taskset -c 0,1 pnpm -s exec playwright
+test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm J|arm K|arm L"` with `CHROMIUM_KEEP_GL_SWITCHES=1`.
+tools/mutations/fx3.patch has no `Timeout:` header, so tools/mutate.mjs uses its e2e default of 1800 s. Output:
+
+```
+  ✓  1 [chromium] › e2e/prerender-arms.ts:224:50 › B1 pictures, hub without LibreOffice › arm L: rapid GOs: none lost, the residue against ?picture=off bounded @nightly (2.9m)
+  ✓  2 [chromium] › e2e/prerender-arms.ts:224:50 › B1 pictures, hub without LibreOffice › arm L 3840: rapid GOs: none lost, the residue against ?picture=off bounded @nightly (10.4m)
+  ✓  3 [chromium] › e2e/prerender-arms.ts:224:50 › B1 pictures, hub without LibreOffice › arm J: random-order GOs: none lost, never stale, live jobs first @nightly (4.4m)
+arm J 3840: REPORT-ONLY (O32 (Q159): 3840 timing, report-only on every CPU count and hub; the gap against main is a known regression): pass
+id	verdict	seconds	detail
+fx3	error	1800	mutation fx3: baseline is not green (already red on the clean tree) for: taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm J|arm K|arm L" --reporter=list,json
+```
+
+Arm J 3840's error-context (the kill): `Error: Channel closed`. Diagnosis (from the logs, the hub log and the ledger;
+nothing was re-run or changed in this step):
+
+- No assertion failed. Every window that finished judged pass: arm L 0/13 lost in all four windows (hooked window
+  holds 0 of 13 over 183.3 ms), arm L 3840 pass (report-only), arm J 0/30 and 0/30 hooked, arm J 3840 0/30 and 0/30
+  hooked (its verdict line printed). The runner's timer killed the run 1800 s after its start (18:58:56Z to
+  19:28:56Z) while arm J 3840 was still finishing; arm K and K 3840 never started. The runner reports a timeout of the
+  baseline the same way as a red baseline (`baseline is not green`).
+- Cause: the `-g "arm J|arm K|arm L"` filter also selects the 3840 variants (added in Answers7, after fx3 was written;
+  its Expect lines name only the 1080 tests), and tier 2 now runs under SwiftShader (O39, O41). Without the switch
+  this baseline took about 6.5 min (code key d44fb582c02ed52d, epoch 2: L 60 s, L 3840 1.1 min, J 1.1, J 3840 1.1, K
+  43 s, K 3840 48 s). With it: L 2.9 min (3x), L 3840 10.4 min (9.5x), J 4.4 min (4x), J 3840 more than 12 min. The
+  same switch slowed tier 0's JK from 2.13 to 9.64 min in epoch 3 attempt 1 (before O46), so the slowdown predates
+  O46. fx3 had never run under the switch in a gate before (epochs 3 and 5 stopped at ef16, the id before it).
+- Where the 3840 time goes (hub log, scratchpad b1r/gate/diag-e6a1/hub-26600.log, no-LibreOffice hub on 26600): each
+  3840 window's GOs take about 30-35 s, and between windows the hub sees nothing for 94-117 s (arm L 3840) while the
+  page closes and the next 3840 output loads and prepares. Arm J 3840: plain window 19:16:43-19:17:18Z, then 463 s
+  with no hub request, hooked window 19:25:01-19:25:32Z, verdict printed, then 204 s more without the test ending
+  before the kill. That 463 s gap and the 204 s tail are 4-5x arm L 3840's between-window gaps; the time is outside
+  the hub (no request, no error) and on the page side (close or load of a 3840 output under SwiftShader). Its cause is
+  not established: there is no trace (retries 0), and no earlier gate ran a 3840 arm with the switch, so whether O46's
+  cross-origin isolation (Document-Isolation-Policy) changes it cannot be told from this run.
+- Flip ring: no arm failed, so no ring was printed; the ring lines of the finished windows show nothing late.
+- Evidence kept in scratchpad b1r/gate/diag-e6a1/ (hub-26600.log, error-context.md of arm J 3840, mutations.json).
+  The runner left the baseline's webServer hub (process group 3695: sh, hub main, library and live children, cwd
+  /home/user/wt/Gate-mut, started by this driver's fx3 run, orphaned when the runner killed playwright) holding port
+  26600; it was ended with `kill -TERM -3695` at 19:29:43Z, nothing else killed. Gate-mut is clean at fda302b (no
+  mutation applied, `git status` empty).
+- O47: "If it stops again, the gate returns to the owner." The gate returns to the owner. The ways on (not taken here):
+  a `Timeout:` header on fx3 (with the switch the six tests likely need more than 40 min, by the times above), an fx3 filter that runs only the
+  1080 arms its Expect lines name, or tier 2's e2e mutations without the switch for timing arms; and whether the
+  3840 page-side gap is examined first.
+
+### Tier 0 timing note: arm L on the hub without LibreOffice exited 1 (as in epoch 5)
+
+Not a tier 1-3 verdict (tier 0 records time only; arm L is tier 4). Log `09c63ec33cd9513f-t0-L-nolo-00-try1.log`:
+windows 0-2 with pictures lost 0 of 13 each; the hooked window lost 1 of 13 (`GO 7 cue 3: unseen (LOST), never drawn,
+successor +179.1 ms`), every stand-in hold in bound (0 of 7 over 183.3 ms on 4 CPUs), so `arm L: FAIL (fail)`. The same
+hooked-window margin epochs 2 and 5 reported (GOs at about 180 ms spacing against the 183.3 ms bound). Tier 4 runs
+arm L-nolo 15 times and would judge it.
 
 ## Epoch 5 (O45): attempt 2 at 7bd3369204ca04c0 (reopened under O44): STOPPED at tier 2 on ef16's baseline (arm M)
 
