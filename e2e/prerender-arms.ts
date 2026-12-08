@@ -110,7 +110,7 @@ type OrdoWin = {
   __ordo: {
     chaos?: Partial<Chaos>;
     state(): {
-      workers: { name: string; generation: number; restarts: number }[];
+      workers: { name: string; generation: number; restarts: number; lastReason?: string }[];
       held?: { live: string }[];
     };
     telemetry(): Record<string, unknown>;
@@ -2062,7 +2062,23 @@ export function pictureArms(o: ArmsOptions): void {
               await goTo(cue);
               await p.waitForTimeout(1500);
               const s = await snap(p, 'M');
-              const h = holdOf(s, cue);
+              let h: ReturnType<typeof holdOf>;
+              try {
+                h = holdOf(s, cue);
+              } catch (err) {
+                // Answers13: which worker restarted since, and why (an empty ring is a new render worker's).
+                const why = await p
+                  .evaluate(() =>
+                    JSON.stringify(
+                      (window as unknown as OrdoWin).__ordo
+                        .state()
+                        .workers.map((w) => [w.name, w.generation, w.restarts, w.lastReason ?? '']),
+                    ),
+                  )
+                  .catch(() => '?');
+                console.log(`arm M ${what}: workers at the snap ${why}; ring seq ${s.ring.seq}`);
+                throw err;
+              }
               lines.push(`arm M ${what}: next GO cue ${cue}: ${h.f.what} ${h.v.line}`);
               expect(h.v.ok, `${what}: ${h.v.line}`).toBe(true);
               const others = s.ring.records
