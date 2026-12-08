@@ -202,6 +202,7 @@ Each mutation is a committed patch under tools/mutations/<id>.patch applied by a
 | gs7  | link-core                    | goSeen posted for a GO the state ignored                                                                                                                     | link-core GateFix3 case                                     |
 | pz1  | link-core                    | the no-frame check judges across a pause of the page (Answers13, arm M reload 'never flipped')                                                               | link-core Answers13 pause case                              |
 | pz2  | link-core                    | after a pause, a silent render worker's silence counts from its last telemetry, not the resume                                                               | link-core Answers13 pause case (silent clause)              |
+| pz3  | link-core                    | while the page does not paint, the no-frame check keeps its count (restart at the first painted tick after a pause)                                          | link-core Answers13 painting case                           |
 
 Unit-only items that remain (listed in the PR as pins, not proofs): the contract-order pin between link send order and stack behaviour on the fakes (real pair covered by C1-int), A2b/U6-style stack cases not reproducible end to end, and anything else the review lens 4 finds without an e2e.
 
