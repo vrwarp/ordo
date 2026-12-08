@@ -440,3 +440,8 @@ Owner answer, 2026-12-07 (Q164), and orchestrator decisions O38-O40:
 Orchestrator decision, 2026-12-08 (O41, replacing O39's scope):
 
 - **O41.** O39's CHROMIUM_KEEP_GL_SWITCHES=1 put every gate run on SwiftShader. The timing tiers then ran 1.3-5x slower (tier 0 projected 955 min against 720), and arm N's GPU process grew about 7 MB/s (max 2995 MB at 1080, 4199 MB at 3840) where without it arm N stayed flat (max 464 MB). O39 now applies only to tiers 1-3 (correctness and goldens, as CI runs them). Timing tiers 0, 4 and 5 and tier 6 run as before O39. Before the gate restarts, the GPU-process growth under SwiftShader is compared with main 4c712d2: the same long cue cycle on the same deck, both with the switch on, sampling per-process RSS. If main's GPU process grows alike, it is SwiftShader and is listed in the PR as CI-decided; if only head grows, it is a product leak of GPU-side resources, found and fixed failing-first before merge.
+
+Owner answers, 2026-12-08 (Q165, Q166):
+
+- **O42 (Q165).** Arm M's residual in-frame window (a frame the render worker had already started when `goSeen` arrived can still draw the replaced cue's upgrade, up to about 7 ms after the link's receipt of the GO; 9 of 132 aimed GOs after GateFix3, 0 of 99 at arm M's own timing) is kept as is. O38 and arm M are unchanged and no flip is delayed. If arm M stops the last gate epoch on this window, the gate returns to the owner.
+- **O43 (Q166).** Before the last gate epoch, arm M runs 50 times at the head, at taskset 0,1 with the switch as tier 2 runs it, under the heavy lock. If 'never flipped' (or any other arm M failure) recurs, it is diagnosed from the printed ring and fixed failing-first before the gate; nothing is loosened. Each failure and the count go in the notes.
