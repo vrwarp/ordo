@@ -97,8 +97,7 @@ only at 3840 by O32); the head run lost 0 of 30 in both windows.
 ## Checks
 
 At e404c3d (pushed 20:20:51Z): `pnpm lint` 0 (31 warnings, as before), `pnpm typecheck` 0, `pnpm test` 0 (629
-files, 8019 passed, 1 skipped, the same skip as earlier green heads); tools/ 48 files 710 passed. At 7ae66cc plus these
-notes: see the push below.
+files, 8019 passed, 1 skipped, the same skip as earlier green heads); tools/ 48 files 710 passed. At ec2d75e (7ae66cc plus these notes), 20:58-21:17Z, taskset 2,3 nice 19: `pnpm typecheck` 0, `pnpm lint` 0 (31 warnings), `pnpm test` 0 (629 files, 8019 passed, 1 skipped); `biome check docs/design/29-b1/` clean (123 files).
 
 ## Lens 4 (test honesty) review of this fix (guidance 26)
 
