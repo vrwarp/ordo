@@ -1,10 +1,51 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2, 2026-12-07 to 2026-12-08)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempt 1, 2026-12-07 to 2026-12-08)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
 docs/design/29-b1/gate/ (outside the code key). Ledger:
-/tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Three starts so
-far (epoch 1: two; epoch 2: one), each at its own code key; all stopped in tier 2. Nothing in this step fixes a stop.
+/tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Earlier starts
+(epochs 1-3) stopped in tier 2 or over budget; epoch 4 stopped in tier 1. Nothing in this step fixes a stop.
+
+## Epoch 4, attempt 1: STOPPED at tier 1 on lint (code key 7bd3369204ca04c0, head 4678bd7)
+
+Driver started 09:38:33Z at 4678bd7 (origin/claude/gallant-cray-w126y8 after Answers13), the same driver and plan
+file as epoch 3 attempt 2, a fresh code key with nothing in the ledger before. The machine was idle at the start
+(load 0.64, only this session's processes in `ps`). Output scratchpad b1r/gate/driver-0938.out; it exited at
+09:38:36Z with `GATE STOP tier 1 lint #0: fail`. The stop is sticky at this code key. Nothing was fixed in this step.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | not run | 0    | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | STOP    | 1    | 1        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | not run | 0    | 0        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 0.05 min.
+
+### The stop: `pnpm lint` (biome check .) exit 1 on a markdown table in the Answers13 notes
+
+The only error (the other diagnostics are the 31 warnings the earlier epochs also had):
+
+```
+docs/design/29-b1/notes/Answers13.md format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  × Formatter would have printed the following content:
+     21     │ - |·batch·|·head····|·window·(UTC)········|·runs·|·passed·|·failed······························|
+         21 │ + |·batch·|·head····|·window·(UTC)········|·runs·|·passed·|·failed·································|
+Found 1 error.
+Found 31 warnings.
+```
+
+- Cause: the column padding of the two tables in docs/design/29-b1/notes/Answers13.md (lines 21-24 and 61-65),
+  committed in 4678bd7 at 09:37:35Z, one minute before the gate started. `biome check --diagnostic-level=error .` at
+  the head lists this file and nothing else; formatting a copy (scratchpad b1r/gate/diag-e4a1-lint/) changes only
+  the padding of those rows. No code, test or bound is involved; CI's lint job fails the same way at this head.
+- Flip ring and traces do not apply (no browser ran).
+- The fix is `biome format --write docs/design/29-b1/notes/Answers13.md`; not made here (this step does not fix a
+  stop). Every commit on top of 4678bd7 fails lint until it is made, this notes commit included.
+- The file is under docs/design/29-b1/, which the code key leaves out. A commit that fixes only it keeps code key
+  7bd3369204ca04c0, where this stop is sticky (`gate.mjs run` answers "stopped at code key"; `reopen` refuses
+  after a stop). The next epoch needs either a code change with the fix (a new key) or a named decision on how a
+  stop caused only by the left-out docs is reopened. Asked; not decided here.
 
 ## Epoch 3, attempt 2 (reopened under O41): STOPPED at tier 2 on ef16's baseline (code key d7e75f5beacd04e4)
 
