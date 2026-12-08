@@ -79,6 +79,7 @@ describe('B1 mutations', () => {
         'playwright',
         'test',
         'e2e/prerender.spec.ts',
+        'e2e/prerender-lo.spec.ts',
         '--project=chromium',
         '--list',
         '--reporter=json',
@@ -88,7 +89,11 @@ describe('B1 mutations', () => {
     expect(l.status, l.stderr).toBe(0);
     const names: string[] = readReport(JSON.parse(l.stdout.slice(l.stdout.indexOf('{')))).names;
     const big = names.filter((n) => / 3840[: ]/.test(n));
-    expect(big.length, 'the 3840 arms are listed').toBeGreaterThan(0);
+    for (const spec of ['prerender.spec.ts', 'prerender-lo.spec.ts'])
+      expect(
+        big.filter((n) => n.startsWith(`${spec} > `)).length,
+        `the 3840 arms of ${spec} are listed`,
+      ).toBeGreaterThan(0);
     const extra: string[] = [];
     for (const f of patches) {
       const id = f.replace(/\.patch$/, '');
@@ -96,10 +101,17 @@ describe('B1 mutations', () => {
         argv: string[];
         expect: RegExp[];
       }[]) {
-        if (!r.argv.includes('playwright') || !r.argv.includes('e2e/prerender.spec.ts')) continue;
+        if (!r.argv.includes('playwright')) continue;
+        const specs = r.argv.filter((a) => /^e2e\/prerender(-lo)?\.spec\.ts$/.test(a)).map((a) => a.slice(4));
         const g = r.argv.indexOf('-g');
         const grep = g >= 0 ? new RegExp(r.argv[g + 1] ?? '') : /./;
-        for (const n of big) if (grep.test(n) && !r.expect.some((e) => e.test(n))) extra.push(`${id}: ${n}`);
+        for (const n of big)
+          if (
+            specs.some((sp) => n.startsWith(`${sp} > `)) &&
+            grep.test(n) &&
+            !r.expect.some((e) => e.test(n))
+          )
+            extra.push(`${id}: ${n}`);
       }
     }
     expect(extra).toEqual([]);
