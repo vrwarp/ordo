@@ -3189,7 +3189,13 @@ export class LinkCore {
       this.presentedSeen.at = now;
       return;
     }
-    if (!painting || now - this.renderStartedAt < RENDER_GRACE_MS || this.compositor === 'none') return;
+    // A page that does not paint gives the renderer no frame to present: nothing is judged, and the count starts
+    // again when it paints (Answers13: a renderer restarted at the first painted tick after a pause).
+    if (!painting) {
+      this.presentedSeen.at = now;
+      return;
+    }
+    if (now - this.renderStartedAt < RENDER_GRACE_MS || this.compositor === 'none') return;
     if (now - this.presentedSeen.at < NO_FRAME_MS) return;
     // A worker that stopped talking died or is blocked: its supervisor restarts it RENDER_DEAD_AFTER_MS after
     // its last heartbeat, about when this check would. A restart from here raced that one and counted a crash

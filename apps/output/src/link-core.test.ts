@@ -548,6 +548,89 @@ describe('link worker core', () => {
     }
   });
 
+  it('Answers13: after the page stopped painting, a renderer gets 3 s from the resume to present again', async () => {
+    // The same pause reproduced with the browser's display processes stopped and the page's threads running
+    // (e2e arm M with a 21 s SIGSTOP of the browser, gate scratchpad freeze-post-25): the link's checks ran every
+    // second, the page painted nothing (no rAF), so the render worker presented nothing while it posted its
+    // telemetry. At the first painted tick after the resume the check compared with the last frame before the
+    // pause (21 s) and restarted a healthy render worker. While the page does not paint, nothing is judged; the
+    // 3 s count starts when it paints again.
+    const t = setup();
+    await t.core.start();
+    t.hub.emit('state', stateMsg(slideLive(0)));
+    const c = t.core as unknown as {
+      renderStartedAt: number;
+      presentedSeen: { at: number; rafAt: number; count: number };
+      compositor: string;
+      checkRenderer(): void;
+      onRender(m: unknown): void;
+      host?: HostStatus;
+    };
+    c.host = hostStatus();
+    c.compositor = '2d';
+    const t0 = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    const now = (ms: number) => clock.mockReturnValue(t0 + ms);
+    const paints = (ms: number) => {
+      now(ms);
+      c.presentedSeen.rafAt = t0 + ms;
+    };
+    let presented = 500;
+    const telemetry = (more: boolean) =>
+      c.onRender({
+        t: 'telemetry',
+        tel: { ...EMPTY_TELEMETRY, presented: more ? ++presented : presented, compositor: '2d' },
+      });
+    const acted = () => t.posts.filter((p) => p.t === 'restartWorker' || p.t === 'reload');
+    try {
+      c.renderStartedAt = t0 - 60_000;
+      for (const ms of [0, 1000, 2000]) {
+        paints(ms);
+        telemetry(true);
+        c.checkRenderer();
+      }
+      // From 2 s to 23 s the page paints nothing; the link and the render worker run (telemetry, no frames).
+      for (let ms = 3000; ms <= 23_000; ms += 1000) {
+        now(ms);
+        telemetry(false);
+        c.checkRenderer();
+      }
+      // It paints again; the render worker's first frame is not counted yet.
+      paints(23_100);
+      telemetry(false);
+      paints(24_000);
+      c.checkRenderer();
+      expect(acted(), 'a restart at the first painted tick after the pause').toEqual([]);
+      for (const ms of [25_000, 26_000]) {
+        paints(ms);
+        telemetry(true);
+        c.checkRenderer();
+      }
+      expect(acted()).toEqual([]);
+
+      // Kept: a renderer that presents nothing once the page paints again is stuck 3 s after the last check that
+      // saw the page not painting.
+      for (let ms = 27_000; ms <= 40_000; ms += 1000) {
+        now(ms);
+        telemetry(false);
+        c.checkRenderer();
+      }
+      for (const ms of [41_000, 42_000]) {
+        paints(ms);
+        telemetry(false);
+        c.checkRenderer();
+      }
+      expect(acted(), 'stuck: not before 3 s after the page painted again').toEqual([]);
+      paints(43_000);
+      telemetry(false);
+      c.checkRenderer();
+      expect(acted().map((p) => p.t)).toEqual(['restartWorker']);
+    } finally {
+      clock.mockRestore();
+      t.close();
+    }
+  });
+
   it('refetches its config on every hub welcome and settings change; a stale answer never wins', async () => {
     const answers: ((c: OutputConfigRes) => void)[] = [];
     const t = setup({ fetchConfig: () => new Promise<OutputConfigRes>((r) => answers.push(r)) });
