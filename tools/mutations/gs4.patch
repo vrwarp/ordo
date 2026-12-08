@@ -1,0 +1,17 @@
+gs4: a base-path re-send of the key already live is recorded as a ring flip on the next frame (a later frame, after a newer GO; GateFix3 stress form 'other'). Red: packages/renderer/src/cue-flip.test.ts (the re-send case).
+Run: pnpm mutate gs4 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip of the key already live \(a re-send: no flip happens\) records no ring flip \(GateFix3\)
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index d434615..064e0bc 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -490,7 +490,7 @@ export class CueFlips<B> {
+     // frame that changed what the layer shows, never a later frame of the same key (GateFix3: a fade change after the
+     // cover came down, recorded after the next GO's receipt).
+     const ls = this.host.layers[layer]!;
+-    this.base = !ls.flipPending && ls.liveStack.key === key ? null : { key, cue };
++    this.base = ls ? { key, cue } : null;
+   }
+ 
+   /** The ring's snapshot, as the `ring` answer. */

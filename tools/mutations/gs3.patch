@@ -1,21 +1,17 @@
-gs3: goSeen drops every pending flip on every layer (the GO's own cue's, the base path's, the companions'): a repeated GO or a plain GO loses its flip and a shared background never flips (GateFix3). Red: packages/renderer/src/cue-flip.test.ts (the goSeen keep cases).
+gs3: goSeen drops every pending flip on every layer (the GO's own cue's, the companions'): a repeated GO loses its flip and a shared background never flips (GateFix3). Red: packages/renderer/src/cue-flip.test.ts (the goSeen keep cases).
 Run: pnpm mutate gs3 -- npx vitest run packages/renderer/src/cue-flip.test.ts
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a GO seen drops an older cue's pending stand-in flip on any layer and keeps the GO's own cue's pending flip
-Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a GO seen leaves the base path's pending flip and an older cue's other layers to the GO's own messages \(rule g companions\)
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a GO seen leaves an older cue's other layers and the GO's own cue's base-path flip to the GO's own messages \(rule g companions\)
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index 2240878..f39b0b8 100644
+index d434615..60069a7 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -326,10 +326,7 @@ export class CueFlips<B> {
+@@ -327,6 +327,7 @@ export class CueFlips<B> {
          this.standInFlipCue[i] = -1;
        }
      }
--    const ls = layers[LAYER_INDEX.slide];
--    if (!ls?.flipPending) return;
--    const owner = this.flipOwner(LAYER_INDEX.slide, ls.flipKey);
--    if (owner !== -1 && owner !== m.cue) ls.cancelFlip();
-+    for (const ls of layers) if (ls.flipPending) ls.cancelFlip();
-   }
- 
-   private whatOf(x: FlipLayer): ContentWhat {
++    for (const l of layers) if (l.flipPending) l.cancelFlip();
+     const ls = layers[LAYER_INDEX.slide];
+     if (ls?.flipPending) {
+       const key = ls.flipKey;

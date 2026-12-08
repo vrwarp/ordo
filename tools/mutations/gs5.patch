@@ -1,0 +1,17 @@
+gs5: goSeen leaves an older cue's pending flipCue whose key is already live: it is recorded on the next frame, after the GO (GateFix3 stress form: the race's fallback of the slide the base path shows). Red: packages/renderer/src/cue-flip.test.ts (the settle case).
+Run: pnpm mutate gs5 -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a GO seen settles an older cue's flipCue of a key the base path already shows: no ring flip of it after the GO \(GateFix3\)
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index d434615..ab72da2 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -346,7 +346,7 @@ export class CueFlips<B> {
+     const older = this.settled;
+     older.length = 0;
+     for (const p of this.pending) {
+-      if (p.cue !== m.cue) older.push(p);
++      if (p.cue !== m.cue && p.cue < 0) older.push(p);
+       else this.pending[keep++] = p;
+     }
+     this.pending.length = keep;

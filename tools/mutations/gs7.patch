@@ -1,0 +1,17 @@
+gs7: LinkCore posts goSeen for a GO the state ignored (a cue the service does not have): what is on screen is dropped while the live cue stays (GateFix3). Red: apps/output/src/link-core.test.ts (GateFix3 goSeen case).
+Run: pnpm mutate gs7 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > GateFix3: a GO that moved the live cue tells the render worker at its receipt \(goSeen, before the GO's plan\); a GO the state ignored does not
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 02da60c..7066aa4 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -589,7 +589,7 @@ export class LinkCore {
+           rttMs: clock.rtt,
+         };
+         if (this.pictures && this.picturesActive())
+-          this.pictures.goReceived(ev.cueIndex, clk, this.link.mirror.state.live === ev.cueIndex);
++          this.pictures.goReceived(ev.cueIndex, clk, true);
+         // Pictures off (`?picture=off`, or the hub's): the trace (test mode only) still marks the GO's receipt,
+         // so arm H's off windows are measured as its on windows (guidance 79, variant a).
+         else this.trace.emit({ kind: 'go', key: '', cue: ev.cueIndex, go: ++this.offGoSeq, ...clk });
