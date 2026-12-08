@@ -453,3 +453,8 @@ Orchestrator decisions, 2026-12-08 (O44, O45):
 
 - **O44.** Gate epoch 4 stopped in tier 1 on lint, caused only by biome table padding in a notes file under docs/design/29-b1/ (fixed in 94d39dc, padding only). The code key leaves that folder out, so the stop at key 7bd3369204ca04c0 could not be cleared. Two changes to the gate driver, each with a gate.test.mjs case shown red first: (1) `run` checks `biome check docs/design/29-b1/` before gate-start and, when it fails, refuses to start without writing a stop, so a docs slip never uses a code key; (2) `reopen` also accepts a key whose stop's only failure is a lint error confined to docs/design/29-b1/, and only once that folder passes biome. Every other stop stays sticky.
 - **O45.** Epoch 4 ran no product test, so the gate gets one more epoch (5). If epoch 5 does not pass, the gate returns to the owner.
+
+Owner answers, 2026-12-08 (Q167, Q168), replacing O42:
+
+- **O46 (Q167).** Arm M's in-frame window (the replaced cue's picture flip, committed by the link before a GO, drawn up to about 7 ms after the link received the GO) is closed in the product, without delaying any flip. Direction: just before the render worker commits a frame, it checks a GO counter the link writes the moment a GO arrives, and drops an older cue's pending flip then. A ring record of when goSeen (or the counter change) reaches the render worker measures the window before and after. Failing-first; O38 and arm M's assertions are unchanged.
+- **O47 (Q168).** After the fix, the gate runs one more epoch (6) at the fixed code. If it stops again, the gate returns to the owner.
