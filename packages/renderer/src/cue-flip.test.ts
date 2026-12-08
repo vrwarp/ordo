@@ -659,7 +659,7 @@ describe('CueFlips', () => {
     expect(t.flips().map((r) => r.cue)).toEqual([4, 7]);
   });
 
-  it("a GO seen leaves the base path's pending flip and an older cue's other layers to the GO's own messages (rule g companions)", () => {
+  it("a GO seen leaves an older cue's other layers and the GO's own cue's base-path flip to the GO's own messages (rule g companions)", () => {
     const t = setup();
     t.offer(0, 'bg');
     t.offer(1, 'F5', 'fallback');
@@ -681,13 +681,65 @@ describe('CueFlips', () => {
     expect(t.live()).toEqual(expect.arrayContaining(['bg']));
     expect(t.live()[1]).toBe('');
     expect(t.flips()).toEqual([]);
-    // a plain GO's slide flip (the base path, no B1 cue) is not dropped
+    // the base path's slide flip of the cue the GO names (a repeated GO of a plain cue) is not dropped
     t.offer(1, 'slide-8');
     t.layers[1]!.requestFlip('slide-8', 0, 0, 11);
     t.cf.baseFlip(1, 'slide-8', 0, 8);
-    t.cf.goSeen({ t: 'goSeen', cue: 9, go: 9 });
+    t.cf.goSeen({ t: 'goSeen', cue: 8, go: 9 });
     t.frame(20);
     expect(t.live()[1]).toBe('slide-8');
+    expect(t.flips().map((r) => [r.cue, r.what])).toEqual([[8, 'other']]);
+  });
+
+  it("a GO seen drops an older plain cue's pending base-path slide flip: it is not drawn after the GO's receipt (GateFix3)", () => {
+    const t = setup();
+    t.offer(1, 'slide-4');
+    t.layers[1]!.requestFlip('slide-4', 0, 0, 1);
+    t.cf.baseFlip(1, 'slide-4', 0, 4);
+    t.frame(10);
+    t.offer(1, 'slide-5');
+    t.layers[1]!.requestFlip('slide-5', 0, 0, 12);
+    t.cf.baseFlip(1, 'slide-5', 0, 5);
+    t.cf.goSeen({ t: 'goSeen', cue: 6, go: 6 });
+    t.frame(27);
+    expect(t.live()[1]).toBe('slide-4');
+    expect(t.flips().map((r) => r.cue)).toEqual([4]);
+    // the GO's own flip comes next and presents
+    t.offer(1, 'slide-6');
+    t.layers[1]!.requestFlip('slide-6', 0, 0, 30);
+    t.cf.baseFlip(1, 'slide-6', 0, 6);
+    t.frame(44);
+    expect(t.flips().map((r) => r.cue)).toEqual([4, 6]);
+  });
+
+  it("a GO seen settles an older cue's flipCue of a key the base path already shows: no ring flip of it after the GO (GateFix3)", () => {
+    const t = setup();
+    // after a reload the base path shows cue 10's live-drawn slide; the race then flips the same key as its fallback
+    t.offer(1, 'K10', 'fallback');
+    t.layers[1]!.requestFlip('K10', 0, 0, 1);
+    t.cf.baseFlip(1, 'K10', 0, 10);
+    t.frame(10);
+    t.cf.flipCue(t.cue(10, [[1, 'K10']], 0, 1), 12);
+    // GO 11 reaches the link before the render worker's next frame
+    t.cf.goSeen({ t: 'goSeen', cue: 11, go: 11 });
+    t.frame(27);
+    expect(t.flips().map((r) => [r.cue, r.what, r.go])).toEqual([[10, 'other', 0]]);
+    expect(t.layers[1]!.holdKey).toBe('');
+  });
+
+  it('a base-path flip of the key already live (a re-send: no flip happens) records no ring flip (GateFix3)', () => {
+    const t = setup();
+    t.offer(1, 'K');
+    t.layers[1]!.requestFlip('K', 0, 0, 1);
+    t.cf.baseFlip(1, 'K', 0, 10);
+    t.frame(10);
+    expect(t.flips().map((r) => [r.cue, r.at])).toEqual([[10, 10]]);
+    // the link sends the same slide again (a fade change after the cover came down): the stack ignores it
+    t.layers[1]!.requestFlip('K', 0, 300, 15);
+    t.cf.baseFlip(1, 'K', 0, 10);
+    t.frame(27);
+    t.frame(44);
+    expect(t.flips().map((r) => [r.cue, r.at])).toEqual([[10, 10]]);
   });
 
   it("the next cue's arm (expectFlip go 0) keeps the live cue's pending stand-in flip", () => {

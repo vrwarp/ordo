@@ -234,8 +234,11 @@ export class PictureLink implements PictureClient {
 
   // ------------------------------------------------------------ inputs from LinkCore
 
-  /** A GO for `cue` arrived (in the message handler, before the state is applied). */
-  goReceived(cue: number, clk?: { schedMs: number; rttMs: number }): void {
+  /**
+   * A GO for `cue` arrived (in the message handler, before the state is applied to the plan). `moved`: the GO made
+   * `cue` the live cue (a GO the state ignored, such as one to a cue that does not exist, drops nothing on screen).
+   */
+  goReceived(cue: number, clk?: { schedMs: number; rttMs: number }, moved = true): void {
     this.turn();
     const fresh = this.giveUp.go(cue);
     if (!fresh && this.stamped?.cue === cue) {
@@ -248,7 +251,7 @@ export class PictureLink implements PictureClient {
     // GateFix3 (arm M): the render worker drops an older cue's pending upgrade now, not when this GO's expectFlip or
     // flipCue comes after the state is planned (a frame or more on 2 CPUs): O38 counts a flip of it drawn after this
     // receipt as stale.
-    this.d.postRender({ t: 'goSeen', cue, go: this.stamped.go });
+    if (moved) this.d.postRender({ t: 'goSeen', cue, go: this.stamped.go });
     // Arm H (e), the admission rule: no armed job starts or is delivered within ADMIT_WINDOW_MS of this GO.
     if (this.d.armH?.admit) {
       const goAt = this.d.now();

@@ -471,6 +471,21 @@ export class FakeRenderSide implements RenderSide {
           const x = owner?.layers.find((y) => y.layer === i && y.key === l.flipKey);
           if (owner && owner.cue !== m.cue && (i === 1 || x?.standIn)) l.flipPending = false;
         }
+        {
+          // older cues settle as superseded now (no ring flip), also one whose keys are already live
+          const keep = this.pending.filter((p) => p.cue === m.cue);
+          for (const p of this.pending)
+            if (p.cue !== m.cue)
+              for (const x of p.layers) {
+                const l = this.layer(x.layer);
+                if (
+                  l.holdKey === x.key &&
+                  !keep.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))
+                )
+                  l.holdKey = '';
+              }
+          this.pending = keep;
+        }
         return;
       case 'ring':
         this.out.push({ t: 'ring', ring: this.ring.snapshot() });

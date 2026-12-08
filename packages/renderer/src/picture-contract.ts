@@ -392,11 +392,12 @@ export type ExpectFlip = { t: 'expectFlip'; layers: FlipLayer[]; cue: number; go
 
 /**
  * A GO for `cue` reached the link (GateFix3): posted in the GO's own handler, before the state is applied and before
- * the GO's `expectFlip` or `flipCue` (the link's plan of the new state can take a frame or more on 2 CPUs). Every
- * pending slide-layer flip of an older B1 cue (an upgrade or a first flip the link committed before the GO), and
- * every older cue's pending stand-in flip, is dropped at once, so a cue the GO replaces is not drawn after the GO's
- * receipt (O38: such a frame is 'stale'); only a frame already being drawn when this arrives can still show it. The
- * cue's own pending flips, the base path's, and the other layers (rule g companions the new cue may name too) stay.
+ * the GO's `expectFlip` or `flipCue` (the link's plan of the new state can take a frame or more on 2 CPUs), and only
+ * when the GO moved the live cue to `cue`. The pending slide-layer flip of an older cue (a B1 upgrade or first flip
+ * the link committed before the GO, or the base path's flip of an older plain cue), and every older cue's pending
+ * stand-in flip, is dropped at once, so a cue the GO replaces is not drawn after the GO's receipt (O38: such a frame
+ * is 'stale'); only a frame already being drawn when this arrives can still show it. The cue's own pending flips
+ * and the other layers (rule g companions the new cue may name too) stay.
  */
 export type GoSeen = { t: 'goSeen'; cue: number; go: number };
 

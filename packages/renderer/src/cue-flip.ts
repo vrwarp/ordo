@@ -312,10 +312,11 @@ export class CueFlips<B> {
   }
 
   /**
-   * A GO for `m.cue` reached the link (`GoSeen`, before its `expectFlip` or `flipCue`): an older B1 cue's pending
-   * slide-layer flip and every older cue's pending stand-in flip are dropped now, not when the GO's own message
-   * comes. The dropped cues settle as superseded on the next frame (holds released, no ring flip); what is on the
-   * screen stays. The cue's own flips, the base path's and the other layers' are left to the GO's messages.
+   * A GO for `m.cue` reached the link (`GoSeen`, before its `expectFlip` or `flipCue`): an older cue's pending
+   * slide-layer flip (a B1 cue's, or the base path's of a plain cue) and every older cue's pending stand-in flip are
+   * dropped now, not when the GO's own message comes. The dropped B1 cues settle as superseded on the next frame
+   * (holds released, no ring flip); what is on the screen stays. The cue's own flips and the other layers' are left
+   * to the GO's messages.
    */
   goSeen(m: GoSeen): void {
     const layers = this.host.layers;
@@ -327,9 +328,51 @@ export class CueFlips<B> {
       }
     }
     const ls = layers[LAYER_INDEX.slide];
-    if (!ls?.flipPending) return;
-    const owner = this.flipOwner(LAYER_INDEX.slide, ls.flipKey);
-    if (owner !== -1 && owner !== m.cue) ls.cancelFlip();
+    if (ls?.flipPending) {
+      const key = ls.flipKey;
+      const owner = this.flipOwner(LAYER_INDEX.slide, key);
+      // The base path's pending slide flip of an older cue (a plain cue) goes too: LinkCore sends the slide of the GO's
+      // cue whatever it sent before (its flips compare the cue), so nothing waits on the dropped one.
+      const b = this.base;
+      const olderBase = owner === -1 && b !== null && b.key === key && b.cue !== m.cue;
+      if ((owner !== -1 && owner !== m.cue) || olderBase) {
+        ls.cancelFlip();
+        if (b?.key === key) this.base = null;
+      }
+    }
+    // An older cue still pending settles now as superseded (no ring flip): also one whose keys are already live (a
+    // flipCue of the slide the base path shows: nothing is drawn, so its flip would be a later frame's record).
+    let keep = 0;
+    const older = this.settled;
+    older.length = 0;
+    for (const p of this.pending) {
+      if (p.cue !== m.cue) older.push(p);
+      else this.pending[keep++] = p;
+    }
+    this.pending.length = keep;
+    for (const p of older) this.release(p, false, monoNow());
+    older.length = 0;
+  }
+
+  /**
+   * A settled cue's holds released (unless a cue still pending flips the same key on that layer); `done`: it
+   * presented with its real keys, so its stand-in slot is released (D3).
+   */
+  private release(p: Pending, done: boolean, at: number): void {
+    const layers = this.host.layers;
+    for (const x of p.layers) {
+      const ls = layers[x.layer]!;
+      if (x.standIn) {
+        if (this.standInFlipCue[x.layer] === p.cue) this.standInFlipCue[x.layer] = -1;
+        continue;
+      }
+      // D3: the owner cue presented with its real key: its stand-in is no longer wanted.
+      if (done && ls.standInCue === p.cue) this.releaseSlot(x.layer, at);
+      // A hold is released unless a cue still pending flips the same key on that layer.
+      if (ls.holdKey !== x.key) continue;
+      if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue; // alloc-ok: settle only
+      ls.holdFlip('');
+    }
   }
 
   private whatOf(x: FlipLayer): ContentWhat {
@@ -443,7 +486,11 @@ export class CueFlips<B> {
       this.host.layers[layer]!.cancelStandInFlip();
       this.standInFlipCue[layer] = -1;
     }
-    this.base = { key, cue };
+    // A re-send of the key already live (the stack ignores it: no flip happens) records nothing: the ring's flip is a
+    // frame that changed what the layer shows, never a later frame of the same key (GateFix3: a fade change after the
+    // cover came down, recorded after the next GO's receipt).
+    const ls = this.host.layers[layer]!;
+    this.base = !ls.flipPending && ls.liveStack.key === key ? null : { key, cue };
   }
 
   /** The ring's snapshot, as the `ring` answer. */
@@ -504,22 +551,7 @@ export class CueFlips<B> {
       } else this.pending[keep++] = p;
     }
     this.pending.length = keep;
-    for (let s = 0; s < settled.length; s++) {
-      const p = settled[s]!;
-      for (const x of p.layers) {
-        const ls = layers[x.layer]!;
-        if (x.standIn) {
-          if (this.standInFlipCue[x.layer] === p.cue) this.standInFlipCue[x.layer] = -1;
-          continue;
-        }
-        // D3: the owner cue presented with its real key: its stand-in is no longer wanted.
-        if (doneOf[s] && ls.standInCue === p.cue) this.releaseSlot(x.layer, at);
-        // A hold is released unless a cue still pending flips the same key on that layer.
-        if (ls.holdKey !== x.key) continue;
-        if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue; // alloc-ok: settle only
-        ls.holdFlip('');
-      }
-    }
+    for (let s = 0; s < settled.length; s++) this.release(settled[s]!, doneOf[s]!, at);
     settled.length = 0;
     doneOf.length = 0;
     this.prune(at);

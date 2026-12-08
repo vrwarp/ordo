@@ -588,7 +588,8 @@ export class LinkCore {
           schedMs: typeof ev.at === 'number' ? Math.max(0, Math.round((ev.at - clock.now()) * 10) / 10) : 0,
           rttMs: clock.rtt,
         };
-        if (this.pictures && this.picturesActive()) this.pictures.goReceived(ev.cueIndex, clk);
+        if (this.pictures && this.picturesActive())
+          this.pictures.goReceived(ev.cueIndex, clk, this.link.mirror.state.live === ev.cueIndex);
         // Pictures off (`?picture=off`, or the hub's): the trace (test mode only) still marks the GO's receipt,
         // so arm H's off windows are measured as its on windows (guidance 79, variant a).
         else this.trace.emit({ kind: 'go', key: '', cue: ev.cueIndex, go: ++this.offGoSeq, ...clk });

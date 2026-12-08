@@ -2121,6 +2121,36 @@ describe('link worker core: B1 pictures (C1)', () => {
       expect(gos.every((r) => typeof r.rttMs === 'number')).toBe(true);
     });
 
+  it("GateFix3: a GO that moved the live cue tells the render worker at its receipt (goSeen, before the GO's plan); a GO the state ignored does not", async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(20);
+    const go = async (cue: number) => {
+      const st = t.core.state();
+      const mark = t.toRender.length;
+      t.core.injectDelta({
+        t: 'live.delta',
+        v: 1,
+        seq: st.seq + 1,
+        fromSeq: st.seq,
+        event: { k: 'go', cueIndex: cue, at: Date.now() },
+      });
+      await tick(10);
+      return t.toRender.slice(mark).filter((m) => m.t !== 'clock');
+    };
+    const moved = await go(1);
+    expect(moved[0]).toMatchObject({ t: 'goSeen', cue: 1 });
+    expect(moved.filter((m) => m.t === 'goSeen')).toHaveLength(1);
+    // a GO to a cue the service does not have: the state stays on cue 1, so nothing on screen is dropped
+    const ignored = await go(99);
+    expect(ignored.filter((m) => m.t === 'goSeen')).toEqual([]);
+    t.close();
+  });
+
   it('Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms (a 250 ms silence is healthy), a 1920x1080 window at 160 (Q144)', async () => {
     const at = async (width: number, height: number) => {
       const t = setup({ width, height, fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
