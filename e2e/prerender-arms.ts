@@ -404,10 +404,39 @@ export function pictureArms(o: ArmsOptions): void {
     }
 
     /** The first presentation of a GO and its hold verdict (with the give-up timer's own lateness). */
+    /**
+     * GateFix3: the ring's go and flip records and the link's records from 1.5 s before the GO `g` to 0.5 s after it
+     * (ms from the GO's receipt), printed when a check about that GO is about to fail, so the failure carries its own
+     * evidence.
+     */
+    function aroundGo(s: Snap, g: LinkTraceRecord, label: string): string {
+      const ms = (t: number) => Math.round((t - g.mono) * 10) / 10;
+      const near = (t: number) => t >= g.mono - 1500 && t <= g.mono + 500;
+      return `${label}: ring and link records around GO ${g.go} (cue ${g.cue}) ${JSON.stringify([
+        ...s.ring.records
+          .filter((r) => (r.kind === 'go' || r.kind === 'flip') && near(r.at))
+          .map((r) => ['R', r.kind, r.what, r.cue, r.go, r.flipSeq, r.drawn, ms(r.at)]),
+        ...s.trace.records
+          .filter((r) => near(r.mono) && r.kind !== 'beatgap' && r.kind !== 'slice')
+          .map((r) => [
+            'L',
+            r.kind,
+            r.jobKind ?? r.what ?? r.why ?? '',
+            r.cue,
+            r.go,
+            r.key.slice(0, 14),
+            ms(r.mono),
+          ]),
+      ])}`;
+    }
+
     function holdOf(s: Snap, cue: number) {
       const g = goOf(s, cue);
       const f = flipsOf(s, g)[0];
-      if (!f) throw new Error(`cue ${cue} (GO ${g.go}): never flipped`);
+      if (!f) {
+        console.log(aroundGo(s, g, 'never flipped'));
+        throw new Error(`cue ${cue} (GO ${g.go}): never flipped`);
+      }
       const gu = s.trace.records.find((r) => r.kind === 'giveup' && r.go === g.go);
       // Q141: a stand-in hold also subtracts the GO's scheduled wait (how far its `at` was ahead of this window's hub
       // clock estimate: the give-up and the flip wait for it), clamped at 0; never a missed render frame. Other holds
@@ -2039,47 +2068,8 @@ export function pictureArms(o: ArmsOptions): void {
               const others = s.ring.records
                 .filter((r) => r.kind === 'flip' && r.at > h.g.mono && r.cue !== cue)
                 .map((r) => r.cue);
-              // GateFix3: a failure carries its own evidence: the ring's go and flip records and the link's records
-              // of the last 1.5 s before the GO and 0.5 s after it (ms from the GO's receipt).
-              if (others.length)
-                console.log(
-                  `arm M ${what}: ring and link records around GO ${h.g.go} (cue ${cue}) ${JSON.stringify([
-                    ...s.ring.records
-                      .filter(
-                        (r) =>
-                          (r.kind === 'go' || r.kind === 'flip') &&
-                          r.at >= h.g.mono - 1500 &&
-                          r.at <= h.g.mono + 500,
-                      )
-                      .map((r) => [
-                        'R',
-                        r.kind,
-                        r.what,
-                        r.cue,
-                        r.go,
-                        r.flipSeq,
-                        r.drawn,
-                        Math.round((r.at - h.g.mono) * 10) / 10,
-                      ]),
-                    ...s.trace.records
-                      .filter(
-                        (r) =>
-                          r.mono >= h.g.mono - 1500 &&
-                          r.mono <= h.g.mono + 500 &&
-                          r.kind !== 'beatgap' &&
-                          r.kind !== 'slice',
-                      )
-                      .map((r) => [
-                        'L',
-                        r.kind,
-                        r.jobKind ?? r.what ?? r.why ?? '',
-                        r.cue,
-                        r.go,
-                        r.key.slice(0, 14),
-                        Math.round((r.mono - h.g.mono) * 10) / 10,
-                      ]),
-                  ])}`,
-                );
+              // GateFix3: a failure carries its own evidence.
+              if (others.length) console.log(aroundGo(s, h.g, `arm M ${what}`));
               expect(others, `${what}: a flip of another cue after the GO`).toEqual([]);
             }
             console.log(lines.join('\n'));
