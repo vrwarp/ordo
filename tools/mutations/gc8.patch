@@ -1,0 +1,18 @@
+gc8: the render worker takes the counter's GO but does not apply it (no older cue's flip dropped at the frame) (O46). Red: packages/renderer/src/go-guard.test.ts.
+Run: pnpm mutate gc8 -- npx vitest run packages/renderer/src/go-guard.test.ts
+Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > a GO that reaches the link while a frame draws the replaced cue's upgrade: the frame is drawn again without it
+Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > the frame taken back keeps every other flip on it: a layer the GO does not drop flips on the same frame
+Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > a GO the link received between frames drops the older flip before the next frame flips it \(never drawn\)
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index be1c9cf..b54a9bc 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -376,7 +376,6 @@ export class CueFlips<B> {
+         if (!reader.take()) return false;
+         seen.cue = reader.cue;
+         seen.go = reader.go;
+-        this.goSeen(seen, monoNow(), true);
+         return true;
+       },
+       stamp: () => {

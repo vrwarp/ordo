@@ -3,11 +3,12 @@ Run: pnpm mutate ef2 -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms \(a 250 ms silence is healthy\), a 1920x1080 window at 160 \(Q144\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 46214c8..49f63cd 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -713,7 +713,7 @@
-         trace: this.trace,
+@@ -728,7 +728,7 @@ export class LinkCore {
          ...(this.deps.armH ? { armH: this.deps.armH } : {}),
+         ...(this.deps.goCounter ? { goCounter: new GoCounterWriter(this.deps.goCounter) } : {}),
          // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
 -        silentMs: silentLimitMs(this.width, this.height),
 +        silentMs: silentLimitMs(1920, 1080),

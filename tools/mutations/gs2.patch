@@ -5,14 +5,14 @@ Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a GO seen \(goSeen
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a GO seen drops an older cue's pending stand-in flip on any layer and keeps the GO's own cue's pending flip
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index d434615..cb80c0b 100644
+index be1c9cf..713b1f0 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -319,6 +319,7 @@ export class CueFlips<B> {
+@@ -323,6 +323,7 @@ export class CueFlips<B> {
     * to the GO's messages.
     */
-   goSeen(m: GoSeen): void {
+   goSeen(m: GoSeen, at = monoNow(), byCounter = false): void {
 +    if (m.go > 0) return;
-     const layers = this.host.layers;
-     for (let i = 0; i < layers.length; i++) {
-       const si = this.standInFlipCue[i]!;
+     // O46 (Q167): when this GO reached the render worker, once per GO (the window from the link's receipt).
+     if (m.go !== this.seenGo) {
+       this.seenGo = m.go;

@@ -1,0 +1,19 @@
+gc5: a frame taken back releases the bitmaps its flips let go, though the restored frame shows them (O46). Red: packages/renderer/src/stacks.test.ts (checkpoint promote case); packages/renderer/src/go-guard.test.ts (bitmap case).
+Run: pnpm mutate gc5 -- npx vitest run packages/renderer/src/stacks.test.ts packages/renderer/src/go-guard.test.ts
+Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > a frame taken back releases no bitmap the restored frame shows, and every bitmap it let go is closed once
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack checkpoint \(O46: a frame taken back\) > restore undoes a flip that promoted the queue \(the old live content let go\): nothing is released
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack checkpoint \(O46: a frame taken back\) > restore undoes a stand-in shown over the live content; commit after a kept frame releases each let-go bitmap once
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index 2e896fd..1badbc7 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -282,7 +282,7 @@ export class LayerStack<B> {
+     this.refading = f[4] === 1;
+     this.standInPending = f[5] === 1;
+     this.flipKey = this.shadowKey;
+-    for (let i = 0; i < this.nDeferred; i++) this.deferred[i] = null;
++    for (let i = 0; i < this.nDeferred; i++) this.release(this.deferred[i]!);
+     this.nDeferred = 0;
+     this.dirty = true;
+   }

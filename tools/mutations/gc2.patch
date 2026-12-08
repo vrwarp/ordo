@@ -1,0 +1,19 @@
+gc2: the link writes the GO counter after it stamps the GO's receipt: a frame stamped between the two reads the counter unchanged though the receipt is earlier (O46). Red: apps/output/src/picture-link.test.ts (O46 case).
+Run: pnpm mutate gc2 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > O46 \(Q167\): the GO counter at the link > is written at a GO's receipt before the receipt is stamped; a GO the state ignored and a second copy write nothing
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 5dcef39..649bd94 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -254,9 +254,9 @@ export class PictureLink implements PictureClient {
+     this.stamped = { cue, go: ++this.goSeq };
+     // O46 (Q167): the counter first, then the receipt's stamp: a frame the render worker stamps before it reads the
+     // counter unchanged is stamped before this receipt.
+-    if (moved) this.d.goCounter?.write(cue, this.stamped.go);
+     this.lastGoAt = this.d.now();
+     this.d.trace.emit({ kind: 'go', key: '', cue, go: this.stamped.go, ...clk });
++    if (moved) this.d.goCounter?.write(cue, this.stamped.go);
+     // GateFix3 (arm M): the render worker drops an older cue's pending upgrade now, not when this GO's expectFlip or
+     // flipCue comes after the state is planned (a frame or more on 2 CPUs): O38 counts a flip of it drawn after this
+     // receipt as stale.
