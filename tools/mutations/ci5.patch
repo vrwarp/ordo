@@ -4,14 +4,14 @@ Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip o
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip superseded before it presents \(another key went live\) records nothing
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index 71eb06f..16fc0d9 100644
+index d434615..a38d8ba 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -371,6 +371,7 @@ export class CueFlips<B> {
+@@ -486,6 +486,7 @@ export class CueFlips<B> {
        this.host.layers[layer]!.cancelStandInFlip();
        this.standInFlipCue[layer] = -1;
      }
 +    if (key !== '') return;
-     this.base = { key, cue };
-   }
- 
+     // A re-send of the key already live (the stack ignores it: no flip happens) records nothing: the ring's flip is a
+     // frame that changed what the layer shows, never a later frame of the same key (GateFix3: a fade change after the
+     // cover came down, recorded after the next GO's receipt).

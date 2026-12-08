@@ -3,15 +3,15 @@ Run: pnpm mutate ab6 -- npx vitest run apps/output/src/render-side.contract.test
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a cue's pending stand-in never shows after its own real key presented
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index 71eb06f..2283f83 100644
+index d434615..6ef30de 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -441,7 +441,7 @@ export class CueFlips<B> {
-           continue;
-         }
-         // D3: the owner cue presented with its real key: its stand-in is no longer wanted.
--        if (doneOf[s] && ls.standInCue === p.cue) this.releaseSlot(x.layer, at);
-+        if (doneOf[s] && ls.standInCue === -2) this.releaseSlot(x.layer, at);
-         // A hold is released unless a cue still pending flips the same key on that layer.
-         if (ls.holdKey !== x.key) continue;
-         if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue; // alloc-ok: settle only
+@@ -367,7 +367,7 @@ export class CueFlips<B> {
+         continue;
+       }
+       // D3: the owner cue presented with its real key: its stand-in is no longer wanted.
+-      if (done && ls.standInCue === p.cue) this.releaseSlot(x.layer, at);
++      if (done && ls.standInCue === -2) this.releaseSlot(x.layer, at);
+       // A hold is released unless a cue still pending flips the same key on that layer.
+       if (ls.holdKey !== x.key) continue;
+       if (this.pending.some((q) => q.layers.some((y) => y.layer === x.layer && y.key === x.key))) continue; // alloc-ok: settle only

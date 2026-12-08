@@ -3,10 +3,10 @@ Run: pnpm mutate rvc2b -- npx vitest run packages/renderer/src/cue-flip.test.ts
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a base-path flip \(a plain GO\) drops an older cue's pending stand-in flip on the slide layer
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index 90b987b..25e6584 100644
+index d434615..f586a79 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -416,11 +416,6 @@ export class CueFlips<B> {
+@@ -481,11 +481,6 @@ export class CueFlips<B> {
      this.dropLateHolds();
      // A plain GO of a newer cue: an older cue's pending stand-in flip on the layer never shows after it (its real
      // pending flip was replaced by this flip's own `requestFlip`).
@@ -15,6 +15,6 @@ index 90b987b..25e6584 100644
 -      this.host.layers[layer]!.cancelStandInFlip();
 -      this.standInFlipCue[layer] = -1;
 -    }
-     this.base = { key, cue };
-   }
- 
+     // A re-send of the key already live (the stack ignores it: no flip happens) records nothing: the ring's flip is a
+     // frame that changed what the layer shows, never a later frame of the same key (GateFix3: a fade change after the
+     // cover came down, recorded after the next GO's receipt).
