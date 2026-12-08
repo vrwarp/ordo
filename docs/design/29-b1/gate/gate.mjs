@@ -4,6 +4,7 @@
 //   node docs/design/29-b1/gate/gate.mjs run       resume or start the gate at this worktree's code key
 //   node docs/design/29-b1/gate/gate.mjs status    the verdict, recomputed from the ledger only (--json for JSON)
 //   node docs/design/29-b1/gate/gate.mjs summary   the PR block (markdown), from the ledger only
+//   node docs/design/29-b1/gate/gate.mjs reopen O<n>  a new attempt at this code key after an over-budget exit
 //
 // The verdict is a function of the ledger (GATE_LEDGER, append-only JSON lines) and nothing else. The code key is the
 // hash of `git ls-tree -r HEAD` without docs/design/29-b1/, so gate notes and this driver do not change it. A run
@@ -80,7 +81,26 @@ function put(type, o = {}) {
   fsyncSync(fd);
   closeSync(fd);
 }
-const mine = () => readLedger().filter((r) => r.codeKey === KEY);
+/**
+ * The records of the current attempt at a code key: those after its last `reopen`. Guidance 27: an over-budget exit
+ * writes no stop, and a plan change other than the ceiling voids the attempt; `reopen` records that void with the
+ * decision that made it (O41 changed the timing tiers' environment, so epoch 3's projection no longer measured what
+ * the gate runs). Earlier attempts stay in the ledger and in the summary's machine time.
+ */
+export const attemptOf = (rs) => rs.slice(rs.findLastIndex((r) => r.type === 'reopen') + 1);
+/** Why the current attempt may not be reopened, or null. A stop is sticky; only an owner-decided budget exit reopens. */
+export function reopenRefusal(rs, planHash, decision) {
+  const cur = attemptOf(rs);
+  if (!cur.length) return 'nothing to reopen at this code key';
+  if (cur.some((r) => r.type === 'stop')) return 'the attempt stopped: a stop is sticky per code key';
+  if (cur.findLast((r) => r.type === 'budget')?.verdict !== 'over')
+    return 'only an over-budget attempt (Q137) is reopened';
+  if (!/^[OQ]\d+$/.test(decision ?? '')) return 'name the owner or orchestrator decision (O<n> or Q<n>)';
+  if (cur.find((r) => r.type === 'gate-start')?.plan === planHash)
+    return 'the plan did not change: the same plan would give the same projection';
+  return null;
+}
+const mine = () => attemptOf(readLedger().filter((r) => r.codeKey === KEY));
 /** Machine minutes: every run's held-lock time, timing runs, interrupted partial time. */
 export const spentMin = (rs) =>
   round(rs.reduce((a, r) => a + (r.type === 'run-end' || r.type === 'interrupted' ? (r.min ?? 0) : 0), 0));
@@ -738,7 +758,8 @@ async function main() {
 
 // ---------- status and summary (ledger only) ----------
 export function status(all, key) {
-  const rs = all.filter((r) => r.codeKey === key);
+  const every = all.filter((r) => r.codeKey === key);
+  const rs = attemptOf(every);
   const stopRec = rs.find((r) => r.type === 'stop');
   const budget = rs.findLast((r) => r.type === 'budget');
   const tiers = [0, 1, 2, 3, 4, 5].map((n) => {
@@ -769,6 +790,8 @@ export function status(all, key) {
   });
   return {
     codeKey: key,
+    attempt: every.filter((r) => r.type === 'reopen').length + 1,
+    allAttemptsMin: spentMin(every),
     heads: [...new Set(rs.map((r) => r.head))],
     stopped: stopRec ?? null,
     budget: budget ?? null,
@@ -803,7 +826,23 @@ if (cmd === 'status' || cmd === 'summary') {
       process.exit(4);
     },
   );
+} else if (cmd === 'reopen') {
+  HEAD = sh('git rev-parse HEAD').out;
+  KEY = codeKey();
+  const decision = process.argv[3];
+  const planHash = sha(JSON.stringify(PLAN));
+  const why = reopenRefusal(
+    readLedger().filter((r) => r.codeKey === KEY),
+    planHash,
+    decision,
+  );
+  if (why) {
+    console.error(`GATE: reopen refused at ${KEY}: ${why}`);
+    process.exit(2);
+  }
+  put('reopen', { decision, plan: planHash });
+  console.log(`GATE: new attempt at ${KEY} after ${decision}; plan ${planHash}`);
 } else if (cmd) {
-  console.error('usage: gate.mjs run | status [key] [--json] | summary [key]');
+  console.error('usage: gate.mjs run | status [key] [--json] | summary [key] | reopen <decision>');
   process.exit(2);
 }

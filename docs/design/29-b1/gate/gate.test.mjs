@@ -3,7 +3,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { baselineVoid, envLine, judgePlaywright, runEnv, status, voidReason } from './gate.mjs';
+import {
+  attemptOf,
+  baselineVoid,
+  envLine,
+  judgePlaywright,
+  reopenRefusal,
+  runEnv,
+  status,
+  voidReason,
+} from './gate.mjs';
 
 test('browser-crash, compositor and hub-start match their messages', () => {
   assert.equal(
@@ -223,4 +232,55 @@ test("O40: arm N at 3840 (its memory gate at 950 MB, O34) runs in a blocking tie
   // the 1080 arm N items do not reach the 3840 test, and the 3840 items do not reach the 1080 one
   const n1080 = 'arm N: 222 GOs: no ring wrapped, none lost, memory bounded';
   for (const x of r) assert.ok(!grepOf(x.cmd).test(n1080), x.id);
+});
+
+// A new attempt at the same code key (guidance 27: an over-budget exit writes no stop; a plan change other than the
+// ceiling voids the attempt). O41 changed the environment of the timing tiers, so epoch 3's tier-0 projection at
+// d7e75f5beacd04e4 no longer measures what the gate runs. `reopen` records the decision; every later verdict reads
+// only the records after the last reopen. A stop stays sticky: an attempt with a stop is never reopened.
+const at = (type, o = {}) => ({ codeKey: 'k', type, ...o });
+const overAttempt = [
+  at('gate-start', { plan: 'p1' }),
+  at('run-end', { tier: 1, item: 'lint', outcome: 'pass', min: 2 }),
+  at('tier-end', { tier: 1, status: 'pass' }),
+  at('run-end', { tier: 0, item: 'H-lo', outcome: 'timing', min: 3 }),
+  at('budget', { verdict: 'over', projectedMin: 955 }),
+];
+
+test('reopen: an over-budget attempt is reopened by a named decision with a changed plan', () => {
+  assert.equal(reopenRefusal(overAttempt, 'p2', 'O41'), null);
+});
+
+test('reopen: refused when the attempt stopped (a stop is sticky per code key)', () => {
+  const rs = [...overAttempt, at('stop', { tier: 2, item: 'x' })];
+  assert.match(reopenRefusal(rs, 'p2', 'O41'), /sticky/);
+  const failed = [at('gate-start', { plan: 'p1' }), at('stop', { tier: 1, item: 'unit' })];
+  assert.match(reopenRefusal(failed, 'p2', 'O41'), /sticky/);
+});
+
+test('reopen: refused without an over-budget record, with the same plan, or without a decision id', () => {
+  assert.match(reopenRefusal(overAttempt.slice(0, 4), 'p2', 'O41'), /over-budget/);
+  assert.match(reopenRefusal(overAttempt, 'p1', 'O41'), /plan/);
+  assert.match(reopenRefusal(overAttempt, 'p2', 'because'), /decision/);
+  assert.match(reopenRefusal([], 'p2', 'O41'), /nothing/);
+});
+
+test('reopen: the attempt after it starts empty; status reads only that attempt and counts attempts', () => {
+  const rs = [...overAttempt, at('reopen', { decision: 'O41', plan: 'p2' })];
+  assert.deepEqual(attemptOf(rs), []);
+  const after = [
+    ...rs,
+    at('gate-start', { plan: 'p2' }),
+    at('run-end', { tier: 1, item: 'lint', outcome: 'pass', min: 1 }),
+  ];
+  assert.equal(attemptOf(after).length, 2);
+  const s = status(after, 'k');
+  assert.equal(s.attempt, 2);
+  assert.equal(s.budget, null);
+  assert.equal(s.tiers[0].status, 'not-run');
+  assert.equal(s.tiers[1].status, 'running');
+  assert.equal(s.spentMin, 1);
+  assert.equal(s.allAttemptsMin, 6);
+  // A second reopen of the new attempt needs its own over-budget record.
+  assert.match(reopenRefusal(after, 'p3', 'O42'), /over-budget/);
 });
