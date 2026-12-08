@@ -1,0 +1,109 @@
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index bac6a8c..8fd59e5 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -448,6 +448,7 @@ export class LinkCore {
+   /** The no-frame check's previous run (-1 none) and the end of the last gap between its runs (0 none). */
+   private renderCheckAt = -1;
+   private renderResumedAt = 0;
++  private presentedSeenAtPrev = 0;
+   private stallRestarts: number[] = [];
+   /** A GPU device rebuild in progress since (0 none): the no-frame check waits for it. */
+   private rebuildingSince = 0;
+@@ -3191,6 +3192,7 @@ export class LinkCore {
+     }
+     if (!painting || now - this.renderStartedAt < RENDER_GRACE_MS || this.compositor === 'none') return;
+     if (now - this.presentedSeen.at < NO_FRAME_MS) return;
++    this.presentedSeenAtPrev = this.presentedSeen.at;
+     // A worker that stopped talking died or is blocked: its supervisor restarts it RENDER_DEAD_AFTER_MS after
+     // its last heartbeat, about when this check would. A restart from here raced that one and counted a crash
+     // as a stall, so a second crash within STALL_RELOAD_WINDOW_MS reloaded the window (chaos-output e2e under
+@@ -3207,7 +3209,7 @@ export class LinkCore {
+     }
+     this.stallRestarts.push(now);
+     this.diagLog('no frame presented for 3 s while live: restarting the render worker');
+-    this.post({ t: 'restartWorker', name: 'render', reason: 'no frame presented for 3 s while live' });
++    this.post({ t: 'restartWorker', name: 'render', reason: `no frame presented for 3 s while live A13TMP gap=${gap} seen=${now - this.presentedSeenAtPrev} silent=${silent} raf=${now - this.presentedSeen.rafAt} res=${now - this.renderResumedAt} cnt=${presented}` });
+   }
+ 
+   // ---------------------------------------------------------------- introspection
+diff --git a/e2e/prerender-arms.ts b/e2e/prerender-arms.ts
+index 95a72eb..7e42b72 100644
+--- a/e2e/prerender-arms.ts
++++ b/e2e/prerender-arms.ts
+@@ -110,7 +110,7 @@ type OrdoWin = {
+   __ordo: {
+     chaos?: Partial<Chaos>;
+     state(): {
+-      workers: { name: string; generation: number; restarts: number }[];
++      workers: { name: string; generation: number; restarts: number; lastReason?: string }[];
+       held?: { live: string }[];
+     };
+     telemetry(): Record<string, unknown>;
+@@ -2061,8 +2061,65 @@ export function pictureArms(o: ArmsOptions): void {
+               cue++;
+               await goTo(cue);
+               await p.waitForTimeout(1500);
++              if (what === 'reload' && process.env.A13_FREEZE_MS) {
++                // TEMPORARY (Answers13, not committed): stop every process of this run's browser, as the machine pause did.
++                const desc = (pid: number): number[] => {
++                  let out = '';
++                  try {
++                    out = execFileSync('ps', ['-o', 'pid=', '--ppid', String(pid)], { encoding: 'utf8' }).trim();
++                  } catch {
++                    out = '';
++                  }
++                  const kids = out ? out.split(/\s+/).map(Number) : [];
++                  return kids.flatMap((k) => [k, ...desc(k)]);
++                };
++                const isBrowser = (pid: number) => {
++                  try {
++                    return execFileSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).includes('pw-browsers');
++                  } catch {
++                    return false;
++                  }
++                };
++                const pids = desc(process.pid).filter(isBrowser);
++                const sig = (s: string) => {
++                  for (const x of pids)
++                    try {
++                      process.kill(x, s as NodeJS.Signals);
++                    } catch {
++                      /* gone */
++                    }
++                };
++                sig('SIGSTOP');
++                execFileSync('sleep', [String(Number(process.env.A13_FREEZE_MS) / 1000)]);
++                sig('SIGCONT');
++                console.log(`A13 froze ${pids.length} processes for ${process.env.A13_FREEZE_MS} ms`);
++                const polls: string[] = [];
++                const tf = Date.now();
++                for (let k = 0; k < 24; k++) {
++                  polls.push(`${Date.now() - tf}:${await p.evaluate(() => { const o = (window as unknown as { __ordo: { telemetry(): Record<string, unknown>; state(): { workers: { name: string; generation: number }[] } } }).__ordo; const t = o.telemetry(); return `${t.presented}/${t.compositor}/${o.state().workers.map((w) => w.generation).join('')}`; }).catch((e: Error) => e.message.slice(0, 40))}`);
++                  await p.waitForTimeout(200);
++                }
++                console.log(`A13 polls ${polls.join(' ')}`);
++                console.log(`A13 workers after the freeze ${await p.evaluate(() => JSON.stringify((window as unknown as OrdoWin).__ordo.state().workers.map((w) => [w.name, w.generation, w.restarts, w.lastReason ?? ''])))}`);
++              }
+               const s = await snap(p, 'M');
+-              const h = holdOf(s, cue);
++              let h: ReturnType<typeof holdOf>;
++              try {
++                h = holdOf(s, cue);
++              } catch (err) {
++                // Answers13: which worker restarted since, and why (an empty ring is a new render worker's).
++                const why = await p
++                  .evaluate(() =>
++                    JSON.stringify(
++                      (window as unknown as OrdoWin).__ordo
++                        .state()
++                        .workers.map((w) => [w.name, w.generation, w.restarts, w.lastReason ?? '']),
++                    ),
++                  )
++                  .catch(() => '?');
++                console.log(`arm M ${what}: workers at the snap ${why}; ring seq ${s.ring.seq}`);
++                throw err;
++              }
+               lines.push(`arm M ${what}: next GO cue ${cue}: ${h.f.what} ${h.v.line}`);
+               expect(h.v.ok, `${what}: ${h.v.line}`).toBe(true);
+               const others = s.ring.records
