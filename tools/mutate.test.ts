@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+// @ts-expect-error: a plain .mjs tool without types
+import { parseHeader, readReport } from './mutate.mjs';
 
 /**
  * The committed B1 mutations (tools/mutations/<id>.patch, run by tools/mutate.mjs; rebuild plan section 6) stay
@@ -63,6 +65,44 @@ describe('B1 mutations', () => {
         expect(bare, `${f}: a shell operator outside the quotes of "${l}"`).not.toMatch(/[;&|()<>]/);
       });
     }
+  });
+
+  // GateFix6: gate epoch 6 stopped on fx3, whose `-g "arm J|arm K|arm L"` also ran the 3840 arms its Expect lines do
+  // not name. Those are report-only (O32), so they cannot make a mutation red; under SwiftShader (O39, O41) they took
+  // most of the runner's 1800 s limit. A Run of the prerender arms selects no 3840 arm it does not name.
+  it('a Run of the prerender arms selects no 3840 arm its Expect lines do not name', () => {
+    const l = spawnSync(
+      'pnpm',
+      [
+        '-s',
+        'exec',
+        'playwright',
+        'test',
+        'e2e/prerender.spec.ts',
+        '--project=chromium',
+        '--list',
+        '--reporter=json',
+      ],
+      { cwd: ROOT, encoding: 'utf8' },
+    );
+    expect(l.status, l.stderr).toBe(0);
+    const names: string[] = readReport(JSON.parse(l.stdout.slice(l.stdout.indexOf('{')))).names;
+    const big = names.filter((n) => / 3840[: ]/.test(n));
+    expect(big.length, 'the 3840 arms are listed').toBeGreaterThan(0);
+    const extra: string[] = [];
+    for (const f of patches) {
+      const id = f.replace(/\.patch$/, '');
+      for (const r of parseHeader(readFileSync(join(DIR, f), 'utf8'), id).runs as {
+        argv: string[];
+        expect: RegExp[];
+      }[]) {
+        if (!r.argv.includes('playwright') || !r.argv.includes('e2e/prerender.spec.ts')) continue;
+        const g = r.argv.indexOf('-g');
+        const grep = g >= 0 ? new RegExp(r.argv[g + 1] ?? '') : /./;
+        for (const n of big) if (grep.test(n) && !r.expect.some((e) => e.test(n))) extra.push(`${id}: ${n}`);
+      }
+    }
+    expect(extra).toEqual([]);
   });
 
   it('no mutation is applied (the runner lock is absent)', () => {

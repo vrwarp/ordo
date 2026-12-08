@@ -1,6 +1,6 @@
 fx3: (review test-honesty-3, arms J, K and L) the race's flips are scheduled late: every flipCue carries the hub's now plus 200 ms (a "safety margin" on the flip time) instead of 0 for an unscheduled GO, so each picture, fallback or stand-in flip of a GO reaches the screen about 200 ms after it. Red: e2e/prerender.spec.ts "arm J ..." and "arm K ..." (GOs late against the hold bound), "arm L ..." (GOs 170 ms apart superseded before their flip: lost). A trailing 200 ms debounce of the link's sync was tried first and stayed GREEN on all three (the GO's race flips in goReceived, not in sync).
 Build: pnpm -s build
-Run: pnpm mutate fx3 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm J|arm K|arm L" --reporter=list,json
+Run: pnpm mutate fx3 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm [JKL]: " --reporter=list,json
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm L: rapid GOs: none lost, the residue against \?picture=off bounded
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm J: random-order GOs: none lost, never stale, live jobs first
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm K: revisits and jumps: none lost, a first visit never serves a revisit
