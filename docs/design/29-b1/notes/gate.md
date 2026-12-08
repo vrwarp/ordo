@@ -1,10 +1,99 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempt 1, 2026-12-07 to 2026-12-08)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5), 2026-12-07 to 2026-12-08)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
 docs/design/29-b1/gate/ (outside the code key). Ledger:
 /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Earlier starts
-(epochs 1-3) stopped in tier 2 or over budget; epoch 4 stopped in tier 1. Nothing in this step fixes a stop.
+(epochs 1-3) stopped in tier 2 or over budget; epoch 4 stopped in tier 1; epoch 5 (O45, the reopened epoch 4 key)
+stopped in tier 2 on arm M's clean-tree baseline. Nothing in this step fixes a stop.
+
+## Epoch 5 (O45): attempt 2 at 7bd3369204ca04c0 (reopened under O44): STOPPED at tier 2 on ef16's baseline (arm M)
+
+Worktree /home/user/wt/Gate rebased to ab21214 (origin/claude/gallant-cray-w126y8 after Answers14; code key still
+7bd3369204ca04c0, the key Answers14 reopened at 10:06:24Z with `reopen O44`, cause docs-lint-stop). The machine was
+idle (only this session's processes in `ps`; load 3.67 falling, the driver waits for quiet before timing runs).
+Driver started 10:07:27Z (`gate.mjs run`, output scratchpad b1r/gate/driver-1008.out); the O44 preflight
+(`biome check docs/design/29-b1/`) passed and the driver went on. It exited 2 at 11:41:33Z with `GATE STOP tier 2
+mut-e2e-ef16 #0: mutation-error`. Logs are the `7bd3369204ca04c0-a2-*` files under scratchpad b1r/gate/logs/.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | STOP    | 340  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time this attempt 93.97 min (all attempts at this key 94.02). The tier 2 "2 failures" are one stop counted
+twice by `status`: the ef16 mutation record (verdict `error`) and its chunk's run-end.
+
+- Tier 1 (10:07-10:16Z, with the switch): lint 0 (0.04 min), typecheck 0 (1.49), unit 0 (6.11), build 0 (0.96, dist
+  2de7612620ab3882), bundle 0 (0.01).
+- Tier 0 (10:16-10:55Z, no switch): H-nolo 2.45, L-nolo 1.03, I-nolo 0.34, P1-nolo 0.35, Q 0.39, S7 0.47, stall
+  0.46, liveSince 0.49, H-lo 1.81, L-lo 1.06, I-lo 0.54, P1-lo 0.46, JK 1.91, M 0.41, N-lo 6.03, N-nolo 6.02,
+  N-3840-nolo 6.05, N-3840-lo 6.55 min; mutation sample 0.04 min per unit id (6 ids, 0.25), m11 1.99. Budget record:
+  projection 414 min of 720, verdict ok (spent 47.67). Every timing run exited 0 except L-nolo (exit 1); tier 0 only
+  times, so this is not a gate verdict, but it is what tier 4 would judge (below).
+- Tier 2 (10:55-11:41Z, with the switch): all 320 unit mutations red (every Expect matched), e2e ef12 red (`4/117
+  failed, every Expect matched; 1/1 failed`); then ef16's clean-tree baseline failed (the runner's exit 2,
+  `baseline is not green (already red on the clean tree)`), and the driver stopped. The 23 e2e ids after ef16 were
+  not run. No void: the failure matches none of the three Q134 patterns. load1 at ef16's start 4.57 (ef12's
+  browser run had just ended; ef12 started at 0.74); the baseline runs at taskset 0,1 (`nproc 2` in its log).
+
+### The stop: arm M (hub without LibreOffice), reload step, cue 5's picture drawn 7.2 ms after GO 6
+
+Command (baseline, clean tree in /home/user/wt/Gate-mut at ab21214's code): `taskset -c 0,1 pnpm -s exec playwright
+test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm M:"` with `CHROMIUM_KEEP_GL_SWITCHES=1`. Red output:
+
+```
+  ✘  1 [chromium] › e2e/prerender-arms.ts:224:50 › B1 pictures, hub without LibreOffice › arm M: after a render or asset worker restart and a reload the live cue is shown again and the next GO is in bound @nightly (44.7s)
+    Error: reload: a flip of another cue after the GO
+    - Array []
+    + Array [
+    +   5,
+    + ]
+    > 2089 |               expect(others, `${what}: a flip of another cue after the GO`).toEqual([]);
+```
+
+The same step and shape as epoch 3 attempt 2's stop. This time the arm printed its ring (GateFix3). Times are ms
+from the link's GO 6 record (`R` the screen's flip ring, `L` the link trace); the records that decide it:
+
+```
+L held   picture 5  pic|d0a2cbbd88  -8.9     (cue 5's picture job ended -8.9)
+L flip   picture 5  go 1            -8.8     (the link commits cue 5's picture: BEFORE GO 6)
+R go     picture 5  flipSeq 2       -8.8
+L go     6          go 2             0.0     (GO 6 received by the link)
+L pcancel standin 5                  0.1
+R flip   picture 5  flipSeq 2  drawn +7.2    (the render worker draws the committed cue-5 picture)
+R go     other   6  flipSeq 3       +7.9     (the screen ring's GO 6)
+R go     picture 6  flipSeq 4      +20.8
+L flip   picture 6  go 2           +22.2
+R flip   picture 6  flipSeq 4  drawn +29.2   (cue 6's first drawn flip)
+```
+
+Diagnosis (from the ring only; nothing was re-run or changed in this step):
+
+- The cue-5 flip was committed by the link 8.8 ms before GO 6 arrived and drawn by the render worker 7.2 ms after;
+  the render side had not yet seen GO 6 (its go at +7.9). It is not an upgrade sent after the GO (the link sent no
+  cue-5 flip after 0; its only post-GO cue-5 record is the stand-in cancel at +0.1) and not an older cue drawn after
+  a newer one (cue 6's first drawn flip is at +29.2, after cue 5's at +7.2), so Q131's order holds.
+- This is the residual in-frame window O42 describes and keeps (a frame the render worker had already started when
+  the GO arrived draws the replaced cue's upgrade, up to about 7 ms after the link's receipt of the GO). Here it is
+  7.2 ms. The arm's assertion (`others` must be empty) counts any flip of another cue after the GO's record, so the
+  window O42 kept still fails arm M whenever a GO lands inside it.
+- O42: "If arm M stops the last gate epoch on this window, the gate returns to the owner." O45: "If epoch 5 does not
+  pass, the gate returns to the owner." Both apply; the gate returns to the owner.
+- Evidence kept in scratchpad b1r/gate/diag-e5a1/ (trace.zip, error-context.md, the hub log hub-26600.log); the full
+  ring line is in the ef16 log (`7bd3369204ca04c0-a2-t2-mut-e2e-ef16-00-try1.log`, line `arm M reload: ring ...`).
+- Gate-mut is clean at ab21214 after the stop (`git status` empty, no mutation lock).
+
+### Tier 0 timing note: arm L on the hub without LibreOffice exited 1
+
+Not a tier 1-3 verdict (tier 0 records time only; arm L is tier 4). Its log (`...-a2-t0-L-nolo-00-try1.log`):
+windows 0-2 with pictures lost 0 of 13 each; the hooked window lost 2 of 13 with pictures (`GO 2 cue 6: stale
+(LOST), flip +183.8 ms (picture), successor +180.8 ms`; `GO 7 cue 3: unseen (LOST), never drawn, successor +177.6
+ms`), every stand-in hold in bound (0 of 8 over 183.3 ms), so `arm L: FAIL (fail)` with `hook: 2 lost GOs`. This is
+the hooked-window margin epoch 2 diagnosed (GOs at ~180 ms spacing against a 183.3 ms bound). Tier 4 runs arm L-nolo
+15 times and would judge it; reported here so the owner sees it with the stop.
 
 ## Epoch 4, attempt 1: STOPPED at tier 1 on lint (code key 7bd3369204ca04c0, head 4678bd7)
 
@@ -566,3 +655,23 @@ are outside the code key. Plan hash at gate-start: c998b38937fd9a45 (`sha(JSON.s
   the GO: also (a); (c) any change to the arm (waiting for cue 5's upgrades to settle before GO 6, or printing the
   ring on failure) is a test change and needs a decision, since it would no longer exercise a GO inside the upgrade
   window. The arm should print its ring on failure either way, so the next stop carries its own evidence.
+
+## Open items (epoch 5)
+
+- Tier 2 from ef16 on (ef16 and the 23 e2e ids after it) and all of tier 3 were not run at code key
+  7bd3369204ca04c0 (attempt 2): the gate stopped on arm M's clean-tree baseline. The stop is sticky; per O42 and O45
+  the gate now returns to the owner.
+
+## Asks (epoch 5)
+
+- (blocking for any further gate epoch; owner, per O42 and O45) Arm M's reload step failed on the clean tree on the
+  window O42 kept: cue 5's picture, committed by the link 8.8 ms before GO 6, drawn 7.2 ms after the link's receipt of
+  GO 6 and before cue 6's first flip (+29.2). O42 keeps the product as is, but arm M's reload assertion (no flip of
+  another cue after the GO) still fails on it. Decide one: (a) the product closes the window (the render worker drops
+  or does not draw an upgrade of a cue once a newer GO has reached the link), found and fixed failing-first; (b) arm
+  M's reload assertion excuses a flip of the replaced cue that the link committed before the GO and that is drawn
+  within the O42 window, ahead of the new cue's first flip (a test change, which this step does not make); (c) the
+  release ships with arm M reported, not blocking, as CI decides. And whether a further gate epoch is run after it.
+- (non-blocking; owner) Arm L on the no-LibreOffice hub failed its tier-0 timing run (hooked window, 2 of 13 lost,
+  stand-in holds in bound). Tier 4 was not reached, so it is not judged; say whether it is looked at before the next
+  epoch.
