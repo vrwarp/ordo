@@ -8,6 +8,7 @@ import {
   baselineVoid,
   envLine,
   judgePlaywright,
+  logBaseOf,
   reopenRefusal,
   runEnv,
   status,
@@ -283,4 +284,11 @@ test('reopen: the attempt after it starts empty; status reads only that attempt 
   assert.equal(s.allAttemptsMin, 6);
   // A second reopen of the new attempt needs its own over-budget record.
   assert.match(reopenRefusal(after, 'p3', 'O42'), /over-budget/);
+});
+
+test('reopen: a reopened attempt writes its logs under new names; attempt 1 keeps the bare name', () => {
+  const a1 = logBaseOf('/l', 'k', 1, 0, 'H-nolo', 0, 1);
+  const a2 = logBaseOf('/l', 'k', 2, 0, 'H-nolo', 0, 1);
+  assert.equal(a1, '/l/k-t0-H-nolo-00-try1');
+  assert.equal(a2, '/l/k-a2-t0-H-nolo-00-try1');
 });

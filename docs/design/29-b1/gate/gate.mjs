@@ -293,8 +293,15 @@ function stop(tier, item, idx, reason, detail) {
   );
   return reason;
 }
-const logBase = (tier, id, idx, t) =>
-  join(LOGS, `${KEY}-t${tier}-${id.replace(/[^\w.-]+/g, '_')}-${String(idx).padStart(2, '0')}-try${t}`);
+/** A run's log path (without extension). Attempt 1 keeps the bare name; a reopened attempt n adds `-a<n>`, so a new
+ * attempt never overwrites the logs an earlier attempt's ledger records point to. */
+export const logBaseOf = (dir, key, attempt, tier, id, idx, t) =>
+  join(
+    dir,
+    `${key}${attempt > 1 ? `-a${attempt}` : ''}-t${tier}-${id.replace(/[^\w.-]+/g, '_')}-${String(idx).padStart(2, '0')}-try${t}`,
+  );
+const attemptNo = () => readLedger().filter((r) => r.codeKey === KEY && r.type === 'reopen').length + 1;
+const logBase = (tier, id, idx, t) => logBaseOf(LOGS, KEY, attemptNo(), tier, id, idx, t);
 
 async function runPlain(tier, item, idx, opts = {}) {
   const t = tries(mine(), tier, item.id, idx) + 1;
