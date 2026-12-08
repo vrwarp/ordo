@@ -1539,8 +1539,9 @@ describe('O46 (Q167): the GO counter at the link', () => {
     trace.emit = (r) => {
       // what a render frame stamped just before this record would read
       seen.push([r.kind, r.go ?? 0, reader.take() ? reader.go : null]);
-      emit(r);
+      const n = emit(r);
       now += 1;
+      return n;
     };
     const toRender: ToRenderPicture[] = [];
     const pl = new PictureLink({
