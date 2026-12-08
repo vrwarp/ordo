@@ -448,3 +448,8 @@ Owner answers, 2026-12-08 (Q165, Q166):
 
 - **O42 (Q165).** Arm M's residual in-frame window (a frame the render worker had already started when `goSeen` arrived can still draw the replaced cue's upgrade, up to about 7 ms after the link's receipt of the GO; 9 of 132 aimed GOs after GateFix3, 0 of 99 at arm M's own timing) is kept as is. O38 and arm M are unchanged and no flip is delayed. If arm M stops the last gate epoch on this window, the gate returns to the owner.
 - **O43 (Q166).** Before the last gate epoch, arm M runs 50 times at the head, at taskset 0,1 with the switch as tier 2 runs it, under the heavy lock. If 'never flipped' (or any other arm M failure) recurs, it is diagnosed from the printed ring and fixed failing-first before the gate; nothing is loosened. Each failure and the count go in the notes.
+
+Orchestrator decisions, 2026-12-08 (O44, O45):
+
+- **O44.** Gate epoch 4 stopped in tier 1 on lint, caused only by biome table padding in a notes file under docs/design/29-b1/ (fixed in 94d39dc, padding only). The code key leaves that folder out, so the stop at key 7bd3369204ca04c0 could not be cleared. Two changes to the gate driver, each with a gate.test.mjs case shown red first: (1) `run` checks `biome check docs/design/29-b1/` before gate-start and, when it fails, refuses to start without writing a stop, so a docs slip never uses a code key; (2) `reopen` also accepts a key whose stop's only failure is a lint error confined to docs/design/29-b1/, and only once that folder passes biome. Every other stop stays sticky.
+- **O45.** Epoch 4 ran no product test, so the gate gets one more epoch (5). If epoch 5 does not pass, the gate returns to the owner.
