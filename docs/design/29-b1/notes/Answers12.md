@@ -52,15 +52,15 @@ share of each Chromium process (`SystemInfo.getProcessInfo` types; /proc/<pid>/s
 under the heavy lock, `taskset -c 0,1`, not niced; Chromium 158.0.8127.36 (the container's). Raw JSON lines and logs:
 scratchpad a12/ (per run `<label>.jsonl`, `<label>.log`). Figures by a least-squares slope over the 68 samples.
 
-| run (label)                 | switch | pictures      | GOs x gap   | GPU first-last MB | GPU slope MB/min | GPU CPU | renderer MB | browser MB |
-| --------------------------- | ------ | ------------- | ----------- | ----------------- | ---------------- | ------- | ----------- | ---------- |
-| main-on 22:07Z              | 1      | none (main)   | 222 x 1.5 s | 128-1218          | 192.2            | 188%    | 169-188     | 112-111    |
-| head-on 22:25Z              | 1      | seeded, shown | 222 x 1.5 s | 189-2895          | 477.9            | 186%    | 255-236     | 147-144    |
-| head-off 22:46Z             | 0      | seeded, shown | 222 x 1.5 s | 127-128           | 0.3              | 76%     | 319-303     | 143-146    |
-| main-off 22:52Z             | 0      | none (main)   | 222 x 1.5 s | 109-119           | 1.2              | 73%     | 216-240     | 112-113    |
-| head-on-slow 22:58Z         | 1      | seeded, shown | 56 x 6 s    | 190-1548          | 241.9            | 190%    | 256-237     | 146-144    |
-| main-on-slow 23:23Z         | 1      | none (main)   | 56 x 6 s    | 110-1060          | 164.3            | 190%    | 169-179     | 112-111    |
-| head-on-picoff 23:40Z       | 1      | `picture=off` | 222 x 1.5 s | 95-1220           | 194.0            | 189%    | 170-187     | 108-111    |
+| run (label)           | switch | pictures      | GOs x gap   | GPU first-last MB | GPU slope MB/min | GPU CPU | renderer MB | browser MB |
+| --------------------- | ------ | ------------- | ----------- | ----------------- | ---------------- | ------- | ----------- | ---------- |
+| main-on 22:07Z        | 1      | none (main)   | 222 x 1.5 s | 128-1218          | 192.2            | 188%    | 169-188     | 112-111    |
+| head-on 22:25Z        | 1      | seeded, shown | 222 x 1.5 s | 189-2895          | 477.9            | 186%    | 255-236     | 147-144    |
+| head-off 22:46Z       | 0      | seeded, shown | 222 x 1.5 s | 127-128           | 0.3              | 76%     | 319-303     | 143-146    |
+| main-off 22:52Z       | 0      | none (main)   | 222 x 1.5 s | 109-119           | 1.2              | 73%     | 216-240     | 112-113    |
+| head-on-slow 22:58Z   | 1      | seeded, shown | 56 x 6 s    | 190-1548          | 241.9            | 190%    | 256-237     | 146-144    |
+| main-on-slow 23:23Z   | 1      | none (main)   | 56 x 6 s    | 110-1060          | 164.3            | 190%    | 169-179     | 112-111    |
+| head-on-picoff 23:40Z | 1      | `picture=off` | 222 x 1.5 s | 95-1220           | 194.0            | 189%    | 170-187     | 108-111    |
 
 Reading so far:
 
