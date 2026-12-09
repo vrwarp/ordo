@@ -183,12 +183,9 @@ export function DeviceSetupView() {
           content: (
             <div className="pl-pane">
               <div className="pl-pane-head" style={{ justifyContent: 'space-between' }}>
-                <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                  <Icon name="monitor" size={15} />
-                  <h2 className="prop-section-title" style={{ margin: 0 }}>
-                    Display &amp; Output Patchbay
-                  </h2>
-                </div>
+                <h2 className="prop-section-title" style={{ margin: 0 }}>
+                  Outputs &amp; Screen Access
+                </h2>
                 <div className="row" style={{ gap: 8 }}>
                   <button
                     type="button"
@@ -216,10 +213,9 @@ export function DeviceSetupView() {
                   <div
                     className="row"
                     style={{
-                      background: popupState === 'blocked' ? '#451a1a' : 'var(--panel)',
-                      border: '1px solid var(--line)',
-                      padding: '10px 14px',
-                      borderRadius: 4,
+                      background: popupState === 'blocked' ? 'rgba(239, 68, 68, 0.1)' : 'transparent',
+                      borderBottom: '1px solid var(--line)',
+                      padding: '14px 2px',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 12,
@@ -228,14 +224,13 @@ export function DeviceSetupView() {
                     <div>
                       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
                         <b>Pop-up Windows</b>
-                        {popupState === 'allowed' && <span className="tag green">Allowed</span>}
-                        {popupState === 'blocked' && <span className="tag red">Blocked by Browser</span>}
-                        {popupState === 'unknown' && <span className="tag">Not Tested</span>}
+                        {popupState === 'allowed' && <span className="muted small">Allowed</span>}
+                        {popupState === 'blocked' && <span className="tag red">Blocked</span>}
                       </div>
                       {popupState === 'blocked' ? (
                         <div style={{ marginTop: 6, fontSize: 12.5, color: '#fca5a5' }}>
-                          Chrome blocked pop-up windows. Click the pop-up blocked icon in your address bar and
-                          select <b>Always allow pop-ups and redirects from this site</b>, then test again.
+                          Pop-up windows are blocked. Allow pop-ups for this site in your browser's address
+                          bar, then test again.
                         </div>
                       ) : (
                         <div className="muted small" style={{ marginTop: 3 }}>
@@ -252,10 +247,8 @@ export function DeviceSetupView() {
                   <div
                     className="row"
                     style={{
-                      background: launch.simulated ? 'rgba(37, 99, 235, 0.14)' : 'var(--panel)',
-                      border: `1px solid ${launch.simulated ? 'var(--accent)' : 'var(--line)'}`,
-                      padding: '10px 14px',
-                      borderRadius: 4,
+                      borderBottom: '1px solid var(--line)',
+                      padding: '14px 2px',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 12,
@@ -263,17 +256,13 @@ export function DeviceSetupView() {
                   >
                     <div>
                       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                        <b>Simulated Windows Mode</b>
-                        {launch.simulated ? (
-                          <span className="tag blue">Floating 16:9 Windows</span>
-                        ) : (
-                          <span className="tag">Multi-Monitor Fullscreen</span>
-                        )}
+                        <b>Windowed Preview Mode</b>
+                        {launch.simulated && <span className="tag blue">Active</span>}
                       </div>
                       <div className="muted small" style={{ marginTop: 3 }}>
                         {launch.simulated
-                          ? 'Outputs launch as floating 16:9 windows (960×540) on your current screen.'
-                          : 'Outputs attempt fullscreen placement across physical display screens.'}
+                          ? 'Opens 960×540 floating windows on this screen.'
+                          : 'Outputs open full-screen on their assigned displays.'}
                       </div>
                     </div>
                     <button
@@ -283,12 +272,12 @@ export function DeviceSetupView() {
                         const next = !launch.simulated;
                         launch.setSimulated(next);
                         toast(
-                          next ? 'Simulated Windows enabled' : 'Multi-Monitor Fullscreen enabled',
+                          next ? 'Windowed preview enabled.' : 'Full-screen output mode enabled.',
                           'info',
                         );
                       }}
                     >
-                      {launch.simulated ? 'Disable Simulation' : 'Enable Simulated Windows'}
+                      {launch.simulated ? 'Use Full-Screen' : 'Use Floating Windows'}
                     </button>
                   </div>
 
@@ -296,10 +285,7 @@ export function DeviceSetupView() {
                   <div
                     className="row"
                     style={{
-                      background: 'var(--panel)',
-                      border: '1px solid var(--line)',
-                      padding: '10px 14px',
-                      borderRadius: 4,
+                      padding: '14px 2px',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 12,
@@ -307,16 +293,16 @@ export function DeviceSetupView() {
                   >
                     <div>
                       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                        <b>Multi-Screen Permission</b>
-                        {screenPerm === 'granted' && <span className="tag green">Granted</span>}
+                        <b>Multi-Screen Placement</b>
+                        {screenPerm === 'granted' && <span className="muted small">Allowed</span>}
                         {screenPerm === 'denied' && <span className="tag red">Denied</span>}
-                        {screenPerm === 'prompt' && <span className="tag amber">Needs Prompt</span>}
-                        {screenPerm === 'unsupported' && <span className="tag">Unsupported</span>}
+                        {screenPerm === 'prompt' && <span className="tag amber">Needs permission</span>}
+                        {screenPerm === 'unsupported' && <span className="muted small">Unsupported</span>}
                       </div>
                       <div className="muted small" style={{ marginTop: 3 }}>
                         {detectedScreens.length > 0
                           ? `${detectedScreens.length} display(s): ${detectedScreens.map((s, idx) => `${s.label || `Display ${idx + 1}`} (${s.width}×${s.height}${s.isPrimary ? ', Primary' : ''})`).join(', ')}`
-                          : 'Allows positioning output windows directly on separate projector/TV screens.'}
+                          : 'Places each output window on its assigned projector or TV.'}
                       </div>
                     </div>
                     <button
@@ -338,34 +324,30 @@ export function DeviceSetupView() {
                       No outputs configured. Add outputs in Settings → Screens.
                     </div>
                   ) : (
-                    <div className="col" style={{ gap: 8 }}>
-                      {outputs.map((o) => {
+                    <div className="col" style={{ gap: 0 }}>
+                      {outputs.map((o, idx) => {
                         const isOpen = launch.open[o.id] || outputWindows()?.isOpen(o.id);
-                        const health = liveHealth[o.id];
                         return (
                           <div
                             key={o.id}
                             className="row"
                             style={{
-                              background: 'var(--panel)',
-                              border: '1px solid var(--line)',
-                              padding: '10px 14px',
-                              borderRadius: 4,
+                              borderBottom: idx < outputs.length - 1 ? '1px solid var(--line)' : undefined,
+                              padding: '14px 2px',
                               alignItems: 'center',
                               justifyContent: 'space-between',
                               gap: 12,
                             }}
                           >
-                            <div className="col" style={{ gap: 3 }}>
+                            <div className="col" style={{ gap: 2 }}>
                               <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                                <span className={`dot sm ${isOpen ? 'green' : 'red'}`} />
-                                <b style={{ fontSize: 14 }}>{o.name}</b>
-                                <span className="tag">{o.kind === 'stage' ? 'Stage' : 'Output'}</span>
-                                {health?.connected && <span className="tag green">Connected</span>}
+                                <b style={{ fontSize: 13.5 }}>{o.name}</b>
+                                <span className="muted small">
+                                  {o.kind === 'stage' ? 'Stage' : `Output #${o.hostIndex}`}
+                                  {isOpen ? ' · Open' : ''}
+                                </span>
                               </div>
-                              <div className="muted small">
-                                Screen: {o.screen?.label || 'Auto'} · Host Index: {o.hostIndex}
-                              </div>
+                              <div className="muted small">Screen: {o.screen?.label || 'Auto'}</div>
                             </div>
                             <div className="row" style={{ gap: 6 }}>
                               <button
@@ -397,36 +379,28 @@ export function DeviceSetupView() {
         },
         {
           id: 'setup-hardware',
-          size: 480,
+          size: 460,
           min: 340,
-          max: 680,
+          max: 640,
           content: (
             <div className="studio-sidebar">
               <div className="pl-pane-head">
-                <Icon name="sliders" size={14} />
                 <span className="prop-section-title" style={{ margin: 0 }}>
                   Controllers, Audio &amp; Readiness
                 </span>
               </div>
-              <div className="pl-pane-scroll col" style={{ padding: 14, gap: 12 }}>
+              <div className="pl-pane-scroll col" style={{ padding: '4px 14px 14px', gap: 0 }}>
                 {/* USB Stream Deck */}
-                <div className="card col" style={{ background: 'var(--well)', gap: 8 }}>
+                <div className="prop-section col" style={{ gap: 10, padding: '16px 0 18px' }}>
                   <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b className="row" style={{ gap: 6 }}>
-                      <Icon name="streamdeck" size={14} />
-                      Elgato Stream Deck (USB)
-                    </b>
-                    {surf.deck ? (
-                      <span className="tag green">Connected</span>
-                    ) : (
-                      <span className="tag">Not Connected</span>
-                    )}
+                    <b>Elgato Stream Deck (USB)</b>
+                    <span className="muted small">{surf.deck ? 'Connected' : 'Not connected'}</span>
                   </div>
-                  <div className="muted small">
-                    {surf.deck
-                      ? `Connected: ${surf.deck.model} (${surf.deck.keys} keys)`
-                      : 'Connect an Elgato Stream Deck via WebHID to control cues with physical hardware.'}
-                  </div>
+                  {surf.deck && (
+                    <div className="muted small">
+                      {surf.deck.model} ({surf.deck.keys} keys)
+                    </div>
+                  )}
                   <div>
                     <button type="button" className="small" onClick={() => void surfaces()?.deck.connect()}>
                       Connect USB Device
@@ -434,29 +408,26 @@ export function DeviceSetupView() {
                   </div>
                 </div>
 
-                {/* Web MIDI */}
-                <div className="card col" style={{ background: 'var(--well)', gap: 8 }}>
+                {/* MIDI Controllers & Lighting */}
+                <div className="prop-section col" style={{ gap: 10, padding: '16px 0 18px' }}>
                   <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b className="row" style={{ gap: 6 }}>
-                      <Icon name="midi" size={14} />
-                      Web MIDI
-                    </b>
+                    <b>MIDI Controllers &amp; Lighting</b>
                     {surf.midiEnabled ? (
                       surf.midiReady ? (
-                        <span className="tag green">Enabled</span>
+                        <span className="muted small">Enabled</span>
                       ) : (
-                        <span className="tag amber">Initializing…</span>
+                        <span className="tag amber">Connecting…</span>
                       )
                     ) : (
-                      <span className="tag">Disabled (Default)</span>
+                      <span className="muted small">Off</span>
                     )}
                   </div>
                   <div className="muted small">
                     {surf.midiEnabled
                       ? surf.midiInputs.length > 0
                         ? `Active devices: ${surf.midiInputs.map((i) => i.name).join(', ')}`
-                        : 'Web MIDI is enabled. No MIDI input devices currently plugged in.'
-                      : 'Web MIDI is off by default so your browser does not prompt for MIDI permissions until enabled.'}
+                        : 'No MIDI devices plugged in.'
+                      : 'Off by default so your browser does not prompt for permission until needed.'}
                   </div>
                   <div>
                     {surf.midiEnabled ? (
@@ -473,70 +444,56 @@ export function DeviceSetupView() {
                         className="small primary"
                         onClick={() => void surfaces()?.enableMidi()}
                       >
-                        Enable Web MIDI
+                        Enable MIDI
                       </button>
                     )}
                   </div>
                 </div>
 
                 {/* Audio Autoplay Unlock */}
-                <div className="card col" style={{ background: 'var(--well)', gap: 8 }}>
+                <div className="prop-section col" style={{ gap: 10, padding: '16px 0 18px' }}>
                   <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b className="row" style={{ gap: 6 }}>
-                      <Icon name="audio" size={14} />
-                      Audio &amp; Video Playback
-                    </b>
+                    <b>Audio Playback</b>
                     {audioUnlocked ? (
-                      <span className="tag green">Unlocked</span>
+                      <span className="muted small">Ready</span>
                     ) : (
-                      <span className="tag amber">Needs Unlock</span>
+                      <span className="tag amber">Needs unlock</span>
                     )}
                   </div>
-                  <div className="muted small">
-                    Browsers require user interaction before media audio can play automatically during cues.
-                  </div>
-                  <div>
-                    <button
-                      type="button"
-                      className={`small ${audioUnlocked ? '' : 'primary'}`}
-                      disabled={audioUnlocked}
-                      onClick={unlockAudio}
-                    >
-                      {audioUnlocked ? 'Audio Unlocked' : 'Unlock Audio Context'}
-                    </button>
-                  </div>
+                  {!audioUnlocked && (
+                    <>
+                      <div className="muted small">
+                        Click once to allow sound cues and video audio to play automatically.
+                      </div>
+                      <div>
+                        <button type="button" className="small primary" onClick={unlockAudio}>
+                          Enable Audio Playback
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
 
-                {/* Persistent Site Storage */}
-                <div className="card col" style={{ background: 'var(--well)', gap: 8 }}>
+                {/* Protect Offline Media */}
+                <div className="prop-section col" style={{ gap: 10, padding: '16px 0 18px' }}>
                   <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b className="row" style={{ gap: 6 }}>
-                      <Icon name="backup" size={14} />
-                      Site Storage Persistence
-                    </b>
-                    {isPersisted ? (
-                      <span className="tag green">Persisted</span>
-                    ) : (
-                      <span className="tag">Standard</span>
-                    )}
+                    <b>Protect Offline Media</b>
+                    <span className="muted small">{isPersisted ? 'Protected' : 'Standard'}</span>
                   </div>
                   <div className="muted small">
-                    Keeps presentations, themes, and cached video assets safe from automatic browser eviction.
+                    Prevents the browser from automatically clearing downloaded slides and videos.
                   </div>
-                  <div>
-                    <button
-                      type="button"
-                      className="small"
-                      disabled={isPersisted === true}
-                      onClick={() => void requestStoragePersist()}
-                    >
-                      {isPersisted ? 'Persistence Active' : 'Request Persistence'}
-                    </button>
-                  </div>
+                  {!isPersisted && (
+                    <div>
+                      <button type="button" className="small" onClick={() => void requestStoragePersist()}>
+                        Keep Offline Files
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Pre-Service Checklist */}
-                <details className="card col" style={{ background: 'var(--well)', gap: 10 }}>
+                <details className="prop-section col" style={{ gap: 10, padding: '12px 0' }}>
                   <summary
                     style={{
                       cursor: 'pointer',
@@ -547,20 +504,18 @@ export function DeviceSetupView() {
                     }}
                   >
                     <span>Pre-Service Checklist</span>
-                    <span className="tag">Printable</span>
-                  </summary>
-                  <div style={{ borderTop: '1px solid var(--line)', paddingTop: 10, marginTop: 6 }}>
-                    <div
-                      className="row"
-                      style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        window.print();
+                      }}
                     >
-                      <span className="muted small">
-                        Verify screens, audio, and slides before going live.
-                      </span>
-                      <button type="button" className="small" onClick={() => window.print()}>
-                        Print Checklist
-                      </button>
-                    </div>
+                      Print
+                    </button>
+                  </summary>
+                  <div style={{ paddingTop: 8 }}>
                     <div className="checklist" style={{ fontSize: 12.5 }}>
                       {checklistSections.map((s) => {
                         const List = s.ordered ? 'ol' : 'ul';

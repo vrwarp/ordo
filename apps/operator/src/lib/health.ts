@@ -67,14 +67,14 @@ export function outputIssues(h: OutputHealthEntry | undefined): HealthIssue[] {
       id: 'raster',
       level: 'warn',
       label: 'This computer is slow to prepare slides, so a slide may appear a moment late.',
-      detail: `Slide drawing p50 ${alarmed(h)?.p50 ?? '?'} ms, p95 ${alarmed(h)?.p95 ?? '?'} ms over the last ${alarmed(h)?.n ?? '?'} slides${h.rasterHeavy ? ` whose content fits the budget (${h.rasterHeavy} more are past it by their content, such as large traced decorations, and not counted: p95 ${h.rasterMs?.p95 ?? '?'} ms with them)` : ''}; budget p95 ${b?.rasterP95Ms ?? '?'} ms (design/27 §13). Check the computer's power plan and other running programs.`,
+      detail: `Slide drawing p50 ${alarmed(h)?.p50 ?? '?'} ms, p95 ${alarmed(h)?.p95 ?? '?'} ms over the last ${alarmed(h)?.n ?? '?'} slides${h.rasterHeavy ? ` whose content fits the budget (${h.rasterHeavy} more are past it by their content, such as large traced decorations, and not counted: p95 ${h.rasterMs?.p95 ?? '?'} ms with them)` : ''}; target p95 ≤ ${b?.rasterP95Ms ?? '?'} ms. Check the computer's power plan and close other heavy apps.`,
     });
   if (alarms.has('upload'))
     out.push({
       id: 'upload',
       level: 'warn',
       label: 'This computer is slow to send new slides to the screen, so motion may stutter at a change.',
-      detail: `Texture upload in strips up to ${h.uploadMs ?? '?'} ms of the render worker's time in one frame over the last minute; budget ${b?.uploadMs ?? '?'} ms (design/27 §13).${wholeText(h)} Check the computer's power plan and other running programs; bench:venue measures the GPU itself.`,
+      detail: `Texture upload in strips up to ${h.uploadMs ?? '?'} ms in one frame over the last minute; target ≤ ${b?.uploadMs ?? '?'} ms.${wholeText(h)} Check the computer's power plan and close other heavy apps.`,
     });
   return out;
 }

@@ -447,27 +447,10 @@ export function ThemesTab() {
                           Typography &amp; Contrast Inspector
                         </span>
                       </div>
-                      <div className="pl-pane-scroll col" style={{ padding: 14, gap: 14 }}>
-                        {/* Typography Card */}
-                        <div
-                          className="card col"
-                          style={{
-                            gap: 14,
-                            padding: 16,
-                            background: 'var(--bg2)',
-                            border: '1px solid var(--line)',
-                            borderRadius: 12,
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontWeight: 600,
-                              fontSize: 12,
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.04em',
-                              color: 'var(--fg2)',
-                            }}
-                          >
+                      <div className="pl-pane-scroll col" style={{ padding: '4px 14px 14px', gap: 0 }}>
+                        {/* Typography Section */}
+                        <div className="prop-section col" style={{ gap: 14, padding: '16px 0 18px' }}>
+                          <span className="prop-section-title" style={{ margin: 0 }}>
                             Typography
                           </span>
 
@@ -684,15 +667,15 @@ export function ThemesTab() {
                                       setDraft({ ...draft, text: { ...draft.text, color: c.color } })
                                     }
                                     style={{
-                                      width: 32,
-                                      height: 32,
+                                      width: 30,
+                                      height: 30,
                                       borderRadius: '50%',
                                       background: c.hex,
-                                      border: isSelected
-                                        ? '2.5px solid var(--accent, #38bdf8)'
-                                        : '1px solid var(--line)',
+                                      border: '1px solid var(--line)',
                                       cursor: 'pointer',
-                                      boxShadow: isSelected ? '0 0 8px rgba(56, 189, 248, 0.6)' : 'none',
+                                      boxShadow: isSelected
+                                        ? '0 0 0 2px var(--panel), 0 0 0 4px var(--accent)'
+                                        : 'none',
                                     }}
                                     title={c.label}
                                   />
@@ -706,8 +689,8 @@ export function ThemesTab() {
                                   setDraft({ ...draft, text: { ...draft.text, color: { r, g, b, a: 1 } } });
                                 }}
                                 style={{
-                                  width: 34,
-                                  height: 34,
+                                  width: 32,
+                                  height: 32,
                                   padding: 0,
                                   border: '1px solid var(--line)',
                                   borderRadius: '50%',
@@ -720,35 +703,13 @@ export function ThemesTab() {
                           </div>
                         </div>
 
-                        {/* Readability & Projection Contrast Card */}
-                        <div
-                          className="card col"
-                          style={{
-                            gap: 12,
-                            padding: 16,
-                            background: 'var(--bg2)',
-                            border: '1px solid var(--line)',
-                            borderRadius: 12,
-                          }}
-                        >
-                          <div className="col" style={{ gap: 2 }}>
-                            <span
-                              style={{
-                                fontWeight: 600,
-                                fontSize: 12,
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.04em',
-                                color: 'var(--fg2)',
-                              }}
-                            >
-                              Projection Contrast & Readability
-                            </span>
-                            <span className="muted small" style={{ fontSize: 11 }}>
-                              Crucial for readability over bright stage lights and motion videos.
-                            </span>
-                          </div>
+                        {/* Outline & Shadow Section */}
+                        <div className="prop-section col" style={{ gap: 12, padding: '16px 0 18px' }}>
+                          <span className="prop-section-title" style={{ margin: 0 }}>
+                            Outline &amp; Shadow
+                          </span>
 
-                          {/* 4 Contrast Preset Cards */}
+                          {/* 4 Contrast Presets */}
                           <div
                             style={{
                               display: 'grid',
@@ -769,16 +730,13 @@ export function ThemesTab() {
                               <span
                                 style={{
                                   fontWeight: 700,
-                                  fontSize: 13.5,
+                                  fontSize: 13,
                                   color: '#fff',
                                   textAlign: 'center',
                                   lineHeight: 1.2,
                                 }}
                               >
-                                Clean Text
-                              </span>
-                              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-                                No stroke or shadow
+                                None
                               </span>
                             </button>
 
@@ -799,7 +757,7 @@ export function ThemesTab() {
                               <span
                                 style={{
                                   fontWeight: 700,
-                                  fontSize: 13.5,
+                                  fontSize: 13,
                                   color: '#fff',
                                   textAlign: 'center',
                                   lineHeight: 1.2,
@@ -807,9 +765,6 @@ export function ThemesTab() {
                                 }}
                               >
                                 Soft Shadow
-                              </span>
-                              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-                                Natural depth
                               </span>
                             </button>
 
@@ -830,7 +785,7 @@ export function ThemesTab() {
                               <span
                                 style={{
                                   fontWeight: 700,
-                                  fontSize: 13.5,
+                                  fontSize: 13,
                                   color: '#fff',
                                   textAlign: 'center',
                                   lineHeight: 1.2,
@@ -838,10 +793,7 @@ export function ThemesTab() {
                                     '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000',
                                 }}
                               >
-                                Outline (Church)
-                              </span>
-                              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-                                Sharp on bright screens
+                                Outline
                               </span>
                             </button>
 
@@ -862,7 +814,7 @@ export function ThemesTab() {
                               <span
                                 style={{
                                   fontWeight: 700,
-                                  fontSize: 13.5,
+                                  fontSize: 13,
                                   color: '#fff',
                                   textAlign: 'center',
                                   lineHeight: 1.2,
@@ -871,9 +823,6 @@ export function ThemesTab() {
                                 }}
                               >
                                 Outline + Shadow
-                              </span>
-                              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-                                Maximum contrast
                               </span>
                             </button>
                           </div>

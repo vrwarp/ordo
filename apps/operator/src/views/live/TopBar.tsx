@@ -130,11 +130,7 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
   // The GitHub Pages demo has no hub by design: say so instead of "Connecting…".
   const noHub = demoWithoutHub();
   const hubDot = noHub ? (live.held ? 'amber' : 'green') : status.dot;
-  const hubText = noHub
-    ? live.held
-      ? 'Demo: live in this browser'
-      : 'Demo: runs in this browser'
-    : status.text;
+  const hubText = noHub ? (live.held ? 'Demo · Live' : 'Demo mode') : status.text;
   const entries = Object.values(live.health);
   const cache = cacheSummary(entries, live.ownCache.total ? live.ownCache : undefined);
   const cacheDot = !isLive ? 'grey' : cache.frac >= 1 ? 'green' : 'amber';
@@ -364,16 +360,17 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
           )}
           {urgentBadges}
 
-          <div className="live-clock-bezel">
+          <div className="live-clock-bezel" data-live-status={isLive ? 'live' : 'idle'}>
             <span className="clock">{formatClock(now, general.timeZone, general.clock24h)}</span>
-            <span className="bezel-sep" aria-hidden="true" />
-            <span
-              className={`bezel-tally ${isLive ? 'live' : 'idle'}`}
-              data-live-status={isLive ? 'live' : 'idle'}
-            >
-              <span className={`dot sm ${isLive ? 'red' : 'grey'}`} />
-              {isLive ? 'ON AIR' : 'STANDBY'}
-            </span>
+            {isLive && (
+              <>
+                <span className="bezel-sep" aria-hidden="true" />
+                <span className="bezel-tally live">
+                  <span className="dot sm red" />
+                  ON AIR
+                </span>
+              </>
+            )}
           </div>
 
           <span className="nav-divider" aria-hidden="true" />
@@ -386,7 +383,7 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
                   className={`nav-mode-btn${popOpen ? ' active' : ''}`}
                   aria-haspopup="dialog"
                   aria-expanded={popOpen}
-                  title="Audience screens — click for telemetry & window controls"
+                  title="Audience screens — click for status & window controls"
                   onClick={() => setPopOpen((o) => !o)}
                 >
                   <span className="nav-mode-ico">
