@@ -226,6 +226,12 @@ This was not traced here. It has the same form as epoch 9's arm M freeze (gate.m
 starved for about 40 s, with SwiftShader's GPU process at 170-210 % of the two pinned CPUs). That is already the
 owner's question under O53, ask 1, and this step adds nothing to it.
 
+### Checks at 8411fe0
+
+- Lint: 0 errors.
+- Typecheck: 0.
+- Whole unit suite under the heavy lock (21:07-21:30Z): 633 of 633 files, 8068 tests passed, 1 skipped.
+
 ### Open items after continuation 2
 
 None of this step's plan items are left. Asked of the owner:
