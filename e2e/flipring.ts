@@ -548,15 +548,36 @@ export function s1Residue(
  * stand-in path is what it tests: every GO's first flip must be its stand-in. Returns one line per GO whose first
  * flip was something else (the picture or the fallback won) or that never flipped; empty when every GO took the
  * stand-in path. A window with no GO fails too (nothing was tested).
+ *
+ * `heldAtGo` (arm K only): the GOs, by index, whose picture the renderer already held at the GO (the link sent no
+ * job for them: picture-link.ts `drive` flips a held picture at once and runs no race, so no hook can give them a
+ * stand-in; K's revisits and +1 steps). Such a GO must show that picture first; it is counted in `held`, never a
+ * stand-in GO. Without `heldAtGo` (arm J) every GO must take the stand-in path.
  */
-export function standInPathMisses(arm: string, c: Classification): string[] {
-  if (!c.gos.length) return [`${arm}: no GO in the forced stand-in window`];
-  return c.gos
-    .filter((g) => g.what !== 'standin')
-    .map(
-      (g) =>
-        `${arm}: GO ${g.index} cue ${g.cue} did not take the stand-in path (first flip ${g.what ?? 'none'}${g.flipAt !== undefined ? ` +${(g.flipAt - g.at).toFixed(1)} ms` : ''})`,
-    );
+export function standInPathMisses(
+  arm: string,
+  c: Classification,
+  heldAtGo?: (index: number) => boolean,
+): { misses: string[]; held: number } {
+  if (!c.gos.length) return { misses: [`${arm}: no GO in the forced stand-in window`], held: 0 };
+  const misses: string[] = [];
+  let held = 0;
+  for (const g of c.gos) {
+    const at = g.flipAt !== undefined ? ` +${(g.flipAt - g.at).toFixed(1)} ms` : '';
+    if (heldAtGo?.(g.index)) {
+      held++;
+      if (g.what !== 'picture')
+        misses.push(
+          `${arm}: GO ${g.index} cue ${g.cue} had its picture held at the GO but first flipped ${g.what ?? 'none'}${at}`,
+        );
+    } else if (g.what !== 'standin')
+      misses.push(
+        `${arm}: GO ${g.index} cue ${g.cue} did not take the stand-in path (first flip ${g.what ?? 'none'}${at})`,
+      );
+  }
+  if (held === c.gos.length)
+    misses.push(`${arm}: every GO had its picture held: no GO took the stand-in path`);
+  return { misses, held };
 }
 
 /** The q-quantile (0..1) of `xs` by linear interpolation between order statistics; NaN when empty. */

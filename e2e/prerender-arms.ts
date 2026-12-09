@@ -1821,25 +1821,45 @@ export function pictureArms(o: ArmsOptions): void {
      */
     const FORCED_FALLBACK_MS = 300;
 
+    /**
+     * O58: the forced window's picture hold ('decode'). JK_DECODE_MS (150) equals the give-up, so a picture in the
+     * worker's decode cache (a revisit) was held at about +152 and the give-up flipped it, not the stand-in (Answers19,
+     * arm J GO 28 cue 10, picture at +168.5 ms). 200 puts every picture after the give-up's stand-in flip; two holds in
+     * a row (a cancelled picture's, then the live one's) stay at the hung limit (400) and the held fallback reports
+     * progress meanwhile. RECONSTRUCTION of the value.
+     */
+    const FORCED_PICTURE_MS = 200;
+
     /** O58: the forced stand-in window's hooks (the hooked window's late pictures and the held fallback). */
     async function forcedHooks(p: Page): Promise<void> {
-      await hook(p, 'pictureDelay', JK_DECODE_MS, 'decode');
+      await hook(p, 'pictureDelay', FORCED_PICTURE_MS, 'decode');
       await hook(p, 'fallbackDelay', FORCED_FALLBACK_MS);
     }
 
     /**
      * O58: the forced stand-in window judged as the hooked one (the same 183.3 ms bound, none lost, none superseded,
      * a stand-in never the end state, the rank) and, as part of the window, a check that the stand-in path ran on
-     * every GO (each GO's first flip is its stand-in: `standInPathMisses`).
+     * every GO (each GO's first flip is its stand-in: `standInPathMisses`). `allowHeld` (arm K): a GO whose picture
+     * the renderer already held at the GO (the link sent no live job for that GO: it flips the held picture at once, no
+     * race, so no hook can give it a stand-in: K's revisits and +1 steps) must show that picture first instead.
      */
     function judgeForced(
       arm: string,
       w: { s: Snap; t0: number; takenAt: number },
+      allowHeld: boolean,
     ): { count: string; fails: string[] } {
       const j = judgeScripted(arm, w, true);
-      const misses = standInPathMisses(arm, classify(arm, w));
-      for (const m of misses) console.log(m);
-      return { count: j.count, fails: [...j.fails, ...misses] };
+      const gos = goMarks(w.s, w.t0);
+      const sent = new Set(
+        w.s.trace.records.filter((r) => r.kind === 'send' && r.role === 'live').map((r) => r.go),
+      );
+      const heldAtGo = allowHeld ? (i: number) => !sent.has(gos[i]!.gen) : undefined;
+      const r = standInPathMisses(arm, classify(arm, w), heldAtGo);
+      console.log(
+        `${arm}: stand-in path on ${gos.length - r.held - r.misses.length} of ${gos.length} GOs, picture held at the GO ${r.held}${allowHeld ? '' : ' (none allowed)'}`,
+      );
+      for (const m of r.misses) console.log(m);
+      return { count: j.count, fails: [...j.fails, ...r.misses] };
     }
 
     /**
@@ -1881,6 +1901,7 @@ export function pictureArms(o: ArmsOptions): void {
           const forced = judgeForced(
             `${name} forced`,
             await runWindow(context, 'J', script, { q, before: forcedHooks }),
+            false,
           );
           await gateArm(
             'J',
@@ -1895,7 +1916,8 @@ export function pictureArms(o: ArmsOptions): void {
     /**
      * Arm K (RECONSTRUCTION, as J): revisits (A, B, A, B: a late result of the first visit must never serve the
      * second, gen matching) and jumps of +5/-7 to unprepared cues, without and with the late-picture hook, then
-     * (O58) the forced stand-in window as J's.
+     * (O58) the forced stand-in window as J's, where a GO whose picture is held at the GO (the revisits and +1 steps:
+     * no race runs) must show that picture first and every other GO its stand-in.
      */
     for (const res of ['1920x1080', RES_4K])
       nightly(
@@ -1921,6 +1943,7 @@ export function pictureArms(o: ArmsOptions): void {
           const forced = judgeForced(
             `${name} forced`,
             await runWindow(context, 'K', script, { q, before: forcedHooks }),
+            true,
           );
           await gateArm(
             'K',

@@ -907,7 +907,7 @@ describe('standInPathMisses (O58, the forced stand-in window)', () => {
       }),
       takenAt: TAKEN,
     });
-    expect(standInPathMisses(ARM, c)).toEqual([]);
+    expect(standInPathMisses(ARM, c)).toEqual({ misses: [], held: 0 });
   });
 
   it('names every GO whose first flip was the picture or the fallback, or that never flipped', () => {
@@ -921,7 +921,7 @@ describe('standInPathMisses (O58, the forced stand-in window)', () => {
       }),
       takenAt: TAKEN,
     });
-    expect(standInPathMisses(ARM, c)).toEqual([
+    expect(standInPathMisses(ARM, c).misses).toEqual([
       'unit: GO 1 cue 2 did not take the stand-in path (first flip fallback +40.0 ms)',
       'unit: GO 2 cue 3 did not take the stand-in path (first flip none)',
     ]);
@@ -929,6 +929,30 @@ describe('standInPathMisses (O58, the forced stand-in window)', () => {
 
   it('fails a window with no GO (nothing was tested)', () => {
     const c = classifyLost({ arm: ARM, gos: [], ring: ring(() => {}), takenAt: TAKEN });
-    expect(standInPathMisses(ARM, c)).toEqual(['unit: no GO in the forced stand-in window']);
+    expect(standInPathMisses(ARM, c).misses).toEqual(['unit: no GO in the forced stand-in window']);
+  });
+
+  it('arm K: a GO whose picture was held at the GO must flip that picture first; the others the stand-in', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos,
+      ring: ring((r) => {
+        r.flip(1, 1152, 0, 0, 'standin');
+        r.flip(2, 2012, 0, 0, 'picture'); // held at the GO: flipped at once, no race
+        r.flip(3, 3040, 0, 0, 'fallback'); // held at the GO, but the fallback came first
+      }),
+      takenAt: TAKEN,
+    });
+    const held = (i: number) => i >= 1;
+    expect(standInPathMisses(ARM, c, held)).toEqual({
+      misses: ['unit: GO 2 cue 3 had its picture held at the GO but first flipped fallback +40.0 ms'],
+      held: 2,
+    });
+    // Without the list (arm J) the held GO is a miss: every GO must take the stand-in path.
+    expect(standInPathMisses(ARM, c).misses).toHaveLength(2);
+    // A window where every GO had its picture held tested nothing.
+    expect(standInPathMisses(ARM, c, () => true).misses).toContain(
+      'unit: every GO had its picture held: no GO took the stand-in path',
+    );
   });
 });
