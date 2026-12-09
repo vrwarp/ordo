@@ -1,10 +1,9 @@
-gf10a: goSeen does not make the GO's cue an owner of the stand-in slot (before GateFix10), so a GO's live stand-in that reaches the render worker on the asset port before the GO's expectFlip is refused 'not-owner' and the give-up has nothing to show (epoch 10, arm J hooked window). Red: the render side contract's S5c on the real side. Since O58 also e2e/prerender.spec.ts 'arm J: ...' and 'arm K: ...' in their forced stand-in window (every GO there takes the stand-in path). After a run: pnpm -s build again (the dist holds the mutant).
+gf10a: goSeen does not make the GO's cue an owner of the stand-in slot (before GateFix10), so a GO's live stand-in that reaches the render worker on the asset port before the GO's expectFlip is refused 'not-owner' and the give-up has nothing to show (epoch 10, arm J hooked window). Red: the render side contract's S5c on the real side. Since O58 also e2e/prerender.spec.ts 'arm J: ...' in its forced stand-in window (every GO there takes the stand-in path; a jump to an unarmed cue's stand-in is refused). Arm K's forced window stayed green with the mutation applied (Answers19: 25 of 25 GOs ok), so it is not run here. After a run: pnpm -s build again (the dist holds the mutant).
 Build: pnpm -s build
 Run: pnpm mutate gf10a -- npx vitest run apps/output/src/render-side.contract.test.ts -t S5c
 Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S5c GateFix10
-Run: pnpm mutate gf10a -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm [JK]: " --reporter=list,json
+Run: pnpm mutate gf10a -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm J: " --reporter=list,json
 Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm J: random-order GOs: none lost, never stale, live jobs first
-Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm K: revisits and jumps: none lost, a first visit never serves a revisit
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 index d58dbc2..5a57afd 100644
