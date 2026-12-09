@@ -907,7 +907,7 @@ describe('standInPathMisses (O58, the forced stand-in window)', () => {
       }),
       takenAt: TAKEN,
     });
-    expect(standInPathMisses(ARM, c)).toEqual({ misses: [], pictureFirst: 0 });
+    expect(standInPathMisses(ARM, c)).toEqual({ misses: [], heldFirst: 0 });
   });
 
   it('names every GO whose first flip was the picture or the fallback, or that never flipped', () => {
@@ -932,14 +932,16 @@ describe('standInPathMisses (O58, the forced stand-in window)', () => {
     expect(standInPathMisses(ARM, c).misses).toEqual(['unit: no GO in the forced stand-in window']);
   });
 
-  it('arm K: a picture shown before its give-up is allowed; one shown after it, or a fallback, is a miss', () => {
+  it('arm K: content held at the GO and shown before its give-up is allowed; anything else first is a miss', () => {
     const c = classifyLost({
       arm: ARM,
-      gos,
+      gos: [...gos, { cue: 4, at: 4000 }, { cue: 5, at: 5000 }],
       ring: ring((r) => {
         r.flip(1, 1152, 0, 0, 'standin');
         r.flip(2, 2012, 0, 0, 'picture'); // held at the GO: shown at once, its give-up never fired
         r.flip(3, 3168, 0, 0, 'picture'); // shown at its give-up (+150) instead of the stand-in
+        r.flip(4, 4002, 0, 0, 'other'); // LinkCore's slide, held at the GO (no fallback sent)
+        r.flip(5, 5009, 0, 0, 'fallback'); // a fallback drawn for the GO won the race (the hold was off)
       }),
       takenAt: TAKEN,
     });
@@ -947,33 +949,25 @@ describe('standInPathMisses (O58, the forced stand-in window)', () => {
       [0, 1150],
       [2, 3150],
     ]);
-    expect(standInPathMisses(ARM, c, (i) => giveups.get(i))).toEqual({
+    const k = { giveupAt: (i: number) => giveups.get(i), fallbackSent: (i: number) => i !== 3 };
+    expect(standInPathMisses(ARM, c, k)).toEqual({
       misses: [
-        'unit: GO 2 cue 3 did not take the stand-in path (picture +168.0 ms, after its give-up +150.0 ms)',
+        'unit: GO 2 cue 3 did not take the stand-in path (first flip picture +168.0 ms, at or after its give-up +150.0 ms)',
+        'unit: GO 4 cue 5 did not take the stand-in path (first flip fallback +9.0 ms, a slide drawn for the GO)',
       ],
-      pictureFirst: 1,
+      heldFirst: 2,
     });
-    // A fallback first is a miss even where pictures may come first (the fallback is held back).
-    const fb = classifyLost({
-      arm: ARM,
-      gos: [gos[0]!],
-      ring: ring((r) => r.flip(1, 1040, 0, 0, 'fallback')),
-      takenAt: TAKEN,
-    });
-    expect(standInPathMisses(ARM, fb, () => undefined).misses).toEqual([
-      'unit: GO 0 cue 1 did not take the stand-in path (first flip fallback +40.0 ms)',
-    ]);
-    // Without the give-ups (arm J) the picture-first GO is a miss too: every GO must take the stand-in path.
-    expect(standInPathMisses(ARM, c).misses).toHaveLength(2);
-    // A window where every GO showed its picture before the give-up tested nothing.
+    // Without the facts (arm J) every GO that did not show its stand-in first is a miss.
+    expect(standInPathMisses(ARM, c).misses).toHaveLength(4);
+    // A window where every GO showed content held at the GO tested nothing.
     const pics = classifyLost({
       arm: ARM,
       gos: [gos[0]!],
       ring: ring((r) => r.flip(1, 1010, 0, 0, 'picture')),
       takenAt: TAKEN,
     });
-    expect(standInPathMisses(ARM, pics, () => undefined).misses).toEqual([
-      'unit: every GO showed its picture before the give-up: no GO took the stand-in path',
-    ]);
+    expect(
+      standInPathMisses(ARM, pics, { giveupAt: () => undefined, fallbackSent: () => false }).misses,
+    ).toEqual(['unit: every GO showed content held at the GO: no GO took the stand-in path']);
   });
 });

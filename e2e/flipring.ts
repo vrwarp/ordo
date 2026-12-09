@@ -543,37 +543,52 @@ export function s1Residue(
   return { residue, standinOnly, ok, line };
 }
 
+/** O58, arm K: what the trace says of one GO of the forced window (by its index). */
+export type ForcedGoFacts = {
+  /** The mono time the GO's give-up fired (undefined: it never fired, the cue was presented first). */
+  giveupAt(index: number): number | undefined;
+  /** Whether the link sent a live fallback draw for the GO (false: the slide was already held at the GO). */
+  fallbackSent(index: number): boolean;
+};
+
 /**
  * O58 (Q178): the forced stand-in window's own check. The window holds every fallback draw back and every picture
  * past the give-up (test mode), so the stand-in path is what it tests: every GO's first flip must be its stand-in.
- * Returns one line per GO whose first flip was something else (the picture or the fallback) or that never flipped;
- * empty `misses` when every GO took the stand-in path. A window with no GO fails too (nothing was tested).
+ * Returns one line per GO whose first flip was something else or that never flipped; empty `misses` when every GO
+ * took the stand-in path. A window with no GO fails too (nothing was tested).
  *
- * `giveupAt` (arm K only): the mono time of each GO's give-up (by index; undefined: it never fired). A GO whose
- * picture was on screen BEFORE its give-up fired needed no stand-in (its picture was already held at the GO, or its
- * armed picture, in flight at the GO, landed first: K's revisits and +1 steps; no hook reaches a picture the renderer
- * holds). Such a GO is counted in `pictureFirst`, not a miss; a picture first shown at or after the give-up still is
- * (the give-up must have shown the stand-in). Without `giveupAt` (arm J) every GO must take the stand-in path.
+ * `k` (arm K only): K's revisits and +1 steps find content the renderer already holds at the GO, which no hook
+ * reaches, and the link shows it at once (picture-link.ts `drive`): the picture (held, or the armed one in flight
+ * landing first) or the slide (the fallback, or LinkCore's own drawn slide, `what` 'other'). Such a GO needed no
+ * stand-in and is counted in `heldFirst`, not a miss, when its first flip came BEFORE its give-up fired and, for a
+ * slide, the link sent no fallback draw for that GO (a slide it drew for the GO is what the hold holds back). A
+ * first flip at or after the give-up that is not the stand-in is a miss. Without `k` (arm J) none is allowed.
  */
 export function standInPathMisses(
   arm: string,
   c: Classification,
-  giveupAt?: (index: number) => number | undefined,
-): { misses: string[]; pictureFirst: number } {
-  if (!c.gos.length) return { misses: [`${arm}: no GO in the forced stand-in window`], pictureFirst: 0 };
+  k?: ForcedGoFacts,
+): { misses: string[]; heldFirst: number } {
+  if (!c.gos.length) return { misses: [`${arm}: no GO in the forced stand-in window`], heldFirst: 0 };
   const misses: string[] = [];
-  let pictureFirst = 0;
+  let heldFirst = 0;
   for (const g of c.gos) {
     if (g.what === 'standin') continue;
     const at = g.flipAt !== undefined ? ` +${(g.flipAt - g.at).toFixed(1)} ms` : '';
-    if (giveupAt && g.what === 'picture' && g.flipAt !== undefined) {
-      const gu = giveupAt(g.index);
-      if (gu === undefined || g.flipAt < gu) {
-        pictureFirst++;
+    if (k && g.flipAt !== undefined) {
+      const gu = k.giveupAt(g.index);
+      const before = gu === undefined || g.flipAt < gu;
+      const drawnForGo = g.what !== 'picture' && k.fallbackSent(g.index);
+      if (before && !drawnForGo) {
+        heldFirst++;
         continue;
       }
       misses.push(
-        `${arm}: GO ${g.index} cue ${g.cue} did not take the stand-in path (picture${at}, after its give-up +${(gu - g.at).toFixed(1)} ms)`,
+        `${arm}: GO ${g.index} cue ${g.cue} did not take the stand-in path (first flip ${g.what}${at}` +
+          (before
+            ? ', a slide drawn for the GO'
+            : `, at or after its give-up +${(gu! - g.at).toFixed(1)} ms`) +
+          ')',
       );
       continue;
     }
@@ -581,9 +596,9 @@ export function standInPathMisses(
       `${arm}: GO ${g.index} cue ${g.cue} did not take the stand-in path (first flip ${g.what ?? 'none'}${at})`,
     );
   }
-  if (pictureFirst === c.gos.length)
-    misses.push(`${arm}: every GO showed its picture before the give-up: no GO took the stand-in path`);
-  return { misses, pictureFirst };
+  if (heldFirst === c.gos.length)
+    misses.push(`${arm}: every GO showed content held at the GO: no GO took the stand-in path`);
+  return { misses, heldFirst };
 }
 
 /** The q-quantile (0..1) of `xs` by linear interpolation between order statistics; NaN when empty. */
