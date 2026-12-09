@@ -77,19 +77,19 @@ The new file packages/renderer/src/engine.idle.test.ts (10 tests) on the old eng
 The tests that the old engine passes (it drew everything) guard the conditions that must draw; each is shown red by
 a committed mutation, all run with `pnpm mutate <id> --run` at f399755 (12:47-12:52Z, every Expect matched, exit 0):
 
-| id   | breaks                                                       | red (failed / 10)                                  |
-| ---- | ------------------------------------------------------------ | -------------------------------------------------- |
-| gf9a | every frame drawn again (the old behaviour)                  | 7: cut, floor, fade, video, pixel, ctx, uploads   |
-| gf9b | a running fade counts as unchanged                           | 1: crossfade                                       |
-| gf9c | the frame that ends a fade not drawn                         | 1: crossfade                                       |
-| gf9d | a new live version counts as unchanged                       | 2: cut, refresh in place                           |
-| gf9e | a new video frame of the same generation counts as unchanged | 1: video                                           |
-| gf9f | a new clear colour counts as unchanged                       | 1: clear                                           |
-| gf9g | a new test pixel counts as unchanged                         | 1: test pixel                                      |
-| gf9h | the last drawn compositor not compared                       | 1: context restored                                |
-| gf9i | no 500 ms floor                                              | 1: floor                                           |
-| gf9j | a frame not drawn uploads no armed content                   | 2: uploads, crossfade                              |
-| gf9k | no `contextrestored` listener                                | 1: context restored                                |
+| id   | breaks                                                       | red (failed / 10)                               |
+| ---- | ------------------------------------------------------------ | ----------------------------------------------- |
+| gf9a | every frame drawn again (the old behaviour)                  | 7: cut, floor, fade, video, pixel, ctx, uploads |
+| gf9b | a running fade counts as unchanged                           | 1: crossfade                                    |
+| gf9c | the frame that ends a fade not drawn                         | 1: crossfade                                    |
+| gf9d | a new live version counts as unchanged                       | 2: cut, refresh in place                        |
+| gf9e | a new video frame of the same generation counts as unchanged | 1: video                                        |
+| gf9f | a new clear colour counts as unchanged                       | 1: clear                                        |
+| gf9g | a new test pixel counts as unchanged                         | 1: test pixel                                   |
+| gf9h | the last drawn compositor not compared                       | 1: context restored                             |
+| gf9i | no 500 ms floor                                              | 1: floor                                        |
+| gf9j | a frame not drawn uploads no armed content                   | 2: uploads, crossfade                           |
+| gf9k | no `contextrestored` listener                                | 1: context restored                             |
 
 gf9e and gf9h first stayed GREEN (12:39Z): the video test's first frame also changed the slot generation, and a
 rebuilt compositor renews every stack version when it adopts them, so neither check was the one that drew. The
@@ -123,8 +123,8 @@ section 6.
     before this step, in a temporary worktree) under the heavy lock, 13:30-13:36Z: head 13 of 14 passed (the one
     failure the first run), 3281be6 9 of 10 passed (its failure the last run). So it fails on the tree before the fix
     too; not caused by it, not fixed here, nothing re-run to green.
-  So headGreen is false at this head by the definition (typecheck, lint, whole suite green): two known or
-  pre-existing flaky tests, listed as asks.
+    So headGreen is false at this head by the definition (typecheck, lint, whole suite green): two known or
+    pre-existing flaky tests, listed as asks.
 
 ## Lens 4 (test honesty) on the fix, guidance 26
 
