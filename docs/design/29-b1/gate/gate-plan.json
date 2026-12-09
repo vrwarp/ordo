@@ -31,7 +31,13 @@
     "worktree": "/home/user/wt/Gate-mut",
     "unitChunk": 20,
     "sampleUnit": 6,
-    "sampleE2e": ["m11"]
+    "sampleE2e": ["m11"],
+    "envAbout": "GateFix7: the environment of every mutation run (tier 2 and the tier 0 sample), over its tier's. i1's Build line runs build:pages, which builds the Pages VM with a Node 24 binary (ORDO_VM_NODE, as ci.yml and pages.yml set it); ORDO_VM_EXTRA_CA trusts this container's TLS-inspecting proxy for the guest's package downloads and ORDO_VM_CACHE keeps them (both as Integrate's and D's VM builds). gate.mjs refuses to start (exit 5, no record) when a Build line that builds the VM has no Node 24 here.",
+    "env": {
+      "ORDO_VM_NODE": "/opt/node24/bin/node",
+      "ORDO_VM_EXTRA_CA": "/root/.ccr/ca-bundle.crt",
+      "ORDO_VM_CACHE": "/tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/int/vmcache"
+    }
   },
   "tiers": [
     {

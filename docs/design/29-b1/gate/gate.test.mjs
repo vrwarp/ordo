@@ -22,9 +22,11 @@ import {
   judgePlaywright,
   logBaseOf,
   mutDistStale,
+  mutationBuilds,
   reopenRefusal,
   runEnv,
   status,
+  vmNodeRefusal,
   voidReason,
 } from './gate.mjs';
 
@@ -417,4 +419,74 @@ test('epoch 7: the mutation worktree dist is rebuilt when it was built at anothe
   assert.equal(mutDistStale(true, '', 'k1'), true);
   assert.equal(mutDistStale(true, 'k0', 'k1'), true);
   assert.equal(mutDistStale(true, 'k1\n', 'k1'), false);
+});
+
+// GateFix7 (epoch 7 stopped on i1): i1's Build line runs build:pages, which builds the Pages VM and needs a Node 24
+// binary (ORDO_VM_NODE; in this container also ORDO_VM_EXTRA_CA for the TLS-inspecting proxy). The gate gave its
+// mutation runs none, so the Build failed with the mutation applied and again after the revert (exit 3, lock kept).
+const v24 = (p) => (p === '/n24' ? 24 : p === '/n22' ? 22 : null);
+const exists = (p) => p === '/ca.pem';
+const vmBuild = { id: 'i1', build: 'sh -c "pnpm -s build && pnpm -s build:pages"' };
+
+test('GateFix7: a mutation whose Build line builds the Pages VM refuses a start without a Node 24 ORDO_VM_NODE', () => {
+  assert.match(
+    vmNodeRefusal([vmBuild], {}, v24, exists),
+    /i1: its Build line builds the Pages VM.*ORDO_VM_NODE/,
+  );
+  assert.match(vmNodeRefusal([vmBuild], { ORDO_VM_NODE: '/n22' }, v24, exists), /i1:.*Node 22, not 24/);
+  assert.match(vmNodeRefusal([vmBuild], { ORDO_VM_NODE: '/gone' }, v24, exists), /i1:.*\/gone does not run/);
+  assert.match(
+    vmNodeRefusal([vmBuild], { ORDO_VM_NODE: '/n24', ORDO_VM_EXTRA_CA: '/no.pem' }, v24, exists),
+    /ORDO_VM_EXTRA_CA \/no\.pem does not exist/,
+  );
+  assert.equal(vmNodeRefusal([vmBuild], { ORDO_VM_NODE: '/n24' }, v24, exists), null);
+  assert.equal(
+    vmNodeRefusal([vmBuild], { ORDO_VM_NODE: '/n24', ORDO_VM_EXTRA_CA: '/ca.pem' }, v24, exists),
+    null,
+  );
+});
+
+test('GateFix7: Build lines without the VM need no Node 24 (pnpm -s build; build:pages with ORDO_VM=off)', () => {
+  const plain = [
+    { id: 'm11', build: 'pnpm -s build' },
+    { id: 'x', build: 'sh -c "pnpm -s build && ORDO_VM=off pnpm -s build:pages"' },
+    { id: 'u', build: '' },
+  ];
+  assert.equal(vmNodeRefusal(plain, {}, v24, exists), null);
+});
+
+test("GateFix7: the plan's mutation environment builds i1's VM here: a Node 24 binary and the proxy's CA", () => {
+  const env = PLAN_JSON.mutations.env ?? {};
+  const root = new URL('../../../../', import.meta.url).pathname;
+  const builds = mutationBuilds(root);
+  assert.ok(
+    builds.some((b) => b.id === 'i1' && /build:pages/.test(b.build)),
+    "i1's Build line is read from its patch",
+  );
+  const major = (p) => {
+    const r = spawnSync(p, ['-v'], { encoding: 'utf8' });
+    return r.status === 0 ? Number(/^v(\d+)/.exec(r.stdout)?.[1]) : null;
+  };
+  assert.equal(vmNodeRefusal(builds, env, major, existsSync), null);
+  assert.ok(env.ORDO_VM_EXTRA_CA, "this container's proxy CA for the guest's package downloads");
+  assert.ok(env.ORDO_VM_CACHE, 'a download cache outside the mutation worktree');
+});
+
+test('GateFix7: every mutation run (tier 2 chunks and the tier 0 sample) gets the plan mutation environment', () => {
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const calls = [...src.matchAll(/runPlain\([^;]*?cwd: (?:wt|PLAN\.mutations\.worktree)[^;]*?\);/gs)].map(
+    (m) => m[0],
+  );
+  assert.equal(calls.length, 2, calls.join('\n'));
+  for (const c of calls) assert.match(c, /env: mutEnv\(\)/, c);
+  assert.deepEqual(runEnv({}, PLAN_JSON.mutations.env, 2).ORDO_VM_NODE, PLAN_JSON.mutations.env.ORDO_VM_NODE);
+});
+
+test('GateFix7: run refuses to start (exit 5, no ledger record) when the VM check fails', () => {
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const main = /async function main\(\) \{([\s\S]*?)\n\}/.exec(src)?.[1] ?? '';
+  const vm = main.indexOf('vmNodeRefusal(');
+  assert.ok(vm > 0, 'main checks the VM node');
+  assert.ok(vm < main.indexOf("put('gate-start'"), 'before gate-start is written');
+  assert.match(main.slice(vm, vm + 300), /return 5;/);
 });

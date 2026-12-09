@@ -13,7 +13,8 @@
 // runs (tier 0, arms) are never niced; tier 5 is pinned to CPUs 0,1. A heavy run holds /dev/shm/b1/heavy.lock for
 // that run only; its machine time starts when the lock is held. Only process groups this driver recorded are ever
 // killed, never by name. Exit: 0 passed or done with the tiers asked, 2 stopped, 3 projection over the ceiling, 5 not
-// started because `biome check docs/design/29-b1/` fails (O44: no record written, so a docs slip never uses a key).
+// started because `biome check docs/design/29-b1/` fails (O44: no record written, so a docs slip never uses a key), or
+// because a mutation's Build line builds the Pages VM and the plan's mutation environment has no Node 24 (GateFix7).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -416,6 +417,48 @@ export async function mutationStatic(cwd = ROOT) {
   return { ids, kinds, bad };
 }
 
+/** Each mutation's id and Build line as text ('' without one), read with the runner's own header parser. */
+export function mutationBuilds(cwd = ROOT) {
+  return sh('ls tools/mutations/*.patch', cwd)
+    .out.split('\n')
+    .filter(Boolean)
+    .map((p) => p.replace(/^.*\//, '').replace(/\.patch$/, ''))
+    .map((id) => {
+      const text = readFileSync(join(cwd, 'tools/mutations', `${id}.patch`), 'utf8');
+      const b = /^Build: (.*)$/m.exec(text.slice(0, text.indexOf('diff --git')));
+      return { id, build: b?.[1] ?? '' };
+    });
+}
+
+/**
+ * GateFix7 (epoch 7 stopped on i1): a Build line that runs build:pages without ORDO_VM=off builds the Pages VM, which
+ * needs a Node 24 binary: the gate's mutation environment (plan `mutations.env`) must name one in ORDO_VM_NODE, and an
+ * ORDO_VM_EXTRA_CA it names must exist. `major(path)` is the major version that binary reports (null: it does not run).
+ * Why the gate may not start, or null; checked before gate-start, so a missing binary never uses a code key.
+ */
+export function vmNodeRefusal(builds, env, major, exists) {
+  const vm = builds.filter((b) => /build:pages/.test(b.build) && !/ORDO_VM=off/.test(b.build));
+  for (const b of vm) {
+    const head = `${b.id}: its Build line builds the Pages VM (${b.build})`;
+    const node = env.ORDO_VM_NODE;
+    if (!node) return `${head} and the plan's mutations.env names no ORDO_VM_NODE (a Node 24 binary)`;
+    const m = major(node);
+    if (m === null) return `${head}: ORDO_VM_NODE ${node} does not run`;
+    if (m < 24) return `${head}: ORDO_VM_NODE ${node} is Node ${m}, not 24 or later`;
+    if (env.ORDO_VM_EXTRA_CA && !exists(env.ORDO_VM_EXTRA_CA))
+      return `${head}: ORDO_VM_EXTRA_CA ${env.ORDO_VM_EXTRA_CA} does not exist`;
+  }
+  return null;
+}
+/** The plan's environment for every mutation run (tier 2 and the tier 0 sample), over the tier's own. */
+const mutEnv = () => PLAN.mutations.env ?? {};
+/** The major version a Node binary reports, or null when it does not run. */
+const nodeMajor = (p) => {
+  const r = spawnSync(p, ['-v'], { encoding: 'utf8' });
+  const m = r.status === 0 ? /^v(\d+)\./.exec(r.stdout) : null;
+  return m ? Number(m[1]) : null;
+};
+
 /** Whether the mutation worktree's dist must be built again: missing, or last built by this driver at another key. */
 export const mutDistStale = (hasDist, stampKey, key) => !hasDist || stampKey.trim() !== key;
 
@@ -460,7 +503,7 @@ async function mutChunk(tier, chunkId, ids) {
   const item = { id: chunkId, cmd: `pnpm mutate --all --grep '${grep}'` };
   rmSync(join(wt, 'test-results/mutations.json'), { force: true });
   rmSync(join(wt, 'test-results/mutate-baseline'), { recursive: true, force: true });
-  const { r, base, t } = await runPlain(tier, item, 0, { cwd: wt });
+  const { r, base, t } = await runPlain(tier, item, 0, { cwd: wt, env: mutEnv() });
   let rows = [];
   try {
     rows = JSON.parse(readFileSync(join(wt, 'test-results/mutations.json'), 'utf8'));
@@ -685,7 +728,7 @@ async function timingPass() {
   ]) {
     if (mine().some((r) => r.type === 'run-end' && r.tier === 0 && r.item === id)) continue;
     const item = { id, cmd: `pnpm mutate --all --grep '^(${ids.join('|')})$'` };
-    const { r, t } = await runPlain(0, item, 0, { cwd: PLAN.mutations.worktree });
+    const { r, t } = await runPlain(0, item, 0, { cwd: PLAN.mutations.worktree, env: mutEnv() });
     put('run-end', { tier: 0, item: id, idx: 0, try: t, exit: r.exit, min: r.min, outcome: 'timing', ids });
   }
   return projection(st);
@@ -766,6 +809,12 @@ async function main() {
   const pre = docsLintPreflight(biome(EXCLUDE));
   if (pre) {
     console.error(`GATE: not started at ${KEY}: ${pre}`);
+    return 5;
+  }
+  // GateFix7: a Build line that builds the Pages VM needs a Node 24 binary in the mutation environment (epoch 7, i1).
+  const vm = vmNodeRefusal(mutationBuilds(), mutEnv(), nodeMajor, existsSync);
+  if (vm) {
+    console.error(`GATE: not started at ${KEY}: ${vm} (no record written)`);
     return 5;
   }
   console.log(envLine());
