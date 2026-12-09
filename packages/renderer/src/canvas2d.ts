@@ -60,8 +60,9 @@ function bilinear(c: OffscreenCanvasRenderingContext2D): void {
  * adapters). It draws the same bitmaps and video frames with the same crossfade maths: the pair is mixed
  * in a scratch canvas with additive blending of premultiplied colour (exact mix), then composited over.
  * A tight sprite (design/27 §7.3) is drawn at its offset, and a crossfade of two sprites mixes only the
- * rect they cover. A full-frame opaque bitmap at full weight is drawn with 'copy' (no blending) and
- * nothing under it is drawn, the clear included (`opaqueFrom`).
+ * rect they cover. A full-frame opaque bitmap at full weight is drawn over the last frame ('source-over': it covers
+ * every pixel at alpha 1, and Chromium gives a 'copy' draw an extra full-canvas pass, O48) and nothing under it is drawn,
+ * the clear included (`opaqueFrom`).
  *
  * A scene stack (SRC_SCENE, design/27 §7.2, scene.ts) draws its base, then, while its slot holds a frame
  * of the stack's generation, the video through its plane, then its over. The video is drawn with
@@ -162,13 +163,14 @@ export class Canvas2DCompositor implements Compositor {
     const n = f.layers.length;
     const first = opaqueFrom(f.layers, n, this.width, this.height);
     if (n > 0 && opaqueLive(f.layers[first]!, this.width, this.height)) {
-      // Opaque and covering the frame: it replaces the clear and every layer under it.
-      ctx.globalCompositeOperation = 'copy';
+      // Opaque and covering the frame: it replaces the clear and every layer under it. Drawn 'source-over', not
+      // 'copy' (O48): Chromium's 2D canvas gives a 'copy' draw an extra full-canvas pass (it clears the whole canvas
+      // first), every frame (under SwiftShader at 3840 it doubled the GPU process's work); every pixel of an opaque bitmap
+      // that covers this alpha: false canvas is written either way.
       const top = f.layers[first]!.liveStack;
       const b = top.bitmap!;
-      // Covers the frame (opaqueLive): whole px, never short of it ('copy' would leave the rest black).
+      // Covers the frame (opaqueLive): whole px, never short of it (the rest would keep the last frame).
       ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
-      ctx.globalCompositeOperation = 'source-over';
       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
     } else {
       ctx.fillStyle = this.clearStyle;

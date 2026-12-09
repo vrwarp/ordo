@@ -6,7 +6,8 @@ import { LAYERS, LAYER_INDEX, LayerStack, SRC_BITMAP, type StackContent } from '
 /**
  * M7 on the Canvas 2D compositor (design/27 §7.3): tight sprites are drawn 1:1 at their offsets, a
  * crossfade of sprites is mixed only within the rect they cover, and a full-frame opaque layer at full
- * weight is drawn with 'copy' with neither the clear nor the layers under it drawn. Contexts are recorders.
+ * weight is drawn over the last frame ('source-over', never 'copy': O48) with neither the clear nor the layers under
+ * it drawn. Contexts are recorders.
  */
 
 type Call = [string, ...unknown[]];
@@ -116,7 +117,11 @@ describe('Canvas 2D sprites and opaque layers', () => {
     expect(drawsOf('main').at(-1)).toEqual(['drawImage', 'scratch', 100, 700, 800, 200, 100, 700, 800, 200]);
   });
 
-  it('copies an opaque full-frame layer without the clear or the layers under it', () => {
+  // O48 (Answers16): Chromium's 2D canvas gives a 'copy' draw an extra full-canvas pass (it clears the whole canvas
+  // first), every frame; under SwiftShader at 3840 that doubled the GPU process's work per
+  // frame. The opaque bitmap covers the frame (opaqueLive) and the canvas is alpha: false, so 'source-over' writes
+  // the same pixels in one pass.
+  it('draws an opaque full-frame layer over the last frame (source-over, never copy) without the clear or the layers under it', () => {
     const c = compositor();
     const f = inputs();
     show(f, LAYER_INDEX.background, { key: 'bg', kind: SRC_BITMAP, bitmap: bitmap('bg') });
@@ -131,7 +136,15 @@ describe('Canvas 2D sprites and opaque layers', () => {
     c.draw(f);
     const main = log.main!;
     const at = main.findIndex((x) => x[0] === 'drawImage');
-    expect(main[at - 1]).toEqual(['globalCompositeOperation=', 'copy']);
+    const ops = main.slice(0, at + 1).filter((x) => x[0] === 'globalCompositeOperation=');
+    expect(ops.at(-1), 'the composite mode at the opaque draw').toEqual([
+      'globalCompositeOperation=',
+      'source-over',
+    ]);
+    expect(
+      main.filter((x) => x[0] === 'globalCompositeOperation=' && x[1] !== 'source-over'),
+      'no other composite mode on the frame',
+    ).toEqual([]);
     expect(drawsOf('main')).toEqual([
       ['drawImage', 'photo', 0, 0, W, H],
       ['drawImage', 'clock', 1700, 20, 200, 80],

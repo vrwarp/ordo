@@ -802,7 +802,8 @@ Arm sequence for a cue (asset worker, then render worker):
    sprite's offset) in strips, outside `draw` (Frame loop above). A stack is uploaded once
    per content (`Stack.version`), and again only after a device loss. An opaque layer at
    full weight is written without blending and hides everything under it: neither the
-   clear nor the lower layers are drawn (WebGPU `replace-t`, Canvas 2D `'copy'`).
+   clear nor the lower layers are drawn (WebGPU `replace-t`; Canvas 2D draws it `'source-over'` over the last
+   frame, which it covers: a `'copy'` draw costs Chromium an extra full-canvas pass, O48).
 5. For video (background or media cue), the main thread creates a `<video>` for the
    armed asset from the OPFS file (`URL.createObjectURL(file)`), preloads to the first
    frame (`preload=auto`, wait for `canplaythrough` and one `requestVideoFrameCallback`),

@@ -52,9 +52,9 @@ export type StackContent<B> = {
    */
   scale?: number;
   /**
-   * `bitmap` is full-frame and opaque (every pixel's alpha is 1): the compositors draw it without blending
-   * (WebGPU: the replace pipeline; Canvas 2D: 'copy') and skip the clear and the layers under it while it
-   * shows at full weight.
+   * `bitmap` is full-frame and opaque (every pixel's alpha is 1): the compositors draw it alone (WebGPU: the
+   * replace pipeline, without blending; Canvas 2D: 'source-over' over the last frame, which it covers, O48) and skip
+   * the clear and the layers under it while it shows at full weight.
    */
   opaque?: boolean;
   /** SRC_VIDEO: the video; SRC_SCENE: the video played through `plane`. */
@@ -794,7 +794,7 @@ export function compositeScale(v: number | undefined): number {
 /**
  * The whole device px a bitmap side of `px` covers at composite scale `scale` (`Stack.scale`). Both compositors and
  * `opaqueLive` use it, so "covers the frame" and the drawn rect never disagree by a float ((1923 / 1920) x 1920 is
- * 1922.9999...), and a Canvas 2D 'copy' never writes a half-covered last column. Scale 1 returns `px` untouched, so
+ * 1922.9999...), and a Canvas 2D opaque draw never leaves a half-covered last column. Scale 1 returns `px` untouched, so
  * every 1:1 draw is unchanged. Canvas 2D stretches by drawnPx / px, WebGPU by `scale`: under half a pixel apart over
  * the whole width when the product is not whole (accepted for B1).
  */
