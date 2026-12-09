@@ -13,6 +13,8 @@ const dir = dirname(fileURLToPath(import.meta.url));
 const MARK = '/* @hot */';
 /** The render worker (apps/output): its frame callback is frame-path code too. */
 const RENDER_WORKER = '../../../apps/output/src/render.worker.ts';
+/** The render worker's frame glue (apps/output, O55): its `afterEngineFrame` runs every frame. */
+const RENDER_FRAME = '../../../apps/output/src/render-frame.ts';
 
 type Violation = { file: string; line: number; rule: string; text: string };
 
@@ -78,8 +80,9 @@ describe('frame-path allocation lint', () => {
     const violations: Violation[] = [];
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts') && !x.endsWith('.test.ts')))
       violations.push(...lint(f, readFileSync(join(dir, f), 'utf8')));
-    // The render worker's frame callback (apps/output) runs every frame too.
-    violations.push(...lint(RENDER_WORKER, readFileSync(join(dir, RENDER_WORKER), 'utf8')));
+    // The render worker and its frame callback (apps/output) run every frame too.
+    for (const f of [RENDER_WORKER, RENDER_FRAME])
+      violations.push(...lint(f, readFileSync(join(dir, f), 'utf8')));
     expect(violations).toEqual([]);
   });
 
@@ -96,7 +99,7 @@ describe('frame-path allocation lint', () => {
         : 'unmarked';
     };
     const cf = readFileSync(join(dir, 'cue-flip.ts'), 'utf8');
-    const rw = readFileSync(join(dir, RENDER_WORKER), 'utf8');
+    const rw = readFileSync(join(dir, RENDER_FRAME), 'utf8');
     expect({
       afterFrame: marked(cf, /\n {2}afterFrame\(.*\): void \{/),
       presented: marked(cf, /\n {2}presented\([^)]*\): void \{/),

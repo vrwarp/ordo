@@ -6,6 +6,7 @@ import { GoCounterReader } from '@ordo/renderer/go-counter.ts';
 import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
 import { canvasScaler, prescaleContent, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
 import { pictureFits, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
+import { frameLoop } from './render-frame.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
 /**
@@ -75,27 +76,14 @@ const rafNative =
     ? (cb: (ts: number) => void) => scope.requestAnimationFrame!(cb)
     : (cb: (ts: number) => void) => setTimeout(() => cb(performance.now()), 16) as unknown as number;
 
-/** The engine's frame loop, followed by the B1 cue flip's frame step (ring frame gaps, presented cues). */
-let engineFrame: ((ts: number) => void) | null = null;
-const afterEngineFrame = (ts: number): void => {
-  /* @hot */
-  const drawn = shownFrames();
-  engineFrame?.(ts);
-  // The rAF time measures the frame gaps; the flip is stamped monoNow at this callback (never before its go), and
-  // marked undrawn when the engine skipped the frame (no compositor while rebuilding, a draw that threw; a frame not
-  // drawn because the canvas already shows it counts as drawn, GateFix9). O46: with
-  // the GO counter, the stamp the engine's guard took after the draw, before it read the counter.
-  const cf = cueFlips;
-  if (!cf) return;
-  const st = cf.takeStamp();
-  cf.afterFrame(performance.timeOrigin + ts, shownFrames() !== drawn, st >= 0 ? st : monoNow());
-};
-/** Frames drawn, and frames not drawn because the canvas already showed them (GateFix9: both are on the screen). */
-const shownFrames = (): number => (engine ? engine.framesDrawn + engine.framesSkipped : 0);
-const raf = (cb: (ts: number) => void): number => {
-  engineFrame = cb;
-  return rafNative(afterEngineFrame);
-};
+/** The engine's frame loop, followed by the B1 cue flip's frame step (render-frame.ts). */
+const raf = frameLoop(
+  () => engine,
+  () => cueFlips,
+  rafNative,
+  performance.timeOrigin,
+  monoNow,
+);
 
 /** The engine's wall clock is the contract's monotonic clock (timeOrigin + now). */
 const wallNow = monoNow;
