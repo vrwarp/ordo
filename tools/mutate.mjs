@@ -20,7 +20,8 @@
 //   Run: pnpm mutate <id> -- <command>   1..n; every one must go red
 //   Expect: <regexp>                     0..n after a Run, bound to it: each must match a FAILED test's name
 //                                        ("<file> > <describe> > <title>" from the JSON report)
-//   Build: <command>                     0..1: run after the patch is applied and again after it is reverted
+//   Build: <command>                     0..1: run on the clean tree before the baseline, after the patch is applied
+//                                        and again after it is reverted
 //   Timeout: <seconds>                   0..1 (default 180, 1800 with Build or a Playwright run)
 //   Baseline: expected                   0..1: the clean-tree baseline is judged by the tests the Expect lines name
 //                                        (each must be in the report and pass), not by the exit code and the other
@@ -118,21 +119,28 @@ export function parseHeader(text, id) {
   };
 }
 
-/** Total and failed test names of a vitest or Playwright JSON report. */
+/**
+ * Total, failed and skipped test names of a vitest or Playwright JSON report. Skipped: vitest 'skipped', 'pending' or
+ * 'todo'; a Playwright spec whose every test has status 'skipped' (a report without `tests`, a command of its own
+ * writing Playwright's shape, has none).
+ */
 export function readReport(rep) {
   if (Array.isArray(rep.testResults)) {
     const failed = [];
     const names = [];
+    const skipped = [];
     for (const f of rep.testResults)
       for (const a of f.assertionResults ?? []) {
         const n = [relative(ROOT, f.name), ...(a.ancestorTitles ?? []), a.title].join(' > ');
         names.push(n);
         if (a.status === 'failed') failed.push(n);
+        if (['skipped', 'pending', 'todo'].includes(a.status)) skipped.push(n);
       }
-    return { total: rep.numTotalTests ?? 0, failed, names };
+    return { total: rep.numTotalTests ?? 0, failed, names, skipped };
   }
   const failed = [];
   const names = [];
+  const skipped = [];
   let total = 0;
   const walk = (s, path) => {
     const p = s.title ? [...path, s.title] : path;
@@ -141,25 +149,41 @@ export function readReport(rep) {
       const n = [...p, x.title].join(' > ');
       names.push(n);
       if (x.ok === false) failed.push(n);
+      if (x.tests?.length && x.tests.every((t) => t.status === 'skipped')) skipped.push(n);
     }
     for (const c of s.suites ?? []) walk(c, p);
   };
   for (const s of rep.suites ?? []) walk(s, []);
-  return { total, failed, names };
+  return { total, failed, names, skipped };
 }
 
 /**
  * Whether a clean-tree run is a green baseline (null) or why not. Plain: it exits 0, reports no failed test and, with a
  * report, ran at least one. 'expected' (a Baseline: expected header): only the tests the Expect lines name are judged;
- * each Expect must match a test of the report, and none of the tests it matches may have failed.
+ * each Expect must match a test of the report, and none of the tests it matches may have failed. Both (GateFix7): a
+ * baseline vouches only for tests it ran, so with a report it is not green when every test was skipped, or when every
+ * test an Expect line matches was skipped (gate epoch 7: i1's only test skipped without site/vm and passed as green).
  */
 export function baselineWhy(r, expect, mode) {
   if (r.error || r.signal || r.code === null)
     return `runner error (${r.error ?? r.signal ?? 'no exit code'})`;
+  const skipped = r.skipped ?? [];
+  const ranNone = () =>
+    r.report && r.total > 0 && skipped.length >= r.total
+      ? `no test ran on the clean tree: ${skipped.length} skipped`
+      : null;
+  const expectSkipped = () => {
+    for (const e of expect) {
+      const hit = r.names.filter((n) => e.test(n));
+      if (hit.length && hit.every((n) => skipped.includes(n)))
+        return `skipped on the clean tree: ${hit.join(' | ')}`;
+    }
+    return null;
+  };
   if (mode !== 'expected') {
     if (r.code !== 0 || r.failed.length || (r.report && r.total === 0))
       return 'already red on the clean tree';
-    return null;
+    return r.report ? (ranNone() ?? expectSkipped()) : null;
   }
   if (!expect.length) return 'Baseline: expected with no Expect line';
   if (!r.report) return 'no JSON report to judge the Expect lines by';
@@ -168,7 +192,7 @@ export function baselineWhy(r, expect, mode) {
     const bad = r.failed.filter((n) => e.test(n));
     if (bad.length) return `already red: ${bad.join(' | ')}`;
   }
-  return null;
+  return expectSkipped();
 }
 
 /** The verdict of one Run: [0 red | 1 green | 2 runner error, reason]. */
@@ -286,7 +310,17 @@ function exec(argv, timeoutMs) {
       clearTimeout(timer);
       child = null;
       if (c.stopping) await reapRun(c);
-      const r = { code, signal, error, total: 0, failed: [], names: [], report: false, raw: undefined };
+      const r = {
+        code,
+        signal,
+        error,
+        total: 0,
+        failed: [],
+        names: [],
+        skipped: [],
+        report: false,
+        raw: undefined,
+      };
       try {
         r.raw = readFileSync(json, 'utf8');
         Object.assign(r, readReport(JSON.parse(r.raw)), { report: true });
@@ -328,7 +362,15 @@ async function runOne(id, opts) {
   const before = treeSha();
   rmSync(join(ROOT, 'test-results', 'mutate-baseline', `${id}.json`), { force: true });
   if (opts.noBaseline) console.log(`mutation ${id}: baseline skipped`);
-  else
+  else {
+    // GateFix7: the baseline runs on the clean tree as its Build line builds it, the state the mutant's run is compared
+    // with and the one the rebuild after the revert leaves (epoch 7: i1's site/vm existed only after its Build line).
+    if (
+      h.build &&
+      runs.some((run) => !baselines.has(run.text)) &&
+      (await exec(h.build, h.timeoutMs)).code !== 0
+    )
+      throw new Exit(2, `mutation ${id}: Build failed on the clean tree (before the baseline), not red`);
     for (const run of runs) {
       if (baselines.has(run.text)) continue;
       const r = await exec(run.argv, h.timeoutMs);
@@ -347,6 +389,7 @@ async function runOne(id, opts) {
         );
       baselines.set(run.text, true);
     }
+  }
   writeFileSync(LOCK, JSON.stringify({ id, pid: process.pid, at: new Date().toISOString() }), { flag: 'wx' });
   const results = [];
   let failure;

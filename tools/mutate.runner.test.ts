@@ -23,6 +23,11 @@ const report = (failed, total = 1) => out && writeFileSync(out, JSON.stringify({
 if (mode === 'kill') process.kill(process.pid, 'SIGKILL');
 if (mode === 'none') { report(false, 0); process.exit(1); }
 if (mode === 'pass') { report(false); process.exit(0); }
+if (mode === 'skip') {
+  out && writeFileSync(out, JSON.stringify({ numTotalTests: 1, testResults: [{ name: process.cwd() + '/t.test.ts',
+    assertionResults: [{ status: 'skipped', ancestorTitles: ['s'], title: name }] }] }));
+  process.exit(0);
+}
 if (mode === 'tree') {
   // Playwright's shape under pnpm (GateFix6): a worker in the command's process group that ignores SIGINT and SIGTERM,
   // a web server in a process group of its own that nothing in the command stops, and a graceful exit on SIGINT.
@@ -67,6 +72,24 @@ if (out) writeFileSync(out, JSON.stringify({ suites: [{ title: 'gold', specs: [
 process.exit(1);
 `;
 
+/**
+ * A Playwright spec that skips itself until the site is built (e2e/pages-demo-vm.spec.ts skips without site/vm): `node
+ * pw.mjs <name>` reads dist.txt (written by build.mjs, the Build line): missing, its test is skipped; '1' (the clean
+ * build) it passes; '2' (the mutant's build) it fails. A second spec, 'other', always passes. Logs what it saw.
+ */
+const PW = `
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+const name = process.argv[2];
+const built = existsSync('dist.txt') ? readFileSync('dist.txt', 'utf8').trim() : null;
+appendFileSync('log.txt', 'pw ' + (built ?? 'unbuilt') + '\\n');
+const status = built === null ? 'skipped' : built === '1' ? 'expected' : 'unexpected';
+const out = process.env.PLAYWRIGHT_JSON_OUTPUT_FILE;
+if (out) writeFileSync(out, JSON.stringify({ suites: [{ title: 'vm.spec.ts', specs: [
+  { title: name, ok: status !== 'unexpected', tests: [{ status }] },
+  { title: 'other', ok: true, tests: [{ status: 'expected' }] } ] }] }));
+process.exit(status === 'unexpected' ? 1 : 0);
+`;
+
 const repos: string[] = [];
 afterEach(() => {
   for (const r of repos.splice(0)) {
@@ -106,6 +129,7 @@ function repo(header: string, opts: { content?: string; build?: string } = {}): 
   writeFileSync(join(d, 'fake.mjs'), FAKE);
   writeFileSync(join(d, 'gold.mjs'), GOLD);
   writeFileSync(join(d, 'nogpu.mjs'), NOGPU);
+  writeFileSync(join(d, 'pw.mjs'), PW);
   writeFileSync(
     join(d, 'build.mjs'),
     `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -409,5 +433,69 @@ describe('mutate runner', () => {
     const g = repo(NG('\nBaseline: expected'));
     expect(run(g, ['--all']).status).toBe(0);
     expect(existsSync(join(g, 'test-results', 'mutate-baseline', 'x.json'))).toBe(false);
+  });
+  // GateFix7 (gate epoch 7, i1): e2e/pages-demo-vm.spec.ts skips without site/vm, and the gate's mutation worktree had
+  // none, so i1's clean-tree baseline ran no test and was taken as green. A baseline must have run what it vouches for.
+  it('a baseline in which every test was skipped is not green: it stops before the patch', () => {
+    const d = repo(H(`${V('skip')}\nExpect: bites`));
+    const r = run(d, ['--all']);
+    expect(r.status, r.stdout).toBe(2);
+    expect(r.stdout).toMatch(
+      /^x\terror\t.*baseline is not green \(no test ran on the clean tree: 1 skipped\)/m,
+    );
+    expect(readFileSync(join(d, 'log.txt'), 'utf8')).toBe('1\n');
+    clean(d);
+  });
+
+  it('a plain baseline whose Expect tests were all skipped is not green, though another test passed', () => {
+    const d = repo(H('Run: pnpm mutate x -- node pw.mjs demo\nExpect: vm\\.spec\\.ts > demo$'));
+    const r = run(d, ['--all']);
+    expect(r.status, r.stdout).toBe(2);
+    expect(r.stdout).toMatch(
+      /^x\terror\t.*baseline is not green \(skipped on the clean tree: vm\.spec\.ts > demo\)/m,
+    );
+    expect(readFileSync(join(d, 'log.txt'), 'utf8')).toBe('pw unbuilt\n');
+    clean(d);
+  });
+
+  it("'Baseline: expected': a named test that was skipped on the clean tree stops before the patch", () => {
+    const d = repo(
+      H('Run: pnpm mutate x -- node pw.mjs demo\nExpect: vm\\.spec\\.ts > demo$\nBaseline: expected'),
+    );
+    const r = run(d, ['--all']);
+    expect(r.status, r.stdout).toBe(2);
+    expect(r.stdout).toMatch(
+      /^x\terror\t.*baseline is not green \(Baseline: expected; skipped on the clean tree: vm\.spec\.ts > demo\)/m,
+    );
+    expect(readFileSync(join(d, 'log.txt'), 'utf8')).toBe('pw unbuilt\n');
+    clean(d);
+  });
+
+  it('with a Build line the baseline runs on the clean tree that Build line built, then the mutant is built and run', () => {
+    const d = repo(
+      H('Build: node build.mjs\nRun: pnpm mutate x -- node pw.mjs demo\nExpect: vm\\.spec\\.ts > demo$'),
+    );
+    const r = run(d, ['--all']);
+    expect(r.stdout, r.stderr).toMatch(/^x\tred\t/m);
+    expect(r.status).toBe(0);
+    expect(readFileSync(join(d, 'build.log'), 'utf8')).toBe('1\n2\n1\n');
+    expect(readFileSync(join(d, 'log.txt'), 'utf8')).toBe('pw 1\npw 2\n');
+    expect(readFileSync(join(d, 'dist.txt'), 'utf8')).toBe('1\n');
+    clean(d);
+  });
+
+  it('a Build line that fails on the clean tree is a runner error before the baseline: no patch, no lock', () => {
+    const d = repo(
+      H('Build: node build.mjs\nRun: pnpm mutate x -- node pw.mjs demo\nExpect: vm\\.spec\\.ts > demo$'),
+      {
+        build: 'process.exit(1);',
+      },
+    );
+    const r = run(d, ['--all']);
+    expect(r.status, r.stdout).toBe(2);
+    expect(r.stdout).toMatch(/^x\terror\t.*Build failed on the clean tree \(before the baseline\)/m);
+    expect(readFileSync(join(d, 'build.log'), 'utf8')).toBe('1\n');
+    expect(existsSync(join(d, 'log.txt'))).toBe(false);
+    clean(d);
   });
 });
