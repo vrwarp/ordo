@@ -1,6 +1,6 @@
-gf9h: a new compositor counts as unchanged (its first frame waits for the floor). Red: engine.idle.test.ts rebuilt compositor.
+gf9h: the last drawn compositor is not compared, so a forgotten frame (drawnBy reset by a restored Canvas 2D context) counts as unchanged until the floor. Red: engine.idle.test.ts context restored. A rebuilt compositor is also caught by the stack versions its adoption renews (gf9d keeps that test green).
 Run: pnpm mutate gf9h -- npx vitest run packages/renderer/src/engine.idle.test.ts
-Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws the first frame of a rebuilt compositor
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws the next frame after a Canvas 2D context is restored \(the browser gives it back blank\)
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
 index 364be7e..0c429b2 100644

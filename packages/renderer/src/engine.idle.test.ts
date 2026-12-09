@@ -159,11 +159,13 @@ describe('RenderEngine: an unchanged frame is not drawn again (GateFix9)', () =>
     expect(c().draws - before).toBe(1);
   });
 
-  it('draws a new video frame', async () => {
+  it('draws a new video frame of the same slot generation', async () => {
     const { e, frames, c } = await engine();
+    // Paused: frames come without a clock and the newest shows at once.
+    e.setVideoFrame(2, vframe(0), 1);
     frames(2);
     const before = c().draws;
-    e.setVideoFrame(2, vframe(0), 1);
+    e.setVideoFrame(2, vframe(40), 1);
     frames();
     expect(c().draws - before).toBe(1);
     frames(QUIET);
@@ -198,6 +200,72 @@ describe('RenderEngine: an unchanged frame is not drawn again (GateFix9)', () =>
     expect(c()).not.toBe(old);
     frames();
     expect(c().draws).toBe(1);
+  });
+
+  it('draws the next frame after a Canvas 2D context is restored (the browser gives it back blank)', async () => {
+    const listeners = new Map<string, () => void>();
+    let fills = 0;
+    const ctx = new Proxy(
+      {},
+      {
+        get: (_t, k) => (k === 'fillRect' ? () => fills++ : () => undefined),
+        set: () => true,
+      },
+    );
+    const canvas = {
+      getContext: () => ctx,
+      addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
+    };
+    const g = globalThis as unknown as { OffscreenCanvas?: unknown };
+    const had = g.OffscreenCanvas;
+    g.OffscreenCanvas = class {
+      getContext() {
+        return ctx;
+      }
+    };
+    try {
+      let pending: ((ts: number) => void) | null = null;
+      let ts = 0;
+      const e = new RenderEngine(
+        {
+          canvas: canvas as unknown as OffscreenCanvas,
+          width: W,
+          height: H,
+          testPixel: false,
+          forceCanvas2d: true,
+          clear: { r: 0, g: 0, b: 0, a: 1 },
+          clockOffset: 0,
+          gpuRetryMs: 0,
+        },
+        {
+          raf: (cb) => {
+            pending = cb;
+            return 1;
+          },
+          wallNow: () => ts,
+          setTimeout: () => 0,
+        },
+      );
+      await e.start();
+      e.setSnapshot(0, W, H);
+      const frames = (n: number) => {
+        for (let i = 0; i < n; i++) {
+          const cb = pending;
+          pending = null;
+          cb?.((ts += FRAME_MS));
+        }
+      };
+      frames(2);
+      const before = fills;
+      frames(3);
+      expect(fills).toBe(before);
+      listeners.get('contextrestored')?.();
+      frames(1);
+      // The clear colour is filled again: the frame was drawn.
+      expect(fills).toBe(before + 1);
+    } finally {
+      g.OffscreenCanvas = had;
+    }
   });
 
   it('keeps uploading armed content on a frame it does not draw', async () => {
