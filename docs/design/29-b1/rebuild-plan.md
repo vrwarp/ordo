@@ -474,3 +474,7 @@ Owner answers, 2026-12-09 (Q169, Q170):
 - **O48 (Q170).** Before gate epoch 7, arm J 3840's page-side gap under SwiftShader (about 7.5 min idle between its two windows and about 7 min from its verdict to the test's end, the same before and after O46) is traced to where the time goes (page close, output prepare, or elsewhere). If the cause is in the product, it is fixed failing-first; if it is SwiftShader's own cost, the PR lists it as such for a report-only arm. Nothing is loosened.
 - **O49 (Q169).** After O48, the gate runs epoch 7 at the new code key. If it stops again, the gate returns to the owner.
 - **O50.** fx3 gets a row in plan section 6 (GateFix6's non-blocking ask).
+
+Owner answer, 2026-12-09 (Q171):
+
+- **O51 (Q171).** Epoch 7's stop (mutation i1: no Node 24 for the Pages VM build, and a baseline whose only test was skipped taken as green) is fixed in GateFix7 (4550a98, ca4b0a3). The gate runs epoch 8 at the new code key without a separate rehearsal of the remaining e2e mutations. If it stops again, the gate returns to the owner.
