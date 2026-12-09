@@ -67,6 +67,19 @@ docs/design/29-b1/ it does not land on main (O10). Started by JoinFix (2026-12-0
   the full slide at once, never a wait for the picture.
 - A picture decode cancelled by a jump gives its place to the new cue's picture at once; its late result is closed.
 
+## An idle output draws at least every 250 ms, not 60 times a second (GateFix9, owner Q175, O54)
+
+- Changes main's behaviour too, not only B1's. Main draws every frame of every output, changed or not: an
+  unchanged 1920x1080 frame 60 times a second. From this release the render worker draws a frame only when what it
+  shows changed (a cut, a fade and the frame that ends it, new content of the live cue, a new video frame, a new
+  clear colour or test pixel, a new or restored canvas, a pending GO's checkpoint frame), and an output whose frame
+  has not changed still draws at least once every 250 ms (IDLE_REDRAW_MS). The canvas keeps showing the last drawn
+  frame in between.
+- Why: on a software GPU (SwiftShader on 2 CPUs) the unchanged redraws held both CPUs and queued work that a
+  reloaded output page waited 40-90 s behind (gate epoch 9, arm M). On real hardware they cost GPU time and power for
+  nothing.
+- The 250 ms floor bounds how long an input the change check missed could leave a stale frame on screen.
+
 ## Decided by CI, not in the build container (O35, owner Q162)
 
 The build container's own Chromium (a 158 build behind a wrapper script) drops the suite's `--use-angle=swiftshader`,
