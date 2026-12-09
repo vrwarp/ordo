@@ -86,6 +86,13 @@ export const GPU_RETRY_MAX_MS = 15 * 60_000;
 export const SNAP_MIN_MS = 140;
 /** A new or rebuilt compositor is not copied before it has drawn this long. */
 export const SNAP_SETTLE_MS = 1000;
+/**
+ * GateFix9: a frame that would show exactly what the last drawn frame showed is not drawn again (the canvas keeps
+ * it), but at least one frame is drawn every this many ms of the frame clock. Every frame used to be drawn: an
+ * unchanged 1920x1080 frame sixty times a second, which on a software GPU (SwiftShader) held two CPUs and queued
+ * work that a reloaded page then waited about 40 s behind.
+ */
+export const IDLE_REDRAW_MS = 500;
 
 /** Whether a WebGPU adapter is a software fallback (`GPUAdapterInfo.isFallbackAdapter`, or the older flag). */
 export function isFallbackAdapter(adapter: unknown): boolean {
@@ -136,6 +143,11 @@ export class RenderEngine {
    * threw) leaves it unchanged, so the B1 flip ring can mark a flip whose frame was never drawn (`RingRecord.drawn`).
    */
   framesDrawn = 0;
+  /**
+   * GateFix9: frames not drawn because they would show what the last drawn frame shows (`unchanged`). The canvas
+   * shows that frame, so the B1 flip ring counts them as drawn.
+   */
+  framesSkipped = 0;
   error?: string;
   kind: 'webgpu' | '2d' | 'none' = 'none';
   // Test pixel marker: the slide cue to show when the slide layer itself draws nothing.
@@ -151,6 +163,17 @@ export class RenderEngine {
   private cpMarkerFlipAt = 0;
   /** O46: frames taken back and drawn again because a GO arrived during their draw (`guardFrame`). */
   guardRedraws = 0;
+  // GateFix9: what the last drawn frame showed (`unchanged`, `remember`).
+  private drawnBy: Compositor | null = null;
+  private drawnAt = Number.NEGATIVE_INFINITY;
+  private readonly drawnLive = new Int8Array(LAYERS.length);
+  private readonly drawnVersion = new Float64Array(LAYERS.length);
+  /** Whether the last drawn frame was within a fade of the layer (its end shows the content at full weight). */
+  private readonly drawnFade = new Uint8Array(LAYERS.length);
+  private readonly drawnVideo = new Int32Array(MAX_VIDEO_SLOTS);
+  private readonly drawnGen = new Int32Array(MAX_VIDEO_SLOTS);
+  private readonly drawnClear = new Float32Array(4);
+  private readonly drawnPixel = new Int32Array(3);
   // Snapshots
   private snapEvery = 1000;
   private snapLast = 0;
@@ -359,6 +382,10 @@ export class RenderEngine {
       this.gpuContextUsed = false;
     }
     this.compositor = new Canvas2DCompositor(this.opts.canvas, this.opts.width, this.opts.height);
+    // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`unchanged`).
+    this.opts.canvas.addEventListener?.('contextrestored', () => {
+      this.drawnBy = null;
+    });
     this.kind = '2d';
     if (note) this.error = note;
     this.adoptStacks(this.compositor);
@@ -573,6 +600,13 @@ export class RenderEngine {
       if (cp) this.commitLayers();
       return;
     }
+    if (!cp && this.unchanged(c, ts)) {
+      // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
+      c.drainUploads?.(this.inputs, true);
+      this.framesSkipped++;
+      this.clock.tick(ts);
+      return;
+    }
     try {
       this.drawFrame(c);
       if (g) this.guardFrame(g, cp, c, now, frameMs);
@@ -582,6 +616,7 @@ export class RenderEngine {
       return;
     }
     if (cp) this.commitLayers();
+    this.remember(c, ts);
     this.clock.tick(ts);
     // Canvas 2D never presents garbage: its first frame can be copied at once (review F2).
     if (this.snapNotBefore === 0) this.snapNotBefore = this.kind === '2d' ? now : now + SNAP_SETTLE_MS;
@@ -606,6 +641,48 @@ export class RenderEngine {
         createImageBitmap(this.opts.canvas, this.snapOpts).then(this.onSnapDone, this.onSnapFail);
       }
     }
+  }
+
+  /**
+   * GateFix9: whether this frame would show exactly what the last drawn one shows, so it need not be drawn. A
+   * compositor draws only the layers' live stacks (with the armed stack during a crossfade, the incoming copy during an
+   * in-place fade, both weighted by the time), the video frames, the clear colour and the test pixel (`FrameInputs`).
+   * Every content change of a stack takes a new `Stack.version`; a running fade, and the first frame after a drawn one
+   * within a fade, are never unchanged; at least one frame is drawn every IDLE_REDRAW_MS (`ts`, the frame clock).
+   */
+  private unchanged(c: Compositor, ts: number): boolean {
+    /* @hot */
+    if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
+    for (let i = 0; i < this.layers.length; i++) {
+      const l = this.layers[i]!;
+      if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
+      if (l.live !== this.drawnLive[i] || l.liveStack.version !== this.drawnVersion[i]) return false;
+    }
+    const v = this.video;
+    for (let i = 0; i < MAX_VIDEO_SLOTS; i++)
+      if (v.version[i] !== this.drawnVideo[i] || v.gen[i] !== this.drawnGen[i]) return false;
+    const k = this.inputs.clear;
+    for (let i = 0; i < 4; i++) if (k[i] !== this.drawnClear[i]) return false;
+    const px = this.inputs.testPixel;
+    for (let i = 0; i < 3; i++) if (px[i] !== this.drawnPixel[i]) return false;
+    return true;
+  }
+
+  /** GateFix9: what the frame just drawn shows (`unchanged`). */
+  private remember(c: Compositor, ts: number): void {
+    /* @hot */
+    this.drawnBy = c;
+    this.drawnAt = ts;
+    for (let i = 0; i < this.layers.length; i++) {
+      const l = this.layers[i]!;
+      this.drawnLive[i] = l.live;
+      this.drawnVersion[i] = l.liveStack.version;
+      this.drawnFade[i] = l.fading || l.refading ? 1 : 0;
+    }
+    this.drawnVideo.set(this.video.version);
+    this.drawnGen.set(this.video.gen);
+    this.drawnClear.set(this.inputs.clear);
+    this.drawnPixel.set(this.inputs.testPixel);
   }
 
   /** One frame's state step: the layers' flips and fades, uploads due, the cue marker, video frames, test pixel. */

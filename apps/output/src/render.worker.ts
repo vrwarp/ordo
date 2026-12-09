@@ -79,16 +79,19 @@ const rafNative =
 let engineFrame: ((ts: number) => void) | null = null;
 const afterEngineFrame = (ts: number): void => {
   /* @hot */
-  const drawn = engine?.framesDrawn ?? 0;
+  const drawn = shownFrames();
   engineFrame?.(ts);
   // The rAF time measures the frame gaps; the flip is stamped monoNow at this callback (never before its go), and
-  // marked undrawn when the engine skipped the frame (no compositor while rebuilding, a draw that threw). O46: with
+  // marked undrawn when the engine skipped the frame (no compositor while rebuilding, a draw that threw; a frame not
+  // drawn because the canvas already shows it counts as drawn, GateFix9). O46: with
   // the GO counter, the stamp the engine's guard took after the draw, before it read the counter.
   const cf = cueFlips;
   if (!cf) return;
   const st = cf.takeStamp();
-  cf.afterFrame(performance.timeOrigin + ts, (engine?.framesDrawn ?? 0) !== drawn, st >= 0 ? st : monoNow());
+  cf.afterFrame(performance.timeOrigin + ts, shownFrames() !== drawn, st >= 0 ? st : monoNow());
 };
+/** Frames drawn, and frames not drawn because the canvas already showed them (GateFix9: both are on the screen). */
+const shownFrames = (): number => (engine ? engine.framesDrawn + engine.framesSkipped : 0);
 const raf = (cb: (ts: number) => void): number => {
   engineFrame = cb;
   return rafNative(afterEngineFrame);
