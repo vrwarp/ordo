@@ -466,3 +466,9 @@ Owner answers, 2026-12-08 (Q167, Q168), replacing O42:
 
 - **O46 (Q167).** Arm M's in-frame window (the replaced cue's picture flip, committed by the link before a GO, drawn up to about 7 ms after the link received the GO) is closed in the product, without delaying any flip. Direction: just before the render worker commits a frame, it checks a GO counter the link writes the moment a GO arrives, and drops an older cue's pending flip then. A ring record of when goSeen (or the counter change) reaches the render worker measures the window before and after. Failing-first; O38 and arm M's assertions are unchanged.
 - **O47 (Q168).** After the fix, the gate runs one more epoch (6) at the fixed code. If it stops again, the gate returns to the owner.
+
+Owner answers, 2026-12-09 (Q169, Q170):
+
+- **O48 (Q170).** Before gate epoch 7, arm J 3840's page-side gap under SwiftShader (about 7.5 min idle between its two windows and about 7 min from its verdict to the test's end, the same before and after O46) is traced to where the time goes (page close, output prepare, or elsewhere). If the cause is in the product, it is fixed failing-first; if it is SwiftShader's own cost, the PR lists it as such for a report-only arm. Nothing is loosened.
+- **O49 (Q169).** After O48, the gate runs epoch 7 at the new code key. If it stops again, the gate returns to the owner.
+- **O50.** fx3 gets a row in plan section 6 (GateFix6's non-blocking ask).
