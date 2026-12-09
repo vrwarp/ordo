@@ -211,6 +211,7 @@ Each mutation is a committed patch under tools/mutations/<id>.patch applied by a
 | gc6  | stacks                       | a restore forgets an upload of content the frame did not move (O46)                                                                                          | stacks checkpoint upload case                               |
 | gc7  | hub static                   | outputs served without Document-Isolation-Policy (no GO counter) (O46)                                                                                       | output-isolation header case                                |
 | gc8  | cue-flip                     | the counter GO taken but not applied at the frame (O46)                                                                                                      | go-guard cases                                              |
+| fx3  | arms J, K, L (1080, no-LO)   | every flip of a GO scheduled at the hub's now + 200 ms, not at once (O26: the arms' timing mutation; Run selects the 1080 arms only)                         | arms J and K late (hold); arm L lost                        |
 
 Unit-only items that remain (listed in the PR as pins, not proofs): the contract-order pin between link send order and stack behaviour on the fakes (real pair covered by C1-int), A2b/U6-style stack cases not reproducible end to end, and anything else the review lens 4 finds without an e2e.
 
