@@ -16,35 +16,44 @@ const tsx = pathToFileURL(
   join(dirname(createRequire(import.meta.url).resolve('tsx/package.json')), 'dist', 'loader.mjs'),
 ).href;
 
-/** A worker's V8 heap limit is its old space plus room for the young generation; well under the next GB. */
-const near = (mb: number) => [mb, mb + 256] as const;
+const kinds = [
+  ['cpu', WORKER_LIMITS.maxOldGenerationSizeMb],
+  ['golive', GOLIVE_WORKER_LIMITS.maxOldGenerationSizeMb],
+] as const;
+// [NODE_OPTIONS, node's own flags]; --max-heap-size is refused in NODE_OPTIONS, so it is given to node.
+const flagSets = [
+  ['--max-old-space-size=8192', []],
+  ['--max-old-space-size=8192 --max-semi-space-size=64', []],
+  ['', ['--max-heap-size=8192']],
+] as const;
 
-describe('worker heaps under process-wide V8 heap flags', () => {
-  // [NODE_OPTIONS, node's own flags]; --max-heap-size is refused in NODE_OPTIONS, so it is given to node.
-  it.each([
-    ['--max-old-space-size=8192', []],
-    ['--max-old-space-size=8192 --max-semi-space-size=64', []],
-    ['', ['--max-heap-size=8192']],
-  ])(
-    'each CPU pool and goLive worker keeps its own limit with NODE_OPTIONS "%s" and flags %j',
-    (options, flags) => {
-      const r = spawnSync(
-        process.execPath,
-        [...flags, '--import', tsx, join(here, 'fixtures/heap-child.ts')],
-        {
-          env: { ...process.env, NODE_OPTIONS: options },
-          encoding: 'utf8',
-          timeout: 20_000,
-        },
-      );
-      expect(r.status, r.stderr).toBe(0);
-      const got = JSON.parse(r.stdout.trim().split('\n').at(-1) ?? '{}') as { cpu: number; golive: number };
-      const [cpuLo, cpuHi] = near(WORKER_LIMITS.maxOldGenerationSizeMb);
-      const [liveLo, liveHi] = near(GOLIVE_WORKER_LIMITS.maxOldGenerationSizeMb);
-      expect(got.cpu).toBeGreaterThanOrEqual(cpuLo);
-      expect(got.cpu).toBeLessThanOrEqual(cpuHi);
-      expect(got.golive).toBeGreaterThanOrEqual(liveLo);
-      expect(got.golive).toBeLessThanOrEqual(liveHi);
+/** The heap limit (MB) a worker of `kind` gets in a child hub process started with these V8 flags. */
+function workerHeapMb(kind: string, options: string, flags: readonly string[]): number {
+  const r = spawnSync(
+    process.execPath,
+    [...flags, '--import', tsx, join(here, 'fixtures/heap-child.ts'), kind],
+    {
+      env: { ...process.env, NODE_OPTIONS: options },
+      encoding: 'utf8',
+      timeout: 20_000,
     },
   );
+  expect(r.status, r.stderr).toBe(0);
+  return (JSON.parse(r.stdout.trim().split('\n').at(-1) ?? '{}') as { heapMb: number }).heapMb;
+}
+
+describe('worker heaps under process-wide V8 heap flags', () => {
+  it.each(kinds)('a %s worker gets the same heap with the flags as without (%i MB old space)', (kind, mb) => {
+    const control = workerHeapMb(kind, '', []);
+    // Its old space plus room for the young generation; far under the flags' 8 GB.
+    expect(control).toBeGreaterThanOrEqual(mb);
+    expect(control).toBeLessThanOrEqual(mb + 256);
+    for (const [options, flags] of flagSets) {
+      expect({ options, flags, heapMb: workerHeapMb(kind, options, flags) }).toEqual({
+        options,
+        flags,
+        heapMb: control,
+      });
+    }
+  });
 });
