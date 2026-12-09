@@ -1,4 +1,4 @@
-ab16: the copy draw of an opaque scaled picture is 1:1 (three quarters of a 3840 frame left black). Red: packages/renderer/src/canvas2d.sprites.test.ts (an opaque scaled picture is copied over the frame; the copy draw never ends short).
+ab16: the opaque draw of a scaled picture is 1:1 (three quarters of a 3840 frame left undrawn). Red: packages/renderer/src/canvas2d.sprites.test.ts (an opaque scaled picture is copied over the frame; the copy draw never ends short).
 Run: pnpm mutate ab16 -- npx vitest run packages/renderer/src/canvas2d.sprites.test.ts
 Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite scale \(B1: a 1920 picture on a 3840 window, Q110\.c\) > an opaque scaled picture is copied over the frame, nothing under it drawn
 Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite scale \(B1: a 1920 picture on a 3840 window, Q110\.c\) > a fractional scale draws a whole-pixel rect that covers the frame
@@ -7,12 +7,12 @@ Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D composite 
 diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
 --- a/packages/renderer/src/canvas2d.ts
 +++ b/packages/renderer/src/canvas2d.ts
-@@ -167,7 +167,7 @@
+@@ -170,6 +170,6 @@
        const top = f.layers[first]!.liveStack;
        const b = top.bitmap!;
-       // Covers the frame (opaqueLive): whole px, never short of it ('copy' would leave the rest black).
+       // Covers the frame (opaqueLive): whole px, never short of it (the rest would keep the last frame).
 -      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
 +      ctx.drawImage(b, 0, 0, b.width, b.height);
-       ctx.globalCompositeOperation = 'source-over';
        for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
+     } else {
      } else {
