@@ -1830,7 +1830,7 @@ export function pictureArms(o: ArmsOptions): void {
      */
     const FORCED_PICTURE_MS = 200;
 
-    /** O58: the forced stand-in window's hooks (the hooked window's late pictures and the held fallback). */
+    /** O58: the forced stand-in window's hooks (pictures held FORCED_PICTURE_MS and the held fallback). */
     async function forcedHooks(p: Page): Promise<void> {
       await hook(p, 'pictureDelay', FORCED_PICTURE_MS, 'decode');
       await hook(p, 'fallbackDelay', FORCED_FALLBACK_MS);
