@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1, 2026-12-07 to 2026-12-09)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1, 2026-12-07 to 2026-12-09)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -9,7 +9,106 @@ stopped in tier 2 on arm M's clean-tree baseline; epoch 6 (O47, after the O46 fi
 clean-tree baseline (the mutation runner's 30-minute limit); epoch 7 (O49, after O48) stopped in tier 2 on i1, whose
 Build line could not build the Pages VM in the gate's environment; epoch 8 (O51, after GateFix7) stopped in tier 1
 on one unit test's wall-clock bound; epoch 9 (O53, after GateFix8 and O52) stopped in tier 2 on arm M's clean-tree
-baseline again, this time on the reload step. Nothing in this step fixes a stop.
+baseline again, this time on the reload step; epoch 10 (O56/O57, after GateFix9 and Answers18) stopped in tier 2 on
+fx3's clean-tree baseline (arm J's hooked window, one late GO). Nothing in this step fixes a stop.
+
+## Epoch 10 (O56, O57): attempt 1 at 072dae6f29998119 (head f3251b1): STOPPED at tier 2 on fx3 (arm J hook, one late GO)
+
+Worktree /home/user/wt/Gate rebased to f3251b1 (origin/claude/gallant-cray-w126y8 after GateFix9, Answers18 and O57); a
+fresh code key, nothing in the ledger before. Machine `up 1:22`, load 1.06, no driver or test process running.
+/home/user/wt/Gate-mut was clean at c2054c7 with no mutation lock (the driver moved it to f3251b1 and rebuilt its
+dist). `pnpm install --offline`: already up to date. Driver started 16:57:40Z (`gate.mjs run`, preflights passed,
+plan d274d72fe5b0cce8; output scratchpad b1r/gate/driver-1700.out, pid file driver-1700.pid). It exited 2 at
+19:07:06Z with `GATE STOP tier 2 mut-e2e-fx3 #0: mutation-error`. Logs are the `072dae6f29998119-*` files under
+scratchpad b1r/gate/logs/. The stop is sticky at this code key.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | STOP    | 375  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 128.75 min. The tier 2 "2 failures" are one stop counted twice (the fx3 record and its chunk's run-end).
+
+- Tier 1 (16:57-17:09Z, with the switch): lint 0 (0.09 min), typecheck 0 (2.24), unit 0 (8.36), build 0 (1.31),
+  bundle 0 (0.01). The unit suite passed on its first try: no O18 re-run was needed, so O57's two load flakes
+  (smartart.test.ts:431, pptx-rasters-import H6) did not fail here.
+- Tier 0 (no switch): H-nolo 2.38, L-nolo 1.16, I-nolo 0.41, P1-nolo 0.47, Q 0.47, S7 0.77, stall 0.58, liveSince
+  0.76, H-lo 1.72, L-lo 1.31, I-lo 0.61, P1-lo 0.53, JK 2.02, M 0.49, N-lo 6.09, N-nolo 6.09, N-3840-nolo 6.05,
+  N-3840-lo 6.10 min; mutation sample 0.40 min (unit), m11 2.71. Every timing run exited 0. Budget record (17:51Z):
+  projection 459 min of 720, verdict ok (spent 53.13).
+- Tier 2 (17:51-19:07Z, with the switch): all 345 unit mutations red (every Expect matched). e2e: ef12 red (199 s),
+  ef16 red (191 s; epoch 9's arm M reload stop did not recur), ef8 red (181 s), fx1 red (114 s), fx2 red (116 s).
+  Then fx3's clean-tree baseline (`taskset -c 0,1 ... e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm
+  [JKL]: "`, 458 s) failed and stopped the driver. The e2e ids after it were not run. No void: the failure matches
+  none of the three Q134 patterns.
+
+### The stop: arm J's hooked window, GO 7 (cue 7) flipped its picture at +209.8 ms with no stand-in shown
+
+The log (`072dae6f29998119-t2-mut-e2e-fx3-00-try1.log`; arm L and arm K passed in the same run):
+
+```
+arm J: 30 GOs: 30 ok, 0 stand-in only, 0 superseded-unseen, 0 lost (0 late, 0 unseen, 0 stale), 0 excused by lag/timer
+arm J hook: 30 GOs: 29 ok, 0 stand-in only, 0 superseded-unseen, 1 lost (1 late, 0 unseen, 0 stale), 0 excused by lag/timer
+  arm J hook GO 4 cue 7: late (LOST), flip +209.8 ms (picture), successor +746.3 ms; hold 209.8 ms, lag 0.0, timer late 0.1: 209.6 vs 183.3 ms FAIL (hold 209.8 ms - 0.1 ms (timer) = 209.6 ms > 183.3 ms)
+  ✘  2 [chromium] › e2e/prerender-arms.ts:224:50 › B1 pictures, hub without LibreOffice › arm J: random-order GOs: none lost, never stale, live jobs first @nightly (2.6m)
+    Error: arm J: FAIL (fail)
+      arm J: 0/30 lost
+      arm J hook: 1/30 lost (1 late)
+fx3	error	458	mutation fx3: baseline is not green (already red on the clean tree) for: taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm [JKL]: " --reporter=list,json
+```
+
+Diagnosis (nothing changed in code; evidence in scratchpad b1r/gate/diag-e10a1/: the failed run's trace.zip and
+error-context.md copied from Gate-mut, the decoded link trace and flip ring of both windows, lat.py, and five more
+runs):
+
+- The hooked window delays every picture decode by 150 ms (JK_DECODE_MS, e2e/prerender-arms.ts:1729), so that the
+  150 ms first-draw wait gives up and the stand-in is shown first. The link trace shows it held for every live picture
+  of the window: send to jobstart 149.8-168.8 ms, each starting right after the giveup at +150-157 ms. In 29 of 30 GOs
+  the giveup showed the stand-in (`shown standin`) and the picture replaced it ("29 stand-ins (29 replaced)").
+- The late GO (trace go 7, the arm's GO 4 of the window, cue 7, at link mono 1796843009232): the render worker saw
+  the GO at +5.9 ms (ring `seen`). The live stand-in job 27 for cue 7 ran at +12.3 ms and was answered `gone` at
+  +12.4 ms with no `held`: the render worker refused it. So the giveup at +160.0 ms showed nothing (`giveup ...
+  shown none`), the delayed picture decoded (+161.2 to +201.6 ms) and flipped at +211.1 ms (ring `flip` +219.1 ms).
+  The fallback (job 25) was cancelled when the picture was held, as designed. Without the hook this GO would have
+  been in bound (pictures start 1-10 ms after send in the plain window).
+- Before it: cue 7 had been the armed cue after GO 5 (cue 6); its armed stand-in (job 20) and armed picture (job 21)
+  were held, then GO 6 jumped to cue 13, so both were cancelled and dropped (`gone` at -552.5 and -363.6 ms). GO 7
+  returned to cue 7 with nothing held.
+- The refusal happened once in each window of this run, both at the same point of the seeded script (cues 6, 13, 7,
+  6): in the plain window the live stand-in of the cue-6 GO after 13 and 7 was also `gone` without `held` at +24.9 ms,
+  harmless there because its picture flipped in bound. In every other of the 58 live stand-ins of the run it was held
+  2-62 ms after send.
+- Why the render worker refused it is not in the evidence: the link's `gone` trace record has no `why`, and
+  packages/renderer/src/cue-flip.ts offerStandIn (lines 234-248) refuses a stand-in for three reasons: its cue is
+  neither a held (pending) cue nor the expected cue (an `expectFlip` for cue 7 not yet applied when the stand-in
+  arrived), the layer's slot belongs to another held cue (O5: cue 13's stand-in, shown at GO 6's giveup, not yet
+  released), or the host's offerStandIn returned false. Not settled here.
+- Not this environment's starvation (epoch 9): the hub log is clean, every job cost is normal (picture p50 33.8 ms),
+  beat gaps 58 ms (limit 160), no watchdog ping, no respawn, lag 0.0 ms, timer late 0.1 ms. One note: the second
+  window's `newPage` took 40.4 s (trace call@1227), before the window started; it did not touch the GOs.
+- Reproduced at the same code key in /home/user/wt/Gate (`-g 'arm J: '`, CHROMIUM_KEEP_GL_SWITCHES=1, taskset 0,1,
+  under the heavy lock, 19:09-19:25Z): 5 runs, 5 passed, every window 30/30 ok, plain and hooked. So 1 of 6 arm J
+  runs at this key fails this way. Passing runs keep no trace (`retain-on-failure`), so how often the refusal itself
+  happens in a passing run is not known.
+- What changed since epoch 7, where fx3's baseline was red-free at this step (arm J 0/30 and 0/30 hooked): GateFix8
+  (hub), GateFix9 (the 250 ms idle floor of O54 in apps/output) and Answers18 (the flip-ring glue test and the L2
+  conformance fixes of O55). Whether the idle floor changed this ordering is not shown.
+- So the stop is a product ordering defect, not an environment void: a live stand-in that arrives for a cue the
+  render worker has just been told about can be refused, and when the picture is slow (the hook) the cue then shows
+  nothing until the picture lands past the 183.3 ms bound. Not fixed, not re-run as a gate run, nothing loosened.
+- Under O56 the gate returns to the owner. The stop is sticky at 072dae6f29998119; `reopen` refuses it (not a
+  docs-only lint stop).
+
+Asks for the owner (O56: the gate returns to the owner):
+
+1. (blocking for another epoch) Arm J's hooked window, a live stand-in refused by the render worker after a return to
+   a cue whose held content was dropped: find which of offerStandIn's three refusals fired (carry `why` into the
+   link's `gone` trace record, red first) and fix the cause failing-first, or decide otherwise.
+2. (not blocking) The second arm window's `newPage` took 40 s in the failed run (as epoch 9's 40 s freeze, but before
+   any GO).
+
 
 ## Epoch 9 (O53): attempt 1 at 8d6732db206879d1 (head c2054c7): STOPPED at tier 2 on ef16 (arm M baseline, reload)
 
