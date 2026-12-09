@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1, 2026-12-07 to 2026-12-08)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1, 2026-12-07 to 2026-12-09)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -6,7 +6,87 @@ docs/design/29-b1/gate/ (outside the code key). Ledger:
 /tmp/claude-0/-home-user-ordo/59de8d68-d788-50c0-9fba-2ec7fa311cc3/scratchpad/b1r/gate/ledger.jsonl. Earlier starts
 (epochs 1-3) stopped in tier 2 or over budget; epoch 4 stopped in tier 1; epoch 5 (O45, the reopened epoch 4 key)
 stopped in tier 2 on arm M's clean-tree baseline; epoch 6 (O47, after the O46 fix) stopped in tier 2 on fx3's
-clean-tree baseline (the mutation runner's 30-minute limit). Nothing in this step fixes a stop.
+clean-tree baseline (the mutation runner's 30-minute limit); epoch 7 (O49, after O48) stopped in tier 2 on i1, whose
+Build line could not build the Pages VM in the gate's environment. Nothing in this step fixes a stop.
+
+## Epoch 7 (O49): attempt 1 at 9d9b012ae298c1ca (head 22dc98c): STOPPED at tier 2 on i1 (NOT RESTORED, exit 3)
+
+Worktree /home/user/wt/Gate at 22dc98c (origin/claude/gallant-cray-w126y8 after Answers16 and the mutation worktree's
+dist fix); a fresh code key. The driver started 03:05:43Z (O44 preflight passed) and ran tiers 1 and 0 and the first
+unit chunk; the machine rebooted at about 03:58Z with mut-unit-01 running (ab42 applied in /home/user/wt/Gate-mut with
+its lock). Before the resume: `pnpm mutate ab42 --revert` in Gate-mut (tree clean, lock gone), no other change.
+Resumed 04:01:05Z (`gate.mjs run`, output scratchpad b1r/gate/driver-0405.out; load 0.91, only this session's
+processes). On resume the ledger gave `interrupted` for mut-unit-01 (2.34 min, `killed: [[8787, false]]`: its recorded
+group was gone after the reboot, nothing killed) and the driver ran it again (try 2). It exited 2 at 05:32:21Z with
+`GATE STOP tier 2 mut-e2e-i1 #0: mutation-error`. Logs are the `9d9b012ae298c1ca-*` files under scratchpad
+b1r/gate/logs/.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | STOP    | 364  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 143.65 min (the interrupted try included). The tier 2 "2 failures" are one stop counted twice (the i1
+record and its chunk's run-end).
+
+- Tier 1 (03:05-03:15Z, with the switch): lint 0 (0.05 min), typecheck 0 (1.68), unit 0 (6.99), build 0 (0.99, dist
+  498ae3b318afc7fb), bundle 0 (0.01).
+- Tier 0 (03:15-03:56Z, no switch): H-nolo 2.67, L-nolo 1.07, I-nolo 0.40, P1-nolo 0.43, Q 0.45, S7 0.55, stall 0.50,
+  liveSince 0.90, H-lo 1.69, L-lo 1.27, I-lo 0.40, P1-lo 0.45, JK 1.97, M 0.47, N-lo 6.03, N-nolo 6.07, N-3840-nolo
+  6.03, N-3840-lo 6.39 min; mutation sample 0.27 min (6 unit ids), m11 1.85. Budget record: projection 419 min of
+  720, verdict ok (spent 49.58). Every timing run exited 0 (L-nolo too, unlike epochs 5 and 6).
+- Tier 2 (03:55-05:32Z, with the switch): all 329 unit mutations red (every Expect matched). e2e: ef12 (173 s), ef16
+  (arm M, 168 s), ef8, fx1, fx2, fx3 (1270 s; its Run now selects only the 1080 arms, `-g "arm [JKL]: "`, and the
+  baseline finished inside the limit: `red, 3/3 failed, every Expect matched`), fx4 and hubops-record red. Then i1
+  stopped the driver. The 16 e2e ids after it were not run (m11, m14e, m16, m17, m18a-c, m18e, m18f, m19, m20,
+  m23-m26, o33). No void: the failure matches none of the three Q134 patterns.
+
+### The stop: i1's Build line cannot build the Pages VM in the gate's environment (ORDO_VM_NODE not set)
+
+tools/mutations/i1.patch: `Build: sh -c "pnpm -s build && pnpm -s build:pages"`, Run `pnpm -s exec playwright test
+e2e/pages-demo-vm.spec.ts --project=chromium --retries=0`; its header says it needs ORDO_VM_NODE (and in this
+container ORDO_VM_EXTRA_CA, ORDO_VM_CACHE). The gate plan's environment is only `CHROMIUM_KEEP_GL_SWITCHES=1`
+(gate-plan.json `env`), and the driver's shell had no ORDO_VM_* variable. The log
+(`9d9b012ae298c1ca-t2-mut-e2e-i1-00-try1.log`) in order:
+
+```
+Running 1 test using 1 worker
+  -  1 [chromium] › e2e/pages-demo-vm.spec.ts:146:1 › the Pages demo runs the real hub in the browser: resume, relay, save, live outputs, boot, reset
+  1 skipped
+...
+demo seed: 5 presentations, 1 playlist(s), 3 media, 5 file(s)
+The VM hub needs Node 24: run with Node 24, set ORDO_VM_NODE to a Node 24 binary, or ORDO_VM=off.
+...
+demo seed: 5 presentations, 1 playlist(s), 3 media, 5 file(s)
+The VM hub needs Node 24: run with Node 24, set ORDO_VM_NODE to a Node 24 binary, or ORDO_VM=off.
+i1	NOT RESTORED	154	mutation i1: NOT restored (reverted=true rebuilt=false); lock kept
+ ELIFECYCLE  Command failed with exit code 3.
+```
+
+Diagnosis (from the log, the runner's code and the worktree; nothing was re-run or changed in this step; flip ring and
+traces do not apply, no picture arm ran):
+
+- The clean-tree baseline was accepted although its only test was skipped: Gate-mut has no site/vm/ (never built
+  there), so e2e/pages-demo-vm.spec.ts:44 skips (`site/vm is not built`). i1 has no `Baseline: expected` header, so
+  tools/mutate.mjs `baselineWhy` (line 155) judges it plain: exit 0, no failed test, `total` 1 (the skip counts), so
+  green. A baseline that ran none of its Expect tests passes as green there.
+- With the mutation applied, the Build line's `pnpm -s build` passed and `pnpm -s build:pages` exited non-zero at the
+  VM step (the Node 24 message above; `node` is v22.23.5, /opt/node24/bin/node v24.22.3 exists but nothing points
+  ORDO_VM_NODE at it). The runner then reverted (`reverted=true`, the tree is clean) and ran the Build line again on
+  the clean tree, which failed the same way (`rebuilt=false`), so it kept the lock and exited 3; the exit-3 detail
+  replaces the earlier "Build failed with the mutation applied".
+- Not a product failure: no test of i1 ran in either state. i1 had never been reached in a gate before (epochs 3 and 5
+  stopped at ef16, epoch 6 at fx3). CI's ci.yml and pages.yml set ORDO_VM_NODE to a Node 24 binary for this build.
+- What a fix would need (not made here): the gate to give i1 ORDO_VM_NODE=/opt/node24/bin/node, ORDO_VM_EXTRA_CA and
+  ORDO_VM_CACHE as D.md's runs did (a plan env or a per-mutation env), and, separately, the plain baseline judgement
+  not to count a run whose tests were all skipped as green (or i1 to carry `Baseline: expected`). Both are inside the
+  code key (tools/), so the next epoch gets a new key. Asked; not decided here.
+- State left: /home/user/wt/Gate-mut at 22dc98c's code, `git status` clean, with i1's lock
+  (`tools/mutations/.applied`, `{"id":"i1","pid":16077,...}`, pid exited) and dist rebuilt by the clean-tree
+  `pnpm -s build` (site/ without vm/). `pnpm mutate i1 --revert` there needs the same VM environment to pass its
+  Build; not run here.
 
 ## Epoch 6 (O47): attempt 1 at 09c63ec33cd9513f (head fda302b): STOPPED at tier 2 on fx3's baseline (30-minute limit)
 
