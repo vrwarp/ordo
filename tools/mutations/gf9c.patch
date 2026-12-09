@@ -1,0 +1,17 @@
+gf9c: the frame that ends a fade is not drawn (the last drawn frame within a fade is not remembered). Red: engine.idle.test.ts crossfade.
+Run: pnpm mutate gf9c -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws every frame of a crossfade, and the frame that ends it
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 364be7e..180614f 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -655,7 +655,7 @@ export class RenderEngine {
+     if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
+     for (let i = 0; i < this.layers.length; i++) {
+       const l = this.layers[i]!;
+-      if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
++      if (l.fading || l.refading) return false;
+       if (l.live !== this.drawnLive[i] || l.liveStack.version !== this.drawnVersion[i]) return false;
+     }
+     const v = this.video;

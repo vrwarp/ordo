@@ -1,0 +1,17 @@
+gf9i: no floor: an unchanged frame is never drawn again. Red: engine.idle.test.ts floor.
+Run: pnpm mutate gf9i -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws at least one frame every IDLE_REDRAW_MS
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 364be7e..c171567 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -652,7 +652,7 @@ export class RenderEngine {
+    */
+   private unchanged(c: Compositor, ts: number): boolean {
+     /* @hot */
+-    if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
++    if (c !== this.drawnBy) return false;
+     for (let i = 0; i < this.layers.length; i++) {
+       const l = this.layers[i]!;
+       if (l.fading || l.refading || this.drawnFade[i] === 1) return false;

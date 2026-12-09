@@ -1,0 +1,17 @@
+gf9e: a new video frame counts as unchanged. Red: engine.idle.test.ts video.
+Run: pnpm mutate gf9e -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws a new video frame
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 364be7e..30f4463 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -660,7 +660,7 @@ export class RenderEngine {
+     }
+     const v = this.video;
+     for (let i = 0; i < MAX_VIDEO_SLOTS; i++)
+-      if (v.version[i] !== this.drawnVideo[i] || v.gen[i] !== this.drawnGen[i]) return false;
++      if (v.gen[i] !== this.drawnGen[i]) return false;
+     const k = this.inputs.clear;
+     for (let i = 0; i < 4; i++) if (k[i] !== this.drawnClear[i]) return false;
+     const px = this.inputs.testPixel;

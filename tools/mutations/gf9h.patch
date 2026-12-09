@@ -1,0 +1,17 @@
+gf9h: a new compositor counts as unchanged (its first frame waits for the floor). Red: engine.idle.test.ts rebuilt compositor.
+Run: pnpm mutate gf9h -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws the first frame of a rebuilt compositor
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 364be7e..0c429b2 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -652,7 +652,7 @@ export class RenderEngine {
+    */
+   private unchanged(c: Compositor, ts: number): boolean {
+     /* @hot */
+-    if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
++    if (!(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
+     for (let i = 0; i < this.layers.length; i++) {
+       const l = this.layers[i]!;
+       if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
