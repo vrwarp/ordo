@@ -511,3 +511,9 @@ Owner answers, 2026-12-09 (Q174-Q176):
 Orchestrator decision, 2026-12-09 (O57):
 
 - **O57.** Answers18's whole unit suite under the heavy lock failed two tests that are not in the packages it changed and that passed alone 3 of 3 times: smartart.test.ts:431's 5 s bound (5152 ms) and apps/hub pptx-rasters-import.test.ts H6, seen once. Per O56 the gate runs epoch 10; tier 1 judges both under the O18 re-run rule. If H6 fails again in the gate, it is diagnosed, not re-run away.
+
+Owner answers, 2026-12-09 (Q177-Q179):
+
+- **O58 (Q178).** Arms J and K keep their hooked window as it is and gain a forced stand-in window: the fallback draw is held back (test-mode hook) so every GO in that window runs the stand-in path that GateFix10 changed. The window is judged against the same 183.3 ms bound; a check that the stand-in path ran on every GO is part of the window, shown red first (it fails when the hold is removed).
+- **O59 (Q179).** The arms gain an env-gated Chrome-trace switch, off by default and test-only. Before epoch 11 it is used to catch a window with GateFix10's run 6 form (a warm beat gap of about 206 ms on a fresh page); a cause in our code is fixed failing-first; if the cause is outside our code, the evidence goes in the notes and the PR's 'Decided by CI' section. Nothing is loosened.
+- **O60 (Q177).** After O58 and O59, the gate runs epoch 11 at the new head. If it stops, the gate returns to the owner.
