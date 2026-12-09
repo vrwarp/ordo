@@ -129,6 +129,10 @@ describe.skipIf(!executablePath)(
       expect(conf.delivered!.decodeEndAt, 'decode end <= span end').toBeLessThanOrEqual(
         conf.delivered!.spanEndAt,
       );
+      // Precondition (O55): the cancel was sent while the job was held after its start, so it reached a running job.
+      expect(conf.cancelled.sentAfterStartMs, 'the cancel was sent mid-job').toBeLessThan(
+        conf.cancelled.holdMs,
+      );
       expect(conf.cancelled.reports, 'a job cancelled mid-decode never reports').toBe(0);
       expect(conf.cancelled.rendered, 'and never reaches the renderer').toBe(0);
       expect(conf.cancelled.spanEnd, 'its span ends').toEqual({ cancelled: true });

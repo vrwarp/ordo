@@ -219,6 +219,25 @@ class Rig {
     this.worker.postMessage({ t: 'stall', ms });
   }
 
+  /**
+   * The worker's test-mode chaos hooks, applied before this resolves: the worker answers a `bitmapCounts` sent after
+   * them on the same port (its messages are handled in order), so a job posted on the link port after this sees them.
+   */
+  async chaos(hooks: { pictureDelay: { ms: number; stage: 'decode' | 'run' | 'deliver' } }): Promise<void> {
+    const id = 1e6 + Math.floor(Math.random() * 1e6);
+    const answered = new Promise<void>((resolve) => {
+      const on = (e: MessageEvent<{ t?: string; id?: number }>) => {
+        if (e.data?.t !== 'bitmapCounts' || e.data.id !== id) return;
+        this.worker.removeEventListener('message', on);
+        resolve();
+      };
+      this.worker.addEventListener('message', on);
+    });
+    this.worker.postMessage({ t: 'chaos', ...hooks });
+    this.worker.postMessage({ t: 'bitmapCounts', id });
+    await answered;
+  }
+
   /** Resolves when `pred` holds over the events, or after `ms`. */
   async until(pred: () => boolean, ms: number): Promise<boolean> {
     const end = performance.now() + ms;
@@ -256,7 +275,14 @@ export type ConformanceResult = {
   spansBeforeWatch: number;
   beatGens: number[];
   delivered: { reportRx: number; spanEndAt: number; decodeEndAt: number; renderedRx: number } | null;
-  cancelled: { reports: number; spanEnd: { cancelled: boolean } | null; rendered: number };
+  cancelled: {
+    reports: number;
+    spanEnd: { cancelled: boolean } | null;
+    rendered: number;
+    /** The job's hold (the chaos hook) and when the cancel was sent after its span start: the cancel came mid-job. */
+    holdMs: number;
+    sentAfterStartMs: number;
+  };
   clock: { beats: number; minLagMs: number; maxNegativeMs: number };
 };
 
@@ -496,6 +522,9 @@ async function picturesIn(n: number, base: number): Promise<string[]> {
   return hashes;
 }
 
+/** The conformance case's hold of its cancelled job, after its start (the cancel must arrive within it). */
+const CANCEL_HOLD_MS = 1500;
+
 const api = {
   /**
    * Conformance subset on the real asset worker (order and counts): no beats or spans before `watch`; beats carry
@@ -535,9 +564,15 @@ const api = {
               renderedRx: rend.rx,
             }
           : null;
-      // Cancel mid-decode: wait for its span start, then cancel at once.
+      // Cancel mid-job: the job starts (its span start), is held CANCEL_HOLD_MS (the chaos hook's 'run' stage), then
+      // decodes for real. The cancel is sent at its span start's receipt, so it reaches the worker while the job runs
+      // (O55: without the hold a small decode often ended before the cancel arrived, and was rightly delivered and
+      // reported; 1 of 40 runs). When the cancel was sent is returned and asserted under the hold.
+      await rig.chaos({ pictureDelay: { ms: CANCEL_HOLD_MS, stage: 'run' } });
       const k2 = rig.picture(2, h2!, 'live');
       await rig.until(() => rig.spans(k2).some((s) => s.phase === 'start'), 10_000);
+      const start2 = rig.spans(k2).find((s) => s.phase === 'start');
+      const sentAt = monoNow();
       rig.cancel([k2]);
       await rig.until(() => rig.spans(k2).some((s) => s.phase === 'end'), 10_000);
       await sleep(500);
@@ -553,6 +588,8 @@ const api = {
           reports: rig.reports(k2).length,
           spanEnd: e2 ? { cancelled: e2.cancelled === true } : null,
           rendered: rig.rendered.filter((r) => r.key === k2).length,
+          holdMs: CANCEL_HOLD_MS,
+          sentAfterStartMs: start2 ? sentAt - start2.at : Number.NaN,
         },
         clock: {
           beats: beats.length,
