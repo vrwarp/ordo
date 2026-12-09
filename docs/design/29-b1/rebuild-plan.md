@@ -228,6 +228,7 @@ Each mutation is a committed patch under tools/mutations/<id>.patch applied by a
 | gf9i | engine idle frames           | no IDLE_REDRAW_MS floor                                                                                                                                      | engine.idle floor                                           |
 | gf9j | engine idle frames           | a frame not drawn uploads no armed content                                                                                                                   | engine.idle uploads                                         |
 | gf9k | engine idle frames           | no contextrestored listener (a blank restored 2D canvas waits for the floor)                                                                                 | engine.idle context restored                                |
+| a18a | render worker frame glue     | a frame skipped because the canvas shows it counts as undrawn for the B1 flip ring (O55: render-frame.ts counts framesDrawn only)                            | render-frame glue                                           |
 
 Unit-only items that remain (listed in the PR as pins, not proofs): the contract-order pin between link send order and stack behaviour on the fakes (real pair covered by C1-int), A2b/U6-style stack cases not reproducible end to end, and anything else the review lens 4 finds without an e2e.
 
