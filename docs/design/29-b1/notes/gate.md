@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1, 2026-12-07 to 2026-12-09)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1, 2026-12-07 to 2026-12-09)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -7,7 +7,76 @@ docs/design/29-b1/gate/ (outside the code key). Ledger:
 (epochs 1-3) stopped in tier 2 or over budget; epoch 4 stopped in tier 1; epoch 5 (O45, the reopened epoch 4 key)
 stopped in tier 2 on arm M's clean-tree baseline; epoch 6 (O47, after the O46 fix) stopped in tier 2 on fx3's
 clean-tree baseline (the mutation runner's 30-minute limit); epoch 7 (O49, after O48) stopped in tier 2 on i1, whose
-Build line could not build the Pages VM in the gate's environment. Nothing in this step fixes a stop.
+Build line could not build the Pages VM in the gate's environment; epoch 8 (O51, after GateFix7) stopped in tier 1
+on one unit test's wall-clock bound. Nothing in this step fixes a stop.
+
+## Epoch 8 (O51): attempt 1 at 89f254503ec9a588 (head 99d9b6f): STOPPED at tier 1 on unit (review2 item 6, 20 s bound)
+
+Worktree /home/user/wt/Gate rebased to 99d9b6f (origin/claude/gallant-cray-w126y8 after GateFix7 and O51); a fresh
+code key, nothing in the ledger before. The machine had rebooted at about 06:39Z (`up 1 min` at 06:40Z, load 0.14,
+only this session's processes). Before the start: /home/user/wt/Gate-mut still held epoch 7's i1 lock
+(`{"id":"i1","pid":16077}`, pid gone, tree clean); `pnpm mutate i1 --revert` there with ORDO_VM_NODE set (the
+reverse apply failed, as the tree was already reverted, and the lock was removed; tree clean). No other change.
+Driver started 06:40:54Z (`gate.mjs run`, O44 and GateFix7 preflights passed, plan d274d72fe5b0cce8; output scratchpad
+b1r/gate/driver-0641.out). It exited 2 at 06:51:30Z with `GATE STOP tier 1 unit #0: fail`. Logs are the
+`89f254503ec9a588-*` files under scratchpad b1r/gate/logs/. The stop is sticky at this code key.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | not run | 0    | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | STOP    | 3    | 1        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | not run | 0    | 0        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 10.59 min. Tier 1 (with the switch): lint 0 (0.06 min), typecheck 0 (2.23), unit 1 (8.30, the O18
+re-run alone included). Build and bundle were not reached.
+
+### The stop: apps/hub/test/review2.test.ts item 6 took 21.8 s against its 20 s bound, and 20.1 s alone
+
+Whole suite (`Test Files 1 failed | 628 passed (629)`, `Tests 1 failed | 8024 passed | 1 skipped (8026)`, load1 10.08
+at its start, just after typecheck):
+
+```
+   × item 6: a runaway parse fails inside its worker > fails the task with a clear message within seconds and replaces the worker 21772ms
+     → expected 21759 to be less than 20000
+ ❯ apps/hub/test/review2.test.ts:455:18
+    455|       expect(ms).toBeLessThan(budgetMs(20_000));
+```
+
+The driver's O18 re-run of that test alone (06:51:06Z) failed too, so the stop is not a load void:
+
+```
+   × item 6: a runaway parse fails inside its worker > fails the task with a clear message within seconds and replaces the worker 20127ms
+     → expected 20118 to be less than 20000
+```
+
+Diagnosis (nothing changed; flip ring and traces do not apply, no browser ran):
+
+- The test runs fixtures/oom.worker.mjs in a CpuPool worker with `resourceLimits` 512 MB old space
+  (apps/hub/src/pool.ts:86) and measures, by the wall clock, how long V8 takes to fill the heap and the pool to report
+  the out-of-memory error. The bound is `budgetMs(20_000)`: 20 s here (TIME_SCALE 1; no CI or ORDO_TEST_TIME_SCALE in
+  the gate). The work is GC-bound, single-threaded, and scales with the machine's speed.
+- No product or test code changed since epoch 7: `git diff --stat 22dc98c 99d9b6f` outside docs/design/29-b1/ is
+  tools/mutate.mjs and tools/mutate.runner.test.ts only (GateFix7).
+- The same test in every earlier gate's tier 1 (the unit JSON reports): 16.6 s (54f353d8, epoch 1), 13.8 (d44fb582),
+  13.5 (d7e75f5b), 13.8 (7bd33692), 13.5 (09c63ec3), 15.5 s (9d9b012a, epoch 7, 03:14Z). Now 21.8.
+- Three more runs alone, idle, under the heavy lock (06:52-06:53Z, `vitest run apps/hub/test/review2.test.ts -t
+  "runaway parse"`): 21.0, 21.1, 20.4 s, all over 20 s. It fails every time on this machine as it is now, not now
+  and then.
+- The whole box is slower since the reboot, not only this test. Tier 1 across all gates: typecheck 1.49-1.99 min
+  before, 2.23 now (the slowest yet); unit 6.11-7.59 min before, 8.30 now. This test went from 15.5 s to about 21 s
+  (+35%), typecheck from 1.68 to 2.23 min (+33%) since epoch 7 at the same product code. The CPU reports `Intel(R)
+  Xeon(R) Processor @ 2.10GHz`, 4 CPUs, 16 GB, no swap; earlier notes do not record the model, so whether the VM
+  landed on another host cannot be shown. The evidence is the matching slowdown of unrelated CPU-bound work.
+- So the stop is this machine's speed against a fixed wall-clock bound, in a test whose margin was 3.4-6.5 s
+  before (17-33% of the bound). It is not a product regression. The test already says how to run it on a slower
+  machine (`ORDO_TEST_TIME_SCALE`, timing.test-util.ts), but the gate's plan does not set it, and setting it would
+  loosen a bound. Not done here. CPU steal since the boot is about 1% (`/proc/stat`, 06:54Z), so it is the host's
+  speed, not other guests' load.
+- Evidence: scratchpad b1r/gate/logs/89f254503ec9a588-t1-unit-00-try1.log and .json (the whole suite),
+  `...-try1-o18-0.log` (the re-run alone), and b1r/gate/diag-e8a1/isolated.txt (the three idle runs).
+- Under O51 the gate returns to the owner. The stop is sticky at 89f254503ec9a588. `reopen` refuses it (it is not a
+  docs-only lint stop), so another epoch needs a code change (a new key) or a named decision.
 
 ## Epoch 7 (O49): attempt 1 at 9d9b012ae298c1ca (head 22dc98c): STOPPED at tier 2 on i1 (NOT RESTORED, exit 3)
 
@@ -842,3 +911,18 @@ are outside the code key. Plan hash at gate-start: c998b38937fd9a45 (`sha(JSON.s
 - (non-blocking; owner) Arm L on the no-LibreOffice hub failed its tier-0 timing run (hooked window, 2 of 13 lost,
   stand-in holds in bound). Tier 4 was not reached, so it is not judged; say whether it is looked at before the next
   epoch.
+
+## Open items (epoch 8)
+
+- Tiers 0, 2 and 3 not run at 89f254503ec9a588 (the tier 1 stop is sticky).
+
+## Asks (epoch 8)
+
+- Q (blocking): epoch 8 stopped in tier 1 because apps/hub/test/review2.test.ts item 6 (runaway parse, 20 s
+  wall-clock bound) takes 20.1-21.8 s on this machine since its 06:39Z reboot. Its earlier gates took 13.5-16.6 s, and
+  typecheck and the whole suite are about a third slower too, with the same product code. The gate cannot go on at
+  this key. Steal time since the boot is about 1% (/proc/stat at 06:54Z), so the slowdown is not other guests'
+  load, and a CPU-time bound (`cpuMs`) would likely grow alike. Options for the owner: (a) run epoch 9 on a machine
+  of the earlier speed (needs a new key or a named reopen of this one); (b) a named decision for this machine's
+  speed on this one bound; (c) another decision. Nothing is loosened here.
+  Not decided here.
