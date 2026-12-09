@@ -1839,24 +1839,27 @@ export function pictureArms(o: ArmsOptions): void {
     /**
      * O58: the forced stand-in window judged as the hooked one (the same 183.3 ms bound, none lost, none superseded,
      * a stand-in never the end state, the rank) and, as part of the window, a check that the stand-in path ran on
-     * every GO (each GO's first flip is its stand-in: `standInPathMisses`). `allowHeld` (arm K): a GO whose picture
-     * the renderer already held at the GO (the link sent no live job for that GO: it flips the held picture at once, no
-     * race, so no hook can give it a stand-in: K's revisits and +1 steps) must show that picture first instead.
+     * every GO (each GO's first flip is its stand-in: `standInPathMisses`). `pictureFirst` (arm K): a GO whose
+     * picture was on screen before its give-up fired needed no stand-in (held at the GO, or its armed picture in
+     * flight landed first: K's revisits and +1 steps, which no hook reaches) and is counted apart; arm J allows none.
      */
     function judgeForced(
       arm: string,
       w: { s: Snap; t0: number; takenAt: number },
-      allowHeld: boolean,
+      pictureFirst: boolean,
     ): { count: string; fails: string[] } {
       const j = judgeScripted(arm, w, true);
       const gos = goMarks(w.s, w.t0);
-      const sent = new Set(
-        w.s.trace.records.filter((r) => r.kind === 'send' && r.role === 'live').map((r) => r.go),
+      const gu = new Map<number, number>();
+      for (const r of giveupMarks(w.s.trace))
+        if (r.gen !== undefined && !gu.has(r.gen)) gu.set(r.gen, r.mono);
+      const r = standInPathMisses(
+        arm,
+        classify(arm, w),
+        pictureFirst ? (i: number) => gu.get(gos[i]!.gen) : undefined,
       );
-      const heldAtGo = allowHeld ? (i: number) => !sent.has(gos[i]!.gen) : undefined;
-      const r = standInPathMisses(arm, classify(arm, w), heldAtGo);
       console.log(
-        `${arm}: stand-in path on ${gos.length - r.held - r.misses.length} of ${gos.length} GOs, picture held at the GO ${r.held}${allowHeld ? '' : ' (none allowed)'}`,
+        `${arm}: stand-in path on ${gos.length - r.pictureFirst - r.misses.length} of ${gos.length} GOs, picture before the give-up ${r.pictureFirst}${pictureFirst ? '' : ' (none allowed)'}`,
       );
       for (const m of r.misses) console.log(m);
       return { count: j.count, fails: [...j.fails, ...r.misses] };
@@ -1916,8 +1919,8 @@ export function pictureArms(o: ArmsOptions): void {
     /**
      * Arm K (RECONSTRUCTION, as J): revisits (A, B, A, B: a late result of the first visit must never serve the
      * second, gen matching) and jumps of +5/-7 to unprepared cues, without and with the late-picture hook, then
-     * (O58) the forced stand-in window as J's, where a GO whose picture is held at the GO (the revisits and +1 steps:
-     * no race runs) must show that picture first and every other GO its stand-in.
+     * (O58) the forced stand-in window as J's, where a GO whose picture is on screen before its give-up (the revisits
+     * and +1 steps: held at the GO, or the armed picture landing first) needs no stand-in; every other GO shows it.
      */
     for (const res of ['1920x1080', RES_4K])
       nightly(
