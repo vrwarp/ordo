@@ -1,0 +1,17 @@
+a19a: (O58, Q178) the forced stand-in window of arms J and K without its hold: the fallback draw is not held back (no test-mode fallbackDelay), so the 5 ms fallback can flip before the 150 ms give-up and a GO whose picture is not on screen before its give-up shows the fallback, not its stand-in. Red: e2e/prerender.spec.ts 'arm J: ...' and 'arm K: ...' on the forced window's own check (a GO whose first flip was not its stand-in).
+Run: pnpm mutate a19a -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm [JK]: " --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm J: random-order GOs: none lost, never stale, live jobs first
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm K: revisits and jumps: none lost, a first visit never serves a revisit
+
+diff --git a/e2e/prerender-arms.ts b/e2e/prerender-arms.ts
+index 8856ad3..f658d7a 100644
+--- a/e2e/prerender-arms.ts
++++ b/e2e/prerender-arms.ts
+@@ -1833,7 +1833,6 @@ export function pictureArms(o: ArmsOptions): void {
+     /** O58: the forced stand-in window's hooks (pictures held FORCED_PICTURE_MS and the held fallback). */
+     async function forcedHooks(p: Page): Promise<void> {
+       await hook(p, 'pictureDelay', FORCED_PICTURE_MS, 'decode');
+-      await hook(p, 'fallbackDelay', FORCED_FALLBACK_MS);
+     }
+ 
+     /**
