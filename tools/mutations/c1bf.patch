@@ -4,15 +4,15 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > base-path content held \('other'\) is neither kept nor traced; kept keys stay bounded
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 83cd45d..32cac2a 100644
+index 68450d5..3fffacc 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -791,7 +791,7 @@ export class PictureLink implements PictureClient {
+@@ -817,7 +817,7 @@ export class PictureLink implements PictureClient {
        if (kept) this.slot.delete(m.layer);
      } else kept = this.stack.delete(m.key);
      // Like `held`: the base path's content is not traced; a key kept here, or a picture or stand-in refused, is.
 -    if (kept || m.key.startsWith('pic|') || m.key.startsWith('si:'))
 +    if (kept || m.key.startsWith('pic|') || m.key.startsWith('si:') || true)
-       this.d.trace.emit({ kind: 'gone', key: m.key, cue: -1 });
-     // A 'refused' picture is not failed here: the render worker also refuses one its stack did not keep (a transient),
-     // and since review performance-1 the asset worker decodes every picture it sends to fit the frame.
+       this.d.trace.emit({
+         kind: 'gone',
+         key: m.key,

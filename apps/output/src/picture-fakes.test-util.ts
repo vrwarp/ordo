@@ -14,6 +14,7 @@ import {
   type MonoMs,
   PICTURE_MAX_HEIGHT,
   PICTURE_MAX_WIDTH,
+  type PictureGone,
   type PictureJob,
   type PictureReport,
   RANK_LIVE_FALLBACK,
@@ -236,6 +237,9 @@ export class FakeRenderSide implements RenderSide {
   private pending: Pending[] = [];
   private heldSeq = 0;
   private expectCue = -1;
+  /** cue-flip.ts GateFix10: the newest GO seen whose own expectFlip or flipCue has not come (-1 none), and its go. */
+  private goCue = -1;
+  private seenGo = 0;
   private created = 0;
   private closed = 0;
   private nPresents = 0;
@@ -292,8 +296,18 @@ export class FakeRenderSide implements RenderSide {
     at: number,
     slot: 'stack' | 'standIn',
     why: 'evicted' | 'refused' | 'released',
+    refusal?: PictureGone['refusal'],
   ): void {
-    this.out.push({ t: 'pictureGone', layer, key, at, seq: this.heldSeq++, slot, why });
+    this.out.push({
+      t: 'pictureGone',
+      layer,
+      key,
+      at,
+      seq: this.heldSeq++,
+      slot,
+      why,
+      ...(refusal ? { refusal } : {}),
+    });
   }
 
   /** A stack key leaves without having been live: closed, and reported gone unless it was shown. */
@@ -311,9 +325,13 @@ export class FakeRenderSide implements RenderSide {
   }
 
   /** Close every slot whose owner is neither a held cue nor the expected cue (D3, O5). */
+  /** Whether `cue` may own a stand-in slot: a held cue, the expected cue, or the GO seen (cue-flip.ts, GateFix10). */
+  private ownsSlot(cue: number): boolean {
+    return cue !== -1 && (this.isHeldCue(cue) || cue === this.expectCue || cue === this.goCue);
+  }
+
   private prune(at: number): void {
-    for (const [i, l] of this.layers)
-      if (l.slot && !this.isHeldCue(l.slot.cue) && l.slot.cue !== this.expectCue) this.releaseSlot(i, l, at);
+    for (const [i, l] of this.layers) if (l.slot && !this.ownsSlot(l.slot.cue)) this.releaseSlot(i, l, at);
   }
 
   offer(layer: number, key: string, at: number, o: OfferOpts = {}): void {
@@ -328,7 +346,7 @@ export class FakeRenderSide implements RenderSide {
     if (isStandInKey(key)) {
       // D2: a stand-in key never enters the stacks.
       this.closed++;
-      this.gone(layer, key, at, 'stack', 'refused');
+      this.gone(layer, key, at, 'stack', 'refused', 'standin-key');
       return;
     }
     if (key !== '' && key === l.live) {
@@ -344,7 +362,7 @@ export class FakeRenderSide implements RenderSide {
           // The queue holds a protected target: the newcomer is let go, never held.
           if (key !== '') {
             this.closed++;
-            this.gone(layer, key, at, 'stack', 'refused');
+            this.gone(layer, key, at, 'stack', 'refused', 'stack');
           }
           return;
         }
@@ -377,12 +395,19 @@ export class FakeRenderSide implements RenderSide {
 
   private offerStandIn(layer: number, key: string, cue: number, at: number, o: OfferOpts): void {
     const l = this.layer(layer);
-    const owner = cue !== -1 && (this.isHeldCue(cue) || cue === this.expectCue);
+    const owner = this.ownsSlot(cue);
     // O5: the held cue's stand-in is never displaced by another cue's.
     const blocked = l.slot !== null && l.slot.cue !== cue && this.isHeldCue(l.slot.cue);
     if (!isStandInKey(key) || !owner || blocked) {
       this.closed++;
-      this.gone(layer, key, at, 'standIn', 'refused');
+      this.gone(
+        layer,
+        key,
+        at,
+        'standIn',
+        'refused',
+        !isStandInKey(key) ? 'malformed' : !owner ? 'not-owner' : 'slot-held',
+      );
       return;
     }
     if (l.slot) {
@@ -422,6 +447,7 @@ export class FakeRenderSide implements RenderSide {
           else l.expectKey2 = x.key;
         }
         this.expectCue = m.cue;
+        this.goCue = -1;
         this.prune(at);
         return;
       case 'flipCue': {
@@ -456,11 +482,16 @@ export class FakeRenderSide implements RenderSide {
           }
         }
         this.pending.push({ cue: m.cue, seq: m.seq, go: m.go, layers: m.layers.map((x) => ({ ...x })) });
+        if (m.cue === this.goCue) this.goCue = -1;
         this.out.push({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'ok' });
         this.prune(at);
         return;
       }
       case 'goSeen':
+        if (m.go !== this.seenGo) {
+          this.seenGo = m.go;
+          this.goCue = m.cue;
+        }
         // cue-flip.ts `goSeen`: an older B1 cue's pending flip of the slide layer (1 in these rigs), or its pending
         // stand-in flip on any layer, is dropped at the GO's receipt; it settles superseded on the next frame.
         for (const [i, l] of this.layers) {

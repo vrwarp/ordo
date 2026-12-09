@@ -298,13 +298,22 @@ export function renderSideContract(
         const out = r.take();
         expect(heldMsgs(out)).toEqual([]);
         expect(goneMsgs(out)).toEqual([
-          expect.objectContaining({ layer: 1, key: SI, at: 1, slot: 'standIn', why: 'refused' }),
+          expect.objectContaining({
+            layer: 1,
+            key: SI,
+            at: 1,
+            slot: 'standIn',
+            why: 'refused',
+            refusal: 'not-owner',
+          }),
         ]);
         expect(r.standIn(1)).toBe('');
         expect(r.bitmaps()).toEqual({ created: 1, closed: 1 });
         const r2 = make(); // no expectFlip at all: the same answer
         r2.offer(1, SI, 0, { standIn: { cue: 1 } });
-        expect(goneMsgs(r2.take())[0]?.why).toBe('refused');
+        expect(goneMsgs(r2.take())[0]).toEqual(
+          expect.objectContaining({ why: 'refused', refusal: 'not-owner' }),
+        );
         expect(r2.bitmaps()).toEqual({ created: 1, closed: 1 });
       },
     );
@@ -386,18 +395,64 @@ export function renderSideContract(
       },
     );
 
-    needs('slot')(
+    needs('slot', 'gone')(
       'S5b O5: the held cue outranks the expected cue: its stand-in survives the next expectFlip',
       () => {
         const r = make();
         withStandIn(r); // cue 1 expected, SI in the slot
         flip(r, { seq: 1, cue: 1, go: 1, layers: [si(1)], at: 150 }, 10); // cue 1 held (the GO, +150 pending)
         exp(r, 2, 0, [{ layer: 1, key: 'N' }], 20); // the next cue's arm (go 0) after the ack (D4)
+        r.take();
         r.offer(1, standInKey('G'), 21, { standIn: { cue: 2 } }); // the expected cue's stand-in: refused
+        expect(goneMsgs(r.take())).toEqual([
+          expect.objectContaining({ key: standInKey('G'), why: 'refused', refusal: 'slot-held' }),
+        ]);
         expect(r.standIn(1)).toBe(SI);
         r.frame(156, 16);
         expect(r.held(1).live).toBe(SI);
         expect(flipsOf(r, 200)).toHaveLength(1);
+      },
+    );
+
+    needs('slot', 'gone')(
+      "S5c GateFix10: a GO's live stand-in that overtakes its expectFlip (the asset port is not ordered with the link port) is kept for the GO's cue seen by goSeen, and flips at the give-up",
+      () => {
+        const r = make();
+        exp(r, 8, 0, [{ layer: 1, key: 'N' }], 0); // the armed cue 8 (the GO below jumps elsewhere)
+        r.offer(1, standInKey('E'), 1, { standIn: { cue: 8 }, what: 'standin', job: 3 }); // cue 8's armed stand-in
+        r.take();
+        r.send({ t: 'goSeen', cue: 1, go: 5 }, 10); // a GO to cue 1 reached the link: nothing of cue 1 is held
+        r.offer(1, SI, 12, { standIn: { cue: 1 }, what: 'standin', job: 9 }); // its live stand-in, before the expectFlip
+        const out = r.take();
+        expect(goneMsgs(out)).toEqual([
+          expect.objectContaining({ key: standInKey('E'), slot: 'standIn', why: 'evicted' }),
+        ]);
+        expect(heldMsgs(out)).toEqual([expect.objectContaining({ key: SI, slot: 'standIn', cue: 1 })]);
+        exp(r, 1, 5, [{ layer: 1, key: 'P' }], 13); // the GO's own expectFlip: the slot stays
+        r.frame(17, 16);
+        expect(r.standIn(1)).toBe(SI);
+        expect(goneMsgs(r.take())).toEqual([]);
+        flip(r, { seq: 1, cue: 1, go: 5, layers: [si(1)], at: 160 }, 160); // the give-up
+        expect(acks(r.take())).toEqual([expect.objectContaining({ seq: 1, outcome: 'ok' })]);
+        r.frame(167, 16);
+        expect(r.held(1).live).toBe(SI);
+      },
+    );
+
+    needs('slot', 'gone')(
+      'S5d GateFix10: the GO seen owns the slot only until its own messages: a stand-in of an older cue is still refused',
+      () => {
+        const r = make();
+        r.send({ t: 'goSeen', cue: 1, go: 5 }, 10);
+        r.offer(1, standInKey('E'), 11, { standIn: { cue: 8 }, what: 'standin' }); // not the GO's cue
+        expect(goneMsgs(r.take())).toEqual([
+          expect.objectContaining({ key: standInKey('E'), why: 'refused', refusal: 'not-owner' }),
+        ]);
+        exp(r, 2, 0, [{ layer: 1, key: 'N' }], 12); // a newer expectFlip (an arm): cue 2 is the expected cue now
+        r.offer(1, SI, 13, { standIn: { cue: 1 }, what: 'standin' }); // a late stand-in of the GO's cue
+        expect(goneMsgs(r.take())).toEqual([
+          expect.objectContaining({ key: SI, why: 'refused', refusal: 'not-owner' }),
+        ]);
       },
     );
 
@@ -451,7 +506,7 @@ export function renderSideContract(
         const out = r.take();
         expect(heldMsgs(out)).toEqual([]);
         expect(goneMsgs(out)).toEqual([
-          expect.objectContaining({ key: 'si:x', slot: 'stack', why: 'refused' }),
+          expect.objectContaining({ key: 'si:x', slot: 'stack', why: 'refused', refusal: 'standin-key' }),
         ]);
         expect(r.held(1)).toEqual({ live: '', armed: '', queued: '' });
         expect(r.bitmaps()).toEqual({ created: 1, closed: 1 });
@@ -573,7 +628,9 @@ export function renderSideContract(
         r.offer(1, 'R', 4);
         const out = r.take();
         expect(heldMsgs(out)).toEqual([]);
-        expect(goneMsgs(out)).toEqual([expect.objectContaining({ key: 'R', slot: 'stack', why: 'refused' })]);
+        expect(goneMsgs(out)).toEqual([
+          expect.objectContaining({ key: 'R', slot: 'stack', why: 'refused', refusal: 'stack' }),
+        ]);
         expect(r.held(1)).toEqual({ live: '', armed: 'P', queued: 'Q' });
       },
     );

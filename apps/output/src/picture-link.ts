@@ -818,7 +818,14 @@ export class PictureLink implements PictureClient {
     } else kept = this.stack.delete(m.key);
     // Like `held`: the base path's content is not traced; a key kept here, or a picture or stand-in refused, is.
     if (kept || m.key.startsWith('pic|') || m.key.startsWith('si:'))
-      this.d.trace.emit({ kind: 'gone', key: m.key, cue: -1 });
+      this.d.trace.emit({
+        kind: 'gone',
+        key: m.key,
+        cue: -1,
+        why: m.why,
+        slot: m.slot,
+        ...(m.refusal ? { refusal: m.refusal } : {}),
+      });
     // A 'refused' picture is not failed here: the render worker also refuses one its stack did not keep (a transient),
     // and since review performance-1 the asset worker decodes every picture it sends to fit the frame.
   }

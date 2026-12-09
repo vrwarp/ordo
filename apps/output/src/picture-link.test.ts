@@ -1266,6 +1266,34 @@ describe.each<Pair>(['fake', 'real'])(
       expect((t.pl as unknown as { stack: Set<string> }).stack.has('pic|99')).toBe(true);
     });
 
+    it("a 'gone' record carries the report's why, slot and refusal (GateFix10: which rule refused a stand-in)", () => {
+      const t = rig();
+      t.pl.onGone({
+        t: 'pictureGone',
+        layer: LAYER,
+        key: 'si:sl|a|1',
+        at: 0,
+        seq: 1,
+        slot: 'standIn',
+        why: 'refused',
+        refusal: 'not-owner',
+      });
+      t.pl.onGone({
+        t: 'pictureGone',
+        layer: LAYER,
+        key: 'pic|b|1920',
+        at: 0,
+        seq: 2,
+        slot: 'stack',
+        why: 'evicted',
+      });
+      expect(t.records('gone')).toEqual([
+        expect.objectContaining({ key: 'si:sl|a|1', why: 'refused', slot: 'standIn', refusal: 'not-owner' }),
+        expect.objectContaining({ key: 'pic|b|1920', why: 'evicted', slot: 'stack' }),
+      ]);
+      expect(t.records('gone')[1]).not.toHaveProperty('refusal');
+    });
+
     it('a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO (guidance 62)', () => {
       const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 120 : 60) });
       t.watch();

@@ -19,6 +19,7 @@ const FULL: Omit<TraceInput, 'kind' | 'key' | 'cue'> = {
   what: 'picture',
   flipSeq: 3,
   why: 'giveup',
+  slot: 'standIn',
   shown: 'standin',
   goAt: null,
   windowMs: 200,
@@ -78,6 +79,7 @@ describe('B1 link trace (guidance 62 T1, O9)', () => {
         'pcancel',
         'slice',
         'ping',
+        'gone',
       ]),
     );
     for (const kind of kinds) {

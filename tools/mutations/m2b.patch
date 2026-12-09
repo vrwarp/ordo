@@ -5,15 +5,15 @@ Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > a multi-layer cue: the next cue armed between expectFlip and flip evicts none of the layers; all flip on one frame
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
-index 90b987b..1bce820 100644
+index d58dbc2..dce6f22 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -305,7 +305,7 @@ export class CueFlips<B> {
+@@ -340,7 +340,7 @@ export class CueFlips<B> {
        this.dropLateHolds();
      }
      for (const ls of this.host.layers) ls.expectFlip('');
 -    for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
 +    for (const x of m.layers.slice(0, 1)) this.host.layers[x.layer]?.expectFlip(x.key);
      this.expectCue = m.cue;
-     this.prune(at);
-   }
+     // The GO's own message (or a newer arm): the expected cue says who owns the slot from here (GateFix10).
+     this.goCue = -1;

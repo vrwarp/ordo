@@ -3,14 +3,15 @@ Run: pnpm mutate ab14 -- npx vitest run apps/output/src/render-side.contract.tes
 Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S8 a stand-in key without standIn is refused; stand-in content is never a stack key
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index d58dbc2..518dfde 100644
 --- a/packages/renderer/src/cue-flip.ts
 +++ b/packages/renderer/src/cue-flip.ts
-@@ -130,7 +130,7 @@
+@@ -199,7 +199,7 @@ export class CueFlips<B> {
        return;
      }
      const ls = this.host.layers[layer];
 -    if (ls && c.key !== '' && isStandInKey(c.key)) {
 +    if (ls && c.key === 'never' && isStandInKey(c.key)) {
        this.host.close(c);
-       this.gone(layer, c.key, at, 'stack', 'refused');
+       this.gone(layer, c.key, at, 'stack', 'refused', 'standin-key');
        return;

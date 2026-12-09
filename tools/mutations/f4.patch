@@ -5,14 +5,16 @@ Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake
 Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S5 the slot is released when its cue presents a picture, and when a newer cue is expected
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index d6dbdd4..2ccebe9 100644
 --- a/apps/output/src/picture-fakes.test-util.ts
 +++ b/apps/output/src/picture-fakes.test-util.ts
-@@ -305,7 +305,7 @@
-   /** Close every slot whose owner is neither a held cue nor the expected cue (D3, O5). */
+@@ -331,7 +331,8 @@ export class FakeRenderSide implements RenderSide {
+   }
+ 
    private prune(at: number): void {
-     for (const [i, l] of this.layers)
--      if (l.slot && !this.isHeldCue(l.slot.cue) && l.slot.cue !== this.expectCue) this.releaseSlot(i, l, at);
-+      if (l.slot && l.slot.cue !== this.expectCue) this.releaseSlot(i, l, at);
+-    for (const [i, l] of this.layers) if (l.slot && !this.ownsSlot(l.slot.cue)) this.releaseSlot(i, l, at);
++    for (const [i, l] of this.layers)
++      if (l.slot && l.slot.cue !== this.expectCue && l.slot.cue !== this.goCue) this.releaseSlot(i, l, at);
    }
  
    offer(layer: number, key: string, at: number, o: OfferOpts = {}): void {

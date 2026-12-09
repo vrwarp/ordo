@@ -3,13 +3,14 @@ Run: pnpm mutate f2 -- npx vitest run apps/output/src/picture-contract.test.ts
 Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S2 a stand-in for a cue that does not own the slot is refused and its bitmap closed
 
 diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index d6dbdd4..ececcf4 100644
 --- a/apps/output/src/picture-fakes.test-util.ts
 +++ b/apps/output/src/picture-fakes.test-util.ts
-@@ -369,7 +369,7 @@
+@@ -395,7 +395,7 @@ export class FakeRenderSide implements RenderSide {
  
    private offerStandIn(layer: number, key: string, cue: number, at: number, o: OfferOpts): void {
      const l = this.layer(layer);
--    const owner = cue !== -1 && (this.isHeldCue(cue) || cue === this.expectCue);
+-    const owner = this.ownsSlot(cue);
 +    const owner = true;
      // O5: the held cue's stand-in is never displaced by another cue's.
      const blocked = l.slot !== null && l.slot.cue !== cue && this.isHeldCue(l.slot.cue);

@@ -18,6 +18,7 @@ import type {
   JobRank,
   JobSlice,
   JobSpan,
+  GoneRefusal,
   PictureGone,
   PictureHeld,
   PictureReport,
@@ -227,8 +228,8 @@ export const LINK_TRACE_RECORDS = 131_072;
  * The link trace's kinds. 'go': the GO received (`mono` = the receipt = the 150 ms anchor; `dup` on a second copy
  * of the same GO; a first send for a cue already live counts as a GO with `mono` = the send). 'pcancel': any ranked
  * non-fallback job cancelled (`jobKind` says which; its span still ends only at the worker's 'jobend'). 'standin':
- * the link sent a flipCue that targets a stand-in (`why` 'giveup' or a StallWhy). 'gone': a `pictureGone` read.
- * 'beatgap' (O11): the current generation's longest gap between consecutive beats grew (`gapMs`, on the beats' own
+ * the link sent a flipCue that targets a stand-in (`why` 'giveup' or a StallWhy). 'gone': a `pictureGone` read
+ * (its `why`, `slot` and `refusal`, GateFix10). 'beatgap' (O11): the current generation's longest gap between consecutive beats grew (`gapMs`, on the beats' own
  * `at`; `fresh` when the gap began before the generation's first job end), so a run's longest warm and fresh gaps
  * are the last such records of each kind; a warm gap that is one known one-turn draw carries `drawMs` (Q147), and
  * the longest warm gap WITHOUT it (bare) has records of its own. 'ping' (Q146): one record a watchdog ping, at its
@@ -278,7 +279,11 @@ export type LinkTraceRecord = {
   rank?: JobRank;
   what?: ContentWhat;
   flipSeq?: number;
-  why?: 'giveup' | StallWhy;
+  /** 'standin': 'giveup' or a StallWhy; 'gone': the report's `why` (GateFix10). */
+  why?: 'giveup' | StallWhy | PictureGone['why'];
+  /** 'gone': the report's slot, and with `why` 'refused' which rule refused it (GateFix10). */
+  slot?: PictureGone['slot'];
+  refusal?: GoneRefusal;
   /** 'giveup': what the link could flip at the due time. */
   shown?: 'standin' | 'none';
   /** 'admit': the window's GO time (null: the window was cleared) and half-width. */
@@ -339,7 +344,7 @@ export const TRACE_REQUIRED = {
   arm: [],
   flip: ['go', 'what', 'flipSeq'],
   held: ['job', 'what'],
-  gone: [],
+  gone: ['why', 'slot'],
   giveup: ['go', 'shown', 'lateness'],
   fbstart: ['job', 'go'],
   fbcancel: ['job', 'go'],

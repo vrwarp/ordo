@@ -454,7 +454,18 @@ export type PictureGone = {
   seq: number;
   slot: 'stack' | 'standIn';
   why: 'evicted' | 'refused' | 'released';
+  /** Which rule refused it (only with `why` 'refused'; diagnostics: the link trace's `gone` record carries it). */
+  refusal?: GoneRefusal;
 };
+
+/**
+ * Which rule refused an offer (`PictureGone.refusal`). A stand-in: 'not-owner' (its cue is neither a held cue nor
+ * the expected cue, D3), 'slot-held' (the layer's slot belongs to another held cue, O5), 'malformed' (no such layer,
+ * or a key that is not a stand-in key), 'host' (the engine did not keep it: not a bitmap). A stack offer:
+ * 'standin-key' (a stand-in key without `standIn`, D2), 'stack' (the layer let it go: behind a protected queue),
+ * 'fit' (a picture or stand-in that does not fit the frame, refused before the stacks see it).
+ */
+export type GoneRefusal = 'not-owner' | 'slot-held' | 'malformed' | 'host' | 'standin-key' | 'stack' | 'fit';
 
 /**
  * One record of the render flip ring. 'go': a flip requested (`flipCue` RECEIVED, not the operator's GO: the hold

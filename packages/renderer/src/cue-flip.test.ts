@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CueFlips } from './cue-flip.ts';
+import { GO_COUNTER_INTS, GoCounterReader, GoCounterWriter } from './go-counter.ts';
 import type { ContentWhat, FlipCue, FlipLayer, FromRenderPicture } from './picture-contract.ts';
 import { FlipRing } from './ring.ts';
 import { LAYERS, LayerStack, SRC_BITMAP } from './stacks.ts';
@@ -654,6 +655,29 @@ describe('CueFlips', () => {
     ]);
   });
 
+  it("GateFix10: a GO's live stand-in that comes before any message of the GO is kept when the link's GO counter shows the GO", () => {
+    const t = setup();
+    const buf = new SharedArrayBuffer(GO_COUNTER_INTS * Int32Array.BYTES_PER_ELEMENT);
+    const w = new GoCounterWriter(buf);
+    t.cf.goGuard(new GoCounterReader(buf));
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'N' }], cue: 8, go: 0 }); // the armed cue 8
+    w.write(7, 3); // a GO to cue 7 reached the link; its goSeen and expectFlip are still on their way
+    t.standIn(1, 'si:7', 7);
+    expect(
+      t.take().map((m) => [m.t, 'key' in m ? m.key : '', m.t === 'pictureGone' ? m.refusal : '']),
+    ).toEqual([['pictureHeld', 'si:7', '']]);
+    expect(
+      t
+        .records()
+        .filter((r) => r.kind === 'seen')
+        .map((r) => [r.cue, r.go, r.frames]),
+    ).toEqual([[7, 3, 1]]);
+    t.cf.goSeen({ t: 'goSeen', cue: 7, go: 3 }); // the message, later: the same GO, nothing more
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P' }], cue: 7, go: 3 });
+    expect(t.layers[1]!.standInKey).toBe('si:7');
+    expect(t.take()).toEqual([]);
+  });
+
   it("a GO seen drops an older cue's pending stand-in flip on any layer and keeps the GO's own cue's pending flip", () => {
     const t = setup();
     t.offer(1, 'A');
@@ -859,6 +883,25 @@ describe('CueFlips', () => {
       ['pictureHeld', 'B', ''],
     ]);
     expect(out.map((m) => ('seq' in m ? m.seq : -1))).toEqual([1, 2]);
+  });
+
+  it('every refusal names its rule (GateFix10: the link trace says which one fired)', () => {
+    const t = setup();
+    const refusals = () =>
+      t.take().flatMap((m) => (m.t === 'pictureGone' ? [[m.key, m.slot, m.why, m.refusal]] : []));
+    t.standIn(1, 'si:a', 4); // cue 4 is neither held nor expected
+    expect(refusals()).toEqual([['si:a', 'standIn', 'refused', 'not-owner']]);
+    t.cf.expectFlip({ t: 'expectFlip', layers: [{ layer: 1, key: 'P' }], cue: 4, go: 4 });
+    t.cf.offer(1, { key: 'si:b', kind: SRC_BITMAP, bitmap: null }, 5, { standIn: { cue: 4 } }); // no bitmap
+    expect(refusals()).toEqual([['si:b', 'standIn', 'refused', 'host']]);
+    t.standIn(1, 'plain', 4); // not a stand-in key
+    t.standIn(9, 'si:c', 4); // no such layer
+    expect(refusals()).toEqual([
+      ['plain', 'standIn', 'refused', 'malformed'],
+      ['si:c', 'standIn', 'refused', 'malformed'],
+    ]);
+    t.cf.refuse(1, { key: 'pic|d', kind: SRC_BITMAP, bitmap: { id: 'pic|d' } }, 6); // does not fit the frame
+    expect(refusals()).toEqual([['pic|d', 'stack', 'refused', 'fit']]);
   });
 
   it('a key that was shown is never reported gone', () => {

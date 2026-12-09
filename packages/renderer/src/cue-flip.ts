@@ -4,6 +4,7 @@ import {
   type FlipCue,
   type FlipLayer,
   type FromRenderPicture,
+  type GoneRefusal,
   type GoSeen,
   isStandInKey,
   monoNow,
@@ -66,7 +67,8 @@ function worse(a: ContentWhat, b: ContentWhat): ContentWhat {
  *   stand-in, so an older cue never shows after a newer one. A stand-in flip already pending for the cue is not
  *   requested twice (a double give-up: 'ok', no second flip).
  * - The stand-in slot (D3, O5): owned by a held cue (a `flipCue` answered 'ok', not yet presented or superseded)
- *   first, else the expected cue; a stand-in for any other cue, or one that would displace the held cue's, is
+ *   first, else the expected cue (the cue of the newest `goSeen` counts as expected until its own `expectFlip` or
+ *   `flipCue` comes: its live stand-in may arrive first, from another port, GateFix10); a stand-in for any other cue, or one that would displace the held cue's, is
  *   refused ('refused'); the slot is released when its cue presents with its real key, or is neither held nor
  *   expected any more ('released'). A second stand-in of the same cue replaces the first ('evicted' when its key
  *   differs).
@@ -114,6 +116,14 @@ export class CueFlips<B> {
   private base: { key: string; cue: number } | null = null;
   /** The GO number (the link's) this worker saw last (`goSeen`): its `seen` ring record is written once. */
   private seenGo = 0;
+  /**
+   * GateFix10: the cue of the newest GO seen (`goSeen`, message or counter) whose own `expectFlip` or `flipCue` has not
+   * come yet (-1 none). It owns the stand-in slot as the expected cue does: the GO's live stand-in comes on the asset
+   * port, which is not ordered with the link port, so it can arrive before the GO's `expectFlip` (epoch 10, arm J).
+   */
+  private goCue = -1;
+  /** The link's GO counter (O46), when the window shares memory: a stand-in can see a GO before its message. */
+  private counter: GoCounterReader | null = null;
 
   constructor(host: CueFlipHost<B>, post: (m: FromRenderPicture) => void, ring = new FlipRing()) {
     this.host = host;
@@ -144,14 +154,29 @@ export class CueFlips<B> {
     at: number,
     slot: PictureGone['slot'],
     why: PictureGone['why'],
+    refusal?: GoneRefusal,
   ): void {
-    this.post({ t: 'pictureGone', layer, key, at, seq: this.heldSeq++, slot, why });
+    this.post({
+      t: 'pictureGone',
+      layer,
+      key,
+      at,
+      seq: this.heldSeq++,
+      slot,
+      why,
+      ...(refusal ? { refusal } : {}),
+    });
   }
 
   private isHeldCue(cue: number): boolean {
     if (cue === -1) return false;
     for (const p of this.pending) if (p.cue === cue) return true;
     return false;
+  }
+
+  /** Whether `cue` may own a stand-in slot (D3, O5): a held cue, the expected cue, or the GO seen (GateFix10). */
+  private ownsSlot(cue: number): boolean {
+    return cue !== -1 && (cue === this.expectCue || cue === this.goCue || this.isHeldCue(cue));
   }
 
   /**
@@ -176,7 +201,7 @@ export class CueFlips<B> {
     const ls = this.host.layers[layer];
     if (ls && c.key !== '' && isStandInKey(c.key)) {
       this.host.close(c);
-      this.gone(layer, c.key, at, 'stack', 'refused');
+      this.gone(layer, c.key, at, 'stack', 'refused', 'standin-key');
       return;
     }
     // Q119 (live work outranks armed; arm Q2 at 3840): a picture of the LIVE cue that lands after the cue was shown
@@ -205,7 +230,7 @@ export class CueFlips<B> {
         ls.holdFlip('');
         this.lateHold[layer] = '';
       }
-      this.gone(layer, c.key, at, 'stack', 'refused');
+      this.gone(layer, c.key, at, 'stack', 'refused', 'stack');
       return;
     }
     const what = o.what ?? 'other';
@@ -228,22 +253,27 @@ export class CueFlips<B> {
   /** A content the render worker refuses before the stacks see it (a picture that does not fit the frame). */
   refuse(layer: number, c: StackContent<B>, at = monoNow()): void {
     this.host.close(c);
-    this.gone(layer, c.key, at, 'stack', 'refused');
+    this.gone(layer, c.key, at, 'stack', 'refused', 'fit');
   }
 
   private offerStandIn(layer: number, c: StackContent<B>, cue: number, at: number, o: OfferMeta): void {
     const ls = this.host.layers[layer];
-    const owner = cue !== -1 && (this.isHeldCue(cue) || cue === this.expectCue);
+    // GateFix10: a GO the link counter shows and no message has brought yet is applied first (as `goSeen` would be).
+    if (!this.ownsSlot(cue) && this.counter?.take()) {
+      this.goSeen({ t: 'goSeen', cue: this.counter.cue, go: this.counter.go }, at, true);
+    }
+    const owner = this.ownsSlot(cue);
     // O5: the held cue's stand-in is never displaced by another cue's.
     const blocked = !!ls && ls.standInCue !== -1 && ls.standInCue !== cue && this.isHeldCue(ls.standInCue);
     if (!ls || !isStandInKey(c.key) || !owner || blocked) {
       this.host.close(c);
-      this.gone(layer, c.key, at, 'standIn', 'refused');
+      const refusal = !ls || !isStandInKey(c.key) ? 'malformed' : !owner ? 'not-owner' : 'slot-held';
+      this.gone(layer, c.key, at, 'standIn', 'refused', refusal);
       return;
     }
     const old = ls.standInKey;
     if (!this.host.offerStandIn(layer, c, cue)) {
-      this.gone(layer, c.key, at, 'standIn', 'refused');
+      this.gone(layer, c.key, at, 'standIn', 'refused', 'host');
       return;
     }
     if (old !== '' && old !== c.key) this.gone(layer, old, at, 'standIn', 'evicted');
@@ -298,7 +328,7 @@ export class CueFlips<B> {
     const layers = this.host.layers;
     for (let i = 0; i < layers.length; i++) {
       const c = layers[i]!.standInCue;
-      if (c !== -1 && c !== this.expectCue && !this.isHeldCue(c)) this.releaseSlot(i, at);
+      if (c !== -1 && !this.ownsSlot(c)) this.releaseSlot(i, at);
     }
   }
 
@@ -312,6 +342,8 @@ export class CueFlips<B> {
     for (const ls of this.host.layers) ls.expectFlip('');
     for (const x of m.layers) this.host.layers[x.layer]?.expectFlip(x.key);
     this.expectCue = m.cue;
+    // The GO's own message (or a newer arm): the expected cue says who owns the slot from here (GateFix10).
+    this.goCue = -1;
     this.prune(at);
   }
 
@@ -327,6 +359,8 @@ export class CueFlips<B> {
     if (m.go !== this.seenGo) {
       this.seenGo = m.go;
       this.ring.seen(m.cue, at, m.go, byCounter);
+      // GateFix10: the GO's cue owns the stand-in slot until its own expectFlip or flipCue comes.
+      this.goCue = m.cue;
     }
     const layers = this.host.layers;
     for (let i = 0; i < layers.length; i++) {
@@ -369,6 +403,7 @@ export class CueFlips<B> {
    * `stamp` is the frame's stamp for `afterFrame` (`takeStamp`), taken after the draw and before `changed` reads.
    */
   goGuard(reader: GoCounterReader): FrameGuard {
+    this.counter = reader;
     const seen: GoSeen = { t: 'goSeen', cue: -1, go: 0 };
     return {
       apply: () => {
@@ -477,6 +512,8 @@ export class CueFlips<B> {
       layers: m.layers.map((x) => (x.standIn ? { layer: x.layer, key: x.key, standIn: true } : { ...x })),
     });
     this.liveCue = m.cue;
+    // The GO's cue is held now (GateFix10: it no longer needs the GO seen to own its slot).
+    if (m.cue === this.goCue) this.goCue = -1;
     this.post({ t: 'flipAck', seq: m.seq, cue: m.cue, outcome: 'ok' });
     this.prune(at);
   }
@@ -521,6 +558,8 @@ export class CueFlips<B> {
   baseFlip(layer: number, key: string, _at: number, cue?: number): void {
     if (layer !== LAYER_INDEX.slide || cue === undefined) return;
     this.liveCue = -1;
+    // A plain cue's flip: its GO has no stand-in (GateFix10).
+    if (cue === this.goCue) this.goCue = -1;
     this.dropLateHolds();
     // A plain GO of a newer cue: an older cue's pending stand-in flip on the layer never shows after it (its real
     // pending flip was replaced by this flip's own `requestFlip`).
