@@ -1,0 +1,18 @@
+o48: the Canvas 2D compositor draws an opaque full-frame layer with 'copy' again (before O48), which Chromium gives an extra full-canvas pass every frame. Red: packages/renderer/src/canvas2d.sprites.test.ts (opaque layer case).
+Run: pnpm mutate o48 -- npx vitest run packages/renderer/src/canvas2d.sprites.test.ts
+Expect: packages/renderer/src/canvas2d\.sprites\.test\.ts > Canvas 2D sprites and opaque layers > draws an opaque full-frame layer over the last frame \(source-over, never copy\) without the clear or the layers under it
+
+diff --git a/packages/renderer/src/canvas2d.ts b/packages/renderer/src/canvas2d.ts
+index fdb8cdf..91e9094 100644
+--- a/packages/renderer/src/canvas2d.ts
++++ b/packages/renderer/src/canvas2d.ts
+@@ -170,7 +170,9 @@ export class Canvas2DCompositor implements Compositor {
+       const top = f.layers[first]!.liveStack;
+       const b = top.bitmap!;
+       // Covers the frame (opaqueLive): whole px, never short of it (the rest would keep the last frame).
++      ctx.globalCompositeOperation = 'copy';
+       ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
++      ctx.globalCompositeOperation = 'source-over';
+       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
+     } else {
+       ctx.fillStyle = this.clearStyle;
