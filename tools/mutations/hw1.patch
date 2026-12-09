@@ -1,0 +1,16 @@
+hw1: the CPU pool starts its worker without letWorkerLimitsHold (before GateFix8), so a process-wide V8 heap flag (NODE_OPTIONS=--max-old-space-size=8192) gives every pool worker that heap instead of WORKER_LIMITS' 512 MB. Red: apps/hub/test/worker-heap.test.ts (cpu case).
+Run: pnpm mutate hw1 -- npx vitest run apps/hub/test/worker-heap.test.ts
+Expect: apps/hub/test/worker-heap\.test\.ts > worker heaps under process-wide V8 heap flags > a cpu worker gets the same heap with the flags as without
+
+diff --git a/apps/hub/src/pool.ts b/apps/hub/src/pool.ts
+index 0ad1feb..ee9eed0 100644
+--- a/apps/hub/src/pool.ts
++++ b/apps/hub/src/pool.ts
+@@ -200,7 +200,6 @@ export class CpuPool {
+     const fromSource = this.url.pathname.endsWith('.ts');
+     let worker: Worker;
+     try {
+-      letWorkerLimitsHold();
+       worker = new Worker(this.url, {
+         // From source the worker needs the TypeScript loader; the bundle inherits the process flags.
+         ...(fromSource ? { execArgv: ['--import', tsxLoaderUrl()] } : {}),

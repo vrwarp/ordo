@@ -1,0 +1,18 @@
+hw4: letWorkerLimitsHold leaves --max-semi-space-size set (GateFix8's review, finding 2), so NODE_OPTIONS=--max-semi-space-size=64 widens every hub worker's young generation past its resourceLimits. Red: apps/hub/test/worker-heap.test.ts (cpu and golive cases).
+Run: pnpm mutate hw4 -- npx vitest run apps/hub/test/worker-heap.test.ts
+Expect: apps/hub/test/worker-heap\.test\.ts > worker heaps under process-wide V8 heap flags > a cpu worker gets the same heap with the flags as without
+Expect: apps/hub/test/worker-heap\.test\.ts > worker heaps under process-wide V8 heap flags > a golive worker gets the same heap with the flags as without
+
+diff --git a/apps/hub/src/worker-heap.ts b/apps/hub/src/worker-heap.ts
+index 6a47c4b..383c73f 100644
+--- a/apps/hub/src/worker-heap.ts
++++ b/apps/hub/src/worker-heap.ts
+@@ -12,7 +12,7 @@
+  */
+ import v8 from 'node:v8';
+ 
+-const HEAP_FLAGS = ['--max-old-space-size=0', '--max-semi-space-size=0', '--max-heap-size=0'];
++const HEAP_FLAGS = ['--max-old-space-size=0', '--max-heap-size=0'];
+ /**
+  * Call right before `new Worker(..., { resourceLimits })`: the limits then hold whatever flags the process has.
+  * Cheap, and done for every worker, so a flag set again after the last call cannot widen the next one.
