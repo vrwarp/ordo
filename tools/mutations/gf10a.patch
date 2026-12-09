@@ -1,0 +1,17 @@
+gf10a: goSeen does not make the GO's cue an owner of the stand-in slot (before GateFix10), so a GO's live stand-in that reaches the render worker on the asset port before the GO's expectFlip is refused 'not-owner' and the give-up has nothing to show (epoch 10, arm J hooked window). Red: the render side contract's S5c on the real side.
+Run: pnpm mutate gf10a -- npx vitest run apps/output/src/render-side.contract.test.ts -t S5c
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S5c GateFix10
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index d58dbc2..5a57afd 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -359,8 +359,6 @@ export class CueFlips<B> {
+     if (m.go !== this.seenGo) {
+       this.seenGo = m.go;
+       this.ring.seen(m.cue, at, m.go, byCounter);
+-      // GateFix10: the GO's cue owns the stand-in slot until its own expectFlip or flipCue comes.
+-      this.goCue = m.cue;
+     }
+     const layers = this.host.layers;
+     for (let i = 0; i < layers.length; i++) {
