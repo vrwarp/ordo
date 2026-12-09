@@ -174,3 +174,63 @@ The two failures at the fix, both in the plain window (no hook, no stand-in), no
 - The plain window's armed stand-ins refused by O5 while the live cue's stand-in held the slot (15 in one window): a GO
   to such an armed cue has no stand-in if its picture is not held. By design (O5, the Q131 comment in picture-link.ts
   newGo); the new `refusal` field will show them as 'slot-held' in future traces.
+
+## Continuation 2 (2026-12-09, 20:50-21:20Z): the open items, investigated (no code change)
+
+The fix, its tests and mutations are at b588d39 and unchanged. This continuation looked into the two open items
+under "Open items" that could stop the next epoch. Nothing was committed to code, and nothing was loosened.
+
+### Run 6's O11 stop: what blocked the asset thread is not the picture decode
+
+From run 6's decoded link trace (scratchpad gf10/run6/snap-0.json), times in ms from the 206.4 ms gap's end:
+
+| record                                          | ms              |
+| ----------------------------------------------- | --------------- |
+| send job 1 (armed stand-in), job 2 (armed pic)  | -570.6          |
+| jobstart 1 (stand-in); fresh gap 168.6 ms ends  | -545.1; -375.0  |
+| jobend 1 (generation now warm); jobstart 2      | -358.3          |
+| decode slice of job 2                           | -226.4 to +26.8 |
+| warm gap 206.4 ms (beats stopped at about -206) | 0.0             |
+| jobend 2, held picture 0                        | +37.4           |
+
+The window's other 43 decode slices took 13-56 ms (cue 6's own picture, decoded again later: 25.5 ms). The base's
+base-2 first window shows the same 223 ms first decode, but there jobs 1 and 2 started together (+195.5, +195.6) and
+the gaps it caused (up to 98.9 ms) began while the generation was still fresh. So whether a window fails O11 depends
+on whether the stand-in job ends before the first decode starts. Across the gate's and this step's arm J/K/L logs at
+1920 (188 windows), the warm gap was over 160 ms in 3 windows: run 6 (logged twice) and one hooked window, which is
+exempt (fault injected).
+
+Two measurements show that the decode is not what blocks the thread:
+
+- A bare Chromium worker (the suite's switches, taskset 0,1, under the lock; scratchpad gf10c/exp.mjs) decoded a
+  1920x1080 PNG with the same 0.35 noise, from memory and from OPFS. First and second decode: 9-29 ms. The 5 ms
+  interval's longest gap stayed 5-7 ms. createImageBitmap(blob) does not block a worker's thread, and the first decode
+  costs nothing extra. (A first attempt that timed the base64 conversion with the decode read about 200 ms and was
+  discarded.)
+- A Chrome trace of one arm J run at the fix (a local, uncommitted startTracing around the plain window, reverted;
+  scratchpad gf10c/t1.json, 21:00Z, the run passed: warm 60.6, fresh 81.5). The window's first picture decode ran on
+  a ThreadPoolForegroundWorker (`ImageDecoder::DecodeFrameBufferAtIndex` 16.6 ms), not on the asset worker's thread.
+  On the asset worker's thread, the fresh page spent 194.7 ms in `v8.compileModule` and 313.6 ms in
+  `v8.evaluateModule` of asset.worker-*.js, before its first job. The render worker's thread had 11
+  `V8.InvokeApiInterruptCallbacks` of 10-73 ms (421 ms in all, no child events) inside microtask runs.
+
+So the 206 ms in run 6 was something else on the asset worker's thread (or the thread was descheduled) while the
+decode ran on the pool. Run 6's trace was not a Chrome trace, so its cause is not known. Candidates the passing trace
+shows: module evaluation that has not finished, interrupt callbacks of 40-70 ms, and the two pinned CPUs being shared
+with SwiftShader's GPU process (epoch 9's note). This is not fixed here; it needs a Chrome trace of a failing window,
+and the failure rate is about 1 in 90 plain windows. Asked below.
+
+### Ask 2 of the gate: the second window's 40 s newPage
+
+This was not traced here. It has the same form as epoch 9's arm M freeze (gate.md "Epoch 9": the page's main thread
+starved for about 40 s, with SwiftShader's GPU process at 170-210 % of the two pinned CPUs). That is already the
+owner's question under O53, ask 1, and this step adds nothing to it.
+
+### Open items after continuation 2
+
+None of this step's plan items are left. Asked of the owner:
+
+- Arm J/K hooked windows use the stand-in path in only some runs (above). Changing that is a test change.
+- Run 6's O11 form (a warm 206 ms beat gap on a fresh page) can stop an epoch about once in 90 plain windows. Its
+  cause is not the decode. Tracing it needs a Chrome trace of a failing window (a diagnostic switch in the arm) or an
+  owner decision.
