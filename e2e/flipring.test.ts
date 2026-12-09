@@ -14,6 +14,7 @@ import {
   realFramesBetween,
   s1Residue,
   standInFlips,
+  standInPathMisses,
   standInReplaced,
 } from './flipring.ts';
 
@@ -883,5 +884,51 @@ describe('standInReplaced (O22, arm L)', () => {
     const on = cls([{ at: 1000, cls: 'standin' }]);
     expect(standInReplaced('arm L', on, none, 2000, 2900).failures).toEqual([]);
     expect(standInReplaced('arm L', on, none, 2000, 3000).failures).toHaveLength(1);
+  });
+});
+
+describe('standInPathMisses (O58, the forced stand-in window)', () => {
+  const TAKEN = 20_000;
+  const gos = [
+    { cue: 1, at: 1000 },
+    { cue: 2, at: 2000 },
+    { cue: 3, at: 3000 },
+  ];
+
+  it('passes a window whose every GO showed its stand-in first, then the full slide', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos,
+      ring: ring((r) => {
+        for (const g of gos) {
+          r.flip(g.cue, g.at + 152, 0, 0, 'standin');
+          r.flip(g.cue, g.at + 190, 0, 0, 'picture');
+        }
+      }),
+      takenAt: TAKEN,
+    });
+    expect(standInPathMisses(ARM, c)).toEqual([]);
+  });
+
+  it('names every GO whose first flip was the picture or the fallback, or that never flipped', () => {
+    const c = classifyLost({
+      arm: ARM,
+      gos,
+      ring: ring((r) => {
+        r.flip(1, 1152, 0, 0, 'standin');
+        r.flip(2, 2040, 0, 0, 'fallback'); // the fallback won the race: the stand-in path did not run
+        r.flip(2, 2160, 0, 0, 'standin');
+      }),
+      takenAt: TAKEN,
+    });
+    expect(standInPathMisses(ARM, c)).toEqual([
+      'unit: GO 1 cue 2 did not take the stand-in path (first flip fallback +40.0 ms)',
+      'unit: GO 2 cue 3 did not take the stand-in path (first flip none)',
+    ]);
+  });
+
+  it('fails a window with no GO (nothing was tested)', () => {
+    const c = classifyLost({ arm: ARM, gos: [], ring: ring(() => {}), takenAt: TAKEN });
+    expect(standInPathMisses(ARM, c)).toEqual(['unit: no GO in the forced stand-in window']);
   });
 });

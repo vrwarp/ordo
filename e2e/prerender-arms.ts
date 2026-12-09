@@ -39,6 +39,7 @@ import {
   quantile,
   s1Residue,
   standInFlips,
+  standInPathMisses,
   standInReplaced,
 } from './flipring.ts';
 import { bitmapBalance, procPssReader, memBounds, sampleMemory } from './memsample.ts';
@@ -181,6 +182,46 @@ function verdictContext(s: Snap, since: number): void {
  * top level (`test.use({ trace: ARMS_TRACE })`: Playwright refuses it inside a describe).
  */
 export const ARMS_TRACE = { mode: 'retain-on-failure', screenshots: false, snapshots: true } as const;
+
+/**
+ * O59 (Q179): the arms' Chrome-trace switch, OFF by default and test-only (a diagnostic; it never changes a verdict).
+ * With ARMS_CHROME_TRACE=<path prefix> set, each window that `runWindow` opens (arms J, K and L) is recorded by
+ * Chromium's tracing (`browser.startTracing`, every page and worker of the browser, started before the window's page
+ * is opened so its fresh workers' start-up is in it) into `<prefix>.<arm>.<n>.json`, n counting the windows of the
+ * test process; the path is printed. Tracing costs CPU on the two pinned cores: a traced run is evidence for a
+ * cause, never a timing baseline. Unset (CI, the gate), nothing is recorded and the arms run as before.
+ */
+const CHROME_TRACE = process.env.ARMS_CHROME_TRACE;
+/** The categories recorded: the main, worker and pool threads' tasks, V8 compile/run and GC, decode, GPU. */
+const CHROME_TRACE_CATEGORIES = [
+  'toplevel',
+  'blink',
+  'devtools.timeline',
+  'disabled-by-default-devtools.timeline',
+  'v8',
+  'v8.execute',
+  'disabled-by-default-v8.gc',
+  'gpu',
+  'cc',
+  'viz',
+  'sequence_manager',
+  'scheduler',
+];
+let chromeTraceN = 0;
+
+async function chromeTraceStart(context: BrowserContext, arm: string): Promise<string | undefined> {
+  if (!CHROME_TRACE) return undefined;
+  const browser = context.browser();
+  if (!browser) throw new Error('ARMS_CHROME_TRACE: the context has no browser to trace');
+  const path = `${CHROME_TRACE}.${arm.replace(/\W+/g, '-')}.${++chromeTraceN}.json`;
+  await browser.startTracing(undefined, { path, categories: CHROME_TRACE_CATEGORIES });
+  console.log(`ARMS_CHROME_TRACE: window ${chromeTraceN} of arm ${arm} traced to ${path}`);
+  return path;
+}
+
+async function chromeTraceStop(context: BrowserContext, path: string | undefined): Promise<void> {
+  if (path) await context.browser()?.stopTracing();
+}
 
 /**
  * O11: print the run's longest gap between asset beats, fresh, warm and warm-bare (Q147) apart, the watchdog's pings
@@ -1512,19 +1553,24 @@ export function pictureArms(o: ArmsOptions): void {
       script: readonly { cue: number; waitMs: number }[],
       opts: { q?: string; start?: number; before?: (p: Page) => Promise<void> } = {},
     ): Promise<{ s: Snap; t0: number; takenAt: number }> {
-      const p = await liveOn(context, opts.start ?? 0, 0, opts.q ?? Q);
+      const traced = await chromeTraceStart(context, arm);
       try {
-        if (opts.before) await opts.before(p);
-        const t0 = await p.evaluate(() => performance.timeOrigin + performance.now());
-        for (const x of script) {
-          await goTo(x.cue);
-          await p.waitForTimeout(x.waitMs);
+        const p = await liveOn(context, opts.start ?? 0, 0, opts.q ?? Q);
+        try {
+          if (opts.before) await opts.before(p);
+          const t0 = await p.evaluate(() => performance.timeOrigin + performance.now());
+          for (const x of script) {
+            await goTo(x.cue);
+            await p.waitForTimeout(x.waitMs);
+          }
+          const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
+          const s = await snap(p, arm);
+          return { s, t0, takenAt };
+        } finally {
+          await endLive(p);
         }
-        const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
-        const s = await snap(p, arm);
-        return { s, t0, takenAt };
       } finally {
-        await endLive(p);
+        await chromeTraceStop(context, traced);
       }
     }
 
@@ -1766,11 +1812,44 @@ export function pictureArms(o: ArmsOptions): void {
     }
 
     /**
+     * O58 (Q178): J/K's forced stand-in window holds every fallback draw back this long (test-mode `fallbackDelay`,
+     * which reports progress each slice, so the watchdog never judges it HUNG; under the 400 ms hung limit as S7b),
+     * on top of the hooked window's late pictures (JK_DECODE_MS). Neither the fallback (held to +300) nor the picture
+     * (held to +150, then decoded) can then flip before the 150 ms give-up, so every GO runs the stand-in path that
+     * GateFix10 changed (the GO's live stand-in shown at the give-up). RECONSTRUCTION of the value: above the give-up
+     * (150) plus the hold bound's slack (183.3), below the hung limit.
+     */
+    const FORCED_FALLBACK_MS = 300;
+
+    /** O58: the forced stand-in window's hooks (the hooked window's late pictures and the held fallback). */
+    async function forcedHooks(p: Page): Promise<void> {
+      await hook(p, 'pictureDelay', JK_DECODE_MS, 'decode');
+      await hook(p, 'fallbackDelay', FORCED_FALLBACK_MS);
+    }
+
+    /**
+     * O58: the forced stand-in window judged as the hooked one (the same 183.3 ms bound, none lost, none superseded,
+     * a stand-in never the end state, the rank) and, as part of the window, a check that the stand-in path ran on
+     * every GO (each GO's first flip is its stand-in: `standInPathMisses`).
+     */
+    function judgeForced(
+      arm: string,
+      w: { s: Snap; t0: number; takenAt: number },
+    ): { count: string; fails: string[] } {
+      const j = judgeScripted(arm, w, true);
+      const misses = standInPathMisses(arm, classify(arm, w));
+      for (const m of misses) console.log(m);
+      return { count: j.count, fails: [...j.fails, ...misses] };
+    }
+
+    /**
      * Arm J (RECONSTRUCTION: "random" of the recorded "rapid, random, revisit and jump GO tests (J, K, L)", design/29 section 1.13):
      * 30 GOs in a seeded random order at 400-1500 ms, without and with the late-picture hook (deliver 400 ms: the
-     * fallback and stand-in paths run). Blocking: no lost GO, none superseded at this spacing, a stand-in never the
-     * end state of a GO followed by 2 s of quiet, and the Q119 rank on the asset side (no armed job of a later cue
-     * starts before a GO's first live job).
+     * fallback and stand-in paths run), then (O58) a forced stand-in window: the same script with the late pictures
+     * and every fallback draw held back (`forcedHooks`), so every GO runs the stand-in path, checked GO by GO.
+     * Blocking: no lost GO, none superseded at this spacing, a stand-in never the end state of a GO followed by 2 s of
+     * quiet, and the Q119 rank on the asset side (no armed job of a later cue starts before a GO's first live job);
+     * in the forced window also a stand-in first on every GO.
      */
     for (const res of ['1920x1080', RES_4K])
       nightly(
@@ -1799,13 +1878,24 @@ export function pictureArms(o: ArmsOptions): void {
             }),
             true,
           );
-          await gateArm('J', name, res, [plain.count, hooked.count], [...plain.fails, ...hooked.fails]);
+          const forced = judgeForced(
+            `${name} forced`,
+            await runWindow(context, 'J', script, { q, before: forcedHooks }),
+          );
+          await gateArm(
+            'J',
+            name,
+            res,
+            [plain.count, hooked.count, forced.count],
+            [...plain.fails, ...hooked.fails, ...forced.fails],
+          );
         },
       );
 
     /**
      * Arm K (RECONSTRUCTION, as J): revisits (A, B, A, B: a late result of the first visit must never serve the
-     * second, gen matching) and jumps of +5/-7 to unprepared cues, without and with the late-picture hook.
+     * second, gen matching) and jumps of +5/-7 to unprepared cues, without and with the late-picture hook, then
+     * (O58) the forced stand-in window as J's.
      */
     for (const res of ['1920x1080', RES_4K])
       nightly(
@@ -1828,7 +1918,17 @@ export function pictureArms(o: ArmsOptions): void {
             }),
             true,
           );
-          await gateArm('K', name, res, [plain.count, hooked.count], [...plain.fails, ...hooked.fails]);
+          const forced = judgeForced(
+            `${name} forced`,
+            await runWindow(context, 'K', script, { q, before: forcedHooks }),
+          );
+          await gateArm(
+            'K',
+            name,
+            res,
+            [plain.count, hooked.count, forced.count],
+            [...plain.fails, ...hooked.fails, ...forced.fails],
+          );
         },
       );
 

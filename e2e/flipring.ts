@@ -543,6 +543,22 @@ export function s1Residue(
   return { residue, standinOnly, ok, line };
 }
 
+/**
+ * O58 (Q178): the forced stand-in window's own check. The window holds every fallback draw back (test mode), so the
+ * stand-in path is what it tests: every GO's first flip must be its stand-in. Returns one line per GO whose first
+ * flip was something else (the picture or the fallback won) or that never flipped; empty when every GO took the
+ * stand-in path. A window with no GO fails too (nothing was tested).
+ */
+export function standInPathMisses(arm: string, c: Classification): string[] {
+  if (!c.gos.length) return [`${arm}: no GO in the forced stand-in window`];
+  return c.gos
+    .filter((g) => g.what !== 'standin')
+    .map(
+      (g) =>
+        `${arm}: GO ${g.index} cue ${g.cue} did not take the stand-in path (first flip ${g.what ?? 'none'}${g.flipAt !== undefined ? ` +${(g.flipAt - g.at).toFixed(1)} ms` : ''})`,
+    );
+}
+
 /** The q-quantile (0..1) of `xs` by linear interpolation between order statistics; NaN when empty. */
 export function quantile(xs: readonly number[], q: number): number {
   if (!xs.length) return Number.NaN;
