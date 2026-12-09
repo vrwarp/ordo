@@ -499,7 +499,7 @@ async function picturesIn(n: number, base: number): Promise<string[]> {
 const api = {
   /**
    * Conformance subset on the real asset worker (order and counts): no beats or spans before `watch`; beats carry
-   * the watch generation; a picture's report comes after its span end and its bitmap reaches the render port; a
+   * the watch generation; a picture is reported delivered, its span ends and its bitmap reaches the render port; a
    * job cancelled mid-decode never reports and never reaches the render port, its span ends `cancelled`. Plus the
    * clock check: a beat's `at` (the worker's monoNow) against its receipt here (the page's monoNow).
    */
@@ -512,7 +512,16 @@ const api = {
       const spansBeforeWatch = rig.spans().length;
       rig.watch();
       const k1 = rig.picture(1, h1!, 'live');
-      await rig.until(() => rig.reports(k1).length > 0 && rig.rendered.some((r) => r.key === k1), 10_000);
+      // The report, the span end and the bitmap are three messages on two ports: the worker posts the bitmap, then the
+      // report, then the span end (picture-decode.ts `end`), and this page may poll between any two of them. Wait for
+      // all three (O55: waiting for two and reading the third failed about 1 run in 20).
+      await rig.until(
+        () =>
+          rig.reports(k1).length > 0 &&
+          rig.spans(k1).some((s) => s.phase === 'end') &&
+          rig.rendered.some((r) => r.key === k1),
+        10_000,
+      );
       const rep = rig.events.find((e) => e.m.t === 'picture' && (e.m as PictureReport).key === k1);
       const end = rig.spans(k1).find((s) => s.phase === 'end');
       const rend = rig.rendered.find((r) => r.key === k1);
