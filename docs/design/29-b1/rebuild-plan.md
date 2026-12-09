@@ -505,3 +505,7 @@ Owner answers, 2026-12-09 (Q174-Q176):
 - **O54 (Q175).** GateFix9's idle floor is 250 ms, not 500 ms: an output whose frame has not changed still draws at least once every 250 ms. The PR and the release notes say that this changes main's behaviour too (an idle output no longer draws 60 frames a second).
 - **O55 (Q176).** Before gate epoch 10: the render worker's flip-ring glue (a skipped frame counts as drawn) gets a unit test, red first, and a committed mutation. apps/output/src/picture.workers.browser.test.ts's conformance case, which fails about 1 in 10 runs on this machine before GateFix9 as well, is diagnosed; a cause in the product or the test is fixed failing-first; nothing is loosened.
 - **O56 (Q174).** After O54 and O55, the gate runs epoch 10 at the new head. If it stops, the gate returns to the owner.
+
+Orchestrator decision, 2026-12-09 (O57):
+
+- **O57.** Answers18's whole unit suite under the heavy lock failed two tests that are not in the packages it changed and that passed alone 3 of 3 times: smartart.test.ts:431's 5 s bound (5152 ms) and apps/hub pptx-rasters-import.test.ts H6, seen once. Per O56 the gate runs epoch 10; tier 1 judges both under the O18 re-run rule. If H6 fails again in the gate, it is diagnosed, not re-run away.
