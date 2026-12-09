@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1, 2026-12-07 to 2026-12-09)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1, 2026-12-07 to 2026-12-09)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -8,7 +8,106 @@ docs/design/29-b1/gate/ (outside the code key). Ledger:
 stopped in tier 2 on arm M's clean-tree baseline; epoch 6 (O47, after the O46 fix) stopped in tier 2 on fx3's
 clean-tree baseline (the mutation runner's 30-minute limit); epoch 7 (O49, after O48) stopped in tier 2 on i1, whose
 Build line could not build the Pages VM in the gate's environment; epoch 8 (O51, after GateFix7) stopped in tier 1
-on one unit test's wall-clock bound. Nothing in this step fixes a stop.
+on one unit test's wall-clock bound; epoch 9 (O53, after GateFix8 and O52) stopped in tier 2 on arm M's clean-tree
+baseline again, this time on the reload step. Nothing in this step fixes a stop.
+
+## Epoch 9 (O53): attempt 1 at 8d6732db206879d1 (head c2054c7): STOPPED at tier 2 on ef16 (arm M baseline, reload)
+
+Worktree /home/user/wt/Gate fast-forwarded to c2054c7 (origin/claude/gallant-cray-w126y8 after GateFix8, O52/O53 and
+Answers17); a fresh code key, nothing in the ledger before. The machine had rebooted again (`up 45 min` at 09:38Z, load
+1.4, only this session's processes). /home/user/wt/Gate-mut was clean with no mutation lock. Driver started 09:38:47Z
+(`gate.mjs run`, preflights passed; output scratchpad b1r/gate/driver-0938.out). It exited 2 at 11:40:02Z with
+`GATE STOP tier 2 mut-e2e-ef16 #0: mutation-error`. Logs are the `8d6732db206879d1-*` files under scratchpad
+b1r/gate/logs/. The stop is sticky at this code key.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | STOP    | 354  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 120.54 min. The tier 2 "2 failures" are one stop counted twice (the ef16 record and its chunk's run-end).
+
+- Tier 1 (09:38-09:52Z, with the switch): lint 0 (0.11 min), typecheck 0 (2.07), unit 0 (8.77), build 0 (1.30, dist
+  82d528eee3ca73fb), bundle 0 (0.01). GateFix8 holds: review2 item 6 (epoch 8's stop) took 1096 ms in the whole suite.
+  The unit run passed through the driver's O18 re-run alone: packages/pptx-scene/src/smartart.test.ts:431 "leaves
+  SmartArt to LibreOffice past the drawings a deck may read (one drawing named from 40 slides)" took 5146 ms against
+  its 5000 ms bound in the whole suite (`expected 5124.705174000001 to be less than 5000`; Test Files 1 failed | 630
+  passed, Tests 1 failed | 8033 passed | 1 skipped) and 4162 ms alone. The same test in earlier gates' whole suites:
+  3.0-4.7 s. A thin margin on this slower box, not a stop; listed for the owner below.
+- Tier 0 (09:52-10:36Z, no switch): H-nolo 2.72, L-nolo 1.11, I-nolo 0.43, P1-nolo 0.49, Q 0.53, S7 0.96, stall 0.62,
+  liveSince 0.59, H-lo 1.77, L-lo 1.51, I-lo 0.43, P1-lo 0.73, JK 2.76, M 0.83, N-lo 6.13, N-nolo 6.08, N-3840-nolo
+  6.17, N-3840-lo 6.63 min; mutation sample 0.45 min (unit), m11 3.31. Every timing run exited 0. Budget record:
+  projection 491 min of 720, verdict ok (spent 56.51).
+- Tier 2 (10:36-11:40Z, with the switch): all 333 unit mutations red (every Expect matched), hw1-hw4 (O52) among them.
+  e2e: ef12 red (277 s, `4/118 failed, every Expect matched; 1/1 failed, every Expect matched`). Then ef16's
+  clean-tree baseline (arm M, `taskset -c 0,1 ... e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm M:"`)
+  failed and stopped the driver. The 23 e2e ids after it were not run. No void: the failure matches none of the three
+  Q134 patterns.
+
+### The stop: arm M's reload step; the output page's main thread did not answer for about 40 s after the reload
+
+The log (`8d6732db206879d1-t2-mut-e2e-ef16-00-try1.log`):
+
+```
+heldCue: no cue for the held key ''
+arm M reload: state {"held":[{"live":"","armed":"","queued":""},{"live":"pic|d0a2cbbd8833...|1920","armed":"sl|...|5|ps5|","queued":"sl|...|6|ps6|"},...],"inflight":[],"errors":{}}
+  ✘  1 [chromium] › e2e/prerender-arms.ts:224:50 › B1 pictures, hub without LibreOffice › arm M: after a render or asset worker restart and a reload the live cue is shown again and the next GO is in bound @nightly (1.0m)
+    Error: reload: the live cue again
+    Expected: 5
+    Received: null
+    Call Log:
+    - Timeout 20000ms exceeded while waiting on the predicate
+      > 2024 |                   .toBe(cue);
+ef16	error	119	mutation ef16: baseline is not green (already red on the clean tree) for: taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm M:" --reporter=list,json
+```
+
+Diagnosis (nothing changed in code; evidence in scratchpad b1r/gate/diag-e9a1/: the failed run's trace.zip,
+error-context.md and hub log, copied from Gate-mut, and five more runs with a `top` sampler):
+
+- The render and asset restarts passed; the failure is the third step, the page reload. The Playwright trace of the
+  failed run (monotonic ms): reload 28972-29196; `state().mode` is `live` at 29857; the first `heldCue` read at 29896
+  returns `''` (8 ms). The second read starts at 30023 and returns only at 70488 (40464 ms), and its value is
+  `sl|...|5|ps5|`, cue 5: the right cue. The test's failure-path `__ordo.trace()` started at 49897 returned at 70549
+  (20652 ms). The "before" DOM snapshot of that trace() call, taken in the page, is stamped 70507, so the page did not
+  run script from about 30.03 s to 70.5 s (11:39:17.5Z-11:39:58.0Z). After that it answered at once (`state()` 13 ms).
+- The flip ring says the product had done its part: after the reload, the link's records show the GO of cue 5 at
+  +15 ms, the fallback flip at +100 ms and the picture of cue 5 flipped at +207 ms (records `flip picture 5
+  pic|d0a2cbbd88` at 1796816356625, the reload at 1796816356418), then nothing more until the test ended. No record of
+  an older cue flipped after the reload. The `held` view on the main thread reached cue 5 only after the freeze: the
+  worker's messages sat in the main thread's queue. So the test's question, "the live cue again", was true on the
+  screen inside the 20 s window, but the page's main thread could not answer it.
+- The hub log is clean (requests 2-9 ms, no error). No network request from the page during the freeze.
+- Reproduced at the same code key in /home/user/wt/Gate (same command, CHROMIUM_KEEP_GL_SWITCHES=1, taskset 0,1, under
+  the heavy lock, 11:41-11:48Z): 5 runs, 4 passed (1.0-1.2 min), run 2 failed identically (`Expected: 5, Received:
+  null`; two `''` reads, then the third read never answered; `trace()` took 17749 ms; page unresponsive about 29.4 to
+  66.9 s). So 2 of 6 arm M runs at this key fail this way.
+- The `top` sampler (every 2 s) of the five runs: in every run, passing or not, one Chromium process at nice -8 (the
+  GPU process; SwiftShader under the switch) uses 160-210% CPU, both of the two pinned CPUs, for the whole test.
+  During run 2's freeze (11:43:29-11:44:07Z) that process ran at 170-210% while the page's renderer (nice 0) got about
+  10% (4.54 s to 5.41 s of CPU time over 28 s). The renderer was not busy computing; it was starved by, or waiting
+  on, the GPU process that held both pinned CPUs at a higher priority.
+- What changed since epoch 7, where ef16's baseline was red-free (168 s) at this step: product code only in the hub
+  (GateFix8: pool.ts, golive-worker.ts, worker-heap.ts) and importers; nothing in apps/output, e2e/ or the arm. The
+  box itself is slower since its reboots (epoch 8's note; here typecheck 2.07 min and unit 8.77 min against 1.68 and
+  6.99 in epoch 7; the smartart bound above). Arm M's earlier stops (epochs 3 and 5, "never flipped") were a different
+  failure, closed by O46; this is the first stop on the reload step.
+- So the stop is the output page's main thread starved for about 40 s right after a reload, with SwiftShader's GPU
+  process holding both CPUs that ef16's Run line pins (taskset 0,1, the switch on per O39/O41). It is not a wrong
+  flip and not a product state error: the right cue was live. Whether it is only this environment (SwiftShader on 2
+  pinned CPUs of a slower host) or also a product cost (what keeps SwiftShader at about 2 CPUs with no GO in flight)
+  is not settled here; main 4c712d2 has no arm M to compare. Not fixed, not re-run as a gate run, nothing loosened.
+- Under O53 the gate returns to the owner. The stop is sticky at 8d6732db206879d1; `reopen` refuses it (not a
+  docs-only lint stop).
+
+Asks for the owner (O53: the gate returns to the owner):
+
+1. (blocking for another epoch) Arm M's reload step on 2 pinned CPUs with SwiftShader: trace where SwiftShader's
+   GPU process spends about 2 CPUs while no GO is in flight and fix it in the product if it is ours, or decide how
+   ef16's baseline runs (for example on 4 CPUs, as O37 did for fx4). Nothing is loosened until decided.
+2. (not blocking) smartart.test.ts:431's 5 s bound had 4.2-5.1 s on this box (passed through O18 alone).
+
 
 ## Epoch 8 (O51): attempt 1 at 89f254503ec9a588 (head 99d9b6f): STOPPED at tier 1 on unit (review2 item 6, 20 s bound)
 
