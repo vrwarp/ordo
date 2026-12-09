@@ -416,6 +416,9 @@ export async function mutationStatic(cwd = ROOT) {
   return { ids, kinds, bad };
 }
 
+/** Whether the mutation worktree's dist must be built again: missing, or last built by this driver at another key. */
+export const mutDistStale = (hasDist, stampKey, key) => !hasDist || stampKey.trim() !== key;
+
 function mutWorktreeReady() {
   const wt = PLAN.mutations.worktree;
   if (!existsSync(join(wt, '.git'))) {
@@ -430,8 +433,20 @@ function mutWorktreeReady() {
   // Its own install and build (the e2e mutations' baselines run against its dist); never the gate's dist.
   if (!existsSync(join(wt, 'node_modules')) && sh('pnpm install --offline', wt).code !== 0)
     return 'pnpm install --offline failed in the mutation worktree';
-  if (!existsSync(join(wt, 'apps/hub/dist')) && sh(`flock ${HEAVY} pnpm -s build`, wt).code !== 0)
-    return 'build failed in the mutation worktree';
+  // Its dist must be built at this code key: the e2e baselines run against it before any mutation rebuilds it, so a
+  // dist left by an earlier head would test old code (epoch 7: Gate-mut's dist was fda302b's at key 9d9b012ae298c1ca).
+  const stamp = join(DIR, 'mut-dist-key');
+  if (
+    mutDistStale(
+      existsSync(join(wt, 'apps/hub/dist/main.js')),
+      existsSync(stamp) ? readFileSync(stamp, 'utf8') : '',
+      KEY,
+    )
+  ) {
+    rmSync(stamp, { force: true });
+    if (sh(`flock ${HEAVY} pnpm -s build`, wt).code !== 0) return 'build failed in the mutation worktree';
+    writeFileSync(stamp, KEY);
+  }
   if (dirty(wt)) return `mutation worktree dirty: ${dirty(wt)}`;
   if (existsSync(join(wt, 'tools/mutations/.applied')))
     return 'mutation lock present in the mutation worktree';

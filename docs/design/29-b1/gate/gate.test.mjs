@@ -21,6 +21,7 @@ import {
   envLine,
   judgePlaywright,
   logBaseOf,
+  mutDistStale,
   reopenRefusal,
   runEnv,
   status,
@@ -409,4 +410,11 @@ test('O44: a test failure, a lint crash or any other stop stays sticky, and biom
   assert.match(reopenRefusal(dirtyStop, 'p1', 'O44', never), /sticky/);
   const t2 = [...lintStop.slice(0, 3), at('stop', { tier: 2, item: 'x', reason: 'fail' })];
   assert.match(reopenRefusal(t2, 'p1', 'O44', never), /sticky/);
+});
+
+test('epoch 7: the mutation worktree dist is rebuilt when it was built at another code key, or never by the driver', () => {
+  assert.equal(mutDistStale(false, 'k1', 'k1'), true);
+  assert.equal(mutDistStale(true, '', 'k1'), true);
+  assert.equal(mutDistStale(true, 'k0', 'k1'), true);
+  assert.equal(mutDistStale(true, 'k1\n', 'k1'), false);
 });
