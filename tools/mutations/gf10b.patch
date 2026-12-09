@@ -1,6 +1,10 @@
-gf10b: a stand-in that arrives before any message of its GO does not poll the link's GO counter (before GateFix10), so it is refused although the counter already shows the GO. Red: packages/renderer/src/cue-flip.test.ts (the GO counter case).
+gf10b: a stand-in that arrives before any message of its GO does not poll the link's GO counter (before GateFix10), so it is refused although the counter already shows the GO. Red: packages/renderer/src/cue-flip.test.ts (the GO counter case). Since O58 also e2e/prerender.spec.ts 'arm J: ...' and 'arm K: ...' in their forced stand-in window (every GO there takes the stand-in path). After a run: pnpm -s build again (the dist holds the mutant).
+Build: pnpm -s build
 Run: pnpm mutate gf10b -- npx vitest run packages/renderer/src/cue-flip.test.ts
 Expect: packages/renderer/src/cue-flip\.test\.ts > CueFlips > GateFix10: a GO's live stand-in that comes before any message of the GO is kept when the link's GO counter shows the GO
+Run: pnpm mutate gf10b -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm [JK]: " --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm J: random-order GOs: none lost, never stale, live jobs first
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm K: revisits and jumps: none lost, a first visit never serves a revisit
 
 diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
 index d58dbc2..6b5194c 100644
