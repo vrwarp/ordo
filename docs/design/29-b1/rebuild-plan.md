@@ -478,3 +478,8 @@ Owner answers, 2026-12-09 (Q169, Q170):
 Owner answer, 2026-12-09 (Q171):
 
 - **O51 (Q171).** Epoch 7's stop (mutation i1: no Node 24 for the Pages VM build, and a baseline whose only test was skipped taken as green) is fixed in GateFix7 (4550a98, ca4b0a3). The gate runs epoch 8 at the new code key without a separate rehearsal of the remaining e2e mutations. If it stops again, the gate returns to the owner.
+
+Owner answers, 2026-12-09 (Q172, Q173):
+
+- **O52 (Q173).** GateFix8's worker heap fix (letWorkerLimitsHold in apps/hub pool.ts and golive-worker.ts, and runBounded's reset) gets committed mutations and plan section 6 rows before epoch 9: at least one that drops the pool's call and one that drops the goLive call, each red with its Expect matched.
+- **O53 (Q172).** After O52, the gate runs epoch 9 at the new code key. If it stops again, the gate returns to the owner.
