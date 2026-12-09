@@ -124,6 +124,23 @@ describe('RenderEngine: an unchanged frame is not drawn again (GateFix9)', () =>
     expect(c().draws - drawn).toBe(4);
   });
 
+  it('draws an unchanged frame again once 250 ms of the frame clock passed, not before (O54)', async () => {
+    // The owner's floor (Q175): an idle output draws at least once every 250 ms. Literal numbers, not the constant.
+    expect(IDLE_REDRAW_MS).toBe(250);
+    const { frames, c } = await engine();
+    frames();
+    const drawn = c().draws;
+    // 15 frames, 240 ms after the last drawn frame: below the floor, nothing drawn.
+    frames(15);
+    expect(c().draws - drawn).toBe(0);
+    // The 16th, 256 ms after it: drawn.
+    frames();
+    expect(c().draws - drawn).toBe(1);
+    // 63 frames more (1008 ms): drawn again at 512, 768 and 1024 ms, three more draws.
+    frames(63);
+    expect(c().draws - drawn).toBe(4);
+  });
+
   it('draws every frame of a crossfade, and the frame that ends it', async () => {
     const { e, frames, c, clock } = await engine();
     e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });

@@ -88,11 +88,11 @@ export const SNAP_MIN_MS = 140;
 export const SNAP_SETTLE_MS = 1000;
 /**
  * GateFix9: a frame that would show exactly what the last drawn frame showed is not drawn again (the canvas keeps
- * it), but at least one frame is drawn every this many ms of the frame clock. Every frame used to be drawn: an
- * unchanged 1920x1080 frame sixty times a second, which on a software GPU (SwiftShader) held two CPUs and queued
- * work that a reloaded page then waited about 40 s behind.
+ * it), but at least one frame is drawn every this many ms of the frame clock (O54: 250 ms, the owner's floor). Every
+ * frame used to be drawn: an unchanged 1920x1080 frame sixty times a second, which on a software GPU (SwiftShader)
+ * held two CPUs and queued work that a reloaded page then waited about 40 s behind.
  */
-export const IDLE_REDRAW_MS = 500;
+export const IDLE_REDRAW_MS = 250;
 
 /** Whether a WebGPU adapter is a software fallback (`GPUAdapterInfo.isFallbackAdapter`, or the older flag). */
 export function isFallbackAdapter(adapter: unknown): boolean {
