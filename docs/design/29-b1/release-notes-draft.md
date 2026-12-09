@@ -100,6 +100,17 @@ pinned CPUs; Answers12 notes):
   (head 127-128 MB, main 109-119 MB).
 - Whether CI's runners (which keep the flag) show the growth in arm N (`@nightly`) is for CI to show; arm N's memory
   gate in the container's gate runs without the flag.
+- The 3840 arms' long pauses under the flag (O48, Answers16 notes): arm J at 3840 spent about 8.7 minutes between its
+  two windows and 9 in teardown, all of it in one Playwright call each (the next `newPage`, the context's close) while
+  the GPU process drained, on SwiftShader at 195% of two CPUs, the frames the closed 3840 window had queued at 60 Hz
+  (the page's close took 21 ms, the next window's preparation 0.6 s; the hub and the test idle). Part was the
+  product's: the Canvas 2D compositor drew an opaque full-frame picture with `'copy'`, which Chromium gives an extra
+  full-canvas pass; it now draws it `'source-over'` (pixel-equal by the compositor goldens; mutation o48), and the
+  pause fell to about 6.9 and 6.6 minutes. The rest is SwiftShader's own cost of drawing a full-frame image at 3840 on
+  two CPUs, the same on main 4c712d2 (a slide with a full-bleed image: 293 s of drain for 27 s shown, head's base path
+  alike; a plain text slide 168-184 s); without the flag it is 0.1 s. Arm L at 3840 with the flag runs past its
+  10-minute test limit for the same reason. These arms are report-only (O32) and the gate runs them without the flag
+  (O41); what CI's runners show for them under the flag is CI's to decide.
 
 - J, K, L and N at 3840 (Q153): in the suite (@nightly) since the Answers8 step. By O32 (owner Q159) their timing is
   report-only on every CPU count and hub; each verdict prints its lost GOs a window against main's (see Known
