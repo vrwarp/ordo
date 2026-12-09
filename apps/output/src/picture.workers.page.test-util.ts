@@ -543,7 +543,7 @@ const api = {
       const k1 = rig.picture(1, h1!, 'live');
       // The report, the span end and the bitmap are three messages on two ports: the worker posts the bitmap, then the
       // report, then the span end (picture-decode.ts `end`), and this page may poll between any two of them. Wait for
-      // all three (O55: waiting for two and reading the third failed about 1 run in 20).
+      // all three (O55: waiting for two and reading the third failed 2 of 70 runs).
       await rig.until(
         () =>
           rig.reports(k1).length > 0 &&
@@ -567,7 +567,7 @@ const api = {
       // Cancel mid-job: the job starts (its span start), is held CANCEL_HOLD_MS (the chaos hook's 'run' stage), then
       // decodes for real. The cancel is sent at its span start's receipt, so it reaches the worker while the job runs
       // (O55: without the hold a small decode often ended before the cancel arrived, and was rightly delivered and
-      // reported; 1 of 40 runs). When the cancel was sent is returned and asserted under the hold.
+      // reported; 1 of 70 runs). When the cancel was sent is returned and asserted under the hold.
       await rig.chaos({ pictureDelay: { ms: CANCEL_HOLD_MS, stage: 'run' } });
       const k2 = rig.picture(2, h2!, 'live');
       await rig.until(() => rig.spans(k2).some((s) => s.phase === 'start'), 10_000);
