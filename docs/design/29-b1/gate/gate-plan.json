@@ -6,8 +6,14 @@
   "quietWaitMin": 10,
   "interruptCap": 3,
   "envAbout": "O39, scoped by O41: the environment of the runs of the tiers in envTiers (gate.mjs runEnv). CHROMIUM_KEEP_GL_SWITCHES=1 makes this container's Chromium wrapper keep the suite's --use-angle=swiftshader, as CI's browser does (Answers10: the compositor golden and pptx-text :83 then pass 5 of 5 on main and head). O41: only tiers 1-3 (correctness and goldens, as CI runs them) get it; tiers 0, 4, 5 and 6 (and the evidence tiers 7 and 8) run without it, as before O39 (with it every timing arm cost 1.3-5x and the projection was 955 min; Answers12 compares arm N's GPU process under it with main). The O35 void patterns stay as a backstop; the start line prints both, and any void is printed.",
-  "env": { "CHROMIUM_KEEP_GL_SWITCHES": "1" },
+  "env": {
+    "CHROMIUM_KEEP_GL_SWITCHES": "1"
+  },
   "envTiers": [1, 2, 3],
+  "wide": {
+    "about": "O61 (Q180): in tiers 1-3 a run that opens a 3840 window runs without the keys of `env` (as O41 runs tiers 0, 4, 5 and 6); a run with only 1080 windows keeps them. A test that opens a 3840 window carries this Playwright tag (e2e/wide.ts; roleWindow refuses a 3840 window to a test without it; e2e/wide-tags.test.ts pins the tagged tests). The driver lists each Playwright run's own selection (tier 3's suites, each mutation's Run lines) and reads the tag; a mutation's 3840 Run lines get MUTATE_RUN_ENV (tools/mutate.mjs). Every run prints and records its switch (`gl`). Tier 3 runs each Chromium suite as its 1080 part and its 3840 part, so the 1080 tests keep the switch.",
+    "tag": "@w3840"
+  },
   "voids": {
     "about": "Q134: the fixed, code-checked list of environment reasons (O35 adds to compositor the two WebGPU messages main 4c712d2 shows equally in this container: a webgpu window that fell back to 2d, and the golden whose WebGPU does not draw; CI decides them). Messages are matched with their colour codes removed. A failed test is void only when one of its error messages matches its reason's pattern; at most 2 per 30 judged runs of an item (cap = 2 x ceil(judged / 30)); each void is replaced by one re-run and listed in the PR.",
     "perThirty": 2,
@@ -20,7 +26,10 @@
   "loadSensitive": {
     "about": "O18: pre-existing wall-clock unit tests, identical on main. A failure of one of these alone is re-run once alone and reported as load-sensitive; any other failure is red.",
     "tests": [
-      { "file": "apps/hub/test/review2.test.ts", "title": "a runaway parse fails inside its worker" },
+      {
+        "file": "apps/hub/test/review2.test.ts",
+        "title": "a runaway parse fails inside its worker"
+      },
       {
         "file": "packages/pptx-scene/src/smartart.test.ts",
         "title": "SmartArt from its drawing cache \\(M6\\)"
@@ -43,9 +52,22 @@
     {
       "n": 1,
       "items": [
-        { "id": "lint", "cmd": "pnpm lint", "estMin": 1 },
-        { "id": "typecheck", "cmd": "pnpm typecheck", "estMin": 4 },
-        { "id": "unit", "kind": "vitest", "cmd": "ORDO_CI=1 pnpm test", "estMin": 10 },
+        {
+          "id": "lint",
+          "cmd": "pnpm lint",
+          "estMin": 1
+        },
+        {
+          "id": "typecheck",
+          "cmd": "pnpm typecheck",
+          "estMin": 4
+        },
+        {
+          "id": "unit",
+          "kind": "vitest",
+          "cmd": "ORDO_CI=1 pnpm test",
+          "estMin": 10
+        },
         {
           "id": "build",
           "cmd": "pnpm build && ORDO_VM=off pnpm build:pages",
@@ -59,25 +81,44 @@
         }
       ]
     },
-    { "n": 2, "kind": "mutations" },
+    {
+      "n": 2,
+      "kind": "mutations"
+    },
     {
       "n": 3,
       "items": [
         {
           "id": "e2e-chromium",
           "kind": "playwright",
-          "about": "CI's shards 1/2 and 2/2, Chromium part, run whole (local shard slices are not CI's; no WebKit here: webkit-ipad and webkit-ipad-portrait are CI only).",
-          "cmd": "ORDO_E2E_NO_PICTURE_ARMS=1 pnpm e2e --project=chromium --grep-invert '@nightly(\\s|$)' --retries=0 --forbid-only --reporter=list,json",
-          "estMin": 45
+          "about": "CI's shards 1/2 and 2/2, Chromium part, run whole (local shard slices are not CI's; no WebKit here: webkit-ipad and webkit-ipad-portrait are CI only). O61: the 1080 part (switch on); its 3840 part is e2e-chromium-3840.",
+          "cmd": "ORDO_E2E_NO_PICTURE_ARMS=1 pnpm e2e --project=chromium --grep-invert '@nightly(\\s|$)|@w3840(\\s|$)' --retries=0 --forbid-only --reporter=list,json",
+          "estMin": 35
+        },
+        {
+          "id": "e2e-chromium-3840",
+          "kind": "playwright",
+          "about": "O61: the tests of e2e-chromium tagged @w3840 (a 3840 window), without the switch.",
+          "cmd": "ORDO_E2E_NO_PICTURE_ARMS=1 pnpm e2e --project=chromium --grep '@w3840(\\s|$)' --grep-invert '@nightly(\\s|$)' --retries=0 --forbid-only --reporter=list,json",
+          "estMin": 12
         },
         {
           "id": "picture-arms",
           "kind": "playwright",
           "everyListed": true,
-          "about": "ci.yml picture-arms: the untagged arms on the hub without LibreOffice, retries 0; every listed arm ran and passed (tools/arms-ran.mjs).",
-          "list": "pnpm e2e --list --project=chromium --grep-invert '@nightly(\\s|$)' e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
-          "cmd": "pnpm e2e --project=chromium --grep-invert '@nightly(\\s|$)' --retries=0 --forbid-only --reporter=list,json e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
-          "estMin": 30
+          "about": "ci.yml picture-arms: the untagged arms on the hub without LibreOffice, retries 0; every listed arm ran and passed (tools/arms-ran.mjs). O61: the 1080 part (switch on); its 3840 part is picture-arms-3840.",
+          "list": "pnpm e2e --list --project=chromium --grep-invert '@nightly(\\s|$)|@w3840(\\s|$)' e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
+          "cmd": "pnpm e2e --project=chromium --grep-invert '@nightly(\\s|$)|@w3840(\\s|$)' --retries=0 --forbid-only --reporter=list,json e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
+          "estMin": 26
+        },
+        {
+          "id": "picture-arms-3840",
+          "kind": "playwright",
+          "everyListed": true,
+          "about": "O61: the untagged-by-@nightly arms with a 3840 window (arm Q, arm Q2), without the switch; every listed arm ran and passed.",
+          "list": "pnpm e2e --list --project=chromium --grep '@w3840(\\s|$)' --grep-invert '@nightly(\\s|$)' e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
+          "cmd": "pnpm e2e --project=chromium --grep '@w3840(\\s|$)' --grep-invert '@nightly(\\s|$)' --retries=0 --forbid-only --reporter=list,json e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
+          "estMin": 6
         },
         {
           "id": "phones",
@@ -98,7 +139,11 @@
           "cmd": "pnpm --filter @ordo/pro7-fidelity start -- --corpus --out test-results/pro7-fidelity --baseline tools/pro7-fidelity/pro7-baseline.json --ratchet",
           "estMin": 6
         },
-        { "id": "fidelity-census", "cmd": "pnpm --filter @ordo/pptx-fidelity census:ratchet", "estMin": 5 },
+        {
+          "id": "fidelity-census",
+          "cmd": "pnpm --filter @ordo/pptx-fidelity census:ratchet",
+          "estMin": 5
+        },
         {
           "id": "goldens-local",
           "kind": "goldens",
@@ -260,7 +305,15 @@
         }
       ]
     },
-    { "n": 7, "evidence": true, "about": "pptx-media.spec.ts:133 x20, head vs main, printed" },
-    { "n": 8, "evidence": true, "about": "overload check at 1080" }
+    {
+      "n": 7,
+      "evidence": true,
+      "about": "pptx-media.spec.ts:133 x20, head vs main, printed"
+    },
+    {
+      "n": 8,
+      "evidence": true,
+      "about": "overload check at 1080"
+    }
   ]
 }

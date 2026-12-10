@@ -20,14 +20,20 @@ import {
   docsLintPreflight,
   envLine,
   judgePlaywright,
+  listCmdOf,
   logBaseOf,
   mutDistStale,
   mutationBuilds,
+  mutRunEnv,
   reopenRefusal,
   runEnv,
   status,
+  switchLine,
+  switchOn,
+  taggedIn,
   vmNodeRefusal,
   voidReason,
+  wideTitles,
 } from './gate.mjs';
 
 test('browser-crash, compositor and hub-start match their messages', () => {
@@ -489,4 +495,127 @@ test('GateFix7: run refuses to start (exit 5, no ledger record) when the VM chec
   assert.ok(vm > 0, 'main checks the VM node');
   assert.ok(vm < main.indexOf("put('gate-start'"), 'before gate-start is written');
   assert.match(main.slice(vm, vm + 300), /return 5;/);
+});
+
+// O61 (Q180): in tiers 1-3, a run that opens a 3840 window (a test tagged @w3840, e2e/wide.ts; roleWindow refuses a
+// 3840 window to an untagged test) runs without CHROMIUM_KEEP_GL_SWITCHES=1, as O41 does for the timing tiers; a run
+// with only 1080 windows keeps it. The driver lists the run's own selection (its spec files and grep) with Playwright
+// and reads the tag.
+const M18E_Q2 =
+  'taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q2:" --reporter=list,json';
+const M18E_S7C =
+  'taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7c --reporter=list,json';
+
+test('O61: a 3840 run of tiers 1-3 runs without the switch, even when the caller has it; a 1080 run keeps it', () => {
+  for (const tier of [1, 2, 3]) {
+    const wide = runEnv({ PATH: '/bin', CHROMIUM_KEEP_GL_SWITCHES: '1' }, { X: 'y' }, tier, true);
+    assert.equal('CHROMIUM_KEEP_GL_SWITCHES' in wide, false, `tier ${tier}`);
+    assert.equal(wide.PATH, '/bin');
+    assert.equal(wide.X, 'y');
+    assert.equal(runEnv({}, {}, tier, false).CHROMIUM_KEEP_GL_SWITCHES, '1', `tier ${tier}`);
+    assert.equal(switchOn(tier, true), false);
+    assert.equal(switchOn(tier, false), true);
+  }
+  // tiers 0, 4, 5 and 6 stay as O41 set them, whatever the run opens
+  for (const tier of [0, 4, 5, 6])
+    for (const w of [true, false]) {
+      assert.equal('CHROMIUM_KEEP_GL_SWITCHES' in runEnv({}, {}, tier, w), false, `tier ${tier}`);
+      assert.equal(switchOn(tier, w), false);
+    }
+});
+
+test('O61: the list command of a Run line or a suite is its own selection, listed as JSON', () => {
+  assert.equal(
+    listCmdOf(M18E_Q2),
+    'pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium -g "arm Q2:" --list --reporter=json',
+  );
+  const t3 = Object.fromEntries(PLAN_JSON.tiers.find((t) => t.n === 3).items.map((i) => [i.id, i]));
+  assert.equal(
+    listCmdOf(t3['e2e-chromium'].cmd),
+    "ORDO_E2E_NO_PICTURE_ARMS=1 pnpm e2e --project=chromium --grep-invert '@nightly(\\s|$)|@w3840(\\s|$)' --list --reporter=json",
+  );
+  assert.equal(listCmdOf(t3.shell.cmd), 'pnpm e2e --project=electron-shell --list --reporter=json');
+  assert.equal(listCmdOf('ORDO_CI=1 pnpm test'), null);
+  assert.equal(listCmdOf('npx vitest run e2e/flipring.test.ts'), null);
+});
+
+const LISTED = JSON.stringify({
+  suites: [
+    {
+      file: 'prerender.spec.ts',
+      suites: [
+        {
+          title: 'B1',
+          specs: [
+            { title: 'S7c: x', tags: [] },
+            { title: 'arm Q2: y', tags: ['w3840'] },
+            { title: 'arm N 3840: z', tags: ['nightly', 'w3840'] },
+          ],
+        },
+      ],
+    },
+  ],
+});
+
+test('O61: the tests a listing tags @w3840, read from the JSON after any line Playwright prints first', () => {
+  assert.deepEqual(taggedIn(`playwright: WebKit is not installed\n${LISTED}`), [
+    'prerender.spec.ts > arm Q2: y',
+    'prerender.spec.ts > arm N 3840: z',
+  ]);
+  assert.deepEqual(taggedIn(JSON.stringify({ suites: [] })), []);
+  assert.throws(() => taggedIn('Error: no tests found'), /listing/);
+});
+
+test("O61: a mutation's MUTATE_RUN_ENV drops the switch for its 3840 Run lines only, and only in tiers 1-3", () => {
+  const runs = [{ text: M18E_S7C }, { text: M18E_Q2 }, { text: 'npx vitest run e2e/x.test.ts' }];
+  const wideOf = (text) => (text === M18E_Q2 ? ['prerender.spec.ts > arm Q2: y'] : []);
+  assert.deepEqual(mutRunEnv(runs, wideOf, 2), { [M18E_Q2]: { CHROMIUM_KEEP_GL_SWITCHES: null } });
+  assert.deepEqual(mutRunEnv(runs, wideOf, 0), {});
+  assert.deepEqual(mutRunEnv([{ text: M18E_S7C }], wideOf, 2), {});
+});
+
+test('O61: the switch line printed for each run names the run, on or off, and the 3840 tests that turned it off', () => {
+  assert.equal(
+    switchLine('t3 picture-arms-3840', 3, ['prerender.spec.ts > arm Q2: y', 'prerender.spec.ts > arm Q: q']),
+    'GATE: t3 picture-arms-3840: CHROMIUM_KEEP_GL_SWITCHES off (O61: 2 tests open a 3840 window: prerender.spec.ts > arm Q2: y; prerender.spec.ts > arm Q: q)',
+  );
+  assert.equal(
+    switchLine('t3 phones', 3, []),
+    'GATE: t3 phones: CHROMIUM_KEEP_GL_SWITCHES=1 on (O39, O61: 1080 only)',
+  );
+  assert.equal(
+    switchLine('t0 H-nolo', 0, []),
+    'GATE: t0 H-nolo: CHROMIUM_KEEP_GL_SWITCHES off (O41: tier 0)',
+  );
+  // every run prints it: runPlain (tiers 1-3 and the timing runs) and the goldens' exec calls
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const plain = /async function runPlain\([\s\S]*?\n}\n/.exec(src)?.[0] ?? '';
+  assert.match(plain, /console\.log\(switchLine\(/);
+  assert.match(plain, /put\('run-start', \{\n(?:    .*\n)*?    gl: /);
+});
+
+test('O61: tier 3 splits each Chromium suite into its 1080 part (switch on) and its 3840 part (switch off)', () => {
+  const t3 = Object.fromEntries(PLAN_JSON.tiers.find((t) => t.n === 3).items.map((i) => [i.id, i]));
+  for (const id of ['e2e-chromium', 'picture-arms']) {
+    const narrow = t3[id];
+    const wide = t3[`${id}-3840`];
+    assert.ok(wide, `${id}-3840`);
+    assert.match(narrow.cmd, /--grep-invert '@nightly\(\\s\|\$\)\|@w3840\(\\s\|\$\)'/, id);
+    assert.match(wide.cmd, /--grep '@w3840\(\\s\|\$\)' --grep-invert '@nightly\(\\s\|\$\)'/, `${id}-3840`);
+    // the same suite otherwise: the same command once the two selections are taken out
+    const rest = (c) => c.replace(/ --grep(-invert)? '[^']*'/g, '');
+    assert.equal(rest(wide.cmd), rest(narrow.cmd), id);
+    assert.equal(wide.kind, 'playwright');
+    assert.equal(wide.everyListed, narrow.everyListed);
+    if (narrow.list) assert.equal(rest(wide.list), rest(narrow.list));
+  }
+});
+
+// The real listing (Playwright at this head): m18e's two Run lines, one 3840 and one 1080. Slow (two listings).
+test("O61: m18e's arm Q2 line lists a 3840 test and its S7c line does not (Playwright's own selection)", () => {
+  const ROOT_DIR = new URL('../../../../', import.meta.url).pathname;
+  const q2 = wideTitles(M18E_Q2, ROOT_DIR);
+  assert.equal(q2.length, 1);
+  assert.match(q2[0], /arm Q2: an edited slide across a 1920 and a 3840 window/);
+  assert.deepEqual(wideTitles(M18E_S7C, ROOT_DIR), []);
 });

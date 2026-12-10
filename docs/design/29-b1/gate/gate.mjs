@@ -157,14 +157,90 @@ const beat = () => {
  * timing tiers and the evidence tier) run without the plan's keys, even if the caller has them set, as in epoch 2.
  * Every run names its tier; a run without one is refused.
  */
-export const runEnv = (base = process.env, extra = {}, tier) => {
+export const runEnv = (base = process.env, extra = {}, tier, wide = false) => {
   if (!Number.isInteger(tier)) throw new Error(`runEnv: a run needs its tier (got ${String(tier)})`);
   const plan = PLAN.env ?? {};
-  if ((PLAN.envTiers ?? []).includes(tier)) return { ...base, ...plan, ...extra };
+  if (switchOn(tier, wide)) return { ...base, ...plan, ...extra };
   const e = { ...base, ...extra };
   for (const k of Object.keys(plan)) delete e[k];
   return e;
 };
+
+// ---------- O61: 3840 runs of tiers 1-3 without the switch ----------
+/**
+ * O61 (Q180): a run of tiers 1-3 that opens a 3840 window (`wide`) runs without the plan's `env`, as O41 runs the
+ * timing tiers; a run with only 1080 windows keeps it. Tiers 0, 4, 5 and 6 stay as O41 set them (never).
+ */
+export const switchOn = (tier, wide) => (PLAN.envTiers ?? []).includes(tier) && !wide;
+const SWITCH = () =>
+  Object.entries(PLAN.env ?? {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join(' ');
+const SWITCH_KEYS = () => Object.keys(PLAN.env ?? {}).join(', ');
+/** The line printed for every run (`name`), with the 3840 tests that turned the switch off. */
+export const switchLine = (name, tier, wide) =>
+  switchOn(tier, wide.length > 0)
+    ? `GATE: ${name}: ${SWITCH()} on (O39, O61: 1080 only)`
+    : (PLAN.envTiers ?? []).includes(tier)
+      ? `GATE: ${name}: ${SWITCH_KEYS()} off (O61: ${wide.length} test${wide.length === 1 ? '' : 's'} open${wide.length === 1 ? 's' : ''} a 3840 window: ${wide.join('; ')})`
+      : `GATE: ${name}: ${SWITCH_KEYS()} off (O41: tier ${tier})`;
+/**
+ * A Playwright command (a suite of tier 3 or a mutation's Run line) as the command that lists its own selection
+ * (spec files, project, grep) as JSON; null for a command that is not Playwright. The pin, xvfb, the reporter, the
+ * retries and --forbid-only are left out: they do not change which tests run.
+ */
+export function listCmdOf(cmd) {
+  if (!/\bplaywright test\b|\bpnpm e2e\b/.test(cmd)) return null;
+  const c = cmd
+    .replace(/^((?:\w+=\S*\s+)*)(?:(?:xvfb-run -a|taskset -c \S+)\s+)+/, '$1')
+    .replace(/\s--(?:reporter|retries)[= ]\S+/g, '')
+    .replace(/\s--forbid-only\b/g, '');
+  return `${c} --list --reporter=json`;
+}
+/** The tests of a JSON listing (Playwright's stdout) tagged as opening a 3840 window, as 'spec file > title'. */
+export function taggedIn(out) {
+  const at = out.indexOf('{');
+  let j;
+  try {
+    j = JSON.parse(out.slice(at));
+  } catch {
+    throw new Error(`O61: the listing is not Playwright's JSON: ${out.slice(0, 300)}`);
+  }
+  const tag = PLAN.wide.tag.replace(/^@/, '');
+  const rows = [];
+  const walk = (x, file) => {
+    for (const sp of x.specs ?? []) if ((sp.tags ?? []).includes(tag)) rows.push(`${file} > ${sp.title}`);
+    for (const c of x.suites ?? []) walk(c, file);
+  };
+  for (const x of j.suites ?? []) walk(x, x.file);
+  return rows;
+}
+/** The 3840 tests `cmd` selects, listed by Playwright in `cwd` ([] for a command that is not Playwright). */
+export function wideTitles(cmd, cwd = ROOT) {
+  const list = listCmdOf(cmd);
+  if (!list) return [];
+  const r = spawnSync('bash', ['-c', list], {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: '' },
+  });
+  if (r.status !== 0)
+    throw new Error(`O61: listing failed (exit ${r.status}): ${list}: ${(r.stderr ?? '').slice(-400)}`);
+  return taggedIn(r.stdout ?? '');
+}
+/**
+ * A mutation's MUTATE_RUN_ENV (tools/mutate.mjs): its Run lines that open a 3840 window (`wideOf(text)` non-empty)
+ * run without the plan's env keys in tiers 1-3; {} otherwise (no Run changes, and tier 0's sample is O41's).
+ */
+export function mutRunEnv(runs, wideOf, tier) {
+  if (!(PLAN.envTiers ?? []).includes(tier)) return {};
+  const out = {};
+  for (const r of runs)
+    if (wideOf(r.text).length)
+      out[r.text] = Object.fromEntries(Object.keys(PLAN.env ?? {}).map((k) => [k, null]));
+  return out;
+}
 /** O39/O41: printed at every start: which tiers get the plan's browser environment, and the O35 backstop. */
 export const envLine = () => {
   const on = PLAN.envTiers ?? [];
@@ -179,7 +255,7 @@ export const envLine = () => {
  * Runs `cmd` under the heavy lock in its own process group; the group id is recorded in run-start so a resumed
  * driver kills exactly that group and nothing else. Machine time is measured from the moment the lock is held.
  */
-function exec(cmd, base, { tier, pin, quiet, cwd = ROOT, env = {} } = {}) {
+function exec(cmd, base, { tier, pin, quiet, cwd = ROOT, env = {}, wide = false } = {}) {
   const t0f = `${base}.t0`;
   const waitQuiet = quiet
     ? `for i in $(seq 1 ${PLAN.quietWaitMin * 6}); do awk '{exit !($1 <= ${PLAN.loadMax})}' /proc/loadavg && break; sleep 10; done; awk '{exit !($1 <= ${PLAN.loadMax})}' /proc/loadavg || { echo 'GATE: not quiet' >&2; exit 97; }; `
@@ -192,7 +268,7 @@ function exec(cmd, base, { tier, pin, quiet, cwd = ROOT, env = {} } = {}) {
       cwd,
       detached: true,
       stdio: ['ignore', fd, fd],
-      env: runEnv(process.env, env, tier),
+      env: runEnv(process.env, env, tier, wide),
     });
     put('run-pid', { base, pgid: p.pid });
     const hb = setInterval(beat, 20_000);
@@ -339,11 +415,30 @@ export const logBaseOf = (dir, key, attempt, tier, id, idx, t) =>
 const attemptNo = () => readLedger().filter((r) => r.codeKey === KEY && r.type === 'reopen').length + 1;
 const logBase = (tier, id, idx, t) => logBaseOf(LOGS, KEY, attemptNo(), tier, id, idx, t);
 
+/**
+ * One run of an item. O61: `opts.wide` lists the 3840 tests the run selects (the switch is then off in tiers 1-3);
+ * the switch line is printed and recorded for every run (`gl`), and `opts.runLines` (a mutation chunk's Playwright
+ * Run lines, each with its own switch through MUTATE_RUN_ENV) are recorded with it.
+ */
 async function runPlain(tier, item, idx, opts = {}) {
   const t = tries(mine(), tier, item.id, idx) + 1;
   const base = logBase(tier, item.id, idx, t);
-  put('run-start', { tier, item: item.id, idx, try: t, log: `${base}.log`, load1: loadOf() });
-  const r = await exec(opts.cmd ?? item.cmd, base, { ...opts, tier });
+  const wide = opts.wide ?? [];
+  console.log(switchLine(`t${tier} ${item.id}`, tier, wide));
+  put('run-start', {
+    tier,
+    item: item.id,
+    idx,
+    try: t,
+    log: `${base}.log`,
+    load1: loadOf(),
+    gl: switchOn(tier, wide.length > 0) ? 'on' : 'off',
+    ...(wide.length ? { wide } : {}),
+    ...(opts.runLines?.length ? { runLines: opts.runLines } : {}),
+  });
+  // a mutation chunk's per-Run environment (tools/mutate.mjs MUTATE_RUN_ENV), never one the caller had set
+  const env = opts.mutRunEnv ? { ...opts.env, MUTATE_RUN_ENV: JSON.stringify(opts.mutRunEnv) } : opts.env;
+  const r = await exec(opts.cmd ?? item.cmd, base, { ...opts, env, tier, wide: wide.length > 0 });
   return { r, base, t };
 }
 const loadOf = () => Number(readFileSync('/proc/loadavg', 'utf8').split(' ')[0]);
@@ -501,9 +596,24 @@ async function mutChunk(tier, chunkId, ids) {
   const wt = PLAN.mutations.worktree;
   const grep = `^(${ids.join('|')})$`;
   const item = { id: chunkId, cmd: `pnpm mutate --all --grep '${grep}'` };
+  // O61: each Playwright Run line is listed; one that opens a 3840 window runs without the switch (MUTATE_RUN_ENV).
+  let runLines;
+  let spec;
+  try {
+    ({ runLines, spec } = await mutRunLines(ids, tier, wt));
+  } catch (e) {
+    return stop(tier, chunkId, 0, 'error', String(e.message ?? e).slice(0, 600));
+  }
+  for (const x of runLines)
+    console.log(switchLine(`t${tier} ${chunkId} ${x.id} Run "${x.text}"`, tier, x.wide));
   rmSync(join(wt, 'test-results/mutations.json'), { force: true });
   rmSync(join(wt, 'test-results/mutate-baseline'), { recursive: true, force: true });
-  const { r, base, t } = await runPlain(tier, item, 0, { cwd: wt, env: mutEnv() });
+  const { r, base, t } = await runPlain(tier, item, 0, {
+    cwd: wt,
+    env: mutEnv(),
+    mutRunEnv: spec,
+    runLines: runLines.map((x) => ({ id: x.id, text: x.text, gl: x.gl })),
+  });
   let rows = [];
   try {
     rows = JSON.parse(readFileSync(join(wt, 'test-results/mutations.json'), 'utf8'));
@@ -571,6 +681,29 @@ async function mutChunk(tier, chunkId, ids) {
   return null;
 }
 
+/** The Playwright Run lines of `ids` with their 3840 tests and switch, and the chunk's MUTATE_RUN_ENV. */
+async function mutRunLines(ids, tier, wt) {
+  const { parseHeader } = await import(join(wt, 'tools/mutate.mjs'));
+  const cache = new Map();
+  const wideOf = (text) => {
+    if (!cache.has(text)) cache.set(text, wideTitles(text, wt));
+    return cache.get(text);
+  };
+  const runs = ids.flatMap((id) =>
+    parseHeader(readFileSync(join(wt, 'tools/mutations', `${id}.patch`), 'utf8'), id).runs.map((r) => ({
+      id,
+      text: r.text,
+    })),
+  );
+  const runLines = runs
+    .filter((r) => listCmdOf(r.text))
+    .map((r) => {
+      const wide = wideOf(r.text);
+      return { ...r, wide, gl: switchOn(tier, wide.length > 0) ? 'on' : 'off' };
+    });
+  return { runLines, spec: mutRunEnv(runs, wideOf, tier) };
+}
+
 function mutChunks(st) {
   const unit = st.ids.filter((id) => st.kinds[id] === 'unit');
   const e2e = st.ids.filter((id) => st.kinds[id] === 'e2e');
@@ -627,8 +760,16 @@ async function tier3Item(tier, item, pinned) {
     }
     const cmd =
       item.kind === 'playwright' ? `${item.cmd}${files.length ? ` ${files.join(' ')}` : ''}` : item.cmd;
+    // O61: the run's own selection, listed: one that opens a 3840 window runs without the switch.
+    let wide = [];
+    try {
+      wide = wideTitles(cmd);
+    } catch (e) {
+      return stop(tier.n, item.id, 0, 'error', String(e.message ?? e).slice(0, 600));
+    }
     const { r } = await runPlain(tier.n, item, 0, {
       cmd,
+      wide,
       env: item.kind === 'playwright' ? { PLAYWRIGHT_JSON_OUTPUT_FILE: `${base}.json` } : {},
     });
     let o;
@@ -684,6 +825,7 @@ async function goldens(tier, item, t, base) {
   const diffs = [];
   const exits = [];
   for (const [k, c] of item.cmds.entries()) {
+    console.log(switchLine(`t${tier.n} ${item.id} ${c} (head and main)`, tier.n, []));
     const h = await exec(c, `${base}-head-${k}`, { tier: tier.n });
     const m = await exec(c, `${base}-main-${k}`, { tier: tier.n, cwd: wt });
     min += h.min + m.min;
@@ -952,7 +1094,19 @@ if (cmd === 'status' || cmd === 'summary') {
   const cause = attemptOf(rs).some((r) => r.type === 'stop') ? 'docs-lint-stop' : 'over-budget';
   put('reopen', { decision, plan: planHash, cause });
   console.log(`GATE: new attempt at ${KEY} after ${decision}; plan ${planHash}`);
+} else if (cmd === 'wide') {
+  // O61: every Playwright run of tiers 1-3 (tier 3's suites, every mutation's Run lines) and its switch, listed here.
+  const ids = sh('ls tools/mutations/*.patch')
+    .out.split('\n')
+    .filter(Boolean)
+    .map((p) => p.replace(/^.*\//, '').replace(/\.patch$/, ''));
+  for (const t of PLAN.tiers.filter((x) => (PLAN.envTiers ?? []).includes(x.n) && x.items))
+    for (const i of t.items.filter((x) => x.cmd && listCmdOf(x.cmd)))
+      console.log(switchLine(`t${t.n} ${i.id}`, t.n, wideTitles(i.cmd)));
+  mutRunLines(ids, 2, ROOT).then(({ runLines }) => {
+    for (const x of runLines) console.log(switchLine(`t2 ${x.id} Run "${x.text}"`, 2, x.wide));
+  });
 } else if (cmd) {
-  console.error('usage: gate.mjs run | status [key] [--json] | summary [key] | reopen <decision>');
+  console.error('usage: gate.mjs run | status [key] [--json] | summary [key] | reopen <decision> | wide');
   process.exit(2);
 }
