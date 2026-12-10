@@ -591,7 +591,7 @@ test('O61: the switch line printed for each run names the run, on or off, and th
   const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
   const plain = /async function runPlain\([\s\S]*?\n}\n/.exec(src)?.[0] ?? '';
   assert.match(plain, /console\.log\(switchLine\(/);
-  assert.match(plain, /put\('run-start', \{\n(?:    .*\n)*?    gl: /);
+  assert.match(plain, /put\('run-start', \{\n(?: {4}.*\n)*? {4}gl: /);
 });
 
 test('O61: tier 3 splits each Chromium suite into its 1080 part (switch on) and its 3840 part (switch off)', () => {
