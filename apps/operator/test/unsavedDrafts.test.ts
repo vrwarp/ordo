@@ -5,7 +5,9 @@ import { serviceRelevantUnsaved, startService } from '../src/lib/startService.ts
 import {
   type DraftStoreBackend,
   journalFlushNow,
+  journalPut,
   journalReadAll,
+  journalRemove,
   setDraftJournalBackendForTests,
   shouldBypassBeforeUnload,
 } from '../src/state/draftJournal.ts';
@@ -438,6 +440,17 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
     expect(journal.data.get('pres:p1'), 'the stale entry is removed from IndexedDB').toBeNull();
     expect(marks.data.size, 'the removal mark is cleared once the removal has landed').toBe(0);
     spy.mockRestore();
+  });
+
+  it('a draft written in the same millisecond as its removal is kept after a reload', async () => {
+    const p1 = useLibrary.getState().data.presentations[0]!;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    journalRemove('pres:p1');
+    journalPut('pres:p1', { kind: 'presentation', id: 'p1', base: p1, draft: p1, updatedAt: Date.now() });
+    await journalFlushNow();
+    now.mockRestore();
+    setDraftJournalBackendForTests(journal, marks);
+    expect((await journalReadAll()).map((x) => x.key)).toEqual(['pres:p1']);
   });
 
   it('a draft edited again after Save is still offered after a reload', async () => {

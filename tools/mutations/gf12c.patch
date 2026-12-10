@@ -1,0 +1,17 @@
+gf12c: the startup read drops every entry whose key has a removal mark, also one written after the removal. Red: a draft edited again after Save is still offered.
+Run: pnpm mutate gf12c -- npx vitest run apps/operator/test/unsavedDrafts.test.ts
+Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a draft edited again after Save is still offered after a reload
+
+diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/draftJournal.ts
+index 67a4b1d..456b754 100644
+--- a/apps/operator/src/state/draftJournal.ts
++++ b/apps/operator/src/state/draftJournal.ts
+@@ -232,7 +232,7 @@ export async function journalReadAll(): Promise<{ key: string; entry: JournalEnt
+       if (entry && typeof entry === 'object' && 'kind' in entry) {
+         const at = removedAt[key];
+         // Removed (saved or discarded) after this entry was written, before the removal reached IndexedDB.
+-        if (at !== undefined && entry.updatedAt <= at) journalRemove(key);
++        if (at !== undefined) journalRemove(key);
+         else out.push({ key, entry });
+       }
+     } catch {
