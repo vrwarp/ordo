@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { type APIRequestContext, type BrowserContext, expect, type Page } from '@playwright/test';
+import { type APIRequestContext, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import type { HarnessFont } from '../tools/pptx-fidelity/src/fonts.ts';
 import { shownSlideCue } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { decodePng, type Pixels } from './png.ts';
+import { wideRefusal } from './wide.ts';
 
 /**
  * Shared steps of the native PowerPoint import specs (design/27 §14.12): a hub of their own with the
@@ -94,7 +95,10 @@ export type OutputRec = {
   audioMaster?: boolean;
 };
 
-/** An output or stage window of the hub on `port`, opened at `size` (CSS px at device scale 1). */
+/**
+ * An output or stage window of the hub on `port`, opened at `size` (CSS px at device scale 1). O61: a 3840 window
+ * (its viewport or its `?res=`) only for a test tagged TAG_3840 (e2e/wide.ts), so the gate knows its 3840 runs.
+ */
 export async function roleWindow(
   ctx: BrowserContext,
   port: number,
@@ -102,6 +106,8 @@ export async function roleWindow(
   size: { width: number; height: number },
   extra = '',
 ): Promise<Page> {
+  const refused = wideRefusal(test.info().tags, size, extra);
+  if (refused) throw new Error(refused);
   const page = await ctx.newPage();
   await page.addInitScript((name) => {
     window.name = name;

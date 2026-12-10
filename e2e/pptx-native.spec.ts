@@ -25,6 +25,7 @@ import {
 } from './pptxlive.ts';
 import { TEXT_DECK, textDeck, VERSE_TEXT, VERSES } from './pptxdecks.ts';
 import { portOf } from './ports.ts';
+import { TAG_3840 } from './wide.ts';
 
 /**
  * A PowerPoint deck imported as editable slides, end to end (design/27 §14.12; §15 M3 exit): a synthetic
@@ -71,9 +72,9 @@ type Presentation = { id: string; title: string; kind: string; sections: { slide
 type Cue = { index: number; label: string; hidden?: boolean; slideId?: string };
 type Live = { live?: number; cues: Cue[] };
 
-test('an imported PowerPoint deck draws like the harness, shows its text everywhere and skips its hidden slide', async ({
-  context,
-}) => {
+test('an imported PowerPoint deck draws like the harness, shows its text everywhere and skips its hidden slide', {
+  tag: TAG_3840,
+}, async ({ context }) => {
   test.setTimeout(420_000);
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });

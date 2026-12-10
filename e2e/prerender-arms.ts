@@ -60,6 +60,7 @@ import { hubApi } from './linkhelpers.ts';
 import { PNG } from './png.ts';
 import { apiJson, cacheReady, cueOn, type OutputRec, roleWindow, telemetryOf } from './pptxlive.ts';
 import { keyOf, type SeedApi, seedPicture } from './prerender-seed.ts';
+import { TAG_3840 } from './wide.ts';
 
 /**
  * B1 picture arms (rebuild plan Track E, C1-int and E-arms; guidance 23 step 3, 24, 78), registered by
@@ -264,6 +265,12 @@ export function pictureArms(o: ArmsOptions): void {
   /** A long arm: @nightly on both hubs. */
   const nightly = (title: string, body: Body) => test(title, { tag: '@nightly' }, body);
   let hub: HubProcess;
+  /** O61: an arm that opens a 3840 window also carries TAG_3840 (e2e/wide.ts); `arm` and `nightly` tags otherwise. */
+  const arm3840 = (title: string, body: Body) =>
+    test(title, { tag: o.lo ? ['@nightly', TAG_3840] : [TAG_3840] }, body);
+  const nightly3840 = (title: string, body: Body) => test(title, { tag: ['@nightly', TAG_3840] }, body);
+  /** The long arm registered at `res`: `nightly` at 1080, `nightly3840` at 3840. */
+  const nightlyAt = (res: string) => (width4k(res) ? nightly3840 : nightly);
   let api: APIRequestContext;
   let playlistId = '';
   let deckId = '';
@@ -1105,7 +1112,7 @@ export function pictureArms(o: ArmsOptions): void {
      * both end on it: the 3840 window upscales the same 1920 file, never a 3840 one, and its colour is on the screen
      * at 90 % of the canvas. O11 last on both windows.
      */
-    arm(
+    arm3840(
       'arm Q2: an edited slide across a 1920 and a 3840 window on one hub shows its new picture on both, never the old',
       async ({ context, browser }) => {
         test.setTimeout(240_000);
@@ -1675,7 +1682,7 @@ export function pictureArms(o: ArmsOptions): void {
      * only by that hold is report-only and every stand-in hold is printed against the bound (reportonly.ts).
      */
     for (const res of ['1920x1080', RES_4K])
-      nightly(
+      nightlyAt(res)(
         `arm L${res === RES_4K ? ' 3840' : ''}: rapid GOs: none lost, the residue against ?picture=off bounded`,
         async ({ context }) => {
           test.setTimeout(600_000);
@@ -1902,7 +1909,7 @@ export function pictureArms(o: ArmsOptions): void {
      * in the forced window also a stand-in first on every GO.
      */
     for (const res of ['1920x1080', RES_4K])
-      nightly(
+      nightlyAt(res)(
         `arm J${res === RES_4K ? ' 3840' : ''}: random-order GOs: none lost, never stale, live jobs first`,
         async ({ context }) => {
           test.setTimeout(600_000);
@@ -1950,7 +1957,7 @@ export function pictureArms(o: ArmsOptions): void {
      * revisits and +1 steps) needs no stand-in; every other GO shows it.
      */
     for (const res of ['1920x1080', RES_4K])
-      nightly(
+      nightlyAt(res)(
         `arm K${res === RES_4K ? ' 3840' : ''}: revisits and jumps: none lost, a first visit never serves a revisit`,
         async ({ context }) => {
           test.setTimeout(600_000);
@@ -1991,60 +1998,64 @@ export function pictureArms(o: ArmsOptions): void {
      * of a 3840 file, and the picture's own colour is on the screen at 90 % of the canvas width and height (a 1920
      * bitmap drawn 1:1 would leave that corner to the background). RECONSTRUCTION of the pixel rule.
      */
-    arm('arm Q: a 3840 window shows the 1920 picture upscaled to the whole canvas', async ({ context }) => {
-      test.setTimeout(180_000);
-      const C = 5;
-      // From the cue before: the picture is armed, so it is the first flip (a jump showed the fallback first and, once,
-      // the picture evicted on arrival, held and gone in one turn, 19:31Z: the cue stayed on its fallback).
-      const p = await liveOn(context, C - 1, 0, 'test=1&renderer=2d&res=3840x2160');
-      try {
-        await goTo(C);
-        await p.waitForTimeout(1500);
-        const s = await snap(p, 'Q');
-        console.log(
-          `arm Q: watchdog records of the window (ms from the GO) ${JSON.stringify(s.trace.records.filter((r) => r.kind === 'stall' || r.kind === 'respawn' || r.kind === 'beatgap').map((r) => [r.kind, r.why ?? '', r.gen, r.fresh ?? '', r.gapMs ?? '', Math.round(r.mono - goOf(s, C).mono)]))}`,
-        );
-        const g = goOf(s, C);
-        noVerdict(s, g.mono);
-        expect(s.res, 'the canvas is 3840x2160').toEqual({ width: 3840, height: 2160 });
-        const pic = `pic|${seeded[C]!.file}|1920`;
-        const fl = flipsOf(s, g);
-        const shown = s.trace.records.filter((r) => r.kind === 'flip' && r.cue === C && r.mono >= g.mono);
-        console.log(
-          `arm Q: hold ${holdOf(s, C).v.line}; records ${JSON.stringify(s.trace.records.filter((r) => r.mono >= g.mono && r.mono < g.mono + 400 && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.role ?? '', r.cue, r.key.slice(0, 14), Math.round(r.mono - g.mono)]))}`,
-        );
-        console.log(
-          `arm Q: flips ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - g.mono)]))}, link flips ${JSON.stringify(shown.map((r) => [r.what, r.key.slice(0, 12)]))}`,
-        );
-        expect(
-          shown.some((r) => r.key === pic),
-          'the 1920 picture flipped',
-        ).toBe(true);
-        expect(
-          s.trace.records.filter((r) => r.key.includes('|3840')).map((r) => [r.kind, r.key]),
-          'nothing of a 3840 file',
-        ).toEqual([]);
-        const box = (await p.locator('#out').boundingBox())!;
-        const at = { x: Math.floor(box.x + 0.9 * box.width), y: Math.floor(box.y + 0.9 * box.height) };
-        const rgb = PNG.firstPixel(await p.screenshot({ clip: { ...at, width: 1, height: 1 } }));
-        const want = [(C * 53) % 200, 90, 150];
-        const d = Math.max(
-          Math.abs(rgb.r - want[0]!),
-          Math.abs(rgb.g - want[1]!),
-          Math.abs(rgb.b - want[2]!),
-        );
-        console.log(
-          `arm Q: pixel at 90 % ${JSON.stringify(rgb)}, the picture's ${JSON.stringify(want)}, distance ${d}`,
-        );
-        expect(d, `the picture's colour at 90 % of the canvas (${JSON.stringify(rgb)})`).toBeLessThanOrEqual(
-          12,
-        );
-        // O11 last: a failure of the scale rule above reads as that, not as a beat gap.
-        gapCheck(s, 'arm Q', true);
-      } finally {
-        await endLive(p);
-      }
-    });
+    arm3840(
+      'arm Q: a 3840 window shows the 1920 picture upscaled to the whole canvas',
+      async ({ context }) => {
+        test.setTimeout(180_000);
+        const C = 5;
+        // From the cue before: the picture is armed, so it is the first flip (a jump showed the fallback first and, once,
+        // the picture evicted on arrival, held and gone in one turn, 19:31Z: the cue stayed on its fallback).
+        const p = await liveOn(context, C - 1, 0, 'test=1&renderer=2d&res=3840x2160');
+        try {
+          await goTo(C);
+          await p.waitForTimeout(1500);
+          const s = await snap(p, 'Q');
+          console.log(
+            `arm Q: watchdog records of the window (ms from the GO) ${JSON.stringify(s.trace.records.filter((r) => r.kind === 'stall' || r.kind === 'respawn' || r.kind === 'beatgap').map((r) => [r.kind, r.why ?? '', r.gen, r.fresh ?? '', r.gapMs ?? '', Math.round(r.mono - goOf(s, C).mono)]))}`,
+          );
+          const g = goOf(s, C);
+          noVerdict(s, g.mono);
+          expect(s.res, 'the canvas is 3840x2160').toEqual({ width: 3840, height: 2160 });
+          const pic = `pic|${seeded[C]!.file}|1920`;
+          const fl = flipsOf(s, g);
+          const shown = s.trace.records.filter((r) => r.kind === 'flip' && r.cue === C && r.mono >= g.mono);
+          console.log(
+            `arm Q: hold ${holdOf(s, C).v.line}; records ${JSON.stringify(s.trace.records.filter((r) => r.mono >= g.mono && r.mono < g.mono + 400 && r.kind !== 'beatgap').map((r) => [r.kind, r.jobKind ?? r.why ?? r.what ?? '', r.role ?? '', r.cue, r.key.slice(0, 14), Math.round(r.mono - g.mono)]))}`,
+          );
+          console.log(
+            `arm Q: flips ${JSON.stringify(fl.map((r) => [r.what, Math.round(r.at - g.mono)]))}, link flips ${JSON.stringify(shown.map((r) => [r.what, r.key.slice(0, 12)]))}`,
+          );
+          expect(
+            shown.some((r) => r.key === pic),
+            'the 1920 picture flipped',
+          ).toBe(true);
+          expect(
+            s.trace.records.filter((r) => r.key.includes('|3840')).map((r) => [r.kind, r.key]),
+            'nothing of a 3840 file',
+          ).toEqual([]);
+          const box = (await p.locator('#out').boundingBox())!;
+          const at = { x: Math.floor(box.x + 0.9 * box.width), y: Math.floor(box.y + 0.9 * box.height) };
+          const rgb = PNG.firstPixel(await p.screenshot({ clip: { ...at, width: 1, height: 1 } }));
+          const want = [(C * 53) % 200, 90, 150];
+          const d = Math.max(
+            Math.abs(rgb.r - want[0]!),
+            Math.abs(rgb.g - want[1]!),
+            Math.abs(rgb.b - want[2]!),
+          );
+          console.log(
+            `arm Q: pixel at 90 % ${JSON.stringify(rgb)}, the picture's ${JSON.stringify(want)}, distance ${d}`,
+          );
+          expect(
+            d,
+            `the picture's colour at 90 % of the canvas (${JSON.stringify(rgb)})`,
+          ).toBeLessThanOrEqual(12);
+          // O11 last: a failure of the scale rule above reads as that, not as a beat gap.
+          gapCheck(s, 'arm Q', true);
+        } finally {
+          await endLive(p);
+        }
+      },
+    );
 
     /**
      * Arm N (the long window; plan Track E, Q114; it wrapped its ring in round 8 and hung an hour at 3840 in round 7):
@@ -2057,7 +2068,7 @@ export function pictureArms(o: ArmsOptions): void {
      * report-only there (O32) and printed against main's.
      */
     for (const res of ['1920x1080', RES_4K])
-      nightly(
+      nightlyAt(res)(
         `arm N${res === RES_4K ? ' 3840' : ''}: 222 GOs: no ring wrapped, none lost, memory bounded`,
         async ({ context, browser }) => {
           test.setTimeout(900_000);
@@ -2279,7 +2290,7 @@ export function pictureArms(o: ArmsOptions): void {
       ['E', '1920x1080', 15],
       ['E4k', '3840x2160', 5],
     ] as const)
-      nightly(
+      nightlyAt(res)(
         `arm ${name}: GO timing with pictures against ?picture=off, interleaved windows (printed, not judged)`,
         async ({ context }) => {
           test.setTimeout(3_600_000);

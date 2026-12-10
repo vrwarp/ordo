@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { TAG_3840 } from './wide.ts';
 
 /**
  * The tags of the B1 picture arms (Q124.a, guidance 76 T5): every test of e2e/prerender-lo.spec.ts is @nightly (an
@@ -45,7 +46,8 @@ describe('B1 picture arm tags', () => {
   it('the LibreOffice file has tests and every one is @nightly (no other tag spelling)', () => {
     expect(lo.length).toBeGreaterThan(0);
     expect(lo.filter((r) => !nightly(r)).map((r) => r.title)).toEqual([]);
-    expect(lo.flatMap((r) => r.tags).filter((t) => t !== 'nightly')).toEqual([]);
+    // O61: the one other tag is TAG_3840, on exactly the arms e2e/wide-tags.test.ts names
+    expect(lo.flatMap((r) => r.tags).filter((t) => t !== 'nightly' && t !== TAG_3840.slice(1))).toEqual([]);
   });
 
   it('on the hub without LibreOffice the long arms are @nightly and the PR arms are not (Q124.a)', () => {

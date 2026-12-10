@@ -21,6 +21,7 @@ import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { cacheReady, type OutputRec, roleWindow } from './pptxlive.ts';
+import { TAG_3840 } from './wide.ts';
 
 const hubRequire = createRequire(resolve('apps/hub/package.json'));
 type Frame = { text: string; bytes: number };
@@ -191,9 +192,9 @@ const stageText = (p: Page) =>
     .then((t) => t ?? '')
     .catch(() => '');
 
-test('the service by reference: small records per GO, a restart that sends it by name, a storm beside GOs, a take-over beside a GO, on two Audience windows and the Stage', async ({
-  playwright,
-}) => {
+test('the service by reference: small records per GO, a restart that sends it by name, a storm beside GOs, a take-over beside a GO, on two Audience windows and the Stage', {
+  tag: TAG_3840,
+}, async ({ playwright }) => {
   test.setTimeout(420_000);
   // Its own browser, closed at the end: the three windows (two at 3840 x 2160, software canvas) take minutes to close
   // one by one (5.6 min measured), and in the worker's shared browser the next spec's browser.newContext waits behind
