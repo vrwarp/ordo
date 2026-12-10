@@ -1207,6 +1207,18 @@ export function pictureArms(o: ArmsOptions): void {
               )
               .toBe(true);
           await p1.waitForTimeout(1000);
+          // GateFix11: a window whose frame does not change takes no new copy of it for its hold (the idle floor still
+          // redraws it every 250 ms); each copy is a bitmap the render worker hands to the main thread. On SwiftShader
+          // the copies of the unchanged 3840 frame queued work this arm's screenshots and context close waited behind.
+          const copied = await Promise.all(
+            wins.map(async (w) => (await bitmapCounts(w.p)).render.transferred),
+          );
+          await p1.waitForTimeout(2000);
+          for (const [i, w] of wins.entries()) {
+            const n = (await bitmapCounts(w.p)).render.transferred - copied[i]!;
+            console.log(`arm Q2 ${w.name}: frame copies over 2 s of an unchanged screen ${n}`);
+            expect(n, `${w.name}: copies of an unchanged frame over 2 s`).toBe(0);
+          }
           const snaps: Snap[] = [];
           for (const w of wins) {
             const s = await snap(w.p, 'Q2');
