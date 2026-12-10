@@ -42,6 +42,7 @@ type ProbeMsg = Extract<LinkToMain, { t: 'probe' }>;
 type BitmapAnswer = Extract<FromRender | AssetToMain, { t: 'bitmapCounts' }>;
 import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
+import { snapshotRequest } from './snapshot-rate.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
 import { svgBitmap } from './svg.ts';
 import {
@@ -89,9 +90,6 @@ const HOLD_LOST_MAX_MS = 30_000;
 const RENDER_SILENT_MS = 200;
 /** Video frames are not posted to a render worker that has been silent this long (it may be dead). */
 const VFRAME_SILENT_MS = 600;
-/** Snapshot periods: idle (the hold image) and while the program view is watched. */
-const SNAP_IDLE_MS = 500;
-const SNAP_PROGRAM_MS = 150;
 /**
  * The hold image is a copy at half the output's resolution, never below 640x360 (a 640x360 copy upscaled
  * 6x at 4K is a visible blur, review F6); the worker's createImageBitmap copy costs about the same.
@@ -1062,9 +1060,7 @@ export class OutputHost {
   }
 
   private updateSnapshotRate(): void {
-    const everyMs = this.program.active ? SNAP_PROGRAM_MS : SNAP_IDLE_MS;
-    const size = snapshotSize(this.opts.width, this.opts.height);
-    this.toRender({ t: 'snapshot', everyMs, width: size.width, height: size.height });
+    this.toRender(snapshotRequest(this.program.active, snapshotSize(this.opts.width, this.opts.height)));
   }
 
   // ---------------------------------------------------------------- status

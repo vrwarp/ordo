@@ -69,8 +69,11 @@ export type ToRender =
    */
   | { t: 'vframe'; slot: number; frame: VideoFrame; gen: number; startedAt?: number; loopMs?: number }
   | { t: 'vclear'; slot: number }
-  /** Period of the small frame copies sent back to the main thread (0 disables). */
-  | { t: 'snapshot'; everyMs: number; width: number; height: number }
+  /**
+   * Period of the small frame copies sent back to the main thread (0 disables). `changedOnly` (GateFix11): copy only a
+   * frame that shows something the last copy does not (RenderEngine.setSnapshot).
+   */
+  | { t: 'snapshot'; everyMs: number; width: number; height: number; changedOnly?: boolean }
   | { t: 'frames' }
   /** (main → render) B1 test mode (guidance 73 1c): read the bitmap counters; answered by a 'bitmapCounts'. */
   | { t: 'bitmapCounts'; id: number }

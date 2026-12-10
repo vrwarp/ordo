@@ -288,7 +288,7 @@ function handle(m: ToRender): void {
       e.setVideoFrame(m.slot, null);
       return;
     case 'snapshot':
-      e.setSnapshot(m.everyMs, m.width, m.height);
+      e.setSnapshot(m.everyMs, m.width, m.height, m.changedOnly === true);
       return;
     case 'frames':
       postLink({ t: 'frames', frames: e.clock.frames() });
