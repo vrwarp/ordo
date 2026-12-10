@@ -139,7 +139,7 @@ The PR draft's 'Decided by CI' section is not changed (nothing was found outside
   deck may read" (5562 ms against its 5 s bound; the O18/O57 test, not in a package this step touched). Re-run alone
   under the lock once (00:27Z): 20 of 20 passed (3572 ms).
 - Whole unit suite under the heavy lock at ca3dee6 with these notes (02:38-02:45Z, 2026-12-10; no code changed after
-  added): 633 of 633 files, 8073 tests passed, 1 skipped.
+  it): 633 of 633 files, 8073 tests passed, 1 skipped.
 - `pnpm mutate`: a19a red (above); gf10a, gf10b unit Runs red, every Expect matched (both runs); fx3 red.
 
 ## Open items
