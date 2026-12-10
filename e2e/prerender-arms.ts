@@ -1171,6 +1171,9 @@ export function pictureArms(o: ArmsOptions): void {
           const k2 = await keyOf(api as unknown as SeedApi, deckId, `ps${A}`, { not: seeded[A]!.key });
           await event({ k: 'goLive', playlistId });
           for (const w of wins) await cacheReady(w.p);
+          const copiedAtEdit = await Promise.all(
+            wins.map(async (w) => (await bitmapCounts(w.p)).render.transferred),
+          );
           const tEdit = await p1.evaluate(() => performance.timeOrigin + performance.now());
           await goTo(A);
           await p1.waitForTimeout(1500);
@@ -1215,6 +1218,11 @@ export function pictureArms(o: ArmsOptions): void {
           );
           await p1.waitForTimeout(2000);
           for (const [i, w] of wins.entries()) {
+            // The changed frames since the edit (the edited slide, its new picture) were copied.
+            expect(
+              copied[i]! - copiedAtEdit[i]!,
+              `${w.name}: frame copies since the edit (the hold follows the screen)`,
+            ).toBeGreaterThan(0);
             const n = (await bitmapCounts(w.p)).render.transferred - copied[i]!;
             console.log(`arm Q2 ${w.name}: frame copies over 2 s of an unchanged screen ${n}`);
             expect(n, `${w.name}: copies of an unchanged frame over 2 s`).toBe(0);

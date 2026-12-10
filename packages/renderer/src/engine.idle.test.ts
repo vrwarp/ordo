@@ -352,6 +352,39 @@ describe('RenderEngine: an unchanged frame is copied once (GateFix11)', () => {
     expect(snaps.length, 'copies of B unchanged').toBe(afterCut);
   });
 
+  it('copies the frame that ends a crossfade, not only frames within it', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ close: () => undefined }));
+    const copies: { at: number; cue: number }[] = [];
+    const { e, frames, clock } = await engine(false, (b, cue) => {
+      copies.push({ at: clock.now, cue });
+      b.close();
+    });
+    // A copy on every changed frame (a period of one frame): the last frame within the fade is copied too.
+    e.setSnapshot(FRAME_MS, W, H, true);
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A'), cueIndex: 3 });
+    e.flip(SLIDE, 'A', 0, 0, 3);
+    await run(frames, 1500);
+    e.offer(SLIDE, { key: 'B', kind: SRC_BITMAP, bitmap: bitmap('B'), cueIndex: 4 });
+    await run(frames, FRAME_MS);
+    e.flip(SLIDE, 'B', clock.now + FRAME_MS, 300, 4);
+    const ls = e.layers[SLIDE]!;
+    let ended = Number.NaN;
+    for (let i = 0; i < 60 && Number.isNaN(ended); i++) {
+      const fading = ls.fading;
+      await run(frames, FRAME_MS);
+      if (fading && !ls.fading) ended = clock.now;
+    }
+    expect(ended, 'the crossfade ended').not.toBeNaN();
+    // Copies were taken within the fade, and the hold's last copy shows B at full weight.
+    expect(copies.filter((x) => x.at < ended).length).toBeGreaterThan(1);
+    await run(frames, 1000);
+    const last = copies.at(-1)!;
+    expect(last.at, 'the last copy is of the frame that ends the fade or later').toBeGreaterThanOrEqual(
+      ended,
+    );
+    expect(last.cue).toBe(4);
+  });
+
   it('keeps copying on every period while the copies feed the program view', async () => {
     const { e, frames, c, snaps } = await setup();
     e.setSnapshot(100, W, H, false);
