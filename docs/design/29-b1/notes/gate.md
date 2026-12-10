@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1, 2026-12-07 to 2026-12-10)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1, 2026-12-07 to 2026-12-10)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -11,8 +11,116 @@ Build line could not build the Pages VM in the gate's environment; epoch 8 (O51,
 on one unit test's wall-clock bound; epoch 9 (O53, after GateFix8 and O52) stopped in tier 2 on arm M's clean-tree
 baseline again, this time on the reload step; epoch 10 (O56/O57, after GateFix9 and Answers18) stopped in tier 2 on
 fx3's clean-tree baseline (arm J's hooked window, one late GO); epoch 11 (O60, after GateFix10, O58 and O59) passed
-fx3 and stopped in tier 2 on m18e's clean-tree baseline (arm Q2's test timeout under SwiftShader). Nothing in this step
-fixes a stop.
+fx3 and stopped in tier 2 on m18e's clean-tree baseline (arm Q2's test timeout under SwiftShader); epoch 12 (O62, after
+O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium suite. Nothing in this step fixes a stop.
+
+## Epoch 12 (O62): attempt 1 at 58e272b4c93afe43 (head 33445bf): STOPPED at tier 3 on e2e-chromium (2 of 150 failed)
+
+Worktree /home/user/wt/Gate fast-forwarded to 33445bf (origin/claude/gallant-cray-w126y8 after O61's driver change and
+the Answers20 notes); a fresh code key, nothing in the ledger before. Machine `up 1:23`, load 1.5, no driver or test
+process running. /home/user/wt/Gate-mut was clean at 210fea4 with no mutation lock (the driver moved it to 33445bf).
+`pnpm install --offline`: already up to date. Driver started 17:01:16Z (`gate.mjs run`, preflights passed, plan
+dd9f91c714fcf1b8; output scratchpad b1r/gate/driver-1703.out, pid file driver-1703.pid). It exited 2 at 21:31:32Z with
+`GATE STOP tier 3 e2e-chromium #0: blocking-fail`. Logs are the `58e272b4c93afe43-*` files under scratchpad
+b1r/gate/logs/. The stop is sticky at this code key.
+
+| tier                                                  | status | runs | failures | voids |
+| ----------------------------------------------------- | ------ | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass   | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass   | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | pass   | 425  | 0        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | STOP   | 1    | 1        | 0     |
+
+Machine time 269.02 min (this is the key's only attempt).
+
+- Tier 1 (17:01-17:13Z, with the switch): lint 0 (0.10 min), typecheck 0 (2.25), unit 0 (8.13), build 0 (1.17),
+  bundle 0 (0.01). The unit suite passed on its first try.
+- Tier 0 (17:13-17:55Z, no switch): H-nolo 2.50, L-nolo 1.09, I-nolo 0.41, P1-nolo 0.45, Q 0.51, S7 0.60, stall 1.04,
+  liveSince 0.71, H-lo 1.68, L-lo 1.12, I-lo 0.40, P1-lo 0.52, JK 3.21, M 0.48, N-lo 6.09, N-nolo 6.08, N-3840-nolo
+  6.09, N-3840-lo 6.08 min; mutation sample 0.39 min (unit), m11 2.59. Every timing run exited 0. Budget record
+  (17:55:33Z): projection 458 min of 720, verdict ok (spent 53.7).
+- Tier 2 (17:55-21:01Z): all 379 mutations red with every Expect matched (351 unit, 28 e2e), no void. O61's selection
+  ran five e2e Run lines without the switch (each printed by the driver: gf11c, gf11f, m17 and m18e's arm Q/Q2 lines,
+  o33's `arm N 3840:`); every other Run line kept it. m18e, epoch 11's stop, passed its baseline and went red; the 8
+  e2e ids no epoch had reached (m18f, m19, m20, m23-m26, o33) all went red.
+- Tier 3 (21:01-21:31Z): the first item, `e2e-chromium` (the 1080 part of CI's two Chromium shards, run whole with the
+  switch, retries 0, not pinned), ran 150 tests: 147 passed, 2 failed, 1 skipped (pages-demo-vm.spec.ts, which skips
+  itself without the Pages VM build; tier 2's i1 runs that spec with its build). The driver stopped on the 2 failures.
+  The other tier 3 items (e2e-chromium-3840, the prerender specs, phones, shell, fidelity, goldens) were not run. No
+  void: neither failure matches a Q134 pattern.
+
+### Stop 1: editor-format.spec.ts:216 'shrink to fit', a 'Restore unsaved drafts?' dialog after Save and reload
+
+```
+  ✘   40 [chromium] › e2e/editor-format.spec.ts:216:1 › shrink to fit: the overflow edge and the note, then Shrink text to fit (4.0m)
+    Error: locator.click: Test timeout of 240000ms exceeded.
+      - <div data-keys="off" class="backdrop">…</div> intercepts pointer events
+        at openSlide (/home/user/wt/Gate/e2e/editorhelpers.ts:323:6)
+        at /home/user/wt/Gate/e2e/editor-format.spec.ts:247:9
+```
+
+Diagnosis (trace and error context copied to scratchpad b1r/gate/diag-e12a1/; nothing changed):
+
+- Every check up to the reload passed: the overflow edge and note, Shrink text to fit clearing them, the save, the
+  stored presentation equal to the draft, and after the reload the editor holding the stored presentation exactly
+  (editorhelpers.ts saveAndReload). The next click (line 247, `openSlide(page, 2)`) waited 235 s behind a modal. The
+  trace's last DOM snapshot shows it: `Restore unsaved drafts?` / `Unsaved changes from an earlier session were found:
+  • Presentation: <the test's deck>` with Discard all and Restore.
+- Trace times (ms from the worker): text typed 551111-551535, Shrink text to fit checked 552180, Save clicked 552271,
+  saved 552480, reload 552487, dialog in the snapshot at 553191.
+- Mechanism (from the code, apps/operator/src/state/draftJournal.ts and draftRecovery.ts): the IndexedDB draft
+  journal writes through a 400 ms debounce (`DEBOUNCE_MS`). The typed draft (no autofit) is committed about 400 ms
+  after typing. Save then queues `journalRemove` for the key, which replaces the pending shrink-state put. The reload
+  216 ms after Save comes before that debounce fires. `pagehide` calls `journalFlushNow()`, but its IndexedDB writes
+  are async and the page can unload before they land. The reloaded editor then finds a journal entry (the typed draft
+  without `autofit: 'shrink'`) that differs from the hub's copy (`checkStartupDraftRecovery`) and asks.
+- Not new in B1: draftJournal.ts, draftRecovery.ts, editorStore.ts, e2e/editor-format.spec.ts and e2e/editorhelpers.ts
+  are unchanged from main 4c712d2 (`git diff --stat 4c712d2 HEAD` empty for these files). Same test, same flags
+  (CHROMIUM_KEEP_GL_SWITCHES=1, retries 0, `--repeat-each=10`, not pinned, under the heavy lock):
+  - head 33445bf in /home/user/wt/Gate (21:33-21:51Z): 4 of 10 failed (repeats 1, 3, 7, 8);
+  - main 4c712d2 in /home/user/wt/Answers12-main (21:51-22:05Z): 3 of 10 failed (repeats 2, 4, 9).
+- Every one of those failures has the same dialog in its trace (`Restore unsaved drafts?` found in each trace.zip;
+  copies in diag-e12a1/ef-head-x10/ and ef-main-x10/). So it is a race in main's draft journal (or in the test's
+  save-then-reload timing), at about the same rate on both. No earlier epoch reached tier 3, and the earlier
+  whole-suite runs in these notes did not list it.
+
+### Stop 2: units-live.spec.ts:192, the GO 50 ms after the arm flipped 17.13 ms after its GO time (bound 17)
+
+```
+GO 50 ms after the arm: flip 17.1 ms after its GO time, late flips 0
+  ✘  146 [chromium] › e2e/units-live.spec.ts:192:1 › a GO to a slide not prepared, or 50 ms after its arm, flips at once and its line art fades in (8.7s)
+    Error: within the lead plus one frame
+    Expected: <= 17
+    Received:    17.1298828125
+      > 272 |     expect(soon.flipLate, 'within the lead plus one frame').toBeLessThanOrEqual(17);
+```
+
+- The jump step of the same test passed (flip 7.0 ms, line art faded in 467 ms). The failing step flipped on its frame
+  (`late flips 0`) and missed the 17 ms bound by 0.13 ms, 146th of 150 tests, 29 min into the suite.
+- The plan already knows this test: O24/O29 (2 pinned CPUs: head 25/40, main 31/40 failed; listed as a pre-existing
+  2-CPU limit, bound not loosened). Integrate recorded it green on 4 CPUs. This run was on 4 CPUs (not pinned) with
+  the switch, inside the whole suite.
+- Re-run alone (diagnosis, not a gate run; same flags, 4 CPUs, under the heavy lock, 22:05-22:10Z):
+  `--repeat-each=10` passed 10/10 at head (GO-after-arm flips -5.1 to 15.1 ms) and 10/10 on main 4c712d2 (-6.0 to
+  8.3 ms). Logs: diag-e12a1/ul-Gate-x10.log and ul-Answers12-main-x10.log. So the miss is rare and late in the suite.
+  The flip ring and the trace (diag-e12a1/units-live-*/trace.zip) show no late flip. Its cause was not found here.
+- Not fixed, not re-run as a gate run, nothing loosened. Under O62 the gate returns to the owner. The stop is sticky
+  at 58e272b4c93afe43; `reopen` refuses it (not a docs-only lint stop). Gate-mut is clean at 33445bf with no mutation
+  lock after the stop.
+
+Asks for the owner (O62: the gate returns to the owner):
+
+1. (blocking for another epoch) editor-format.spec.ts:216 fails at head 4/10 and on main 3/10 the same way: the
+   draft journal's debounced IndexedDB write does not land before a reload 216 ms after Save, so a 'Restore unsaved
+   drafts?' dialog blocks the page. It is pre-existing and not a B1 file. Decide: fix the race in B1 (for example
+   Save flushes the journal removal before it reports saved, or the startup check drops an entry whose base the hub
+   has already replaced), failing-first; or fix the test's save-then-reload; or list it as main's and handle it
+   another way. Nothing is loosened here.
+2. (blocking for another epoch) units-live.spec.ts:192 missed its 17 ms bound by 0.13 ms once, inside the whole suite
+   on 4 CPUs with the switch. Alone it passed 10/10 at head and on main. O29 lists its 2-CPU rate as main's. Decide
+   how the gate judges it on 4 CPUs under the switch (for example diagnose further first, or treat it as O29 does).
+3. (not blocking) Tier 3's other items (the 3840 part without the switch, the prerender specs, phones, shell,
+   fidelity, goldens) have not run in any epoch.
 
 ## Epoch 11 (O60): attempt 1 at 80a820bfa7735329 (head 210fea4): STOPPED at tier 2 on m18e (arm Q2 timeout, SwiftShader)
 
