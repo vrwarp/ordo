@@ -106,11 +106,14 @@ const makePlaylist = (id: string, name: string, presentationIds: string[]): Play
 
 class MemoryJournal implements DraftStoreBackend {
   data = new Map<string, unknown>();
+  /** Writes never land (the page unloads while they are in flight). */
+  frozen = false;
   async get<T>(key: string): Promise<T | undefined> {
     const v = this.data.get(key);
     return v === undefined ? undefined : (structuredClone(v) as T);
   }
   async set(key: string, value: unknown): Promise<void> {
+    if (this.frozen) return new Promise<void>(() => {});
     this.data.set(key, structuredClone(value));
   }
 }
@@ -439,6 +442,31 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
     expect(await journalReadAll()).toEqual([]);
     expect(journal.data.get('pres:p1'), 'the stale entry is removed from IndexedDB').toBeNull();
     expect(marks.data.size, 'the removal mark is cleared once the removal has landed').toBe(0);
+    spy.mockRestore();
+  });
+
+  it("a reload while pagehide's flush of the removal is still in flight does not offer the saved draft back", async () => {
+    await enterPresentation('p1');
+    change((p) => updateObject(p, 'p1-s1', 'p1-t1', (o) => ({ ...(o as TextObject), text: 'Typed' })));
+    await journalFlushNow();
+    change((p) => updateObject(p, 'p1-s1', 'p1-t1', (o) => ({ ...(o as TextObject), text: 'Typed again' })));
+    expect(await savePresentationById('p1')).toBe(true);
+    // pagehide: the flush starts its IndexedDB writes, and the page unloads before any of them lands.
+    journal.frozen = true;
+    void journalFlushNow();
+    await new Promise((r) => setTimeout(r, 0));
+
+    journal.frozen = false;
+    setDraftJournalBackendForTests(journal, marks);
+    useEditor.setState({ id: undefined, base: undefined, draft: undefined, dirty: false });
+    clearUnsavedRegistryForTests();
+    resetDraftRecoveryForTests();
+    expect(journal.data.get('pres:p1'), 'the typed draft is still in IndexedDB').toBeTruthy();
+
+    const confirmMod = await import('../src/components/Confirm.tsx');
+    const spy = vi.spyOn(confirmMod, 'choiceDialog').mockResolvedValue('restore');
+    await checkStartupDraftRecovery('edit');
+    expect(spy, 'no Restore dialog for a draft that was saved').not.toHaveBeenCalled();
     spy.mockRestore();
   });
 
