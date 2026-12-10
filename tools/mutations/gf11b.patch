@@ -1,0 +1,15 @@
+gf11b: the main thread never asks for changed-only copies (the hold is copied on every period, as before GateFix11). Red: snapshot-rate.test.ts.
+Run: pnpm mutate gf11b -- npx vitest run apps/output/src/snapshot-rate.test.ts
+Expect: apps/output/src/snapshot-rate\.test\.ts > snapshotRequest > asks for copies of changed frames only while no program view is watched
+
+diff --git a/apps/output/src/snapshot-rate.ts b/apps/output/src/snapshot-rate.ts
+index a3769cb..f872c43 100644
+--- a/apps/output/src/snapshot-rate.ts
++++ b/apps/output/src/snapshot-rate.ts
+@@ -14,5 +14,5 @@ export function snapshotRequest(
+   size: { width: number; height: number },
+ ): Extract<ToRender, { t: 'snapshot' }> {
+   const everyMs = programActive ? SNAP_PROGRAM_MS : SNAP_IDLE_MS;
+-  return { t: 'snapshot', everyMs, width: size.width, height: size.height, changedOnly: !programActive };
++  return { t: 'snapshot', everyMs, width: size.width, height: size.height, changedOnly: false };
+ }

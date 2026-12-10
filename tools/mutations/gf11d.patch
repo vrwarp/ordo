@@ -1,0 +1,16 @@
+gf11d: a new snapshot period does not take a fresh copy (the program view opened or closed on an unchanged frame keeps no copy of it). Red: engine.idle.test.ts period change.
+Run: pnpm mutate gf11d -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is copied once \(GateFix11\) > copies the unchanged frame again after the copies switch from the program view back to the hold
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 6553d81..bb19ef2 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -550,7 +550,6 @@ export class RenderEngine {
+   setSnapshot(everyMs: number, width: number, height: number, changedOnly = false): void {
+     this.snapEvery = everyMs;
+     this.snapChangedOnly = changedOnly;
+-    this.snapSeq = -1;
+     this.snapOpts = { resizeWidth: width, resizeHeight: height, resizeQuality: 'low' };
+   }
+ 
