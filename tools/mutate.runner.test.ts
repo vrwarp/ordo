@@ -18,6 +18,7 @@ const [mode, name] = process.argv.slice(3);
 const out = process.argv.find((a) => a.startsWith('--outputFile.json='))?.split('=')[1];
 const v = readFileSync('v.txt', 'utf8').trim();
 appendFileSync('log.txt', v + '\\n');
+appendFileSync('env.txt', name + ' ' + v + ' ' + (process.env.MUTATE_T_GL ?? '-') + '\\n');
 const report = (failed, total = 1) => out && writeFileSync(out, JSON.stringify({ numTotalTests: total,
   testResults: [{ name: process.cwd() + '/t.test.ts', assertionResults: failed ? [{ status: 'failed', ancestorTitles: ['s'], title: name }] : [] }] }));
 if (mode === 'kill') process.kill(process.pid, 'SIGKILL');
@@ -138,7 +139,7 @@ ${opts.build ?? ''}`,
   );
   writeFileSync(
     join(d, '.gitignore'),
-    'log.txt\nbuild.log\ndist.txt\nstarted\npids\ngraceful\ntools/mutations/.applied\ntest-results\n',
+    'log.txt\nenv.txt\nbuild.log\ndist.txt\nstarted\npids\ngraceful\ntools/mutations/.applied\ntest-results\n',
   );
   sh(['add', '-A']);
   sh(['commit', '-qm', 'base']);
@@ -313,6 +314,40 @@ describe('mutate runner', () => {
     const r = run(d, ['x', '--no-baseline', '--run']);
     expect(r.status).toBe(1);
     expect(r.stdout).toMatch(/run 2 .*stayed GREEN/);
+  });
+
+  it("O61: MUTATE_RUN_ENV gives a Run line its own environment, in its baseline and its mutant run; other Runs keep the runner's", () => {
+    const d = repo(H(`${V('red', 'wide')}\nExpect: wide\n${V('red', 'narrow')}\nExpect: narrow`));
+    const wide = 'node fake.mjs vitest red wide';
+    const r = spawnSync('node', [RUNNER, 'x', '--run'], {
+      cwd: d,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        MUTATE_ROOT: d,
+        MUTATE_T_GL: '1',
+        MUTATE_RUN_ENV: JSON.stringify({ [wide]: { MUTATE_T_GL: null } }),
+      },
+    });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    // baseline (clean code, v 1) then mutant (v 2), each Run in order
+    expect(readFileSync(join(d, 'env.txt'), 'utf8')).toBe('wide 1 -\nnarrow 1 1\nwide 2 -\nnarrow 2 1\n');
+    expect(r.stdout).toMatch(/x: Run "node fake\.mjs vitest red wide": MUTATE_RUN_ENV unsets MUTATE_T_GL/);
+    clean(d);
+  });
+
+  it('O61: MUTATE_RUN_ENV that is not a JSON object of Run lines is a runner error before the patch', () => {
+    const d = repo(H(`${V('red')}\nExpect: bites`));
+    for (const bad of ['[1]', '{', '{"node fake.mjs vitest red bites": "x"}']) {
+      const r = spawnSync('node', [RUNNER, 'x', '--run'], {
+        cwd: d,
+        encoding: 'utf8',
+        env: { ...process.env, MUTATE_ROOT: d, MUTATE_RUN_ENV: bad },
+      });
+      expect(r.status, bad).toBe(2);
+      expect(r.stderr, bad).toMatch(/MUTATE_RUN_ENV/);
+      clean(d);
+    }
   });
 
   it('--all sweeps every patch, refuses one without Expect, prints a row each and exits with the worst', () => {

@@ -35,6 +35,9 @@
 // json reporter (PLAYWRIGHT_JSON_OUTPUT_FILE is set for it); any other command may write one in Playwright's shape to
 // MUTATE_REPORT_FILE ({ suites: [{ title, specs: [{ title, ok }] }] }; golden:compositor does). A Run with no Expect line is judged by its exit code
 // alone, with the word "unverified"; --all refuses it (exit 2).
+// MUTATE_RUN_ENV (the release gate, O61): a JSON object keyed by a Run line's command text (as written after "--"),
+// each value that Run's environment over the runner's: a string sets a variable, null removes it. The Run's baseline
+// and its mutant run both get it, and the runner prints what it changed; anything else in it is a runner error (exit 2).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -276,8 +279,51 @@ async function reapRun(c) {
   }
 }
 
+/** MUTATE_RUN_ENV read and checked: { [run text]: { [name]: string | null } } ({} when unset). */
+export function runEnvSpec(raw) {
+  if (raw === undefined || raw === '') return {};
+  let spec;
+  try {
+    spec = JSON.parse(raw);
+  } catch {
+    throw new Exit(2, `MUTATE_RUN_ENV is not JSON: ${raw}`);
+  }
+  const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+  if (!obj(spec)) throw new Exit(2, `MUTATE_RUN_ENV is not an object of Run lines: ${raw}`);
+  for (const [text, over] of Object.entries(spec))
+    if (!obj(over) || Object.values(over).some((v) => v !== null && typeof v !== 'string'))
+      throw new Exit(2, `MUTATE_RUN_ENV for "${text}" is not an object of strings and nulls`);
+  return spec;
+}
+
+/** A Run's environment: `base` with its MUTATE_RUN_ENV entry applied (a string sets, null removes). */
+export function runEnvFor(base, text, spec) {
+  const over = spec[text];
+  if (!over) return base;
+  const e = { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    if (v === null) delete e[k];
+    else e[k] = v;
+  }
+  return e;
+}
+
+/** What a Run's MUTATE_RUN_ENV entry changes, printed before its first run ('' when nothing). */
+export function runEnvNote(id, text, spec) {
+  const over = spec[text];
+  if (!over) return '';
+  const unset = Object.keys(over).filter((k) => over[k] === null);
+  const set = Object.keys(over).filter((k) => over[k] !== null);
+  return `${id}: Run "${text}": MUTATE_RUN_ENV ${[
+    unset.length ? `unsets ${unset.join(', ')}` : '',
+    set.length ? `sets ${set.map((k) => `${k}=${over[k]}`).join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('; ')}`;
+}
+
 /** Run one command: resolves {code, signal, error, total, failed[], report} (report: a JSON report was read). */
-function exec(argv, timeoutMs) {
+function exec(argv, timeoutMs, baseEnv = process.env) {
   const tmp = mkdtempSync(join(tmpdir(), 'mutate-'));
   const json = join(tmp, 'report.json');
   const args = [...argv];
@@ -295,8 +341,8 @@ function exec(argv, timeoutMs) {
       // itself must keep its stdout). MUTATE_REPORT_FILE: a command of its own (golden:compositor) writes a report in
       // Playwright's shape there, so its Expect lines can be checked too.
       env: args.includes('vitest')
-        ? process.env
-        : { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: json, MUTATE_REPORT_FILE: json },
+        ? baseEnv
+        : { ...baseEnv, PLAYWRIGHT_JSON_OUTPUT_FILE: json, MUTATE_REPORT_FILE: json },
     });
     child = c;
     const timer = setTimeout(() => {
@@ -346,6 +392,12 @@ async function runOne(id, opts) {
   if (!runs.length) throw new Exit(2, `mutation ${id}: no Run line and no command`);
   if (opts.requireExpect && runs.some((r) => !r.expect.length))
     throw new Exit(2, `mutation ${id}: a Run without an Expect line`);
+  const spec = runEnvSpec(process.env.MUTATE_RUN_ENV);
+  const envOf = (run) => runEnvFor(process.env, run.text, spec);
+  for (const run of runs) {
+    const note = runEnvNote(id, run.text, spec);
+    if (note) console.log(note);
+  }
   if (existsSync(LOCK))
     throw new Exit(
       2,
@@ -373,7 +425,7 @@ async function runOne(id, opts) {
       throw new Exit(2, `mutation ${id}: Build failed on the clean tree (before the baseline), not red`);
     for (const run of runs) {
       if (baselines.has(run.text)) continue;
-      const r = await exec(run.argv, h.timeoutMs);
+      const r = await exec(run.argv, h.timeoutMs, envOf(run));
       const why = baselineWhy(r, run.expect, h.baseline);
       if (why && r.raw !== undefined) {
         // For the release gate (tier 2): it re-runs a baseline whose only failures are a listed environment reason.
@@ -399,7 +451,7 @@ async function runOne(id, opts) {
       throw new Exit(2, `mutation ${id}: Build failed with the mutation applied (not red)`);
     for (const run of runs) {
       if (interrupted) break;
-      const r = await exec(run.argv, h.timeoutMs);
+      const r = await exec(run.argv, h.timeoutMs, envOf(run));
       results.push({ run, r, v: verdict(r, run.expect) });
     }
   } catch (e) {
