@@ -524,3 +524,9 @@ Owner answers, 2026-12-09 (Q177-Q179):
 - **O58 (Q178).** Arms J and K keep their hooked window as it is and gain a forced stand-in window: the fallback draw is held back (test-mode hook) so every GO in that window runs the stand-in path that GateFix10 changed. The window is judged against the same 183.3 ms bound; a check that the stand-in path ran on every GO is part of the window, shown red first (it fails when the hold is removed).
 - **O59 (Q179).** The arms gain an env-gated Chrome-trace switch, off by default and test-only. Before epoch 11 it is used to catch a window with GateFix10's run 6 form (a warm beat gap of about 206 ms on a fresh page); a cause in our code is fixed failing-first; if the cause is outside our code, the evidence goes in the notes and the PR's 'Decided by CI' section. Nothing is loosened.
 - **O60 (Q177).** After O58 and O59, the gate runs epoch 11 at the new head. If it stops, the gate returns to the owner.
+
+Owner answers, 2026-12-10 (Q180-Q182):
+
+- **O61 (Q180).** In tiers 1-3, every e2e run that opens a 3840 window (for example m18e's arm Q2 line, and any other mutation Run line or suite whose arms open a 3840 window) runs without CHROMIUM_KEEP_GL_SWITCHES=1, as O41 does for the timing tiers. Runs with only 1080 windows keep the switch. The driver selects this from the grep or spec, red first in gate.test.mjs, and prints which runs dropped the switch.
+- **O62 (Q181).** After O61, the gate runs epoch 12 at the new head. If it stops, the gate returns to the owner.
+- **O63 (Q182).** The gate does not set ARMS_CHROME_TRACE. If a gate stops on GateFix10's run 6 form, it is traced then.
