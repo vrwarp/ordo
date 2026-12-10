@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1, 2026-12-07 to 2026-12-09)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1, 2026-12-07 to 2026-12-10)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -10,7 +10,115 @@ clean-tree baseline (the mutation runner's 30-minute limit); epoch 7 (O49, after
 Build line could not build the Pages VM in the gate's environment; epoch 8 (O51, after GateFix7) stopped in tier 1
 on one unit test's wall-clock bound; epoch 9 (O53, after GateFix8 and O52) stopped in tier 2 on arm M's clean-tree
 baseline again, this time on the reload step; epoch 10 (O56/O57, after GateFix9 and Answers18) stopped in tier 2 on
-fx3's clean-tree baseline (arm J's hooked window, one late GO). Nothing in this step fixes a stop.
+fx3's clean-tree baseline (arm J's hooked window, one late GO); epoch 11 (O60, after GateFix10, O58 and O59) passed
+fx3 and stopped in tier 2 on m18e's clean-tree baseline (arm Q2's test timeout under SwiftShader). Nothing in this step
+fixes a stop.
+
+## Epoch 11 (O60): attempt 1 at 80a820bfa7735329 (head 210fea4): STOPPED at tier 2 on m18e (arm Q2 timeout, SwiftShader)
+
+Worktree /home/user/wt/Gate rebased to 210fea4 (origin/claude/gallant-cray-w126y8 after GateFix10, O58-O60 and
+Answers19); a fresh code key, nothing in the ledger before. Machine `up 3:20`, load 4.4 falling, no driver or test
+process running. /home/user/wt/Gate-mut was clean at f3251b1 with no mutation lock (the driver moved it to 210fea4 and
+rebuilt its dist). `pnpm install --offline`: already up to date. Driver started 02:50:10Z (`gate.mjs run`, preflights
+passed; output scratchpad b1r/gate/driver-0251.out, pid file driver-0251.pid). It exited 2 at 06:07:52Z with
+`GATE STOP tier 2 mut-e2e-m18e #0: mutation-error`. Logs are the `80a820bfa7735329-*` files under scratchpad
+b1r/gate/logs/. The stop is sticky at this code key.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | STOP    | 401  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 197.02 min. The tier 2 "2 failures" are one stop counted twice (the m18e record and its chunk's run-end).
+
+- Tier 1 (02:50-03:01Z, with the switch): lint 0 (0.08 min), typecheck 0 (1.75), unit 0 (7.48), build 0 (1.17),
+  bundle 0 (0.01). The unit suite passed on its first try: no O18 re-run was needed (smartart.test.ts:431 and
+  pptx-rasters-import H6 did not fail).
+- Tier 0 (no switch): H-nolo 2.34, L-nolo 1.04, I-nolo 0.40, P1-nolo 0.44, Q 0.42, S7 0.57, stall 0.55, liveSince
+  0.58, H-lo 1.70, L-lo 1.12, I-lo 0.41, P1-lo 0.47, JK 2.86 (now with O58's forced window), M 0.42, N-lo 6.07, N-nolo
+  6.05, N-3840-nolo 6.08, N-3840-lo 6.06 min; mutation sample 0.41 min (unit), m11 2.68. Every timing run exited 0.
+  Budget record (03:41:53Z): projection 445 min of 720, verdict ok (spent 51.16).
+- Tier 2 (03:41-06:07Z, with the switch): all 347 unit mutations red (every Expect matched). e2e, all red with every
+  Expect matched: a19a (O58's forced window without its hold, 883 s, `2/2 failed`), ef12 (160 s), ef16 (157 s), ef8
+  (158 s), fx1 (96 s), fx2 (100 s), fx3 (1298 s, `3/3 failed`; its clean-tree baseline passed: arm L, arm J 30/30 ok
+  in the plain, hooked and forced windows, arm K 25/25 ok in all three; epoch 10's stop did not recur), fx4 (241 s),
+  hubops-record (110 s), i1 (1296 s), m11 (161 s), m14e (146 s), m16 (160 s), m17 (162 s), m18a (101 s), m18b (116 s),
+  m18c (113 s). Then m18e's clean-tree baseline for its second Run line (`taskset -c 0,1 ... e2e/prerender.spec.ts
+  --project=chromium --retries=0 -g "arm Q2:"`) failed and stopped the driver; its first Run line (S7c) had passed
+  (11.0 s). The 8 e2e ids after it were not run (m18f, m19, m20, m23-m26, o33). No void: the failure matches none of
+  the three Q134 patterns.
+
+### The stop: arm Q2 ran past its 240 s test timeout under SwiftShader; every check of the arm had passed
+
+This is the first gate run of arm Q2 with CHROMIUM_KEEP_GL_SWITCHES=1: m18e gained its Q2 Run line on 2026-12-05 (93896a7, before O39)
+and no earlier epoch's tier 2 reached m18e (epoch 8 stopped at i1, epochs 9 and 10 earlier). Tier 0 runs arm Q2
+without the switch.
+
+The log (`80a820bfa7735329-t2-mut-e2e-m18e-00-try1.log`):
+
+```
+arm Q2 1920: flips after the edit [["other","sl|60831cae60a",30],["fallback","sl|60831cae60a",1691],["picture","pic|9e954848cf",1773]]
+arm Q2 1920: pixel at 90 % {"r":210,"g":60,"b":40}, the new picture's [210,60,40]
+arm Q2 3840: flips after the edit [["other","sl|60831cae60a",18],["fallback","sl|60831cae60a",1696],["picture","pic|9e954848cf",1834]]
+arm Q2 3840: pixel at 90 % {"r":210,"g":60,"b":40}, the new picture's [210,60,40]
+O11 arm Q2 1920: longest beat gap warm 73.5 ms (gen 0), bare 73.5 ms, fresh 81.9 ms (gen 0); gens 0; limit 160 ms at 1920x1080; no fault injected
+O11 arm Q2 3840: longest beat gap warm 122.6 ms (gen 0), bare 122.6 ms, fresh 45.5 ms (gen 0); gens 0; limit 400 ms at 3840x2160; no fault injected
+  ✘  1 [chromium] › e2e/prerender-arms.ts:263:46 › B1 pictures, hub without LibreOffice › arm Q2: an edited slide across a 1920 and a 3840 window on one hub shows its new picture on both, never the old (4.4m)
+    Test timeout of 240000ms exceeded.
+    Error: apiRequestContext.post: connect ECONNREFUSED 127.0.0.1:26600
+       at endLive (/home/user/wt/Gate-mut/e2e/prerender-arms.ts:376:13)
+       at /home/user/wt/Gate-mut/e2e/prerender-arms.ts:1249:11
+m18e	error	320	mutation m18e: baseline is not green (already red on the clean tree) for: taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q2:" --reporter=list,json
+```
+
+Diagnosis (nothing changed in code; evidence in scratchpad b1r/gate/diag-e11a1/: the failed run's trace.zip,
+error-context.md and hub log copied from Gate-mut, the unpacked traces, eight more runs and a per-process CPU/RSS
+sample):
+
+- Every assertion of the arm passed: neither window flipped the old picture, both ended on the new picture, nothing of
+  a 3840 file, the pixel at 90 % was the new picture's colour in both windows, and both O11 beat-gap checks were in
+  bound. The time ran out after them. The ECONNREFUSED is a consequence: the test timed out inside its `finally`, the
+  hub fixture was torn down, and `endLive`'s POST found no hub. The hub log is clean (last line the seed of the edited
+  picture; no error).
+- Where the 240 s went (the failed run's Playwright trace, test.trace; ms from the worker's start): the arm's own work
+  through its last `waitForTimeout` ends at 21.5 s; then `page.screenshot` of a 1x1 clip in the 1920 window took
+  54.0 s (23.1 to 77.2 s) and in the 3840 window 82.6 s (77.4 to 160.0 s), each stalled after Playwright's "fonts
+  loaded"; then `p2.close` 5 ms and `ctx2.close` (the 3840 window's context) 112.0 s (161.5 s, still pending at the
+  240 s timeout).
+- The mechanism is the one Answers16 measured for O48 and Answers12 for O41: under `--use-angle=swiftshader` every
+  canvas draw of the output runs on SwiftShader in Chromium's GPU process, which on the two pinned CPUs works slower
+  than the output presents (GateFix9's 250 ms idle floor still draws both windows, one at 3840x2160). A screenshot
+  waits for the GPU process to produce a frame, and the context's close waits for its queue to drain. Sampled run
+  (scratchpad diag-e11a1/sampled-ps.txt, every 15 s): the GPU process at 137-181 % CPU (both pinned CPUs) from 30 s to
+  the end, RSS 0.5 GB rising to 1.76 GB after the 3840 window closed; both renderers 5-13 % and falling; the
+  Playwright worker idle.
+- Not this run's chance alone: at the same code key in /home/user/wt/Gate (`-g "arm Q2:"`, CHROMIUM_KEEP_GL_SWITCHES=1,
+  taskset 0,1, under the heavy lock, 06:08-06:43Z) arm Q2 took 4.0, 3.8, 3.9, 2.8, 3.7 min and passed (5 runs), 3.7
+  min and passed (the sampled run), and 4.2 min and timed out again in a run with `--trace on` (screenshots 54.3 and
+  80.3 s, `ctx2.close` 102.8 s; every check passed again). So 2 of 8 runs at this key fail on the 240 s timeout, and
+  the passing ones end 0-70 s short of it. Without the switch (same conditions, 2 runs) arm Q2 takes 15.9 and 14.1 s
+  and passes.
+- So the stop is the gate running arm Q2, a correctness arm, under SwiftShader, where its screenshots and the 3840
+  context's close cost minutes in the GPU process's queue; the arm's picture checks pass. It is not a picture defect
+  and not one of the Q134 voids. Whether main draws alike in Q2's two-window shape was not measured here (Answers16
+  measured main's drain at 3840 at about the same order as head's `?picture=off` path). Not fixed, not re-run as a
+  gate run, nothing loosened.
+- Under O60 the gate returns to the owner. The stop is sticky at 80a820bfa7735329; `reopen` refuses it (not a
+  docs-only lint stop).
+
+Asks for the owner (O60: the gate returns to the owner):
+
+1. (blocking for another epoch) m18e's arm Q2 Run line under the tier 2 switch: arm Q2's two windows (1920 and 3840) on
+   SwiftShader sit at their 240 s test timeout (2 of 8 runs over it, the rest 0-70 s short), all of it in
+   `page.screenshot` and the 3840 context's close waiting on the GPU process; without the switch the arm takes 15 s.
+   Decide how the gate runs it: for example m18e's Q2 Run line without the switch (as O41 runs the timing tiers and the
+   3840 arms), or arm Q2 changed so that its pixel check and teardown do not wait on SwiftShader's queue (failing-first,
+   nothing loosened), or otherwise. The same question holds for any other arm with a 3840 window that a tier 1-3 item
+   runs with the switch.
+2. (not blocking) The 8 e2e mutations after m18e (m18f, m19, m20, m23-m26, o33) and tier 3 have still not run in any
+   epoch with the switch; some of them may meet the same SwiftShader cost.
 
 ## Epoch 10 (O56, O57): attempt 1 at 072dae6f29998119 (head f3251b1): STOPPED at tier 2 on fx3 (arm J hook, one late GO)
 
