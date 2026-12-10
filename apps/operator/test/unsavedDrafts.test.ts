@@ -113,12 +113,27 @@ class MemoryJournal implements DraftStoreBackend {
   }
 }
 
+/** A synchronous store like localStorage: what it holds survives a reload that IndexedDB writes may not. */
+class MemoryMarks {
+  data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+}
+
 function slideTextOf(p: Presentation | undefined, id: string): string | undefined {
   return (getSlide(p!, `${id}-s1`)?.objects[0] as TextObject | undefined)?.text;
 }
 
 describe('unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery', () => {
   let journal: MemoryJournal;
+  let marks: MemoryMarks;
   let storedPresentations: Map<string, Presentation>;
   let storedThemes: Map<string, Theme>;
   let storedPlaylists: Map<string, Playlist>;
@@ -126,7 +141,8 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
 
   beforeEach(() => {
     journal = new MemoryJournal();
-    setDraftJournalBackendForTests(journal);
+    marks = new MemoryMarks();
+    setDraftJournalBackendForTests(journal, marks);
     resetDraftRecoveryForTests();
     resetEditorSessionsForTests();
     resetThemeDraftsForTests();
@@ -390,6 +406,60 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
         .map((i) => i.key)
         .sort(),
     ).toEqual(['pres:p2', 'settings:general']);
+    spy.mockRestore();
+  });
+
+  it('a reload right after Save does not offer the saved draft back, though the journal removal had not landed', async () => {
+    await enterPresentation('p1');
+    change((p) => updateObject(p, 'p1-s1', 'p1-t1', (o) => ({ ...(o as TextObject), text: 'Typed' })));
+    await journalFlushNow();
+    expect((await journalReadAll()).map((x) => x.key)).toEqual(['pres:p1']);
+    // A second edit, still inside the journal's debounce, then Save (e2e editor-format :216: Shrink text to fit).
+    change((p) =>
+      updateObject(p, 'p1-s1', 'p1-t1', (o) => ({ ...(o as TextObject), text: 'Typed, then shrunk' })),
+    );
+    expect(await savePresentationById('p1')).toBe(true);
+    expect(useEditor.getState().dirty).toBe(false);
+
+    // The page unloads before the debounced (and async) journal removal reaches IndexedDB: a reload keeps
+    // what IndexedDB and the synchronous store hold, and loses everything in memory.
+    setDraftJournalBackendForTests(journal, marks);
+    useEditor.setState({ id: undefined, base: undefined, draft: undefined, dirty: false });
+    clearUnsavedRegistryForTests();
+    resetDraftRecoveryForTests();
+    expect(journal.data.get('pres:p1'), 'the typed draft is still in IndexedDB').toBeTruthy();
+
+    const confirmMod = await import('../src/components/Confirm.tsx');
+    const spy = vi.spyOn(confirmMod, 'choiceDialog').mockResolvedValue('restore');
+    await checkStartupDraftRecovery('edit');
+    expect(spy, 'no Restore dialog for a draft that was saved').not.toHaveBeenCalled();
+    expect(visibleUnsavedItems()).toEqual([]);
+    expect(await journalReadAll()).toEqual([]);
+    expect(journal.data.get('pres:p1'), 'the stale entry is removed from IndexedDB').toBeNull();
+    expect(marks.data.size, 'the removal mark is cleared once the removal has landed').toBe(0);
+    spy.mockRestore();
+  });
+
+  it('a draft edited again after Save is still offered after a reload', async () => {
+    await enterPresentation('p1');
+    change((p) => updateObject(p, 'p1-s1', 'p1-t1', (o) => ({ ...(o as TextObject), text: 'Saved text' })));
+    expect(await savePresentationById('p1')).toBe(true);
+    await new Promise((r) => setTimeout(r, 2));
+    change((p) =>
+      updateObject(p, 'p1-s1', 'p1-t1', (o) => ({ ...(o as TextObject), text: 'Edited after save' })),
+    );
+    await journalFlushNow();
+
+    setDraftJournalBackendForTests(journal, marks);
+    useEditor.setState({ id: undefined, base: undefined, draft: undefined, dirty: false });
+    clearUnsavedRegistryForTests();
+    resetDraftRecoveryForTests();
+
+    const confirmMod = await import('../src/components/Confirm.tsx');
+    const spy = vi.spyOn(confirmMod, 'choiceDialog').mockResolvedValueOnce('restore');
+    await checkStartupDraftRecovery('edit');
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(visibleUnsavedItems().map((i) => i.key)).toEqual(['pres:p1']);
     spy.mockRestore();
   });
 
