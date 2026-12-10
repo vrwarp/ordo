@@ -1,0 +1,20 @@
+gf11f: changed-only copies are never taken (the hold keeps its first copy whatever the screen shows). Red: engine.idle.test.ts copies, and arm Q2's copies since the edit.
+Build: pnpm -s build
+Run: pnpm mutate gf11f -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is copied once \(GateFix11\) > copies the frame that ends a crossfade, not only frames within it
+Run: pnpm mutate gf11f -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q2:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm Q2: an edited slide across a 1920 and a 3840 window on one hub shows its new picture on both, never the old
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 6553d81..5a6c61f 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -643,7 +643,7 @@ export class RenderEngine {
+       this.snapEvery > 0 &&
+       !this.snapBusy &&
+       now >= this.snapNotBefore &&
+-      (!this.snapChangedOnly || this.shownSeq !== this.snapSeq)
++      !this.snapChangedOnly
+     ) {
+       // A flip that has settled (no layer fading) is copied at once, else every snapEvery ms; never more
+       // often than SNAP_MIN_MS. Rare path: an async GPU copy, not per-frame work.

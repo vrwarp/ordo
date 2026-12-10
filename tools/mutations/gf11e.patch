@@ -1,0 +1,17 @@
+gf11e: the frame that ends a fade does not count as new (a copy taken on the last frame within the fade stays the hold's). Red: engine.idle.test.ts fade end.
+Run: pnpm mutate gf11e -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is copied once \(GateFix11\) > copies the frame that ends a crossfade, not only frames within it
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 6553d81..e4da70b 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -625,7 +625,7 @@ export class RenderEngine {
+       return;
+     }
+     // GateFix11: a floor redraw of the frame drawn last shows nothing new (no new copy for the hold).
+-    if (!same) this.shownSeq++;
++    if (!same && (this.layers.some((l) => l.fading || l.refading) || !this.drawnFade.includes(1))) this.shownSeq++;
+     try {
+       this.drawFrame(c);
+       if (g) this.guardFrame(g, cp, c, now, frameMs);

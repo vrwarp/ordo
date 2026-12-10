@@ -236,6 +236,8 @@ Each mutation is a committed patch under tools/mutations/<id>.patch applied by a
 | gf11b | output snapshot request      | the main thread never asks for changed-only copies                                                                                                           | snapshotRequest                                             |
 | gf11c | render worker snapshot       | the render worker drops the snapshot message's changedOnly                                                                                                   | arm Q2: copies of an unchanged screen                       |
 | gf11d | engine frame copies          | a new snapshot period takes no fresh copy of an unchanged frame                                                                                              | engine.idle period change                                   |
+| gf11e | engine frame copies          | the frame that ends a fade does not count as new (a copy of the last fading frame stays the hold's)                                                          | engine.idle fade end                                        |
+| gf11f | engine frame copies          | changed-only copies are never taken (the hold keeps its first copy)                                                                                          | engine.idle copies; arm Q2: copies since the edit           |
 
 Unit-only items that remain (listed in the PR as pins, not proofs): the contract-order pin between link send order and stack behaviour on the fakes (real pair covered by C1-int), A2b/U6-style stack cases not reproducible end to end, and anything else the review lens 4 finds without an e2e.
 
