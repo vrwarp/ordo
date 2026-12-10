@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Compositor, FrameInputs } from './compositor.ts';
 import type { GpuInit } from './gpu.ts';
 import { IDLE_REDRAW_MS, RenderEngine } from './engine.ts';
@@ -48,7 +48,7 @@ type FakeFrame = { timestamp: number; close(): void };
 const vframe = (mediaMs: number): VideoFrame =>
   ({ timestamp: mediaMs * 1000, close: () => undefined }) as unknown as FakeFrame as unknown as VideoFrame;
 
-async function engine(testPixel = false) {
+async function engine(testPixel = false, onSnapshot?: (b: ImageBitmap, cue: number) => void) {
   const clock = { now: 0 };
   const made: Counter[] = [];
   let lost: ((reason: string) => void) | null = null;
@@ -70,6 +70,7 @@ async function engine(testPixel = false) {
         return 1;
       },
       wallNow: () => clock.now,
+      ...(onSnapshot ? { onSnapshot } : {}),
       createGpu: async (init: GpuInit) => {
         lost = init.onLost;
         const c = new Counter();
@@ -294,5 +295,89 @@ describe('RenderEngine: an unchanged frame is not drawn again (GateFix9)', () =>
     frames(3);
     expect(c().draws).toBe(draws);
     expect(c().armedUploads - uploads).toBe(3);
+  });
+});
+
+/**
+ * GateFix11: the hold's frame copy (a `createImageBitmap` of the whole canvas, painted twice on the main thread) is
+ * taken only when the frame shows something the last copy does not, unless the copies also feed the program view.
+ * The idle floor redrew an unchanged 3840x2160 frame four times a second and copied it every 500 ms; on SwiftShader
+ * (two pinned CPUs) that queued minutes of GPU-process work a screenshot and a context's close then waited behind
+ * (gate epoch 11, arm Q2).
+ */
+describe('RenderEngine: an unchanged frame is copied once (GateFix11)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Run frames for `ms` of the frame clock, letting each copy settle (its promise) before the next frame. */
+  const run = async (frames: (n?: number) => void, ms: number) => {
+    for (let t = 0; t < ms; t += FRAME_MS) {
+      frames();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+
+  const setup = async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ close: () => undefined }));
+    const snaps: number[] = [];
+    const r = await engine(false, (b, cue) => {
+      snaps.push(cue);
+      b.close();
+    });
+    return { ...r, snaps };
+  };
+
+  it('takes no new copy of an idle floor redraw when the copies are for the hold only', async () => {
+    const { e, frames, c, clock, snaps } = await setup();
+    e.setSnapshot(100, W, H, true);
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
+    e.flip(SLIDE, 'A', 0, 0, 3);
+    // Past the WebGPU compositor's settle time (SNAP_SETTLE_MS): A is copied.
+    await run(frames, 1500);
+    expect(snaps.length).toBeGreaterThan(0);
+    const copies = snaps.length;
+    const drawn = c().draws;
+    // Three seconds idle: the floor draws A again about every 250 ms, and the hold already holds it.
+    await run(frames, 3000);
+    expect(c().draws - drawn).toBeGreaterThanOrEqual(10);
+    expect(snaps.length, 'copies of the unchanged frame').toBe(copies);
+    // A new slide is copied.
+    e.offer(SLIDE, { key: 'B', kind: SRC_BITMAP, bitmap: bitmap('B') });
+    e.flip(SLIDE, 'B', clock.now, 0, 4);
+    await run(frames, 500);
+    expect(snaps.length - copies, 'copies after the cut to B').toBeGreaterThanOrEqual(1);
+    const afterCut = snaps.length;
+    await run(frames, 3000);
+    expect(snaps.length, 'copies of B unchanged').toBe(afterCut);
+  });
+
+  it('keeps copying on every period while the copies feed the program view', async () => {
+    const { e, frames, c, snaps } = await setup();
+    e.setSnapshot(100, W, H, false);
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
+    e.flip(SLIDE, 'A', 0, 0, 3);
+    await run(frames, 1500);
+    const copies = snaps.length;
+    const drawn = c().draws;
+    await run(frames, 3000);
+    // A copy on each drawn frame at least 100 ms after the last copy: every floor draw.
+    expect(snaps.length - copies).toBe(c().draws - drawn);
+    expect(snaps.length - copies).toBeGreaterThanOrEqual(10);
+  });
+
+  it('copies the unchanged frame again after the copies switch from the program view back to the hold', async () => {
+    const { e, frames, snaps } = await setup();
+    e.setSnapshot(100, W, H, true);
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
+    e.flip(SLIDE, 'A', 0, 0, 3);
+    await run(frames, 1500);
+    const copies = snaps.length;
+    await run(frames, 1000);
+    expect(snaps.length).toBe(copies);
+    // A period change (the program view opened or closed) takes one fresh copy, then none while nothing changes.
+    e.setSnapshot(100, W, H, true);
+    await run(frames, 1000);
+    expect(snaps.length - copies).toBe(1);
   });
 });

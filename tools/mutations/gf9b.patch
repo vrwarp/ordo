@@ -1,13 +1,13 @@
-gf9b: a running fade counts as unchanged (only the fade flags dropped from `unchanged`). Red: engine.idle.test.ts crossfade.
+gf9b: a running fade counts as unchanged (only the fade flags dropped from `showsDrawn`). Red: engine.idle.test.ts crossfade.
 Run: pnpm mutate gf9b -- npx vitest run packages/renderer/src/engine.idle.test.ts
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws every frame of a crossfade, and the frame that ends it
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 364be7e..a3caaab 100644
+index 6553d81..cc15ab4 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -655,7 +655,7 @@ export class RenderEngine {
-     if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
+@@ -680,7 +680,7 @@ export class RenderEngine {
+     /* @hot */
      for (let i = 0; i < this.layers.length; i++) {
        const l = this.layers[i]!;
 -      if (l.fading || l.refading || this.drawnFade[i] === 1) return false;

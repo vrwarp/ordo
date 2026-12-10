@@ -3,15 +3,15 @@ Run: pnpm mutate gf9h -- npx vitest run packages/renderer/src/engine.idle.test.t
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws the next frame after a Canvas 2D context is restored \(the browser gives it back blank\)
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 364be7e..0c429b2 100644
+index 6553d81..647f247 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -652,7 +652,7 @@ export class RenderEngine {
-    */
-   private unchanged(c: Compositor, ts: number): boolean {
-     /* @hot */
--    if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
-+    if (!(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
-     for (let i = 0; i < this.layers.length; i++) {
-       const l = this.layers[i]!;
-       if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
+@@ -616,7 +616,7 @@ export class RenderEngine {
+       if (cp) this.commitLayers();
+       return;
+     }
+-    const same = !cp && c === this.drawnBy && this.showsDrawn();
++    const same = !cp && this.showsDrawn();
+     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
+       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
+       c.drainUploads?.(this.inputs, true);

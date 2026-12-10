@@ -3,13 +3,13 @@ Run: pnpm mutate gf9k -- npx vitest run packages/renderer/src/engine.idle.test.t
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws the next frame after a Canvas 2D context is restored \(the browser gives it back blank\)
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 364be7e..bc9451a 100644
+index 6553d81..81ccba4 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -383,9 +383,6 @@ export class RenderEngine {
+@@ -393,9 +393,6 @@ export class RenderEngine {
      }
      this.compositor = new Canvas2DCompositor(this.opts.canvas, this.opts.width, this.opts.height);
-     // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`unchanged`).
+     // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`showsDrawn`).
 -    this.opts.canvas.addEventListener?.('contextrestored', () => {
 -      this.drawnBy = null;
 -    });

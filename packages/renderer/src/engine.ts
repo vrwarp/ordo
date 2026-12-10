@@ -144,7 +144,7 @@ export class RenderEngine {
    */
   framesDrawn = 0;
   /**
-   * GateFix9: frames not drawn because they would show what the last drawn frame shows (`unchanged`). The canvas
+   * GateFix9: frames not drawn because they would show what the last drawn frame shows (`showsDrawn`). The canvas
    * shows that frame, so the B1 flip ring counts them as drawn.
    */
   framesSkipped = 0;
@@ -163,7 +163,7 @@ export class RenderEngine {
   private cpMarkerFlipAt = 0;
   /** O46: frames taken back and drawn again because a GO arrived during their draw (`guardFrame`). */
   guardRedraws = 0;
-  // GateFix9: what the last drawn frame showed (`unchanged`, `remember`).
+  // GateFix9: what the last drawn frame showed (`showsDrawn`, `remember`).
   private drawnBy: Compositor | null = null;
   private drawnAt = Number.NEGATIVE_INFINITY;
   private readonly drawnLive = new Int8Array(LAYERS.length);
@@ -187,11 +187,21 @@ export class RenderEngine {
   private snapNotBefore = 0;
   /** Flips counted at the last snapshot: a settled flip takes a fresh one at once (the hold stays current). */
   private snapFlips = 0;
+  /**
+   * GateFix11: copies only of a frame that shows something the last copy does not (the copies feed the hold only, not
+   * the program view, whose 10 fps track needs a fresh paint on every period).
+   */
+  private snapChangedOnly = false;
+  /** GateFix11: drawn frames that showed something the frame drawn before them did not (a floor redraw does not count). */
+  private shownSeq = 0;
+  /** GateFix11: `shownSeq` at the last copy taken (-1: none, or the copy was dropped). */
+  private snapSeq = -1;
   private snapOpts: ImageBitmapOptions = { resizeWidth: 640, resizeHeight: 360, resizeQuality: 'low' };
   private readonly onSnapDone = (b: ImageBitmap) => {
     this.snapBusy = false;
     if (this.rebuilding || !this.compositor) {
       // Copied from a canvas whose device was lost meanwhile: its pixels are not the picture (white).
+      this.snapSeq = -1;
       b.close();
       return;
     }
@@ -382,7 +392,7 @@ export class RenderEngine {
       this.gpuContextUsed = false;
     }
     this.compositor = new Canvas2DCompositor(this.opts.canvas, this.opts.width, this.opts.height);
-    // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`unchanged`).
+    // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`showsDrawn`).
     this.opts.canvas.addEventListener?.('contextrestored', () => {
       this.drawnBy = null;
     });
@@ -533,8 +543,14 @@ export class RenderEngine {
     else this.videoRing.clear(slot);
   }
 
-  setSnapshot(everyMs: number, width: number, height: number): void {
+  /**
+   * The copies' period and size. `changedOnly` (GateFix11): a frame is copied only when it shows something the last
+   * copy does not (an idle floor redraw is not copied again); the next drawn frame is copied in any case.
+   */
+  setSnapshot(everyMs: number, width: number, height: number, changedOnly = false): void {
     this.snapEvery = everyMs;
+    this.snapChangedOnly = changedOnly;
+    this.snapSeq = -1;
     this.snapOpts = { resizeWidth: width, resizeHeight: height, resizeQuality: 'low' };
   }
 
@@ -600,13 +616,16 @@ export class RenderEngine {
       if (cp) this.commitLayers();
       return;
     }
-    if (!cp && this.unchanged(c, ts)) {
+    const same = !cp && c === this.drawnBy && this.showsDrawn();
+    if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
       c.drainUploads?.(this.inputs, true);
       this.framesSkipped++;
       this.clock.tick(ts);
       return;
     }
+    // GateFix11: a floor redraw of the frame drawn last shows nothing new (no new copy for the hold).
+    if (!same) this.shownSeq++;
     try {
       this.drawFrame(c);
       if (g) this.guardFrame(g, cp, c, now, frameMs);
@@ -620,7 +639,12 @@ export class RenderEngine {
     this.clock.tick(ts);
     // Canvas 2D never presents garbage: its first frame can be copied at once (review F2).
     if (this.snapNotBefore === 0) this.snapNotBefore = this.kind === '2d' ? now : now + SNAP_SETTLE_MS;
-    if (this.snapEvery > 0 && !this.snapBusy && now >= this.snapNotBefore) {
+    if (
+      this.snapEvery > 0 &&
+      !this.snapBusy &&
+      now >= this.snapNotBefore &&
+      (!this.snapChangedOnly || this.shownSeq !== this.snapSeq)
+    ) {
       // A flip that has settled (no layer fading) is copied at once, else every snapEvery ms; never more
       // often than SNAP_MIN_MS. Rare path: an async GPU copy, not per-frame work.
       let flips = 0;
@@ -635,6 +659,7 @@ export class RenderEngine {
       if (since >= this.snapEvery || (settled && since >= SNAP_MIN_MS)) {
         this.snapLast = now;
         this.snapBusy = true;
+        this.snapSeq = this.shownSeq;
         if (!fading) this.snapFlips = flips;
         const live = this.layers[LAYER_INDEX.slide]!.liveStack;
         this.snapCue = live.key !== '' ? live.cueIndex : this.markerLive;
@@ -644,15 +669,15 @@ export class RenderEngine {
   }
 
   /**
-   * GateFix9: whether this frame would show exactly what the last drawn one shows, so it need not be drawn. A
-   * compositor draws only the layers' live stacks (with the armed stack during a crossfade, the incoming copy during an
-   * in-place fade, both weighted by the time), the video frames, the clear colour and the test pixel (`FrameInputs`).
-   * Every content change of a stack takes a new `Stack.version`; a running fade, and the first frame after a drawn one
-   * within a fade, are never unchanged; at least one frame is drawn every IDLE_REDRAW_MS (`ts`, the frame clock).
+   * GateFix9: whether this frame would show exactly what the last drawn one shows (drawn by the same compositor), so
+   * it need not be drawn. A compositor draws only the layers' live stacks (with the armed stack during a crossfade,
+   * the incoming copy during an in-place fade, both weighted by the time), the video frames, the clear colour and the
+   * test pixel (`FrameInputs`). Every content change of a stack takes a new `Stack.version`; a running fade, and the
+   * first frame after a drawn one within a fade, are never unchanged. The caller still draws at least one frame every
+   * IDLE_REDRAW_MS (`ts`, the frame clock).
    */
-  private unchanged(c: Compositor, ts: number): boolean {
+  private showsDrawn(): boolean {
     /* @hot */
-    if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
     for (let i = 0; i < this.layers.length; i++) {
       const l = this.layers[i]!;
       if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
@@ -668,7 +693,7 @@ export class RenderEngine {
     return true;
   }
 
-  /** GateFix9: what the frame just drawn shows (`unchanged`). */
+  /** GateFix9: what the frame just drawn shows (`showsDrawn`). */
   private remember(c: Compositor, ts: number): void {
     /* @hot */
     this.drawnBy = c;

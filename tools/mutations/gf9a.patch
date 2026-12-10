@@ -1,4 +1,4 @@
-gf9a: every frame is drawn again (before GateFix9): `unchanged` never holds. Red: engine.idle.test.ts (a cut then nothing, the floor, video, uploads without a draw) and engine.frames.test.ts.
+gf9a: every frame is drawn again (before GateFix9): the unchanged frame's skip never holds. Red: engine.idle.test.ts (a cut then nothing, the floor, video, uploads without a draw) and engine.frames.test.ts.
 Run: pnpm mutate gf9a -- npx vitest run packages/renderer/src/engine.idle.test.ts
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws a cut, then leaves the canvas showing it while nothing changes
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws at least one frame every IDLE_REDRAW_MS
@@ -6,15 +6,15 @@ Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchange
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > keeps uploading armed content on a frame it does not draw
 
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 364be7e..07f9456 100644
+index 6553d81..e2b3cb2 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -652,7 +652,7 @@ export class RenderEngine {
-    */
-   private unchanged(c: Compositor, ts: number): boolean {
-     /* @hot */
--    if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS)) return false;
-+    if (c !== this.drawnBy || !(ts - this.drawnAt < IDLE_REDRAW_MS) || ts >= 0) return false;
-     for (let i = 0; i < this.layers.length; i++) {
-       const l = this.layers[i]!;
-       if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
+@@ -617,7 +617,7 @@ export class RenderEngine {
+       return;
+     }
+     const same = !cp && c === this.drawnBy && this.showsDrawn();
+-    if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
++    if (same && ts - this.drawnAt < IDLE_REDRAW_MS && ts < 0) {
+       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
+       c.drainUploads?.(this.inputs, true);
+       this.framesSkipped++;
