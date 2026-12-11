@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Compositor, FrameInputs } from './compositor.ts';
 import type { GpuInit } from './gpu.ts';
-import { IDLE_REDRAW_MS, RenderEngine } from './engine.ts';
+import { type FrameGuard, IDLE_REDRAW_MS, RenderEngine } from './engine.ts';
 import { LAYER_INDEX, SRC_BITMAP } from './stacks.ts';
 
 /**
@@ -48,7 +48,11 @@ type FakeFrame = { timestamp: number; close(): void };
 const vframe = (mediaMs: number): VideoFrame =>
   ({ timestamp: mediaMs * 1000, close: () => undefined }) as unknown as FakeFrame as unknown as VideoFrame;
 
-async function engine(testPixel = false, onSnapshot?: (b: ImageBitmap, cue: number) => void) {
+async function engine(
+  testPixel = false,
+  onSnapshot?: (b: ImageBitmap, cue: number) => void,
+  goGuard?: FrameGuard,
+) {
   const clock = { now: 0 };
   const made: Counter[] = [];
   let lost: ((reason: string) => void) | null = null;
@@ -78,6 +82,7 @@ async function engine(testPixel = false, onSnapshot?: (b: ImageBitmap, cue: numb
         return c;
       },
       setTimeout: () => 0,
+      ...(goGuard ? { goGuard } : {}),
     },
   );
   await e.start();
@@ -284,6 +289,55 @@ describe('RenderEngine: an unchanged frame is not drawn again (GateFix9)', () =>
     } finally {
       g.OffscreenCanvas = had;
     }
+  });
+
+  /**
+   * GateFix14 (gate epoch 14, sw2-seams A): with the GO counter's guard (O46), every frame with a flip pending took a
+   * checkpoint and was drawn, also before the flip's time, though it showed what the canvas showed. On a 1920x1080
+   * Canvas 2D window that draw made the next rAF callback start 10-15 ms after its frame time, so the frame due to
+   * flip ran more than a frame after the GO's time: a late flip, about one run in four.
+   */
+  const guard = (): FrameGuard => ({ apply: () => false, stamp: () => undefined, changed: () => false });
+
+  it('does not draw the frames before a pending flip is due, with the GO guard; the frame due flips and draws (GateFix14)', async () => {
+    const { e, frames, c, clock } = await engine(false, undefined, guard());
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
+    e.flip(SLIDE, 'A', 0, 0);
+    frames(2);
+    e.offer(SLIDE, { key: 'B', kind: SRC_BITMAP, bitmap: bitmap('B') });
+    frames();
+    const drawn = c().draws;
+    // The GO's time is four frames ahead (a GO sent with its lead): due on the fourth frame from now.
+    e.flip(SLIDE, 'B', clock.now + 4 * FRAME_MS, 0);
+    const ls = e.layers[SLIDE]!;
+    frames(3);
+    expect(ls.flipPending).toBe(true);
+    expect(ls.liveStack.key).toBe('A');
+    expect(c().draws, 'no draw while the flip waits for its time').toBe(drawn);
+    frames();
+    expect(ls.liveStack.key).toBe('B');
+    expect(c().draws, 'the frame that flips is drawn').toBe(drawn + 1);
+    expect(ls.lateFlips).toBe(0);
+  });
+
+  it('lets a bitmap go at once between frames that wait for a flip with the GO guard (their checkpoint is committed) (GateFix14)', async () => {
+    const { e, frames, clock } = await engine(false, undefined, guard());
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: bitmap('A') });
+    e.flip(SLIDE, 'A', 0, 0);
+    frames(2);
+    e.offer(SLIDE, { key: 'B', kind: SRC_BITMAP, bitmap: bitmap('B') });
+    frames();
+    e.flip(SLIDE, 'B', clock.now + 4 * FRAME_MS, 0);
+    frames();
+    // A second copy of the live key A (a duplicate arm) is dropped by the layer: its bitmap is closed now, not kept
+    // for a checkpoint that no frame commits (the next checkpoint would forget it).
+    let closed = 0;
+    const dup = { name: 'A2', width: W, height: H, close: () => void closed++ } as unknown as ImageBitmap;
+    e.offer(SLIDE, { key: 'A', kind: SRC_BITMAP, bitmap: dup });
+    expect(closed).toBe(1);
+    frames(3);
+    expect(e.layers[SLIDE]!.liveStack.key).toBe('B');
+    expect(closed).toBe(1);
   });
 
   it('keeps uploading armed content on a frame it does not draw', async () => {

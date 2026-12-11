@@ -616,10 +616,14 @@ export class RenderEngine {
       if (cp) this.commitLayers();
       return;
     }
-    const same = !cp && c === this.drawnBy && this.showsDrawn();
+    // GateFix14: a frame whose pending flip is not due yet shows what the canvas shows, so it is not drawn either (with
+    // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
+    // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+    const same = c === this.drawnBy && this.showsDrawn();
     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
       c.drainUploads?.(this.inputs, true);
+      if (cp) this.commitLayers();
       this.framesSkipped++;
       this.clock.tick(ts);
       return;
