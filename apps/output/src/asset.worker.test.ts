@@ -3141,5 +3141,7 @@ describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)
     si('si:g13b', 81);
     await vi.waitFor(() => expect(reps().map((r) => [r.key, r.outcome])).toEqual([['si:g13b', 'delivered']]));
     expect(rendered.map((r) => r.msg.key)).toEqual(['si:g13b']);
+    // The dropped one never started (the lane ended it at its gate, the path under test): no span of it.
+    expect(replies.filter((r) => r.t === 'span' && r.key === 'si:g13a')).toEqual([]);
   });
 });
