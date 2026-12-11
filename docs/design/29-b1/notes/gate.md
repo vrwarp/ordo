@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1, 2026-12-07 to 2026-12-11)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1, 2026-12-07 to 2026-12-11)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -13,7 +13,119 @@ baseline again, this time on the reload step; epoch 10 (O56/O57, after GateFix9 
 fx3's clean-tree baseline (arm J's hooked window, one late GO); epoch 11 (O60, after GateFix10, O58 and O59) passed
 fx3 and stopped in tier 2 on m18e's clean-tree baseline (arm Q2's test timeout under SwiftShader); epoch 12 (O62, after
 O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium suite; epoch 13 (O66, after GateFix12,
-O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once. Nothing in this step fixes a stop.
+O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
+tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite. Nothing in this
+step fixes a stop.
+
+## Epoch 14 (O67): attempt 1 at 302f0d85c32ebf6d (head 7e8986e): STOPPED at tier 3 on e2e-chromium (3 of 150 failed)
+
+Worktree /home/user/wt/Gate rebased to 7e8986e (origin/claude/gallant-cray-w126y8 after GateFix13 and O67); a fresh
+code key, nothing in the ledger before. Machine `up 2 min` (rebooted), load 2.1, no driver or test process running.
+/home/user/wt/Gate-mut was clean at 13ec6ed with no mutation lock (the driver moved it to 7e8986e). `pnpm install
+--offline` in both: up to date; `node --test gate.test.mjs` 50/50 pass. Driver started 17:28:25Z (`gate.mjs run`,
+preflights passed; output scratchpad b1r/gate/driver-1728.out, pid file driver-1728.pid). It exited 2 at 21:44:09Z
+with `GATE STOP tier 3 e2e-chromium #0: blocking-fail`. Logs are the `302f0d85c32ebf6d-*` files under scratchpad
+b1r/gate/logs/. The stop is sticky at this code key.
+
+| tier                                                  | status | runs | failures | voids |
+| ----------------------------------------------------- | ------ | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass   | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass   | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | pass   | 433  | 0        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | STOP   | 1    | 1        | 0     |
+
+Machine time 254.43 min (this is the key's only attempt).
+
+- Tier 1 (17:28-17:41Z, with the switch): lint 0 (0.09 min), typecheck 0 (2.34), unit 0 (8.71), build 0 (1.18),
+  bundle 0 (0.01).
+- Tier 0 (17:41-18:24Z, no switch): H-nolo 2.51, L-nolo 1.08, I-nolo 0.41, P1-nolo 0.43, Q 0.85, S7 0.59, stall 0.53,
+  liveSince 0.59, H-lo 1.70, L-lo 1.13, I-lo 0.42, P1-lo 0.52, JK 3.39, M 0.47, N-lo 6.41, N-nolo 6.04, N-3840-nolo
+  6.08, N-3840-lo 6.10 min; mutation sample 0.46 min (unit), m11 2.78. Every timing run exited 0. Budget record
+  (18:23:55Z): projection 471 min of 720, verdict ok (spent 54.82).
+- Tier 2 (18:24-21:20Z, with the switch): all 359 unit mutations red and all 28 e2e mutations red, every Expect
+  matched. a19a (epoch 13's stop) went `red, 2/2 failed, every Expect matched` (886 s).
+- Tier 3 (21:20-21:44Z): e2e-chromium (`ORDO_E2E_NO_PICTURE_ARMS=1 pnpm e2e --project=chromium --grep-invert
+  '@nightly|@w3840' --retries=0`, with the switch, 4 CPUs, not pinned; load1 1.31 at start): 141 passed, 3 failed,
+  6 not run (1 skipped by the spec, 5 serial follow-ups of the failed tests), 24.53 min. No void (none matches a Q134
+  pattern). O64's one re-run does not apply: units-live :192 did not fail alone. The other tier 3 items did not run.
+
+### Failure 1: sw2-seams.spec.ts:194 (A), one late flip from the hub restart to the GO back (new at head)
+
+```
+  ✘  149 [chromium] › e2e/sw2-seams.spec.ts:194:1 › (A) a crowded slide on a screen that holds the service: a restarted hub sends its state by name and the top square is still drawn (11.0s)
+    Error: no late flip from the restart to the GO back
+    Expected: 0
+    Received: 1
+      > 276 |   expect(await lateFlips(w), 'no late flip from the restart to the GO back').toBe(late);
+```
+
+- The other checks passed (the first state 41129 B, the one after the restart 1097 B, by name; no reload; both squares
+  drawn after the restart and after the GO back). Only the output's `lateFlips` counter rose by one over the two GOs
+  after the restart (to cue 1 and back to cue 0, the 230-square slide).
+- This window is not in test mode for the arms: `__ordo.ring()` and `__ordo.trace()` are absent, so there is no flip
+  ring for it. The trace (diag-e14a1/sw2-seams--A-*/trace.zip) has no console line naming the late flip.
+- Re-runs alone (diagnosis, not gate runs; same flags `CHROMIUM_KEEP_GL_SWITCHES=1 ORDO_E2E_NO_PICTURE_ARMS=1`, retries
+  0, 4 CPUs not pinned, workers 1, under the heavy lock; a temporary uncommitted line printed the before and after
+  `lateFlips` and the telemetry, reverted afterwards):
+
+  | code                                         | runs | failed | late flips before the restart (runs with 1+) |
+  | -------------------------------------------- | ---- | ------ | -------------------------------------------- |
+  | head 7e8986e, pictures on (as the spec pins) | 6    | 2      | 2                                            |
+  | head 7e8986e, pictures off (temporary edit)  | 10   | 3      | 0                                            |
+  | 13ec6ed (before GateFix13), pictures on      | 10   | 5      | 2                                            |
+  | main 4c712d2 (/home/user/wt/Integrate-main)  | 10   | 0      | not printed                                  |
+
+  So it is not GateFix13 (13ec6ed fails as often) and not the picture path alone (pictures off fails too). It is a
+  difference between the B1 head and main in how often a GO on this crowded slide flips late on 4 CPUs with the
+  switch. Epoch 12 passed this test once. Its cause was not found here. Logs: diag-e14a1/sw2A-x6.log,
+  head-picoff-sw2A-x10.log, 13ec6ed-sw2A-x10.log, main-sw2A-x10.log.
+
+### Failure 2: chaos-operator.spec.ts:674, the probe missed the hand-back window (main's rate)
+
+```
+core killed during the hand-back, phase: missed (authority hub)
+  ✘   14 [chromium] › e2e/chaos-operator.spec.ts:674:1 › the core dies while handing the service back to the hub: the hub ends up with the operator state (13.2s)
+    Expected pattern: not /missed/
+    Received string:      "missed (authority hub)"
+```
+
+- The test polls the operator every 2 ms for the moment the hand-back starts (fallback authority with the hub
+  connected) to kill the core then; here the authority was already `hub` at a poll, so the kill never happened. A
+  test-side race on the hand-back's length, not a wrong state seen by the operator.
+- Re-runs alone (same flags as above, `--repeat-each=6`): head 1 of 6 missed (phases otherwise `awaitState` and
+  `adopting`); main 4c712d2 1 of 6 missed, the same message. chaos-operator.spec.ts is unchanged from main
+  (`git diff 4c712d2 HEAD -- e2e/chaos-operator.spec.ts` empty). Logs: diag-e14a1/chaos674-ul192-x6.log and
+  main-sw2A-chaos674-x6.log.
+
+### Failure 3: units-live.spec.ts:192, the GO 50 ms after the arm flipped 20.7 ms after its GO time (bound 17)
+
+```
+GO 50 ms after the arm: flip 20.7 ms after its GO time, late flips 0
+  ✘  146 [chromium] › e2e/units-live.spec.ts:192:1 › a GO to a slide not prepared, or 50 ms after its arm, flips at once and its line art fades in (10.6s)
+    Expected: <= 17
+    Received:    20.72998046875
+```
+
+- O64's test (main's race; listed with O29). Alone at head, `--repeat-each=6` with the other two: 1 of 6 failed (flip
+  23.1 ms), the others -7.0 to 3.3 ms. Under O64 the gate re-runs it once only when it fails alone; here it failed with
+  two others, so the stop stands on all three.
+
+Nothing was fixed, loosened or re-run as a gate run. Under O67 the gate returns to the owner. The stop is sticky at
+302f0d85c32ebf6d; `reopen` refuses it. Gate-mut is clean at 7e8986e with no mutation lock; Integrate-main was rebuilt
+at main 4c712d2 for the comparison (its tree unchanged); the temporary worktree Gate-e14diag (13ec6ed) was removed.
+Evidence in scratchpad b1r/gate/diag-e14a1/ (the gate log and JSON, the three failures' traces and error contexts).
+
+Asks for the owner (O67: the gate returns to the owner):
+
+1. (blocking for another epoch) sw2-seams.spec.ts:194 (A) fails at head about 1 run in 3 (2/6 pictures on, 3/10
+   pictures off; 5/10 at 13ec6ed) and 0/10 on main, always one late flip, on 4 CPUs with the switch. It is a B1
+   regression of unknown cause (not GateFix13, not the picture jobs alone). Decide: find and fix it failing-first
+   (instrument the late-flip count with the GO and frame that caused it), or another ruling. Nothing is loosened here.
+2. (blocking for another epoch) chaos-operator.spec.ts:674 misses its hand-back window about 1 in 6 on head and on
+   main alike (the test's 2 ms probe, not a wrong state). Decide how the gate judges it (for example O18/O64's
+   re-run-once rule, or a test fix that holds the hand-back open for the kill).
+3. (blocking for another epoch) units-live.spec.ts:192: O64's re-run-once applies only when it fails alone. Decide
+   whether it also applies when it fails together with tests that are themselves re-run or ruled main's.
 
 ## Epoch 13 (O66): attempt 1 at ec325568d9147c06 (head 13ec6ed): STOPPED at tier 2 on a19a (arm J survived the mutation)
 
