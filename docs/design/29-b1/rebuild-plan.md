@@ -530,3 +530,9 @@ Owner answers, 2026-12-10 (Q180-Q182):
 - **O61 (Q180).** In tiers 1-3, every e2e run that opens a 3840 window (for example m18e's arm Q2 line, and any other mutation Run line or suite whose arms open a 3840 window) runs without CHROMIUM_KEEP_GL_SWITCHES=1, as O41 does for the timing tiers. Runs with only 1080 windows keep the switch. The driver selects this from the grep or spec, red first in gate.test.mjs, and prints which runs dropped the switch.
 - **O62 (Q181).** After O61, the gate runs epoch 12 at the new head. If it stops, the gate returns to the owner.
 - **O63 (Q182).** The gate does not set ARMS_CHROME_TRACE. If a gate stops on GateFix10's run 6 form, it is traced then.
+
+Owner answers, 2026-12-11 (Q183, Q184):
+
+- **O64 (Q183).** e2e units-live.spec.ts:192 (a GO-hurried arm job that can finish a few ms after its GO time, so the flip lands just past the 17 ms bound) is main's race: alone with the gate's flags, main 4c712d2 failed it 1 of 20 and the head 0 of 20. It is listed with O29's limit in the PR's 'Decided by CI' section with these counts. In tier 3 the gate judges it under the O18 rule: a failure of this test alone is re-run once, alone, and the gate stops only if that re-run fails; both results are printed. No bound is changed.
+- **O65 (Q184).** Arm I's 1080 mutation Run lines (m14e, m26) run without CHROMIUM_KEEP_GL_SWITCHES=1, as the timing tiers and O61's 3840 runs do (with the switch arm I's Q115.a causal check failed 2 of 11 times; without it 0 of 10).
+- **O66 (Q184).** After O64 and O65, the gate runs epoch 13 at the new head. If it stops, the gate returns to the owner.
