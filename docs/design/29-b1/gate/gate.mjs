@@ -177,13 +177,18 @@ const SWITCH = () =>
     .map(([k, v]) => `${k}=${v}`)
     .join(' ');
 const SWITCH_KEYS = () => Object.keys(PLAN.env ?? {}).join(', ');
-/** The line printed for every run (`name`), with the 3840 tests that turned the switch off. */
-export const switchLine = (name, tier, wide) =>
-  switchOn(tier, wide.length > 0)
+/**
+ * The line printed for every run (`name`), with the tests that turned the switch off: the 3840 ones (`wide`, O61) or,
+ * for a tier-2 mutation Run line, the plan's `mutationSwitchOff` tests it selects (`o65`, O65: arm I).
+ */
+export const switchLine = (name, tier, wide, o65 = []) =>
+  switchOn(tier, wide.length > 0 || o65.length > 0)
     ? `GATE: ${name}: ${SWITCH()} on (O39, O61: 1080 only)`
-    : (PLAN.envTiers ?? []).includes(tier)
-      ? `GATE: ${name}: ${SWITCH_KEYS()} off (O61: ${wide.length} test${wide.length === 1 ? '' : 's'} open${wide.length === 1 ? 's' : ''} a 3840 window: ${wide.join('; ')})`
-      : `GATE: ${name}: ${SWITCH_KEYS()} off (O41: tier ${tier})`;
+    : !(PLAN.envTiers ?? []).includes(tier)
+      ? `GATE: ${name}: ${SWITCH_KEYS()} off (O41: tier ${tier})`
+      : wide.length
+        ? `GATE: ${name}: ${SWITCH_KEYS()} off (O61: ${wide.length} test${wide.length === 1 ? '' : 's'} open${wide.length === 1 ? 's' : ''} a 3840 window: ${wide.join('; ')})`
+        : `GATE: ${name}: ${SWITCH_KEYS()} off (O65: arm I's 1080 mutation Run line: ${o65.join('; ')})`;
 /**
  * A Playwright command (a suite of tier 3 or a mutation's Run line) as the command that lists its own selection
  * (spec files, project, grep) as JSON; null for a command that is not Playwright. The pin, xvfb, the reporter, the
@@ -197,8 +202,8 @@ export function listCmdOf(cmd) {
     .replace(/\s--forbid-only\b/g, '');
   return `${c} --list --reporter=json`;
 }
-/** The tests of a JSON listing (Playwright's stdout) tagged as opening a 3840 window, as 'spec file > title'. */
-export function taggedIn(out) {
+/** Every test of a JSON listing (Playwright's stdout, after any line it prints first): 'spec file > title', tags. */
+function listedIn(out) {
   const at = out.indexOf('{');
   let j;
   try {
@@ -206,19 +211,32 @@ export function taggedIn(out) {
   } catch {
     throw new Error(`O61: the listing is not Playwright's JSON: ${out.slice(0, 300)}`);
   }
-  const tag = PLAN.wide.tag.replace(/^@/, '');
   const rows = [];
   const walk = (x, file) => {
-    for (const sp of x.specs ?? []) if ((sp.tags ?? []).includes(tag)) rows.push(`${file} > ${sp.title}`);
+    for (const sp of x.specs ?? []) rows.push({ name: `${file} > ${sp.title}`, tags: sp.tags ?? [] });
     for (const c of x.suites ?? []) walk(c, file);
   };
   for (const x of j.suites ?? []) walk(x, x.file);
   return rows;
 }
-/** The 3840 tests `cmd` selects, listed by Playwright in `cwd` ([] for a command that is not Playwright). */
-export function wideTitles(cmd, cwd = ROOT) {
+/** The tests of a JSON listing tagged as opening a 3840 window, as 'spec file > title'. */
+export function taggedIn(out) {
+  const tag = PLAN.wide.tag.replace(/^@/, '');
+  return listedIn(out)
+    .filter((r) => r.tags.includes(tag))
+    .map((r) => r.name);
+}
+/** O65: the tests of a JSON listing named in the plan's `mutationSwitchOff` (exact 'spec file > title'). */
+export function o65In(out) {
+  const named = PLAN.mutationSwitchOff?.tests ?? [];
+  return listedIn(out)
+    .map((r) => r.name)
+    .filter((n) => named.includes(n));
+}
+/** Playwright's JSON listing of `cmd`'s own selection in `cwd`, or null for a command that is not Playwright. */
+function listingOf(cmd, cwd = ROOT) {
   const list = listCmdOf(cmd);
-  if (!list) return [];
+  if (!list) return null;
   const r = spawnSync('bash', ['-c', list], {
     cwd,
     encoding: 'utf8',
@@ -227,17 +245,28 @@ export function wideTitles(cmd, cwd = ROOT) {
   });
   if (r.status !== 0)
     throw new Error(`O61: listing failed (exit ${r.status}): ${list}: ${(r.stderr ?? '').slice(-400)}`);
-  return taggedIn(r.stdout ?? '');
+  return r.stdout ?? '';
+}
+/** The 3840 tests `cmd` selects, listed by Playwright in `cwd` ([] for a command that is not Playwright). */
+export function wideTitles(cmd, cwd = ROOT) {
+  const out = listingOf(cmd, cwd);
+  return out === null ? [] : taggedIn(out);
+}
+/** O65: the plan's `mutationSwitchOff` tests `cmd` selects ([] for a command that is not Playwright). */
+export function o65Titles(cmd, cwd = ROOT) {
+  const out = listingOf(cmd, cwd);
+  return out === null ? [] : o65In(out);
 }
 /**
- * A mutation's MUTATE_RUN_ENV (tools/mutate.mjs): its Run lines that open a 3840 window (`wideOf(text)` non-empty)
- * run without the plan's env keys in tiers 1-3; {} otherwise (no Run changes, and tier 0's sample is O41's).
+ * A mutation's MUTATE_RUN_ENV (tools/mutate.mjs): its Run lines that open a 3840 window (`wideOf(text)` non-empty, O61)
+ * or select a test of the plan's `mutationSwitchOff` (`o65Of(text)` non-empty, O65: arm I) run without the plan's env
+ * keys in tiers 1-3; {} otherwise (no Run changes, and tier 0's sample is O41's).
  */
-export function mutRunEnv(runs, wideOf, tier) {
+export function mutRunEnv(runs, wideOf, tier, o65Of = () => []) {
   if (!(PLAN.envTiers ?? []).includes(tier)) return {};
   const out = {};
   for (const r of runs)
-    if (wideOf(r.text).length)
+    if (wideOf(r.text).length || o65Of(r.text).length)
       out[r.text] = Object.fromEntries(Object.keys(PLAN.env ?? {}).map((k) => [k, null]));
   return out;
 }
@@ -386,6 +415,47 @@ export function vitestFailed(report) {
 }
 const isLoadSensitive = (f) =>
   PLAN.loadSensitive.tests.some((t) => t.file === f.file && new RegExp(t.title).test(f.title));
+
+// ---------- O64: units-live :192 under the O18 rule in tier 3 ----------
+const isRaceRow = (row, t) => row.file === t.file && row.title === `${t.file} > ${t.title}`;
+/**
+ * O64 (Q183): the plan's `raceRerun` test (by file and exact title) when it is a judged run's only failure in one of
+ * the plan's tiers: outcome 'fail', exactly one failed test and it is that one (unexpected, retries 0), no void. Every
+ * other test passed or was skipped as the item allows (judgePlaywright returns 'error' otherwise). null for anything
+ * else: another test failing (alone or with it), a void, an error, a pass, or another tier.
+ */
+export function raceTest(o, tier) {
+  const rr = PLAN.raceRerun;
+  if (!rr || !(rr.tiers ?? []).includes(tier)) return null;
+  if (o?.outcome !== 'fail' || (o.voids ?? []).length || (o.failed ?? []).length !== 1) return null;
+  const [f] = o.failed;
+  if (f.status !== 'unexpected') return null;
+  return rr.tests.find((t) => isRaceRow(f, t)) ?? null;
+}
+const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+/**
+ * The re-run: the item's own command (its flags, project and reporter) with the test alone, by its spec file and its
+ * exact title (Playwright matches -g against 'project file title'; the space before the file makes the name exact).
+ */
+export const raceRerunCmd = (cmd, t) =>
+  `${cmd} e2e/${t.file} -g ${shq(` ${`${t.file} ${t.title}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)}`;
+/** The re-run's verdict from its report: pass only when that one test ran, alone, and passed with exit 0. */
+export function raceVerdict(t, report, exit) {
+  let rows;
+  try {
+    rows = pwRows(report);
+  } catch {
+    return { outcome: 'error', cause: 'no JSON report' };
+  }
+  if (!report || rows.length !== 1 || !isRaceRow(rows[0], t))
+    return { outcome: 'error', cause: `the re-run ran ${rows.length} test(s), not that one alone` };
+  const [x] = rows;
+  if (x.status === 'expected')
+    return exit === 0
+      ? { outcome: 'pass' }
+      : { outcome: 'error', cause: `exit ${exit} with the test passed` };
+  return { outcome: 'fail', status: x.status, error: (x.errors[0] ?? '').slice(0, 400) };
+}
 
 // ---------- run records ----------
 function tries(rs, tier, item, idx) {
@@ -605,14 +675,19 @@ async function mutChunk(tier, chunkId, ids) {
     return stop(tier, chunkId, 0, 'error', String(e.message ?? e).slice(0, 600));
   }
   for (const x of runLines)
-    console.log(switchLine(`t${tier} ${chunkId} ${x.id} Run "${x.text}"`, tier, x.wide));
+    console.log(switchLine(`t${tier} ${chunkId} ${x.id} Run "${x.text}"`, tier, x.wide, x.o65));
   rmSync(join(wt, 'test-results/mutations.json'), { force: true });
   rmSync(join(wt, 'test-results/mutate-baseline'), { recursive: true, force: true });
   const { r, base, t } = await runPlain(tier, item, 0, {
     cwd: wt,
     env: mutEnv(),
     mutRunEnv: spec,
-    runLines: runLines.map((x) => ({ id: x.id, text: x.text, gl: x.gl })),
+    runLines: runLines.map((x) => ({
+      id: x.id,
+      text: x.text,
+      gl: x.gl,
+      ...(x.o65.length ? { o65: x.o65 } : {}),
+    })),
   });
   let rows = [];
   try {
@@ -681,14 +756,21 @@ async function mutChunk(tier, chunkId, ids) {
   return null;
 }
 
-/** The Playwright Run lines of `ids` with their 3840 tests and switch, and the chunk's MUTATE_RUN_ENV. */
-async function mutRunLines(ids, tier, wt) {
+/** The Playwright Run lines of `ids` with their 3840 tests (O61), their arm I tests (O65) and switch, and the chunk's
+ * MUTATE_RUN_ENV. */
+export async function mutRunLines(ids, tier, wt) {
   const { parseHeader } = await import(join(wt, 'tools/mutate.mjs'));
+  // one listing per Run line, read for both the 3840 tag (O61) and the plan's mutationSwitchOff tests (O65)
   const cache = new Map();
-  const wideOf = (text) => {
-    if (!cache.has(text)) cache.set(text, wideTitles(text, wt));
+  const listed = (text) => {
+    if (!cache.has(text)) {
+      const out = listingOf(text, wt);
+      cache.set(text, out === null ? { wide: [], o65: [] } : { wide: taggedIn(out), o65: o65In(out) });
+    }
     return cache.get(text);
   };
+  const wideOf = (text) => listed(text).wide;
+  const o65Of = (text) => listed(text).o65;
   const runs = ids.flatMap((id) =>
     parseHeader(readFileSync(join(wt, 'tools/mutations', `${id}.patch`), 'utf8'), id).runs.map((r) => ({
       id,
@@ -698,10 +780,10 @@ async function mutRunLines(ids, tier, wt) {
   const runLines = runs
     .filter((r) => listCmdOf(r.text))
     .map((r) => {
-      const wide = wideOf(r.text);
-      return { ...r, wide, gl: switchOn(tier, wide.length > 0) ? 'on' : 'off' };
+      const { wide, o65 } = listed(r.text);
+      return { ...r, wide, o65, gl: switchOn(tier, wide.length > 0 || o65.length > 0) ? 'on' : 'off' };
     });
-  return { runLines, spec: mutRunEnv(runs, wideOf, tier) };
+  return { runLines, spec: mutRunEnv(runs, wideOf, tier, o65Of) };
 }
 
 function mutChunks(st) {
@@ -786,6 +868,41 @@ async function tier3Item(tier, item, pinned) {
       if (o.outcome === 'pass' && r.exit !== 0)
         o = { ...o, outcome: 'error', cause: `exit ${r.exit} with no failed test` };
     } else o = { outcome: r.exit === 0 ? 'pass' : 'fail' };
+    // O64: units-live :192 failing alone is re-run once, alone, with the same flags and environment; the gate stops
+    // only if the re-run fails. Both results go in this run's record and are printed.
+    const race = item.kind === 'playwright' ? raceTest(o, tier.n) : null;
+    if (race) {
+      const name = `${race.file} > ${race.title}`;
+      console.log(
+        `GATE: O64 t${tier.n} ${item.id}: first run: ${name} failed alone (${o.passed} of ${o.judged} passed): ${o.failed[0].error.replace(/\s+/g, ' ').slice(0, 200)}`,
+      );
+      const rbase = `${base}-o64`;
+      console.log(switchLine(`t${tier.n} ${item.id} O64 re-run`, tier.n, wide));
+      const rr = await exec(raceRerunCmd(cmd, race), rbase, {
+        tier: tier.n,
+        wide: wide.length > 0,
+        env: { PLAYWRIGHT_JSON_OUTPUT_FILE: `${rbase}.json` },
+      });
+      let rep = null;
+      try {
+        rep = JSON.parse(readFileSync(`${rbase}.json`, 'utf8'));
+      } catch {}
+      const v = raceVerdict(race, rep, rr.exit);
+      console.log(
+        `GATE: O64 t${tier.n} ${item.id}: re-run alone: ${name} ${v.outcome === 'pass' ? 'passed' : v.outcome === 'fail' ? 'failed' : `error (${v.cause})`} (exit ${rr.exit}, ${rr.min} min, ${rbase}.log)`,
+      );
+      r.min = round(r.min + rr.min);
+      o = {
+        ...o,
+        outcome: v.outcome,
+        cause: `O64: ${name} failed alone; re-run once alone: ${v.outcome}`,
+        o64: {
+          test: race,
+          first: o.failed[0],
+          rerun: { ...v, exit: rr.exit, min: rr.min, log: `${rbase}.log` },
+        },
+      };
+    }
     if (lastVoid) o.replaces = lastVoid.try;
     put('run-end', { tier: tier.n, item: item.id, idx: 0, try: t, exit: r.exit, min: r.min, files, ...o });
     if (o.outcome === 'void') {
@@ -1095,7 +1212,7 @@ if (cmd === 'status' || cmd === 'summary') {
   put('reopen', { decision, plan: planHash, cause });
   console.log(`GATE: new attempt at ${KEY} after ${decision}; plan ${planHash}`);
 } else if (cmd === 'wide') {
-  // O61: every Playwright run of tiers 1-3 (tier 3's suites, every mutation's Run lines) and its switch, listed here.
+  // O61, O65: every Playwright run of tiers 1-3 (tier 3's suites, every mutation's Run lines) and its switch.
   const ids = sh('ls tools/mutations/*.patch')
     .out.split('\n')
     .filter(Boolean)
@@ -1104,7 +1221,7 @@ if (cmd === 'status' || cmd === 'summary') {
     for (const i of t.items.filter((x) => x.cmd && listCmdOf(x.cmd)))
       console.log(switchLine(`t${t.n} ${i.id}`, t.n, wideTitles(i.cmd)));
   mutRunLines(ids, 2, ROOT).then(({ runLines }) => {
-    for (const x of runLines) console.log(switchLine(`t2 ${x.id} Run "${x.text}"`, 2, x.wide));
+    for (const x of runLines) console.log(switchLine(`t2 ${x.id} Run "${x.text}"`, 2, x.wide, x.o65));
   });
 } else if (cmd) {
   console.error('usage: gate.mjs run | status [key] [--json] | summary [key] | reopen <decision> | wide');

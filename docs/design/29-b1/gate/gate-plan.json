@@ -14,6 +14,22 @@
     "about": "O61 (Q180): in tiers 1-3 a run that opens a 3840 window runs without the keys of `env` (as O41 runs tiers 0, 4, 5 and 6); a run with only 1080 windows keeps them. A test that opens a 3840 window carries this Playwright tag (e2e/wide.ts; roleWindow refuses a 3840 window to a test without it; e2e/wide-tags.test.ts pins the tagged tests). The driver lists each Playwright run's own selection (tier 3's suites, each mutation's Run lines) and reads the tag; a mutation's 3840 Run lines get MUTATE_RUN_ENV (tools/mutate.mjs). Every run prints and records its switch (`gl`). Tier 3 runs each Chromium suite as its 1080 part and its 3840 part, so the 1080 tests keep the switch.",
     "tag": "@w3840"
   },
+  "mutationSwitchOff": {
+    "about": "O65 (Q184): the tests whose tier-2 mutation Run lines run without the keys of `env`, as O61's 3840 Run lines do (MUTATE_RUN_ENV), though their windows are 1080: arm I (m14e, m26). With the switch arm I's Q115.a causal check failed 2 of 11 times on two pinned CPUs, without it 0 of 10 (Answers20). Named by file and title (Playwright's listing of each Run line); tier 3's suites are not changed by it.",
+    "tests": [
+      "prerender.spec.ts > arm I: no live job waits behind picture work (real decodes, jumps in pairs)"
+    ]
+  },
+  "raceRerun": {
+    "about": "O64 (Q183): units-live.spec.ts:192 is main's race (GateFix12: alone with the gate's flags, main 4c712d2 failed it 1 of 20, the head 0 of 20). In these tiers it is judged under the O18 rule: when it is a run's only failure (every other test passed, no void), it is re-run once, alone, with the run's own command and environment; both results are recorded and printed, and the gate stops only if the re-run fails. Any other failure, or this one with another, stops as before. Named by file and exact title, not by pattern.",
+    "tiers": [3],
+    "tests": [
+      {
+        "file": "units-live.spec.ts",
+        "title": "a GO to a slide not prepared, or 50 ms after its arm, flips at once and its line art fades in"
+      }
+    ]
+  },
   "voids": {
     "about": "Q134: the fixed, code-checked list of environment reasons (O35 adds to compositor the two WebGPU messages main 4c712d2 shows equally in this container: a webgpu window that fell back to 2d, and the golden whose WebGPU does not draw; CI decides them). Messages are matched with their colour codes removed. A failed test is void only when one of its error messages matches its reason's pattern; at most 2 per 30 judged runs of an item (cap = 2 x ceil(judged / 30)); each void is replaced by one re-run and listed in the PR.",
     "perThirty": 2,

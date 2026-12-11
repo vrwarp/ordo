@@ -25,6 +25,13 @@ import {
   mutDistStale,
   mutationBuilds,
   mutRunEnv,
+  mutRunLines,
+  o65In,
+  o65Titles,
+  pwRows,
+  raceRerunCmd,
+  raceTest,
+  raceVerdict,
   reopenRefusal,
   runEnv,
   status,
@@ -618,4 +625,195 @@ test("O61: m18e's arm Q2 line lists a 3840 test and its S7c line does not (Playw
   assert.equal(q2.length, 1);
   assert.match(q2[0], /arm Q2: an edited slide across a 1920 and a 3840 window/);
   assert.deepEqual(wideTitles(M18E_S7C, ROOT_DIR), []);
+});
+
+// O64 (Q183): units-live.spec.ts:192 is main's race (GateFix12: alone with the gate's flags, main 4c712d2 failed it 1 of
+// 20, the head 0 of 20). In tier 3 it is judged under the O18 rule: when it alone fails, it is re-run once, alone, with
+// the same flags, and the gate stops only if that re-run fails. Any other failure, or this one with another, stops.
+const UL_FILE = 'units-live.spec.ts';
+const UL_TITLE =
+  'a GO to a slide not prepared, or 50 ms after its arm, flips at once and its line art fades in';
+const ROOT_DIR = new URL('../../../../', import.meta.url).pathname;
+const failedRow = (file, title) => ({ file, title: `${file} > ${title}`, status: 'unexpected', error: 'x' });
+const failRun = (failed, voids = []) => ({
+  outcome: 'fail',
+  failed,
+  voids,
+  judged: 150,
+  passed: 150 - failed.length,
+});
+
+test('O64: the plan names units-live :192 by its file and exact title, for tier 3 only', () => {
+  assert.deepEqual(PLAN_JSON.raceRerun.tiers, [3]);
+  assert.deepEqual(PLAN_JSON.raceRerun.tests, [{ file: UL_FILE, title: UL_TITLE }]);
+  // the title is the test's own, declared at line 192 of the spec
+  const lines = readFileSync(join(ROOT_DIR, 'e2e', UL_FILE), 'utf8').split('\n');
+  assert.equal(lines[191], `test('${UL_TITLE}', async ({`);
+});
+
+test('O64: a tier 3 run whose only failure is units-live :192 is re-run', () => {
+  assert.deepEqual(raceTest(failRun([failedRow(UL_FILE, UL_TITLE)]), 3), { file: UL_FILE, title: UL_TITLE });
+});
+
+test('O64: any other failure stops as before: another test alone, :192 with another, with a void, or an error', () => {
+  const ul = failedRow(UL_FILE, UL_TITLE);
+  const other = failedRow(
+    UL_FILE,
+    'after Go live the units of the next three cues are made before they are armed',
+  );
+  assert.equal(raceTest(failRun([other]), 3), null, 'a different test failing alone');
+  assert.equal(raceTest(failRun([failedRow('editor-format.spec.ts', 'x')]), 3), null);
+  assert.equal(raceTest(failRun([ul, other]), 3), null, 'together with another test');
+  assert.equal(raceTest(failRun([other, ul]), 3), null);
+  assert.equal(raceTest(failRun([ul], [{ file: 'x.spec.ts', title: 'y', why: 'compositor' }]), 3), null);
+  assert.equal(raceTest({ ...failRun([ul]), outcome: 'error', cause: '1 skipped' }, 3), null);
+  assert.equal(raceTest({ ...failRun([]), outcome: 'pass' }, 3), null);
+  // named exactly, not by pattern
+  assert.equal(raceTest(failRun([failedRow(UL_FILE, `${UL_TITLE} (2)`)]), 3), null);
+  assert.equal(raceTest(failRun([failedRow(UL_FILE, UL_TITLE.slice(2))]), 3), null);
+  assert.equal(raceTest(failRun([failedRow('units-live2.spec.ts', UL_TITLE)]), 3), null);
+  assert.equal(raceTest(failRun([{ ...ul, title: `${UL_FILE} > group > ${UL_TITLE}` }]), 3), null);
+  assert.equal(raceTest(failRun([{ ...ul, status: 'flaky' }]), 3), null);
+  // tier 3 only
+  for (const tier of [0, 1, 2, 4, 5]) assert.equal(raceTest(failRun([ul]), tier), null, `tier ${tier}`);
+});
+
+test("O64: the re-run is the item's own command (same flags) with the test alone, by file and exact title", () => {
+  const t3 = Object.fromEntries(PLAN_JSON.tiers.find((t) => t.n === 3).items.map((i) => [i.id, i]));
+  const cmd = t3['e2e-chromium'].cmd;
+  const re = raceRerunCmd(cmd, { file: UL_FILE, title: UL_TITLE });
+  assert.equal(
+    re,
+    `${cmd} e2e/units-live.spec.ts -g ' units-live\\.spec\\.ts a GO to a slide not prepared, or 50 ms after its arm, flips at once and its line art fades in$'`,
+  );
+  // Playwright's own listing of the re-run: that one test and nothing else
+  const r = spawnSync('bash', ['-c', listCmdOf(re)], {
+    cwd: ROOT_DIR,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: '' },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = pwRows(JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))));
+  assert.deepEqual(
+    rows.map((x) => [x.file, x.title]),
+    [[UL_FILE, `${UL_FILE} > ${UL_TITLE}`]],
+  );
+});
+
+const report = (...tests) => ({
+  suites: [
+    {
+      title: UL_FILE,
+      file: UL_FILE,
+      specs: tests.map(([title, status]) => ({ title, file: UL_FILE, tests: [{ status, results: [{}] }] })),
+    },
+  ],
+});
+
+test("O64: the re-run's verdict: pass only when that one test ran and passed", () => {
+  const t = { file: UL_FILE, title: UL_TITLE };
+  assert.equal(raceVerdict(t, report([UL_TITLE, 'expected']), 0).outcome, 'pass');
+  assert.equal(raceVerdict(t, report([UL_TITLE, 'unexpected']), 1).outcome, 'fail');
+  assert.equal(raceVerdict(t, report([UL_TITLE, 'expected']), 1).outcome, 'error');
+  assert.equal(raceVerdict(t, report(), 0).outcome, 'error');
+  assert.equal(raceVerdict(t, report(['other', 'expected']), 0).outcome, 'error');
+  assert.equal(raceVerdict(t, report([UL_TITLE, 'expected'], ['other', 'expected']), 0).outcome, 'error');
+  assert.equal(raceVerdict(t, null, 1).outcome, 'error');
+});
+
+test("O64: tier 3 re-runs the test with the first run's environment, records both results and prints them", () => {
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const t3 = /async function tier3Item\([\s\S]*?\n}\n/.exec(src)?.[0] ?? '';
+  assert.match(t3, /raceTest\(o, tier\.n\)/);
+  assert.match(t3, /exec\(raceRerunCmd\(cmd, race\), rbase, \{[^}]*wide: wide\.length > 0/);
+  assert.match(t3, /o64: \{/);
+  assert.match(t3, /console\.log\(\s*`GATE: O64 [^`]*first run: /);
+  assert.match(t3, /console\.log\(\s*`GATE: O64 [^`]*re-run alone: /);
+  // the run-end carrying both is written after the re-run, so a resume never takes a half-judged item as decided
+  assert.ok(t3.indexOf('raceVerdict(') < t3.indexOf("put('run-end'"));
+});
+
+// O65 (Q184): arm I's 1080 mutation Run lines (m14e, m26) run without CHROMIUM_KEEP_GL_SWITCHES=1, through
+// MUTATE_RUN_ENV as O61's 3840 Run lines do. Tier 3's suites are not changed by it.
+const ARM_I =
+  'prerender.spec.ts > arm I: no live job waits behind picture work (real decodes, jumps in pairs)';
+const M14E =
+  'taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm I:" --reporter=list,json';
+
+test("O65: the plan names arm I's test for the mutation Run lines without the switch", () => {
+  assert.deepEqual(PLAN_JSON.mutationSwitchOff.tests, [ARM_I]);
+  const listing = JSON.stringify({
+    suites: [
+      {
+        file: 'prerender.spec.ts',
+        suites: [
+          {
+            title: 'B1 pictures, hub without LibreOffice',
+            specs: [
+              {
+                title: 'arm I: no live job waits behind picture work (real decodes, jumps in pairs)',
+                tags: [],
+              },
+              { title: 'arm I2: other', tags: [] },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(o65In(`a line first\n${listing}`), [ARM_I]);
+  assert.deepEqual(o65In(LISTED), []);
+});
+
+test("O65: a mutation's MUTATE_RUN_ENV drops the switch for an arm I Run line, in tiers 1-3 only", () => {
+  const runs = [{ text: M18E_S7C }, { text: M14E }, { text: M18E_Q2 }];
+  const wideOf = (text) => (text === M18E_Q2 ? ['prerender.spec.ts > arm Q2: y'] : []);
+  const o65Of = (text) => (text === M14E ? [ARM_I] : []);
+  assert.deepEqual(mutRunEnv(runs, wideOf, 2, o65Of), {
+    [M14E]: { CHROMIUM_KEEP_GL_SWITCHES: null },
+    [M18E_Q2]: { CHROMIUM_KEEP_GL_SWITCHES: null },
+  });
+  assert.deepEqual(mutRunEnv(runs, wideOf, 0, o65Of), {});
+  assert.deepEqual(mutRunEnv([{ text: M18E_S7C }], wideOf, 2, o65Of), {});
+});
+
+test('O65: the switch line names the arm I test that turned it off', () => {
+  assert.equal(
+    switchLine('t2 m14e Run "x"', 2, [], [ARM_I]),
+    `GATE: t2 m14e Run "x": CHROMIUM_KEEP_GL_SWITCHES off (O65: arm I's 1080 mutation Run line: ${ARM_I})`,
+  );
+  assert.equal(
+    switchLine('t2 m18e Run "x"', 2, ['prerender.spec.ts > arm Q2: y'], []),
+    'GATE: t2 m18e Run "x": CHROMIUM_KEEP_GL_SWITCHES off (O61: 1 test opens a 3840 window: prerender.spec.ts > arm Q2: y)',
+  );
+  assert.equal(
+    switchLine('t0 I-nolo', 0, [], [ARM_I]),
+    'GATE: t0 I-nolo: CHROMIUM_KEEP_GL_SWITCHES off (O41: tier 0)',
+  );
+});
+
+// The real selection (Playwright at this head, the driver's own function): slow, one listing per Run line.
+test("O65: the driver turns the switch off for m14e's and m26's arm I lines only; m18e's S7c line keeps it", async () => {
+  const { runLines, spec } = await mutRunLines(['m14e', 'm18e', 'm26'], 2, ROOT_DIR);
+  const gl = Object.fromEntries(runLines.map((x) => [`${x.id} ${x.text}`, x.gl]));
+  const m26 = runLines.find((x) => x.id === 'm26');
+  assert.equal(gl[`m14e ${M14E}`], 'off');
+  assert.equal(m26.gl, 'off');
+  assert.deepEqual(m26.o65, [ARM_I]);
+  assert.deepEqual(m26.wide, []);
+  assert.equal(gl[`m18e ${M18E_S7C}`], 'on');
+  assert.equal(gl[`m18e ${M18E_Q2}`], 'off');
+  assert.deepEqual(spec[M14E], { CHROMIUM_KEEP_GL_SWITCHES: null });
+  assert.deepEqual(spec[m26.text], { CHROMIUM_KEEP_GL_SWITCHES: null });
+  assert.equal(spec[M18E_S7C], undefined);
+  // tier 0's m11 sample and tier 3's suites are not mutation Run lines of tier 2: O65 does not reach them
+  assert.deepEqual((await mutRunLines(['m14e'], 0, ROOT_DIR)).spec, {});
+});
+
+test("O65: tier 3's suites keep O61's selection only (arm I in picture-arms keeps the switch)", () => {
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const t3 = /async function tier3Item\([\s\S]*?\n}\n/.exec(src)?.[0] ?? '';
+  assert.doesNotMatch(t3, /o65/i);
+  assert.deepEqual(o65Titles('ORDO_CI=1 pnpm test', ROOT_DIR), []);
 });
