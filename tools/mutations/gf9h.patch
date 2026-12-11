@@ -1,17 +1,16 @@
 gf9h: the last drawn compositor is not compared, so a forgotten frame (drawnBy reset by a restored Canvas 2D context) counts as unchanged until the floor. Red: engine.idle.test.ts context restored. A rebuilt compositor is also caught by the stack versions its adoption renews (gf9d keeps that test green).
 Run: pnpm mutate gf9h -- npx vitest run packages/renderer/src/engine.idle.test.ts
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws the next frame after a Canvas 2D context is restored \(the browser gives it back blank\)
-
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 6553d81..647f247 100644
+index c0f4746..4bc6295 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -616,7 +616,7 @@ export class RenderEngine {
-       if (cp) this.commitLayers();
-       return;
-     }
--    const same = !cp && c === this.drawnBy && this.showsDrawn();
-+    const same = !cp && this.showsDrawn();
+@@ -619,7 +619,7 @@ export class RenderEngine {
+     // GateFix14: a frame whose pending flip is not due yet shows what the canvas shows, so it is not drawn either (with
+     // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
+     // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+-    const same = c === this.drawnBy && this.showsDrawn();
++    const same = this.showsDrawn();
      if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
        // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
        c.drainUploads?.(this.inputs, true);

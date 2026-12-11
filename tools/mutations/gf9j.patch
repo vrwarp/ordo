@@ -1,16 +1,15 @@
 gf9j: a frame not drawn uploads no armed content. Red: engine.idle.test.ts uploads.
 Run: pnpm mutate gf9j -- npx vitest run packages/renderer/src/engine.idle.test.ts
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > keeps uploading armed content on a frame it does not draw
-
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 6553d81..1d0d1da 100644
+index c0f4746..7541443 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -619,7 +619,6 @@ export class RenderEngine {
-     const same = !cp && c === this.drawnBy && this.showsDrawn();
+@@ -622,7 +622,6 @@ export class RenderEngine {
+     const same = c === this.drawnBy && this.showsDrawn();
      if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
        // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
 -      c.drainUploads?.(this.inputs, true);
+       if (cp) this.commitLayers();
        this.framesSkipped++;
        this.clock.tick(ts);
-       return;

@@ -1,17 +1,16 @@
 gf9i: no floor: an unchanged frame is never drawn again. Red: engine.idle.test.ts floor.
 Run: pnpm mutate gf9i -- npx vitest run packages/renderer/src/engine.idle.test.ts
 Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws at least one frame every IDLE_REDRAW_MS
-
 diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
-index 6553d81..d299392 100644
+index c0f4746..2b121ec 100644
 --- a/packages/renderer/src/engine.ts
 +++ b/packages/renderer/src/engine.ts
-@@ -617,7 +617,7 @@ export class RenderEngine {
-       return;
-     }
-     const same = !cp && c === this.drawnBy && this.showsDrawn();
+@@ -620,7 +620,7 @@ export class RenderEngine {
+     // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
+     // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+     const same = c === this.drawnBy && this.showsDrawn();
 -    if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
 +    if (same) {
        // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
        c.drainUploads?.(this.inputs, true);
-       this.framesSkipped++;
+       if (cp) this.commitLayers();
