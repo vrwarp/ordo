@@ -130,6 +130,18 @@ pinned CPUs; Answers12 notes):
   regression). Arm N's memory check at 3840 blocks at 950 MB (O34, owner Q161, replacing O33's 800 MB). The WebGPU arm L (Q109.b) is not run:
   this machine has no working GPU.
 
+- units-live.spec.ts:192, 'a GO to a slide not prepared, or 50 ms after its arm, flips at once and its line art fades
+  in' (O29, owner Q156; O64, owner Q183): main's race, not loosened (the 17 ms bound and the 33 ms lead are
+  unchanged). A GO-hurried arm job can finish a few ms after its GO time, and the flip then lands on the next frame,
+  just past the bound.
+  - On 2 pinned CPUs (O29): run alternately, head 25 of 40 and main 31 of 40 failed. Main's rate is a pre-existing
+    2-CPU limit.
+  - On 4 CPUs, alone, with the gate's flags (switch on, retries 0; GateFix12): main 4c712d2 failed it 1 of 20, the head
+    0 of 20. Gate epoch 12 saw it fail once in the whole tier 3 suite (the flip 17.13 ms after its GO time).
+  - In tier 3 the gate judges it under the O18 rule (O64): when it is a run's only failure, it is re-run once, alone,
+    with the same flags; the gate stops only if that re-run fails, and both results are listed here. CI's runners
+    decide its rate there.
+
 The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
 
 - No release gate (plan section 5) has run at HEAD fa54d70: no scratchpad/b1r/gate ledger exists; H x30, L x30, I x30, P1 x10 per hub, 3840 tiers, pptx-media x20 head vs main all not done at this head.
