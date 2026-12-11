@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1, 2026-12-07 to 2026-12-10)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1, 2026-12-07 to 2026-12-11)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -12,7 +12,93 @@ on one unit test's wall-clock bound; epoch 9 (O53, after GateFix8 and O52) stopp
 baseline again, this time on the reload step; epoch 10 (O56/O57, after GateFix9 and Answers18) stopped in tier 2 on
 fx3's clean-tree baseline (arm J's hooked window, one late GO); epoch 11 (O60, after GateFix10, O58 and O59) passed
 fx3 and stopped in tier 2 on m18e's clean-tree baseline (arm Q2's test timeout under SwiftShader); epoch 12 (O62, after
-O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium suite. Nothing in this step fixes a stop.
+O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium suite; epoch 13 (O66, after GateFix12,
+O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once. Nothing in this step fixes a stop.
+
+## Epoch 13 (O66): attempt 1 at ec325568d9147c06 (head 13ec6ed): STOPPED at tier 2 on a19a (arm J survived the mutation)
+
+Worktree /home/user/wt/Gate fast-forwarded to 13ec6ed (origin/claude/gallant-cray-w126y8 after O64/O65's driver change
+and the Answers21 notes); a fresh code key, nothing in the ledger before. Machine `up 39 min`, load 5.4 falling, no
+driver or test process running (only kernel workers in `ps`). /home/user/wt/Gate-mut clean at 33445bf with no mutation
+lock (the driver moved it to 13ec6ed). `pnpm install --offline`: up to date; `node --test gate.test.mjs` 50/50 pass.
+Driver started 01:52:36Z (`gate.mjs run`, preflights passed; output scratchpad b1r/gate/driver-0152.out, driver pid
+12693 in driver-0152.pid). It exited 2 at 03:42:10Z with `GATE STOP tier 2 mut-e2e-a19a #0: mutation-error`. Logs are
+the `ec325568d9147c06-*` files under scratchpad b1r/gate/logs/. The stop is sticky at this code key.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | STOP    | 376  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 109.05 min (this is the key's only attempt). The tier 2 "2 failures" are one stop counted twice by
+`status` (the a19a mutation record, verdict `error`, and its chunk's run-end).
+
+- Tier 1 (01:52-02:01Z, with the switch): lint 0 (0.08 min), typecheck 0 (1.57), unit 0 (6.40), build 0 (0.98),
+  bundle 0 (0.01).
+- Tier 0 (02:01-02:43Z, no switch): H-nolo 2.81, L-nolo 1.02, I-nolo 0.36, P1-nolo 0.39, Q 0.43, S7 0.49, stall 0.47,
+  liveSince 0.52, H-lo 1.65, L-lo 1.07, I-lo 0.72, P1-lo 0.82, JK 2.98, M 0.42, N-lo 6.04, N-nolo 6.04, N-3840-nolo
+  6.05, N-3840-lo 6.05 min; mutation sample 0.32 min (unit), m11 2.24. Every timing run exited 0. Budget record
+  (02:42:59Z): projection 451 min of 720, verdict ok (spent 49.93).
+- Tier 2 (02:43-03:42Z, with the switch): all 356 unit mutations red, every Expect matched (gf12a-e among them). The
+  first e2e id, a19a, ended `error` and the driver stopped. The other 27 e2e ids were not run. No void: the failure
+  matches none of the Q134 patterns.
+
+### The stop: a19a (O58, the forced stand-in window without its fallback hold) red on arm K only
+
+Run line (the mutation runner, /home/user/wt/Gate-mut at 13ec6ed, CHROMIUM_KEEP_GL_SWITCHES=1): `taskset -c 0,1 pnpm -s
+exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm [JK]: "`. The clean-tree baseline
+passed (2 passed, 6.0 min). With the mutation applied:
+
+```
+arm J forced: 30 stand-ins (30 replaced), rank order ok
+arm J forced job costs (ms, p50/p95/n): standin 0.6/5.8/58, picture 24.2/34.6/44
+arm J forced: stand-in path on 30 of 30 GOs, held content first 0 (none allowed)
+  ✓  1 [chromium] › e2e/prerender-arms.ts:266:50 › B1 pictures, hub without LibreOffice › arm J: random-order GOs: none lost, never stale, live jobs first @nightly (3.3m)
+arm K forced job costs (ms, p50/p95/n): fallback 4.8/10.7/19, standin 1.0/15.5/43, picture 26.5/37.6/32
+arm K forced: stand-in path on 0 of 25 GOs, held content first 7
+  ✘  2 [chromium] › e2e/prerender-arms.ts:266:50 › B1 pictures, hub without LibreOffice › arm K: revisits and jumps: none lost, a first visit never serves a revisit @nightly (2.8m)
+a19a	error	734	red for another reason: no failed test matches /prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm J: random-order GOs: none lost, never stale, live jobs first/; failed: prerender.spec.ts > B1 pictures, hub without LibreOffice > arm K: ...
+```
+
+Diagnosis (nothing changed or fixed):
+
+- The mutation took effect: arm K's forced window flipped the unheld fallback first on 18 GOs (`first flip fallback
+  +8.9` to `+26.2 ms`), as the plan's row expects. Arm J ran in the same worker and the same compiled file, yet its
+  forced window looks like the baseline: every GO took the stand-in path and the window's job costs list no fallback
+  job at all (none completed), where a killing run lists `fallback .../30` and `stand-in path on 0 of 30`.
+- So arm J does not always kill a19a. In epochs 11 and 12 the same mutation went red on both arms (`red, 2/2 failed,
+  every Expect matched`, logs `80a820bfa7735329-...a19a...` and `58e272b4c93afe43-...a19a...`: arm J forced `0 stand-ins`,
+  `fallback 3.3/10.5/30`, `stand-in path on 0 of 30`). The code between 33445bf and 13ec6ed changes only the operator's
+  draft journal, its test and gf12a-e (`git diff --stat`), nothing on the picture path or the arms.
+- Re-run after the stop (diagnosis, not a gate run; Gate-mut with a19a applied, arm J alone, same switch and pinning,
+  `--repeat-each=3 --trace on`, under the heavy lock, 03:43-03:54Z): 2 of 3 red as expected (`stand-in path on 0 of 30
+  GOs`, fallback n=30), 1 of 3 passed with the stop's shape (`standin 0.3/3.4/57, picture 27.3/37.7/44`, no fallback,
+  `stand-in path on 30 of 30 GOs`). Mutation reverted afterwards (`git status` clean, no lock). Log
+  diag-e13a1/J-mutant-x3.log.
+- The surviving windows are all-or-nothing (30 of 30 GOs, none with a fallback), which points at a window-wide
+  condition that keeps every live fallback from starting before the 200 ms picture hold ends (and the fallback is
+  then cancelled unstarted), not at per-GO timing. In the asset worker a live fallback waits on its layer's chain and
+  on the fonts gate (`gate: fonts$`, apps/output/src/asset.worker.ts `fallback:`); which of these held it was not
+  established here (the arms' trace does not record when a queued fallback starts or is dropped). This is a
+  hypothesis only.
+- No product behaviour is wrong in the stop itself (arm J's surviving window lost no GO and showed its stand-in on every
+  GO); what fails is the mutation's kill on arm J, i.e. the forced window does not reliably put arm J's fallback ahead
+  of the give-up when the hold is removed.
+- Evidence in scratchpad b1r/gate/diag-e13a1/: the gate run's log and JSON, arm K's trace and error context
+  (K-mutant/), and the re-run's log and the two red repeats' traces (J-mutant-x3/; the passing repeat kept none). Under O66 the gate returns to the owner. `reopen`
+  refuses this stop (not a docs-only lint stop).
+
+Asks for the owner (O66: the gate returns to the owner):
+
+1. (blocking for another epoch) a19a's arm J kill is not reliable: at 13ec6ed arm J survived the mutation in the gate
+   (1 of 1) and in 1 of 3 re-runs, each time with no live fallback started in the whole forced window. Decide: find
+   and fix why arm J's forced window sometimes starts no fallback (instrument, then make the window or the mutation
+   force the race), failing-first; or change a19a's Expect to the arm that kills it reliably (K), with J's rate
+   recorded; or another rule. Nothing is loosened here.
+2. (not blocking) Tier 3 has still run only its first item (epoch 12); the e2e mutation ids after a19a were not run at
+   this key.
 
 ## Epoch 12 (O62): attempt 1 at 58e272b4c93afe43 (head 33445bf): STOPPED at tier 3 on e2e-chromium (2 of 150 failed)
 
