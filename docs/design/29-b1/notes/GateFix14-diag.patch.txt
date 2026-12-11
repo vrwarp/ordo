@@ -1,0 +1,135 @@
+diff --git a/apps/output/src/host.ts b/apps/output/src/host.ts
+index 359a7f5..4cf7a1a 100644
+--- a/apps/output/src/host.ts
++++ b/apps/output/src/host.ts
+@@ -1177,7 +1177,7 @@ export class OutputHost {
+ 
+   /** B1 test mode: one probe of the link (its trace, or the render ring through it); rejects after 2 s. */
+   private probe(action: 'trace' | 'ring'): Promise<ProbeMsg> {
+-    if (!this.opts.testMode) return Promise.reject(new Error('test mode only'));
++    // DIAG
+     return new Promise((ok, no) => {
+       const id = ++this.probeId;
+       const timer = window.setTimeout(() => {
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 46214c8..50ed444 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -482,7 +482,7 @@ export class LinkCore {
+   constructor(deps: LinkCoreDeps) {
+     this.trace = new LinkTrace(
+       { now: Date.now, mono: monoNow },
+-      { enabled: deps.testMode, strict: deps.testMode },
++      { enabled: true, strict: false },
+     );
+     this.deps = deps;
+     this.link = deps.link;
+@@ -750,7 +750,6 @@ export class LinkCore {
+    * answer comes to the link). Refused outside test mode (the host refuses too); a render restart fails the asks.
+    */
+   probe(action: 'trace' | 'ring', id: number): void {
+-    if (!this.deps.testMode) return;
+     if (action === 'trace') {
+       this.post({ t: 'probe', id, trace: this.trace.snapshot() });
+       return;
+diff --git a/apps/output/src/main.ts b/apps/output/src/main.ts
+index 8fdbb80..78fc171 100644
+--- a/apps/output/src/main.ts
++++ b/apps/output/src/main.ts
+@@ -74,8 +74,8 @@ window.__ordo = {
+   state: () => host.state(),
+   host,
+   chaos: testMode ? host.chaos() : undefined,
+-  trace: testMode ? () => host.trace() : undefined,
+-  ring: testMode ? () => host.ring() : undefined,
++  trace: () => host.trace(),
++  ring: () => host.ring(),
+   bitmapCounts: testMode ? () => host.bitmapCounts() : undefined,
+ };
+ 
+diff --git a/apps/output/src/render-frame.ts b/apps/output/src/render-frame.ts
+index e8a9cc5..c3c06f9 100644
+--- a/apps/output/src/render-frame.ts
++++ b/apps/output/src/render-frame.ts
+@@ -35,8 +35,23 @@ export function frameLoop(
+   let engineFrame: ((ts: number) => void) | null = null;
+   const afterEngineFrame = (ts: number): void => {
+     /* @hot */
++    const eg = engine() as unknown as { framesDrawn: number; framesSkipped: number; hubNow(): number; layers: { flipPending: boolean; flipAt: number; lateFlips: number; armedStack: { ready: boolean; key: string } }[] } | null;
++    const t0 = now();
++    const d0 = eg ? eg.framesDrawn : 0;
++    const s0 = eg ? eg.framesSkipped : 0;
++    const sl = eg ? eg.layers[1] : undefined;
++    const pend = sl ? sl.flipPending : false;
++    const lf = sl ? sl.lateFlips : 0;
++    const ready = sl ? sl.armedStack.ready : false;
++    const due = sl && eg ? sl.flipAt - eg.hubNow() : 0;
+     const shown = shownFrames(engine());
+     engineFrame?.(ts);
++    const t1 = now();
++    const cfd = flips() as unknown as { ring?: { diag(at: number, f: number, a: number, b: number): void } } | null;
++    if (cfd?.ring && eg) {
++      const f = (eg.framesDrawn !== d0 ? 1 : 0) | (eg.framesSkipped !== s0 ? 2 : 0) | (pend ? 4 : 0) | (ready ? 8 : 0) | (sl && !sl.flipPending ? 16 : 0) | (sl && sl.lateFlips !== lf ? 32 : 0);
++      cfd.ring.diag(timeOrigin + ts, f, t0 - (timeOrigin + ts), pend ? due : t1 - t0);
++    }
+     const cf = flips();
+     if (!cf) return;
+     const st = cf.takeStamp();
+diff --git a/e2e/sw2-seams.spec.ts b/e2e/sw2-seams.spec.ts
+index 3be808c..ce2f420 100644
+--- a/e2e/sw2-seams.spec.ts
++++ b/e2e/sw2-seams.spec.ts
+@@ -134,7 +134,7 @@ async function audienceWindow(
+   await page.setViewportSize({ width: 1920, height: 1080 });
+   page.on('pageerror', (e) => console.error(`[${o.name}] pageerror`, e.message));
+   await page.goto(
+-    `http://out${o.hostIndex}.localhost:${port}/?output=${encodeURIComponent(o.id)}&token=${encodeURIComponent(o.token ?? '')}&renderer=2d`,
++    `http://out${o.hostIndex}.localhost:${port}/?output=${encodeURIComponent(o.id)}&token=${encodeURIComponent(o.token ?? '')}&renderer=2d${process.env.DIAG_TEST ? '&test=1' : ''}`,
+   );
+   return page;
+ }
+@@ -263,8 +263,10 @@ test('(A) a crowded slide on a screen that holds the service: a restarted hub se
+     });
+   // (3) a GO to the next slide and back flips, none of them late.
+   await w.bringToFront();
++  console.log(`DIAG goA wall=${Date.now()} late=${await lateFlips(w)}`);
+   await liveEvent(a2, { k: 'go', cueIndex: 1, at: Date.now() + LEAD_MS });
+   await settledOn(w, 1);
++  console.log(`DIAG goB wall=${Date.now()} late=${await lateFlips(w)}`);
+   await liveEvent(a2, { k: 'go', cueIndex: 0, at: Date.now() + LEAD_MS });
+   await settledOn(w, 0);
+   await expect
+@@ -273,6 +275,15 @@ test('(A) a crowded slide on a screen that holds the service: a restarted hub se
+       first: true,
+       top: true,
+     });
++  {
++    const d = await w.evaluate(async () => {
++      const o = (window as unknown as { __ordo: { ring?: () => Promise<unknown>; trace?: () => Promise<unknown>; telemetry(): unknown } }).__ordo;
++      const t = o.telemetry() as Record<string, unknown>;
++      delete t.frames;
++      return { now: performance.now(), origin: performance.timeOrigin, tel: t, ring: o.ring ? await o.ring() : null, trace: o.trace ? await o.trace() : null };
++    });
++    console.log(`DIAG late before=${late} after=${await lateFlips(w)} ${JSON.stringify(d)}`);
++  }
+   expect(await lateFlips(w), 'no late flip from the restart to the GO back').toBe(late);
+   await w.close();
+   hub.kill();
+diff --git a/packages/renderer/src/ring.ts b/packages/renderer/src/ring.ts
+index 8dfbe12..0363c5f 100644
+--- a/packages/renderer/src/ring.ts
++++ b/packages/renderer/src/ring.ts
+@@ -96,6 +96,13 @@ export class FlipRing {
+     return s;
+   }
+ 
++  // DIAG
++  diag(at: number, flags: number, a: number, b: number): void {
++    this.run = -1;
++    const s = this.write(KIND_STALL, at, -2, 1000 + flags, a, 0, 0, DRAWN);
++    this.totalDur[s % this.capacity] = b;
++  }
++
+   /**
+    * A `flipCue` received for `cue` at monotonic time `at`, with its `seq` and `go` and the worst `what` of its
+    * layers. Ends a stall run.
