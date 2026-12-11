@@ -539,3 +539,7 @@ Owner answers, 2026-12-11 (Q183, Q184):
 - **O64 (Q183).** e2e units-live.spec.ts:192 (a GO-hurried arm job that can finish a few ms after its GO time, so the flip lands just past the 17 ms bound) is main's race: alone with the gate's flags, main 4c712d2 failed it 1 of 20 and the head 0 of 20. It is listed with O29's limit in the PR's 'Decided by CI' section with these counts. In tier 3 the gate judges it under the O18 rule: a failure of this test alone is re-run once, alone, and the gate stops only if that re-run fails; both results are printed. No bound is changed.
 - **O65 (Q184).** Arm I's 1080 mutation Run lines (m14e, m26) run without CHROMIUM_KEEP_GL_SWITCHES=1, as the timing tiers and O61's 3840 runs do (with the switch arm I's Q115.a causal check failed 2 of 11 times; without it 0 of 10).
 - **O66 (Q184).** After O64 and O65, the gate runs epoch 13 at the new head. If it stops, the gate returns to the owner.
+
+Owner answer, 2026-12-11 (Q185):
+
+- **O67 (Q185).** GateFix13's fix (a picture, fallback or stand-in job its lane drops unstarted now ends its queue entry, c2f56de) answers epoch 13's ask; a19a and its Expect lines are unchanged. The gate runs epoch 14 at the new head. If it stops, the gate returns to the owner.
