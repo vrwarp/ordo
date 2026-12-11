@@ -2830,6 +2830,61 @@ describe('asset worker: B1 picture jobs', () => {
       fromMain(base);
     }
   });
+
+  /** The last beat after one more beat period: `liveOpen` counts the live jobs the queue still holds. */
+  const liveOpenNow = () => {
+    vi.advanceTimersByTime(40);
+    const beats = replies.filter((r) => r.t === 'beat');
+    return (beats.at(-1) as Extract<FromAsset, { t: 'beat' }>).liveOpen;
+  };
+
+  it('a live fallback its lane drops before running it (cancelled at its fonts gate) frees the fallback slot: the next fallback is drawn (GateFix13)', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const fb = (key: string, job: number, go: number) =>
+      send({
+        t: 'job',
+        job: slideJob({ video: undefined, key }),
+        role: 'live',
+        fallback: { fallbackFor: `p-${key}`, rank: 0, gen: 3, job, go },
+      });
+    // Sent and cancelled in one turn: its lane job waits at its fonts gate (an await) when the cancel lands, so the
+    // lane ends it unstarted (gate epoch 13: a GO's fallback cancelled by the picture's flip while its lane waited).
+    fb('fbg13|1', 70, 1);
+    send({ t: 'cancel', keys: ['fbg13|1'] });
+    fb('fbg13|2', 71, 2);
+    await vi.waitFor(() =>
+      expect(replies.filter((r) => r.t === 'done').map((r) => 'key' in r && r.key)).toEqual(['fbg13|2']),
+    );
+    expect(rendered.map((r) => r.msg.key)).toEqual(['fbg13|2']);
+    // The dropped one never started: no span of it, and nothing live stays open.
+    expect(spansOf().filter((s) => s.key === 'fbg13|1')).toEqual([]);
+    expect(liveOpenNow()).toBe(0);
+  });
+
+  it('a live picture its lane drops while it queues behind a cancelled decode leaves no live job open (GateFix13)', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const g = gate();
+    slowDecodes.set('pg13a.png', g.p);
+    try {
+      send({ t: 'picture', job: pic('pg13a', { job: 72 }) });
+      await vi.waitFor(() => expect(decoded).toContain('pg13a.png'));
+      // Q151: the cancelled decode frees the picture slot at once; its lane job runs on until the decode settles.
+      send({ t: 'cancel', keys: ['pg13a'] });
+      // The next live picture takes the slot; its lane job queues behind the cancelled decode, and is dropped there.
+      send({ t: 'picture', job: pic('pg13b', { job: 73 }) });
+      send({ t: 'cancel', keys: ['pg13b'] });
+    } finally {
+      g.open();
+      slowDecodes.delete('pg13a.png');
+    }
+    await vi.waitFor(() => expect(spansOf().map((s) => [s.phase, s.key])).toContainEqual(['end', 'pg13a']));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(spansOf().filter((s) => s.key === 'pg13b')).toEqual([]);
+    expect(reps()).toEqual([]);
+    expect(liveOpenNow()).toBe(0);
+  });
 });
 
 describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)', () => {
@@ -3069,5 +3124,22 @@ describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)
     });
     await vi.waitFor(() => expect(dones()).toHaveLength(3));
     for (const d of dones()) expect(d).not.toHaveProperty('canvasOutsideTurn');
+  });
+
+  it('a live stand-in its lane drops before running it (cancelled at its fonts gate) frees the stand-in slot: the next one is drawn (GateFix13)', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const si = (key: string, job: number) =>
+      send({
+        t: 'standIn',
+        job: { ...sjob(key, [text('t1', 'Synthetic', box(100, 100, 600, 100))]), key },
+        meta: { layer: 1, key, cue: 3, role: 'live', gen: 5, job, go: job },
+      });
+    // Sent and cancelled in one turn: its lane job waits at its fonts gate when the cancel lands.
+    si('si:g13a', 80);
+    send({ t: 'cancel', keys: ['si:g13a'] });
+    si('si:g13b', 81);
+    await vi.waitFor(() => expect(reps().map((r) => [r.key, r.outcome])).toEqual([['si:g13b', 'delivered']]));
+    expect(rendered.map((r) => r.msg.key)).toEqual(['si:g13b']);
   });
 });

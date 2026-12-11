@@ -312,9 +312,9 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
       go = run.started();
     },
     onCancel: () => abort.abort(new Cancelled()),
-    settled: () => {
-      if (go) tell({ ok: false, cancelled: true });
-    },
+    // Always settled, also when the lanes dropped it unstarted (cancelled while it queued): the queue's entry ends
+    // then, so it holds no slot and no live count for ever (GateFix13). A run that ran has told already (a no-op).
+    settled: () => tell({ ok: false, cancelled: true }),
     run: async (steps) => {
       if (!go) return;
       let decodeStartAt: number | undefined;
@@ -547,9 +547,11 @@ const pictures = new PictureQueue<ImageBitmap>({
       started: () => {
         go = r.started();
       },
-      settled: () => {
-        if (go) settled();
-      },
+      // Always settled, also when the lanes dropped it before it started (cancelled at its fonts gate or behind its
+      // layer's running job): else the queue's entry keeps the one fallback slot and no later fallback ever starts
+      // (gate epoch 13, arm J: a GO's fallback cancelled by its picture's flip while its lane waited). A job that
+      // gave its slot back (`started()` false) is already waiting again: the queue ignores this settle (GateFix13).
+      settled: () => settled(),
       // Test mode's fallback failure (S7d): the draw fails as a failed slide draw does, reported to the link (O12).
       run: (steps) => {
         if (!go) return Promise.resolve();
@@ -580,9 +582,8 @@ const pictures = new PictureQueue<ImageBitmap>({
       started: () => {
         go = r.started();
       },
-      settled: () => {
-        if (go) tell({ ok: false, cancelled: true });
-      },
+      // Always settled, also when the lanes dropped it unstarted: else it keeps the stand-in slot (GateFix13).
+      settled: () => tell({ ok: false, cancelled: true }),
       run: async (steps) => {
         if (!go) return;
         try {
