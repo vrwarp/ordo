@@ -1,0 +1,19 @@
+gf13b: a picture the lanes drop unstarted never settles its queue entry (before GateFix13: a live count stays open in every beat). Red: the GateFix13 picture unit test.
+Run: pnpm mutate gf13b -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a live picture its lane drops while it queues behind a cancelled decode leaves no live job open \(GateFix13\)
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 2a2a48c..b7485c8 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -314,7 +314,9 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+     onCancel: () => abort.abort(new Cancelled()),
+     // Always settled, also when the lanes dropped it unstarted (cancelled while it queued): the queue's entry ends
+     // then, so it holds no slot and no live count for ever (GateFix13). A run that ran has told already (a no-op).
+-    settled: () => tell({ ok: false, cancelled: true }),
++    settled: () => {
++      if (go) tell({ ok: false, cancelled: true });
++    },
+     run: async (steps) => {
+       if (!go) return;
+       let decodeStartAt: number | undefined;

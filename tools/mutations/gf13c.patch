@@ -1,0 +1,19 @@
+gf13c: a stand-in the lanes drop unstarted never settles its queue entry (before GateFix13: the stand-in slot is held for ever). Red: the GateFix13 stand-in unit test.
+Run: pnpm mutate gf13c -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 stand-in job and picture reads \(AB2, guidance 54, 55\) > a live stand-in its lane drops before running it \(cancelled at its fonts gate\) frees the stand-in slot: the next one is drawn \(GateFix13\)
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 2a2a48c..cf62031 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -583,7 +583,9 @@ const pictures = new PictureQueue<ImageBitmap>({
+         go = r.started();
+       },
+       // Always settled, also when the lanes dropped it unstarted: else it keeps the stand-in slot (GateFix13).
+-      settled: () => tell({ ok: false, cancelled: true }),
++      settled: () => {
++        if (go) tell({ ok: false, cancelled: true });
++      },
+       run: async (steps) => {
+         if (!go) return;
+         try {

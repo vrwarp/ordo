@@ -238,6 +238,9 @@ Each mutation is a committed patch under tools/mutations/<id>.patch applied by a
 | gf11d | engine frame copies          | a new snapshot period takes no fresh copy of an unchanged frame                                                                                              | engine.idle period change                                   |
 | gf11e | engine frame copies          | the frame that ends a fade does not count as new (a copy of the last fading frame stays the hold's)                                                          | engine.idle fade end                                        |
 | gf11f | engine frame copies          | changed-only copies are never taken (the hold keeps its first copy)                                                                                          | engine.idle copies; arm Q2: copies since the edit           |
+| gf13a | asset worker picture glue    | a fallback the lanes drop unstarted never ends its queue entry (the one fallback slot held for ever; gate epoch 13, arm J)                                   | asset worker GateFix13 fallback case                        |
+| gf13b | asset worker picture glue    | a picture the lanes drop unstarted never ends its queue entry (a live job counted open in every beat)                                                        | asset worker GateFix13 picture case                         |
+| gf13c | asset worker picture glue    | a stand-in the lanes drop unstarted never ends its queue entry (the stand-in slot held for ever)                                                             | asset worker GateFix13 stand-in case                        |
 
 Unit-only items that remain (listed in the PR as pins, not proofs): the contract-order pin between link send order and stack behaviour on the fakes (real pair covered by C1-int), A2b/U6-style stack cases not reproducible end to end, and anything else the review lens 4 finds without an e2e.
 
