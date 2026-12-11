@@ -128,14 +128,18 @@ Green after: `# pass 50 # fail 0`. The mutations were temporary edits, restored 
 
 ## Checks
 
-| what                                               | when (UTC)                             | where                         | result                          |
-| -------------------------------------------------- | -------------------------------------- | ----------------------------- | ------------------------------- |
-| `node --test docs/design/29-b1/gate/gate.test.mjs` | before each push                       | CPUs 2,3, nice 19             | 50 pass, 0 fail                 |
-| `pnpm typecheck`                                   | 01:23-01:24Z at cb52a85                | CPUs 2,3, nice 19             | exit 0                          |
-| `pnpm lint`                                        | 01:24-01:26Z at cb52a85                | CPUs 2,3, nice 19             | exit 0 (31 warnings, as before) |
-| `biome check docs/design/29-b1/`                   | before each push                       |                               | clean                           |
-| `npx vitest run tools/`                            | 01:26-01:28Z at cb52a85                | CPUs 2,3, nice 19             | 48 files, 748 passed            |
-| whole unit suite (`pnpm test`)                     | see the commit that pushes these notes | heavy lock, CPUs 2,3, nice 19 | see below                       |
+| what                                               | when (UTC)              | where                         | result                                    |
+| -------------------------------------------------- | ----------------------- | ----------------------------- | ----------------------------------------- |
+| `node --test docs/design/29-b1/gate/gate.test.mjs` | before each push        | CPUs 2,3, nice 19             | 50 pass, 0 fail                           |
+| `pnpm typecheck`                                   | 01:23-01:24Z at cb52a85 | CPUs 2,3, nice 19             | exit 0                                    |
+| `pnpm lint`                                        | 01:24-01:26Z at cb52a85 | CPUs 2,3, nice 19             | exit 0 (31 warnings, as before)           |
+| `biome check docs/design/29-b1/`                   | before each push        |                               | clean                                     |
+| `npx vitest run tools/`                            | 01:26-01:28Z at cb52a85 | CPUs 2,3, nice 19             | 48 files, 748 passed                      |
+| whole unit suite (`pnpm test`)                     | 01:30-01:48Z at 376c9cb | heavy lock, CPUs 2,3, nice 19 | 636 files, 8101 passed, 1 skipped, 1083 s |
+
+An earlier whole-suite run at 01:29Z did not finish: its log ends after one test file's stderr with `ELIFECYCLE`, and
+no test is reported failed in it. It stopped before its summary, for a reason the log does not show. It was rerun in
+full above, and it passed.
 
 ## Open items
 
