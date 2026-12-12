@@ -1060,6 +1060,35 @@ export function goldenNorm(s, roots) {
     .join('\n');
 }
 
+/** A golden case's result line: two spaces, the case name, a colon and its verdict (`ok`, `MISMATCH`, ...). */
+const CASE_LINE = /^\s+(\S+): (\S+)/;
+
+/**
+ * (O80) Whether goldens-local counts a golden command's head and main output (both normalised by `goldenNorm`) as
+ * equal. They are when both exit codes match and every difference is a line only the head has for a case that reads
+ * ok and that main does not have (a new passing case, such as B1's scaled-* compositor cases): main's lines appear in
+ * the head's in order, and each head line between them is such a case. A changed line, a line only main has, or a
+ * head-only line that is not a new ok case still differs. Returns `{ equal, added }`, `added` the new ok case lines.
+ */
+export function goldenCompare(head, main, headExit, mainExit) {
+  const h = head.split('\n');
+  const m = main.split('\n');
+  const mainCases = new Set(m.map((l) => CASE_LINE.exec(l)?.[1]).filter(Boolean));
+  const added = [];
+  let j = 0;
+  let other = false;
+  for (const l of h) {
+    if (j < m.length && l === m[j]) {
+      j++;
+      continue;
+    }
+    const c = CASE_LINE.exec(l);
+    if (c && c[2] === 'ok' && !mainCases.has(c[1])) added.push(l);
+    else other = true;
+  }
+  return { equal: headExit === mainExit && j === m.length && !other, added };
+}
+
 /** No Docker here: the golden commands at head and at origin/main, compared after removing timing figures. */
 async function goldens(tier, item, t, base) {
   const wt = item.mainWorktree;
@@ -1073,6 +1102,7 @@ async function goldens(tier, item, t, base) {
   let min = 0;
   const diffs = [];
   const exits = [];
+  const added = [];
   for (const [k, c] of item.cmds.entries()) {
     console.log(switchLine(`t${tier.n} ${item.id} ${c} (head and main)`, tier.n, []));
     const h = await exec(c, `${base}-head-${k}`, { tier: tier.n });
@@ -1081,7 +1111,13 @@ async function goldens(tier, item, t, base) {
     exits.push([c, h.exit, m.exit]);
     const a = norm(readFileSync(`${base}-head-${k}.log`, 'utf8'));
     const b = norm(readFileSync(`${base}-main-${k}.log`, 'utf8'));
-    if (a !== b || h.exit !== m.exit) diffs.push(c);
+    const cmp = goldenCompare(a, b, h.exit, m.exit);
+    if (cmp.added.length) {
+      console.log(`${c}: ${cmp.added.length} case(s) only the head has, each ok:`);
+      for (const l of cmp.added) console.log(`  ${l.trim()}`);
+    }
+    added.push([c, cmp.added.length]);
+    if (!cmp.equal) diffs.push(c);
   }
   const outcome = diffs.length ? 'fail' : 'pass';
   put('run-end', {
@@ -1094,6 +1130,7 @@ async function goldens(tier, item, t, base) {
     outcome,
     exits,
     diffs,
+    added,
     note: 'equal = no change seen against main, not a pass of the pinned-container job',
   });
   return diffs.length ? stop(tier.n, item.id, 0, 'blocking-fail', { diffs }) : null;

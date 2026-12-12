@@ -21,6 +21,7 @@ import {
   docsLintPreflight,
   dropsSwitch,
   envLine,
+  goldenCompare,
   goldenNorm,
   gpuIn,
   judgePlaywright,
@@ -1211,6 +1212,65 @@ test('O77: goldens-local maps each worktree root (head and main) to one placehol
   assert.notEqual(a, c);
   // a root named in either order, or a path that only starts like a root elsewhere, is still mapped as a whole
   assert.equal(goldenNorm(`${main}/x`, [main, head]), '<worktree>/x');
+});
+
+test('O80: goldens-local counts a head-only passing case as equal; any other difference still differs', () => {
+  const lines = [
+    '  strip-sprite:after: ok (ref 0.000% (max 1); 2d 0.000% (max 0))',
+    '  rect-fade: ok (ref 0.000% (max 1); 2d 0.000% (max 1))',
+    '  probe the flip waits for the strips: ok',
+    'golden:compositor: all cases ok',
+  ];
+  const main = lines.join('\n');
+  const scaled = [
+    '  scaled-opaque: ok (ref 0.000% (max 1); 2d 0.000% (max 1); 2d vs ref 0.000% (max 1))',
+    '  scaled-fade: ok (ref 0.000% (max 1); 2d 0.000% (max 1); 2d vs ref 0.000% (max 1))',
+  ];
+  const at = (arr, i, add) => [...arr.slice(0, i), ...add, ...arr.slice(i)].join('\n');
+  // new ok cases (anywhere among main's lines) compare equal, and are reported
+  const eq = goldenCompare(at(lines, 2, scaled), main, 0, 0);
+  assert.deepEqual(eq, { equal: true, added: scaled }, 'new ok cases are equal');
+  assert.equal(goldenCompare(at(lines, 0, scaled.slice(0, 1)), main, 0, 0).equal, true);
+  assert.deepEqual(
+    goldenCompare(main, main, 1, 1),
+    { equal: true, added: [] },
+    'identical output, same exits',
+  );
+  // a new MISMATCH case differs
+  const bad = '  scaled-fade: MISMATCH (ref 2.000% (max 40); 2d 0.000% (max 1))';
+  assert.equal(goldenCompare(at(lines, 2, [scaled[0], bad]), main, 0, 0).equal, false, 'a new MISMATCH case');
+  // a case main has and the head lacks differs
+  assert.equal(goldenCompare(at(lines.slice(1), 1, scaled), main, 0, 0).equal, false, 'a missing case');
+  // a changed case differs, though the head's line reads ok (and with no other change)
+  const changed = lines.map((l) =>
+    l.replace('rect-fade: ok (ref 0.000% (max 1)', 'rect-fade: ok (ref 0.000% (max 2)'),
+  );
+  assert.equal(goldenCompare(changed.join('\n'), main, 0, 0).equal, false, 'a changed ok case');
+  const failed = lines.map((l) => l.replace('rect-fade: ok', 'rect-fade: MISMATCH'));
+  assert.equal(goldenCompare(failed.join('\n'), main, 0, 0).equal, false, 'a case gone from ok to MISMATCH');
+  // the same at the end of the output, where no later line is left unmatched
+  const two = [lines[0], lines[1]];
+  assert.equal(goldenCompare(lines[0], two.join('\n'), 0, 0).equal, false, 'a missing last case');
+  assert.equal(
+    goldenCompare([lines[0], changed[1]].join('\n'), two.join('\n'), 0, 0).equal,
+    false,
+    'a changed last case',
+  );
+  // a case main has, printed again by the head (not a new case), differs
+  assert.equal(goldenCompare(at(lines, 2, [changed[1]]), main, 0, 0).equal, false, 'a case printed twice');
+  // a head-only line that is not a case differs
+  assert.equal(
+    goldenCompare(at(lines, 3, ['warning: something new']), main, 0, 0).equal,
+    false,
+    'a new other line',
+  );
+  // exit codes differing differs, even with identical or new-ok-only output
+  assert.equal(goldenCompare(main, main, 1, 0).equal, false, 'exit codes differ');
+  assert.equal(
+    goldenCompare(at(lines, 2, scaled), main, 0, 1).equal,
+    false,
+    'exit codes differ, new ok cases',
+  );
 });
 
 test("O78: the plan's shell part requires the Electron binary; a missing required file refuses the start", () => {
