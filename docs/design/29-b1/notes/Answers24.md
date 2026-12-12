@@ -118,7 +118,14 @@ failures and did not separate this cause. Not changed here (a ruling on how adde
 
 ## Checks
 
-See the table at the end (filled at the last push).
+| what                                               | when (UTC)                 | where                         | result                                    |
+| -------------------------------------------------- | -------------------------- | ----------------------------- | ----------------------------------------- |
+| `node --test docs/design/29-b1/gate/gate.test.mjs` | 17:38Z and before the push | CPUs 2,3, nice 19             | 71 pass, 0 fail                           |
+| `biome check docs/design/29-b1/`                   | before each commit         |                               | clean                                     |
+| `pnpm typecheck`                                   | 17:35-17:37Z at 23940a9    | CPUs 2,3, nice 19             | exit 0                                    |
+| `pnpm lint`                                        | 17:37-17:38Z at 23940a9    | CPUs 2,3, nice 19             | exit 0, 31 warnings as before             |
+| `npx vitest run tools/`                            | 17:38-17:40Z at 3458e8b    | CPUs 2,3, nice 19             | 48 files, 755 passed                      |
+| whole unit suite (`pnpm test`)                     | 17:40-17:56Z at 3458e8b    | heavy lock, CPUs 2,3, nice 19 | 636 files, 8113 passed, 1 skipped, exit 0 |
 
 ## Asks
 
