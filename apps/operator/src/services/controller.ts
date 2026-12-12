@@ -401,6 +401,12 @@ function installTestHooks(ctl: Controller): void {
     controller: () => ctl,
     state: () => useLive.getState().state,
     logs: () => logLines(),
+    /**
+     * Call `fn` on every change of the live read model, as the page receives it from the core (O69: a test
+     * observes a short-lived state, such as the hand-back, on each view-model message instead of polling for
+     * it). Returns the unsubscribe.
+     */
+    onLive: (fn: () => void) => useLive.subscribe(() => fn()),
     live: () => {
       const s = useLive.getState();
       return {
