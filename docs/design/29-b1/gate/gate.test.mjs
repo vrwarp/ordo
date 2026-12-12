@@ -38,6 +38,7 @@ import {
   raceTest,
   raceVerdict,
   reopenRefusal,
+  requiresRefusal,
   runEnv,
   runIdOf,
   status,
@@ -1210,4 +1211,71 @@ test('O77: goldens-local maps each worktree root (head and main) to one placehol
   assert.notEqual(a, c);
   // a root named in either order, or a path that only starts like a root elsewhere, is still mapped as a whole
   assert.equal(goldenNorm(`${main}/x`, [main, head]), '<worktree>/x');
+});
+
+test("O78: the plan's shell part requires the Electron binary; a missing required file refuses the start", () => {
+  const plan = JSON.parse(readFileSync(new URL('./gate-plan.json', import.meta.url), 'utf8'));
+  const shell = plan.tiers.find((t) => t.n === 3).items.find((i) => i.id === 'shell');
+  assert.deepEqual(
+    shell.requires.map((r) => r.path),
+    ['apps/shell/node_modules/electron/dist'],
+  );
+  const seen = [];
+  const none = requiresRefusal(plan, '/wt/Gate', (p) => {
+    seen.push(p);
+    return false;
+  });
+  assert.match(
+    none,
+    /^tier 3 shell needs the Electron binary .*\/wt\/Gate\/apps\/shell\/node_modules\/electron\/dist is missing \(pnpm --filter @ordo\/shell electron:install/,
+  );
+  assert.deepEqual(seen, ['/wt/Gate/apps/shell/node_modules/electron/dist']);
+  assert.equal(
+    requiresRefusal(plan, '/wt/Gate', () => true),
+    null,
+  );
+  assert.equal(
+    requiresRefusal({ tiers: [{ n: 3, items: [{ id: 'x' }] }] }, '/r', () => false),
+    null,
+  );
+});
+
+test('O78: the CLI run without the Electron binary: not started, exit 5, no record written', () => {
+  const real = new URL('../../../../', import.meta.url).pathname;
+  const repo = mkdtempSync(join(tmpdir(), 'gate-o78-'));
+  const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+  git('init', '-q');
+  // a repository that passes the earlier preflights (docs lint, no Pages VM Build line), without the Electron binary
+  copyFileSync(join(real, 'biome.json'), join(repo, 'biome.json'));
+  mkdirSync(join(repo, 'docs/design/29-b1'), { recursive: true });
+  writeFileSync(join(repo, 'docs/design/29-b1/ok.mjs'), 'export const a = 1;\n');
+  git('add', '.');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x');
+  const state = join(repo, '.state');
+  mkdirSync(state);
+  const planFile = join(state, 'plan.json');
+  copyFileSync(new URL('./gate-plan.json', import.meta.url), planFile);
+  const ledger = join(state, 'ledger.jsonl');
+  writeFileSync(ledger, '');
+  const r = spawnSync(process.execPath, [new URL('./gate.mjs', import.meta.url).pathname, 'run'], {
+    cwd: repo,
+    encoding: 'utf8',
+    timeout: 60000,
+    env: {
+      ...process.env,
+      GATE_LEDGER: ledger,
+      GATE_PLAN: planFile,
+      GATE_BIOME: join(real, 'node_modules/.bin/biome'),
+      GATE_HEAVY_LOCK: join(state, 'heavy.lock'),
+      GATE_LOCKED: '1',
+    },
+  });
+  const after = readFileSync(ledger, 'utf8');
+  rmSync(repo, { recursive: true, force: true });
+  assert.equal(r.status, 5, `${r.stdout}\n${r.stderr}`);
+  assert.match(
+    r.stderr,
+    /GATE: not started at [0-9a-f]{16}: tier 3 shell needs the Electron binary .*electron\/dist is missing .*\(no record written\)/,
+  );
+  assert.equal(after, '', 'no record written');
 });

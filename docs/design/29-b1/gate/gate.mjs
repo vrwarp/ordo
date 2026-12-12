@@ -718,6 +718,19 @@ export function vmNodeRefusal(builds, env, major, exists) {
   }
   return null;
 }
+/**
+ * O78: a file an item needs before the gate may start (plan `requires`: shell's Electron binary, without which all its
+ * tests skip and `noSkips` stops the gate on an environment cause). Why the gate may not start, or null; checked before
+ * gate-start and before any record, so a missing file never uses a code key. `exists(path)` takes a path under `root`.
+ */
+export function requiresRefusal(plan, root, exists) {
+  for (const tier of plan.tiers ?? [])
+    for (const item of tier.items ?? [])
+      for (const r of item.requires ?? [])
+        if (!exists(join(root, r.path)))
+          return `tier ${tier.n} ${item.id} needs ${r.what ?? r.path}: ${join(root, r.path)} is missing (${r.how ?? 'install it'})`;
+  return null;
+}
 /** The plan's environment for every mutation run (tier 2 and the tier 0 sample), over the tier's own. */
 const mutEnv = () => PLAN.mutations.env ?? {};
 /** The major version a Node binary reports, or null when it does not run. */
@@ -1193,6 +1206,12 @@ async function main() {
   const vm = vmNodeRefusal(mutationBuilds(), mutEnv(), nodeMajor, existsSync);
   if (vm) {
     console.error(`GATE: not started at ${KEY}: ${vm} (no record written)`);
+    return 5;
+  }
+  // O78: shell's Electron binary (plan `requires`) is there, or the gate does not start (no record).
+  const req = requiresRefusal(PLAN, ROOT, existsSync);
+  if (req) {
+    console.error(`GATE: not started at ${KEY}: ${req} (no record written)`);
     return 5;
   }
   console.log(envLine());

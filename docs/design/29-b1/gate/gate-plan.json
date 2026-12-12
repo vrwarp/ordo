@@ -151,6 +151,13 @@
           "id": "shell",
           "kind": "playwright",
           "noSkips": true,
+          "requires": [
+            {
+              "path": "apps/shell/node_modules/electron/dist",
+              "what": "the Electron binary (e2e/electron/shell.spec.ts skips every test without it)",
+              "how": "pnpm --filter @ordo/shell electron:install (offline, from ~/.cache/electron)"
+            }
+          ],
           "cmd": "xvfb-run -a pnpm e2e --project=electron-shell --retries=0 --forbid-only --reporter=list,json",
           "estMin": 2
         },
