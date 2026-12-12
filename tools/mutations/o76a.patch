@@ -1,0 +1,22 @@
+o76a: a frame the engine holds (GateFix9: it would show what the last drawn frame shows) is drawn blank, the clear colour without the layers, and counted as drawn: while a due flip waits for its strips the screen goes empty. Red: the compositor golden cases strip-full-frame:during, strip-sprite:during and strip-scene-tight-over:during (the frames held while the flip waits, against the picture before; O76's harness keeps the last drawn image only for frames the engine did not draw, so a blank drawn frame still reads blank). The strip cases need WebGPU: the gate runs this golden line with CHROMIUM_KEEP_GL_SWITCHES=1 (tiers 1-3), where its clean run exits 0.
+Run: pnpm mutate o76a -- pnpm --filter @ordo/renderer golden:compositor --case strip
+Expect: golden:compositor > strip-full-frame:during$
+Expect: golden:compositor > strip-sprite:during$
+Expect: golden:compositor > strip-scene-tight-over:during$
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index c0f4746..e10b401 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -623,6 +623,11 @@ export class RenderEngine {
+     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
+       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
+       c.drainUploads?.(this.inputs, true);
++      const shown = this.inputs.layers;
++      this.inputs.layers = [];
++      c.draw(this.inputs);
++      this.inputs.layers = shown;
++      this.framesDrawn++;
+       if (cp) this.commitLayers();
+       this.framesSkipped++;
+       this.clock.tick(ts);
