@@ -563,3 +563,10 @@ Owner answers, 2026-12-12 (Q189, Q190):
 Owner answer, 2026-12-12 (Q191):
 
 - **O75 (Q191).** Before gate epoch 16, the seven tier 3 parts no epoch has reached (picture-arms, picture-arms-3840, phones, shell, fidelity-pro7, fidelity-census, goldens-local) are scouted once each outside the gate, with the gate's commands and switch selection, so every remaining failure comes back in one round. Failures are re-run alone and compared with main, diagnosed and classified, not fixed; they go to the owner together. Because Answers23 changed only docs/design/29-b1/gate/ (outside the code key), the driver's `reopen` also accepts a stop the owner answered with a change to how the stopped run is run (O72 for epoch 15's e2e-chromium-3840 stop), naming the plan entry, recorded and printed; any other stop stays sticky. Then O74's epoch 16 runs.
+
+Owner answers, 2026-12-12 (Q192-Q194):
+
+- **O76 (Q192).** The compositor goldens harness (golden:compositor, the strip-*:during cases) is fixed on this branch: a read after a frame the engine did not draw (GateFix9's skip) returns the last drawn image instead of the empty canvas transferToImageBitmap leaves. Red first (the strip cases at the head before the fix), and a mutation that blanks the held frame still goes red with every Expect matched. The engine is not changed. The PR lists this as a change to a test main also has.
+- **O77 (Q193).** The gate driver normalizes each worktree root to one placeholder before comparing head and main output, red first in gate.test.mjs.
+- **O78 (Q194).** Electron is installed in the gate worktree from the local cache (`pnpm --filter @ordo/shell electron:install`, offline), and the driver refuses to start, writing no record, when the shell part's Electron binary is missing, red first in gate.test.mjs.
+- **O79.** After O76-O78, the gate runs epoch 16 at the new head. If it stops, the gate returns to the owner.
