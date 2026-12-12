@@ -15,7 +15,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  armAction,
+  armCmd,
+  armJudge,
   attemptOf,
+  budgetRefusal,
   baselineVoid,
   codeKeyOf,
   docsLintPreflight,
@@ -39,6 +43,7 @@ import {
   raceTest,
   raceVerdict,
   reopenRefusal,
+  roundRobinOrder,
   requiresRefusal,
   runEnv,
   runIdOf,
@@ -1349,4 +1354,130 @@ test('O78: the CLI run without the Electron binary: not started, exit 5, no reco
     /GATE: not started at [0-9a-f]{16}: tier 3 shell needs the Electron binary .*electron\/dist is missing .*\(no record written\)/,
   );
   assert.equal(after, '', 'no record written');
+});
+
+// ---------- tier 4 (no-LO 1080 arms): round-robin, rule 'zero', Q134 voids, Q137 budget ----------
+const armRep = (rows) => ({
+  suites: [
+    {
+      title: 'prerender.spec.ts',
+      file: 'prerender.spec.ts',
+      specs: rows.map(([title, status, msg]) => ({
+        title,
+        file: 'prerender.spec.ts',
+        tests: [{ status, results: status === 'skipped' ? [] : [{ errors: msg ? [{ message: msg }] : [] }] }],
+      })),
+    },
+  ],
+});
+const zero = { id: 'S7', n: 1, rule: 'zero', cmd: 'pnpm e2e x' };
+
+test('tier 4: the plan runs the arms round-robin, rule zero, with no pin and without the switch (O41)', () => {
+  const t4 = PLAN_JSON.tiers.find((t) => t.n === 4);
+  assert.equal(t4.roundRobin, true);
+  assert.equal(t4.pin, undefined);
+  assert.ok(t4.items.every((i) => i.rule === 'zero'));
+  assert.equal(switchOn(4, false), false);
+  const order = roundRobinOrder(t4.items).map(([i, k]) => `${i.id}#${k}`);
+  assert.deepEqual(order.slice(0, 9), [
+    'H-nolo#0',
+    'L-nolo#0',
+    'I-nolo#0',
+    'P1-nolo#0',
+    'Q#0',
+    'S7#0',
+    'stall#0',
+    'liveSince#0',
+    'H-nolo#1',
+  ]);
+  assert.equal(order.length, 15 + 15 + 15 + 10 + 4);
+  assert.deepEqual(order.slice(-3), ['H-nolo#14', 'L-nolo#14', 'I-nolo#14']);
+});
+
+test('tier 4: an arm run asks for a JSON report and forbids .only, keeping the plan command (retries 0)', () => {
+  const t4 = PLAN_JSON.tiers.find((t) => t.n === 4);
+  for (const i of t4.items) {
+    assert.match(i.cmd, /--retries=0/);
+    assert.ok(armCmd(i).startsWith(i.cmd));
+    assert.match(armCmd(i), / --forbid-only --reporter=list,json$/);
+  }
+});
+
+test('tier 4: armJudge passes only a run whose every test passed with exit 0', () => {
+  const ok = armRep([
+    ['S7a', 'expected'],
+    ['S7b', 'expected'],
+  ]);
+  assert.equal(armJudge(zero, ok, 0).outcome, 'pass');
+  const e = armJudge(zero, ok, 1);
+  assert.equal(e.outcome, 'error');
+  assert.match(e.cause, /exit 1 with no failed test/);
+});
+
+test('tier 4: a skipped arm test, or a run with no test, is an error, never a pass', () => {
+  const sk = armJudge(
+    zero,
+    armRep([
+      ['S7a', 'expected'],
+      ['S7b', 'skipped'],
+    ]),
+    0,
+  );
+  assert.equal(sk.outcome, 'error');
+  assert.match(sk.cause, /1 skipped/);
+  assert.equal(armJudge(zero, armRep([]), 0).outcome, 'error');
+});
+
+test('tier 4: one failed arm test stops the tier (rule zero); an error stops; a pass goes on', () => {
+  const f = armJudge(
+    zero,
+    armRep([
+      ['S7a', 'expected'],
+      ['S7b', 'unexpected', 'expect(late).toBe(0)'],
+    ]),
+    1,
+  );
+  assert.equal(f.outcome, 'fail');
+  assert.equal(armAction(zero, f), 'blocking-fail');
+  assert.equal(armAction(zero, { outcome: 'error' }), 'error');
+  assert.equal(armAction(zero, { outcome: 'pass', judged: 2 }), 'pass');
+  assert.equal(armAction({ ...zero, rule: 'q118' }, { outcome: 'pass' }), 'error', 'another rule is refused');
+});
+
+test('tier 4: a void (Q134 list) is replaced; past 2 per 30 judged the item stops on void-cap', () => {
+  const crash = 'Error: page.goto: Target page, context or browser has been closed';
+  const v = armJudge(
+    zero,
+    armRep([
+      ['S7a', 'expected'],
+      ['S7b', 'unexpected', crash],
+    ]),
+    1,
+  );
+  assert.equal(v.outcome, 'void');
+  assert.equal(armAction(zero, v, []), 'void');
+  assert.equal(armAction(zero, v, [v]), 'void', '2 voids in 4 judged: within the cap');
+  assert.equal(armAction(zero, v, [v, v]), 'void-cap', '3 voids in 6 judged: over the cap of 2');
+  const many = Array.from({ length: 15 }, () => ({ outcome: 'pass', judged: 2 }));
+  assert.equal(armAction(zero, v, [...many, v, v, v]), 'void', '4 voids in 38 judged: the cap is 4');
+  assert.equal(armAction(zero, v, [...many, v, v, v, v]), 'void-cap', '5 voids in 40 judged');
+});
+
+test('tier 4: the per-run budget check refuses a run that would pass the 720 min ceiling (Q137)', () => {
+  assert.equal(budgetRefusal(700, 2.62, 720), null);
+  assert.match(budgetRefusal(718, 2.62, 720), /ceiling 720 min \(Q137\)/);
+  assert.equal(budgetRefusal(100, undefined, 720), null);
+});
+
+test('tier 4: the driver runs tier 4 only when asked (GATE_UPTO >= 4), after tier 3, and records its tier-end', () => {
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const main = src.slice(src.indexOf('async function main()'));
+  const t3 = main.indexOf("put('tier-end', { tier: 3");
+  const t4 = main.indexOf('if (UPTO >= 4');
+  assert.ok(t3 > 0 && t4 > t3, 'tier 4 after tier 3');
+  assert.match(main.slice(t4, t4 + 300), /tierArms\(tiers\[4\], pinned\)[\s\S]*put\('tier-end', \{ tier: 4/);
+  const run = src.slice(src.indexOf('async function armRun'), src.indexOf('async function tierArms'));
+  assert.match(run, /quiet: true/, 'an arm run waits for a quiet machine (guidance 27 decision 4a)');
+  assert.doesNotMatch(run, /nice/, 'no nice on timing runs');
+  assert.match(run, /distHash\(\) !== pinned/, 'the pinned build is checked before every run');
 });

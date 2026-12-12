@@ -45,7 +45,7 @@ const LOGS = join(DIR, 'logs');
 const HB = join(DIR, 'heartbeat');
 const HEAVY = process.env.GATE_HEAVY_LOCK ?? '/dev/shm/b1/heavy.lock';
 const EXCLUDE = 'docs/design/29-b1/';
-const UPTO = Number(process.env.GATE_UPTO ?? 3); // the last tier this invocation runs (this group: 1-3)
+const UPTO = Number(process.env.GATE_UPTO ?? 3); // the last tier this invocation runs (GATE_UPTO=4: tier 4's group)
 const BIOME = process.env.GATE_BIOME ?? 'pnpm exec biome';
 
 const sh = (c, cwd = ROOT) => {
@@ -1140,6 +1140,119 @@ async function goldens(tier, item, t, base) {
   return diffs.length ? stop(tier.n, item.id, 0, 'blocking-fail', { diffs }) : null;
 }
 
+// ---------- tier 4: no-LO 1080 arms, round-robin (plan section 5, guidance 27 decisions 3, 4, 8, 10, 12) ----------
+/**
+ * Guidance 27 decision 8: the runs of a round-robin tier in order H1 L1 I1 P1 Q S7 stall liveSince H2 L2 I2 P2 ...: a
+ * defect in any arm shows in the first rounds, and any failure stops the tier, so 'n consecutive' per arm holds.
+ */
+export function roundRobinOrder(items) {
+  const max = Math.max(0, ...items.map((i) => i.n ?? 1));
+  const out = [];
+  for (let k = 0; k < max; k++) for (const i of items) if ((i.n ?? 1) > k) out.push([i, k]);
+  return out;
+}
+/** An arm run's command: the plan's own, at retries 0 (in the plan), with --forbid-only and a JSON report. */
+export const armCmd = (item) => `${item.cmd} --forbid-only --reporter=list,json`;
+/**
+ * An arm run's verdict from its Playwright JSON report and exit code: every listed test ran and none was skipped
+ * (guidance 3 A13: a skipped arm is vacuous), each failure is void only by Q134's fixed list, and a pass with a
+ * non-zero exit (a crash after the report, a hub that failed its teardown) is an error, not a pass.
+ */
+export function armJudge(item, report, exit) {
+  let o;
+  try {
+    o = judgePlaywright({ ...item, noSkips: true }, report, 0);
+  } catch (e) {
+    return { outcome: 'error', cause: `no JSON report (${e.message})` };
+  }
+  if (o.outcome === 'pass' && exit !== 0)
+    return { ...o, outcome: 'error', cause: `exit ${exit} with no failed test` };
+  return o;
+}
+/**
+ * What a judged arm run does to the tier. Rule 'zero' (plan section 5): ONE failure stops ('blocking-fail'); an error
+ * (no report, a skip, nothing ran, a bad exit) stops; a void (Q134) is replaced by one re-run of the same index while
+ * the item's voids stay within the cap (2 per 30 judged, counted over all its runs, this one included). Any other rule
+ * belongs to another tier's group and is refused before a run is spent.
+ */
+export function armAction(item, o, prevEnds = []) {
+  if (item.rule !== 'zero') return 'error';
+  if (o.outcome === 'error') return 'error';
+  if (o.outcome === 'fail') return 'blocking-fail';
+  if (o.outcome === 'void') {
+    const ends = [...prevEnds, o];
+    const nVoids = ends.reduce((a, x) => a + (x.outcome === 'void' ? (x.voids?.length ?? 0) : 0), 0);
+    const judged = ends.reduce((a, x) => a + (x.judged ?? 0), 0);
+    return nVoids > voidCap(judged) ? 'void-cap' : 'void';
+  }
+  return o.outcome === 'pass' ? 'pass' : 'error';
+}
+/** Guidance 27 decision 10: the per-run budget check (Q137: the ceiling covers tiers 1-5); null when it fits. */
+export function budgetRefusal(spent, estMin, ceilingMin) {
+  const est = Number.isFinite(estMin) ? estMin : 0;
+  return spent + est > ceilingMin
+    ? `spent ${round(spent)} + this run's tier-0 time ${round(est)} min > ceiling ${ceilingMin} min (Q137)`
+    : null;
+}
+
+async function armRun(tier, item, idx, pinned) {
+  for (;;) {
+    const rs = mine();
+    if (decided(rs, tier.n, item.id, idx)) return null;
+    if (dirty()) return stop(tier.n, item.id, idx, 'dirty-tree', dirty());
+    if (distHash() !== pinned) return stop(tier.n, item.id, idx, 'dist-changed');
+    const est = rs.find((r) => r.type === 'run-end' && r.tier === 0 && r.item === item.id)?.min;
+    const over = budgetRefusal(spentMin(rs), est, PLAN.ceilingMin);
+    if (over) return stop(tier.n, item.id, idx, 'budget', over);
+    const t = tries(rs, tier.n, item.id, idx) + 1;
+    const base = logBase(tier.n, item.id, idx, t);
+    const { r } = await runPlain(tier.n, item, idx, {
+      cmd: armCmd(item),
+      pin: tier.pin,
+      quiet: true,
+      env: { PLAYWRIGHT_JSON_OUTPUT_FILE: `${base}.json` },
+    });
+    if (r.exit === 97) return stop(tier.n, item.id, idx, 'not-quiet');
+    let report = null;
+    try {
+      report = JSON.parse(readFileSync(`${base}.json`, 'utf8'));
+    } catch {}
+    const o = report
+      ? armJudge(item, report, r.exit)
+      : { outcome: 'error', cause: `no JSON report (exit ${r.exit})` };
+    const prev = rs.filter((x) => x.type === 'run-end' && x.tier === tier.n && x.item === item.id);
+    const action = armAction(item, o, prev);
+    put('run-end', { tier: tier.n, item: item.id, idx, try: t, exit: r.exit, min: r.min, ...o });
+    console.log(
+      `GATE: t${tier.n} ${item.id} #${idx} try ${t}: ${o.outcome}${o.cause ? ` (${o.cause})` : ''}, ${r.min} min, ${base}.log`,
+    );
+    if (action === 'void') {
+      for (const v of o.voids)
+        console.log(`GATE: void (Q134) t${tier.n} ${item.id} #${idx}: ${v.title}: ${v.why}`);
+      continue;
+    }
+    if (action !== 'pass') return stop(tier.n, item.id, idx, action, o);
+    return null;
+  }
+}
+
+async function tierArms(tier, pinned) {
+  const bad = tier.items.filter((i) => i.rule !== 'zero');
+  if (bad.length)
+    return stop(
+      tier.n,
+      bad[0].id,
+      0,
+      'error',
+      `rule ${bad[0].rule} is not judged by this driver (tier ${tier.n})`,
+    );
+  for (const [item, idx] of roundRobinOrder(tier.items)) {
+    const s = await armRun(tier, item, idx, pinned);
+    if (s) return s;
+  }
+  return null;
+}
+
 // ---------- tier 0: timing pass and projection ----------
 async function timingPass() {
   const st = await mutationStatic();
@@ -1300,6 +1413,11 @@ async function main() {
   if (UPTO >= 3 && !mine().some((r) => r.type === 'tier-end' && r.tier === 3)) {
     for (const item of tiers[3].items) if (await tier3Item(tiers[3], item, pinned)) return 2;
     put('tier-end', { tier: 3, status: 'pass' });
+  }
+  // Tier 4: the no-LO 1080 arms, round-robin, rule 'zero'.
+  if (UPTO >= 4 && !mine().some((r) => r.type === 'tier-end' && r.tier === 4)) {
+    if (await tierArms(tiers[4], pinned)) return 2;
+    put('tier-end', { tier: 4, status: 'pass' });
   }
   console.log(`GATE: tiers up to ${UPTO} done at code key ${KEY}`);
   return 0;
