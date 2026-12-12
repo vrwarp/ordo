@@ -755,14 +755,26 @@ class Side {
     return now;
   }
 
-  /** The frame just drawn, as 8-bit RGBA. */
+  /** The image the last read took, and the engine's `framesDrawn` when it took it. */
+  private held: { drawn: number; px: Uint8ClampedArray } | null = null;
+
+  /**
+   * What the canvas shows now, as 8-bit RGBA: the frame last drawn. `transferToImageBitmap` hands the canvas's image
+   * over and leaves it empty, while an output's canvas (handed over with `transferControlToOffscreen`) keeps showing
+   * its last drawn frame. So a read after frames the engine did not draw (GateFix9: a frame that would show what the
+   * last drawn frame shows is skipped) returns the image of the last drawn frame, as the screen does (O76).
+   */
   read(): Uint8ClampedArray {
+    const drawn = this.engine.framesDrawn;
+    if (this.held && this.held.drawn === drawn) return this.held.px.slice();
     const b = this.canvas.transferToImageBitmap();
     const c = new OffscreenCanvas(W, H);
     const ctx = c.getContext('2d')!;
     ctx.drawImage(b, 0, 0);
     b.close();
-    return ctx.getImageData(0, 0, W, H).data;
+    const px = ctx.getImageData(0, 0, W, H).data;
+    this.held = { drawn, px: px.slice() };
+    return px;
   }
 
   reset(): void {
