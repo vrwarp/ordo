@@ -150,7 +150,7 @@ pinned CPUs; Answers12 notes):
   is now armed before the hub starts and checks every live state the page receives. What it asserts is unchanged: the
   kill must happen during the hand-back ('missed' still fails it), and the hand-back by the restarted core, its 30 s
   limit and exactly-once on the hub are as before.
-  - Before, alone with the gate's flags: head 3 of 12 missed (this step) and 1 of 6 (gate epoch 14); main 4c712d2
+  - Before, alone with the gate's flags: head 3 of 12 and 1 of 12 missed (this step) and 1 of 6 (gate epoch 14); main 4c712d2
     1 of 6 (epoch 14). Gate epoch 14 saw it once in tier 3.
   - After: head 0 of 30 missed, 30 of 30 passed (killed at `awaitState` each time). Mutation o69a (the operator never
     reconciles with the hub in fallback) fails it against the new probe.
