@@ -17,6 +17,7 @@ import { test } from 'node:test';
 import {
   attemptOf,
   baselineVoid,
+  codeKeyOf,
   docsLintPreflight,
   dropsSwitch,
   envLine,
@@ -37,6 +38,7 @@ import {
   raceVerdict,
   reopenRefusal,
   runEnv,
+  runIdOf,
   status,
   suiteSelection,
   switchLine,
@@ -1037,4 +1039,150 @@ test("O72: the O61 and O65 mutation Run lines (gf11c, gf11f, m17, m18e's Q2, o33
   }
   // m18e's S7c line selects no 3840 or arm I test: on, as before
   assert.equal(runLines.find((x) => x.text === M18E_S7C)?.gl, 'on');
+});
+
+// O75 (Q191): a stop stays sticky, except one the owner answered with a change to how the stopped run is run (epoch
+// 15's e2e-chromium-3840 void-cap stop, answered by O72: that part now keeps the switch). `reopen` then names the plan
+// entry and the stopped run's id; the plan must have changed since gate-start and the run's switch (`gl`), as the
+// driver now selects it, must differ from the one the stopped run had. Recorded in the ledger and printed.
+const e15 = [
+  at('gate-start', { plan: 'p1' }),
+  at('tier-end', { tier: 2, status: 'pass' }),
+  at('run-start', { tier: 3, item: 'e2e-chromium', idx: 0, try: 1, gl: 'on' }),
+  at('run-end', { tier: 3, item: 'e2e-chromium', idx: 0, try: 1, exit: 0, outcome: 'pass' }),
+  at('run-start', { tier: 3, item: 'e2e-chromium-3840', idx: 0, try: 1, gl: 'off', wide: ['a', 'b'] }),
+  at('run-end', { tier: 3, item: 'e2e-chromium-3840', idx: 0, try: 1, exit: 1, outcome: 'void', judged: 10 }),
+  at('stop', { tier: 3, item: 'e2e-chromium-3840', idx: 0, reason: 'void-cap', detail: { nVoids: 5 } }),
+];
+const runMode = (o = {}) => ({
+  entry: 'renderer2d',
+  run: 't3-e2e-chromium-3840-00-try1',
+  hasEntry: (e) => e === 'renderer2d',
+  glNow: () => 'on',
+  ...o,
+});
+const lintNever = () => assert.fail('lintNow called for a run-mode reopen');
+
+test('O75: reopen accepts a stop answered with a change to how the stopped run is run', () => {
+  assert.equal(reopenRefusal(e15, 'p2', 'O72', lintNever, runMode()), null);
+  assert.equal(
+    runIdOf({ tier: 3, item: 'e2e-chromium-3840', idx: 0, try: 1 }),
+    't3-e2e-chromium-3840-00-try1',
+  );
+  const after = [...e15, at('reopen', { decision: 'O72', plan: 'p2', cause: 'run-mode' })];
+  assert.deepEqual(attemptOf(after), []);
+  assert.equal(status(after, 'k').attempt, 2);
+});
+
+test('O75: a run-mode reopen is refused unless decision, plan change, entry, run id and switch all hold', () => {
+  assert.match(reopenRefusal(e15, 'p2', 'because', lintNever, runMode()), /decision/);
+  assert.match(reopenRefusal(e15, 'p1', 'O72', lintNever, runMode()), /plan did not change/);
+  assert.match(reopenRefusal(e15, 'p2', 'O72', lintNever, runMode({ entry: 'nope' })), /plan entry/);
+  assert.match(reopenRefusal(e15, 'p2', 'O72', lintNever, runMode({ entry: '' })), /plan entry/);
+  // the run id must be the stopped run (its tier, item, index and last try)
+  for (const run of ['t3-e2e-chromium-00-try1', 't3-e2e-chromium-3840-00-try2', '', undefined])
+    assert.match(reopenRefusal(e15, 'p2', 'O72', lintNever, runMode({ run })), /stopped run/);
+  // the same switch as the stopped run: the answer did not change how it is run, so the stop stays sticky
+  assert.match(reopenRefusal(e15, 'p2', 'O72', lintNever, runMode({ glNow: () => 'off' })), /sticky/);
+  // a stop whose run mode the driver cannot recompute (glNow null) stays sticky
+  assert.match(reopenRefusal(e15, 'p2', 'O72', lintNever, runMode({ glNow: () => null })), /sticky/);
+  // glNow is asked about the stopped run itself
+  const seen = [];
+  reopenRefusal(
+    e15,
+    'p2',
+    'O72',
+    lintNever,
+    runMode({
+      glNow: (s) => {
+        seen.push(s.item);
+        return 'on';
+      },
+    }),
+  );
+  assert.deepEqual(seen, ['e2e-chromium-3840']);
+});
+
+test('O75: a stop with no recorded switch, a stop-free attempt or no run-mode stays as before', () => {
+  const noGl = e15.map((r) => (r.type === 'run-start' ? { ...r, gl: undefined } : r));
+  assert.match(reopenRefusal(noGl, 'p2', 'O72', lintNever, runMode()), /sticky/);
+  const unitStop = [
+    at('gate-start', { plan: 'p1' }),
+    at('stop', { tier: 1, item: 'unit', idx: 0, reason: 'fail' }),
+  ];
+  assert.match(
+    reopenRefusal(unitStop, 'p2', 'O72', lintNever, runMode({ run: 't1-unit-00-try1' })),
+    /stopped run|sticky/,
+  );
+  // without a run-mode the epoch 15 stop is sticky, as it was
+  assert.match(reopenRefusal(e15, 'p2', 'O72'), /sticky/);
+  // a run-mode on an over-budget attempt is not a stop answer
+  assert.match(reopenRefusal(overAttempt, 'p2', 'O41', undefined, runMode()), /no stop/);
+});
+
+test('O75: the CLI reopen --run-mode: a dry run writes nothing, the real one records and prints the answer', () => {
+  const real = new URL('../../../../', import.meta.url).pathname;
+  const repo = mkdtempSync(join(tmpdir(), 'gate-o75-'));
+  const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+  git('init', '-q');
+  writeFileSync(join(repo, 'a.txt'), 'a\n');
+  git('add', '.');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x');
+  const key = codeKeyOf(git('ls-tree', '-r', 'HEAD').stdout);
+  const state = join(repo, '.state');
+  mkdirSync(state);
+  // a non-Playwright tier 3 item whose stopped run had the switch off; the plan now gives it on
+  const plan = JSON.parse(readFileSync(new URL('./gate-plan.json', import.meta.url), 'utf8'));
+  const planFile = join(state, 'plan.json');
+  writeFileSync(planFile, JSON.stringify(plan));
+  const ledger = join(state, 'ledger.jsonl');
+  const k = (r) => JSON.stringify({ v: 1, codeKey: key, ...r });
+  const recs = [
+    { type: 'gate-start', plan: 'old' },
+    { type: 'run-start', tier: 3, item: 'fidelity-pro7', idx: 0, try: 1, gl: 'off' },
+    { type: 'run-end', tier: 3, item: 'fidelity-pro7', idx: 0, try: 1, exit: 1, outcome: 'fail' },
+    { type: 'stop', tier: 3, item: 'fidelity-pro7', idx: 0, reason: 'blocking-fail' },
+  ];
+  writeFileSync(ledger, `${recs.map(k).join('\n')}\n`);
+  const before = readFileSync(ledger, 'utf8');
+  const cli = (...a) =>
+    spawnSync(process.execPath, [new URL('./gate.mjs', import.meta.url).pathname, 'reopen', ...a], {
+      cwd: repo,
+      encoding: 'utf8',
+      timeout: 60000,
+      env: {
+        ...process.env,
+        GATE_LEDGER: ledger,
+        GATE_PLAN: planFile,
+        GATE_BIOME: join(real, 'node_modules/.bin/biome'),
+      },
+    });
+  const args = ['O72', '--run-mode', 'renderer2d', 't3-fidelity-pro7-00-try1'];
+  const wrong = cli('O72', '--run-mode', 'renderer2d', 't3-fidelity-pro7-00-try2', '--dry-run');
+  const dry = cli(...args, '--dry-run');
+  const afterDry = readFileSync(ledger, 'utf8');
+  const go = cli(...args);
+  const afterGo = readFileSync(ledger, 'utf8');
+  rmSync(repo, { recursive: true, force: true });
+  assert.equal(wrong.status, 2, `${wrong.stdout}\n${wrong.stderr}`);
+  assert.match(wrong.stderr, /reopen refused .*stopped run/);
+  assert.equal(dry.status, 0, `${dry.stdout}\n${dry.stderr}`);
+  assert.match(
+    dry.stdout,
+    /dry run: reopen would be accepted .*O72.*renderer2d.*t3-fidelity-pro7-00-try1.*off -> on/,
+  );
+  assert.equal(afterDry, before, 'a dry run writes no record');
+  assert.equal(go.status, 0, `${go.stdout}\n${go.stderr}`);
+  assert.match(
+    go.stdout,
+    /new attempt at [0-9a-f]{16} after O72 \(run-mode: plan entry renderer2d, stopped run t3-fidelity-pro7-00-try1, switch off -> on\)/,
+  );
+  const last = JSON.parse(afterGo.trim().split('\n').at(-1));
+  assert.equal(last.type, 'reopen');
+  assert.equal(last.cause, 'run-mode');
+  assert.equal(last.decision, 'O72');
+  assert.equal(last.entry, 'renderer2d');
+  assert.equal(last.run, 't3-fidelity-pro7-00-try1');
+  assert.equal(last.glWas, 'off');
+  assert.equal(last.glNow, 'on');
 });

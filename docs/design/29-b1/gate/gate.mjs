@@ -6,6 +6,8 @@
 //   node docs/design/29-b1/gate/gate.mjs summary   the PR block (markdown), from the ledger only
 //   node docs/design/29-b1/gate/gate.mjs reopen O<n>  a new attempt at this code key after an over-budget exit, or
 //                                                    after a stop on lint confined to docs/design/29-b1/ (O44)
+//   ... reopen O<n> --run-mode <plan entry> <run id> [--dry-run]  after a stop the owner answered with a change to
+//                                                    how the stopped run is run (O75); --dry-run writes nothing
 //
 // The verdict is a function of the ledger (GATE_LEDGER, append-only JSON lines) and nothing else. The code key is the
 // hash of `git ls-tree -r HEAD` without docs/design/29-b1/, so gate notes and this driver do not change it. A run
@@ -120,14 +122,59 @@ export function docsLintStopRefusal(cur, lintNow) {
     return 'the attempt stopped: a stop is sticky per code key (lint fails outside docs/design/29-b1/)';
   return null;
 }
+/** A run's id: its log name without the key and attempt (`t3-e2e-chromium-3840-00-try1`). */
+export const runIdOf = (r) =>
+  `t${r.tier}-${r.item.replace(/[^\w.-]+/g, '_')}-${String(r.idx).padStart(2, '0')}-try${r.try}`;
+/** The stopped run of an attempt: the last run-start of the stop's tier, item and index (null if none). */
+export const stoppedRunOf = (cur) => {
+  const s = cur.find((r) => r.type === 'stop');
+  return s
+    ? (cur.findLast(
+        (r) => r.type === 'run-start' && r.tier === s.tier && r.item === s.item && r.idx === s.idx,
+      ) ?? null)
+    : null;
+};
+/**
+ * O75 (Q191): a stop the owner answered with a change to how the stopped run is run (O72 for epoch 15's
+ * e2e-chromium-3840 stop). `m.entry` names the plan entry the answer changed (`m.hasEntry(entry)`: it is in the plan
+ * now), `m.run` the stopped run's id (runIdOf); the plan must differ from the one at gate-start, and the switch the
+ * driver now selects for the stopped item (`m.glNow(stop)`: 'on' | 'off', null when it cannot say) must differ from the
+ * one the stopped run had. Anything else stays sticky.
+ */
+export function runModeRefusal(cur, planHash, m) {
+  const s = cur.find((r) => r.type === 'stop');
+  const run = stoppedRunOf(cur);
+  if (!m.entry || !m.hasEntry(m.entry))
+    return `name the plan entry the answer changed (got ${String(m.entry)})`;
+  if (!run || m.run !== runIdOf(run))
+    return `name the stopped run (${run ? runIdOf(run) : 'none recorded'}; got ${String(m.run)})`;
+  if (cur.find((r) => r.type === 'gate-start')?.plan === planHash)
+    return 'the plan did not change since gate-start: the stopped run would be run the same way';
+  const now = m.glNow(s);
+  if (run.gl !== 'on' && run.gl !== 'off')
+    return 'the attempt stopped: a stop is sticky per code key (the stopped run recorded no switch)';
+  if (now !== 'on' && now !== 'off')
+    return "the attempt stopped: a stop is sticky per code key (the driver cannot recompute the stopped run's switch)";
+  if (now === run.gl)
+    return `the attempt stopped: a stop is sticky per code key (the stopped run would be run the same way: switch ${now})`;
+  return null;
+}
 /** Why the current attempt may not be reopened, or null. A stop is sticky (except a docs-only lint stop, O44); a
  * stop-free attempt reopens only after an owner-decided budget exit. */
-export function reopenRefusal(rs, planHash, decision, lintNow = () => ({ docs: false, all: false })) {
+export function reopenRefusal(
+  rs,
+  planHash,
+  decision,
+  lintNow = () => ({ docs: false, all: false }),
+  runMode = null,
+) {
   const cur = attemptOf(rs);
   if (!cur.length) return 'nothing to reopen at this code key';
+  if (runMode && !cur.some((r) => r.type === 'stop'))
+    return 'no stop in this attempt: --run-mode answers a stop (O75)';
   if (cur.some((r) => r.type === 'stop')) {
     if (!/^[OQ]\d+$/.test(decision ?? '')) return 'name the owner or orchestrator decision (O<n> or Q<n>)';
-    return docsLintStopRefusal(cur, lintNow);
+    return runMode ? runModeRefusal(cur, planHash, runMode) : docsLintStopRefusal(cur, lintNow);
   }
   if (cur.findLast((r) => r.type === 'budget')?.verdict !== 'over')
     return 'only an over-budget attempt (Q137) is reopened';
@@ -1187,6 +1234,18 @@ async function main() {
   return 0;
 }
 
+/**
+ * O75: the switch the driver now selects for a stopped tier 1-3 item ('on' | 'off'): a Playwright item from its own
+ * listing (O61, O72), any other item by its tier (O39, O41); null for a stop it cannot recompute (a tier-2 mutation
+ * chunk, an item no longer in the plan).
+ */
+function glNowOf(s) {
+  const item = PLAN.tiers.find((t) => t.n === s?.tier)?.items?.find((i) => i.id === s.item);
+  if (!item?.cmd && !item?.cmds) return null;
+  const { wide, gpu } = item.cmd ? suiteSelection(item.cmd) : { wide: [], gpu: [] };
+  return switchOn(s.tier, dropsSwitch(wide, [], gpu)) ? 'on' : 'off';
+}
+
 // ---------- status and summary (ledger only) ----------
 export function status(all, key) {
   const every = all.filter((r) => r.codeKey === key);
@@ -1264,14 +1323,45 @@ if (cmd === 'status' || cmd === 'summary') {
   const planHash = sha(JSON.stringify(PLAN));
   const rs = readLedger().filter((r) => r.codeKey === KEY);
   const lintNow = () => ({ docs: biome(EXCLUDE).code === 0, all: biome('.').code === 0 });
-  const why = reopenRefusal(rs, planHash, decision, lintNow);
+  // O75: `reopen O<n> --run-mode <plan entry> <stopped run id> [--dry-run]`
+  const argv = process.argv.slice(4);
+  const dry = argv.includes('--dry-run');
+  const at = argv.indexOf('--run-mode');
+  const runMode =
+    at < 0
+      ? null
+      : {
+          entry: argv[at + 1],
+          run: argv[at + 2],
+          hasEntry: (e) => Object.hasOwn(PLAN, e),
+          glNow: (s) => glNowOf(s),
+        };
+  const why = reopenRefusal(rs, planHash, decision, lintNow, runMode);
   if (why) {
     console.error(`GATE: reopen refused at ${KEY}: ${why}`);
     process.exit(2);
   }
-  const cause = attemptOf(rs).some((r) => r.type === 'stop') ? 'docs-lint-stop' : 'over-budget';
-  put('reopen', { decision, plan: planHash, cause });
-  console.log(`GATE: new attempt at ${KEY} after ${decision}; plan ${planHash}`);
+  const cur = attemptOf(rs);
+  const cause = runMode ? 'run-mode' : cur.some((r) => r.type === 'stop') ? 'docs-lint-stop' : 'over-budget';
+  const extra = runMode
+    ? {
+        entry: runMode.entry,
+        run: runMode.run,
+        glWas: stoppedRunOf(cur).gl,
+        glNow: glNowOf(cur.find((r) => r.type === 'stop')),
+      }
+    : {};
+  const how = runMode
+    ? ` (run-mode: plan entry ${extra.entry}, stopped run ${extra.run}, switch ${extra.glWas} -> ${extra.glNow})`
+    : '';
+  if (dry) {
+    console.log(
+      `GATE: dry run: reopen would be accepted at ${KEY} after ${decision}${how}; plan ${planHash}; nothing written`,
+    );
+    process.exit(0);
+  }
+  put('reopen', { decision, plan: planHash, cause, ...extra });
+  console.log(`GATE: new attempt at ${KEY} after ${decision}${how}; plan ${planHash}`);
 } else if (cmd === 'wide') {
   // O61, O65, O72: every Playwright run of tiers 1-3 (tier 3's suites, every mutation's Run lines) and its switch.
   const ids = sh('ls tools/mutations/*.patch')
@@ -1287,6 +1377,8 @@ if (cmd === 'status' || cmd === 'summary') {
     for (const x of runLines) console.log(switchLine(`t2 ${x.id} Run "${x.text}"`, 2, x.wide, x.o65, x.gpu));
   });
 } else if (cmd) {
-  console.error('usage: gate.mjs run | status [key] [--json] | summary [key] | reopen <decision> | wide');
+  console.error(
+    'usage: gate.mjs run | status [key] [--json] | summary [key] | reopen <decision> [--run-mode <plan entry> <run id>] [--dry-run] | wide',
+  );
   process.exit(2);
 }
