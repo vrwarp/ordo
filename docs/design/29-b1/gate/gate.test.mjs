@@ -21,6 +21,7 @@ import {
   docsLintPreflight,
   dropsSwitch,
   envLine,
+  goldenNorm,
   gpuIn,
   judgePlaywright,
   listCmdOf,
@@ -1185,4 +1186,28 @@ test('O75: the CLI reopen --run-mode: a dry run writes nothing, the real one rec
   assert.equal(last.run, 't3-fidelity-pro7-00-try1');
   assert.equal(last.glWas, 'off');
   assert.equal(last.glNow, 'on');
+});
+
+test('O77: goldens-local maps each worktree root (head and main) to one placeholder before comparing', () => {
+  const head = '/home/user/wt/Gate';
+  const main = '/home/user/wt/Gate-main';
+  const out = (root, ms) =>
+    [
+      `> @ordo/renderer@0.1.0 golden:compositor ${root}/packages/renderer`,
+      '',
+      `  strip-sprite:during: MISMATCH (ref 1.000% (max 9); 2d 1.000% (max 9)) in ${ms} ms`,
+      `golden:compositor: 1 failure(s); images in ${root}/test-results/compositor-golden`,
+      `${root}/packages/renderer:`,
+      ' ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @ordo/renderer@0.1.0 golden:compositor: `tsx golden/compositor-run.ts`',
+    ].join('\n');
+  const a = goldenNorm(out(head, 12), [head, main]);
+  const b = goldenNorm(out(main, 31), [head, main]);
+  assert.equal(a, b, 'identical results in the two worktrees compare equal');
+  assert.doesNotMatch(b, /Gate|-main/, 'the main root (which holds the head root) is mapped whole');
+  assert.match(a, /^<worktree>\/packages\/renderer:$/m);
+  // a real difference stays one
+  const c = goldenNorm(out(main, 31).replace('strip-sprite', 'strip-full-frame'), [head, main]);
+  assert.notEqual(a, c);
+  // a root named in either order, or a path that only starts like a root elsewhere, is still mapped as a whole
+  assert.equal(goldenNorm(`${main}/x`, [main, head]), '<worktree>/x');
 });

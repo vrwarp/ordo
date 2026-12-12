@@ -1031,6 +1031,22 @@ async function tier3Item(tier, item, pinned) {
   }
 }
 
+/**
+ * A golden command's output as goldens-local compares it: timing figures and timestamps removed, blank lines and
+ * pnpm's script banner dropped, and (O77) each worktree root in `roots` (head and main) written as one placeholder,
+ * the longest first (/home/user/wt/Gate-main holds /home/user/wt/Gate): pnpm's failure line and an image folder print
+ * the root, so identical results of the two worktrees must compare equal.
+ */
+export function goldenNorm(s, roots) {
+  const byLength = [...roots].filter(Boolean).sort((a, b) => b.length - a.length);
+  return s
+    .split('\n')
+    .map((l) => byLength.reduce((x, r) => x.split(r).join('<worktree>'), l))
+    .map((l) => l.replace(/\d+(\.\d+)?\s?(ms|s|min)\b/g, '#').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '#'))
+    .filter((l) => !/^\s*$/.test(l) && !/^> /.test(l))
+    .join('\n');
+}
+
 /** No Docker here: the golden commands at head and at origin/main, compared after removing timing figures. */
 async function goldens(tier, item, t, base) {
   const wt = item.mainWorktree;
@@ -1039,12 +1055,7 @@ async function goldens(tier, item, t, base) {
     sh(`git worktree add --detach ${wt} ${main}`);
     sh('pnpm install --offline', wt);
   }
-  const norm = (s) =>
-    s
-      .split('\n')
-      .map((l) => l.replace(/\d+(\.\d+)?\s?(ms|s|min)\b/g, '#').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '#'))
-      .filter((l) => !/^\s*$/.test(l) && !/^> /.test(l))
-      .join('\n');
+  const norm = (s) => goldenNorm(s, [ROOT, wt]);
   put('run-start', { tier: tier.n, item: item.id, idx: 0, try: t, log: `${base}.log`, mainSha: main });
   let min = 0;
   const diffs = [];
