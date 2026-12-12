@@ -166,9 +166,10 @@ pinned CPUs; Answers12 notes):
   - Before, with the gate's switch: head 3 of 3 runs plus 3 whole goldens-local passes (Scout16) and 1 of 1 (this
     step) exit 1, the three `strip-*:during` cases MISMATCH (100% of pixels, max delta 244-255); main 4c712d2 3 of 3
     exit 0. First bad commit 2414b12 (GateFix9).
-  - After: head 7 of 7 whole runs exit 0 (one of them inside goldens-local), 43 cases ok, every strip case ok (`ref 0.000%`, `2d 0.000%`). Mutation o76a
-    (a held frame drawn blank and counted as drawn) still fails `strip-full-frame:during`, `strip-sprite:during` and
-    `strip-scene-tight-over:during`, every Expect matched, clean baseline green.
+  - After: head 7 of 7 whole runs exit 0 (one of them inside goldens-local), 43 cases ok, every strip case ok
+    (`ref 0.000%`, `2d 0.000%`). Mutation o76a (a held frame drawn blank and counted as drawn) still fails
+    `strip-full-frame:during`, `strip-sprite:during` and `strip-scene-tight-over:during`, every Expect matched, clean
+    baseline green.
 
 The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
 
