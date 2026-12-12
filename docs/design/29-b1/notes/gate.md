@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1, 2026-12-07 to 2026-12-11)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1, 2026-12-07 to 2026-12-12)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -14,8 +14,99 @@ fx3's clean-tree baseline (arm J's hooked window, one late GO); epoch 11 (O60, a
 fx3 and stopped in tier 2 on m18e's clean-tree baseline (arm Q2's test timeout under SwiftShader); epoch 12 (O62, after
 O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium suite; epoch 13 (O66, after GateFix12,
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
-tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite. Nothing in this
-step fixes a stop.
+tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
+after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
+of the suite's 3840 part (run without the switch under O61). Nothing in this step fixes a stop.
+
+## Epoch 15 (O71): attempt 1 at e78dc5b36d8d1971 (head 191b28c): STOPPED at tier 3 on e2e-chromium-3840 (void cap: 5 voids in 10, cap 2)
+
+Worktree /home/user/wt/Gate fast-forwarded to 191b28c (origin/claude/gallant-cray-w126y8 after GateFix14, O69, O70
+and the Answers22 notes); a fresh code key, nothing in the ledger before. Machine `up 58 min`, load 1.5, no driver or
+test process running. `pnpm install --offline`: up to date; `node --test gate.test.mjs` 56/56 pass. Driver started
+02:30:11Z (`gate.mjs run`, preflights passed; output scratchpad b1r/gate/driver-0230.out, driver pid 1069 in
+driver-0230.pid). It exited 2 at 06:32:20Z with `GATE STOP tier 3 e2e-chromium-3840 #0: void-cap`. Logs are the
+`e78dc5b36d8d1971-*` files under scratchpad b1r/gate/logs/. The stop is sticky at this code key.
+
+| tier                                                  | status | runs | failures | voids |
+| ----------------------------------------------------- | ------ | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass   | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass   | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | pass   | 438  | 0        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | STOP   | 2    | 0        | 5     |
+
+Machine time 241.04 min (this is the key's only attempt).
+
+- Tier 1 (02:30-02:40Z, with the switch): lint 0 (0.09 min), typecheck 0 (1.73), unit 0 (7.13), build 0 (1.02),
+  bundle 0 (0.01).
+- Tier 0 (02:40-03:21Z, no switch): H-nolo 2.48, L-nolo 1.04, I-nolo 0.37, P1-nolo 0.38, Q 0.43, S7 0.53, stall 0.55,
+  liveSince 0.52, H-lo 1.66, L-lo 1.07, I-lo 0.39, P1-lo 0.81, JK 2.86, M 0.42, N-lo 6.22, N-nolo 6.06, N-3840-nolo
+  6.08, N-3840-lo 6.08 min; mutation sample 0.35 min (unit), m11 2.44. Every timing run exited 0. Budget record
+  (03:21:25Z): projection 448 min of 720, verdict ok (spent 50.72).
+- Tier 2 (03:21-06:05Z, with the switch; 3840 and arm I Run lines without it per O61/O65): all 361 unit mutations red
+  and all 29 e2e mutations red, every Expect matched. a19a `red, 2/2 failed` (880 s); O69's o69a `red, 1/1 failed`
+  (146 s); GateFix14's gf14a and gf14b each `red, 1/17 failed`.
+- Tier 3, e2e-chromium (06:05-06:30Z; `ORDO_E2E_NO_PICTURE_ARMS=1 pnpm e2e --project=chromium --grep-invert
+  '@nightly|@w3840' --retries=0`, with the switch, 4 CPUs, not pinned; load1 4.16 at start): PASS, 149 passed, 0
+  failed, 1 skipped by its spec (the Pages demo VM), 25.02 min. Epoch 14's three failures (sw2-seams :194 (A),
+  chaos-operator :674, units-live :192) all passed; O70's re-run did not apply.
+- Tier 3, e2e-chromium-3840 (06:30-06:32Z; the same command with `--grep '@w3840'`, without the switch under O61; load1
+  2.44): 1 passed, 5 failed, 4 not run (serial follow-ups of live-frame (A)), 1.53 min. All five failures match the
+  Q134 `compositor` pattern, so all five are voids; the cap for 10 judged is 2 x ceil(10/30) = 2, so the driver stopped
+  with `void-cap`. The other tier 3 items (picture-arms, picture-arms-3840, phones, shell, fidelity-pro7,
+  fidelity-census, goldens-local) did not run.
+
+### The stop: five 3840 tests lose WebGPU in this container without the switch (main the same)
+
+```
+  ✘   1 e2e/effect-units.spec.ts:101:1 › shadows past the effect budget and the soft edge are drawn on the Audience screens @w3840
+    Received: "WebGPU device lost 3 times in a minute (Device was destroyed.); using Canvas 2D"
+  ✘   2 e2e/effect-units.spec.ts:168:1 › hostile lone line art is drawn on the Audience screens, as the harness draws it @w3840
+    Received: "WebGPU device lost 3 times in a minute (Device was destroyed.); using Canvas 2D"
+  ✓   3 e2e/live-by-ref.spec.ts:195:1 › the service by reference: ... on two Audience windows and the Stage @w3840
+  ✘   4 e2e/live-frame.spec.ts:360:1 › (A) a crowded slide is drawn whole on both Audience screens @w3840
+    Received: "WebGPU device lost 3 times in a minute (A valid external Instance reference no longer exists.); using Canvas 2D"
+  ✘   9 e2e/pptx-lineart.spec.ts:65:1 › line art past the slide budget is drawn whole on the Audience screens, as the harness draws it @w3840
+    Received: "WebGPU device lost 3 times in a minute (Device was destroyed.); using Canvas 2D"
+  ✘  10 e2e/pptx-native.spec.ts:75:1 › an imported PowerPoint deck draws like the harness, shows its text everywhere and skips its hidden slide @w3840
+    Expected: "webgpu"
+    Received: "2d"
+```
+
+- Each failure is the telemetry error or renderer check at the end of the test: the drawing checks before it passed
+  (for example `line art on the Audience screens: 1080p: black share 0.204 (ink 0.233), SSIM 1.0000; 4k: black share
+  0.196 (ink 0.233), SSIM 0.9943`). The window's WebGPU device is lost three times within a minute and the output falls
+  back to Canvas 2D. These are not flip or timing failures, so the flip ring has nothing to say; the traces
+  (diag-e15a1/gate-test-results/*/trace.zip) show the device loss and the 2d fallback, no product error before it.
+- Re-runs (diagnosis, not gate runs; under the heavy lock, retries 0, 4 CPUs not pinned, workers 1):
+
+  | code and switch                                                             | tests | failed | the five      | minutes |
+  | --------------------------------------------------------------------------- | ----- | ------ | ------------- | ------- |
+  | head 191b28c, the gate's 3840 command, no switch (as the gate)              | 10    | 5      | the same five | 1.7     |
+  | head 191b28c, the gate's 3840 command, CHROMIUM_KEEP_GL_SWITCHES=1          | 10    | 0      | all passed    | 4.1     |
+  | main 4c712d2, the four spec files whole, no switch (main has no @w3840 tag) | 6 run | 5      | the same five | 1.6     |
+
+  So the failure is deterministic here (3 of 3 runs without the switch, head and main alike) and is this container's
+  Chromium without `--use-angle=swiftshader` at 3840: exactly the environment O35's `compositor` voids describe. With
+  the switch the 3840 part passes whole in 4.1 min (the switch's cost is small for these ten correctness tests, unlike
+  the arms O41 and O61 were written for). Logs: diag-e15a1/head-3840-noswitch-r2.log, head-3840-switch.log,
+  main-5files-noswitch.log, and the gate's log and JSON copied there.
+- This is the first epoch to reach e2e-chromium-3840 since O61 split it from the 1080 suite (epochs 12 and 14 stopped
+  in the 1080 part), so the collision of O61 (no switch for any 3840 run in tiers 1-3) with Q134's cap (2 per 30) was
+  not seen before. Tier 0's N-3840 arms ran without the switch and passed; picture-arms-3840 has not run in tier 3.
+
+Nothing was fixed, loosened or re-run as a gate run. Under O71 the gate returns to the owner. The stop is sticky at
+e78dc5b36d8d1971. Gate-mut is clean at 191b28c with no mutation lock; Integrate-main is unchanged at 4c712d2. Evidence
+in scratchpad b1r/gate/diag-e15a1/.
+
+Asks for the owner (O71: the gate returns to the owner):
+
+1. (blocking for another epoch) e2e-chromium-3840 without the switch fails five tests on WebGPU device loss in this
+   container, deterministically, on head and on main alike; with the switch all ten pass (4.1 min). Decide how tier 3
+   runs or judges its 3840 Chromium part: for example run e2e-chromium-3840 (correctness tests, not arms) with the
+   switch, narrowing O61 to arms and timing Run lines; or judge these five `compositor` failures as main's
+   environment beyond Q134's cap; or another ruling. Nothing is changed here.
+2. (not blocking, same question ahead) picture-arms-3840 also runs without the switch under O61 and has not run in
+   tier 3 yet; the ruling on ask 1 may need to say whether it covers that item too.
 
 ## Epoch 14 (O67): attempt 1 at 302f0d85c32ebf6d (head 7e8986e): STOPPED at tier 3 on e2e-chromium (3 of 150 failed)
 
