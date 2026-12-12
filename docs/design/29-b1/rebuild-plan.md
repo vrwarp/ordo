@@ -545,3 +545,10 @@ Owner answers, 2026-12-11 (Q183, Q184):
 Owner answer, 2026-12-11 (Q185):
 
 - **O67 (Q185).** GateFix13's fix (a picture, fallback or stand-in job its lane drops unstarted now ends its queue entry, c2f56de) answers epoch 13's ask; a19a and its Expect lines are unchanged. The gate runs epoch 14 at the new head. If it stops, the gate returns to the owner.
+
+Owner answers, 2026-12-12 (Q186-Q188):
+
+- **O68 (Q186).** sw2-seams.spec.ts:194 (A) is a B1 regression to fix, not to list. GateFix14 found the cause without a bisect (GateFix9's frame skip drew a not-due flip frame under O46's GO guard, so the due frame's callback started late) and fixed it failing-first (39b3810; mutations gf14a and gf14b, c9c2c51). Alone with the gate's flags: 0 of 32 after the fix, 12 of 54 with the old frame skip. This answers ask (a) of epoch 14.
+- **O69 (Q187).** e2e chaos-operator.spec.ts:674's hand-back probe (a 2 ms poll that can miss the hand-back window, about 1 in 6 on head and on main) is reworked on this branch so it observes the hand-back reliably, without loosening what the test asserts: the hand-back must still be required, and a change that breaks the hand-back must still fail it. The miss is reproduced first (the old probe failing alone with the gate's flags), then the new probe passes repeatedly, and a mutation that breaks the hand-back goes red with every Expect matched. The PR lists this as a change to a test main also has.
+- **O70 (Q188).** O64's re-run-once rule for units-live.spec.ts:192 applies whenever that test fails in a tier 3 run, whatever else failed in the run. Every other failure in the run is still judged by its own rule; the re-run's result is recorded and printed.
+- **O71.** After O69 and O70, the gate runs epoch 15 at the new head. If it stops, the gate returns to the owner.
