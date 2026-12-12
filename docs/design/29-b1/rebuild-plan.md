@@ -571,3 +571,7 @@ Owner answers, 2026-12-12 (Q192-Q194):
 - **O77 (Q193).** The gate driver normalizes each worktree root to one placeholder before comparing head and main output, red first in gate.test.mjs.
 - **O78 (Q194).** Electron is installed in the gate worktree from the local cache (`pnpm --filter @ordo/shell electron:install`, offline), and the driver refuses to start, writing no record, when the shell part's Electron binary is missing, red first in gate.test.mjs.
 - **O79.** After O76-O78, the gate runs epoch 16 at the new head. If it stops, the gate returns to the owner.
+
+Owner answer, 2026-12-12 (Q195):
+
+- **O80 (Q195).** goldens-local counts a golden command's head and main output as equal when both exit codes match and every difference is a line only the head has, for a case that reads ok (a new passing case, such as B1's five scaled-* compositor cases). The driver prints those lines and their count. Any changed, missing or failing case still differs. Red first in gate.test.mjs. Then O79's epoch 16 runs.
