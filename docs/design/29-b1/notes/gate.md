@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, 2026-12-07 to 2026-12-12)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-4, 2026-12-07 to 2026-12-12)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -16,8 +16,87 @@ O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium s
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
 tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
 after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
-of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3.
+of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, and in group 4 tier 4 (59 arm runs, 0 failures).
 Nothing in this step fixes a stop.
+
+## Epoch 16, group 4: tier 4 at f1413a641f3edc21 (head 6139bad): PASSED (59 runs, 0 failures, 0 voids)
+
+The tier-0 timing pass and its projection already existed for this code key (19:59:02Z: 422 of 720 min, ok), so none
+was run again. Until this step the driver ran tiers 0-3 only; the plan left tier 4's verdict parser to this group.
+
+**Driver (commit 6139bad, `docs/design/29-b1/gate/`, outside the code key; gate-plan.json unchanged, so the plan hash
+and the attempt stand).** `GATE_UPTO=4` now runs tier 4 after tier 3 and writes its `tier-end`.
+
+- Order: round-robin (guidance 27 decision 8). Round k runs H, L, I, P1 (while k < their n), then in round 0 also Q,
+  S7, stall and liveSince. That is 59 runs.
+- One run: one Playwright run of the plan's own command (retries 0) plus `--forbid-only --reporter=list,json`, with
+  the JSON report in the run's log folder.
+- Before each run: the tree must be clean and the pinned dist unchanged (`dist-changed` stops otherwise). A per-run
+  budget check stops with `budget` when the time spent plus the item's tier-0 minutes would go over 720 (Q137). The
+  run waits for the 1.5 load limit (decision 4a).
+- How a run runs: no nice, no pin (the plan gives tier 4 none), and without CHROMIUM_KEEP_GL_SWITCHES (O41). Every
+  run-start in the ledger has `gl: off`.
+- Verdict, from the report only:
+  - A skipped test, a run with no test, a missing report, or a pass with a non-zero exit is `error`, which stops.
+  - Any failed test stops as `blocking-fail` (rule zero).
+  - A failure whose message matches Q134's fixed list is `void`. It is replaced by one re-run of the same index while
+    the item's voids stay at or below 2 x ceil(judged / 30), counted over all its runs. Past that cap the run stops as
+    `void-cap`.
+  - Any rule other than `zero` is refused before a run is spent.
+- Interrupted runs are re-run by the existing `resume`. A stop stays sticky per code key. On resume the driver kills
+  only the process groups it recorded.
+
+Red first: each new test in gate.test.mjs (now 81, was 73) was run against a temporary mutation of gate.mjs. Each
+mutation was reverted, and the file was byte-equal to the original afterwards. Output:
+
+```
+arm-by-arm order: exit 1; not ok 74 - tier 4: the plan runs the arms round-robin, rule zero, with no pin and without the switch (O41)
+no --forbid-only: exit 1; not ok 75 - tier 4: an arm run asks for a JSON report and forbids .only, keeping the plan command (retries 0)
+exit ignored: exit 1; not ok 76 - tier 4: armJudge passes only a run whose every test passed with exit 0
+skips allowed: exit 1; not ok 77 - tier 4: a skipped arm test, or a run with no test, is an error, never a pass
+fail goes on: exit 1; not ok 78 - tier 4: one failed arm test stops the tier (rule zero); an error stops; a pass goes on
+no void cap: exit 1; not ok 79 - tier 4: a void (Q134 list) is replaced; past 2 per 30 judged the item stops on void-cap
+no budget check: exit 1; not ok 80 - tier 4: the per-run budget check refuses a run that would pass the 720 min ceiling (Q137)
+tier 4 not wired: exit 1; not ok 81 - tier 4: the driver runs tier 4 only when asked (GATE_UPTO >= 4), after tier 3, and records its tier-end
+rule not checked: exit 1; not ok 78 - tier 4: one failed arm test stops the tier (rule zero); an error stops; a pass goes on
+```
+
+Green: `node --test gate.test.mjs` 81/81, and `biome check docs/design/29-b1/` is clean.
+
+**Run.** The driver started at 23:03:21Z (`GATE_UPTO=4 gate.mjs run`, pid 16137, output in scratchpad
+b1r/gate/driver-2303.out). At start the machine had been up 4:20 with load 1.00 and no other gate or test process.
+Tiers 1-3 were skipped as passed. The driver exited 0 at 23:53:23Z with
+`GATE: tiers up to 4 done at code key f1413a641f3edc21`. Logs are the `f1413a641f3edc21-t4-*` files under scratchpad
+b1r/gate/logs/. Verdict from the ledger (`gate.mjs status`): no stop, no interrupted run, no void, no re-run. The
+highest load at a run-start was 2.52; the wait for load 1.5 runs after that reading, inside the lock.
+
+| item      | rule | n   | k   | tests per run | minutes (sum, median, max) | 95 % upper bound on the failure rate (k = 0) |
+| --------- | ---- | --- | --- | ------------- | -------------------------- | -------------------------------------------- |
+| H-nolo    | zero | 15  | 0   | 1             | 24.75, 1.60, 2.27          | 18.1 %                                       |
+| L-nolo    | zero | 15  | 0   | 1             | 14.74, 0.98, 1.00          | 18.1 %                                       |
+| I-nolo    | zero | 15  | 0   | 1             | 5.12, 0.33, 0.49           | 18.1 %                                       |
+| P1-nolo   | zero | 10  | 0   | 3             | 3.52, 0.35, 0.37           | 25.9 %                                       |
+| Q         | zero | 1   | 0   | 2 (Q, Q2)     | 0.37                       | -                                            |
+| S7        | zero | 1   | 0   | 4 (S7a-d)     | 0.47                       | -                                            |
+| stall     | zero | 1   | 0   | 3 (S2-S4)     | 0.45                       | -                                            |
+| liveSince | zero | 1   | 0   | 2 (S7e, S7f)  | 0.48                       | -                                            |
+
+Every run exited 0, and every test it listed passed (judged = passed). Tier 4 took 49.90 machine minutes. The key's
+total is 273.13 of 720 (tiers 0-4, one attempt). The tier-0 projection was 422 for tiers 0-5.
+
+Nothing was fixed, loosened or re-run. Tier 5 is not part of this group and did not run.
+
+## Open items (epoch 16, group 4)
+
+- None of tier 4. Tiers 5-8 belong to later groups.
+
+## Asks (epoch 16, group 4)
+
+- (non-blocking; orchestrator) This step's task names a "standin" item in tier 4. The plan (section 5 and
+  gate-plan.json, hashed at gate-start) has none. Its tier 4 is H, L, I, P1, Q, S7, stall and liveSince, so a
+  "standin" run was not made. Changing the plan now would void this attempt. The no-LO `stand-in:` arm (prepared cues
+  never show a stand-in) ran once, and passed, in tier 3's picture-arms (19 of 19). Say whether a repeated tier-4
+  "standin" item is wanted, and under which decision.
 
 ## Epoch 16 (O79/O80): attempt 1 at f1413a641f3edc21 (head 5fd9bde): PASSED tiers 0-3
 
