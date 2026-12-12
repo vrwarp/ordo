@@ -155,6 +155,21 @@ pinned CPUs; Answers12 notes):
   - After: head 0 of 30 missed, 30 of 30 passed (killed at `awaitState` each time). Mutation o69a (the operator never
     reconciles with the hub in fallback) fails it against the new probe.
 
+- packages/renderer/golden/compositor-page.ts, the compositor goldens harness (`golden:compositor`, CI's `goldens`
+  job; O76, owner Q192): a change to a test main also has. The harness read each frame with `transferToImageBitmap`,
+  which hands the canvas's image over and leaves the canvas empty. Since GateFix9 the engine does not draw a frame
+  that would show what the last drawn frame shows, so while a due flip waits for its strips the second read got an
+  empty canvas. A read after frames the engine did not draw (its `framesDrawn` unchanged) now returns the last drawn
+  image, as an output's canvas (handed over with `transferControlToOffscreen`) keeps showing it. The engine is
+  unchanged, and so is what the strip cases assert (each held frame against the picture before, against Canvas 2D
+  and the reference, and the flip waiting for its strips).
+  - Before, with the gate's switch: head 3 of 3 runs plus 3 whole goldens-local passes (Scout16) and 1 of 1 (this
+    step) exit 1, the three `strip-*:during` cases MISMATCH (100% of pixels, max delta 244-255); main 4c712d2 3 of 3
+    exit 0. First bad commit 2414b12 (GateFix9).
+  - After: head 7 of 7 whole runs exit 0 (one of them inside goldens-local), 43 cases ok, every strip case ok (`ref 0.000%`, `2d 0.000%`). Mutation o76a
+    (a held frame drawn blank and counted as drawn) still fails `strip-full-frame:during`, `strip-sprite:during` and
+    `strip-scene-tight-over:during`, every Expect matched, clean baseline green.
+
 The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
 
 - No release gate (plan section 5) has run at HEAD fa54d70: no scratchpad/b1r/gate ledger exists; H x30, L x30, I x30, P1 x10 per hub, 3840 tiers, pptx-media x20 head vs main all not done at this head.
