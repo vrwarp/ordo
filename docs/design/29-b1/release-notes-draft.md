@@ -138,9 +138,22 @@ pinned CPUs; Answers12 notes):
     2-CPU limit.
   - On 4 CPUs, alone, with the gate's flags (switch on, retries 0; GateFix12): main 4c712d2 failed it 1 of 20, the head
     0 of 20. Gate epoch 12 saw it fail once in the whole tier 3 suite (the flip 17.13 ms after its GO time).
-  - In tier 3 the gate judges it under the O18 rule (O64): when it is a run's only failure, it is re-run once, alone,
-    with the same flags; the gate stops only if that re-run fails, and both results are listed here. CI's runners
-    decide its rate there.
+  - In tier 3 the gate judges it under the O18 rule (O64; O70, owner Q188): whenever it fails in a run, whatever else
+    failed there, it is re-run once, alone, with the same flags. The re-run decides this test only: if it fails, the
+    gate stops; if it passes, every other failure of the run is still judged by its own rule (another failure stops,
+    a void is replaced). Both results are recorded and listed here. CI's runners decide its rate there.
+
+- chaos-operator.spec.ts, 'the core dies while handing the service back to the hub: the hub ends up with the operator
+  state' (O69, owner Q187): a change to a test main also has. Its probe (kill the core the moment the hand-back starts)
+  missed the hand-back: it was armed only after the restarted hub was up and then sampled every 2 ms, and the core
+  could reconnect on its own and finish the hand-back (about 20 ms) before the first sample (Answers22 notes). It
+  is now armed before the hub starts and checks every live state the page receives. What it asserts is unchanged: the
+  kill must happen during the hand-back ('missed' still fails it), and the hand-back by the restarted core, its 30 s
+  limit and exactly-once on the hub are as before.
+  - Before, alone with the gate's flags: head 3 of 12 missed (this step) and 1 of 6 (gate epoch 14); main 4c712d2
+    1 of 6 (epoch 14). Gate epoch 14 saw it once in tier 3.
+  - After: head 0 of 30 missed, 30 of 30 passed (killed at `awaitState` each time). Mutation o69a (the operator never
+    reconciles with the hub in fallback) fails it against the new probe.
 
 The review critic's list, verbatim (as of the review head fa54d70; the fix step's runs are in its notes):
 
