@@ -419,19 +419,49 @@ const isLoadSensitive = (f) =>
 // ---------- O64: units-live :192 under the O18 rule in tier 3 ----------
 const isRaceRow = (row, t) => row.file === t.file && row.title === `${t.file} > ${t.title}`;
 /**
- * O64 (Q183): the plan's `raceRerun` test (by file and exact title) when it is a judged run's only failure in one of
- * the plan's tiers: outcome 'fail', exactly one failed test and it is that one (unexpected, retries 0), no void. Every
- * other test passed or was skipped as the item allows (judgePlaywright returns 'error' otherwise). null for anything
- * else: another test failing (alone or with it), a void, an error, a pass, or another tier.
+ * O64 (Q183), O70 (Q188): the plan's `raceRerun` test (by file and exact title) when it is among a judged run's failures
+ * in one of the plan's tiers (outcome 'fail', the test failed as 'unexpected', retries 0), whatever else failed or was
+ * voided in the run. null for anything else: it did not fail, an error outcome, a pass, or another tier.
  */
 export function raceTest(o, tier) {
   const rr = PLAN.raceRerun;
   if (!rr || !(rr.tiers ?? []).includes(tier)) return null;
-  if (o?.outcome !== 'fail' || (o.voids ?? []).length || (o.failed ?? []).length !== 1) return null;
-  const [f] = o.failed;
-  if (f.status !== 'unexpected') return null;
-  return rr.tests.find((t) => isRaceRow(f, t)) ?? null;
+  if (o?.outcome !== 'fail') return null;
+  for (const f of o.failed ?? []) {
+    if (f.status !== 'unexpected') continue;
+    const t = rr.tests.find((x) => isRaceRow(f, x));
+    if (t) return t;
+  }
+  return null;
 }
+/**
+ * O70: the run's verdict after the re-run of its race test `t`. The re-run decides that test only: when it passes,
+ * the test leaves the run's failures; when it fails or errs, it decides the run (fail or error). Every other failure
+ * and void keeps its own rule (another failure: fail; voids only: void, replaced as before). Both results are kept.
+ */
+export function raceJudge(o, t, rerun) {
+  const first = o.failed.find((f) => isRaceRow(f, t));
+  const rest = o.failed.filter((f) => f !== first);
+  const name = `${t.file} > ${t.title}`;
+  const how =
+    rest.length || o.voids.length
+      ? ` with ${rest.length} other failure(s), ${o.voids.length} void(s)`
+      : ' alone';
+  const o64 = { test: t, first, others: rest.length, rerun };
+  const cause = (c) => `${c}; O64/O70: ${name} failed${how}; re-run once alone: ${rerun.outcome}`;
+  if (rerun.outcome !== 'pass')
+    return { ...o, outcome: rerun.outcome === 'fail' ? 'fail' : 'error', cause: cause(o.cause), o64 };
+  if (rest.length) return { ...o, failed: rest, outcome: 'fail', cause: cause(`${rest.length} failed`), o64 };
+  const outcome = o.voids.length ? 'void' : 'pass';
+  return { ...o, failed: rest, outcome, cause: cause(outcome), o64 };
+}
+/** What tier 3 does with a judged run: pass, void (a replacement run, as before), or the stop it makes. */
+export const t3Action = (o) =>
+  o.outcome === 'pass' || o.outcome === 'void'
+    ? o.outcome
+    : o.outcome === 'error'
+      ? 'error'
+      : 'blocking-fail';
 const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 /**
  * The re-run: the item's own command (its flags, project and reporter) with the test alone, by its spec file and its
@@ -868,13 +898,16 @@ async function tier3Item(tier, item, pinned) {
       if (o.outcome === 'pass' && r.exit !== 0)
         o = { ...o, outcome: 'error', cause: `exit ${r.exit} with no failed test` };
     } else o = { outcome: r.exit === 0 ? 'pass' : 'fail' };
-    // O64: units-live :192 failing alone is re-run once, alone, with the same flags and environment; the gate stops
-    // only if the re-run fails. Both results go in this run's record and are printed.
+    // O64, O70: units-live :192 failing in the run (alone or with others) is re-run once, alone, with the same flags
+    // and environment. The re-run decides that test only; every other failure keeps its own rule. Both results go in
+    // this run's record and are printed.
     const race = item.kind === 'playwright' ? raceTest(o, tier.n) : null;
     if (race) {
       const name = `${race.file} > ${race.title}`;
+      const first = o.failed.find((f) => isRaceRow(f, race));
+      const others = o.failed.length - 1;
       console.log(
-        `GATE: O64 t${tier.n} ${item.id}: first run: ${name} failed alone (${o.passed} of ${o.judged} passed): ${o.failed[0].error.replace(/\s+/g, ' ').slice(0, 200)}`,
+        `GATE: O64 t${tier.n} ${item.id}: first run: ${name} failed${others || o.voids.length ? ` with ${others} other failure(s) and ${o.voids.length} void(s)` : ' alone'} (${o.passed} of ${o.judged} passed): ${first.error.replace(/\s+/g, ' ').slice(0, 200)}`,
       );
       const rbase = `${base}-o64`;
       console.log(switchLine(`t${tier.n} ${item.id} O64 re-run`, tier.n, wide));
@@ -892,20 +925,13 @@ async function tier3Item(tier, item, pinned) {
         `GATE: O64 t${tier.n} ${item.id}: re-run alone: ${name} ${v.outcome === 'pass' ? 'passed' : v.outcome === 'fail' ? 'failed' : `error (${v.cause})`} (exit ${rr.exit}, ${rr.min} min, ${rbase}.log)`,
       );
       r.min = round(r.min + rr.min);
-      o = {
-        ...o,
-        outcome: v.outcome,
-        cause: `O64: ${name} failed alone; re-run once alone: ${v.outcome}`,
-        o64: {
-          test: race,
-          first: o.failed[0],
-          rerun: { ...v, exit: rr.exit, min: rr.min, log: `${rbase}.log` },
-        },
-      };
+      o = raceJudge(o, race, { ...v, exit: rr.exit, min: rr.min, log: `${rbase}.log` });
+      console.log(`GATE: O64 t${tier.n} ${item.id}: the run after the re-run: ${o.outcome} (${o.cause})`);
     }
     if (lastVoid) o.replaces = lastVoid.try;
     put('run-end', { tier: tier.n, item: item.id, idx: 0, try: t, exit: r.exit, min: r.min, files, ...o });
-    if (o.outcome === 'void') {
+    const action = t3Action(o);
+    if (action === 'void') {
       for (const v of o.voids)
         console.log(`GATE: void (O35 backstop) tier ${tier.n} ${item.id}: ${v.file} > ${v.title}: ${v.why}`);
       const nVoids = prevVoids.reduce((a, x) => a + x.voids.length, 0) + o.voids.length;
@@ -917,8 +943,7 @@ async function tier3Item(tier, item, pinned) {
         return stop(tier.n, item.id, 0, 'void-cap', { nVoids, judged, voids: o.voids });
       continue;
     }
-    if (o.outcome !== 'pass')
-      return stop(tier.n, item.id, 0, o.outcome === 'error' ? 'error' : 'blocking-fail', o);
+    if (action !== 'pass') return stop(tier.n, item.id, 0, action, o);
     return null;
   }
 }

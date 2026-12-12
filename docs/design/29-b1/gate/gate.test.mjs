@@ -29,6 +29,7 @@ import {
   o65In,
   o65Titles,
   pwRows,
+  raceJudge,
   raceRerunCmd,
   raceTest,
   raceVerdict,
@@ -37,6 +38,7 @@ import {
   status,
   switchLine,
   switchOn,
+  t3Action,
   taggedIn,
   vmNodeRefusal,
   voidReason,
@@ -655,7 +657,7 @@ test('O64: a tier 3 run whose only failure is units-live :192 is re-run', () => 
   assert.deepEqual(raceTest(failRun([failedRow(UL_FILE, UL_TITLE)]), 3), { file: UL_FILE, title: UL_TITLE });
 });
 
-test('O64: any other failure stops as before: another test alone, :192 with another, with a void, or an error', () => {
+test('O64: a different test failing, an error, a pass, a flaky retry, an inexact title or another tier: no re-run', () => {
   const ul = failedRow(UL_FILE, UL_TITLE);
   const other = failedRow(
     UL_FILE,
@@ -663,9 +665,7 @@ test('O64: any other failure stops as before: another test alone, :192 with anot
   );
   assert.equal(raceTest(failRun([other]), 3), null, 'a different test failing alone');
   assert.equal(raceTest(failRun([failedRow('editor-format.spec.ts', 'x')]), 3), null);
-  assert.equal(raceTest(failRun([ul, other]), 3), null, 'together with another test');
-  assert.equal(raceTest(failRun([other, ul]), 3), null);
-  assert.equal(raceTest(failRun([ul], [{ file: 'x.spec.ts', title: 'y', why: 'compositor' }]), 3), null);
+  assert.equal(raceTest(failRun([other], [{ file: 'x.spec.ts', title: 'y', why: 'compositor' }]), 3), null);
   assert.equal(raceTest({ ...failRun([ul]), outcome: 'error', cause: '1 skipped' }, 3), null);
   assert.equal(raceTest({ ...failRun([]), outcome: 'pass' }, 3), null);
   // named exactly, not by pattern
@@ -674,8 +674,95 @@ test('O64: any other failure stops as before: another test alone, :192 with anot
   assert.equal(raceTest(failRun([failedRow('units-live2.spec.ts', UL_TITLE)]), 3), null);
   assert.equal(raceTest(failRun([{ ...ul, title: `${UL_FILE} > group > ${UL_TITLE}` }]), 3), null);
   assert.equal(raceTest(failRun([{ ...ul, status: 'flaky' }]), 3), null);
+  assert.equal(raceTest(failRun([other, { ...ul, status: 'flaky' }]), 3), null);
   // tier 3 only
-  for (const tier of [0, 1, 2, 4, 5]) assert.equal(raceTest(failRun([ul]), tier), null, `tier ${tier}`);
+  for (const tier of [0, 1, 2, 4, 5])
+    assert.equal(raceTest(failRun([ul, other]), tier), null, `tier ${tier}`);
+});
+
+// O70 (Q188): the re-run-once applies whenever :192 fails in a tier 3 run, whatever else failed; every other failure
+// is still judged by its own rule, and the re-run's result is recorded and printed.
+const UL = { file: UL_FILE, title: UL_TITLE };
+const OTHER = failedRow(
+  UL_FILE,
+  'after Go live the units of the next three cues are made before they are armed',
+);
+const VOID = { file: 'x.spec.ts', title: 'x.spec.ts > y', why: 'compositor' };
+const judged = (failed, voids = []) => ({ ...failRun(failed, voids), cause: `${failed.length} failed` });
+const RERUN_PASS = { outcome: 'pass', exit: 0, min: 0.2, log: 'r.log' };
+const RERUN_FAIL = { outcome: 'fail', status: 'unexpected', error: 'late', exit: 1, min: 0.2, log: 'r.log' };
+
+test('O70: :192 is re-run whenever it fails in tier 3: with another failure, with a void, in any order', () => {
+  const ul = failedRow(UL_FILE, UL_TITLE);
+  assert.deepEqual(raceTest(failRun([ul, OTHER]), 3), UL, 'together with another test');
+  assert.deepEqual(raceTest(failRun([OTHER, ul]), 3), UL);
+  assert.deepEqual(raceTest(failRun([ul], [VOID]), 3), UL, 'together with a voided test');
+  assert.deepEqual(raceTest(failRun([OTHER, ul], [VOID]), 3), UL);
+});
+
+test('O70: :192 and another failure, the re-run passes: the run still stops on the other failure', () => {
+  const ul = failedRow(UL_FILE, UL_TITLE);
+  const o = raceJudge(judged([ul, OTHER]), UL, RERUN_PASS);
+  assert.equal(o.outcome, 'fail');
+  assert.deepEqual(o.failed, [OTHER], 'the other failure is still judged; :192 passed its re-run');
+  assert.equal(t3Action(o), 'blocking-fail');
+  // both results recorded
+  assert.deepEqual(o.o64.test, UL);
+  assert.deepEqual(o.o64.first, ul);
+  assert.equal(o.o64.rerun.outcome, 'pass');
+  assert.equal(o.o64.others, 1);
+  assert.match(o.cause, /1 failed/);
+  assert.match(o.cause, /O64\/O70: .* re-run once alone: pass/);
+});
+
+test('O70: :192 and another failure, the re-run fails: the run stops on both', () => {
+  const ul = failedRow(UL_FILE, UL_TITLE);
+  const o = raceJudge(judged([ul, OTHER]), UL, RERUN_FAIL);
+  assert.equal(o.outcome, 'fail');
+  assert.deepEqual(o.failed, [ul, OTHER]);
+  assert.equal(o.o64.rerun.outcome, 'fail');
+  assert.equal(t3Action(o), 'blocking-fail');
+});
+
+test('O70: :192 and a voided test, the re-run passes: no stop from :192, the void is replaced as before', () => {
+  const ul = failedRow(UL_FILE, UL_TITLE);
+  const o = raceJudge(judged([ul], [VOID]), UL, RERUN_PASS);
+  assert.equal(o.outcome, 'void');
+  assert.deepEqual(o.failed, []);
+  assert.deepEqual(o.voids, [VOID]);
+  assert.equal(o.o64.rerun.outcome, 'pass');
+  assert.equal(t3Action(o), 'void');
+});
+
+test('O70: :192 and a voided test, the re-run fails: the run stops', () => {
+  const ul = failedRow(UL_FILE, UL_TITLE);
+  const o = raceJudge(judged([ul], [VOID]), UL, RERUN_FAIL);
+  assert.equal(o.outcome, 'fail');
+  assert.equal(t3Action(o), 'blocking-fail');
+});
+
+test('O64 under O70: :192 alone, the re-run passes, fails or errs', () => {
+  const ul = failedRow(UL_FILE, UL_TITLE);
+  const pass = raceJudge(judged([ul]), UL, RERUN_PASS);
+  assert.equal(pass.outcome, 'pass');
+  assert.deepEqual(pass.failed, []);
+  assert.deepEqual(pass.o64.first, ul);
+  assert.equal(pass.o64.others, 0);
+  assert.equal(t3Action(pass), 'pass');
+  const fail = raceJudge(judged([ul]), UL, RERUN_FAIL);
+  assert.equal(fail.outcome, 'fail');
+  assert.deepEqual(fail.failed, [ul]);
+  assert.equal(t3Action(fail), 'blocking-fail');
+  const err = raceJudge(judged([ul]), UL, {
+    outcome: 'error',
+    cause: 'no JSON report',
+    exit: 1,
+    min: 0,
+    log: 'r',
+  });
+  assert.equal(err.outcome, 'error');
+  assert.equal(t3Action(err), 'error');
+  assert.equal(t3Action({ outcome: 'error' }), 'error');
 });
 
 test("O64: the re-run is the item's own command (same flags) with the test alone, by file and exact title", () => {
@@ -726,12 +813,20 @@ test("O64: tier 3 re-runs the test with the first run's environment, records bot
   const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
   const t3 = /async function tier3Item\([\s\S]*?\n}\n/.exec(src)?.[0] ?? '';
   assert.match(t3, /raceTest\(o, tier\.n\)/);
+  assert.match(t3, /raceJudge\(o, race, \{/);
+  assert.match(t3, /t3Action\(o\)/);
   assert.match(t3, /exec\(raceRerunCmd\(cmd, race\), rbase, \{[^}]*wide: wide\.length > 0/);
-  assert.match(t3, /o64: \{/);
+  // the run's record carries both results: raceJudge's o64 (first failure, re-run verdict, exit, minutes, log)
+  assert.match(
+    t3,
+    /raceJudge\(o, race, \{ \.\.\.v, exit: rr\.exit, min: rr\.min, log: `\$\{rbase\}\.log` \}\)/,
+  );
+  assert.match(t3, /console\.log\(`GATE: O64 [^`]*the run after the re-run: /);
   assert.match(t3, /console\.log\(\s*`GATE: O64 [^`]*first run: /);
   assert.match(t3, /console\.log\(\s*`GATE: O64 [^`]*re-run alone: /);
   // the run-end carrying both is written after the re-run, so a resume never takes a half-judged item as decided
   assert.ok(t3.indexOf('raceVerdict(') < t3.indexOf("put('run-end'"));
+  assert.ok(t3.indexOf('raceJudge(') < t3.indexOf("put('run-end'"));
 });
 
 // O65 (Q184): arm I's 1080 mutation Run lines (m14e, m26) run without CHROMIUM_KEEP_GL_SWITCHES=1, through

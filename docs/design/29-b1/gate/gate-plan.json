@@ -21,7 +21,7 @@
     ]
   },
   "raceRerun": {
-    "about": "O64 (Q183): units-live.spec.ts:192 is main's race (GateFix12: alone with the gate's flags, main 4c712d2 failed it 1 of 20, the head 0 of 20). In these tiers it is judged under the O18 rule: when it is a run's only failure (every other test passed, no void), it is re-run once, alone, with the run's own command and environment; both results are recorded and printed, and the gate stops only if the re-run fails. Any other failure, or this one with another, stops as before. Named by file and exact title, not by pattern.",
+    "about": "O64 (Q183), O70 (Q188): units-live.spec.ts:192 is main's race (GateFix12: alone with the gate's flags, main 4c712d2 failed it 1 of 20, the head 0 of 20). In these tiers it is judged under the O18 rule: whenever it fails in a run, whatever else failed or was voided there, it is re-run once, alone, with the run's own command and environment. The re-run decides that test only: if it passes, the test leaves the run's failures; if it fails or errs, the run stops. Every other failure is still judged by its own rule (another failure stops; voids are replaced as before). Both results are recorded in the run's ledger record and printed. Named by file and exact title, not by pattern.",
     "tiers": [3],
     "tests": [
       {
