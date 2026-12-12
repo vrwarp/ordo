@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1, 2026-12-07 to 2026-12-12)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, 2026-12-07 to 2026-12-12)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -16,7 +16,61 @@ O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium s
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
 tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
 after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
-of the suite's 3840 part (run without the switch under O61). Nothing in this step fixes a stop.
+of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3.
+Nothing in this step fixes a stop.
+
+## Epoch 16 (O79/O80): attempt 1 at f1413a641f3edc21 (head 5fd9bde): PASSED tiers 0-3
+
+Worktree /home/user/wt/Gate fast-forwarded to 5fd9bde (origin/claude/gallant-cray-w126y8 after O72-O80: Answers23,
+Scout16, Answers24, Answers25); a fresh code key, nothing in the ledger before. Machine `up 28 min`, load 0.94, no
+driver or test process running. `pnpm install --offline`: up to date; `pnpm --filter @ordo/shell electron:install`
+(O78, offline from the local cache): done, the Electron binary present; `node --test gate.test.mjs` 73/73 pass. Driver
+started 19:11:02Z (`gate.mjs run`, preflights passed, plan bf9dca2d5b26257d, base main 4c712d2; output scratchpad
+b1r/gate/driver-1911.out, driver pid 13823 in driver-1911.pid). It exited 0 at 22:55:32Z with `GATE: tiers up to 3
+done at code key f1413a641f3edc21`. Logs are the `f1413a641f3edc21-*` files (231) under scratchpad b1r/gate/logs/.
+Verdict from the ledger (`gate.mjs status`): no stop, no interrupted run, no void, no re-run.
+
+| tier                                                  | status | runs | failures | voids |
+| ----------------------------------------------------- | ------ | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass   | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass   | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | pass   | 439  | 0        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | pass   | 9    | 0        | 0     |
+
+Machine time 223.23 min (this is the key's only attempt).
+
+- Tier 1 (19:11-19:19Z, with the switch): lint 0 (0.07 min), typecheck 0 (1.41), unit 0 (5.86), build 0 (0.85, dist
+  e1221b06445d5d24), bundle 0 (0.00).
+- Tier 0 (19:19-19:59Z, no switch): H-nolo 2.62, L-nolo 0.98, I-nolo 0.33, P1-nolo 0.35, Q 0.39, S7 0.46, stall 0.45,
+  liveSince 0.48, H-lo 1.64, L-lo 1.01, I-lo 0.34, P1-lo 0.39, JK 2.93, M 0.43, N-lo 6.03, N-nolo 6.01, N-3840-nolo
+  6.04, N-3840-lo 6.04 min; mutation sample 0.29 min (unit: a17, a17b, a18, a18a, a4, a6), m11 2.07. Every timing run
+  exited 0. Budget record (19:59:02Z): projection 422 min of 720, verdict ok (spent 47.47).
+- Tier 2 (19:59-22:21Z, with the switch; the 3840 and arm I Run lines without it per O61/O65/O72, printed): all 362
+  unit mutations red and all 29 e2e mutations red, every Expect matched (391 of 391). a19a `red, 2/2 failed` (659 s);
+  o69a `red, 1/1 failed` (130 s); O76's o76a `red, 7/8 failed` (7 s); gf14a and gf14b each `red, 1/17 failed`.
+- Tier 3 (22:21-22:55Z):
+
+  | item              | switch                       | judged | passed | failed | voids | skipped by spec | minutes |
+  | ----------------- | ---------------------------- | ------ | ------ | ------ | ----- | --------------- | ------- |
+  | e2e-chromium      | on                           | 150    | 149    | 0      | 0     | 1 (Pages VM)    | 21.69   |
+  | e2e-chromium-3840 | on (O72: windows not all 2d) | 10     | 10     | 0      | 0     | 0               | 3.17    |
+  | picture-arms      | on                           | 19     | 19     | 0      | 0     | 0               | 4.51    |
+  | picture-arms-3840 | off (O61/O73: renderer=2d)   | 2      | 2      | 0      | 0     | 0               | 0.39    |
+  | phones            | on                           | 37     | 31     | 0      | 0     | 6               | 2.63    |
+  | shell             | on                           | 8      | 8      | 0      | 0     | 0               | 0.51    |
+  | fidelity-pro7     | on                           | -      | exit 0 | -      | -     | -               | 0.19    |
+  | fidelity-census   | on                           | -      | exit 0 | -      | -     | -               | 0.45    |
+  | goldens-local     | on                           | 3 cmds | equal  | 0      | -     | -               | 0.52    |
+  - e2e runs at retries 0. Epoch 15's 3840 stop does not recur: with the switch (O72) the ten 3840 tests all passed.
+    units-live :192 passed in the 1080 suite, so O64/O70's re-run did not apply.
+  - phones' six skips are the specs' own (phone/split (5) and (7), ipad/group's tap-select, ipad/touch's three touch
+    cases), as in Scout16.
+  - goldens-local (O77 root placeholder, O80): golden exit 1 on head and main alike, late-font 0/0, golden:compositor
+    0/0; no differing line. golden:compositor printed `5 case(s) only the head has, each ok`: scaled-opaque,
+    scaled-fade, scaled-fractional, scaled-over-sprite, scaled-hole-over-sprite (each `ref 0.000% ... 2d vs ref
+    0.000%`). As the record says, equal means no change seen against main, not a pass of the pinned-container job.
+
+Nothing was fixed, loosened or re-run in this step. Tiers 4 and 5 are not part of this group and did not run.
 
 ## Epoch 15 (O71): attempt 1 at e78dc5b36d8d1971 (head 191b28c): STOPPED at tier 3 on e2e-chromium-3840 (void cap: 5 voids in 10, cap 2)
 
