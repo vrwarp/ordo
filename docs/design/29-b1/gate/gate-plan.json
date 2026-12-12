@@ -20,6 +20,10 @@
       "prerender.spec.ts > arm I: no live job waits behind picture work (real decodes, jumps in pairs)"
     ]
   },
+  "renderer2d": {
+    "about": "O72 (Q189), O73 (Q190): O61 and O65 are narrowed to runs whose windows are all renderer=2d. A run of tiers 1-3 drops the keys of `env` only when O61 (a 3840 test) or O65 (arm I's mutation Run line) asks for it AND every test it selects is in one of these spec files, whose output windows are all renderer=2d (the picture arms: e2e/prerender-arms.ts opens every window with `test=1&renderer=2d`; gate.test.mjs pins it). A run that selects any other test (one that may open a renderer=webgpu window, at any size: e2e-chromium-3840 included) keeps the switch, as CI does (GateFix15: without it this container's Chromium has no shared-image backing for a WebGPU swap chain). picture-arms-3840 stays without it (O73). The driver prints, for each run that keeps the switch under O72, the tests not in these files.",
+    "files": ["prerender.spec.ts", "prerender-lo.spec.ts"]
+  },
   "raceRerun": {
     "about": "O64 (Q183), O70 (Q188): units-live.spec.ts:192 is main's race (GateFix12: alone with the gate's flags, main 4c712d2 failed it 1 of 20, the head 0 of 20). In these tiers it is judged under the O18 rule: whenever it fails in a run, whatever else failed or was voided there, it is re-run once, alone, with the run's own command and environment. The re-run decides that test only: if it passes, the test leaves the run's failures; if it fails or errs, the run stops. Every other failure is still judged by its own rule (another failure stops; voids are replaced as before). Both results are recorded in the run's ledger record and printed. Named by file and exact title, not by pattern.",
     "tiers": [3],
@@ -114,7 +118,7 @@
         {
           "id": "e2e-chromium-3840",
           "kind": "playwright",
-          "about": "O61: the tests of e2e-chromium tagged @w3840 (a 3840 window), without the switch.",
+          "about": "O61: the tests of e2e-chromium tagged @w3840 (a 3840 window). O72: they open renderer=webgpu windows (none is in renderer2d.files), so this part keeps the switch, as CI does.",
           "cmd": "ORDO_E2E_NO_PICTURE_ARMS=1 pnpm e2e --project=chromium --grep '@w3840(\\s|$)' --grep-invert '@nightly(\\s|$)' --retries=0 --forbid-only --reporter=list,json",
           "estMin": 12
         },
@@ -131,7 +135,7 @@
           "id": "picture-arms-3840",
           "kind": "playwright",
           "everyListed": true,
-          "about": "O61: the untagged-by-@nightly arms with a 3840 window (arm Q, arm Q2), without the switch; every listed arm ran and passed.",
+          "about": "O61, O73: the untagged-by-@nightly arms with a 3840 window (arm Q, arm Q2), without the switch (their windows are all renderer=2d: renderer2d.files); every listed arm ran and passed.",
           "list": "pnpm e2e --list --project=chromium --grep '@w3840(\\s|$)' --grep-invert '@nightly(\\s|$)' e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
           "cmd": "pnpm e2e --project=chromium --grep '@w3840(\\s|$)' --grep-invert '@nightly(\\s|$)' --retries=0 --forbid-only --reporter=list,json e2e/prerender.spec.ts e2e/prerender-lo.spec.ts",
           "estMin": 6

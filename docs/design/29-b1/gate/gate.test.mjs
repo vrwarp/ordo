@@ -18,7 +18,9 @@ import {
   attemptOf,
   baselineVoid,
   docsLintPreflight,
+  dropsSwitch,
   envLine,
+  gpuIn,
   judgePlaywright,
   listCmdOf,
   logBaseOf,
@@ -36,6 +38,7 @@ import {
   reopenRefusal,
   runEnv,
   status,
+  suiteSelection,
   switchLine,
   switchOn,
   t3Action,
@@ -815,7 +818,8 @@ test("O64: tier 3 re-runs the test with the first run's environment, records bot
   assert.match(t3, /raceTest\(o, tier\.n\)/);
   assert.match(t3, /raceJudge\(o, race, \{/);
   assert.match(t3, /t3Action\(o\)/);
-  assert.match(t3, /exec\(raceRerunCmd\(cmd, race\), rbase, \{[^}]*wide: wide\.length > 0/);
+  // the first run's switch (O61 narrowed by O72: the same wide and gpu selection as the first run)
+  assert.match(t3, /exec\(raceRerunCmd\(cmd, race\), rbase, \{[^}]*wide: dropsSwitch\(wide, \[\], gpu\)/);
   // the run's record carries both results: raceJudge's o64 (first failure, re-run verdict, exit, minutes, log)
   assert.match(
     t3,
@@ -911,4 +915,126 @@ test("O65: tier 3's suites keep O61's selection only (arm I in picture-arms keep
   const t3 = /async function tier3Item\([\s\S]*?\n}\n/.exec(src)?.[0] ?? '';
   assert.doesNotMatch(t3, /o65/i);
   assert.deepEqual(o65Titles('ORDO_CI=1 pnpm test', ROOT_DIR), []);
+});
+
+// O72 (Q189), O73 (Q190): O61 and O65 narrowed to runs whose windows are all renderer=2d (GateFix15: without the switch
+// this container's Chromium cannot present a renderer=webgpu canvas at any size). Declared in the plan's renderer2d.
+const RENDERER_2D = ['prerender.spec.ts', 'prerender-lo.spec.ts'];
+const MIXED = JSON.stringify({
+  suites: [
+    { file: 'prerender.spec.ts', specs: [{ title: 'arm Q: q', tags: ['w3840'] }] },
+    { file: 'pptx-native.spec.ts', specs: [{ title: 'an imported deck', tags: ['w3840'] }] },
+  ],
+});
+
+test('O72: the plan declares the spec files whose windows are all renderer=2d: the picture arms', () => {
+  assert.deepEqual(PLAN_JSON.renderer2d?.files, RENDERER_2D);
+});
+
+test('O72: every output window the declared files open is renderer=2d (e2e/prerender-arms.ts, the only helper)', () => {
+  const e2e = new URL('../../../../e2e/', import.meta.url);
+  for (const f of RENDERER_2D) {
+    const src = readFileSync(new URL(f, e2e), 'utf8');
+    // a spec file opens no window itself: its arms come from prerender-arms.ts
+    assert.doesNotMatch(src, /roleWindow|newPage|\.goto\(|renderer=|pptxlive/, f);
+    assert.match(src, /from '\.\/prerender-arms\.ts'/, f);
+  }
+  const arms = readFileSync(new URL('prerender-arms.ts', e2e), 'utf8');
+  assert.doesNotMatch(arms, /newPage|\.goto\(/);
+  const renderers = arms.match(/renderer=\w+/g) ?? [];
+  assert.ok(renderers.length >= 6, String(renderers.length));
+  assert.deepEqual([...new Set(renderers)], ['renderer=2d']);
+  // every window query starts with test=1 and names renderer=2d
+  const queries = arms.match(/['`]test=1[^'`]*['`]/g) ?? [];
+  assert.ok(queries.length >= 6, String(queries.length));
+  for (const q of queries) assert.match(q, /^['`]test=1&renderer=2d&/, q);
+});
+
+test('O72: the tests of a listing outside renderer2d.files', () => {
+  assert.deepEqual(gpuIn(`a line first\n${MIXED}`), ['pptx-native.spec.ts > an imported deck']);
+  assert.deepEqual(gpuIn(LISTED), []);
+  assert.deepEqual(gpuIn(JSON.stringify({ suites: [] })), []);
+});
+
+test('O72: a run drops the switch only when O61 or O65 asks and every test it selects is renderer=2d', () => {
+  const q = ['prerender.spec.ts > arm Q: q'];
+  const gpu = ['pptx-native.spec.ts > an imported deck'];
+  assert.equal(dropsSwitch(q, [], []), true);
+  assert.equal(dropsSwitch([], [ARM_I], []), true);
+  assert.equal(dropsSwitch(q, [], gpu), false);
+  assert.equal(dropsSwitch([], [ARM_I], gpu), false);
+  assert.equal(dropsSwitch([], [], []), false);
+  assert.equal(dropsSwitch([], [], gpu), false);
+  for (const tier of [1, 2, 3]) {
+    assert.equal(switchOn(tier, dropsSwitch(q, [], gpu)), true, `tier ${tier}`);
+    assert.equal(switchOn(tier, dropsSwitch(q, [], [])), false, `tier ${tier}`);
+  }
+});
+
+test("O72: a mutation's MUTATE_RUN_ENV keeps the switch for a 3840 or arm I Run line that selects a webgpu test", () => {
+  const runs = [{ text: M18E_Q2 }, { text: M14E }, { text: 'mixed' }];
+  const wideOf = (text) => (text === M18E_Q2 || text === 'mixed' ? ['prerender.spec.ts > arm Q2: y'] : []);
+  const o65Of = (text) => (text === M14E ? [ARM_I] : []);
+  const gpuOf = (text) => (text === 'mixed' ? ['pptx-native.spec.ts > an imported deck'] : []);
+  assert.deepEqual(mutRunEnv(runs, wideOf, 2, o65Of, gpuOf), {
+    [M18E_Q2]: { CHROMIUM_KEEP_GL_SWITCHES: null },
+    [M14E]: { CHROMIUM_KEEP_GL_SWITCHES: null },
+  });
+});
+
+test('O72: the switch line names the tests that kept the switch on', () => {
+  assert.equal(
+    switchLine(
+      't3 e2e-chromium-3840',
+      3,
+      ['a.spec.ts > x', 'b.spec.ts > y'],
+      [],
+      ['a.spec.ts > x', 'b.spec.ts > y'],
+    ),
+    'GATE: t3 e2e-chromium-3840: CHROMIUM_KEEP_GL_SWITCHES=1 on (O72: 2 tests outside renderer2d.files (windows not all renderer=2d): a.spec.ts > x; b.spec.ts > y)',
+  );
+  assert.equal(
+    switchLine('t2 x Run "y"', 2, [], [ARM_I], ['a.spec.ts > x']),
+    'GATE: t2 x Run "y": CHROMIUM_KEEP_GL_SWITCHES=1 on (O72: 1 test outside renderer2d.files (windows not all renderer=2d): a.spec.ts > x)',
+  );
+  assert.equal(
+    switchLine('t0 N-3840-nolo', 0, ['a.spec.ts > x'], [], ['a.spec.ts > x']),
+    'GATE: t0 N-3840-nolo: CHROMIUM_KEEP_GL_SWITCHES off (O41: tier 0)',
+  );
+});
+
+// The real selections (Playwright at this head, the driver's own functions). Slow: one listing per suite or Run line.
+test('O72, O73: tier 3: e2e-chromium-3840 keeps the switch, picture-arms-3840 drops it', () => {
+  const t3 = Object.fromEntries(PLAN_JSON.tiers.find((t) => t.n === 3).items.map((i) => [i.id, i]));
+  const wideSuite = suiteSelection(t3['e2e-chromium-3840'].cmd, ROOT_DIR);
+  assert.equal(wideSuite.wide.length, 10);
+  assert.deepEqual(wideSuite.gpu, wideSuite.wide);
+  assert.equal(switchOn(3, dropsSwitch(wideSuite.wide, [], wideSuite.gpu)), true);
+  const arms = suiteSelection(t3['picture-arms-3840'].cmd, ROOT_DIR);
+  assert.equal(arms.wide.length, 2);
+  assert.deepEqual(arms.gpu, []);
+  assert.equal(switchOn(3, dropsSwitch(arms.wide, [], arms.gpu)), false);
+  // the 1080 suite keeps it as before
+  const narrow = suiteSelection(t3['e2e-chromium'].cmd, ROOT_DIR);
+  assert.deepEqual(narrow.wide, []);
+  assert.equal(switchOn(3, dropsSwitch(narrow.wide, [], narrow.gpu)), true);
+  // tier3Item reads the suite's selection through suiteSelection and passes its gpu tests on
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const t3src = /async function tier3Item\([\s\S]*?\n}\n/.exec(src)?.[0] ?? '';
+  assert.match(t3src, /suiteSelection\(cmd\)/);
+  assert.match(t3src, /runPlain\(tier\.n, item, 0, \{\n\s+cmd,\n\s+wide,\n\s+gpu,/);
+  assert.match(t3src, /wide: dropsSwitch\(wide, \[\], gpu\)/);
+});
+
+test("O72: the O61 and O65 mutation Run lines (gf11c, gf11f, m17, m18e's Q2, o33, m14e, m26) still drop it", async () => {
+  const ids = ['gf11c', 'gf11f', 'm17', 'm18e', 'o33', 'm14e', 'm26'];
+  const { runLines, spec } = await mutRunLines(ids, 2, ROOT_DIR);
+  const off = runLines.filter((x) => x.gl === 'off');
+  assert.deepEqual([...new Set(off.map((x) => x.id))].sort(), [...ids].sort());
+  for (const x of off) {
+    assert.deepEqual(x.gpu, [], x.id);
+    assert.deepEqual(spec[x.text], { CHROMIUM_KEEP_GL_SWITCHES: null }, x.id);
+  }
+  // m18e's S7c line selects no 3840 or arm I test: on, as before
+  assert.equal(runLines.find((x) => x.text === M18E_S7C)?.gl, 'on');
 });

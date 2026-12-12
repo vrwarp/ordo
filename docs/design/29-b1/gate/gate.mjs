@@ -178,12 +178,22 @@ const SWITCH = () =>
     .join(' ');
 const SWITCH_KEYS = () => Object.keys(PLAN.env ?? {}).join(', ');
 /**
- * The line printed for every run (`name`), with the tests that turned the switch off: the 3840 ones (`wide`, O61) or,
- * for a tier-2 mutation Run line, the plan's `mutationSwitchOff` tests it selects (`o65`, O65: arm I).
+ * O72 (Q189), O73 (Q190): a run drops the switch only when O61 (`wide`: its 3840 tests) or O65 (`o65`: arm I's
+ * mutation Run line) asks for it and no test it selects lies outside the plan's `renderer2d.files` (`gpu`: the tests
+ * that may open a renderer=webgpu window, which this container's Chromium cannot present without the switch).
  */
-export const switchLine = (name, tier, wide, o65 = []) =>
-  switchOn(tier, wide.length > 0 || o65.length > 0)
-    ? `GATE: ${name}: ${SWITCH()} on (O39, O61: 1080 only)`
+export const dropsSwitch = (wide, o65 = [], gpu = []) =>
+  (wide.length > 0 || o65.length > 0) && gpu.length === 0;
+/**
+ * The line printed for every run (`name`), with the tests that turned the switch off: the 3840 ones (`wide`, O61) or,
+ * for a tier-2 mutation Run line, the plan's `mutationSwitchOff` tests it selects (`o65`, O65: arm I); or, when O61 or
+ * O65 asked for it but the run also selects tests outside `renderer2d.files` (`gpu`), those tests (O72: kept on).
+ */
+export const switchLine = (name, tier, wide, o65 = [], gpu = []) =>
+  switchOn(tier, dropsSwitch(wide, o65, gpu))
+    ? (wide.length > 0 || o65.length > 0) && gpu.length > 0
+      ? `GATE: ${name}: ${SWITCH()} on (O72: ${gpu.length} test${gpu.length === 1 ? '' : 's'} outside renderer2d.files (windows not all renderer=2d): ${gpu.join('; ')})`
+      : `GATE: ${name}: ${SWITCH()} on (O39, O61: 1080 only)`
     : !(PLAN.envTiers ?? []).includes(tier)
       ? `GATE: ${name}: ${SWITCH_KEYS()} off (O41: tier ${tier})`
       : wide.length
@@ -213,7 +223,7 @@ function listedIn(out) {
   }
   const rows = [];
   const walk = (x, file) => {
-    for (const sp of x.specs ?? []) rows.push({ name: `${file} > ${sp.title}`, tags: sp.tags ?? [] });
+    for (const sp of x.specs ?? []) rows.push({ file, name: `${file} > ${sp.title}`, tags: sp.tags ?? [] });
     for (const c of x.suites ?? []) walk(c, file);
   };
   for (const x of j.suites ?? []) walk(x, x.file);
@@ -232,6 +242,13 @@ export function o65In(out) {
   return listedIn(out)
     .map((r) => r.name)
     .filter((n) => named.includes(n));
+}
+/** O72: the tests of a JSON listing outside the plan's `renderer2d.files` (windows not all renderer=2d). */
+export function gpuIn(out) {
+  const files = PLAN.renderer2d?.files ?? [];
+  return listedIn(out)
+    .filter((r) => !files.includes(r.file))
+    .map((r) => r.name);
 }
 /** Playwright's JSON listing of `cmd`'s own selection in `cwd`, or null for a command that is not Playwright. */
 function listingOf(cmd, cwd = ROOT) {
@@ -252,6 +269,11 @@ export function wideTitles(cmd, cwd = ROOT) {
   const out = listingOf(cmd, cwd);
   return out === null ? [] : taggedIn(out);
 }
+/** A suite's 3840 tests (O61) and its tests outside `renderer2d.files` (O72), from one listing of `cmd`. */
+export function suiteSelection(cmd, cwd = ROOT) {
+  const out = listingOf(cmd, cwd);
+  return out === null ? { wide: [], gpu: [] } : { wide: taggedIn(out), gpu: gpuIn(out) };
+}
 /** O65: the plan's `mutationSwitchOff` tests `cmd` selects ([] for a command that is not Playwright). */
 export function o65Titles(cmd, cwd = ROOT) {
   const out = listingOf(cmd, cwd);
@@ -259,14 +281,15 @@ export function o65Titles(cmd, cwd = ROOT) {
 }
 /**
  * A mutation's MUTATE_RUN_ENV (tools/mutate.mjs): its Run lines that open a 3840 window (`wideOf(text)` non-empty, O61)
- * or select a test of the plan's `mutationSwitchOff` (`o65Of(text)` non-empty, O65: arm I) run without the plan's env
- * keys in tiers 1-3; {} otherwise (no Run changes, and tier 0's sample is O41's).
+ * or select a test of the plan's `mutationSwitchOff` (`o65Of(text)` non-empty, O65: arm I), and select no test outside
+ * `renderer2d.files` (`gpuOf(text)` empty, O72), run without the plan's env keys in tiers 1-3; {} otherwise (no Run
+ * changes, and tier 0's sample is O41's).
  */
-export function mutRunEnv(runs, wideOf, tier, o65Of = () => []) {
+export function mutRunEnv(runs, wideOf, tier, o65Of = () => [], gpuOf = () => []) {
   if (!(PLAN.envTiers ?? []).includes(tier)) return {};
   const out = {};
   for (const r of runs)
-    if (wideOf(r.text).length || o65Of(r.text).length)
+    if (dropsSwitch(wideOf(r.text), o65Of(r.text), gpuOf(r.text)))
       out[r.text] = Object.fromEntries(Object.keys(PLAN.env ?? {}).map((k) => [k, null]));
   return out;
 }
@@ -524,7 +547,9 @@ async function runPlain(tier, item, idx, opts = {}) {
   const t = tries(mine(), tier, item.id, idx) + 1;
   const base = logBase(tier, item.id, idx, t);
   const wide = opts.wide ?? [];
-  console.log(switchLine(`t${tier} ${item.id}`, tier, wide));
+  const gpu = opts.gpu ?? [];
+  const drop = dropsSwitch(wide, [], gpu);
+  console.log(switchLine(`t${tier} ${item.id}`, tier, wide, [], gpu));
   put('run-start', {
     tier,
     item: item.id,
@@ -532,13 +557,14 @@ async function runPlain(tier, item, idx, opts = {}) {
     try: t,
     log: `${base}.log`,
     load1: loadOf(),
-    gl: switchOn(tier, wide.length > 0) ? 'on' : 'off',
+    gl: switchOn(tier, drop) ? 'on' : 'off',
     ...(wide.length ? { wide } : {}),
+    ...(wide.length && gpu.length ? { o72: gpu } : {}),
     ...(opts.runLines?.length ? { runLines: opts.runLines } : {}),
   });
   // a mutation chunk's per-Run environment (tools/mutate.mjs MUTATE_RUN_ENV), never one the caller had set
   const env = opts.mutRunEnv ? { ...opts.env, MUTATE_RUN_ENV: JSON.stringify(opts.mutRunEnv) } : opts.env;
-  const r = await exec(opts.cmd ?? item.cmd, base, { ...opts, env, tier, wide: wide.length > 0 });
+  const r = await exec(opts.cmd ?? item.cmd, base, { ...opts, env, tier, wide: drop });
   return { r, base, t };
 }
 const loadOf = () => Number(readFileSync('/proc/loadavg', 'utf8').split(' ')[0]);
@@ -705,7 +731,7 @@ async function mutChunk(tier, chunkId, ids) {
     return stop(tier, chunkId, 0, 'error', String(e.message ?? e).slice(0, 600));
   }
   for (const x of runLines)
-    console.log(switchLine(`t${tier} ${chunkId} ${x.id} Run "${x.text}"`, tier, x.wide, x.o65));
+    console.log(switchLine(`t${tier} ${chunkId} ${x.id} Run "${x.text}"`, tier, x.wide, x.o65, x.gpu));
   rmSync(join(wt, 'test-results/mutations.json'), { force: true });
   rmSync(join(wt, 'test-results/mutate-baseline'), { recursive: true, force: true });
   const { r, base, t } = await runPlain(tier, item, 0, {
@@ -717,6 +743,7 @@ async function mutChunk(tier, chunkId, ids) {
       text: x.text,
       gl: x.gl,
       ...(x.o65.length ? { o65: x.o65 } : {}),
+      ...((x.wide.length || x.o65.length) && x.gpu.length ? { o72: x.gpu } : {}),
     })),
   });
   let rows = [];
@@ -795,12 +822,18 @@ export async function mutRunLines(ids, tier, wt) {
   const listed = (text) => {
     if (!cache.has(text)) {
       const out = listingOf(text, wt);
-      cache.set(text, out === null ? { wide: [], o65: [] } : { wide: taggedIn(out), o65: o65In(out) });
+      cache.set(
+        text,
+        out === null
+          ? { wide: [], o65: [], gpu: [] }
+          : { wide: taggedIn(out), o65: o65In(out), gpu: gpuIn(out) },
+      );
     }
     return cache.get(text);
   };
   const wideOf = (text) => listed(text).wide;
   const o65Of = (text) => listed(text).o65;
+  const gpuOf = (text) => listed(text).gpu;
   const runs = ids.flatMap((id) =>
     parseHeader(readFileSync(join(wt, 'tools/mutations', `${id}.patch`), 'utf8'), id).runs.map((r) => ({
       id,
@@ -810,10 +843,10 @@ export async function mutRunLines(ids, tier, wt) {
   const runLines = runs
     .filter((r) => listCmdOf(r.text))
     .map((r) => {
-      const { wide, o65 } = listed(r.text);
-      return { ...r, wide, o65, gl: switchOn(tier, wide.length > 0 || o65.length > 0) ? 'on' : 'off' };
+      const { wide, o65, gpu } = listed(r.text);
+      return { ...r, wide, o65, gpu, gl: switchOn(tier, dropsSwitch(wide, o65, gpu)) ? 'on' : 'off' };
     });
-  return { runLines, spec: mutRunEnv(runs, wideOf, tier, o65Of) };
+  return { runLines, spec: mutRunEnv(runs, wideOf, tier, o65Of, gpuOf) };
 }
 
 function mutChunks(st) {
@@ -872,16 +905,19 @@ async function tier3Item(tier, item, pinned) {
     }
     const cmd =
       item.kind === 'playwright' ? `${item.cmd}${files.length ? ` ${files.join(' ')}` : ''}` : item.cmd;
-    // O61: the run's own selection, listed: one that opens a 3840 window runs without the switch.
+    // O61, O72: the run's own selection, listed: one that opens a 3840 window and selects only tests of
+    // renderer2d.files runs without the switch; any other test (a renderer=webgpu window) keeps it on.
     let wide = [];
+    let gpu = [];
     try {
-      wide = wideTitles(cmd);
+      ({ wide, gpu } = suiteSelection(cmd));
     } catch (e) {
       return stop(tier.n, item.id, 0, 'error', String(e.message ?? e).slice(0, 600));
     }
     const { r } = await runPlain(tier.n, item, 0, {
       cmd,
       wide,
+      gpu,
       env: item.kind === 'playwright' ? { PLAYWRIGHT_JSON_OUTPUT_FILE: `${base}.json` } : {},
     });
     let o;
@@ -910,10 +946,10 @@ async function tier3Item(tier, item, pinned) {
         `GATE: O64 t${tier.n} ${item.id}: first run: ${name} failed${others || o.voids.length ? ` with ${others} other failure(s) and ${o.voids.length} void(s)` : ' alone'} (${o.passed} of ${o.judged} passed): ${first.error.replace(/\s+/g, ' ').slice(0, 200)}`,
       );
       const rbase = `${base}-o64`;
-      console.log(switchLine(`t${tier.n} ${item.id} O64 re-run`, tier.n, wide));
+      console.log(switchLine(`t${tier.n} ${item.id} O64 re-run`, tier.n, wide, [], gpu));
       const rr = await exec(raceRerunCmd(cmd, race), rbase, {
         tier: tier.n,
-        wide: wide.length > 0,
+        wide: dropsSwitch(wide, [], gpu),
         env: { PLAYWRIGHT_JSON_OUTPUT_FILE: `${rbase}.json` },
       });
       let rep = null;
@@ -1237,16 +1273,18 @@ if (cmd === 'status' || cmd === 'summary') {
   put('reopen', { decision, plan: planHash, cause });
   console.log(`GATE: new attempt at ${KEY} after ${decision}; plan ${planHash}`);
 } else if (cmd === 'wide') {
-  // O61, O65: every Playwright run of tiers 1-3 (tier 3's suites, every mutation's Run lines) and its switch.
+  // O61, O65, O72: every Playwright run of tiers 1-3 (tier 3's suites, every mutation's Run lines) and its switch.
   const ids = sh('ls tools/mutations/*.patch')
     .out.split('\n')
     .filter(Boolean)
     .map((p) => p.replace(/^.*\//, '').replace(/\.patch$/, ''));
   for (const t of PLAN.tiers.filter((x) => (PLAN.envTiers ?? []).includes(x.n) && x.items))
-    for (const i of t.items.filter((x) => x.cmd && listCmdOf(x.cmd)))
-      console.log(switchLine(`t${t.n} ${i.id}`, t.n, wideTitles(i.cmd)));
+    for (const i of t.items.filter((x) => x.cmd && listCmdOf(x.cmd))) {
+      const { wide, gpu } = suiteSelection(i.cmd);
+      console.log(switchLine(`t${t.n} ${i.id}`, t.n, wide, [], gpu));
+    }
   mutRunLines(ids, 2, ROOT).then(({ runLines }) => {
-    for (const x of runLines) console.log(switchLine(`t2 ${x.id} Run "${x.text}"`, 2, x.wide, x.o65));
+    for (const x of runLines) console.log(switchLine(`t2 ${x.id} Run "${x.text}"`, 2, x.wide, x.o65, x.gpu));
   });
 } else if (cmd) {
   console.error('usage: gate.mjs run | status [key] [--json] | summary [key] | reopen <decision> | wide');
