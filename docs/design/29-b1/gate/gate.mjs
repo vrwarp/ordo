@@ -1044,11 +1044,15 @@ async function tier3Item(tier, item, pinned) {
   }
 }
 
+/** The /proc/loadavg line (`0.26 0.21 0.09 2/172 4019`) that `exec` writes before the command runs. */
+const LOADAVG_LINE = /^\d+\.\d+ \d+\.\d+ \d+\.\d+ \d+\/\d+ \d+$/;
+
 /**
  * A golden command's output as goldens-local compares it: timing figures and timestamps removed, blank lines and
  * pnpm's script banner dropped, and (O77) each worktree root in `roots` (head and main) written as one placeholder,
  * the longest first (/home/user/wt/Gate-main holds /home/user/wt/Gate): pnpm's failure line and an image folder print
- * the root, so identical results of the two worktrees must compare equal.
+ * the root, so identical results of the two worktrees must compare equal. (O80) The /proc/loadavg line `exec` writes
+ * at the top of each log is the driver's, not the command's output, and is dropped.
  */
 export function goldenNorm(s, roots) {
   const byLength = [...roots].filter(Boolean).sort((a, b) => b.length - a.length);
@@ -1056,7 +1060,7 @@ export function goldenNorm(s, roots) {
     .split('\n')
     .map((l) => byLength.reduce((x, r) => x.split(r).join('<worktree>'), l))
     .map((l) => l.replace(/\d+(\.\d+)?\s?(ms|s|min)\b/g, '#').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '#'))
-    .filter((l) => !/^\s*$/.test(l) && !/^> /.test(l))
+    .filter((l) => !/^\s*$/.test(l) && !/^> /.test(l) && !LOADAVG_LINE.test(l))
     .join('\n');
 }
 

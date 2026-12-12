@@ -174,7 +174,7 @@
         {
           "id": "goldens-local",
           "kind": "goldens",
-          "about": "No Docker daemon: the three golden commands at head and in a worktree of origin/main, outputs compared line by line after removing timing figures; equal = no change seen (not a pass); the pinned-container CI job is the gate.",
+          "about": "No Docker daemon: the three golden commands at head and in a worktree of origin/main, outputs compared line by line after removing timing figures (and the driver's loadavg line), a head-only case line reading ok counted as a new passing case (O80, printed with its count); equal = no change seen (not a pass); the pinned-container CI job is the gate.",
           "mainWorktree": "/home/user/wt/Gate-main",
           "cmds": [
             "pnpm --filter @ordo/renderer golden",

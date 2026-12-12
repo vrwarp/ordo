@@ -1273,6 +1273,17 @@ test('O80: goldens-local counts a head-only passing case as equal; any other dif
   );
 });
 
+test("O80: goldens-local drops the /proc/loadavg line the driver's exec writes at the top of each log", () => {
+  const body = ['> @ordo/renderer@0.1.0 late-font /wt/A/packages/renderer', '', '  late-font: ok in 12 ms'];
+  const head = goldenNorm(['0.26 0.21 0.09 2/172 4019', ...body].join('\n'), ['/wt/A', '/wt/B']);
+  const main = goldenNorm(['0.48 0.26 0.10 1/176 4150', ...body].join('\n'), ['/wt/A', '/wt/B']);
+  assert.equal(head, '  late-font: ok in #');
+  assert.deepEqual(goldenCompare(head, main, 0, 0), { equal: true, added: [] });
+  // only that exact shape is dropped: a case line holding numbers stays
+  assert.equal(goldenNorm('  0.26 0.21 0.09 2/172 4019: ok', []), '  0.26 0.21 0.09 2/172 4019: ok');
+  assert.equal(goldenNorm('0.26 0.21 0.09 2/172', []), '0.26 0.21 0.09 2/172');
+});
+
 test("O78: the plan's shell part requires the Electron binary; a missing required file refuses the start", () => {
   const plan = JSON.parse(readFileSync(new URL('./gate-plan.json', import.meta.url), 'utf8'));
   const shell = plan.tiers.find((t) => t.n === 3).items.find((i) => i.id === 'shell');
