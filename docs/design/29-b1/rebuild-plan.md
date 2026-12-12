@@ -243,6 +243,7 @@ Each mutation is a committed patch under tools/mutations/<id>.patch applied by a
 | gf13c | asset worker picture glue    | a stand-in the lanes drop unstarted never ends its queue entry (the stand-in slot held for ever)                                                             | asset worker GateFix13 stand-in case                        |
 | gf14a | engine frame skip            | a frame with a flip pending under the GO guard is drawn though it shows nothing new (gate epoch 14, sw2-seams A: the due flip late)                          | engine.idle GateFix14 not-due case                          |
 | gf14b | engine frame skip            | a frame not drawn while a flip waits under the GO guard leaves its checkpoint open (bitmaps let go are never closed)                                         | engine.idle GateFix14 commit case                           |
+| o69a  | operator hand-back           | the operator never reconciles with the hub's state in fallback (the hand-back never completes; O69)                                                          | chaos-operator: core dies during the hand-back              |
 
 Unit-only items that remain (listed in the PR as pins, not proofs): the contract-order pin between link send order and stack behaviour on the fakes (real pair covered by C1-int), A2b/U6-style stack cases not reproducible end to end, and anything else the review lens 4 finds without an e2e.
 

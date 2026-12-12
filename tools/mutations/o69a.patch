@@ -1,0 +1,17 @@
+o69a: (O69, Q187) the operator never reconciles with the hub's state while it is the fallback authority: the hub comes back and welcomes it, but the hand-back never starts its adopt and the hub never becomes the authority again. Red: e2e/chaos-operator.spec.ts 'the core dies while handing the service back to the hub: ...' (the hand-back by the restarted core never comes), against O69's probe.
+Build: pnpm -s build
+Run: pnpm mutate o69a -- taskset -c 0,1 pnpm -s exec playwright test e2e/chaos-operator.spec.ts --project=chromium --retries=0 -g "handing the service back" --reporter=list,json
+Expect: chaos-operator\.spec\.ts > the core dies while handing the service back to the hub: the hub ends up with the operator state
+
+diff --git a/apps/operator/src/lib/liveCore.ts b/apps/operator/src/lib/liveCore.ts
+index 2105d00..2e11900 100644
+--- a/apps/operator/src/lib/liveCore.ts
++++ b/apps/operator/src/lib/liveCore.ts
+@@ -256,7 +256,6 @@ export class LiveCore {
+ 
+   onState(state: LiveState): void {
+     if (this.authority === 'fallback') {
+-      this.reconcileWith(state);
+       return;
+     }
+     this.awaitingResync = false;
