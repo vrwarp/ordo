@@ -101,6 +101,11 @@ import { PictureLink, type PicturedSlide } from './picture-link.ts';
 import type { ArmHSwitches } from './switches.ts';
 
 const DELIVERED_GRACE_MS = 1500;
+/**
+ * A delivered key a held report does not show is taken as let go (evicted) once it was delivered this long ago: the
+ * render worker reports held keys within 40 ms of a change, so a report this late would show it if it were held.
+ */
+const DELIVERED_REPORT_MS = 250;
 const ERROR_RETRY_MS = 3000;
 const STATE_CACHE_MAX_AGE_MS = 12 * 3600_000;
 /**
@@ -332,6 +337,8 @@ export class LinkCore {
   /** B1 link trace (O9: records only in test mode). */
   private readonly trace: LinkTrace;
   private delivered = new Map<string, number>();
+  /** GateFix17: the look again at delivered keys a held report did not show while they were young (`pruneDelivered`). */
+  private deliveredTimer?: ReturnType<typeof setTimeout>;
   /** Arm errors by key; the key is not tried again before `until`. */
   private errors = new Map<string, { error: string; at: number; until: number }>();
   /** Consecutive "file unavailable" failures per key (backoff; never quarantined). */
@@ -1391,6 +1398,18 @@ export class LinkCore {
       const lp = live[name] as LayerPlan<{ key: string }>;
       const raced = name === 'slide' && !!livePic;
       if (!raced) this.ensureContent(name, lp, live, state, 'live');
+      // GateFix17: the layer's flip is sent before the armed cue's job of the layer. The asset worker posts a drawn
+      // job straight to the render worker, so the armed cue's content sent before the flip could reach the render
+      // worker first: with no flip pending yet, it took the armed stack from the GO's content, which the flip then
+      // waited for (gate epoch 17, arm J's ?picture=off window: a GO never drawn). Sent first, the flip is pending
+      // when that content comes, and the stack queues it behind the flip's target (`LayerStack.offer`).
+      if (!raced && !this.companionHeld(livePic, lp.key)) {
+        // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
+        // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
+        // would be seen half-done. Cuts, until the screen is covered by the renderer again.
+        const fade = this.awaitingCover ? 0 : lp.fadeMs;
+        this.sendFlip(name, this.shown(lp.key), lp.at, fade, name === 'slide' ? live.slideCue : -1);
+      }
       const ap = armed?.[name] as LayerPlan<{ key: string }> | undefined;
       // Q148: the next cue's live-drawn slide stays armed until the render worker holds its picture (a GO then shows
       // the picture if held, else this slide at once); once the picture is held it is released.
@@ -1398,19 +1417,6 @@ export class LinkCore {
         this.ensureContent(name, ap, armed!, state, 'armed');
       else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
         this.releaseJob(ap.key);
-      if (raced) continue;
-      // Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`).
-      if (
-        livePic &&
-        this.pictures!.holdsCompanions(livePic.cue) &&
-        (this.shown(lp.key) === '' || this.heldSet.has(this.shown(lp.key)))
-      )
-        continue;
-      // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
-      // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
-      // would be seen half-done. Cuts, until the screen is covered by the renderer again.
-      const fade = this.awaitingCover ? 0 : lp.fadeMs;
-      this.sendFlip(name, this.shown(lp.key), lp.at, fade, name === 'slide' ? live.slideCue : -1);
     }
     this.syncVideos(live, armed);
     this.syncAudio(live, armed, state);
@@ -1591,12 +1597,48 @@ export class LinkCore {
     return out;
   }
 
+  /** Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`). */
+  private companionHeld(livePic: { cue: number } | undefined, key: string): boolean {
+    return (
+      !!livePic &&
+      this.pictures!.holdsCompanions(livePic.cue) &&
+      (this.shown(key) === '' || this.heldSet.has(this.shown(key)))
+    );
+  }
+
   /** A quarantined key is never flipped to; the layer shows nothing instead of retrying. */
   private shown(key: string): string {
     return key && this.quarantine.has(key) ? '' : key;
   }
 
   // ---------------------------------------------------------------- content
+
+  /**
+   * Forget the delivered keys the last held report does not show, once they were delivered DELIVERED_REPORT_MS ago,
+   * so the next sync arms them again. GateFix17: a key the report did not show while younger is looked at again when
+   * it is that old (and a sync follows), not only at the render worker's next report, which comes only when what it
+   * holds changes: content let go just after its delivery (a GO's slide whose armed stack the next cue's content
+   * took) was otherwise armed again only by the 2 s sync, or the next GO.
+   */
+  private pruneDelivered(): void {
+    const now = Date.now();
+    let due = Number.POSITIVE_INFINITY;
+    for (const [k, t] of this.delivered) {
+      if (this.heldSet.has(k)) continue;
+      if (now - t > DELIVERED_REPORT_MS) this.delivered.delete(k);
+      else due = Math.min(due, t + DELIVERED_REPORT_MS + 1);
+    }
+    if (due === Number.POSITIVE_INFINITY || this.deliveredTimer) return;
+    this.deliveredTimer = setTimeout(
+      () => {
+        this.deliveredTimer = undefined;
+        const before = this.delivered.size;
+        this.pruneDelivered();
+        if (this.delivered.size !== before) this.requestSync();
+      },
+      Math.max(0, due - now),
+    );
+  }
 
   private has(key: string): boolean {
     if (!key) return true;
@@ -2717,9 +2759,7 @@ export class LinkCore {
           if (h.queued) this.heldSet.add(h.queued);
         }
         // Content delivered a while ago that the renderer no longer holds was evicted: arm it again.
-        const now = Date.now();
-        for (const [k, t] of this.delivered)
-          if (now - t > 250 && !this.heldSet.has(k)) this.delivered.delete(k);
+        this.pruneDelivered();
         // A slide the renderer no longer holds needs no re-draw for its late images.
         for (const k of this.missingImages.keys()) if (!this.has(k)) this.missingImages.delete(k);
         for (const k of this.fontFallbackKeys.keys()) if (!this.has(k)) this.fontFallbackKeys.delete(k);

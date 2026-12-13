@@ -1305,6 +1305,92 @@ describe('link worker core', () => {
       t.close();
     });
 
+    it('GateFix17: a GO sends its slide flip to the render worker before the armed cue’s job of that layer', async () => {
+      // The asset worker posts a drawn job straight to the render worker: the armed cue's content must not be able
+      // to reach it before the GO's flip, or it takes the armed stack from the GO's slide (gate epoch 17, arm J off).
+      const t = setup();
+      const order: { to: 'render' | 'asset'; m: ToRender | ToAsset }[] = [];
+      for (const [to, port] of [
+        ['render', t.render.port1],
+        ['asset', t.asset.port1],
+      ] as const) {
+        const post = port.postMessage.bind(port);
+        port.postMessage = ((m: ToRender | ToAsset, tr?: Transferable[]) => {
+          order.push({ to, m });
+          post(m, tr ?? []);
+        }) as typeof port.postMessage;
+      }
+      await t.core.start();
+      const d = pictureDeck();
+      for (const [i, [live, armed]] of [
+        [d.first, d.first + 1],
+        [d.first + 2, d.first + 3],
+      ].entries()) {
+        order.length = 0;
+        t.hub.emit('state', stateMsg(d.at(live!, armed, 50 + i)));
+        await tick(30);
+        const liveJob = order.findIndex(
+          (x) => x.m.t === 'job' && x.m.role === 'live' && x.m.job.kind === 'slide',
+        );
+        const liveMsg = order[liveJob]?.m;
+        const liveKey = liveMsg?.t === 'job' ? liveMsg.job.key : '';
+        const flip = order.findIndex(
+          (x) => x.to === 'render' && x.m.t === 'flip' && x.m.layer === 1 && x.m.key === liveKey,
+        );
+        const armedJob = order.findIndex(
+          (x) => x.m.t === 'job' && x.m.role === 'armed' && x.m.job.kind === 'slide' && x.m.job.layer === 1,
+        );
+        expect(liveJob, `GO ${i}: the live slide job`).toBeGreaterThanOrEqual(0);
+        expect(armedJob, `GO ${i}: the armed slide job`).toBeGreaterThanOrEqual(0);
+        expect(flip, `GO ${i}: the flip, before the armed job`).toBeGreaterThan(liveJob);
+        expect(flip, `GO ${i}: the flip, before the armed job`).toBeLessThan(armedJob);
+        // Answered and held, as the render worker reports it: the next GO's slide is not held.
+        const keys = order.flatMap((x) => (x.m.t === 'job' && x.m.job.kind === 'slide' ? [x.m.job.key] : []));
+        for (const key of keys)
+          t.asset.port2.postMessage({ t: 'done', layer: 1, key, ms: 1 } satisfies FromAsset);
+        t.render.port2.postMessage({
+          t: 'held',
+          layers: [0, 1, 2, 3, 4].map((l) => ({
+            live: l === 1 ? keys[0]! : '',
+            armed: l === 1 ? keys[1]! : '',
+            queued: '',
+          })),
+        });
+        await tick(10);
+      }
+      t.close();
+    });
+
+    it('GateFix17: a GO’s slide the render worker let go right after its delivery is armed again within DELIVERED_REPORT_MS', async () => {
+      // The held report that follows the delivery does not show the slide (the next cue's content took its stack):
+      // the link looks again once a report would show it (250 ms) and arms it again, not at the 2 s sync.
+      const t = setup();
+      await t.core.start();
+      const d = pictureDeck();
+      t.hub.emit('state', stateMsg(d.at(d.first, d.first + 1, 60)));
+      await tick(30);
+      const live = jobs(t).find((j) => j.cueIndex === d.first)!.key;
+      const armed = jobs(t).find((j) => j.cueIndex === d.first + 1)!.key;
+      const sent = () => jobs(t).filter((j) => j.key === live).length;
+      expect(sent()).toBe(1);
+      for (const key of [live, armed])
+        t.asset.port2.postMessage({ t: 'done', layer: 1, key, ms: 1 } satisfies FromAsset);
+      await tick(5);
+      t.render.port2.postMessage({
+        t: 'held',
+        layers: [0, 1, 2, 3, 4].map((l) => ({ live: '', armed: l === 1 ? armed : '', queued: '' })),
+      });
+      await tick(20);
+      // Young: not taken for let go yet (the report may predate its arrival), so not sent again at once.
+      t.core.sync();
+      expect(sent()).toBe(1);
+      await tick(400);
+      expect(sent(), 'the let-go slide armed again within 250 ms of its delivery (+ a timer turn)').toBe(2);
+      // A delivered slide the report shows is never sent again.
+      expect(jobs(t).filter((j) => j.key === armed)).toHaveLength(1);
+      t.close();
+    });
+
     it('keeps the lane timing the asset worker reports, by lane', async () => {
       const t = setup();
       await t.core.start();
