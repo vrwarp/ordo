@@ -413,6 +413,13 @@ export function pictureArms(o: ArmsOptions): void {
      * (`si:sl|..`) or its picture (`pic|<file>|..`, the file seeded for that cue). e2e/helpers.ts `shownSlideCue` reads
      * slide keys only (null for a picture).
      */
+    /** The link worker's trace (test mode). */
+    async function linkTrace(p: Page): Promise<LinkTraceSnapshot> {
+      return p.evaluate(() =>
+        (window as unknown as { __ordo: { trace: () => Promise<LinkTraceSnapshot> } }).__ordo.trace(),
+      );
+    }
+
     async function heldCue(p: Page): Promise<number | null> {
       const key = await p
         .evaluate(() => (window as unknown as OrdoWin).__ordo.state().held?.[1]?.live ?? '')
@@ -2188,6 +2195,8 @@ export function pictureArms(o: ArmsOptions): void {
                   )
                   .catch(() => '?');
               const g0 = await gens();
+              // GateFix18 (D4 on the new renderer, ef16): the link trace's seq before the kill bounds what follows it.
+              const seq0 = what === 'render' ? (await linkTrace(p)).seq : 0;
               const t0 = Date.now();
               if (what === 'reload') {
                 await p.reload();
@@ -2238,6 +2247,33 @@ export function pictureArms(o: ArmsOptions): void {
               lines.push(
                 `arm M ${what}: workers ${g0} -> ${await gens()}; the live cue ${cue} shown again within ${Date.now() - t0} ms`,
               );
+              if (what === 'render') {
+                // GateFix18 (D4 on the new renderer; O84 made the stack keep the live cue too, so the screen alone
+                // no longer shows this): after the render restart the next cue is armed only after the live cue's
+                // flip there is acked. The link's first arm after the kill comes after an acked flip of the live cue.
+                const since = async () =>
+                  (await linkTrace(p)).records.filter(
+                    (r) => r.seq >= seq0 && (r.kind === 'arm' || r.kind === 'flip'),
+                  );
+                await expect
+                  .poll(async () => (await since()).some((r) => r.kind === 'arm'), {
+                    timeout: 10_000,
+                    message: 'render: the next cue armed again',
+                  })
+                  .toBe(true);
+                const rs = await since();
+                const firstArm = rs.find((r) => r.kind === 'arm')!;
+                const acked = rs.filter(
+                  (r) => r.kind === 'flip' && r.cue === cue && (r.flipSeq ?? 0) > 0 && r.seq < firstArm.seq,
+                );
+                lines.push(
+                  `arm M render: first arm (cue ${firstArm.cue}) after ${acked.length} acked flip(s) of the live cue ${cue}`,
+                );
+                expect(
+                  acked.length,
+                  `render: the next cue ${firstArm.cue} armed before the live cue ${cue}'s flip was acked on the new renderer (D4): ${JSON.stringify(rs.slice(0, 12).map((r) => [r.kind, r.cue, r.flipSeq ?? '', r.seq - seq0]))}`,
+                ).toBeGreaterThan(0);
+              }
               cue++;
               await goTo(cue);
               await p.waitForTimeout(1500);
