@@ -19,8 +19,10 @@ import {
   armCmd,
   armJudge,
   attemptOf,
+  armStats,
   budgetRefusal,
   baselineVoid,
+  clopperPearson,
   codeKeyOf,
   docsLintPreflight,
   dropsSwitch,
@@ -38,6 +40,8 @@ import {
   o65In,
   o65Titles,
   pwRows,
+  pwStdout,
+  q118Judge,
   raceJudge,
   raceRerunCmd,
   raceTest,
@@ -55,6 +59,7 @@ import {
   taggedIn,
   vmNodeRefusal,
   voidReason,
+  waitLimitOf,
   wideTitles,
 } from './gate.mjs';
 
@@ -1441,7 +1446,11 @@ test('tier 4: one failed arm test stops the tier (rule zero); an error stops; a 
   assert.equal(armAction(zero, f), 'blocking-fail');
   assert.equal(armAction(zero, { outcome: 'error' }), 'error');
   assert.equal(armAction(zero, { outcome: 'pass', judged: 2 }), 'pass');
-  assert.equal(armAction({ ...zero, rule: 'q118' }, { outcome: 'pass' }), 'error', 'another rule is refused');
+  assert.equal(
+    armAction({ ...zero, rule: 'report' }, { outcome: 'pass' }),
+    'error',
+    'another rule is refused',
+  );
 });
 
 test('tier 4: a void (Q134 list) is replaced; past 2 per 30 judged the item stops on void-cap', () => {
@@ -1480,4 +1489,154 @@ test('tier 4: the driver runs tier 4 only when asked (GATE_UPTO >= 4), after tie
   assert.match(run, /quiet: true/, 'an arm run waits for a quiet machine (guidance 27 decision 4a)');
   assert.doesNotMatch(run, /nice/, 'no nice on timing runs');
   assert.match(run, /distHash\(\) !== pinned/, 'the pinned build is checked before every run');
+});
+
+// ---------- tier 5 (LO 1080 arms at taskset 0,1): arm I under Q118's allowance with O8's wait-size limit ----------
+const iRep = (status, out, msg) => ({
+  suites: [
+    {
+      title: 'prerender-lo.spec.ts',
+      file: 'prerender-lo.spec.ts',
+      specs: [
+        {
+          title: 'arm I: no live job waits behind picture work (real decodes, jumps in pairs)',
+          file: 'prerender-lo.spec.ts',
+          tests: [
+            {
+              status,
+              results: [
+                {
+                  errors: msg ? [{ message: msg }] : [],
+                  stdout: out.split(/(?<=\n)/).map((text) => ({ text })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+});
+const iLo = { id: 'I-lo', n: 30, rule: 'q118', kMax: 5, cmd: 'pnpm e2e x' };
+const OK_OUT = 'arm I: causal check (Q115.a) ok: 41 live waits judged\narm I: causal check ok\n';
+const q118Out = (...waits) =>
+  [
+    'arm I: causal check (Q115.a) FAIL: 41 live waits judged, max 20.5 ms',
+    'arm I: the Q118 form on the LibreOffice hub within 156 ms: a stated outcome, not a failure (Q130.a)',
+    ...waits.map(
+      ([w, form = 'causal', lim = 156]) =>
+        `I-Q118 form=${form} wait=${w}ms overlap=0.7ms key=sl|430a|look-main.1920x1080|0|ps0| limit=${lim}ms`,
+    ),
+    '',
+  ].join('\n');
+
+test('tier 5: the plan pins 0,1, runs round-robin, rule zero except arm I (q118, k <= 5), without the switch (O41)', () => {
+  const t5 = PLAN_JSON.tiers.find((t) => t.n === 5);
+  assert.equal(t5.roundRobin, true);
+  assert.equal(t5.pin, '0,1');
+  assert.equal(switchOn(5, false), false);
+  assert.deepEqual(
+    t5.items.filter((i) => i.rule !== 'zero').map((i) => [i.id, i.rule, i.kMax, i.n]),
+    [['I-lo', 'q118', 5, 30]],
+  );
+  const order = roundRobinOrder(t5.items).map(([i, k]) => `${i.id}#${k}`);
+  assert.deepEqual(order.slice(0, 5), ['H-lo#0', 'L-lo#0', 'I-lo#0', 'P1-lo#0', 'JK#0']);
+  assert.equal(order.length, 30 + 30 + 30 + 10 + 2 + 5);
+  assert.deepEqual(order.slice(-3), ['H-lo#29', 'L-lo#29', 'I-lo#29']);
+  for (const i of t5.items) assert.match(armCmd(i), /--retries=0 .* --forbid-only --reporter=list,json$/);
+});
+
+test('tier 5: O8 wait-size limit is read from the code under test (e2e/armhelpers.ts)', () => {
+  const src = readFileSync(new URL('../../../../e2e/armhelpers.ts', import.meta.url), 'utf8');
+  assert.equal(waitLimitOf(src), 156);
+  assert.ok(Number.isNaN(waitLimitOf('export const OTHER = 1;')));
+});
+
+test("tier 5: pwStdout reads each test's printed lines from the JSON report", () => {
+  assert.deepEqual(
+    pwStdout(iRep('expected', OK_OUT)).map((x) => x.text),
+    [OK_OUT],
+  );
+});
+
+test('tier 5: q118Judge counts only the Q118 form within the limit; anything else fails or errs', () => {
+  assert.equal(q118Judge(iLo, iRep('expected', OK_OUT), 0, 156).outcome, 'pass');
+  const q = q118Judge(iLo, iRep('expected', q118Out([20.5], [156])), 0, 156);
+  assert.equal(q.outcome, 'q118');
+  assert.deepEqual(
+    q.offenders.map((x) => x.waitMs),
+    [20.5, 156],
+  );
+  const big = q118Judge(iLo, iRep('expected', q118Out([156.1])), 0, 156);
+  assert.equal(big.outcome, 'fail', 'a wait over the limit is outside the allowance');
+  assert.equal(q118Judge(iLo, iRep('expected', q118Out([20, 'never-started'])), 0, 156).outcome, 'fail');
+  assert.equal(
+    q118Judge(iLo, iRep('expected', q118Out([20, 'causal', 200])), 0, 156).outcome,
+    'fail',
+    "a limit other than the code's",
+  );
+  assert.equal(
+    q118Judge(iLo, iRep('expected', `${q118Out([20])}I-FAIL form=judged-short\n`), 0, 156).outcome,
+    'error',
+  );
+  assert.equal(q118Judge(iLo, iRep('expected', 'nothing printed\n'), 0, 156).outcome, 'error');
+  assert.equal(
+    q118Judge(iLo, iRep('expected', q118Out().replace(/^arm I: the Q118.*\n/m, '')), 0, 156).outcome,
+    'error',
+  );
+  assert.equal(q118Judge(iLo, iRep('expected', q118Out([20])), 1, 156).outcome, 'error', 'exit 1');
+  assert.equal(q118Judge(iLo, iRep('expected', q118Out([20])), 0, Number.NaN).outcome, 'error');
+  assert.equal(
+    q118Judge(
+      iLo,
+      iRep('unexpected', 'arm I: causal check FAIL\n', 'expect(received).toContain(expected)'),
+      1,
+      156,
+    ).outcome,
+    'fail',
+  );
+});
+
+test('tier 5: under q118 a failure is non-causal (stop); the 6th Q118-form run stops (k-over); q118 under zero errs', () => {
+  assert.equal(armAction(iLo, { outcome: 'fail' }), 'non-causal');
+  assert.equal(armAction(iLo, { outcome: 'error' }), 'error');
+  assert.equal(armAction(iLo, { outcome: 'pass', judged: 1 }), 'pass');
+  const qq = { outcome: 'q118', judged: 1 };
+  const prev = (n) => Array.from({ length: n }, () => qq);
+  assert.equal(armAction(iLo, qq, []), 'pass');
+  assert.equal(armAction(iLo, qq, prev(4)), 'pass', 'k = 5 of kMax 5');
+  assert.equal(armAction(iLo, qq, prev(5)), 'k-over', 'k = 6');
+  assert.equal(armAction(zero, qq), 'error', 'a q118 outcome is never allowed under rule zero');
+});
+
+test('tier 5: the 95 % interval (k = 0 one-sided, else Clopper-Pearson) and the tier stats', () => {
+  assert.deepEqual(clopperPearson(0, 30), [0, 0.095]);
+  assert.deepEqual(clopperPearson(0, 15), [0, 0.181]);
+  assert.deepEqual(clopperPearson(3, 30), [0.0211, 0.2653]);
+  assert.deepEqual(clopperPearson(30, 30)[1], 1);
+  const rs = [
+    { type: 'run-end', tier: 5, item: 'I-lo', idx: 0, outcome: 'q118', min: 0.4 },
+    { type: 'run-end', tier: 5, item: 'I-lo', idx: 1, outcome: 'void', min: 0.2 },
+    { type: 'run-end', tier: 5, item: 'I-lo', idx: 1, outcome: 'pass', min: 0.4 },
+  ];
+  const st = armStats(rs, { n: 5, items: [iLo] })['I-lo'];
+  assert.deepEqual({ n: st.n, k: st.k, voids: st.voids, min: st.min }, { n: 2, k: 1, voids: 1, min: 1 });
+});
+
+test('tier 5: the driver runs tier 5 only when asked (GATE_UPTO >= 5), after tier 4, with the limit, and records its tier-end', () => {
+  const src = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const main = src.slice(src.indexOf('async function main()'));
+  const t4 = main.indexOf("put('tier-end', { tier: 4");
+  const t5 = main.indexOf('if (UPTO >= 5');
+  assert.ok(t4 > 0 && t5 > t4, 'tier 5 after tier 4');
+  assert.match(
+    main.slice(t5, t5 + 900),
+    /waitLimitOf\([\s\S]*tierArms\(tiers\[5\], pinned, limitMs\)[\s\S]*put\('tier-end', \{ tier: 5/,
+  );
+  const run = src.slice(src.indexOf('async function armRun'), src.indexOf('async function tierArms'));
+  assert.match(run, /item\.rule === 'q118'\s*\? q118Judge\(/, 'arm I is judged by q118Judge');
+  assert.match(run, /pin: tier\.pin/, 'the plan pin (taskset 0,1) is applied');
+  assert.doesNotMatch(run, /nice/);
+  const ta = src.slice(src.indexOf('async function tierArms'), src.indexOf('// ---------- tier 5'));
+  assert.match(ta, /i\.rule === 'q118' && Number\.isFinite\(i\.kMax\)/);
 });

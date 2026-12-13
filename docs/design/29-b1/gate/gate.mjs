@@ -1176,9 +1176,16 @@ export function armJudge(item, report, exit) {
  * belongs to another tier's group and is refused before a run is spent.
  */
 export function armAction(item, o, prevEnds = []) {
-  if (item.rule !== 'zero') return 'error';
+  if (item.rule !== 'zero' && item.rule !== 'q118') return 'error';
   if (o.outcome === 'error') return 'error';
-  if (o.outcome === 'fail') return 'blocking-fail';
+  // Plan section 5: under 'q118' any failure that is not the Q118 form (judged by q118Judge) is a stop.
+  if (o.outcome === 'fail') return item.rule === 'q118' ? 'non-causal' : 'blocking-fail';
+  if (o.outcome === 'q118') {
+    if (item.rule !== 'q118') return 'error';
+    // Guidance 27 decision 9: stop at the (kMax + 1)th Q118-form run; no early pass.
+    const k = [...prevEnds, o].filter((x) => x.outcome === 'q118').length;
+    return k > item.kMax ? 'k-over' : 'pass';
+  }
   if (o.outcome === 'void') {
     const ends = [...prevEnds, o];
     const nVoids = ends.reduce((a, x) => a + (x.outcome === 'void' ? (x.voids?.length ?? 0) : 0), 0);
@@ -1195,7 +1202,7 @@ export function budgetRefusal(spent, estMin, ceilingMin) {
     : null;
 }
 
-async function armRun(tier, item, idx, pinned) {
+async function armRun(tier, item, idx, pinned, limitMs) {
   for (;;) {
     const rs = mine();
     if (decided(rs, tier.n, item.id, idx)) return null;
@@ -1217,15 +1224,21 @@ async function armRun(tier, item, idx, pinned) {
     try {
       report = JSON.parse(readFileSync(`${base}.json`, 'utf8'));
     } catch {}
-    const o = report
-      ? armJudge(item, report, r.exit)
-      : { outcome: 'error', cause: `no JSON report (exit ${r.exit})` };
+    const o = !report
+      ? { outcome: 'error', cause: `no JSON report (exit ${r.exit})` }
+      : item.rule === 'q118'
+        ? q118Judge(item, report, r.exit, limitMs)
+        : armJudge(item, report, r.exit);
     const prev = rs.filter((x) => x.type === 'run-end' && x.tier === tier.n && x.item === item.id);
     const action = armAction(item, o, prev);
     put('run-end', { tier: tier.n, item: item.id, idx, try: t, exit: r.exit, min: r.min, ...o });
     console.log(
       `GATE: t${tier.n} ${item.id} #${idx} try ${t}: ${o.outcome}${o.cause ? ` (${o.cause})` : ''}, ${r.min} min, ${base}.log`,
     );
+    for (const x of o.offenders ?? [])
+      console.log(
+        `GATE: t${tier.n} ${item.id} #${idx}: ${o.outcome === 'q118' ? 'Q118 form' : 'OUTSIDE the allowance'}: form=${x.form} wait=${x.waitMs} ms overlap=${x.overlapMs} ms limit=${limitMs} ms key=${x.key}`,
+      );
     if (action === 'void') {
       for (const v of o.voids)
         console.log(`GATE: void (Q134) t${tier.n} ${item.id} #${idx}: ${v.title}: ${v.why}`);
@@ -1236,8 +1249,8 @@ async function armRun(tier, item, idx, pinned) {
   }
 }
 
-async function tierArms(tier, pinned) {
-  const bad = tier.items.filter((i) => i.rule !== 'zero');
+async function tierArms(tier, pinned, limitMs) {
+  const bad = tier.items.filter((i) => i.rule !== 'zero' && !(i.rule === 'q118' && Number.isFinite(i.kMax)));
   if (bad.length)
     return stop(
       tier.n,
@@ -1247,10 +1260,137 @@ async function tierArms(tier, pinned) {
       `rule ${bad[0].rule} is not judged by this driver (tier ${tier.n})`,
     );
   for (const [item, idx] of roundRobinOrder(tier.items)) {
-    const s = await armRun(tier, item, idx, pinned);
+    const s = await armRun(tier, item, idx, pinned, limitMs);
     if (s) return s;
   }
   return null;
+}
+
+// ---------- tier 5: LO 1080 arms at taskset 0,1; arm I under Q118's allowance (rule 'q118') ----------
+/** The stdout of every test of a Playwright JSON report, one string per test (title path as pwRows). */
+export function pwStdout(report) {
+  const out = [];
+  const walk = (s, parent) => {
+    const path = s.title ? [...parent, s.title] : parent;
+    for (const x of s.specs ?? [])
+      for (const t of x.tests ?? [])
+        out.push({
+          title: [...path, x.title].join(' > '),
+          text: (t.results ?? [])
+            .flatMap((r) =>
+              (r.stdout ?? []).map((e) => e.text ?? Buffer.from(e.buffer ?? '', 'base64').toString()),
+            )
+            .join(''),
+        });
+    for (const c of s.suites ?? []) walk(c, path);
+  };
+  for (const s of report.suites ?? []) walk(s, []);
+  return out;
+}
+/** O8 (Q130.a): the wait-size limit, read from the code under test (e2e/armhelpers.ts), NaN when it is not there. */
+export const waitLimitOf = (src) =>
+  Number(/export const Q118_WAIT_LIMIT_MS = (\d+(?:\.\d+)?);/.exec(src)?.[1] ?? Number.NaN);
+const Q118_LINE = /^I-Q118 form=(\S+) wait=([\d.]+)ms overlap=([\d.]+)ms key=(\S+) limit=([\d.]+)ms$/;
+/**
+ * Arm I on the LibreOffice hub (plan section 5, Q118, Q130.a, O8). The spec passes a run whose causal check failed
+ * ONLY in the Q118 form (each offender a live job that started after waiting behind picture work, wait <= the limit,
+ * pictureBlockedMs 0, enough waits judged) and prints one `I-Q118` line per offender. The driver judges the report:
+ * a failed test is 'fail' (non-causal: a stop); a pass that printed `I-Q118` lines is 'q118' (counted in k) only when
+ * the stated-outcome line is there and every line reads form=causal with a wait within the limit read from the code
+ * (and printed with that limit); an `I-FAIL` line in a passing run, Q118 lines without the stated line, or a pass that
+ * printed no causal verdict at all is an error.
+ */
+export function q118Judge(item, report, exit, limitMs) {
+  const o = armJudge(item, report, exit);
+  if (o.outcome !== 'pass') return o;
+  if (!Number.isFinite(limitMs)) return { ...o, outcome: 'error', cause: 'no wait-size limit (O8)' };
+  const lines = pwStdout(report)
+    .flatMap((x) => x.text.split('\n'))
+    .map((l) => l.trim());
+  if (lines.some((l) => /^I-FAIL\b/.test(l)))
+    return { ...o, outcome: 'error', cause: 'an I-FAIL line in a passing run' };
+  const ok = lines.includes('arm I: causal check ok');
+  const stated = lines.some((l) =>
+    /^arm I: the Q118 form on the LibreOffice hub within [\d.]+ ms: a stated outcome/.test(l),
+  );
+  const offenders = lines
+    .map((l) => Q118_LINE.exec(l))
+    .filter(Boolean)
+    .map((m) => ({
+      form: m[1],
+      waitMs: Number(m[2]),
+      overlapMs: Number(m[3]),
+      key: m[4],
+      limitMs: Number(m[5]),
+    }));
+  if (!offenders.length && !stated)
+    return ok ? o : { ...o, outcome: 'error', cause: 'no causal verdict printed' };
+  if (ok || !stated || !offenders.length)
+    return { ...o, outcome: 'error', cause: 'Q118 lines and the stated outcome do not agree' };
+  const bad = offenders.filter((x) => x.form !== 'causal' || !(x.waitMs <= limitMs) || x.limitMs !== limitMs);
+  if (bad.length)
+    return {
+      ...o,
+      outcome: 'fail',
+      cause: `${bad.length} offender(s) outside the Q118 allowance (limit ${limitMs} ms)`,
+      offenders,
+    };
+  return {
+    ...o,
+    outcome: 'q118',
+    cause: `Q118 form: ${offenders.length} offender(s), max wait ${Math.max(...offenders.map((x) => x.waitMs))} ms of ${limitMs}`,
+    offenders,
+  };
+}
+/** The regularised lower tail P(X <= k) of Binomial(n, p). */
+const binomCdf = (k, n, p) => {
+  let s = 0;
+  let t = (1 - p) ** n;
+  for (let i = 0; i <= k; i++) {
+    s += t;
+    t *= ((n - i) / (i + 1)) * (p / (1 - p));
+  }
+  return Math.min(1, s);
+};
+/** The p in (0, 1) where a decreasing f(p) crosses target (bisection). */
+const solve = (f, target) => {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 100; i++) {
+    const mid = (lo + hi) / 2;
+    if (f(mid) > target) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+};
+/**
+ * The 95 % interval of a failure rate from k of n (guidance 27): k = 0 gives the one-sided upper bound 1 - 0.05^(1/n)
+ * (30 -> 9.5 %, the plan's 'about 3/N'); k > 0 the exact two-sided Clopper-Pearson interval.
+ */
+export function clopperPearson(k, n) {
+  if (!n) return [0, 1];
+  const r4 = (x) => Math.round(x * 10000) / 10000;
+  if (k === 0) return [0, r4(1 - 0.05 ** (1 / n))];
+  const lo = solve((p) => binomCdf(k - 1, n, p), 0.975);
+  const hi = k === n ? 1 : solve((p) => binomCdf(k, n, p), 0.025);
+  return [r4(lo), r4(hi)];
+}
+/** A round-robin tier's end: per item the decided runs n, the counted k (rule 'q118'), voids and the 95 % interval. */
+export function armStats(rs, tier) {
+  const stats = {};
+  for (const i of tier.items) {
+    const ends = rs.filter((r) => r.type === 'run-end' && r.tier === tier.n && r.item === i.id);
+    const dec = ends.filter((r) => r.outcome !== 'void');
+    const k = dec.filter((r) => r.outcome !== 'pass').length;
+    stats[i.id] = {
+      n: dec.length,
+      k,
+      voids: ends.filter((r) => r.outcome === 'void').length,
+      cp95: clopperPearson(k, dec.length),
+      min: round(ends.reduce((a, r) => a + (r.min ?? 0), 0)),
+    };
+  }
+  return stats;
 }
 
 // ---------- tier 0: timing pass and projection ----------
@@ -1419,6 +1559,20 @@ async function main() {
     if (await tierArms(tiers[4], pinned)) return 2;
     put('tier-end', { tier: 4, status: 'pass' });
   }
+  // Tier 5: the LO 1080 arms at taskset 0,1 (the plan's pin), round-robin; arm I under 'q118' with O8's limit.
+  if (UPTO >= 5 && !mine().some((r) => r.type === 'tier-end' && r.tier === 5)) {
+    const limitMs = waitLimitOf(readFileSync(join(ROOT, 'e2e/armhelpers.ts'), 'utf8'));
+    if (!Number.isFinite(limitMs))
+      return stop(5, 'I-lo', 0, 'error', 'no Q118_WAIT_LIMIT_MS in e2e/armhelpers.ts') && 2;
+    console.log(`GATE: t5 arm I wait-size limit ${limitMs} ms (e2e/armhelpers.ts Q118_WAIT_LIMIT_MS, O8)`);
+    if (await tierArms(tiers[5], pinned, limitMs)) return 2;
+    const stats = armStats(mine(), tiers[5]);
+    for (const [id, x] of Object.entries(stats))
+      console.log(
+        `GATE: t5 ${id}: k ${x.k}/${x.n}, 95 % interval ${(x.cp95[0] * 100).toFixed(1)}-${(x.cp95[1] * 100).toFixed(1)} %, voids ${x.voids}`,
+      );
+    put('tier-end', { tier: 5, status: 'pass', stats, limitMs });
+  }
   console.log(`GATE: tiers up to ${UPTO} done at code key ${KEY}`);
   return 0;
 }
@@ -1465,6 +1619,7 @@ export function status(all, key) {
         ends.filter((r) => r.outcome === 'fail' || r.outcome === 'error').length +
         muts.filter((r) => r.verdict !== 'red' && r.verdict !== 'void').length,
       voids: ends.filter((r) => r.outcome === 'void').reduce((a, r) => a + (r.voids?.length ?? 0), 0),
+      q118: ends.filter((r) => r.outcome === 'q118').length,
     };
   });
   return {
