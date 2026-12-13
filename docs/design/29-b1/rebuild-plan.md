@@ -587,3 +587,8 @@ Owner answers, 2026-12-13 (Q196, Q197):
 - **O81 (Q196).** Epoch 16's tier 5 stop (arm L's hooked window on the LO hub: a GO never drawn) is traced and fixed in the product, not ruled. GateFix16 did this: a Chrome trace and a diagnosis ring showed the frame that first shows a stand-in also started the crossfade to a picture committed before that stand-in was ever seen, a full-frame mix inside rAF that the next GO's guard took back. Fix 7fac53d (a real flip on its stand-in's own frame is a cut), red first, mutations gf16a and gf16b. O37 is not extended.
 - **O82 (Q197).** Arms J and K gain a ?picture=off window in test mode, so tier 5 can run the J/K off side. Red first where the driver or a unit test asserts the window exists; the J/K bounds are unchanged.
 - **O83.** After O82, the gate runs epoch 17 at the new head. If it stops, the gate returns to the owner.
+
+Owner answer, 2026-12-13 (Q198):
+
+- **O84 (Q198).** GateFix17 fixed epoch 17's tier 2 stop (arm J's ?picture=off window, a GO never drawn; the send order is main's too). Before epoch 18 the render stack also stops depending on the order the render worker receives messages from two ports: content carries its job's role (live or armed), and an armed-role newcomer never evicts live-role content that no flip has taken yet. Red first (a unit case that delivers the armed content before the flip and still draws the GO), with a committed mutation and plan section 6 row; GateFix17's mutations stay red. Arms J and K (both windows, off included) and arm M run once after, as their mutation baselines run them.
+- **O85.** After O84, the gate runs epoch 18 at the new head. If it stops, the gate returns to the owner.
