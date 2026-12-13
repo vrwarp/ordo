@@ -59,6 +59,8 @@ export type ToRender =
       videoSlot?: number;
       fit?: number;
       cueIndex?: number;
+      /** O84: the role of the cue the link sent it for (StackContent.role). */
+      role?: ContentRole;
     }
   | { t: 'flip'; layer: number; key: string; at: number; fadeMs: number; cueIndex?: number }
   /**
@@ -132,7 +134,15 @@ export type AssetToRender = {
   /** B1: the link's job number and the asset generation of the job that made it (absent: main's path, D1). */
   job?: number;
   gen?: number;
+  /**
+   * O84 (Q198): the role of the job that made it, from the link's job through the asset worker (`contentRole`):
+   * an armed-role newcomer never evicts live-role content no flip has taken yet (StackContent.role).
+   */
+  role?: ContentRole;
 };
+
+/** O84: whose content it is on the render worker's stacks: the live cue's (a GO's) or the armed cue's. */
+export type ContentRole = 'live' | 'armed';
 
 // ---- render -> main and render -> link (port) ----
 export type HeldKeys = { live: string; armed: string; queued: string };

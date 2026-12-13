@@ -454,6 +454,76 @@ describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; design/29 B1 §1
     expect(t.released).toEqual(['A']);
   });
 
+  it("O84: the armed cue's content delivered before the GO's flip (the inverted order) never evicts the GO", () => {
+    // GateFix17's send order makes the flip come first; here the render worker gets the asset port's two contents
+    // before the link port's flip, and the GO is still drawn on its frame.
+    const { ls, released } = setup();
+    const offer = (key: string, role?: 'live' | 'armed') =>
+      ls.offer({ key, kind: SRC_BITMAP, bitmap: { id: key, closed: false }, role });
+    offer('L', 'live');
+    ls.requestFlip('L', 0, 0, 0);
+    ls.tick(0, F);
+    expect(ls.liveStack.key).toBe('L');
+    offer('G', 'live'); // the GO's slide, from the asset port: no flip is pending yet
+    ls.dirty = false;
+    offer('N', 'armed'); // the next cue's slide, also before the flip
+    expect(ls.heldKeys()).toEqual({ live: 'L', armed: 'G', queued: '' });
+    expect(released).toEqual(['N']);
+    expect(ls.dirty, 'let go: reported, so the link sees N is not held').toBe(true);
+    ls.requestFlip('G', 100, 0, 98); // the flip, from the link port, last
+    expect(ls.tick(100, F), 'the GO is drawn on its frame').toBe(true);
+    expect(ls.liveStack.key).toBe('G');
+    expect(ls.lateFlips).toBe(0);
+    // Taken by its flip: the live role is spent, and the next cue's content is armed as before.
+    offer('N', 'armed');
+    expect(ls.heldKeys()).toEqual({ live: 'G', armed: 'N', queued: '' });
+    // A live-role newcomer still replaces live-role content no flip has taken (the operator moved on).
+    offer('H', 'live');
+    offer('K', 'live');
+    expect(ls.heldKeys().armed).toBe('K');
+  });
+
+  it("O84: during a fade the GO's queued live-role content is not evicted by an armed-role newcomer", () => {
+    const { ls, released } = setup();
+    const offer = (key: string, role?: 'live' | 'armed') =>
+      ls.offer({ key, kind: SRC_BITMAP, bitmap: { id: key, closed: false }, role });
+    offer('L', 'live');
+    ls.requestFlip('L', 0, 300, 0);
+    ls.tick(0, F); // fading into L for 300 ms: the armed stack is the outgoing one
+    offer('G', 'live'); // a GO during the fade: queued, before its flip
+    ls.dirty = false;
+    offer('N', 'armed');
+    expect(ls.heldKeys()).toEqual({ live: 'L', armed: '', queued: 'G' });
+    expect(released).toEqual(['N']);
+    expect(ls.dirty).toBe(true);
+    ls.requestFlip('G', 100, 0, 98);
+    expect(ls.tick(100 + F, F)).toBe(true); // the fade ends, G promoted and flipped on one frame
+    expect(ls.liveStack.key).toBe('G');
+  });
+
+  it('O84: a flip requested to another key spends a live role; without roles the stack keeps its old rules', () => {
+    const { ls, released } = setup();
+    const offer = (key: string, role?: 'live' | 'armed') =>
+      ls.offer({ key, kind: SRC_BITMAP, bitmap: { id: key, closed: false }, role });
+    offer('G', 'live');
+    ls.requestFlip('H', 100, 0, 98); // a newer GO targets H: G is no GO's content now
+    ls.cancelFlip();
+    offer('N', 'armed');
+    expect(ls.heldKeys().armed).toBe('N');
+    expect(released).toEqual(['G']);
+    // The same key offered again keeps its live role (a GO's slide drawn again).
+    offer('P', 'live');
+    offer('P', 'armed');
+    offer('Q', 'armed');
+    expect(ls.heldKeys().armed).toBe('P');
+    // No role (main's path, benches): latest wins, as before.
+    const t = setup();
+    t.offer('A');
+    t.offer('B');
+    expect(t.ls.heldKeys().armed).toBe('B');
+    expect(t.released).toEqual(['A']);
+  });
+
   it('holdFlip protects like expectFlip, and the two are independent', () => {
     const { ls, offer } = setup();
     offer('A');

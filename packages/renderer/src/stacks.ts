@@ -77,6 +77,13 @@ export type StackContent<B> = {
   plane?: Float32Array;
   /** SRC_SCENE: the slot generation the clip was loaded under; frames of another generation are not shown. */
   videoGen?: number;
+  /**
+   * O84 (Q198): the role of the job that made this content, as the link sent it: 'live' (the cue on the screen, a GO's
+   * content) or 'armed' (the next cue). An armed-role newcomer never evicts live-role content no flip has taken yet
+   * (`offer`), whatever order the render worker gets the asset port's content and the link port's flip in. Absent:
+   * neither (main's path, tests): the stack's rules without roles.
+   */
+  role?: 'live' | 'armed';
 };
 
 /** The next content version (`Stack.version`), unique across every stack. */
@@ -103,6 +110,11 @@ export class Stack<B> {
   overY = 0;
   readonly plane = new Float32Array(PLANE_FLOATS);
   videoGen = -1;
+  /**
+   * O84: live-role content (`StackContent.role`) that no flip has taken yet: an armed-role offer does not evict it.
+   * Cleared when a flip takes it into the live stack, or when a flip is requested to another key (`requestFlip`).
+   */
+  liveRole = false;
   /**
    * Set from one counter for every stack whenever the content changes, so the compositor knows to re-upload; a
    * content moved to another stack keeps its number (an in-place fade's copy becoming the live one), which the
@@ -368,20 +380,32 @@ export class LayerStack<B> {
     // scheduled flip that has not happened yet (the next cue's arm must not evict the GO target), or a target
     // protected for a B1 GO (`expectFlip`, `holdFlip`).
     const armedKey = this.armedStack.key;
+    // O84 (Q198): live-role content no flip has taken yet (a GO's content that came before its flip, from the asset
+    // port while the flip comes on the link port) is never evicted by an armed-role newcomer, from the armed stack
+    // or the queue. The newcomer is let go and reported, as below; the link arms it again (`pruneDelivered`).
+    const armedNew = c.role === 'armed';
+    if (armedNew && c.key !== armedKey && this.armedStack.liveRole && !this.fading) {
+      this.letGo(c);
+      return;
+    }
     const armedBusy =
       this.fading ||
       (this.flipPending && armedKey === this.flipKey && c.key !== this.flipKey) ||
       (this.protects(armedKey) && c.key !== armedKey);
     if (armedBusy) {
       const q = this.queued.key;
-      if (this.hasQueued && (this.protects(q) || (this.flipPending && q === this.flipKey)) && c.key !== q) {
+      if (
+        this.hasQueued &&
+        (this.protects(q) ||
+          (this.flipPending && q === this.flipKey) ||
+          (armedNew && this.queued.liveRole)) &&
+        c.key !== q
+      ) {
         // The queue holds a protected target, or the pending flip's (armed during a fade): it is never evicted.
         // The newcomer is let go; the link sees it is not held (`held`) and arms it again after the flip. GateFix17:
         // a GO during a fade queues its slide; the next cue's content must not take the queue from it. Reported
         // (`dirty`), so the link soon sees a held report without it.
-        if (c.bitmap) this.free(c.bitmap);
-        if (c.over) this.free(c.over);
-        this.dirty = true;
+        this.letGo(c);
         return;
       }
       this.assign(this.queued, c);
@@ -389,6 +413,13 @@ export class LayerStack<B> {
     } else {
       this.assign(this.armedStack, c);
     }
+    this.dirty = true;
+  }
+
+  /** Let an offered newcomer go (closed, not held) and mark the layer dirty, so a held report shows it is not held. */
+  private letGo(c: StackContent<B>): void {
+    if (c.bitmap) this.free(c.bitmap);
+    if (c.over) this.free(c.over);
     this.dirty = true;
   }
 
@@ -492,6 +523,9 @@ export class LayerStack<B> {
   }
 
   requestFlip(key: string, at: number, fadeMs: number, now: number): void {
+    // O84: live-role content this flip does not target is no GO's content any more (a newer GO moved on).
+    if (this.armedStack.key !== key) this.armedStack.liveRole = false;
+    if (this.queued.key !== key) this.queued.liveRole = false;
     if (key === this.liveStack.key && !this.flipPending) return;
     this.flipPending = true;
     this.flipKey = key;
@@ -573,6 +607,7 @@ export class LayerStack<B> {
       else this.dropIncoming();
     }
     this.live = 1 - this.live;
+    this.liveStack.liveRole = false;
     this.flipPending = false;
     this.flips++;
     if (isLateFlip(now, this.flipAt, this.flipRequestedAt, frameMs)) this.lateFlips++;
@@ -626,6 +661,7 @@ export class LayerStack<B> {
     if (this.fading) this.endFade();
     this.dropIncoming();
     this.move(this.liveStack, this.standIn);
+    this.liveStack.liveRole = false;
     this.standInCue = -1;
     this.flips++;
     this.dirty = true;
@@ -695,8 +731,10 @@ export class LayerStack<B> {
     a.overY = q.overY;
     a.plane.set(q.plane);
     a.videoGen = q.videoGen;
+    a.liveRole = q.liveRole;
     a.version = nextVersion();
     a.ready = !this.gated || !holdsBitmaps(a);
+    q.liveRole = false;
     q.bitmap = null;
     q.over = null;
     q.key = '';
@@ -721,11 +759,14 @@ export class LayerStack<B> {
     s.cueIndex = -1;
     s.plane.fill(0);
     s.videoGen = -1;
+    s.liveRole = false;
     s.version = nextVersion();
     s.ready = true;
   }
 
   private assign(s: Stack<B>, c: StackContent<B>): void {
+    // The same key offered again keeps a live role it had (a GO's content drawn again is still the GO's).
+    s.liveRole = c.role === 'live' || (s.liveRole && s.key === c.key && c.key !== '');
     if (s.bitmap && s.bitmap !== c.bitmap) this.free(s.bitmap);
     if (s.over && s.over !== c.over) this.free(s.over);
     s.key = c.key;
@@ -781,6 +822,7 @@ function copyStack<B>(dst: Stack<B>, src: Stack<B>): void {
   dst.overY = src.overY;
   dst.plane.set(src.plane);
   dst.videoGen = src.videoGen;
+  dst.liveRole = src.liveRole;
   dst.version = src.version;
   dst.ready = src.ready;
 }
