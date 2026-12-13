@@ -577,3 +577,9 @@ Owner answers, 2026-12-12 (Q192-Q194):
 Owner answer, 2026-12-12 (Q195):
 
 - **O80 (Q195).** goldens-local counts a golden command's head and main output as equal when both exit codes match and every difference is a line only the head has, for a case that reads ok (a new passing case, such as B1's five scaled-* compositor cases). The driver prints those lines and their count. Any changed, missing or failing case still differs. Red first in gate.test.mjs. Then O79's epoch 16 runs.
+
+Owner answers, 2026-12-13 (Q196, Q197):
+
+- **O81 (Q196).** Epoch 16's tier 5 stop (arm L's hooked window on the LO hub: a GO never drawn) is traced and fixed in the product, not ruled. GateFix16 did this: a Chrome trace and a diagnosis ring showed the frame that first shows a stand-in also started the crossfade to a picture committed before that stand-in was ever seen, a full-frame mix inside rAF that the next GO's guard took back. Fix 7fac53d (a real flip on its stand-in's own frame is a cut), red first, mutations gf16a and gf16b. O37 is not extended.
+- **O82 (Q197).** Arms J and K gain a ?picture=off window in test mode, so tier 5 can run the J/K off side. Red first where the driver or a unit test asserts the window exists; the J/K bounds are unchanged.
+- **O83.** After O82, the gate runs epoch 17 at the new head. If it stops, the gate returns to the owner.
