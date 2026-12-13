@@ -1640,3 +1640,66 @@ test('tier 5: the driver runs tier 5 only when asked (GATE_UPTO >= 5), after tie
   const ta = src.slice(src.indexOf('async function tierArms'), src.indexOf('// ---------- tier 5'));
   assert.match(ta, /i\.rule === 'q118' && Number\.isFinite\(i\.kMax\)/);
 });
+
+// ---------- O82 (Q197): arms J and K's ?picture=off window, run by tier 5's JK item ----------
+const jkRep = (out) => ({
+  suites: [
+    {
+      title: 'prerender-lo.spec.ts',
+      file: 'prerender-lo.spec.ts',
+      specs: ['arm J: random-order GOs', 'arm K: revisits and jumps'].map((title, i) => ({
+        title,
+        file: 'prerender-lo.spec.ts',
+        tests: [{ status: 'expected', results: [{ errors: [], stdout: [{ text: out[i] ?? '' }] }] }],
+      })),
+    },
+  ],
+});
+const JK_ON = ['arm J: pass\n  arm J: 0/30 lost\n', 'arm K: pass\n  arm K: 0/25 lost\n'];
+const JK_OFF = [
+  'arm J: pass\n  arm J: 0/30 lost\n  arm J off: 0/30 lost\n',
+  'arm K: pass\n  arm K off: 0/25 lost\n',
+];
+
+test('O82: arms J and K each run a ?picture=off window (the 1080 and 3840 tests share the body)', () => {
+  const src = readFileSync(new URL('../../../../e2e/prerender-arms.ts', import.meta.url), 'utf8');
+  for (const [arm, next] of [
+    ['J', 'arm K${'],
+    ['K', 'Arm Q ('],
+  ]) {
+    const at = src.indexOf(`\`arm ${arm}\${res === RES_4K ? ' 3840' : ''}: `);
+    assert.ok(at > 0, `arm ${arm}'s test`);
+    const body = src.slice(at, src.indexOf(next, at + 1));
+    assert.match(
+      body,
+      new RegExp(`runWindow\\(context, '${arm}', script, \\{ q: \`\\$\\{q\\}&picture=off\` \\}\\)`),
+      `arm ${arm} has a ?picture=off window`,
+    );
+    assert.match(
+      body,
+      /judgeScripted\(\s*`\$\{name\} off`,[^;]*?,\s*false,?\s*\);/,
+      `arm ${arm} judges its off window`,
+    );
+    assert.match(body, /off\.count/, `arm ${arm}'s off count reaches its gate lines`);
+  }
+});
+
+test("O82: tier 5 JK passes only a run that printed both arms' ?picture=off counts", () => {
+  const jk = PLAN_JSON.tiers.find((t) => t.n === 5).items.find((i) => i.id === 'JK');
+  assert.equal(jk.n, 2);
+  assert.deepEqual(jk.printed, ['^arm J off: \\d+/\\d+ lost', '^arm K off: \\d+/\\d+ lost']);
+  const ok = armJudge(jk, jkRep(JK_OFF), 0);
+  assert.equal(ok.outcome, 'pass');
+  assert.deepEqual(ok.printed, ['arm J off: 0/30 lost', 'arm K off: 0/25 lost']);
+  const none = armJudge(jk, jkRep(JK_ON), 0);
+  assert.equal(none.outcome, 'error');
+  assert.match(none.cause, /not printed: \^arm J off.*\^arm K off/);
+  const half = armJudge(jk, jkRep([JK_OFF[0], JK_ON[1]]), 0);
+  assert.equal(half.outcome, 'error');
+  assert.match(half.cause, /not printed: \^arm K off/);
+  // An item without `printed` is judged as before.
+  assert.equal(armJudge(zero, jkRep(JK_ON), 0).outcome, 'pass');
+  const run = readFileSync(new URL('./gate.mjs', import.meta.url), 'utf8');
+  const ar = run.slice(run.indexOf('async function armRun'), run.indexOf('async function tierArms'));
+  assert.match(ar, /for \(const l of o\.printed \?\? \[\]\)/, 'the driver prints the matched lines');
+});

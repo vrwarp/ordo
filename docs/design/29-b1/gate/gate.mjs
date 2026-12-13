@@ -1167,6 +1167,22 @@ export function armJudge(item, report, exit) {
   }
   if (o.outcome === 'pass' && exit !== 0)
     return { ...o, outcome: 'error', cause: `exit ${exit} with no failed test` };
+  // O82: an item with `printed` (tier 5 JK: both arms' ?picture=off counts) passes only when every pattern matched a
+  // printed line; the matched lines are returned so the driver prints them.
+  if (o.outcome === 'pass' && item.printed?.length) {
+    const lines = pwStdout(report)
+      .flatMap((x) => x.text.split('\n'))
+      .map((l) => l.trim());
+    const missing = [];
+    const printed = [];
+    for (const p of item.printed) {
+      const l = lines.find((x) => new RegExp(p).test(x));
+      if (l === undefined) missing.push(p);
+      else printed.push(l);
+    }
+    if (missing.length) return { ...o, outcome: 'error', cause: `not printed: ${missing.join(', ')}` };
+    return { ...o, printed };
+  }
   return o;
 }
 /**
@@ -1235,6 +1251,7 @@ async function armRun(tier, item, idx, pinned, limitMs) {
     console.log(
       `GATE: t${tier.n} ${item.id} #${idx} try ${t}: ${o.outcome}${o.cause ? ` (${o.cause})` : ''}, ${r.min} min, ${base}.log`,
     );
+    for (const l of o.printed ?? []) console.log(`GATE: t${tier.n} ${item.id} #${idx}: ${l}`);
     for (const x of o.offenders ?? [])
       console.log(
         `GATE: t${tier.n} ${item.id} #${idx}: ${o.outcome === 'q118' ? 'Q118 form' : 'OUTSIDE the allowance'}: form=${x.form} wait=${x.waitMs} ms overlap=${x.overlapMs} ms limit=${limitMs} ms key=${x.key}`,

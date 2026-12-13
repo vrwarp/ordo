@@ -1906,7 +1906,8 @@ export function pictureArms(o: ArmsOptions): void {
      * and every fallback draw held back (`forcedHooks`), so every GO runs the stand-in path, checked GO by GO.
      * Blocking: no lost GO, none superseded at this spacing, a stand-in never the end state of a GO followed by 2 s of
      * quiet, and the Q119 rank on the asset side (no armed job of a later cue starts before a GO's first live job);
-     * in the forced window also a stand-in first on every GO.
+     * in the forced window also a stand-in first on every GO. O82 (Q197): last, the same script with `?picture=off`
+     * (test mode, the base path), judged by the plain window's rules, its count printed as `arm J off: n/30 lost`.
      */
     for (const res of ['1920x1080', RES_4K])
       nightlyAt(res)(
@@ -1940,12 +1941,19 @@ export function pictureArms(o: ArmsOptions): void {
             await runWindow(context, 'J', script, { q, before: forcedHooks }),
             false,
           );
+          // O82 (Q197): the same script on the base path (?picture=off, test mode), after the pictures-on windows,
+          // judged by the plain window's rules; its count is a gate line (tier 5's JK item needs it printed).
+          const off = judgeScripted(
+            `${name} off`,
+            await runWindow(context, 'J', script, { q: `${q}&picture=off` }),
+            false,
+          );
           await gateArm(
             'J',
             name,
             res,
-            [plain.count, hooked.count, forced.count],
-            [...plain.fails, ...hooked.fails, ...forced.fails],
+            [plain.count, hooked.count, forced.count, off.count],
+            [...plain.fails, ...hooked.fails, ...forced.fails, ...off.fails],
           );
         },
       );
@@ -1954,7 +1962,8 @@ export function pictureArms(o: ArmsOptions): void {
      * Arm K (RECONSTRUCTION, as J): revisits (A, B, A, B: a late result of the first visit must never serve the
      * second, gen matching) and jumps of +5/-7 to unprepared cues, without and with the late-picture hook, then
      * (O58) the forced stand-in window as J's, where a GO that shows content held at the GO before its give-up (the
-     * revisits and +1 steps) needs no stand-in; every other GO shows it.
+     * revisits and +1 steps) needs no stand-in; every other GO shows it. O82 (Q197): last, a `?picture=off` window as
+     * J's (`arm K off: n/25 lost`).
      */
     for (const res of ['1920x1080', RES_4K])
       nightlyAt(res)(
@@ -1982,12 +1991,19 @@ export function pictureArms(o: ArmsOptions): void {
             await runWindow(context, 'K', script, { q, before: forcedHooks }),
             true,
           );
+          // O82 (Q197): the same script on the base path (?picture=off, test mode), after the pictures-on windows,
+          // judged by the plain window's rules; its count is a gate line (tier 5's JK item needs it printed).
+          const off = judgeScripted(
+            `${name} off`,
+            await runWindow(context, 'K', script, { q: `${q}&picture=off` }),
+            false,
+          );
           await gateArm(
             'K',
             name,
             res,
-            [plain.count, hooked.count, forced.count],
-            [...plain.fails, ...hooked.fails, ...forced.fails],
+            [plain.count, hooked.count, forced.count, off.count],
+            [...plain.fails, ...hooked.fails, ...forced.fails, ...off.fails],
           );
         },
       );

@@ -275,7 +275,8 @@
           "id": "JK",
           "n": 2,
           "rule": "zero",
-          "about": "J and K, pictures on and ?picture=off sides (n 2: on and off; the off command is fixed by the tier-5 group, timed here as the same arms)",
+          "about": "J and K, pictures on and ?picture=off sides (O82: each J and K test runs its pictures-on windows and then a ?picture=off window judged by the same rules; a passing run must have printed both arms' off counts, `printed`; n 2 runs of the one command)",
+          "printed": ["^arm J off: \\d+/\\d+ lost", "^arm K off: \\d+/\\d+ lost"],
           "cmd": "pnpm e2e --project=chromium --retries=0 e2e/prerender-lo.spec.ts -g 'arm [JK]: '"
         },
         {
