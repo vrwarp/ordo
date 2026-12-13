@@ -656,6 +656,39 @@ describe('LayerStack: B1 stand-in slot (Q129 a; contract D2, D3)', () => {
     expect(ls.armedStack.key).toBe('x');
   });
 
+  it('a real flip on the frame its stand-in flips is a cut: no fade from a stand-in never on screen (GateFix16)', () => {
+    // Gate epoch 16 tier 5 (arm L's hooked window): the picture came 12 ms after the give-up's stand-in, before a frame
+    // showed it; that frame faded from the unseen stand-in to the picture (Canvas 2D: a full-frame mix in the frame) and
+    // ended after the next GO. The stand-in flip is a cut (D3), so the picture shown in its place is one too.
+    const { ls, released, offer } = setup();
+    offer('x');
+    ls.requestFlip('x', 0, 0, 0);
+    ls.tick(0, F);
+    ls.putStandIn({ key: 'si:p', kind: SRC_BITMAP, bitmap: { id: 'si:p', closed: false } }, 1);
+    ls.flipStandIn(0);
+    offer('p');
+    ls.requestFlip('p', 0, 300, 5); // the refresh fade the link asks for over a stand-in it flipped
+    expect(ls.tick(16, F)).toBe(true);
+    expect(ls.liveStack.key).toBe('p');
+    expect(ls.fading).toBe(false);
+    expect(ls.weight(16)).toBe(1);
+    expect(ls.flipPending || ls.standInPending).toBe(false);
+    expect(ls.standInKey).toBe('');
+    expect(released).toEqual(['x']); // the live content the stand-in replaced; the stand-in waits in the armed stack
+    expect(ls.armedStack.key).toBe('si:p');
+    // A stand-in that was on screen (an earlier frame): its picture fades in over it, as before.
+    ls.putStandIn({ key: 'si:q', kind: SRC_BITMAP, bitmap: { id: 'si:q', closed: false } }, 2);
+    ls.flipStandIn(0);
+    expect(ls.tick(33, F)).toBe(true);
+    expect(ls.liveStack.key).toBe('si:q');
+    offer('q');
+    ls.requestFlip('q', 0, 300, 40);
+    expect(ls.tick(50, F)).toBe(true);
+    expect(ls.liveStack.key).toBe('q');
+    expect(ls.fading).toBe(true);
+    expect(ls.armedStack.key).toBe('si:q');
+  });
+
   it('a gated stand-in moved into live is not ready until uploaded; resetUploads keeps the slot, reset closes it', () => {
     const { ls, released, si } = slotSetup();
     si(ls, 'si:a', 1);

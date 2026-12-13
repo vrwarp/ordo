@@ -513,17 +513,21 @@ export class LayerStack<B> {
   /**
    * Returns true if the layer flipped on this frame. `hold`: another layer of the same cue is still
    * uploading (`uploadWaiting`), so a flip that could happen waits too (still counted late if it is).
+   * GateFix16: a real flip on the frame the stand-in flips (the picture came before any frame showed its stand-in) is a
+   * cut, as the stand-in's own flip is (D3): no fade from a stand-in that was never on the screen (design/29: a fade
+   * only over what the screen shows). Canvas 2D drew that fade as a full-frame mix inside the frame, and on two CPUs
+   * the frame ended after the next GO (gate epoch 16, arm L's hooked window).
    */
   tick(now: number, frameMs: number, hold = false, holdStandIn = false): boolean {
     /* @hot */
     let shown = false;
     if (this.standInPending && !holdStandIn && flipDue(now, this.standInAt, frameMs))
       shown = this.showStandIn();
-    return this.tickFlip(now, frameMs, hold) || shown;
+    return this.tickFlip(now, frameMs, hold, shown) || shown;
   }
 
-  /** `tick` for the fades and the real flip. */
-  private tickFlip(now: number, frameMs: number, hold: boolean): boolean {
+  /** `tick` for the fades and the real flip; `cut`: the stand-in flipped on this frame, so the flip does not fade. */
+  private tickFlip(now: number, frameMs: number, hold: boolean, cut = false): boolean {
     /* @hot */
     if (this.fading && now >= this.fadeStart + this.fadeMs) this.endFade();
     if (this.hasIncoming) {
@@ -568,7 +572,7 @@ export class LayerStack<B> {
     this.flipPending = false;
     this.flips++;
     if (isLateFlip(now, this.flipAt, this.flipRequestedAt, frameMs)) this.lateFlips++;
-    if (this.flipFadeMs > 0) {
+    if (this.flipFadeMs > 0 && !cut) {
       this.fading = true;
       this.fadeMs = this.flipFadeMs;
       // A held flip (late) fades from now so the transition is still visible; on time it fades from `at`.
