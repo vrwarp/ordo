@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1, 2026-12-07 to 2026-12-13)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1; epoch 18 attempt 1, 2026-12-07 to 2026-12-13)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -16,8 +16,90 @@ O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium s
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
 tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
 after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
-of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn).
+of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn); epoch 18 (O85, after GateFix17 and O84) passed tiers 0-1, every unit mutation and a19a (arm J off 0/30 on its baseline), and stopped in tier 2 on ef16, whose arm M Run line stayed green under the mutation (O84's role check now also keeps the live cue).
 Nothing in this step fixes a stop.
+
+## Epoch 18 (O85): attempt 1 at fac9ce18fe4a1157 (head c27bc8d): STOPPED at tier 2 on ef16 (arm M stayed green under the mutation)
+
+Worktree /home/user/wt/Gate fast-forwarded to c27bc8d (origin/claude/gallant-cray-w126y8 after GateFix17 and
+Answers27/O84). The code key is new, with nothing in the ledger before. Machine `up 1:00`, load 0.64, no driver or test
+process running. `pnpm install --offline`: up to date. `pnpm --filter @ordo/shell electron:install`: done.
+`node --test gate.test.mjs`: 90/90 pass. The driver started at 15:49:36Z (`gate.mjs run`, GATE_UPTO 3, output in
+scratchpad b1r/gate/driver-1549.out, driver pid 7626 in driver-1549.pid). It exited 2 at 17:45:55Z with `GATE STOP
+tier 2 mut-e2e-ef16 #0: mutation-green`. Verdict from the ledger (`gate.mjs status`): stopped, no interrupted run, no
+void, no re-run.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | fail    | 395  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 115.56 min, this key's only attempt.
+
+- Tier 1 (15:49-15:58Z, with the switch): lint 0 (0.05 min), typecheck 0 (1.36), unit 0 (5.80), build 0 (0.80),
+  bundle 0 (0.00).
+- Tier 0 (15:58-16:38Z, without the switch): H-nolo 2.61, L-nolo 0.98, I-nolo 0.33, P1-nolo 0.35, Q 0.37, S7 0.47,
+  stall 0.45, liveSince 0.50, H-lo 1.62, L-lo 1.01, I-lo 0.34, P1-lo 0.39, JK 3.68, M 0.39, N-lo 6.01, N-nolo 6.02,
+  N-3840-nolo 6.06, N-3840-lo 6.02 min. Mutation sample 0.34 min, m11 2.22 min. Every timing run exited 0. Tier 0's JK
+  run (LO hub, no switch) printed 0/30 lost for arm J's four windows (plain, hook, forced, off) and 0/25 for arm K's.
+  Budget record (16:38:25Z): projection 431 min of 720, verdict ok (spent 48.17).
+- Tier 2 (16:38-17:46Z, with the switch): all 370 unit mutations red. e2e mutations:
+  - a19a: red, 2/2 failed, every Expect matched (13.48 min). Its clean-tree baseline, epoch 17's stop, passed: arm J
+    plain, hook, forced and **off 0/30 lost**, arm K all four windows 0/25 lost.
+  - ef12: red on both Run lines, every Expect matched (2.27 min).
+  - **ef16: stop.** Run 1 (`npx vitest run apps/output/src/picture-link.test.ts`): red, 4/120 failed, every Expect
+    matched. Run 2 (`taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0
+    -g "arm M:"`): baseline 1/1 passed, and under the mutation **1/1 passed: `stayed GREEN`**. The mutated run printed
+    `arm M render: ... the live cue 3 shown again within 3925 ms` and `next GO cue 4: other hold 6.6 ms`. In epoch 16
+    (f1413a641f3edc21, before O84) the same Run line was red under ef16 (`Error: render: the live cue again`, expected
+    3, received null; the render stack held cue 4's picture as armed and nothing live).
+
+The 26 e2e mutations after ef16 and all of tier 3 did not run.
+
+### Diagnosis (nothing fixed)
+
+ef16 sets `this.liveAcked = true` in PictureLink's render-restart path (apps/output/src/picture-link.ts:312), so the
+next cue is armed at once on the new render worker, without waiting for the live cue's flip ack (D4). Before O84 the
+armed content then evicted the live cue's content on the new stacks, and arm M's render step never showed the live
+cue again. O84 (1753e61, packages/renderer/src/stacks.ts) added a second guard: an armed-role newcomer never evicts
+live-role content that no flip has taken. With both in place, ef16 removes only the first guard, and the second keeps
+the live cue, so the e2e arm cannot see ef16. ef16's unit cases (the link's message order, `the armed cue before the
+live flip`) still go red.
+
+I checked this in a detached worktree /home/user/wt/diag-e18a1 at c27bc8d. Each case was the patch applied, `pnpm -s
+build`, then arm M with the gate's Run line: under the heavy lock, at taskset -c 0,1 (not niced), with
+CHROMIUM_KEEP_GL_SWITCHES=1. The script and logs are in scratchpad b1r/gate/diag-e18a1/ (rep.sh, rep-*.out,
+<label>.<n>.log). Runs were from 17:47Z to 17:51Z.
+
+| patches applied                    | arm M runs | result                                                        |
+| ---------------------------------- | ---------- | ------------------------------------------------------------- |
+| ef16                               | 3          | 3 passed (render step: `other hold` 4.8, 7.7, 17.2 ms)        |
+| ef16 + o84a (stack role check off) | 2          | 2 failed: `Error: render: the live cue again`, armed pic held |
+| o84a only                          | 1          | 1 passed                                                      |
+
+So arm M goes red only when both guards are off. It is not flaky on ef16: the mutation is masked by O84, as designed.
+This is a plan section 6 row (ef16's e2e Expect on arm M) that O84 made unreachable, not a product defect. Ways the
+owner could resolve it (none taken here): (a) ef16's arm M Run line is cut together with o84a's stack change (the
+pair, as in the table above), so the row still proves arm M sees the eviction; (b) ef16's e2e line is dropped and its
+unit Expect lines stand alone, with O84's o84a row covering the render stack; (c) something else. Any of these is a
+change to a mutation row and needs the owner's decision. GateFix17's and O84's own mutations were not reached in this
+epoch's e2e part, apart from a19a and ef12 (both red).
+
+Nothing was fixed, loosened or re-run in the gate. The stop is sticky at fac9ce18fe4a1157. Tier 3 did not run.
+
+## Open items (epoch 18)
+
+- Tiers 2 and 3 are not passed. Tier 2 stopped at ef16 after all 370 unit mutations and a19a and ef12 were red. The 26
+  e2e mutations after ef16 and tier 3 did not run.
+
+## Asks (epoch 18)
+
+- (blocking; owner) Epoch 18 stopped in tier 2: mutation ef16's arm M Run line stayed green, because O84's stack role
+  check now keeps the live cue that ef16's eviction used to remove (ef16 + o84a: arm M red 2 of 2; ef16 alone: green 3
+  of 3). Decide how ef16's arm M row is kept honest: (a) cut it with o84a's stack change together; (b) drop its e2e
+  line and keep the unit Expect lines; (c) something else. And whether epoch 19 runs after it.
 
 ## Epoch 17 (O83): attempt 1 at 15ed4d37c7507261 (head c7b46fc): STOPPED at tier 2 on a19a (arm J's ?picture=off window, one GO never drawn)
 
