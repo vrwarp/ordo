@@ -594,3 +594,8 @@ Owner answer, 2026-12-13 (Q198):
 
 - **O84 (Q198).** GateFix17 fixed epoch 17's tier 2 stop (arm J's ?picture=off window, a GO never drawn; the send order is main's too). Before epoch 18 the render stack also stops depending on the order the render worker receives messages from two ports: content carries its job's role (live or armed), and an armed-role newcomer never evicts live-role content that no flip has taken yet. Red first (a unit case that delivers the armed content before the flip and still draws the GO), with a committed mutation and plan section 6 row; GateFix17's mutations stay red. Arms J and K (both windows, off included) and arm M run once after, as their mutation baselines run them.
 - **O85.** After O84, the gate runs epoch 18 at the new head. If it stops, the gate returns to the owner.
+
+Owner answers, 2026-12-13 (Q199, Q200):
+
+- **O86 (Q199).** Epoch 18's tier 2 stop (ef16's arm M line stayed green because O84's role check keeps the live cue on screen) is answered in the test, not the row. GateFix18 (434c985) makes arm M's render step read the link trace and assert that an acked flip of the live cue comes before the first arm on the new renderer (D4). ef16's row is unchanged and red again for its stated reason; o84a still covers the stack guard. Options (a), cutting ef16 together with o84a, and (b), dropping ef16's e2e line, are not taken.
+- **O87 (Q200).** After O86, the gate runs epoch 19 at the new head from tier 0. If it stops, the gate returns to the owner.

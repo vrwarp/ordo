@@ -90,14 +90,14 @@ every record), so it is left alone and listed as an open item for whoever next e
 
 ## Runs
 
-| when (UTC)  | what                                         | result                                         |
-| ----------- | -------------------------------------------- | ---------------------------------------------- |
-| 17:55-17:57 | ef16 with `--` e2e command (x2)              | baseline green; mutated red on the D4 assertion |
-| 17:59-18:01 | `pnpm mutate ef16 --run`                     | run 1 red 4/120, run 2 red 1/1, Expects matched |
-| 18:01-18:03 | build + arm M x3 clean                       | 3/3 passed                                     |
-| 18:03-18:05 | `pnpm mutate ef12 --run`                     | red on both runs, Expects matched              |
-| 18:05-18:08 | typecheck, lint                              | 0, 0                                           |
-| 18:08-18:25 | `pnpm test` (whole unit suite)               | 636 files, 8130 passed, 1 skipped (color.test.ts, not touched here) |
+| when (UTC)  | what                            | result                                                              |
+| ----------- | ------------------------------- | ------------------------------------------------------------------- |
+| 17:55-17:57 | ef16 with `--` e2e command (x2) | baseline green; mutated red on the D4 assertion                     |
+| 17:59-18:01 | `pnpm mutate ef16 --run`        | run 1 red 4/120, run 2 red 1/1, Expects matched                     |
+| 18:01-18:03 | build + arm M x3 clean          | 3/3 passed                                                          |
+| 18:03-18:05 | `pnpm mutate ef12 --run`        | red on both runs, Expects matched                                   |
+| 18:05-18:08 | typecheck, lint                 | 0, 0                                                                |
+| 18:08-18:25 | `pnpm test` (whole unit suite)  | 636 files, 8130 passed, 1 skipped (color.test.ts, not touched here) |
 
 ## Open items
 
