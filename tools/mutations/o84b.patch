@@ -1,0 +1,23 @@
+o84b: the render worker's asset glue drops the content's role (assetContent: every content role-less, so the stack keeps its rules without roles and the armed cue's content evicts the GO's again). Red: render-frame.test.ts O84 case.
+Run: pnpm mutate o84b -- npx vitest run apps/output/src/render-frame.test.ts
+Expect: apps/output/src/render-frame\.test\.ts > render worker: content carries its role \(O84, Q198\) > the armed cue's content delivered before the GO's flip \(the inverted order\) still lets the GO draw on its frame
+
+diff --git a/apps/output/src/render-frame.ts b/apps/output/src/render-frame.ts
+index 3edeabd..366a349 100644
+--- a/apps/output/src/render-frame.ts
++++ b/apps/output/src/render-frame.ts
+@@ -72,7 +72,6 @@ export function assetContent(a: AssetToRender): StackContent<ImageBitmap> {
+         plane: a.plane,
+         videoSlot: a.videoSlot,
+         videoGen: a.videoGen,
+-        role: a.role,
+       }
+     : {
+         key: a.key,
+@@ -85,6 +84,5 @@ export function assetContent(a: AssetToRender): StackContent<ImageBitmap> {
+         cueIndex: a.cueIndex,
+         refresh: a.refresh,
+         refreshFadeMs: a.refreshFadeMs,
+-        role: a.role,
+       };
+ }
