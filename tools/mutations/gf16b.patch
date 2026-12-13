@@ -1,0 +1,17 @@
+gf16b: every flip from a stand-in is a cut, also over a stand-in already on screen (GateFix16's cut taken too far: the stand-in to picture refresh fade of guidance 40 is lost). Red: stacks.test.ts GateFix16 case, its second half.
+Run: pnpm mutate gf16b -- npx vitest run packages/renderer/src/stacks.test.ts
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 stand-in slot \(Q129 a; contract D2, D3\) > a real flip on the frame its stand-in flips is a cut: no fade from a stand-in never on screen \(GateFix16\)
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index 3da322d..512d5e4 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -572,7 +572,7 @@ export class LayerStack<B> {
+     this.flipPending = false;
+     this.flips++;
+     if (isLateFlip(now, this.flipAt, this.flipRequestedAt, frameMs)) this.lateFlips++;
+-    if (this.flipFadeMs > 0 && !cut) {
++    if (this.flipFadeMs > 0 && !cut && !this.armedStack.key.startsWith('si:')) {
+       this.fading = true;
+       this.fadeMs = this.flipFadeMs;
+       // A held flip (late) fades from now so the transition is still visible; on time it fades from `at`.
