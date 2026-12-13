@@ -3,11 +3,10 @@ Run: pnpm mutate c1ax -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it \(guidance 59\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index c73a84a..9933d90 100644
+index c35b89b..3c5a888 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -707,7 +707,6 @@ export class LinkCore {
+@@ -727,7 +727,6 @@ export class LinkCore {
          flipped: (layer, key, cue) => {
            this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
          },
@@ -15,17 +14,12 @@ index c73a84a..9933d90 100644
          requestSync: () => this.requestSync(),
          restartAsset: (gen, reason) => this.post({ t: 'restartWorker', name: 'asset', reason, gen }),
          diag: (l) => this.diagLog(l),
-@@ -1385,13 +1384,6 @@ export class LinkCore {
-       else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
-         this.releaseJob(ap.key);
-       if (raced) continue;
--      // Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`).
--      if (
--        livePic &&
--        this.pictures!.holdsCompanions(livePic.cue) &&
--        (this.shown(lp.key) === '' || this.heldSet.has(this.shown(lp.key)))
--      )
--        continue;
-       // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
-       // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
-       // would be seen half-done. Cuts, until the screen is covered by the renderer again.
+@@ -1403,7 +1402,7 @@ export class LinkCore {
+       // worker first: with no flip pending yet, it took the armed stack from the GO's content, which the flip then
+       // waited for (gate epoch 17, arm J's ?picture=off window: a GO never drawn). Sent first, the flip is pending
+       // when that content comes, and the stack queues it behind the flip's target (`LayerStack.offer`).
+-      if (!raced && !this.companionHeld(livePic, lp.key)) {
++      if (!raced) {
+         // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
+         // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
+         // would be seen half-done. Cuts, until the screen is covered by the renderer again.
