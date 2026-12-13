@@ -1,0 +1,17 @@
+gf17b: a delivered key a held report did not show while young is never looked at again before the next report (before GateFix17: a GO's slide let go right after its delivery stayed off screen until the 2 s sync or the next GO). Red: link-core.test.ts GateFix17 re-arm case.
+Run: pnpm mutate gf17b -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core > raster lanes \(design/27 §7\.5\): roles, warm work, superseded jobs, timing > GateFix17: a GO’s slide the render worker let go right after its delivery is armed again within DELIVERED_REPORT_MS
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index c35b89b..ffd253e 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -1628,7 +1628,7 @@ export class LinkCore {
+       if (now - t > DELIVERED_REPORT_MS) this.delivered.delete(k);
+       else due = Math.min(due, t + DELIVERED_REPORT_MS + 1);
+     }
+-    if (due === Number.POSITIVE_INFINITY || this.deliveredTimer) return;
++    if (due === Number.POSITIVE_INFINITY || this.deliveredTimer || due > 0) return;
+     this.deliveredTimer = setTimeout(
+       () => {
+         this.deliveredTimer = undefined;

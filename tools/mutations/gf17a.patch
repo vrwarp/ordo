@@ -1,0 +1,36 @@
+gf17a: the armed cue's job of a layer is sent before that layer's flip again (before GateFix17: the armed content could reach the render worker before the GO's flip and take the armed stack from the GO's slide; gate epoch 17, arm J ?picture=off). Red: link-core.test.ts GateFix17 flip-order case.
+Run: pnpm mutate gf17a -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core > raster lanes \(design/27 §7\.5\): roles, warm work, superseded jobs, timing > GateFix17: a GO sends its slide flip to the render worker before the armed cue’s job of that layer
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index c35b89b..9b9de35 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -1403,13 +1403,6 @@ export class LinkCore {
+       // worker first: with no flip pending yet, it took the armed stack from the GO's content, which the flip then
+       // waited for (gate epoch 17, arm J's ?picture=off window: a GO never drawn). Sent first, the flip is pending
+       // when that content comes, and the stack queues it behind the flip's target (`LayerStack.offer`).
+-      if (!raced && !this.companionHeld(livePic, lp.key)) {
+-        // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
+-        // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
+-        // would be seen half-done. Cuts, until the screen is covered by the renderer again.
+-        const fade = this.awaitingCover ? 0 : lp.fadeMs;
+-        this.sendFlip(name, this.shown(lp.key), lp.at, fade, name === 'slide' ? live.slideCue : -1);
+-      }
+       const ap = armed?.[name] as LayerPlan<{ key: string }> | undefined;
+       // Q148: the next cue's live-drawn slide stays armed until the render worker holds its picture (a GO then shows
+       // the picture if held, else this slide at once); once the picture is held it is released.
+@@ -1417,6 +1410,13 @@ export class LinkCore {
+         this.ensureContent(name, ap, armed!, state, 'armed');
+       else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
+         this.releaseJob(ap.key);
++      if (!raced && !this.companionHeld(livePic, lp.key)) {
++        // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
++        // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
++        // would be seen half-done. Cuts, until the screen is covered by the renderer again.
++        const fade = this.awaitingCover ? 0 : lp.fadeMs;
++        this.sendFlip(name, this.shown(lp.key), lp.at, fade, name === 'slide' ? live.slideCue : -1);
++      }
+     }
+     this.syncVideos(live, armed);
+     this.syncAudio(live, armed, state);
