@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-4, 2026-12-07 to 2026-12-12)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5, 2026-12-07 to 2026-12-13)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -16,8 +16,135 @@ O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium s
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
 tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
 after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
-of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, and in group 4 tier 4 (59 arm runs, 0 failures).
+of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown).
 Nothing in this step fixes a stop.
+
+## Epoch 16, group 5: tier 5 at f1413a641f3edc21 (head 4f838d4): STOPPED at L-lo run 0 (blocking-fail)
+
+The tier-0 timing pass and its projection already existed for this code key (19:59:02Z: 422 of 720 min, ok), so none
+was run again. Until this step the driver ran tiers 0-4.
+
+**Driver (commit 4f838d4, `docs/design/29-b1/gate/`, outside the code key; gate-plan.json unchanged, so the plan hash
+and the attempt stand).** `GATE_UPTO=5` now runs tier 5 after tier 4, with tier 4's round-robin arm runner.
+
+- How a run runs: under `taskset -c 0,1` (the plan's `pin`), not niced, and without CHROMIUM_KEEP_GL_SWITCHES (O41).
+  Each run waits for the 1.5 load limit, checks the pinned dist and a clean tree, and passes the per-run budget check
+  (Q137).
+- Rule `zero` (every item but I-lo): as tier 4. Any failed test stops. Voids follow Q134's fixed list, at most 2 per 30
+  judged.
+- Rule `q118` (I-lo, kMax 5; plan section 5, Q118, Q130.a, O8). The verdict comes from the JSON report, stdout
+  included:
+  - A failed test is `non-causal`, which stops.
+  - A passing run that printed `I-Q118` lines counts in k (outcome `q118`) only when the stated-outcome line is there
+    and every line reads `form=causal` with a wait within the wait-size limit. The driver reads that limit from the
+    code (`Q118_WAIT_LIMIT_MS` in e2e/armhelpers.ts, 156 ms) and checks each line's printed limit against it.
+  - Any of these is an `error`: an `I-FAIL` line in a passing run, Q118 lines without the stated line, or no causal
+    verdict at all.
+  - The 6th Q118-form run stops (`k-over`, guidance 27 decision 9). There is no early pass.
+- tier-end records each item's n, k, voids, minutes and 95 % interval. For k = 0 that is the one-sided 1 - 0.05^(1/n)
+  (30 -> 9.5 %). For k > 0 it is the exact Clopper-Pearson interval.
+
+Red first: each new test in gate.test.mjs (now 88, was 81) was run against a temporary mutation of gate.mjs. Each
+mutation was reverted, and the file was byte-equal to the original afterwards (`cmp`). The tier-4 assertion that
+refused rule q118 now refuses a rule the driver does not judge (`report`). Output:
+
+```
+arm-by-arm order: exit 1; not ok 74 - tier 4: the plan runs the arms round-robin ...; not ok 82 - tier 5: the plan pins 0,1, runs round-robin, rule zero except arm I (q118, k <= 5), without the switch (O41)
+limit hardcoded: exit 1; not ok 83 - tier 5: O8 wait-size limit is read from the code under test (e2e/armhelpers.ts)
+stdout not read: exit 1; not ok 84 - tier 5: pwStdout reads each test's printed lines from the JSON report; not ok 85 - tier 5: q118Judge counts only the Q118 form within the limit; anything else fails or errs
+limit ignored: exit 1; not ok 85 - tier 5: q118Judge counts only the Q118 form within the limit; anything else fails or errs
+I-FAIL accepted: exit 1; not ok 85 - tier 5: q118Judge counts only the Q118 form within the limit; anything else fails or errs
+fail as zero: exit 1; not ok 86 - tier 5: under q118 a failure is non-causal (stop); the 6th Q118-form run stops (k-over); q118 under zero errs
+no early stop: exit 1; not ok 86 - tier 5: under q118 a failure is non-causal (stop); the 6th Q118-form run stops (k-over); q118 under zero errs
+two-sided at k=0: exit 1; not ok 87 - tier 5: the 95 % interval (k = 0 one-sided, else Clopper-Pearson) and the tier stats
+tier 5 not wired: exit 1; not ok 88 - tier 5: the driver runs tier 5 only when asked (GATE_UPTO >= 5), after tier 4, with the limit, and records its tier-end
+no pin: exit 1; not ok 88 - tier 5: the driver runs tier 5 only when asked (GATE_UPTO >= 5), after tier 4, with the limit, and records its tier-end
+q118 allowed under zero: exit 1; not ok 86 - tier 5: under q118 a failure is non-causal (stop); the 6th Q118-form run stops (k-over); q118 under zero errs
+```
+
+Green: `node --test gate.test.mjs` 88/88, and `biome check docs/design/29-b1/` is clean. The clopperPearson(3, 30)
+result, 2.11-26.53 %, matches the exact interval.
+
+**Run.** The driver started at 00:01:13Z (`GATE_UPTO=5 gate.mjs run`, pid 14496, output in scratchpad
+b1r/gate/driver-0001.out). At start the machine had been up 5:18 with load 1.09 and no other gate or test process. The
+run-start records show `gl: off`, and the run's process shows `taskset -c 0,1` at nice 0.
+
+- H-lo #0: pass, 1.66 min.
+- L-lo #0: fail, 1.08 min. The driver stopped at 00:03:59Z with `GATE STOP tier 5 L-lo #0: blocking-fail` and exited
+  2.
+
+The stop is sticky at this code key. Tier 5 has 2 runs and 1 failure. Machine time for the key is 275.87 of 720 min.
+I-lo, P1-lo, JK, M and the four N items did not run.
+
+**The failure** (log `f1413a641f3edc21-t5-L-lo-00-try1.log`): `arm L: FAIL (fail)`, `hook: 1 lost GOs`.
+
+- Windows w0, w1 and w2 lost 0 of 13 GOs each with pictures. The `?picture=off` side lost 4, 5 and 5 of 13. The S1
+  residue was 0 in each window.
+- The hooked window lost 1 of 13 with pictures: `arm L hook pictures GO 0 cue 2: unseen (LOST), never drawn, successor
+  +177.7 ms`.
+- Every stand-in hold of the hooked window was within bound: 12 of 12 under 183.3 ms, max 166.8 ms effective.
+- O37 makes only a GO lost by its stand-in hold report-only on 2 CPUs (`hookedStandinHolds`: class `late`, shown by
+  its stand-in, the hold the one reason). A GO never drawn stays blocking. Rule zero therefore stops.
+
+**Diagnosis (flip ring and link trace; nothing fixed).** The run had no ARMS_DUMP. I decoded the hooked window's snap
+from the Playwright trace (`page.evaluate` result `call@873`): trace 361 records, ring 62, `dropped` 0 on both, no wrap.
+Times are relative to the link's receipt of GO 2 (cue 2, the window's first GO after its start cue 0, 1526 ms
+earlier):
+
+```
+   0.0 go cue 2; fallback, live picture and live stand-in sent at +2.1..2.4; armed picture of cue 1 cancelled
+   6.2-6.5 stand-in job (general pool) ran and was held
+ 152.7 giveup shown=standin (lateness 0.1 ms) -> link flips the stand-in (flipSeq 2); ring 'go' standin at +153.1
+ 152.9 live picture job starts (decode hook 150 ms); decode slice +155.4..+164.8; held +165.4
+ 165.5 ring 'go' picture (flipSeq 3): the picture replaces the not yet presented stand-in; fallback cancelled
+ 165.8-171.3 next cue's armed stand-in job
+ 177.7 GO 3 (cue 4) received; ring 'seen' cue 4 at +180.1
+```
+
+- The ring has no `flip` (presented-frame) record for flipSeq 2 or 3. Nothing of cue 2 reached the screen between the
+  stand-in's commit (+153.1) and the successor (+177.7): 24.6 ms, at least one whole 16.7 ms frame with no present.
+- In the same window a committed flip normally presents within one frame. Commit to present: GO 1 picture 10.4 ms;
+  GO 3 stand-in 6.3 ms; GO 4 stand-in 14.3 ms and picture 9.4 ms; GO 5 stand-in 4.9 ms.
+- So this GO was lost on the render side, not at the link. The give-up fired on time (lateness 0.1 ms), and the link
+  committed the stand-in at +153 and the picture at +165.5. Then the render worker presented neither before the next
+  GO (a ≥24.6 ms frame gap on 2 pinned CPUs). Meanwhile the asset worker's picture decode (+155..165) and the next
+  cue's stand-in draw (+166..171) ran on the same two CPUs. The picture came 12.4 ms after the stand-in and replaced
+  it before any present, so the window had nothing to show for the stand-in path.
+- This matches the render-side cost of a finished picture that Q118/O1/Q140 keep deferred. It is the same family as
+  the hooked-window margin seen before:
+  - epoch 3 tier 0 L-nolo: `GO 7 cue 3: unseen (LOST), never drawn, successor +177.6 ms`;
+  - epoch 5 tier 0 L-nolo: GO 0 cue 2 stale at +179.6.
+- What is not known: which render-worker task held the frame. There was no Chrome trace (ARMS_CHROME_TRACE unset) and
+  the ring has no per-frame record between commits. Also unknown: whether this is rare (Q118's old L rate was about
+  10 %), since tier 5 stops at the first failure and a rate is not measured inside the gate.
+- Evidence is kept in scratchpad b1r/gate/diag-e16g5/: the log, JSON report, trace.zip, error-context.md, the decoded
+  snap (`hook-snap.json`) and the timeline above (`go2-timeline.txt`).
+
+Nothing was fixed, loosened or re-run in this step. Tiers 6-8 did not run.
+
+## Open items (epoch 16, group 5)
+
+- Tier 5 is not passed. It stopped at L-lo #0, with 2 of 107 runs made. The stop is sticky at f1413a641f3edc21. A fix
+  (a new code key) starts a new attempt from tier 1, or the owner decides.
+- JK's `?picture=off` side: the plan item JK (n 2) has one command. Arms J and K have no `?picture=off` window, and no
+  environment switch reaches their `q` (`qAt` is fixed to `test=1&renderer=2d&res=...`). The off side cannot be run at
+  this code key without a spec change, which would change the key. Had tier 5 reached JK, its two runs would both have
+  been the pictures-on command. See the asks.
+
+## Asks (epoch 16, group 5)
+
+- (blocking; owner) Tier 5 stopped on arm L's hooked window on the LibreOffice hub at 2 pinned CPUs. One GO (the
+  window's first jump) was never presented before its successor at +177.7 ms. The link committed its stand-in on time
+  (+153.1 ms) and its picture at +165.5 ms; the render worker presented neither within 24.6 ms. O37 makes only a
+  stand-in hold over 183.3 ms report-only on 2 CPUs, not a GO never drawn. Plan section 5 says to stop, diagnose, fix
+  and restart the tier. Decide one of these:
+  - (a) Find the render-side frame gap with a Chrome trace of arm L's hooked window (repeated at taskset 0,1) and fix
+    it failing-first.
+  - (b) Treat it as part of the deferred render-side picture cost (Q118/O1/Q140) and extend O37 to an unseen GO in the
+    hooked window whose stand-in was committed by the give-up on time, at 2 CPUs only.
+  - (c) Something else.
+- (non-blocking; orchestrator) JK's off side: say whether arms J and K should get a `?picture=off` window (a spec
+  change, then a new code key) or whether JK's n 2 means two pictures-on runs.
 
 ## Epoch 16, group 4: tier 4 at f1413a641f3edc21 (head 6139bad): PASSED (59 runs, 0 failures, 0 voids)
 
