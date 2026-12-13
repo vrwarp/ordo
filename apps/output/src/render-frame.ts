@@ -1,3 +1,6 @@
+import type { AssetToRender } from '@ordo/renderer/messages.ts';
+import { SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
+
 /**
  * The render worker's frame loop glue (moved out of render.worker.ts for a unit test, O55): every engine frame is
  * followed by the B1 cue flip's frame step (ring frame gaps, presented cues), told whether the frame is on the screen.
@@ -46,4 +49,42 @@ export function frameLoop(
     engineFrame = cb;
     return rafNative(afterEngineFrame);
   };
+}
+
+/**
+ * The stack content of an asset port message (the render worker's `attachAsset`). O84 (Q198): it keeps the job's
+ * role, so an armed-role newcomer never evicts a GO's content that came before the GO's flip (StackContent.role).
+ */
+export function assetContent(a: AssetToRender): StackContent<ImageBitmap> {
+  return a.kind === SRC_SCENE
+    ? {
+        key: a.key,
+        kind: SRC_SCENE,
+        bitmap: a.bitmap,
+        x: a.x,
+        y: a.y,
+        cueIndex: a.cueIndex,
+        refresh: a.refresh,
+        refreshFadeMs: a.refreshFadeMs,
+        over: a.over ?? null,
+        overX: a.overX,
+        overY: a.overY,
+        plane: a.plane,
+        videoSlot: a.videoSlot,
+        videoGen: a.videoGen,
+        role: a.role,
+      }
+    : {
+        key: a.key,
+        kind: SRC_BITMAP,
+        bitmap: a.bitmap,
+        x: a.x,
+        y: a.y,
+        opaque: a.opaque,
+        scale: a.scale,
+        cueIndex: a.cueIndex,
+        refresh: a.refresh,
+        refreshFadeMs: a.refreshFadeMs,
+        role: a.role,
+      };
 }

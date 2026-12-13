@@ -117,7 +117,8 @@ export interface PictureHost<B extends Bitmap> {
   /** Read and decode `job.hash` at `job.w` x `job.h` (never larger); call `settled` exactly once. */
   decode(job: PictureJob, run: Run, settled: (r: DecodeResult<B>) => void): void;
   /** Send the bitmap to the render worker as the layer's content under `job.key` (it is the renderer's then). */
-  deliver(job: PictureJob, bitmap: B): void;
+  /** `role`: the job's role when it is delivered (O84: carried on the content to the render worker's stacks). */
+  deliver(job: PictureJob, bitmap: B, role?: 'live' | 'armed'): void;
   /**
    * Draw the fallback (a live slide job, which answers 'done' itself, echoing `ids.gen` and `ids.job`); call
    * `settled` once when its work is over, delivered or cancelled.
@@ -681,7 +682,7 @@ export class PictureQueue<B extends Bitmap> {
     const deliver = () => {
       const j = job();
       try {
-        this.host.deliver(j, b);
+        this.host.deliver(j, b, e.role);
       } catch (err) {
         b.close();
         this.report(j, {

@@ -10,7 +10,7 @@ import {
   cueOf,
   withClips,
 } from '../../../packages/renderer/src/fixtures.scene.test-util.ts';
-import { liveState, media } from '../../../packages/renderer/src/fixtures.test-util.ts';
+import { liveState, media, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { LinkToMain, MediaCommand } from './host-protocol.ts';
 import { LinkCore, type SlotMirror } from './link-core.ts';
 import { MemoryStreamStore } from './opfs.ts';
@@ -626,5 +626,35 @@ describe('link worker: GO then a quick Prev between two clip slides', () => {
     const applies = t.cmds('apply').filter((c) => c.slot === b.slot);
     expect(applies.at(-1)?.transport).toMatchObject({ state: 'paused', positionMs: 0 });
     t.close();
+  });
+});
+
+describe('link worker: a background video offered to the renderer carries its role (O84, Q198)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const offered = async (s: LiveState) => {
+    const t = setup();
+    await t.core.start();
+    t.core.applyConfig(config(true));
+    await t.state(s);
+    const load = t.cmds('load').find((c) => c.hash === 'd1');
+    expect(load, 'the background video is loaded').toBeDefined();
+    t.core.onMediaEvent({ k: 'loaded', slot: load!.slot, key: load!.key });
+    await tick();
+    const c = t.toRender.find((m) => m.t === 'content' && m.kind === SRC_VIDEO);
+    t.close();
+    return c as Extract<ToRender, { t: 'content' }> | undefined;
+  };
+
+  it("live-role when the live cue shows it, armed-role when only the armed cue's does", async () => {
+    // Cue 0 (a song slide over its background video) live.
+    expect((await offered(slideLive(0)))?.role).toBe('live');
+    // A talk slide live, the song slide armed: the video is only the armed cue's.
+    expect((await offered({ ...slideLive(2), armed: 0 }))?.role).toBe('armed');
   });
 });

@@ -4,7 +4,8 @@ import type { FlipCue } from '@ordo/renderer/picture-contract.ts';
 import { FlipRing } from '@ordo/renderer/ring.ts';
 import { LAYER_INDEX, SRC_BITMAP } from '@ordo/renderer/stacks.ts';
 import { describe, expect, it } from 'vitest';
-import { frameLoop } from './render-frame.ts';
+import type { AssetToRender } from '@ordo/renderer/messages.ts';
+import { assetContent, frameLoop } from './render-frame.ts';
 import { NullCanvas, NullCompositor } from './render-side.real.test-util.ts';
 
 /**
@@ -109,5 +110,39 @@ describe('render worker frame glue (O55)', () => {
     expect(r.e.framesDrawn).toBe(drawn);
     expect(r.e.framesSkipped).toBe(skipped + 1);
     expect(r.flipOf(2)?.drawn).toBe(true);
+  });
+});
+
+describe('render worker: content carries its role (O84, Q198)', () => {
+  const drawn = (key: string, role: 'live' | 'armed'): AssetToRender => ({
+    t: 'content',
+    layer: SLIDE,
+    key,
+    kind: SRC_BITMAP,
+    bitmap: { close: () => undefined, width: 1920, height: 1080 } as unknown as ImageBitmap,
+    role,
+  });
+
+  it("the armed cue's content delivered before the GO's flip (the inverted order) still lets the GO draw on its frame", async () => {
+    const r = await rig();
+    r.frames(2);
+    // The previous GO: L is live.
+    r.cf.offer(SLIDE, assetContent(drawn('L', 'live')), r.clock.t);
+    r.e.flip(SLIDE, 'L', r.clock.t, 0);
+    r.frames(2);
+    expect(r.e.layers[SLIDE]!.liveStack.key).toBe('L');
+    // The GO to G: both contents come from the asset port before the link port's flip.
+    r.cf.offer(SLIDE, assetContent(drawn('G', 'live')), r.clock.t);
+    r.cf.offer(SLIDE, assetContent(drawn('N', 'armed')), r.clock.t);
+    expect(r.e.layers[SLIDE]!.heldKeys()).toEqual({ live: 'L', armed: 'G', queued: '' });
+    const late = r.e.layers[SLIDE]!.lateFlips;
+    const at = r.clock.t + FRAME_MS;
+    r.e.flip(SLIDE, 'G', at, 0);
+    r.cf.baseFlip(SLIDE, 'G', at, 7);
+    r.frames();
+    expect(r.e.layers[SLIDE]!.liveStack.key, 'the GO is drawn on its frame').toBe('G');
+    expect(r.e.layers[SLIDE]!.lateFlips, 'not late').toBe(late);
+    // The newcomer was let go: held keys no longer name it, so the link arms it again (pruneDelivered).
+    expect(r.e.heldKeys()[SLIDE]).toEqual({ live: 'G', armed: 'L', queued: '' });
   });
 });

@@ -193,6 +193,8 @@ function bare(o: { syncDecode?: boolean; manualTimer?: boolean } = {}) {
   const periods: number[] = [];
   const out: AssetOut[] = [];
   const starts: string[] = [];
+  /** Each delivery's key and the role it carries to the render worker (O84). */
+  const delivered: [string, string | undefined][] = [];
   const pendingDecodes = new Map<string, (r: DecodeResult<Bitmap>) => void>();
   let timers = 0;
   let tick: () => void = () => undefined;
@@ -226,7 +228,9 @@ function bare(o: { syncDecode?: boolean; manualTimer?: boolean } = {}) {
       if (o.syncDecode) settled({ ok: true, bitmap, decodeStartAt: 0, decodeEndAt: 0, bytes: 1 });
       else pendingDecodes.set(job.key, settled);
     },
-    deliver: () => undefined,
+    deliver: (job, _b, role) => {
+      delivered.push([job.key, role]);
+    },
     fallback: (job, _r, _ids, run, settled) => {
       if (!run.started()) return;
       starts.push(job.key);
@@ -261,7 +265,7 @@ function bare(o: { syncDecode?: boolean; manualTimer?: boolean } = {}) {
       bytes: 1,
     });
   };
-  return { q, clock, periods, out, starts, settle, timers: () => timers, fire: () => tick() };
+  return { q, clock, periods, out, starts, delivered, settle, timers: () => timers, fire: () => tick() };
 }
 
 const beatsIn = (out: AssetOut[]) => out.filter((m) => m.t === 'beat') as Extract<AssetOut, { t: 'beat' }>[];
@@ -430,6 +434,14 @@ describe('picture queue, second round (AB2: guidance 53, 56 B, 57)', () => {
     b.q.rerank([{ key: 'A', job: 1, rank: RANK_LIVE_PICTURE, role: 'live', go: 1 }]);
     expect(b.out.filter((m) => m.t === 'picture').map((m) => m.t === 'picture' && m.key)).toEqual(['A']);
     expect(b.q.heldCount()).toBe(0);
+    // O84: delivered with the role it has now (reranked live), carried on the content to the render worker.
+    expect(b.delivered).toEqual([['A', 'live']]);
+    // An armed picture outside any window is delivered armed-role.
+    const c = bare();
+    c.q.watch(1, 100_000, SLICE_CAP_MS);
+    c.q.picture(pictureJob('C', { gen: 1, job: 1 }));
+    c.settle('C');
+    expect(c.delivered).toEqual([['C', 'armed']]);
   });
 
   it('pump is never re-entered: a host that settles at once cannot start an R2 past a waiting live job', () => {

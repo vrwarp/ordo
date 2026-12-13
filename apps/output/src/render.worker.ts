@@ -5,8 +5,8 @@ import { CueFlips, type OfferMeta } from '@ordo/renderer/cue-flip.ts';
 import { GoCounterReader } from '@ordo/renderer/go-counter.ts';
 import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
 import { canvasScaler, prescaleContent, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
-import { pictureFits, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
-import { frameLoop } from './render-frame.ts';
+import { pictureFits, SRC_BITMAP, type StackContent } from '@ordo/renderer/stacks.ts';
+import { assetContent, frameLoop } from './render-frame.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
 /**
@@ -199,36 +199,7 @@ function attachAsset(port: MessagePort): void {
     if (a.t !== 'content') return;
     bitmaps.received(a.bitmap);
     bitmaps.received(a.over);
-    const c: StackContent<ImageBitmap> =
-      a.kind === SRC_SCENE
-        ? {
-            key: a.key,
-            kind: SRC_SCENE,
-            bitmap: a.bitmap,
-            x: a.x,
-            y: a.y,
-            cueIndex: a.cueIndex,
-            refresh: a.refresh,
-            refreshFadeMs: a.refreshFadeMs,
-            over: a.over ?? null,
-            overX: a.overX,
-            overY: a.overY,
-            plane: a.plane,
-            videoSlot: a.videoSlot,
-            videoGen: a.videoGen,
-          }
-        : {
-            key: a.key,
-            kind: SRC_BITMAP,
-            bitmap: a.bitmap,
-            x: a.x,
-            y: a.y,
-            opaque: a.opaque,
-            scale: a.scale,
-            cueIndex: a.cueIndex,
-            refresh: a.refresh,
-            refreshFadeMs: a.refreshFadeMs,
-          };
+    const c = assetContent(a);
     // B1: `what`, `job` and the cue are echoed by `pictureHeld` (absent on main's path: 'other', 0, -1); content
     // with `standIn` goes to the layer's stand-in slot, never the stacks (contract D2, D3: CueFlips decides).
     const meta: OfferMeta = { what: a.what, job: a.job, cue: a.cueIndex, standIn: a.standIn, gen: a.gen };
@@ -274,6 +245,7 @@ function handle(m: ToRender): void {
         videoSlot: m.videoSlot,
         fit: m.fit,
         cueIndex: m.cueIndex,
+        role: m.role,
       });
       return;
     case 'flip':

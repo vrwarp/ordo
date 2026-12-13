@@ -857,6 +857,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
       'armed',
     );
     expect(armed.reply, JSON.stringify(armed.reply)).toMatchObject({ t: 'done' });
+    expect(armed.msg?.role, "O84: the armed job's content carries its role").toBe('armed');
     expect(unitWork().made - before.made).toBe(units.length);
     // Each unit is copied where its legacy copy would be drawn.
     expect(unitCopies(armed.msg!.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
@@ -866,6 +867,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
       'live',
     );
     expect(live.reply.t).toBe('done');
+    expect(live.msg?.role, "O84: the live job's content carries its role").toBe('live');
     expect(unitWork()).toEqual(after);
     expect(unitCopies(live.msg!.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
   });
@@ -1025,6 +1027,9 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     expect(goAt).toBeGreaterThanOrEqual(20);
     // The lead is 33 ms: the unit being made is abandoned at its next turn (one step at most).
     expect(rendered[0]!.at - goAt).toBeLessThanOrEqual(33);
+    expect(rendered[0]!.msg.role, "O84: a hurried job's cue went live: its content is live-role").toBe(
+      'live',
+    );
     expect(units.length * 3 * 60).toBeGreaterThan(300);
     await vi.waitFor(() => expect(replies.find((r) => r.t === 'done')).toBeDefined());
     expect((replies.find((r) => r.t === 'done') as { unitsLeft?: number }).unitsLeft).toBeGreaterThan(0);

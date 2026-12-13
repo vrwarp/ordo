@@ -14,6 +14,7 @@ import {
   type FromAsset,
   GlyphCoverage,
   type ImageLookup,
+  type ContentRole,
   type JobRole,
   SRC_BITMAP,
   SRC_SCENE,
@@ -491,7 +492,7 @@ const pictures = new PictureQueue<ImageBitmap>({
   },
   post: (m) => post(m),
   decode: chaosDecode,
-  deliver: (job, bitmap) => {
+  deliver: (job, bitmap, role) => {
     if (!port) throw new UnavailableError('render port not connected');
     // A 1920 picture on a wider window is scaled to it once by the render worker (window width / 1920, O28); a
     // narrower window got a bitmap decoded at its own size (scale 1). Opaque only when its file says so and it covers
@@ -511,6 +512,7 @@ const pictures = new PictureQueue<ImageBitmap>({
       what: 'picture',
       job: job.job,
       gen: job.gen,
+      ...(role ? { role } : {}),
       ...(s !== 1 ? { scale: s } : {}),
       ...(opaque ? { opaque: true } : {}),
     };
@@ -1708,7 +1710,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
           made = effectsMade(before, effectWork(), scale);
           release?.();
           release = undefined;
-          return deliver(job, d, t0);
+          return deliver(job, d, t0, contentRole(job, role));
           // One turn on the shared canvas by design: never split while `canvas` is shared (guidance 56 C/E, O1); the
           // turn checks that it leaves nothing on it (`inDrawTurn`).
         }),
@@ -1778,8 +1780,19 @@ async function probeCoverage(timing: DrawTiming, steps: Steps): Promise<string> 
   return steps.slice(() => coverage.misses(text, MAX_UNCOVERED), 'probe-misses');
 }
 
+/**
+ * O84 (Q198): the role a drawn job's content carries to the render worker's stacks: 'live' for the live cue's job, a
+ * hurried one (its cue went live while it ran) and a re-draw that fades in over the live copy; 'armed' otherwise (the
+ * same rule as the layer's hold of its units, `run`).
+ */
+function contentRole(job: AssetJob, role: JobRole | undefined): ContentRole {
+  if (role === 'live' || hurried.has(job.key)) return 'live';
+  if (role === 'late') return job.kind === 'slide' && job.refreshFadeMs ? 'live' : 'armed';
+  return 'armed';
+}
+
 /** Send a drawn job to the render worker; returns the job's time from its start to the send. */
-function deliver(job: AssetJob, d: Drawn, t0: number): number {
+function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number {
   const { main, scene } = d;
   const bitmap = main.bitmap;
   const over = scene?.over?.bitmap ?? null;
@@ -1792,6 +1805,7 @@ function deliver(job: AssetJob, d: Drawn, t0: number): number {
     bitmap,
     cueIndex,
     refresh: job.kind === 'slide' ? job.refresh : undefined,
+    role,
   };
   if (job.kind === 'slide' && job.refresh && job.refreshFadeMs) msg.refreshFadeMs = job.refreshFadeMs;
   // B1: a picture's fallback says so (its `what`, job and generation: pictureHeld and the flip ring echo them).

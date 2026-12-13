@@ -2012,8 +2012,20 @@ export class LinkCore {
             layer !== LAYER_INDEX.media ||
             this.livePlan?.media.key === key ||
             this.armedPlan?.media.key === key;
+          // O84: the content carries its role (live when the live cue shows it), as the asset worker's does.
+          const role =
+            this.livePlan?.background.key === key || this.livePlan?.media.key === key ? 'live' : 'armed';
           if (visible)
-            this.postRender({ t: 'content', layer, key, kind: SRC_VIDEO, videoSlot: slot.id, fit, cueIndex });
+            this.postRender({
+              t: 'content',
+              layer,
+              key,
+              kind: SRC_VIDEO,
+              videoSlot: slot.id,
+              fit,
+              cueIndex,
+              role,
+            });
         }
         this.syncVideos(this.livePlan, this.armedPlan);
       })
