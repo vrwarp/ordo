@@ -3,15 +3,17 @@ Run: pnpm mutate gf17c -- npx vitest run packages/renderer/src/stacks.test.ts
 Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 eviction safety \(expectFlip, holdFlip; design/29 B1 §1\.2\) > GateFix17: the pending flip's target in the queue \(a GO during a fade\) is not evicted by the next cue
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
-index f7d749f..5b114c4 100644
+index 00d2c79..66005ad 100644
 --- a/packages/renderer/src/stacks.ts
 +++ b/packages/renderer/src/stacks.ts
-@@ -374,7 +374,7 @@ export class LayerStack<B> {
-       (this.protects(armedKey) && c.key !== armedKey);
-     if (armedBusy) {
+@@ -396,9 +396,7 @@ export class LayerStack<B> {
        const q = this.queued.key;
--      if (this.hasQueued && (this.protects(q) || (this.flipPending && q === this.flipKey)) && c.key !== q) {
-+      if (this.hasQueued && this.protects(q) && c.key !== q) {
+       if (
+         this.hasQueued &&
+-        (this.protects(q) ||
+-          (this.flipPending && q === this.flipKey) ||
+-          (armedNew && this.queued.liveRole)) &&
++        (this.protects(q) || (armedNew && this.queued.liveRole)) &&
+         c.key !== q
+       ) {
          // The queue holds a protected target, or the pending flip's (armed during a fade): it is never evicted.
-         // The newcomer is let go; the link sees it is not held (`held`) and arms it again after the flip. GateFix17:
-         // a GO during a fade queues its slide; the next cue's content must not take the queue from it. Reported

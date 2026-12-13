@@ -3,14 +3,16 @@ Run: pnpm mutate gf17d -- npx vitest run packages/renderer/src/stacks.test.ts
 Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 eviction safety \(expectFlip, holdFlip; design/29 B1 §1\.2\) > GateFix17: the pending flip's target in the queue \(a GO during a fade\) is not evicted by the next cue
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
-index f7d749f..0bc5880 100644
+index 00d2c79..a1b91b7 100644
 --- a/packages/renderer/src/stacks.ts
 +++ b/packages/renderer/src/stacks.ts
-@@ -381,7 +381,6 @@ export class LayerStack<B> {
+@@ -405,7 +405,8 @@ export class LayerStack<B> {
+         // The newcomer is let go; the link sees it is not held (`held`) and arms it again after the flip. GateFix17:
+         // a GO during a fade queues its slide; the next cue's content must not take the queue from it. Reported
          // (`dirty`), so the link soon sees a held report without it.
-         if (c.bitmap) this.free(c.bitmap);
-         if (c.over) this.free(c.over);
--        this.dirty = true;
+-        this.letGo(c);
++        if (c.bitmap) this.free(c.bitmap);
++        if (c.over) this.free(c.over);
          return;
        }
        this.assign(this.queued, c);
