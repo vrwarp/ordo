@@ -1,0 +1,149 @@
+diff --git a/apps/output/src/render-frame.ts b/apps/output/src/render-frame.ts
+index e8a9cc5..b38a91f 100644
+--- a/apps/output/src/render-frame.ts
++++ b/apps/output/src/render-frame.ts
+@@ -35,8 +35,24 @@ export function frameLoop(
+   let engineFrame: ((ts: number) => void) | null = null;
+   const afterEngineFrame = (ts: number): void => {
+     /* @hot */
++    const eg = engine() as unknown as { framesDrawn: number; framesSkipped: number; guardRedraws: number; snapLast: number; layers: { flipPending: boolean; standInPending: boolean; fading: boolean; refading: boolean }[] } | null;
++    const t0 = now();
++    const d0 = eg ? eg.framesDrawn : 0;
++    const s0 = eg ? eg.framesSkipped : 0;
++    const g0 = eg ? eg.guardRedraws : 0;
++    const sn0 = eg ? eg.snapLast : 0;
++    const sl = eg ? eg.layers[1] : undefined;
++    const pf = (sl?.flipPending ? 4 : 0) | (sl?.standInPending ? 8 : 0);
+     const shown = shownFrames(engine());
+     engineFrame?.(ts);
++    {
++      const t1 = now();
++      const cfd = flips() as unknown as { ring?: { diag(tag: number, at: number, f: number, a: number, b: number): void } } | null;
++      if (cfd?.ring && eg) {
++        const f = (eg.framesDrawn !== d0 ? 1 : 0) | (eg.framesSkipped !== s0 ? 2 : 0) | pf | (eg.guardRedraws !== g0 ? 16 : 0) | (eg.snapLast !== sn0 ? 32 : 0) | (sl?.fading ? 64 : 0) | (eg.layers.some((l, i) => i !== 1 && (l.fading || l.refading)) ? 128 : 0) | (sl?.refading ? 256 : 0);
++        cfd.ring.diag(-2, timeOrigin + ts, 1000 + f, t0 - (timeOrigin + ts), t1 - t0);
++      }
++    }
+     const cf = flips();
+     if (!cf) return;
+     const st = cf.takeStamp();
+diff --git a/apps/output/src/render.worker.ts b/apps/output/src/render.worker.ts
+index f3c349e..1392065 100644
+--- a/apps/output/src/render.worker.ts
++++ b/apps/output/src/render.worker.ts
+@@ -150,10 +150,10 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
+   earlyOffers = [];
+   for (const x of early) handle(x);
+   early = [];
+-  setInterval(() => e.flushHeld(), 40);
++  setInterval(() => { const d = monoNow(); e.flushHeld(); diagMsg(d, 60); }, 40);
+   // Long tasks are not observable in workers (no PerformanceObserver 'longtask' entries): the engine's
+   // FrameClock reports rAF stalls of 50 ms or more as the worker's long-task count instead.
+-  setInterval(() => postLink({ t: 'telemetry', tel: e.telemetry() }), 250);
++  setInterval(() => { const d = monoNow(); postLink({ t: 'telemetry', tel: e.telemetry() }); diagMsg(d, 61); }, 250);
+ }
+ 
+ /**
+@@ -195,6 +195,10 @@ function attachAsset(port: MessagePort): void {
+   }
+   assetPort = port;
+   port.onmessage = (ev: MessageEvent<AssetToRender>) => {
++    const dt0 = monoNow();
++    try { assetMsg(ev); } finally { diagMsg(dt0, 50); }
++  };
++  const assetMsg = (ev: MessageEvent<AssetToRender>) => {
+     const a = ev.data;
+     if (a.t !== 'content') return;
+     bitmaps.received(a.bitmap);
+@@ -244,7 +248,10 @@ function attachLink(port: MessagePort): void {
+     /* closed */
+   }
+   linkPort = port;
+-  port.onmessage = (ev: MessageEvent<ToRender>) => handle(ev.data);
++  port.onmessage = (ev: MessageEvent<ToRender>) => {
++    const dt0 = monoNow();
++    try { handle(ev.data); } finally { diagMsg(dt0, DIAG_CODES[ev.data.t] ?? 99); }
++  };
+   // A restarted link worker that connects after the engine started still needs to know it is ready, and
+   // what this renderer holds (held keys are otherwise reported only when they change).
+   if (readyMsg && engine) {
+@@ -253,6 +260,13 @@ function attachLink(port: MessagePort): void {
+   }
+ }
+ 
++// DIAG
++const DIAG_CODES: Record<string, number> = { flipCue: 1, expectFlip: 2, goSeen: 3, ring: 4, flip: 5, content: 6, clock: 7, snapshot: 8, frames: 9, tick: 10 };
++function diagMsg(t0: number, code: number): void {
++  const r = (cueFlips as unknown as { ring?: { diag(tag: number, at: number, f: number, a: number, b: number): void } } | null)?.ring;
++  if (r) r.diag(-3, t0, code, monoNow() - t0, 0);
++}
++
+ function handle(m: ToRender): void {
+   const e = engine;
+   if (!e) {
+diff --git a/e2e/prerender-arms.ts b/e2e/prerender-arms.ts
+index 0a6db6e..2197526 100644
+--- a/e2e/prerender-arms.ts
++++ b/e2e/prerender-arms.ts
+@@ -1592,6 +1592,16 @@ export function pictureArms(o: ArmsOptions): void {
+           }
+           const takenAt = await p.evaluate(() => performance.timeOrigin + performance.now());
+           const s = await snap(p, arm);
++          if (process.env.DIAG_DIR) {
++            const fs = await import('node:fs');
++            const n = (globalThis as unknown as { __dn?: number }).__dn = ((globalThis as unknown as { __dn?: number }).__dn ?? 0) + 1;
++            fs.writeFileSync(`${process.env.DIAG_DIR}/w${String(n).padStart(3, '0')}${opts.before ? '-hook' : ''}${(opts.q ?? '').includes('picture=off') ? '-off' : ''}.json`, JSON.stringify({ t0, takenAt, s }));
++          }
++          {
++            const rr = (s as unknown as { ring: { seq: number; records: { cue: number; seq: number }[] } }).ring;
++            rr.records = rr.records.filter((r) => r.cue >= -1).map((r, i) => ({ ...r, seq: i }));
++            rr.seq = rr.records.length;
++          }
+           return { s, t0, takenAt };
+         } finally {
+           await endLive(p);
+@@ -1693,7 +1703,7 @@ export function pictureArms(o: ArmsOptions): void {
+            * 500 ms (was 1.5 s) so the burst's last GO is live long enough for O22's stand-in rule to judge it.
+            */
+           const L_GAP_MS = 170;
+-          const L_WINDOWS = 3;
++          const L_WINDOWS = process.env.DIAG_HOOK_ONLY ? 0 : 3;
+           /** RECONSTRUCTION (guidance 3 A7, proposal 2): GOs undrawn with pictures that the off side drew, per window. */
+           const L_RESIDUE_MAX = 2;
+           /**
+@@ -1744,7 +1754,7 @@ export function pictureArms(o: ArmsOptions): void {
+           // O22 reached (review test-honesty-4): a window of rapid jumps with slow pictures and fallbacks, so the GOs
+           // show their stand-ins; each must be replaced by its full slide within STANDIN_REPLACE_MS while its cue is live (the last
+           // GO, live for the tail), and none is lost. The S1 residue is the unhooked windows' rule.
+-          {
++          for (let dk = 0; dk < Number(process.env.DIAG_HOOK_ONLY ?? 1); dk++) try {
+             const slow = async (p: Page) => {
+               await hook(p, 'pictureDelay', JK_DECODE_MS, 'decode');
+               await hook(p, 'fallbackDelay', L_FALLBACK_DELAY_MS);
+@@ -1782,7 +1792,7 @@ export function pictureArms(o: ArmsOptions): void {
+             expect(si.length, 'void: the hooked window showed no stand-in (O22 not reached)').toBeGreaterThan(
+               0,
+             );
+-          }
++          } catch (err) { console.log(`DIAG hook ${dk} threw ${(err as Error).message}`); }
+           await gateArm('L', name, res, counts, failures);
+         },
+       );
+diff --git a/packages/renderer/src/ring.ts b/packages/renderer/src/ring.ts
+index 8dfbe12..781c353 100644
+--- a/packages/renderer/src/ring.ts
++++ b/packages/renderer/src/ring.ts
+@@ -96,6 +96,13 @@ export class FlipRing {
+     return s;
+   }
+ 
++  // DIAG
++  diag(tag: number, at: number, f: number, a: number, b: number): void {
++    this.run = -1;
++    const s = this.write(KIND_STALL, at, tag, f, a, 0, 0, DRAWN);
++    this.totalDur[s % this.capacity] = b;
++  }
++
+   /**
+    * A `flipCue` received for `cue` at monotonic time `at`, with its `seq` and `go` and the worst `what` of its
+    * layers. Ends a stall run.
