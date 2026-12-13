@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5, 2026-12-07 to 2026-12-13)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1, 2026-12-07 to 2026-12-13)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -16,8 +16,129 @@ O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium s
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
 tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
 after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
-of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown).
+of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn).
 Nothing in this step fixes a stop.
+
+## Epoch 17 (O83): attempt 1 at 15ed4d37c7507261 (head c7b46fc): STOPPED at tier 2 on a19a (arm J's ?picture=off window, one GO never drawn)
+
+Worktree /home/user/wt/Gate fast-forwarded to c7b46fc (origin/claude/gallant-cray-w126y8 after GateFix16 and
+Answers26). The code key is new, with nothing in the ledger before. Machine `up 44 min`, load 1.21, no driver or test
+process running. `pnpm install --offline`: up to date. `pnpm --filter @ordo/shell electron:install`: done.
+`node --test gate.test.mjs`: 90/90 pass. The driver started at 10:42:08Z (`gate.mjs run`, GATE_UPTO 3, output in
+scratchpad b1r/gate/driver-1042.out, driver pid 18026 in driver-1042.pid). It exited 2 at 12:31:48Z with `GATE STOP
+tier 2 mut-e2e-a19a #0: mutation-error`. Verdict from the ledger (`gate.mjs status`): stopped, no interrupted run, no
+void, no re-run.
+
+| tier                                                  | status  | runs | failures | voids |
+| ----------------------------------------------------- | ------- | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass    | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass    | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | fail    | 385  | 2        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | not run | 0    | 0        | 0     |
+
+Machine time 108.99 min, this key's only attempt.
+
+- Tier 1 (10:42-10:51Z, with the switch): lint 0 (0.08 min), typecheck 0 (1.48), unit 0 (6.55), build 0 (1.00),
+  bundle 0 (0.00).
+- Tier 0 (10:51-11:33Z, without the switch): H-nolo 2.45, L-nolo 1.05, I-nolo 0.36, P1-nolo 0.37, Q 0.42, S7 0.50,
+  stall 0.46, liveSince 0.50, H-lo 1.65, L-lo 1.08, I-lo 0.42, P1-lo 0.62, JK 3.71, M 0.44, N-lo 6.40, N-nolo 6.04,
+  N-3840-nolo 6.06, N-3840-lo 6.05 min. Mutation sample 0.35 min, m11 2.39 min. Every timing run exited 0. Tier 0's JK
+  run (prerender-lo.spec.ts, the LO hub, no switch) printed `arm J off: 0/30 lost` and `arm K off: 0/25 lost`. Budget
+  record (11:33:09Z): projection 447 min of 720, verdict ok (spent 50.43).
+- Tier 2 (11:33-12:32Z, with the switch): all 364 unit mutations red. The first e2e mutation, a19a, stopped the tier:
+  `mutation a19a: baseline is not green (already red on the clean tree)` for its Run line `taskset -c 0,1 pnpm -s
+  exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm [JK]: "` (439 s). The clean-tree
+  baseline:
+  - arm K: pass, including `arm K off: 0/25 lost`;
+  - arm J: plain 0/30, hook 0/30, forced 0/30 (stand-in path on 30 of 30), and **`arm J off: 1/30 lost (1 unseen)`**:
+    `arm J off GO 8 cue 6: unseen (LOST), never drawn, successor +431.3 ms`.
+
+  This is the new O82 window (the base path, `?picture=off`, test mode) on the hub without LibreOffice, with the switch.
+  Answers26 ran it once only on the LO hub without the switch, as tier 5's JK item does. Neither the a19a mutation nor
+  the pictures-on side is involved: the baseline is the clean tree, and arm J's three pictures-on windows lost nothing.
+
+### Diagnosis (flip ring and Chrome trace; nothing fixed)
+
+I ran it again in /home/user/wt/Gate at c7b46fc, from the tier 1 build. Each run was under the heavy lock, at taskset
+-c 0,1 (not niced), with CHROMIUM_KEEP_GL_SWITCHES=1, `-g "arm J: random"`, ARMS_DUMP (the ring and link trace of a
+window with a lost GO) and ARMS_CHROME_TRACE (each window). The script and output are in scratchpad
+b1r/gate/diag-e17a1/ (rep.sh, rep.out, r1/, r2/).
+
+- Run 1 (12:32:58-12:34:19Z) failed elsewhere: the plain pictures-on window had `a warm beat gap of 161 ms (limit 160
+  ms) with no fault injected`. This was with Chrome tracing on, so it is a diagnostic run's own overhead and not a
+  gate record. It is noted here only so that it is not lost.
+- Run 2 (12:34:19-12:38:38Z) reproduced the stop: plain, hook and forced 0/30, and `arm J off: 1/30 lost (1 unseen)`.
+  This time it was `GO 17 cue 11: unseen (LOST), never drawn, successor +1339.8 ms`. A different GO from the gate's,
+  but the same shape: a revisit to a cue that is not the next one in deck order.
+
+What the ring and the link trace show (r2/dump.arm-J-off.json, times in ms from the window's t0):
+
+```
+ 13868.4 trace go   cue 6  go 18
+ 13868.6 trace flip cue 6  go 0      (the link sends the base-path slide flip)
+ 13880.8 ring  flip cue 6  go 0  drawn=true
+ 14928.4 trace go   cue 11 go 19
+ 14932.4 trace flip cue 11 go 0      (sent +4.0 ms)
+         ... no ring record of any kind for 1339.8 ms ...
+ 16268.2 trace go   cue 3  go 20
+ 16268.4 trace flip cue 3  go 0
+ 16280.6 ring  flip cue 3  go 0  drawn=true
+```
+
+The other 29 GOs all have a drawn ring flip 9-24 ms after their send. The ring has no undrawn flip (undrawn 0) and no
+stall-run record in the window.
+
+What the Chrome trace shows (r2/ct.J.4.json, the off window, output renderer pid 15297):
+
+- The render worker (tid 15310) ran 5640 worker animation frames through the whole window, with no gap over 100 ms. No
+  task over 80 ms ran in the page or its workers after load. Per 500 ms bucket, no thread was busier than 24 ms. Nothing
+  was starved.
+- I aligned the trace to the window clock with the asset worker's draw bursts (offset 2263 ms; 10 bursts match their
+  GOs to within 10 ms). The asset worker (tid 15311) drew on every GO whose slide was not already held. On the GO to
+  cue 11 (trace +17191 ms) it ran nothing. The only task at that instant was 4.3 ms on worker tid 15309. On the
+  following GO, to cue 3 (+18531 ms), it drew as usual.
+
+Reading: the link sent cue 11's flip at once, and the render worker kept drawing frames. But cue 11's slide content was
+never drawn by the asset worker or delivered to the render worker. A base-path flip whose key is not armed waits ("not
+armed yet: hold the previous content", packages/renderer/src/stacks.ts `tickFlip`), and nothing re-requests it, so the
+cue stayed off screen until the next GO.
+
+The link decides whether to send a slide job in `ensureContent` (apps/output/src/link-core.ts:1651). It sends none when
+it believes the renderer has the key:
+
+- `has(key)`: `heldSet` from the render worker's timer-driven `held` report, or `inflight`, or `delivered` within
+  DELIVERED_GRACE_MS 1500;
+- or a job for the key is already in `inflight`.
+
+Cue 11 was last drawn about 8.3 s earlier (GO 9 at +6650 ms) and was never the armed neighbour in between. So a skip
+on a stale `heldSet`, or a leftover `inflight` entry, are the candidates. The base path traces no job sends (a known
+gap, noted at e2e/prerender-arms.ts:1498), so this trace cannot say which. I did not change any code to find out: this
+step does not fix.
+
+Scope: this is product behaviour on the base path (`?picture=off`, which is main's path) in test mode. It is not the
+picture race. Tier 0's JK run (LO hub, without the switch) and Answers26's single run passed the same window, so it is
+intermittent. I saw it in 2 of 3 runs at taskset 0,1 on the no-LO hub with the switch: the gate's baseline, and
+diagnostic run 2. Whether main 4c712d2 shows the same skip under this script was not measured.
+
+Nothing was fixed, loosened or re-run in the gate. The stop is sticky at 15ed4d37c7507261. Tier 3 did not run.
+
+## Open items (epoch 17)
+
+- Tiers 2 and 3 are not passed. Tier 2 stopped at a19a's clean-tree baseline after all 364 unit mutations were red.
+  The 28 other e2e mutations and tier 3 did not run.
+- Which branch of `ensureContent` skipped cue 11's slide job is not known. Tracing the base path's job decisions in
+  test mode would name it.
+
+## Asks (epoch 17)
+
+- (blocking; owner) Epoch 17 stopped in tier 2: a19a's clean-tree baseline failed on arm J's new `?picture=off` window
+  (O82). One GO was never drawn on the base path; the trace above shows its slide content was never drawn or delivered.
+  It reproduced once more in 2 diagnostic runs. Decide one of these:
+  - (a) Treat it as a product defect on the base path: trace the link's `ensureContent` decision in test mode, find the
+    skip (stale `heldSet` or a leftover `inflight` entry), fix it failing-first, then run epoch 18.
+  - (b) Measure main 4c712d2 under the same off script first. If main loses the same GOs, the defect predates B1, and
+    the owner decides how the J/K off window is judged.
+  - (c) Something else.
 
 ## Epoch 16, group 5: tier 5 at f1413a641f3edc21 (head 4f838d4): STOPPED at L-lo run 0 (blocking-fail)
 
