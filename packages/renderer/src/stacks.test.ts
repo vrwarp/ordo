@@ -429,6 +429,31 @@ describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; design/29 B1 §1
     expect(ls.liveStack.key).toBe('A');
   });
 
+  it("GateFix17: the pending flip's target in the queue (a GO during a fade) is not evicted by the next cue", () => {
+    const { ls, offer, released } = setup();
+    offer('L');
+    ls.requestFlip('L', 0, 300, 0);
+    ls.tick(0, F); // fading into L for 300 ms
+    ls.requestFlip('G', 100, 0, 100); // a GO during the fade: its flip comes first (the link sends it first)
+    offer('G'); // queued: the armed stack is the outgoing one
+    ls.dirty = false;
+    offer('N'); // the next cue's content: never takes the queue from the flip's target, it is let go
+    expect(ls.heldKeys()).toEqual({ live: 'L', armed: '', queued: 'G' });
+    expect(released).toEqual(['N']);
+    expect(ls.dirty, 'let go: reported, so the link sees N is not held').toBe(true);
+    expect(ls.tick(100 + F, F)).toBe(true); // the fade ends, G promoted and flipped on one frame
+    expect(ls.liveStack.key).toBe('G');
+    // No flip pending for the queued key: the latest arm wins, as before.
+    const t = setup();
+    t.offer('L');
+    t.ls.requestFlip('L', 0, 300, 0);
+    t.ls.tick(0, F);
+    t.offer('A');
+    t.offer('B');
+    expect(t.ls.heldKeys()).toEqual({ live: 'L', armed: '', queued: 'B' });
+    expect(t.released).toEqual(['A']);
+  });
+
   it('holdFlip protects like expectFlip, and the two are independent', () => {
     const { ls, offer } = setup();
     offer('A');

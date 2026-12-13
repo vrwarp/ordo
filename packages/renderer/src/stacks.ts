@@ -373,11 +373,15 @@ export class LayerStack<B> {
       (this.flipPending && armedKey === this.flipKey && c.key !== this.flipKey) ||
       (this.protects(armedKey) && c.key !== armedKey);
     if (armedBusy) {
-      if (this.hasQueued && this.protects(this.queued.key) && c.key !== this.queued.key) {
-        // The queue holds a protected target (armed during a fade): it is never evicted. The newcomer is let go;
-        // the link sees it is not held (`held`) and arms it again after the flip.
+      const q = this.queued.key;
+      if (this.hasQueued && (this.protects(q) || (this.flipPending && q === this.flipKey)) && c.key !== q) {
+        // The queue holds a protected target, or the pending flip's (armed during a fade): it is never evicted.
+        // The newcomer is let go; the link sees it is not held (`held`) and arms it again after the flip. GateFix17:
+        // a GO during a fade queues its slide; the next cue's content must not take the queue from it. Reported
+        // (`dirty`), so the link soon sees a held report without it.
         if (c.bitmap) this.free(c.bitmap);
         if (c.over) this.free(c.over);
+        this.dirty = true;
         return;
       }
       this.assign(this.queued, c);
