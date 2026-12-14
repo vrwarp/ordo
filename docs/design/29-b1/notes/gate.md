@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1; epoch 18 attempt 1, 2026-12-07 to 2026-12-13)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1; epoch 18 attempt 1; epoch 19 attempt 1, 2026-12-07 to 2026-12-14)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -16,8 +16,53 @@ O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium s
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
 tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
 after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
-of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn); epoch 18 (O85, after GateFix17 and O84) passed tiers 0-1, every unit mutation and a19a (arm J off 0/30 on its baseline), and stopped in tier 2 on ef16, whose arm M Run line stayed green under the mutation (O84's role check now also keeps the live cue).
+of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn); epoch 18 (O85, after GateFix17 and O84) passed tiers 0-1, every unit mutation and a19a (arm J off 0/30 on its baseline), and stopped in tier 2 on ef16, whose arm M Run line stayed green under the mutation (O84's role check now also keeps the live cue); epoch 19 (O87, after GateFix18 and O86) passed tiers 0-3, with all 399 mutations red (ef16 included, via arm M's D4 check).
 Nothing in this step fixes a stop.
+
+## Epoch 19 (O87): attempt 1 at 565b74f0749a0718 (head 5c8a163): PASSED tiers 0-3
+
+Worktree /home/user/wt/Gate fast-forwarded to 5c8a163 (origin/claude/gallant-cray-w126y8 after GateFix18 and O86-O87).
+The code key is new, with nothing in the ledger before. Machine `up 2 min`, load 2.10, no driver or test process
+running. `pnpm install --offline`: up to date. `pnpm --filter @ordo/shell electron:install`: done.
+`node --test gate.test.mjs`: 90/90 pass. The driver started at 22:07:31Z (`gate.mjs run`, GATE_UPTO 3, output in
+scratchpad b1r/gate/driver-2207.out, driver pid 1402 in driver-2207.pid). It exited at 02:06:20Z (2026-12-14) with
+`GATE: tiers up to 3 done at code key 565b74f0749a0718`. Verdict from the ledger (`gate.mjs status`): not stopped, no
+interrupted run, no void, no re-run.
+
+| tier                                                  | status | runs | failures | voids |
+| ----------------------------------------------------- | ------ | ---- | -------- | ----- |
+| 0 timing pass and projection                          | pass   | 20   | 0        | 0     |
+| 1 lint, typecheck, unit, build, bundle                | pass   | 5    | 0        | 0     |
+| 2 mutation sweep (`pnpm mutate --all`)                | pass   | 447  | 0        | 0     |
+| 3 PR-equivalent e2e, phones, shell, fidelity, goldens | pass   | 9    | 0        | 0     |
+
+Machine time 237.58 min, this key's only attempt.
+
+- Tier 1 (22:07-22:16Z, with the switch): lint 0 (0.06 min), typecheck 0 (1.59), unit 0 (6.52), build 0 (0.93), bundle 0
+  (0.01).
+- Tier 0 (22:16-22:57Z, without the switch): H-nolo 2.45, L-nolo 1.00, I-nolo 0.33, P1-nolo 0.35, Q 0.37, S7 0.46, stall
+  0.49, liveSince 0.51, H-lo 1.64, L-lo 1.08, I-lo 0.37, P1-lo 0.42, JK 3.67, M 0.37, N-lo 6.03, N-nolo 6.01,
+  N-3840-nolo 6.04, N-3840-lo 6.02 min. Mutation sample 0.30 min, m11 2.19 min. Every timing run exited 0. Tier 0's JK
+  run (LO hub, no switch) printed 0/30 lost for arm J's four windows (plain, hook, forced, off) and 0/25 for arm K's.
+  Budget record (22:57:17Z): projection 431 min of 720, verdict ok (spent 49.21).
+- Tier 2 (22:57-01:31Z, with the switch): all 399 mutations red (370 unit, 29 e2e), every Expect matched.
+  - ef16, epoch 18's stop: red on both Run lines (1.93 min). Run 1 (picture-link unit): 4/120 failed
+    (`the armed cue before the live flip`). Run 2 (arm M): 1/1 failed with GateFix18's D4 check,
+    `Error: render: the next cue 4 armed before the live cue 3's flip was acked on the new renderer (D4): [["arm",4,"",4],["flip",3,4,26]]`.
+  - o84a red (4/48), o84b red (1/2); gf16a-b, gf17a-d red.
+  - a19a red 2/2 (13.71 min), ef12 red on both lines (2.37), fx3 (16.08), i1 (16.37), o33 (12.13); the other 24 e2e
+    mutations 1.3-3.3 min each.
+- Tier 3 (01:31-02:06Z, with the switch at 1080, without at 3840 per O61), retries 0: e2e-chromium 149 passed, 1 skipped
+  (22.05 min); e2e-chromium-3840 10 passed (3.20); picture-arms 19 passed (4.49); picture-arms-3840 2 passed (0.41);
+  phones 31 passed, 6 skipped (2.70); shell 8 passed (0.45); fidelity-pro7 0 (0.20); fidelity-census 0 (0.39);
+  goldens-local equal (0.58): head and main print the same lines, apart from the five scaled-\* compositor cases only
+  the head has, each ok (O80).
+
+Nothing was fixed, loosened or re-run. Tiers 4 and 5 are the next groups (not run in this step).
+
+## Open items (epoch 19)
+
+- None for group 1-3. Tiers 4 and 5 are later groups.
 
 ## Epoch 18 (O85): attempt 1 at fac9ce18fe4a1157 (head c27bc8d): STOPPED at tier 2 on ef16 (arm M stayed green under the mutation)
 
