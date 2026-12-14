@@ -78,7 +78,7 @@ describe('FlipRing', () => {
   });
 
   it("holds arm N's worst window at the Phase 0 peak rate without dropping (size derived, not guessed)", () => {
-    // Phase 0 (notes/phase0.md): 30 coalesced stall runs/s (every frame alternating stall/short at 60 Hz) plus, with
+    // Phase 0 (ADR 0017, Context): 30 coalesced stall runs/s (every frame alternating stall/short at 60 Hz) plus, with
     // B1's stand-in, up to five records per GO (go + flip of the stand-in, go + flip of the picture, O46's seen) at a
     // GO every 150 ms, over arm N's 222-GO window at 1.5 s per GO = 333 s, with a 2x margin.
     const peakPerS = 30 + (1000 / 150) * 5;

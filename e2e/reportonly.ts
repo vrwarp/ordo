@@ -69,7 +69,7 @@ export function reportOnlyFor(
 }
 
 /**
- * Main 4c712d2's counts for a 3840 timing arm, by the same harness (notes/Answers7.md section 2, O27: 2 pinned CPUs,
+ * Main 4c712d2's counts for a 3840 timing arm, by the same harness (ADR 0017, O27: 2 pinned CPUs,
  * hub without LibreOffice, 3 runs, main given a measurement-only ring and trace), printed beside a report-only verdict
  * (O32). Main has no chaos hooks (no hooked windows) and no bitmap counters (arm N throws before its GO line there).
  * On main both of L's sides are main's live draw.

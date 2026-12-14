@@ -88,7 +88,7 @@ export const PICTURE_MAX_HEIGHT = 1080;
 
 /**
  * A frame longer than this is a stalled frame in the flip ring (design/29 B1 §1.4). An engineering choice, not an
- * owner bound: round 8 lowered it from 100 to 25 ms (605d348, lost; rebuilt); Phase 0 kept it (notes/phase0.md).
+ * owner bound: round 8 lowered it from 100 to 25 ms (605d348, lost; rebuilt); Phase 0 kept it (ADR 0017, Context).
  */
 export const RING_STALL_MS = 25;
 

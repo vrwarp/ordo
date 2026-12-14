@@ -46,7 +46,7 @@ describe('reportOnlyFor', () => {
     expect(reportOnlyFor('J', false, '1920x1080', { compositor: 'webgpu', swiftshader: true })).toBeNull();
   });
 
-  it("mainAt3840 prints main 4c712d2's counts for each 3840 timing arm (notes/Answers7.md section 2)", () => {
+  it("mainAt3840 prints main 4c712d2's counts for each 3840 timing arm (ADR 0017, O27)", () => {
     expect(mainAt3840('J')).toBe(
       'main 4c712d2 at 3840, 2 CPUs, no LibreOffice (Answers7, 3 runs): arm J 0/30 0/30 0/30 lost; the hooked window not run (main has no chaos hooks)',
     );

@@ -550,7 +550,7 @@ describe('link worker core', () => {
 
   it('Answers13: after the page stopped painting, a renderer gets 3 s from the resume to present again', async () => {
     // The same pause reproduced with the browser's display processes stopped and the page's threads running
-    // (e2e arm M with a 21 s SIGSTOP of the browser, gate scratchpad freeze-post-25): the link's checks ran every
+    // (e2e arm M with a 21 s SIGSTOP of the browser, a release-gate run): the link's checks ran every
     // second, the page painted nothing (no rAF), so the render worker presented nothing while it posted its
     // telemetry. At the first painted tick after the resume the check compared with the last frame before the
     // pause (21 s) and restarted a healthy render worker. While the page does not paint, nothing is judged; the

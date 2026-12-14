@@ -3,8 +3,8 @@
  * CHROMIUM_KEEP_GL_SWITCHES=1 (SwiftShader at 3840 on two CPUs is the gate's own cost, as O41 found for the timing
  * tiers), and a run with only 1080 windows keeps it. Which run that is comes from the tests themselves: a test that
  * opens a 3840 window declares it with the Playwright tag TAG_3840, `roleWindow` (pptxlive.ts) refuses to open one
- * for a test without it, and the gate driver (docs/design/29-b1/gate/gate.mjs) lists a run's selection and reads the
- * tag. e2e/wide-tags.test.ts pins which tests carry it.
+ * for a test without it, and the release gate's driver lists a run's selection and reads the tag (ADR 0017, O61 and
+ * O72). e2e/wide-tags.test.ts pins which tests carry it.
  */
 export const TAG_3840 = '@w3840';
 
