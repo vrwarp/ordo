@@ -38,11 +38,11 @@ describe('FontPicker: the select is named', () => {
     );
     expect(fontSelects(h)).toEqual(['Font (mixed)']);
     expect(h).toMatch(/<option value="" disabled="" selected="">Mixed<\/option>/);
-    expect(h).not.toContain('Not on the hub');
+    expect(h).not.toContain('Not installed');
     const one = html(createElement(FontPicker, { value: 'Not On Hub', onChange: noop, compact: true }));
     expect(one).not.toContain('>Mixed<');
     expect(one).toMatch(/<option value="Not On Hub"[^>]*selected=""/);
-    expect(one).toContain('Not on the hub');
+    expect(one).toContain('Not installed');
   });
 });
 

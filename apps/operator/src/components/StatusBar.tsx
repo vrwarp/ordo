@@ -11,7 +11,6 @@ import { Icon } from './Icons.tsx';
  */
 export function StatusBar() {
   const sessionStatus = useSession((s) => s.status);
-  const liveMode = useLive((s) => s.state.mode);
   const authority = useLive((s) => s.authority);
   const health = useLive((s) => s.health);
   const jobs = useLibrary((s) => s.data.jobs);
@@ -35,46 +34,43 @@ export function StatusBar() {
   const isOffline = sessionStatus === 'offline' || sessionStatus === 'error';
   const connLabel = isOffline
     ? authority === 'fallback'
-      ? 'Fallback authority'
-      : 'Hub offline'
-    : 'Hub connected';
+      ? 'Running locally (offline)'
+      : 'Disconnected'
+    : '';
+  const showCache = cachePct !== null && cachePct < 100;
 
   return (
-    <footer className="studio-statusbar no-print" aria-label="Status bar">
+    <footer
+      className="studio-statusbar no-print"
+      aria-label="Status bar"
+      data-sb-hub-status={isOffline ? (authority === 'fallback' ? 'fallback' : 'offline') : 'connected'}
+    >
       <div className="sb-left">
-        <span className="sb-item" title={connLabel}>
-          <span className={`dot sm ${isOffline ? (authority === 'fallback' ? 'amber' : 'red') : 'green'}`} />
-          <span>{connLabel}</span>
-        </span>
-
-        {liveMode === 'live' && (
-          <>
-            <span className="sb-sep" aria-hidden="true" />
-            <span className="sb-item sb-onair">
-              <span className="dot sm red" />
-              <span>ON AIR</span>
-            </span>
-          </>
+        {isOffline && (
+          <span className="sb-item" title={connLabel}>
+            <span className={`dot sm ${authority === 'fallback' ? 'amber' : 'red'}`} />
+            <span>{connLabel}</span>
+          </span>
         )}
 
-        {cachePct !== null && (
+        {showCache && (
           <>
-            <span className="sb-sep" aria-hidden="true" />
-            <span className="sb-item" title="Service asset cache across outputs">
-              <span>Cache {cachePct}%</span>
+            {isOffline && <span className="sb-sep" aria-hidden="true" />}
+            <span className="sb-item" title="Downloading media to output screens">
+              <span>Media ready {cachePct}%</span>
             </span>
           </>
         )}
 
         {activeJobs.length > 0 && (
           <>
-            <span className="sb-sep" aria-hidden="true" />
+            {(isOffline || showCache) && <span className="sb-sep" aria-hidden="true" />}
             <span className="sb-item sb-job">
               <Icon name="activity" size={12} />
               <span>
                 {activeJobs.length === 1
-                  ? `Running job (${Math.round((activeJobs[0]?.progress ?? 0) * 100)}%)`
-                  : `${activeJobs.length} active jobs`}
+                  ? `Processing… (${Math.round((activeJobs[0]?.progress ?? 0) * 100)}%)`
+                  : `${activeJobs.length} tasks in progress`}
               </span>
             </span>
           </>

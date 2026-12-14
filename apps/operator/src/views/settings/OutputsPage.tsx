@@ -353,12 +353,7 @@ export function OutputsPage() {
   return (
     <div className="col" style={{ gap: 16 }}>
       <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <div>
-          <h2 style={{ margin: '0 0 2px' }}>Screens</h2>
-          <p className="muted small" style={{ margin: 0 }}>
-            Select a display below to configure its physical screen, compositor look, keying, or stage layout.
-          </p>
-        </div>
+        <h2 style={{ margin: 0 }}>Screens</h2>
         <div className="row" style={{ gap: 8, alignItems: 'center' }}>
           <button type="button" className="small" onClick={() => void loadScreens()}>
             Detect displays
@@ -373,16 +368,9 @@ export function OutputsPage() {
       )}
 
       {/* Visual Display Arrangement Map */}
-      <div className="display-map" style={{ border: '1px solid var(--line)', borderRadius: 4 }}>
+      <div className="display-map" style={{ border: 'none', background: 'transparent', padding: 0 }}>
         {draft.map((o) => {
           const look = looks.find((l) => l.id === o.lookId);
-          const isStage = o.kind === 'stage' || look?.kind === 'stage';
-          const isLowerThird =
-            !isStage &&
-            (look?.kind === 'stream' ||
-              look?.kind === 'lowerThird' ||
-              look?.layers.slide.mode === 'lyricOnly');
-          const accent = isStage ? '#eab308' : isLowerThird ? '#06b6d4' : '#3b82f6';
           const isOpen = Boolean(open[o.id] || outputWindows()?.isOpen(o.id));
           const isSel = activeOutput?.id === o.id;
           return (
@@ -390,7 +378,6 @@ export function OutputsPage() {
               key={o.id}
               type="button"
               className={`display-map-screen${isSel ? ' sel' : ''}${!o.enabled ? ' disabled' : ''}`}
-              style={{ borderTop: `3px solid ${accent}` }}
               onClick={() => setSelectedId(o.id)}
             >
               <div
@@ -400,15 +387,15 @@ export function OutputsPage() {
                 <span className="ellipsis" style={{ fontWeight: 600, fontSize: 13.5 }}>
                   {o.name}
                 </span>
-                <span
-                  className={`dot sm ${!o.enabled ? '' : isOpen ? 'green' : 'amber'}`}
-                  title={!o.enabled ? 'Disabled' : isOpen ? 'Window open' : 'Ready'}
-                />
+                <span className="muted" style={{ fontSize: 11 }}>
+                  {!o.enabled ? 'Disabled' : isOpen ? 'Open' : ''}
+                </span>
               </div>
               <div className="col" style={{ gap: 2 }}>
                 <span className="muted small ellipsis">{look?.name ?? 'Main'}</span>
                 <span className="muted" style={{ fontSize: 11 }}>
-                  {o.screen?.label || 'Auto screen'} · out{o.hostIndex}
+                  {o.screen?.label || 'Auto screen'} ·{' '}
+                  {o.kind === 'stage' ? 'Stage' : `Output #${o.hostIndex}`}
                 </span>
               </div>
             </button>
@@ -432,8 +419,8 @@ export function OutputsPage() {
         return (
           <div
             key={o.id}
-            className="card col"
-            style={{ gap: 12 }}
+            className="prop-section col"
+            style={{ gap: 14, padding: '18px 0 20px', borderTop: '1px solid var(--line)' }}
             onContextMenu={(e) =>
               openContextMenu(e, [
                 {
@@ -483,17 +470,6 @@ export function OutputsPage() {
               >
                 {roleBadge.label}
               </span>
-              <span
-                className="tag muted"
-                title={
-                  o.kind === 'stage'
-                    ? 'Stage network port (stage.local)'
-                    : `Network feed out${o.hostIndex} (out${o.hostIndex}.local)`
-                }
-              >
-                {o.kind === 'stage' ? 'stage.local' : `out${o.hostIndex}.local`}
-              </span>
-              {open[o.id] && <span className="tag green">Window open</span>}
               <span className="spacer" />
               <Check label="Enabled" value={o.enabled} onChange={(enabled) => setOutput(o.id, { enabled })} />
               {o.kind !== 'stage' && (
@@ -550,7 +526,7 @@ export function OutputsPage() {
               </label>
 
               <label className="field">
-                <span>Compositor Look</span>
+                <span>Screen Look</span>
                 <select value={o.lookId} onChange={(e) => setOutput(o.id, { lookId: e.target.value })}>
                   {looks.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -793,9 +769,8 @@ export function OutputsPage() {
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 8,
-                  background: 'var(--subtle, #111)',
-                  padding: 12,
-                  borderRadius: 6,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--line)',
                 }}
               >
                 <strong style={{ fontSize: 13 }}>Sanctuary Display Overlays</strong>
@@ -868,7 +843,7 @@ export function OutputsPage() {
               )}
               {o.token && (
                 <button type="button" className="small" onClick={() => void rotate(o)}>
-                  Rotate token
+                  Reset link
                 </button>
               )}
             </div>

@@ -901,7 +901,7 @@ export function EditorView({ id }: { id: string }) {
               title="Open visual revision history"
               onClick={() => setRevisions(true)}
             >
-              rev {ed.base?.rev ?? p.rev} ▾
+              Version {ed.base?.rev ?? p.rev}
             </button>
           </div>
 

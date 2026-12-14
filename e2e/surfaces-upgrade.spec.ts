@@ -67,7 +67,9 @@ async function midiCard(page: Page) {
     location.hash = '#/setup';
   });
   // The Web MIDI card, not the Controllers card around it.
-  const card = page.locator('.card', { has: page.getByText('Web MIDI', { exact: true }) }).last();
+  const card = page
+    .locator('.prop-section', { has: page.getByText('MIDI Controllers & Lighting', { exact: true }) })
+    .last();
   await expect(card).toBeVisible({ timeout: 20_000 });
   return card;
 }
@@ -127,8 +129,8 @@ test('MIDI stays on after the upgrade for a venue with MIDI mappings, and off fo
     const pc2 = await operatorPc(browser);
     await login(pc2.page, OP);
     card = await midiCard(pc2.page);
-    await expect(card).toContainText('Disabled (Default)');
-    await expect(card.getByRole('button', { name: 'Enable Web MIDI' })).toBeVisible();
+    await expect(card).toContainText('Off');
+    await expect(card.getByRole('button', { name: 'Enable MIDI' })).toBeVisible();
     expect(await pc2.asks()).toBe(0);
     await pc2.page.context().close();
   } finally {

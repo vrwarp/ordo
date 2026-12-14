@@ -68,7 +68,6 @@ export function PlaylistItemRowContent({
           <span className="ellipsis" style={skipped ? { textDecoration: 'line-through' } : undefined}>
             {itemTitle(item, lookup)}
           </span>
-          {isLive && <span className="live-pill-mini">ON AIR</span>}
           {skipped && (
             <span
               className="tag"

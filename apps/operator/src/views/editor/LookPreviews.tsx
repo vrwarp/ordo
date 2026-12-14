@@ -126,7 +126,7 @@ const LookPreview = memo(function LookPreview(props: {
               setRawKey((v) => !v);
             }}
           >
-            {rawKey ? 'RAW KEY' : 'CAM SIM'}
+            {rawKey ? 'Raw key' : 'Camera preview'}
           </button>
         ) : (
           <span className="muted small">{LOOK_ROLE[look.kind]}</span>
@@ -136,7 +136,6 @@ const LookPreview = memo(function LookPreview(props: {
         className={`look-preview-frame${isKey && !rawKey ? ' look-camera-sim' : ''}`}
         style={isKey && !rawKey ? undefined : { background: `rgba(${c.r},${c.g},${c.b},${c.a})` }}
       >
-        {isKey && !rawKey && <div className="look-camera-badge">LIVE CAM SIM</div>}
         {shown && <img src={shown.url} alt={`${look.name} preview`} />}
       </div>
     </figure>

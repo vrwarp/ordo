@@ -60,14 +60,14 @@ export function FontPicker(props: {
           <span
             className="tag amber"
             style={{ padding: '1px 5px', fontSize: 10 }}
-            title="Not on the hub: outputs fall back to a system font"
-            aria-label="Not on the hub: outputs fall back to a system font"
+            title="Not installed: screens will use a system fallback font"
+            aria-label="Not installed: screens will use a system fallback font"
           >
-            ⚠
+            !
           </span>
         ) : (
-          <span className="tag amber" title="Not on the hub: outputs fall back to a system font">
-            not on hub
+          <span className="tag amber" title="Not installed: screens will use a system fallback font">
+            System font
           </span>
         ))}
       {search && (

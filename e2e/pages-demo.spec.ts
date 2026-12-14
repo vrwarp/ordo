@@ -164,7 +164,7 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
   });
   await page.getByText('Sample service').first().click();
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
-  await expect(page.locator('[data-hub-status]')).toContainText('Demo: live in this browser', {
+  await expect(page.locator('[data-hub-status]').first()).toContainText('Demo · Live', {
     timeout: 20_000,
   });
   await page.getByRole('button', { name: 'Launch outputs' }).click();

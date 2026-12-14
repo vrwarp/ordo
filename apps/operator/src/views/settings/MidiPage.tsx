@@ -260,7 +260,7 @@ export function MidiPage() {
       )}
 
       {/* Setup & Default Output */}
-      <div className="card col small" style={{ gap: 8 }}>
+      <div className="prop-section col small" style={{ gap: 12, padding: '18px 0 20px' }}>
         <div className="row wrap" style={{ gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
           <label className="row" style={{ gap: 8, alignItems: 'center', flex: 1, minWidth: 260 }}>
             <b>Default MIDI Output:</b>
@@ -312,7 +312,7 @@ export function MidiPage() {
           </div>
         </div>
 
-        <div className="muted" style={{ fontSize: 11, borderTop: '1px solid var(--border)', paddingTop: 6 }}>
+        <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
           <b>ChamSys QuickQ 20 Notes:</b> Connect via a USB-to-5-pin-DIN MIDI interface (QuickQ 20 has 5-pin
           DIN In/Out, not USB-MIDI). QuickQ MIDI is fixed to <b>Channel 1</b>, <b>Playbacks 1–10</b> (Note On
           / Note Off only, notes 48–93; whole cue numbers 1–127). MIDI In is always active;{' '}
@@ -321,7 +321,7 @@ export function MidiPage() {
       </div>
 
       {/* QuickQ 20 Soundcheck Strip */}
-      <div className="card col small" style={{ gap: 8 }}>
+      <div className="prop-section col small" style={{ gap: 12, padding: '18px 0 20px' }}>
         <div className="row wrap" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
           <b>QuickQ 20 Soundcheck</b>
           <span className="muted">Target: {draft.midiDefaultOutput || 'All outputs'} · Channel 1</span>
@@ -407,7 +407,7 @@ export function MidiPage() {
       </div>
 
       {/* Venue Lighting / MIDI Presets */}
-      <div className="card col small" style={{ gap: 8 }}>
+      <div className="prop-section col small" style={{ gap: 12, padding: '18px 0 20px' }}>
         <div className="row wrap" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
           <b>Lighting / MIDI Presets</b>
           <div className="row wrap" style={{ gap: 6 }}>
