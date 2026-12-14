@@ -34,7 +34,7 @@ let earlyOffers: { layer: number; c: StackContent<ImageBitmap>; meta: OfferMeta 
 let linkPort: MessagePort | null = null;
 let assetPort: MessagePort | null = null;
 /**
- * B1 pictures (design/29 B1, `picture-contract.ts`): the cue flip, the eviction-safe protection and the flip ring on
+ * B1 pictures (design/29 §1.6 (B1), `picture-contract.ts`): the cue flip, the eviction-safe protection and the flip ring on
  * the engine's stacks. Every offer goes through it (it reports `pictureHeld`); it sees every frame (`afterFrame`).
  */
 let cueFlips: CueFlips<ImageBitmap> | null = null;

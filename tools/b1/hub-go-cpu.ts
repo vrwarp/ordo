@@ -15,6 +15,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { screenFiles } from '../../packages/domain/src/goLive.ts';
 import type { ResolvedPlaylist } from '../../packages/domain/src/live.ts';
 import { type SeedApi, type SeedResponse, seedBothSizes } from '../../e2e/prerender-seed.ts';
@@ -33,7 +35,7 @@ const heavy = Number(arg('heavy', '10'));
 const gos = Number(arg('gos', '40'));
 const gap = Number(arg('gap', '300'));
 const port = Number(arg('port', '8931'));
-const data = arg('data', '/dev/shm/b1/hub-go-cpu');
+const data = arg('data', join(tmpdir(), 'ordo-hub-go-cpu'));
 const seed = process.argv.includes('--seed');
 const base = `http://127.0.0.1:${port}`;
 const OP = '246810';

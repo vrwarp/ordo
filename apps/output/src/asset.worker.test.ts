@@ -2341,7 +2341,7 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
 });
 
 /*
- * B1 pictures (design/29 B1, Track B, picture-decode.ts). Last in this file: `watch` turns on spans and beats for
+ * B1 pictures (design/29 §1.6 (B1), Track B, picture-decode.ts). Last in this file: `watch` turns on spans and beats for
  * the rest of the worker's life, which the cases above do not expect in their replies.
  */
 describe('asset worker: B1 picture jobs', () => {

@@ -11,7 +11,7 @@ import { apiJson, cacheReady, type OutputRec, roleWindow, settledOn } from '../.
  * a hub that says pictures are on (ORDO_PRERENDER=on, so the link's gate is open and the asset worker is watched),
  * a synthetic text deck, 40 GOs at 150 ms (rapid Next) and 40 jumps at 150 ms. Asserts that the output follows
  * (the last cue is drawn), that the link trace and the flip ring did not wrap, that the trace is valid, that no
- * watchdog stall or respawn happened, and prints the figures. Run (2 CPUs, under the heavy lock, not niced):
+ * watchdog stall or respawn happened, and prints the figures. Run (2 CPUs, with nothing else heavy running, not niced):
  *   taskset -c 0,1 pnpm exec playwright test -c tools/b1-c1/playwright.config.ts
  */
 

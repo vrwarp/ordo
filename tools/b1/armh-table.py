@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """B1 arm H ledger table: per variant the runs, the late plain GOs, and the plain
-hold percentiles (link part and render part) averaged over runs. Usage: tools/b1/armh-table.py [ledger]"""
-import json, statistics, sys
-path = sys.argv[1] if len(sys.argv) > 1 else '/dev/shm/b1/armh-logs/armH-ledger.jsonl'
+hold percentiles (link part and render part) averaged over runs. Usage: tools/b1/armh-table.py [ledger]
+(default: the ledger armh-batch.sh writes, $TMPDIR/ordo-armh-logs/armH-ledger.jsonl)"""
+import json, os, statistics, sys, tempfile
+path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(tempfile.gettempdir(), 'ordo-armh-logs', 'armH-ledger.jsonl')
 by = {}
 for line in open(path):
     d = json.loads(line)

@@ -19,7 +19,7 @@ import { SLICE_CAP_MS } from './picture-contract.ts';
  *   (`Steps.decode`).
  * - **Decode pools (B1).** A job names the permit pool its decodes draw from (`LaneJob.decodePool`): the
  *   default pool is 'general' (`maxDecodes`), and the asset worker adds 'picture' for the B1 pictures
- *   (`decodePool: job.kind === 'picture' ? 'picture' : undefined`, design/29 B1): a picture's decode never waits
+ *   (`decodePool: job.kind === 'picture' ? 'picture' : undefined`, design/29 §1.6 (B1)): a picture's decode never waits
  *   for a photo decode of a slide, and a photo decode never waits for a picture's.
  * - **Turns.** A job does its synchronous work (preparing a picture band, drawing the slide) in slices
  *   (`Steps.slice`), and each slice waits for its turn: the most urgent waiting slice runs next, in its own

@@ -443,7 +443,7 @@ describe('raster lanes: decodes across chains', () => {
   });
 });
 
-describe('raster lanes: named decode pools (B1, design/29 B1)', () => {
+describe('raster lanes: named decode pools (B1, design/29 §1.6)', () => {
   function pending() {
     let done!: () => void;
     const p = new Promise<void>((r) => (done = r));

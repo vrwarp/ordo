@@ -1,6 +1,6 @@
 name: Nightly
 
-# The long and the 2-CPU-sensitive picture arms (tag @nightly; design/23 "CI", design/29 B1): on the hub without
+# The long and the 2-CPU-sensitive picture arms (tag @nightly; design/23 "CI", ADR 0017): on the hub without
 # LibreOffice arms E, E4k, J, K, L, M and N; on the hub with LibreOffice EVERY arm (owner decision Q124.a; the other
 # arms of the hub without LibreOffice run in ci.yml's picture-arms job, also at retries 0). Retries 0: a retry would
 # hide a 1-in-10 failure (Q124), so a failing arm fails this run, except arm I's Q118 form on the LibreOffice hub

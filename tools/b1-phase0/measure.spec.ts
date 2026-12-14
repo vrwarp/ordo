@@ -16,7 +16,7 @@ import { apiJson, cacheReady, type OutputRec, roleWindow } from '../../e2e/pptxl
  * fallback draws. Not a test of the product: it asserts only that the run happened and writes the raw records.
  *
  * Needs the measurement patch (tools/b1-phase0/instrument.patch: a log of every link<->asset message in the link's
- * telemetry) applied and the output rebuilt. Run (2 CPUs, under the heavy lock):
+ * telemetry) applied and the output rebuilt. Run (2 CPUs, with nothing else heavy running):
  *   taskset -c 0,1 pnpm exec playwright test -c tools/b1-phase0/playwright.config.ts
  * Writes P0_OUT (default test-results/b1-phase0)/run-<n>.json; tools/b1-phase0/summarise.mjs prints the figures.
  * The deck is synthetic: noise photos made by ffmpeg, labels "Photo slide N".

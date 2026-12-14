@@ -68,7 +68,7 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
   `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`
   on the operator origin (keeps the opener for popups it opens while isolating from
   others), `Document-Isolation-Policy: isolate-and-credentialless` on output origins (cross-origin
-  isolated without COOP, so the opener stays and the output's workers share the GO counter; design/29 B1,
+  isolated without COOP, so the opener stays and the output's workers share the GO counter; ADR 0017,
   Q167/O46, ADR 0003), and a CSP:
   `default-src 'self'; connect-src 'self' https://hub.<venue>.synology.me wss://hub.<venue>.synology.me; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'`.
 - API responses (`/api/v1/*`, `securityHeaders('api')`) carry `Content-Security-Policy: default-src 'none';

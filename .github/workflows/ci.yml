@@ -146,7 +146,7 @@ jobs:
             test-results
           retention-days: 7
 
-  # The B1 picture arms that run on every pull request (design/29 B1, owner decision Q124.a): the arms on the hub
+  # The B1 picture arms that run on every pull request (ADR 0017, owner decision Q124.a): the arms on the hub
   # without LibreOffice that are not @nightly. Retries 0: ORDO_CI is unset on purpose and --retries=0 says so too,
   # so a failure cannot hide behind a retry; --forbid-only: a test.only would run one arm and report green. The
   # @nightly arms run in nightly.yml. "Every listed arm ran and passed": a skipped arm is not a passed one.

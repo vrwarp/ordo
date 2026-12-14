@@ -101,10 +101,10 @@ import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount 
  * A full-frame bitmap known to be opaque (a cover-fitted JPEG, the props logo) says so. Jobs arrive from
  * the link worker on a port and results go back on it (design/25); the main thread only sends `init` and
  * the channel ends (`ports`). Supervised: heartbeat every 250 ms to the main thread; once the link sends `watch`
- * (B1), a heartbeat to the link every `beatMs` and between two pieces of work, and a span per job (design/29 B1
+ * (B1), a heartbeat to the link every `beatMs` and between two pieces of work, and a span per job (design/29 §1.6 (B1)
  * §1.3, picture-decode.ts).
  *
- * B1 pictures (picture-decode.ts, design/29 B1): a picture job reads a 1920 PNG or WebP and decodes it in the
+ * B1 pictures (picture-decode.ts, design/29 §1.6 (B1)): a picture job reads a 1920 PNG or WebP and decodes it in the
  * picture decode pool, never in the general one (`decodePoolOf`), and sends it to the render worker; it and the
  * fallbacks that stand in for pictures wait in one queue by rank, so no decode for a later cue starts while a
  * live job waits. A row above 1920x1080 is refused undecoded.
@@ -226,7 +226,7 @@ const coverage = new GlyphCoverage((font, text) => {
 fonts.onChange(() => coverage.reset());
 
 /**
- * Decodes at once in the B1 picture pool (design/29 B1): one, so a picture decode once started is the only one
+ * Decodes at once in the B1 picture pool (design/29 §1.6 (B1)): one, so a picture decode once started is the only one
  * of its kind and the most urgent picture waits for nothing else; the general pool keeps main's two for photos.
  */
 const PICTURE_DECODES = 1;
@@ -242,7 +242,7 @@ const lanes = new Lanes({
   },
 });
 
-/** The decode pool of a lane job: a picture's own, else the general one (design/29 B1, Track B). */
+/** The decode pool of a lane job: a picture's own, else the general one (design/29 §1.6 (B1), Track B). */
 function decodePoolOf(job: { kind: string }): string | undefined {
   return job.kind === 'picture' ? 'picture' : undefined;
 }
