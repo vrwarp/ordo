@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1; epoch 18 attempt 1; epoch 19 attempt 1, tiers 0-5, 2026-12-07 to 2026-12-14)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1; epoch 18 attempt 1; epoch 19 attempt 1, tiers 0-5, and its evidence tiers 6-8, 2026-12-07 to 2026-12-14)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -16,8 +16,137 @@ O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium s
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
 tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
 after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
-of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn); epoch 18 (O85, after GateFix17 and O84) passed tiers 0-1, every unit mutation and a19a (arm J off 0/30 on its baseline), and stopped in tier 2 on ef16, whose arm M Run line stayed green under the mutation (O84's role check now also keeps the live cue); epoch 19 (O87, after GateFix18 and O86) passed tiers 0-3, with all 399 mutations red (ef16 included, via arm M's D4 check), in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 tier 5 (107 arm runs, 0 failures).
+of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn); epoch 18 (O85, after GateFix17 and O84) passed tiers 0-1, every unit mutation and a19a (arm J off 0/30 on its baseline), and stopped in tier 2 on ef16, whose arm M Run line stayed green under the mutation (O84's role check now also keeps the live cue); epoch 19 (O87, after GateFix18 and O86) passed tiers 0-3, with all 399 mutations red (ef16 included, via arm M's D4 check), in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 tier 5 (107 arm runs, 0 failures); its print-only evidence (tiers 6-8, arm E, chaos-output (d)) ran after.
 Nothing in this step fixes a stop.
+
+## Epoch 19 (O87), evidence: tiers 6-8, arm E and chaos-output (d) at 565b74f0749a0718 (head 87a93b9): printed
+
+Print-only evidence after the blocking tiers passed (Q137: outside the 12-hour ceiling; O32, O34, O40, O41). Worktree
+/home/user/wt/Gate at 87a93b9 (only gate notes since 5c8a163): code key 565b74f0749a0718 and dist hash
+68fc33e7cb658e22, both recomputed at start and equal to the gate ledger's (tier 1's `pin-dist` record). The gate
+driver runs tiers up to 5 only, so these runs did not go through `gate.mjs` and wrote nothing to its ledger: each was
+one call of a small runner (scratchpad b1r/gate/evidence/ev.sh, queue in queue.sh) that held /dev/shm/b1/heavy.lock
+for that run only, recorded the code key, load, pin, switch, exit and minutes in b1r/gate/evidence/evidence.jsonl, and
+kept the run's whole output under b1r/gate/evidence/logs/. Every run pinned `taskset -c 0,1`, not niced (the one
+exception is main's build, unpinned). Without CHROMIUM_KEEP_GL_SWITCHES for the timing arms (O41: tier 6 and arm E run
+as before O39); with it for the SwiftShader item and for the 1080 correctness tests of tier 7, tier 8 and chaos-output
+(as CI and tiers 1-3 run them). At start the machine had been up 7:33 with load 0.16 and no other driver or test
+process. The queue ran 05:37:45Z-09:20:47Z: 21 runs, 223.02 machine minutes. Loads at a run-start above 1 follow the
+run just ended (one-minute average); a process check at 06:22Z showed only this queue's processes. Nothing was fixed,
+loosened or re-run; no test or bound was changed.
+
+### Tier 6: the 3840 arms (O32 report-only timing, O34 memory judged at 950 MB)
+
+| run                              | started (Z) | min  | exit | tests    | printed verdict                                       |
+| -------------------------------- | ----------- | ---- | ---- | -------- | ----------------------------------------------------- |
+| J, K, L 3840, no LO              | 05:37:45    | 4.68 | 0    | 3 passed | J, K, L: REPORT-ONLY fail (counts below)              |
+| J, K, L 3840, LO                 | 05:42:26    | 4.60 | 0    | 3 passed | J, K, L: REPORT-ONLY fail (counts below)              |
+| N 3840, no LO                    | 05:47:02    | 6.01 | 0    | 1 passed | memory pass (max 832.3 MB of 950); timing pass, 0/222 |
+| N 3840, LO                       | 05:53:02    | 6.04 | 0    | 1 passed | memory pass (max 832.9 MB of 950); timing pass, 0/222 |
+| P1 x3, no LO                     | 05:59:05    | 1.24 | 0    | 9 passed | error, late, missing: fallback 15-31 ms, all ok       |
+| Q, Q2, no LO                     | 06:00:19    | 0.48 | 0    | 2 passed | Q distance 0; Q2 new picture on 1920 and 3840         |
+| Q, Q2, LO                        | 06:00:48    | 0.46 | 0    | 2 passed | Q distance 0; Q2 new picture on 1920 and 3840         |
+| L and L 3840, no LO, SwiftShader | 06:01:16    | 6.23 | 0    | 2 passed | L 1080 0/13 x4; L 3840 REPORT-ONLY pass, 0/13 x4      |
+
+Lost GOs printed by the report-only arms (head; main 4c712d2 from `mainAt3840`, Answers7, 3 runs, no LO, no hooks):
+
+| arm, window                   | head no LO                            | head LO                               | main (3 runs)  |
+| ----------------------------- | ------------------------------------- | ------------------------------------- | -------------- |
+| J plain / hook / forced / off | 2/30 (2 late) / 0 / 0 / 0             | 0 / 1/30 (1 late) / 0 / 0             | 0/30 0/30 0/30 |
+| K plain / hook / forced / off | 0 / 4/25 (4 late) / 1/25 (1 late) / 0 | 0 / 3/25 (3 late) / 2/25 (2 late) / 0 | 0/25 0/25 0/25 |
+| L w0 pictures (off)           | 4/13 (0/13)                           | 1/13 (0/13)                           | 3 3 1 (1 4 3)  |
+| L w1 pictures (off)           | 1/13 (0/13)                           | 1/13 (0/13)                           | 3 1 5 (3 3 2)  |
+| L w2 pictures (off)           | 1/13 (0/13)                           | 1/13 (0/13)                           | 3 2 4 (3 4 3)  |
+| L hook pictures (off)         | 2/13 (0/13)                           | 1/13 (0/13)                           | not run        |
+
+- Every L loss above is `unseen` (never drawn); the S1 residue against `?picture=off` was 4 in L 3840 w0 on the no-LO
+  hub (at most 2: FAIL, printed only), at most 1 elsewhere. Arm L's hooked window: 0 of 11 (no LO) and 0 of 12 (LO)
+  stand-in holds over 183.3 ms (O37). The J and K losses are all `late`. These are O32's listed 3840 regression:
+  report-only, listed in the PR beside main's counts, not a stop.
+- Arm N 3840 (O34, the memory gate judged): no LO 33 samples, early median 794.7, late median 807.3, max 832.3 MB,
+  slope 4.54 MB/min; LO early 703.0, late 800.4, max 832.9 MB, slope 23.43 MB/min; both `ok` under 950 MB, bitmaps
+  balanced (render held 3), 222 GOs 222 ok. Tier 5's blocking N-3840 runs stand; these are a second measurement.
+- P1 at 3840: the three P1 tests (error, late, missing) are registered at 1080 only (no 3840 variant in
+  e2e/prerender-arms.ts), so "P1 x3" ran as three runs of the three 1080 tests on the no-LO hub; no 3840 P1 run exists
+  at this code key. Holds 11.4-28.3 ms against 183.3 ms; late: the picture replaced the fallback at +438 to +449 ms.
+- SwiftShader (Q109.b): the arms draw with `renderer=2d` only (no WebGPU arm L is registered), so the item ran as arm L
+  at 1080 and 3840 with CHROMIUM_KEEP_GL_SWITCHES=1 (SwiftShader in the GPU process), report-only: 0 lost in every
+  window at both sizes, holds 0 over. The WebGPU rapid-GO run on SwiftShader, and on a venue GPU, is not measurable
+  at this code key (open, below).
+
+### Arm E (printed, non-blocking at 1080 by Q105.b; E4k FYI)
+
+The registered arm E runs 15 interleaved windows a side per run (E4k 5); 30 a side is two runs per hub (the per-run
+rank test sees 15 a side; no pooled test is computed by the code). 11.0 min per E run, 3.8 per E4k run.
+
+| run       | median flip delay pictures / off (ms) | per-window p95 U, p | per-GO U (n 195/195), p  | power at +0.7 | Q103.a rule  |
+| --------- | ------------------------------------- | ------------------- | ------------------------ | ------------- | ------------ |
+| E no LO 1 | 10.6 / 8.8                            | 210/225, 4.41e-6    | 24367.5, 7.53e-7         | 4.0 %         | fallback (a) |
+| E no LO 2 | 11.3 / 9.5                            | 215/225, 8.96e-7    | 23872.5, 6.33e-6         | 2.0 %         | fallback (a) |
+| E LO 1    | 11.4 / 8.8                            | 200/225, 5.63e-5    | 23803, 8.41e-6           | 5.5 %         | fallback (a) |
+| E LO 2    | 11.3 / 9.0                            | 217/225, 4.32e-7    | 24139.5, 2.06e-6         | 2.5 %         | fallback (a) |
+| E4k no LO | 22.0 / 11.7                           | 25/25, 0.00397      | 3806 (n 65/65), 1.60e-15 | 5.5 %         | fallback (a) |
+| E4k LO    | 19.0 / 11.2                           | 25/25, 0.00397      | 3649 (n 65/65), 4.27e-13 | 0.5 %         | fallback (a) |
+
+- Every run printed ALARM on the p95-per-window and per-GO tests (pictures about 2 ms slower in median at 1080, about
+  9 ms at 3840); late flips per window cannot alarm (no window had a late flip on either side: U 112.5 of 225, p 1.00).
+  Resampled A/A 0.0 % (0/200) everywhere; power at +0.7 late flips 0.5-5.5 % (below 80 %), so Q103.a picks the
+  per-window gross-regression fallback. Printed, not judged (Q105.b).
+- First-GO delay on/off (Q113.a), ms: 1080 pictures 5.0-25.0, off 5.3-21.3 over the four runs; E4k pictures 15.6-138.6
+  (one window 138.6), off 19.7-30.1.
+
+### Tier 7: pptx-media.spec.ts:133 x20, head against main 4c712d2, same container
+
+`--retries=0 --repeat-each=20`, `taskset -c 0,1`, with the switch; main in /home/user/wt/Gate-main (4c712d2, clean,
+built at 07:51:58Z with `pnpm build`, 0.35 min).
+
+| tree         | window (Z)  | min   | failed | failing assertion                      | flip skew (ms), 20 runs                                   |
+| ------------ | ----------- | ----- | ------ | -------------------------------------- | --------------------------------------------------------- |
+| head 87a93b9 | 06:59-07:52 | 52.89 | 1/20   | L315 flip skew 104.0 > 100 ms (run 11) | 1.6-104.0, median 5.0; over 30: 50.1 35.9 45.3 104.0 64.8 |
+| main 4c712d2 | 07:52-09:01 | 69.07 | 0/20   | -                                      | 0.2-38.4, median 8.1; over 30: 38.4                       |
+
+- Clip start skew (L316, not failed): head 8-94 ms, main 3-67 ms. Run lengths: head 2.6-3.2 min, main 3.1-3.8 min
+  (main's run started at load 5.57, right after its build).
+- With the switch WebGPU was acquired in every run on both trees (no L247 'webgpu' or L607 device-loss failure), unlike
+  Phase 0 without it (16 and 18 of 20 on L247). 1/20 against 0/20 is not significant alone (Fisher p 1.0); the head's
+  skew tail is longer (5 of 20 over 30 ms against 1 of 20). Listed in the PR as measured, not "fixed"; the 100 ms bound
+  is unchanged.
+
+### Tier 8: overload at 1080
+
+e2e/phones-live-load.spec.ts once, `taskset -c 0,1`, with the switch (09:01:24Z, 0.35 min): 1 passed. Printed: output
+config requests during the service 0; missed frames 0 (printed only: headless SwiftShader cannot measure vsync, and
+ORDO_E2E_REAL_GPU=1 needs a GPU this container does not have, so the real-GPU frame assertion is open); every state
+while live `uploaded`; the video ready 4940 ms after End service.
+
+### chaos-output (d), x20 at head
+
+`CHAOS_DEBUG=1`, e2e/chaos-output.spec.ts:351 `--repeat-each=20 --retries=0`, `taskset -c 0,1`, with the switch
+(09:01:45-09:20:47Z, 19.04 min): 20 passed, 0 failed. Neither O23's "never showed cue 1" form nor the
+white-before-first-frame form appeared (Integrate before O39: head 10/20, main 6/20; O30's 0/40 head, 0/20 main for
+the black form). Main was not re-run here.
+
+### Checks before the push (heavy lock, not pinned)
+
+`pnpm lint` 0, `pnpm typecheck` 0. The whole unit suite (`ORDO_CI=1 pnpm test`, 09:23-09:30Z) failed 1 of 8131 on a
+wall-clock bound: packages/renderer/src/geom/textwarp.test.ts:788, a thousand memo hits `expected 6.354464999999891 to
+be less than 5` (`budgetMs(5)`). The file alone 5 times: 39/39 each. The whole suite again (09:30-09:36Z): 636 files,
+8130 passed, 1 skipped, 0 failed. The code is unchanged since tier 1 passed at this key; the bound is not changed.
+
+## Open items (epoch 19, evidence)
+
+- No WebGPU arm L (rapid GOs on WebGPU over SwiftShader, Q109.b) is registered: the arms draw with `renderer=2d`, so
+  the SwiftShader item here is the Canvas 2D arm L under the switch. A venue-GPU run stays open, as the plan states.
+- P1 has no 3840 registration; the three P1 runs are at 1080.
+- Overload's real-GPU frame check (ORDO_E2E_REAL_GPU=1): no GPU in this container.
+
+## Asks (epoch 19, evidence)
+
+- (non-blocking; orchestrator) Whether "P1 x3 at 3840" and the WebGPU SwiftShader item want 3840 P1 and WebGPU arm L
+  registrations (a code change, so a new code key), or whether the 1080 P1 runs and the Canvas 2D arm L under the
+  switch are the intended evidence.
+- (non-blocking; orchestrator) Arm E's "30 a side" ran as two 15-a-side runs per hub (the registered size); say if a
+  single 30-a-side run (a code change) is wanted.
 
 ## Epoch 19 (O87), group 5: tier 5 at 565b74f0749a0718 (head df0a2a1): PASSED
 
