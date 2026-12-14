@@ -1,4 +1,4 @@
-# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1; epoch 18 attempt 1; epoch 19 attempt 1, tiers 0-4, 2026-12-07 to 2026-12-14)
+# Gate: group 1-3 (epoch 1 attempt 1; epoch 2 attempt 1; epoch 3 attempts 1 and 2; epoch 4 attempts 1 and 2 (epoch 5); epoch 6 attempt 1; epoch 7 attempt 1; epoch 8 attempt 1; epoch 9 attempt 1; epoch 10 attempt 1; epoch 11 attempt 1; epoch 12 attempt 1; epoch 13 attempt 1; epoch 14 attempt 1; epoch 15 attempt 1; epoch 16 attempt 1, tiers 0-5; epoch 17 attempt 1; epoch 18 attempt 1; epoch 19 attempt 1, tiers 0-5, 2026-12-07 to 2026-12-14)
 
 The release gate of plan section 5, with Q134 (a fixed void list checked in code, at most 2 per 30 runs) and Q137 (the
 12-hour ceiling covers blocking tiers 1-5 only). Worktree /home/user/wt/Gate, branch b1r/Gate. Driver and plan:
@@ -16,8 +16,57 @@ O61) passed tiers 0-2 and stopped in tier 3 on two tests of the whole Chromium s
 O64 and O65) stopped in tier 2 on mutation a19a, which arm J survived once; epoch 14 (O67, after GateFix13) passed
 tiers 0-2 with every mutation red and stopped in tier 3 on three tests of the whole Chromium suite; epoch 15 (O71,
 after GateFix14, O69 and O70) passed tiers 0-2 and the whole 1080 Chromium suite, and stopped in tier 3 on the void cap
-of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn); epoch 18 (O85, after GateFix17 and O84) passed tiers 0-1, every unit mutation and a19a (arm J off 0/30 on its baseline), and stopped in tier 2 on ef16, whose arm M Run line stayed green under the mutation (O84's role check now also keeps the live cue); epoch 19 (O87, after GateFix18 and O86) passed tiers 0-3, with all 399 mutations red (ef16 included, via arm M's D4 check), and in group 4 tier 4 (59 arm runs, 0 failures).
+of the suite's 3840 part (run without the switch under O61); epoch 16 (O79/O80, after O72-O78) passed tiers 0-3, in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 stopped in tier 5 on its second run (arm L on the LibreOffice hub, run 0: one GO of the hooked window never shown); epoch 17 (O83, after GateFix16 and O82) passed tiers 0-1 and every unit mutation, and stopped in tier 2 on a19a's clean-tree baseline (arm J's new ?picture=off window: one GO never drawn); epoch 18 (O85, after GateFix17 and O84) passed tiers 0-1, every unit mutation and a19a (arm J off 0/30 on its baseline), and stopped in tier 2 on ef16, whose arm M Run line stayed green under the mutation (O84's role check now also keeps the live cue); epoch 19 (O87, after GateFix18 and O86) passed tiers 0-3, with all 399 mutations red (ef16 included, via arm M's D4 check), in group 4 tier 4 (59 arm runs, 0 failures), and in group 5 tier 5 (107 arm runs, 0 failures).
 Nothing in this step fixes a stop.
+
+## Epoch 19 (O87), group 5: tier 5 at 565b74f0749a0718 (head df0a2a1): PASSED
+
+Worktree /home/user/wt/Gate at df0a2a1 (origin/claude/gallant-cray-w126y8; only gate notes since 5c8a163, so the code
+key is unchanged). The ledger already held this key's tier-0 timing pass and budget record (22:57:17Z, projection 431
+of 720, ok), so no new tier-0 pass was run. The driver is unchanged since epoch 16 group 5 (`node --test
+gate.test.mjs`: 90/90 pass). At start the machine had been up 5:16 with load 0.92 and no other driver or test process
+(tier 4's driver had exited at 02:59:19Z). The driver started at 03:20:37Z (`GATE_UPTO=5 gate.mjs run`, pid 22182,
+output in scratchpad b1r/gate/driver-0321.out); tiers 0-4 were skipped as passed. It exited 0 at 05:33:21Z with `GATE:
+tiers up to 5 done at code key 565b74f0749a0718`. Logs are the `565b74f0749a0718-t5-*` files under scratchpad
+b1r/gate/logs/.
+
+Verdict from the ledger (`gate.mjs status`): not stopped; tier 5 pass, 107 runs, 0 failures, 0 voids, 0 Q118-form
+runs; 107 run-start and 107 run-end records, all try 1, every exit 0, no interrupted run, no re-run. 129 tests judged,
+129 passed, 0 skipped. Round-robin order under `taskset -c 0,1`, not niced, without CHROMIUM_KEEP_GL_SWITCHES (O41;
+every run-start reads `gl: off`). Arm I's wait-size limit was read from the code: 156 ms (Q118_WAIT_LIMIT_MS, O8). The
+highest load at a run-start was 2.22.
+
+| item        | rule          | n   | k   | minutes (sum, median, max) | 95 % upper bound on the failure rate (k = 0) |
+| ----------- | ------------- | --- | --- | -------------------------- | -------------------------------------------- |
+| H-lo        | zero          | 30  | 0   | 50.88, 1.64, 1.96          | 9.5 %                                        |
+| L-lo        | zero          | 30  | 0   | 31.66, 1.05, 1.21          | 9.5 %                                        |
+| I-lo        | q118 (k <= 5) | 30  | 0   | 11.92, 0.37, 0.71          | 9.5 %                                        |
+| P1-lo       | zero          | 10  | 0   | 6.07, 0.55, 0.94           | 25.9 %                                       |
+| JK          | zero          | 2   | 0   | 7.31, 3.66, 3.67           | 77.6 %                                       |
+| M           | zero          | 1   | 0   | 0.42                       | -                                            |
+| N-lo        | zero          | 1   | 0   | 6.04                       | -                                            |
+| N-nolo      | zero          | 1   | 0   | 6.03                       | -                                            |
+| N-3840-nolo | zero          | 1   | 0   | 6.02                       | -                                            |
+| N-3840-lo   | zero          | 1   | 0   | 6.02                       | -                                            |
+
+- I-lo: no run printed an `I-Q118` or `I-FAIL` line, so k = 0 of the allowed 5.
+- JK, both runs (O82 `printed`): `arm J off: 0/30 lost`, `arm K off: 0/25 lost`.
+- L-lo, epoch 16's stop: windows w0-w2 lost 0 of 13 GOs with pictures and with `?picture=off` in all 30 runs. The
+  hooked window lost 0 GOs in 30 runs; 132 GOs in all were shown only by their stand-in. 324 stand-in holds were
+  measured, and the largest effective hold was 170.9 ms against 183.3 ms (O37: report-only on 2 CPUs, none over).
+
+Tier 5 took 132.37 machine minutes. The key's total is 420.28 of 720 (tiers 0-5, one attempt), so the Q137 ceiling
+over the blocking tiers 1-5 held. Nothing was fixed, loosened or re-run. Tiers 6-8 are not part of this group and did
+not run.
+
+## Open items (epoch 19, group 5)
+
+- None of tier 5. Tiers 6-8 (evidence, outside the ceiling) belong to later groups.
+
+## Asks (epoch 19, group 5)
+
+- (non-blocking; orchestrator) Still open from epoch 19 group 4: whether a repeated tier-4 "standin" item is wanted,
+  and under which decision (the hashed plan has none).
 
 ## Epoch 19 (O87), group 4: tier 4 at 565b74f0749a0718 (head a22b2e7): PASSED
 
