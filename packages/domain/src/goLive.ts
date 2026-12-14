@@ -265,10 +265,10 @@ export type ResolveOptions = {
 /**
  * The files of a service a screen fetches into its cache (design/29 §1.6, Q110.c): the manifest's `files` without those
  * only a picture row wider than the screen decodes names. A screen never decodes a picture wider than `maxWidth` (1920:
- * a 3840 window upscales the 1920 copy at composite time), so a 3840 row's file would only cost the link a download and
- * a cache slot. A file that a row at most `maxWidth` wide, a medium or a font also names stays. The resolved playlist is
- * not changed: `files`, `geoms` and the manifest id are the hub's, for every reader. The output's link passes its own
- * constant (`PICTURE_MAX_WIDTH`).
+ * a 3840 window upscales the 1920 copy once, when the render worker receives it, O28), so a 3840 row's file would only
+ * cost the link a download and a cache slot. A file that a row at most `maxWidth` wide, a medium or a font also names
+ * stays. The resolved playlist is not changed: `files`, `geoms` and the manifest id are the hub's, for every reader.
+ * The output's link passes its own constant (`PICTURE_MAX_WIDTH`).
  */
 export function screenFiles(
   resolved: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,

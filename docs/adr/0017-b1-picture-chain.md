@@ -21,9 +21,10 @@ rebuild's decisions: its working files (plan, notes, gate driver) did not land o
 
 ## Decision
 
-1. **Picture.** A screen decodes at most a 1920-wide picture; a wider window (`?res=3840x2160`) upscales it at
-   composite time. Outputs render at 1920x1080 by default whatever the display's pixel ratio. The link leaves the
-   files only a 3840 row names out of its cache fill, and the hub lists only rows of at most 1920 to screens.
+1. **Picture.** A screen decodes at most a 1920-wide picture; a wider window (`?res=3840x2160`) upscales it once, when
+   the render worker receives it (O28). Outputs render at 1920x1080 by default whatever the display's pixel ratio. The
+   link leaves the files only a 3840 row names out of its cache fill, and the hub lists only rows of at most 1920 to
+   screens.
 2. **Fallback.** The slide as the presentation stores it, drawn live, started at the GO only when the link's cache
    probe says the picture is not ready (a ready picture adds no job). Whichever is ready first is shown; a later
    picture replaces the fallback only while that cue is still the live cue. Readiness is checked again at the flip: a
@@ -67,7 +68,7 @@ rebuild's decisions: its working files (plan, notes, gate driver) did not land o
 | Q102.a     | Arm E uses a one-sided Mann-Whitney rank test, at most 1 % false alarms per run, about 15 windows a side, with an A/A false-alarm check (at most 5 %) and an injected late-flip power check     | arm E                     |
 | Q103.a     | Arm E judges every GO's flip delay with that rank test (own A/A and power checks), a per-window gate for big regressions only if power is lacking; Q105.b later made arm E non-blocking at 1080 | arm E                     |
 | Q104       | Correct at every size; screens are 1920x1080, the operator computer may be 4K                                                                                                                   | all                       |
-| Q105.a     | Outputs default to 1920x1080 at any pixel ratio; `?res=3840x2160` stays an override                                                                                                             | output `resolution()`     |
+| Q105.a     | Outputs default to 1920x1080 at any pixel ratio; `?res=3840x2160` stays an override                                                                                                             | `outputResolution()`      |
 | Q105.b     | Arm E at 1080, non-blocking, plus an E4k print-only arm                                                                                                                                         | arm E                     |
 | Q105.c     | The 3840 bake comes later                                                                                                                                                                       | backlog                   |
 | Q105.d     | Above-1080 timing alarms go to Diagnostics, 1080 bounds keep the banner (read from the recovered words "4K alarms move to Diagnostics")                                                         | operator Diagnostics      |
