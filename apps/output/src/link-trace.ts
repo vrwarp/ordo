@@ -6,11 +6,11 @@ import {
 } from './picture-contract.ts';
 
 /**
- * The link worker's picture trace (design/29 B1 §1.4; record shape in `picture-contract.ts`): every GO receipt,
+ * The link worker's picture trace (ADR 0017 O9; record shape in `picture-contract.ts`): every GO receipt,
  * arm, flip, held report, give-up, fallback start and cancel, asset job span, send, stall and respawn, with its
  * `seq`, in a ring of LINK_TRACE_RECORDS that counts what it overwrote (`dropped`).
  *
- * Rules (guidance 62, O9):
+ * Rules (O9):
  * - Records only when `enabled` (test mode or the trace switch); a venue output allocates nothing for it. The ring
  *   grows on demand up to `capacity`, then overwrites in place.
  * - `seq`, `t` (Date.now(), trace only), `mono` (monoNow(), every comparison), `kind`, `key` and `cue` are stamped

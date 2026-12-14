@@ -279,7 +279,7 @@ export async function fillStreaming(
     downloads?: Downloads;
     /**
      * Called before a file's download starts (never for a stored file nor a download joined); the fill waits for
-     * it. Lets live work go first (B1, guidance 63 step 3).
+     * it. Lets live work go first (B1).
      */
     gate?: (f: ManifestFile) => Promise<void> | undefined;
   } = {},

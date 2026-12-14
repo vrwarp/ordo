@@ -148,7 +148,7 @@ export type LanesOptions = {
   /** Further decode pools by name, and how many decodes each runs at once (B1: `{ picture: 1 }`). */
   pools?: Record<string, number>;
   /**
-   * Progress (B1 heartbeat, design/29 B1 §1.3): a slice ended (`'slice'`, its duration) or a whole-file decode
+   * Progress (B1 heartbeat, ADR 0017 Decision 4): a slice ended (`'slice'`, its duration) or a whole-file decode
    * settled (`'decode'`), with the job that did it (and a slice's label). Called on this thread between two
    * pieces of work, never inside one.
    */

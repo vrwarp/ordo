@@ -63,7 +63,7 @@ import { keyOf, type SeedApi, seedPicture } from './prerender-seed.ts';
 import { TAG_3840 } from './wide.ts';
 
 /**
- * B1 picture arms (rebuild plan Track E, C1-int and E-arms; guidance 23 step 3, 24, 78), registered by
+ * B1 picture arms (Q124.a, ADR 0017), registered by
  * prerender.spec.ts (hub WITHOUT LibreOffice) and prerender-lo.spec.ts (hub WITH it), `pictureArms` below:
  * one output at 1920x1080 in test mode (Canvas 2D), a synthetic deck of pictured slides (text, a pre-render record
  * with no live set) whose 1920 pictures are seeded through the hub's PUT route before Go live (prerender-seed.ts),
@@ -93,8 +93,8 @@ const qAt = (res: string) => `test=1&renderer=2d&res=${res}`;
 /** RECONSTRUCTION (Q125 "about 0.6-1.3 s"): GO to the full slide after a stand-in, 1.3 s x 1.5. */
 const STANDIN_REPLACE_MS = 2000;
 /**
- * Stall: GO to the full slide after the watchdog's respawn, under the Supervisor's own 5 s restart (guidance 23).
- * Pinned at 2x the worst of 16 measured S2/S3 runs (C1-int notes, 2026-12-04: 412-1097 ms at taskset 0,1, worst
+ * Stall: GO to the full slide after the watchdog's respawn, under the Supervisor's own 5 s restart.
+ * Pinned at 2x the worst of 16 measured S2/S3 runs (measured 2026-12-04: 412-1097 ms at taskset 0,1, worst
  * 1097 ms), rounded up (2200), plus Q146's ping wait (PING_CONFIRM_MS, 400: the respawn comes at most that much
  * later; EFix3); it stays under 4000.
  */
@@ -252,7 +252,7 @@ function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
 export type ArmsOptions = { lo: boolean; port: number; title: string };
 
 /**
- * Registers the B1 picture arms for one hub (guidance 24, Q124.a): on the hub WITHOUT LibreOffice (prerender.spec.ts)
+ * Registers the B1 picture arms for one hub (Q124.a): on the hub WITHOUT LibreOffice (prerender.spec.ts)
  * the PR-CI arms are untagged and the long ones @nightly; on the hub WITH LibreOffice (prerender-lo.spec.ts) every
  * arm is @nightly (it runs at retries 0 in nightly.yml, never in a retried shard). Each arm resets its own state
  * (a fresh service, its own window), so one failure never skips the rest (default mode, not serial).
@@ -295,7 +295,7 @@ export function pictureArms(o: ArmsOptions): void {
       api = await hubApi(PORT);
       const health = await apiJson<{ prerender?: string; libreoffice?: unknown }>(api, 'health');
       if (health.prerender !== 'on') throw new Error(`hub /health prerender is ${health.prerender}, not on`);
-      // The hub is the one the arm names (guidance 24 0.6): LibreOffice available on the LO hub, absent off it.
+      // The hub is the one the arm names: LibreOffice available on the LO hub, absent off it.
       const caps = await apiJson<{ libreoffice: { state: string; version?: string } }>(api, 'capabilities');
       console.log(
         `arms hub (${o.lo ? 'with' : 'without'} LibreOffice): libreoffice ${JSON.stringify(caps.libreoffice)}, nproc ${availableParallelism()}`,
@@ -355,7 +355,7 @@ export function pictureArms(o: ArmsOptions): void {
     }
 
     /**
-     * Guidance 73 1c, 12 B1: the output's bitmap counters at quiescence (polled until balanced or 5 s), judged by
+     * The output's bitmap counters at quiescence (polled until balanced or 5 s), judged by
      * `bitmapBalance`: every bitmap the workers made or received is closed, handed on, or held by a stack or a cache.
      * `minReceived` is the window's GO count: counters that were never installed read all zeros and fail.
      * BITMAP_LAYERS: the layers that hold bitmaps in these decks (the slide layer; RECONSTRUCTION, printed per run).
@@ -1286,8 +1286,8 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     /**
-     * S7e liveSince, take-over (plan 1.2: "a cue already live when its picture job is first sent ... due =
-     * max(goReceipt, sendAt) + 150, never give up at once"; guidance 24 S7e): an output window opened while a pictured
+     * S7e liveSince, take-over (design/29 b1:chain item 3: due =
+     * max(goReceipt, sendAt) + 150, never give up at once; S7e): an output window opened while a pictured
      * cue is live (its cache warm from a window before it in the same browser) sees the cue live without a GO. Its
      * first live send anchors the first-draw clock: no give-up of the cue within PICTURE_FIRST_DRAW_MS of that send,
      * and the cue is first flipped within HOLD_BOUND_MS of it. Then the next GO is in bound.
@@ -1341,7 +1341,7 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     /**
-     * S7f liveSince, hub restart (plan 1.2: "hub restart ... with a live cue mid-flight"; guidance 24 S7f, 15 section
+     * S7f liveSince, hub restart (design/29 b1:chain item 3, a hub restart with a live cue mid-flight; section
      * 8: the same port, this is the restart arm): a pictured cue is live, the hub is killed and started again on its
      * data, and the operator's GO to a cue that was not armed lands on the restarted hub BEFORE the window is back on
      * it (its reconnect backoff has grown to seconds while the hub was down). The window then sees the new cue live
@@ -1495,13 +1495,13 @@ export function pictureArms(o: ArmsOptions): void {
     );
 
     /**
-     * Arm I (Q115.a, Q117, Q118; design/29 B1 §1.5): real decodes, NO chaos hook. Every GO is a jump to a cue nobody
+     * Arm I (Q115.a, Q117, Q118; ADR 0017): real decodes, NO chaos hook. Every GO is a jump to a cue nobody
      * prepared (its fallback and picture are live jobs started at the GO) while the next cue's picture is armed in the
      * background; the GOs come in pairs, the second ARM_I_PAIR_MS after the first (it lands while the first's picture
      * work runs: the Q118 form), then a 1.5 s rest. A live job that waited more than a frame while a picture job ran
      * FAILS (no allowance on this hub, Q118). pictureBlockedMs (a picture job holding a general permit during a live wait) fails too (Q117).
      * The window's first live send is skipped and printed (Q113.a); at least GOs - 1 waits must be judged.
-     * The unattributed-wait bound against the off arm (guidance 72 1.8) is printed only when the off window traced
+     * The unattributed-wait bound against the off arm is printed only when the off window traced
      * waits: the base path (?picture=off) traces no job sends, so on this build it is not applied (open item).
      */
     arm(
@@ -1667,7 +1667,7 @@ export function pictureArms(o: ArmsOptions): void {
       return `${arm}: clock schedMs max ${Math.max(0, ...sched).toFixed(1)} p50 ${quantile(sched, 0.5).toFixed(1)} over ${gos.length} GOs, rttMs ${rtt.join('/')}`;
     }
 
-    /** p50/p95 of the worker's job run times by kind, printed (plan 1.2: arm L prints the fallback and picture cost). */
+    /** p50/p95 of the worker's job run times by kind, printed (arm L prints the fallback and picture cost). */
     function costLine(arm: string, s: Snap): string {
       const c = jobCosts(s.trace);
       return `${arm} job costs (ms, p50/p95/n): ${[...c]
@@ -1701,7 +1701,7 @@ export function pictureArms(o: ArmsOptions): void {
            */
           const L_GAP_MS = 170;
           const L_WINDOWS = 3;
-          /** RECONSTRUCTION (guidance 3 A7, proposal 2): GOs undrawn with pictures that the off side drew, per window. */
+          /** RECONSTRUCTION: GOs undrawn with pictures that the off side drew, per window. */
           const L_RESIDUE_MAX = 2;
           /**
            * The hooked window's fallback delay: below the watchdog's hung limit (JOB_HARD_LIMIT_MS 400), as S7b's 300 ms,
@@ -1803,8 +1803,8 @@ export function pictureArms(o: ArmsOptions): void {
      * 'held' or 'gone') and was judged HUNG 411 ms after the GO (19:05Z). At 'decode' 300 ms arm K's live picture
      * waited for the picture slot behind a cancelled picture's delayed decode (300 ms) and then its own (300 ms), with
      * no progress, and was judged HUNG 448 ms after its GO (19:09Z): two hook delays in a row are 600 ms of no work.
-     * 150 ms (two in a row stay under 400) still holds every picture past the 150 ms first-draw wait. Reported in the
-     * E-arms notes.
+     * 150 ms (two in a row stay under 400) still holds every picture past the 150 ms first-draw wait, as the
+     * two runs above show.
      */
     const JK_DECODE_MS = 150;
 
@@ -2101,7 +2101,7 @@ export function pictureArms(o: ArmsOptions): void {
           /**
            * The ceiling (memsample.ts: the arm names its bounds) is picture-contract.ts's `memoryCeilingMb`: Q114's
            * MEMORY_CEILING_1080_MB (680, unchanged) at 1080 and O34's MEMORY_CEILING_3840_MB (950) at 3840. The growth
-           * ratio guidance 24's 1.15 (late/early medians of the first runs: 449.6/445.4, 458.7/449.2 MB).
+           * ratio 1.15 (late/early medians of the first runs: 449.6/445.4, 458.7/449.2 MB).
            */
           const [w, h] = res.split('x').map(Number) as [number, number];
           const N_CEILING_BYTES = memoryCeilingMb(w, h) * 1024 * 1024;
@@ -2393,7 +2393,7 @@ export function pictureArms(o: ArmsOptions): void {
 
 /**
  * B1 arm H (registered last on both hubs: @nightly on the hub WITH LibreOffice, Q124.a; in the PR job on the hub
- * without it) (rebuild plan "Arm H design", guidance 18, 23 step 4, 79): "the first GO with no
+ * without it) (Q140): "the first GO with no
  * picture flips as on time as the base's". One run is ONE variant for its whole life (`ARMH_VARIANT`; never on and
  * off paired in one run, so shared noise cannot cancel a defect), measured over WINDOWS sequential windows of
  * GOS_PER_WINDOW GOs, each after a quiet pause. The deck alternates pictured slides (a seeded 1920 picture of

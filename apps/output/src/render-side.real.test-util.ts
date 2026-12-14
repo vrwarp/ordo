@@ -9,7 +9,7 @@ import type { OfferOpts, RenderSide } from './picture-fakes.test-util.ts';
 
 /**
  * The REAL render side (RenderEngine's layer stacks, `CueFlips`, `FlipRing`) as a contract `RenderSide`, moved here
- * from render-side.contract.test.ts for C1-int (guidance 23 step 1) so the link's real-pair rig drives it too.
+ * from render-side.contract.test.ts for C1-int so the link's real-pair rig drives it too.
  *
  * The engine runs with a no-op compositor and a manual rAF and clock; `CueFlips` is wired as the render worker
  * wires it (offers through it, `flipCue`/`expectFlip`/`ring` to it, `presented` after each frame).

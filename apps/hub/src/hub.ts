@@ -161,7 +161,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     (id) => live.locks().presentations.has(id),
     disk,
   );
-  // the picture keys job is made below; the source asks it at goLive (guidance 69)
+  // the picture keys job is made below; the source asks it at goLive
   let keysJob: PrerenderKeys | undefined;
   const live = new LiveService(
     db,

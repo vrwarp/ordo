@@ -50,7 +50,7 @@ function worse(a: ContentWhat, b: ContentWhat): ContentWhat {
 }
 
 /**
- * The render side of the B1 picture contract (design/29 B1 §1.2 and §1.4; `picture-contract.ts`, D2-D5 as amended
+ * The render side of the B1 picture contract (ADR 0017 Decision 2 and O9; `picture-contract.ts`, D2-D5 as amended
  * by O5), on top of the engine's layer stacks:
  *
  * - `expectFlip`: the next cue's armed targets are protected on every layer (`LayerStack.expectFlip`): a later arm
@@ -186,7 +186,7 @@ export class CueFlips<B> {
    */
   offer(layer: number, c: StackContent<B>, at = monoNow(), o: OfferMeta = {}): void {
     // Content of an asset generation older than one already seen (a restarted worker's predecessor) is closed, never
-    // stacked or slotted, and not reported: the link discards that generation's reports anyway (guidance 54 C6).
+    // stacked or slotted, and not reported: the link discards that generation's reports anyway.
     if (o.gen !== undefined && Number.isFinite(o.gen)) {
       if (o.gen < this.contentGen) {
         this.host.close(c);
@@ -519,7 +519,7 @@ export class CueFlips<B> {
   }
 
   /**
-   * A newer GO of `cue` (Q131, plan 1.2): every older cue's pending stand-in flip is cancelled on every layer, and an
+   * A newer GO of `cue` (Q131): every older cue's pending stand-in flip is cancelled on every layer, and an
    * older pending real flip on a layer the GO names is cancelled unless its key is one of the GO's targets there.
    * The dropped cues settle as superseded on the next frame (holds released, no ring flip); the previous frame stays.
    */

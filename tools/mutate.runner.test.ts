@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 /**
- * tools/mutate.mjs itself (guidance 75 section 3), in a throwaway git repository (MUTATE_ROOT), never the real tree:
+ * tools/mutate.mjs itself, in a throwaway git repository (MUTATE_ROOT), never the real tree:
  * red only for the named reason, every other outcome a runner error, the tree and the lock restored, SIGINT reverts.
  */
 const RUNNER = fileURLToPath(new URL('./mutate.mjs', import.meta.url));

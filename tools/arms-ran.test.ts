@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error: a plain .mjs tool without types
 import { judge, noFlaky } from './arms-ran.mjs';
 
-/** tools/arms-ran.mjs (guidance 76): the CI checks that every listed arm ran once and passed, and no retry hid one. */
+/** tools/arms-ran.mjs: the CI checks that every listed arm ran once and passed, and no retry hid one. */
 const spec = (title: string, status: string, runs = 1, file = 'prerender.spec.ts') => ({
   title,
   file,

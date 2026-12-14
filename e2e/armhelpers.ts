@@ -9,7 +9,7 @@ import { assertNoDrops } from './flipring.ts';
 import type { bitmapBalance } from './memsample.ts';
 
 /**
- * B1 arms read one output window through `snap` (guidance 62 T4): the link trace and the render flip ring, in that
+ * B1 arms read one output window through `snap`: the link trace and the render flip ring, in that
  * ORDER (every flip the trace knows of was acked, so it is in the ring read after it; the reverse could show a
  * trace 'flip' with no ring record, read as a lost flip). Both throw when they wrapped (`dropped` > 0), naming the
  * ring and the arm. Clocks: the trace `mono` is the link worker's monoNow(), the ring `at` the render worker's; both
@@ -64,7 +64,7 @@ export async function snap(page: Page, arm: string): Promise<Snap> {
   return checkSnap(raw, arm);
 }
 
-/** One read of the output's bitmap counters (guidance 73 1c, test mode only; judged by memsample `bitmapBalance`). */
+/** One read of the output's bitmap counters (test mode only; judged by memsample `bitmapBalance`). */
 export async function bitmapCounts(page: Page): Promise<Parameters<typeof bitmapBalance>[0]> {
   return page.evaluate(async () => {
     const o = (

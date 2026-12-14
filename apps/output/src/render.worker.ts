@@ -38,7 +38,7 @@ let assetPort: MessagePort | null = null;
  * the engine's stacks. Every offer goes through it (it reports `pictureHeld`); it sees every frame (`afterFrame`).
  */
 let cueFlips: CueFlips<ImageBitmap> | null = null;
-/** B1 test mode (guidance 73 1c): this worker's bitmap counters, installed by a test-mode `init`. */
+/** B1 test mode: this worker's bitmap counters, installed by a test-mode `init`. */
 let bitmaps: BitmapCounter = noCount;
 
 /** The bitmaps this worker holds: its layers' stacks and stand-in slots, and offers waiting for the engine. */
@@ -167,7 +167,7 @@ const scaleOnce = canvasScaler<ImageBitmap>(
 /**
  * Offer asset content through the cue flip. A B1 picture or stand-in (content with `what`) whose drawn rect does not
  * fit the frame, or that is opaque and does not cover it, is refused here (closed, `pictureGone` 'refused'): the
- * sender decodes at the window's size and asks only for a window of the picture's aspect (guidance 52); the link
+ * sender decodes at the window's size and asks only for a window of the picture's aspect; the link
  * then draws the cue live. Never cropped, never shown over the clear colour. One that fits and is narrower than the
  * window (a 1920 bitmap on a 3840 window) is scaled to the window here, once (O28, `prescaleContent`), and offered at
  * scale 1.

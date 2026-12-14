@@ -2658,7 +2658,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(recs.every((r) => r.kind === 'go' || r.kind === 'flip')).toBe(true);
   });
 
-  it('pictures off, unknown, or off at the hub: the message streams are the base path (C11, guidance 65 T5)', async () => {
+  it('pictures off, unknown, or off at the hub: the message streams are the base path (C11)', async () => {
     const on = () => Promise.resolve({ prerender: 'on' });
     const base = await run({ fetchHealth: () => Promise.resolve({ prerender: 'off' }) });
     const variants = [
@@ -2810,7 +2810,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(await run(() => late), 'on, answered late').toEqual([pic, baked, media].sort());
   });
 
-  it('the fill never fetches a file only a 3840 picture row names (screenFiles, guidance 63 step 1a)', async () => {
+  it('the fill never fetches a file only a 3840 picture row names (screenFiles)', async () => {
     const asked: string[] = [];
     const t = setup({
       // pictures on at the hub (O14: off or unknown, no picture file is fetched at all)
@@ -2845,7 +2845,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
-  it('want (guidance 63 T9): a file the fill downloads is answered once stored; an unknown one at once, not stored', async () => {
+  it('want: a file the fill downloads is answered once stored; an unknown one at once, not stored', async () => {
     const asked: string[] = [];
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
@@ -2880,7 +2880,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
-  it('the fill takes pictures after the media they have no fallback for, nearest cue first; a GO fetches nothing again (guidance 63 T5)', async () => {
+  it('the fill takes pictures after the media they have no fallback for, nearest cue first; a GO fetches nothing again', async () => {
     const asked: string[] = [];
     const t = setup({
       fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
@@ -2917,7 +2917,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
-  it('the fill fetches the pictures baked during the service no wider than a screen decodes (guidance 63 1c, T1b)', async () => {
+  it('the fill fetches the pictures baked during the service no wider than a screen decodes (T1b)', async () => {
     const asked: string[] = [];
     const t = setup({
       fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
@@ -2958,7 +2958,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
-  it('a far picture download waits while a live job draws; media do not (guidance 63 T7)', async () => {
+  it('a far picture download waits while a live job draws; media do not', async () => {
     const asked: string[] = [];
     const t = setup({
       fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
@@ -3069,7 +3069,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
-  it('keeps the picture, fallback and stand-in jobs of the live and armed cues across syncs (guidance 64 T1)', async () => {
+  it('keeps the picture, fallback and stand-in jobs of the live and armed cues across syncs', async () => {
     const t = await pictured0();
     // the armed cue is armed only after the live flip's ack: the live cue's three jobs are out
     const first = sentKeys(t.toAsset);
@@ -3090,7 +3090,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
-  it("a GO cancels the older cue's race before the new live cue's first job (guidance 64 T3)", async () => {
+  it("a GO cancels the older cue's race before the new live cue's first job", async () => {
     const t = await pictured0();
     const oldKeys = new Set(sentKeys(t.toAsset));
     const mark = t.toAsset.length;
@@ -3119,7 +3119,7 @@ describe('link worker core: B1 pictures (C1)', () => {
 
   // Since 56f4a4b PictureLink.supersede releases the older live cue's fallback itself, so the case above holds without
   // LinkCore's early need-set cancel. A jump GO still needs it: the older ARMED cue's slide job is LinkCore's alone.
-  it("a jump GO cancels the older armed cue's slide job before the new live cue's first job (guidance 64 T3)", async () => {
+  it("a jump GO cancels the older armed cue's slide job before the new live cue's first job", async () => {
     const t = await pictured0();
     // cue 0 live, cue 1 armed: its slide job (role 'armed') is out
     const armedJob = t.toAsset.find((m) => m.t === 'job' && m.role === 'armed') as Extract<
@@ -3173,7 +3173,7 @@ describe('link worker core: B1 pictures (C1)', () => {
     t.close();
   });
 
-  it("rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it (guidance 59)", async () => {
+  it("rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it", async () => {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     await t.core.start();
     t.hub.connected = true;
@@ -3268,7 +3268,7 @@ describe('link worker core: B1 pictures (C1)', () => {
   });
 });
 
-describe('link worker core: B1 asset restart keeps the render channel (guidance 61 T2)', () => {
+describe('link worker core: B1 asset restart keeps the render channel', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval'] });
   });
@@ -3333,7 +3333,7 @@ describe('link worker core: B1 asset restart keeps the render channel (guidance 
   });
 });
 
-describe('link worker core: B1 test-mode probes (guidance 62 T3)', () => {
+describe('link worker core: B1 test-mode probes', () => {
   const ring = { records: [], seq: 3, dropped: 0, capacity: 65_536 };
   it('answers the trace at once and the ring through the render port, in order; never outside test mode', async () => {
     const t = setup();

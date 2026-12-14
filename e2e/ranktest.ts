@@ -23,7 +23,7 @@ export type EGo = { delayMs: number; late: boolean; censored?: true };
  * A GO as the arm measured it: `delayMs` null when it never flipped inside its window (undrawn); `openMs` how long it
  * was open (GO to the window's end), when known. An arm builds its windows from the GOs it SENT (its driver's log),
  * joined to flips by GO number, never from the flips it saw: an undrawn GO dropped makes the pictures side look
- * faster (survivor bias, guidance 3 C8, 74).
+ * faster (survivor bias).
  */
 export type RawGo = { delayMs: number | null; late: boolean; openMs?: number };
 export type EWindow = { gos: EGo[] };
@@ -219,7 +219,7 @@ export type RuleMode = 'per-window' | 'per-go';
  * (Q103.a): every GO's flip delay, pooled over the windows of each side.
  */
 export function armEFigures(pictures: readonly EWindow[], off: readonly EWindow[], mode: RuleMode): Figure[] {
-  // Interleaved windows only (arm E, Q98.a); arm H's sequential sides have their own helper (guidance 18, 74).
+  // Interleaved windows only (arm E, Q98.a); arm H's sequential sides have their own helper.
   if (!pictures.length || !off.length)
     throw new Error(`arm E: no windows on a side (pictures ${pictures.length}, off ${off.length})`);
   for (const [side, ws] of [
@@ -433,7 +433,7 @@ export function upper95(alarms: number, runs: number): number {
 }
 
 /**
- * A REAL A/A (Q102.a, guidance 74): runs where BOTH sides were measured without pictures, in the slots and order of
+ * A REAL A/A (Q102.a): runs where BOTH sides were measured without pictures, in the slots and order of
  * the real arm (side `a` the slots pictures would have), each judged by the same rank test. One run shows nothing but a
  * gross fault; the line says what the run count can show.
  */

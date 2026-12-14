@@ -23,7 +23,7 @@ import {
 } from './picture-contract.ts';
 
 /**
- * The asset worker's B1 picture path (design/29 B1 §1.1-1.3, Track B; the contract is `picture-contract.ts` and
+ * The asset worker's B1 picture path (ADR 0017 Decisions 1, 4 and 5; the contract is `picture-contract.ts` and
  * design/29's B1 blocks): the ranked queue of picture decodes, of the fallbacks that stand in for them and of the
  * stand-ins drawn for the first draw, the 1920 cap, cancel, admission, the job spans and the heartbeat to the link.
  *
@@ -63,7 +63,7 @@ import {
  *   judges progress on `liveWork` rising, never on `why`. Work of a job outside this queue (main's slides, a
  *   coverage probe's 1.5 ms slices) counts in `work` and beats at most once per half a beat (it moves no
  *   `liveWork`, and unlimited it would post hundreds of beats a second).
- * - **Timer lateness (guidance 56 B).** The beat timer notes how late it fired: the thread's longest stretch
+ * - **Timer lateness.** The beat timer notes how late it fired: the thread's longest stretch
  *   without a yield since the last read (`takeLateness`), ground truth for the slice cap, never a kill input.
  *
  * Pure apart from its host (time, timers, the decode, the draws, the render port), so the shared contract suite
@@ -189,7 +189,7 @@ export class PictureQueue<B extends Bitmap> {
   private liveWork = 0;
   private stopBeat: (() => void) | null = null;
   private lastBeatAt = Number.NEGATIVE_INFINITY;
-  /** The beat timer's due time and its worst lateness since the last read (guidance 56 B). */
+  /** The beat timer's due time and its worst lateness since the last read. */
   private dueAt = 0;
   private worstLateMs = 0;
   private admitted: { from: number; to: number } | null = null;
@@ -392,7 +392,7 @@ export class PictureQueue<B extends Bitmap> {
 
   /**
    * A run of the lane job `key` ended: 'run', a slice of `ms` on this thread; 'decode', a decode that took `ms`
-   * settled. For a picture job of this queue it is posted as a `JobSlice` (after `watch`; guidance 72 1.7), so the
+   * settled. For a picture job of this queue it is posted as a `JobSlice` (after `watch`), so the
    * causal check counts picture work only while it ran, not while it waited between runs.
    */
   slice(key: string, what: JobSlice['what'], ms: number): void {

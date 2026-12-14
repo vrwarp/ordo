@@ -36,7 +36,7 @@ import type {
 import { fallbackSend, pictureJob, standInSend } from './picture-fakes.test-util.ts';
 
 /**
- * The ONE shared contract suite of B1 (design/29 B1 §4, T0; extended by the contract freeze, guidance 46 and 47):
+ * The ONE shared contract suite of B1 (ADR 0017; extended by the contract freeze):
  * each side's behaviour under `picture-contract.ts`, parameterised over its implementation. The fakes run it in
  * `picture-contract.test.ts`; Track A runs `renderSideContract` on the real stack and ring
  * (`render-side.contract.test.ts`), Track B `assetSideContract` on the real picture queue (`picture-decode.test.ts`).
@@ -262,7 +262,7 @@ export function renderSideContract(
       expect(ring.records.map((x) => x.at)).toEqual([200, 300, 400, 500]);
     });
 
-    // ---- the contract freeze: stand-in slot (D2, D3 as amended by O5), pictureGone, ring ids (guidance 46) ----
+    // ---- the contract freeze: stand-in slot (D2, D3 as amended by O5), pictureGone, ring ids ----
 
     needs('slot')('S1 a stand-in for the expected cue is held in the slot and evicts nothing', () => {
       const r = make();
@@ -775,7 +775,7 @@ export function assetSideContract(
       expect(after.every((b) => b.at >= t0 + 500)).toBe(true);
     });
 
-    // ---- the contract freeze: stand-in, admission, rerank, same key, beats, generations (guidance 47) ----
+    // ---- the contract freeze: stand-in, admission, rerank, same key, beats, generations ----
 
     needs('beats')('Q1 a live stand-in overtakes a fallback mid-draw at the next slice boundary', () => {
       const a = make({ durationOf: (k) => (k === 'F' ? 200 : 20) }); // F: 4 slices of 50; stand-in 20
@@ -1257,7 +1257,7 @@ export function assetSideContract(
       );
     });
 
-    /** The op stream of the widened properties (guidance 47 section 2). */
+    /** The op stream of the widened properties. */
     type WideOp =
       | { op: 'push'; rank: PictureRank }
       | { op: 'standIn'; role: 'live' | 'armed' }
@@ -1269,7 +1269,7 @@ export function assetSideContract(
       | { op: 'wait'; ms: number };
     const wideOp = (withAdmission: boolean): fc.Arbitrary<WideOp> => {
       // Weighted so queues build up (pushes outnumber waits, most waits shorter than a job) and every op that
-      // changes the queue is common enough for its red mutation to show within the runs (guidance 47 section 2).
+      // changes the queue is common enough for its red mutation to show within the runs.
       const w = <T>(weight: number, arbitrary: fc.Arbitrary<T>) => ({ weight, arbitrary });
       const ops: { weight: number; arbitrary: fc.Arbitrary<WideOp> }[] = [
         w(5, fc.record({ op: fc.constant('push' as const), rank: fc.constantFrom<PictureRank>(0, 1, 2, 3) })),

@@ -14,7 +14,7 @@ import {
 import { type HeardBy, initial, judge, pingOutcome, step, type WatchdogState } from './watchdog.ts';
 
 /**
- * Headless Chromium side of picture.workers.browser.test.ts (B1 C1-int L2, guidance 23 step 2): the REAL asset
+ * Headless Chromium side of picture.workers.browser.test.ts (B1 C1-int L2): the REAL asset
  * worker (bundled) on its own thread, this page playing the link: it sends `watch` and picture jobs over a real
  * MessagePort, reads the real beats, spans and reports, and feeds them to the PURE watchdog module (watchdog.ts) on
  * the link's own cadence (one judgement every HEARTBEAT_MS while a live job is outstanding), as picture-link.ts does;
@@ -23,7 +23,7 @@ import { type HeardBy, initial, judge, pingOutcome, step, type WatchdogState } f
  * the decode is real and not trivially cheap.
  *
  * Asserted by the node side: ORDER and COUNTS only (milliseconds are printed): the unit suite runs unlocked on a
- * shared machine, so a millisecond bound here would be the flaky test nobody may loosen (guidance 23).
+ * shared machine, so a millisecond bound here would be the flaky test nobody may loosen.
  */
 
 type Msg = PictureReport | AssetBeat | JobSpan | { t: string; [k: string]: unknown };

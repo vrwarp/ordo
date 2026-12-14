@@ -189,7 +189,7 @@ const photo = canvas(W, H, (c) => {
 });
 
 /**
- * B1 pictures drawn at a composite scale (guidance 52 part 4): a `w` x `h` picture of the frame (a gradient, the
+ * B1 pictures drawn at a composite scale: a `w` x `h` picture of the frame (a gradient, the
  * panels of a slide scaled to it) with a solid EDGE band 16 drawn px wide at its right and bottom edges, so a probe
  * there has an exact colour whatever the filter. `hole` clears a centre box: the picture is then not opaque.
  */
@@ -563,7 +563,7 @@ export const CASES: Record<string, Case> = {
     frames: [],
     progress: 0.5,
   },
-  // B1 pictures at a composite scale (guidance 52 part 4): a 1920 picture on a wider window is drawn `scale`
+  // B1 pictures at a composite scale: a 1920 picture on a wider window is drawn `scale`
   // times its size, its drawn rect in whole device px (drawnPx), to the frame's last row and column.
   'scaled-opaque': {
     layers: [bg, slide(sprite(band)), { layer: LAYER_INDEX.props, to: scaled(halfPhoto, 2) }],
@@ -1031,7 +1031,7 @@ function probe(
 }
 
 /**
- * Without WebGPU (guidance 52 part 4.9) the cases with `c2dRef` still check Canvas 2D against the reference and
+ * Without WebGPU the cases with `c2dRef` still check Canvas 2D against the reference and
  * their probes; the run stays failed (`result.ok` false: the WebGPU half was not run).
  */
 async function runCanvasOnly(

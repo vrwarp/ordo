@@ -1,4 +1,4 @@
-// B1 AB2 (guidance 56 D, O1): the labelled slices of measure.spec.ts runs made with instrument-b1.patch.
+// B1 AB2 (O1): the labelled slices of measure.spec.ts runs made with instrument-b1.patch.
 // Every asset `done` carries the job's longest slice (longestMs, longestLabel), its slices over SLICE_CAP_MS
 // (overCap) and the beat timer's worst lateness since the last report (lateMs). Prints, per label, how often it
 // was a job's longest slice and its distribution, the jobs with a slice over the cap by label, and the lateness.

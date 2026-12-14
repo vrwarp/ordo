@@ -144,7 +144,7 @@ let apiPrefix = '/api/v1';
 let canvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
 /**
- * The shared canvas's one-turn rule (guidance 56 C, O1): `canvas` is used only inside a draw turn (`drawTurn`, the
+ * The shared canvas's one-turn rule (O1): `canvas` is used only inside a draw turn (`drawTurn`, the
  * 'draw' slice of `run`), and a draw turn ends with nothing left on it (taken, or shrunk to 1x1 to measure), so no
  * other job's draw can land on a half-drawn picture between two turns. A breach is counted (`done.canvasOutsideTurn`;
  * expected never), not thrown: the picture it makes may still be whole.
@@ -182,7 +182,7 @@ const store = new OpfsStore();
 // What a cue's draw holds is pinned from its preload until the draw is done (pictures.ts).
 const images = new BitmapCache<ImageBitmap>(DEFAULT_BITMAP_BUDGET, 64);
 /**
- * B1 test mode (guidance 73 1c): this worker's bitmap counters, installed by a test-mode `init` (production: none).
+ * B1 test mode: this worker's bitmap counters, installed by a test-mode `init` (production: none).
  * Its `createImageBitmap` calls look the global up when they run, so the patched one counts them.
  */
 let bitmaps: BitmapCounter = noCount;
@@ -235,7 +235,7 @@ const lanes = new Lanes({
   pools: { picture: PICTURE_DECODES },
   // B1 heartbeat: every slice end and decode settle is a work event of its job (picture-decode.ts `progress`);
   // a slice over SLICE_CAP_MS is counted by its label in the job's timing (`done.overCap`, `longestLabel`).
-  // Each run of a picture job goes to the link's trace too (`JobSlice`, guidance 72 1.7: the causal check per slice).
+  // Each run of a picture job goes to the link's trace too (`JobSlice`: the causal check per slice).
   onProgress: (kind, ms, info) => {
     pictures.progress(info.key);
     pictures.slice(info.key, kind === 'slice' ? 'run' : 'decode', ms);
@@ -249,7 +249,7 @@ function decodePoolOf(job: { kind: string }): string | undefined {
 
 /**
  * Queue a lane job that is not a B1 picture or fallback, with its span to the link once `watch` asked for spans
- * (`JobSpan`, design/29 B1 §1.5: a decode outside the picture pool is attributed to its lane).
+ * (`JobSpan`, ADR 0017 Q115.a: a decode outside the picture pool is attributed to its lane).
  */
 function push(j: LaneJob, kind: JobSpan['kind']): void {
   lanes.push({
@@ -271,7 +271,7 @@ function block(ms: number): void {
 
 /**
  * The longest a picture's hub read may take before its job reports 'unavailable' and frees the picture slot (an
- * engineering value, guidance 54 C4: a GO's picture is useless after its 150 ms first draw, the fallback covers it;
+ * engineering value: a GO's picture is useless after its 150 ms first draw, the fallback covers it;
  * 2 s keeps a slow NAS read of a 1920 picture). OPFS reads are local and not timed.
  */
 const PICTURE_READ_TIMEOUT_MS = 2000;
@@ -283,7 +283,7 @@ class RefusedPicture extends Error {}
 const opaquePictures = new WeakMap<object, boolean>();
 
 /**
- * Read and decode a B1 picture (design/29 B1 §1.1, guidance 54): a 1920 PNG or WebP the link knows is in its cache,
+ * Read and decode a B1 picture (ADR 0017 Decision 1): a 1920 PNG or WebP the link knows is in its cache,
  * read from OPFS (or the hub while the fill runs, aborted by a cancel or after PICTURE_READ_TIMEOUT_MS), its header
  * checked BEFORE the decode (`refusePicture`: never a decode of a file too large, animated, not a picture, or not of
  * the window's aspect), decoded in the picture pool at most at the window's size (a narrower window gets a bitmap
@@ -372,11 +372,11 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
   });
 }
 
-/** A stand-in's own canvas (Q129 a; guidance 55): never the shared `canvas`, which a fallback's draw may hold. */
+/** A stand-in's own canvas (Q129 a): never the shared `canvas`, which a fallback's draw may hold. */
 let standInCanvas: OffscreenCanvas | null = null;
 
 /**
- * Draw a B1 stand-in (Q129 a, guidance 55): the slide with text and colours only (`standInSlide`: no photo, no unit,
+ * Draw a B1 stand-in (Q129 a): the slide with text and colours only (`standInSlide`: no photo, no unit,
  * no WordArt bend), at most 1920 wide (on a wider window the render worker scales it once, on receipt, by `scale`:
  * O28), on its OWN canvas in ONE slice (no await inside), so a fallback's half-drawn frame on the shared canvas is
  * never touched. A slide that shows no text draws nothing ('empty', Q131 a). The slide's text never reaches a span, a report or an error.
@@ -644,7 +644,7 @@ class UnavailableError extends Error {}
 class MissingError extends UnavailableError {}
 
 /**
- * How long a read that missed OPFS waits for the link's answer to its `want` (guidance 63 step 4): inside the
+ * How long a read that missed OPFS waits for the link's answer to its `want`: inside the
  * 150 ms picture clock, so a join never turns a would-be hit into a stand-in. No answer (a link without the
  * handler, a restart): the read fetches the file itself.
  */
@@ -681,7 +681,7 @@ async function readFile(
 ): Promise<{ blob: Blob; source: 'opfs' | 'network' }> {
   const b = await store.get(hash).catch(() => undefined);
   if (b && b.size > 0) return { blob: b, source: 'opfs' };
-  // Not cached yet: if the link's fill is downloading it, wait for that download (one GET, guidance 63 step 4).
+  // Not cached yet: if the link's fill is downloading it, wait for that download (one GET).
   if (await joinFill(hash, o.signal)) {
     const j = await store.get(hash).catch(() => undefined);
     if (j && j.size > 0) return { blob: j, source: 'opfs' };
@@ -1711,7 +1711,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
           release?.();
           release = undefined;
           return deliver(job, d, t0, contentRole(job, role));
-          // One turn on the shared canvas by design: never split while `canvas` is shared (guidance 56 C/E, O1); the
+          // One turn on the shared canvas by design: never split while `canvas` is shared (O1); the
           // turn checks that it leaves nothing on it (`inDrawTurn`).
         }),
       'draw',
@@ -2158,7 +2158,7 @@ function applyDrawing(d: DrawingSwitches): void {
   setFrames(drawing.frame !== 'off' && drawing.effects !== 'base');
 }
 
-/** The page's test mode (`init`): gates the `stall` chaos hook (guidance 61). */
+/** The page's test mode (`init`): gates the `stall` chaos hook. */
 let testMode = false;
 
 scope.onmessage = (ev) => {
@@ -2177,7 +2177,7 @@ scope.onmessage = (ev) => {
         bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
       return;
     case 'bitmapCounts':
-      // Test mode's readout (guidance 73 1c): the counters and the bitmaps the caches hold, counted from the caches.
+      // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches.
       scope.postMessage({
         t: 'bitmapCounts',
         id: m.id,
@@ -2190,7 +2190,7 @@ scope.onmessage = (ev) => {
       if (testMode) pictures.stall(m.ms);
       return;
     case 'chaos':
-      // The e2e arms' picture hooks (guidance 78 P-a): only from the main thread, only in test mode.
+      // The e2e arms' picture hooks: only from the main thread, only in test mode.
       if (testMode) {
         const { t: _t, ...hooks } = m;
         chaos = { ...chaos, ...hooks };

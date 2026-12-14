@@ -55,7 +55,7 @@ describe('output URL switches', () => {
     expect(venue.drawing).toEqual({ late: 'next' });
     expect(venue.refused).toEqual(['unitTurnMs']);
   });
-  it('takes ?h= (arm H toggles) only in test mode; an unknown token refuses the whole switch (guidance 79)', () => {
+  it('takes ?h= (arm H toggles) only in test mode; an unknown token refuses the whole switch', () => {
     expect(outputSwitches(q('h=nonext,admit'), true)).toMatchObject({
       armH: { nonext: true, admit: true },
       refused: [],
@@ -163,7 +163,7 @@ describe('output resolution (Q105.a)', () => {
       expect(r(bad, 3840, 2160, 2)).toEqual(bad ? { ...HD, refusedRes: bad } : HD);
   });
 
-  it('bounds ?res to 320x180..7680x4320, even sides, and names a refused one (guidance 65)', () => {
+  it('bounds ?res to 320x180..7680x4320, even sides, and names a refused one', () => {
     expect(r('320x180', 1920, 1080, 1)).toEqual({ width: 320, height: 180 });
     expect(r('7680x4320', 1920, 1080, 1)).toEqual({ width: 7680, height: 4320 });
     expect(r('1080x1920', 1920, 1080, 1)).toEqual({ width: 1080, height: 1920 }); // portrait: bounds only
@@ -195,7 +195,7 @@ describe('output resolution (Q105.a)', () => {
   });
 
   it("keeps main's page-zoom behaviour: a pixel ratio below 1 shrinks the device pixels (pinned)", () => {
-    // B1 decision: keep main's zoom behaviour (guidance 65 change 2 not taken) and pin it here.
+    // B1 decision: keep main's zoom behaviour (a zoom change was not taken) and pin it here.
     expect(r(null, 1920, 1080, 0.8)).toEqual({ width: 1536, height: 864 });
     expect(r(null, 1920, 1080, 0.5)).toEqual({ width: 960, height: 540 });
     expect(r(null, 1920, 1080, Number.NaN)).toEqual(HD);

@@ -5,7 +5,7 @@ import { SCREEN_PICTURE_MAX } from '@ordo/domain/prerender.ts';
 import * as C from './picture-contract.ts';
 
 /**
- * B1 bounds (design/29 B1 §1.8): the pinned constants and the numbers the docs state cannot drift apart. A change
+ * B1 bounds (design/29 `b1:chain` and `b1:constants`, ADR 0017): the pinned constants and the numbers the docs state cannot drift apart. A change
  * to 150, 183.3, the 150 ms late-timer check, the watchdog's 160/400 (and the fresh grace, 400 at 1080), the 50 ms slice cap or the 1920 cap must change
  * design/29's B1 chain block and its constants block in the same commit, or this test is red.
  */
@@ -234,7 +234,7 @@ describe('B1 bounds', () => {
   it('TRACE_REQUIRED names every kind and only real fields', () => {
     const kinds = Object.keys(C.TRACE_REQUIRED);
     // go arm flip held gone giveup fbstart fbcancel pcancel jobstart jobend send rerank admit standin stall respawn
-    // beatgap (O11: per generation, not per GO) slice (guidance 72 1.7) ping (Q146: one record a ping, at its outcome)
+    // beatgap (O11: per generation, not per GO) slice ping (Q146: one record a ping, at its outcome)
     expect(kinds).toHaveLength(20);
     expect(C.TRACE_REQUIRED.ping).toEqual(['why', 'gen', 'outcome', 'waitMs']);
     for (const k of kinds) {

@@ -1,5 +1,5 @@
 /**
- * B1 "Pictures on": reading the render flip ring in the picture arms (design/29 B1 §1.4, §1.6; rebuild plan Track E).
+ * B1 "Pictures on": reading the render flip ring in the picture arms (ADR 0017 O9, Q109.a).
  * Pure functions over snapshots, unit-tested on synthetic rings in flipring.test.ts; no browser here.
  *
  * - `assertNoDrops`: every arm's first check, on every ring and trace it reads: a ring that wrapped lost records, so
@@ -200,7 +200,7 @@ export function holdVerdict(
   if (late > lateFailMs) {
     reasons.push(`the give-up timer fired ${late.toFixed(1)} ms late (> ${lateFailMs} ms)`);
   }
-  // A link stalled longer than the late-timer limit during the hold fails it on its own (guidance 3 A4, 71): the
+  // A link stalled longer than the late-timer limit during the hold fails it on its own: the
   // lag subtraction must not excuse the very stall the arms exist to catch.
   const lagFull = Math.max(finite(hold.lagFullMs, 'lag gap'), lag);
   if (lagFull > lateFailMs) {
@@ -219,7 +219,7 @@ export function holdVerdict(
  * record's `go`, the ring 'flip' record's `go`), so a revisited cue's flips are told apart; all marks carry it or
  * none. `dueFrom`: a late-sent job's clock start (liveSince rule: max(GO receipt, send)), from which its deadline
  * and hold run (restart and take-over arms only). `sentAt`: the test's own send of the GO (mono, same machine), for
- * the printed click-to-flip figure (guidance 3 A8; never changes a class).
+ * the printed click-to-flip figure (never changes a class).
  */
 export type GoMark = {
   cue: number;
@@ -269,7 +269,7 @@ export type Classification = {
   counts: Record<GoClass, number>;
   /**
    * Flip records whose frame the engine did not draw (`drawn` false: the compositor was rebuilding after a device
-   * loss, guidance 50): never a presentation, so never a cue's flip here. Every arm but the device-loss chaos arm
+   * loss): never a presentation, so never a cue's flip here. Every arm but the device-loss chaos arm
    * asserts none (`assertAllDrawn`).
    */
   undrawn: number;
@@ -282,7 +282,7 @@ export type LagGap = { end: number; ms: number };
 export type GiveupMark = { mono: number; cue: number; lateness: number; gen?: number };
 
 /**
- * One GO's lateness figures (guidance 71 1.1): the largest single lag gap overlapping [from, flip], clipped to it
+ * One GO's lateness figures: the largest single lag gap overlapping [from, flip], clipped to it
  * (max, never a sum), with its full length; and the give-up of this GO (by gen when both carry it, else the cue's
  * give-up inside this GO's turn and not after the flip).
  */
@@ -314,7 +314,7 @@ export function holdInputsFor(
 }
 
 /**
- * Classes every GO of a window (Q109.a, strict; design/29 B1 §1.6):
+ * Classes every GO of a window (Q109.a, strict; ADR 0017):
  * - 'ok': drawn before its successor GO, and the hold verdict passes (with this GO's lateness figures:
  *   `holdsByIndex` by the GO's index, else `holdInputsFor` from `lagGaps` and `giveups`, else the raw time); a
  *   stand-in replaced by the full slide before the successor is 'ok' with `replacedAt`;
@@ -488,7 +488,7 @@ export function classifyLost(input: {
 }
 
 /**
- * The pictures arm must not buy its holds with link stalls (guidance 3 A4, 71): it fails when more of its GOs pass
+ * The pictures arm must not buy its holds with link stalls: it fails when more of its GOs pass
  * only by a subtraction than the off arm's, plus `extra`.
  */
 export function excusedVerdict(
@@ -506,7 +506,7 @@ export function excusedVerdict(
   };
 }
 
-/** Fails a classification with undrawn flip records (every arm but the device-loss chaos arm; guidance 50). */
+/** Fails a classification with undrawn flip records (every arm but the device-loss chaos arm). */
 export function assertAllDrawn(c: Classification, arm: string): void {
   if (c.undrawn > 0)
     throw new Error(
@@ -515,9 +515,9 @@ export function assertAllDrawn(c: Classification, arm: string): void {
 }
 
 /**
- * The S1 residue (design/29 B1 §1.6): GOs (matched by position in the arm's script, same cue) that the pictures arm
+ * The S1 residue (ADR 0017 Q109.a): GOs (matched by position in the arm's script, same cue) that the pictures arm
  * never drew (superseded or unseen) where the off arm drew them. Printed per arm and listed in the PR. With `max`
- * (arms H and L, guidance 3 A7) `ok` is false above it; without, it fails nothing by itself (a lost GO already fails
+ * (arms H and L) `ok` is false above it; without, it fails nothing by itself (a lost GO already fails
  * through `classifyLost`). Also counts the GOs shown only by their stand-in where the off arm drew the slide.
  */
 export function s1Residue(
@@ -625,7 +625,7 @@ export type StandIn = {
 };
 
 /**
- * The stand-in flips of a ring (guidance 78 P-b), each with the picture or fallback flip of the SAME GO that replaced
+ * The stand-in flips of a ring, each with the picture or fallback flip of the SAME GO that replaced
  * it. Replacement is matched by the GO number, not the cue alone, so a cue shown again later (A, B, A) is a new
  * entry. A full-slide flip after a stand-in of the same GO is its replacement; a second one is a picture replacing
  * the fallback, not a stand-in replacement. Fails (throws) on a wrapped ring.

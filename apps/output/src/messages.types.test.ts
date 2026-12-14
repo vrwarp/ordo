@@ -3,7 +3,7 @@ import type { FromAsset, FromRender, ToAsset, ToRender } from '@ordo/renderer/me
 import { describe, expect, it } from 'vitest';
 
 /**
- * B1 contract freeze (guidance 43): every member of the worker unions has a named handler case in each receiver, and
+ * B1 contract freeze: every member of the worker unions has a named handler case in each receiver, and
  * each receiver's switch ends in `default: unhandled(m)` (a compile-time exhaustiveness check). The records below
  * must list every tag of their union (a member added to a union fails the typecheck here until it is listed), and
  * the scan then requires a `case '<tag>'` in every receiver: a new member is never dropped silently.

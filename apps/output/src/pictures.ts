@@ -87,7 +87,7 @@ export const FRAME_PICTURE_LIMITS: PictureLimits = {
 
 /** How a job runs synchronous work (its turns in the raster lanes) and learns that it was cancelled. */
 export type PreloadSteps = {
-  /** `label`: the step, named in the job's timing when its slice is the longest (guidance 56). */
+  /** `label`: the step, named in the job's timing when its slice is the longest. */
   slice<T>(fn: () => T, label?: string): Promise<T>;
   check(): void;
 };

@@ -43,7 +43,7 @@ import {
 } from './watchdog.ts';
 
 /**
- * The link's picture half (design/29 b1:chain; B1 §1.2-1.4; guidance 1, 58, 59, 60, 64): the race of a pictured
+ * The link's picture half (design/29 b1:chain items 2-4; ADR 0017): the race of a pictured
  * live cue (picture, fallback live draw, stand-in, previous frame), the arm of a pictured next cue, the give-up
  * clock, the asset-worker watchdog and the link trace. LinkCore creates it only when `picturesOn` (the one gate),
  * calls it for slides that have a picture row, and feeds it from its two port handlers only (`PictureClient`).
@@ -107,7 +107,7 @@ export type PictureLinkDeps = {
   /** The slide layer's flip as LinkCore records it (so its own flips never fight this one). */
   flipped(layer: number, key: string, cue: number): void;
   /**
-   * Rule g (guidance 59): the cue's OTHER layers that change at this GO, so its first flip moves every layer on one
+   * Rule g: the cue's OTHER layers that change at this GO, so its first flip moves every layer on one
    * frame. `seq` undefined: the keys the expectFlip protects (held or not). `seq` given: the first flipCue is being
    * posted; only the held ones (or '') ride it, and LinkCore records them as flipped by that seq (a 'missing' ack
    * undoes it). A layer not held stays on LinkCore's base flip. Absent (the fakes): the slide layer alone.
@@ -930,7 +930,7 @@ export class PictureLink implements PictureClient {
     this.pingCheck();
   }
 
-  /** A run of a picture job of this generation (guidance 72 1.7): traced only, for the causal check per slice. */
+  /** A run of a picture job of this generation: traced only, for the causal check per slice. */
   onSlice(m: JobSlice): void {
     this.turn();
     if (m.gen !== this.gen) return;
@@ -983,7 +983,7 @@ export class PictureLink implements PictureClient {
     this.pingCheck();
   }
 
-  // ------------------------------------------------------------ the watchdog (guidance 60 caller side)
+  // ------------------------------------------------------------ the watchdog
 
   private turn(): void {
     this.lastTurn = this.d.now();

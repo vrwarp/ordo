@@ -1,5 +1,5 @@
 /**
- * The key rows of a slide (guidance 68 steps 2 and 3): the slide's key is its LAST INSERTED row (rowid), never the
+ * The key rows of a slide: the slide's key is its LAST INSERTED row (rowid), never the
  * clock's newest, and a key added again (A, B, A) becomes the slide's key again with its new sig.
  */
 import type { Presentation } from '@ordo/domain';
@@ -44,7 +44,7 @@ function picture(presentationId: string, key: string, slideId: string, standbyId
   return hash;
 }
 
-describe('the key rows of a slide (guidance 68)', () => {
+describe('the key rows of a slide', () => {
   it("takes the last inserted row as the slide's key when the clock stepped back", async () => {
     const { p, slideId, standbyId, rev } = await setup();
     hub!.db

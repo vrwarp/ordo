@@ -81,7 +81,7 @@ export interface LiveSource {
   goLiveInputs(playlistId: string): GoLiveInputs | undefined;
   /**
    * The in-process source: bring the playlist's presentations' picture key rows up to date before a goLive resolves
-   * (`PrerenderKeys.fillNow`, guidance 69); a presentation still dirty after it lists no picture rows.
+   * (`PrerenderKeys.fillNow`); a presentation still dirty after it lists no picture rows.
    */
   ready?(playlistId: string): Promise<void> | undefined;
   settings(): LiveSettings;

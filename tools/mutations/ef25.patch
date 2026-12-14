@@ -1,8 +1,8 @@
 ef25: (Q146) a SILENT ping is cancelled only by a pong, not by any other message of the generation (a delayed beat, a span). Red: apps/output/src/watchdog.test.ts 'SILENT: any message ...', picture-link.test.ts 'Q146 (F12): ...'.
 Run: pnpm mutate ef25 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts
-Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q146 \(F12\): a delivery delay on the asset port reads as SILENT; the ping waits, the late burst cancels it: no restart, no stall
-Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(guidance 59; plan C1 tests; C1-int L1\) > Q143: a 3840 window keeps a warm generation through a 250 ms turn \(its limit is 400\); a 1080 window does not
-Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(guidance 59; plan C1 tests; C1-int L1\) > Q146 \(F12\): a delivery delay on the asset port reads as SILENT; the ping waits, the late burst cancels it: no restart, no stall
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q146 \(F12\): a delivery delay on the asset port reads as SILENT; the ping waits, the late burst cancels it: no restart, no stall
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q143: a 3840 window keeps a warm generation through a 250 ms turn \(its limit is 400\); a 1080 window does not
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q146 \(F12\): a delivery delay on the asset port reads as SILENT; the ping waits, the late burst cancels it: no restart, no stall
 
 diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
 --- a/apps/output/src/watchdog.ts

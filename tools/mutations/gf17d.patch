@@ -1,6 +1,6 @@
 gf17d: a newcomer let go behind a protected or flip target is not reported (no held report follows, so the link takes it for held until DELIVERED_GRACE_MS). Red: stacks.test.ts GateFix17 queue case (dirty).
 Run: pnpm mutate gf17d -- npx vitest run packages/renderer/src/stacks.test.ts
-Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 eviction safety \(expectFlip, holdFlip; design/29 B1 §1\.2\) > GateFix17: the pending flip's target in the queue \(a GO during a fade\) is not evicted by the next cue
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 eviction safety \(expectFlip, holdFlip; ADR 0017 Decision 2\) > GateFix17: the pending flip's target in the queue \(a GO during a fade\) is not evicted by the next cue
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
 index 00d2c79..a1b91b7 100644

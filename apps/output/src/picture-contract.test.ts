@@ -141,7 +141,7 @@ describe('manual clock', () => {
 });
 
 /**
- * The fakes' own rules that the shared suite does not pin (guidance 45 F-cases), and their test switches: each
+ * The fakes' own rules that the shared suite does not pin, and their test switches: each
  * switch models a defect and the case shows the fake catches it (a switch that bites nothing is a weak fake).
  */
 describe('the fakes (their own cases)', () => {

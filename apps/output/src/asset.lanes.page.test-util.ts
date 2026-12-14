@@ -461,7 +461,7 @@ async function decodeScenario(reps: number): Promise<DecodeTiming[]> {
   return out;
 }
 
-// ---- B1 pictures (guidance 54 tests 12-13) --------------------------------------------------------------
+// ---- B1 pictures --------------------------------------------------------------
 
 /** CRC-32 of PNG chunks. */
 function crc32(b: Uint8Array): number {
@@ -605,7 +605,7 @@ async function pictureRun(workerUrl: string, w: number, h: number, hash: string)
   return out;
 }
 
-/** Guidance 54 tests 12-13: a 1920 opaque PNG at 3840 and at 1280, and a 4000x3000 PNG refused undecoded. */
+/** B1 pictures: a 1920 opaque PNG at 3840 and at 1280, and a 4000x3000 PNG refused undecoded. */
 async function pictureScenario(workerUrl: string): Promise<PictureRun[]> {
   await putOpfs('b1-quad-1920', await rgbPng(1920, 1080));
   await putOpfs('b1-big-4000', await rgbPng(4000, 3000));
@@ -617,7 +617,7 @@ async function pictureScenario(workerUrl: string): Promise<PictureRun[]> {
 }
 
 /**
- * Guidance 55 test 11: a stand-in waits for the fonts sent before it, not for ones sent after. One worker kept between
+ * B1 stand-in: a stand-in waits for the fonts sent before it, not for ones sent after. One worker kept between
  * the steps; the test's route holds each font file's hub read until it releases it.
  */
 let fontGate: { link: MessagePort; reports: string[] } | null = null;

@@ -40,7 +40,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.ORDO_CI ? 1 : 0,
-  // A test.only left in a spec would run one test and report green (guidance 3 A13).
+  // A test.only left in a spec would run one test and report green.
   forbidOnly: !!process.env.CI,
   reporter: process.env.ORDO_CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {

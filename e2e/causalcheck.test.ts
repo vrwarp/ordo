@@ -11,7 +11,7 @@ import {
 } from './causalcheck.ts';
 
 /**
- * The Q115.a causal check on synthetic link traces (B1 Track E helpers; design/29 B1 §1.5). Each round-8 hole has a
+ * The Q115.a causal check on synthetic link traces (B1 Track E helpers; ADR 0017). Each round-8 hole has a
  * case here that a committed mutation turns red (tools/mutations/e5, e6, e7), and the busy-loop case gives exactly
  * one offender (e8 turns it red by ignoring the coincidence in time).
  */
@@ -260,7 +260,7 @@ describe('causalCheck (Q115.a)', () => {
   });
 });
 
-describe('causalCheck hardening (guidance 72)', () => {
+describe('causalCheck hardening', () => {
   it('T1: throws on a send with no role', () => {
     const recs = window(3);
     const i = recs.findIndex((r) => r.kind === 'send');
@@ -357,7 +357,7 @@ describe('causalCheck hardening (guidance 72)', () => {
     sliceOf: 'run',
     ...extra,
   });
-  /** Guidance 72 T7: a picture span 0..400 (from 100) with runs 100..150 and 200..250; a live cue's wait inside it. */
+  /** A picture span 0..400 (from 100) with runs 100..150 and 200..250; a live cue's wait inside it. */
   const sliced = (waitFrom: number, waitTo: number, pool: 'picture' | 'general' = 'picture'): Rec[] => [
     ...liveCue(0, 0, 2),
     ...pic('p9', 100, 500, { pool }),

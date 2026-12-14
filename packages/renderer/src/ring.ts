@@ -24,7 +24,7 @@ function whatCode(w: ContentWhat): number {
 }
 
 /**
- * The render flip ring (design/29 B1 §1.4; contract in `picture-contract.ts`): every GO (`flipCue` received) and
+ * The render flip ring (ADR 0017 Q111.a; contract in `picture-contract.ts`): every GO (`flipCue` received) and
  * flip (the cue presented) with its `seq` (and the flipCue's `flipSeq`, `go`, worst `what`; a flip's `drawn`), and stalled frames (longer than RING_STALL_MS) run-length coalesced:
  * consecutive stalled frames are ONE record {at of the first, frames, maxDur, totalDur}, so the record rate is
  * bounded and the frame count stays exact (a GO, a flip or a frame within RING_STALL_MS ends a run).

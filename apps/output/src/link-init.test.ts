@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { linkInit } from './link-init.ts';
 
-describe('the link init (guidance 65 T4)', () => {
+describe('the link init', () => {
   const ch = new MessageChannel();
   const base = {
     outputId: 'o1',

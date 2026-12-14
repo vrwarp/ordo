@@ -6,7 +6,7 @@ import { FlipRing } from './ring.ts';
 import { LAYERS, LayerStack, SRC_BITMAP } from './stacks.ts';
 
 /**
- * B1 Track A: the cue flip on the real layer stacks (plan section 4 Track A tests 2-4): cross-layer protection of a
+ * B1 Track A: the cue flip on the real layer stacks: cross-layer protection of a
  * cue's armed targets, revalidation at flip time (`missing`), one frame for all layers, the ring's frames from the
  * rAF gaps. The host is the engine's surface (`offer`, `flip`, `layers`) over real LayerStacks, ticked per frame as
  * the engine ticks them (ungated: Canvas 2D).
@@ -273,7 +273,7 @@ describe('CueFlips', () => {
     expect(m).toMatchObject({ t: 'ring', ring: { seq: 1, dropped: 0, capacity: 8 } });
   });
 
-  // ---- second round (guidance 49, 50): monotonic stamps, ring ids, the stand-in flip, pictureGone ----
+  // ---- second round: monotonic stamps, ring ids, the stand-in flip, pictureGone ----
 
   it('a cue presented by a frame that began before its flipCue is stamped at or after its go', () => {
     const t = setup();

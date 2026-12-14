@@ -119,8 +119,8 @@ test('B1 C1 smoke: rapid GOs at 1080 with the picture gate open', async ({ conte
     await settledOn(p, cue);
     await p.close();
 
-    // Guidance 62 T3 "production: no probe": without test mode there is no trace, ring nor chaos, and the host
-    // refuses a probe. Guidance 65 T6: `?res` out of its bounds gives the default size.
+    // Production has no probe: without test mode there is no trace, ring nor chaos, and the host
+    // refuses a probe. `?res` out of its bounds gives the default size.
     const prod = await roleWindow(context, PORT, o, { width: 1920, height: 1080 }, 'res=99999x99999');
     await prod.waitForFunction(() => !!(window as unknown as { __ordo?: unknown }).__ordo);
     const probe = await prod.evaluate(async () => {

@@ -496,7 +496,7 @@ describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
     ]);
   });
 
-  it('spends no seq on a picture the service already has (guidance 68 step 4)', async () => {
+  it('spends no seq on a picture the service already has', async () => {
     const { op, p, key } = await live();
     const { applyHubEvent } = await import('../src/hubevents.ts');
     const ev = {
@@ -516,7 +516,7 @@ describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
     expect(applyHubEvent(hub!.live, { ...ev, file: 'c'.repeat(64) })).toBe(before.seq + 2);
   });
 
-  it('spends no seq on a picture the goLive already listed (guidance 68 step 4)', async () => {
+  it('spends no seq on a picture the goLive already listed', async () => {
     const s = await setup();
     const r = await put(s.ed, s.p.id, s.key, makePng(1920, 1080), 1920);
     const file = ((await r.json()) as { hash: string }).hash;
@@ -823,7 +823,7 @@ describe('the budget (BU2-BU4)', () => {
   });
 });
 
-describe('a picture against Go live (guidance 68 steps 4, 5)', () => {
+describe('a picture against Go live', () => {
   const goLiveWith = async (ed: Client, op: Client, ...ids: string[]) => {
     const pl = await ed.json<{ id: string }>('/playlists', {
       method: 'POST',

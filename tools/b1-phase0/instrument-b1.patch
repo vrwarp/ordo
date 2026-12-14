@@ -1,4 +1,4 @@
-B1 AB2 measurement patch (guidance 56 D, O1): the link logs every link<->asset message in its telemetry
+B1 AB2 measurement patch (O1): the link logs every link<->asset message in its telemetry
 (p0log), so measure.spec.ts runs record the asset `done` fields longestLabel, overCap and lateMs. Not for main:
 apply in a scratch worktree, rebuild the output, run measure.spec.ts, then node tools/b1-phase0/labels.mjs.
 

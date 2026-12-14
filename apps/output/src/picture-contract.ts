@@ -56,7 +56,7 @@ export const LATE_TIMER_FAIL_MS = 150;
  */
 export const LAG_METER_MIN_GAP_MS = 20;
 
-// ---- the asset-worker watchdog (design/29 §1.6 point 4; B1 §1.3; Q123.a as redefined by Q128.a, O4) ----
+// ---- the asset-worker watchdog (design/29 §1.6 point 4; Q123.a as redefined by Q128.a, O4) ----
 
 /**
  * Owner (Q128.a): slide draw and picture prepare slices in the asset worker are capped at this, so the heartbeat
@@ -155,7 +155,7 @@ export const HEARTBEAT_MS = 40;
 export const WATCHDOG_STANDIN_MS = 850;
 
 /**
- * The stall e2e asserts the respawn within this long of the GO (B1 §1.3): wide enough for a 2-CPU runner, narrow
+ * The stall e2e asserts the respawn within this long of the GO (ADR 0017 Decision 4): wide enough for a 2-CPU runner, narrow
  * enough to tell a working watchdog (about 850 ms with Q146's ping) from none (the 10 s stall). 1000 before Q146,
  * plus the ping's 400.
  */
@@ -164,7 +164,7 @@ export const WATCHDOG_E2E_LIMIT_MS = 1400;
 /** The injected stall of the watchdog e2e (`stall` message, ms). */
 export const WATCHDOG_E2E_STALL_MS = 10_000;
 
-// ---- admission (B1 §1.2, arm H) ----
+// ---- admission (ADR 0017 Decision 6, arm H) ----
 
 /**
  * Measured floor of the admission window (Phase 0 item 4): the longest non-preemptible synchronous slice in the
@@ -202,12 +202,12 @@ export function memoryCeilingMb(w: number, h: number): number {
   return w * h > 1920 * 1080 ? MEMORY_CEILING_3840_MB : MEMORY_CEILING_1080_MB;
 }
 
-// ---- the link trace (C1; B1 §1.4) ----
+// ---- the link trace (ADR 0017 O9) ----
 
 /**
  * The most records one GO can put in the link trace (upper bound, not all co-occur): go 1, admit 1, rerank 1,
  * send 3 (fallback, stand-in, next picture), jobstart 3, jobend 3, held 2, fbstart 1, fbcancel 1, pcancel 1, arm 1,
- * flip 1, gone 1, giveup 1, standin 1, stall 1, respawn 1, slice 4 (guidance 72 1.7: the live and the next picture
+ * flip 1, gone 1, giveup 1, standin 1, stall 1, respawn 1, slice 4 (the live and the next picture
  * job, a decode and a run each; arm I measured 22 slices in 15 GOs), ping 1 (Q146: one record a ping, at its
  * outcome; a cancelled SILENT ping restarts the silence at the cancel, so at most one a silence limit) = 29. The link traces job spans of kind picture,
  * fallback and standin ONLY: spans of slide/image/warm jobs are not per-GO and would unbound this sum. Beats are
@@ -219,7 +219,7 @@ export const LINK_TRACE_PER_GO = 29;
 /**
  * Records the link trace ring holds before it wraps (O9): LINK_TRACE_PER_GO x one GO every 150 ms (6.67/s) x 333 s
  * (arm N's window) x 2 = 128,760, rounded up to 2^17. The causal check refuses a trace with dropped > 0, so the
- * ring must hold a whole arm-N run. Memory rule (O9, guidance 12): the ring grows on demand and records only in
+ * ring must hold a whole arm-N run. Memory rule (O9): the ring grows on demand and records only in
  * test mode or with the trace switch on; a venue output allocates nothing for it.
  */
 export const LINK_TRACE_RECORDS = 131_072;
@@ -326,7 +326,7 @@ export type LinkTraceRecord = {
   by?: 'beat' | 'pong' | 'span' | 'slice' | 'report' | 'progress';
   waitMs?: number;
   /**
-   * 'slice' (the worker's `JobSlice`, guidance 72 1.7): one run of a picture job, `from`..`to` on the worker's
+   * 'slice' (the worker's `JobSlice`): one run of a picture job, `from`..`to` on the worker's
    * monotonic clock (the record's own `mono` is its receipt), `sliceOf` 'run' (on the worker's thread) or 'decode'.
    */
   from?: number;
@@ -408,7 +408,7 @@ export interface PictureClient {
   onStandIn(m: StandInReport): void;
   onBeat(m: AssetBeat): void;
   onSpan(m: JobSpan): void;
-  /** A run of a picture job (guidance 72 1.7): traced for the causal check only. */
+  /** A run of a picture job: traced for the causal check only. */
   onSlice(m: JobSlice): void;
   /** The asset worker's answer to the watchdog's ping (Q146). */
   onPong(m: AssetPong): void;

@@ -2,7 +2,7 @@ import { LEGACY_CAPABILITIES } from '@ordo/protocol';
 import { describe, expect, it } from 'vitest';
 import { pictureInit, picturesOn, shouldRestart } from './picture-gate.ts';
 
-describe('the B1 picture gate (guidance 65)', () => {
+describe('the B1 picture gate', () => {
   it('is on only for the switch on AND the hub saying on; anything unknown is off', () => {
     expect(picturesOn('on', 'on')).toBe(true);
     expect(picturesOn('off', 'on')).toBe(false);
@@ -20,7 +20,7 @@ describe('the B1 picture gate (guidance 65)', () => {
     expect(pictureInit('off')).toEqual({ picture: 'off' });
   });
 
-  it('drops a restart request for a generation that no longer runs (guidance 61 T4)', () => {
+  it('drops a restart request for a generation that no longer runs', () => {
     expect(shouldRestart(undefined, 4)).toBe(true);
     expect(shouldRestart(4, 4)).toBe(true);
     expect(shouldRestart(3, 4)).toBe(false);

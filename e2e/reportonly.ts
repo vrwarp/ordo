@@ -1,6 +1,6 @@
 /**
- * B1 "Pictures on": which picture arms are report-only, and the gate every arm's verdict goes through (design/29 B1
- * §1.8; rebuild plan Track E). Unit-tested in reportonly.test.ts.
+ * B1 "Pictures on": which picture arms are report-only, and the gate every arm's verdict goes through (ADR 0017 O32,
+ * Q153). Unit-tested in reportonly.test.ts.
  *
  * Report-only, exactly (owner decisions; nothing else):
  * - O32 (Q159): the timing of arms J, K, L and N at 3840 (their hooked windows included) on every CPU count and hub.
@@ -13,7 +13,7 @@
  * `gatedWith` runs an arm's judging under a deadline. A blocking arm fails on a failed verdict, on an error, and on
  * the deadline (a hang fails it: round 7's arm N hung for an hour). A report-only arm prints a failed verdict and
  * the deadline as its outcome; an error (a throw from the judging: a crash, dropped ring records, a bug in the arm)
- * fails it like a blocking arm (guidance 3 A11, 74).
+ * fails it like a blocking arm.
  *
  * Contract for the arms: an invalid measurement THROWS from `judge` (dropped > 0 on a ring or trace, zero GOs
  * sampled, the compositor not the pinned one, the page closed); `{ok: false}` means only "measured, and a figure is
@@ -158,7 +158,7 @@ export async function gatedWith(
  * The PR lists the 2-CPU tail (185.0-189.6 ms in about 2 of 11 clean runs after 50dd1f5) as a known limit. Everything
  * else stays blocking on every CPU count: a stale or unseen GO (O38: stale stays lost), a late picture or fallback, a
  * stand-in hold that also fails another check (the give-up timer late, a link stall), and O22's stand-in replacement.
- * Guidance 58 rule #1 (the give-up anchored at max(receipt, send)) is unchanged. Arm L's other windows are unchanged.
+ * The give-up anchored at max(receipt, send) is unchanged (O37). Arm L's other windows are unchanged.
  */
 export const O37_REASON =
   "O37 (Q164): arm L's hooked window below 4 CPUs, the 183.3 ms stand-in hold is report-only (the 2-CPU tail is a known limit)";

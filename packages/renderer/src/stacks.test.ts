@@ -360,7 +360,7 @@ describe('fitRect', () => {
   });
 });
 
-describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; design/29 B1 §1.2)', () => {
+describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; ADR 0017 Decision 2)', () => {
   it('offer(A); offer(B) before requestFlip(A) keeps A under expectFlip; B queued, promoted after the flip', () => {
     const { ls, offer, released } = setup();
     offer('A');
@@ -599,7 +599,7 @@ describe('LayerStack: composite scale (B1 1920 pictures on a wider window, Q110.
   });
 });
 
-describe('drawn size, fit and aspect of a B1 picture (guidance 51, 52)', () => {
+describe('drawn size, fit and aspect of a B1 picture', () => {
   it('drawnPx: identity at scale 1, whole pixels otherwise', () => {
     expect(drawnPx(1920, 1)).toBe(1920);
     expect(drawnPx(801, 1)).toBe(801);
@@ -831,7 +831,7 @@ describe('LayerStack: B1 stand-in slot (Q129 a; contract D2, D3)', () => {
   });
 });
 
-describe('LayerStack.addBitmaps (B1 test mode, guidance 73 1c: the render worker walks its stacks)', () => {
+describe('LayerStack.addBitmaps (B1 test mode: the render worker walks its stacks)', () => {
   it('finds exactly the bitmaps not released: live, armed, queued, the incoming copy and the stand-in slot', () => {
     const made: B[] = [];
     const ls = new LayerStack<B>((b) => {

@@ -17,4 +17,4 @@ index c94f77d..3a43444 100644
 +  return w * h > 1920 * 1080 ? MEMORY_CEILING_1080_MB : MEMORY_CEILING_1080_MB;
  }
  
- // ---- the link trace (C1; B1 §1.4) ----
+ // ---- the link trace (ADR 0017 O9) ----

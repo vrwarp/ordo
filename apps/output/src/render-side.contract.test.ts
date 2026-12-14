@@ -29,7 +29,7 @@ renderSideContract(
   CAPS,
 );
 
-// Every render cap is built (AB2): flipped from `it.fails` to `it` with the caps (guidance 21 section 5), so a cap
+// Every render cap is built (AB2): flipped from `it.fails` to `it` with the caps, so a cap
 // set back to false is a failure here.
 it('every render contract cap is built', () => {
   expect(Object.values(CAPS).every(Boolean)).toBe(true);

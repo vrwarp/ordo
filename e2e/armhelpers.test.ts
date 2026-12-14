@@ -34,7 +34,7 @@ const raw = (t: LinkTraceSnapshot, r = ring()) => ({
   res: { width: 1920, height: 1080 },
 });
 
-describe('e2e arm helpers (guidance 62 T4)', () => {
+describe('e2e arm helpers', () => {
   it('goRecords keeps the first copy of each GO, in receipt order', () => {
     const t = trace([
       rec(0, { cue: 3, go: 1 }),

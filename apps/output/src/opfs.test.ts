@@ -6,7 +6,7 @@ const body = (n: number) => new Blob([new Uint8Array(n)]).stream();
 const noSleep = { sleep: async () => undefined };
 
 describe('streaming service-cache fill', () => {
-  it('waits at the gate before a download, never for a stored file; an abort while gated fetches nothing (guidance 63 T6)', async () => {
+  it('waits at the gate before a download, never for a stored file; an abort while gated fetches nothing', async () => {
     const store = new MemoryStreamStore();
     await store.put('s', new Blob([new Uint8Array(10)]));
     const fetched: string[] = [];

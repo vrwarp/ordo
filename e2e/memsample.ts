@@ -1,7 +1,7 @@
 /**
- * B1 "Pictures on": memory samples of arm N (the 222-GO memory window, design/29 B1; rebuild plan Track E). Pure
+ * B1 "Pictures on": memory samples of arm N (the 222-GO memory window, ADR 0017 O34). Pure
  * helpers, unit-tested in memsample.test.ts; the arm's reader is `procPssReader`: the summed PSS of every Chromium
- * process (never the page JS heap: bitmaps live in workers and the GPU process; guidance 3 A12, 12 B1, 73), and
+ * process (never the page JS heap: bitmaps live in workers and the GPU process), and
  * `bitmapBalance` judges the output's bitmap counters, which see what bytes do not.
  *
  * RECONSTRUCTION: the round-8 `memBounds` source was lost; its name and its use (arm N's S5 memory figures, "with a
@@ -221,7 +221,7 @@ export function procPssReader(browser: Browser): () => Promise<number> {
 export type WorkerCounts = { created: number; received: number; closed: number; transferred: number };
 
 /**
- * The output's bitmap accounting at quiescence (guidance 12 B1, 73 1d): what each worker holds open by its counters
+ * The output's bitmap accounting at quiescence: what each worker holds open by its counters
  * equals what its containers hold (render: stacks and stand-in slots; asset: its caches); the render worker holds at
  * most `perLayer` (6) a layer; every bitmap the asset worker transferred arrived; and the counters saw at least
  * `minReceived` arrivals (counters never installed read all zeros and would pass the rest).

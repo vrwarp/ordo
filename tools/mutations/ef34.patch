@@ -12,4 +12,4 @@ diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
 -        this.pictures?.onPong(m);
          return;
        case 'want': {
-         // A worker's read missed OPFS (guidance 63 step 4): if the fill downloads that file, answer once it is
+         // A worker's read missed OPFS: if the fill downloads that file, answer once it is

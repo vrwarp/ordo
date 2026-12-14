@@ -120,7 +120,7 @@ async function main(): Promise<number> {
       (r.canvas2dScenes ? 'Canvas 2D draws scenes' : 'Canvas 2D draws no scene video'),
   );
   // A failed run without a failed case (no results, or WebGPU not run: only the Canvas 2D half of the cases with
-  // `c2dRef` was checked, guidance 52 part 4.9) is one failure: the golden never passes without WebGPU.
+  // `c2dRef` was checked) is one failure: the golden never passes without WebGPU.
   let failures = r.ok || r.results.some((c) => !c.ok) ? 0 : 1;
   for (const c of r.results) {
     const ref = `ref ${pct(c.gpuVsRef.differing, c.gpuVsRef.total)} (max ${c.gpuVsRef.maxDelta})`;

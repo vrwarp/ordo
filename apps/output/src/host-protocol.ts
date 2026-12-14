@@ -215,7 +215,7 @@ export type ChaosHooks = {
    */
   stallAsset(ms: number): void;
   /**
-   * B1 e2e arms (guidance 78 P-a), test mode only, the asset worker's picture hooks (`ToAsset` 'chaos'): hold each
+   * B1 e2e arms, test mode only, the asset worker's picture hooks (`ToAsset` 'chaos'): hold each
    * picture `ms` before its decode ('decode') or before it goes to the renderer ('deliver'); 0 clears.
    */
   pictureDelay(ms: number, stage: 'decode' | 'run' | 'deliver'): void;

@@ -2,7 +2,7 @@ import { HOLD_BOUND_MS, type LinkTraceRecord, type RingRecord } from '../apps/ou
 import { quantile } from './flipring.ts';
 
 /**
- * Arm H attribution (guidance 18 Step 0 table, guidance 79 section 3, guidance 23 step 4 item 4): why one GO flipped
+ * Arm H attribution: why one GO flipped
  * late, from the link trace and the flip ring of its run. Pure; first match wins, in this order:
  *
  *  VOID  a ring or the trace wrapped (dropped > 0): the run is void, not a late GO
@@ -17,7 +17,7 @@ import { quantile } from './flipring.ts';
  */
 export type HClass = 'VOID' | 'W' | 'H7' | 'H3' | 'H5' | 'H4' | 'H1' | 'H2' | 'U';
 
-/** The link received the GO this much after the test sent it: H7 (guidance 79 row 2). */
+/** The link received the GO this much after the test sent it: H7. */
 export const H7_TRANSIT_MS = 50;
 
 export type GoInput = {
@@ -122,7 +122,7 @@ export type GateRow = { idx: number; cue: number; hold: number | null; pictured:
  * Arm H's gate (owner Q140): it BLOCKS only on late plain GOs, a plain GO whose hold is above HOLD_BOUND_MS (183.3)
  * or that never flipped. Late pictured GOs never block (a pictured cue may take the wait path by design). The plain
  * P50/P99 (and the spec's split by the cue a GO leaves) are printed as evidence, never judged: the render-side cost
- * of compositing the outgoing finished picture stays deferred (Q118/O1) and is on the post-B1 list (guidance 36);
+ * of compositing the outgoing finished picture stays deferred (Q118/O1) and is on the post-B1 list;
  * there is no off/on or A/A comparison in the gate.
  */
 export function armHGate(rows: readonly GateRow[]): {

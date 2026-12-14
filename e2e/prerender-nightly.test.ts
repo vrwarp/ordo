@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { TAG_3840 } from './wide.ts';
 
 /**
- * The tags of the B1 picture arms (Q124.a, guidance 76 T5): every test of e2e/prerender-lo.spec.ts is @nightly (an
+ * The tags of the B1 picture arms (Q124.a): every test of e2e/prerender-lo.spec.ts is @nightly (an
  * untagged one would run in the PR job; the LibreOffice-hub arms belong to nightly.yml at retries 0), and the arms the
  * plan names are where they belong. Read from Playwright's own list (the arms are registered by a function in
  * e2e/prerender-arms.ts, so the spec files' text does not show them).

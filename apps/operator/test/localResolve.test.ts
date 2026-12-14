@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { localResolveCaps, ownCacheFiles } from '../src/core/localResolve.ts';
 
 /*
- * Guidance 67 C4: the operator PC's own resolve (offline Go live, the offline check, the offline file list) keeps no
+ * The operator PC's own resolve (offline Go live, the offline check, the offline file list) keeps no
  * pictures and writes no W33 line, whatever the build's PRERENDER_ON says: it has no picture rows of its own.
  */
 
@@ -41,7 +41,7 @@ const p = {
   archived: false,
 };
 
-describe('the operator PC resolves without pictures (guidance 67 C4)', () => {
+describe('the operator PC resolves without pictures', () => {
   it('asks for no picture rows, no key set and no W33 line, independent of the build switch', () => {
     expect(localResolveCaps()).toEqual({ prerenderOn: false, pictures: false });
   });
@@ -84,7 +84,7 @@ describe('the operator PC resolves without pictures (guidance 67 C4)', () => {
   });
 });
 
-describe("the operator's own cache and the offline check keep what a screen fetches (guidance 63 step 1b)", () => {
+describe("the operator's own cache and the offline check keep what a screen fetches", () => {
   const f = (hash: string) => ({ hash, bytes: 10, mime: 'image/png' });
   const resolved = {
     files: [f(h('4')), f(h('5')), f(h('6'))],

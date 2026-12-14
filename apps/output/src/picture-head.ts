@@ -1,13 +1,13 @@
 import { PICTURE_MAX_HEIGHT, PICTURE_MAX_WIDTH } from './picture-contract.ts';
 
 /**
- * The header of a B1 picture file (guidance 54 C1): what a PNG's IHDR or a WebP's VP8/VP8L/VP8X chunk says of its
+ * The header of a B1 picture file: what a PNG's IHDR or a WebP's VP8/VP8L/VP8X chunk says of its
  * size, alpha and animation, read from its first PICTURE_HEAD_BYTES. The asset worker checks it BEFORE the decode
  * (`refusePicture`), so a file that is too large, not a picture or animated is never handed to createImageBitmap;
  * the queue's size check after the decode stays (a header can lie). Pure: no I/O.
  */
 
-/** The hub's PUT cap for a picture file (guidance 11 A3). */
+/** The hub's PUT cap for a picture file. */
 export const PICTURE_MAX_BYTES = 32 * 1024 * 1024;
 
 /** Enough for a PNG IHDR and a WebP VP8/VP8L/VP8X header. */

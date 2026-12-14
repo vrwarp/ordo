@@ -40,7 +40,7 @@ const FULL: Omit<TraceInput, 'kind' | 'key' | 'cue'> = {
   waitMs: 400,
 };
 
-describe('B1 link trace (guidance 62 T1, O9)', () => {
+describe('B1 link trace (O9)', () => {
   it('holds the newest capacity records, oldest first, and counts what it overwrote', () => {
     const tr = on(4);
     for (let i = 0; i < 6; i++) tr.emit({ kind: 'arm', key: K, cue: i });

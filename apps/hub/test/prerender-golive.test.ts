@@ -221,7 +221,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
   });
 });
 
-describe('the bundle route and the picture keys (guidance 69, two processes)', () => {
+describe('the bundle route and the picture keys (two processes)', () => {
   const inter = (t: TwoProcesses) => {
     const f = t.lib.lib.upsertFont({
       family: 'Inter',

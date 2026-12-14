@@ -154,7 +154,7 @@ jobs:
     name: End-to-end, picture arms (retries 0)
     runs-on: ubuntu-24.04
     # Set-up as the shards (3 to 34 minutes on a slow mirror) plus the arms: 20 tests since S7f (14 of them took 6
-    # minutes locally on two CPUs, E-arms notes; not re-timed), so 60 leaves room for a slow runner.
+    # minutes locally on two CPUs when measured; not re-timed), so 60 leaves room for a slow runner.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5

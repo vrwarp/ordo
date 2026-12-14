@@ -36,7 +36,7 @@ import {
  * be built and tested before the real render stack (Track A) and asset worker (Track B) have every capability, and
  * so A and B have one suite to pass (`picture-contract.suite.test-util.ts`). Deterministic: time is a ManualClock.
  *
- * Contract freeze (guidance 44, 45): each fake is a MODEL of the real side's rules, not a looser stand-in, so a link
+ * Contract freeze: each fake is a MODEL of the real side's rules, not a looser stand-in, so a link
  * coded against it behaves the same on the real pair. The render fake copies LayerStack/CueFlips (stacks.ts,
  * cue-flip.ts) with fades of 0 and content always ready, plus the stand-in slot of contract D3 as amended by O5;
  * the asset fake copies the picture queue (picture-decode.ts) with the frozen rules: slots by kind, the same-key
@@ -895,7 +895,7 @@ export class FakeAssetSide implements AssetSide {
         this.stopAdmit = null;
         this.admitWin = m.goAt === null ? null : { goAt: m.goAt, w: m.windowMs };
         const end = this.admitWin ? this.admitWin.goAt + this.admitWin.w : 0;
-        // ONE-SHOT: the worker's own timer ends the window; nothing else needs to happen (guidance 7 item 3).
+        // ONE-SHOT: the worker's own timer ends the window; nothing else needs to happen.
         if (this.admitWin && end > this.clock.now())
           this.stopAdmit = this.clock.after(end - this.clock.now(), () =>
             this.onThread(() => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FLIP_RING_RECORDS, RING_STALL_MS, WHAT_CODES, WHAT_ORDER } from './picture-contract.ts';
 import { FlipRing } from './ring.ts';
 
-/** B1 Track A: the render flip ring (design/29 B1 §1.4), plan section 4 Track A test 6. */
+/** B1 Track A: the render flip ring (ADR 0017 Q111.a). */
 
 const rows = (r: FlipRing) =>
   r.snapshot().records.map((x) => [x.seq, x.kind, x.at, x.cue, x.frames, x.maxDur, x.totalDur]);
@@ -109,7 +109,7 @@ describe('FlipRing', () => {
     expect(s.dropped, `flip ring dropped ${s.dropped} of ${s.seq} records in arm N's window`).toBe(0);
   });
 
-  // ---- the contract freeze's ring ids (flipSeq, go, what) and the drawn bit (guidance 50) ----
+  // ---- the contract freeze's ring ids (flipSeq, go, what) and the drawn bit ----
 
   const ids = (r: FlipRing) => r.snapshot().records.map((x) => [x.kind, x.flipSeq, x.go, x.what, x.drawn]);
 

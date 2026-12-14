@@ -273,7 +273,7 @@ describe('A/A and power checks (Q102.a, Q103.a) on synthetic windows, 15 a side'
   });
 });
 
-describe('censored GOs (guidance 74 section 3)', () => {
+describe('censored GOs', () => {
   const F = 1000 / 60;
   it('an undrawn GO is late with a delay above every drawn one of its window', () => {
     const w = censorWindow(
@@ -334,7 +334,7 @@ describe('censored GOs (guidance 74 section 3)', () => {
   });
 });
 
-describe('smallest attainable p (guidance 74 section 4)', () => {
+describe('smallest attainable p', () => {
   it('5 a side without ties: smallest p is 1/252; 4 a side 1/70', () => {
     expect(minAttainableP([1, 2, 3, 4, 5], [6, 7, 8, 9, 10])).toBeCloseTo(1 / 252, 12);
     expect(minAttainableP([1, 2, 3, 4], [5, 6, 7, 8])).toBeCloseTo(1 / 70, 12);
@@ -365,7 +365,7 @@ describe('smallest attainable p (guidance 74 section 4)', () => {
   });
 });
 
-describe('real A/A (guidance 74 section 5)', () => {
+describe('real A/A', () => {
   const tag = (i: number) => ({ gos: [{ delayMs: i, late: false }] });
   it('splitInterleaved alternates and refuses unequal sides', () => {
     const ws = [0, 1, 2, 3, 4, 5].map(tag);

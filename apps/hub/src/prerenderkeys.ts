@@ -116,7 +116,7 @@ export class PrerenderKeys {
   async keysFor(p: Presentation): Promise<PrerenderKeyRow[]> {
     if (!this.isOpen()) return [];
     // A font or media change during the pool's await would make these rows carry faces the library no longer has,
-    // and the caller saves them as the new revision's only rows: plan again once (guidance 69 change 4). The check and
+    // and the caller saves them as the new revision's only rows: plan again once. The check and
     // the return are one turn with the caller's save, so nothing can land between them.
     for (let tries = 0; ; tries++) {
       const gen = this.gen;

@@ -4,7 +4,7 @@ import type { WorkerName } from './host-protocol.ts';
 export type Channel = 'ar' | 'lr' | 'la';
 
 /**
- * Which channels a restart of these workers invalidates (guidance 61 change 1): a channel is remade iff one of
+ * Which channels a restart of these workers invalidates: a channel is remade iff one of
  * its two ends restarted. An asset restart therefore keeps link<->render, so a flipCue, its ack or a held report
  * travelling on it is not lost; `'all'` is the startup wire.
  */
@@ -18,7 +18,7 @@ export function planWire(restarted: ReadonlySet<WorkerName> | 'all'): Channel[] 
   ];
 }
 
-/** How long the host waits before it starts an asset worker the Supervisor gave up on again (guidance 61 step 5). */
+/** How long the host waits before it starts an asset worker the Supervisor gave up on again. */
 export const ASSET_REVIVE_MS = 60_000;
 
 /**

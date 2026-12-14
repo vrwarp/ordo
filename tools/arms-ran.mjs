@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// B1 CI checks on a Playwright JSON report (guidance 76; design/23 "CI"):
+// B1 CI checks on a Playwright JSON report (Q124.a; design/23 "CI"):
 //
 //   node tools/arms-ran.mjs <list.txt> <report.json>
 //     every test the `--list` output counted ran exactly once and passed: a skipped arm (no LibreOffice, no WebGPU)

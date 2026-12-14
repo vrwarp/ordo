@@ -1,6 +1,6 @@
 ea47: a received bitmap is counted but not tracked open: a close by code that never saw the counter is lost. Red: apps/output/src/bitmap-count.test.ts 'a received bitmap closed by code that never saw the counter'.
 Run: pnpm mutate ea47 -- npx vitest run apps/output/src/bitmap-count.test.ts
-Expect: apps/output/src/bitmap-count\.test\.ts > installBitmapCounter \(guidance 73 1c\) > a received bitmap closed by code that never saw the counter
+Expect: apps/output/src/bitmap-count\.test\.ts > installBitmapCounter > a received bitmap closed by code that never saw the counter
 
 diff --git a/apps/output/src/bitmap-count.ts b/apps/output/src/bitmap-count.ts
 index 56c3483..98dabbf 100644

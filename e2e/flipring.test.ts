@@ -19,7 +19,7 @@ import {
 } from './flipring.ts';
 
 /**
- * The flip ring helpers on synthetic rings (B1 Track E helpers; design/29 B1 §1.4, §1.6). The rings come from the
+ * The flip ring helpers on synthetic rings (B1 Track E helpers; ADR 0017 O9, Q109.a). The rings come from the
  * contract's FakeRing (run-length coalescing, `dropped`), so a helper reads what the real ring (Track A) writes.
  */
 
@@ -361,7 +361,7 @@ describe('classifyLost (Q109.a strict)', () => {
   });
 });
 
-describe('classifyLost per GO (guidance 71)', () => {
+describe('classifyLost per GO', () => {
   const TAKEN = 20_000;
   /** A ring of flips [cue, at, go?, what?]. */
   function rf(
@@ -783,7 +783,7 @@ describe('quantile', () => {
   });
 });
 
-describe('standInFlips (guidance 78 P-b)', () => {
+describe('standInFlips', () => {
   it('none: a ring of pictures and fallbacks has no stand-in', () => {
     const snap = ring((r) => {
       r.flip(1, 10, 1, 1, 'picture');

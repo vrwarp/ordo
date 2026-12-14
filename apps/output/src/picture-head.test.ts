@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PICTURE_HEAD_BYTES, PICTURE_MAX_BYTES, pictureHead, refusePicture } from './picture-head.ts';
 
-/** B1 picture header check (guidance 54 C1): heads built by hand, as the files' specs lay them out. */
+/** B1 picture header check: heads built by hand, as the files' specs lay them out. */
 
 function png(w: number, h: number, colour: number, extra = ''): Uint8Array {
   const b = new Uint8Array(PICTURE_HEAD_BYTES);

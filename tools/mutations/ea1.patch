@@ -1,4 +1,4 @@
-ea1: gatedWith lets a report-only arm whose judging threw return 'error' (green) as before guidance 74. Red: e2e/reportonly.test.ts 'a report-only arm whose judging THROWS fails'.
+ea1: gatedWith lets a report-only arm whose judging threw return 'error' (green) as before. Red: e2e/reportonly.test.ts 'a report-only arm whose judging THROWS fails'.
 Run: pnpm mutate ea1 -- npx vitest run e2e/reportonly.test.ts
 Expect: e2e/reportonly\.test\.ts > gatedWith > a report-only arm whose judging THROWS fails \(dropped records, a crash\)
 

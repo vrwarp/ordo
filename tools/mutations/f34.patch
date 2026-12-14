@@ -1,4 +1,4 @@
-f34: admission is checked only for the job just sent, not when a slot frees. Red: picture-contract.test.ts property (widened) P4. (guidance 47 2c)
+f34: admission is checked only for the job just sent, not when a slot frees. Red: picture-contract.test.ts property (widened) P4.
 Run: pnpm mutate f34 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
 Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
 

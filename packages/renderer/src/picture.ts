@@ -637,7 +637,7 @@ export type PictureFrom = { iw: number; ih: number; x: number; y: number; w: num
  * Device pixels a preparation draws per step (`preparePictureSteps`): 512 Ki-pixels, so a full 1080p target is
  * four steps and a 4K one sixteen. Measured in headless Chromium 153 (software canvas, a loaded 4-core container): a
  * 24 MP photo prepared for a full 4K frame took 70-150 ms as one task, and 14-50 ms per quarter. The B1 slice cap
- * (Q128 a, O1, guidance 56 D): with 2 Mi-pixels a full 1080p target was one step, named by a labelled run on 2 CPUs
+ * (Q128 a, O1): with 2 Mi-pixels a full 1080p target was one step, named by a labelled run on 2 CPUs
  * as the asset worker's long prepare slice ('picture-first', up to 62.5 ms); at 512 Ki-pixels no picture slice was a
  * job's longest over 24.7 ms (B1 AB2 measurement, ADR 0017). Bands are the one pass byte for byte, masked,
  * mirrored and cropped pictures included (asset.lanes.browser.test.ts), so the pixels are those of before.

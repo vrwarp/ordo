@@ -1,5 +1,5 @@
 /**
- * B1 test mode (guidance 73 1c, 12 B1): counters of the ImageBitmaps one worker makes, receives, closes and hands
+ * B1 test mode: counters of the ImageBitmaps one worker makes, receives, closes and hands
  * on, so an arm can see a bitmap leak that its process memory does not show. Installed only in test mode
  * (`installBitmapCounter`); production uses `noCount`, which does nothing.
  *

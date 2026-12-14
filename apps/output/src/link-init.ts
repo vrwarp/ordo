@@ -7,7 +7,7 @@ export type LinkInit = Extract<MainToLink, { t: 'init' }>;
 
 /**
  * The link worker's init (host.ts `startLink`), sent on every generation. With pictures on (or the switch absent)
- * it is the init main sent before B1, key for key; `?picture=off` adds `picture: 'off'` only (guidance 65 T4).
+ * it is the init main sent before B1, key for key; `?picture=off` adds `picture: 'off'` only.
  */
 export function linkInit(o: {
   outputId: string;

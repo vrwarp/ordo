@@ -15,7 +15,7 @@ import type {
 } from './picture.workers.page.test-util.ts';
 
 /**
- * B1 C1-int L2 (guidance 23 step 2): the REAL asset worker on a real thread in headless Chromium, the page playing
+ * B1 C1-int L2: the REAL asset worker on a real thread in headless Chromium, the page playing
  * the link (picture.workers.page.test-util.ts) with the pure watchdog module. What only real threads show: a real
  * decode, real beats during it, a real blocked thread, and the worker's clock against the page's.
  *
@@ -28,7 +28,7 @@ import type {
  *   progress event (order).
  *
  * Milliseconds are printed, never asserted, except the clock agreement (a constant error, not a race): the unit
- * suite runs unlocked on a shared machine (guidance 23).
+ * suite runs unlocked on a shared machine.
  * - The render worker's half (JoinFix): the REAL render worker on a canvas of the page (Canvas 2D): expectFlip keeps
  *   its target while later arms arrive, an evicted key and a key never offered ack `missing`, and the render clock
  *   (every `pictureHeld` stamped between the page's send and its receipt). Bitmap accounting across a terminate: the
@@ -136,7 +136,7 @@ describe.skipIf(!executablePath)(
       expect(conf.cancelled.reports, 'a job cancelled mid-decode never reports').toBe(0);
       expect(conf.cancelled.rendered, 'and never reaches the renderer').toBe(0);
       expect(conf.cancelled.spanEnd, 'its span ends').toEqual({ cancelled: true });
-      // Clock agreement (guidance 23 "Clock" 1): a beat is never received before the worker stamped it (one clock
+      // Clock agreement: a beat is never received before the worker stamped it (one clock
       // domain, timeOrigin + performance.now()), and the smallest one-way lag is under 5 ms.
       expect(conf.clock.beats).toBeGreaterThan(5);
       expect(conf.clock.maxNegativeMs, 'a beat received before its stamp: clocks disagree').toBeLessThan(1);
@@ -219,7 +219,7 @@ describe.skipIf(!executablePath)(
       expect(rr.evicted, 'an unprotected key is evicted by later offers').toBe('pic|l2x|1920');
       expect(rr.evictedAck).toEqual({ outcome: 'missing', missing: ['pic|l2x|1920'] });
       expect(rr.neverAck).toEqual({ outcome: 'missing', missing: ['pic|l2never|1920'] });
-      // Render clock (guidance 23 "Clock" 1): a pictureHeld is stamped after its send and before its receipt here.
+      // Render clock: a pictureHeld is stamped after its send and before its receipt here.
       expect(rr.clock.n).toBeGreaterThan(5);
       expect(rr.clock.maxBeforeSendMs, 'a held stamp before its send: clocks disagree').toBeLessThan(1);
       expect(rr.clock.maxAfterRxMs, 'a held stamp after its receipt: clocks disagree').toBeLessThan(1);

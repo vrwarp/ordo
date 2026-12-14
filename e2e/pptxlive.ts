@@ -29,7 +29,7 @@ export async function pptxHub(port: number, env: Record<string, string> = {}): P
 }
 
 /**
- * A hub without LibreOffice (guidance 77). `prerender` is required: no such hub starts without the spec saying which
+ * A hub without LibreOffice. `prerender` is required: no such hub starts without the spec saying which
  * plan it is about, since pictures are on by default since B1 (Q120) and the import plan of a hub without
  * LibreOffice follows them. 'off' = the plan of before B1 (the guard's cut); 'on' = the shipped default, pinned so an
  * exported ORDO_PRERENDER cannot turn a kept-on spec into an off one.

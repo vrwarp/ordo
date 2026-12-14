@@ -295,7 +295,7 @@ export async function createLibraryProcess(
   });
   route('/internal/golive/:playlistId', async (req) => {
     const id = (req.params as { playlistId: string }).playlistId;
-    // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS (guidance 69): a font
+    // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS: a font
     // upload just before Go live must not leave the old picture serving as the slide's own. During a service (a
     // second playlist prepared, W67) nothing is filled: the rows of a dirty presentation are just not listed.
     const presIds = playlistPresentationIds(lib.playlists.get(id));

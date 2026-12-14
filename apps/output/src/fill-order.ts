@@ -12,7 +12,7 @@ export type FillRanks = {
 };
 
 /**
- * The fill's order (guidance 63 step 2): what has no fallback first. A font 0; a media image, or a picture of a
+ * The fill's order: what has no fallback first. A font 0; a media image, or a picture of a
  * near cue, 1; other media (video, audio) 2; the remaining pictures 3, nearest cue first. A picture has a fallback
  * (the live draw), a media image or a clip has none. Stable within a rank (manifest order). With no pictures this
  * is the order the fill had before B1: fonts, images, the rest.
@@ -74,7 +74,7 @@ export const FILL_YIELD_MS = 400;
 export const FILL_YIELD_MAX_MS = 5000;
 
 /**
- * How much longer a far picture download waits for live work (guidance 63 step 3); 0: go now. It waits while a
+ * How much longer a far picture download waits for live work; 0: go now. It waits while a
  * live job is drawing and until FILL_YIELD_MS after the last GO, never more than FILL_YIELD_MAX_MS in all.
  */
 export function quietWait(o: {

@@ -239,8 +239,8 @@ const decoded: string[] = [];
 const hangingReads: string[] = [];
 const replies: FromAsset[] = [];
 /**
- * The worker's `want`s (a read that missed OPFS asks whether the fill is downloading the file, guidance 63
- * step 4), kept apart from `replies`. The link answers as the real one does when no fill downloads the file
+ * The worker's `want`s (a read that missed OPFS asks whether the fill is downloading the file),
+ * kept apart from `replies`. The link answers as the real one does when no fill downloads the file
  * (at once, not stored), unless a case sets `wantAnswer`: 'silent' never answers (a link without the handler).
  */
 const wants: Extract<FromAsset, { t: 'want' }>[] = [];
@@ -345,7 +345,7 @@ beforeAll(async () => {
       return bmp;
     },
   );
-  // The globals before the worker runs: an init without testMode must leave them as they are (guidance 73 1c).
+  // The globals before the worker runs: an init without testMode must leave them as they are.
   unpatched.create = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
   unpatched.transfer = FakeOffscreenCanvas.prototype.transferToImageBitmap;
   await import('./asset.worker.ts');
@@ -418,7 +418,7 @@ function slideJob(over: Partial<Extract<AssetJob, { kind: 'slide' }>> = {}): Ass
   };
 }
 
-/** The worker's answer to a test-mode `bitmapCounts` readout (guidance 73 1c), caught off its main-thread port. */
+/** The worker's answer to a test-mode `bitmapCounts` readout, caught off its main-thread port. */
 async function readBitmaps(): Promise<Extract<AssetToMain, { t: 'bitmapCounts' }>> {
   const was = scope.postMessage;
   let got: Extract<AssetToMain, { t: 'bitmapCounts' }> | undefined;
@@ -435,7 +435,7 @@ async function readBitmaps(): Promise<Extract<AssetToMain, { t: 'bitmapCounts' }
   return got;
 }
 
-describe('asset worker: test-mode bitmap counters (guidance 73 1c)', () => {
+describe('asset worker: test-mode bitmap counters', () => {
   it('init without testMode leaves createImageBitmap unpatched and the counters at zero', async () => {
     expect(unpatched.create).toBeTypeOf('function');
     scope.onmessage!({ data: { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } });
@@ -2565,7 +2565,7 @@ describe('asset worker: B1 picture jobs', () => {
     expect(beats.every((b) => b.t === 'beat' && b.gen === 3)).toBe(true);
   });
 
-  it('a read of a file the fill is downloading joins it (guidance 63 T8): one GET, the file read from OPFS', async () => {
+  it('a read of a file the fill is downloading joins it: one GET, the file read from OPFS', async () => {
     const res = await fetch('/api/v1/files/pj.png');
     const stored = await res.blob();
     const got: string[] = [];
@@ -2598,7 +2598,7 @@ describe('asset worker: B1 picture jobs', () => {
     }
   });
 
-  it('a read whose want gets no answer in 100 ms fetches the file itself (guidance 63 T8)', async () => {
+  it('a read whose want gets no answer in 100 ms fetches the file itself', async () => {
     const got: string[] = [];
     const fetch0 = globalThis.fetch;
     globalThis.fetch = ((url: string, init?: object) => {
@@ -2624,7 +2624,7 @@ describe('asset worker: B1 picture jobs', () => {
     }
   });
 
-  it('a stall (guidance 61 T8) is ignored outside test mode and from the link port; in test mode from the main thread it blocks for its time', () => {
+  it('a stall is ignored outside test mode and from the link port; in test mode from the main thread it blocks for its time', () => {
     // The worker's only clock reads during a stall are its spin (`block`): a stall that is ignored reads none.
     const reads = () => vi.mocked(performance.now).mock.calls.length;
     const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
@@ -2649,7 +2649,7 @@ describe('asset worker: B1 picture jobs', () => {
     expect(reads() - r0).toBe(0);
   });
 
-  it('the chaos hooks (C1-int, guidance 78 P-a) act only in test mode and only from the main thread', async () => {
+  it('the chaos hooks (C1-int) act only in test mode and only from the main thread', async () => {
     const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
     const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
     const outcome = async (key: string, job: number) => {
@@ -2715,7 +2715,7 @@ describe('asset worker: B1 picture jobs', () => {
     }
   });
 
-  it("a picture job's runs go to the link as JobSlice records (its decode at least), a fallback's do not (guidance 72 1.7)", async () => {
+  it("a picture job's runs go to the link as JobSlice records (its decode at least), a fallback's do not", async () => {
     rendered.length = 0;
     replies.length = 0;
     send({ t: 'picture', job: pic('sl1', { hash: 'sl1.png', job: 51 }) });
@@ -2892,7 +2892,7 @@ describe('asset worker: B1 picture jobs', () => {
   });
 });
 
-describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)', () => {
+describe('asset worker: B1 stand-in job and picture reads (AB2)', () => {
   const send = (m: ToAsset) => link.onmessage!({ data: m });
   const slideOf = (objects: SlideObject[]): Slide => ({ id: 'sx', objects });
   const sjob = (key: string, objects: SlideObject[]) =>
@@ -3117,7 +3117,7 @@ describe('asset worker: B1 stand-in job and picture reads (AB2, guidance 54, 55)
     expect(textOps(rendered[0]!.msg).join()).not.toContain('Before');
   });
 
-  it('the shared canvas is used only inside draw turns (guidance 56 C): a slide, a scene and a lower third side by side, and every job of this file before them', async () => {
+  it('the shared canvas is used only inside draw turns: a slide, a scene and a lower third side by side, and every job of this file before them', async () => {
     rendered.length = 0;
     replies.length = 0;
     send({ t: 'job', job: slideJob({ key: 'sl|c1', video: undefined }), role: 'live' });

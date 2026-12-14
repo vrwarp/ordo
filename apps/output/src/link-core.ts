@@ -355,7 +355,7 @@ export class LinkCore {
   private flips: { key: string; at: number; fadeMs: number; cue: number }[] = [];
   /** B1 rule g: the other layers that rode a pictured cue's first flipCue (its seq), undone by a 'missing' ack. */
   private companionFlip?: { seq: number; layers: { layer: number; key: string }[] };
-  /** B1 fill gate (guidance 63 step 3): the last GO (monotonic), the waits woken when a job answers, the count. */
+  /** B1 fill gate: the last GO (monotonic), the waits woken when a job answers, the count. */
   private lastGoAt = Number.NEGATIVE_INFINITY;
   private quietWake = new Set<() => void>();
   private fillYields = 0;
@@ -610,7 +610,7 @@ export class LinkCore {
         if (this.pictures && this.picturesActive())
           this.pictures.goReceived(ev.cueIndex, clk, this.link.mirror.state.live === ev.cueIndex);
         // Pictures off (`?picture=off`, or the hub's): the trace (test mode only) still marks the GO's receipt,
-        // so arm H's off windows are measured as its on windows (guidance 79, variant a).
+        // so arm H's off windows are measured as its on windows.
         else this.trace.emit({ kind: 'go', key: '', cue: ev.cueIndex, go: ++this.offGoSeq, ...clk });
       }
       this.cachedState = undefined;
@@ -708,7 +708,7 @@ export class LinkCore {
     }
   }
 
-  /** The one gate (guidance 65): the switch, the hub's answer and the watchdog's budget (O4). */
+  /** The one gate: the switch, the hub's answer and the watchdog's budget (O4). */
   private picturesActive(): boolean {
     if (!picturesOn(this.deps.picture ?? 'on', this.hubPrerender)) return false;
     if (!this.pictures) {
@@ -753,7 +753,7 @@ export class LinkCore {
   private ringAsks: number[] = [];
 
   /**
-   * B1 test-mode probes (guidance 62 T3): the link trace at once; the render ring through the render port (its
+   * B1 test-mode probes: the link trace at once; the render ring through the render port (its
    * answer comes to the link). Refused outside test mode (the host refuses too); a render restart fails the asks.
    */
   probe(action: 'trace' | 'ring', id: number): void {
@@ -890,7 +890,7 @@ export class LinkCore {
     } catch {
       /* already closed */
     }
-    // B1: apply the message, then check the give-up (guidance 6 #6: the best thing held is known at the check).
+    // B1: apply the message, then check the give-up (the best thing held is known at the check).
     if (render) {
       this.renderPort = render;
       render.onmessage = (ev: MessageEvent<FromRender>) => {
@@ -1386,8 +1386,8 @@ export class LinkCore {
     const armedPic = on && armed ? this.pictureFor(armed, state) : undefined;
     const armedPicHeld = !!armedPic && !!this.pictures?.holds(armedPic.pictureKey);
     // A GO to a pictured cue cancels the older cue's jobs (its fallback is a slide key: the need-set's cancel)
-    // before the new live cue's first job, so the worker never starts one of them first (plan 1.2, guidance 64
-    // C3). Only on the race path: a plain cue's stream stays the base path's (C11).
+    // before the new live cue's first job, so the worker never starts one of them first (ADR 0017
+    // Decision 6). Only on the race path: a plain cue's stream stays the base path's (C11).
     if (livePic) this.cancelSuperseded(false);
     if (on) {
       if (livePic) this.pictures!.live(livePic);
@@ -1571,7 +1571,7 @@ export class LinkCore {
   }
 
   /**
-   * B1 rule g (guidance 59): the live pictured cue's other layers whose flip would change, so its first flipCue
+   * B1 rule g: the live pictured cue's other layers whose flip would change, so its first flipCue
    * moves every layer on one frame. `seq` undefined: all of them (the expectFlip protects their keys). `seq` given:
    * those held (or '') ride flipCue `seq`; they are recorded flipped exactly as `sendFlip` would record them, so
    * the base loop sends nothing more for them. One not held keeps the base flip.
@@ -2341,7 +2341,7 @@ export class LinkCore {
   }
 
   /**
-   * The fill's gate for a far picture (guidance 63 step 3): undefined when live work is quiet, else a wait until
+   * The fill's gate for a far picture: undefined when live work is quiet, else a wait until
    * no live job is drawing and FILL_YIELD_MS have passed since the last GO, at most FILL_YIELD_MAX_MS, or the
    * fill is aborted. Only a download not started yet waits; one running is never paused.
    */
@@ -2371,7 +2371,7 @@ export class LinkCore {
     const state = this.state();
     const files = new Map<string, ManifestFile>();
     // A screen never decodes a picture wider than PICTURE_MAX_WIDTH: the files only 3840 rows name are not fetched
-    // (design/29 b1:chain item 1; guidance 63 step 1a). The manifest and its id stay the hub's.
+    // (design/29 b1:chain item 1). The manifest and its id stay the hub's.
     // Arm H's `nofill` (test mode): the picture files are left out (each is read when its job runs).
     // O14 (plan 1.7): with the picture capability off or not known (the switch or the hub's answer) no picture file
     // is requested at all; a file a media item or font also names stays.
@@ -2392,8 +2392,8 @@ export class LinkCore {
     }
     for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
       if (!pictureFiles?.has(f.hash)) files.set(f.hash, f);
-    // Pictures baked during the service (`prerender.add`) are in no manifest (frozen at goLive): fetched like it
-    // (guidance 63 1c), else each first show is a network read of the asset worker. Their size is not known
+    // Pictures baked during the service (`prerender.add`) are in no manifest (frozen at goLive): fetched like it,
+    // else each first show is a network read of the asset worker. Their size is not known
     // (`bytes` 0: any non-empty body is taken, and the cache check skips it); the hub bakes WebP by default, the
     // decoder reads the bytes either way. Only those a screen decodes.
     for (const r of state.prerendered ?? [])
@@ -2428,7 +2428,7 @@ export class LinkCore {
     if (sig === this.manifestSig) return;
     this.manifestSig = sig;
     this.manifestFiles = [...files.values()];
-    // B1 (guidance 63 step 2): pictures after the media they have no fallback for, nearest cue first; ranked from
+    // B1: pictures after the media they have no fallback for, nearest cue first; ranked from
     // the live position when the fill starts (a GO never restarts the fill: it is not in the sig).
     const media = new Set(
       manifestFiles(Object.values(state.resolved?.media ?? {}), state.resolved?.fonts ?? []).map(
@@ -3017,7 +3017,7 @@ export class LinkCore {
         this.pictures?.onPong(m);
         return;
       case 'want': {
-        // A worker's read missed OPFS (guidance 63 step 4): if the fill downloads that file, answer once it is
+        // A worker's read missed OPFS: if the fill downloads that file, answer once it is
         // stored so the read takes it from OPFS (one GET); otherwise at once, and the worker fetches it. The answer
         // goes to the port that asked: a worker restarted meanwhile never gets an older worker's answer.
         const port = this.assetPort;

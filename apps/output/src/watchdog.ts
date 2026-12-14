@@ -10,7 +10,7 @@ import {
 } from './picture-contract.ts';
 
 /**
- * B1's asset-worker watchdog verdict (design/29 b1:chain item 4; Q123.a as redefined by Q128.a; O4; guidance 60).
+ * B1's asset-worker watchdog verdict (design/29 b1:chain item 4; Q123.a as redefined by Q128.a; O4).
  * Pure: no timers, no clocks, no ports. Every time is monoNow() ms the link passes in; the link owns the timer
  * (one check per HEARTBEAT_MS while a live job is outstanding), the trace and the restart request.
  *

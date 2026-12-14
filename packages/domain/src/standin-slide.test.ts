@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Slide, SlideObject } from './schemas.ts';
 import { standInSlide } from './size.ts';
 
-/** B1 stand-in (Q129 a, Q131 a; guidance 55): the slide a stand-in draws, and whether it shows any text. */
+/** B1 stand-in (Q129 a, Q131 a): the slide a stand-in draws, and whether it shows any text. */
 
 const box = { x: 100, y: 100, w: 800, h: 200, rotation: 0 };
 const text = (id: string, t: string, extra: Record<string, unknown> = {}) =>

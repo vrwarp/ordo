@@ -482,7 +482,7 @@ export class LayerStack<B> {
   }
 
   /**
-   * B1 test mode (guidance 73 1c): add every bitmap this layer holds (live, armed, queued, incoming copy, stand-in
+   * B1 test mode: add every bitmap this layer holds (live, armed, queued, incoming copy, stand-in
    * slot; a scene's base and over) to `into`: the render worker's `held`, walked from the stacks themselves.
    */
   addBitmaps(into: Set<B>): void {
@@ -854,8 +854,8 @@ export function drawnPx(px: number, scale: number): number {
 }
 
 /**
- * Whether a picture of `bw` x `bh` at offset `x`, `y` and composite `scale` may be offered to a `W` x `H` frame
- * (guidance 52): its drawn rect lies inside the frame (half a pixel of slack), so a picture wider than the window is
+ * Whether a picture of `bw` x `bh` at offset `x`, `y` and composite `scale` may be offered to a `W` x `H` frame:
+ * its drawn rect lies inside the frame (half a pixel of slack), so a picture wider than the window is
  * never cropped here (the sender decodes it at the window's size), and an `opaque` one also covers the frame to the
  * last row and column (a short picture would show the clear colour under it). A scale below 1 counts as 1, as the
  * stacks keep it.
@@ -879,8 +879,8 @@ export function pictureFits(
 
 /**
  * Whether a `bw` x `bh` picture has the window's aspect (one pixel of slack for odd sizes such as 1366x768): a
- * picture is only asked for and sent to a window of its own aspect; any other window draws the cue live (guidance
- * 52 part 3: one scalar scale cannot centre a picture and keep the opaque path).
+ * picture is only asked for and sent to a window of its own aspect; any other window draws the cue live (one
+ * scalar scale cannot centre a picture and keep the opaque path).
  */
 export function pictureAspectOk(bw: number, bh: number, W: number, H: number): boolean {
   if (!(bw > 0 && bh > 0 && W > 0 && H > 0)) return false;

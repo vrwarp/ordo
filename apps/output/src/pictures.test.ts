@@ -310,7 +310,7 @@ describe('preloadPictures in the raster lanes (design/27 §7.5)', () => {
     expect(fresh.size).toBe(1);
   });
 
-  it('labels its slices: a whole prepare, the first band of a banded one, its later bands (guidance 56 D)', async () => {
+  it('labels its slices: a whole prepare, the first band of a banded one, its later bands', async () => {
     // The labels name the step of a long slice in the asset worker's `done` (longestLabel): the first band pays for
     // the canvas and the source's mipmaps, the later ones for their rows only.
     const cache = new BitmapCache<Bmp>(DEFAULT_BITMAP_BUDGET, 64);

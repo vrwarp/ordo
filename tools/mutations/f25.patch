@@ -7,7 +7,7 @@ diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contr
 --- a/apps/output/src/picture-contract.ts
 +++ b/apps/output/src/picture-contract.ts
 @@ -139,7 +139,7 @@
-  * ring must hold a whole arm-N run. Memory rule (O9, guidance 12): the ring grows on demand and records only in
+  * ring must hold a whole arm-N run. Memory rule (O9): the ring grows on demand and records only in
   * test mode or with the trace switch on; a venue output allocates nothing for it.
   */
 -export const LINK_TRACE_RECORDS = 131_072;

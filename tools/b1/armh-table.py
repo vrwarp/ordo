@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""B1 arm H ledger table (guidance 79 section 4 `--table`): per variant the runs, the late plain GOs, and the plain
+"""B1 arm H ledger table: per variant the runs, the late plain GOs, and the plain
 hold percentiles (link part and render part) averaged over runs. Usage: tools/b1/armh-table.py [ledger]"""
 import json, statistics, sys
 path = sys.argv[1] if len(sys.argv) > 1 else '/dev/shm/b1/armh-logs/armH-ledger.jsonl'

@@ -1,6 +1,6 @@
 e8o: pictureBlockedMs counts only the runs of a general-pool picture job, not its whole hold. Red: e2e/causalcheck.test.ts 'T7c: ...'.
 Run: pnpm mutate e8o -- npx vitest run e2e/causalcheck.test.ts
-Expect: e2e/causalcheck\.test\.ts > causalCheck hardening \(guidance 72\) > T7c: pictureBlockedMs counts the whole hold of a sliced picture job in the general pool
+Expect: e2e/causalcheck\.test\.ts > causalCheck hardening > T7c: pictureBlockedMs counts the whole hold of a sliced picture job in the general pool
 
 diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
 index 6609415..b9482b9 100644

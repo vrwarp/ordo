@@ -64,7 +64,7 @@ declare global {
       /** B1 test mode only: the link trace and the render flip ring (e2e/armhelpers.ts `snap`). */
       trace?: () => Promise<LinkTraceSnapshot>;
       ring?: () => Promise<RingSnapshot>;
-      /** B1 test mode only (guidance 73 1c): the workers' bitmap counters (e2e/armhelpers.ts `bitmapCounts`). */
+      /** B1 test mode only: the workers' bitmap counters (e2e/armhelpers.ts `bitmapCounts`). */
       bitmapCounts?: OutputHost['bitmapCounts'];
     };
   }

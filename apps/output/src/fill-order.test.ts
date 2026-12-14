@@ -4,7 +4,7 @@ import { FILL_YIELD_MAX_MS, FILL_YIELD_MS, fillOrder, pictureRanks, quietWait } 
 
 const f = (hash: string, mime: string): ManifestFile => ({ hash, bytes: 1, mime });
 
-describe('the fill order (guidance 63 step 2, T4)', () => {
+describe('the fill order', () => {
   const font = f('F', 'font/woff2');
   const img = f('M', 'image/png');
   const vid = f('V', 'video/mp4');
@@ -69,7 +69,7 @@ describe('the fill order (guidance 63 step 2, T4)', () => {
   });
 });
 
-describe('the fill yields to live work (guidance 63 step 3, T7 pure part)', () => {
+describe('the fill yields to live work', () => {
   it('waits while a live job draws and FILL_YIELD_MS after a GO, never more than FILL_YIELD_MAX_MS', () => {
     const q = (now: number, lastGoAt: number, liveBusy: boolean) =>
       quietWait({ now, waitingSince: 1000, lastGoAt, liveBusy });

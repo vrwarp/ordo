@@ -365,7 +365,7 @@ describe('the jobs (PK6, PK7, PK9)', () => {
     expect(at.map((r) => r.key)).toContain(want.key);
   });
 
-  it('a font uploaded then deleted again gives the slide its old key back (A, B, A; guidance 68 step 3)', async () => {
+  it('a font uploaded then deleted again gives the slide its old key back (A, B, A)', async () => {
     const { p } = await pre();
     const old = rows(p.id)[0]!;
     const f = font('Inter', 'e'.repeat(64));
@@ -454,7 +454,7 @@ describe('the jobs (PK6, PK7, PK9)', () => {
   });
 });
 
-describe('key rows never lag a Go live (guidance 69: dirty, fillNow, the save race)', () => {
+describe('key rows never lag a Go live (dirty, fillNow, the save race)', () => {
   async function pre(slide = bigSlide()) {
     const ed = await setup();
     const f = fullOf(slide);

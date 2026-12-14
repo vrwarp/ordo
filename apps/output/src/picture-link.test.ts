@@ -33,8 +33,8 @@ import { RealRenderSide, type Started, startEngine } from './render-side.real.te
 
 /**
  * Which sides the rig runs on: the contract fakes (Track C1), or the REAL render side (RenderEngine stacks, CueFlips,
- * FlipRing) and the REAL asset picture queue (PictureQueue on its modelled thread) on the same ManualClock (C1-int,
- * guidance 23 step 1, layer L1). Every case below runs on both.
+ * FlipRing) and the REAL asset picture queue (PictureQueue on its modelled thread) on the same ManualClock (C1-int).
+ * Every case below runs on both.
  */
 export type Pair = 'fake' | 'real';
 /** Real render engines start asynchronously: a pool started up front (one engine a rig). */
@@ -317,10 +317,10 @@ function rigOn(o: Opts = {}) {
 }
 
 describe.each<Pair>(['fake', 'real'])(
-  'B1 picture race on the %s sides (guidance 59; plan C1 tests; C1-int L1)',
+  'B1 picture race on the %s sides (Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1)',
   (pair) => {
     const rig = (o: Opts = {}) => rigOn({ pair, ...o });
-    it("a picture job's run (JobSlice) is traced as 'slice' with the worker's times, of the current generation only (guidance 72 1.7)", () => {
+    it("a picture job's run (JobSlice) is traced as 'slice' with the worker's times, of the current generation only", () => {
       const t = rig();
       t.watch(3);
       t.pl.onSlice({ t: 'slice', key: 'pic|a|1920', job: 7, gen: 3, what: 'run', from: 100, to: 112.5 });
@@ -799,7 +799,7 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.flipCues()).toHaveLength(1);
     });
 
-    it('a re-draw of the cue on screen never gives up to a stand-in; the old slide stays until the new one is held (guidance 64 C6)', () => {
+    it('a re-draw of the cue on screen never gives up to a stand-in; the old slide stays until the new one is held', () => {
       let slow = false;
       const t = rig({
         dur: (k) => (k.startsWith('si:') ? 5 : slow ? 1000 : k.startsWith('pic|') ? 5000 : 30),
@@ -1218,7 +1218,7 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.records('beatgap').length).toBe(n);
     });
 
-    it('an asset worker gone for good: the live cue gives up at +150 (the previous slide stays), no restart loop (guidance 61 T7)', () => {
+    it('an asset worker gone for good: the live cue gives up at +150 (the previous slide stays), no restart loop', () => {
       // Every job blocks the worker's thread: no fallback, no picture, no stand-in ever comes, and after the
       // respawn the new generation never beats (the Supervisor gave it up, or it never starts).
       const t = rig({ blockOf: () => 600_000 });
@@ -1294,7 +1294,7 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.records('gone')[1]).not.toHaveProperty('refusal');
     });
 
-    it('a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO (guidance 62)', () => {
+    it('a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO', () => {
       const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 120 : 60) });
       t.watch();
       t.run(10);
@@ -1339,7 +1339,7 @@ describe.each<Pair>(['fake', 'real'])(
 );
 
 /**
- * C1-int L1 (guidance 23 step 1): the link against the REAL render side and the REAL asset queue in one process on
+ * C1-int L1: the link against the REAL render side and the REAL asset queue in one process on
  * one ManualClock (the cases above run on both pairs too). These are the cases only the real pair can make red:
  * the stack's eviction rules, cross-layer cues, frame ticks and bitmap lifetimes. Run on the fakes as well, so a
  * fake that drifts from the real side shows here.
@@ -1491,7 +1491,7 @@ describe.each<Pair>(['real', 'fake'])('B1 C1-int real pair on the %s sides', (pa
   });
 });
 
-describe("B1 arm H's toggles in the race (guidance 79; switches.ts `?h=`)", () => {
+describe("B1 arm H's toggles in the race (switches.ts `?h=`)", () => {
   const armedPictures = (t: ReturnType<typeof rigOn>, cue: number) =>
     t.sends('picture').filter((m) => (m as Extract<ToAsset, { t: 'picture' }>).job.cue === cue);
   it('shipping (no toggle): no admit, the next cue armed after the live ack, its picture sent', () => {

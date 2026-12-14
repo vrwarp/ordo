@@ -1,7 +1,7 @@
 import { PICTURE_FIRST_DRAW_MS } from './picture-contract.ts';
 
 /**
- * B1's first-draw clock (design/29 b1:chain item 3; Q107, Q116.a, Q127.a; guidance 58). Pure: no Date.now(), no
+ * B1's first-draw clock (design/29 b1:chain item 3; Q107, Q116.a, Q127.a). Pure: no Date.now(), no
  * ports; the link injects the monotonic clock (`monoNow`) and a timer.
  *
  * - `go(cue)` is called in the message handler that RECEIVES the GO, before the state is applied: the receipt is
@@ -57,7 +57,7 @@ export class GiveUpClock {
 
   /**
    * The cue's first job was sent and it is not ready: arm at max(receipt, now) + 150. Never re-anchors. A
-   * scheduled GO (the hub's `at` in the future, guidance 58 1b point 5) passes `startsAt`, that time on this
+   * scheduled GO (the hub's `at` in the future) passes `startsAt`, that time on this
    * monotonic clock: the wait until then is not hold, so due = max(receipt, now, startsAt) + 150.
    */
   sent(cue: number, startsAt?: number, anchorAt?: number): void {

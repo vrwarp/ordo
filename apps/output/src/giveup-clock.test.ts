@@ -26,7 +26,7 @@ function make(o: { deadTimer?: boolean } = {}) {
   };
 }
 
-describe('B1 give-up clock (guidance 58)', () => {
+describe('B1 give-up clock', () => {
   it('due is max(receipt, sendAt) + 150', () => {
     const t = make();
     t.to(1000);

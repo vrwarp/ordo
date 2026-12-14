@@ -67,7 +67,7 @@ const stallAndRespawn = (s: WatchdogState, t: number) => {
   return { j, next };
 };
 
-describe('B1 asset-worker watchdog verdict (guidance 60, O4)', () => {
+describe('B1 asset-worker watchdog verdict (O4)', () => {
   it('is idle without a live job, however long the silence', () => {
     const s = run(initial(1), [
       { e: 'watch', gen: 1 },

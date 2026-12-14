@@ -1,5 +1,5 @@
 /**
- * B1 "Pictures on": the Q115.a causal check of arm I, read from the link trace (design/29 B1 §1.5; rebuild plan
+ * B1 "Pictures on": the Q115.a causal check of arm I, read from the link trace (ADR 0017 Q115.a;
  * Track E). Pure functions over a `LinkTraceSnapshot`, unit-tested on synthetic traces in causalcheck.test.ts.
  *
  * Q115.a (owner): a steady-state live send that waited more than one frame FAILS only if a picture job was running in
@@ -9,7 +9,7 @@
  * printed only (`permitWaitLine`), never asserted. Q118: the rule is not loosened; its known LO-hub rate is stated
  * in the PR.
  *
- * The three holes round 8 left (design/29 B1 §1.5), each closed here and pinned by a unit test with a committed
+ * The three holes round 8 left (ADR 0017 Q115.a), each closed here and pinned by a unit test with a committed
  * mutation (tools/mutations/e5-e7):
  * 1. A job span ends at the worker's REAL settle (the trace's 'jobend', sent when createImageBitmap settled and a
  *    cancelled decode's bitmap was closed), never at the link's cancel record: a cancelled in-flight decode keeps
@@ -22,10 +22,10 @@
  * the asset worker) and 'fbstart' (it started a live cue's fallback), each with `key` and `cue`; 'jobstart' and
  * 'jobend' with the worker's `JobSpan` fields (`pool`, `lane`, `gen`, `cancelled`); 'flip' (the link flipped `cue`);
  * 'respawn'. `jobKind` (the JobSpan `kind`) and `role` are REQUIRED on 'send', 'jobstart' and 'jobend'
- * (`TRACE_REQUIRED`): the check THROWS on a record without them (guidance 3 A1, 72), so a live send is judged by its
+ * (`TRACE_REQUIRED`): the check THROWS on a record without them, so a live send is judged by its
  * `role` and picture work by its `kind`, never by an order of records or a lane name.
  *
- * Per slice (O1, guidance 72 1.7): the asset worker posts each run of a picture job (`JobSlice`: a run-to-yield
+ * Per slice (O1): the asset worker posts each run of a picture job (`JobSlice`: a run-to-yield
  * slice on its thread, or a decode from its start to its settle), traced as 'slice' with the worker's `from`..`to`.
  * A picture job is picture work during a wait only while one of its runs overlaps the wait (`overlapRuns`, summed):
  * between runs it waits (a read, a permit, its turn) and holds no CPU a live job could have had. A span with no slice
@@ -45,7 +45,7 @@ import { assertNoDrops, quantile } from './flipring.ts';
 export type TraceRecord = LinkTraceRecord;
 export type TraceSnapshot = LinkTraceSnapshot;
 
-/** Throws on a 'send' without `role` or a 'jobstart'/'jobend' without `jobKind` (guidance 3 A1, 72 1.3). */
+/** Throws on a 'send' without `role` or a 'jobstart'/'jobend' without `jobKind`. */
 export function assertTraceFields(trace: TraceSnapshot, arm: string): void {
   for (const r of trace.records) {
     if (r.kind === 'send' && r.role === undefined)
@@ -67,7 +67,7 @@ export type Span = {
   endedBy: 'jobend' | 'respawn' | 'open';
   cancelled: boolean;
   /**
-   * When it really ran (guidance 72 1.7): its traced runs ('slice' records), or `[[start, end]]` when it traced none.
+   * When it really ran: its traced runs ('slice' records), or `[[start, end]]` when it traced none.
    */
   runs: [number, number][];
 };
@@ -215,7 +215,7 @@ function overlap(s: Span, a: number, b: number): number {
   return Math.max(0, Math.min(s.end, b) - Math.max(s.start, a));
 }
 
-/** How long `s` really ran within [a, b]: its runs' overlaps, summed (guidance 72 1.7). */
+/** How long `s` really ran within [a, b]: its runs' overlaps, summed. */
 export function overlapRuns(s: Pick<Span, 'runs'>, a: number, b: number): number {
   let t = 0;
   for (const [x, y] of s.runs) t += Math.max(0, Math.min(y, b) - Math.max(x, a));
@@ -226,7 +226,7 @@ export function overlapRuns(s: Pick<Span, 'runs'>, a: number, b: number): number
  * The Q115.a causal check over one window's trace. Throws when the trace dropped records (hole 3) or a record lacks
  * `role`/`jobKind`. `frameMs` is one frame (60 Hz); `skipFirst` (Q113.a, default true) leaves the window's first live
  * send out of the verdict. `takenAt` (mono, when the trace was read): a live send that never started, is not
- * superseded and is older than one frame then is an offender whatever overlaps (guidance 3 A2). `minJudged`: at
+ * superseded and is older than one frame then is an offender whatever overlaps. `minJudged`: at
  * least this many waits must be judged (no vacuous pass on an empty window; the arm passes its steady GOs - 1).
  */
 export function causalCheck(
@@ -324,13 +324,13 @@ export function causalCheck(
   };
 }
 
-/** The wait's OWN span (same key, same kind, started when the wait ended): never its own offender (guidance 72 1.4). */
+/** The wait's OWN span (same key, same kind, started when the wait ended): never its own offender. */
 function own(s: Span, w: LiveWait): boolean {
   return s.key === w.key && s.kind === w.jobKind && s.start === w.startAt;
 }
 
 /**
- * Arm I (guidance 3 A9, 72 1.8): waits no picture span explains (upload, GC, main thread) are bounded against the off
+ * Arm I: waits no picture span explains (upload, GC, main thread) are bounded against the off
  * arm: over every checked wait that is not an offender, max <= off max + 2 frames and p99 <= off p99 + 1 frame. The
  * two slacks are proposals (stated in the PR). Throws when a side judged no wait (no vacuous pass).
  */

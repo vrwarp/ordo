@@ -1,6 +1,6 @@
 ea52: the render walk misses the incoming copy and the stand-in slot. Red: packages/renderer/src/stacks.test.ts 'LayerStack.addBitmaps ... finds exactly the bitmaps not released ...'.
 Run: pnpm mutate ea52 -- npx vitest run packages/renderer/src/stacks.test.ts
-Expect: packages/renderer/src/stacks\.test\.ts > LayerStack\.addBitmaps \(B1 test mode, guidance 73 1c: the render worker walks its stacks\) > finds exactly the bitmaps not released: live, armed, queued, the incoming copy and the stand-in slot
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack\.addBitmaps \(B1 test mode: the render worker walks its stacks\) > finds exactly the bitmaps not released: live, armed, queued, the incoming copy and the stand-in slot
 
 diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
 index ccda0a8..945af2a 100644

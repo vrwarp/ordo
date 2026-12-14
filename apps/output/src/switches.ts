@@ -20,12 +20,12 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  */
 
 /**
- * Arm H's test-mode toggles (`?h=` a comma list; guidance 79 section 1.1, rebuild plan "Arm H design"), each one
+ * Arm H's test-mode toggles (`?h=` a comma list; Q140), each one
  * change of the shipping behaviour, compared run against run on one build:
  * - `order`: the next cue is armed at the GO (the order before the D4 rule: arm before the live flip is acked);
  * - `nonext`: the next cue's picture job is not sent (its stand-in and the base path's warm stay);
  * - `admit`: each GO opens the asset worker's admission window (`admit`, ADMIT_WINDOW_MS): no armed job starts or
- *   is delivered within it (the fix candidate, plan 1.2);
+ *   is delivered within it (the fix candidate);
  * - `nofill`: the service cache fill skips the picture files (a picture is read on demand when its job runs);
  * - `defer`: nothing of the next cue (its expectFlip, stand-in or picture) is sent before ADMIT_WINDOW_MS after a
  *   GO (C1-int: the armed stand-in sent at each plain GO is the candidate for the slower plain flips with pictures on).
@@ -102,7 +102,7 @@ export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwi
 export const OUTPUT_DEFAULT_WIDTH = 1920;
 export const OUTPUT_DEFAULT_HEIGHT = 1080;
 
-/** The sizes `?res=WxH` may ask for (guidance 11 Q1): anything outside is refused and the default used. */
+/** The sizes `?res=WxH` may ask for: anything outside is refused and the default used. */
 export const OUTPUT_MIN = { width: 320, height: 180 } as const;
 export const OUTPUT_MAX = { width: 7680, height: 4320 } as const;
 

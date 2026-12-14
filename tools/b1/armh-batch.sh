@@ -1,5 +1,5 @@
 #!/bin/bash
-# B1 arm H batch driver (guidance 79 section 4, rebuild plan "Arm H design"): run e2e/prerender-lo.spec.ts N times
+# B1 arm H batch driver (Q124.a, Q140): run e2e/prerender-lo.spec.ts N times
 # for one variant, one fresh hub per run, each run under the heavy lock on CPUs 0,1 (not niced), the ledger line
 # appended to <logdir>/armH-ledger.jsonl (ARMH_LEDGER overrides) (a run that fails before its summary gets a "void" line).
 #   tools/b1/armh-batch.sh <variant> <runs> [logdir]   (ARMH_DECK=pairs passes through: the deck, see the spec)

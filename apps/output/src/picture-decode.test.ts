@@ -42,7 +42,7 @@ const CAPS: AssetCaps = { rerank: true, admit: true, beats: true };
 
 assetSideContract('real', (o) => new RealAssetSide(o), CAPS);
 
-// Every asset cap is built (AB2): flipped from `it.fails` to `it` with the caps (guidance 21 section 5), so a cap
+// Every asset cap is built (AB2): flipped from `it.fails` to `it` with the caps, so a cap
 // set back to false is a failure here.
 it('every asset contract cap is built', () => {
   expect(Object.values(CAPS).every(Boolean)).toBe(true);
@@ -270,7 +270,7 @@ function bare(o: { syncDecode?: boolean; manualTimer?: boolean } = {}) {
 
 const beatsIn = (out: AssetOut[]) => out.filter((m) => m.t === 'beat') as Extract<AssetOut, { t: 'beat' }>[];
 
-describe('picture queue, second round (AB2: guidance 53, 56 B, 57)', () => {
+describe('picture queue, second round (AB2)', () => {
   it.each([Number.NaN, 0, -5, Number.POSITIVE_INFINITY, 1e9])(
     'watch with a beatMs of %s beats at a sane period',
     (ms) => {

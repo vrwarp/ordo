@@ -10,7 +10,7 @@ import {
 
 /**
  * Track B's real picture queue (`picture-decode.ts`) on a host that models the asset worker's thread on a
- * ManualClock (moved here from picture-decode.test.ts for C1-int, guidance 23 step 1, so the link's real-pair rig
+ * ManualClock (moved here from picture-decode.test.ts for C1-int, so the link's real-pair rig
  * can drive it too): the decode, the render port and the fallback's slide draw are timers; a `stall` blocks the
  * thread, so nothing (timers, messages, settles) runs until it ends.
  */

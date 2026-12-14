@@ -1,4 +1,4 @@
-gf16b: every flip from a stand-in is a cut, also over a stand-in already on screen (GateFix16's cut taken too far: the stand-in to picture refresh fade of guidance 40 is lost). Red: stacks.test.ts GateFix16 case, its second half.
+gf16b: every flip from a stand-in is a cut, also over a stand-in already on screen (GateFix16's cut taken too far: the stand-in to picture refresh fade O81 keeps is lost). Red: stacks.test.ts GateFix16 case, its second half.
 Run: pnpm mutate gf16b -- npx vitest run packages/renderer/src/stacks.test.ts
 Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 stand-in slot \(Q129 a; contract D2, D3\) > a real flip on the frame its stand-in flips is a cut: no fade from a stand-in never on screen \(GateFix16\)
 

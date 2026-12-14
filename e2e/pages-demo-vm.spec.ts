@@ -21,7 +21,7 @@ import { at, capture, settledOn } from './pptxlive.ts';
  * hub over its socket (bus 'hub', not the fallback bus); a change the hub had no time to save boots the machine on
  * the visitor's disk on the next load and keeps it; Reset demo starts again from the build's snapshot.
  *
- * A heavy deck in the demo (Q120, QD2; guidance 4 A6): the VM hub has no LibreOffice and follows the one switch, so with
+ * A heavy deck in the demo (Q120, QD2): the VM hub has no LibreOffice and follows the one switch, so with
  * pictures on the import keeps the heavy slides whole with their pre-render record; the demo makes no pictures, so the
  * deck goes live with the W33 line, the output draws the slide itself (the fallback), and nothing writes a picture.
  */

@@ -789,7 +789,7 @@ export class PrerenderStore {
         );
       const mime = h.format === 'png' ? 'image/png' : 'image/webp';
       const ref = await this.store.put(r.path, { ext: h.format, mime, hash: r.hash, bytes: r.bytes });
-      // The second read (guidance 68 step 4): the service may have started, and another upload may have landed, while
+      // The second read: the service may have started, and another upload may have landed, while
       // this one was read and stored. From here to the insert nothing awaits, so the decision and the row are one turn.
       const liveNow = this.live.mode() === 'live';
       if (liveNow && !this.serves(presentationId, key)) {

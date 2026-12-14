@@ -77,7 +77,7 @@ export type ToRender =
    */
   | { t: 'snapshot'; everyMs: number; width: number; height: number; changedOnly?: boolean }
   | { t: 'frames' }
-  /** (main → render) B1 test mode (guidance 73 1c): read the bitmap counters; answered by a 'bitmapCounts'. */
+  /** (main → render) B1 test mode: read the bitmap counters; answered by a 'bitmapCounts'. */
   | { t: 'bitmapCounts'; id: number }
   /** Main-thread watchdog tick (every 250 ms); the worker reports the longest gap as mainThreadStallMs. */
   | { t: 'tick' }
@@ -154,7 +154,7 @@ export type FromRender =
   /** A downscaled frame copy and the slide cue it shows (-1 none). */
   | { t: 'snapshot'; bitmap: ImageBitmap; cue?: number }
   /**
-   * (render → main) B1 test mode (guidance 73 1c): this worker's bitmap counters (all zero outside test mode) and
+   * (render → main) B1 test mode: this worker's bitmap counters (all zero outside test mode) and
    * `held`, the bitmaps its stacks and stand-in slots hold, counted by walking them.
    */
   | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; held: number }
@@ -292,7 +292,7 @@ export type ToAsset =
       apiPrefix: string;
       /** The output's drawing switches (`DrawingSwitches`). */
       drawing?: DrawingSwitches;
-      /** B1 (guidance 61): test mode; only then does the worker honour `stall`, and only from the main thread. */
+      /** B1: test mode; only then does the worker honour `stall`, and only from the main thread. */
       testMode?: boolean;
     }
   /** (main → asset) New channel ends after a (re)start: bitmaps go to `render`, jobs arrive on `link`. */
@@ -334,12 +334,12 @@ export type ToAsset =
    */
   | { t: 'svgRaster'; id: number; bitmap?: ImageBitmap; error?: string }
   /**
-   * B1 (guidance 63 step 4): the link's answer to a `want`: `stored` when the fill's download of `hash` has just
+   * B1: the link's answer to a `want`: `stored` when the fill's download of `hash` has just
    * been stored (read it from OPFS), false when no download of it is in flight or it failed (fetch it).
    */
   | { t: 'wanted'; n: number; hash: string; stored: boolean }
   /**
-   * (main → asset) B1 C1-int (guidance 78 P-a): the host's chaos hooks for the e2e arms, from the main thread only and
+   * (main → asset) B1 C1-int: the host's chaos hooks for the e2e arms, from the main thread only and
    * honoured only in test mode (as `stall`); a respawned worker starts without them. `pictureDelay` holds a picture
    * `ms` before its decode ('decode': a cancel meanwhile drops it; the job has not started), after its start and
    * before its decode ('run': a started decode that makes no progress, the watchdog's HUNG input, O15) or after it,
@@ -356,7 +356,7 @@ export type ToAsset =
       fallbackDelay?: number;
       fallbackFail?: boolean;
     }
-  /** (main → asset) B1 test mode (guidance 73 1c): read the bitmap counters; answered by a 'bitmapCounts'. */
+  /** (main → asset) B1 test mode: read the bitmap counters; answered by a 'bitmapCounts'. */
   | { t: 'bitmapCounts'; id: number }
   /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, rerank, admit, the stall hook, the watchdog's ping (Q146). */
   | ToAssetPicture;
@@ -368,12 +368,12 @@ export type ToAsset =
 export type AssetToMain =
   | { t: 'svgRaster'; id: number; hash: string; blob: Blob }
   /**
-   * B1 test mode (guidance 73 1c): this worker's bitmap counters (all zero outside test mode) and `cached`, the
+   * B1 test mode: this worker's bitmap counters (all zero outside test mode) and `cached`, the
    * bitmaps its caches hold (decoded images and geometry units), counted from the caches themselves.
    */
   | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; cached: number };
 
-/** B1 test mode (guidance 73 1c, apps/output/src/bitmap-count.ts): one worker's ImageBitmap counters. */
+/** B1 test mode (apps/output/src/bitmap-count.ts): one worker's ImageBitmap counters. */
 export type BitmapCountsMsg = { created: number; received: number; closed: number; transferred: number };
 
 // ---- asset -> link (port) ----
@@ -428,7 +428,7 @@ export type FromAsset =
       overCap?: number;
       lateMs?: number;
       /**
-       * B1 (guidance 56 C; diagnostics, expected never): how many times this worker's shared drawing canvas was used
+       * B1 (diagnostics, expected never): how many times this worker's shared drawing canvas was used
        * outside a draw turn, or a draw turn ended with a picture on it not yet taken (a draw split across turns, where
        * another job's draw could land on it). Cumulative since the worker started; absent while 0.
        */
@@ -524,7 +524,7 @@ export type FromAsset =
       ready?: string[];
     }
   /**
-   * B1 (guidance 63 step 4): a read missed OPFS; if the link's fill is downloading `hash`, the worker waits for it
+   * B1: a read missed OPFS; if the link's fill is downloading `hash`, the worker waits for it
    * (a short while) instead of a second GET. `n` pairs the answer (`wanted`).
    */
   | { t: 'want'; hash: string; n: number }

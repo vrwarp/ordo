@@ -87,7 +87,7 @@ export const PICTURE_MAX_WIDTH = 1920;
 export const PICTURE_MAX_HEIGHT = 1080;
 
 /**
- * A frame longer than this is a stalled frame in the flip ring (design/29 B1 §1.4). An engineering choice, not an
+ * A frame longer than this is a stalled frame in the flip ring (ADR 0017 Q111.a). An engineering choice, not an
  * owner bound: round 8 lowered it from 100 to 25 ms (605d348, lost; rebuilt); Phase 0 kept it (ADR 0017, Context).
  */
 export const RING_STALL_MS = 25;
@@ -139,7 +139,7 @@ export function worstWhat(ws: readonly ContentWhat[]): ContentWhat {
 // ---- link -> asset ----
 
 /**
- * Queue rank in the asset worker, highest first (design/29 B1 §1.2, the Q119 rank and cancel rule):
+ * Queue rank in the asset worker, highest first (ADR 0017 Decision 6, the Q119 rank and cancel rule):
  * R0 the newest live GO's fallback; R1 the newest live GO's picture; R2 the next cue's picture (its arm);
  * R3 everything else. See the header's start rule: a non-live job (R2, R3) never starts while a live job waits.
  */
@@ -266,7 +266,7 @@ export type PictureReport = {
  * The outcome of a stand-in job (added to `FromAsset` as `t: 'standIn'`). A cancelled stand-in never reports.
  * 'delivered': posted to the render worker (its slot may still refuse it: `pictureGone`). 'empty': the slide shows
  * no text (a photo-only slide, blank or transparent text): nothing was drawn or sent, so the link never flips a
- * stand-in for it and the previous slide stays until the slide is ready (Q131 a, O5; guidance 55's `empty` flag).
+ * stand-in for it and the previous slide stays until the slide is ready (Q131 a, O5; the stand-in's `empty` flag).
  */
 export type StandInReport = {
   t: 'standIn';
@@ -303,7 +303,7 @@ export type AssetBeat = {
  * job starts running (not when it is queued); 'end' when its work really settled: for a decode, the
  * createImageBitmap promise settled and, for a cancelled one, its bitmap closed; never at the link's cancel nor at
  * an admission-held delivery. `pool` names the decode permit pool ('picture' for picture jobs, 'general'
- * otherwise) and `lane` the raster lane, so a decode outside the picture pool is attributed (design/29 B1 §1.5).
+ * otherwise) and `lane` the raster lane, so a decode outside the picture pool is attributed (ADR 0017 Q115.a).
  * `job` 0 and `role` 'none': a job of main's unranked path (a slide, an image, a warm job).
  */
 export type JobSpan = {
@@ -322,7 +322,7 @@ export type JobSpan = {
 };
 
 /**
- * One run of a PICTURE job of the picture queue (after `watch`; guidance 72 1.7, O1 "the causal check reasons per
+ * One run of a PICTURE job of the picture queue (after `watch`, O1 "the causal check reasons per
  * slice"): a run-to-yield slice on the worker's thread ('run'), or a decode of it settling ('decode', from its start to
  * its settle: the decoder's own work, off this thread but on the same CPUs). `from`..`to` on the worker's monotonic
  * clock. Between runs the job waits (a read, a permit, its turn) and holds no CPU a live job could have had.
@@ -406,7 +406,7 @@ export type ToRenderPicture = FlipCue | ExpectFlip | GoSeen | { t: 'ring' };
 // ---- render -> link ----
 
 /**
- * The answer to a `flipCue`, revalidated at flip time (design/29 B1 §1.2): 'ok' when every layer's key was held
+ * The answer to a `flipCue`, revalidated at flip time (ADR 0017 Decision 2): 'ok' when every layer's key was held
  * (live, armed or queued; '' always) and the flip is scheduled; 'missing' names the keys no longer held (evicted
  * between the link's probe and the flip), NO layer flips, and the link starts their fallback at once. 'missing'
  * may name a stand-in key (the slot is empty): the link then flips nothing, the previous frame stays, trace
@@ -471,7 +471,7 @@ export type GoneRefusal = 'not-owner' | 'slot-held' | 'malformed' | 'host' | 'st
  * One record of the render flip ring. 'go': a flip requested (`flipCue` RECEIVED, not the operator's GO: the hold
  * is measured from the link trace 'go' record, never from this); 'flip': the cue presented; 'stall-run':
  * consecutive frames longer than RING_STALL_MS, run-length coalesced: `at` the first such frame's start, `frames`
- * how many, `maxDur` the longest, `totalDur` their sum (exact frame counts, design/29 B1 §1.4). For 'go' and 'flip'
+ * how many, `maxDur` the longest, `totalDur` their sum (exact frame counts, ADR 0017 Q111.a). For 'go' and 'flip'
  * `frames` is 0 and the durations 0, `flipSeq`/`go` are the FlipCue's `seq`/`go` and `what` the worst ContentWhat
  * among the cue's layers; a stall run has `cue` -1, `flipSeq` 0, `go` 0 and `what` 'other'. `drawn` (flip only):
  * the engine drew the frame the cue went live on (false: the frame was skipped, a compositor rebuilding after a

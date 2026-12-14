@@ -140,7 +140,7 @@ describe('picture steps (M9 render-seams)', () => {
   });
 
   it('a full-frame 1080 target is prepared in bands of at most 2^19 px; a turned one in the bands of before (O1)', () => {
-    // The slice cap (Q128 a, O1, guidance 56 D): a labelled run named the first band of a full-frame 1080 picture
+    // The slice cap (Q128 a, O1): a labelled run named the first band of a full-frame 1080 picture
     // ('picture-first', up to 62.5 ms on 2 CPUs) when it was one band. Bands are the one pass byte for byte except
     // at a turned picture's own edge (asset.lanes.browser.test.ts), so a turned one keeps 2^21 px a band: the
     // pictures made before, baked ones included, keep their pixels.

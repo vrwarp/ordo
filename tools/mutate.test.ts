@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parseHeader, readReport } from './mutate.mjs';
 
 /**
- * The committed B1 mutations (tools/mutations/<id>.patch, run by tools/mutate.mjs; rebuild plan section 6) stay
+ * The committed B1 mutations (tools/mutations/<id>.patch, run by tools/mutate.mjs; design/23 "B1's mutation table") stay
  * usable: each one says what it breaks and which test goes red, and still applies to the code as it stands. A
  * change that makes a mutation stale updates its patch in the same commit.
  */

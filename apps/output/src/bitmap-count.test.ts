@@ -22,7 +22,7 @@ function fakeGlobals() {
   return { g, FakeBitmap, FakeCanvas, realCloses: () => realCloses };
 }
 
-describe('installBitmapCounter (guidance 73 1c)', () => {
+describe('installBitmapCounter', () => {
   it('counts a created bitmap once and its close once', async () => {
     const f = fakeGlobals();
     const c = installBitmapCounter(f.g);

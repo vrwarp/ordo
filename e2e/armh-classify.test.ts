@@ -44,7 +44,7 @@ const picEnd = (at: number, key = 'pic|n') =>
   tr({ kind: 'jobend', mono: at, key, job: 3, jobKind: 'picture' });
 const stallRun = (at: number) => rr({ kind: 'stall-run', at, frames: 3, maxDur: 60, totalDur: 120 });
 
-describe('arm H attribution (guidance 18 Step 0, 79 section 3)', () => {
+describe('arm H attribution', () => {
   it('a wrapped trace or ring is VOID, before anything else', () => {
     const r = classifyGo(
       { go: GO, flipAt: 1200, hasRow: false },

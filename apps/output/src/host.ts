@@ -189,7 +189,7 @@ export class OutputHost {
   private logBuffer: string[] = [];
   private gens: Record<WorkerName, number> = { link: 0, render: 0, asset: 0 };
   private wireQueued = false;
-  /** Workers restarted since the last wire (guidance 61 change 3): only their channels are remade. */
+  /** Workers restarted since the last wire: only their channels are remade. */
   private wireDirty = new Set<WorkerName>();
 
   // Fallback bus carriers
@@ -1156,7 +1156,7 @@ export class OutputHost {
         this.log(`chaos: stalling the asset worker for ${ms} ms`);
         this.sup.worker<Worker>('asset')?.postMessage({ t: 'stall', ms } satisfies ToAsset);
       },
-      // The e2e arms' picture hooks (guidance 78 P-a): sent to the running asset worker only; a respawned one starts
+      // The e2e arms' picture hooks: sent to the running asset worker only; a respawned one starts
       // without them (the spec sends them again when it wants them).
       pictureDelay: (ms, stage) => this.assetChaos({ pictureDelay: { ms, stage } }),
       pictureFail: (key, atMs) => this.assetChaos({ pictureFail: key ? { key, atMs } : null }),
@@ -1223,7 +1223,7 @@ export class OutputHost {
   }
 
   /**
-   * B1 test mode (guidance 73 1c; `__ordo.bitmapCounts()`): the render and asset workers' bitmap counters, with the
+   * B1 test mode (`__ordo.bitmapCounts()`): the render and asset workers' bitmap counters, with the
    * bitmaps the renderer's stacks hold and the asset worker's caches hold (e2e/memsample.ts `bitmapBalance`).
    */
   async bitmapCounts(): Promise<{

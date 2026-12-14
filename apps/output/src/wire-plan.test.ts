@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { shouldRestart } from './picture-gate.ts';
 import { ASSET_REVIVE_MS, onGaveUp, planWire } from './wire-plan.ts';
 
-describe('planWire (guidance 61 T1)', () => {
+describe('planWire', () => {
   it('an asset restart remakes only the two asset channels', () => {
     expect(planWire(new Set(['asset']))).toEqual(['ar', 'la']);
   });
@@ -21,7 +21,7 @@ describe('planWire (guidance 61 T1)', () => {
   });
 });
 
-describe('onGaveUp (guidance 61 step 5, T6)', () => {
+describe('onGaveUp', () => {
   function rig() {
     const logs: string[] = [];
     const fatal: string[] = [];
@@ -58,7 +58,7 @@ describe('onGaveUp (guidance 61 step 5, T6)', () => {
   });
 });
 
-describe('two restart sources, one generation step (guidance 61 T5)', () => {
+describe('two restart sources, one generation step', () => {
   it('a watchdog request about the generation the Supervisor already replaced spends no budget', () => {
     let now = 0;
     const checks: (() => void)[] = [];

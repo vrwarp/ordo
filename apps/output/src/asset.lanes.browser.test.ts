@@ -149,7 +149,7 @@ describe.skipIf(!executablePath)('asset worker raster lanes in headless Chromium
     );
   }, 180_000);
 
-  it('B1 pictures (guidance 54 tests 12-13): a 1920 PNG at 3840 arrives 1920 wide with scale 2, opaque; at 1280 it arrives 1280x720, whole; a 4000x3000 PNG is refused undecoded', async () => {
+  it('B1 pictures: a 1920 PNG at 3840 arrives 1920 wide with scale 2, opaque; at 1280 it arrives 1280x720, whole; a 4000x3000 PNG is refused undecoded', async () => {
     const esbuild = await loadEsbuild();
     const [worker, page] = await Promise.all([
       bundle(esbuild, 'asset.worker.ts'),
@@ -212,7 +212,7 @@ describe.skipIf(!executablePath)('asset worker raster lanes in headless Chromium
     expect(big!.content).toBeUndefined();
   }, 120_000);
 
-  it('B1 stand-in (guidance 55 test 11): it waits for a font load sent before it, not for one sent after', async () => {
+  it('B1 stand-in: it waits for a font load sent before it, not for one sent after', async () => {
     const esbuild = await loadEsbuild();
     const [worker, page] = await Promise.all([
       bundle(esbuild, 'asset.worker.ts'),

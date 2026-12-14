@@ -13,5 +13,5 @@ index 02da60c..7066aa4 100644
 -          this.pictures.goReceived(ev.cueIndex, clk, this.link.mirror.state.live === ev.cueIndex);
 +          this.pictures.goReceived(ev.cueIndex, clk, true);
          // Pictures off (`?picture=off`, or the hub's): the trace (test mode only) still marks the GO's receipt,
-         // so arm H's off windows are measured as its on windows (guidance 79, variant a).
+         // so arm H's off windows are measured as its on windows.
          else this.trace.emit({ kind: 'go', key: '', cue: ev.cueIndex, go: ++this.offGoSeq, ...clk });
