@@ -96,8 +96,12 @@ import { APP_VERSION } from './index.ts';
 // records its picture rows in state.stalePictures and prerender.add skips a stale row (Q152; a stale client would
 // show the old picture of fixed words). The release's one bump to 0.13.0, the last commit of its pull request,
 // covers it and records the digest.
+// 0.13.0 for B1 'Pictures on' (ADR 0017), that pull request's one bump, its last commit. Main published 0.12.5
+// without it, so an operator, output or stage tab still running 0.12.5 from its cache reloads on the hub's bye
+// version rather than go on without the picture chain or the stale-picture rows above. The digest is unchanged
+// (it leaves the APP_VERSION line out).
 const RECORDED = {
-  version: '0.12.5',
+  version: '0.13.0',
   digest: '94e01e50a285c6a35f50fa04ea9098fe6e1140c558831a6a8ddee33c37e80e8d',
 };
 

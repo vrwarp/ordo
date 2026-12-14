@@ -21,6 +21,7 @@ import { screenFiles } from '../../packages/domain/src/goLive.ts';
 import type { ResolvedPlaylist } from '../../packages/domain/src/live.ts';
 import { type SeedApi, type SeedResponse, seedBothSizes } from '../../e2e/prerender-seed.ts';
 import { slideFileOf } from '../../packages/domain/src/slidefile.ts';
+import { APP_VERSION } from '../../packages/protocol/src/index.ts';
 
 const require = createRequire(new URL('../../apps/hub/package.json', import.meta.url));
 const WebSocket = require('ws') as typeof import('ws').default;
@@ -196,7 +197,7 @@ function socket(
     const msgs: { at: number; m: Record<string, unknown> }[] = [];
     ws.on('message', (d) => msgs.push({ at: performance.now(), m: JSON.parse(d.toString()) }));
     ws.once('open', () => {
-      ws.send(JSON.stringify({ v: 1, t: 'hello', appVersion: '0.12.5', role: 'operate' }));
+      ws.send(JSON.stringify({ v: 1, t: 'hello', appVersion: APP_VERSION, role: 'operate' }));
       resolve({ ws, msgs });
     });
     ws.once('error', reject);
