@@ -46,7 +46,7 @@ import {
   type PptxLoSlide,
   sweep,
   unplace,
-  WHOLE_PARSE,
+  wholeParse,
   wanted,
 } from './pptx-core.ts';
 import {
@@ -114,6 +114,12 @@ export type PptxClientOptions = {
    */
   wholeSlides?: boolean;
   /**
+   * B2 (Q24.a): with `wholeSlides`, the hub's `ORDO_PRERENDER_MOVING` answer (`HubCapabilities.prerender.moving`):
+   * heavy slides with a clip or step text are kept whole too and their records carry the live set. The scene says
+   * so (`PptxClientScene.wholeAnchored`) and the hub uses it only when its own answer is the same. Absent: false.
+   */
+  moving?: boolean;
+  /**
    * The library's faces (the operator's font service in the import worker, `fontFace.ts`; the harness's
    * library): table rows grow to their text measured as the hub measures it (`ParseOptions.fontFace`).
    * Absent: widths are estimated, as a hub with no font would.
@@ -168,6 +174,11 @@ export type PptxClientScene = {
    * before. The hub uses the scene only when its own switch is the same (D7).
    */
   wholeSlides?: true;
+  /**
+   * B2: true when parsed with `wholeSlides` and the moving gate (`PptxClientOptions.moving`); absent: without it.
+   * The hub uses the scene only when its own answer is the same (plan.md 4.2.2, `ANCHORED_REFUSAL`).
+   */
+  wholeAnchored?: true;
   /**
    * Q53 (C-SR10): how many many-point shapes (or shapes past a converter limit) the parse found on slides that may take a picture
    * (the browser's parse always runs the converter's 'detect' mode, which changes nothing it stores); absent: none. A hub that draws
@@ -412,15 +423,16 @@ export async function parsePptxScene(
 
   // 2a. The deck facts and the scan, as the hub's first pool call.
   const withLo = options.libreoffice !== false;
-  // Q24.b: heavy, eligible slides kept whole, as the hub's pool task parses them (`WHOLE_PARSE`).
+  // Q24.b: heavy, eligible slides kept whole, as the hub's pool task parses them (`wholeParse`).
   const whole = options.wholeSlides === true;
+  const anchored = whole && options.moving === true;
   const base = {
     extendBackgrounds: options.extendBackgrounds ?? true,
     transitionSounds: options.transitionSounds ?? false,
     m9Writes: M9_WRITES,
     sheets: PPTX_SHEETS,
     ...(withLo ? {} : { libreoffice: false }),
-    ...(whole ? WHOLE_PARSE : {}),
+    ...(whole ? wholeParse(anchored) : {}),
     // Q53: count the shapes a hub may draw as pictures (the output is today's: the planner is not run).
     rasters: 'detect' as const,
     newId,
@@ -506,6 +518,7 @@ export async function parsePptxScene(
     ...(over.size ? { geomOver: [...over] } : {}),
     ...(withLo ? {} : { libreoffice: false }),
     ...(whole ? { wholeSlides: true as const } : {}),
+    ...(anchored ? { wholeAnchored: true as const } : {}),
     ...(candidates > 0 ? { rasterCandidates: Math.min(100_000, candidates) } : {}),
   };
   onProgress?.(1);
@@ -564,6 +577,7 @@ export async function assemblePptxScene(
     geomFileBytes: L.geomFileBytes,
     // Q24.b: what the scene was parsed for, not what the caller of this assembly means (D7: one plan per import).
     whole: scene.wholeSlides === true,
+    anchored: scene.wholeSlides === true && scene.wholeAnchored === true,
   });
   for (const p of scene.oversized)
     core.warn('part', `${logSafe(p)} is over ${L.xmlPartBytes / MiB} MB: not read`);

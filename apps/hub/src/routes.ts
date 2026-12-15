@@ -76,7 +76,7 @@ import {
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
 import { NO_LIBREOFFICE_REFERENCE, NO_PDF_TOOLS } from './pptx/fallback.ts';
 import { planReimport } from './pptx/reimport.ts';
-import type { PptxImportOptions } from './pptx/shared.ts';
+import { movingOn, type PptxImportOptions } from './pptx/shared.ts';
 import { isActiveMime, sendFile } from './send.ts';
 import { extOf, MAX_UPLOAD_BYTES, readHead, sniff, tooLarge } from './store.ts';
 import type { HubTools } from './tools.ts';
@@ -661,7 +661,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
    */
   const capabilitiesAnswer = (): HubCapabilities => ({
     ...hub.imports.tools.capabilities(),
-    prerender: { state: hub.cfg.prerender.on ? 'on' : 'off', setting: hub.cfg.prerender.setting },
+    prerender: {
+      state: hub.cfg.prerender.on ? 'on' : 'off',
+      setting: hub.cfg.prerender.setting,
+      // B2: the hub's effective ORDO_PRERENDER_MOVING (under ORDO_PRERENDER): the browser parse lifts the anchors only then.
+      moving: movingOn(hub.cfg) ? 'on' : 'off',
+    },
   });
   /** Heavy imports (zip inflate, LibreOffice, ffmpeg) are refused while a playlist is live. */
   const assertNotLive = () => {

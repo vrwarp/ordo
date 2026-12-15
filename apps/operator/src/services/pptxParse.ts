@@ -89,6 +89,8 @@ export type ParseRequest = {
   libreoffice: boolean;
   /** Q24.b: keep heavy slides whole (`keepsSlidesWhole`); absent: no. */
   wholeSlides?: boolean;
+  /** B2: with `wholeSlides`, moving heavy slides kept whole too (`liftsAnchors`); absent: no. */
+  moving?: boolean;
   fonts: readonly Font[];
   /** A playlist is live: the deck goes to the hub without a parse here. */
   live: boolean;
@@ -165,6 +167,7 @@ export async function clientScene(
       extendBackgrounds: r.extendBackgrounds,
       libreoffice: r.libreoffice,
       wholeSlides: r.wholeSlides === true,
+      ...(r.wholeSlides === true && r.moving === true ? { moving: true } : {}),
       faces: faceFiles(r.fonts),
     };
     try {

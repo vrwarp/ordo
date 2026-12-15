@@ -13,6 +13,7 @@ import {
   isImportJob,
   isPptxName,
   keepsSlidesWhole,
+  liftsAnchors,
   PPTX_NATIVE_JOB,
   type PptxImportChoice,
   picturesOffered,
@@ -312,6 +313,8 @@ export function ImportTab() {
             libreoffice: hubHasLibreOffice(known),
             // Q24.b: heavy slides kept whole when the hub does (its last answer; unknown is no).
             wholeSlides: keepsSlidesWhole(known),
+            // B2: moving heavy slides kept whole too when the hub says so (its last answer; unknown is no).
+            moving: liftsAnchors(known),
             fonts,
             live,
             onProgress: (pct) => patchUpload(key, { frac: pct * 0.5 }),

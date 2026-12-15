@@ -32,6 +32,7 @@ import {
   WHOLE_OBJECTS_MAX,
   WHOLE_SHARE_BYTES,
   WHOLE_WITH_LIBREOFFICE,
+  wholeParse,
   wholeSlidesFor,
 } from './pptx-core.ts';
 import {
@@ -706,6 +707,7 @@ describe('the record at assemble (step 4)', () => {
       anchors?: 'own' | 'motion';
       clipIds?: string[];
       shown?: boolean;
+      anchored?: boolean;
     } = {},
   ) {
     const log = new ImportLog();
@@ -717,6 +719,7 @@ describe('the record at assemble (step 4)', () => {
       geomFileBytes: 1 << 20,
       ...(o.whole !== undefined ? { whole: o.whole } : {}),
       ...(o.anchors ? { wholeAnchors: o.anchors } : {}),
+      ...(o.anchored !== undefined ? { anchored: o.anchored } : {}),
     } as ConstructorParameters<typeof ImportCore>[0]);
     const drafts = slides.map((s, i) => ('ref' in s ? (s as Draft) : draft(s as Slide, i)));
     core.budget(drafts);
@@ -780,6 +783,18 @@ describe('the record at assemble (step 4)', () => {
     // The slides keep every object: nothing was cut for the record.
     expect(count!.objects).toHaveLength(210);
     expect(both!.pptx?.digest).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('T1b (B2): with the gate injected on, the playing slide carries its live set; off (the default) it carries none', () => {
+    const on = assembled([countSlide(0), playSlide()], { whole: true, anchored: true });
+    const [count, play] = on.slides;
+    expect(rec(count!)).toEqual({ why: ['count'], live: [] });
+    const playId = play!.objects.at(-1)!.id;
+    expect(rec(play!)).toEqual({ why: ['count'], live: [playId] });
+    for (const anchored of [false, undefined]) {
+      const off = assembled([playSlide()], { whole: true, ...(anchored === undefined ? {} : { anchored }) });
+      expect(rec(off.slides[0]!)).toBeUndefined();
+    }
   });
 
   it('T2: with the option off no slide of the same decks carries a record', () => {
@@ -955,6 +970,31 @@ describe('selectWhole: the one rule of the import core and the census model (ste
 
   it('never throws on what is not a slide', () => {
     expect(() => selectWhole(items([{ id: 'x' } as unknown as Slide]))).not.toThrow();
+  });
+
+  it('B2: a heavy slide with a step box is kept whole only with the gate (anchored) on', () => {
+    const steps = {
+      ...textObjects(1, 10, 9)[0]!,
+      paras: [{}, { hidden: true }],
+      text: 'one\ntwo',
+    } as unknown as Slide['objects'][number];
+    const stepped = slideOf(0, [...textObjects(400, 1_100, 0), steps]);
+    expect(selectWhole(items([stepped])).kept.size).toBe(0);
+    expect(selectWhole(items([stepped]), 0, { anchored: false }).kept.size).toBe(0);
+    expect([...selectWhole(items([stepped]), 0, { anchored: true }).kept]).toEqual([0]);
+  });
+
+  it('B2: wholeParse(moving) is the parse a hub and a browser share: the gate only when moving', () => {
+    expect(wholeParse(false)).toEqual({
+      wholeSlides: true,
+      wholeAnchors: WHOLE_BACKGROUND_ANCHORS,
+      wholeAnchored: false,
+    });
+    expect(wholeParse(true)).toEqual({
+      wholeSlides: true,
+      wholeAnchors: WHOLE_BACKGROUND_ANCHORS,
+      wholeAnchored: true,
+    });
   });
 });
 

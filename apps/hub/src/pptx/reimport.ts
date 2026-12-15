@@ -294,6 +294,8 @@ export type FreshDeck = {
   whole?: boolean;
   /** Q24.b: this hub keeps heavy slides whole, so a rebuilt slide gets the pre-render record it is due (`planRecord`). */
   keepsWhole?: boolean;
+  /** B2: this hub pictures moving slides (`movingOn`): the record a rebuilt slide is due carries its live set. */
+  keepsAnchored?: boolean;
   /** The clips the fresh import made (its media ids): a motion for the record's anchors, whatever the media row says. */
   clipIds?: string[];
 };
@@ -326,6 +328,7 @@ export function freshOf(b: NativeBuild, whole: boolean): FreshDeck {
     lo: b.lo,
     whole,
     ...(b.keepsWhole ? { keepsWhole: true, clipIds: [...b.clipIds] } : {}),
+    ...(b.keepsWhole && b.keepsAnchored ? { keepsAnchored: true } : {}),
   };
 }
 
@@ -580,7 +583,12 @@ export function mergeReimport(
   // Q24.b: where the hub keeps heavy slides whole, a rebuilt slide gets the record it is due. The clips of the fresh import
   // are motions; any other file answers from the hub's media row (a file it does not know counts as an anchor).
   const record = fresh.keepsWhole
-    ? recordOptions(current.kind, motion ?? (() => undefined), new Set(fresh.clipIds ?? []))
+    ? recordOptions(
+        current.kind,
+        motion ?? (() => undefined),
+        new Set(fresh.clipIds ?? []),
+        fresh.keepsAnchored === true,
+      )
     : undefined;
   const deck = deckOf(current);
   if (!deck) return { p: current, counts, lo: [] };
