@@ -6,6 +6,7 @@ import {
   parseSectionLabel,
   type Presentation,
   type Section,
+  SONG_TOOLS_ON,
   titleSectionId,
   titleSlideId,
 } from '@ordo/domain';
@@ -24,10 +25,12 @@ import { SplitPane } from '../../components/SplitPane.tsx';
 import { authoringArrangement } from '../../lib/arrangement.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
 import { useLibrary } from '../../state/library.ts';
+import { toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from './BackgroundPicker.tsx';
 import { composing } from './editorKeys.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { LookPreviews } from './LookPreviews.tsx';
+import { REFLOW_MAX, REFLOW_MIN, reflowSong } from './ops/song.ts';
 import { applyTheme, newSlideFor, resetSlideToTheme, type TextPiece, themeOf, updateSlide } from './ops.ts';
 import {
   caretPieces,
@@ -369,6 +372,8 @@ export function SongReflowEditor(props: {
         >
           <span>{p.meta.titleSlide ? '✓ Title Slide' : '+ Title Slide'}</span>
         </button>
+
+        {SONG_TOOLS_ON && !readOnly && <ReflowLines p={p} />}
 
         <span className="spacer" />
 
@@ -1229,5 +1234,45 @@ export function SongReflowEditor(props: {
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * B4 Re-flow lyrics (design/27 §11 item 16): every section joined and cut again every n lines, written to
+ * `linesPerSlide`. A section whose later slides carry their own settings is left as it is, and the toast says how
+ * many. One undo step. Shown only while `SONG_TOOLS_ON`.
+ */
+function ReflowLines({ p }: { p: Presentation }) {
+  const options = Array.from({ length: REFLOW_MAX - REFLOW_MIN + 1 }, (_, i) => REFLOW_MIN + i);
+  return (
+    <label className="row small" style={{ alignItems: 'center', gap: 6 }} data-song-tools="reflow">
+      <span className="muted">Re-flow:</span>
+      <select
+        value=""
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (!n) return;
+          let skipped = 0;
+          change((q) => {
+            const r = reflowSong(q, n);
+            skipped = r.skipped;
+            return r.p;
+          }, 'reflow');
+          if (skipped)
+            toast(
+              `${skipped} section${skipped === 1 ? '' : 's'} kept as ${skipped === 1 ? 'it is' : 'they are'}: a slide in it has its own notes, cues, sound or look.`,
+              'warn',
+            );
+        }}
+        title="Cut every section again every n lines"
+      >
+        <option value="">{p.linesPerSlide ? `${p.linesPerSlide} lines` : 'lines per slide'}</option>
+        {options.map((n) => (
+          <option key={n} value={n}>
+            {n} line{n === 1 ? '' : 's'} per slide
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

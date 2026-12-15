@@ -1,5 +1,5 @@
 import { api } from '@ordo/client';
-import { type Presentation, type Slide, strapText } from '@ordo/domain';
+import { type Presentation, SONG_TOOLS_ON, type Slide, strapText } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -16,6 +16,14 @@ import {
 } from '../../components/MidiTriggerPicker.tsx';
 import { applyNoteFormatting, handleSpeakerNoteKeyDown } from './noteEditing.ts';
 import { resetSlideToTheme, themeOf, updateSlide } from './ops.ts';
+import {
+  canSplitReveal,
+  revealInfo,
+  setTranslationBox,
+  showAllLines,
+  splitReveal,
+  translationChoices,
+} from './ops/song.ts';
 import { PptxSlideCard } from './PptxSlideCard.tsx';
 import { followReimport, isJob, rebuildsFromPptx } from './pptxJobs.ts';
 
@@ -100,6 +108,7 @@ export function SlidePanel({ slide, p, readOnly }: { slide: Slide; p: Presentati
           </select>
         </label>
       )}
+      {SONG_TOOLS_ON && <SongSlideTools slide={slide} readOnly={readOnly} />}
       {p.kind === 'slides' && (
         <div className="card col small" style={{ gap: 6, padding: 8 }}>
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -295,6 +304,69 @@ export function SlidePanel({ slide, p, readOnly }: { slide: Slide; p: Presentati
             </button>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * B4 song tools on one slide (spec-b4-songs.md §3.1, §5.1): Split reveal into slides, the reveal step it is with
+ * Show all lines, and the translation box of an imported bilingual slide (owner OQ4: imported boxes only). Each
+ * is one change (one undo step). Shown only while `SONG_TOOLS_ON`.
+ */
+export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
+  const step = revealInfo(slide);
+  const choices = translationChoices(slide);
+  const marked = choices.find((o) => o.origin?.role === 'translation');
+  const canSplit = canSplitReveal(slide);
+  if (!step && !choices.length && !canSplit) return null;
+  return (
+    <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="slide">
+      {step ? (
+        <div className="row" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+          <span data-reveal-step>
+            Reveal step: shows {step.shown} of {step.total} lines
+          </span>
+          <button
+            type="button"
+            className="small ghost"
+            disabled={readOnly}
+            onClick={() => change((q) => showAllLines(q, slide.id), 'reveal')}
+          >
+            Show all lines
+          </button>
+        </div>
+      ) : (
+        canSplit && (
+          <button
+            type="button"
+            className="small"
+            disabled={readOnly}
+            title="One slide per line or paragraph; each shows one more, in place"
+            onClick={() => change((q) => splitReveal(q, slide.id).p, 'reveal')}
+          >
+            Split reveal into slides
+          </button>
+        )
+      )}
+      {choices.length > 0 && (
+        <label className="field">
+          <span>Translation box (shown with the lyric on lower-third and stream looks)</span>
+          <select
+            value={marked?.id ?? ''}
+            disabled={readOnly}
+            onChange={(e) =>
+              change((q) => setTranslationBox(q, slide.id, e.target.value || undefined), 'translation')
+            }
+          >
+            <option value="">None</option>
+            {choices.map((t, i) => (
+              <option key={t.id} value={t.id}>
+                {i + 1}: {t.text.slice(0, 30) || '(empty)'}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
     </div>
   );
