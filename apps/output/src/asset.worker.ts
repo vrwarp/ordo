@@ -83,7 +83,14 @@ import {
   SLICE_CAP_MS,
   unhandled,
 } from './picture-contract.ts';
-import { type DecodeResult, PictureQueue, type Run, type StandInResult } from './picture-decode.ts';
+import {
+  type CompositeResult,
+  type DecodeResult,
+  type FallbackJob,
+  PictureQueue,
+  type Run,
+  type StandInResult,
+} from './picture-decode.ts';
 import { PICTURE_MAX_BYTES, pictureHead, refusePicture } from './picture-head.ts';
 import { OPAQUE_HEAD_BYTES, OpaqueFiles, opaqueImage } from './opaque.ts';
 import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
@@ -597,6 +604,71 @@ const pictures = new PictureQueue<ImageBitmap>({
       },
     });
   },
+  composite: (job, r, settled) => {
+    // B2 (ADR 0018): the live set over the picture file, drawn by the slide path in the picture chain (beside a
+    // fallback, never behind it), its content sent or dropped by the queue (`compositeOf`), never by `deliver`.
+    const slideJob: FallbackJob = { ...job.draw!, key: job.key, layer: job.layer, cueIndex: job.cue };
+    let go = false;
+    let told = false;
+    let startAt = 0;
+    const tell = (x: CompositeResult) => {
+      if (told) {
+        if (x.ok) x.drop();
+        return;
+      }
+      told = true;
+      settled(x);
+    };
+    compositeOf.set(slideJob, {
+      gen: job.gen,
+      job: job.job,
+      sink: (msg, list) =>
+        tell({
+          ok: true,
+          drawStartAt: startAt,
+          drawEndAt: monoNow(),
+          send: (role) => {
+            if (!port) throw new UnavailableError('render port not connected');
+            msg.role = role;
+            bitmaps.transferred(list);
+            port.postMessage(msg, list);
+          },
+          drop: () => {
+            for (const b of list) b.close();
+          },
+        }),
+      fail: (err) =>
+        tell({
+          ok: false,
+          // The name of the failure only: never the slide's text.
+          error: (err as Error)?.name || 'Error',
+          cause:
+            err instanceof MissingError
+              ? 'missing'
+              : err instanceof UnavailableError
+                ? 'unavailable'
+                : 'invalid',
+        }),
+    });
+    lanes.push({
+      key: job.key,
+      chain: 'picture',
+      rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
+      gate: fonts$,
+      started: () => {
+        go = r.started();
+        if (go) startAt = monoNow();
+      },
+      // Always settled, also when the lanes dropped it unstarted (GateFix13): it holds no slot for ever.
+      settled: () => tell({ ok: false, cancelled: true }),
+      run: async (steps) => {
+        if (!go) return;
+        await run(slideJob, steps, job.role === 'live' ? 'live' : 'armed');
+        // Not drawn (cancelled at a slice boundary): nothing to send.
+        tell({ ok: false, cancelled: true });
+      },
+    });
+  },
   deliverStandIn: (_job, meta, bitmap) => {
     if (!port) throw new UnavailableError('render port not connected');
     const s = pictureScale(bitmap.width, bitmap.height, width, height);
@@ -620,6 +692,20 @@ const pictures = new PictureQueue<ImageBitmap>({
 });
 /** The contract ids of the slide jobs drawn as a picture's fallback, echoed by their 'done' (contract D1). */
 const fallbackIds = new WeakMap<AssetJob, FallbackFields>();
+/**
+ * B2: the slide jobs drawn as a composite picture (`PictureJob.draw`): their picture ids (the content says
+ * `what: 'picture'`), where the drawn content goes (the picture queue sends it, holds it in an admit window or drops
+ * it) and where a failure goes (the picture's report only: no 'error' and no 'done' to the link).
+ */
+const compositeOf = new WeakMap<
+  AssetJob,
+  {
+    gen: number;
+    job: number;
+    sink: (msg: AssetToRender, list: ImageBitmap[]) => void;
+    fail: (err: unknown) => void;
+  }
+>();
 
 /**
  * The font loads sent so far, in order: a job waits for those sent before it (text never draws in a fallback
@@ -1731,9 +1817,12 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     // job, pinned with its own (handed on before the layer's older hold is let go).
     const left = [...(unitsMade?.left ?? [])];
     for (const k of leftOut) if (!left.includes(k)) left.push(k);
-    if (hold && job.kind === 'slide') lateFor(job, left, hold, approx);
-    if (units && job.kind === 'slide') keepUnits(`layer ${job.layer} ${held}`, units);
-    units = undefined;
+    // B2: a composite holds no layer's units and has no late job (its units are let go below once it is drawn).
+    if (!compositeOf.has(job)) {
+      if (hold && job.kind === 'slide') lateFor(job, left, hold, approx);
+      if (units && job.kind === 'slide') keepUnits(`layer ${job.layer} ${held}`, units);
+      units = undefined;
+    }
     // A slide whose content is past the raster budget by its drawing estimate (memoised by the draw, with the
     // effect sprites it made): health reports its time apart from the alarm's.
     const heavy =
@@ -1815,6 +1904,13 @@ function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number
     msg.job = fb.job;
     msg.gen = fb.gen;
   }
+  // B2: a composite picture is the picture's content (its ids); the picture queue sends it (`compositeOf`).
+  const cp = compositeOf.get(job);
+  if (cp) {
+    msg.what = 'picture';
+    msg.job = cp.job;
+    msg.gen = cp.gen;
+  }
   if (main.tight) {
     msg.x = main.x;
     msg.y = main.y;
@@ -1828,6 +1924,10 @@ function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number
     msg.plane = scene.plane;
     msg.videoSlot = scene.videoSlot;
     msg.videoGen = scene.videoGen;
+  }
+  if (cp) {
+    cp.sink(msg, over ? [bitmap, over] : [bitmap]);
+    return performance.now() - t0;
   }
   if (!port) {
     bitmap.close();
@@ -1845,6 +1945,11 @@ function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number
  * and logs a failed fallback draw; without them it could not tell it from another job of the same key).
  */
 function postError(job: AssetJob, err: unknown): void {
+  const cp = compositeOf.get(job);
+  if (cp) {
+    cp.fail(err);
+    return;
+  }
   const d = err instanceof DecodeError ? err : undefined;
   const ids = fallbackIds.get(job);
   post({
@@ -1872,6 +1977,8 @@ function done(
   heavy: boolean,
   unitsLeft = 0,
 ): void {
+  // B2: a composite reports through its picture report (the queue), never a 'done' of its own.
+  if (compositeOf.has(job)) return;
   const t = steps.timing();
   post({
     t: 'done',

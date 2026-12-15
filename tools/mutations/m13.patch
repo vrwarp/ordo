@@ -3,19 +3,25 @@ Run: pnpm mutate m13 -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a plain GO in a pictured service is the base path: no race, no picture message of its own \(m13, review test-honesty-2\)
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index 0eb1bac..4e3417d 100644
+index 8c37b61..f6b46b5 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -767,7 +767,7 @@ export class LinkCore {
+@@ -793,11 +793,11 @@ export class LinkCore {
      // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
      const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
      const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
--    if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
-+    if (pre && (!Array.isArray(pre.live) || pre.live.length)) return undefined;
+-    if (!pre || !Array.isArray(pre.live)) return undefined;
++    if (pre && !Array.isArray(pre.live)) return undefined;
+     // B2 (ADR 0018): a live set is drawn over the picture (a composite); an in-slide clip only when it is in the live
+     // set (else the picture would hold its poster under a playing copy).
+-    const live = pre.live.filter((x): x is string => typeof x === 'string');
+-    if (live.length !== pre.live.length) return undefined;
++    const live = ((pre?.live ?? []) as unknown[]).filter((x): x is string => typeof x === 'string');
++    if (live.length !== ((pre?.live ?? []) as unknown[]).length) return undefined;
+     if (d.video && !live.includes(d.video.objectId)) return undefined;
      // Q152: a row whose key a live text fix made stale never fits (the slide is drawn live with its fixed words).
      const fits = (r: {
-       presentationId: string;
-@@ -782,7 +782,9 @@ export class LinkCore {
+@@ -813,7 +813,9 @@ export class LinkCore {
        !r.standby &&
        !isStale(state, r);
      const row =
@@ -24,5 +30,5 @@ index 0eb1bac..4e3417d 100644
 +      (state.resolved?.prerenders ?? []).find(fits) ??
 +      (state.resolved?.prerenders?.length ? { file: '0'.repeat(64), size: 1920 } : undefined);
      if (!row) return undefined;
-     const pictureKey = `pic|${row.file}|${row.size}`;
-     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
+     let pictureKey = `pic|${row.file}|${row.size}`;
+     let draw: PicturedSlide['draw'];

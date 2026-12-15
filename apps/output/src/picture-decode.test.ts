@@ -485,3 +485,76 @@ describe('picture queue, second round (AB2)', () => {
     expect(c.delivered).toEqual([]);
   });
 });
+
+describe('B2 composite pictures (PictureJob.draw, ADR 0018)', () => {
+  const composite = (key: string, o: Parameters<typeof pictureJob>[1] = {}) =>
+    pictureJob(key, { ...o, draw: fallbackJob(key) });
+
+  it('takes the picture slot and rank, draws on the thread in slices, and is reported delivered with its draw times', () => {
+    const a = new RealAssetSide({ durationOf: (k) => (k === 'C' ? 60 : 20) });
+    a.send({ t: 'watch', gen: 0, beatMs: 1000, sliceMs: SLICE_CAP_MS });
+    a.send({ t: 'picture', job: composite('C', { rank: RANK_LIVE_PICTURE, role: 'live' }) });
+    a.send({ t: 'picture', job: pictureJob('next', { rank: RANK_NEXT_PICTURE }) });
+    a.advance(1);
+    expect(starts(a.take())).toEqual(['C']);
+    expect(a.queue.queued()).toEqual(['next']);
+    expect(a.decodes).toEqual([]);
+    a.advance(100);
+    const out = a.take();
+    expect(out.find((m) => m.t === 'picture' && m.key === 'C')).toMatchObject({
+      outcome: 'delivered',
+      decodeStartAt: expect.any(Number),
+      decodeEndAt: expect.any(Number),
+    });
+    expect(a.delivered).toEqual(['C', 'next']);
+    expect(a.composites).toEqual(['C']);
+  });
+
+  it('a cancel frees the picture slot at once, stops the draw at its next slice and never delivers late (Q151)', () => {
+    const a = new RealAssetSide({ durationOf: (k) => (k === 'C' ? 200 : 20) });
+    a.send({ t: 'watch', gen: 0, beatMs: 1000, sliceMs: SLICE_CAP_MS });
+    a.send({ t: 'picture', job: composite('C', { rank: RANK_LIVE_PICTURE, role: 'live' }) });
+    a.advance(30);
+    a.send({ t: 'cancel', keys: ['C'] });
+    a.send({ t: 'picture', job: pictureJob('P2', { rank: RANK_LIVE_PICTURE, role: 'live' }) });
+    a.advance(0);
+    expect(a.queue.inFlight()).toContain('P2');
+    a.advance(300);
+    const out = a.take();
+    expect(out.filter((m) => m.t === 'picture').map((m) => m.key)).toEqual(['P2']);
+    expect(a.delivered).toEqual(['P2']);
+    // the draw stopped within a slice of the cancel, well inside a quarter second
+    const end = out.find((m) => m.t === 'span' && m.phase === 'end' && m.key === 'C');
+    expect(end).toMatchObject({ cancelled: true });
+    expect(end && end.t === 'span' ? end.at : Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
+      30 + SLICE_CAP_MS,
+    );
+  });
+
+  it('a failed composite is reported on its picture report only', () => {
+    const a = new RealAssetSide({ failOf: (k) => (k === 'C' ? 'draw failed' : undefined) });
+    a.send({ t: 'picture', job: composite('C', { rank: RANK_LIVE_PICTURE, role: 'live' }) });
+    a.advance(100);
+    const out = a.take();
+    expect(out.filter((m) => m.t === 'picture')).toMatchObject([
+      { key: 'C', outcome: 'error', error: 'draw failed' },
+    ]);
+    expect(out.filter((m) => m.t === 'done')).toEqual([]);
+    expect(a.delivered).toEqual([]);
+  });
+
+  it('an armed composite settled inside an admit window waits for its end; cancelled meanwhile, it is dropped', () => {
+    const a = new RealAssetSide({ durationOf: () => 20 });
+    a.send({ t: 'watch', gen: 0, beatMs: 1000, sliceMs: SLICE_CAP_MS });
+    a.send({ t: 'picture', job: composite('C', { rank: RANK_NEXT_PICTURE, role: 'armed' }) });
+    a.advance(10);
+    a.send({ t: 'admit', goAt: a.now() + 20, windowMs: 100, go: 0 });
+    a.advance(40);
+    expect(a.delivered).toEqual([]);
+    expect(a.queue.heldCount()).toBe(1);
+    a.send({ t: 'cancel', keys: ['C'] });
+    a.advance(200);
+    expect(a.delivered).toEqual([]);
+    expect(a.dropped).toBe(1);
+  });
+});

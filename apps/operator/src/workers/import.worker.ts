@@ -16,6 +16,8 @@ export type ImportIn = {
   libreoffice: boolean;
   /** Q24.b: keep heavy slides whole (`PptxClientOptions.wholeSlides`); absent: no. */
   wholeSlides?: boolean;
+  /** B2: with `wholeSlides`, the anchors lifted (`PptxClientOptions.moving`); absent: no. */
+  moving?: boolean;
   /** The library's faces (`Font` rows) with the URLs their files are fetched from. */
   faces: FaceFile[];
 };
@@ -44,6 +46,7 @@ self.onmessage = async (ev: MessageEvent<ImportIn>) => {
         extendBackgrounds: m.extendBackgrounds,
         libreoffice: m.libreoffice,
         ...(m.wholeSlides === true ? { wholeSlides: true } : {}),
+        ...(m.wholeSlides === true && m.moving === true ? { moving: true } : {}),
         loadFaces: (parts) => loadDeckFaces(parts, m.faces, fetchFace),
       },
       (pct) => post({ t: 'progress', pct }),

@@ -21,7 +21,7 @@ import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { comparable, diffJson } from '../../../tools/pptx-fidelity/src/equivalence.ts';
 import { demoUsesScene } from '../../demo/src/hub.ts';
-import { type HubConfig, prerenderConfig } from '../src/config.ts';
+import { type HubConfig, prerenderConfig, prerenderMovingConfig } from '../src/config.ts';
 import type { JobCtx, JobQueue } from '../src/jobs.ts';
 import type { CpuPool } from '../src/pool.ts';
 import { type ClientSceneTaskInput, clientSceneTask } from '../src/pptx/clientScene.ts';
@@ -198,6 +198,49 @@ describe('the pool task (T2: the converter option reaches convertDeck)', () => {
       objects: s.slide.objects.map((o) => (o.type === 'text' ? o.text : o.type)),
     });
     expect(shape(convert(parts, { wholeSlides: true }))).toEqual(shape(convert(parts)));
+  });
+});
+
+describe('B2: the moving switch decided with the whole-slide plan and passed on (ORDO_PRERENDER_MOVING)', () => {
+  const askedAnchored = (calls: Call[], kind: string) => [
+    ...new Set(
+      calls
+        .filter((c) => c.kind === kind && !c.input.scan && !c.input.rescue)
+        .map((c) => ('wholeAnchored' in c.input ? c.input.wholeAnchored : undefined)),
+    ),
+  ];
+  const moving = (on: boolean): Partial<HubConfig> => ({
+    prerenderMoving: prerenderMovingConfig(on ? 'on' : 'off'),
+  });
+
+  it('on (with ORDO_PRERENDER on, no LibreOffice): the pool parse lifts the anchors; a slide with none keeps live []', async () => {
+    const hub = await hubOf({ ...prerender(true), ...moving(true), ...NO_LO });
+    const r = await runNative(hub, pictureGuardDeck(24), 'moving-on');
+    expect(askedAnchored(r.calls, 'pptx-scene')).toEqual([true]);
+    expect(r.slide.prerender).toMatchObject({ live: [] });
+  });
+
+  it('off, or ORDO_PRERENDER off: never asked', async () => {
+    for (const [name, cfg] of [
+      ['moving-off', { ...prerender(true), ...moving(false), ...NO_LO }],
+      ['prerender-off', { ...prerender(false), ...moving(true), ...NO_LO }],
+    ] as const) {
+      const hub = await hubOf(cfg);
+      const r = await runNative(hub, pictureGuardDeck(24), name);
+      expect(askedAnchored(r.calls, 'pptx-scene'), name).toEqual([undefined]);
+    }
+  });
+
+  it('a browser scene parsed with the other answer is refused and the hub parses the deck itself', async () => {
+    const parts = pictureGuardDeck(24);
+    const hub = await hubOf({ ...prerender(true), ...moving(true), ...NO_LO });
+    const plain = (await parsePptxScene(await zipped(parts), { wholeSlides: true, libreoffice: false }))
+      .scene;
+    const r = await runNative(hub, parts, 'moving-scene', { scene: plain });
+    const check = r.calls.find((c) => c.kind === 'pptx-client-scene');
+    expect(check?.input.wholeAnchored).toBe(true);
+    // Refused: the hub parsed it with its own answer.
+    expect(askedAnchored(r.calls, 'pptx-scene')).toEqual([true]);
   });
 });
 

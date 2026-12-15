@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
-import { type HubConfig, loadConfig, logPrerender, logSwitch } from './config.ts';
+import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { Collector, RefBackfill } from './collect.ts';
@@ -170,7 +170,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     {
       snapshotIntervalMs: cfg.snapshotIntervalMs,
       byRef: cfg.liveByRef,
-      prerender: cfg.prerender,
+      prerender: { ...cfg.prerender, moving: movingOn(cfg) },
     },
   );
   if (cfg.liveByRefWarning) log.warn({}, cfg.liveByRefWarning);
@@ -203,6 +203,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     live: () => live.state.mode,
     log,
     open: () => cfg.prerender.store,
+    moving: () => movingOn(cfg),
   });
   keysJob = prerenderKeys;
   // One process: the service's state is always known.

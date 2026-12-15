@@ -17,7 +17,7 @@ import {
 } from './schemas.ts';
 import { sha256Text } from './sha256.ts';
 import { jsonBytes, minimalSlide, SIZE_BUDGETS } from './size.ts';
-import { type SlideFile, SlideFileRefusal, slideFileOf } from './slidefile.ts';
+import { FILE_OBJECTS_MAX, type SlideFile, SlideFileRefusal, slideFileOf } from './slidefile.ts';
 
 /*
  * Pre-rendered slides (design/29 §1): the model every party shares, with no drawing in it. A slide that is big
@@ -184,12 +184,12 @@ export function pictureUnits(slide: Slide, cost?: CostReasons): PicturePlan {
 
 /**
  * The one gate Q24.a (a heavy slide with something that moves in it) flips. Off: a slide with an anchor is not
- * eligible, `planRecord` writes `live: []` and leaves a record that has a live set alone. On: `easyPlan` ignores
- * anchors and `planRecord` writes and refreshes `live: liveSet(slide)`. Nothing in this release turns it on; the
- * `anchored` option of `easyPlan` and `planRecord` exercises the other arm in tests, and no production caller
- * passes it.
+ * eligible, `planRecord` writes `live: []` and leaves a record that has a live set alone. On (B2, 0.14.0, ADR 0018):
+ * an anchored slide is eligible when one live draw holds its live set (`livePlan`), and `planRecord` writes and
+ * refreshes that set. It is the `auto` answer of the hub's ORDO_PRERENDER_MOVING; every production caller passes the
+ * hub's answer as `anchored`, so this constant decides only where no hub answers (tests, the census, the demo).
  */
-export const PRERENDER_ANCHORED = false;
+export const PRERENDER_ANCHORED = true;
 
 /**
  * The one gate for slide files (design/29 §1.2): a heavy slide kept as a head and pages with a bounded stand-in.
@@ -241,6 +241,11 @@ export type EasyPlan = {
   /** Every bound passed, the unfixable ones included (a box over 10,000 characters, 16 families, 64 size scales). */
   over: PictureOver[];
   counts: PicturePlan['counts'];
+  /**
+   * B2 (Q24.a): with the gate on and the slide eligible, the live set its record carries (`livePlan`); `[]` when
+   * no object anchors it (an own background only). Absent with the gate off.
+   */
+  live?: string[];
 };
 
 const NO_COUNTS: PicturePlan['counts'] = {
@@ -317,7 +322,16 @@ export function easyPlan(slide: Slide, opts: EasyOptions = {}): EasyPlan {
     const o: EasyOptions = isObj(opts) ? opts : {};
     const drawn = slideContent(slide).objects;
     const anchors = easyAnchors(slide, drawn, o);
-    const eligible = anchors.length === 0 || (o.anchored ?? PRERENDER_ANCHORED) === true;
+    const gateOn = (o.anchored ?? PRERENDER_ANCHORED) === true;
+    // B2 (Q24.a): under the gate an anchored slide is eligible only when one live draw holds every anchor and
+    // what lies above it (`livePlan`); otherwise it stays as today.
+    let live: string[] | undefined;
+    if (gateOn) {
+      const lp = anchors.length ? livePlan(slide, o) : { live: [], ok: true };
+      if (lp.ok) live = lp.live;
+    }
+    const eligible = anchors.length === 0 || live !== undefined;
+    const liveField = gateOn && live !== undefined ? { live } : {};
     const base: Slide =
       slide.prerender === undefined && drawn === slide.objects
         ? slide
@@ -327,7 +341,7 @@ export function easyPlan(slide: Slide, opts: EasyOptions = {}): EasyPlan {
       plan = pictureUnits(base);
     } catch {
       // A slide that cannot be measured (a cycle, a BigInt) is not planned.
-      return { ...none(), eligible, anchors };
+      return { ...none(), eligible, anchors, ...liveField };
     }
     let bytes = plan.counts.bytes;
     if (o.size) {
@@ -350,6 +364,7 @@ export function easyPlan(slide: Slide, opts: EasyOptions = {}): EasyPlan {
       why,
       over,
       counts: { ...plan.counts, bytes },
+      ...liveField,
     };
   } catch {
     return none();
@@ -411,14 +426,8 @@ export function planRecord(slide: Slide, opts: EasyOptions = {}): Slide {
       const { prerender: _, ...rest } = slide;
       return rest;
     }
-    let live: string[] = [];
-    if (gateOn) {
-      try {
-        live = liveSet(slide, o.reach);
-      } catch {
-        live = [];
-      }
-    }
+    // B2 (Q24.a): with the gate on, the live set `easyPlan` judged (`livePlan`: every anchor live, no tier demotion).
+    const live: string[] = gateOn ? (plan.live ?? []) : [];
     if (isObj(pre) && sameList(pre.why as unknown[], plan.why) && sameList(pre.live as unknown[], live))
       return slide;
     return { ...slide, prerender: { why: plan.why, live } };
@@ -490,18 +499,29 @@ function hasSteps(o: SlideObject): boolean {
 }
 
 /**
+ * Which anchors `liveAnchors` lists. `lyric` (default true): the lyric box is one. B2's writers pass
+ * `kind === 'song' || lyric === 'any'`, `easyAnchors`' rule (Q25.a), so a PowerPoint slide's lyric box is not
+ * live outside a song and its B1 record and key stay as they are.
+ */
+export type LiveAnchorOptions = { lyric?: boolean };
+
+/**
  * A slide's anchors, bottom first (design/29 §1.5): the lyric box, text with build steps and pictures that
  * play (an in-slide video, a motion background in the slide), at most `LIVE_PLAYING_MAX` playing and
  * `LIVE_ANCHORS_MAX` in all (past them, W24: a picture shows its still, a step-by-step text all its steps).
  */
-export function liveAnchors(slide: Pick<Slide, 'objects' | 'lyricObjectId'> & Partial<Slide>): string[] {
+export function liveAnchors(
+  slide: Pick<Slide, 'objects' | 'lyricObjectId'> & Partial<Slide>,
+  opts: LiveAnchorOptions = {},
+): string[] {
   const out: string[] = [];
   let playing = 0;
+  const lyric = opts.lyric !== false;
   for (const o of slideContent(slide).objects) {
     if (!isObj(o) || out.length >= LIVE_ANCHORS_MAX) continue;
     const id = idOf(o);
     if (!id) continue;
-    if (id === slide.lyricObjectId) out.push(id);
+    if (lyric && id === slide.lyricObjectId) out.push(id);
     else if (o.type === 'image' && isObj(o.play)) {
       if (playing < LIVE_PLAYING_MAX) {
         playing++;
@@ -545,9 +565,10 @@ function closure(
 export function liveSet(
   slide: Pick<Slide, 'objects' | 'lyricObjectId'> & Partial<Slide>,
   reach: Reach = objectReach,
+  opts: LiveAnchorOptions = {},
 ): string[] {
   const objects = slideContent(slide).objects;
-  const anchors = liveAnchors(slide);
+  const anchors = liveAnchors(slide, opts);
   if (!anchors.length) return [];
   const byId = new Map(objects.map((o) => [idOf(o), o]));
   const lyric = anchors.filter((id) => id === slide.lyricObjectId);
@@ -558,6 +579,127 @@ export function liveSet(
     if (live) return live;
   }
   return [];
+}
+
+/** Whether `easyAnchors` calls the lyric box an anchor for these options (Q25.a): in a song, or `lyric: 'any'`. */
+const lyricIsAnchor = (o: { kind?: PresentationKind; lyric?: 'song' | 'any' }): boolean =>
+  o.lyric === 'any' || o.kind === 'song';
+
+/** What one live draw over a picture may hold: the screens' live counts (`PICTURE_COUNTS`, the renderer's `CLAMP`). */
+function liveCountsFit(
+  objects: readonly SlideObject[],
+  live: ReadonlySet<string>,
+): 'objects' | 'pictures' | undefined {
+  let n = 0;
+  const pictures = new Set<string>();
+  for (const o of objects) {
+    if (!live.has(idOf(o))) continue;
+    n++;
+    if (o.type === 'image' && typeof o.mediaId === 'string') pictures.add(o.mediaId);
+  }
+  if (n > PICTURE_COUNTS.objects) return 'objects';
+  if (pictures.size > PICTURE_COUNTS.pictures) return 'pictures';
+  return undefined;
+}
+
+/** What `livePlan` found: the live set, and whether a record may carry it (else why not). */
+export type LivePlan = { live: string[]; ok: boolean; why?: 'demoted' | 'objects' | 'pictures' | 'reach' };
+
+/**
+ * The live set a B2 record carries (Q24.a, ADR 0018): the object anchors `easyAnchors` lists (the lyric box only
+ * in a song, Q25.a) and everything above that overlaps them (`liveSet`'s closure), with NO tier demotion: `ok`
+ * only when every anchor is live (more than `LIVE_ANCHORS_MAX` anchors or `LIVE_PLAYING_MAX` playing pictures
+ * would show a step from its first step or a still: `demoted`), the closure stays within `PRERENDER_LIMITS.live`
+ * (`reach`) and one live draw holds it (`PICTURE_COUNTS` objects and distinct pictures). No object anchor (an own
+ * background only): `{ live: [], ok: true }`. Pure; never throws.
+ */
+export function livePlan(slide: Slide, opts: EasyOptions = {}): LivePlan {
+  try {
+    if (!isObj(slide)) return { live: [], ok: false, why: 'reach' };
+    const o: EasyOptions = isObj(opts) ? opts : {};
+    const objects = slideContent(slide).objects;
+    const lyric = lyricIsAnchor(o);
+    const anchors: string[] = [];
+    let playing = 0;
+    for (const x of objects) {
+      if (!isObj(x)) continue;
+      const id = idOf(x);
+      if (!id) continue;
+      if (lyric && id === slide.lyricObjectId) anchors.push(id);
+      else if (x.type === 'image' && isObj(x.play)) {
+        playing++;
+        anchors.push(id);
+      } else if (hasSteps(x)) anchors.push(id);
+    }
+    if (!anchors.length) return { live: [], ok: true };
+    if (anchors.length > LIVE_ANCHORS_MAX || playing > LIVE_PLAYING_MAX)
+      return { live: [], ok: false, why: 'demoted' };
+    const live = closure(objects, new Set(anchors), typeof o.reach === 'function' ? o.reach : objectReach);
+    if (!live) return { live: [], ok: false, why: 'reach' };
+    const over = liveCountsFit(objects, new Set(live));
+    return over ? { live, ok: false, why: over } : { live, ok: true };
+  } catch {
+    return { live: [], ok: false, why: 'reach' };
+  }
+}
+
+/**
+ * Whether a stored live set still fits its slide (B2, ADR 0018), checked by every key site (the hub's keys job,
+ * the operator's bake plan and bake job) before a live-set record is keyed: the editor does not re-plan, so an
+ * edit can leave a set that no longer covers the anchors or is no longer closed, and such a record must never get
+ * a picture (it is drawn live, as today). True when (a) every object anchor (the lyric box by `kind`/`lyric`, as
+ * `livePlan`) is in `live`, within `LIVE_ANCHORS_MAX` and `LIVE_PLAYING_MAX`; (b) no object that is not live lies
+ * above a live one and overlaps it (source-over compositing is then exact); (c) one live draw holds it
+ * (`PICTURE_COUNTS`); (d) every id is a drawn object of `full`, once. `live: []` holds only with no anchor.
+ * Bounded: a list past `PRERENDER_LIMITS.live` or a slide past `FILE_OBJECTS_MAX` objects is refused unread; the
+ * cost is objects x live rect tests, run in the hub's pool or a worker, never on a live path. Pure; never throws.
+ */
+export function liveSetHolds(
+  full: Slide,
+  live: readonly string[],
+  opts: { kind?: PresentationKind; lyric?: 'song' | 'any'; reach?: Reach } = {},
+): boolean {
+  try {
+    if (!isObj(full) || !Array.isArray(live) || live.length > PRERENDER_LIMITS.live) return false;
+    const o = isObj(opts) ? opts : {};
+    const ids = new Set<string>();
+    for (const id of live) {
+      if (typeof id !== 'string' || !id || ids.has(id)) return false;
+      ids.add(id);
+    }
+    if (!Array.isArray(full.objects) || full.objects.length > FILE_OBJECTS_MAX) return false;
+    const objects = slideContent(full).objects;
+    const lyric = lyricIsAnchor(o);
+    const reach: Reach = typeof o.reach === 'function' ? o.reach : objectReach;
+    const below: Rect[] = [];
+    let seen = 0;
+    let anchors = 0;
+    let playing = 0;
+    for (const x of objects) {
+      if (!isObj(x)) continue;
+      const id = idOf(x);
+      const isLive = id !== '' && ids.has(id);
+      if (id) {
+        const anchor =
+          (lyric && id === full.lyricObjectId) || (x.type === 'image' && isObj(x.play)) || hasSteps(x);
+        if (anchor) {
+          if (!isLive) return false;
+          anchors++;
+          if (!(lyric && id === full.lyricObjectId) && x.type === 'image' && isObj(x.play)) playing++;
+        }
+      }
+      const r = isLive || below.length ? reach(x) : undefined;
+      if (isLive) {
+        seen++;
+        below.push(r as Rect);
+      } else if (r && below.some((b) => overlaps(r, b))) return false;
+    }
+    if (seen !== ids.size) return false;
+    if (anchors > LIVE_ANCHORS_MAX || playing > LIVE_PLAYING_MAX) return false;
+    return liveCountsFit(objects, ids) === undefined;
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------

@@ -17,6 +17,7 @@ import {
   hiddenCount,
   importCaps,
   keepsSlidesWhole,
+  liftsAnchors,
   loStatus,
   OPERATOR_WHOLE_WITH_LIBREOFFICE,
   wholeLine,
@@ -451,6 +452,26 @@ describe('following the reference job', () => {
     expect(referenceRunning(undefined)).toBe(false);
     expect(referenceRunning({ id: 'j', state: 'running', progress: 0 })).toBe(true);
     expect(referenceRunning({ id: 'j', state: 'failed', progress: 0 })).toBe(false);
+  });
+});
+
+describe('liftsAnchors: the browser parse keeps moving heavy slides whole only when the hub says moving on (B2)', () => {
+  const caps = (prerender: unknown, libreoffice: 'available' | 'absent' = 'absent'): HubCapabilities =>
+    ({
+      ...LEGACY_CAPABILITIES,
+      libreoffice: { state: libreoffice },
+      prerender,
+    }) as unknown as HubCapabilities;
+
+  it('is on only with the whole-slide answer and moving on; unknown, off or junk is off', () => {
+    expect(liftsAnchors(caps({ state: 'on', moving: 'on' }))).toBe(true);
+    expect(liftsAnchors(undefined)).toBe(false);
+    expect(liftsAnchors(LEGACY_CAPABILITIES)).toBe(false);
+    for (const moving of [undefined, 'off', 'ON', 1, true, null])
+      expect(liftsAnchors(caps({ state: 'on', moving })), String(moving)).toBe(false);
+    // No whole-slide plan (pictures off, or a hub with LibreOffice under Q27.b): never.
+    expect(liftsAnchors(caps({ state: 'off', moving: 'on' }))).toBe(false);
+    expect(liftsAnchors(caps({ state: 'on', moving: 'on' }, 'available'))).toBe(false);
   });
 });
 

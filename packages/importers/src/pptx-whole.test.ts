@@ -32,6 +32,7 @@ import {
   WHOLE_OBJECTS_MAX,
   WHOLE_SHARE_BYTES,
   WHOLE_WITH_LIBREOFFICE,
+  wholeParse,
   wholeSlidesFor,
 } from './pptx-core.ts';
 import {
@@ -189,6 +190,8 @@ function budgeted(
     ...(o.whole !== undefined ? { whole: o.whole } : {}),
     ...(o.heavyReserve !== undefined ? { heavyReserve: o.heavyReserve } : {}),
     ...(o.reserve !== undefined ? { reserve: o.reserve } : {}),
+    // B2 turned the gate on; these cases pin its off arm (a hub with ORDO_PRERENDER_MOVING=off), injected.
+    anchored: false,
   } as ConstructorParameters<typeof ImportCore>[0]);
   const drafts = slides.map((s, i) => ('ref' in s ? (s as Draft) : draft(s as Slide, i)));
   const simplified = core.budget(drafts);
@@ -558,7 +561,7 @@ describe('LibreOffice: the page for size no longer applies to a slide kept whole
     expect(whole.drafts[0]!.slide.objects.map((o) => o.type === 'text' && o.runs !== undefined)).toEqual(
       base.drafts[0]!.slide.objects.map((o) => o.type === 'text' && o.runs !== undefined),
     );
-    expect(easyPlan(anchored(), {}).record).toBe(false);
+    expect(easyPlan(anchored(), { anchored: false }).record).toBe(false);
   });
 });
 
@@ -706,6 +709,7 @@ describe('the record at assemble (step 4)', () => {
       anchors?: 'own' | 'motion';
       clipIds?: string[];
       shown?: boolean;
+      anchored?: boolean;
     } = {},
   ) {
     const log = new ImportLog();
@@ -717,6 +721,8 @@ describe('the record at assemble (step 4)', () => {
       geomFileBytes: 1 << 20,
       ...(o.whole !== undefined ? { whole: o.whole } : {}),
       ...(o.anchors ? { wholeAnchors: o.anchors } : {}),
+      // B2 turned the gate on; unless a case injects it, these cases pin its off arm.
+      anchored: o.anchored ?? false,
     } as ConstructorParameters<typeof ImportCore>[0]);
     const drafts = slides.map((s, i) => ('ref' in s ? (s as Draft) : draft(s as Slide, i)));
     core.budget(drafts);
@@ -782,6 +788,16 @@ describe('the record at assemble (step 4)', () => {
     expect(both!.pptx?.digest).toMatch(/^[0-9a-f]{16}$/);
   });
 
+  it('T1b (B2): with the gate injected on, the playing slide carries its live set; off it carries none', () => {
+    const on = assembled([countSlide(0), playSlide()], { whole: true, anchored: true });
+    const [count, play] = on.slides;
+    expect(rec(count!)).toEqual({ why: ['count'], live: [] });
+    const playId = play!.objects.at(-1)!.id;
+    expect(rec(play!)).toEqual({ why: ['count'], live: [playId] });
+    const off = assembled([playSlide()], { whole: true, anchored: false });
+    expect(rec(off.slides[0]!)).toBeUndefined();
+  });
+
   it('T2: with the option off no slide of the same decks carries a record', () => {
     const r = assembled([countSlide(0), bytesSlide(), bothSlide(), plainSlide(3)], { whole: false });
     for (const s of r.slides) expect(s).not.toHaveProperty('prerender');
@@ -845,7 +861,7 @@ describe('the record at assemble (step 4)', () => {
     for (const slides of decks) {
       const r = assembled(slides, { whole: true, clipIds: [] });
       for (const s of r.slides) {
-        expect(planRecord(s, { kind: r.p.kind, isMotion: (id) => id === 'never' })).toBe(s);
+        expect(planRecord(s, { kind: r.p.kind, isMotion: (id) => id === 'never', anchored: false })).toBe(s);
         n++;
       }
     }
@@ -955,6 +971,32 @@ describe('selectWhole: the one rule of the import core and the census model (ste
 
   it('never throws on what is not a slide', () => {
     expect(() => selectWhole(items([{ id: 'x' } as unknown as Slide]))).not.toThrow();
+  });
+
+  it('B2: a heavy slide with a step box is kept whole only with the gate (anchored) on', () => {
+    const steps = {
+      ...textObjects(1, 10, 9)[0]!,
+      paras: [{}, { hidden: true }],
+      text: 'one\ntwo',
+    } as unknown as Slide['objects'][number];
+    const stepped = slideOf(0, [...textObjects(400, 1_100, 0), steps]);
+    // Not given: the constant (on since B2).
+    expect([...selectWhole(items([stepped])).kept]).toEqual([0]);
+    expect(selectWhole(items([stepped]), 0, { anchored: false }).kept.size).toBe(0);
+    expect([...selectWhole(items([stepped]), 0, { anchored: true }).kept]).toEqual([0]);
+  });
+
+  it('B2: wholeParse(moving) is the parse a hub and a browser share: the gate only when moving', () => {
+    expect(wholeParse(false)).toEqual({
+      wholeSlides: true,
+      wholeAnchors: WHOLE_BACKGROUND_ANCHORS,
+      wholeAnchored: false,
+    });
+    expect(wholeParse(true)).toEqual({
+      wholeSlides: true,
+      wholeAnchors: WHOLE_BACKGROUND_ANCHORS,
+      wholeAnchored: true,
+    });
   });
 });
 

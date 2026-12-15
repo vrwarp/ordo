@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { lyricSlide, newId, type Presentation } from '@ordo/domain';
 import { APP_VERSION } from '@ordo/protocol';
 import WebSocket from 'ws';
-import { type HubConfig, type PrerenderConfig, prerenderConfig } from '../src/config.ts';
+import {
+  type HubConfig,
+  type PrerenderConfig,
+  prerenderConfig,
+  prerenderMovingConfig,
+} from '../src/config.ts';
 import { afterAll } from 'vitest';
 import { createHub, type Hub } from '../src/hub.ts';
 import { noSystemFaces } from '../src/pptx/systemFaces.ts';
@@ -72,6 +77,8 @@ export async function startHub(overrides: Partial<HubConfig> = {}): Promise<Test
   const hub = await createHub({
     minFreeBytes: testFloor(overrides),
     prerender: testPrerender(overrides),
+    // B2: pinned like `prerender` (the constant read as false), so flipping PRERENDER_ANCHORED changes no hub test.
+    prerenderMoving: overrides.prerenderMoving ?? prerenderMovingConfig(undefined, false),
     dataDir: dir,
     domain: 'localhost',
     devPin: `${OPERATE_PIN}:${EDIT_PIN}`,

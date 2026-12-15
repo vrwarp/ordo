@@ -1,7 +1,7 @@
 import { HubConnection, joinState, OutputLink } from '@ordo/client';
 import { type LiveState, type Media, expandCues, slideContent } from '@ordo/domain';
 import { CONTENT_CASES } from '@ordo/domain/content.test-util.ts';
-import { EMPTY_TELEMETRY, type FromAsset, type ToAsset, type ToRender } from '@ordo/renderer';
+import { EMPTY_TELEMETRY, type FromAsset, findSlide, type ToAsset, type ToRender } from '@ordo/renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liveState, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { OutputConfigRes } from '@ordo/protocol';
@@ -2284,7 +2284,10 @@ describe('the saved record of a window (live-by-ref)', () => {
  * B1 (design/29 b1:chain): the fixture service with every slide pre-rendered (no live set) and a 1920 picture row
  * per slide in `resolved.prerenders`; synthetic hashes.
  */
-function pictured(s: LiveState): LiveState {
+function pictured(
+  s: LiveState,
+  o: { live?: (slide: { objects: { id: string }[] }) => string[] } = {},
+): LiveState {
   const r = structuredClone(s.resolved!);
   const rows: NonNullable<typeof r.prerenders> = [];
   let n = 0;
@@ -2302,7 +2305,10 @@ function pictured(s: LiveState): LiveState {
     };
     const sl = find(r.presentations[c.presentationId]);
     if (!sl) continue;
-    (sl as { prerender?: unknown }).prerender = { why: [], live: [] };
+    (sl as { prerender?: unknown }).prerender = {
+      why: [],
+      live: o.live ? o.live(sl as { objects: { id: string }[] }) : [],
+    };
     const h = (n++).toString(16).padStart(64, '0');
     rows.push({ presentationId: c.presentationId, slideId: c.slideId, key: h, size: 1920, file: h });
   }
@@ -2382,6 +2388,53 @@ describe('link worker core: B1 pictures (C1)', () => {
       expect(gos[1]!.schedMs).toBe(0);
       expect(gos.every((r) => typeof r.rttMs === 'number')).toBe(true);
     });
+
+  it('B2: a slide with a live set is pictured as a composite: the picture job draws the live set over the picture file', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const firstId = (sl: { objects: { id: string }[] }) => (sl.objects[0] ? [sl.objects[0].id] : []);
+    const state = pictured(slideLive(0), { live: firstId });
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    t.close();
+    const jobs = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : []));
+    const live = jobs.find((j) => j.role === 'live');
+    expect(live, "the live cue's picture is sent").toBeDefined();
+    const row = state.resolved!.prerenders!.find((r) => r.slideId === state.cues[0]!.slideId)!;
+    // The key is the B1 key plus what the composite draws: never B1's bare `pic|file|size`.
+    expect(live!.key.startsWith(`pic|${row.file}|${row.size}|`)).toBe(true);
+    expect(live!.draw).toBeDefined();
+    const draw = live!.draw!;
+    expect(draw.key).toBe(live!.key);
+    expect(draw.slide.imported?.imageMediaId).toBe(`pic:${row.file}`);
+    expect(draw.images[`pic:${row.file}`]).toBe(row.file);
+    expect(draw.slide.prerender).toBeUndefined();
+    const stored = findSlide(
+      state.resolved!.presentations,
+      state.cues[0]!.presentationId!,
+      state.cues[0]!.slideId!,
+    )!.slide;
+    expect(draw.slide.objects.map((o) => o.id)).toEqual(firstId(stored as never));
+  });
+
+  it('B2: a slide with no live set keeps the B1 picture exactly (no draw, the same key)', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const state = pictured(slideLive(0));
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    t.close();
+    const live = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).find((j) => j.role === 'live')!;
+    const row = state.resolved!.prerenders!.find((r) => r.slideId === state.cues[0]!.slideId)!;
+    expect(live.key).toBe(`pic|${row.file}|${row.size}`);
+    expect(live).not.toHaveProperty('draw');
+  });
 
   it("GateFix3: a GO that moved the live cue tells the render worker at its receipt (goSeen, before the GO's plan); a GO the state ignored does not", async () => {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });

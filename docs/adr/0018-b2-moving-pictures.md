@@ -1,0 +1,78 @@
+# ADR 0018: B2 moving slides get pictures (0.14.0)
+
+## Context
+
+Status: accepted (owner decision Q24.a; the B2-B5 plan's applied defaults, recorded below as orchestrator defaults
+pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chain) and design/29 §1.5 (the live set).
+
+- B1 pictures only heavy slides in which nothing moves: a slide with step text, a playing clip in the slide, a lyric
+  box in a song or a moving own background was left out (`PRERENDER_ANCHORED` false), and an output refused any record
+  with a live set (`link-core.ts` `pictureFor`).
+- The record already had the field (`SlidePrerender.live`, at most 1,000 ids), the key already left the live set out
+  (`drawnPart`), and the bake already drew the picture without it (`BakeOptions.live`). What was missing: who writes the
+  live set, a check that a stored set still fits its slide, and a screen that draws the live set over the picture.
+
+## Decision
+
+1. **The live set.** Under the gate a heavy slide with anchors is eligible only when ONE live draw holds every anchor
+   and everything above that overlaps it (`livePlan`): no tier demotion (a step would otherwise show from its first
+   step), at most 200 live objects and 16 distinct live pictures (the screens' live counts), at most
+   `LIVE_ANCHORS_MAX` anchors and `LIVE_PLAYING_MAX` playing pictures. The lyric box is an anchor only in a song (Q25.a),
+   so a PowerPoint slide's lyric box stays in the picture and every B1 record and key stays as it was. A slide whose only
+   anchor is its own moving background keeps `live: []` (the background is its own layer). No new stored field, no
+   schema version, no migration: `planRecord` writes the existing `live`.
+2. **No stale picture.** Every key site checks `liveSetHolds(full, live, { kind })` before it keys a live-set record:
+   every anchor is live, no object that is not live lies above a live one and overlaps it, the counts hold and every id
+   is a drawn object of the slide, once. Bounded: a list past 1,000 ids or a slide past `FILE_OBJECTS_MAX` objects is
+   refused unread. The hub's keys job (in its pool) gives such a slide no key (`skipped`, never an error, and the fill
+   counts it as done so the presentation is never left dirty for it); the operator's bake plan says "moving parts
+   changed; save to plan again"; the bake job checks once more on the slide it is given and stops `stale`. The
+   composite's key on a screen adds the plan's slide key, a digest of the stored live objects and the clip's slot.
+3. **The composite.** A screen draws a live-set slide's picture as a slide job: the live set over the picture file as
+   the slide's page picture (`picturedForm`, the media id `pic:<hash>`, made by the link only, never stored, never
+   listed), clamped as any live slide. It is sent as the picture (`PictureJob.draw`, the frozen contract's one recorded
+   change), takes the picture slot and rank, and runs every B1 rule unchanged: the race with the fallback, the stand-in
+   at +150 ms, give-up, admission and the watchdog. A cancel frees the picture slot at once (Q151) and the draw stops at
+   its next slice; a late result is dropped, never delivered. A failure goes to the picture's report only. An in-slide
+   clip is composited only when it is in the live set and its media slot is held at plan time; otherwise the slide is
+   drawn live for that showing (applied default).
+4. **Import.** With the switch on, a heavy PowerPoint slide with a clip or step text is kept whole at import (inside
+   the 2 MiB share) instead of cut to the screens' counts (applied default), on the hub's parse and the browser's alike
+   (`wholeParse(moving)`). The browser's scene says so (`wholeAnchored`) and a hub with the other answer refuses it
+   (`ANCHORED_REFUSAL`, plan 4.2.2), so a cached operator tab or a hub restarted with the other value never stores
+   slides cut or whole against the hub's answer.
+5. **Save.** `PUT /presentations/:id` re-plans (`replanOnSave`, plan 4.2.4) the inline record of every slide that
+   carries one, and of a slide without one that has the same object ids in the same order as one that does (a reveal
+   sibling: B4's Split reveal copies keep the ids), with the hub's answer. An edit that adds a step box or moves an
+   object over the live set is saved with the live set it is due, never a stale one. Only while the switch is on; off,
+   the body is saved as sent. The size is the JSON size (the importer measures the stored form): a slide within a few
+   bytes of 64 KiB may gain or lose its `bytes` reason at a save, which only moves it between picture and live draw.
+6. **Switch.** `ORDO_PRERENDER_MOVING` (`auto` | `on` | `off`, auto = `PRERENDER_ANCHORED`, now true), effective only
+   under `ORDO_PRERENDER` (`movingOn`). The hub tells operators `prerender.moving` in `GET /capabilities`. Every writer
+   and reader takes the hub's answer explicitly (`anchored`), never the domain constant: the import and re-import and
+   the LibreOffice follow-up, the client parse, the keys job, a save's re-plan, goLive (`ResolveOptions.moving`) and the
+   operator's baker. `PRERENDER_ANCHORED` and `WHOLE_ANCHORED` flip together (pinned equal).
+7. **Off is today.** Off: no import keeps a moving slide whole, no save re-plans, goLive lists no picture row (stand-by
+   rows included) and no W33 line for a slide whose inline record has a live set, so it is drawn live; the keys job
+   keys every record as before B2 (no screen reads those rows), and a record with a live set is left as it is
+   (`recordIsOurs`): nothing stored is lost. A rollback to 0.13.0 leaves such records alone and its outputs refuse
+   them, as in this release with the switch off.
+
+## Recorded defaults (orchestrator, pending owner review)
+
+| Id    | Default                                                                                                              |
+| ----- | -------------------------------------------------------------------------------------------------------------------- |
+| OQ1   | Heavy PowerPoint slides with a clip or step text are kept whole at import when B2 is on (inside the 2 MiB share)     |
+| OQ2   | An in-slide video is composited only when its media slot is held at plan time; otherwise drawn live for that showing |
+| OQ3   | The off switch is a separate hub env, `ORDO_PRERENDER_MOVING` (auto = on), under `ORDO_PRERENDER`                    |
+| 4.2.4 | The hub re-plans at a save (records and reveal siblings by object ids), only with the switch on                      |
+
+## Consequences
+
+- No `PRERENDER_VERSION` bump: no stored slide's picture changes (a live-set picture is new); the digest of the drawing
+  sources is recorded at version 1. The protocol digest is recorded on the branch; `APP_VERSION` moves once at the
+  release's close.
+- A composite costs the picture's decode plus a one-turn draw of the live set (the Q142 class, at most 200 objects);
+  a 3840 window holds a 3840 composite bitmap per pictured cue. Timings and arm N memory with moving slides are the
+  next round's (deepen), as is the re-composite in place when a clip's slot arrives late.
+- `liveSetHolds` costs objects x live rect tests, in the hub's pool and the operator's workers, never on a live path.

@@ -448,7 +448,7 @@ export async function runCensus(
   log: (line: string) => void = () => {},
   opts: {
     noLibreOffice?: boolean;
-    whole?: { anchors: 'own' | 'motion' };
+    whole?: { anchors: 'own' | 'motion'; anchored?: boolean };
     rasters?: { points?: number };
   } = {},
 ): Promise<{ decks: number; unreadable: number; errors: number; slides: number }> {

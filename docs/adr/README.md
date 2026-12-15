@@ -22,3 +22,4 @@ earlier one supersedes it and says so.
 | [0015](0015-closed-manifest-live-adjustments.md) | Closed-manifest live adjustments: asset/font manifest stays closed on go-live; booth operator may skip items, arrange off-air songs, skip slides, and hotfix off-air text     |
 | [0016](0016-client-webcodecs-and-hub-remux.md)   | Client WebCodecs pre-transcode, Hub H.264 remux fast-path and non-destructive media trim                                                                                      |
 | [0017](0017-b1-picture-chain.md)                 | B1 "Pictures on" (0.13.0): screens show a 1920 picture, the live draw as fallback from the GO, a per-cue stand-in at 150 ms, a no-progress watchdog; one switch for every hub |
+| [0018](0018-b2-moving-pictures.md)               | B2 moving slides get pictures (0.14.0): the still part pictured, the live set drawn over it on screens; ORDO_PRERENDER_MOVING                                                 |

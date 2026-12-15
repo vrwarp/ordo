@@ -83,6 +83,12 @@ export type PicturedSlide = {
   h: number;
   /** The slide job of the live draw (the fallback and the stand-in draw it). */
   job: Extract<AssetJob, { kind: 'slide' }>;
+  /**
+   * B2 (ADR 0018): a composite picture: the live set drawn over the picture file (`PictureJob.draw`, keyed
+   * `pictureKey`). A new key for the same live cue (its video slot came, its live text changed) is a re-draw in
+   * place, as any key change of the cue on screen. Absent: the B1 decode of `hash`.
+   */
+  draw?: Extract<AssetJob, { kind: 'slide' }>;
   fadeMs: number;
   /** The GO's hub time (a future one is waited for: a scheduled GO). */
   at: number;
@@ -712,6 +718,7 @@ export class PictureLink implements PictureClient {
         gen: this.gen,
         job,
         go,
+        ...(s.draw ? { draw: s.draw } : {}),
       },
     });
     this.d.trace.emit({

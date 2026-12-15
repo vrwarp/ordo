@@ -217,6 +217,17 @@ export function logPrerender(c: PrerenderConfig, log: Pick<Logger, 'info' | 'war
     );
 }
 
+/**
+ * B2 (ADR 0018): whether this hub pictures slides with something moving in them (`ORDO_PRERENDER_MOVING`), only under
+ * ORDO_PRERENDER (`prerender.on`). Read from the configuration, never from `PRERENDER_ANCHORED`, so one hub answers one
+ * way for the import, a re-import, the follow-up, the keys job, a save's re-plan, the capabilities and goLive.
+ */
+export function movingOn(
+  cfg: Pick<HubConfig, 'prerender'> & Partial<Pick<HubConfig, 'prerenderMoving'>>,
+): boolean {
+  return cfg.prerender?.on === true && cfg.prerenderMoving?.on === true;
+}
+
 /** A hub switch of B2-B5 that is only on or off (no store side), read like ORDO_PRERENDER. */
 export type SwitchConfig = {
   /** What was set (`auto` when unset or not understood). */

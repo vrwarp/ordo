@@ -27,7 +27,7 @@
  * LibreOffice only, when its slide budget would store it plain or minimal and it holds no table object; no
  * failure makes one (M9, plan decision 3; the before-hub gate of decision 2 for hubs with LibreOffice).
  */
-import { easyPlan, PRERENDER_ANCHORED, planRecord } from '@ordo/domain/prerender.ts';
+import { easyPlan, planRecord } from '@ordo/domain/prerender.ts';
 import {
   type Box,
   compactSlideBytes,
@@ -180,6 +180,7 @@ export function isLight(rec: Slide, size: number, max: number = SIZE_BUDGETS.sli
 export function selectWhole(
   items: readonly WholeItem[],
   heavyReserve = 0,
+  opts: { anchored?: boolean } = {},
 ): { kept: Set<number>; cut: Map<number, WholeCut>; light: Set<number>; sizes: Map<number, number> } {
   const kept = new Set<number>();
   const cut = new Map<number, WholeCut>();
@@ -202,6 +203,8 @@ export function selectWhole(
       return;
     }
     const heavy = easyPlan(it.rec, {
+      // B2 (Q24.a): the gate the hub decided for this import (`ImportCoreOptions.anchored`); absent: the constant.
+      ...(opts.anchored !== undefined ? { anchored: opts.anchored } : {}),
       isMotion: (id) => id.startsWith(CLIP_PREFIX),
       size: (s) => (s === it.rec ? size : storedWithin(s, max)),
     });
@@ -220,14 +223,18 @@ export function selectWhole(
 
 /**
  * The converter's options for a parse that keeps heavy slides whole (`ParseOptions`): the option itself, the arm of
- * the anchor rule (`WHOLE_BACKGROUND_ANCHORS`) and Q24.a's gate (`PRERENDER_ANCHORED`, which the converter cannot
- * import: it is pure). The hub's pool task and the browser parse both spread it, so the two parse alike (D7).
+ * the anchor rule (`WHOLE_BACKGROUND_ANCHORS`) and Q24.a's gate as the hub answers it (B2: `ORDO_PRERENDER_MOVING`,
+ * `moving`; the converter is pure and imports no domain constant). With it on, a heavy slide with a clip or step text
+ * is kept whole instead of cut by the guard. The hub's pool task and the browser parse both spread it with the same
+ * hub answer, so the two parse alike (D7); the client scene says which it was parsed with (`wholeAnchored`).
  */
-export const WHOLE_PARSE = {
-  wholeSlides: true,
-  wholeAnchors: WHOLE_BACKGROUND_ANCHORS,
-  wholeAnchored: PRERENDER_ANCHORED,
-} as const;
+export function wholeParse(moving: boolean): {
+  wholeSlides: true;
+  wholeAnchors: 'own' | 'motion';
+  wholeAnchored: boolean;
+} {
+  return { wholeSlides: true, wholeAnchors: WHOLE_BACKGROUND_ANCHORS, wholeAnchored: moving === true };
+}
 
 /**
  * The report's line for the slides an import keeps whole (design 29 W1, W4; W2 for a device that cannot make pictures):
@@ -388,6 +395,11 @@ export type ImportCoreOptions = {
   /** A re-import: the bytes of the kept slides that carry a pre-render record, counted against the share. */
   heavyReserve?: number;
   /**
+   * B2 (Q24.a): the hub's `ORDO_PRERENDER_MOVING` answer for this import, with `whole`: a heavy slide with something
+   * moving in it is kept whole and its record carries its live set. Absent: `PRERENDER_ANCHORED`.
+   */
+  anchored?: boolean;
+  /**
    * Which backgrounds keep a slide from getting a record (default `WHOLE_BACKGROUND_ANCHORS`, Q25.c.b): 'motion', only
    * a video: `assemble` passes `isMotion` (the deck's clips) to `planRecord`; 'own': it passes none, so any own background
    * keeps a slide out. An option so that both arms are tested; every caller leaves the constant's answer.
@@ -414,6 +426,8 @@ export class ImportCore {
    * it with `lo`, when its tools are known) before the slides are drafted.
    */
   whole: boolean;
+  /** B2: the gate of `easyPlan`/`planRecord` for this import (`ImportCoreOptions.anchored`), set by the caller with `whole`. */
+  anchored: boolean | undefined;
   private readonly heavyReserve: number;
   private readonly wholeAnchors: 'own' | 'motion';
   /** The drafts `budget` found light (`isLight`): `assemble` does not plan their records. */
@@ -426,6 +440,7 @@ export class ImportCore {
     this.geomFileBytes = o.geomFileBytes;
     this.reserve = Number.isFinite(o.reserve) && (o.reserve ?? 0) > 0 ? o.reserve! : 0;
     this.whole = o.whole === true;
+    this.anchored = o.anchored;
     this.heavyReserve = Number.isFinite(o.heavyReserve) && (o.heavyReserve ?? 0) > 0 ? o.heavyReserve! : 0;
     this.wholeAnchors = o.wholeAnchors ?? WHOLE_BACKGROUND_ANCHORS;
   }
@@ -850,6 +865,7 @@ export class ImportCore {
         rec: d.cls === 'picture' ? d.slide : recs[i]!,
       })),
       this.heavyReserve,
+      this.anchored !== undefined ? { anchored: this.anchored } : {},
     );
     for (const i of light) this.light.add(drafts[i]!);
     const cutAt: number[] = [];
@@ -882,6 +898,7 @@ export class ImportCore {
   private writeRecords(p: Presentation, a: AssembleInput, light: ReadonlySet<string>): number {
     const opts = {
       kind: p.kind,
+      ...(this.anchored !== undefined ? { anchored: this.anchored } : {}),
       size: (s: Slide) => storedWithin(s, SIZE_BUDGETS.slideMax),
       ...(this.wholeAnchors === 'motion' ? { isMotion: (id: string) => a.clipIds.has(id) } : {}),
     };

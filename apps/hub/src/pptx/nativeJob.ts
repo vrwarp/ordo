@@ -108,6 +108,7 @@ import {
   PPTX_JOBS,
   PPTX_LIMITS,
   type PptxDeps,
+  movingOn,
   prerenderOn,
   type PptxImportOptions,
   type PptxLoSlide,
@@ -200,6 +201,8 @@ export type NativeBuild = {
   whole: number;
   /** Q24.b: whether this build kept heavy slides whole (the job's one decision, `wholeSlidesFor`). */
   keepsWhole: boolean;
+  /** B2: whether this build lifted the anchors of the whole-slide plan (`movingOn`, with `keepsWhole`). */
+  keepsAnchored?: boolean;
   /** Q53: what the picture step of shapes came to; absent when the deck held no shape it looked at. */
   rasters?: RasterCounts;
 };
@@ -519,6 +522,11 @@ class NativeImport {
     return this.core.whole;
   }
 
+  /** B2: whether this import's whole-slide plan lifts the anchors (the core's, decided with `whole`). */
+  private get anchored(): boolean {
+    return this.core.anchored === true;
+  }
+
   /**
    * Q53: the pool call's options for the pictures of shapes: 'plan' with the maker when this hub draws them, 'detect' on a hub
    * that cannot (it counts the shapes so the report can say so, and changes nothing), none otherwise (today's call).
@@ -630,6 +638,8 @@ class NativeImport {
     const lo = await this.deps.tools.recheck();
     this.core.lo = lo !== 'absent' && lo !== 'off';
     this.core.whole = wholeSlidesFor({ prerender: prerenderOn(this.deps.cfg), lo: this.lo });
+    // B2: decided with `whole`, once: the pool's parse, a browser scene's check and the import core read it.
+    this.core.anchored = this.core.whole && movingOn(this.deps.cfg);
     // Q53: who draws the pictures of many-point shapes, decided ONCE (an import never mixes two makers): the hub's own Chromium,
     // or none (LibreOffice's art as today, or today's boxes), and never for a Reset slide.
     const makerArgs = {
@@ -771,6 +781,7 @@ class NativeImport {
           file: this.deps.store.abs(sf.path),
           libreoffice: this.lo,
           ...(this.whole ? { wholeSlides: true } : {}),
+          ...(this.whole && this.anchored ? { wholeAnchored: true } : {}),
           ...(this.maker !== 'off' ? { rasters: true } : {}),
           ...(only.length ? { systemOnlyScripts: only } : {}),
         },
@@ -1181,6 +1192,7 @@ class NativeImport {
       geomBytes: this.limits.batchGeomBytes,
       ...(this.lo ? {} : { libreoffice: false }),
       ...(this.whole ? { wholeSlides: true } : {}),
+      ...(this.whole && this.anchored ? { wholeAnchored: true } : {}),
       ...this.rasterOptions(),
     };
     return {
@@ -1726,6 +1738,7 @@ class NativeImport {
       clipIds: this.clipIds,
       clipsCreated: this.clipsCreated,
       keepsWhole: this.whole,
+      ...(this.whole && this.anchored ? { keepsAnchored: true } : {}),
       ...(this.rasterCounts ? { rasters: this.rasterCounts } : {}),
     };
   }

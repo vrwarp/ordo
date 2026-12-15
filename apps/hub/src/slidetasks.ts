@@ -11,8 +11,14 @@
  *   key can never depend on drawing code (design/29 §1.2).
  */
 import { canonicalJson } from '@ordo/domain/palette.ts';
-import { type PictureInputs, pictureSource, prerenderKey, standbyId } from '@ordo/domain/prerender.ts';
-import type { Slide } from '@ordo/domain/schemas.ts';
+import {
+  liveSetHolds,
+  type PictureInputs,
+  pictureSource,
+  prerenderKey,
+  standbyId,
+} from '@ordo/domain/prerender.ts';
+import type { PresentationKind, Slide } from '@ordo/domain/schemas.ts';
 import { sha256Text } from '@ordo/domain/sha256.ts';
 import {
   SLIDE_FILE_LIMITS,
@@ -137,13 +143,26 @@ export type PrerenderKeysTaskInput = {
     pages?: Uint8Array[];
     /** The file each drawn picture decodes, by media id; null when the library lacks it. */
     media: Record<string, string | null>;
+    /** B2: the presentation's kind, for the lyric rule of `liveSetHolds` (Q25.a). */
+    kind?: PresentationKind;
   }[];
   /** The library's faces, bundled ones included. */
   fonts: { family: string; hash: string }[];
+  /**
+   * B2 (`movingOn`): true keys a slide whose inline record has a live set only while that set still fits it
+   * (`liveSetHolds`), else none (`skipped`). Absent or false: keyed as before B2 (the screens draw such a slide live
+   * whatever its rows: goLive lists none of them with the switch off, and an output before B2 refuses them).
+   */
+  moving?: boolean;
 };
 
 export type PrerenderKeysTaskOutput = {
-  keys: ({ slideId: string; key: string; standbyId: string } | { slideId: string; error: string })[];
+  keys: (
+    | { slideId: string; key: string; standbyId: string }
+    | { slideId: string; error: string }
+    /** B2: a live-set record left without a key on purpose (a stale set, switch on): not a failure. */
+    | { slideId: string; skipped: 'moving' }
+  )[];
 };
 
 export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysTaskOutput {
@@ -157,8 +176,20 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         const pages = (s.pages ?? []).map((b) => SlideFilePage.parse(JSON.parse(dec.decode(b))));
         full = slideFromFile(s.standIn, head, pages);
       }
+      const live = s.standIn.prerender?.live ?? [];
+      // B2: with the switch on, an inline live-set record is keyed only while the set fits the slide (an edit the
+      // editor did not re-plan can leave it stale): otherwise no key, so no row and no picture, never an error.
+      if (
+        live.length &&
+        s.head === undefined &&
+        input.moving === true &&
+        !liveSetHolds(full, live, { kind: s.kind })
+      ) {
+        out.push({ slideId: s.slideId, skipped: 'moving' });
+        continue;
+      }
       const inputs: PictureInputs = { mediaFile: (id) => s.media[id] ?? undefined, fonts };
-      const src = pictureSource(full, s.standIn.prerender?.live ?? [], inputs);
+      const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });
     } catch (e) {
       out.push({ slideId: s.slideId, error: e instanceof Error ? e.message : String(e) });

@@ -78,6 +78,7 @@ import {
   type PptxReferencePayload,
   type RenderCopyTaskOutput,
   mediaMotion,
+  movingOn,
   prerenderOn,
   recordOptions,
 } from './shared.ts';
@@ -777,7 +778,9 @@ export function loJob(deps: PptxDeps, env: LoJobEnv = {}): JobHandler<PptxLoPayl
     let boxesLeftOut = 0;
     // Q24.b: where the hub keeps heavy slides whole, a patched slide gets the record it is now due (with `isMotion` from the
     // hub's media row: this job has no import core and no clips of its own).
-    const record = prerenderOn(deps.cfg) ? recordOptions(p.kind, mediaMotion(deps.lib)) : undefined;
+    const record = prerenderOn(deps.cfg)
+      ? recordOptions(p.kind, mediaMotion(deps.lib), undefined, movingOn(deps.cfg))
+      : undefined;
     const counts = { art: 0, pages: 0, metafiles: 0, edited: 0, failed: 0 };
     const sections = p.sections.map((sec) => ({
       ...sec,

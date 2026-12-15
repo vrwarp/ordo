@@ -76,7 +76,8 @@ import {
 import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
 import { NO_LIBREOFFICE_REFERENCE, NO_PDF_TOOLS } from './pptx/fallback.ts';
 import { planReimport } from './pptx/reimport.ts';
-import type { PptxImportOptions } from './pptx/shared.ts';
+import { mediaMotion, movingOn, type PptxImportOptions } from './pptx/shared.ts';
+import { replanOnSave } from './prerenderplan.ts';
 import { isActiveMime, sendFile } from './send.ts';
 import { extOf, MAX_UPLOAD_BYTES, readHead, sniff, tooLarge } from './store.ts';
 import type { HubTools } from './tools.ts';
@@ -661,7 +662,12 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
    */
   const capabilitiesAnswer = (): HubCapabilities => ({
     ...hub.imports.tools.capabilities(),
-    prerender: { state: hub.cfg.prerender.on ? 'on' : 'off', setting: hub.cfg.prerender.setting },
+    prerender: {
+      state: hub.cfg.prerender.on ? 'on' : 'off',
+      setting: hub.cfg.prerender.setting,
+      // B2: the hub's effective ORDO_PRERENDER_MOVING (under ORDO_PRERENDER): the browser parse lifts the anchors only then.
+      moving: movingOn(hub.cfg) ? 'on' : 'off',
+    },
   });
   /** Heavy imports (zip inflate, LibreOffice, ffmpeg) are refused while a playlist is live. */
   const assertNotLive = () => {
@@ -758,8 +764,11 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       return !stored || stored.rev === body.rev ? presentationRefusal(stored, p) : undefined;
     });
     refuseStaleStandIns(id, p, body.rev);
-    const keys = await hub.prerenderKeys.keysFor(p);
-    const saved = lib.savePresentation(p, { expectedRev: body.rev, by: by(req), keys });
+    // B2 (plan 4.2.4): the inline records of slides that carry one, and of their reveal siblings, planned again with the
+    // hub's answer, so an edit never leaves a stale live set; off, the body as sent.
+    const planned = replanOnSave(p, { moving: movingOn(hub.cfg), isMotion: mediaMotion(lib) });
+    const keys = await hub.prerenderKeys.keysFor(planned);
+    const saved = lib.savePresentation(planned, { expectedRev: body.rev, by: by(req), keys });
     lib.emit([{ kind: 'presentation', id, rev: saved.rev, entity: saved }]);
     // Slides of a native PowerPoint import still waiting for LibreOffice get their follow-up back.
     hub.imports.pptx.followUp(saved);

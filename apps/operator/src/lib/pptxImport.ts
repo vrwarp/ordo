@@ -104,6 +104,18 @@ export function keepsSlidesWhole(
 }
 
 /**
+ * B2 (ADR 0018): whether that whole-slide parse also keeps heavy slides with something moving in them (a clip, step text)
+ * whole, from the hub's last answer (`caps.prerender.moving`, ORDO_PRERENDER_MOVING). Only 'on' is a yes, and only with
+ * `keepsSlidesWhole`; a hub that answers otherwise refuses the scene (`ANCHORED_REFUSAL`) and parses the deck itself.
+ */
+export function liftsAnchors(
+  caps: HubCapabilities | undefined,
+  withLibreOffice: boolean = OPERATOR_WHOLE_WITH_LIBREOFFICE,
+): boolean {
+  return keepsSlidesWhole(caps, withLibreOffice) && caps?.prerender?.moving === 'on';
+}
+
+/**
  * The line of the import card and the report for the slides kept whole (design 29 W1, W4; W2 for a device that cannot make
  * their pictures): static text, empty for none. The pinned copy of `keptWholeLine` (pptx-core.ts; same reason as above).
  */

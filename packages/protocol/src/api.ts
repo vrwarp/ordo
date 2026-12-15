@@ -298,8 +298,8 @@ export const HUB_TOOL_STATES = ['checking', 'available', 'absent', 'off', 'broke
  *   operator never reads the domain constant to decide for the hub: a tab of another build would disagree) and the
  *   hub's `setting` (ORDO_PRERENDER: 'auto', 'on' or 'off'). A hub from before gives no field, which reads as
  *   `{ state: 'off' }`. The picture PUT is closed (503 `prerender_off`) only for `setting` 'off'. `moving` (B2,
- *   optional): the hub's effective ORDO_PRERENDER_MOVING, whether slides with something moving get pictures; no hub
- *   sends it yet, and a missing field reads as off.
+ *   optional): the hub's effective ORDO_PRERENDER_MOVING, whether slides with something moving get pictures (and a browser
+ *   parse keeps them whole, `wholeAnchored`); a hub from before sends none, and a missing field reads as off.
  * - `pptx.pictures`: 'Pictures (LibreOffice)'; `pptx.reference`: 'Show original' drawn by LibreOffice;
  *   `pptx.referencePdf`: reference pictures from PowerPoint's own PDF export (poppler-utils only);
  *   `pptx.art`: LibreOffice draws what ordo cannot (the `pptx-lo` follow-up). Without it the import lists

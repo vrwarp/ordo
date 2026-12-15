@@ -90,6 +90,7 @@ describe('an on hub tells it (ON1)', () => {
     expect((await ed.json<HubCapabilities>('/capabilities')).prerender).toEqual({
       state: 'on',
       setting: 'on',
+      moving: 'off',
     });
     const health = (await (await fetch(`${h.url}/api/v1/health`)).json()) as Record<string, unknown>;
     expect(health.prerender).toBe('on');

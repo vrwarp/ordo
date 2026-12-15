@@ -427,6 +427,8 @@ export type SceneTaskInput = {
    * picture limit (`ParseOptions.wholeSlides`). Absent: false, the plan of before.
    */
   wholeSlides?: boolean;
+  /** B2: with `wholeSlides`, the anchors lifted (`wholeParse(true)`, `movingOn`). Absent: false. */
+  wholeAnchored?: boolean;
   /**
    * Q53 (`ParseOptions.rasters`): 'plan' writes the pictures of many-point shapes and returns their recipes in
    * `result.rasters` (at most 32 MiB a call); 'detect' only counts the shapes (a hub that cannot draw them). Absent: 'off'.
@@ -586,6 +588,8 @@ export function prerenderOn(cfg: HubConfig): boolean {
   return cfg.prerender.on === true;
 }
 
+export { movingOn } from '../config.ts';
+
 /** Whether a media file moves, as the hub's media row says (a video); undefined for a file it does not know. */
 export function mediaMotion(lib: Pick<Library, 'media'>): (mediaId: string) => boolean | undefined {
   return (id) => {
@@ -604,7 +608,13 @@ export function recordOptions(
   kind: PresentationKind | undefined,
   motion: (mediaId: string) => boolean | undefined,
   clipIds?: ReadonlySet<string>,
+  moving = false,
 ): EasyOptions {
   const isMotion = (id: string) => (clipIds?.has(id) ? true : motion(id));
-  return { ...(kind ? { kind } : {}), ...(WHOLE_BACKGROUND_ANCHORS === 'motion' ? { isMotion } : {}) };
+  return {
+    ...(kind ? { kind } : {}),
+    ...(WHOLE_BACKGROUND_ANCHORS === 'motion' ? { isMotion } : {}),
+    // B2: the hub's answer (`movingOn`), always explicit, so the domain constant never decides for a hub.
+    anchored: moving === true,
+  };
 }

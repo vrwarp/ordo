@@ -272,7 +272,7 @@ export class LiveService {
     snapshotIntervalMs: number;
     now?: () => number;
     byRef?: boolean;
-    prerender?: { on: boolean; store: boolean };
+    prerender?: { on: boolean; store: boolean; moving?: boolean };
   };
   /** ORDO_LIVE_BYREF: the snapshot and the journal name the copy instead of holding it (default on). */
   readonly byRef: boolean;
@@ -288,7 +288,7 @@ export class LiveService {
        * The hub's switch for pictures (store-2, `HubConfig.prerender`): `on` is what the Go-live picture line (W33)
        * follows, `store` false lists no picture rows and no key set. Absent: as before the switch existed.
        */
-      prerender?: { on: boolean; store: boolean };
+      prerender?: { on: boolean; store: boolean; moving?: boolean };
     },
   ) {
     this.db = db;
@@ -820,9 +820,10 @@ export class LiveService {
   }
 
   /** What the hub's switch adds to a goLive resolve: nothing when the option was not given. */
-  private pictureOptions(): { prerenderOn?: boolean; pictures?: boolean } {
+  private pictureOptions(): { prerenderOn?: boolean; pictures?: boolean; moving?: boolean } {
     const p = this.opts.prerender;
-    return p ? { prerenderOn: p.on, pictures: p.store } : {};
+    // B2: `moving` (`movingOn`) is always given with the switch, so the domain constant never decides for a hub.
+    return p ? { prerenderOn: p.on, pictures: p.store, moving: p.moving === true } : {};
   }
 
   /**

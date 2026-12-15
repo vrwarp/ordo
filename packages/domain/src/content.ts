@@ -91,6 +91,37 @@ export function slideContent(
 }
 
 /**
+ * The media id prefix of a pre-rendered slide's picture file in a pictured form (`picturedForm`): made by an
+ * output's link worker only, never stored, never given to the media listers.
+ */
+export const PICTURE_MEDIA_PREFIX = 'pic:';
+
+/**
+ * B2 (ADR 0018): what an output draws for a slide with a live set over its picture: the slide with only its live
+ * objects (`slideContent`'s drawn objects, z order kept, so on a reference-picture slide only the operator's own)
+ * and the picture file as its page picture (`imported.imageMediaId`, contain-fitted under the objects by every
+ * drawer), without the record and without the PowerPoint picture switch (so `referencePicture` is undefined),
+ * the lyric box kept only when it is live. Every other field is the slide's (the background stays its own layer).
+ * Pure; never mutates its input. Built by the output's link only; never stored and never listed for media.
+ */
+export function picturedForm(slide: Slide, live: readonly string[], pictureMediaId: string): Slide {
+  const ids = new Set(live);
+  const objects = slideContent(slide).objects.filter((o) => ids.has(o?.id));
+  const { prerender: _p, pptx, imported: _i, lyricObjectId, ...rest } = slide;
+  const out: Slide = {
+    ...rest,
+    objects,
+    imported: { fileId: pictureMediaId, page: 0, imageMediaId: pictureMediaId },
+  };
+  if (pptx) {
+    const { show: _s, ...keep } = pptx;
+    out.pptx = keep;
+  }
+  if (lyricObjectId && ids.has(lyricObjectId)) out.lyricObjectId = lyricObjectId;
+  return out;
+}
+
+/**
  * Every media id a slide draws as a picture, in drawing order and once each: its picture
  * (`slideContent`), then its image objects' media (a video's poster where the media is a video). What a
  * drawer must be given, and what it needs no more of.
