@@ -87,6 +87,7 @@ import {
   recordOptions,
 } from './shared.ts';
 import { storedPagesOf } from './textRepair.ts';
+import { type UnpictureEnv, unpictureJob } from './unpictureJob.ts';
 
 /** `savedBy` of the revisions a re-import writes. */
 export const REIMPORT_BY = 'pptx-reimport';
@@ -805,6 +806,9 @@ export function queueReimport(
     ...(req.reset ? { reset: req.reset } : {}),
     ...(req.keep ? { keep: req.keep } : {}),
     ...(req.rasters === 'off' && req.slideIds?.length ? { rasters: 'off' as const } : {}),
+    ...(req.unpicture && req.slideIds?.length === 1
+      ? { unpicture: { objectId: req.unpicture, slideId: req.slideIds[0]! } }
+      : {}),
     ...(options && Object.keys(options).length ? { options } : {}),
     ...(pageBoxes ? { pageBoxes: true } : {}),
   });
@@ -1022,7 +1026,7 @@ const zero = (presentationId: string, keptEdited = 0): PptxReimportResult => ({
  * LibreOffice follow-up and the clips' media jobs in the same transaction. Nothing is written while the
  * presentation is live-locked (the job defers itself); a re-import that changes nothing saves nothing.
  */
-export function reimportJob(deps: PptxDeps, env: NativeJobEnv = {}): JobHandler<PptxReimportPayload> {
+export function reimportJob(deps: PptxDeps, env: UnpictureEnv = {}): JobHandler<PptxReimportPayload> {
   return async (ctx) => {
     const pl = ctx.payload;
     const p0 = deps.lib.presentations.get(pl.presentationId);
@@ -1039,6 +1043,16 @@ export function reimportJob(deps: PptxDeps, env: NativeJobEnv = {}): JobHandler<
         'The presentation no longer comes from the PowerPoint file this re-import was asked for',
       );
     if (!deps.lib.getFile(pl.hash)) throw new Error('The PowerPoint file is no longer stored');
+    // B5 Part A: "Make shapes editable" of one picture (`unpictureJob.ts`).
+    if (pl.unpicture)
+      return unpictureJob(deps, ctx, env, p0, lo, {
+        deferWhileLocked,
+        deferWhileFollowUp,
+        followUpActive: (id) => followUpActive(deps, id),
+        deckOf,
+        by: REIMPORT_BY,
+        saveTries: SAVE_TRIES,
+      });
     const media = (id: string) => deps.lib.media.get(id);
     const tags: MediaTags = (id) => media(id)?.tags;
     const names: MediaNames = (id) => media(id)?.name;

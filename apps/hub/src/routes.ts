@@ -77,6 +77,7 @@ import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
 import { NO_LIBREOFFICE_REFERENCE, NO_PDF_TOOLS } from './pptx/fallback.ts';
 import { planReimport } from './pptx/reimport.ts';
 import type { PptxImportOptions } from './pptx/shared.ts';
+import { unpictureRefusal } from './pptx/unpicture.ts';
 import { isActiveMime, sendFile } from './send.ts';
 import { extOf, MAX_UPLOAD_BYTES, readHead, sniff, tooLarge } from './store.ts';
 import type { HubTools } from './tools.ts';
@@ -156,6 +157,8 @@ const PptxReimportBody = z
     keep: SlideIds.optional(),
     // Q57.d: 'Reset slide' converts the slide again without the picture step (`PptxReimportReq.rasters`).
     rasters: z.literal('off').optional(),
+    // B5 Part A: "Make shapes editable" of one picture (`PptxReimportReq.unpicture`; `unpictureRefusal`).
+    unpicture: z.string().min(1).max(200).optional(),
   })
   .strict()
   .refine((b) => b.rasters === undefined || (b.slideIds !== undefined && b.slideIds.length > 0), {
@@ -877,6 +880,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     assertPresentationUnlocked(id);
     const { fileId } = storedDeck(id);
     const body = validate(PptxReimportBody, req.body ?? {});
+    const refused = unpictureRefusal(body);
+    if (refused) throw badRequest(refused.message, refused.code);
     return reply.code(202).send(hub.imports.pptx.queueReimport(id, fileId, body, by(req)));
   });
 

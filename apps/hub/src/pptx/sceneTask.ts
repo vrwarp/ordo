@@ -27,11 +27,36 @@ import { convertDeck, rescueDeck } from '@ordo/pptx-scene';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
 import { WIDE_GEOMETRY } from '@ordo/pptx-scene/raster-wide.ts';
 import { libraryFaces } from './faces.ts';
+import type { RasterPutBack } from '@ordo/pptx-scene';
 import { M9_WRITES, PPTX_LIMITS, PPTX_SHEETS, type SceneTaskInput, type SceneTaskOutput } from './shared.ts';
 
 // The scan, the extras and shape-file naming are the import core's (`@ordo/importers`), which the client
 // parse shares: re-exported for the hub's tests and tools.
 export { CLIP_CANDIDATES, clipParts, scanDeck } from '@ordo/importers/pptx-scan.ts';
+
+/** A put-back request as the stored provenance bounds it (`RasterOrigin`): 16 hex, 1..2,048 members, at most 32 ref runs. */
+export function validPutBack(p: unknown): p is RasterPutBack {
+  if (!p || typeof p !== 'object') return false;
+  const r = p as Record<string, unknown>;
+  const int = (v: unknown, lo: number, hi: number) =>
+    Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+  if (typeof r.h !== 'string' || !/^[0-9a-f]{16}$/.test(r.h)) return false;
+  if (!int(r.n, 1, 2_048)) return false;
+  if (r.from !== 'slide' && r.from !== 'layout' && r.from !== 'master') return false;
+  if (r.refs === undefined) return true;
+  return (
+    Array.isArray(r.refs) &&
+    r.refs.length <= 32 &&
+    r.refs.every(
+      (t) =>
+        Array.isArray(t) &&
+        t.length === 3 &&
+        int(t[0], 0, 2_147_483_647) &&
+        int(t[1], 0, 100_000) &&
+        int(t[2], 1, 2_048),
+    )
+  );
+}
 
 export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
   const t0 = performance.now();
@@ -63,6 +88,10 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
     // them (`rasterStore.ts`). 'detect' counts the shapes and changes nothing.
     ...(input.rasters ? { rasters: input.rasters, rasterMaker: input.rasterMaker ?? 'page' } : {}),
     ...(input.rasters === 'plan' ? { rasterGeometry: WIDE_GEOMETRY } : {}),
+    // B5 Part A: one stored picture of shapes written as its shapes, its provenance checked again here.
+    ...(input.rasters === 'plan' && validPutBack(input.rasterPutBack)
+      ? { rasterPutBack: input.rasterPutBack }
+      : {}),
     extendBackgrounds: input.options.extendBackgrounds ?? true,
     transitionSounds: input.options.transitionSounds ?? false,
     m9Writes: M9_WRITES,

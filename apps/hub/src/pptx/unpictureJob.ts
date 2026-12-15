@@ -1,0 +1,218 @@
+/**
+ * B5 Part A, "Make shapes editable" (Q62, Q91): the `pptx-reimport` job of a request with `unpicture`
+ * (`PptxReimportPayload.unpicture`, `reimport.ts` `reimportJob` hands it here once the lock, the LibreOffice follow-up
+ * and the stored deck are checked). It converts the picture's one deck slide on the pool in put-back mode
+ * (`NativeJobEnv.putBack`: the picture plan runs, the matching run is written as its shapes, nothing is drawn, no browser
+ * is started), splices those objects into the stored slide in the picture's place (`unpicture.ts` `spliceUnpicture`,
+ * every other object and edit kept) and saves one revision by `REIMPORT_BY`. It never uses `planReimport`'s edited
+ * check: the point is to keep the edits. With `RASTER_EDIT_ON` false (`env.rasterEdit`, injected by tests) it does
+ * nothing and answers 'gone'. Nothing is written while the presentation is live-locked (the job defers itself, before
+ * the conversion and again before the save).
+ */
+import { readFileSync, statSync } from 'node:fs';
+import {
+  GEOM_FILE_MAX_BYTES,
+  GeomFile,
+  parsePathData,
+  pathDataPoints,
+  type Presentation,
+  Presentation as PresentationSchema,
+  RASTER_EDIT_ON,
+  slideBytes,
+} from '@ordo/domain';
+import { quickBytes } from '@ordo/importers/pptx-ladder.ts';
+import type { PptxReimportResult, PptxUnpictured } from '@ordo/protocol';
+import { errorMessage, HttpError, notFound } from '../errors.ts';
+import { type JobCtx, JobDeferred } from '../jobs.ts';
+import { buildNative, type NativeBuild, type NativeJobEnv } from './nativeJob.ts';
+import { logSafe } from './report.ts';
+import {
+  mediaMotion,
+  type PptxDeps,
+  type PptxNativePayload,
+  type PptxReimportPayload,
+  recordOptions,
+} from './shared.ts';
+import { spliceUnpicture, unpictureTarget } from './unpicture.ts';
+
+/** The env of a put-back job: the native env, and the feature's switch (default `RASTER_EDIT_ON`; tests inject it). */
+export type UnpictureEnv = NativeJobEnv & { rasterEdit?: boolean };
+
+/** What the job's caller lends it (`reimport.ts`'s own steps, so both jobs defer and save alike). */
+export type UnpictureSteps = {
+  deferWhileLocked: (ctx: JobCtx<PptxReimportPayload>) => never;
+  deferWhileFollowUp: () => never;
+  followUpActive: (presentationId: string) => boolean;
+  deckOf: (p: Pick<Presentation, 'source'>) => string | undefined;
+  by: string;
+  saveTries: number;
+};
+
+const answer = (presentationId: string, unpictured: PptxUnpictured, rev?: number): PptxReimportResult => ({
+  presentationId,
+  ...(rev !== undefined ? { rev } : {}),
+  regenerated: 0,
+  keptEdited: 0,
+  replaced: 0,
+  userObjects: 0,
+  unpictured,
+});
+
+/** The stored path points of a geometry file (`ShapeGeom.ref`), read bounded by `GEOM_FILE_MAX_BYTES`; 0 when unreadable. */
+function geomPointsReader(deps: PptxDeps): (ref: string) => number {
+  const seen = new Map<string, number>();
+  return (ref) => {
+    let n = seen.get(ref);
+    if (n !== undefined) return n;
+    n = 0;
+    try {
+      const f = deps.lib.getFile(ref);
+      if (f) {
+        const abs = deps.store.abs(f.path);
+        if (statSync(abs).size <= GEOM_FILE_MAX_BYTES) {
+          const g = GeomFile.safeParse(JSON.parse(readFileSync(abs, 'utf8')));
+          if (g.success) for (const p of g.data.paths) n += pathDataPoints(parsePathData(p.d));
+        }
+      }
+    } catch {
+      n = 0;
+    }
+    seen.set(ref, n);
+    return n;
+  };
+}
+
+export async function unpictureJob(
+  deps: PptxDeps,
+  ctx: JobCtx<PptxReimportPayload>,
+  env: UnpictureEnv,
+  p0: Presentation,
+  lo: boolean,
+  steps: UnpictureSteps,
+): Promise<PptxReimportResult> {
+  const pl = ctx.payload;
+  const u = pl.unpicture!;
+  if (!(env.rasterEdit ?? RASTER_EDIT_ON)) {
+    ctx.log('Make shapes editable is off on this hub: nothing changed');
+    return answer(p0.id, { refused: 'gone' });
+  }
+  const slideOf = (p: Presentation) => p.sections.flatMap((s) => s.slides).find((sl) => sl.id === u.slideId);
+  const s0 = slideOf(p0);
+  const t = s0 ? unpictureTarget(s0, u.objectId, pl.hash) : ({ refused: 'gone' } as const);
+  if ('refused' in t) {
+    ctx.log(
+      'the picture is no longer on its slide, or was not drawn from this PowerPoint file: nothing changed',
+    );
+    return answer(p0.id, { refused: 'gone' });
+  }
+  const pic = s0!.objects[t.at]!;
+  const raster = pic.origin!.raster!;
+  ctx.log(`making the shapes of a picture on deck slide ${t.index + 1} editable`);
+  // The stored slides the conversion does not build share the size budget with it (as a re-import of one slide).
+  let reserve = 0;
+  let heavyReserve = 0;
+  for (const sec of p0.sections)
+    for (const sl of sec.slides)
+      if (sl.id !== u.slideId) {
+        reserve += slideBytes(sl);
+        if (sl.prerender) heavyReserve += quickBytes(sl);
+      }
+  const nctx: JobCtx<PptxNativePayload> = {
+    id: ctx.id,
+    payload: {
+      hash: pl.hash,
+      name: p0.title,
+      ...(pl.options ? { options: pl.options } : {}),
+      ...(pl.deferrals ? { deferrals: pl.deferrals } : {}),
+      done: { media: [], ...pl.done, presentationId: p0.id },
+    },
+    signal: ctx.signal,
+    log: (m) => ctx.log(m),
+    progress: (f) => ctx.progress(0.9 * f),
+    setPayload: (np) => {
+      nctx.payload = np;
+      ctx.setPayload({ ...ctx.payload, ...(np.done ? { done: np.done } : {}) });
+    },
+  };
+  let build: NativeBuild;
+  try {
+    build = await buildNative(deps, nctx, {
+      ...env,
+      only: () => new Set([t.index]),
+      reserve,
+      heavyReserve,
+      putBack: {
+        h: raster.h,
+        n: raster.n,
+        from: raster.from,
+        ...(raster.refs ? { refs: raster.refs.map((r) => [...r] as [number, number, number]) } : {}),
+      },
+    });
+  } catch (e) {
+    if (ctx.signal.aborted || e instanceof JobDeferred) throw e;
+    throw new Error(`The PowerPoint file could not be converted again: ${logSafe(errorMessage(e), 300)}`);
+  }
+  const clips = [...new Set([...build.clipIds, ...build.clipsCreated])];
+  const fresh = build.p.sections.flatMap((s) => s.slides).find((sl) => sl.pptx?.index === t.index);
+  const put = build.putBack?.get(t.index);
+  const geomPoints = geomPointsReader(deps);
+  for (let attempt = 1; ; attempt++) {
+    const cur = deps.lib.presentations.get(p0.id);
+    if (!cur) {
+      for (const id of clips) deps.media.queue(id);
+      throw notFound('The presentation was deleted while its shapes were made editable');
+    }
+    const locked = deps.locked(cur.id);
+    if (locked || (lo && steps.followUpActive(cur.id))) {
+      for (const id of clips) deps.media.queue(id);
+      if (locked) steps.deferWhileLocked(ctx);
+      steps.deferWhileFollowUp();
+    }
+    if (steps.deckOf(cur) !== pl.hash)
+      throw new Error('The presentation was changed to another PowerPoint file');
+    const slide = slideOf(cur);
+    const r =
+      slide && fresh
+        ? spliceUnpicture(slide, fresh, put, u.objectId, {
+            deck: pl.hash,
+            geomPoints,
+            ...(build.keepsWhole
+              ? { record: recordOptions(cur.kind, mediaMotion(deps.lib), new Set(build.clipIds)) }
+              : {}),
+          })
+        : ({ refused: slide ? 'changed' : 'gone' } as const);
+    if ('refused' in r) {
+      for (const id of clips) deps.media.queue(id);
+      ctx.log(`the picture stays a picture (${r.refused}): nothing changed`);
+      return answer(cur.id, { refused: r.refused });
+    }
+    const next: Presentation = {
+      ...cur,
+      sections: cur.sections.map((sec) => ({
+        ...sec,
+        slides: sec.slides.map((sl) => (sl.id === u.slideId ? r.slide : sl)),
+      })),
+    };
+    const parsed = PresentationSchema.parse(next);
+    try {
+      const saved = deps.lib.db.transaction(() => {
+        const s = deps.lib.savePresentation(parsed, { expectedRev: cur.rev, by: steps.by });
+        for (const id of clips) deps.media.queue(id);
+        return s;
+      })();
+      deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
+      ctx.log(
+        `the picture is ${r.shapes} shape(s) again` +
+          (r.placed === 'imported'
+            ? ' (where they were imported: the picture had been resized or turned)'
+            : '') +
+          `; revision ${saved.rev}`,
+      );
+      ctx.progress(1);
+      return answer(saved.id, { shapes: r.shapes, placed: r.placed }, saved.rev);
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 409 && attempt < steps.saveTries) continue;
+      throw e;
+    }
+  }
+}

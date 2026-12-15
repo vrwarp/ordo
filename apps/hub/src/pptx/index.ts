@@ -170,7 +170,9 @@ export class PptxImports {
 
 /** A re-import request compared by what it asks (the order of the ids does not matter). */
 function requestKey(
-  r: Pick<PptxReimportPayload, 'slideIds' | 'reset' | 'keep' | 'pageBoxes' | 'rasters'>,
+  r: Pick<PptxReimportPayload, 'slideIds' | 'reset' | 'keep' | 'pageBoxes' | 'rasters'> & {
+    unpicture?: string | { objectId?: unknown };
+  },
 ): string {
   const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(String))].sort() : null);
   // A queued Reset slide (rasters 'off') is never returned for a whole Re-import, nor the other way round (Q57.d, Q67).
@@ -180,6 +182,8 @@ function requestKey(
     ids(r.keep),
     r.pageBoxes === true,
     r.rasters === 'off',
+    // B5 Part A: "Make shapes editable" of one picture is a request of its own.
+    typeof r.unpicture === 'string' ? r.unpicture : (r.unpicture?.objectId ?? null),
   ]);
 }
 
