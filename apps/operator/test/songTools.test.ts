@@ -185,6 +185,26 @@ describe('Split reveal into slides', () => {
     expect(showAllLines(p0, 's1')).toBe(p0);
   });
 
+  it("revealCopy keeps the object ids in the same order as the source (track P: a reveal sibling is a no-record slide whose object-id list equals, in order, a recorded slide's)", () => {
+    const order = ['z', 'lyr', 'a', 'm'];
+    const src: Slide = {
+      ...full,
+      objects: [
+        text('z', 'Zeta'),
+        lyric,
+        text('a', 'Alpha', { box: box(10, 10, 100, 100) }),
+        text('m', 'Mid'),
+      ],
+    };
+    expect(revealCopy(src).objects.map((o) => o.id)).toEqual(order);
+    const split = slides(splitReveal(pres([src]), 's1').p);
+    expect(split.length).toBeGreaterThan(1);
+    for (const s of split) expect(s.objects.map((o) => o.id)).toEqual(order);
+    // The copies carry no record; the recorded step 0 is the sibling they match.
+    expect(split[0]!.prerender).toBeDefined();
+    for (const s of split.slice(1)) expect(s.prerender).toBeUndefined();
+  });
+
   it('revealCopy never shares nested objects with the slide it copies', () => {
     const c = revealCopy(full);
     expect(c.objects[0]).not.toBe(full.objects[0]);
