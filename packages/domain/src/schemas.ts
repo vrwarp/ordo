@@ -84,6 +84,21 @@ export type Box = z.infer<typeof Box>;
 /** A drop shadow: offset, blur and colour (TextStyle, runs, and later shapes and pictures). */
 export const Shadow = z.object({ dx: coord, dy: coord, blur: length, color: Rgba });
 export type Shadow = z.infer<typeof Shadow>;
+/**
+ * B5 Part B: a picture's reflection (PowerPoint's `a:reflection`, the mirror presets only): a copy of the picture
+ * flipped about its bottom edge, `dist` below it, blurred by `blur` (σ = blur / √6, as a shadow), its alpha fading
+ * from `stA` at `stPos` to `endA` at `endPos` (shares of the box height; nothing past `endPos`). Older builds strip
+ * it and draw the picture plain.
+ */
+export const Reflection = z.object({
+  dist: length,
+  blur: length,
+  stA: z.number().min(0).max(1),
+  stPos: z.number().min(0).max(1),
+  endA: z.number().min(0).max(1),
+  endPos: z.number().min(0).max(1),
+});
+export type Reflection = z.infer<typeof Reflection>;
 /** A glow around text (a blurred copy with no offset). */
 export const Glow = z.object({ radius: length, color: Rgba });
 export type Glow = z.infer<typeof Glow>;
@@ -613,6 +628,13 @@ export const ImageObject = z.object({
   mask: ShapeGeom.optional(),
   shadow: Shadow.optional(),
   softEdge: length.optional(),
+  /**
+   * B5 Part B (owner OQ1): the picture's reflection and inner shadow from PowerPoint (`PICTURE_FX_ON`). Optional,
+   * no migration; a malformed value is dropped rather than failing the slide, and an older build strips both and
+   * draws the picture plain.
+   */
+  reflection: Reflection.optional().catch(undefined),
+  innerShadow: Shadow.optional().catch(undefined),
   /** M9: the picture's 3-D look (a bevelled or turned picture frame). */
   look3d: Look3d.optional().catch(undefined),
   /**
