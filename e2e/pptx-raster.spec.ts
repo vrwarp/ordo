@@ -335,8 +335,16 @@ test('Make shapes editable: the picture of 8 shapes comes back as shapes in its 
     // The editor: select the picture, press the button.
     await openEditor(page, PORT, id);
     await openSlide(page, 1);
-    await clickObject(page, picture as never);
-    const button = page.getByRole('button', { name: 'Make shapes editable' });
+    await expect(async () => {
+      await clickObject(page, picture as never);
+      expect((await editorState(page)).objectId).toBe(picture!.id);
+    }).toPass({ timeout: 15_000 });
+    // The Object tab of the inspector drawer (closed by default on a desktop).
+    const drawer = page.getByLabel('Inspector drawer');
+    if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Tune', exact: true }).click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button', { name: 'Object', exact: true }).click();
+    const button = drawer.getByRole('button', { name: 'Make shapes editable' });
     await expect(button).toBeEnabled();
     await button.click();
     await editorAt(page, edited.rev + 1);

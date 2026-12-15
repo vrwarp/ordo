@@ -10,6 +10,10 @@ import {
   solid,
   sp,
 } from '@ordo/pptx-scene/test-util.ts';
+import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
+import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import { WORDART_ON } from '@ordo/domain/wordart.ts';
+import { converterVersion } from '@ordo/pptx-scene/version.ts';
 import JSZip from 'jszip';
 import {
   assemblePptxScene,
@@ -62,8 +66,12 @@ describe('importPptxClient', () => {
     expect(result.deckHash).toMatch(/^[0-9a-f]{64}$/);
     expect(result.loSlides.length).toBe(0);
     expect(result.clientScene.version).toBe(CONVERTER_VERSION);
-    // 3 since Q24.b: the converter keeps a heavy slide whole and the import writes its pre-render record.
-    expect(CONVERTER_VERSION).toBe(3);
+    // 3 since Q24.b (the converter keeps a heavy slide whole and the import writes its pre-render record), plus
+    // one bit per converter switch since B2-B5 (`converterVersion`: B5 picture effects on is 7).
+    expect(CONVERTER_VERSION).toBe(
+      converterVersion({ wordart: WORDART_ON, songTools: SONG_TOOLS_ON, pictureFx: PICTURE_FX_ON }),
+    );
+    expect(converterVersion({ wordart: false, songTools: false, pictureFx: false })).toBe(3);
     expect(result.clientScene.libreoffice).toBeUndefined();
     expect(result.clientScene.slides.length).toBe(1);
   });
