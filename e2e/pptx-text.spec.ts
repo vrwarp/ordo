@@ -1,10 +1,11 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { opOrigin, type PresentationRec, slidesOf } from './editorhelpers.ts';
+import { editorReady, opOrigin, type PresentationRec, slidesOf } from './editorhelpers.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import type { Pixels } from './png.ts';
-import { pictureTextDeck } from './pptxdecks.ts';
+import { CONVERTER_VERSION } from '../packages/pptx-scene/src/version.ts';
+import { pictureTextDeck, WORDART, wordArtDeck } from './pptxdecks.ts';
 import { portOf } from './ports.ts';
 import {
   apiJson,
@@ -183,6 +184,166 @@ test('picture-filled text imported in the browser and by the hub draws its lette
       // The letters are 200 pt (about 280 px tall at 1920) and keep their outline.
       expect(box.y1 - box.y0, name).toBeGreaterThan(200);
       expect(red, `${name}: the dark red outline is drawn`).toBeGreaterThan(1000);
+    }
+  } finally {
+    hub.kill();
+  }
+});
+
+/** Ink pixels (any channel darker than 128) in a rectangle of a capture, device px. */
+function inkIn(px: Pixels, r: { x0: number; y0: number; x1: number; y1: number }): number {
+  let n = 0;
+  for (let y = Math.max(0, Math.round(r.y0)); y < Math.min(px.height, Math.round(r.y1)); y++)
+    for (let x = Math.max(0, Math.round(r.x0)); x < Math.min(px.width, Math.round(r.x1)); x++) {
+      const i = (y * px.width + x) * 4;
+      if (Math.min(px.data[i]!, px.data[i + 1]!, px.data[i + 2]!) < 128) n++;
+    }
+  return n;
+}
+
+/**
+ * B3 WordArt: a title warped to a triangle (`wordArtDeck`), dropped on the Import tab (the operator's import worker
+ * parses it), is stored native with its warp and drawn bent on Audience 1: no ink in the box's top-left corner (the
+ * triangle's sloped top; plain text has its first letter there), ink at its top centre (the peak) and at its bottom
+ * left (the straight base). Plain text, a stale flat drawing or LibreOffice's art fail one of the three or the
+ * stored slide.
+ */
+test('WordArt is drawn bent', async ({ context, page }) => {
+  test.setTimeout(300_000);
+  const out = join(OUT, 'wordart');
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const deck = wordArtDeck(join(out, 'deck'));
+
+  const hub = await liteHub(PORT, 'on');
+  try {
+    const a = await hubApi(PORT);
+    await login(page, opOrigin(PORT));
+    await page.evaluate(() => {
+      location.hash = '#/library/import';
+    });
+    await expect(page.getByText(/anything it cannot draw is listed on the import card/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
+    await expect(
+      page
+        .locator('[data-pptx-import]')
+        .first()
+        .getByText(/^done$/),
+    ).toBeVisible({ timeout: 120_000 });
+    const jobs = (await (await a.get('jobs')).json()) as Job[] | { jobs: Job[] };
+    const job = (Array.isArray(jobs) ? jobs : jobs.jobs).find((j) => j.kind === 'pptx-native')!;
+    const full = await apiJson<Job>(a, `jobs/${job.id}`);
+    expect(full.log.join('\n')).toMatch(/parsed in the browser: the hub checked its scene/);
+    const p = await apiJson<PresentationRec>(a, `presentations/${full.result!.presentationId}`);
+
+    // Stored native by this converter, nothing missing, the text carrying its warp.
+    const [s] = slidesOf(p);
+    const pptx = s!.pptx as { class?: string; version?: number; missing?: unknown[] } | undefined;
+    expect(pptx?.class).toBe('native');
+    expect(pptx?.version).toBe(CONVERTER_VERSION);
+    expect(pptx?.missing ?? []).toEqual([]);
+    const t = s!.objects.find((o) => o.type === 'text') as
+      | (TextRec & { warp?: { preset: string } })
+      | undefined;
+    expect(t?.text).toBe(WORDART.text);
+    expect(t?.warp?.preset).toBe(WORDART.preset);
+
+    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+      post: { name: 'WordArt', items: [{ id: 'w', kind: 'presentation', presentationId: p.id }] },
+    });
+    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
+    const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
+    const w = await roleWindow(context, PORT, audience, { width: 1920, height: 1080 });
+    await cacheReady(w);
+    await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
+    await settledOn(w, 0);
+
+    // The box in device px (1920 wide: 144 px an inch, 914,400 EMU an inch).
+    const px = (emu: number) => (emu / 914_400) * 144;
+    const bx = px(WORDART.x);
+    const by = px(WORDART.y);
+    const bw = px(WORDART.cx);
+    const bh = px(WORDART.cy);
+    const region = (fx0: number, fy0: number, fx1: number, fy1: number) => ({
+      x0: bx + fx0 * bw,
+      y0: by + fy0 * bh,
+      x1: bx + fx1 * bw,
+      y1: by + fy1 * bh,
+    });
+    let got = { corner: -1, peak: 0, base: 0 };
+    await expect
+      .poll(
+        async () => {
+          const shot = await capture(w, join(out, 'audience.png'));
+          got = {
+            corner: inkIn(shot, region(0, 0, 0.15, 0.15)),
+            peak: inkIn(shot, region(0.4, 0, 0.6, 0.2)),
+            base: inkIn(shot, region(0, 0.8, 0.2, 1)),
+          };
+          return got.corner === 0 && got.peak > 200 && got.base > 200;
+        },
+        { timeout: 30_000, intervals: [300, 600, 1000] },
+      )
+      .toBe(true);
+    console.log(`WordArt: top-left corner ink ${got.corner}, peak ink ${got.peak}, base ink ${got.base}`);
+
+    // The operator's thumbnail of the slide is bent too (owner, 2026-12-15: "bent on desktop now"): this page is a
+    // desktop's, so its thumbnails come from the WordArt thumbnail worker (services/thumbs.ts thumbWorkerKind). The
+    // same three regions as fractions of the picture (a thumbnail is 320 px wide: the ink counts scale by 1/36).
+    await page.evaluate((pid) => {
+      location.hash = `#/edit/${encodeURIComponent(pid)}`;
+    }, p.id);
+    await editorReady(page, p.id);
+    const frac = (r: { x0: number; y0: number; x1: number; y1: number }) => ({
+      x0: r.x0 / 1920,
+      y0: r.y0 / 1080,
+      x1: r.x1 / 1920,
+      y1: r.y1 / 1080,
+    });
+    const thumbRegions = [region(0, 0, 0.15, 0.15), region(0.4, 0, 0.6, 0.2), region(0, 0.8, 0.2, 1)].map(
+      frac,
+    );
+    const thumb = page.locator('.ed-slide-card').first().locator('.ed-slide-thumb-wrap img');
+    let tgot = [-1, 0, 0];
+    try {
+      await expect
+        .poll(
+          async () => {
+            tgot = await thumb.evaluate(async (img: HTMLImageElement, rs) => {
+              await img.decode().catch(() => undefined);
+              const c = document.createElement('canvas');
+              c.width = img.naturalWidth;
+              c.height = img.naturalHeight;
+              const g = c.getContext('2d');
+              if (!g || !c.width) return [-1, 0, 0];
+              g.drawImage(img, 0, 0);
+              const d = g.getImageData(0, 0, c.width, c.height).data;
+              return rs.map((r) => {
+                let n = 0;
+                for (let y = Math.round(r.y0 * c.height); y < Math.round(r.y1 * c.height); y++)
+                  for (let x = Math.round(r.x0 * c.width); x < Math.round(r.x1 * c.width); x++) {
+                    const i = (y * c.width + x) * 4;
+                    if (Math.min(d[i]!, d[i + 1]!, d[i + 2]!) < 128) n++;
+                  }
+                return n;
+              });
+            }, thumbRegions);
+            return tgot[0] === 0 && tgot[1]! > 5 && tgot[2]! > 5;
+          },
+          {
+            timeout: 30_000,
+            intervals: [300, 600, 1000],
+            message: "the slide's thumbnail draws the WordArt bent",
+          },
+        )
+        .toBe(true);
+    } finally {
+      console.log(
+        `WordArt thumbnail: top-left corner ink ${tgot[0]}, peak ink ${tgot[1]}, base ink ${tgot[2]}`,
+      );
     }
   } finally {
     hub.kill();

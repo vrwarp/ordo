@@ -1,0 +1,471 @@
+import type { TextObject } from '@ordo/domain';
+import { WORDART_ON } from '@ordo/domain/wordart.ts';
+import type { Ctx2D } from '../ctx.ts';
+import { arcAt, type WarpArc, type WarpArcs, warpAreaArcs, warpArcs } from '../geom/textwarp.ts';
+import {
+  type GlyphPainter,
+  type GlyphPass,
+  type PaintPlan,
+  PLAIN_PAINTER,
+  type PlannedGlyphs,
+  type PlannedRect,
+  paintPlan,
+  type RectPass,
+  registerGlyphPainter,
+} from './paint.ts';
+import type { RichLayout } from './types.ts';
+
+/*
+ * The WordArt warp painter (B3, spec-b3-wordart §2): a text object with a `warp` drawn bent along its preset's shape
+ * (the 40 presets of `geom/textwarp.ts`), on Canvas 2D, with no glyph outlines: each glyph run is cut into graphemes,
+ * and each grapheme is drawn as vertical slices, each slice under the affine that maps its strip of the flat layout
+ * onto the warp, clipped to that strip. Every face the canvas has works (fallbacks, uploaded faces), and the passes
+ * (shadow, glow, outline, fill, bullets, decorations) are `paint.ts`'s, unchanged.
+ *
+ * This module is loaded lazily (`registerGlyphPainterLoader`, the renderer's index, while `WORDART_ON`): it and the
+ * 17 kB geometry table stay out of every first load. It registers itself when imported; the painter applies only
+ * while WordArt is on, so with the switch off a stored warp draws flat on every path (and the picture key leaves the
+ * warp out, `@ordo/domain` `drawnPart`).
+ *
+ * The mapping (logical px; the box's origin is `o.box.x, o.box.y`): the warp's arcs at the box (`warpArcs`); the
+ * visible layout lines dealt to its text areas (`dealAreas`: line i of L to area min(K-1, floor(i·K/L)), one line to
+ * area 0); each area's block from its lines' ink (top of the highest glyph to the bottom of the lowest), each line
+ * stretched across the whole width (u = (x − ink left) / ink width).
+ * - Envelope and affine modes (two arcs an area, top and bottom): P(u, v) = (1 − v)·top(u) + v·bottom(u), v the
+ *   fraction of the block's height. An affine area (two parallel, equal lines) is exact with one matrix per run.
+ * - Path mode (Arch Up, Arch Down, Circle, Button: one arc an area): each grapheme's baseline sits on the arc at its
+ *   u, turned by the arc's tangent; the font size is kept; a later line of the area sits below by its line advance.
+ *
+ * Bounds (untrusted decks, §6): `WARP_LIMITS` per object (graphemes, slices a pass, runs). Past them the painter
+ * draws coarser (one affine a grapheme, then one a run). A degenerate or non-finite matrix skips its slice. The
+ * painter never throws: a run that fails is drawn plain.
+ *
+ * Draft limits (named deepen items): right-to-left and joining scripts are drawn one affine per run (not per word);
+ * the reach is the whole frame (`sprite.ts` `textHooked`); the slices are not economised where the envelope is
+ * locally affine.
+ */
+
+/** Slice width in device px, and most slices a grapheme. */
+export const WARP_SLICE_PX = 6;
+export const WARP_SLICES_PER_GLYPH = 12;
+
+/** Per object: most graphemes drawn warped one by one, most slices a pass, most runs. */
+export const WARP_LIMITS = { graphemes: 2_000, slices: 8_192, runs: 500 } as const;
+
+/** Overlap of neighbouring slices, device px, so seams do not show. */
+const SEAM_PX = 0.5;
+/** A matrix whose determinant is below this (in logical px²) is degenerate: its slice is skipped. */
+const MIN_DET = 1e-9;
+
+/** A 2-D point. */
+export type Pt = { x: number; y: number };
+/** An affine matrix as `ctx.transform(a, b, c, d, e, f)` takes it. */
+export type Affine = [number, number, number, number, number, number];
+
+/** The ink of one visible layout line: its block (an area's) and its own left and width. */
+type LineInk = { area: number; left: number; width: number; baseline: number };
+/** An area's block: the top of its highest ink and the bottom of its lowest, and its first baseline. */
+type AreaBlock = { top: number; bottom: number; baseline: number };
+
+/** What the painter knows of one object laid out: the warp, the lines' ink (measured at the first draw). */
+type WarpPlan = {
+  o: TextObject;
+  plan: PaintPlan;
+  arcs: WarpArcs;
+  /** Layout line index -> its rank among the visible lines. */
+  ranks: Map<number, number>;
+  graphemes: number;
+  runs: number;
+  ink?: { lines: Map<number, LineInk>; areas: AreaBlock[] };
+};
+
+const plans = new WeakMap<PaintPlan, WarpPlan | null>();
+const owners = new WeakMap<PlannedGlyphs | PlannedRect, WarpPlan>();
+
+/** The area of each of `lines` visible lines, given `areas` text areas (spec §2.2 "Area dealing"). */
+export function dealAreas(lines: number, areas: number): number[] {
+  const k = Math.max(1, Math.floor(areas) || 1);
+  const n = Math.max(0, Math.floor(lines) || 0);
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(Math.min(k - 1, Math.floor((i * k) / n)));
+  return out;
+}
+
+/** P(u, v) between a top and a bottom arc (box-local), plus the box origin. */
+export function envelopePoint(
+  top: WarpArc,
+  bottom: WarpArc,
+  u: number,
+  v: number,
+  ox: number,
+  oy: number,
+): Pt {
+  const a = arcAt(top, u);
+  const b = arcAt(bottom, u);
+  return { x: (1 - v) * a.x + v * b.x + ox, y: (1 - v) * a.y + v * b.y + oy };
+}
+
+/**
+ * The affine that maps the flat points (x0, y0), (x1, y0), (x0, y1) to `t0`, `t1`, `t2`; undefined when it is
+ * degenerate or not finite.
+ */
+export function sliceAffine(
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  t0: Pt,
+  t1: Pt,
+  t2: Pt,
+): Affine | undefined {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  if (!(Math.abs(dx) > 1e-12) || !(Math.abs(dy) > 1e-12)) return undefined;
+  const a = (t1.x - t0.x) / dx;
+  const b = (t1.y - t0.y) / dx;
+  const c = (t2.x - t0.x) / dy;
+  const d = (t2.y - t0.y) / dy;
+  const e = t0.x - a * x0 - c * y0;
+  const f = t0.y - b * x0 - d * y0;
+  const m: Affine = [a, b, c, d, e, f];
+  if (!m.every(Number.isFinite) || !(Math.abs(a * d - b * c) > MIN_DET)) return undefined;
+  return m;
+}
+
+/** The graphemes of a string (`Intl.Segmenter` where there is one, else code points). */
+function graphemes(text: string): string[] {
+  const S = (Intl as unknown as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  if (S) return Array.from(new S(undefined, { granularity: 'grapheme' }).segment(text), (s) => s.segment);
+  return Array.from(text);
+}
+
+/** Right-to-left and joining scripts are drawn one affine a run (shaping would break per grapheme). */
+const JOINING = /[֐-ࣿיִ-﷿ﹰ-﻿܀-ݏ᠀-᢯฀-໿ऀ-෿]/;
+
+/** The px size in a CSS font string, else 16. */
+function fontPx(font: string): number {
+  const m = /(\d+(?:\.\d+)?)px/.exec(font);
+  const v = m ? Number(m[1]) : Number.NaN;
+  return Number.isFinite(v) && v > 0 ? v : 16;
+}
+
+/** The warp plan of a paint plan (memoised by the plan, which `paintPlan` memoises by layout and object). */
+function warpPlanOf(o: TextObject, plan: PaintPlan): WarpPlan | null {
+  const hit = plans.get(plan);
+  if (hit !== undefined) return hit;
+  const w = o.warp;
+  const arcs = w ? warpArcs(w.preset, o.box.w, o.box.h, w.adj) : undefined;
+  if (!arcs?.arcs.length) {
+    plans.set(plan, null);
+    return null;
+  }
+  const visible = new Set<number>();
+  let n = 0;
+  for (const g of [...plan.glyphs, ...plan.bullets]) {
+    visible.add(g.line);
+    n += g.text.length;
+  }
+  const order = [...visible].sort((a, b) => a - b);
+  const ranks = new Map<number, number>();
+  for (const [i, line] of order.entries()) ranks.set(line, i);
+  const wp: WarpPlan = { o, plan, arcs, ranks, graphemes: n, runs: plan.glyphs.length + plan.bullets.length };
+  for (const g of plan.glyphs) owners.set(g, wp);
+  for (const g of plan.bullets) owners.set(g, wp);
+  for (const r of plan.highlights) owners.set(r, wp);
+  for (const r of plan.decorations) owners.set(r, wp);
+  for (const r of plan.lineMask?.straps ?? []) owners.set(r, wp);
+  plans.set(plan, wp);
+  return wp;
+}
+
+/** The lines' and areas' ink, measured once with the context (fonts in logical px; transforms do not matter). */
+function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
+  if (wp.ink) return wp.ink;
+  const deal = dealAreas(wp.ranks.size, wp.arcs.areas);
+  type Acc = { top: number; bottom: number; left: number; right: number; baseline: number };
+  const acc = new Map<number, Acc>();
+  const prev = ctx.font;
+  try {
+    for (const g of [...wp.plan.glyphs, ...wp.plan.bullets]) {
+      ctx.font = g.font;
+      const m = ctx.measureText(g.text);
+      const px = fontPx(g.font);
+      const asc = Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0.8 * px;
+      const desc = Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : 0.2 * px;
+      const l = Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0;
+      const r = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width;
+      const a = acc.get(g.line) ?? {
+        top: Infinity,
+        bottom: -Infinity,
+        left: Infinity,
+        right: -Infinity,
+        baseline: g.y,
+      };
+      a.top = Math.min(a.top, g.y - asc);
+      a.bottom = Math.max(a.bottom, g.y + desc);
+      a.left = Math.min(a.left, g.x - l);
+      a.right = Math.max(a.right, g.x + (Number.isFinite(r) ? r : 0));
+      a.baseline = Math.min(a.baseline, g.y);
+      acc.set(g.line, a);
+    }
+  } finally {
+    ctx.font = prev;
+  }
+  const lines = new Map<number, LineInk>();
+  const areas: AreaBlock[] = [];
+  for (const [line, rank] of wp.ranks) {
+    const a = acc.get(line);
+    if (!a) continue;
+    const area = deal[rank] ?? 0;
+    lines.set(line, { area, left: a.left, width: a.right - a.left, baseline: a.baseline });
+    const b = areas[area];
+    if (!b) areas[area] = { top: a.top, bottom: a.bottom, baseline: a.baseline };
+    else {
+      b.top = Math.min(b.top, a.top);
+      b.bottom = Math.max(b.bottom, a.bottom);
+      b.baseline = Math.min(b.baseline, a.baseline);
+    }
+  }
+  wp.ink = { lines, areas };
+  return wp.ink;
+}
+
+/** The warp's mapping of one line: flat (x, y) to the warped point, and whether it follows a path. */
+type LineMap = { at(x: number, y: number): Pt; path: WarpArc | undefined; line: LineInk; block: AreaBlock };
+
+function lineMap(ctx: Ctx2D, wp: WarpPlan, line: number): LineMap | undefined {
+  const ink = inkOf(ctx, wp);
+  const li = ink.lines.get(line);
+  if (!li) return undefined;
+  const block = ink.areas[li.area];
+  if (!block) return undefined;
+  const arcs = warpAreaArcs(wp.arcs.arcs, li.area);
+  const ox = wp.o.box.x;
+  const oy = wp.o.box.y;
+  const width = li.width > 1e-9 ? li.width : 0;
+  const uOf = (x: number) => (width ? (x - li.left) / width : 0.5);
+  if (arcs.length === 1) {
+    const arc = arcs[0]!;
+    const d = arc.total > 0 ? Math.min(0.01, 1 / arc.total) : 0.01;
+    return {
+      path: arc,
+      line: li,
+      block,
+      at(x, y) {
+        const u = uOf(x);
+        const p = arcAt(arc, u);
+        const q0 = arcAt(arc, u - d);
+        const q1 = arcAt(arc, u + d);
+        let tx = q1.x - q0.x;
+        let ty = q1.y - q0.y;
+        const len = Math.hypot(tx, ty) || 1;
+        tx /= len;
+        ty /= len;
+        const n = y - block.baseline;
+        // The normal points to the right of the way along (down on a left-to-right line).
+        return { x: p.x - ty * n + ox, y: p.y + tx * n + oy };
+      },
+    };
+  }
+  if (arcs.length < 2) return undefined;
+  const top = arcs[0]!;
+  const bottom = arcs[1]!;
+  const h = block.bottom - block.top;
+  return {
+    path: undefined,
+    line: li,
+    block,
+    at(x, y) {
+      const v = h > 1e-9 ? (y - block.top) / h : 0.5;
+      return envelopePoint(top, bottom, uOf(x), v, ox, oy);
+    },
+  };
+}
+
+/** The device px per logical px of the context's transform (along x). */
+function deviceScale(ctx: Ctx2D): number {
+  const m = ctx.getTransform?.();
+  const s = m ? Math.hypot(m.a, m.b) : 1;
+  return Number.isFinite(s) && s > 0 ? s : 1;
+}
+
+/** Draws one string at (x, y) as the pass does: stroked in 'outline', filled in every other. */
+function put(ctx: Ctx2D, text: string, x: number, y: number, pass: GlyphPass): void {
+  if (pass === 'outline') ctx.strokeText(text, x, y);
+  else ctx.fillText(text, x, y);
+}
+
+/** The affine of the flat strip [x0, x1] of a line's block (envelope and affine modes). */
+function stripAffine(map: LineMap, x0: number, x1: number): Affine | undefined {
+  const { top, bottom } = map.block;
+  return sliceAffine(x0, x1, top, bottom, map.at(x0, top), map.at(x1, top), map.at(x0, bottom));
+}
+
+/** The affine of a grapheme centred at `xc` and `w` wide on a path: its baseline on the arc, turned with it. */
+function pathAffine(map: LineMap, xc: number, w: number, y: number): Affine | undefined {
+  const half = Math.max(w / 2, 1e-3);
+  const t0 = map.at(xc - half, y);
+  const t1 = map.at(xc + half, y);
+  // The frame at the centre: the tangent from the chord, the normal at a right angle to it.
+  const c = map.at(xc, y);
+  const tx = t1.x - t0.x;
+  const ty = t1.y - t0.y;
+  const len = Math.hypot(tx, ty);
+  if (!(len > 1e-9)) return undefined;
+  const ux = tx / len;
+  const uy = ty / len;
+  // Glyph-local (gx, gy) around (xc, y) -> c + gx·u + gy·n, n = (-uy, ux).
+  const m: Affine = [ux, uy, -uy, ux, c.x - ux * xc + uy * y, c.y - uy * xc - ux * y];
+  return m.every(Number.isFinite) ? m : undefined;
+}
+
+function applyAffine(ctx: Ctx2D, m: Affine): void {
+  ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
+/** One run drawn warped (see the module comment), or false when it cannot be (the caller draws it plain). */
+function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): boolean {
+  const map = lineMap(ctx, wp, g.line);
+  if (!map) return false;
+  const coarse = wp.graphemes > WARP_LIMITS.graphemes || wp.runs > WARP_LIMITS.runs;
+  // An affine area is exact with one matrix a run (and costs what plain text costs).
+  const whole = coarse || wp.arcs.mode === 'affine' || g.dir === 'rtl' || JOINING.test(g.text);
+  const full = ctx.measureText(g.text).width;
+  if (whole) {
+    const m = map.path
+      ? pathAffine(map, g.x + full / 2, full, g.y)
+      : stripAffine(map, g.x, g.x + Math.max(full, 1e-3));
+    if (!m) return true;
+    ctx.save();
+    applyAffine(ctx, m);
+    put(ctx, g.text, g.x, g.y, pass);
+    ctx.restore();
+    return true;
+  }
+  const parts = graphemes(g.text);
+  const widths = parts.map((p) => ctx.measureText(p).width);
+  const sum = widths.reduce((a, b) => a + b, 0);
+  const k = sum > 0 && Number.isFinite(full) && full > 0 ? full / sum : 1;
+  const scale = deviceScale(ctx);
+  // Slices only for the passes that show the bend sharply; a blurred shadow or glow takes one affine a grapheme.
+  const sliced = !map.path && (pass === 'fill' || pass === 'outline' || pass === 'bullet');
+  const budget = Math.max(1, Math.floor(WARP_LIMITS.slices / Math.max(1, wp.graphemes)));
+  const eps = SEAM_PX / scale;
+  const { top, bottom } = map.block;
+  const pad = (bottom - top) * 0.5 + 2;
+  let x = g.x;
+  for (let i = 0; i < parts.length; i++) {
+    const w = (widths[i] ?? 0) * k;
+    const x0 = x;
+    const x1 = x + w;
+    x = x1;
+    const text = parts[i]!;
+    if (!(w > 0) || !text.trim()) continue;
+    if (map.path) {
+      const m = pathAffine(map, (x0 + x1) / 2, w, g.y);
+      if (!m) continue;
+      ctx.save();
+      applyAffine(ctx, m);
+      put(ctx, text, x0, g.y, pass);
+      ctx.restore();
+      continue;
+    }
+    const n = sliced
+      ? Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, Math.ceil((w * scale) / WARP_SLICE_PX)))
+      : 1;
+    for (let s = 0; s < n; s++) {
+      const sx0 = x0 + (w * s) / n;
+      const sx1 = x0 + (w * (s + 1)) / n;
+      const m = stripAffine(map, sx0, sx1);
+      if (!m) continue;
+      ctx.save();
+      applyAffine(ctx, m);
+      if (n > 1) {
+        ctx.beginPath();
+        ctx.rect(
+          sx0 - (s ? eps : pad),
+          top - pad,
+          sx1 - sx0 + (s ? eps : pad) + (s < n - 1 ? eps : pad),
+          bottom - top + 2 * pad,
+        );
+        ctx.clip();
+      }
+      put(ctx, text, x0, g.y, pass);
+      ctx.restore();
+    }
+  }
+  return true;
+}
+
+/** A rectangle of a line as the polygon of its top and bottom edges mapped through the warp. */
+function drawRect(ctx: Ctx2D, r: PlannedRect, wp: WarpPlan): boolean {
+  const map = lineMap(ctx, wp, r.line);
+  if (!map) return false;
+  if (!(r.w > 0) || !(r.h > 0)) return true;
+  const scale = deviceScale(ctx);
+  const steps = Math.max(1, Math.min(256, Math.ceil((r.w * scale) / WARP_SLICE_PX)));
+  const pts: Pt[] = [];
+  for (let i = 0; i <= steps; i++) pts.push(map.at(r.x + (r.w * i) / steps, r.y));
+  for (let i = steps; i >= 0; i--) pts.push(map.at(r.x + (r.w * i) / steps, r.y + r.h));
+  if (!pts.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) return true;
+  ctx.beginPath();
+  ctx.moveTo(pts[0]!.x, pts[0]!.y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]!.x, pts[i]!.y);
+  ctx.closePath();
+  ctx.fill();
+  return true;
+}
+
+/** The warp glyph painter (kind 'warp'). */
+export const WARP_PAINTER: GlyphPainter = {
+  kind: 'warp',
+  plan(o: TextObject, l: RichLayout): PaintPlan {
+    const plan = paintPlan(o, l);
+    try {
+      warpPlanOf(o, plan);
+    } catch {
+      plans.set(plan, null);
+    }
+    return plan;
+  },
+  glyphs(ctx, g, pass) {
+    const wp = owners.get(g);
+    let done = false;
+    if (wp) {
+      ctx.save();
+      try {
+        done = drawRun(ctx, g, pass, wp);
+      } catch {
+        done = false;
+      } finally {
+        ctx.restore();
+      }
+    }
+    if (!done) PLAIN_PAINTER.glyphs(ctx, g, pass);
+  },
+  rect(ctx, r, pass: RectPass) {
+    const wp = owners.get(r);
+    let done = false;
+    if (wp) {
+      ctx.save();
+      try {
+        done = drawRect(ctx, r, wp);
+      } catch {
+        done = false;
+      } finally {
+        ctx.restore();
+      }
+    }
+    if (!done) PLAIN_PAINTER.rect(ctx, r, pass);
+  },
+};
+
+/**
+ * Register the warp painter for the text objects with a warp, while `on` (default `WORDART_ON`): with it off a warp
+ * draws flat. Returns its unregistration. Called once when this module is imported; tests pass `on` both ways.
+ */
+export function registerWarpPainter(on: boolean = WORDART_ON): () => void {
+  return registerGlyphPainter('warp', (o) => on && o.warp !== undefined, WARP_PAINTER);
+}
+
+registerWarpPainter();

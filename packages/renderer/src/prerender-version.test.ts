@@ -128,7 +128,15 @@ const RECORDED = {
   // which every drawer reads, is unchanged), bakeJob.ts stops a moving job whose live set no longer fits its slide
   // ('stale', before any drawing; a bake it lets through is drawn by the same calls), and picture-contract.ts adds the
   // optional type field `PictureJob.draw` (no code). No stored slide's picture changes: a live-set picture is new.
-  digest: '40b5c7187987e03b2b17443f1602ebb3036313ad2ecf6aa019f54a1ded803dc7',
+  // B3 WordArt track (same pixels, PRERENDER_VERSION unchanged; owner default, B2-B5 plan §2.4): the warp painter
+  // (text/warp.ts, new, loaded lazily), its loader and generation (text/painterLoaders.ts and text/warpLoader.ts, new;
+  // text/paint.ts, shape.ts `loadShapeDrawers`, units.ts, geombudget.ts), the full warp clamp (clamp/warp.ts) and the bake's refusal of a warp whose painter is
+  // missing (bake.ts). Only a text object with a `warp` draws differently, and no stored slide has one: the converter
+  // never wrote it before this track (`warpOf` was a stub), and with WORDART_ON off the painter does not apply and the
+  // picture key leaves the warp out (`@ordo/domain` `drawnPart`). Every other object draws the same calls
+  // (paint.hooks.test.ts pins the plain painter's). Recorded on the track's branch in the same commit.
+  // B2-B5 integration, after merging B3 WordArt onto B2 (same pixels): the two tracks' sources together, recorded once.
+  digest: '69233bb79f020080a8e1fb1d9951a6851ac893ef8ba9e68dc7f240afa4c705e8',
 };
 
 /** The source without comments and layout. */

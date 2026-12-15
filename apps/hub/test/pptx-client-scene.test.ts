@@ -41,7 +41,12 @@ import {
 import type { JobCtx } from '../src/jobs.ts';
 import type { CpuPool } from '../src/pool.ts';
 import { nativeJob } from '../src/pptx/nativeJob.ts';
-import type { PptxNativePayload, PptxNativeResult, SceneTaskInput } from '../src/pptx/shared.ts';
+import {
+  CONVERTER_VERSION,
+  type PptxNativePayload,
+  type PptxNativeResult,
+  type SceneTaskInput,
+} from '../src/pptx/shared.ts';
 import { startHub } from './helpers.ts';
 import { storeDeck, zipDeck } from './pptx-helpers.ts';
 import { nameGeoms } from '../src/pptx/geoms.ts';
@@ -588,7 +593,8 @@ describe('a dense table slide (M9: every table is the table object, on every hub
       expect(st.table!.rows).toEqual(t.table.rows);
       // The box as the schema rounds it (0.01 px).
       expect(Math.abs(st.box.h - t.box.h)).toBeLessThan(0.01);
-      expect(slide.pptx!.version).toBe(3);
+      // The scene's version: the hub's own (`CONVERTER_VERSION`, 4 with B3 WordArt on).
+      expect(slide.pptx!.version).toBe(CONVERTER_VERSION);
     });
 
   it("an older operator's scene with tableGroupBytes is accepted on a hub without LibreOffice too: the table object", async () => {

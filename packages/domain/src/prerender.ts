@@ -16,6 +16,7 @@ import {
   type TextObject,
 } from './schemas.ts';
 import { sha256Text } from './sha256.ts';
+import { WORDART_ON } from './wordart.ts';
 import { jsonBytes, minimalSlide, SIZE_BUDGETS } from './size.ts';
 import { FILE_OBJECTS_MAX, type SlideFile, SlideFileRefusal, slideFileOf } from './slidefile.ts';
 
@@ -850,16 +851,25 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
 /**
  * The drawn part of a full slide (design/29 §1.2): its picture (`slideContent`: a reference picture or an
  * imported page) and the objects the picture draws, bottom first, without the live set and without each
- * object's id, origin and lock, which never change a pixel.
+ * object's id, origin and lock, which never change a pixel. With WordArt off (`opts.wordart`, default
+ * `WORDART_ON`) a text's warp is left out too: every path then draws it flat (B2-B5 plan §4.2 fix 6), so a
+ * picture baked bent while the switch was on never matches the key, nor stands in, once it is off; a slide
+ * without a warp has the same drawn part either way.
  */
-export function drawnPart(full: Slide, live: readonly string[] = full.prerender?.live ?? []): DrawnPart {
+export function drawnPart(
+  full: Slide,
+  live: readonly string[] = full.prerender?.live ?? [],
+  opts: { wordart?: boolean } = {},
+): DrawnPart {
   const c = slideContent(full);
   const liveIds = new Set(live);
+  const flatWarps = !(opts.wordart ?? WORDART_ON);
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(o)) if (!UNDRAWN.has(k)) out[k] = v;
+    for (const [k, v] of Object.entries(o))
+      if (!UNDRAWN.has(k) && !(flatWarps && k === 'warp' && o.type === 'text')) out[k] = v;
     objects.push(out);
   }
   return { ...(c.pictureMediaId ? { picture: c.pictureMediaId } : {}), objects };
@@ -875,6 +885,8 @@ export type PictureInputs = {
   scope?: string;
   /** false: the variant without the slide's backdrops, for a background override (question 5). */
   backdrops?: boolean;
+  /** B3 WordArt: whether warps are drawn bent (default `WORDART_ON`; `drawnPart`). Injected by tests only. */
+  wordart?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -936,7 +948,7 @@ function chainFamilies(objects: readonly Record<string, unknown>[]): Set<string>
  * fallback faces' digest.
  */
 export function pictureSource(full: Slide, live: readonly string[], inputs: PictureInputs): PictureSource {
-  const part = drawnPart(full, live);
+  const part = drawnPart(full, live, inputs.wordart === undefined ? {} : { wordart: inputs.wordart });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {
     if (typeof id === 'string' && id && !(id in media)) media[id] = inputs.mediaFile(id) ?? null;

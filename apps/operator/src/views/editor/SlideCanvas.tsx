@@ -89,10 +89,14 @@ import { useOriginalOver } from './original.ts';
 import { snapBox } from './snapping.ts';
 import { TableCanvasOverlay } from './TableCanvasOverlay.tsx';
 import { markTableKitLoaded, tableKitLoaded } from './tableKitState.ts';
-import { TEXT_MARGIN, textDensity, textRasterKey } from './textRaster.ts';
+import { flatWhileEditing, TEXT_MARGIN, textDensity, textRasterKey } from './textRaster.ts';
+import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { floatingBarSpot, objectToolsSpot, rotaterAngle } from './touchGeometry.ts';
 import { alignCacheRect, useWholeDraw } from './wholeDraw.ts';
 import { noteWholeDraw, wholeSlideKey } from './wholeState.ts';
+
+// B3 WordArt: the editor draws warped text bent (flat while edited), its painter loaded with the drawers.
+registerWordArtLoader();
 
 // ---- image cache (HTMLImageElement per file hash) ----
 const images = new Map<string, HTMLImageElement>();
@@ -654,7 +658,8 @@ function ObjectNode(props: {
         loadDrawerOf(o);
         const d = props.drawAs ?? o;
         if (o.type === 'text') {
-          const t = textCanvas(o, tick, props.density);
+          // B3 WordArt: a warped text is drawn flat while its words are edited (the caret follows the flat layout).
+          const t = textCanvas(flatWhileEditing(o, !!props.isEditingInline), tick, props.density);
           ctx.drawImage(t.canvas, -MARGIN, -MARGIN, t.canvas.width / t.density, t.canvas.height / t.density);
         } else if (o.type === 'image') {
           const img = imageFor(stillHash(props.media(o.mediaId)));

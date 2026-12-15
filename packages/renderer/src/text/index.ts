@@ -30,6 +30,12 @@ export {
   registerFaceTarget,
   registerGlyphPainter,
 } from './paint.ts';
+export {
+  glyphPaintersGeneration,
+  glyphPaintersWanted,
+  loadGlyphPainters,
+  registerGlyphPainterLoader,
+} from './painterLoaders.ts';
 export type { FaceLike, FontChange, FontFile, FontHost, FontSyncResult } from './fonts.ts';
 export type { BakeFontReport, FontProfile, FontResolverOptions } from './fonts.ts';
 export {

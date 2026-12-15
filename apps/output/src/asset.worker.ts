@@ -96,9 +96,13 @@ import { OPAQUE_HEAD_BYTES, OpaqueFiles, opaqueImage } from './opaque.ts';
 import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
 import './prepare/tables.ts';
+import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { framePictures } from './prepare/frame.ts';
 import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } from './prepare/units.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
+
+// B3 WordArt: this worker draws warped text bent, its painter loaded with the slide's drawers (prepare step).
+registerWordArtLoader();
 
 /**
  * Asset worker: OPFS reads, image decoding, font loading and text rasterization at output resolution.

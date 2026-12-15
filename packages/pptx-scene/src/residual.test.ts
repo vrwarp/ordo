@@ -157,7 +157,9 @@ describe('the residual decision table (M9)', () => {
       ['3d:camera', box('<a:scene3d><a:camera prst="isometricTopUp"/></a:scene3d><a:sp3d extrusionH="9"/>')],
       ['reflection', box('<a:effectLst><a:reflection/></a:effectLst>')],
       ['innerShdw', box('<a:effectLst><a:innerShdw/></a:effectLst>')],
-      ['warp', text('', '<a:prstTxWarp prst="textWave1"><a:avLst/></a:prstTxWarp>')],
+      // A warp of an unknown preset: residual whatever the import writes (a known one is native when the import
+      // writes 'warp', B3 WordArt, `warp.test.ts`).
+      ['warp', text('', '<a:prstTxWarp prst="textFoo"><a:avLst/></a:prstTxWarp>')],
       ['vert', text('vert="vert"')],
       // A table's vertical cells: vert, vert270 and the WordArt and Mongolian kinds (rule V, sub-wave 1c).
       [

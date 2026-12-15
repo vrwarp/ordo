@@ -40,7 +40,7 @@ import {
   m6TableCap,
   sentToArt,
 } from './budget.ts';
-import { rootOf, type SlideCtx } from './context.ts';
+import { nativeWarp, rootOf, type SlideCtx } from './context.ts';
 import { endsOf, MAX_PATH_CHARS, mergedChars, type ShapePiece, shapePiece } from './geom.ts';
 import { bodyPrChain, chainOf, firstAttr, firstChildOf, nvOf } from './inherit.ts';
 import type {
@@ -557,7 +557,7 @@ function supportReasons(
       const ctr = firstAttr(body, 'anchorCtr');
       if (e.text.anchorCtr ?? (ctr === '1' || ctr === 'true')) rate('anchorCtr');
       const warp = e.text.warp?.preset ?? firstChildOf(body, 'a:prstTxWarp')?.attrs.prst;
-      if (warp !== undefined && warp !== 'textNoShape') rate('warp');
+      if (warp !== undefined && warp !== 'textNoShape' && !nativeWarp(ctx, warp)) rate('warp');
       if (e.text.paras.some((p) => p.runs.some((r) => r.style.textFill === 'picture' && r.text.trim())))
         rate('textFill:picture');
     }

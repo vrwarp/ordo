@@ -12,6 +12,7 @@ import { type Ctx2D, roundRect, setLang, setLetterSpacing, withRotation } from '
 import { gradientStyle } from '../geom/paint.ts';
 import { resolveRunStyle } from './itemize.ts';
 import { insetsOf } from './lines.ts';
+import { notePainter } from './painterLoaders.ts';
 import { segText } from './segments.ts';
 import type { FontEnv, RichLayout, RunStyle } from './types.ts';
 
@@ -252,7 +253,6 @@ export const DIRECT_TARGET: FaceTarget = {
 type Hooked<T> = { applies: (o: TextObject) => boolean; hook: T };
 const painters = new Map<'upright' | 'warp', Hooked<GlyphPainter>>();
 let spriteTarget: Hooked<FaceTarget> | undefined;
-
 /**
  * Register the glyph painter of a kind for the objects `applies` says (the writing engine: upright; the warp
  * painter: warp). The last one registered for a kind wins; returns its unregistration.
@@ -264,8 +264,12 @@ export function registerGlyphPainter(
 ): () => void {
   const entry = { applies, hook: painter };
   painters.set(kind, entry);
+  notePainter(kind, true);
   return () => {
-    if (painters.get(kind) === entry) painters.delete(kind);
+    if (painters.get(kind) === entry) {
+      painters.delete(kind);
+      notePainter(kind, false);
+    }
   };
 }
 

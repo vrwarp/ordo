@@ -14,6 +14,7 @@ import {
   wholeSplit,
 } from './frame.ts';
 import { loadShapeDrawers, registerShapeDrawerLoader, shapeDrawersWanted } from './shape.ts';
+import { registerWordArtLoader } from './text/warpLoader.ts';
 import { drawSlide2D } from './text2d.ts';
 import { type BlankFace, registerBlankFace } from './text/blankface.ts';
 import { contextMetrics, GlyphCoverage } from './text/coverage.ts';
@@ -208,6 +209,9 @@ function noteTextCalls(coverage: GlyphCoverage): () => void {
 // by subpath, without the barrel, still draws tables and decorations (the barrel registers the same two loaders).
 registerShapeDrawerLoader('table', () => import('./table/index.ts'));
 registerShapeDrawerLoader('decor', () => import('./decor/index.ts'));
+// B3 WordArt: the warp painter, while the switch is on. A slide with a warp whose painter cannot be loaded is refused
+// (the 'profile' check below: `shapeDrawersWanted` names it), never baked flat under its key.
+registerWordArtLoader();
 
 /**
  * The bake's font environment over `host` (the faces of the library and the bundled ones, as file URLs or bytes):

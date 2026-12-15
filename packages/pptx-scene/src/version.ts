@@ -46,14 +46,19 @@ export const CONVERTER_VERSION = converterVersion({
  * A field whose drawer is not on main joins it until its drawer's PR takes it out: B5's picture reflection and inner
  * shadow (`heldBack`) until `PICTURE_FX_ON`.
  */
-export const M9_HELD_BACK: ReadonlySet<M9Field> = heldBack({ pictureFx: PICTURE_FX_ON });
+export const M9_HELD_BACK: ReadonlySet<M9Field> = heldBack({ wordart: WORDART_ON, pictureFx: PICTURE_FX_ON });
 
 /**
- * The held-back fields for a set of switches: a picture's reflection and inner shadow (B5 Part B) stay off while
- * `PICTURE_FX_ON` is false, written as today (the picture without them).
+ * The held-back fields for a set of switches: a text's warp (B3 WordArt) stays off while `WORDART_ON` is false,
+ * so a warped body stays residual (LibreOffice's art, or plain text) and no `TextObject.warp` is written; a
+ * picture's reflection and inner shadow (B5 Part B) stay off while `PICTURE_FX_ON` is false, written as today
+ * (the picture without them).
  */
-export function heldBack(f: Pick<ConverterSwitches, 'pictureFx'>): ReadonlySet<M9Field> {
-  return new Set<M9Field>(f.pictureFx ? [] : ['picReflection', 'picInnerShadow']);
+export function heldBack(f: Pick<ConverterSwitches, 'wordart' | 'pictureFx'>): ReadonlySet<M9Field> {
+  return new Set<M9Field>([
+    ...(f.wordart ? [] : (['warp'] as const)),
+    ...(f.pictureFx ? [] : (['picReflection', 'picInnerShadow'] as const)),
+  ]);
 }
 
 /**

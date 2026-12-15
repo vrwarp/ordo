@@ -31,7 +31,7 @@
  * Owned by work item C (inherit-emit).
  */
 import { colorIn, readFill, styleFill, withPhClr } from './color.ts';
-import { partOf, type SlideCtx, type Source } from './context.ts';
+import { nativeWarp, partOf, type SlideCtx, type Source } from './context.ts';
 import { readBackground } from './background.ts';
 import { apply, childSpace, decompose, IDENTITY, multiply, xfrmAffine, type Xfrm } from './frame.ts';
 import {
@@ -681,10 +681,11 @@ function readShape(
         })()
       : undefined;
   if (text && chars) {
-    // Vertical text, warped text and columns are residual until M8 (design/27 §5); M1 still draws them.
+    // Vertical text, warped text and columns are residual until M8 (design/27 §5); M1 still draws them. A
+    // warp of a known preset is native when the import writes it (B3 WordArt, `SlideCtx.warps`).
     const residual = [
       ...(text.vert ? ['vert'] : []),
-      ...(text.warp ? ['warp'] : []),
+      ...(text.warp && !nativeWarp(ctx, text.warp.preset) ? ['warp'] : []),
       ...(text.numCol ? ['numCol'] : []),
     ];
     if (residual.length) {

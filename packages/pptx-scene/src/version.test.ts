@@ -38,12 +38,28 @@ describe('converterVersion', () => {
 
 describe('held-back M9 fields', () => {
   it("holds back a picture's reflection and inner shadow while picture effects are off, nothing when on", () => {
-    expect([...heldBack({ pictureFx: false })].sort()).toEqual(['picInnerShadow', 'picReflection']);
-    expect([...heldBack({ pictureFx: true })]).toEqual([]);
+    for (const wordart of BOOLS) {
+      const fx = (f: string) => f === 'picInnerShadow' || f === 'picReflection';
+      expect([...heldBack({ wordart, pictureFx: false })].filter(fx).sort()).toEqual([
+        'picInnerShadow',
+        'picReflection',
+      ]);
+      expect([...heldBack({ wordart, pictureFx: true })].filter(fx)).toEqual([]);
+    }
+  });
+
+  it("holds back a text's warp while WordArt is off, nothing when on", () => {
+    for (const pictureFx of BOOLS) {
+      expect(heldBack({ wordart: false, pictureFx }).has('warp')).toBe(true);
+      expect(heldBack({ wordart: true, pictureFx }).has('warp')).toBe(false);
+    }
+    expect([...heldBack({ wordart: true, pictureFx: true })]).toEqual([]);
   });
 
   it('M9_WRITES is every field but the held-back ones, as the switch is', () => {
-    expect([...M9_HELD_BACK].sort()).toEqual([...heldBack({ pictureFx: PICTURE_FX_ON })].sort());
+    expect([...M9_HELD_BACK].sort()).toEqual(
+      [...heldBack({ wordart: WORDART_ON, pictureFx: PICTURE_FX_ON })].sort(),
+    );
     for (const f of ALL_M9_FIELDS) expect(M9_WRITES.has(f), f).toBe(!M9_HELD_BACK.has(f));
   });
 });

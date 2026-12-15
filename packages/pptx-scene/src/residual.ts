@@ -190,7 +190,7 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     decision: 'residual',
     missing: 'element',
     by: 'classify',
-    note: 'WordArt warped text (version 1 draws it plain)',
+    note: 'WordArt warped text with the switch off or an unknown preset (drawn plain without LibreOffice)',
   },
   {
     reason: 'vert',

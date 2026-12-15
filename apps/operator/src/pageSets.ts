@@ -18,7 +18,8 @@ export const COMPACT_LAZY: readonly string[] = [];
  * The workers a phone needs: the core (hub connection, library copy) and the thumbnails. A worker is its own
  * file and runs off the page: the thumbnail worker draws slides with the renderer's preset geometry and the core
  * worker holds the Stream Deck key renderer, so COMPACT_FORBIDDEN applies to the page's files, and a worker the
- * compact path loads or precaches must be one of these.
+ * compact path loads or precaches must be one of these. A computer or a tablet runs `thumbBent.worker` instead of
+ * `thumb.worker` (B3 WordArt drawn bent: it loads the text-warp table), which a phone never loads or precaches.
  */
 export const COMPACT_WORKERS: readonly string[] = ['core.worker', 'thumb.worker'];
 
