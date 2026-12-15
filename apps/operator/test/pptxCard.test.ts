@@ -454,6 +454,18 @@ describe('the import report', () => {
     expect(treatAsSlides(nativeP)).toBe(nativeP);
   });
 
+  it("offers B4 'Convert to song' in the report when given the action, disabled while locked", () => {
+    const btn = /<button[^>]*data-convert-song[^>]*>Convert to song<\/button>/;
+    expect(view()).not.toContain('data-convert-song');
+    const on = view({ onConvertToSong: noop });
+    expect(on).toMatch(btn);
+    expect(on).not.toMatch(/<button[^>]*disabled=""[^>]*data-convert-song/);
+    expect(text(on)).toContain('Sections from labels such as Verse 1 or Chorus');
+    expect(view({ onConvertToSong: noop, readOnly: true })).toMatch(
+      /<button[^>]*disabled=""[^>]*data-convert-song[^>]*>Convert to song<\/button>/,
+    );
+  });
+
   it('says what a legacy import is and when the re-import cannot run', () => {
     const legacy = renderToStaticMarkup(
       createElement(PptxReportView, {
