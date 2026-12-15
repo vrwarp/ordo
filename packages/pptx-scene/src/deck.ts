@@ -208,6 +208,51 @@ function embeddedFontsOf(pres: XNode): string[] {
   return [...out];
 }
 
+/** A slot of `p:embeddedFont` (B3 embedded fonts): weight and style of the face it holds. */
+export type EmbeddedFontSlot = 'regular' | 'bold' | 'italic' | 'boldItalic';
+/** One embedded face: the deck's typeface (what runs name, not the font's own name), its slot and its font part. */
+export type EmbeddedFontRef = { typeface: string; slot: EmbeddedFontSlot; part: string };
+/** Slots read from `p:embeddedFontLst` (64 typefaces of 4 slots). */
+export const MAX_EMBEDDED_FONT_PARTS = MAX_EMBEDDED_FONTS * 4;
+const FONT_SLOTS: readonly EmbeddedFontSlot[] = ['regular', 'bold', 'italic', 'boldItalic'];
+/** The weight and style a slot stands for. */
+export const SLOT_FACE: Record<EmbeddedFontSlot, { weight: number; style: 'normal' | 'italic' }> = {
+  regular: { weight: 400, style: 'normal' },
+  bold: { weight: 700, style: 'normal' },
+  italic: { weight: 400, style: 'italic' },
+  boldItalic: { weight: 700, style: 'italic' },
+};
+
+/**
+ * The embedded faces of `p:embeddedFontLst` with their parts: each slot's `r:id` resolved through the presentation's
+ * relationships (any prefix), kept only when it is an internal part under `ppt/fonts/` that exists; a part already
+ * taken by an earlier slot, a nameless typeface and slots past `MAX_EMBEDDED_FONT_PARTS` are dropped.
+ */
+export function embeddedFontRefs(pkg: Package, presentationPart: string, pres: XNode): EmbeddedFontRef[] {
+  const out: EmbeddedFontRef[] = [];
+  const seen = new Set<string>();
+  for (const f of children(child(pres, 'p:embeddedFontLst'), 'p:embeddedFont')) {
+    const typeface = clean(child(f, 'p:font')?.attrs.typeface ?? '', 100);
+    if (!typeface) continue;
+    for (const slot of FONT_SLOTS) {
+      const rid = relIdOf(child(f, `p:${slot}`));
+      const rel = rid === undefined ? undefined : pkg.rel(presentationPart, rid);
+      if (!rel || rel.external || !rel.target.startsWith('ppt/fonts/') || !pkg.has(rel.target)) continue;
+      if (seen.has(rel.target)) continue;
+      seen.add(rel.target);
+      out.push({ typeface, slot, part: rel.target });
+      if (out.length >= MAX_EMBEDDED_FONT_PARTS) return out;
+    }
+  }
+  return out;
+}
+
+/** `embeddedFontRefs` of a deck's presentation part (the hub's import reads them before the slides). */
+export function readEmbeddedFontRefs(pkg: Package): EmbeddedFontRef[] {
+  const { part, root } = presentationOf(pkg);
+  return embeddedFontRefs(pkg, part, root);
+}
+
 /** Read `presentation.xml`: slide size, slide order with hidden flags and shown index, sections, styles. */
 export function readDeck(pkg: Package): DeckInfo {
   const { part: presentationPart, root: pres } = presentationOf(pkg);
