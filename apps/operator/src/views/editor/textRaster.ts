@@ -1,5 +1,5 @@
 import type { TextObject } from '@ordo/domain';
-import { currentFontEnv, isRichText } from '@ordo/renderer';
+import { currentFontEnv, glyphPaintersGeneration, isRichText } from '@ordo/renderer';
 
 /*
  * How the editor's canvas rasterizes a text object into its cached offscreen canvas (design/27 §7.4): with
@@ -25,9 +25,28 @@ export function textDensity(o: TextObject, screen: number): number {
 }
 
 /**
- * The cache key of a text object's raster: its box size, the image and font tick, the density and the font
- * generation (a font that loads later gives the rich engine a new generation and so a new raster).
+ * The cache key of a text object's raster: its box size, the image and font tick, the density, the font
+ * generation (a font that loads later gives the rich engine a new generation and so a new raster) and the glyph
+ * painters' (B3 WordArt: the warp painter loaded after a first, flat raster gives a new one).
  */
 export function textRasterKey(o: TextObject, tick: number, density: number): string {
-  return `${o.box.w}x${o.box.h}:${tick}:${density}:${currentFontEnv().generation}`;
+  return `${o.box.w}x${o.box.h}:${tick}:${density}:${currentFontEnv().generation}:${glyphPaintersGeneration()}`;
+}
+
+const flatCopies = new WeakMap<TextObject, TextObject>();
+
+/**
+ * What the canvas draws for a text object (B3 WordArt): while its words are edited, a warped text without its warp,
+ * so the caret and the selection, which follow the flat layout, sit on the glyphs; bent again on leaving edit mode.
+ * The flat copy is memoised per object, so the cached raster is reused across draws. Never changes `o`.
+ */
+export function flatWhileEditing(o: TextObject, editing: boolean): TextObject {
+  if (!editing || o.warp === undefined) return o;
+  let flat = flatCopies.get(o);
+  if (!flat) {
+    const { warp: _warp, ...rest } = o;
+    flat = rest;
+    flatCopies.set(o, flat);
+  }
+  return flat;
 }

@@ -8,6 +8,12 @@ import {
   registerShapeDrawerLoader,
   shapeDrawerRegistered,
 } from '@ordo/renderer/shape.ts';
+import {
+  glyphPainterFor,
+  PLAIN_PAINTER,
+  registerGlyphPainter,
+  registerGlyphPainterLoader,
+} from '@ordo/renderer/text/paint.ts';
 import { drawShape } from '@ordo/renderer/text2d.ts';
 import { traceCtx } from '@ordo/renderer/trace.test-util.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -193,6 +199,51 @@ describe('the shape drawers step (M9 drawers loaded per object kind)', () => {
     // Loaded once: a later slide with the same kinds loads nothing.
     await shapeDrawers.run({ slides: [chart], scale: 1 }, host({}));
     expect(loaded).toEqual(['chart']);
+  });
+
+  // B3 WordArt: the warp painter is loaded here too, before the synchronous draw; a load that fails never fails the
+  // job nor holds it (the slide draws its text flat, and the GO draws whatever is ready: nothing waits on it).
+  const warped = {
+    id: 'w',
+    objects: [
+      {
+        id: 'a',
+        type: 'text',
+        box: { x: 0, y: 0, w: 400, h: 200, rotation: 0 },
+        text: 'Arch',
+        style: {},
+        opacity: 1,
+        warp: { preset: 'textArchUp' },
+      },
+    ],
+  } as unknown as Slide;
+
+  it("loads a warped text's painter before the draw", async () => {
+    const painter = { ...PLAIN_PAINTER, kind: 'warp' as const };
+    let imports = 0;
+    offs.push(
+      registerGlyphPainterLoader('warp', async () => {
+        imports++;
+        offs.push(registerGlyphPainter('warp', (o) => !!o.warp, painter));
+      }),
+    );
+    await shapeDrawers.run({ slides: [warped], scale: 1 }, host({}));
+    expect(imports).toBe(1);
+    expect(glyphPainterFor(warped.objects[0] as never)).toBe(painter);
+  });
+
+  it('a warp painter that fails to load resolves the step (the text draws flat), and is tried again next time', async () => {
+    let tries = 0;
+    offs.push(
+      registerGlyphPainterLoader('warp', async () => {
+        tries++;
+        throw new Error('stale chunk');
+      }),
+    );
+    await expect(shapeDrawers.run({ slides: [warped], scale: 1 }, host({}))).resolves.toBeUndefined();
+    expect(glyphPainterFor(warped.objects[0] as never)).toBe(PLAIN_PAINTER);
+    await shapeDrawers.run({ slides: [warped], scale: 1 }, host({}));
+    expect(tries).toBe(2);
   });
 });
 
