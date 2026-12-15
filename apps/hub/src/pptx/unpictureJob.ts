@@ -17,9 +17,11 @@ import {
   pathDataPoints,
   type Presentation,
   Presentation as PresentationSchema,
+  type PresentationKind,
   RASTER_EDIT_ON,
   slideBytes,
 } from '@ordo/domain';
+import type { EasyOptions } from '@ordo/domain/prerender.ts';
 import { quickBytes } from '@ordo/importers/pptx-ladder.ts';
 import type { PptxReimportResult, PptxUnpictured } from '@ordo/protocol';
 import { errorMessage, HttpError, notFound } from '../errors.ts';
@@ -47,6 +49,21 @@ export type UnpictureSteps = {
   by: string;
   saveTries: number;
 };
+
+/**
+ * The pre-render record options of a put-back's slide (`planRecord` in `spliceUnpicture`): only where the build kept
+ * heavy slides whole, its clips counted as motions, and with the build's own B2 moving answer (`keepsAnchored`, decided
+ * once per job by `movingOn`), as a re-import's merge passes it, so a spliced slide gets the live set the hub keys.
+ */
+export function unpictureRecord(
+  kind: PresentationKind | undefined,
+  motion: (mediaId: string) => boolean | undefined,
+  build: Pick<NativeBuild, 'keepsWhole' | 'keepsAnchored'> & { clipIds: Iterable<string> },
+): EasyOptions | undefined {
+  return build.keepsWhole
+    ? recordOptions(kind, motion, new Set(build.clipIds), build.keepsAnchored === true)
+    : undefined;
+}
 
 const answer = (presentationId: string, unpictured: PptxUnpictured, rev?: number): PptxReimportResult => ({
   presentationId,
@@ -171,14 +188,13 @@ export async function unpictureJob(
     if (steps.deckOf(cur) !== pl.hash)
       throw new Error('The presentation was changed to another PowerPoint file');
     const slide = slideOf(cur);
+    const record = unpictureRecord(cur.kind, mediaMotion(deps.lib), build);
     const r =
       slide && fresh
         ? spliceUnpicture(slide, fresh, put, u.objectId, {
             deck: pl.hash,
             geomPoints,
-            ...(build.keepsWhole
-              ? { record: recordOptions(cur.kind, mediaMotion(deps.lib), new Set(build.clipIds)) }
-              : {}),
+            ...(record ? { record } : {}),
           })
         : ({ refused: slide ? 'changed' : 'gone' } as const);
     if ('refused' in r) {

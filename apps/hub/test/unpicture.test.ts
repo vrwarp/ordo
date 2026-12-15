@@ -196,3 +196,18 @@ describe('the request (route body): one slide, nothing else asked, and the switc
     expect(unpictureRefusal({ slideIds: ['s1'] }, false)).toBeUndefined();
   });
 });
+
+describe('the record options of a put-back (B2 x B5)', () => {
+  it("follow the build's moving answer, as a re-import's do: anchors lifted only when the build lifted them", async () => {
+    const { unpictureRecord } = await import('../src/pptx/unpictureJob.ts');
+    const motion = () => undefined;
+    const base = { keepsWhole: true, clipIds: new Set<string>() };
+    expect(unpictureRecord('slides', motion, { ...base, keepsAnchored: true })?.anchored).toBe(true);
+    expect(unpictureRecord('slides', motion, { ...base, keepsAnchored: false })?.anchored).toBe(false);
+    expect(unpictureRecord('slides', motion, base)?.anchored).toBe(false);
+    // A hub that keeps no slide whole writes no record.
+    expect(
+      unpictureRecord('slides', motion, { ...base, keepsWhole: false, keepsAnchored: true }),
+    ).toBeUndefined();
+  });
+});
