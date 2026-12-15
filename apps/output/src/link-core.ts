@@ -1501,6 +1501,8 @@ export class LinkCore {
     const cues = state.cues;
     let sig = `${pl.id}|${this.lookSig}|${cues.length}`;
     for (const c of cues) sig = `${sig}|${c.slideId ?? ''}`;
+    // B3: the scopes the slides are drawn in name their frames' keys: a scope listed or gone warms them again.
+    sig = `${sig}|${[...this.scopedPresentations].sort().join(',')}`;
     const key = `wu|${pl.id}|${hashString(sig)}`;
     if (key === this.warmUnitsSent) return;
     const from = state.live ?? -1;
@@ -1523,6 +1525,7 @@ export class LinkCore {
         cueIndex: i,
         slide: found.slide,
         ...(Object.keys(pictures).length ? { images: pictures } : {}),
+        ...this.slideFontScope(c.presentationId),
       });
       if (slides.length >= WARM_UNITS_MAX_SLIDES) break;
     }
@@ -1575,6 +1578,7 @@ export class LinkCore {
       look: this.look,
       images,
       ...(sources.length ? { sources } : {}),
+      ...(d ? this.slideFontScope(d.presentationId) : {}),
     };
   }
 

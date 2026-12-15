@@ -2338,6 +2338,37 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
     await runAs(crowdedJob(s, 'sl|crowd-wu'), 'armed');
     expect(unitWork()).toEqual(after);
   });
+
+  it("B3: a crowded slide's frame is made in its deck's font scope and never shared with another scope (plan §4.2 fix 5)", async () => {
+    const s = textSlide('crowd-scope', 260);
+    timed(1);
+    const made0 = unitWork().made;
+    // Deck A: the frame is made for its scope.
+    await runAs(crowdedJob(s, 'sl|scope-a1', { fontScope: 'A' }), 'armed');
+    expect(unitWork().made - made0).toBe(1);
+    // The same under objects in deck A again: the frame is copied.
+    await runAs(crowdedJob(s, 'sl|scope-a2', { fontScope: 'A' }), 'armed');
+    expect(unitWork().made - made0).toBe(1);
+    // With the library's faces (no scope), or in deck B: a frame of its own, never deck A's.
+    const none = await runAs(crowdedJob(s, 'sl|scope-none'), 'armed');
+    expect(unitWork().made - made0).toBe(2);
+    expect(copiesOf(none.msg!.bitmap as unknown as FakeBitmap)).toHaveLength(1);
+    await runAs(crowdedJob(s, 'sl|scope-b', { fontScope: 'B' }), 'armed');
+    expect(unitWork().made - made0).toBe(3);
+    // The warm-up of a slide of deck C makes the frame its job then copies.
+    replies.length = 0;
+    send({
+      t: 'warmUnits',
+      warm: { key: 'wu|scope', slides: [{ cueIndex: 1, slide: s, fontScope: 'C' }], look: LOOK_MAIN },
+    });
+    await vi.waitFor(() =>
+      expect(replies.find((r) => r.t === 'unitsWarmed' && r.stopped === 'done')).toBeDefined(),
+    );
+    expect(unitWork().made - made0).toBe(4);
+    const after = unitWork();
+    await runAs(crowdedJob(s, 'sl|scope-c', { fontScope: 'C' }), 'armed');
+    expect(unitWork()).toEqual(after);
+  });
 });
 
 /*

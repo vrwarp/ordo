@@ -3460,6 +3460,13 @@ describe('deck-embedded faces on an output (B3 embedded fonts)', () => {
     const jobs = slideJobs(t);
     expect(jobs.length).toBeGreaterThan(0);
     for (const j of jobs) if (j.cueIndex === 0) expect(j.fontScope).toBe(pid);
+    // The warm-up names the scope too, so the frame it makes ahead is the one the slide's job asks for (fix 5).
+    const warm = t.toAsset.flatMap((m) => (m.t === 'warmUnits' ? m.warm.slides : []));
+    expect(warm.length).toBeGreaterThan(0);
+    expect(warm.some((w) => s.cues[w.cueIndex]!.presentationId === pid)).toBe(true);
+    for (const w of warm)
+      if (s.cues[w.cueIndex]!.presentationId === pid) expect(w.fontScope).toBe(pid);
+      else expect(w).not.toHaveProperty('fontScope');
     t.close();
   });
 

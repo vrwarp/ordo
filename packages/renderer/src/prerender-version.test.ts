@@ -154,7 +154,12 @@ const RECORDED = {
   // Recorded on the track's branch; the integrator records the merged digest after the merge.
   // B2-B5 integration, after merging B5 editing and effects onto B2, B3 WordArt, B3 embedded fonts and B4 (same
   // pixels): the five tracks' sources together, recorded once.
-  digest: 'dd8aed872b962843c110df0c824bea4ded2c710a2e7d5003872d1d011ec37b85',
+  // B3 embedded fonts, the underlay frame in the deck's scope (same pixels, PRERENDER_VERSION unchanged; plan §4.2
+  // fix 5): frame.ts `makeFrame` runs its drawing turns inside `withFontScope` when `FrameMakeOptions.fontScope` is
+  // given (an output's slide job of a deck with a listed embedded face; the bake passes none, its own turns are scoped
+  // already), and `frameKey` names a non-empty scope (an in-memory cache key; none leaves it as it was). bake.ts names
+  // its scope in its frame's key, which it forgets before and after making it: the bake draws the same calls.
+  digest: '9564d766ab5f86926b31ca9f7a7b6f259326e29f885597692a13bf476c6510ec',
 };
 
 /** The source without comments and layout. */

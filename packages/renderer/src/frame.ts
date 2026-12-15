@@ -15,6 +15,7 @@ import { drawnCost, withinDrawBudget } from './geombudget.ts';
 import { type PictureSource, pictureTarget } from './picture.ts';
 import { drawGeomShape } from './shape.ts';
 import { drawObject, type ImageLookup, type UnderFrame } from './text2d.ts';
+import { withFontScope } from './text/fonts.ts';
 import {
   canvas2d,
   clearUnitUnmade,
@@ -346,11 +347,13 @@ const keyMemo = new WeakMap<FrameSplit, Map<string, string>>();
  * draws (`placedDigest`: every drawn field and its position, a picture as its file, `setUnitMedia`), which of
  * them still wait for a file (a file that arrives gives a new key), the font epoch and the scale. Not the objects'
  * ids, origins or locks. The epoch is a count the caller bumps whenever a face finishes loading: a frame of
- * fallback glyphs is never copied for a slide whose face has arrived since.
+ * fallback glyphs is never copied for a slide whose face has arrived since. `scope` (B3 embedded fonts) is the
+ * presentation whose deck-embedded faces the frame is made with (`FrameMakeOptions.fontScope`): named in the key, so
+ * a slide with the same under objects in another scope never copies it; none (or '') leaves the key as it was.
  */
-export function frameKey(split: FrameSplit, epoch = 0): string {
+export function frameKey(split: FrameSplit, epoch = 0, scope?: string): string {
   const gen = unitGeneration();
-  const at = `${epoch}|${gen}`;
+  const at = `${epoch}|${gen}|${scope ?? ''}`;
   let m = keyMemo.get(split);
   if (!m) keyMemo.set(split, (m = new Map()));
   const hit = m.get(at);
@@ -361,7 +364,8 @@ export function frameKey(split: FrameSplit, epoch = 0): string {
     parts.push(placedDigest(o));
     if (awaited(o)) waiting += `${i},`;
   });
-  const key = `f${UNIT_VERSION}:${digest(`${UNIT_VERSION}|frame|${split.scale}|${epoch}|${waiting}|${parts.join(',')}`)}@${split.scale}`;
+  const scoped = scope ? `|scope=${scope}` : '';
+  const key = `f${UNIT_VERSION}:${digest(`${UNIT_VERSION}|frame|${split.scale}|${epoch}${scoped}|${waiting}|${parts.join(',')}`)}@${split.scale}`;
   if (m.size >= 8) m.clear();
   m.set(at, key);
   return key;
@@ -403,6 +407,12 @@ export interface FrameMakeOptions {
    * that must not lose a slide). The bake passes one, because a picture must not be made with an object missing.
    */
   readonly onError?: (o: SlideObject, err: unknown) => void;
+  /**
+   * B3 embedded fonts (plan §4.2 fix 5): the presentation whose deck-embedded faces draw the frame's text. Every
+   * drawing turn of `makeFrame` runs inside `withFontScope` with it, and the key names it (`frameKey`). Absent: the
+   * library's faces.
+   */
+  readonly fontScope?: string;
 }
 
 type FrameStep =
@@ -589,7 +599,7 @@ function drawStep(
  * complete, made in steps by `makeFrame`.
  */
 export function frameUnit(split: FrameSplit, opts: FrameMakeOptions = {}): FrameUnit {
-  const key = frameKey(split, opts.epoch ?? 0);
+  const key = frameKey(split, opts.epoch ?? 0, opts.fontScope);
   return {
     key,
     bytes: split.bytes,
@@ -630,6 +640,12 @@ export async function makeFrame(
   if (unitCache.has('unit', key)) return 0;
   const now = run.now ?? (() => performance.now());
   const steps = await planSteps(split, run, now);
+  // B3: every drawing turn in the deck's font scope (a unit's turns too); the plan above measures no text.
+  const scope = opts.fontScope;
+  if (scope) {
+    const outer = run;
+    run = { ...outer, slice: (fn) => outer.slice(() => withFontScope(scope, fn)) };
+  }
   let w = works.get(key);
   if (w) {
     // Newest last: a third frame drops the oldest.
@@ -790,8 +806,8 @@ export type { PictureSource };
  * The frame of `split` as the draw takes it (`SlideDrawOptions.under`): its key, its rect, its picture when it is in
  * the unit cache, and whether it could not be made here (`late` is not told then: the slide keeps its direct part).
  */
-export function underFrame(split: FrameSplit, epoch = 0): UnderFrame {
-  const key = frameKey(split, epoch);
+export function underFrame(split: FrameSplit, epoch = 0, scope?: string): UnderFrame {
+  const key = frameKey(split, epoch, scope);
   return {
     key,
     rect: split.rect,

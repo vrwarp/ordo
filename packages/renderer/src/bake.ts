@@ -394,7 +394,7 @@ async function bake(
 
   env.fonts.bakeReset();
   const generation = env.fonts.generation;
-  const key = frameKey(split, generation);
+  const key = frameKey(split, generation, options.fontScope);
   const bare: Slide = { id: whole.slide.id, objects: [] };
   let drawn: { id: string; message: string } | undefined;
   let lastYield = now();
@@ -448,7 +448,7 @@ async function bake(
     if (!made) return failure('canvas', 'no canvas of the picture size');
     const c2 = made.c;
     withFontScope(options.fontScope, () =>
-      drawSlide2D(c2 as never, bare, { scale, under: underFrame(split, generation) }),
+      drawSlide2D(c2 as never, bare, { scale, under: underFrame(split, generation, options.fontScope) }),
     );
     stats.ms.compose = Math.round(now() - t2);
     run.check();

@@ -268,7 +268,7 @@ export type WarmUnitsJob = {
    * `images`: mediaId -> file hash of the slide's pictures, for a slide that has some: the frame the worker makes of
    * a crowded slide draws them (`frame.ts`); absent for a slide without pictures.
    */
-  slides: { cueIndex: number; slide: Slide; images?: Record<string, string> }[];
+  slides: { cueIndex: number; slide: Slide; images?: Record<string, string>; fontScope?: string }[];
   look: Look;
 };
 
@@ -287,6 +287,8 @@ export type WarmJob = {
   look: Look;
   images: Record<string, string>;
   sources?: string[];
+  /** B3: the slide's deck scope (as its slide job's `fontScope`), so the frame it makes ahead is the one the job asks for. */
+  fontScope?: string;
 };
 
 export type ToAsset =

@@ -965,7 +965,14 @@ async function preload(
 }
 
 /** What a slide's frame is split from: the slide (live-clamped) or the slide before the cut (`AssetJob.full`), and its video. */
-type FrameJob = { slide?: Slide; full?: Slide; look?: Look; video?: { objectId: string } };
+type FrameJob = {
+  slide?: Slide;
+  full?: Slide;
+  look?: Look;
+  video?: { objectId: string };
+  /** B3: the presentation whose deck-embedded faces draw the slide (`withFontScope`): its frame is made with them. */
+  fontScope?: string;
+};
 
 /**
  * The underlay frame split of a job's slide at `scale` (renderer `frame.ts`), undefined for a slide that fits the
@@ -1016,7 +1023,12 @@ function prepareJobOf(
     slides: jobSlides({ slide: split.direct, nextSlide: job.nextSlide }, underSlides(split)),
     scale,
     look: job.look,
-    frame: frameUnit(split, { pictures, epoch: fontEpoch }),
+    // B3 (plan §4.2 fix 5): the frame's text in the deck's faces, as the direct part above it; the key names the scope.
+    frame: frameUnit(split, {
+      pictures,
+      epoch: fontEpoch,
+      ...(job.fontScope ? { fontScope: job.fontScope } : {}),
+    }),
   };
 }
 
@@ -1258,7 +1270,7 @@ async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Ste
     const slide = split ? split.direct : job.slide;
     if (!slide) return false;
     const have = (k: string) => unitCache.has('unit', k) || unitUnmade(k);
-    const fk = split ? frameKey(split, fontEpoch) : undefined;
+    const fk = split ? frameKey(split, fontEpoch, job.fontScope) : undefined;
     const want = new Set<string>();
     if (fk && !have(fk)) want.add(fk);
     for (const u of unitsOfSlide(slide, scale, job.look))
@@ -1496,11 +1508,17 @@ async function warmUnits(w: NonNullable<typeof warmList>, steps: Steps): Promise
       w.stopped = 'full';
       break;
     }
-    const { cueIndex, slide, images: slideImages } = w.job.slides[w.next]!;
+    const { cueIndex, slide, images: slideImages, fontScope } = w.job.slides[w.next]!;
     const host = jobHost(steps);
     unitJob(host, { stop: full, afterTurn: turnWait(WARM_UNITS_KEY) });
     // A raw slide is its own uncut one: a crowded slide is split here as its jobs split it (one key for every path).
-    const fj = { slide, full: slide, look: w.job.look, images: slideImages };
+    const fj = {
+      slide,
+      full: slide,
+      look: w.job.look,
+      images: slideImages,
+      ...(fontScope ? { fontScope } : {}),
+    };
     const split = frameOf(fj, scale);
     await prepareSlides(prepareJobOf(fj, split, scale, steps), host);
     const ready = await steps.slice(() => {
@@ -1511,7 +1529,7 @@ async function warmUnits(w: NonNullable<typeof warmList>, steps: Steps): Promise
       let units = plan.length;
       if (split) {
         units++;
-        const k = frameKey(split, fontEpoch);
+        const k = frameKey(split, fontEpoch, fontScope);
         if (unitCache.has('unit', k)) {
           made++;
           kept.push(k);
@@ -1734,9 +1752,9 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         ? { ...job, slide: split.direct, images: directImages(job.images, split.direct, job.nextSlide) }
         : job;
       drawn = sj.slide;
-      const under = split ? withFontScope(job.fontScope, () => underFrame(split, fontEpoch)) : undefined;
+      const under = split ? underFrame(split, fontEpoch, job.fontScope) : undefined;
       if (!area && (split || unitsOfSlide(sj.slide, scale, sj.look).length)) {
-        const fk = split ? frameKey(split, fontEpoch) : undefined;
+        const fk = split ? frameKey(split, fontEpoch, job.fontScope) : undefined;
         approx = {
           slide: sj.slide,
           ...(fk ? { frame: fk } : {}),
