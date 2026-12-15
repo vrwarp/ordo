@@ -536,6 +536,20 @@ export interface CustomPaths {
   notes: string[];
 }
 
+/**
+ * A picture's reflection (`a:reflection`, B5 Part B), its attributes with their OOXML defaults, lengths in EMU
+ * (bounded), shares of 100,000 as 0..1. Read for pictures only, and only a downward mirror (`walk.ts`
+ * `pictureEffects`).
+ */
+export interface ReflectionIR {
+  blur: Emu;
+  dist: Emu;
+  stA: number;
+  stPos: number;
+  endA: number;
+  endPos: number;
+}
+
 /** A `p:pic` (or a picture placeholder filled with one). */
 export interface PictureElement extends ElementBase {
   kind: 'picture';
@@ -551,6 +565,10 @@ export interface PictureElement extends ElementBase {
   custom?: CustomPaths;
   /** M9: the picture's 3-D (`walk.ts` `read3d`, `three-model`). */
   look3d?: Look3dIR;
+  /** B5 Part B: its inner shadow (`a:innerShdw`), read when the import writes it (`SlideCtx.picInnerShadow`). */
+  innerShadow?: Shadow;
+  /** B5 Part B: its reflection, a downward mirror only, read when the import writes it (`SlideCtx.picReflection`). */
+  reflection?: ReflectionIR;
 }
 
 /**

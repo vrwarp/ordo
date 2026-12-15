@@ -141,6 +141,7 @@ import {
   ordo,
   shape,
   visibleChars,
+  writes,
 } from './emit-ctx.ts';
 import { emitTableOf } from './emit-table.ts';
 import { textObject } from './emit-text.ts';
@@ -173,6 +174,7 @@ import type {
   PictureElement,
   PictureFill,
   RectEmu,
+  ReflectionIR,
   Shadow,
   ShapeElement,
   SlideScene,
@@ -1201,6 +1203,9 @@ function emitPicture(ctx: EmitCtx, e: PictureElement, out: SlideObject[]): void 
     // M9 (`three-model`): the picture's 3-D.
     const look3d = look3dOf(ctx, e.look3d, img.box);
     if (look3d) img.look3d = look3d;
+    // B5 Part B: its inner shadow and reflection, each only when the import writes it.
+    if (e.innerShadow && writes(ctx, 'picInnerShadow')) img.innerShadow = shadowPx(ctx, e.innerShadow);
+    if (e.reflection && writes(ctx, 'picReflection')) img.reflection = reflectionPx(ctx, e.reflection);
     out.push(img);
   }
   const stroke = e.line ? legacyColor(e.line.fill) : undefined;
@@ -1251,6 +1256,18 @@ function shadowPx(ctx: EmitCtx, shadow: Shadow): NonNullable<ShapeObject['shadow
     dy: bound(dist * Math.sin(dir), -500, 500),
     blur: bound(lenPx(ctx.frame, shadow.blur), 0, 500),
     color: ordo(shadow.color),
+  };
+}
+
+/** A reflection in logical px and shares (B5 Part B, `ImageObject.reflection`). */
+function reflectionPx(ctx: EmitCtx, r: ReflectionIR): NonNullable<ImageObject['reflection']> {
+  return {
+    dist: bound(lenPx(ctx.frame, r.dist), 0, 500),
+    blur: bound(lenPx(ctx.frame, r.blur), 0, 500),
+    stA: bound(r.stA, 0, 1),
+    stPos: bound(r.stPos, 0, 1),
+    endA: bound(r.endA, 0, 1),
+    endPos: bound(r.endPos, 0, 1),
   };
 }
 

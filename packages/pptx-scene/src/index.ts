@@ -378,6 +378,8 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
         ...(rasterMode === 'off' || opts.rasterPoints === undefined
           ? {}
           : { rasterPoints: opts.rasterPoints }),
+        ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picReflection') ? { picReflection: true } : {}),
+        ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picInnerShadow') ? { picInnerShadow: true } : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

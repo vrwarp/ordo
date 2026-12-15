@@ -55,6 +55,7 @@ import type {
   Fill,
   Line,
   RasterCandidate,
+  ReflectionIR,
   ShapeElement,
   Support,
 } from './ir.ts';
@@ -459,6 +460,10 @@ export function walkTree(
             // M9 (`three-model`): the picture's 3-D.
             const look3d = read3d(ctx, chain);
             if (look3d) pic.look3d = look3d;
+            // B5 Part B: its inner shadow and reflection, when the import writes them.
+            const fx = pictureEffects(ctx, chain, Math.abs(decompose(base.xf).rot) > 1e-6);
+            if (fx.innerShadow) pic.innerShadow = fx.innerShadow;
+            if (fx.reflection) pic.reflection = fx.reflection;
             const line = readLine(ctx, chain);
             if (line) pic.line = line;
             const custNode = pic.geom === 'custom' ? firstChildOf(spPrChain(chain), 'a:custGeom') : undefined;
@@ -976,11 +981,100 @@ function dashLength(v: number | undefined): number {
   return v !== undefined && Number.isFinite(v) ? Math.max(0, Math.min(100, v / 100_000)) : 1;
 }
 
-/** A shape's effects (M6: outer shadow, glow, soft edge). */
+/** A shape's effects (M6: outer shadow, glow, soft edge), and a picture's inner shadow and reflection (B5 Part B). */
 interface Effects {
   shadow?: ShapeElement['shadow'];
   glow?: ShapeElement['glow'];
   softEdge?: number;
+  innerShadow?: ShapeElement['shadow'];
+  reflection?: ReflectionIR;
+}
+
+/** An OOXML angle (60,000ths of a degree) in degrees, within -36,000..36,000; `def` when absent. */
+function angleOf(v: string | undefined, def: number): number {
+  const n = num(v);
+  return n === undefined || !Number.isFinite(n) ? def : Math.max(-36_000, Math.min(36_000, n / 60_000));
+}
+
+/** A share of 100,000 within 0..1; `def` (a share) when absent. */
+function shareOf(v: string | undefined, def: number): number {
+  const n = num(v);
+  return n === undefined || !Number.isFinite(n) ? def : Math.max(0, Math.min(1, n / 100_000));
+}
+
+/** Within 1 degree of `to` (modulo 360). */
+function near(deg: number, to: number): boolean {
+  const d = ((((deg - to) % 360) + 540) % 360) - 180;
+  return Math.abs(d) <= 1;
+}
+
+/**
+ * An `a:reflection` (B5 Part B), its OOXML defaults applied and every value bounded, and whether it is one the
+ * renderer draws: a mirror straight down (`sy` -100 % and `sx` 100 % within 0.5 %, no skew, `dir` and `fadeDir`
+ * 90 degrees within 1, aligned to the bottom). A reflection on a turned picture also needs `rotWithShape` (the
+ * renderer turns it with the box; the walk checks that).
+ */
+function readReflection(n: XNode): { reflection: ReflectionIR; mirror: boolean; rotWithShape: boolean } {
+  const a = n.attrs;
+  const len = (v: string | undefined) => Math.max(0, Math.min(MAX_EFFECT_EMU, finite(num(v), 0)));
+  const reflection: ReflectionIR = {
+    blur: len(a.blurRad),
+    dist: len(a.dist),
+    stA: shareOf(a.stA, 1),
+    stPos: shareOf(a.stPos, 0),
+    endA: shareOf(a.endA, 0),
+    endPos: shareOf(a.endPos, 1),
+  };
+  const pct = (v: string | undefined, def: number) => {
+    const x = num(v);
+    return x === undefined || !Number.isFinite(x) ? def : x / 100_000;
+  };
+  const algn = a.algn ?? 'b';
+  const mirror =
+    Math.abs(pct(a.sy, 1) + 1) <= 0.005 &&
+    Math.abs(pct(a.sx, 1) - 1) <= 0.005 &&
+    angleOf(a.kx, 0) === 0 &&
+    angleOf(a.ky, 0) === 0 &&
+    near(angleOf(a.dir, 0), 90) &&
+    near(angleOf(a.fadeDir, 90), 90) &&
+    (algn === 'b' || algn === 'bl' || algn === 'br');
+  const rot = a.rotWithShape;
+  return { reflection, mirror, rotWithShape: rot === undefined || rot === '1' || rot === 'true' };
+}
+
+/**
+ * A picture's inner shadow and reflection (B5 Part B) from the nearest `a:effectLst` of its chain, each only when
+ * the import writes it (`SlideCtx.picInnerShadow`, `picReflection`); the reflection only when it is a downward
+ * mirror that turns with the picture, or the picture is not turned.
+ */
+export function pictureEffects(
+  ctx: SlideCtx,
+  c: Chain,
+  turned: boolean,
+): Pick<Effects, 'innerShadow' | 'reflection'> {
+  if (!ctx.picInnerShadow && !ctx.picReflection) return {};
+  let lst: XNode | undefined;
+  for (const n of nodes(c)) {
+    lst = child(spPrOf(n), 'a:effectLst');
+    if (lst) break;
+  }
+  if (!lst) return {};
+  const out: Pick<Effects, 'innerShadow' | 'reflection'> = {};
+  if (ctx.picInnerShadow) {
+    const inner = readShadow(child(lst, 'a:innerShdw'), ctx.color);
+    if (inner)
+      out.innerShadow = {
+        ...inner,
+        dist: Math.min(MAX_EFFECT_EMU, inner.dist),
+        blur: Math.min(MAX_EFFECT_EMU, inner.blur),
+      };
+  }
+  const refl = ctx.picReflection ? child(lst, 'a:reflection') : undefined;
+  if (refl) {
+    const r = readReflection(refl);
+    if (r.mirror && (!turned || r.rotWithShape)) out.reflection = r.reflection;
+  }
+  return out;
 }
 
 /** Effect radii in EMU are bounded (design/27 §12). */

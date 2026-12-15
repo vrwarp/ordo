@@ -68,6 +68,13 @@ export interface SlideCtx {
   rasters?: 'plan' | 'detect';
   /** The census sweep (`ParseOptions.rasterPoints`): the point count past which a custom-path shape is a candidate. */
   rasterPoints?: number;
+  /**
+   * B5 Part B: whether the import writes a picture's reflection and inner shadow (`ParseOptions.m9Writes` has
+   * 'picReflection' / 'picInnerShadow', which `PICTURE_FX_ON` decides through `version.ts` `heldBack`). Then the walk
+   * reads them onto the picture and the classifier no longer rates them approx; else both stay approx, not drawn.
+   */
+  picReflection?: boolean;
+  picInnerShadow?: boolean;
 }
 
 /** Where an element comes from in the inheritance chain. */
@@ -90,7 +97,10 @@ export function slideContext(
   frame: Frame,
   ref: SlideRef,
   log: Log,
-  extra: Pick<SlideCtx, 'pictureSize' | 'mediaKind' | 'fontFace' | 'rasters' | 'rasterPoints'> = {},
+  extra: Pick<
+    SlideCtx,
+    'pictureSize' | 'mediaKind' | 'fontFace' | 'rasters' | 'rasterPoints' | 'picReflection' | 'picInnerShadow'
+  > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
   const theme = readTheme(parts.theme);
@@ -125,5 +135,7 @@ export function slideContext(
     ...(extra.fontFace ? { fontFace: extra.fontFace } : {}),
     ...(extra.rasters ? { rasters: extra.rasters } : {}),
     ...(extra.rasters && extra.rasterPoints !== undefined ? { rasterPoints: extra.rasterPoints } : {}),
+    ...(extra.picReflection ? { picReflection: true } : {}),
+    ...(extra.picInnerShadow ? { picInnerShadow: true } : {}),
   };
 }

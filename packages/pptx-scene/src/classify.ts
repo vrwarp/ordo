@@ -549,6 +549,14 @@ function supportReasons(
     residual.push(...marks.residual);
     approx.push(...marks.approx);
     if (marks.softEdge && part !== undefined) rate('softEdge');
+    // B5 Part B: a picture's reflection and inner shadow are drawn when written (`walk.ts` `pictureEffects`).
+    if (e.kind === 'picture' && (e.reflection || e.innerShadow)) {
+      const drawn = new Set([
+        ...(e.reflection ? ['reflection'] : []),
+        ...(e.innerShadow ? ['innerShdw'] : []),
+      ]);
+      for (let i = approx.length - 1; i >= 0; i--) if (drawn.has(approx[i]!)) approx.splice(i, 1);
+    }
     if (e.kind === 'shape' && e.text) {
       const body = bodyPrChain(chainOf(ctx, node, e.from));
       const vert = e.text.vert ?? firstAttr(body, 'vert');
