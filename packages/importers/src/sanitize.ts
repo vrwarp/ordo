@@ -12,6 +12,7 @@ import {
   LOGICAL_WIDTH,
   PATH_DATA_LIMITS,
   type Presentation,
+  type Reflection,
   type Rgba,
   type ShapeGeom,
   type SlideObject,
@@ -531,11 +532,37 @@ function clampObject(o: SlideObject): SlideObject {
       if (se > 0) out.softEdge = se;
       else delete out.softEdge;
     }
+    // B5 Part B: the reflection and inner shadow, bounded like a shadow (lengths 0..500, offsets ±500, shares 0..1).
+    if (o.innerShadow)
+      out.innerShadow = {
+        dx: finite(o.innerShadow.dx, 0, -500, 500),
+        dy: finite(o.innerShadow.dy, 0, -500, 500),
+        blur: finite(o.innerShadow.blur, 0, 0, 500),
+        color: clampColor(o.innerShadow.color),
+      };
+    else delete out.innerShadow;
+    const reflection = o.reflection && sanitizeReflection(o.reflection);
+    if (reflection) out.reflection = reflection;
+    else delete out.reflection;
     keep(out, 'look3d', o.look3d, sanitizeLook3d);
     keep(out, 'vectorFonts', o.vectorFonts, vectorFonts);
     return out;
   }
   return { ...sanitizeShape(o), box, opacity, radius: finite(o.radius, 0, 0, 1000) };
+}
+
+/** A picture's reflection bounded (B5 Part B); undefined when it would show nothing (no height, or no alpha). */
+export function sanitizeReflection(r: Reflection): Reflection | undefined {
+  const share = (v: unknown) => finite(v, 0, 0, 1);
+  const out: Reflection = {
+    dist: finite(r.dist, 0, 0, 500),
+    blur: finite(r.blur, 0, 0, 500),
+    stA: share(r.stA),
+    stPos: share(r.stPos),
+    endA: share(r.endA),
+    endPos: share(r.endPos),
+  };
+  return out.endPos > 0 && (out.stA > 0 || out.endA > 0) ? out : undefined;
 }
 
 /** Bound every field of an imported presentation in place and return it. */

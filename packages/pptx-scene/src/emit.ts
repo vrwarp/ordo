@@ -142,6 +142,7 @@ import {
   ordo,
   shape,
   visibleChars,
+  writes,
 } from './emit-ctx.ts';
 import { emitTableOf } from './emit-table.ts';
 import { textObject } from './emit-text.ts';
@@ -174,6 +175,7 @@ import type {
   PictureElement,
   PictureFill,
   RectEmu,
+  ReflectionIR,
   Shadow,
   ShapeElement,
   SlideScene,
@@ -186,7 +188,9 @@ import {
   type EmittedRaster,
   type EmittedRasterInfo,
   emitRaster,
+  type PutBackResult,
   type RasterGeometry,
+  type RasterPutBack,
   type RasterRegistry,
   rasterRegistry,
   type RegisteredRaster,
@@ -308,6 +312,12 @@ export interface EmitOptions {
   rasterGeometry?: RasterGeometry;
   /** Q53, `convertDeck`'s: the recipes of the whole call (its slides are emitted one by one). */
   rasterRegistry?: RasterRegistry;
+  /**
+   * B5 Part A ("Make shapes editable", Q62, Q91): the stored picture of shapes to write as its put-back objects
+   * (`raster-emit.ts` `RasterPutBack`), with `rasters` 'plan'. The hub's put-back job converts one slide with it;
+   * every other run stays a picture placeholder, which the job never stores. `EmittedSlide.putBack` says what came of it.
+   */
+  rasterPutBack?: RasterPutBack;
   /** Solid backgrounds cover the whole 1920x1080 frame instead of the slide area (default true). */
   extendBackgrounds?: boolean;
   /**
@@ -404,6 +414,8 @@ export interface EmittedSlide {
   rasterInfo?: EmittedRasterInfo;
   /** Q53: the words of the pictured shapes (bottom first, cut at `RASTER_WORDS_MAX`), for the slide's imported text. */
   rasterWords?: string;
+  /** B5 Part A: what became of `EmitOptions.rasterPutBack` on this slide; absent when no run matched it. */
+  putBack?: PutBackResult;
   /**
    * M9 (`decor-conv`, decisions.md "Slow-to-draw elements"): what the client bakes into the slide's
    * decoration plates (`decor.ts` `platePlan`: the static decoration stack and the objects above it with
@@ -562,6 +574,7 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
             raster: (recipe, hash) => rasters.add(recipe, hash),
             rasters: [],
             ...(opts.rasterGeometry ? { rasterGeometry: opts.rasterGeometry } : {}),
+            ...(opts.rasterPutBack ? { putBack: opts.rasterPutBack } : {}),
           }
         : {}),
       mediaPart,
@@ -625,6 +638,7 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       ...(ctx.rasters?.length ? { rasters: ctx.rasters } : {}),
       ...(rasterInfo ? { rasterInfo } : {}),
       ...(rasterWords ? { rasterWords } : {}),
+      ...(ctx.putBackResult ? { putBack: ctx.putBackResult } : {}),
       ...(plate ? { plate } : {}),
     };
   });
@@ -1212,6 +1226,12 @@ function emitPicture(ctx: EmitCtx, e: PictureElement, out: SlideObject[]): void 
     // M9 (`three-model`): the picture's 3-D.
     const look3d = look3dOf(ctx, e.look3d, img.box);
     if (look3d) img.look3d = look3d;
+    // B5 Part B: its inner shadow and reflection, each only when the import writes it; the harness's LibreOffice
+    // policy draws neither (`EmitOptions.loCompat`, compat rule `pictureFxLo`).
+    if (e.innerShadow && writes(ctx, 'picInnerShadow') && !ctx.lo)
+      img.innerShadow = shadowPx(ctx, e.innerShadow);
+    if (e.reflection && writes(ctx, 'picReflection') && !ctx.lo)
+      img.reflection = reflectionPx(ctx, e.reflection);
     out.push(img);
   }
   const stroke = e.line ? legacyColor(e.line.fill) : undefined;
@@ -1262,6 +1282,18 @@ function shadowPx(ctx: EmitCtx, shadow: Shadow): NonNullable<ShapeObject['shadow
     dy: bound(dist * Math.sin(dir), -500, 500),
     blur: bound(lenPx(ctx.frame, shadow.blur), 0, 500),
     color: ordo(shadow.color),
+  };
+}
+
+/** A reflection in logical px and shares (B5 Part B, `ImageObject.reflection`). */
+function reflectionPx(ctx: EmitCtx, r: ReflectionIR): NonNullable<ImageObject['reflection']> {
+  return {
+    dist: bound(lenPx(ctx.frame, r.dist), 0, 500),
+    blur: bound(lenPx(ctx.frame, r.blur), 0, 500),
+    stA: bound(r.stA, 0, 1),
+    stPos: bound(r.stPos, 0, 1),
+    endA: bound(r.endA, 0, 1),
+    endPos: bound(r.endPos, 0, 1),
   };
 }
 

@@ -147,9 +147,14 @@ const RECORDED = {
   // `lyricTextFor`/`bandSource` read the lines revealed and an imported translation box when SONG_TOOLS_ON. A picture
   // is drawn with no look, so it never reaches a lyric-only band (the authored branch returns first); the paint
   // tests pass unchanged. Recorded on the track's branch (br/S) in the same commit.
-  // B2-B5 integration, after merging B4 song tools onto B2, B3 WordArt and B3 embedded fonts (same pixels): the four
-  // tracks' sources together, recorded once.
-  digest: 'ea902df92a1991c379a945b00bf22bc31ed3a27a5ab9e80bf328fd838a940066',
+  // B5 picture effects, track E (same pixels, PRERENDER_VERSION unchanged; plan §2.4): clamp.ts, picture.ts,
+  // picture-effects.ts, geombudget.ts and geom/cost.ts read and draw an image's optional `reflection` and `innerShadow`
+  // (PICTURE_FX_ON) and weigh them in the effect budget. No stored slide carries either field (none was ever written), so
+  // every picture a bake made keeps its pixels; the picture key leaves both out while the switch is off (§4.2 fix 6).
+  // Recorded on the track's branch; the integrator records the merged digest after the merge.
+  // B2-B5 integration, after merging B5 editing and effects onto B2, B3 WordArt, B3 embedded fonts and B4 (same
+  // pixels): the five tracks' sources together, recorded once.
+  digest: 'dd8aed872b962843c110df0c824bea4ded2c710a2e7d5003872d1d011ec37b85',
 };
 
 /** The source without comments and layout. */

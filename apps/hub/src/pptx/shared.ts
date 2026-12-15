@@ -13,7 +13,7 @@ import type { EasyOptions } from '@ordo/domain/prerender.ts';
 import { WHOLE_BACKGROUND_ANCHORS } from '@ordo/importers/pptx-core.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import type { Job } from '@ordo/protocol';
-import type { ArtInfo, ConvertResult, SlideClass } from '@ordo/pptx-scene';
+import type { ArtInfo, ConvertResult, RasterPutBack, SlideClass } from '@ordo/pptx-scene';
 import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
 import { PPTX_IMPORT_LIMITS, type SceneScan, type SceneSlideExtra } from '@ordo/importers/pptx-scan.ts';
 import type { RenderCopyPage } from '@ordo/pptx-scene/rendercopy.ts';
@@ -330,6 +330,8 @@ export type PptxReimportPayload = {
   keep?: string[];
   /** Q57.d ('Reset slide'): convert without the picture step (`PptxReimportReq.rasters`); only with `slideIds`. */
   rasters?: 'off';
+  /** B5 Part A ("Make shapes editable", `PptxReimportReq.unpicture`): the picture and its slide; only with one `slideIds`. */
+  unpicture?: { objectId: string; slideId: string };
   /**
    * 'Make editable' on a page (`imports.ts` `makeEditableNative`, `reimport.ts` `madeEditable`): a slide of
    * `slideIds` that shows LibreOffice's page and whose deck slide converts to LibreOffice's page again takes
@@ -436,6 +438,11 @@ export type SceneTaskInput = {
   rasters?: 'plan' | 'detect';
   /** Q53 (`ParseOptions.rasterMaker`): who draws the pictures; words are drawn into a picture only by 'page'. */
   rasterMaker?: 'page' | 'pdf';
+  /**
+   * B5 Part A (`EmitOptions.rasterPutBack`, with `rasters` 'plan'): the stored picture of shapes to write as its shapes
+   * ("Make shapes editable"); checked by the task (`validPutBack`) before use.
+   */
+  rasterPutBack?: RasterPutBack;
   /**
    * M9 `ladder`: the text rescue of slides whose conversion failed (`@ordo/pptx-scene` `rescueDeck`): only their
    * text bodies, no geometry read. Absent: the full conversion.

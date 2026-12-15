@@ -75,6 +75,13 @@ export interface SlideCtx {
    * a warped body is residual as before (LibreOffice's art, or plain text). Undefined: residual.
    */
   warps?: boolean;
+  /**
+   * B5 Part B: whether the import writes a picture's reflection and inner shadow (`ParseOptions.m9Writes` has
+   * 'picReflection' / 'picInnerShadow', which `PICTURE_FX_ON` decides through `version.ts` `heldBack`). Then the walk
+   * reads them onto the picture and the classifier no longer rates them approx; else both stay approx, not drawn.
+   */
+  picReflection?: boolean;
+  picInnerShadow?: boolean;
 }
 
 /**
@@ -106,7 +113,17 @@ export function slideContext(
   frame: Frame,
   ref: SlideRef,
   log: Log,
-  extra: Pick<SlideCtx, 'pictureSize' | 'mediaKind' | 'fontFace' | 'rasters' | 'rasterPoints' | 'warps'> = {},
+  extra: Pick<
+    SlideCtx,
+    | 'pictureSize'
+    | 'mediaKind'
+    | 'fontFace'
+    | 'rasters'
+    | 'rasterPoints'
+    | 'warps'
+    | 'picReflection'
+    | 'picInnerShadow'
+  > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
   const theme = readTheme(parts.theme);
@@ -142,5 +159,7 @@ export function slideContext(
     ...(extra.rasters ? { rasters: extra.rasters } : {}),
     ...(extra.rasters && extra.rasterPoints !== undefined ? { rasterPoints: extra.rasterPoints } : {}),
     ...(extra.warps ? { warps: true } : {}),
+    ...(extra.picReflection ? { picReflection: true } : {}),
+    ...(extra.picInnerShadow ? { picInnerShadow: true } : {}),
   };
 }

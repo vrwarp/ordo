@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { type APIRequestContext, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { findChromium } from '../tools/find-chromium.ts';
 import {
+  clickObject,
   editorState,
   openEditor,
   openSlide,
@@ -12,7 +13,7 @@ import {
 } from './editorhelpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
-import { CONTINENTS, continentsDeck } from './pptxdecks.ts';
+import { CONTINENTS, continentsDeck, SMALL_CONTINENTS, smallContinentsDeck } from './pptxdecks.ts';
 import {
   apiJson,
   at,
@@ -62,6 +63,7 @@ type ObjRec = {
   text?: string;
   locked?: boolean;
   origin?: { role?: string; raster?: { n?: number; from?: string } };
+  box?: { x: number; y: number; w: number; h: number; rotation: number };
 };
 type SlideOf = { id: string; objects: ObjRec[]; pptx?: { class?: string } };
 const objectsOf = (p: Pick<PresentationRec, 'sections'>, n: number): ObjRec[] =>
@@ -301,6 +303,62 @@ test('many-point shapes come in as one picture: stored, drawn on the screen, res
     expect(pictures(objectsOf(redrawn, 0))).toHaveLength(1);
     expect(pictures(objectsOf(redrawn, 0))[0]!.mediaId).toBe(picture!.mediaId);
     expect((await apiJson<unknown[]>(a, 'media')).length).toBe(mediaBefore);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('Make shapes editable: the picture of 8 shapes comes back as shapes in its place, an edit elsewhere stays (B5 Part A)', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(600_000);
+  test.skip(exe === undefined, 'no Chromium found (ORDO_CHROMIUM, ORDO_TEST_CHROMIUM, Playwright)');
+  const hub = await rasterHub(PORT, exe!);
+  try {
+    const a = await hubApi(PORT);
+    const job = await importPptx(a, smallContinentsDeck(join(OUT, 'small')));
+    const id = (job.result as { presentationId: string }).presentationId;
+    const p = await stored(a, id);
+    const [picture] = pictures(objectsOf(p, 0));
+    expect(picture!.origin?.raster).toMatchObject({ n: SMALL_CONTINENTS.shapes, from: 'slide' });
+    // An edit that must survive: the title text box moved down 40 px.
+    const full = (await (await a.get(`presentations/${id}`)).json()) as PresentationRec & {
+      sections: { slides: { objects: ObjRec[] }[] }[];
+    };
+    const title = full.sections[0]!.slides[0]!.objects.find((o) => o.type === 'text')!;
+    title.box!.y += 40;
+    const put = await a.put(`presentations/${id}`, { data: full });
+    expect(put.status(), await put.text()).toBe(200);
+    const edited = await stored(a, id);
+
+    // The editor: select the picture, press the button.
+    await openEditor(page, PORT, id);
+    await openSlide(page, 1);
+    await expect(async () => {
+      await clickObject(page, picture as never);
+      expect((await editorState(page)).objectId).toBe(picture!.id);
+    }).toPass({ timeout: 15_000 });
+    // The Object tab of the inspector drawer (closed by default on a desktop).
+    const drawer = page.getByLabel('Inspector drawer');
+    if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Tune', exact: true }).click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button', { name: 'Object', exact: true }).click();
+    const button = drawer.getByRole('button', { name: 'Make shapes editable' });
+    await expect(button).toBeEnabled();
+    await button.click();
+    await editorAt(page, edited.rev + 1);
+
+    // The slide holds no picture of shapes; its 8 shapes are unlocked shapes again; the title's move is kept.
+    const after = objectsOf(await stored(a, id), 0);
+    expect(pictures(after)).toHaveLength(0);
+    const shapes = after.filter((o) => o.type === 'shape' && o.origin?.role === 'shape');
+    expect(shapes).toHaveLength(SMALL_CONTINENTS.shapes);
+    expect(shapes.every((o) => !o.locked)).toBe(true);
+    expect(after.find((o) => o.type === 'text')!.box!.y).toBe(title.box!.y);
+
+    // Audience 1 draws the first outline's colour at its centre (the shapes, drawn live).
+    await audienceColours(a, context, PORT, id, 0, 'unpictured', [SMALL_CONTINENTS.outlineA]);
   } finally {
     hub.kill();
   }

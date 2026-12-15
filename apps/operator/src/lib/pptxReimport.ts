@@ -13,6 +13,7 @@ import type {
   PptxReimportReq,
   PptxReimportResult,
 } from '@ordo/protocol';
+import { unpictureMessage } from './pptxRaster.ts';
 
 /** The job kind (its revisions are saved by it too). */
 export const PPTX_REIMPORT_JOB = 'pptx-reimport';
@@ -109,7 +110,7 @@ export function planSummary(plan: PptxReimportPlan): PlanSummary {
 }
 
 /** What asked for a re-import: the Presentation panel, 'Reset slide' or 'Make editable'. */
-export type ReimportWhat = 'reimport' | 'reset' | 'make-editable';
+export type ReimportWhat = 'reimport' | 'reset' | 'make-editable' | 'unpicture';
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 
@@ -120,6 +121,7 @@ export function reimportMessage(
   /** Reset slide of a slide that held a picture of shapes (`holdsRaster`): its shapes are shapes again (Q57.d). */
   heldPicture = false,
 ): { text: string; tone: 'ok' | 'warn' } {
+  if (what === 'unpicture') return unpictureMessage(r?.unpictured);
   if (!r) return { text: 'The re-import is done. Reload the presentation to see it.', tone: 'warn' };
   if (what === 'reset')
     return r.regenerated

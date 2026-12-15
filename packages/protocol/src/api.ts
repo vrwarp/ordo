@@ -237,7 +237,24 @@ export type PptxReimportReq = {
    * `slideIds` (a whole Re-import makes the pictures again, Q67); absent: the import as it is.
    */
   rasters?: 'off';
+  /**
+   * B5 Part A, "Make shapes editable" (Q62, Q91): the id of a picture of shapes (an image of origin role 'raster') on the one
+   * slide of `slideIds`, turned back into its shapes in its place; every other object and edit of the slide stays. Only
+   * with exactly one `slideIds` and without `reset`, `keep` and `rasters`; refused (400 'off') while `RASTER_EDIT_ON` is false.
+   */
+  unpicture?: string;
 };
+
+/**
+ * What became of a "Make shapes editable" (`PptxReimportReq.unpicture`): the shapes the picture is again, or why it stays a
+ * picture: 'limit' (a shape over the converter limits, Q91), 'objects' or 'points' (the slide would pass 200 objects or
+ * 65,536 stored points), 'changed' (the PowerPoint file or the converter no longer makes this picture), 'gone' (no such
+ * picture, or the switch is off). `placed`: 'imported' when the picture was resized or turned and the shapes came back
+ * where they were imported.
+ */
+export type PptxUnpictured =
+  | { shapes: number; placed: 'same' | 'moved' | 'imported' }
+  | { refused: 'limit' | 'objects' | 'points' | 'changed' | 'gone' };
 
 /**
  * How a re-import treats a slide of the presentation (design/27 §11):
@@ -281,6 +298,8 @@ export type PptxReimportResult = {
   replaced: number;
   /** Objects the operator added, kept on top of their slides. */
   userObjects: number;
+  /** B5 Part A: the answer to `PptxReimportReq.unpicture`; absent for any other re-import. */
+  unpictured?: PptxUnpictured;
 };
 
 /** The states of a server tool the hub may use (design/27 M9, the hub's `tools.ts`). */

@@ -67,7 +67,7 @@ describe('importPptxClient', () => {
     expect(result.loSlides.length).toBe(0);
     expect(result.clientScene.version).toBe(CONVERTER_VERSION);
     // 3 since Q24.b (the converter keeps a heavy slide whole and the import writes its pre-render record), plus
-    // one bit per converter switch since B2-B5 (`converterVersion`: B3 WordArt on is 4).
+    // one bit per converter switch since B2-B5 (`converterVersion`: WordArt 1, song tools 2, picture effects 4).
     expect(CONVERTER_VERSION).toBe(
       converterVersion({ wordart: WORDART_ON, songTools: SONG_TOOLS_ON, pictureFx: PICTURE_FX_ON }),
     );

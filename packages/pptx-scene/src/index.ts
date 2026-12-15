@@ -74,7 +74,9 @@ export { DECOR_PREFIX, type PlatePlan, platePlan } from './decor.ts';
 export type {
   EmittedRaster,
   EmittedRasterInfo,
+  PutBackResult,
   RasterGeometry,
+  RasterPutBack,
   RasterRegistry,
   RegisteredRaster,
 } from './raster-emit.ts';
@@ -379,6 +381,8 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
           ? {}
           : { rasterPoints: opts.rasterPoints }),
         ...((opts.m9Writes ?? ALL_M9_FIELDS).has('warp') ? { warps: true } : {}),
+        ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picReflection') ? { picReflection: true } : {}),
+        ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picInnerShadow') ? { picInnerShadow: true } : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

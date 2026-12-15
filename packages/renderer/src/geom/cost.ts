@@ -767,7 +767,7 @@ export function objectCost(o: CostedObject, g: DrawnGeom | undefined): number {
 export type LegacyPart = 'geom' | 'effects' | 'both';
 
 const GEOM_FIELDS = ['geom', 'gradient', 'dash', 'ends', 'lineJoin', 'lineCap'] as const;
-const EFFECT_FIELDS = ['shadow', 'glow', 'softEdge'] as const;
+const EFFECT_FIELDS = ['shadow', 'glow', 'softEdge', 'innerShadow', 'reflection'] as const;
 
 /** Whether leaving `part` out changes what `o` draws (`withoutPart` removes a field it has). */
 export function hasPart(o: object, part: LegacyPart): boolean {
@@ -913,6 +913,10 @@ export interface EffectedObject {
   readonly shadow?: { readonly dx: number; readonly dy: number; readonly blur: number } | undefined;
   readonly glow?: { readonly radius: number } | undefined;
   readonly softEdge?: number | undefined;
+  /** B5 Part B, pictures: a layer over the box (weight 1). */
+  readonly innerShadow?: { readonly blur: number } | undefined;
+  /** B5 Part B, pictures: a layer below the box, `dist` + `endPos` of its height, grown by its blur (weight 1). */
+  readonly reflection?: { readonly dist: number; readonly blur: number; readonly endPos: number } | undefined;
 }
 
 /**
@@ -924,10 +928,27 @@ export interface EffectedObject {
  */
 export function effectArea(o: EffectedObject, drawn?: Bounds, prepared = false): number {
   const soft = prepared ? EFFECT_COST.preparedSoftEdge : EFFECT_COST.softEdge;
-  const weight = (o.shadow ? 1 : 0) + (o.glow ? 1 : 0) + (o.softEdge ? soft : 0);
-  if (!weight || !o.box) return 0;
+  const weight = (o.shadow ? 1 : 0) + (o.glow ? 1 : 0) + (o.softEdge ? soft : 0) + (o.innerShadow ? 1 : 0);
+  if ((!weight && !o.reflection) || !o.box) return 0;
   const fin = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   const box = { x: fin(o.box.x), y: fin(o.box.y), w: Math.abs(fin(o.box.w)), h: Math.abs(fin(o.box.h)) };
+  // B5 Part B: the reflection's own layer (`picture-effects.ts` `drawReflection`), below the box, weight 1.
+  let mirrored = 0;
+  if (o.reflection) {
+    const top = box.h + Math.abs(fin(o.reflection.dist));
+    const reach = 3 * Math.abs(fin(o.reflection.blur)) * BLUR_SIGMA + 2;
+    const under = placedBounds(
+      {
+        x0: -reach,
+        y0: top - reach,
+        x1: box.w + reach,
+        y1: top + Math.abs(fin(o.reflection.endPos)) * box.h + reach,
+      },
+      { box: { ...box, rotation: fin(o.box.rotation) }, flipH: false, flipV: false },
+    );
+    mirrored = Math.min(MAX_LAYER_AREA, canvasArea(under, reach) / SLIDE_AREA);
+  }
+  if (!weight) return mirrored;
   const b: Bounds = drawn ?? { x0: 0, y0: 0, x1: box.w, y1: box.h };
   if (![b.x0, b.y0, b.x1, b.y1].every(Number.isFinite)) return weight * MAX_LAYER_AREA;
   const content = placedBounds(b, {
@@ -956,7 +977,7 @@ export function effectArea(o: EffectedObject, drawn?: Bounds, prepared = false):
     all.y1 = Math.max(all.y1, content.y1 + reach);
     cut = Math.max(cut, reach);
   }
-  return Math.min(MAX_LAYER_AREA, canvasArea(all, cut) / SLIDE_AREA) * weight;
+  return Math.min(MAX_LAYER_AREA, canvasArea(all, cut) / SLIDE_AREA) * weight + mirrored;
 }
 
 /** A layer's area at most, in slide areas: the canvas grown by the largest reach the clamp allows (about 3 x 3). */

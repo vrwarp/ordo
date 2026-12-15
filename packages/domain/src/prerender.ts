@@ -2,6 +2,7 @@ import { drawnMediaIds, slideContent } from './content.ts';
 import { DEFAULT_FONT, DEFAULT_LYRIC_STYLE, SCRIPT_FALLBACK_FONTS } from './defaults.ts';
 import { drawnShapeFileRefs, extraFontFamilies, extraText, tableText } from './m9-readers.ts';
 import { canonicalJson } from './palette.ts';
+import { PICTURE_FX_ON } from './pictureFx.ts';
 import { fallbackFontScripts, slideMediaIds } from './resolve.ts';
 import {
   type DrawAs,
@@ -842,6 +843,9 @@ export function standInOf(full: Slide, live: readonly string[]): Slide {
 // ---------------------------------------------------------------------------------------------------------
 // The picture's key (design/29 §1.2)
 
+/** A picture's fields drawn only while `PICTURE_FX_ON` (B5 Part B): left out of the drawn part while it is off. */
+const PICTURE_FX_FIELDS = /* @__PURE__ */ new Set(['reflection', 'innerShadow']);
+
 /** Fields of an object that never change what it draws: left out of the drawn part. */
 const UNDRAWN = /* @__PURE__ */ new Set(['id', 'origin', 'locked']);
 
@@ -852,24 +856,31 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * The drawn part of a full slide (design/29 §1.2): its picture (`slideContent`: a reference picture or an
  * imported page) and the objects the picture draws, bottom first, without the live set and without each
  * object's id, origin and lock, which never change a pixel. With WordArt off (`opts.wordart`, default
- * `WORDART_ON`) a text's warp is left out too: every path then draws it flat (B2-B5 plan §4.2 fix 6), so a
- * picture baked bent while the switch was on never matches the key, nor stands in, once it is off; a slide
- * without a warp has the same drawn part either way.
+ * `WORDART_ON`) a text's warp is left out too: every path then draws it flat; with picture effects off
+ * (`opts.pictureFx`, default `PICTURE_FX_ON`) a picture's reflection and inner shadow are left out: no path draws
+ * them then (B2-B5 plan §4.2 fix 6). So a picture baked bent or with effects while a switch was on never matches
+ * the key, nor stands in, once it is off; a slide without them has the same drawn part either way.
  */
 export function drawnPart(
   full: Slide,
   live: readonly string[] = full.prerender?.live ?? [],
-  opts: { wordart?: boolean } = {},
+  opts: { wordart?: boolean; pictureFx?: boolean } = {},
 ): DrawnPart {
   const c = slideContent(full);
   const liveIds = new Set(live);
   const flatWarps = !(opts.wordart ?? WORDART_ON);
+  const plainPictures = !(opts.pictureFx ?? PICTURE_FX_ON);
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(o))
-      if (!UNDRAWN.has(k) && !(flatWarps && k === 'warp' && o.type === 'text')) out[k] = v;
+      if (
+        !UNDRAWN.has(k) &&
+        !(flatWarps && k === 'warp' && o.type === 'text') &&
+        !(plainPictures && o.type === 'image' && PICTURE_FX_FIELDS.has(k))
+      )
+        out[k] = v;
     objects.push(out);
   }
   return { ...(c.pictureMediaId ? { picture: c.pictureMediaId } : {}), objects };
@@ -894,6 +905,8 @@ export type PictureInputs = {
   backdrops?: boolean;
   /** B3 WordArt: whether warps are drawn bent (default `WORDART_ON`; `drawnPart`). Injected by tests only. */
   wordart?: boolean;
+  /** B5 Part B: whether pictures' reflections and inner shadows are drawn (default `PICTURE_FX_ON`; `drawnPart`). Tests only. */
+  pictureFx?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -955,7 +968,10 @@ function chainFamilies(objects: readonly Record<string, unknown>[]): Set<string>
  * fallback faces' digest.
  */
 export function pictureSource(full: Slide, live: readonly string[], inputs: PictureInputs): PictureSource {
-  const part = drawnPart(full, live, inputs.wordart === undefined ? {} : { wordart: inputs.wordart });
+  const part = drawnPart(full, live, {
+    ...(inputs.wordart === undefined ? {} : { wordart: inputs.wordart }),
+    ...(inputs.pictureFx === undefined ? {} : { pictureFx: inputs.pictureFx }),
+  });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {
     if (typeof id === 'string' && id && !(id in media)) media[id] = inputs.mediaFile(id) ?? null;

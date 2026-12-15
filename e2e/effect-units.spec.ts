@@ -5,7 +5,7 @@ import type { ShapeObject } from '../packages/domain/src/index.ts';
 import { convertDeck, NativeRenderer } from '../tools/pptx-fidelity/src/native.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng, type Pixels } from './png.ts';
-import { LONE_CHAIN_BOX, loneLineArtDeck } from './pptxdecks.ts';
+import { LONE_CHAIN_BOX, loneLineArtDeck, PICTURE_FX, pictureFxDeck } from './pptxdecks.ts';
 import { portOf } from './ports.ts';
 import {
   apiJson,
@@ -237,6 +237,75 @@ test('hostile lone line art is drawn on the Audience screens, as the harness dra
     }
     console.log(`lone line art on the Audience screens: ${lines.join('; ')}`);
     for (const w of [hd, uhd]) expect((await telemetryOf(w)).error ?? '').toBe('');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a picture reflection and inner shadow from PowerPoint are drawn on the Audience screen (B5 Part B)', async ({
+  context,
+}) => {
+  test.setTimeout(300_000);
+  const port = portOf('effect-units', 1);
+  const out = join(OUT, 'picture-fx');
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const hub = await liteHub(port, 'on');
+  try {
+    const a = await hubApi(port);
+    const job = await importPptx(a, pictureFxDeck(join(out, 'deck')));
+    type Img = { type: string; reflection?: { endPos: number }; innerShadow?: { dy: number } };
+    type Presentation = { id: string; sections: { slides: { objects: Img[] }[] }[] };
+    const p = await apiJson<Presentation>(a, `presentations/${job.result!.presentationId}`);
+    const img = p.sections[0]!.slides[0]!.objects.find((o) => o.type === 'image')!;
+    // Stored as the converter writes it (PICTURE_FX_ON): the reflection and the inner shadow.
+    expect(img.reflection?.endPos).toBeCloseTo(0.35, 3);
+    expect(img.innerShadow?.dy).toBeGreaterThan(0);
+    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+      post: { name: 'Picture fx', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
+    });
+    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
+    const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
+    const w = await roleWindow(context, port, audience, { width: 1920, height: 1080 }, 'renderer=2d');
+    try {
+      await cacheReady(w);
+      await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
+      await settledOn(w, 0);
+      const b = PICTURE_FX.box;
+      const cx = b.x + b.w / 2;
+      const bottom = b.y + b.h;
+      const sum = (c: [number, number, number]) => c[0] + c[1] + c[2];
+      let seen = '';
+      await expect
+        .poll(
+          async () => {
+            const shot = await capture(w, join(out, 'audience.png'));
+            const below = at(shot, cx, bottom + 6);
+            const far = at(shot, cx, bottom + 0.3 * b.h);
+            const top = at(shot, cx, b.y + 4);
+            const centre = at(shot, cx, b.y + b.h / 2);
+            seen = JSON.stringify({ below, far, top, centre });
+            // Just below the bottom edge the reflection is bluish (not the white slide); 0.3 of the height below it has faded
+            // to near white; inside the top edge the inner shadow darkens the picture against its centre.
+            return below[2] - below[0] > 40 && far.every((v) => v > 225) && sum(top) + 30 < sum(centre);
+          },
+          { timeout: 60_000, message: 'the reflection and inner shadow on Audience 1' },
+        )
+        .toBe(true)
+        .catch(() => undefined);
+      expect(seen).not.toBe('');
+      const v = JSON.parse(seen) as Record<string, [number, number, number]>;
+      expect(v.below![2] - v.below![0], `below: ${seen}`).toBeGreaterThan(40);
+      expect(
+        v.far!.every((c) => c > 225),
+        `far: ${seen}`,
+      ).toBe(true);
+      expect(sum(v.top!) + 30, `top: ${seen}`).toBeLessThan(sum(v.centre!));
+      expect((await telemetryOf(w)).error ?? '').toBe('');
+    } finally {
+      await w.close();
+    }
   } finally {
     hub.kill();
   }

@@ -80,7 +80,14 @@ import {
 import { withoutFiles } from '@ordo/importers/pptx-ladder.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import { ImportLog } from '@ordo/importers/pptx-report.ts';
-import { type PictureHeader, pictureSize, type SectionInfo, type SlideRef } from '@ordo/pptx-scene';
+import {
+  type PictureHeader,
+  type PutBackResult,
+  pictureSize,
+  type RasterPutBack,
+  type SectionInfo,
+  type SlideRef,
+} from '@ordo/pptx-scene';
 import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
 import { RASTER_RECIPE_BYTES } from '@ordo/pptx-scene/raster.ts';
 import type { EmittedRasterInfo, RegisteredRaster } from '@ordo/pptx-scene/raster-emit.ts';
@@ -163,6 +170,13 @@ export type NativeJobEnv = {
    * the job's start by `rastersFor`. Absent: the import's own answer.
    */
   rasters?: 'off';
+  /**
+   * B5 Part A ("Make shapes editable", `reimport.ts`): convert with the picture plan and write the run of this stored picture
+   * of shapes as its shapes (`EmitOptions.rasterPutBack`). No picture is drawn (no browser, no picture step, nothing
+   * deferred for a service beyond the re-import's lock rule); every other run's picture is left out of the built slides,
+   * which the job never stores. `NativeBuild.putBack` says what became of it, per deck slide.
+   */
+  putBack?: RasterPutBack;
 };
 
 /**
@@ -206,6 +220,8 @@ export type NativeBuild = {
   keepsAnchored?: boolean;
   /** Q53: what the picture step of shapes came to; absent when the deck held no shape it looked at. */
   rasters?: RasterCounts;
+  /** B5 Part A: what the put-back conversion (`NativeJobEnv.putBack`) came to, by deck slide (`SlideRef.index`). */
+  putBack?: Map<number, PutBackResult>;
 };
 
 /**
@@ -238,6 +254,7 @@ export async function buildNative(
       env.reserve,
       env.heavyReserve,
       env.rasters,
+      env.putBack,
     );
     const scratch = await deps.store.tmpDir();
     try {
@@ -459,6 +476,10 @@ class NativeImport {
   private makerOff: 'no-maker' | 'libreoffice' | undefined;
   /** Q53: 'off' for a Reset slide (the picture step is skipped on purpose). */
   private readonly rasterRequest: 'off' | undefined;
+  /** B5 Part A: the stored picture of shapes a put-back conversion writes as its shapes (`NativeJobEnv.putBack`). */
+  private readonly putBack: RasterPutBack | undefined;
+  /** B5 Part A: what became of it, by deck slide. */
+  private readonly putBackResults = new Map<number, PutBackResult>();
   /** Q53: the recipes of the pool's calls by their hash (each once, within `RASTER_RECIPE_BYTES.import`), dropped once stored. */
   private readonly rasterRecipes = new Map<string, RegisteredRaster>();
   private rasterRecipeBytes = 0;
@@ -490,8 +511,10 @@ class NativeImport {
     reserve = 0,
     heavyReserve = 0,
     rasters?: 'off',
+    putBack?: RasterPutBack,
   ) {
     this.rasterRequest = rasters;
+    this.putBack = putBack;
     this.deps = deps;
     this.pool = pool;
     this.limits = limits;
@@ -541,8 +564,10 @@ class NativeImport {
    * Q53: the pool call's options for the pictures of shapes: 'plan' with the maker when this hub draws them, 'detect' on a hub
    * that cannot (it counts the shapes so the report can say so, and changes nothing), none otherwise (today's call).
    */
-  private rasterOptions(): Pick<SceneTaskInput, 'rasters' | 'rasterMaker'> {
+  private rasterOptions(): Pick<SceneTaskInput, 'rasters' | 'rasterMaker' | 'rasterPutBack'> {
     if (this.reconverting) return {};
+    // B5 Part A: the plan runs whatever maker this hub has; nothing is drawn (`putBackOnly`).
+    if (this.putBack) return { rasters: 'plan', rasterMaker: 'page', rasterPutBack: this.putBack };
     if (this.maker !== 'off' && this.maker !== undefined) return { rasters: 'plan', rasterMaker: this.maker };
     return this.makerOff ? { rasters: 'detect' } : {};
   }
@@ -688,6 +713,11 @@ class NativeImport {
     };
     this.maker = rastersFor(makerArgs);
     this.makerOff = rasterOffReason(makerArgs);
+    // B5 Part A: a put-back conversion draws no picture, so it never waits for a service (the re-import's lock rule stands).
+    if (this.putBack) {
+      this.maker = 'off';
+      this.makerOff = undefined;
+    }
     // The picture step is DEFERRED while ANY service is live (D4): before any work, the job goes back to the queue.
     if (this.maker !== 'off' && anyServiceLive(this.deps)) deferForService(ctx, this.deps.jobs.pacing);
     if (this.lo && lo !== 'available') {
@@ -770,7 +800,8 @@ class NativeImport {
     // Q53: the pictures of many-point shapes are drawn now, BEFORE the slides are budgeted and stored: a slide whose picture could
     // not be made is converted again without the picture step, so it is exactly the slide an import made before (never a slide
     // that holds a run's hundreds of shapes put back past every budget).
-    await this.rasterStep(deck, scratch, listed, pictureSizes, mediaKinds, converted);
+    if (this.putBack) this.putBackOnly(converted);
+    else await this.rasterStep(deck, scratch, listed, pictureSizes, mediaKinds, converted);
     const texts = new Map([...converted].map(([index, c]) => [index, bodyTexts(c.s)]));
     const textBoxes = new Map([...converted].map(([index, c]) => [index, bodyBoxes(c.s)]));
 
@@ -1614,6 +1645,23 @@ class NativeImport {
    * that started, a cap) is converted again with the picture step off: it comes out exactly as an import made it before, within
    * every budget, instead of holding the hundreds of shapes a run drew into its picture.
    */
+  /**
+   * B5 Part A: a put-back conversion keeps what each slide's put-back came to, and leaves out the pictures of every other
+   * run (their placeholders are never resolved: nothing draws them, and the job never stores these slides as they are).
+   */
+  private putBackOnly(converted: Map<number, Converted>): void {
+    for (const [index, c] of converted) {
+      if (c.s.putBack) this.putBackResults.set(index, c.s.putBack);
+      const placeholders = new Set((c.s.rasters ?? []).map((r) => r.id));
+      if (placeholders.size)
+        c.s.slide.objects = c.s.slide.objects.filter(
+          (o) => !(o.type === 'image' && placeholders.has(o.mediaId)),
+        );
+      delete c.s.rasters;
+    }
+    this.rasterRecipes.clear();
+  }
+
   private async rasterStep(
     deck: string,
     scratch: string,
@@ -1790,6 +1838,7 @@ class NativeImport {
       keepsWhole: this.whole,
       ...(this.whole && this.anchored ? { keepsAnchored: true } : {}),
       ...(this.rasterCounts ? { rasters: this.rasterCounts } : {}),
+      ...(this.putBack ? { putBack: this.putBackResults } : {}),
     };
   }
 

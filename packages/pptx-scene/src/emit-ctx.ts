@@ -13,7 +13,7 @@ import type { PlatePlan } from './decor.ts';
 import { boxPx } from './frame.ts';
 import type { Affine, Fill, Frame, Rgba } from './ir.ts';
 import type { EmittedClip } from './media.ts';
-import type { EmittedRaster, RasterGeometry } from './raster-emit.ts';
+import type { EmittedRaster, PutBackResult, RasterGeometry, RasterPutBack } from './raster-emit.ts';
 import type { RasterRecipe } from './raster.ts';
 import type { EmittedSheet } from './sheet.ts';
 
@@ -119,6 +119,9 @@ export interface EmitCtx {
   pairGroup?: () => number | undefined;
   /** Q53: told why a run could not be written (a short word; the report counts them). */
   rasterFailed?: (reason: string) => void;
+  /** B5 Part A: the run to write as its put-back objects (`EmitOptions.rasterPutBack`), and what became of it. */
+  putBack?: RasterPutBack;
+  putBackResult?: PutBackResult;
 }
 
 /** Visible characters of a string (whitespace not counted). */

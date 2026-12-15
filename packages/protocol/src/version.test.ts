@@ -109,11 +109,15 @@ import { APP_VERSION } from './index.ts';
 // Font.embed (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them on a re-save and treats the face as a library
 // face, nothing lost). The release's one bump to 0.14.0, the last commit of its pull request, covers it; the integrator
 // records the merged digest after the merge.
-// B2-B5 integration, after merging B3 embedded fonts (track F) onto B2 and B3 WordArt: both tracks' shared sources
-// together, recorded once at the UNCHANGED version 0.13.0 (the release's one bump covers it).
+// B5 (track E), recorded at the UNCHANGED version 0.13.0: schemas.ts adds the optional ImageObject.reflection and
+// ImageObject.innerShadow (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them on a re-save and draws the picture
+// plain, nothing else lost). The release's one bump, the last commit of its pull request, covers it; the integrator
+// records the merged digest after the merge.
+// B2-B5 integration, after merging B5 (track E) onto B2, B3 WordArt, B3 embedded fonts and B4: the tracks' shared
+// sources together, recorded once at the UNCHANGED version 0.13.0 (the release's one bump covers it).
 const RECORDED = {
   version: '0.13.0',
-  digest: 'a42ffad6247e5e013908cd194f38f73cc17080cf4e04076ecd7e1a41c2c4caa5',
+  digest: '8f0f00774e03e1726252775961b28a4a4f6dd32e56d3cd6a0e44df1f79a55ec1',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

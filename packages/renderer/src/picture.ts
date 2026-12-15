@@ -3,14 +3,17 @@ import {
   type ImageCrop,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
+  PICTURE_FX_ON,
+  type Reflection,
   type Shadow,
   type ShapeGeom,
+  rgbaCss,
 } from '@ordo/domain';
 
-import { CLAMP, clampBox, clampCrop, clampGeom, clampShadow, num } from './clamp.ts';
+import { CLAMP, clampBox, clampCrop, clampGeom, clampReflection, clampShadow, num } from './clamp.ts';
 import type { Ctx2D } from './ctx.ts';
 import { digest } from './digest.ts';
-import { multiplySoftMask, pictureSoftMask } from './effects.ts';
+import { STACK_BLUR_SIGMA, multiplySoftMask, pictureSoftMask } from './effects.ts';
 import { GEOM_CLIP_RULE, geomFillPath2D } from './geom/draw.ts';
 import { geomPending, storedGeometry } from './geom/stored.ts';
 
@@ -214,6 +217,10 @@ export type PictureShape = {
   flipV?: boolean;
   shadow?: Shadow;
   softEdge?: number;
+  /** B5 Part B (`PICTURE_FX_ON`): a shadow cast inside the picture's silhouette, part of its prepared pixels. */
+  innerShadow?: Shadow;
+  /** B5 Part B (`PICTURE_FX_ON`): a mirror copy below the box, a layer under the picture (`picture-effects.ts`). */
+  reflection?: Reflection;
 };
 
 /** What a picture's pixels depend on besides its source: an `ImageObject`, or a frame-filling picture. */
@@ -269,28 +276,42 @@ function maskOf(v: unknown): { mask: ShapeGeom | undefined; key: string } {
   return hit;
 }
 
-/** The clamped mask, flips, shadow and soft edge of a picture, or undefined when it has none. */
-export function pictureShape(o: PictureShape): PictureShape | undefined {
+/**
+ * The clamped mask, flips, shadow and soft edge of a picture, or undefined when it has none. Its reflection and
+ * inner shadow (B5 Part B) only while `fx` (default `PICTURE_FX_ON`): off, the stored fields are not drawn
+ * anywhere, as the picture key leaves them out (`@ordo/domain` `drawnPart`), so a picture baked with them never
+ * pairs with a plain live draw.
+ */
+export function pictureShape(o: PictureShape, fx: boolean = PICTURE_FX_ON): PictureShape | undefined {
   const mask = maskOf(o.mask).mask;
   const flipH = o.flipH === true;
   const flipV = o.flipV === true;
   const shadow = o.shadow && typeof o.shadow === 'object' ? clampShadow(o.shadow) : undefined;
   const softEdge = num(o.softEdge, 0, CLAMP.maxEffectPx, 0);
-  if (!mask && !flipH && !flipV && !shadow && !(softEdge > 0)) return undefined;
+  const innerShadow =
+    fx && o.innerShadow && typeof o.innerShadow === 'object' ? clampShadow(o.innerShadow) : undefined;
+  const reflection = fx && o.reflection !== undefined ? clampReflection(o.reflection) : undefined;
+  if (!mask && !flipH && !flipV && !shadow && !(softEdge > 0) && !innerShadow && !reflection)
+    return undefined;
   const out: PictureShape = {};
   if (mask) out.mask = mask;
   if (flipH) out.flipH = true;
   if (flipV) out.flipV = true;
   if (shadow) out.shadow = shadow;
   if (softEdge > 0) out.softEdge = softEdge;
+  if (innerShadow) out.innerShadow = innerShadow;
+  if (reflection) out.reflection = reflection;
   return out;
 }
 
-/** Whether a picture's effects draw anything: a shadow with some alpha, a soft edge. */
+/** Whether a picture's effects draw anything: a shadow or inner shadow with some alpha, a soft edge, a reflection. */
 export function hasPictureEffects(s: PictureShape | undefined): boolean {
   return (
     !!s &&
-    ((!!s.shadow && num(s.shadow.color?.a, 0, 1, 0) > 0) || num(s.softEdge, 0, CLAMP.maxEffectPx, 0) > 0)
+    ((!!s.shadow && num(s.shadow.color?.a, 0, 1, 0) > 0) ||
+      num(s.softEdge, 0, CLAMP.maxEffectPx, 0) > 0 ||
+      (!!s.innerShadow && num(s.innerShadow.color?.a, 0, 1, 0) > 0) ||
+      !!s.reflection)
   );
 }
 
@@ -369,10 +390,14 @@ export function pictureFit(fit: unknown): PictureFit {
  * target says (its key and `shape.softEdge`: `SOFT_EDGE_STEP` feathers the finished pixels). A shadow is not
  * part of the target (it is drawn under the picture), so a shadowed picture shares its prepared bitmap.
  */
-export function pictureTarget(o: PictureDraw, scale: number): PictureTarget | undefined {
+export function pictureTarget(
+  o: PictureDraw,
+  scale: number,
+  fx: boolean = PICTURE_FX_ON,
+): PictureTarget | undefined {
   if (!(Number.isFinite(scale) && scale > 0)) return undefined;
   const box = clampBox(o.box);
-  let effected = pictureShape(o);
+  let effected = pictureShape(o, fx);
   // Round corners with effects are cut as a mask is (`roundCornerMask`), so such a picture is prepared too; so is
   // its copy without them (`keepRoundMask`).
   const round =
@@ -380,6 +405,7 @@ export function pictureTarget(o: PictureDraw, scale: number): PictureTarget | un
     (roundKept.has(o) && !effected?.mask ? roundMaskOf(o.radius, box.w, box.h) : undefined);
   if (round) effected = { ...effected, mask: maskOf(round).mask ?? round };
   const softEdge = effected?.softEdge ?? 0;
+  const inner = effected?.innerShadow && effected.innerShadow.color.a > 0 ? effected.innerShadow : undefined;
   const shape =
     effected && (effected.mask || effected.flipH || effected.flipV) ? cutAndMirror(effected) : undefined;
   // A rotated picture is prepared only with a mask, which cuts it (anti-aliased) wherever the box turns.
@@ -427,12 +453,17 @@ export function pictureTarget(o: PictureDraw, scale: number): PictureTarget | un
   if (shape) t.shape = { ...shape, w: box.w, h: box.h };
   if (box.rotation) t.rotation = box.rotation;
   const out = targetExtensions.length ? extended(o, t) : t;
-  // The effects after the extensions: a soft edge feathers what they made (`SOFT_EDGE_STEP`).
-  if (!out || !(softEdge > 0)) return out;
+  // The effects after the extensions: an inner shadow is cast inside what they made (`INNER_SHADOW_STEP`), then a
+  // soft edge feathers it all (`SOFT_EDGE_STEP`). A reflection is no part of the target: a layer under it.
+  if (!out || !(softEdge > 0 || inner)) return out;
   return {
     ...out,
-    key: `${out.key} e${softEdge}`,
-    shape: { ...(out.shape ?? { w: box.w, h: box.h }), softEdge },
+    key: `${out.key}${inner ? ` i${digest(JSON.stringify(inner))}` : ''}${softEdge > 0 ? ` e${softEdge}` : ''}`,
+    shape: {
+      ...(out.shape ?? { w: box.w, h: box.h }),
+      ...(inner ? { innerShadow: inner } : {}),
+      ...(softEdge > 0 ? { softEdge } : {}),
+    },
   };
 }
 
@@ -519,6 +550,93 @@ function softEdgeBands(
   const mask = fill ? pictureSoftMask(c, fill, e, t.bw / lw) : undefined;
   c.restore();
   return mask ? (into) => multiplySoftMask(into as OffscreenCanvasRenderingContext2D, mask) : undefined;
+}
+
+/**
+ * A prepared picture's inner shadow (B5 Part B, `ImageObject.innerShadow`, PowerPoint's `a:innerShdw`): the
+ * shadow a frame around the picture's silhouette (its mask, else its box) casts inside it, offset by (dx, dy) and
+ * blurred by σ = blur/√6 (a Canvas shadow: no `ctx.filter`), painted 'source-atop' over the finished pixels before
+ * the soft edge. One band of rows a step for a target prepared in bands, each band on a layer of its own rows.
+ */
+export const INNER_SHADOW_STEP: PicturePostStep = {
+  name: 'innerShadow',
+  applies: (t) => !!t.shape?.innerShadow && t.shape.innerShadow.color.a > 0,
+  run(ctx, t) {
+    innerShadowBands(ctx, t)?.(ctx, 0, t.h);
+  },
+  bands: (ctx, t) => innerShadowBands(ctx, t),
+};
+
+function innerShadowBands(
+  _ctx: Ctx2D,
+  t: PictureTarget,
+): ((ctx: Ctx2D, y: number, rows: number) => void) | undefined {
+  const sh = t.shape;
+  const inner = sh?.innerShadow;
+  if (!sh || !inner || !(t.bw > 0 && t.bh > 0)) return undefined;
+  const lw = sh.w > 0 ? sh.w : t.bw;
+  const lh = sh.h > 0 ? sh.h : t.bh;
+  const fill = pictureSilhouette(lw, lh, sh.mask);
+  if (!fill) return undefined;
+  // Box space on a layer whose row 0 is the target's row `y`: turned about the box's centre, then the flips.
+  const place = (c: Ctx2D, y: number) => {
+    c.translate(0, -y);
+    if (t.rotation) {
+      const cx = t.bx + t.bw / 2;
+      const cy = t.by + t.bh / 2;
+      c.translate(cx, cy);
+      c.rotate((t.rotation * Math.PI) / 180);
+      c.translate(-cx, -cy);
+    }
+    placeShape(c, t.bx, t.by, t.bw, t.bh, sh);
+  };
+  return (into, y, rows) =>
+    paintInnerShadow(into, t.w, y, rows, (c) => place(c, y), fill, lw, lh, inner, t.bw / lw);
+}
+
+/**
+ * Paints `sh` inside `fill` (box space, `lw` x `lh`) atop what `into` holds, over its device rows y..y+rows of
+ * `width` px: on a layer of those rows, a frame around the silhouette casts the shadow, the layer is cut to the
+ * silhouette, then copied 'source-atop' (only where the picture has pixels). `place` maps box space onto the
+ * layer; `device` is device px per logical px. Nothing without OffscreenCanvas.
+ */
+export function paintInnerShadow(
+  into: Ctx2D,
+  width: number,
+  y: number,
+  rows: number,
+  place: (c: Ctx2D) => void,
+  fill: Path2D,
+  lw: number,
+  lh: number,
+  sh: Shadow,
+  device: number,
+): void {
+  if (typeof OffscreenCanvas === 'undefined' || !(sh.color.a > 0) || !(width >= 1 && rows >= 1)) return;
+  const layer = new OffscreenCanvas(Math.ceil(width), Math.ceil(rows)).getContext('2d');
+  if (!layer) return;
+  const pad = Math.abs(sh.dx) + Math.abs(sh.dy) + 3 * sh.blur + 8;
+  const frame = new Path2D();
+  frame.rect(-pad, -pad, lw + 2 * pad, lh + 2 * pad);
+  frame.addPath(fill);
+  layer.save();
+  place(layer);
+  layer.shadowColor = rgbaCss(sh.color);
+  // A Canvas shadow's blur is 2σ, in device px (not transformed).
+  layer.shadowBlur = 2 * sh.blur * STACK_BLUR_SIGMA * device;
+  layer.shadowOffsetX = sh.dx * device;
+  layer.shadowOffsetY = sh.dy * device;
+  layer.fillStyle = '#000';
+  layer.fill(frame, 'evenodd');
+  layer.shadowColor = 'rgba(0,0,0,0)';
+  layer.globalCompositeOperation = 'destination-in';
+  layer.fill(fill, 'nonzero');
+  layer.restore();
+  into.save();
+  into.setTransform(1, 0, 0, 1, 0, 0);
+  into.globalCompositeOperation = 'source-atop';
+  into.drawImage(layer.canvas, 0, y);
+  into.restore();
 }
 
 /** `t` with what the registered target extensions add, or undefined when one refuses it. */
@@ -715,6 +833,7 @@ export function* preparePictureSteps(
   // Post steps (none registered by default), then the soft edge, over the finished pixels: in a step of their
   // own, or for a target drawn in bands each in steps of its own (one band a step where it has bands).
   const post = postSteps.length ? postSteps.filter((p) => p.applies(t)) : [];
+  if (INNER_SHADOW_STEP.applies(t)) post.push(INNER_SHADOW_STEP);
   if (SOFT_EDGE_STEP.applies(t)) post.push(SOFT_EDGE_STEP);
   if (post.length && rows >= t.h) {
     yield settle(ctx);

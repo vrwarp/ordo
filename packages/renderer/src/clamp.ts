@@ -12,6 +12,7 @@ import {
   type ObjectOrigin,
   PATH_DATA_LIMITS,
   type PathFillMode,
+  type Reflection,
   type Rgba,
   type ShapeGeom,
   type Slide,
@@ -225,6 +226,27 @@ export function clampShadow(v: Partial<NonNullable<TextStyle['shadow']>>): NonNu
     blur: num(v.blur, 0, CLAMP.maxEffectPx, 0),
     color: clampColor(v.color, { r: 0, g: 0, b: 0, a: 1 }),
   };
+}
+
+/**
+ * A picture's reflection within the clamp bounds (B5 Part B: gap and blur 0..maxEffectPx, shares 0..1);
+ * undefined for anything else, a non-finite value, or one that shows nothing (no height, no alpha).
+ */
+export function clampReflection(v: unknown): Reflection | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const r = v as Record<string, unknown>;
+  const vals = [r.dist, r.blur, r.stA, r.stPos, r.endA, r.endPos];
+  if (!vals.every((x) => typeof x === 'number' && Number.isFinite(x))) return undefined;
+  const share = (x: unknown) => num(x, 0, 1, 0);
+  const out: Reflection = {
+    dist: num(r.dist, 0, CLAMP.maxEffectPx, 0),
+    blur: num(r.blur, 0, CLAMP.maxEffectPx, 0),
+    stA: share(r.stA),
+    stPos: share(r.stPos),
+    endA: share(r.endA),
+    endPos: share(r.endPos),
+  };
+  return out.endPos > 0 && (out.stA > 0 || out.endA > 0) ? out : undefined;
 }
 
 function clampOutline(v: Partial<NonNullable<TextStyle['outline']>>): NonNullable<TextStyle['outline']> {
@@ -550,6 +572,12 @@ function clampImageExtras(i: Partial<ImageObj>, out: ImageObj): void {
   if (i.softEdge !== undefined) {
     const soft = num(i.softEdge, 0, CLAMP.maxEffectPx, 0);
     if (soft > 0) out.softEdge = soft;
+  }
+  // B5 Part B: kept, bounded, whatever the switch: the drawers ignore them while `PICTURE_FX_ON` is false.
+  if (i.innerShadow && typeof i.innerShadow === 'object') out.innerShadow = clampShadow(i.innerShadow);
+  if (i.reflection !== undefined) {
+    const reflection = clampReflection(i.reflection);
+    if (reflection) out.reflection = reflection;
   }
   if (i.look3d !== undefined) {
     const look3d = clampLook3d(i.look3d);
