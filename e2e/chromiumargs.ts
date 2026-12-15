@@ -39,3 +39,23 @@ export const CHROMIUM_ARGS: string[] = [...GPU_ARGS, ...COMMON_ARGS];
  * for one idle 1920 x 1080 window, and `--disable-gpu` beside the GPU switches does not stop it.
  */
 export const CPU_ONLY_ARGS: string[] = [...COMMON_ARGS, '--disable-gpu'];
+
+/**
+ * Q202 (ADR 0017 O41/O72): the switches the sandbox's headless-shell wrapper drops from a launch unless
+ * CHROMIUM_KEEP_GL_SWITCHES=1, matched as it matches them: `--use-gl=swiftshader*`, `--use-angle=swiftshader*` and
+ * `--use-gl=angle` (one dash or two). `--use-angle=swiftshader` moves every Canvas 2D draw, not just WebGL, into
+ * SwiftShader's GPU process; on a 2-CPU runner that process saturates both CPUs and grows without bound.
+ */
+const WRAPPER_DROPPED = /^--?(?:use-gl=swiftshader|use-angle=swiftshader|use-gl=angle$)/;
+
+/** The config's list less the wrapper-dropped GL switches; the Vulkan and WebGPU switches stay, and the GPU is not disabled. */
+export const NO_GL_SWITCH_ARGS: string[] = CHROMIUM_ARGS.filter((a) => !WRAPPER_DROPPED.test(a));
+
+/**
+ * The picture arms' launch list (e2e/prerender-arms.ts `ARMS_USE`; every arm window is `renderer=2d`): CI starts
+ * Playwright's plain headless shell, which has no wrapper, so the arms drop the switch themselves, the way the gate
+ * ran them. CHROMIUM_KEEP_GL_SWITCHES=1 keeps the config's whole list, as it does for the wrapper.
+ */
+export function armLaunchArgs(): string[] {
+  return process.env.CHROMIUM_KEEP_GL_SWITCHES === '1' ? CHROMIUM_ARGS : NO_GL_SWITCH_ARGS;
+}

@@ -27,6 +27,7 @@ import {
   type Snap,
   snap,
 } from './armhelpers.ts';
+import { armLaunchArgs } from './chromiumargs.ts';
 import { causalCheck, permitWaitLine, unattributedBound } from './causalcheck.ts';
 import { presentationBody } from './bakefixtures.ts';
 import {
@@ -180,9 +181,17 @@ function verdictContext(s: Snap, since: number): void {
  * every frame in software, about 77 % of one core on a 2-CPU runner (Chrome trace: VizCompositorThread), which
  * starved the asset and render threads (tasks of 80-117 ms wall at 20-25 ms CPU) and showed as beat gaps of
  * 140-250 ms and missed frames. The trace keeps its actions and snapshots for a failure. Each spec file sets it at its
- * top level (`test.use({ trace: ARMS_TRACE })`: Playwright refuses it inside a describe).
+ * top level through `ARMS_USE` below (`test.use(ARMS_USE)`: Playwright refuses it inside a describe).
  */
 export const ARMS_TRACE = { mode: 'retain-on-failure', screenshots: false, snapshots: true } as const;
+
+/**
+ * What both arm spec files pass to `test.use` at their top level, so their launches cannot drift: the trace above and
+ * Q202's launch list (e2e/chromiumargs.ts `armLaunchArgs`): the config's switches less the SwiftShader GL switch, which
+ * put every Canvas 2D draw of the arms' `renderer=2d` windows into SwiftShader's GPU process (CI nightly: arm N's GPU
+ * process past its memory ceiling, arm J 3840 stalled in `newPage`). CHROMIUM_KEEP_GL_SWITCHES=1 keeps the switch.
+ */
+export const ARMS_USE = { trace: ARMS_TRACE, launchOptions: { args: armLaunchArgs() } };
 
 /**
  * O59 (Q179): the arms' Chrome-trace switch, OFF by default and test-only (a diagnostic; it never changes a verdict).

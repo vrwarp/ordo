@@ -1,8 +1,8 @@
 import { test } from '@playwright/test';
 import { portOf } from './ports.ts';
-import { ARMS_TRACE, armH, pictureArms } from './prerender-arms.ts';
+import { ARMS_USE, armH, pictureArms } from './prerender-arms.ts';
 
-test.use({ trace: ARMS_TRACE });
+test.use(ARMS_USE);
 
 /**
  * The B1 picture arms on the hub WITH LibreOffice (e2e/prerender-arms.ts), every one @nightly (Q124.a: nightly.yml

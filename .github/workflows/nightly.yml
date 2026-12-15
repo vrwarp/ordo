@@ -89,8 +89,12 @@ jobs:
     name: Picture arms @nightly (${{ matrix.hub }})
     runs-on: ubuntu-24.04
     # A backstop, not a budget: arm N judges under its own deadline (e2e/reportonly.ts); the other arms end on
-    # Playwright's test timeout. No 3840 J/K/L/N or WebGPU arm L exists yet, so no arm is report-only (Q108, Q114,
-    # Q109.b; review test-honesty-5). The set-up takes 3 to 34 minutes (ci.yml).
+    # Playwright's test timeout. The 3840 timing of arms J, K and L (and N's lateness) is report-only, printed
+    # against main's (ADR 0017 O32); arm N 3840's memory check blocks at 950 MB (O34), and its other checks block. A
+    # report-only arm that times out still fails the job. The arms' windows are all renderer=2d and the specs launch
+    # Chromium without the SwiftShader GL switch themselves (e2e/chromiumargs.ts armLaunchArgs; O41/O72, Q202): this
+    # runner's plain headless shell would keep it and draw every 2D frame in SwiftShader's GPU process. The set-up
+    # takes 3 to 34 minutes (ci.yml).
     timeout-minutes: 120
     strategy:
       fail-fast: false
