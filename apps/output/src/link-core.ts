@@ -435,6 +435,8 @@ export class LinkCore {
   private configApplied = 0;
   private cacheProgress: { ready: number; total: number } = { ready: 0, total: 0 };
   private fontsSig = '';
+  /** Presentations with a deck-embedded face listed for this output (B3; `slideFontScope`). */
+  private scopedPresentations = new Set<string>();
   /** Manifests filled while live, newest first; their files survive prunes (review item 8). */
   private recentManifests: RecentManifest[] = [];
   private recentLoaded = false;
@@ -831,6 +833,7 @@ export class LinkCore {
         presentationKind: d.presentationKind,
         look: this.look,
         images: this.slideImages(d.full ?? d.slide, d.nextSlide),
+        ...this.slideFontScope(d.presentationId),
       },
       fadeMs: this.awaitingCover ? 0 : plan.slide.fadeMs,
       at: plan.slide.at,
@@ -1768,6 +1771,7 @@ export class LinkCore {
           refresh: refresh || undefined,
           ...(units && onScreen ? { refreshFadeMs: REFRESH_FADE_MS } : {}),
           video: scene,
+          ...this.slideFontScope(d.presentationId),
         },
         units && !images && !stale ? 'late' : role,
       );
@@ -1848,6 +1852,15 @@ export class LinkCore {
    * A GO to a cue whose armed job of `key` is still running (`ensureContent` skips an in-flight key): the asset
    * worker stops its wait for units at once (`hurry`), so the GO never waits for that job's units.
    */
+  /**
+   * The font scope of a slide job (B3 embedded fonts): the presentation's id when one of its deck-embedded faces is
+   * listed for this output, so the asset worker draws it with them (`withFontScope`); else nothing (the library's
+   * faces, as before). Every slide job is built with it, and a B2 composite draw job must be too (plan §4.2 fix 5).
+   */
+  private slideFontScope(presentationId: string): { fontScope?: string } {
+    return this.scopedPresentations.has(presentationId) ? { fontScope: presentationId } : {};
+  }
+
   private hurry(name: PlanLayer, key: string): void {
     if (name !== 'slide' || (this.inflightRole.get(key) ?? 'armed') !== 'armed') return;
     this.inflightRole.set(key, 'live');
@@ -1873,6 +1886,7 @@ export class LinkCore {
         presentationKind: d.presentationKind,
         look: this.look,
         images: this.slideImages(d.full ?? d.slide, d.nextSlide),
+        ...this.slideFontScope(d.presentationId),
         // The remake draws nothing: the playing image is only the anchor of the frame's split (renderer `frame.ts`),
         // which a slide with its video in place splits below the video.
         ...(d.video ? { video: { objectId: d.video.objectId, slot: 0, gen: 0 } } : {}),
@@ -2416,6 +2430,8 @@ export class LinkCore {
       if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
     }
     // Fonts go to the asset worker before any text job (its queue is ordered).
+    // B3: the presentations with a deck-embedded face listed: their slides are drawn in their scope (`slideFontScope`).
+    this.scopedPresentations = new Set([...fonts.values()].flatMap((f) => (f.scope ? [f.scope] : [])));
     const fsig = [...fonts.keys()].sort().join(',');
     if (fsig !== this.fontsSig && this.assetPort) {
       this.fontsSig = fsig;

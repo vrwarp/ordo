@@ -11,6 +11,7 @@ import {
   FALLBACK_FAMILIES,
   type FontLoad,
   FontResolver,
+  withFontScope,
   type FromAsset,
   GlyphCoverage,
   type ImageLookup,
@@ -1641,7 +1642,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         ? { ...job, slide: split.direct, images: directImages(job.images, split.direct, job.nextSlide) }
         : job;
       drawn = sj.slide;
-      const under = split ? underFrame(split, fontEpoch) : undefined;
+      const under = split ? withFontScope(job.fontScope, () => underFrame(split, fontEpoch)) : undefined;
       if (!area && (split || unitsOfSlide(sj.slide, scale, sj.look).length)) {
         const fk = split ? frameKey(split, fontEpoch) : undefined;
         approx = {
@@ -1705,7 +1706,10 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
       () =>
         inDrawTurn(() => {
           const before = effectWork();
-          const d = timed(timing, draw);
+          // B3: a slide of a deck with embedded faces measures and draws with them (its synchronous turn only).
+          const d = withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
+            timed(timing, draw),
+          );
           // The effect sprites this draw had to make (none when they were cached): content, not the computer.
           made = effectsMade(before, effectWork(), scale);
           release?.();
