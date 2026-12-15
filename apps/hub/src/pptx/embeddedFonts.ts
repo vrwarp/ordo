@@ -70,6 +70,8 @@ async function refsOf(a: EmbeddedFontsArgs): Promise<EmbeddedFontRef[]> {
     maxInMemoryBytes: 4 * PPTX_LIMITS.xmlPartBytes,
     signal: a.signal,
   });
+  // A deck without font parts embeds nothing: no pool call (the common case).
+  if (!fontParts.size) return [];
   const parts = new Map<string, Uint8Array>(zip.files);
   for (const k of fontParts) parts.set(k, new Uint8Array(0));
   return a.pool.run('pptx-font-refs', { parts }, { signal: a.signal });
