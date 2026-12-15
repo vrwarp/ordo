@@ -123,7 +123,12 @@ const RECORDED = {
   // B1 HubOps 1920 round trip (same pixels, PRERENDER_VERSION unchanged): bake.ts `encodePicture` also decodes the
   // 1920 PNG and compares it with the canvas it was written from (`verify`); the files are written as before
   // (E1, E2, E6 and E6b unchanged), and `encodeRgbPng` is exported for the page helper. Recorded in the same commit.
-  digest: '9dcc86d78f49d039b4fa89d828ca0719192557a82ccb3f5ce20d548905f70e89',
+  // B5 picture effects, track E (same pixels, PRERENDER_VERSION unchanged; plan §2.4): clamp.ts, picture.ts,
+  // picture-effects.ts, geombudget.ts and geom/cost.ts read and draw an image's optional `reflection` and `innerShadow`
+  // (PICTURE_FX_ON) and weigh them in the effect budget. No stored slide carries either field (none was ever written), so
+  // every picture a bake made keeps its pixels; the picture key leaves both out while the switch is off (§4.2 fix 6).
+  // Recorded on the track's branch; the integrator records the merged digest after the merge.
+  digest: '678d31ba58c170302bfcf1759bcc392505eac523ff7eb409fa0d1df8a5caf3a2',
 };
 
 /** The source without comments and layout. */

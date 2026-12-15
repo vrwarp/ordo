@@ -100,9 +100,13 @@ import { APP_VERSION } from './index.ts';
 // without it, so an operator, output or stage tab still running 0.12.5 from its cache reloads on the hub's bye
 // version rather than go on without the picture chain or the stale-picture rows above. The digest is unchanged
 // (it leaves the APP_VERSION line out).
+// B5 (track E), recorded at the UNCHANGED version 0.13.0: schemas.ts adds the optional ImageObject.reflection and
+// ImageObject.innerShadow (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them on a re-save and draws the picture
+// plain, nothing else lost). The release's one bump, the last commit of its pull request, covers it; the integrator
+// records the merged digest after the merge.
 const RECORDED = {
   version: '0.13.0',
-  digest: '94e01e50a285c6a35f50fa04ea9098fe6e1140c558831a6a8ddee33c37e80e8d',
+  digest: '683abf7b281b5f1951ddf7aadd9d94f41d430a00167a93ed3028ed1b09091b90',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
