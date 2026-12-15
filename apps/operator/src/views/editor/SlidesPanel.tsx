@@ -1,4 +1,4 @@
-import { parseSectionLabel, type Presentation, type Slide } from '@ordo/domain';
+import { parseSectionLabel, type Presentation, SONG_TOOLS_ON, type Slide } from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -18,6 +18,7 @@ import {
   tryPasteSlidesFromClipboard,
 } from './actions.ts';
 import { buildSectionHeaderContextMenu, buildSlideCardContextMenu } from './editorContextMenu.ts';
+import { canSplitReveal, splitReveal } from './ops/song.ts';
 import { toast } from '../../state/toasts.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import {
@@ -53,6 +54,7 @@ function SlideItem(props: {
   onToggleHidden: (hidden: boolean) => void;
   onSplit?: () => void;
   onMerge?: () => void;
+  onSplitReveal?: () => void;
   onResetToTheme?: () => void;
   onDelete: () => void;
   sort: {
@@ -137,6 +139,7 @@ function SlideItem(props: {
             onMoveDown: props.onMoveDown,
             onSplit: props.onSplit,
             onMerge: props.onMerge,
+            onSplitReveal: props.onSplitReveal,
             onResetToTheme: props.onResetToTheme,
             onDelete: props.onDelete,
           }),
@@ -417,6 +420,11 @@ export function SlidesPanel({
                   onToggleHidden={(h) => setSlideHidden(sl.id, h)}
                   onSplit={p.kind === 'song' ? () => edit((q) => splitSlide(q, sl.id)) : undefined}
                   onMerge={p.kind === 'song' ? () => edit((q) => mergeWithNext(q, sl.id)) : undefined}
+                  onSplitReveal={
+                    SONG_TOOLS_ON && canSplitReveal(sl)
+                      ? () => edit((q) => splitReveal(q, sl.id).p)
+                      : undefined
+                  }
                   onResetToTheme={() =>
                     edit((q) => updateSlide(q, sl.id, (s) => resetSlideToTheme(s, theme)))
                   }

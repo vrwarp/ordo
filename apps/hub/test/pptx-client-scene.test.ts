@@ -593,7 +593,7 @@ describe('a dense table slide (M9: every table is the table object, on every hub
       expect(st.table!.rows).toEqual(t.table.rows);
       // The box as the schema rounds it (0.01 px).
       expect(Math.abs(st.box.h - t.box.h)).toBeLessThan(0.01);
-      // The scene's version: the hub's own (`CONVERTER_VERSION`, 4 with B3 WordArt on).
+      // The scene's version: the hub's own (`CONVERTER_VERSION`, `converterVersion()` of the switches that are on).
       expect(slide.pptx!.version).toBe(CONVERTER_VERSION);
     });
 

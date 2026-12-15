@@ -1385,6 +1385,13 @@ same switch (`LoopDeckBanner`), so a volunteer learns it before the service, not
   - Each click becomes a GO, which is how worship operators already work.
   - On today's exact crossfade, a fade build is reproduced pixel for pixel on any compositor.
   - Stage, thumbnails and cue labels need no change.
+  - As built (B4, owner OQ3 narrow scope, `SONG_TOOLS_ON`): the editor action only ('Split reveal into slides' on
+    a slide card's menu and in the Slide panel; `ops/song.ts` `splitReveal`, `revealCopy`: fresh slide ids, the same
+    object ids in the same order (a reveal sibling is a slide without a pre-render record whose object-id list equals,
+    in order, a recorded slide's; pinned in `songTools.test.ts`), without MIDI, strap, sound, pre-render record and PowerPoint digest). The import option is the
+    named round "B4-c1 reveal on import" (Re-import maps slides by deck index and would duplicate steps). Only the
+    audience-facing lyric-only band hides the lines not yet revealed (`text2d.ts` `lyricTextFor`/`bandSource`,
+    domain `bandParts`); stage, cue labels and thumbnails read the whole text.
 - **Slide transitions.** `expandCues` uses `item.transition ?? slide.transition ?? p.transition` (`cues.ts:53`), so a transition the operator sets on the playlist item for this service wins. Push and wipe styles are not in scope.
 - **Hidden slides** (`Slide.hidden`, M3). `expandCues` emits their cues with `hidden: true` (labels unchanged). The reducer (pure, the same on every client) skips flagged cues in:
   - `next` (target = the first non-hidden cue after `live`);
@@ -1576,6 +1583,18 @@ The extensions, in priority order (M4 unless noted):
     - one playing video per slide is enforced: the panel says which object plays.
 15. **Media library hygiene (M3).** MediaTab hides media tagged `pptx` or `document` unless 'Show presentation pictures' is ticked. Deleting a media item that stored presentations or playlists reference asks for confirmation and names them, because a missing picture refuses goLive.
 16. **Later (M8):** 'Split reveal into slides'; 'Convert to song' (lyric objects → sections and arrangement, kind song) with a 'Re-flow lyrics' op using the stored but unused `linesPerSlide`; preset adjust handles from the compiled `ahLst`; a bilingual band that also shows the `role:'translation'` box.
+    - As built (B4, `SONG_TOOLS_ON`): Split reveal (§9); 'Convert to song' in the Presentation panel and in the
+      PowerPoint import report (`PptxReport`, for an imported slide deck; domain
+      `convertToSong`: sections at slide labels such as 'Chorus' or 'Verse 1' from a title box or the lyric's first
+      line, slides moved and never dropped, each original section keeping its id, arrangements expanded; owner
+      decision 'Never merge': a repeated section (a second 'Chorus' after a verse) always stays a section of its
+      own, in authoring order, never folded into an arrangement repeat of the first, because folding would delete
+      the duplicate slides; pinned by `songtools.test.ts` 'never merges repeated sections') and 'Treat as slides'
+      back; 'Re-flow' n lines per slide in the Lyric
+      Script (`reflowSong`, writes `linesPerSlide`, skips a section whose later slides carry their own settings);
+      the bilingual band: the converter marks the second language box `role: 'translation'`, the Slide panel's
+      'Translation box' re-marks an imported box, and every lyric-only look shows lyric and translation in reading
+      order (owner OQ4: no per-look toggle, no pointer for boxes made in ordo).
 17. **Optional (M4):** a three-way merge per slide on 409 (base = `ed.base`, mine = draft, theirs = the 409 body's `current` once `ApiFailure` keeps it, `packages/client/src/api.ts:35-39`), so two volunteers editing different slides, or a volunteer and the version-2 patch, do not overwrite each other. Built in M4 (item H, `views/editor/merge.ts`): slide and object level, the rules in §15 M4 "As built, item H".
 
 **Locked objects** show 'From PowerPoint (not editable)'. The Transformer allows move and resize (aspect kept for art). Delete and z-order work; text and geometry fields are read-only.

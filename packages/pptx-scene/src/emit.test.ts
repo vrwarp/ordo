@@ -1254,6 +1254,60 @@ describe('lyric box', () => {
     ).toBe('Amazing grace how sweet the sound');
   });
 
+  it('B4: marks the other box of a bilingual slide as its translation, only with the song tools on', () => {
+    const lang = (id: number, text: string, l: string, x: number, ph: string) =>
+      sp({ id, x, y: IN, cx: 5 * IN, cy: 2 * IN, ph, txBody: body(para(run(text, `lang="${l}"`))) });
+    const shapes =
+      lang(2, 'Amazing grace how sweet', 'en-US', 0, 'type="body" idx="1"') +
+      lang(3, 'Sublime gracia del Señor', 'es-ES', 6 * IN, 'type="body" idx="2"') +
+      sp({
+        id: 4,
+        x: 0,
+        y: 0,
+        cx: 10 * IN,
+        cy: IN,
+        ph: 'type="title"',
+        txBody: body(para(run('Amazing Grace'))),
+      });
+    const roles = (songTools: boolean) => {
+      const { slide } = emitOne({ slides: [{ shapes }] }, { songTools });
+      const lyric = slide.objects.find((o) => o.id === slide.lyricObjectId) as TextObject;
+      return {
+        lyric: lyric.text,
+        roles: slide.objects
+          .filter((o) => o.type === 'text')
+          .map((o) => [(o as TextObject).text, o.origin?.role]),
+      };
+    };
+    expect(roles(true)).toEqual({
+      lyric: 'Amazing grace how sweet',
+      roles: [
+        ['Amazing grace how sweet', 'body'],
+        ['Sublime gracia del Señor', 'translation'],
+        ['Amazing Grace', 'title'],
+      ],
+    });
+    expect(roles(false).roles).toEqual([
+      ['Amazing grace how sweet', 'body'],
+      ['Sublime gracia del Señor', 'body'],
+      ['Amazing Grace', 'title'],
+    ]);
+    // One language: nothing is a translation.
+    const one = emitOne(
+      {
+        slides: [
+          {
+            shapes:
+              lang(2, 'Amazing grace how sweet', 'en-US', 0, 'type="body" idx="1"') +
+              lang(3, 'the sound that saved', 'en-US', 6 * IN, 'type="body" idx="2"'),
+          },
+        ],
+      },
+      { songTools: true },
+    );
+    expect(one.slide.objects.some((o) => o.origin?.role === 'translation')).toBe(false);
+  });
+
   it('weighs Han, Kana and Hangul against Latin text, so a parallel translation is bilingual', () => {
     const box = (id: number, text: string, rPr: string, y: number) =>
       sp({

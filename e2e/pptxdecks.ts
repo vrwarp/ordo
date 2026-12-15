@@ -591,6 +591,59 @@ export function lyricLoopDeck(dir: string, advanceMs = 4000): string {
   return zip(buildDeck({ slides }), join(dir, 'Amazing Grace.pptx'), true);
 }
 
+// ---- the song tools deck (B4: Split reveal, Convert to song, the bilingual band) ---------------------------
+
+/** The song tools deck's words (public domain: "Amazing Grace", John Newton, 1779; a Spanish line of it). */
+export const SONG_TOOLS = {
+  english: 'Amazing grace how sweet the sound',
+  spanish: 'Sublime gracia del Señor',
+  chorus: ['Amazing grace', 'How sweet the sound', 'That saved a wretch', 'Like me'],
+  verse: ['I once was lost', 'But now am found'],
+} as const;
+
+/**
+ * The song tools deck (B4): slide 1 two language boxes side by side (English left, Spanish right: a bilingual
+ * slide), slide 2 a 'Chorus' title over its four lines, slide 3 a 'Verse 1' title over two lines, slide 4 the
+ * chorus again. Text boxes only (no placeholders), white on dark blue.
+ */
+export function songToolsDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const white = solid('FFFFFF');
+  const box = (
+    id: number,
+    lines: readonly string[],
+    x: number,
+    y: number,
+    cx: number,
+    cy: number,
+    lang = '',
+  ) =>
+    sp({
+      id,
+      x,
+      y,
+      cx,
+      cy,
+      txBox: true,
+      txBody: body(lines.map((l) => para(run(l, `${lang}sz="4000"`, white))).join('')),
+      name: `Text ${id}`,
+    });
+  const title = (t: string) => box(2, [t], IN, 0.4 * IN, 11.33 * IN, 0.9 * IN);
+  const lyric = (lines: readonly string[]) => box(3, lines, IN, 1.6 * IN, 11.33 * IN, 5 * IN);
+  const slides: SlideSpec[] = [
+    {
+      bg: solidBg('102040'),
+      shapes:
+        box(2, [SONG_TOOLS.english], 0.5 * IN, 2.5 * IN, 5.9 * IN, 2 * IN, 'lang="en-US" ') +
+        box(3, [SONG_TOOLS.spanish], 6.9 * IN, 2.5 * IN, 5.9 * IN, 2 * IN, 'lang="es-ES" '),
+    },
+    { bg: solidBg('102040'), shapes: title('Chorus') + lyric(SONG_TOOLS.chorus) },
+    { bg: solidBg('102040'), shapes: title('Verse 1') + lyric(SONG_TOOLS.verse) },
+    { bg: solidBg('102040'), shapes: title('Chorus') + lyric(SONG_TOOLS.chorus) },
+  ];
+  return zip(buildDeck({ slides }), join(dir, 'Song tools.pptx'));
+}
+
 // ---- the line-art deck (raw XML: custom geometry past the slide's drawing budget, M9 geometry units) -------
 
 /** The line art's holes per path (`test-util.ts` `lineArtPath`): 40 x 8, 9,605 points, as the guard deck's. */

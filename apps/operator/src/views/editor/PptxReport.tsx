@@ -1,4 +1,4 @@
-import type { Presentation } from '@ordo/domain';
+import { canConvertToSong, convertToSong, newId, type Presentation, SONG_TOOLS_ON } from '@ordo/domain';
 import type { PptxReimportPlan } from '@ordo/protocol';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -29,9 +29,18 @@ import { type ReimportRun, reimportRunning, startReimport, useReimport } from '.
  * nothing draws (design/27 M9, `Slide.pptx.missing`: a hub without LibreOffice lists it instead), the
  * fonts the hub lacks, the slides it approximated (each opens its slide), the import log (`source.log`), and
  * 'Re-import from PowerPoint…' with its dialog (the plan, made-editable slides each with 'Keep as it is').
- * Only for a presentation imported from PowerPoint.
+ * Only for a presentation imported from PowerPoint. B4: 'Convert to song' too, for an imported slide deck while
+ * `songTools` (default `SONG_TOOLS_ON`) is on, the same action as the Presentation panel's.
  */
-export function PptxReport({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
+export function PptxReport({
+  p,
+  readOnly,
+  songTools = SONG_TOOLS_ON,
+}: {
+  p: Presentation;
+  readOnly: boolean;
+  songTools?: boolean;
+}) {
   const fonts = useLibrary((s) => s.data.fonts);
   const run = useReimport((s) => s.runs[p.id]);
   const [open, setOpen] = useState(false);
@@ -71,6 +80,9 @@ export function PptxReport({ p, readOnly }: { p: Presentation; readOnly: boolean
         onReimport={() => setOpen(true)}
         onOpenSlide={(id) => selectSlide(id)}
         onTreatAsSlides={() => change(treatAsSlides, 'kind')}
+        onConvertToSong={
+          songTools && canConvertToSong(p) ? () => change((q) => convertToSong(q, newId), 'kind') : undefined
+        }
       />
       {open && <ReimportDialog p={p} onClose={close} />}
     </>
@@ -129,6 +141,8 @@ export function PptxReportView(props: {
   onTreatAsSlides?(): void;
   /** W2: false when this device cannot make the pictures of the slides kept whole (the line says where they are made). */
   deviceCanBake?: boolean;
+  /** B4 'Convert to song': given only for a slide deck that can convert while the song tools are on. */
+  onConvertToSong?(): void;
 }) {
   const { report: r, approx, run } = props;
   const running = reimportRunning(run);
@@ -185,6 +199,23 @@ export function PptxReportView(props: {
           >
             Treat as slides
           </button>
+        </div>
+      )}
+      {props.onConvertToSong && (
+        <div className="col" style={{ gap: 4 }} data-song-tools="report">
+          <button
+            type="button"
+            className="small"
+            style={{ alignSelf: 'flex-start' }}
+            disabled={props.readOnly}
+            onClick={props.onConvertToSong}
+            data-convert-song
+          >
+            Convert to song
+          </button>
+          <span className="muted">
+            Sections from labels such as Verse 1 or Chorus; the slides keep their look.
+          </span>
         </div>
       )}
       {r.hidden > 0 && (

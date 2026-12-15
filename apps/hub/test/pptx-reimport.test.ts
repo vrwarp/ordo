@@ -558,6 +558,31 @@ describe('the merge', () => {
     expect(unedited(typed)).toBe(false);
   });
 
+  it('B4: maps a lyric box across the translation role (a deck imported before B4, or re-marked in the editor)', () => {
+    const s0 = native(0, [
+      text('en', 'Amazing grace', { origin: { src: 'pptx', shapeId: 2, role: 'body', ph: 'body:1' } }),
+      text('es', 'Sublime gracia', { origin: { src: 'pptx', shapeId: 3, role: 'body', ph: 'body:2' } }),
+      text('pic', 'x', { origin: { src: 'pptx', shapeId: 4, role: 'shape' } }),
+    ]);
+    // The volunteer chose the second language as the lyric box; the converter now marks it 'translation'.
+    const picked: Slide = { ...s0, lyricObjectId: 'es' };
+    const f = fresh([
+      [
+        0,
+        [
+          text('EN', 'Amazing grace!', { origin: { src: 'pptx', shapeId: 2, role: 'body', ph: 'body:1' } }),
+          text('ES', 'Sublime gracia!', {
+            origin: { src: 'pptx', shapeId: 3, role: 'translation', ph: 'body:2' },
+          }),
+          text('PIC', 'x', { origin: { src: 'pptx', shapeId: 4, role: 'shape' } }),
+          text('NEW', 'A box added to the deck', { origin: { src: 'pptx', shapeId: 5, role: 'text' } }),
+        ],
+      ],
+    ]);
+    const r = mergeReimport(presentation([[picked]]), f, { reset: [picked.id] }, noTags);
+    expect(slidesIn(r.p)[0]!.lyricObjectId).toBe('ES');
+  });
+
   it('keeps the lyric box the volunteer chose, mapped to the fresh object of the same shape', () => {
     const s0 = native(0, [
       text('title', 'Amazing grace', { origin: { src: 'pptx', shapeId: 2, role: 'title' } }),

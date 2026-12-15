@@ -73,6 +73,7 @@ const EXTRA = [
   'packages/domain/src/m9-readers.ts',
   'packages/domain/src/pathdata.ts',
   'packages/domain/src/readable.ts',
+  'packages/domain/src/reveal.ts',
   'packages/domain/src/table.ts',
 ];
 
@@ -141,9 +142,14 @@ const RECORDED = {
   // ever written), so every picture a bake made keeps its pixels. bake.ts runs a drawing turn inside `withFontScope`
   // only when `BakeOptions.fontScope` is given (a deck with a listed embedded face). Recorded on the track's branch;
   // the integrator records the merged digest after the merge.
-  // B2-B5 integration, after merging B3 WordArt and B3 embedded fonts onto B2 (same pixels): the three tracks' sources
-  // together, recorded once.
-  digest: '83cbfc4adea196031ff99895ecdc627125efa0b13c05d2bcd6efbc2e8ce70e79',
+  // B4 song tools (same pixels, PRERENDER_VERSION unchanged): text/paint.ts takes `hiddenParas` from the domain
+  // (reveal.ts, now digested: the same rule, moved so the band and the drawing share it), and text2d.ts's
+  // `lyricTextFor`/`bandSource` read the lines revealed and an imported translation box when SONG_TOOLS_ON. A picture
+  // is drawn with no look, so it never reaches a lyric-only band (the authored branch returns first); the paint
+  // tests pass unchanged. Recorded on the track's branch (br/S) in the same commit.
+  // B2-B5 integration, after merging B4 song tools onto B2, B3 WordArt and B3 embedded fonts (same pixels): the four
+  // tracks' sources together, recorded once.
+  digest: 'ea902df92a1991c379a945b00bf22bc31ed3a27a5ab9e80bf328fd838a940066',
 };
 
 /** The source without comments and layout. */

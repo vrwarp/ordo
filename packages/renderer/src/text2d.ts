@@ -1,5 +1,6 @@
 import {
   adaptStageRegions,
+  bandParts,
   type Box,
   formatStageNotesPlain,
   type ImageCrop,
@@ -17,6 +18,7 @@ import {
   readableText,
   strapText,
   rgbaCss,
+  SONG_TOOLS_ON,
   textScripts,
 } from '@ordo/domain';
 
@@ -662,8 +664,19 @@ export function drawBandText(
   else drawText(ctx, text, style, band, scale, { fit: true });
 }
 
-/** The text object a lyric-only band shows `text` of: the one `firstText` reads, when it holds that text. */
-export function bandSource(slide: Slide, text: string): TextObject | undefined {
+/** B4 song tools as the lyric-only band reads them: `SONG_TOOLS_ON` unless a test injects the other answer. */
+export type BandOptions = { songTools?: boolean };
+
+/**
+ * The text object a lyric-only band shows `text` of: the one `firstText` reads, when it holds that text. With
+ * the song tools (B4) on, a reveal step's or a bilingual slide's band object (`bandParts`: the lines revealed, the
+ * translation joined, runs kept) when `text` is its text.
+ */
+export function bandSource(slide: Slide, text: string, opts: BandOptions = {}): TextObject | undefined {
+  if (opts.songTools ?? SONG_TOOLS_ON) {
+    const b = bandParts(slide);
+    if (b) return b.text === text ? b.object : undefined;
+  }
   let o: SlideObject | undefined;
   if (slide.lyricObjectId) {
     o = slide.objects.find((x) => x.id === slide.lyricObjectId);
@@ -674,11 +687,17 @@ export function bandSource(slide: Slide, text: string): TextObject | undefined {
   return o.text === text || readableText(o) === text ? o : undefined;
 }
 
-/** The text a lyric-only look shows for a slide, or null when the look shows nothing for it. */
+/**
+ * The text a lyric-only look shows for a slide, or null when the look shows nothing for it. With the song tools
+ * (B4, owner OQ3/OQ4) on, the band of a reveal step shows only the lines revealed and a slide with an imported
+ * translation box shows both languages (`bandParts`); cue labels, the stage app and thumbnails read `firstText`
+ * and keep the whole text.
+ */
 export function lyricTextFor(
   slide: Slide,
   look: Look | undefined,
   kindOrIsSong: boolean | 'song' | 'slides' | 'loop',
+  opts: BandOptions = {},
 ): string | null {
   const rule = look?.layers.slide;
   if (rule?.mode !== 'lyricOnly') return null;
@@ -695,6 +714,8 @@ export function lyricTextFor(
     const refStr = `${r.book} ${r.chapter}:${r.verseFrom}${r.verseTo ? `-${r.verseTo}` : ''}`;
     return `${refStr}\n${slide.scripture.text}`;
   }
+  const b = (opts.songTools ?? SONG_TOOLS_ON) ? bandParts(slide) : undefined;
+  if (b) return b.text.trim() ? b.text : null;
   // M9: a table's or a chart's text is never a strap (`strapText`).
   const t = strapText(slide);
   return t.trim() ? t : null;
