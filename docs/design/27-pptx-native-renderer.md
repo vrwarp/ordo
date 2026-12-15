@@ -1584,8 +1584,11 @@ The extensions, in priority order (M4 unless noted):
 16. **Later (M8):** 'Split reveal into slides'; 'Convert to song' (lyric objects → sections and arrangement, kind song) with a 'Re-flow lyrics' op using the stored but unused `linesPerSlide`; preset adjust handles from the compiled `ahLst`; a bilingual band that also shows the `role:'translation'` box.
     - As built (B4, `SONG_TOOLS_ON`): Split reveal (§9); 'Convert to song' in the Presentation panel (domain
       `convertToSong`: sections at slide labels such as 'Chorus' or 'Verse 1' from a title box or the lyric's first
-      line, slides moved and never dropped, each original section keeping its id, arrangements expanded; repeated
-      sections stay sections of their own) and 'Treat as slides' back; 'Re-flow' n lines per slide in the Lyric
+      line, slides moved and never dropped, each original section keeping its id, arrangements expanded; owner
+      decision 'Never merge': a repeated section (a second 'Chorus' after a verse) always stays a section of its
+      own, in authoring order, never folded into an arrangement repeat of the first, because folding would delete
+      the duplicate slides; pinned by `songtools.test.ts` 'never merges repeated sections') and 'Treat as slides'
+      back; 'Re-flow' n lines per slide in the Lyric
       Script (`reflowSong`, writes `linesPerSlide`, skips a section whose later slides carry their own settings);
       the bilingual band: the converter marks the second language box `role: 'translation'`, the Slide panel's
       'Translation box' re-marks an imported box, and every lyric-only look shows lyric and translation in reading

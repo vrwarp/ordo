@@ -270,6 +270,40 @@ describe('Convert to song', () => {
     ]);
   });
 
+  it('never merges repeated sections (owner answer): each repeat stays its own section, arrangement in authoring order', () => {
+    const chorus = (id: string) =>
+      slide(id, [title(`t${id}`, 'Chorus'), text(`l${id}`, 'Amazing grace\nHow sweet')], {
+        lyricObjectId: `l${id}`,
+      });
+    const p = pres(
+      [
+        {
+          id: 'x',
+          label: 'Slides',
+          slides: [
+            chorus('a'),
+            slide('b', [title('tb', 'Verse 1'), text('lb', 'Words')], { lyricObjectId: 'lb' }),
+            chorus('c'),
+            slide('d', [title('td', 'Verse 2'), text('ld', 'More')], { lyricObjectId: 'ld' }),
+            chorus('e'),
+          ],
+        },
+      ],
+      { arrangements: [{ id: 'arr', name: 'A', sectionIds: ['x'] }] },
+    );
+    let n = 0;
+    const out = convertToSong(p, () => `n${++n}`);
+    expect(out.sections.map((s) => [s.id, s.label, s.slides.map((x) => x.id)])).toEqual([
+      ['x', 'Chorus', ['a']],
+      ['n1', 'Verse 1', ['b']],
+      ['n2', 'Chorus', ['c']],
+      ['n3', 'Verse 2', ['d']],
+      ['n4', 'Chorus', ['e']],
+    ]);
+    // Every id once, in authoring order: no repeat refers back to the first chorus.
+    expect(out.arrangements[0]!.sectionIds).toEqual(['x', 'n1', 'n2', 'n3', 'n4']);
+  });
+
   it('names the first section from its first slide when that one starts a label', () => {
     const p = pres([{ id: 'x', label: 'Slides', slides: [slide('a', [text('t', 'Chorus\nWords')])] }]);
     const out = convertToSong(p, () => 'n');
