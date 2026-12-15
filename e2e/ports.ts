@@ -332,6 +332,20 @@ export const PORT_TABLE = {
     spec: 'prerender-spare.spec.ts',
     what: 'reserved for a B1 spec not yet named (rename the row and its spec together)',
   },
+  // B2-B5 (the 0.14.0 release), reserved by its scaffolding so the parallel tracks never add rows: B2's moving slides
+  // (ORDO_PRERENDER_MOVING on, then off) and B4's song tools. Each track writes the spec its row names.
+  'prerender-moving': {
+    offset: 640,
+    count: 2,
+    spec: 'prerender-moving.spec.ts',
+    what: '0 hub without LibreOffice, ORDO_PRERENDER=on and ORDO_PRERENDER_MOVING=on (restarted with ORDO_PRERENDER_MOVING=off in the last test), 1 spare',
+  },
+  'song-tools': {
+    offset: 650,
+    count: 1,
+    spec: 'song-tools.spec.ts',
+    what: 'hub without LibreOffice (Split reveal, Convert to song, the bilingual band)',
+  },
   // The Electron shell (apps/shell), project electron-shell.
   'electron-shell': {
     offset: 700,

@@ -41,6 +41,16 @@ describe('HubCapabilities.prerender', () => {
     expect(p).toEqual({ state: 'on' });
   });
 
+  it("reads B2's optional moving answer; missing or bad is no answer (read as off)", () => {
+    expect(HubCapabilities.parse({ prerender: { state: 'on', moving: 'on' } }).prerender.moving).toBe('on');
+    expect(HubCapabilities.parse({ prerender: { state: 'on', moving: 'off' } }).prerender.moving).toBe('off');
+    expect(HubCapabilities.parse({ prerender: { state: 'on' } }).prerender.moving).toBeUndefined();
+    expect(HubCapabilities.parse({ prerender: { state: 'on', moving: 'yes' } }).prerender).toEqual({
+      state: 'on',
+    });
+    expect(HubCapabilities.parse({}).prerender.moving).toBeUndefined();
+  });
+
   it('a hub before M9 is read as off for pictures', () => {
     expect(LEGACY_CAPABILITIES.prerender.state).toBe('off');
   });

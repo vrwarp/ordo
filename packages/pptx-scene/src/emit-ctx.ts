@@ -34,7 +34,9 @@ export const BOX_FACTOR = 2;
  * or left out, an `adjWide` angle clamped, a geometry file within the M6 bounds. Without 'decorFile' a
  * decoration keeps its parts in the slide (`decor.ts` `decorFiles`, `DecorData.ref` never written): what an
  * importer that stores no decoration files needs (the hub and the client name and store them since
- * `decor-render`: both write 'decorFile').
+ * `decor-render`: both write 'decorFile'). `picReflection` and `picInnerShadow` (B5 Part B) are a picture's
+ * reflection and inner shadow: without them the picture is written plain, as today (held back while
+ * `PICTURE_FX_ON` is false, `version.ts` `heldBack`).
  */
 export const M9_FIELDS = [
   'table',
@@ -48,6 +50,8 @@ export const M9_FIELDS = [
   'vectorFonts',
   'adjWide',
   'geomFile64',
+  'picReflection',
+  'picInnerShadow',
 ] as const;
 export type M9Field = (typeof M9_FIELDS)[number];
 

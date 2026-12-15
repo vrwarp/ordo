@@ -4,7 +4,24 @@
  * in the operator and the Pages demo, the fidelity harness), so a scene parsed in a browser and the hub that
  * stores it can only agree or tell that they do not.
  */
+import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
+import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { ALL_M9_FIELDS, type M9Field } from './emit-ctx.ts';
+
+/** The converter switches that change what an import stores (B3 WordArt, B4 song tools, B5 picture effects). */
+export type ConverterSwitches = { wordart: boolean; songTools: boolean; pictureFx: boolean };
+
+/**
+ * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
+ * picture effects 4), so every combination has its own number and Re-import's version compare (`reimport.ts`)
+ * rebuilds a slide whenever any switch differs from the one it was stored by. All off is 3, the version of 0.13.0.
+ * The hub's runtime switches (B2 `ORDO_PRERENDER_MOVING`, B3 `ORDO_EMBEDDED_FONTS`) are not in it: they are agreed
+ * in the client scene's head or refused there. Never write a literal version: use this or `CONVERTER_VERSION`.
+ */
+export function converterVersion(f: ConverterSwitches): number {
+  return 3 + (f.wordart ? 1 : 0) + (f.songTools ? 2 : 0) + (f.pictureFx ? 4 : 0);
+}
 
 /**
  * The converter version written to `Slide.pptx.version`, `source.native.version` and a client scene
@@ -15,23 +32,36 @@ import { ALL_M9_FIELDS, type M9Field } from './emit-ctx.ts';
  * version differs from one stored by 2 even for the same deck. A hub uses a client scene only from its own version,
  * and a slide of version 2 is rebuilt whole by a Re-import or a Reset slide (`reimport.ts`), never by itself.
  */
-export const CONVERTER_VERSION = 3;
+export const CONVERTER_VERSION = converterVersion({
+  wordart: WORDART_ON,
+  songTools: SONG_TOOLS_ON,
+  pictureFx: PICTURE_FX_ON,
+});
 
 /**
  * M9 fields that stay off until what reads them is on main (design/27 §15 M9 "Rollout"), the per-field kill
  * switch: a field put here is written as an older build draws it (§3.2) by every import from then on. Empty
  * since `decor-render`: the decoration drawer is registered ('decor', loaded per kind) and the import core
  * names, checks and bounds decoration files on the hub and the client alike ('decorFile', `SHAPE_FILE_KINDS`).
- * A field whose drawer is not on main joins it until its drawer's PR takes it out.
+ * A field whose drawer is not on main joins it until its drawer's PR takes it out: B5's picture reflection and inner
+ * shadow (`heldBack`) until `PICTURE_FX_ON`.
  */
-export const M9_HELD_BACK: ReadonlySet<M9Field> = new Set<M9Field>();
+export const M9_HELD_BACK: ReadonlySet<M9Field> = heldBack({ pictureFx: PICTURE_FX_ON });
+
+/**
+ * The held-back fields for a set of switches: a picture's reflection and inner shadow (B5 Part B) stay off while
+ * `PICTURE_FX_ON` is false, written as today (the picture without them).
+ */
+export function heldBack(f: Pick<ConverterSwitches, 'pictureFx'>): ReadonlySet<M9Field> {
+  return new Set<M9Field>(f.pictureFx ? [] : ['picReflection', 'picInnerShadow']);
+}
 
 /**
  * The stored M9 fields an import writes (design/27 §15 M9 decision 13; the regroup's rollout rule), passed
  * to the converter as `EmitOptions.m9Writes` by every caller, and to its parse (`ParseOptions.m9Writes`), so
  * the slide budgets plan only what is written. The kill switch of the M9 rollout, per field: take one out and
  * the import writes what an older build draws for it instead (§3.2), so a field found wrong can be withheld
- * without a release of the drawers. Every field but `M9_HELD_BACK` (none now). A client scene records the
+ * without a release of the drawers. Every field but `M9_HELD_BACK` (B5's picture effects until its switch). A client scene records the
  * fields it wrote (`PptxClientScene.m9Writes`); a hub that writes others parses the deck itself.
  */
 export const M9_WRITES: ReadonlySet<M9Field> = new Set(
@@ -46,3 +76,10 @@ export const M9_WRITES: ReadonlySet<M9Field> = new Set(
  * (`budget.ts` `BudgetOptions`).
  */
 export const PPTX_SHEETS = false;
+
+/**
+ * B3 embedded fonts (MTX/EOT faces stored in a deck, decoded at import and used for that deck only): the default of
+ * the hub's `ORDO_EMBEDDED_FONTS=auto` (`apps/hub/src/config.ts` `embeddedFontsConfig`). False until the fonts
+ * track's switch commit, so this scaffolding changes nothing; nothing reads the hub's answer yet.
+ */
+export const EMBEDDED_FONTS_ON = false;

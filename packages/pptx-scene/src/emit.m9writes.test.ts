@@ -174,6 +174,8 @@ describe('the M9 field gate (EmitOptions.m9Writes)', () => {
       'vectorFonts',
       'adjWide',
       'geomFile64',
+      'picReflection',
+      'picInnerShadow',
     ]);
     // The fixtures convert the same way with every field on and with none until the M9 areas write theirs:
     // only the fields written so far differ (`tables-conv`: the table, one object for its M6 group).

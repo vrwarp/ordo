@@ -90,7 +90,16 @@ export type { RasterMode, RasterPlan } from './raster-plan.ts';
 export { type EmittedSheet, SHEET_DENSITY, SHEET_PREFIX } from './sheet.ts';
 export type { EmittedClip } from './media.ts';
 export { type PictureHeader, pictureSize } from './picture.ts';
-export { CONVERTER_VERSION, M9_HELD_BACK, M9_WRITES, PPTX_SHEETS } from './version.ts';
+export {
+  CONVERTER_VERSION,
+  type ConverterSwitches,
+  converterVersion,
+  EMBEDDED_FONTS_ON,
+  heldBack,
+  M9_HELD_BACK,
+  M9_WRITES,
+  PPTX_SHEETS,
+} from './version.ts';
 export * from './ir.ts';
 export { addNote, type Log, SLIDE_NOTES } from './log.ts';
 export {
