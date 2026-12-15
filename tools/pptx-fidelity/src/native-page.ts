@@ -23,10 +23,11 @@ import {
   slidePictures,
   type UnderFrame,
 } from '@ordo/renderer/text2d.ts';
-// The table and decoration drawers, registered at once: the outputs load them per kind before they draw
-// (`loadShapeDrawers`).
+// The table and decoration drawers and the WordArt warp painter (B3; it applies while `WORDART_ON`), registered at
+// once: the outputs load them per kind before they draw (`loadShapeDrawers`).
 import '@ordo/renderer/table/index.ts';
 import '@ordo/renderer/decor/index.ts';
+import '@ordo/renderer/text/warp.ts';
 
 /**
  * Browser side of the harness's native column (design/27 §14.1). `native.ts` bundles this file with
