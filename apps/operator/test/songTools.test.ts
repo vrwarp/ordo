@@ -52,7 +52,7 @@ function pres(slides: Slide[], kind: Presentation['kind'] = 'song', more: Slide[
       ...(more.length ? [{ id: 'sec2', label: 'Chorus', short: 'C', slides: more }] : []),
     ],
     arrangements: [],
-  } as Presentation;
+  } as unknown as Presentation;
 }
 const slides = (p: Presentation) => p.sections.flatMap((s) => s.slides);
 
