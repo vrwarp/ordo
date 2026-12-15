@@ -4,7 +4,9 @@ import {
   body,
   buildDeck,
   type DeckSpec,
+  imageRel,
   para,
+  pic,
   run,
   solid,
   sp,
@@ -57,6 +59,7 @@ describe('the compat registry', () => {
       'inheritedFit',
       'cellRows',
       'escZero',
+      'pictureFxLo',
     ]);
     expect(new Set(COMPAT_RULES).size).toBe(COMPAT_RULES.length);
     expect(ruleFiles.map((f) => f.replace(/\.ts$/, '')).sort()).toEqual([...COMPAT_RULES].sort());
@@ -282,5 +285,40 @@ describe('drawingKey', () => {
     const b: Slide = { ...a, id: 'b', objects: [{ ...text({}), id: 'u' }], lyricObjectId: 'u' };
     expect(drawingKey(a)).toBe(drawingKey(b));
     expect(drawingKey(a)).not.toBe(drawingKey({ ...a, objects: [text({ fontSizePx: 41 })] }));
+  });
+});
+
+describe('pictureFxLo (B5 Part B, owner OQ6): LibreOffice draws no picture reflection nor inner shadow', () => {
+  const fx =
+    '<a:effectLst><a:innerShdw blurRad="101600" dist="76200" dir="5400000"><a:srgbClr val="000000"/></a:innerShdw>' +
+    '<a:reflection stA="50000" endPos="35000" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/></a:effectLst>';
+  const photo = (effects: string) =>
+    pic({ id: 2, x: 914400, y: 914400, cx: 5_486_400, cy: 2_743_200, rId: 'rIdPic' }).replace(
+      '</a:prstGeom></p:spPr>',
+      `</a:prstGeom>${effects}</p:spPr>`,
+    );
+  const src = buildDeck({
+    slides: [
+      { shapes: photo(fx), rels: [imageRel('rIdPic', 'photo.png')] },
+      { shapes: photo(''), rels: [imageRel('rIdPic', 'photo.png')] },
+    ],
+  });
+  const writes = new Set(M9_FIELDS);
+  const scene = parseDeck(src, { m9Writes: writes });
+
+  it('hits a picture whose reflection or inner shadow is written, not a plain one', () => {
+    expect([...compatRules(scene)].map(([i, h]) => [i, [...h]])).toEqual([[0, ['pictureFxLo']]]);
+  });
+
+  it('matches what the converter writes with loCompat: the picture plain', () => {
+    const img = (lo: boolean) =>
+      emitSlides(scene, {
+        m9Writes: writes,
+        ...(lo ? { loCompat: true } : {}),
+      }).slides[0]!.slide.objects.find((o) => o.type === 'image')!;
+    expect(img(false)).toHaveProperty('reflection');
+    expect(img(false)).toHaveProperty('innerShadow');
+    expect(img(true)).not.toHaveProperty('reflection');
+    expect(img(true)).not.toHaveProperty('innerShadow');
   });
 });

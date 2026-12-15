@@ -1203,9 +1203,12 @@ function emitPicture(ctx: EmitCtx, e: PictureElement, out: SlideObject[]): void 
     // M9 (`three-model`): the picture's 3-D.
     const look3d = look3dOf(ctx, e.look3d, img.box);
     if (look3d) img.look3d = look3d;
-    // B5 Part B: its inner shadow and reflection, each only when the import writes it.
-    if (e.innerShadow && writes(ctx, 'picInnerShadow')) img.innerShadow = shadowPx(ctx, e.innerShadow);
-    if (e.reflection && writes(ctx, 'picReflection')) img.reflection = reflectionPx(ctx, e.reflection);
+    // B5 Part B: its inner shadow and reflection, each only when the import writes it; the harness's LibreOffice
+    // policy draws neither (`EmitOptions.loCompat`, compat rule `pictureFxLo`).
+    if (e.innerShadow && writes(ctx, 'picInnerShadow') && !ctx.lo)
+      img.innerShadow = shadowPx(ctx, e.innerShadow);
+    if (e.reflection && writes(ctx, 'picReflection') && !ctx.lo)
+      img.reflection = reflectionPx(ctx, e.reflection);
     out.push(img);
   }
   const stroke = e.line ? legacyColor(e.line.fill) : undefined;
