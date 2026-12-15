@@ -25,13 +25,11 @@ const keyRow = (id: string): string =>
 
 function inputs(scope?: string): PictureInputs {
   return {
-    fonts: hub!.lib
-      .listFonts()
-      .map((f) => ({
-        family: f.family,
-        file: { hash: f.file.hash },
-        ...(f.scope ? { scope: f.scope } : {}),
-      })),
+    fonts: hub!.lib.listFonts().map((f) => ({
+      family: f.family,
+      file: { hash: f.file.hash },
+      ...(f.scope ? { scope: f.scope } : {}),
+    })),
     mediaFile: (id: string) => {
       const m = hub!.lib.media.get(id);
       return m ? stillFile(m)?.hash : undefined;

@@ -16,7 +16,7 @@ export type KeysIn = {
   id: number;
   /** `scope`: the slide's presentation (B3: its deck-embedded faces count in its key). */
   slides: { slide: Slide; files: Record<string, string>; scope?: string }[];
-  fonts: { family: string; file: { hash: string }; scope?: string }[];
+  fonts: readonly { family: string; file: { hash: string }; scope?: string }[];
 };
 /** One key per slide in the order asked; `null` for a slide whose key could not be worked out (the main thread then does it). */
 export type KeysOut = { t: 'keys'; id: number; keys: (string | null)[] };
