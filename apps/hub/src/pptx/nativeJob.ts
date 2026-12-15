@@ -66,7 +66,7 @@
  * saved or the import fails.
  */
 import { open, rm, stat } from 'node:fs/promises';
-import { type Box, drawnShapeFileRefs, newId, type Presentation, type Slide } from '@ordo/domain';
+import { type Box, drawnShapeFileRefs, type Font, newId, type Presentation, type Slide } from '@ordo/domain';
 import {
   bodyBoxes,
   bodyTexts,
@@ -94,6 +94,7 @@ import { type BakeItem, bakeMapKey, storeBakes } from './bakes.ts';
 import type { ClientSceneTaskOutput } from './clientScene.ts';
 import { type ClipFile, ClipImport, spillClips } from './clips.ts';
 import { type DeckXml, readDeckXml, readSlideParts, spillDeckParts, XmlTotalError } from './deckParts.ts';
+import { dropScopedFaces, importEmbeddedFonts } from './embeddedFonts.ts';
 import { sceneFontFiles } from './faces.ts';
 import { SCRIPT_NAMES, type SystemScriptFace, systemOnlyScripts } from './systemFaces.ts';
 import { isShapeFilePlaceholder, nameGeoms, storeGeomFiles } from './geoms.ts';
@@ -392,6 +393,13 @@ async function runNative(
     queueStoredClips(deps, done);
     // A deferred job (a service is live, Q53) runs again: its scene is still needed.
     if (!(e instanceof JobDeferred)) await releaseScene(deps, pl.sceneHash);
+    // B3: the embedded faces a failed import stored for a presentation it never saved are its to remove.
+    if (
+      !(e instanceof JobDeferred) &&
+      done.presentationId &&
+      !deps.lib.presentations.get(done.presentationId)
+    )
+      await dropScopedFaces(deps, done.presentationId, new Set());
     throw e;
   }
 }
@@ -430,6 +438,8 @@ class NativeImport {
   private heapMb = 0;
   private jobLines = new Map<string, number>();
   private scratch = '';
+  /** B3 embedded fonts: this deck's decoded faces (`Font.scope` = the presentation), measured with first. */
+  private scopedFaces: Font[] = [];
   /** The stored deck the calls' slides are read from. */
   private deck = '';
   /** The slide parts of the deck read slide by slide (`readDeckXml` 'deferred'), with their declared sizes. */
@@ -603,6 +613,32 @@ class NativeImport {
     });
   }
 
+  /** ORDO_EMBEDDED_FONTS (B3): this import decodes and uses the deck's embedded faces. */
+  private get embeddedOn(): boolean {
+    return this.deps.cfg.embeddedFonts?.on === true;
+  }
+
+  /** The deck's embedded faces for this presentation (`embeddedFonts.ts`); a failure never fails the import. */
+  private async embeddedFaces(deck: string, scratch: string): Promise<Font[]> {
+    const t0 = performance.now();
+    const faces = await importEmbeddedFonts({
+      deck,
+      scratch,
+      presentationId: this.done.presentationId!,
+      lib: this.deps.lib,
+      store: this.deps.store,
+      pool: this.pool,
+      signal: this.ctx.signal,
+      log: (level, line) => {
+        this.ctx.log(level === 'warn' ? `[warn] ${line}` : line);
+        if (level === 'warn' || /face\(s\) used/.test(line)) this.log.add(level, line);
+      },
+    });
+    this.checkCancelled();
+    if (faces.length) this.ctx.log(`embedded fonts read in ${Math.round(performance.now() - t0)} ms`);
+    return faces;
+  }
+
   /** Steps 1-5 only (`buildNative`): nothing is saved. */
   buildOnly(deck: string, scratch: string): Promise<NativeBuild> {
     return this.guard(() => this.steps(deck, scratch));
@@ -654,9 +690,19 @@ class NativeImport {
       this.log.add('info', 'no LibreOffice on this hub: what ordo cannot draw is listed on its slides');
     }
 
+    // B3 embedded fonts (ORDO_EMBEDDED_FONTS): the deck's faces decoded and stored BEFORE the slides are parsed, so
+    // autofit and wrap measure with the faces they will be drawn with.
+    if (this.embeddedOn) this.scopedFaces = await this.embeddedFaces(deck, scratch);
+
     if (ctx.payload.sceneHash) {
-      const fromClient = await this.stepsFromClientScene(deck, scratch, ctx.payload.sceneHash);
-      if (fromClient) return fromClient;
+      // A browser's scene was measured without this deck's embedded faces: the hub parses the deck itself.
+      if (this.scopedFaces.length) {
+        ctx.log('the scene parsed in the browser was not used (embedded fonts): parsed here');
+        this.log.add('info', 'the scene parsed in the browser was not used: the hub parsed the deck');
+      } else {
+        const fromClient = await this.stepsFromClientScene(deck, scratch, ctx.payload.sceneHash);
+        if (fromClient) return fromClient;
+      }
     }
 
     // 1. XML parts in memory; every other part a placeholder.
@@ -790,7 +836,7 @@ class NativeImport {
 
     for (const path of raw.oversized ?? [])
       this.warn('part', `${logSafe(path)} is over ${PPTX_LIMITS.xmlPartBytes / 1024 ** 2} MB: not read`);
-    if (raw.fonts)
+    if (raw.fonts && !this.embeddedOn)
       this.log.add('info', `${raw.fonts} embedded font part(s) not used (embedded fonts come later)`);
 
     const scan = raw.scan;
@@ -923,7 +969,7 @@ class NativeImport {
     this.oversized = new Set(xml.oversized);
     for (const path of xml.oversized)
       this.warn('part', `${logSafe(path)} is over ${PPTX_LIMITS.xmlPartBytes / 1024 ** 2} MB: not read`);
-    if (xml.fonts)
+    if (xml.fonts && !this.embeddedOn)
       this.log.add('info', `${xml.fonts} embedded font part(s) not used (embedded fonts come later)`);
     // The steps that read a deck whole (the LibreOffice follow-up's render copy, the slide list of PowerPoint's own PDF, the text
     // repair) refuse a deck past `PPTX_LIMITS.xmlWholeBytes`: a follow-up that cannot run is not waited for.
@@ -1169,7 +1215,10 @@ class NativeImport {
     for (const [k, v] of parts) if (!own.has(k) && !NOTES_PART.test(k)) shared.set(k, v);
     // Table rows grow to their text, measured with the library's faces (read by the worker as needed), and a
     // script the library has no face for with this computer's (rule H).
-    const fonts = sceneFontFiles(this.deps.lib.listFonts(), (p) => this.deps.store.abs(p));
+    // This deck's embedded faces first (B3): a character the subset lacks falls through to the library's face.
+    const fonts = sceneFontFiles([...this.scopedFaces, ...this.deps.lib.libraryFonts()], (p) =>
+      this.deps.store.abs(p),
+    );
     const system = (await this.deps.systemFaces?.ready) ?? [];
     this.checkCancelled();
     const base = {
@@ -1719,7 +1768,7 @@ class NativeImport {
       scan,
       hasAlpha: (id) => !!deps.lib.media.get(id)?.hasAlpha,
       clipIds: this.clipIds,
-      libraryFamilies: deps.lib.listFonts().map((f) => f.family),
+      libraryFamilies: [...deps.lib.libraryFonts(), ...this.scopedFaces].map((f) => f.family),
     });
     return {
       ...built,

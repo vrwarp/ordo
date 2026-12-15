@@ -69,8 +69,8 @@ export const PPTX_LIMITS = {
    * and holds no other slide (design/29 B6).
    */
   batchXmlBytes: 64 * 1024 ** 2,
-  /** Font parts extracted per deck. */
-  fonts: 20,
+  /** Font parts extracted per deck: the embedded faces an import decodes (design/29 B12: 64 with B3 embedded fonts). */
+  fonts: 64,
   /** Slides per `pptx-scene` pool task, and that task's timeout. */
   batchSlides: 150,
   batchMs: 2 * 60_000,

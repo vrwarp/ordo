@@ -1,3 +1,4 @@
+import { dropScopedFaces } from '../pptx/embeddedFonts.ts';
 import { readFile } from 'node:fs/promises';
 import type { Font } from '@ordo/domain';
 import type { Logger } from 'pino';
@@ -141,12 +142,7 @@ export class FontService {
    * deck stays). Whatever ORDO_EMBEDDED_FONTS says: the rows are the presentation's.
    */
   async dropScoped(presentationId: string, keep: ReadonlySet<string> = new Set()): Promise<number> {
-    const gone = this.lib.scopedFonts(presentationId).filter((f) => !keep.has(f.id));
-    if (!gone.length) return 0;
-    for (const f of gone) this.lib.deleteFont(f.id);
-    this.lib.emit(gone.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
-    for (const h of new Set(gone.map((f) => f.file.hash))) await this.store.release(h);
-    return gone.length;
+    return dropScopedFaces({ lib: this.lib, store: this.store }, presentationId, keep);
   }
 
   queueGoogle(family: string) {

@@ -26,6 +26,7 @@ import type {
   SlideFileTaskInput,
   SlideFileTaskOutput,
 } from './slidetasks.ts';
+import type { EmbeddedFontRef } from '@ordo/pptx-scene/deck.ts';
 import type { EotTaskOutput } from './fonts/eot.ts';
 import type { FontFace } from './fonts/sfnt.ts';
 import type { ClientSceneTaskInput, ClientSceneTaskOutput } from './pptx/clientScene.ts';
@@ -50,6 +51,8 @@ export type CpuTasks = {
   /** A deck's annotation for pptx-preview (`annotatePptx`: run markers, styles, repaired parts). */
   'pptx-annotate': { input: { buf: Uint8Array }; output: Annotation };
   font: { input: { buf: Uint8Array }; output: FontFace };
+  /** The embedded faces a deck lists with their parts (`@ordo/pptx-scene` `readEmbeddedFontRefs`, B3 fonts). */
+  'pptx-font-refs': { input: { parts: Map<string, Uint8Array> }; output: EmbeddedFontRef[] };
   /** One embedded font part of a deck decoded into a sanitised face (B3 embedded fonts, `fonts/eot.ts`). */
   eot: { input: { buf: Uint8Array; part: string; contentType?: string }; output: EotTaskOutput };
   /** One batch of a native PowerPoint import: parse and emit (design/27 §2 step 2, `pptx/sceneTask.ts`). */
@@ -75,6 +78,7 @@ export const TASK_TIMEOUT_MS: Record<CpuTaskKind, number> = {
   'pptx-annotate': 2 * 60_000,
   font: 15_000,
   eot: 20_000,
+  'pptx-font-refs': 60_000,
   'pptx-scene': 2 * 60_000,
   'pptx-render-copy': 2 * 60_000,
   'pptx-art': 60_000,
