@@ -1,6 +1,7 @@
 import type { Box, ShapeObject } from '@ordo/domain';
 
 import { CLAMP, clampObject, isClamped, num } from './clamp.ts';
+import { glyphPaintersWanted, loadGlyphPainters } from './text/paint.ts';
 import type { Ctx2D } from './ctx.ts';
 import { digest } from './digest.ts';
 import { drawEffected, type EffectSource, type Look3dPlan } from './effects.ts';
@@ -298,10 +299,15 @@ export function registerShapeDrawerLoader(kind: ShapeDrawKind, load: ShapeDrawer
 }
 
 /**
- * The kinds the objects hold (`table`, `chart`, `decor`) whose drawer is not registered but has a loader: what
- * `loadShapeDrawers` would load. Reads only whether each field is there (a damaged value costs nothing here).
+ * The kinds the objects hold (`table`, `chart`, `decor`) whose drawer is not registered but has a loader, and the
+ * glyph painters their text needs (`warp`, B3 WordArt: `glyphPaintersWanted`): what `loadShapeDrawers` would load.
+ * Reads only whether each field is there (a damaged value costs nothing here).
  */
-export function shapeDrawersWanted(objects: readonly unknown[]): ShapeDrawKind[] {
+export function shapeDrawersWanted(objects: readonly unknown[]): (ShapeDrawKind | 'warp')[] {
+  return [...shapeKindsWanted(objects), ...glyphPaintersWanted(objects)];
+}
+
+function shapeKindsWanted(objects: readonly unknown[]): ShapeDrawKind[] {
   const out: ShapeDrawKind[] = [];
   for (const o of objects) {
     if (!o || typeof o !== 'object' || (o as { type?: unknown }).type !== 'shape') continue;
@@ -319,13 +325,15 @@ export function shapeDrawersWanted(objects: readonly unknown[]): ShapeDrawKind[]
 }
 
 /**
- * Load the drawers the objects need (`shapeDrawersWanted`), each module once: resolves true when one was
- * registered by this call (the caller draws again), false when there was nothing to load. A load that fails
- * (offline, a stale chunk) resolves false and is tried again next time; the shapes keep their legacy look.
+ * Load the drawers the objects need (`shapeDrawersWanted`), each module once, and the glyph painters their text
+ * needs (`loadGlyphPainters`): resolves true when one was registered by this call (the caller draws again), false
+ * when there was nothing to load. A load that fails (offline, a stale chunk) resolves false and is tried again next
+ * time; the shapes keep their legacy look, the text its plain one.
  */
 export async function loadShapeDrawers(objects: readonly unknown[]): Promise<boolean> {
-  const kinds = shapeDrawersWanted(objects);
-  if (!kinds.length) return false;
+  const painted = loadGlyphPainters(objects);
+  const kinds = shapeKindsWanted(objects);
+  if (!kinds.length) return painted;
   const loads = kinds.map((kind) => {
     let p = loading.get(kind);
     if (!p) {
@@ -344,7 +352,8 @@ export async function loadShapeDrawers(objects: readonly unknown[]): Promise<boo
     }
     return p;
   });
-  return (await Promise.all(loads)).some(Boolean);
+  const [glyphs, ...drawn] = await Promise.all([painted, ...loads]);
+  return glyphs || drawn.some(Boolean);
 }
 
 /**

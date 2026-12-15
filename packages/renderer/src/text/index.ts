@@ -27,8 +27,13 @@ export {
   glyphPainterFor,
   paintPlan,
   paintRich,
+  glyphPaintersGeneration,
+  glyphPaintersWanted,
+  loadGlyphPainters,
   registerFaceTarget,
   registerGlyphPainter,
+  registerGlyphPainterLoader,
+  registerWordArtLoader,
 } from './paint.ts';
 export type { FaceLike, FontChange, FontFile, FontHost, FontSyncResult } from './fonts.ts';
 export type { BakeFontReport, FontProfile, FontResolverOptions } from './fonts.ts';

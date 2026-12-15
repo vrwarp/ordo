@@ -18,6 +18,7 @@ import { geomFilesVersion, storedCost, storedGeometry } from './geom/stored.ts';
 import { hasPictureEffects, keepRoundMask, pictureShape, pictureTarget } from './picture.ts';
 import { decorFilesVersion } from './decor/files.ts';
 import { clampShapeObject, decorHooks, decorHooksGeneration } from './shape.ts';
+import { glyphPaintersGeneration } from './text/paint.ts';
 
 /*
  * A slide's drawing budget (design/27 §12 "drawing cost", §13), the same for every drawer: the outputs'
@@ -139,9 +140,20 @@ export function rateDecorations(on: boolean): void {
   ratingSwitches++;
 }
 
-/** What a rating depends on besides the object: the files read, the decoration drawer, the switch. */
+/** What a rating depends on besides the object: the files read, the decoration drawer, the glyph painters, the switch. */
 function ratings(): number {
-  return geomFilesVersion() + decorFilesVersion() + decorHooksGeneration() + ratingSwitches;
+  return (
+    geomFilesVersion() +
+    decorFilesVersion() +
+    decorHooksGeneration() +
+    glyphPaintersGeneration() +
+    ratingSwitches
+  );
+}
+
+/** The generation the ratings are memoised in (`ratings`), for the tests that pin what raises it. */
+export function ratingsGeneration(): number {
+  return ratings();
 }
 
 /**

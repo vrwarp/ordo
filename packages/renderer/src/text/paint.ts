@@ -7,6 +7,7 @@ import {
   rgbaCss,
 } from '@ordo/domain';
 
+import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { CLAMP, num } from '../clamp.ts';
 import { type Ctx2D, roundRect, setLang, setLetterSpacing, withRotation } from '../ctx.ts';
 import { gradientStyle } from '../geom/paint.ts';
@@ -252,6 +253,16 @@ export const DIRECT_TARGET: FaceTarget = {
 type Hooked<T> = { applies: (o: TextObject) => boolean; hook: T };
 const painters = new Map<'upright' | 'warp', Hooked<GlyphPainter>>();
 let spriteTarget: Hooked<FaceTarget> | undefined;
+/** Raised by every registration and unregistration of a glyph painter (`glyphPaintersGeneration`). */
+let paintersVersion = 0;
+
+/**
+ * A number that changes whenever a glyph painter is registered or unregistered: the effect units and the ratings key
+ * on it (`units.ts`, `geombudget.ts`), so nothing drawn plain before the warp painter loaded is reused after it.
+ */
+export function glyphPaintersGeneration(): number {
+  return paintersVersion;
+}
 
 /**
  * Register the glyph painter of a kind for the objects `applies` says (the writing engine: upright; the warp
@@ -264,9 +275,90 @@ export function registerGlyphPainter(
 ): () => void {
   const entry = { applies, hook: painter };
   painters.set(kind, entry);
+  paintersVersion++;
   return () => {
-    if (painters.get(kind) === entry) painters.delete(kind);
+    if (painters.get(kind) === entry) {
+      painters.delete(kind);
+      paintersVersion++;
+    }
   };
+}
+
+/*
+ * Glyph painters loaded per kind (B3 WordArt, the bundle budget): the warp painter (`text/warp.ts`, with the 40-preset
+ * geometry table) is fetched the first time a slide holds a warped text, so pages and workers that never meet one never
+ * load its code. The renderer's index registers its loader while WordArt is on; `loadShapeDrawers` (`shape.ts`), which
+ * every drawing path awaits before it draws (the output's prepare step, the bake, the editor canvas), loads it too.
+ * Until it is loaded a warped text draws plain (what an older build draws); the bake refuses a slide meanwhile.
+ */
+
+/** Imports the module that registers a kind's painter. */
+export type GlyphPainterLoader = () => Promise<unknown>;
+
+const painterLoaders = new Map<'warp', GlyphPainterLoader>();
+const painterLoading = new Map<'warp', Promise<boolean>>();
+
+/** Register how a kind's painter is loaded (the last one registered wins); returns its unregistration. */
+export function registerGlyphPainterLoader(kind: 'warp', load: GlyphPainterLoader): () => void {
+  painterLoaders.set(kind, load);
+  return () => {
+    if (painterLoaders.get(kind) === load) painterLoaders.delete(kind);
+  };
+}
+
+/**
+ * Register the warp painter's loader (`text/warp.ts`, imported the first time a slide holds a warped text) while
+ * WordArt is on (`on`, default `WORDART_ON`); with it off nothing is loaded and a warp draws flat. Called by the
+ * renderer's index and by the bake (a worker that imports `bake.ts` by subpath); returns its unregistration.
+ */
+export function registerWordArtLoader(on: boolean = WORDART_ON): () => void {
+  return on ? registerGlyphPainterLoader('warp', () => import('./warp.ts')) : () => undefined;
+}
+
+/**
+ * The painter kinds the objects need that are not registered but have a loader: 'warp' for a text object with a
+ * `warp`. Reads only whether the field is there (a damaged value costs nothing here).
+ */
+export function glyphPaintersWanted(objects: readonly unknown[]): 'warp'[] {
+  if (painters.has('warp') || !painterLoaders.has('warp')) return [];
+  for (const o of objects)
+    if (
+      o &&
+      typeof o === 'object' &&
+      (o as { type?: unknown }).type === 'text' &&
+      (o as { warp?: unknown }).warp !== undefined
+    )
+      return ['warp'];
+  return [];
+}
+
+/**
+ * Load the painters the objects need (`glyphPaintersWanted`), each module once: resolves true when one was registered
+ * by this call (the caller draws again), false when there was nothing to load. A load that fails (offline, a stale
+ * chunk) resolves false and is tried again next time; the text keeps its plain look.
+ */
+export async function loadGlyphPainters(objects: readonly unknown[]): Promise<boolean> {
+  const kinds = glyphPaintersWanted(objects);
+  if (!kinds.length) return false;
+  const loads = kinds.map((kind) => {
+    let p = painterLoading.get(kind);
+    if (!p) {
+      const load = painterLoaders.get(kind)!;
+      p = load().then(
+        () => {
+          painterLoading.delete(kind);
+          return painters.has(kind);
+        },
+        () => {
+          painterLoading.delete(kind);
+          return false;
+        },
+      );
+      painterLoading.set(kind, p);
+    }
+    return p;
+  });
+  return (await Promise.all(loads)).some(Boolean);
 }
 
 /** Register the face sprite target (the 3-D look) for the objects `applies` says; returns its unregistration. */

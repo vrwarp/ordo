@@ -39,6 +39,7 @@ import {
   placeBox,
 } from './shape.ts';
 import { type CachedSprite, SpriteCache } from './spritecache.ts';
+import { glyphPaintersGeneration } from './text/paint.ts';
 import { drawObject, type ImageLookup, registerSlideObjectsDrawer } from './text2d.ts';
 
 /*
@@ -257,9 +258,24 @@ export function setUnitMedia(resolve: ((id: string) => string | undefined) | und
   mediaResolvers++;
 }
 
-/** What a plan depends on besides its objects and scale: files read, the decoration drawer, the switch. */
+/**
+ * What a plan depends on besides its objects and scale: files read, the decoration drawer, the glyph painters (B3
+ * WordArt: a warped text drawn plain before its painter loaded is never reused), the switch.
+ */
 function generation(): number {
-  return geomFilesVersion() + decorFilesVersion() + decorHooksGeneration() + switches + mediaResolvers;
+  return (
+    geomFilesVersion() +
+    decorFilesVersion() +
+    decorHooksGeneration() +
+    glyphPaintersGeneration() +
+    switches +
+    mediaResolvers
+  );
+}
+
+/** The generation the units are planned in (`generation`), for the tests that pin what raises it. */
+export function unitsGeneration(): number {
+  return generation();
 }
 
 // ── Which objects, where, under which key ───────────────────────────────────────────────────────────────
