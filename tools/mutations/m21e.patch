@@ -1,0 +1,17 @@
+m21e: ADR 0017 states a silence limit the code does not have (120 instead of Q144's 160). Red: apps/output/src/bounds.test.ts.
+Run: pnpm mutate m21e -- npx vitest run apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > ADR 0017 holds the same pinned numbers
+
+diff --git a/docs/adr/0017-b1-picture-chain.md b/docs/adr/0017-b1-picture-chain.md
+index a64b4d6..d59782e 100644
+--- a/docs/adr/0017-b1-picture-chain.md
++++ b/docs/adr/0017-b1-picture-chain.md
+@@ -32,7 +32,7 @@ the design edit).
+    150 ms after the link received the GO (monotonic clock) when neither picture nor fallback is held; an empty
+    stand-in is never flipped and the previous slide stays until something of the cue is ready. The tests' hold bound
+    is 183.3 ms (150 + two frames at 60 Hz), less the give-up timer's own lateness, link lag and the GO's scheduled wait.
+-4. **Watchdog.** The link judges the asset worker SILENT after 160 ms without a heartbeat (at 1920x1080; scaled with
++4. **Watchdog.** The link judges the asset worker SILENT after 120 ms without a heartbeat (at 1920x1080; scaled with
+    the window's pixels, at most 400 ms) and HUNG after 400 ms without progress of a started live job (slice end,
+    decode or read settle, report). A fresh or replaced worker gets a 400 ms grace (scaled the same way, not capped)
+    until its first job ends. Before acting on a verdict the link pings the worker and waits up to 400 ms; only a

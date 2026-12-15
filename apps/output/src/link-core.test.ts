@@ -7,6 +7,7 @@ import { liveState, slideLive } from '../../../packages/renderer/src/fixtures.te
 import type { OutputConfigRes } from '@ordo/protocol';
 import type { HostStatus, LinkToMain, SlotStatus } from './host-protocol.ts';
 import { LinkCore } from './link-core.ts';
+import { monoNow } from './picture-contract.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
 /** A minimal output config: this output is (or is not) the audio master. */
@@ -448,6 +449,182 @@ describe('link worker core', () => {
       }
       expect(u.posts.filter((p) => p.t === 'restartWorker')).toHaveLength(1);
       u.close();
+    } finally {
+      clock.mockRestore();
+      t.close();
+    }
+  });
+
+  it('Answers13 (arm M reload, never flipped): a pause of the whole page is not a stuck renderer; the check judges again from the resume', async () => {
+    // Arm M, O43 batch 1 run 50: the machine paused for about 21.6 s (the test runner, the page and its workers)
+    // 2 s after the reload step's GO. At the resume this check ran first: no frame presented and no render
+    // telemetry for 21.6 s on the wall clock, the page painting again, so it took the silence for a supervisor
+    // restart long overdue and restarted a healthy render worker (its new ring was empty: the GO 'never flipped').
+    // The supervisor does not judge across its own thread's stall (isolation.ts check); this check does the same:
+    // after a gap between its runs it judges again from the resume.
+    const t = setup();
+    await t.core.start();
+    t.hub.emit('state', stateMsg(slideLive(0)));
+    const c = t.core as unknown as {
+      renderStartedAt: number;
+      presentedSeen: { at: number; rafAt: number; count: number };
+      compositor: string;
+      checkRenderer(): void;
+      onRender(m: unknown): void;
+      host?: HostStatus;
+    };
+    c.host = hostStatus();
+    c.compositor = '2d';
+    const t0 = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    const at = (ms: number) => {
+      clock.mockReturnValue(t0 + ms);
+      c.presentedSeen.rafAt = t0 + ms; // the page paints (after the resume: its first rAF ticks)
+    };
+    let presented = 500;
+    const telemetry = (more = true) =>
+      c.onRender({
+        t: 'telemetry',
+        tel: { ...EMPTY_TELEMETRY, presented: more ? ++presented : presented, compositor: '2d' },
+      });
+    const acted = () => t.posts.filter((p) => p.t === 'restartWorker' || p.t === 'reload');
+    try {
+      c.renderStartedAt = t0 - 60_000;
+      for (const ms of [0, 1000, 2000]) {
+        at(ms);
+        telemetry();
+        c.checkRenderer();
+      }
+      // Paused from 2.0 s to 23.6 s: nothing ran. At the resume the check runs before any telemetry arrives.
+      at(23_600);
+      c.checkRenderer();
+      expect(acted(), 'a restart of a healthy render worker at the resume').toEqual([]);
+      // The render worker talks and presents again: nothing acts.
+      for (const ms of [23_700, 24_600, 25_600, 26_600, 27_600]) {
+        at(ms);
+        telemetry();
+        c.checkRenderer();
+      }
+      expect(acted()).toEqual([]);
+
+      // Kept: after a pause, a render worker that talks but presents nothing is still stuck, 3 s after the resume.
+      at(28_600);
+      telemetry();
+      c.checkRenderer();
+      at(60_000); // a second pause
+      c.checkRenderer();
+      for (const ms of [61_000, 62_000]) {
+        at(ms);
+        telemetry(false);
+        c.checkRenderer();
+      }
+      expect(acted(), 'stuck: not before 3 s after the resume').toEqual([]);
+      at(63_000);
+      telemetry(false);
+      c.checkRenderer();
+      expect(acted().map((p) => p.t)).toEqual(['restartWorker']);
+
+      // Kept: after a pause, a render worker that never talks again is acted on once its supervisor's restart is
+      // overdue, counted from the resume (the second stall within two minutes reloads, as before).
+      at(64_000);
+      telemetry();
+      c.checkRenderer();
+      at(90_000); // a third pause; from here the render worker is silent
+      c.checkRenderer();
+      for (const ms of [91_000, 92_000, 93_000, 94_000, 95_000]) {
+        at(ms);
+        c.checkRenderer();
+      }
+      expect(
+        acted().map((p) => p.t),
+        'silent: not before 6 s after the resume',
+      ).toEqual(['restartWorker']);
+      at(96_000);
+      c.checkRenderer();
+      expect(acted().map((p) => p.t)).toEqual(['restartWorker', 'reload']);
+    } finally {
+      clock.mockRestore();
+      t.close();
+    }
+  });
+
+  it('Answers13: after the page stopped painting, a renderer gets 3 s from the resume to present again', async () => {
+    // The same pause reproduced with the browser's display processes stopped and the page's threads running
+    // (e2e arm M with a 21 s SIGSTOP of the browser, a release-gate run): the link's checks ran every
+    // second, the page painted nothing (no rAF), so the render worker presented nothing while it posted its
+    // telemetry. At the first painted tick after the resume the check compared with the last frame before the
+    // pause (21 s) and restarted a healthy render worker. While the page does not paint, nothing is judged; the
+    // 3 s count starts when it paints again.
+    const t = setup();
+    await t.core.start();
+    t.hub.emit('state', stateMsg(slideLive(0)));
+    const c = t.core as unknown as {
+      renderStartedAt: number;
+      presentedSeen: { at: number; rafAt: number; count: number };
+      compositor: string;
+      checkRenderer(): void;
+      onRender(m: unknown): void;
+      host?: HostStatus;
+    };
+    c.host = hostStatus();
+    c.compositor = '2d';
+    const t0 = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    const now = (ms: number) => clock.mockReturnValue(t0 + ms);
+    const paints = (ms: number) => {
+      now(ms);
+      c.presentedSeen.rafAt = t0 + ms;
+    };
+    let presented = 500;
+    const telemetry = (more: boolean) =>
+      c.onRender({
+        t: 'telemetry',
+        tel: { ...EMPTY_TELEMETRY, presented: more ? ++presented : presented, compositor: '2d' },
+      });
+    const acted = () => t.posts.filter((p) => p.t === 'restartWorker' || p.t === 'reload');
+    try {
+      c.renderStartedAt = t0 - 60_000;
+      for (const ms of [0, 1000, 2000]) {
+        paints(ms);
+        telemetry(true);
+        c.checkRenderer();
+      }
+      // From 2 s to 23 s the page paints nothing; the link and the render worker run (telemetry, no frames).
+      for (let ms = 3000; ms <= 23_000; ms += 1000) {
+        now(ms);
+        telemetry(false);
+        c.checkRenderer();
+      }
+      // It paints again; the render worker's first frame is not counted yet.
+      paints(23_100);
+      telemetry(false);
+      paints(24_000);
+      c.checkRenderer();
+      expect(acted(), 'a restart at the first painted tick after the pause').toEqual([]);
+      for (const ms of [25_000, 26_000]) {
+        paints(ms);
+        telemetry(true);
+        c.checkRenderer();
+      }
+      expect(acted()).toEqual([]);
+
+      // Kept: a renderer that presents nothing once the page paints again is stuck 3 s after the last check that
+      // saw the page not painting.
+      for (let ms = 27_000; ms <= 40_000; ms += 1000) {
+        now(ms);
+        telemetry(false);
+        c.checkRenderer();
+      }
+      for (const ms of [41_000, 42_000]) {
+        paints(ms);
+        telemetry(false);
+        c.checkRenderer();
+      }
+      expect(acted(), 'stuck: not before 3 s after the page painted again').toEqual([]);
+      paints(43_000);
+      telemetry(false);
+      c.checkRenderer();
+      expect(acted().map((p) => p.t)).toEqual(['restartWorker']);
     } finally {
       clock.mockRestore();
       t.close();
@@ -1125,6 +1302,92 @@ describe('link worker core', () => {
       expect((t.core.telemetry() as { lanes: { cancelled: number } }).lanes.cancelled).toBeGreaterThanOrEqual(
         3,
       );
+      t.close();
+    });
+
+    it('GateFix17: a GO sends its slide flip to the render worker before the armed cue’s job of that layer', async () => {
+      // The asset worker posts a drawn job straight to the render worker: the armed cue's content must not be able
+      // to reach it before the GO's flip, or it takes the armed stack from the GO's slide (gate epoch 17, arm J off).
+      const t = setup();
+      const order: { to: 'render' | 'asset'; m: ToRender | ToAsset }[] = [];
+      for (const [to, port] of [
+        ['render', t.render.port1],
+        ['asset', t.asset.port1],
+      ] as const) {
+        const post = port.postMessage.bind(port);
+        port.postMessage = ((m: ToRender | ToAsset, tr?: Transferable[]) => {
+          order.push({ to, m });
+          post(m, tr ?? []);
+        }) as typeof port.postMessage;
+      }
+      await t.core.start();
+      const d = pictureDeck();
+      for (const [i, [live, armed]] of [
+        [d.first, d.first + 1],
+        [d.first + 2, d.first + 3],
+      ].entries()) {
+        order.length = 0;
+        t.hub.emit('state', stateMsg(d.at(live!, armed, 50 + i)));
+        await tick(30);
+        const liveJob = order.findIndex(
+          (x) => x.m.t === 'job' && x.m.role === 'live' && x.m.job.kind === 'slide',
+        );
+        const liveMsg = order[liveJob]?.m;
+        const liveKey = liveMsg?.t === 'job' ? liveMsg.job.key : '';
+        const flip = order.findIndex(
+          (x) => x.to === 'render' && x.m.t === 'flip' && x.m.layer === 1 && x.m.key === liveKey,
+        );
+        const armedJob = order.findIndex(
+          (x) => x.m.t === 'job' && x.m.role === 'armed' && x.m.job.kind === 'slide' && x.m.job.layer === 1,
+        );
+        expect(liveJob, `GO ${i}: the live slide job`).toBeGreaterThanOrEqual(0);
+        expect(armedJob, `GO ${i}: the armed slide job`).toBeGreaterThanOrEqual(0);
+        expect(flip, `GO ${i}: the flip, before the armed job`).toBeGreaterThan(liveJob);
+        expect(flip, `GO ${i}: the flip, before the armed job`).toBeLessThan(armedJob);
+        // Answered and held, as the render worker reports it: the next GO's slide is not held.
+        const keys = order.flatMap((x) => (x.m.t === 'job' && x.m.job.kind === 'slide' ? [x.m.job.key] : []));
+        for (const key of keys)
+          t.asset.port2.postMessage({ t: 'done', layer: 1, key, ms: 1 } satisfies FromAsset);
+        t.render.port2.postMessage({
+          t: 'held',
+          layers: [0, 1, 2, 3, 4].map((l) => ({
+            live: l === 1 ? keys[0]! : '',
+            armed: l === 1 ? keys[1]! : '',
+            queued: '',
+          })),
+        });
+        await tick(10);
+      }
+      t.close();
+    });
+
+    it('GateFix17: a GO’s slide the render worker let go right after its delivery is armed again within DELIVERED_REPORT_MS', async () => {
+      // The held report that follows the delivery does not show the slide (the next cue's content took its stack):
+      // the link looks again once a report would show it (250 ms) and arms it again, not at the 2 s sync.
+      const t = setup();
+      await t.core.start();
+      const d = pictureDeck();
+      t.hub.emit('state', stateMsg(d.at(d.first, d.first + 1, 60)));
+      await tick(30);
+      const live = jobs(t).find((j) => j.cueIndex === d.first)!.key;
+      const armed = jobs(t).find((j) => j.cueIndex === d.first + 1)!.key;
+      const sent = () => jobs(t).filter((j) => j.key === live).length;
+      expect(sent()).toBe(1);
+      for (const key of [live, armed])
+        t.asset.port2.postMessage({ t: 'done', layer: 1, key, ms: 1 } satisfies FromAsset);
+      await tick(5);
+      t.render.port2.postMessage({
+        t: 'held',
+        layers: [0, 1, 2, 3, 4].map((l) => ({ live: '', armed: l === 1 ? armed : '', queued: '' })),
+      });
+      await tick(20);
+      // Young: not taken for let go yet (the report may predate its arrival), so not sent again at once.
+      t.core.sync();
+      expect(sent()).toBe(1);
+      await tick(400);
+      expect(sent(), 'the let-go slide armed again within 250 ms of its delivery (+ a timer turn)').toBe(2);
+      // A delivered slide the report shows is never sent again.
+      expect(jobs(t).filter((j) => j.key === armed)).toHaveLength(1);
       t.close();
     });
 
@@ -2013,6 +2276,1108 @@ describe('the saved record of a window (live-by-ref)', () => {
     expect(stored.copy).toBeUndefined();
     expect(stored.state.resolved).toBeTruthy();
     expect(copySets(kv).length).toBe(0);
+    t.close();
+  });
+});
+
+/**
+ * B1 (design/29 b1:chain): the fixture service with every slide pre-rendered (no live set) and a 1920 picture row
+ * per slide in `resolved.prerenders`; synthetic hashes.
+ */
+function pictured(s: LiveState): LiveState {
+  const r = structuredClone(s.resolved!);
+  const rows: NonNullable<typeof r.prerenders> = [];
+  let n = 0;
+  for (const c of s.cues) {
+    if (!c.presentationId || !c.slideId) continue;
+    const find = (o: unknown): object | undefined => {
+      if (!o || typeof o !== 'object') return undefined;
+      const x = o as { id?: unknown; objects?: unknown };
+      if (x.id === c.slideId && Array.isArray(x.objects)) return x;
+      for (const v of Object.values(o)) {
+        const f = find(v);
+        if (f) return f;
+      }
+      return undefined;
+    };
+    const sl = find(r.presentations[c.presentationId]);
+    if (!sl) continue;
+    (sl as { prerender?: unknown }).prerender = { why: [], live: [] };
+    const h = (n++).toString(16).padStart(64, '0');
+    rows.push({ presentationId: c.presentationId, slideId: c.slideId, key: h, size: 1920, file: h });
+  }
+  r.prerenders = rows;
+  return { ...s, resolved: r };
+}
+
+describe('link worker core: B1 pictures (C1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** One run: a pictured service live on cue 0, then cue 1; the streams to render and asset. */
+  async function run(deps: Partial<ConstructorParameters<typeof LinkCore>[0]>, plain = false) {
+    const t = setup(deps);
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const s0 = slideLive(0);
+    const s1 = { ...slideLive(1), seq: 2 };
+    t.hub.emit('state', stateMsg(plain ? s0 : pictured(s0)));
+    await tick(20);
+    t.hub.emit('state', stateMsg(plain ? s1 : pictured(s1)));
+    await tick(20);
+    t.close();
+    // the hub clock offset is measured (resent on a 0.5 ms change), not part of the stream
+    const toRender = t.toRender.filter((m) => m.t !== 'clock');
+    // posts to main: the measured clock and the periodic view are not part of the stream
+    const posts = t.posts.filter((p) => p.t !== 'clock' && p.t !== 'view');
+    return { toRender, toAsset: t.toAsset, posts, core: t.core };
+  }
+  const PICTURE_T = new Set([
+    'flipCue',
+    'expectFlip',
+    'picture',
+    'standIn',
+    'watch',
+    'rerank',
+    'admit',
+    'ring',
+  ]);
+  const pictureMsgs = (r: { toRender: { t: string }[]; toAsset: { t: string }[] }) =>
+    [...r.toRender, ...r.toAsset].filter((m) => PICTURE_T.has(m.t) || 'fallback' in m);
+
+  for (const picture of ['on', 'off'] as const)
+    it(`pictures ${picture}: a GO's trace record says how far its \`at\` was ahead of the hub clock (its flip waits for it) and the clock's round trip`, async () => {
+      const t = setup({ picture, fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+      await tick(20);
+      for (const [cue, ahead] of [
+        [1, 300],
+        [2, -50],
+      ] as const) {
+        const st = t.core.state();
+        t.core.injectDelta({
+          t: 'live.delta',
+          v: 1,
+          seq: st.seq + 1,
+          fromSeq: st.seq,
+          event: { k: 'go', cueIndex: cue, at: Date.now() + ahead },
+        });
+        await tick(10);
+      }
+      t.close();
+      const gos = t.core.traceSnapshot().records.filter((r) => r.kind === 'go' && !r.dup && r.cue > 0);
+      expect(gos.map((r) => r.cue)).toEqual([1, 2]);
+      expect(gos[0]!.schedMs).toBeGreaterThan(250);
+      expect(gos[0]!.schedMs).toBeLessThanOrEqual(300);
+      expect(gos[1]!.schedMs).toBe(0);
+      expect(gos.every((r) => typeof r.rttMs === 'number')).toBe(true);
+    });
+
+  it("GateFix3: a GO that moved the live cue tells the render worker at its receipt (goSeen, before the GO's plan); a GO the state ignored does not", async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(20);
+    const go = async (cue: number) => {
+      const st = t.core.state();
+      const mark = t.toRender.length;
+      t.core.injectDelta({
+        t: 'live.delta',
+        v: 1,
+        seq: st.seq + 1,
+        fromSeq: st.seq,
+        event: { k: 'go', cueIndex: cue, at: Date.now() },
+      });
+      await tick(10);
+      return t.toRender.slice(mark).filter((m) => m.t !== 'clock');
+    };
+    const moved = await go(1);
+    expect(moved[0]).toMatchObject({ t: 'goSeen', cue: 1 });
+    expect(moved.filter((m) => m.t === 'goSeen')).toHaveLength(1);
+    // a GO to a cue the service does not have: the state stays on cue 1, so nothing on screen is dropped
+    const ignored = await go(99);
+    expect(ignored.filter((m) => m.t === 'goSeen')).toEqual([]);
+    t.close();
+  });
+
+  it('Q143: the watchdog judges a 3840x2160 window SILENT at 400 ms (a 250 ms silence is healthy), a 1920x1080 window at 160 (Q144)', async () => {
+    const at = async (width: number, height: number) => {
+      const t = setup({ width, height, fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+      await tick(20);
+      const watch = t.toAsset.find((m) => m.t === 'watch');
+      expect(watch, 'the asset worker is watched').toBeDefined();
+      const gen = watch!.t === 'watch' ? watch!.gen : -1;
+      const job = t.toAsset.find((m) => m.t === 'picture');
+      expect(job, "the live cue's picture is sent").toBeDefined();
+      const pj = job!.t === 'picture' ? job!.job : undefined;
+      // the generation beats, starts the live picture and ends another job (warm, Q139), then goes silent
+      const beat = () =>
+        t.asset.port2.postMessage({
+          t: 'beat',
+          gen,
+          at: monoNow(),
+          why: 'timer',
+          work: 0,
+          liveWork: 0,
+          liveOpen: 1,
+        } satisfies FromAsset);
+      const span = (phase: 'start' | 'end', key: string, job: number, role: 'live' | 'none') =>
+        t.asset.port2.postMessage({
+          t: 'span',
+          phase,
+          key,
+          job,
+          kind: role === 'live' ? 'picture' : 'slide',
+          role,
+          lane: 'l',
+          pool: role === 'live' ? 'picture' : 'general',
+          gen,
+          at: monoNow(),
+        } satisfies FromAsset);
+      beat();
+      span('start', 'warm', 0, 'none');
+      span('end', 'warm', 0, 'none');
+      span('start', pj!.key, pj!.job, 'live');
+      beat();
+      // Q146: a verdict pings and waits PING_CONFIRM_MS (400) before the restart: 250 ms of silence + 400
+      await tick(650);
+      t.close();
+      return t.posts.filter((p) => p.t === 'restartWorker');
+    };
+    expect(await at(3840, 2160)).toEqual([]);
+    expect(await at(1920, 1080)).toEqual([
+      expect.objectContaining({ t: 'restartWorker', name: 'asset', reason: expect.stringMatching(/silent/) }),
+    ]);
+  });
+
+  it('Q146: a SILENT verdict pings the asset port; a pong of the current generation cancels it (no restart, the ping traced with its outcome)', async () => {
+    const at = async (answer: boolean) => {
+      const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+      await tick(20);
+      const watch = t.toAsset.find((m) => m.t === 'watch');
+      const gen = watch!.t === 'watch' ? watch!.gen : -1;
+      const pj = t.toAsset.find((m) => m.t === 'picture');
+      const p = pj!.t === 'picture' ? pj!.job : undefined;
+      t.asset.port2.postMessage({
+        t: 'beat',
+        gen,
+        at: monoNow(),
+        why: 'timer',
+        work: 0,
+        liveWork: 0,
+        liveOpen: 1,
+      } satisfies FromAsset);
+      for (const phase of ['start', 'end'] as const)
+        t.asset.port2.postMessage({
+          t: 'span',
+          phase,
+          key: 'warm',
+          job: 0,
+          kind: 'slide',
+          role: 'none',
+          lane: 'l',
+          pool: 'general',
+          gen,
+          at: monoNow(),
+        } satisfies FromAsset);
+      // the worker answers the ping (when it comes) with a pong, as a worker that turns does
+      for (let i = 0; i < 80; i++) {
+        await tick(10);
+        const ping = t.toAsset.find((m) => m.t === 'ping');
+        if (ping && ping.t === 'ping') {
+          if (answer)
+            t.asset.port2.postMessage({
+              t: 'pong',
+              gen: ping.gen,
+              seq: ping.seq,
+              at: monoNow(),
+              running: [{ key: p!.key, job: p!.job, role: 'live', lastWorkAt: monoNow() }],
+            } satisfies FromAsset);
+          break;
+        }
+      }
+      await tick(500);
+      t.close();
+      return {
+        restarts: t.posts.filter((m) => m.t === 'restartWorker'),
+        pings: t.core.traceSnapshot().records.filter((r) => r.kind === 'ping'),
+      };
+    };
+    const answered = await at(true);
+    expect(answered.restarts).toEqual([]);
+    expect(answered.pings).toEqual([
+      expect.objectContaining({ why: 'silent', outcome: 'cancelled', by: 'pong' }),
+    ]);
+    const silent = await at(false);
+    expect(silent.restarts).toEqual([
+      expect.objectContaining({ t: 'restartWorker', name: 'asset', reason: expect.stringMatching(/silent/) }),
+    ]);
+    expect(silent.pings).toEqual([expect.objectContaining({ why: 'silent', outcome: 'confirmed' })]);
+  });
+
+  it('Q145: the watchdog gives a FRESH 3840x2160 generation 1600 ms (a 700 ms silence is healthy), a fresh 1920x1080 one 400', async () => {
+    const at = async (width: number, height: number) => {
+      const t = setup({ width, height, fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+      await tick(20);
+      const watch = t.toAsset.find((m) => m.t === 'watch');
+      expect(watch, 'the asset worker is watched').toBeDefined();
+      const gen = watch!.t === 'watch' ? watch!.gen : -1;
+      expect(
+        t.toAsset.some((m) => m.t === 'picture'),
+        "the live cue's picture is sent",
+      ).toBe(true);
+      // the generation beats once and goes silent with no job of it ended (fresh, Q139) and none started (no HUNG, O15)
+      t.asset.port2.postMessage({
+        t: 'beat',
+        gen,
+        at: monoNow(),
+        why: 'timer',
+        work: 0,
+        liveWork: 0,
+        liveOpen: 1,
+      } satisfies FromAsset);
+      // Q146: 700 ms of silence + the 400 ms ping wait
+      await tick(1100);
+      t.close();
+      return t.posts.filter((p) => p.t === 'restartWorker');
+    };
+    expect(await at(3840, 2160)).toEqual([]);
+    expect(await at(1920, 1080)).toEqual([
+      expect.objectContaining({ t: 'restartWorker', name: 'asset', reason: expect.stringMatching(/silent/) }),
+    ]);
+  });
+
+  it('O12 (F3): the live picture fails, then its fallback draw: the cue stays in the race (no base flip of its undrawn slide key, the fallback not cancelled), the failed draw counted and logged', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(20);
+    const pj = t.toAsset.find((m) => m.t === 'picture');
+    const fj = t.toAsset.find((m) => m.t === 'job' && 'fallback' in m && !!m.fallback);
+    expect(pj && fj, 'the live picture and its fallback are sent').toBeTruthy();
+    const p = pj!.t === 'picture' ? pj!.job : undefined;
+    const f = fj!.t === 'job' ? fj! : undefined;
+    const before = t.toRender.length;
+    const cancelsBefore = t.toAsset.length;
+    t.asset.port2.postMessage({
+      t: 'picture',
+      layer: p!.layer,
+      key: p!.key,
+      gen: p!.gen,
+      job: p!.job,
+      outcome: 'error',
+      error: 'corrupt',
+      cause: 'invalid',
+    } satisfies FromAsset);
+    await tick(30);
+    t.asset.port2.postMessage({
+      t: 'error',
+      layer: 1,
+      key: f!.job.key,
+      error: 'chaos: fallback failed',
+      gen: f!.fallback!.gen,
+      job: f!.fallback!.job,
+    } satisfies FromAsset);
+    await tick(30);
+    t.core.sync();
+    await tick(10);
+    t.close();
+    const later = t.toRender.slice(before);
+    expect(
+      later.filter((m) => m.t === 'flip' && m.layer === 1 && m.key !== ''),
+      'a base flip of the slide layer',
+    ).toEqual([]);
+    const cancelled = t.toAsset.slice(cancelsBefore).flatMap((m) => (m.t === 'cancel' ? m.keys : []));
+    expect(cancelled, 'the fallback cancelled').not.toContain(f!.job.key);
+    const st = t.core.introspect() as { log: string[]; pictures?: { fallbackFailed: number } };
+    expect(st.log.join('\n')).toMatch(/its fallback draw failed \(chaos: fallback failed\)/);
+    expect(st.pictures?.fallbackFailed).toBe(1);
+  });
+
+  it('pictures off: the trace (test mode) still marks each GO received, numbered, and its base slide flip sent (arm H off windows)', async () => {
+    const t = setup({ picture: 'off', fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(20);
+    for (const cue of [1, 2]) {
+      const st = t.core.state();
+      t.core.injectDelta({
+        t: 'live.delta',
+        v: 1,
+        seq: st.seq + 1,
+        fromSeq: st.seq,
+        event: { k: 'go', cueIndex: cue, at: Date.now() },
+      });
+      await tick(10);
+    }
+    t.close();
+    const recs = t.core.traceSnapshot().records;
+    expect(recs.filter((r) => r.kind === 'go').map((r) => [r.kind, r.cue, r.go])).toEqual([
+      ['go', 1, 1],
+      ['go', 2, 2],
+    ]);
+    // the base path's slide flips are traced at their send (go 0, what 'other'): each GO's after its 'go'
+    const kinds = recs.map((r) => `${r.kind}${r.cue}`);
+    expect(kinds.indexOf('flip1')).toBeGreaterThan(kinds.indexOf('go1'));
+    expect(kinds.indexOf('flip2')).toBeGreaterThan(kinds.indexOf('go2'));
+    expect(recs.filter((r) => r.kind === 'flip').every((r) => r.go === 0 && r.what === 'other')).toBe(true);
+    expect(recs.every((r) => r.kind === 'go' || r.kind === 'flip')).toBe(true);
+  });
+
+  it('pictures off, unknown, or off at the hub: the message streams are the base path (C11)', async () => {
+    const on = () => Promise.resolve({ prerender: 'on' });
+    const base = await run({ fetchHealth: () => Promise.resolve({ prerender: 'off' }) });
+    const variants = [
+      await run({ picture: 'off', fetchHealth: on }),
+      await run({ picture: 'on', fetchHealth: () => Promise.reject(new Error('offline')) }),
+      await run({ picture: 'on', fetchHealth: () => Promise.resolve({}) }),
+    ];
+    for (const v of variants) {
+      expect(v.toRender).toEqual(base.toRender);
+      expect(v.toAsset).toEqual(base.toAsset);
+      expect(v.posts).toEqual(base.posts);
+      expect(pictureMsgs(v)).toEqual([]);
+    }
+    // a plain service (no picture rows) with the hub on is the base path too
+    const plainOff = await run({ fetchHealth: () => Promise.resolve({ prerender: 'off' }) }, true);
+    const plainOn = await run({ fetchHealth: on }, true);
+    expect(pictureMsgs(plainOn).filter((m) => m.t !== 'watch')).toEqual([]);
+    expect(plainOn.toRender).toEqual(plainOff.toRender);
+    expect(plainOn.toAsset.filter((m) => m.t !== 'watch')).toEqual(plainOff.toAsset);
+    // the guard can fail: pictures on at the hub with rows takes the picture path
+    const pics = await run({ fetchHealth: on });
+    expect(pics.toAsset.some((m) => m.t === 'picture')).toBe(true);
+    expect(pics.toAsset.some((m) => m.t === 'job' && 'fallback' in m)).toBe(true);
+    expect(pics.toRender.some((m) => m.t === 'flip' && m.layer === 1 && m.key !== '')).toBe(false);
+  });
+
+  it('Q152: a slide whose picture rows are stale (its text fixed live) is the base path: its new words, no picture', async () => {
+    /** `pictured`, with cue `fixed`'s picture row listed in `stalePictures` (the reducer's record of a live fix). */
+    const fixed = (st: LiveState, cue: number): LiveState => {
+      const p = pictured(st);
+      const c = st.cues[cue]!;
+      const row = (p.resolved!.prerenders ?? []).find((x) => x.slideId === c.slideId)!;
+      return {
+        ...p,
+        stalePictures: [{ presentationId: row.presentationId, slideId: row.slideId, key: row.key }],
+      };
+    };
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(fixed(slideLive(0), 1)));
+    await tick(30);
+    const r0 = t.toRender.length;
+    const a0 = t.toAsset.length;
+    t.hub.emit('state', stateMsg({ ...fixed(slideLive(1), 1), seq: 2 }));
+    await tick(30);
+    const toRender = t.toRender.slice(r0);
+    const toAsset = t.toAsset.slice(a0);
+    const flip = toRender.find((m) => m.t === 'flip' && m.layer === 1 && m.key !== '');
+    expect(flip, "the base path's flip of cue 1 (its slide drawn live)").toBeDefined();
+    expect(
+      toRender.filter((m) => (m.t === 'flipCue' || (m.t === 'expectFlip' && m.go > 0)) && m.cue === 1),
+    ).toEqual([]);
+    expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 1)).toEqual([]);
+    expect(toAsset.filter((m) => m.t === 'standIn' && m.meta.cue === 1)).toEqual([]);
+    t.close();
+  });
+
+  it('a plain GO in a pictured service is the base path: no race, no picture message of its own (m13, review test-honesty-2)', async () => {
+    /** `pictured`, but cue `plain`'s slide has no picture row and no pre-render record. */
+    const mixed = (st: LiveState, plain: number): LiveState => {
+      const p = pictured(st);
+      const id = st.cues[plain]!.slideId;
+      const r = structuredClone(p.resolved!);
+      r.prerenders = (r.prerenders ?? []).filter((x) => x.slideId !== id);
+      const clear = (o: unknown): void => {
+        if (!o || typeof o !== 'object') return;
+        const x = o as { id?: unknown; objects?: unknown; prerender?: unknown };
+        if (x.id === id && Array.isArray(x.objects)) delete x.prerender;
+        for (const v of Object.values(o)) clear(v);
+      };
+      clear(r.presentations);
+      return { ...p, resolved: r };
+    };
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(mixed(slideLive(0), 1)));
+    await tick(30);
+    const r0 = t.toRender.length;
+    const a0 = t.toAsset.length;
+    t.hub.emit('state', stateMsg({ ...mixed(slideLive(1), 1), seq: 2 }));
+    await tick(30);
+    const toRender = t.toRender.slice(r0);
+    const toAsset = t.toAsset.slice(a0);
+    // the base path's flip of the slide layer to cue 1, as on main
+    const flip = toRender.find((m) => m.t === 'flip' && m.layer === 1 && m.key !== '') as
+      | Extract<(typeof toRender)[number], { t: 'flip' }>
+      | undefined;
+    expect(flip, "the base path's flip of cue 1").toBeDefined();
+    const key = flip!.key;
+    // no race for cue 1: no GO expectFlip or flipCue of it, no live fallback, picture or stand-in job of it
+    expect(
+      toRender.filter((m) => (m.t === 'flipCue' || (m.t === 'expectFlip' && m.go > 0)) && m.cue === 1),
+    ).toEqual([]);
+    expect(toAsset.filter((m) => m.t === 'job' && 'fallback' in m && m.job.key === key)).toEqual([]);
+    expect(toAsset.filter((m) => m.t === 'picture' && m.job.cue === 1)).toEqual([]);
+    expect(toAsset.filter((m) => m.t === 'standIn' && m.meta.cue === 1)).toEqual([]);
+    expect(t.core.traceSnapshot().records.filter((r) => r.kind === 'giveup' && r.cue === 1)).toEqual([]);
+    t.close();
+  });
+
+  it('O14 (F4): with the picture capability off or unknown the fill requests no picture file (manifest rows nor baked ones); on, it does', async () => {
+    const pic = '5'.repeat(64);
+    const baked = '6'.repeat(64);
+    const media = '7'.repeat(64);
+    const run = async (fetchHealth: () => Promise<{ prerender?: unknown }>, picture?: 'off') => {
+      const asked: string[] = [];
+      const t = setup({
+        fetchHealth,
+        ...(picture ? { picture } : {}),
+        fetchNetwork: async (h) => {
+          asked.push(h);
+          return new Blob([new Uint8Array(10)]);
+        },
+      });
+      await t.core.start();
+      await tick(5);
+      const r = liveState().resolved!;
+      const files = [pic, media].map((hash) => ({ hash, bytes: 10, mime: 'image/webp' }));
+      const prerenders = [
+        { presentationId: 'song', slideId: 's1', key: pic, size: 1920 as const, file: pic },
+      ];
+      const prerendered = [
+        { presentationId: 'song', slideId: 's2', key: baked, size: 1920 as const, file: baked },
+      ];
+      t.hub.emit(
+        'state',
+        stateMsg(liveState({ seq: 3, resolved: { ...r, files, prerenders }, prerendered })),
+      );
+      await tick(40);
+      t.close();
+      return asked.sort();
+    };
+    const on = () => Promise.resolve({ prerender: 'on' });
+    expect(await run(() => Promise.resolve({ prerender: 'off' })), 'hub off').toEqual([media]);
+    expect(await run(() => Promise.resolve({})), 'hub answer unknown').toEqual([media]);
+    expect(await run(() => Promise.reject(new Error('offline'))), 'no answer').toEqual([media]);
+    expect(await run(on, 'off'), '?picture=off').toEqual([media]);
+    expect(await run(on), 'on').toEqual([pic, baked, media].sort());
+    // on, but the hub's answer comes after the state: the picture files follow it
+    let answer!: (v: { prerender?: unknown }) => void;
+    const late = new Promise<{ prerender?: unknown }>((r) => (answer = r));
+    setTimeout(() => answer({ prerender: 'on' }), 25);
+    expect(await run(() => late), 'on, answered late').toEqual([pic, baked, media].sort());
+  });
+
+  it('the fill never fetches a file only a 3840 picture row names (screenFiles)', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      // pictures on at the hub (O14: off or unknown, no picture file is fetched at all)
+      fetchHealth: () => Promise.resolve({ prerender: 'on' }),
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    const hd = '1'.repeat(64);
+    const uhd = '2'.repeat(64);
+    const shared = '3'.repeat(64);
+    const r = liveState().resolved!;
+    const files = [hd, uhd, shared].map((hash) => ({ hash, bytes: 10, mime: 'image/webp' }));
+    const row = (size: 1920 | 3840, file: string, slideId: string) => ({
+      presentationId: 'song',
+      slideId,
+      key: file,
+      size,
+      file,
+    });
+    const prerenders = [
+      row(1920, hd, 's1'),
+      row(3840, uhd, 's1'),
+      row(1920, shared, 's2'),
+      row(3840, shared, 's2'),
+    ];
+    t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...r, files, prerenders } })));
+    await tick(40);
+    expect(asked.sort()).toEqual([hd, shared].sort());
+    t.close();
+  });
+
+  it('want: a file the fill downloads is answered once stored; an unknown one at once, not stored', async () => {
+    const asked: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const slow = '7'.repeat(64);
+    const t = setup({
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        if (h === slow) await held;
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    const r = liveState().resolved!;
+    const files = [{ hash: slow, bytes: 10, mime: 'image/png' }];
+    t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...r, files } })));
+    await tick(30);
+    expect(asked).toEqual([slow]);
+    const wanted = () => t.toAsset.filter((m) => m.t === 'wanted');
+    // unknown hash: answered at once, not stored
+    t.asset.port2.postMessage({ t: 'want', hash: '8'.repeat(64), n: 1 } satisfies FromAsset);
+    await tick(10);
+    expect(wanted()).toEqual([{ t: 'wanted', n: 1, hash: '8'.repeat(64), stored: false }]);
+    // in flight: no answer until it is stored, then stored
+    t.asset.port2.postMessage({ t: 'want', hash: slow, n: 2 } satisfies FromAsset);
+    await tick(20);
+    expect(wanted()).toHaveLength(1);
+    release();
+    await tick(20);
+    expect(wanted()[1]).toEqual({ t: 'wanted', n: 2, hash: slow, stored: true });
+    // the join started no second GET
+    expect(asked).toEqual([slow]);
+    t.close();
+  });
+
+  it('the fill takes pictures after the media they have no fallback for, nearest cue first; a GO fetches nothing again', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    const [picS2, picS1, vid, img] = ['a', 'b', 'c', 'd'].map((c) => c.repeat(64));
+    const r = liveState().resolved!;
+    const files = [
+      { hash: picS2!, bytes: 10, mime: 'image/webp' },
+      { hash: picS1!, bytes: 10, mime: 'image/webp' },
+      { hash: vid!, bytes: 10, mime: 'video/mp4' },
+      { hash: img!, bytes: 10, mime: 'image/png' },
+    ];
+    const row = (file: string, slideId: string) => ({
+      presentationId: 'song',
+      slideId,
+      key: file,
+      size: 1920 as const,
+      file,
+    });
+    const prerenders = [row(picS2!, 's2'), row(picS1!, 's1')];
+    // no cue live yet: pictures by playlist order, all after the media
+    t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...r, files, prerenders } })));
+    await tick(40);
+    expect(asked).toEqual([img, vid, picS1, picS2]);
+    // a GO changes no file: nothing is fetched again
+    t.hub.emit('state', stateMsg({ ...slideLive(1), seq: 4, resolved: { ...r, files, prerenders } }));
+    await tick(40);
+    expect(asked).toEqual([img, vid, picS1, picS2]);
+    t.close();
+  });
+
+  it('the fill fetches the pictures baked during the service no wider than a screen decodes (T1b)', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    const [q1080, q4k, q1080b] = ['e', 'f', '9'].map((c) => c.repeat(64));
+    const r = liveState().resolved!;
+    const row = (size: 1920 | 3840, file: string, slideId: string) => ({
+      presentationId: 'song',
+      slideId,
+      key: file,
+      size,
+      file,
+    });
+    t.hub.emit(
+      'state',
+      stateMsg(liveState({ seq: 3, prerendered: [row(1920, q1080!, 's1'), row(3840, q4k!, 's1')] })),
+    );
+    await tick(40);
+    expect(asked).toEqual([q1080]);
+    // a picture baked mid-service: fetched once, the first one not again
+    t.hub.emit(
+      'state',
+      stateMsg(
+        liveState({
+          seq: 4,
+          prerendered: [row(1920, q1080!, 's1'), row(3840, q4k!, 's1'), row(1920, q1080b!, 's2')],
+        }),
+      ),
+    );
+    await tick(40);
+    expect(asked).toEqual([q1080, q1080b]);
+    expect(r.files).toEqual([]);
+    t.close();
+  });
+
+  it('a far picture download waits while a live job draws; media do not', async () => {
+    const asked: string[] = [];
+    const t = setup({
+      fetchHealth: () => Promise.resolve({ prerender: 'on' }), // O14: pictures on at the hub
+      fetchNetwork: async (h) => {
+        asked.push(h);
+        return new Blob([new Uint8Array(10)]);
+      },
+    });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    const [far, img] = ['5', '6'].map((c) => c.repeat(64));
+    const r = liveState().resolved!;
+    const files = [
+      { hash: far!, bytes: 10, mime: 'image/webp' },
+      { hash: img!, bytes: 10, mime: 'image/png' },
+    ];
+    // cue 1 live: the picture of cue 0's slide is 4 cues ahead (wrapping), far
+    const prerenders = [
+      { presentationId: 'song', slideId: 's1', key: far!, size: 1920 as const, file: far! },
+    ];
+    t.hub.emit('state', stateMsg({ ...slideLive(1), seq: 3, resolved: { ...r, files, prerenders } }));
+    await tick(60);
+    const live = t.toAsset.find((m) => m.t === 'job' && m.role === 'live') as Extract<ToAsset, { t: 'job' }>;
+    expect(live).toBeDefined();
+    expect(asked).toEqual([img]);
+    t.asset.port2.postMessage({ t: 'done', layer: 1, key: live.job.key, ms: 1 } satisfies FromAsset);
+    await tick(60);
+    expect(asked).toEqual([img, far]);
+    t.close();
+  });
+
+  /** A pictured service live on cue 0 (cue 1 armed), the hub's pictures on; nothing answered by the fakes. */
+  async function pictured0() {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(30);
+    return t;
+  }
+  /** Every key a message to the asset worker sends work for (a job, a picture, a stand-in). */
+  const sentKeys = (ms: ToAsset[]) =>
+    ms.flatMap((m) =>
+      m.t === 'job' ? [m.job.key] : m.t === 'picture' ? [m.job.key] : m.t === 'standIn' ? [m.meta.key] : [],
+    );
+
+  it("Q148: the next cue's live-drawn slide is armed until its picture is held, then released", async () => {
+    const t = await pictured0();
+    // the live cue's fallback is held and its flip acked: the next cue (1) is armed
+    const fb = t.toAsset.find((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>;
+    t.render.port2.postMessage({
+      t: 'pictureHeld',
+      layer: 1,
+      key: fb.job.key,
+      at: 0,
+      seq: 1,
+      slot: 'stack',
+      cue: 0,
+      job: fb.fallback!.job,
+      what: 'fallback',
+    });
+    await tick(30);
+    const f = t.toRender.findLast((m) => m.t === 'flipCue') as Extract<ToRender, { t: 'flipCue' }>;
+    t.render.port2.postMessage({ t: 'flipAck', seq: f.seq, cue: 0, outcome: 'ok' });
+    await tick(30);
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(0)), seq: 2 }));
+    await tick(30);
+    const pic1 = t.toAsset.find((m) => m.t === 'picture' && m.job.cue === 1) as
+      | Extract<ToAsset, { t: 'picture' }>
+      | undefined;
+    expect(pic1, "the next cue's picture is armed").toBeDefined();
+    /** The next cue's live-drawn slide: a plain job of cue 1's slide, armed (not a race fallback). */
+    const armedSlide = (ms: ToAsset[]) =>
+      ms.filter(
+        (m) =>
+          m.t === 'job' &&
+          !('fallback' in m && m.fallback) &&
+          m.role === 'armed' &&
+          (m.job as { kind?: string; cueIndex?: number }).kind === 'slide' &&
+          (m.job as { cueIndex?: number }).cueIndex === 1,
+      );
+    expect(
+      armedSlide(t.toAsset),
+      "the next cue's live-drawn slide is armed while its picture is not held",
+    ).toHaveLength(1);
+    // the picture is held: a later sync arms the slide no more and releases it (cancel of its key)
+    const slideKey = (armedSlide(t.toAsset)[0] as Extract<ToAsset, { t: 'job' }>).job.key;
+    t.render.port2.postMessage({
+      t: 'pictureHeld',
+      layer: 1,
+      key: pic1!.job.key,
+      at: 0,
+      seq: 2,
+      slot: 'stack',
+      cue: 1,
+      job: pic1!.job.job,
+      what: 'picture',
+    });
+    await tick(30);
+    const mark = t.toAsset.length;
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(0)), seq: 3 }));
+    await tick(30);
+    expect(armedSlide(t.toAsset.slice(mark))).toEqual([]);
+    expect(t.toAsset.slice(mark).flatMap((m) => (m.t === 'cancel' ? m.keys : []))).toContain(slideKey);
+    t.close();
+  });
+
+  it('keeps the picture, fallback and stand-in jobs of the live and armed cues across syncs', async () => {
+    const t = await pictured0();
+    // the armed cue is armed only after the live flip's ack: the live cue's three jobs are out
+    const first = sentKeys(t.toAsset);
+    expect(t.toAsset.some((m) => m.t === 'picture')).toBe(true);
+    expect(t.toAsset.some((m) => m.t === 'standIn')).toBe(true);
+    // the same state three times (rising seq), nothing answered: no cancel, nothing sent again
+    for (const seq of [2, 3, 4]) {
+      t.hub.emit('state', stateMsg({ ...pictured(slideLive(0)), seq }));
+      await tick(30);
+    }
+    expect(t.toAsset.filter((m) => m.t === 'cancel')).toEqual([]);
+    const all = sentKeys(t.toAsset);
+    expect(all).toEqual(first);
+    expect(new Set(all).size).toBe(all.length);
+    expect(
+      t.core.traceSnapshot().records.filter((r) => r.kind === 'fbcancel' || r.kind === 'pcancel'),
+    ).toEqual([]);
+    t.close();
+  });
+
+  it("a GO cancels the older cue's race before the new live cue's first job", async () => {
+    const t = await pictured0();
+    const oldKeys = new Set(sentKeys(t.toAsset));
+    const mark = t.toAsset.length;
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(1)), seq: 2 }));
+    await tick(30);
+    const after = t.toAsset.slice(mark);
+    const isCancel = (m: ToAsset) => m.t === 'cancel';
+    const cancelled = after.flatMap((m) => (m.t === 'cancel' ? m.keys : []));
+    // the old cue's picture, stand-in and fallback (a slide key: the need-set's cancel) all go before any new job
+    const oldPic = [...oldKeys].find((k) => k.startsWith('pic|'))!;
+    const oldSi = [...oldKeys].find((k) => k.startsWith('si:'))!;
+    const oldFb = [...oldKeys].find((k) => k.startsWith('sl|'))!;
+    expect(cancelled).toEqual(expect.arrayContaining([oldPic, oldSi, oldFb]));
+    const firstNewJob = after.findIndex(
+      (m) => (m.t === 'job' && 'fallback' in m) || m.t === 'picture' || m.t === 'standIn',
+    );
+    expect(firstNewJob).toBeGreaterThan(-1);
+    const lastCancel = after.reduce((i, m, j) => (isCancel(m) ? j : i), -1);
+    expect(lastCancel).toBeGreaterThan(-1);
+    expect(lastCancel).toBeLessThan(firstNewJob);
+    // no cancel names a key of the new cue
+    const newKeys = new Set(sentKeys(after));
+    expect(cancelled.filter((k) => newKeys.has(k))).toEqual([]);
+    t.close();
+  });
+
+  // Since 56f4a4b PictureLink.supersede releases the older live cue's fallback itself, so the case above holds without
+  // LinkCore's early need-set cancel. A jump GO still needs it: the older ARMED cue's slide job is LinkCore's alone.
+  it("a jump GO cancels the older armed cue's slide job before the new live cue's first job", async () => {
+    const t = await pictured0();
+    // cue 0 live, cue 1 armed: its slide job (role 'armed') is out
+    const armedJob = t.toAsset.find((m) => m.t === 'job' && m.role === 'armed') as Extract<
+      ToAsset,
+      { t: 'job' }
+    >;
+    expect(armedJob).toBeDefined();
+    const oldArmed = armedJob.job.key;
+    const mark = t.toAsset.length;
+    // GO to cue 2 (a jump): no plan names cue 1's slide any more
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(2)), seq: 2 }));
+    await tick(30);
+    const after = t.toAsset.slice(mark);
+    const cancelAt = after.findIndex((m) => m.t === 'cancel' && m.keys.includes(oldArmed));
+    const firstNewJob = after.findIndex(
+      (m) => (m.t === 'job' && 'fallback' in m) || m.t === 'picture' || m.t === 'standIn',
+    );
+    expect(firstNewJob).toBeGreaterThan(-1);
+    expect(cancelAt).toBeGreaterThan(-1);
+    expect(cancelAt).toBeLessThan(firstNewJob);
+    const newKeys = new Set(sentKeys(after));
+    expect(newKeys.has(oldArmed)).toBe(false);
+    t.close();
+  });
+
+  it("a GO BACK cancels the older cue's live fallback too, before the new cue's first job (review ordering-1)", async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    // cue 1 live (pictured, nothing held): its live fallback is out at R0
+    t.hub.emit('state', stateMsg(pictured(slideLive(1))));
+    await tick(30);
+    const oldFb = (
+      t.toAsset.findLast((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>
+    ).job.key;
+    const mark = t.toAsset.length;
+    // GO BACK to cue 0: cue 1 becomes the armed cue, its slide key is the armed plan's
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(0)), seq: 2 }));
+    await tick(30);
+    const after = t.toAsset.slice(mark);
+    const cancelAt = after.findIndex((m) => m.t === 'cancel' && m.keys.includes(oldFb));
+    const firstNewJob = after.findIndex((m) => m.t === 'job' && 'fallback' in m);
+    expect(firstNewJob).toBeGreaterThan(-1);
+    expect(cancelAt).toBeGreaterThan(-1);
+    expect(cancelAt).toBeLessThan(firstNewJob);
+    // no R0 job of cue 1 is left: the only live fallback after the GO is cue 0's
+    const fbs = after.filter((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>[];
+    expect(fbs.map((m) => m.job.key)).not.toContain(oldFb);
+    t.close();
+  });
+
+  it("rule g: a pictured cue's other layers ride its first flipCue, never a flip of their own before it", async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    let heldSeq = 0;
+    /** The renderer holds the cue's fallback (the slide job sent last); `ack` answers the flipCue that follows. */
+    const holdFallback = async (cue: number, ack: 'ok' | 'missing' | undefined) => {
+      const fb = t.toAsset.findLast((m) => m.t === 'job' && 'fallback' in m) as Extract<
+        ToAsset,
+        { t: 'job' }
+      >;
+      t.render.port2.postMessage({
+        t: 'pictureHeld',
+        layer: 1,
+        key: fb.job.key,
+        at: 0,
+        seq: ++heldSeq,
+        slot: 'stack',
+        cue,
+        job: fb.fallback!.job,
+        what: 'fallback',
+      });
+      await tick(30);
+      const f = t.toRender.findLast((m) => m.t === 'flipCue') as Extract<ToRender, { t: 'flipCue' }>;
+      if (ack) {
+        t.render.port2.postMessage({
+          t: 'flipAck',
+          seq: f.seq,
+          cue,
+          outcome: ack,
+          ...(ack === 'missing' ? { missing: [fb.job.key] } : {}),
+        });
+        await tick(30);
+      }
+      return fb.job.key;
+    };
+    // cue 1: a song slide over its background video; cue 2: a talk slide with no background
+    t.hub.emit('state', stateMsg(pictured(slideLive(1))));
+    await tick(30);
+    await holdFallback(1, 'ok');
+    const mark = t.toRender.length;
+    t.hub.emit('state', stateMsg({ ...pictured(slideLive(2)), seq: 2 }));
+    await tick(30);
+    // the background is not flipped by itself while the slide's race runs; the expectFlip protects it
+    const goTurn = t.toRender.slice(mark);
+    expect(goTurn.filter((m) => m.t === 'flip' && m.layer === 0)).toEqual([]);
+    const ex = goTurn.find((m) => m.t === 'expectFlip') as Extract<ToRender, { t: 'expectFlip' }>;
+    // the slide layer names both of its GO targets, the fallback and the picture (C1-int R1), then the background
+    expect(ex.layers.map((l) => l.layer)).toEqual([1, 1, 0]);
+    expect(ex.layers[1]!.key.startsWith('pic|')).toBe(true);
+    // the slide's fallback is held: ONE flipCue moves the slide and the background together, nothing else
+    const fbKey = await holdFallback(2, 'missing');
+    const flips = t.toRender.slice(mark).filter((m) => m.t === 'flipCue') as Extract<
+      ToRender,
+      { t: 'flipCue' }
+    >[];
+    expect(flips).toHaveLength(1);
+    expect(flips[0]!.layers).toEqual([
+      { layer: 1, key: fbKey },
+      { layer: 0, key: '' },
+    ]);
+    expect(t.toRender.slice(mark).filter((m) => m.t === 'flip' && m.layer === 0)).toEqual([]);
+    // the ack said 'missing' (no layer flipped): the background rides the next flip again
+    await holdFallback(2, 'ok');
+    const again = t.toRender.slice(mark).filter((m) => m.t === 'flipCue') as Extract<
+      ToRender,
+      { t: 'flipCue' }
+    >[];
+    expect(again).toHaveLength(2);
+    expect(again[1]!.layers).toEqual([
+      { layer: 1, key: fbKey },
+      { layer: 0, key: '' },
+    ]);
+    expect(t.toRender.slice(mark).filter((m) => m.t === 'flip' && m.layer === 0)).toEqual([]);
+    t.close();
+  });
+
+  it('a pictured live cue: watch, then fallback, picture, stand-in in the GO turn; trace records complete', async () => {
+    const pics = await run({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    const kinds = pics.toAsset.map((m) => m.t);
+    expect(kinds[0]).toBe('watch');
+    const job = pics.toAsset.find((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>;
+    expect(job.fallback).toMatchObject({ rank: 0, go: expect.any(Number) });
+    expect(job.job.key.startsWith('sl|')).toBe(true);
+    const p = pics.toAsset.find((m) => m.t === 'picture') as Extract<ToAsset, { t: 'picture' }>;
+    expect(p.job).toMatchObject({ role: 'live', rank: 1, w: 1920, h: 1080 });
+    expect(p.job.key).toBe(`pic|${p.job.hash}|1920`);
+    const snap = pics.core.traceSnapshot();
+    expect(snap.dropped).toBe(0);
+    expect(snap.records.map((r) => r.kind)).toEqual(expect.arrayContaining(['go', 'send', 'fbstart']));
+  });
+});
+
+describe('link worker core: B1 asset restart keeps the render channel', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ports without a render port: the flipCue in flight is acked on the kept port, the old asset port closes', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(pictured(slideLive(0))));
+    await tick(20);
+    const fb = t.toAsset.find((m) => m.t === 'job' && 'fallback' in m) as Extract<ToAsset, { t: 'job' }>;
+    expect(fb).toBeDefined();
+    const cue = (fb.job as { cueIndex: number }).cueIndex;
+    // the renderer holds the fallback: the link flips the cue
+    t.render.port2.postMessage({
+      t: 'pictureHeld',
+      layer: 1,
+      key: fb.job.key,
+      at: 0,
+      seq: 1,
+      slot: 'stack',
+      cue,
+      job: fb.fallback!.job,
+      what: 'fallback',
+    });
+    await tick(5);
+    const flip = t.toRender.find((m) => m.t === 'flipCue') as Extract<ToRender, { t: 'flipCue' }>;
+    expect(flip).toBeDefined();
+    // the asset worker restarts before the ack: only the asset channel is new
+    const a2 = new MessageChannel();
+    const toAsset2: ToAsset[] = [];
+    a2.port2.onmessage = (e) => toAsset2.push(e.data);
+    const before = t.toRender.length;
+    t.core.onPorts(undefined, a2.port1, { link: 0, render: 0, asset: 1 });
+    t.render.port2.postMessage({ t: 'flipAck', seq: flip.seq, cue: flip.cue, outcome: 'ok' });
+    await tick(5);
+    const flips = t.core.traceSnapshot().records.filter((r) => r.kind === 'flip');
+    expect(flips).toHaveLength(1);
+    expect(flips[0]).toMatchObject({ cue: flip.cue, flipSeq: flip.seq });
+    // the kept render port still carries the link's messages; the new asset worker is watched first
+    expect(t.toRender.length).toBeGreaterThan(before);
+    expect(toAsset2[0]).toMatchObject({ t: 'watch', gen: 1 });
+    // the old asset port is closed: what the dead worker posts on it is never applied
+    const fromOld = t.core.traceSnapshot().records.length;
+    t.asset.port2.postMessage({
+      t: 'pictureReport',
+      key: 'pic|x|1920',
+      gen: 0,
+      job: 1,
+      outcome: 'delivered',
+    });
+    await tick(5);
+    expect(t.core.traceSnapshot().records.length).toBe(fromOld);
+    a2.port1.close();
+    a2.port2.close();
+    t.close();
+  });
+});
+
+describe('link worker core: B1 test-mode probes', () => {
+  const ring = { records: [], seq: 3, dropped: 0, capacity: 65_536 };
+  it('answers the trace at once and the ring through the render port, in order; never outside test mode', async () => {
+    const t = setup();
+    t.core.probe('trace', 1);
+    expect(t.posts.at(-1)).toMatchObject({
+      t: 'probe',
+      id: 1,
+      trace: { seq: expect.any(Number), dropped: 0 },
+    });
+    t.core.probe('ring', 2);
+    t.core.probe('ring', 3);
+    await tick(5);
+    expect(t.toRender.filter((m) => m.t === 'ring')).toHaveLength(2);
+    t.render.port2.postMessage({ t: 'ring', ring: { ...ring, seq: 7 } });
+    t.render.port2.postMessage({ t: 'ring', ring: { ...ring, seq: 8 } });
+    await tick(5);
+    const probes = t.posts.filter((p) => p.t === 'probe' && 'ring' in p);
+    expect(probes.map((p) => [p.t === 'probe' && p.id, p.t === 'probe' && p.ring?.seq])).toEqual([
+      [2, 7],
+      [3, 8],
+    ]);
+    t.close();
+    const u = setup({ testMode: false });
+    u.core.probe('trace', 1);
+    u.core.probe('ring', 2);
+    await tick(5);
+    expect(u.posts.filter((p) => p.t === 'probe')).toEqual([]);
+    expect(u.toRender.filter((m) => m.t === 'ring')).toEqual([]);
+    u.close();
+  });
+
+  it('a render restart fails the waiting ring ask; a stray ring answers nothing', async () => {
+    const t = setup();
+    t.core.probe('ring', 5);
+    const r2 = new MessageChannel();
+    t.core.onPorts(r2.port1, t.asset.port1, { link: 0, render: 1, asset: 0 });
+    expect(t.posts.filter((p) => p.t === 'probe')).toEqual([
+      { t: 'probe', id: 5, error: 'render worker restarted' },
+    ]);
+    r2.port2.postMessage({ t: 'ring', ring });
+    await tick(5);
+    expect(t.posts.filter((p) => p.t === 'probe')).toHaveLength(1);
+    r2.port1.close();
+    r2.port2.close();
     t.close();
   });
 });

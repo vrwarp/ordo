@@ -1,0 +1,16 @@
+gc4: the render worker takes a GO the link is still writing (a torn cue and go) (O46). Red: packages/renderer/src/go-counter.test.ts (write in progress).
+Run: pnpm mutate gc4 -- npx vitest run packages/renderer/src/go-counter.test.ts
+Expect: packages/renderer/src/go-counter\.test\.ts > GO counter > a write in progress reads as changed, and take waits it out \(bounded\) without a torn GO
+
+diff --git a/packages/renderer/src/go-counter.ts b/packages/renderer/src/go-counter.ts
+index 791f640..52684cd 100644
+--- a/packages/renderer/src/go-counter.ts
++++ b/packages/renderer/src/go-counter.ts
+@@ -75,7 +75,6 @@ export class GoCounterReader {
+     for (let i = 0; i < TAKE_SPINS; i++) {
+       const s1 = Atomics.load(a, SEQ);
+       if (s1 === this.seen) return false;
+-      if ((s1 & 1) === 1) continue;
+       const cue = Atomics.load(a, CUE);
+       const go = Atomics.load(a, GO);
+       if (Atomics.load(a, SEQ) !== s1) continue;

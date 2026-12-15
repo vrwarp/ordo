@@ -62,20 +62,20 @@ an ADR.
 
 ### Decisions and plan
 
-| Doc                                                                          | Covers                                                                                                               |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [adr/](adr/)                                                                 | Architecture decision records                                                                                        |
-| [milestones.md](milestones.md)                                               | M1, M2, M3 with rehearsal gates and task breakdown                                                                   |
-| [review-2026-11-03.md](review-2026-11-03.md)                                 | Independent review of the implementation: what to fix before the first service, what to investigate on real hardware |
-| [review-2026-11-04.md](review-2026-11-04.md)                                 | Independent review of the hardening pass: four high findings on the audience path, chaos coverage, what held         |
-| [review-2026-11-04-ipad.md](review-2026-11-04-ipad.md)                       | Review of the iPad edit build: the trackpad profile hole, the stage next-slide order, keyboard and menu fixes        |
-| [review-2026-11-05-pro7.md](review-2026-11-05-pro7.md)                       | The ProPresenter importer against files ProPresenter wrote: dropped pictures, wrong playlist links, 20 fixes         |
-| [design/25-isolation-and-hardening.md](design/25-isolation-and-hardening.md) | Worker isolation, supervision, validation and quarantine; phased plan                                                |
-| [design/26-pages-demo.md](design/26-pages-demo.md)                           | The GitHub Pages demo: the apps with a service-worker hub, ProPresenter import in the browser                        |
-| [design/27-pptx-native-renderer.md](design/27-pptx-native-renderer.md)       | Native PowerPoint slides: editable ordo objects, own text engine, video in place, LibreOffice per-slide fallback     |
-| [design/28-mobile.md](design/28-mobile.md)                                   | Phones for the week: library and previews, light edits, capped sessions, readiness, offline, phases P0 to P3         |
-| [design/29-prerender-and-limits.md](design/29-prerender-and-limits.md)       | Big and crowded slides kept whole and pre-rendered; every size and count limit re-examined; warnings                 |
-| [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                         | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan   |
+| Doc                                                                          | Covers                                                                                                                                    |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [adr/](adr/)                                                                 | Architecture decision records                                                                                                             |
+| [milestones.md](milestones.md)                                               | M1, M2, M3 with rehearsal gates and task breakdown                                                                                        |
+| [review-2026-11-03.md](review-2026-11-03.md)                                 | Independent review of the implementation: what to fix before the first service, what to investigate on real hardware                      |
+| [review-2026-11-04.md](review-2026-11-04.md)                                 | Independent review of the hardening pass: four high findings on the audience path, chaos coverage, what held                              |
+| [review-2026-11-04-ipad.md](review-2026-11-04-ipad.md)                       | Review of the iPad edit build: the trackpad profile hole, the stage next-slide order, keyboard and menu fixes                             |
+| [review-2026-11-05-pro7.md](review-2026-11-05-pro7.md)                       | The ProPresenter importer against files ProPresenter wrote: dropped pictures, wrong playlist links, 20 fixes                              |
+| [design/25-isolation-and-hardening.md](design/25-isolation-and-hardening.md) | Worker isolation, supervision, validation and quarantine; phased plan                                                                     |
+| [design/26-pages-demo.md](design/26-pages-demo.md)                           | The GitHub Pages demo: the apps with a service-worker hub, ProPresenter import in the browser                                             |
+| [design/27-pptx-native-renderer.md](design/27-pptx-native-renderer.md)       | Native PowerPoint slides: editable ordo objects, own text engine, video in place, LibreOffice per-slide fallback                          |
+| [design/28-mobile.md](design/28-mobile.md)                                   | Phones for the week: library and previews, light edits, capped sessions, readiness, offline, phases P0 to P3                              |
+| [design/29-prerender-and-limits.md](design/29-prerender-and-limits.md)       | Big and crowded slides kept whole and pre-rendered; every size and count limit re-examined; warnings; pictures on since 0.13.0 (ADR 0017) |
+| [design/30-pro-tool-ui.md](design/30-pro-tool-ui.md)                         | Desktop pro-tool UX/UI overhaul: flush split panes, compact density, 2-col inspectors, tally console, 4-phase plan                        |
 
 ## Glossary
 

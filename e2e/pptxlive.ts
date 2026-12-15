@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { type APIRequestContext, type BrowserContext, expect, type Page } from '@playwright/test';
+import { type APIRequestContext, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import type { HarnessFont } from '../tools/pptx-fidelity/src/fonts.ts';
 import { shownSlideCue } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { decodePng, type Pixels } from './png.ts';
+import { wideRefusal } from './wide.ts';
 
 /**
  * Shared steps of the native PowerPoint import specs (design/27 §14.12): a hub of their own with the
@@ -18,12 +19,23 @@ import { decodePng, type Pixels } from './png.ts';
  * goes into this hub's environment only: the test worker's `process.env` stays as it was, so a later spec's hub
  * in the same worker does not inherit it.
  */
-export async function pptxHub(port: number): Promise<HubProcess> {
+export async function pptxHub(port: number, env: Record<string, string> = {}): Promise<HubProcess> {
   const hub = HubProcess.fresh(port);
   hub.env.ORDO_FONTS_DIR = process.env.ORDO_FONTS_DIR ?? '/usr/share/fonts';
+  // `env`: this hub's own variables (HubProcess.env, never written into `process.env`: nothing leaks to a later hub)
+  Object.assign(hub.env, env);
   await hub.start();
   return hub;
 }
+
+/**
+ * A hub without LibreOffice. `prerender` is required: no such hub starts without the spec saying which
+ * plan it is about, since pictures are on by default since B1 (Q120) and the import plan of a hub without
+ * LibreOffice follows them. 'off' = the plan of before B1 (the guard's cut); 'on' = the shipped default, pinned so an
+ * exported ORDO_PRERENDER cannot turn a kept-on spec into an off one.
+ */
+export const liteHub = (port: number, prerender: 'on' | 'off', env: Record<string, string> = {}) =>
+  pptxHub(port, { ORDO_LIBREOFFICE: 'off', ORDO_PRERENDER: prerender, ...env });
 
 export type ImportJob = { id: string; state: string; log: string[]; result?: { presentationId: string } };
 
@@ -83,7 +95,10 @@ export type OutputRec = {
   audioMaster?: boolean;
 };
 
-/** An output or stage window of the hub on `port`, opened at `size` (CSS px at device scale 1). */
+/**
+ * An output or stage window of the hub on `port`, opened at `size` (CSS px at device scale 1). O61: a 3840 window
+ * (its viewport or its `?res=`) only for a test tagged TAG_3840 (e2e/wide.ts), so the gate knows its 3840 runs.
+ */
 export async function roleWindow(
   ctx: BrowserContext,
   port: number,
@@ -91,6 +106,8 @@ export async function roleWindow(
   size: { width: number; height: number },
   extra = '',
 ): Promise<Page> {
+  const refused = wideRefusal(test.info().tags, size, extra);
+  if (refused) throw new Error(refused);
   const page = await ctx.newPage();
   await page.addInitScript((name) => {
     window.name = name;

@@ -469,3 +469,40 @@ describe('HubConnection holds the resolved copy (live-by-ref)', () => {
     expect(ws.sent[0]).toMatchObject({ resolvedId: 'a'.repeat(64) });
   });
 });
+
+describe('HubConnection clock sync (GateFix2: the welcome is a round trip, not a zero-RTT sample)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    installFakeWebSocket();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /**
+   * Hub and window on one PC share Date.now(): the true offset is 0. The hub stamps its welcome, and the window
+   * reads it 20 ms later (its thread busy loading the page). Read as a zero-RTT sample, that welcome won every
+   * later min-RTT selection, and the window's hub clock ran 20 ms behind the hub for the whole page: each GO's flip
+   * and its 150 ms give-up waited those 20 ms (arm L's hooked window, gate epoch 2: schedMs 15-22, rttMs 0).
+   */
+  it('a welcome read late does not set the clock: the burst pings with a smaller round trip do', () => {
+    const clock = new HubClock();
+    connect({ clock });
+    const ws = lastSocket();
+    ws.open(); // the hello goes out
+    vi.advanceTimersByTime(5);
+    const hubMs = Date.now(); // the hub answers at once (same PC, same clock)
+    vi.setSystemTime(Date.now() + 20); // this thread is blocked 20 ms before it reads the welcome
+    ws.receive({ t: 'welcome', v: 1, hubMs, seq: 0, role: 'output', appVersion: '0.1.0' });
+    // Its round trip is the 25 ms from hello to read, not 0, and its midpoint is honest about it.
+    expect(clock.rtt).toBe(25);
+    expect(Math.abs(clock.offset)).toBeLessThanOrEqual(12.5);
+    // The four burst pings come back at once (round trip 0-1 ms): they set the clock, the late welcome does not.
+    for (let i = 0; i < 4; i++) {
+      vi.advanceTimersByTime(30);
+      ws.pongAll();
+    }
+    expect(clock.rtt).toBeLessThanOrEqual(1);
+    expect(Math.abs(clock.offset)).toBeLessThanOrEqual(1);
+  });
+});

@@ -53,7 +53,7 @@ import {
   BAKE_STAND_INS,
   BAKE_START_DELAY_MS,
   BAKE_GAP_MS,
-  BAKE_UPLOAD_ORDER,
+  BAKE_SEND_SIZES,
   BAKE_WORKER_IDLE_MS,
 } from './bakeConsts.ts';
 import {
@@ -84,7 +84,7 @@ export { type BakeTimings, bakeTestMode, bakeTimingsFromUrl };
  * it proved complete. It is the glue around three pieces that are tested on their own: the plan
  * (services/bakePlan.ts: what is wanted, from the library and the hub's listing), the worker
  * (workers/bakeJob.ts: one picture of one slide with the renderer's own bake) and the status store
- * (state/bake.ts: what the editor and the Go-live check read).
+ * (state/bake.ts: written here; read by tests and `window.__ordo.bake`; no editor view reads it in this release).
  *
  * THE RULES THAT DECIDE (each has cases in apps/operator/test/bakeService.test.ts):
  * - NEVER DURING A SERVICE: the holds are read from the main-thread stores (`mode`, `held`, `authority`,
@@ -1161,7 +1161,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
     }
     const sent: number[] = [];
     let bytes = 0;
-    for (const size of BAKE_UPLOAD_ORDER) {
+    for (const size of BAKE_SEND_SIZES) {
       if (!item.missingSizes.includes(size)) continue;
       const pic = m.pictures.find((p) => p.size === size);
       if (!pic) continue;

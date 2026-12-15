@@ -20,6 +20,12 @@ What the shell does is main-process policy (`src/main.ts`, rules in `src/policy.
 - **Nothing else loads.** Navigation and `window.open` to anything but the hub go to the system browser.
 - Outputs outlive the operator window, and a renderer that crashes is reloaded.
 
+An output window in the shell is the same output page as in a browser, so it draws at the size the output
+chooses (`apps/output/src/switches.ts` `outputResolution`): 1920x1080 whatever the display's pixel ratio
+(owner decision Q105.a, release 0.13.0), so a 4K display, or a 1080 display at 200 %, gets a 1080 canvas that the
+window scales to the screen; a display with fewer device pixels gets the largest 16:9 inside it. `?res=3840x2160`
+on an output's URL still asks for 4K. The shell itself changes nothing here.
+
 ## Run
 
 ```bash
@@ -55,7 +61,8 @@ against a packaged shell.
   needs, the window feature string, the connect form.
 - `e2e/electron/shell.spec.ts` (Playwright project `electron-shell`, design/23 "Projects"): the built shell
   against a real hub on plain HTTP whose names resolve only inside the shell. It covers the connect form, PIN
-  login, Launch outputs (fullscreen without a click, opener kept, a process per role), an operator reload, the
+  login, Launch outputs (fullscreen without a click, opener kept, a process per role), the output's 1080 size on
+  its display and on an emulated 4K display at 100 % and 200 %, an operator reload, the
   operator window closing, a crashed output, foreign pages, WebHID without a chooser and "Change hub…".
 
 ```bash

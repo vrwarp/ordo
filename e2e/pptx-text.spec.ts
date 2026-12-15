@@ -11,9 +11,9 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
-  pptxHub,
   roleWindow,
   settledOn,
   telemetryOf,
@@ -89,11 +89,7 @@ test('picture-filled text imported in the browser and by the hub draws its lette
   mkdirSync(OUT, { recursive: true });
   const deck = pictureTextDeck(join(OUT, 'deck'));
 
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  const hub = await pptxHub(PORT);
-  if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-  else process.env.ORDO_LIBREOFFICE = before;
+  const hub = await liteHub(PORT, 'on');
   try {
     const a = await hubApi(PORT);
 
@@ -134,6 +130,8 @@ test('picture-filled text imported in the browser and by the hub draws its lette
     ] as const) {
       const [s] = slidesOf(p);
       expect(s!.pptx?.class, name).toBe('native');
+      // a light deck stores no picture record on this hub (pictures on)
+      expect((s as { prerender?: unknown }).prerender, name).toBeUndefined();
       const t = s!.objects.find((o) => o.type === 'text') as TextRec | undefined;
       expect(t?.text, name).toBe('HIH');
       expect(t!.style!.color, name).toEqual({ r: 0, g: 0, b: 0, a: 1 });

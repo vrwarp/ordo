@@ -1,5 +1,14 @@
 import type { Font, Look, Rgba, Slide } from '@ordo/domain';
 import type { RenderTelemetry } from './health.ts';
+import type {
+  ContentWhat,
+  FallbackFields,
+  FromAssetPicture,
+  FromRenderPicture,
+  StandInMeta,
+  ToAssetPicture,
+  ToRenderPicture,
+} from './picture-contract.ts';
 import type { PropsModel } from './props.ts';
 
 /**
@@ -30,6 +39,11 @@ export type RenderInit = {
   assetPort?: MessagePort;
   clear: Rgba;
   clockOffset: number;
+  /**
+   * O46 (Q167): the GO counter the link worker writes at a GO's receipt (`go-counter.ts`); read at every frame.
+   * Absent when the window shares no memory with its workers (not cross-origin isolated).
+   */
+  goCounter?: SharedArrayBuffer;
 };
 
 export type ToRender =
@@ -45,6 +59,8 @@ export type ToRender =
       videoSlot?: number;
       fit?: number;
       cueIndex?: number;
+      /** O84: the role of the cue the link sent it for (StackContent.role). */
+      role?: ContentRole;
     }
   | { t: 'flip'; layer: number; key: string; at: number; fadeMs: number; cueIndex?: number }
   /**
@@ -55,15 +71,22 @@ export type ToRender =
    */
   | { t: 'vframe'; slot: number; frame: VideoFrame; gen: number; startedAt?: number; loopMs?: number }
   | { t: 'vclear'; slot: number }
-  /** Period of the small frame copies sent back to the main thread (0 disables). */
-  | { t: 'snapshot'; everyMs: number; width: number; height: number }
+  /**
+   * Period of the small frame copies sent back to the main thread (0 disables). `changedOnly` (GateFix11): copy only a
+   * frame that shows something the last copy does not (RenderEngine.setSnapshot).
+   */
+  | { t: 'snapshot'; everyMs: number; width: number; height: number; changedOnly?: boolean }
   | { t: 'frames' }
+  /** (main → render) B1 test mode: read the bitmap counters; answered by a 'bitmapCounts'. */
+  | { t: 'bitmapCounts'; id: number }
   /** Main-thread watchdog tick (every 250 ms); the worker reports the longest gap as mainThreadStallMs. */
   | { t: 'tick' }
   /** A fresh canvas, sent in answer to `needCanvas`. */
   | { t: 'canvas'; canvas: OffscreenCanvas }
   /** (main → render) New channel ends after a (re)start: bitmaps from the asset worker, commands from the link. */
-  | { t: 'ports'; asset: MessagePort; link: MessagePort };
+  | { t: 'ports'; asset?: MessagePort; link?: MessagePort }
+  /** B1 pictures (`picture-contract.ts`): a cue's flip on one frame, its armed targets, the flip ring. */
+  | ToRenderPicture;
 
 // ---- asset -> render (via MessagePort) ----
 export type AssetToRender = {
@@ -79,6 +102,11 @@ export type AssetToRender = {
   y?: number;
   /** The full-frame `bitmap` is opaque: drawn without blending, hiding the layers under it (StackContent). */
   opaque?: boolean;
+  /**
+   * SRC_BITMAP: device px per bitmap px at composite time (StackContent.scale; absent: 1). A B1 picture decoded at
+   * 1920 for a wider window carries window width / 1920; the render worker upscales it when it composites.
+   */
+  scale?: number;
   cueIndex?: number;
   /** A fresh copy of content the renderer may already show (a slide re-drawn with an image that arrived). */
   refresh?: boolean;
@@ -96,7 +124,25 @@ export type AssetToRender = {
   /** SRC_SCENE: the media slot playing the clip, and the slot generation it was loaded under. */
   videoSlot?: number;
   videoGen?: number;
+  /** B1 (`picture-contract.ts`): what this content is; absent = 'other'. Echoed by `pictureHeld` and the ring. */
+  what?: ContentWhat;
+  /**
+   * B1: a stand-in for cue `cue`: it goes to the layer's stand-in slot only, never the stack (contract D2, D3);
+   * `key` is a `standInKey`.
+   */
+  standIn?: { cue: number };
+  /** B1: the link's job number and the asset generation of the job that made it (absent: main's path, D1). */
+  job?: number;
+  gen?: number;
+  /**
+   * O84 (Q198): the role of the job that made it, from the link's job through the asset worker (`contentRole`):
+   * an armed-role newcomer never evicts live-role content no flip has taken yet (StackContent.role).
+   */
+  role?: ContentRole;
 };
+
+/** O84: whose content it is on the render worker's stacks: the live cue's (a GO's) or the armed cue's. */
+export type ContentRole = 'live' | 'armed';
 
 // ---- render -> main and render -> link (port) ----
 export type HeldKeys = { live: string; armed: string; queued: string };
@@ -107,6 +153,11 @@ export type FromRender =
   | { t: 'held'; layers: HeldKeys[] }
   /** A downscaled frame copy and the slide cue it shows (-1 none). */
   | { t: 'snapshot'; bitmap: ImageBitmap; cue?: number }
+  /**
+   * (render → main) B1 test mode: this worker's bitmap counters (all zero outside test mode) and
+   * `held`, the bitmaps its stacks and stand-in slots hold, counted by walking them.
+   */
+  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; held: number }
   | { t: 'lost'; reason: string }
   | { t: 'restored'; compositor: 'webgpu' | '2d' }
   | { t: 'fatal'; error: string }
@@ -115,7 +166,9 @@ export type FromRender =
    * thread shows the new canvas on the next `ready` or `restored`, and drops it on `canvasUnused`.
    */
   | { t: 'needCanvas' }
-  | { t: 'canvasUnused' };
+  | { t: 'canvasUnused' }
+  /** B1 pictures (`picture-contract.ts`): flip acks, held and gone keys, the flip ring. */
+  | FromRenderPicture;
 
 // ---- main -> asset ----
 export type FontLoad = {
@@ -239,11 +292,17 @@ export type ToAsset =
       apiPrefix: string;
       /** The output's drawing switches (`DrawingSwitches`). */
       drawing?: DrawingSwitches;
+      /** B1: test mode; only then does the worker honour `stall`, and only from the main thread. */
+      testMode?: boolean;
     }
   /** (main → asset) New channel ends after a (re)start: bitmaps go to `render`, jobs arrive on `link`. */
-  | { t: 'ports'; render: MessagePort; link: MessagePort }
+  | { t: 'ports'; render?: MessagePort; link?: MessagePort }
   | { t: 'fonts'; fonts: FontLoad[] }
-  | { t: 'job'; job: AssetJob; role?: JobRole }
+  /**
+   * `fallback` (B1, `picture-contract.ts` FallbackFields): the slide job is a picture's fallback, ranked R0 with
+   * its ids; absent on main (the unranked path).
+   */
+  | { t: 'job'; job: AssetJob; role?: JobRole; fallback?: FallbackFields }
   | { t: 'warm'; warm: WarmJob }
   /** The live playlist's units, made ahead (`WarmUnitsJob`); a newer one replaces it. */
   | { t: 'warmUnits'; warm: WarmUnitsJob }
@@ -259,6 +318,8 @@ export type ToAsset =
    * parts made before as their stand-ins, the decorations not at all.
    */
   | { t: 'units'; job: Extract<AssetJob, { kind: 'slide' }>; role: 'live' | 'armed' }
+  /** B1 (`picture-contract.ts` StandInMeta, Q129 a): draw a cue's stand-in for one layer, text and colours only. */
+  | { t: 'standIn'; job: Extract<AssetJob, { kind: 'slide' }>; meta: StandInMeta }
   /**
    * Jobs (and warm jobs) that were superseded: a queued one is dropped, a running one stops at its next step
    * and sends nothing. The link has already forgotten them (no answer comes).
@@ -271,13 +332,49 @@ export type ToAsset =
    * (main → asset) The window's answer to an `AssetToMain` 'svgRaster' request: the SVG drawn at
    * `svgRasterSizeFor`, or why it could not be (design/14 "Pictures").
    */
-  | { t: 'svgRaster'; id: number; bitmap?: ImageBitmap; error?: string };
+  | { t: 'svgRaster'; id: number; bitmap?: ImageBitmap; error?: string }
+  /**
+   * B1: the link's answer to a `want`: `stored` when the fill's download of `hash` has just
+   * been stored (read it from OPFS), false when no download of it is in flight or it failed (fetch it).
+   */
+  | { t: 'wanted'; n: number; hash: string; stored: boolean }
+  /**
+   * (main → asset) B1 C1-int: the host's chaos hooks for the e2e arms, from the main thread only and
+   * honoured only in test mode (as `stall`); a respawned worker starts without them. `pictureDelay` holds a picture
+   * `ms` before its decode ('decode': a cancel meanwhile drops it; the job has not started), after its start and
+   * before its decode ('run': a started decode that makes no progress, the watchdog's HUNG input, O15) or after it,
+   * before the bitmap goes to the renderer
+   * ('deliver': the finished result, no cancel reaches it); `pictureFail` fails the decode of `key` ('*': every
+   * picture) `atMs` after it starts; `fallbackDelay` starts each fallback draw `ms` late; `fallbackFail` makes each
+   * fallback draw fail (E-arms S7d, a picture AND its fallback failing). A field given replaces that
+   * hook (ms 0 or null clears it).
+   */
+  | {
+      t: 'chaos';
+      pictureDelay?: { ms: number; stage: 'decode' | 'run' | 'deliver' };
+      pictureFail?: { key: string; atMs: number } | null;
+      fallbackDelay?: number;
+      fallbackFail?: boolean;
+    }
+  /** (main → asset) B1 test mode: read the bitmap counters; answered by a 'bitmapCounts'. */
+  | { t: 'bitmapCounts'; id: number }
+  /** B1 pictures (`picture-contract.ts`): a picture job, the heartbeat and spans, rerank, admit, the stall hook, the watchdog's ping (Q146). */
+  | ToAssetPicture;
 
 /**
  * Asset worker → the output window (its main thread), beside the supervisor's heartbeats: draw an SVG the
  * worker cannot decode (`createImageBitmap` has no SVG decoder) and answer with a 'svgRaster' `ToAsset`.
  */
-export type AssetToMain = { t: 'svgRaster'; id: number; hash: string; blob: Blob };
+export type AssetToMain =
+  | { t: 'svgRaster'; id: number; hash: string; blob: Blob }
+  /**
+   * B1 test mode: this worker's bitmap counters (all zero outside test mode) and `cached`, the
+   * bitmaps its caches hold (decoded images and geometry units), counted from the caches themselves.
+   */
+  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; cached: number };
+
+/** B1 test mode (apps/output/src/bitmap-count.ts): one worker's ImageBitmap counters. */
+export type BitmapCountsMsg = { created: number; received: number; closed: number; transferred: number };
 
 // ---- asset -> link (port) ----
 export type FromAsset =
@@ -285,6 +382,9 @@ export type FromAsset =
       t: 'done';
       layer: number;
       key: string;
+      /** B1 (`picture-contract.ts`): the asset generation and job number of a fallback (its `fallback` ids). */
+      gen?: number;
+      job?: number;
       /** From the job's arrival to its picture sent: reads and decodes included. */
       ms: number;
       /**
@@ -320,6 +420,19 @@ export type FromAsset =
       waitMs?: number;
       busyMs?: number;
       longestMs?: number;
+      /**
+       * B1 slice cap (Q128 a, O1; diagnostics): the label of the job's longest slice (its step), how many of its
+       * slices ran longer than SLICE_CAP_MS, and the asset worker's beat-timer lateness since its last report.
+       */
+      longestLabel?: string;
+      overCap?: number;
+      lateMs?: number;
+      /**
+       * B1 (diagnostics, expected never): how many times this worker's shared drawing canvas was used
+       * outside a draw turn, or a draw turn ended with a picture on it not yet taken (a draw split across turns, where
+       * another job's draw could land on it). Cumulative since the worker started; absent while 0.
+       */
+      canvasOutsideTurn?: number;
       /**
        * Units of the slide's plan the job drew as legacy copies because it did not wait (a live or hurried
        * job): a late job makes them and `unitsReady` says when (design/14 "Late units").
@@ -393,6 +506,12 @@ export type FromAsset =
        */
       /** `missing`: the hub answered 404/410 for the file (retried slowly, logged once). */
       cause?: 'unavailable' | 'invalid' | 'missing';
+      /**
+       * B1 (O12): a picture's fallback draw that failed echoes its generation and job number (as its `done` would),
+       * so the link counts and logs it; absent on any other job's error.
+       */
+      gen?: number;
+      job?: number;
     }
   | {
       t: 'fonts';
@@ -403,7 +522,14 @@ export type FromAsset =
        * failed load was retried: slides drawn in a fallback font for them are drawn again.
        */
       ready?: string[];
-    };
+    }
+  /**
+   * B1: a read missed OPFS; if the link's fill is downloading `hash`, the worker waits for it
+   * (a short while) instead of a second GET. `n` pairs the answer (`wanted`).
+   */
+  | { t: 'want'; hash: string; n: number }
+  /** B1 pictures (`picture-contract.ts`): picture and stand-in reports, heartbeats, job spans, slices, the pong to a ping (Q146). */
+  | FromAssetPicture;
 
 export function fontLoads(fonts: Font[]): FontLoad[] {
   return fonts.map((f) => ({

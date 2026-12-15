@@ -6,6 +6,7 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import v8 from 'node:v8';
 import { Worker } from 'node:worker_threads';
 
 export type BoundedOutcome =
@@ -39,6 +40,10 @@ export function runBounded(
     } catch (e) {
       parentPort.postMessage({ ok: false, error: String(e?.message ?? e), ms: performance.now() - t0 });
     }`;
+  // V8 takes process-wide heap flags (an operator's or this container's NODE_OPTIONS=--max-old-space-size=8192)
+  // over a Worker's resourceLimits; unset them (0) so the heap below is the one the test claims (GateFix8).
+  for (const f of ['--max-old-space-size=0', '--max-semi-space-size=0', '--max-heap-size=0'])
+    v8.setFlagsFromString(f);
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL(`data:text/javascript,${encodeURIComponent(src)}`), {
       workerData: input,

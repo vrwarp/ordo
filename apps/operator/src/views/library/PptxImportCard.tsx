@@ -16,6 +16,7 @@ import {
   wholeLine,
 } from '../../lib/pptxImport.ts';
 import { rasterLines } from '../../lib/pptxRaster.ts';
+import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { navigate } from '../../useRoute.ts';
@@ -57,6 +58,7 @@ export function PptxImportCard({ id, title }: { id: string; title: string }) {
   const pid = result?.presentationId;
   const presentation = useLibrary((s) => (pid ? s.data.presentations.find((p) => p.id === pid) : undefined));
   const [showLog, setShowLog] = useState(false);
+  const deviceCanBake = useDeviceCanBake();
   return (
     <PptxImportCardView
       title={title}
@@ -66,6 +68,7 @@ export function PptxImportCard({ id, title }: { id: string; title: string }) {
       fallbackJob={fallbackJob}
       lo={lo}
       presentation={presentation}
+      deviceCanBake={deviceCanBake}
       showLog={showLog}
       onToggleLog={() => setShowLog(!showLog)}
       onOpen={(p) => navigate({ name: 'edit', id: p })}

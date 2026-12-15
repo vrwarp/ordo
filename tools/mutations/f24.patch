@@ -1,0 +1,18 @@
+f24: SLICE_CAP_MS 80 in the code only. Red: bounds.test.ts (owner values, derivations, table, chain block).
+Run: pnpm mutate f24 -- npx vitest run apps/output/src/bounds.test.ts
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the owner-pinned values are the decided ones
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's constants block lists every constant with the code's value, and nothing else
+
+diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
+--- a/apps/output/src/picture-contract.ts
++++ b/apps/output/src/picture-contract.ts
+@@ -63,7 +63,7 @@
+  * Known exception (owner Q142): the slide draw itself stays one turn (typically 40-53 ms, at most about 100 ms on
+  * 2 CPUs); splitting it is on the post-B1 list (one more canvas per layer: about 8 MB at 1080, 33 MB at 4K).
+  */
+-export const SLICE_CAP_MS = 50;
++export const SLICE_CAP_MS = 80;
+ 
+ /**
+  * SILENT (Q128.a; owner Q144: 160 ms, replacing Q123.a's and Q143's 120): no `beat` of the CURRENT generation

@@ -74,6 +74,9 @@ function init(m: Extract<MainToLink, { t: 'init' }>): void {
     height: m.height,
     testMode: m.testMode,
     restarted: m.generation > 0,
+    picture: m.picture === 'off' ? 'off' : 'on',
+    ...(m.testMode && m.armH ? { armH: m.armH } : {}),
+    ...(m.goCounter ? { goCounter: m.goCounter } : {}),
   });
   json.onLog = (l) => core?.diagLog(l);
   if (m.generation > 0) core.diagLog(`link worker restarted (generation ${m.generation})`);
@@ -118,6 +121,7 @@ function handle(m: MainToLink): void {
       return;
     case 'chaos':
       if (m.action === 'injectDelta') c.injectDelta(m.delta);
+      else if (m.action === 'trace' || m.action === 'ring') c.probe(m.action, m.id);
       else void c.verifyCache(true);
       return;
     case 'init':

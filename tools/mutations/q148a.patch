@@ -1,0 +1,17 @@
+q148a: (Q148, review correctness-4) 'ready' read as 'has a picture row': the next cue's live-drawn slide is not armed while its picture is only listed, not held, so a GO before the picture is held waits for it. Red: apps/output/src/link-core.test.ts "Q148: the next cue's live-drawn slide is armed until its picture is held, then released".
+Run: pnpm mutate q148a -- npx vitest run apps/output/src/link-core.test.ts
+Expect: link-core\.test\.ts > .* > Q148: the next cue's live-drawn slide is armed until its picture is held, then released
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index c73a84a..aa37f65 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -1380,7 +1380,7 @@ export class LinkCore {
+       const ap = armed?.[name] as LayerPlan<{ key: string }> | undefined;
+       // Q148: the next cue's live-drawn slide stays armed until the render worker holds its picture (a GO then shows
+       // the picture if held, else this slide at once); once the picture is held it is released.
+-      if (ap && ap.key !== lp.key && !(name === 'slide' && armedPicHeld))
++      if (ap && ap.key !== lp.key && !(name === 'slide' && armedPic))
+         this.ensureContent(name, ap, armed!, state, 'armed');
+       else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
+         this.releaseJob(ap.key);

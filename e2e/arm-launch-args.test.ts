@@ -1,0 +1,65 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import * as args from './chromiumargs.ts';
+
+/**
+ * Q202: the picture-arm specs start Chromium without the SwiftShader GL switch. With `--use-angle=swiftshader` every
+ * Canvas 2D draw goes to SwiftShader's GPU process, which saturates a 2-CPU runner (CI's nightly: arm N's GPU process
+ * past its memory ceiling, arm J 3840 stalled in `newPage`). The arms' windows are all `renderer=2d`, so the arms drop
+ * exactly what the sandbox's headless-shell wrapper drops (`--use-gl=swiftshader*`, `--use-angle=swiftshader*`,
+ * `--use-gl=angle`, the ADR 0017 O41/O72 runs); the Vulkan and WebGPU switches stay, and CHROMIUM_KEEP_GL_SWITCHES=1
+ * keeps the config's whole list.
+ */
+const E2E = fileURLToPath(new URL('.', import.meta.url));
+const src = (f: string) => readFileSync(`${E2E}${f}`, 'utf8');
+const DROPPED = /^--?(use-gl=swiftshader|use-angle=swiftshader|use-gl=angle$)/;
+const keep = process.env.CHROMIUM_KEEP_GL_SWITCHES;
+
+describe('Q202: the picture arms launch without the SwiftShader GL switch', () => {
+  afterEach(() => {
+    if (keep === undefined) delete process.env.CHROMIUM_KEEP_GL_SWITCHES;
+    else process.env.CHROMIUM_KEEP_GL_SWITCHES = keep;
+  });
+
+  it('NO_GL_SWITCH_ARGS is CHROMIUM_ARGS less the wrapper-dropped switches, and only those', () => {
+    const no = (args as Record<string, unknown>).NO_GL_SWITCH_ARGS as string[] | undefined;
+    expect(no, 'chromiumargs.ts exports NO_GL_SWITCH_ARGS').toBeDefined();
+    expect(no?.filter((a) => /^--?use-(gl|angle)=/.test(a))).toEqual([]);
+    expect(no).toEqual(args.CHROMIUM_ARGS.filter((a) => !DROPPED.test(a)));
+    // The config's list does carry the switch (else the test proves nothing), and the rest stays.
+    expect(args.CHROMIUM_ARGS).toContain('--use-angle=swiftshader');
+    for (const a of ['--enable-unsafe-webgpu', '--use-vulkan=swiftshader', '--enable-features=Vulkan'])
+      expect(no).toContain(a);
+    expect(no).not.toContain('--disable-gpu');
+  });
+
+  it('armLaunchArgs() is NO_GL_SWITCH_ARGS, or CHROMIUM_ARGS under CHROMIUM_KEEP_GL_SWITCHES=1', () => {
+    const fn = (args as Record<string, unknown>).armLaunchArgs as (() => string[]) | undefined;
+    expect(fn, 'chromiumargs.ts exports armLaunchArgs').toBeTypeOf('function');
+    delete process.env.CHROMIUM_KEEP_GL_SWITCHES;
+    expect(fn?.()).toEqual((args as Record<string, unknown>).NO_GL_SWITCH_ARGS);
+    process.env.CHROMIUM_KEEP_GL_SWITCHES = '0';
+    expect(fn?.()).toEqual((args as Record<string, unknown>).NO_GL_SWITCH_ARGS);
+    process.env.CHROMIUM_KEEP_GL_SWITCHES = '1';
+    expect(fn?.()).toEqual(args.CHROMIUM_ARGS);
+  });
+
+  it('prerender-arms.ts exports one ARMS_USE with launchOptions.args = armLaunchArgs(), and both arm specs use it', () => {
+    const arms = src('prerender-arms.ts');
+    expect(arms).toMatch(/export const ARMS_USE = \{[^}]*launchOptions: \{ args: armLaunchArgs\(\) \}/);
+    for (const spec of ['prerender.spec.ts', 'prerender-lo.spec.ts']) {
+      const s = src(spec);
+      expect(s, spec).toMatch(/^test\.use\(ARMS_USE\);$/m);
+      // No other test.use in the file that could replace the launch list.
+      expect(s.match(/test\.use\(/g), spec).toHaveLength(1);
+    }
+  });
+
+  it('no arm window in prerender-arms.ts asks for another renderer than Canvas 2D', () => {
+    const arms = src('prerender-arms.ts');
+    expect(arms).not.toMatch(/renderer=webgpu/);
+    expect(arms.match(/renderer=(?!2d\b)/g) ?? []).toEqual([]);
+    expect(arms).toMatch(/renderer=2d/);
+  });
+});

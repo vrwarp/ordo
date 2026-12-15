@@ -38,7 +38,25 @@ export type EngineHost = {
   /** Override of the adapter probe that finds software adapters (tests); see `isFallbackAdapter`. */
   probeAdapter?: () => Promise<unknown>;
   setTimeout?: (fn: () => void, ms: number) => unknown;
+  /**
+   * O46 (Q167): the GO counter's frame guard (`CueFlips.goGuard`); absent when the window shares no memory with its
+   * workers (the render worker then learns of a GO only from its `goSeen` message, between frames).
+   */
+  goGuard?: FrameGuard;
 };
+
+/** O46 (Q167): what the engine asks of the GO counter at a frame (`CueFlips.goGuard`). */
+export type FrameGuard = {
+  /** Apply the newest GO the counter shows (drop an older cue's pending flips); true when there was one. */
+  apply(): boolean;
+  /** The frame's stamp (monoNow), taken after the draw and before `changed`. */
+  stamp(): void;
+  /** Whether a GO arrived since the last `apply` (its counter write has begun). */
+  changed(): boolean;
+};
+
+/** O46: at most this many times is one frame taken back and drawn again for GOs that arrive during its draws. */
+export const GUARD_REDRAWS = 3;
 
 export type EngineOptions = {
   canvas: OffscreenCanvas;
@@ -68,6 +86,13 @@ export const GPU_RETRY_MAX_MS = 15 * 60_000;
 export const SNAP_MIN_MS = 140;
 /** A new or rebuilt compositor is not copied before it has drawn this long. */
 export const SNAP_SETTLE_MS = 1000;
+/**
+ * GateFix9: a frame that would show exactly what the last drawn frame showed is not drawn again (the canvas keeps
+ * it), but at least one frame is drawn every this many ms of the frame clock (O54: 250 ms, the owner's floor). Every
+ * frame used to be drawn: an unchanged 1920x1080 frame sixty times a second, which on a software GPU (SwiftShader)
+ * held two CPUs and queued work that a reloaded page then waited about 40 s behind.
+ */
+export const IDLE_REDRAW_MS = 250;
 
 /** Whether a WebGPU adapter is a software fallback (`GPUAdapterInfo.isFallbackAdapter`, or the older flag). */
 export function isFallbackAdapter(adapter: unknown): boolean {
@@ -113,6 +138,16 @@ export class RenderEngine {
   /** WebGPU retries after a Canvas 2D fallback (attempted / succeeded), for diagnostics. */
   gpuRetries = 0;
   longTasks = 0;
+  /**
+   * Frames drawn (the last statement of `drawFrame`): a frame skipped (no compositor while rebuilding, a draw that
+   * threw) leaves it unchanged, so the B1 flip ring can mark a flip whose frame was never drawn (`RingRecord.drawn`).
+   */
+  framesDrawn = 0;
+  /**
+   * GateFix9: frames not drawn because they would show what the last drawn frame shows (`showsDrawn`). The canvas
+   * shows that frame, so the B1 flip ring counts them as drawn.
+   */
+  framesSkipped = 0;
   error?: string;
   kind: 'webgpu' | '2d' | 'none' = 'none';
   // Test pixel marker: the slide cue to show when the slide layer itself draws nothing.
@@ -122,6 +157,23 @@ export class RenderEngine {
   private markerLive = -1;
   /** Hub time of the frame that first drew `markerLive` (e2e: the outputs' flip skew). */
   private markerFlipAt = 0;
+  /** O46: the cue marker at the frame's checkpoint (`checkpointIfFlips`). */
+  private cpMarkerPending = false;
+  private cpMarkerLive = -1;
+  private cpMarkerFlipAt = 0;
+  /** O46: frames taken back and drawn again because a GO arrived during their draw (`guardFrame`). */
+  guardRedraws = 0;
+  // GateFix9: what the last drawn frame showed (`showsDrawn`, `remember`).
+  private drawnBy: Compositor | null = null;
+  private drawnAt = Number.NEGATIVE_INFINITY;
+  private readonly drawnLive = new Int8Array(LAYERS.length);
+  private readonly drawnVersion = new Float64Array(LAYERS.length);
+  /** Whether the last drawn frame was within a fade of the layer (its end shows the content at full weight). */
+  private readonly drawnFade = new Uint8Array(LAYERS.length);
+  private readonly drawnVideo = new Int32Array(MAX_VIDEO_SLOTS);
+  private readonly drawnGen = new Int32Array(MAX_VIDEO_SLOTS);
+  private readonly drawnClear = new Float32Array(4);
+  private readonly drawnPixel = new Int32Array(3);
   // Snapshots
   private snapEvery = 1000;
   private snapLast = 0;
@@ -135,11 +187,21 @@ export class RenderEngine {
   private snapNotBefore = 0;
   /** Flips counted at the last snapshot: a settled flip takes a fresh one at once (the hold stays current). */
   private snapFlips = 0;
+  /**
+   * GateFix11: copies only of a frame that shows something the last copy does not (the copies feed the hold only, not
+   * the program view, whose 10 fps track needs a fresh paint on every period).
+   */
+  private snapChangedOnly = false;
+  /** GateFix11: drawn frames that showed something the frame drawn before them did not (a floor redraw does not count). */
+  private shownSeq = 0;
+  /** GateFix11: `shownSeq` at the last copy taken (-1: none, or the copy was dropped). */
+  private snapSeq = -1;
   private snapOpts: ImageBitmapOptions = { resizeWidth: 640, resizeHeight: 360, resizeQuality: 'low' };
   private readonly onSnapDone = (b: ImageBitmap) => {
     this.snapBusy = false;
     if (this.rebuilding || !this.compositor) {
       // Copied from a canvas whose device was lost meanwhile: its pixels are not the picture (white).
+      this.snapSeq = -1;
       b.close();
       return;
     }
@@ -330,6 +392,10 @@ export class RenderEngine {
       this.gpuContextUsed = false;
     }
     this.compositor = new Canvas2DCompositor(this.opts.canvas, this.opts.width, this.opts.height);
+    // GateFix9: a 2D context the browser restored after a loss starts blank; the next frame draws it (`showsDrawn`).
+    this.opts.canvas.addEventListener?.('contextrestored', () => {
+      this.drawnBy = null;
+    });
     this.kind = '2d';
     if (note) this.error = note;
     this.adoptStacks(this.compositor);
@@ -433,6 +499,28 @@ export class RenderEngine {
     ls.offer(c);
   }
 
+  /** B1: keep a stand-in bitmap in the layer's stand-in slot for `cue` (contract D3; who may own it is CueFlips'). */
+  offerStandIn(layer: number, c: StackContent<ImageBitmap>, cue: number): boolean {
+    const ls = this.layers[layer];
+    if (!ls) {
+      if (c.bitmap) c.bitmap.close();
+      if (c.over) c.over.close();
+      return false;
+    }
+    return ls.putStandIn(c, cue);
+  }
+
+  /** Close content that no layer keeps (its bitmaps). */
+  close(c: StackContent<ImageBitmap>): void {
+    c.bitmap?.close();
+    c.over?.close();
+  }
+
+  /** B1: flip the layer's stand-in slot into its live stack at hub time `at` (`LayerStack.flipStandIn`). */
+  flipStandIn(layer: number, at: number): void {
+    this.layers[layer]?.flipStandIn(at);
+  }
+
   flip(layer: number, key: string, at: number, fadeMs: number, cueIndex?: number): void {
     const ls = this.layers[layer];
     if (!ls) return;
@@ -455,8 +543,14 @@ export class RenderEngine {
     else this.videoRing.clear(slot);
   }
 
-  setSnapshot(everyMs: number, width: number, height: number): void {
+  /**
+   * The copies' period and size. `changedOnly` (GateFix11): a frame is copied only when it shows something the last
+   * copy does not (an idle floor redraw is not copied again); the next drawn frame is copied in any case.
+   */
+  setSnapshot(everyMs: number, width: number, height: number, changedOnly = false): void {
     this.snapEvery = everyMs;
+    this.snapChangedOnly = changedOnly;
+    this.snapSeq = -1;
     this.snapOpts = { resizeWidth: width, resizeHeight: height, resizeQuality: 'low' };
   }
 
@@ -511,32 +605,50 @@ export class RenderEngine {
     const now = this.hubNow();
     const frameMs = this.clock.frameMs;
     this.inputs.now = now;
-    this.tickLayers(now, frameMs, false);
+    const g = this.host.goGuard;
+    // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
+    if (g) g.apply();
+    const cp = g !== undefined && this.checkpointIfFlips();
+    this.tickFrame(now, frameMs);
     const c = this.compositor;
-    // A flip held for its upload: what fits this frame's budget is uploaded now and flips on time.
-    if (c?.uploadDue?.(this.inputs, now, frameMs)) this.tickLayers(now, frameMs, true);
-    if (
-      this.markerPending &&
-      flipDue(now, this.markerAt, frameMs) &&
-      !this.layers[LAYER_INDEX.slide]!.flipPending
-    ) {
-      this.markerPending = false;
-      this.markerLive = this.markerCue;
-      this.markerFlipAt = now;
+    if (!c) {
+      // rebuilding after device loss; the main thread shows the last frame copy
+      if (cp) this.commitLayers();
+      return;
     }
-    this.videoRing.select(now, frameMs);
-    if (this.opts.testPixel) this.updateTestPixel();
-    if (!c) return; // rebuilding after device loss; the main thread shows the last frame copy
+    // GateFix14: a frame whose pending flip is not due yet shows what the canvas shows, so it is not drawn either (with
+    // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
+    // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+    const same = c === this.drawnBy && this.showsDrawn();
+    if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
+      // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
+      c.drainUploads?.(this.inputs, true);
+      if (cp) this.commitLayers();
+      this.framesSkipped++;
+      this.clock.tick(ts);
+      return;
+    }
+    // GateFix11: a floor redraw of the frame drawn last shows nothing new (no new copy for the hold).
+    if (!same) this.shownSeq++;
     try {
       this.drawFrame(c);
+      if (g) this.guardFrame(g, cp, c, now, frameMs);
     } catch (err) {
+      if (cp) this.commitLayers();
       this.error = `draw failed: ${(err as Error).message}`; // alloc-ok (error path)
       return;
     }
+    if (cp) this.commitLayers();
+    this.remember(c, ts);
     this.clock.tick(ts);
     // Canvas 2D never presents garbage: its first frame can be copied at once (review F2).
     if (this.snapNotBefore === 0) this.snapNotBefore = this.kind === '2d' ? now : now + SNAP_SETTLE_MS;
-    if (this.snapEvery > 0 && !this.snapBusy && now >= this.snapNotBefore) {
+    if (
+      this.snapEvery > 0 &&
+      !this.snapBusy &&
+      now >= this.snapNotBefore &&
+      (!this.snapChangedOnly || this.shownSeq !== this.snapSeq)
+    ) {
       // A flip that has settled (no layer fading) is copied at once, else every snapEvery ms; never more
       // often than SNAP_MIN_MS. Rare path: an async GPU copy, not per-frame work.
       let flips = 0;
@@ -551,12 +663,131 @@ export class RenderEngine {
       if (since >= this.snapEvery || (settled && since >= SNAP_MIN_MS)) {
         this.snapLast = now;
         this.snapBusy = true;
+        this.snapSeq = this.shownSeq;
         if (!fading) this.snapFlips = flips;
         const live = this.layers[LAYER_INDEX.slide]!.liveStack;
         this.snapCue = live.key !== '' ? live.cueIndex : this.markerLive;
         createImageBitmap(this.opts.canvas, this.snapOpts).then(this.onSnapDone, this.onSnapFail);
       }
     }
+  }
+
+  /**
+   * GateFix9: whether this frame would show exactly what the last drawn one shows (drawn by the same compositor), so
+   * it need not be drawn. A compositor draws only the layers' live stacks (with the armed stack during a crossfade,
+   * the incoming copy during an in-place fade, both weighted by the time), the video frames, the clear colour and the
+   * test pixel (`FrameInputs`). Every content change of a stack takes a new `Stack.version`; a running fade, and the
+   * first frame after a drawn one within a fade, are never unchanged. The caller still draws at least one frame every
+   * IDLE_REDRAW_MS (`ts`, the frame clock).
+   */
+  private showsDrawn(): boolean {
+    /* @hot */
+    for (let i = 0; i < this.layers.length; i++) {
+      const l = this.layers[i]!;
+      if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
+      if (l.live !== this.drawnLive[i] || l.liveStack.version !== this.drawnVersion[i]) return false;
+    }
+    const v = this.video;
+    for (let i = 0; i < MAX_VIDEO_SLOTS; i++)
+      if (v.version[i] !== this.drawnVideo[i] || v.gen[i] !== this.drawnGen[i]) return false;
+    const k = this.inputs.clear;
+    for (let i = 0; i < 4; i++) if (k[i] !== this.drawnClear[i]) return false;
+    const px = this.inputs.testPixel;
+    for (let i = 0; i < 3; i++) if (px[i] !== this.drawnPixel[i]) return false;
+    return true;
+  }
+
+  /** GateFix9: what the frame just drawn shows (`showsDrawn`). */
+  private remember(c: Compositor, ts: number): void {
+    /* @hot */
+    this.drawnBy = c;
+    this.drawnAt = ts;
+    for (let i = 0; i < this.layers.length; i++) {
+      const l = this.layers[i]!;
+      this.drawnLive[i] = l.live;
+      this.drawnVersion[i] = l.liveStack.version;
+      this.drawnFade[i] = l.fading || l.refading ? 1 : 0;
+    }
+    this.drawnVideo.set(this.video.version);
+    this.drawnGen.set(this.video.gen);
+    this.drawnClear.set(this.inputs.clear);
+    this.drawnPixel.set(this.inputs.testPixel);
+  }
+
+  /** One frame's state step: the layers' flips and fades, uploads due, the cue marker, video frames, test pixel. */
+  private tickFrame(now: number, frameMs: number): void {
+    /* @hot */
+    this.tickLayers(now, frameMs, false);
+    // A flip held for its upload: what fits this frame's budget is uploaded now and flips on time.
+    if (this.compositor?.uploadDue?.(this.inputs, now, frameMs)) this.tickLayers(now, frameMs, true);
+    if (
+      this.markerPending &&
+      flipDue(now, this.markerAt, frameMs) &&
+      !this.layers[LAYER_INDEX.slide]!.flipPending
+    ) {
+      this.markerPending = false;
+      this.markerLive = this.markerCue;
+      this.markerFlipAt = now;
+    }
+    this.videoRing.select(now, frameMs);
+    if (this.opts.testPixel) this.updateTestPixel();
+  }
+
+  /**
+   * O46 (Q167): a checkpoint of every layer (and the cue marker) when a flip may happen on this frame, so a frame that
+   * drew an older cue's flip while a GO arrived can be taken back (`guardFrame`). False: nothing to flip.
+   */
+  private checkpointIfFlips(): boolean {
+    /* @hot */
+    let any = false;
+    for (let i = 0; i < this.layers.length; i++) {
+      const l = this.layers[i]!;
+      if (l.flipPending || l.standInPending) any = true;
+    }
+    if (!any) return false;
+    for (let i = 0; i < this.layers.length; i++) this.layers[i]!.checkpoint();
+    this.cpMarkerPending = this.markerPending;
+    this.cpMarkerLive = this.markerLive;
+    this.cpMarkerFlipAt = this.markerFlipAt;
+    return true;
+  }
+
+  private commitLayers(): void {
+    /* @hot */
+    for (let i = 0; i < this.layers.length; i++) this.layers[i]!.commit();
+  }
+
+  /**
+   * O46 (Q167), after the draw: the frame is stamped (`stamp`), then the GO counter is read. A GO that arrived while
+   * this frame flipped a layer takes the frame back: the layers return to their checkpoint, the GO drops the older
+   * cue's pending flips, and the frame is ticked and drawn again, its other flips on the same frame (no flip waits).
+   * Stamping before reading makes it exact: a GO the read misses is written, so stamped by the link, after the stamp.
+   * A GO during a frame that flipped nothing is applied now, before the frame's presented cues are settled.
+   */
+  private guardFrame(g: FrameGuard, cp: boolean, c: Compositor, now: number, frameMs: number): void {
+    /* @hot */
+    for (let k = 0; ; k++) {
+      g.stamp();
+      if (!g.changed()) return;
+      if (!cp || k >= GUARD_REDRAWS || !this.flippedSinceCheckpoint()) {
+        g.apply();
+        return;
+      }
+      for (let i = 0; i < this.layers.length; i++) this.layers[i]!.restore();
+      this.markerPending = this.cpMarkerPending;
+      this.markerLive = this.cpMarkerLive;
+      this.markerFlipAt = this.cpMarkerFlipAt;
+      g.apply();
+      this.guardRedraws++;
+      this.tickFrame(now, frameMs);
+      this.drawFrame(c);
+    }
+  }
+
+  private flippedSinceCheckpoint(): boolean {
+    /* @hot */
+    for (let i = 0; i < this.layers.length; i++) if (this.layers[i]!.flippedSinceCheckpoint()) return true;
+    return false;
   }
 
   /**
@@ -576,10 +807,15 @@ export class RenderEngine {
     }
     for (let i = 0; i < this.layers.length; i++) {
       const l = this.layers[i]!;
-      if (pending && !l.flipPending) continue;
+      if (pending && !l.flipPending && !l.standInPending) continue;
       let hold = false;
-      for (let k = 0; k < n; k++) if (waits[k] === l.flipAt) hold = true;
-      l.tick(now, frameMs, hold && l.flipPending);
+      let holdStandIn = false;
+      for (let k = 0; k < n; k++) {
+        if (waits[k] === l.flipAt) hold = true;
+        if (waits[k] === l.standInAt) holdStandIn = true;
+      }
+      // A stand-in flipped with layers still uploading (one B1 cue, one `at`) waits for them: one frame.
+      l.tick(now, frameMs, hold && l.flipPending, holdStandIn && l.standInPending);
     }
   }
 
@@ -593,6 +829,7 @@ export class RenderEngine {
     c.drainUploads?.(this.inputs, false);
     c.draw(this.inputs);
     c.drainUploads?.(this.inputs, true);
+    this.framesDrawn++;
   }
 
   private updateTestPixel(): void {

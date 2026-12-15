@@ -1,0 +1,18 @@
+c1y: the probe takes a held stand-in as ready (D5 broken: a text-only stand-in stays for good). Red: apps/output/src/picture-link.test.ts 'the armed stand-in in the slot at the GO is not ready ...'.
+Run: pnpm mutate c1y -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > the armed stand-in in the slot at the GO is not "ready": the fallback goes out at the GO, nothing flips \(D5\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > fallback first: the picture replaces it in place while the cue is live \(test 6\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > nothing held at \+150 but the stand-in: the stand-in flips at the give-up, recorded with its lateness \(test 11\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -360,7 +360,7 @@
+       if (e.flipKey !== s.pictureKey) this.flip(e, s.pictureKey, 'picture');
+       return;
+     }
+-    const fb = this.isHeld(s.fallbackKey);
++    const fb = this.isHeld(s.fallbackKey) || this.slot.get(s.layer) === e.siKey;
+     // A fallback replaces nothing but a stand-in, the previous frame, or an older key of this cue (a re-draw).
+     const current = e.flipKey === s.pictureKey || e.flipKey === s.fallbackKey;
+     if (fb && (e.shown === 'none' || e.shown === 'standin' || !current))

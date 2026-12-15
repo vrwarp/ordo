@@ -8,8 +8,10 @@ import {
   localDigest,
   type PrerenderRow,
   resolvePlaylist,
+  screenFiles,
 } from './goLive.ts';
-import { ResolvedPlaylist } from './live.ts';
+import { PRERENDERS_MAX, ResolvedPlaylist } from './live.ts';
+import { SCREEN_PICTURE_MAX } from './prerender.ts';
 import { type FileRef, type Media, type Presentation, type Slide, Slide as SlideSchema } from './schemas.ts';
 import type { SlideFileHead } from './slidefile.ts';
 import { GOLIVE_SLOW_BYTES, resolvedBytes } from './size.ts';
@@ -152,9 +154,10 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
         prerenderKeys: () => [KEY],
       }),
     );
+    // 1920 first (the row a screen reads), whatever the hub's order
     expect(r.prerenders).toEqual([
-      { presentationId: 'p', slideId: 'a', key: KEY, size: 3840, file: PIC_4K },
       { presentationId: 'p', slideId: 'a', key: KEY, size: 1920, file: PIC_1080 },
+      { presentationId: 'p', slideId: 'a', key: KEY, size: 3840, file: PIC_4K },
     ]);
     expect(r.prerenderKeys).toEqual([KEY]);
     // A stand-by row (a picture made before a font upload or an update) is listed and marked, W39.
@@ -182,7 +185,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
       slidePages: true,
     });
     const hashes = r.files.map((f) => f.hash);
-    const listed = [GEOM, PIC_4K, PIC_1080, HEAD, PAGE_A, PAGE_B, SHAPE];
+    const listed = [GEOM, PIC_1080, PIC_4K, HEAD, PAGE_A, PAGE_B, SHAPE];
     expect(hashes.filter((x) => listed.includes(x))).toEqual(listed);
     // The fonts and media the slide file uses come too: Carlito's face, the photo (optional, like a reference
     // picture).
@@ -203,8 +206,8 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
       r.files
         .map((f) => f.hash)
         .filter((x) => [GEOM, PIC_4K, PIC_1080, HEAD, SHAPE, PAGE_A, PAGE_B].includes(x)),
-    ).toEqual([GEOM, PIC_4K, PIC_1080, HEAD, SHAPE]);
-    expect(r.geoms?.map((g) => g.hash)).toEqual([GEOM, PIC_4K, PIC_1080, HEAD, SHAPE]);
+    ).toEqual([GEOM, PIC_1080, PIC_4K, HEAD, SHAPE]);
+    expect(r.geoms?.map((g) => g.hash)).toEqual([GEOM, PIC_1080, PIC_4K, HEAD, SHAPE]);
     expect(r.degraded).toBeUndefined();
     // the same service with the pages on lists exactly those two more, between the head and the shape file
     const on = go(i(), { slidePages: true });
@@ -214,9 +217,14 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
 
   it('notes a missing use instead of refusing the service', () => {
     const p = pres('p', 'Big deck', [standIn('a')]);
-    const r = go(inputs([p], { media: (id) => (id === 'photo' ? media('photo', 'failed') : undefined) }));
+    // the switch pinned off: this case is about the uses, not the picture line (W33, the next case)
+    const off = { prerenderOn: false };
+    const r = go(
+      inputs([p], { media: (id) => (id === 'photo' ? media('photo', 'failed') : undefined) }),
+      off,
+    );
     expect(Object.keys(r.media)).not.toContain('photo');
-    const lost = go(inputs([p], { file: (x) => (x === SHAPE ? undefined : FILES.get(x)) }));
+    const lost = go(inputs([p], { file: (x) => (x === SHAPE ? undefined : FILES.get(x)) }), off);
     const reasons = [...(r.degraded ?? []), ...(lost.degraded ?? [])].map((d) => d.reason);
     expect(reasons).toHaveLength(2);
     expect(degradedKind(reasons[0]!)).toBe('media');
@@ -225,7 +233,9 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
 
   it('marks a missing slide file once per presentation (W40), and pictures not ready while the switch is on', () => {
     const p = pres('p', 'Sunday deck', [standIn('a'), standIn('b'), geomSlide('c')]);
-    const r = go(inputs([p], { file: (x) => (x === HEAD ? undefined : FILES.get(x)) }));
+    const r = go(inputs([p], { file: (x) => (x === HEAD ? undefined : FILES.get(x)) }), {
+      prerenderOn: false,
+    });
     const lines = (r.degraded ?? []).map((d) => d.reason);
     expect(lines).toEqual([
       "2 slides of 'Sunday deck' are missing their full copy on the hub, so the screens show a simplified version (their text and pictures only).",
@@ -235,6 +245,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
       inputs([pres('q', 'Q', [geomSlide('x'), standIn('a')])], {
         file: (x) => (x === HEAD ? undefined : FILES.get(x)),
       }),
+      { prerenderOn: false },
     );
     expect(one.degraded?.map((d) => d.reason)).toEqual([
       "Slide 2 of 'Q' is missing its full copy on the hub, so the screens show a simplified version (its text and pictures only).",
@@ -242,13 +253,84 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     expect(one.degraded?.[0]?.slideId).toBe('a');
     // Pictures: a line only while the switch is on (the screens draw every slide live while it is off).
     const pics = inputs([p], { prerenders: () => rows('a'), prerenderKeys: () => [KEY] });
-    expect(go(pics).degraded).toBeUndefined();
+    expect(go(pics, { prerenderOn: false }).degraded).toBeUndefined();
     const on = go(pics, { prerenderOn: true }).degraded?.map((d) => d.reason) ?? [];
     expect(on).toEqual([
-      '1 slide of "Sunday deck" has no picture yet. Until a picture is ready, the screens draw the slide themselves, so it may appear a moment late.',
+      '1 slide of "Sunday deck" has no picture yet. In this service the screens draw it themselves, so it may appear a moment late.',
     ]);
     expect(degradedKind(on[0]!)).toBe('picture');
   });
+
+  it('words W33 as the owner decided (Q132): one slide and several, the mark kept, no promise of a picture later', () => {
+    const p = pres('p', 'Sunday deck', [standIn('a'), standIn('b'), standIn('c')]);
+    const two = go(inputs([p], { prerenders: () => rows('a'), prerenderKeys: () => [KEY] }), {
+      prerenderOn: true,
+    });
+    const lines = (two.degraded ?? []).map((d) => d.reason);
+    expect(lines).toEqual([
+      '2 slides of "Sunday deck" have no picture yet. In this service the screens draw them themselves, so they may appear a moment late.',
+    ]);
+    expect(degradedKind(lines[0]!)).toBe('picture');
+    expect(lines[0]).not.toContain('Until a picture is ready');
+  });
+
+  it('a slide with only a 3840 picture has no picture a screen reads: W33, the row still listed (O3)', () => {
+    expect(SCREEN_PICTURE_MAX).toBe(1920);
+    const p = pres('p', 'Sunday deck', [standIn('a')]);
+    const only4k = go(inputs([p], { prerenders: () => [rows('a')[0]!], prerenderKeys: () => [KEY] }), {
+      prerenderOn: true,
+    });
+    expect((only4k.degraded ?? []).map((d) => d.reason)).toEqual([
+      '1 slide of "Sunday deck" has no picture yet. In this service the screens draw it themselves, so it may appear a moment late.',
+    ]);
+    expect(only4k.prerenders?.map((r) => r.size)).toEqual([3840]);
+    expect(screenFiles(only4k, 1920).map((f) => f.hash)).not.toContain(PIC_4K);
+    // control: with its 1920 row the slide is pictured
+    const both = go(inputs([p], { prerenders: () => rows('a'), prerenderKeys: () => [KEY] }), {
+      prerenderOn: true,
+    });
+    expect(both.degraded).toBeUndefined();
+  });
+
+  it('lists the 1920 row before the 3840 row whatever order the hub gives them', () => {
+    const p = pres('p', 'Sunday deck', [standIn('a')]);
+    for (const order of [rows('a'), [...rows('a')].reverse()]) {
+      const r = go(inputs([p], { prerenders: () => order, prerenderKeys: () => [KEY] }), {
+        prerenderOn: true,
+      });
+      expect(r.prerenders?.map((x) => x.size)).toEqual([1920, 3840]);
+    }
+  });
+
+  it('at the row cap the last slide under it keeps its 1920 row, and the slide past it is W33', () => {
+    // 9,999 slides with both rows (19,998 rows), one with its 1920 row only (19,999), then X whose rows come
+    // [3840, 1920]: one row fits, and it must be the 1920 one. `last` is past the cap. All share one file pair.
+    const ids = [...Array.from({ length: 10_000 }, (_, i) => `s${i}`), 'x', 'last'];
+    const slides = ids.map((id) => standIn(id));
+    const p = {
+      ...pres('p', 'Long deck', []),
+      sections: [0, 1, 2].map((k) => ({
+        id: `p-s${k}`,
+        label: `S${k}`,
+        short: `S${k}`,
+        slides: slides.slice(k * 4004, (k + 1) * 4004),
+      })),
+    } as Presentation;
+    const all: PrerenderRow[] = [];
+    for (const id of ids) {
+      if (id === 'last') all.push(...rows(id));
+      else if (id === 's9999') all.push(rows(id)[1]!);
+      else all.push(...rows(id));
+    }
+    const r = go(inputs([p], { prerenders: () => all, prerenderKeys: () => [KEY] }), { prerenderOn: true });
+    expect(r.prerenders?.length).toBe(PRERENDERS_MAX);
+    expect(r.prerenders?.filter((x) => x.slideId === 'x').map((x) => x.size)).toEqual([1920]);
+    expect(r.prerenders?.some((x) => x.slideId === 'last')).toBe(false);
+    // (the slow-goLive line of a big service is not this test's subject)
+    expect((r.degraded ?? []).map((d) => d.reason).filter((x) => degradedKind(x) === 'picture')).toEqual([
+      '1 slide of "Long deck" has no picture yet. In this service the screens draw it themselves, so it may appear a moment late.',
+    ]);
+  }, 20_000);
 
   it('says so past the file cap (W60) instead of leaving the rest out silently', () => {
     // 21 slides of 1,000 shapes, each with a geometry file of its own: 21,000 files past the 20,000 listed.
@@ -320,6 +402,8 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     expect(noHead.files.map((f) => f.hash)).not.toContain(PAGE_A);
     expect(r).not.toHaveProperty('geoms');
     expect(r.degraded).toBeUndefined();
+    // Offline there are no picture rows to read: no slide is judged pictureless (W33), whatever the switch.
+    expect(go(inputs([p], { file: undefined }), { prerenderOn: true }).degraded).toBeUndefined();
   });
 });
 
@@ -359,5 +443,50 @@ describe('goLive: a hub that keeps no pictures (ResolveOptions.pictures: false, 
     const keep = (r: ReturnType<typeof go>) =>
       r.files.map((f) => f.hash).filter((h) => h !== PIC_4K && h !== PIC_1080);
     expect(keep(off)).toEqual(keep(on));
+  });
+});
+
+describe('screenFiles: the files a screen fetches, without pictures wider than it decodes (design/29 §1.6, Q110.c)', () => {
+  const big = () => pres('p', 'Big deck', [standIn('a'), geomSlide('b')]);
+  const resolved = (over: Partial<GoLiveInputs> = {}) =>
+    go(inputs([big()], { prerenders: () => rows('a'), prerenderKeys: () => [KEY], ...over }));
+
+  it('leaves out the files only a 3840 row names, and keeps the 1920 picture, the head, the shapes, media and fonts', () => {
+    const r = resolved();
+    expect(r.files.map((f) => f.hash)).toContain(PIC_4K);
+    const kept = screenFiles(r, 1920).map((f) => f.hash);
+    expect(kept).not.toContain(PIC_4K);
+    expect(kept).toEqual(r.files.map((f) => f.hash).filter((x) => x !== PIC_4K));
+    expect(kept).toEqual(expect.arrayContaining([PIC_1080, HEAD, SHAPE, GEOM, h('c')]));
+  });
+
+  it('keeps a file a 3840 row shares with a 1920 row, a stand-by row or a medium', () => {
+    // the same bytes at both sizes (a picture that never needed more than 1920): the 1920 row needs it
+    const shared = resolved({
+      prerenders: () => [
+        { slideId: 'a', key: KEY, size: 3840, file: fileRef(PIC_1080) },
+        { slideId: 'a', key: KEY, size: 1920, file: fileRef(PIC_1080) },
+      ],
+    });
+    expect(screenFiles(shared, 1920).map((f) => f.hash)).toContain(PIC_1080);
+    // a medium's file that happens to be a 3840 row's too stays: the slide draws it as a medium
+    const r = resolved();
+    const asMedium = { ...r, media: { ...r.media, photo: { ...r.media.photo!, original: fileRef(PIC_4K) } } };
+    expect(screenFiles(asMedium as typeof r, 1920).map((f) => f.hash)).toContain(PIC_4K);
+  });
+
+  it('is the manifest itself for a screen that decodes 3840, and for a service with no picture rows', () => {
+    const r = resolved();
+    expect(screenFiles(r, 3840)).toEqual(r.files);
+    const none = resolved({ prerenders: () => [], prerenderKeys: () => [] });
+    expect(screenFiles(none, 1920)).toEqual(none.files);
+  });
+
+  it('returns a new array and never changes the resolved playlist (the manifest id and the hub list stay)', () => {
+    const r = resolved();
+    const before = JSON.stringify(r);
+    const kept = screenFiles(r, 1920);
+    expect(kept).not.toBe(r.files);
+    expect(JSON.stringify(r)).toBe(before);
   });
 });

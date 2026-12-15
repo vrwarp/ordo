@@ -83,6 +83,10 @@ export function securityHeaders(
       'hid=(self), midi=(self), window-management=(self), fullscreen=(self), microphone=(self), speaker-selection=(self), camera=(), geolocation=(), payment=(), usb=()';
   } else if (app === 'output') {
     // No COOP on outputs: the opener handle is the fallback bus (ADR 0003).
+    // O46 (Q167): cross-origin isolated without COOP, so the output's workers share the GO counter
+    // (apps/output, packages/renderer/src/go-counter.ts); the opener is kept. Credentialless: a cross-origin
+    // subresource without CORP still loads (without cookies). A browser without the header just is not isolated.
+    h['Document-Isolation-Policy'] = 'isolate-and-credentialless';
     h['Permissions-Policy'] =
       'fullscreen=(self), screen-wake-lock=(self), window-management=(self), autoplay=(self), speaker-selection=(self), microphone=(self), camera=(), geolocation=(), payment=(), usb=(), hid=(), midi=()';
   } else {

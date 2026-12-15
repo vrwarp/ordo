@@ -11,14 +11,15 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
-  pptxHub,
   roleWindow,
   settledOn,
   ssim,
   telemetryOf,
 } from './pptxlive.ts';
+import { TAG_3840 } from './wide.ts';
 
 /**
  * Line art past the slide's drawing budget, end to end (design/27 §12-13 "Geometry units", M9 decisions
@@ -61,9 +62,9 @@ function blackShare(img: Pixels, box: { x: number; y: number; w: number; h: numb
 
 type Presentation = { id: string; sections: { slides: { id: string; pptx?: { class: string } }[] }[] };
 
-test('line art past the slide budget is drawn whole on the Audience screens, as the harness draws it', async ({
-  context,
-}) => {
+test('line art past the slide budget is drawn whole on the Audience screens, as the harness draws it', {
+  tag: TAG_3840,
+}, async ({ context }) => {
   test.setTimeout(360_000);
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
@@ -77,11 +78,7 @@ test('line art past the slide budget is drawn whole on the Audience screens, as 
   expect(converted.error).toBeUndefined();
 
   // A hub without LibreOffice: the deck's slide is the converter's drawing, as on the lite image.
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  const hub = await pptxHub(PORT);
-  if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-  else process.env.ORDO_LIBREOFFICE = before;
+  const hub = await liteHub(PORT, 'on');
   try {
     const a = await hubApi(PORT);
     const job = await importPptx(a, deckFile);

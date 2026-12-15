@@ -1,0 +1,16 @@
+ef30: (Q146) a pong reports a job's start as its last progress, never a slice end or settle. Red: apps/output/src/picture-decode.test.ts 'Q146 ping: a draw that ran a slice ...' (real side).
+Run: pnpm mutate ef30 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q146 ping: a draw that ran a slice reports that slice end as its last progress
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -380,7 +380,7 @@ export class PictureQueue<B extends Bitmap> {
+         if (e.key === key && !e.mute) {
+           mine = true;
+           live = e.role === 'live';
+-          if (e.startedAt >= 0) e.workAt = this.host.now();
++          if (e.startedAt < 0) e.workAt = this.host.now();
+           break;
+         }
+     this.worked(mine, live);

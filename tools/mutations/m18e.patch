@@ -1,0 +1,35 @@
+m18e: the screen remembers the last picture row it used for a slide (by presentation and slide id) and draws it when the hub lists none, so after an edit (the next service lists no picture of the edited slide until its new one is made) the slide shows its OLD picture. Red: e2e/prerender.spec.ts "S7c ..." on its post-edit oracle 'the old picture shown for the edited slide (its stand-by row)'.
+Build: pnpm -s build
+Run: pnpm mutate m18e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g S7c --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > S7c: after an edit of a shown slide the screen shows its new picture, never the old \(same window, next service\)
+Run: pnpm mutate m18e -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "arm Q2:" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > arm Q2: an edited slide across a 1920 and a 3840 window on one hub shows its new picture on both, never the old
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 0eb1bac..588ca99 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -220,6 +220,8 @@ export class SlotMirror {
+  * for this output's look, prepares any content the render worker does not hold, schedules the flips and
+  * drives the host's media elements.
+  */
++const SLIDE_PICTURE_MEMO = new Map<string, { file: string; size: number }>();
++
+ export class LinkCore {
+   readonly link: OutputLink;
+   private store: StreamStore;
+@@ -781,9 +783,13 @@ export class LinkCore {
+       r.size <= PICTURE_MAX_WIDTH &&
+       !r.standby &&
+       !isStale(state, r);
++    const memo = `${d.presentationId}/${d.slideId}`;
+     const row =
+-      [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
++      [...(state.prerendered ?? [])].reverse().find(fits) ??
++      (state.resolved?.prerenders ?? []).find(fits) ??
++      SLIDE_PICTURE_MEMO.get(memo);
+     if (!row) return undefined;
++    SLIDE_PICTURE_MEMO.set(memo, row);
+     const pictureKey = `pic|${row.file}|${row.size}`;
+     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
+     // stays in its race (O12: its stand-in or fallback, never the base path's undrawn slide key over them).

@@ -38,6 +38,7 @@ import type {
   SceneTaskInput,
   SceneTaskOutput,
 } from './pptx/shared.ts';
+import { letWorkerLimitsHold } from './worker-heap.ts';
 
 /** The worker could not be started (no worker file, unsupported flags): the caller may run inline. */
 export class WorkerStartError extends Error {}
@@ -199,6 +200,7 @@ export class CpuPool {
     const fromSource = this.url.pathname.endsWith('.ts');
     let worker: Worker;
     try {
+      letWorkerLimitsHold();
       worker = new Worker(this.url, {
         // From source the worker needs the TypeScript loader; the bundle inherits the process flags.
         ...(fromSource ? { execArgv: ['--import', tsxLoaderUrl()] } : {}),

@@ -16,6 +16,7 @@ import {
 } from '../../lib/pptxImport.ts';
 import { planSummary, reimportPlan } from '../../lib/pptxReimport.ts';
 import { RASTER_REIMPORT_LINE, rasterDrawnLine, holdsRaster } from '../../lib/pptxRaster.ts';
+import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { useLibrary } from '../../state/library.ts';
 import { errorText } from '../../state/toasts.ts';
 import { JobProgress } from '../library/PptxImportCard.tsx';
@@ -34,6 +35,7 @@ export function PptxReport({ p, readOnly }: { p: Presentation; readOnly: boolean
   const fonts = useLibrary((s) => s.data.fonts);
   const run = useReimport((s) => s.runs[p.id]);
   const [open, setOpen] = useState(false);
+  const deviceCanBake = useDeviceCanBake();
   const opener = useRef<HTMLButtonElement>(null);
   const region = useRef<HTMLElement>(null);
   const report = useMemo(() => importReport(p), [p]);
@@ -61,6 +63,7 @@ export function PptxReport({ p, readOnly }: { p: Presentation; readOnly: boolean
         report={report}
         approx={approx}
         missingFonts={missing}
+        deviceCanBake={deviceCanBake}
         readOnly={readOnly}
         run={run}
         openerRef={opener}

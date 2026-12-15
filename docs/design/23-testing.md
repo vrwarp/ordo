@@ -106,7 +106,7 @@ between 16000 and 32767.
   unchanged);
   `live-by-ref` (480: a 6 MiB service kept by reference, the hub killed and started again on the same data, raw
   screens that hold the copy sent the state without it, a storm of 20 screens beside GOs, a take-over beside a GO); `pptx-dense` (510-511, sub-wave 2's xml-compact: dense decks on a hub without LibreOffice,
-  through the upload route and through the Import tab; the decks are written at run time, `pptxdecks.ts` `denseDeck`); `sw2-seams` (630-631, sub-wave 2's integration: the seams between its tracks that no one track's spec sees, on hubs without LibreOffice: a crowded service held by a screen, the hub killed and started again, the screen sent its state by name and still drawing the topmost square, and a hub whose free-space floor is above any real disk, `ORDO_MIN_FREE_GB=10000`, that pauses uploads and imports while a GO moves the Audience, another saved playlist goes live and a presentation and a playlist are still saved; the file starts its browser with `CPU_ONLY_ARGS` (no GPU switches, no GPU: every window in it is `renderer=2d`), because the config's SwiftShader process takes about 170 % of a CPU for an idle 1920 x 1080 window and starves a machine of two CPUs, which is what a runner has: there the file took 8 to 12 minutes when it completed and failed in 2 of the 7 recorded runs of its earlier form, including 2 of 3 of one reviewer's (`taskset -c 0-1`, retries 0), and with the list it takes 21.5 to 26.8 seconds there and 20.8 to 21.5 on four CPUs; its GO lead is the product's 33 ms and it keeps its three captures per window, the trace and the zero-late-flip equality as written). `bake` (520, sub-wave 3's bake-worker: the operator page makes the pictures of heavy slides with its real worker on a hub started with `ORDO_PRERENDER=on` and seeded through its own routes: three uploads in the order 1920, 3840, 640 to the key the hub listed (the slide's key was worked out by the keys worker: `keysByWorker` is 1, so a worker that never starts cannot hide behind the fallback), a reload makes nothing again, an edit makes a new key once, nothing during a service (the hub refuses a picture too) and the picture after End service, Go live stops a running picture within a few tens of milliseconds, a phone, an iPad with a mouse and `?bake=off` never make one, a slide kept in a slide file is made from its full copy under the hub's own key, and the same hub restarted with `ORDO_PRERENDER=off` is never asked; the page is opened with `?test=1&bakeTimings=...` and read through `window.__ordo.bake`; `e2e/bakefixtures.ts` builds the slides, the one-colour PNGs and the slide file). The integrations of sub-waves 3 and 4 hold 632-659. An explicit `ORDO_E2E_PORT_BASE` may sit below
+  through the upload route and through the Import tab; the decks are written at run time, `pptxdecks.ts` `denseDeck`); `sw2-seams` (630-631, sub-wave 2's integration: the seams between its tracks that no one track's spec sees, on hubs without LibreOffice: a crowded service held by a screen, the hub killed and started again, the screen sent its state by name and still drawing the topmost square, and a hub whose free-space floor is above any real disk, `ORDO_MIN_FREE_GB=10000`, that pauses uploads and imports while a GO moves the Audience, another saved playlist goes live and a presentation and a playlist are still saved; the file starts its browser with `CPU_ONLY_ARGS` (no GPU switches, no GPU: every window in it is `renderer=2d`), because the config's SwiftShader process takes about 170 % of a CPU for an idle 1920 x 1080 window and starves a machine of two CPUs, which is what a runner has: there the file took 8 to 12 minutes when it completed and failed in 2 of the 7 recorded runs of its earlier form, including 2 of 3 of one reviewer's (`taskset -c 0-1`, retries 0), and with the list it takes 21.5 to 26.8 seconds there and 20.8 to 21.5 on four CPUs; its GO lead is the product's 33 ms and it keeps its three captures per window, the trace and the zero-late-flip equality as written). `bake` (520, sub-wave 3's bake-worker: the operator page makes the pictures of heavy slides with its real worker on a hub started with `ORDO_PRERENDER=on` and seeded through its own routes: two uploads in the order 1920, 640 to the key the hub listed (the 3840 picture is made, not sent: owner, 4K uploads a) (the slide's key was worked out by the keys worker: `keysByWorker` is 1, so a worker that never starts cannot hide behind the fallback), a reload makes nothing again, an edit makes a new key once, nothing during a service (the hub refuses a picture too) and the picture after End service, Go live stops a running picture within a few tens of milliseconds, a phone, an iPad with a mouse and `?bake=off` never make one, a slide kept in a slide file is made from its full copy under the hub's own key, and the same hub restarted with `ORDO_PRERENDER=off` is never asked; the page is opened with `?test=1&bakeTimings=...` and read through `window.__ordo.bake`; `e2e/bakefixtures.ts` builds the slides, the one-colour PNGs and the slide file). The integrations of sub-waves 3 and 4 hold 632-659. Own hubs without LibreOffice (B1): `liteHub(port, 'on' | 'off')` in `e2e/pptxlive.ts` starts them and requires the picture plan; 3 specs pin it off with the Q120 comment because they are about the import plan of before B1 (`pptx-guard`, `pptx-dense`, `pptx-decor`), and 11 run on, the shipped default (`editor-whole`, `effect-units`, `live-frame`, `units-live`, `pptx-lineart`, `pptx-tables`, `pptx-table-edit`, `pptx-text`, `pptx-native`, `pptx-preview`, `sw2-seams`); `e2e/envleak.test.ts` holds that no spec writes `ORDO_*` into `process.env` and that every such hub names its plan. An explicit `ORDO_E2E_PORT_BASE` may sit below
   16000 (design/29 §4; `e2e/ports.ts` says what it must avoid).
   `e2e/table-deck.test.ts` checks the deck still tests what the spec is about (the bulletin past M6's cell cap,
   the reading plan's M6 group past 64 KB, measured with the kill switch, and both table objects through the import
@@ -516,14 +516,15 @@ that machine, with 3 to 5 minutes of set-up before them; the wave measured 40, m
 mirror and the larger stands), the two end-to-end jobs to 90 and 60 because their limit counts a slow runner's set-up
 (below the table; PR #31's 45 for the phones is the smaller and does not stand):
 
-| Job                                   | Runs                                                                                                                                                                                                                                                                                   | Limit  |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Lint, types, unit tests, build        | `pnpm lint`, `pnpm typecheck` (tests, specs and tools included), Playwright Chromium, `pnpm test` (`CI` set: timing bounds ×3, golden runs strict, browser tests run or fail), `pnpm build`, `pnpm build:pages`, `pnpm audit` (advisory)                                               | 45 min |
-| End-to-end (2 shards)                 | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --shard=<n>/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait` with `ORDO_CI=1` (retries 1, SwiftShader, so the 100 ms timing bounds above); uploads `playwright-report-<n>` on failure | 90 min |
-| End-to-end, phones and Android tablet | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet` with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                | 60 min |
-| End-to-end, Electron shell            | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                    | 30 min |
-| Goldens (pinned container)            | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                    | 20 min |
-| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet and the golden-pptx census ratchet; uploads their results on failure                                                                                                                                                                              | 20 min |
+| Job                                   | Runs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Limit  |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Lint, types, unit tests, build        | `pnpm lint`, `pnpm typecheck` (tests, specs and tools included), Playwright Chromium, `pnpm test` (`CI` set: timing bounds ×3, golden runs strict, browser tests run or fail), `pnpm build`, `pnpm build:pages`, `pnpm audit` (advisory)                                                                                                                                                                                                                                                       | 45 min |
+| End-to-end (2 shards)                 | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --shard=<n>/2 --project=chromium --project=webkit-ipad --project=webkit-ipad-portrait --grep-invert '@nightly(\s\|$)'` with `ORDO_CI=1` (retries 1, SwiftShader, so the 100 ms timing bounds above) and `ORDO_E2E_NO_PICTURE_ARMS=1` (the B1 picture arms run in their own job); fails a `*prerender*` test that passed only on its retry (`tools/arms-ran.mjs --no-flaky`); uploads `playwright-report-<n>` on failure | 90 min |
+| End-to-end, picture arms              | `pnpm build`, Playwright Chromium, the arms of `e2e/prerender.spec.ts` and `e2e/prerender-lo.spec.ts` that are not `@nightly` (the hub without LibreOffice: H, I, P1, Q, S7a-c, stall, stand-in, Q125 jump), `--retries=0 --forbid-only`, `ORDO_CI` unset; `tools/arms-ran.mjs` fails unless every listed arm ran once and passed (a skipped arm is not a passed one)                                                                                                                          | 60 min |
+| End-to-end, phones and Android tablet | `pnpm build`, `build:pages`, Playwright Chromium and WebKit, `pnpm e2e --project=webkit-iphone --project=chromium-android --project=chromium-tablet` with `ORDO_CI=1`; uploads `playwright-report-phones` on failure ("Projects" above)                                                                                                                                                                                                                                                        | 60 min |
+| End-to-end, Electron shell            | `pnpm build`, Chromium's system libraries and Xvfb, the Electron binary (cached), `xvfb-run -a pnpm e2e --project=electron-shell` with `ORDO_CI=1`; uploads `playwright-report-shell` on failure ("Projects" above)                                                                                                                                                                                                                                                                            | 30 min |
+| Goldens (pinned container)            | in `mcr.microsoft.com/playwright:v1.63.0-noble` with the font list: `golden --strict`, `late-font`, `golden:compositor`; uploads `golden-images` on failure ("Golden images" above)                                                                                                                                                                                                                                                                                                            | 20 min |
+| Fidelity ratchets                     | the ProPresenter 7 synthetic ratchet and the golden-pptx census ratchet; uploads their results on failure                                                                                                                                                                                                                                                                                                                                                                                      | 20 min |
 
 The two end-to-end jobs' limits count their set-up (the system packages and both Playwright browsers), which took 26
 to 34 minutes on a runner with a slow mirror: a shard's tests are about 33 minutes on a runner after sub-wave 2 (shard
@@ -532,6 +533,111 @@ to 34 minutes on a runner with a slow mirror: a shard's tests are about 33 minut
 CPUs took 8 to 12 minutes for it), so 35 minutes were spent before the last test and 60 could be; 90 leaves a slow
 set-up 23 minutes of slack, and the phones job (61 tests, about 9 to 10 minutes on a runner, so 35 to 44 minutes
 with that slow set-up) has 60.
+
+**Nightly** (`.github/workflows/nightly.yml`). Tests tagged `@nightly` run here, without retries: the picture arms of
+B1 (design/29 §1.6) that are long (E, E4k, J, K, L, M, N on the hub without LibreOffice) and EVERY arm on the
+2-CPU hub with LibreOffice (owner decision Q124.a; the arms are one set, `e2e/prerender-arms.ts`, registered per hub,
+the LibreOffice registration all `@nightly`; a unit check, `e2e/prerender-nightly.test.ts`, reads the tags from
+Playwright's list). Arm I's failure of exactly the Q118 form on the LibreOffice hub, within `Q118_WAIT_LIMIT_MS`, is a
+stated outcome that keeps the run green (owner decision Q130.a): the arm prints `I-Q118` lines and the workflow
+shows them as a warning. Under `ORDO_CI` a failing test is retried once, so a real 1-in-10 failure would pass
+about nine times in ten there; here it fails the run. One job per hub (`e2e/prerender-lo.spec.ts` pinned to two CPUs
+with `taskset -c 0,1`, as the release gate runs it, and `e2e/prerender.spec.ts`), 120 minutes as a backstop (arm N
+judges under `gatedWith` and fails on its own deadline, `e2e/reportonly.ts`; every other arm on Playwright's test
+timeout), a list step that fails when the spec has no
+`@nightly` test, `--forbid-only`, a check that every listed arm ran once and passed, and the traces and the JSON and
+HTML reports uploaded on every run. It runs every night on main, by
+hand (`workflow_dispatch`) on any branch, and on a pull request that changes the picture chain or the arms (its
+`paths`), so the release's own PR gets a run before merge. The release gate also reads the shards' JSON report: a
+prerender test that passed only on its retry counts as a failure.
+
+The arms judge from pure helpers that have unit tests of their own on synthetic data (`e2e/*.test.ts`, run by
+`pnpm test`): `flipring.ts` (no dropped ring records, real stalled frames, the hold verdict of Q112.a/Q116.a, the
+strict lost-GO classes of Q109.a and the S1 residue), `causalcheck.ts` (arm I's causal rule, Q115.a, Q113.a, Q117),
+`memsample.ts` (arm N's memory samples with a deadline), `reportonly.ts` (report-only exactly per O32 and
+Q109.b: the timing of arms J, K, L and N at 3840 on every CPU count and hub, printed with main's counts, O32 replacing
+Q108/Q114's and O27's rules; arm N's memory check at 3840 blocks at 800 MB through its own gate, O33; a blocking arm
+that hangs fails; arm L on WebGPU over SwiftShader is not run here, no GPU) and `ranktest.ts` (arm E's one-sided Mann-Whitney test with its A/A and
+power checks, Q102.a, Q103.a; arm E prints it and does not gate, Q105.b). Each rule has a committed mutation under
+`tools/mutations/` that turns its unit test red. `pnpm mutate <id> --run` applies one, runs its `Run:` lines and
+reverts; it is red only when every `Expect:` line matches a failed test of the JSON report (any other non-zero exit
+is a runner error, exit 2), with a baseline run on the clean tree first and a lock (`tools/mutations/.applied`) while
+a mutation is applied; `pnpm mutate --all --unit` sweeps them (`tools/mutate.mjs`, its own tests in a throwaway
+repository).
+
+Since B1 (0.13.0) `PRERENDER_ON` is true, so the shared web-server hub and every own hub that does not pin
+`ORDO_PRERENDER` have pictures on (ADR 0017). CI installs LibreOffice, so the shared hub's imports keep their plan
+there; on a machine without LibreOffice the shared hub keeps heavy slides whole, so a local pptx result can differ from
+CI's. `apps/output/src/bounds.test.ts` ties `picture-contract.ts` to design/29's `b1:chain` block and ADR 0017: a
+pinned number (150, 183.3, 160, 400, 50, 1920) changes in code and docs together or the test is red. The release
+gate of B1 runs at the final head with retries 0: the unit suite alone under one lock, the Chromium end-to-end suite
+whole (CI's shard split needs WebKit), phones, the shell under xvfb, the fidelity ratchets and the picture arms
+on each hub; the goldens, WebKit and the VM demo are CI's evidence. `pnpm mutate --list` lists every
+mutation with its rule.
+
+**B1's mutation table** (the release gate's item 2, moved here from the rebuild plan). Each row is a fault the
+picture chain must not be able to hide; the gate applies each committed patch, requires its named test red with
+every `Expect:` line matched, and reverts (`pnpm mutate <id> --run`, or `pnpm mutate <id> -- <test command>` for a
+row run by hand). A row marked unit is red by its unit test alone; e2e rows need the built site and a hub of their
+own. The plan's row names are kept so the PR and the notes can cite them; `pnpm mutate --list` is the whole
+catalogue (334 patches at 0.13.0, each naming its red test).
+
+| plan row   | the fault                                                               | committed mutation(s)        | red by |
+| ---------- | ----------------------------------------------------------------------- | ---------------------------- | ------ |
+| m2         | the stacks protect no flip target (one layer of a multi-layer cue: m2b) | m2, m2b                      | unit   |
+| m4         | the fallback is not cancelled when the picture lands first              | c1aa                         | unit   |
+| m6         | no cancel of the older cue at a newer GO                                | c1ab; m18b (e2e, with S7b)   | both   |
+| m7         | the lateness check never fires                                          | c1j                          | unit   |
+| m8         | the picture decode pool merged with the photo pool                      | m8                           | unit   |
+| m9         | the flip ring holds 256 records                                         | m9                           | unit   |
+| m10        | a 'missing' ack waits for the give-up instead of the fallback           | c1ad                         | unit   |
+| m11        | the watchdog never judges (the Supervisor restarts after about 5-6 s)   | m11                          | e2e    |
+| m12        | rank ignored in the picture queue                                       | b1, b2, ab20, ab30           | unit   |
+| m1         | the next cue armed before the live flip's ack (D4)                      | m1                           | unit   |
+| m3         | the give-up clock anchored at the arm                                   | m3                           | unit   |
+| m5         | a later picture replaces a non-live cue                                 | m5                           | unit   |
+| m13        | a plain GO in a pictured service runs the race                          | m13                          | unit   |
+| m22        | the link ignores the picture gate                                       | c1ai, m22                    | unit   |
+| m14        | picture work holds the one asset thread                                 | m14e                         | e2e    |
+| m15        | pictureBlockedMs miscounted                                             | e8o                          | unit   |
+| m16        | a missing or corrupt picture with the fallback disabled                 | m16                          | e2e    |
+| m17        | the 1920 picture not scaled up on a 3840 window                         | m17                          | e2e    |
+| m18        | S7a fallback late, S7b no cancel, S7c a stale picture after an edit     | m18a, m18b, m18c, m18e, m18f | e2e    |
+| m19        | a cue live before its first send gives up at once                       | m19 (e2e), c1f (unit)        | both   |
+| m20        | a fallback error unhandled (S7d: the link's failed-fallback count)      | m20                          | e2e    |
+| m21        | an owner-pinned number changed in code or docs alone                    | m21, m21b, m21c, m21e        | unit   |
+| ef17-ef23  | Q144, Q145, O4 and F13 forms of the watchdog and the link               | ef17 ... ef23                | unit   |
+| Q125, Q131 | the stand-in flips over a held picture, a flip dropped, a stale flip    | m23, m24, m25                | e2e    |
+| arm N      | released bitmaps never closed                                           | m26                          | e2e    |
+| VM demo    | the go-live check writes no W33 line (QD2.a)                            | i1                           | e2e    |
+| Q152       | a stale picture row (its words fixed live) still taken by the link      | fx1                          | e2e    |
+| stall S4   | the watchdog judges with nothing live (O4 removed)                      | fx2                          | e2e    |
+| J, K, L    | the race's flips scheduled 200 ms late (hub now + 200)                  | fx3                          | e2e    |
+| Q148       | the next cue's live-drawn slide not armed until its picture is held     | q148a, q148b                 | unit   |
+| Q151       | a cancelled picture decode keeps its slot; its late bitmap not closed   | q151a, q151b                 | unit   |
+| O21        | a generation that never beats is never judged SILENT                    | o21                          | unit   |
+| O22        | a stand-in-only GO never replaced while its cue is live (arm L)         | fx4                          | e2e    |
+| O28        | a picture or stand-in not scaled to the window on receipt (per frame)   | o28 (L2), o28u, m17          | both   |
+| O32        | 3840 timing arms blocking off the LO hub; any arm report-only at 3840   | o32, e12                     | unit   |
+| O33        | arm N's 3840 memory ceiling left at the 1080 figure (680 MB)            | o33                          | both   |
+| Q2 (3840)  | the live cue's late picture evicted by the next cue's arm               | q2l                          | unit   |
+| perf-1     | a picture decoded one row off a narrower window (1680x944): refused     | rvp1w (L2), rvp1             | unit   |
+| corr-2     | a newer GO's expectFlip or base flip keeps an older cue's pending flip  | rvc2a, rvc2b                 | unit   |
+| ord-1      | a GO BACK leaves the older cue's live fallback queued ahead of the GO's | rvo1                         | unit   |
+| ord-3      | an unscheduled flip sent at the link's hub now (an offset step delays)  | rvo3                         | unit   |
+| ord-4      | a fast-path 'missing' answer re-anchors the give-up at its receipt      | rvo4                         | unit   |
+
+Arms J, K and L are red under fx3 only, a timing fault (m23 against arm L, m24 and a 200 ms debounce of the
+link's sync against J, K and L stayed green): what J's rank check and K's revisit check would catch alone is
+not shown (review test-honesty-3). By O26 that is accepted: J, K and L may be shown red by the timing
+mutation only, and their rank and revisit rules stay held by unit mutations (O26). Since O28 a picture
+reaches the compositor already at the window's size, so m17 breaks the render worker's scale-once step (a 1920
+picture drawn 1:1 into the 3840 bitmap) instead of Canvas 2D's opaque copy. m18f
+(the fallback posted 1 s late while the link's own records say at the GO) turns S7a and P1 error red on the ring's
+flip time (review test-honesty-1). Since the switch
+m22 and ef13 are red by unit only: with `ORDO_PRERENDER=off` a hub lists no rows, so the pre-flip e2e arm (now the
+rollback) cannot see the gate. `apps/output/src/bounds.test.ts` ties `picture-contract.ts` to design/29's `b1:chain`
+block and ADR 0017.
 
 The end-to-end, goldens and fidelity jobs install the image's bundled font packages (Carlito, Caladea,
 Liberation 2, Noto core, Inter) next to ffmpeg, poppler and LibreOffice Impress where they need them, not its CJK

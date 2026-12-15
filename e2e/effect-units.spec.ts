@@ -12,6 +12,7 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
   pptxHub,
@@ -19,6 +20,7 @@ import {
   settledOn,
   telemetryOf,
 } from './pptxlive.ts';
+import { TAG_3840 } from './wide.ts';
 
 /**
  * Effect units end to end (r2b effect units, design/14 "Effect units"): what the slide's drawing budget would draw
@@ -96,9 +98,9 @@ function blackShare(img: Pixels, box: { x: number; y: number; w: number; h: numb
   return n ? black / n : 0;
 }
 
-test('shadows past the effect budget and the soft edge are drawn on the Audience screens', async ({
-  context,
-}) => {
+test('shadows past the effect budget and the soft edge are drawn on the Audience screens', {
+  tag: TAG_3840,
+}, async ({ context }) => {
   test.setTimeout(300_000);
   const port = portOf('effect-units', 0);
   const out = join(OUT, 'effects');
@@ -163,9 +165,9 @@ test('shadows past the effect budget and the soft edge are drawn on the Audience
   }
 });
 
-test('hostile lone line art is drawn on the Audience screens, as the harness draws it', async ({
-  context,
-}) => {
+test('hostile lone line art is drawn on the Audience screens, as the harness draws it', {
+  tag: TAG_3840,
+}, async ({ context }) => {
   test.setTimeout(360_000);
   const port = portOf('effect-units', 1);
   const out = join(OUT, 'chain');
@@ -176,11 +178,7 @@ test('hostile lone line art is drawn on the Audience screens, as the harness dra
   mkdirSync(harnessDir, { recursive: true });
   const converted = await convertDeck(deckFile, harnessDir);
   expect(converted.error).toBeUndefined();
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  const hub = await pptxHub(port);
-  if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-  else process.env.ORDO_LIBREOFFICE = before;
+  const hub = await liteHub(port, 'on');
   try {
     const a = await hubApi(port);
     const job = await importPptx(a, deckFile);

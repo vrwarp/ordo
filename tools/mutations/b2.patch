@@ -1,0 +1,18 @@
+b2: admission removed: a non-live job starts while a live job waits. Red: apps/output/src/picture-decode.test.ts (R2 never starts while a live job waits; contract rank property; Q3c).
+Run: pnpm mutate b2 -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > Q3c a live picture starts beside a waiting live fallback; a non-live one waits for every live job
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > property: per kind every start takes the most urgent waiting job; no non-live job starts while a live one waits; no cancelled key starts
+Expect: apps/output/src/picture-decode\.test\.ts > asset side contract \(real\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -519,7 +519,7 @@
+   /** Whether `e` (waiting, or holding its slot) may start now by the start rule. */
+   private mayStart(e: Entry): boolean {
+     if (e.role === 'armed' && this.inWindow()) return false;
+-    if (e.role !== 'live' && this.liveWaits(e)) return false;
++
+     // A more urgent job of its kind waits (one held by the window steps aside).
+     for (const w of this.waiting)
+       if (w !== e && w.kind === e.kind && order(w, e) < 0 && !(w.role === 'armed' && this.inWindow()))

@@ -603,8 +603,8 @@ async function demoParse(
 
 /**
  * Whether the demo builds from a scene as sent: of this converter, its stored fields, parsed without LibreOffice, and
- * not for a hub that keeps heavy slides whole (`wholeSlides`, Q24.b): the demo answers prerender off, so such a scene is
- * parsed again here.
+ * not for a hub that keeps heavy slides whole (`wholeSlides`, Q24.b): the service-worker demo hub answers prerender
+ * off (QD1), so such a scene is parsed again here.
  */
 export function demoUsesScene(scene: PptxClientScene): boolean {
   const fields = new Set(Array.isArray(scene?.m9Writes) ? scene.m9Writes : []);

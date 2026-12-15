@@ -184,8 +184,11 @@ describe('RenderEngine video frames', () => {
     frame(T0 + 1000 - fms / 2);
     e.setVideoFrame(2, vframe(made, 'b', 1000 + 1000 / 30), 3, T0, 0);
     frame(T0 + 1020 - fms / 2);
+    // b is not due yet: 'a' stays presented (GateFix9: that frame shows what the last drawn one showed, so it is not
+    // drawn again).
+    expect((e.video.frames[2] as unknown as Fake | null)?.id).toBe('a');
     frame(T0 + 1000 + 1000 / 30 - fms / 2);
-    expect(r.drawn).toEqual(['a', 'a', 'b']);
+    expect(r.drawn).toEqual(['a', 'b']);
     expect(e.video.gen[2]).toBe(3);
     // Paused: frames come without a clock and the newest shows at once.
     e.setVideoFrame(2, vframe(made, 'c', 5000), 3);
@@ -239,11 +242,12 @@ describe('RenderEngine texture uploads', () => {
     e.flip(SLIDE, 'A', 0, 0);
     frame(0);
     expect(dev.log).toEqual(['copy:A:layer1-stack1', 'submit']);
-    // B armed for a later flip: uploaded after the frame's submit, off its critical path.
+    // B armed for a later flip: uploaded off the frame's critical path (GateFix9: the frame shows what the last one
+    // showed, so it is not drawn; the armed upload still happens).
     dev.log.length = 0;
     e.offer(SLIDE, { key: 'B', kind: SRC_BITMAP, bitmap: bitmap('B') });
     frame(16);
-    expect(dev.log).toEqual(['submit', 'copy:B:layer1-stack0']);
+    expect(dev.log).toEqual(['copy:B:layer1-stack0']);
     // The flip to B needs no upload; nothing is uploaded twice.
     dev.log.length = 0;
     e.flip(SLIDE, 'B', 32, 300);

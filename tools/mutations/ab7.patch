@@ -1,0 +1,17 @@
+ab7: O5 off: the expected cue's stand-in displaces the held cue's. Red: apps/output/src/render-side.contract.test.ts (S5b).
+Run: pnpm mutate ab7 -- npx vitest run apps/output/src/render-side.contract.test.ts
+Expect: apps/output/src/render-side\.contract\.test\.ts > render side contract \(real\) > S5b O5: the held cue outranks the expected cue: its stand-in survives the next expectFlip
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index d58dbc2..16e8a14 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -264,7 +264,7 @@ export class CueFlips<B> {
+     }
+     const owner = this.ownsSlot(cue);
+     // O5: the held cue's stand-in is never displaced by another cue's.
+-    const blocked = !!ls && ls.standInCue !== -1 && ls.standInCue !== cue && this.isHeldCue(ls.standInCue);
++    const blocked = !ls;
+     if (!ls || !isStandInKey(c.key) || !owner || blocked) {
+       this.host.close(c);
+       const refusal = !ls || !isStandInKey(c.key) ? 'malformed' : !owner ? 'not-owner' : 'slot-held';

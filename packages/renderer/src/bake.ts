@@ -541,6 +541,8 @@ export interface EncodeOptions {
   /** Pushed every canvas the encoder made (tests: all of them are zeroed when it returns). */
   readonly canvases?: OffscreenCanvas[];
   readonly now?: () => number;
+  /** Tests only: the 1920 file as written, replaced before any check (a changed row, a cut file). */
+  readonly alter1920?: (file: Blob, from: OffscreenCanvas) => Promise<Blob>;
 }
 
 export type EncodeResult =
@@ -645,7 +647,7 @@ export function tileOrigins(
 }
 
 /**
- * The round trip (D10): decode `blob` (the 3840 PNG just made) and compare 64 sampled tiles of 128x128 with the
+ * The round trip (D10): decode `blob` (a PNG just made) and compare 64 sampled tiles of 128x128 with the
  * canvas it was made from: exactly for an opaque picture, within 2 levels where there is alpha. The hub checks only
  * the header (the first upload wins), so this is the only line of defence against a truncated or foreign file. The
  * decoded bitmap is the only extra full-size allocation and is closed.
@@ -762,7 +764,7 @@ function filteredRow(
 const prevRows = new WeakMap<Uint8Array, Uint8Array>();
 
 /** An opaque canvas as an RGB PNG (colour type 2, 8 bits). */
-async function encodeRgbPng(c: OffscreenCanvas): Promise<Blob> {
+export async function encodeRgbPng(c: OffscreenCanvas): Promise<Blob> {
   const w = c.width;
   const h = c.height;
   const ctx = c.getContext('2d', { willReadFrequently: true }) as OffscreenCanvasRenderingContext2D | null;
@@ -815,13 +817,14 @@ async function encodeRgbPng(c: OffscreenCanvas): Promise<Blob> {
 }
 
 /**
- * Encode a bake as the three pictures the hub keeps (Q31.a): an exact PNG at 3840x2160, a 1920x1080 copy made once
- * from the canvas with high-quality smoothing, and a 640x360 WebP preview (the one picture that is slightly
- * compressed, drawn by no screen). An opaque picture is written as an RGB PNG (colour type 2) because the hub's
- * `opaque` flag is read from the PNG header, not from pixels (D7); one with transparency as the browser's RGBA PNG
- * (colour type 6). Every file is at most `BAKE_MAX_PICTURE_BYTES` (`size`), and the 3840 PNG is decoded and compared
- * with the canvas before anything is returned (`verify`). Takes the made canvas over: it and every canvas made here
- * have width 0 when this returns. In upload order.
+ * Encode a bake as the three pictures the bake makes (Q31.a; the operator sends the 1920 and the 640 in this
+ * release): an exact PNG at 3840x2160, a 1920x1080 copy made once from the canvas with high-quality smoothing, and a
+ * 640x360 WebP preview (the one picture that is slightly compressed, drawn by no screen). An opaque picture is written
+ * as an RGB PNG (colour type 2) because the hub's `opaque` flag is read from the PNG header, not from pixels (D7); one
+ * with transparency as the browser's RGBA PNG (colour type 6). Every file is at most `BAKE_MAX_PICTURE_BYTES`
+ * (`size`), and the 3840 PNG and the 1920 PNG (the file a screen shows) are each decoded and compared with the canvas
+ * it was written from before anything is returned (`verify`). Takes the made canvas over: it and every canvas made
+ * here have width 0 when this returns. In upload order.
  */
 export async function encodePicture(made: BakeMade, opts: EncodeOptions = {}): Promise<EncodeResult> {
   const now = opts.now ?? (() => performance.now());
@@ -865,7 +868,8 @@ export async function encodePicture(made: BakeMade, opts: EncodeOptions = {}): P
     half.c.drawImage(source, 0, 0, w1, h1);
     ms.copy1920 = Math.round(now() - t5);
     const t6 = now();
-    const mid = await png(half.canvas);
+    const written = await png(half.canvas);
+    const mid = opts.alter1920 ? await opts.alter1920(written, half.canvas) : written;
     ms.png1920 = Math.round(now() - t6);
     const t7 = now();
     const w2 = Math.round(w / 6);
@@ -903,6 +907,10 @@ export async function encodePicture(made: BakeMade, opts: EncodeOptions = {}): P
     const checked = await verifyPicture(big, source, { opaque: made.opaque });
     ms.verify = Math.round(now() - t8);
     if (!checked.ok) return fail('verify', checked.detail);
+    // the picture screens show: the 3840 check proves the draw, this one the file that is sent and drawn
+    const checkedMid = await verifyPicture(mid, half.canvas, { opaque: made.opaque });
+    ms.verify = Math.round(now() - t8);
+    if (!checkedMid.ok) return fail('verify', `1920: ${checkedMid.detail}`);
     return { ok: true, pictures, opaque: made.opaque, stats: { ms } };
   } catch (err) {
     return fail('canvas', String((err as Error)?.message ?? err).slice(0, 100));

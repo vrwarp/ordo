@@ -29,6 +29,9 @@ import {
   BAKE_KEYS_DEADLINE_MS,
   BAKE_KEYS_IDLE_MS,
   BAKE_PAUSED_MAX_MS,
+  BAKE_READY_SIZES,
+  BAKE_SEND_SIZES,
+  BAKE_UPLOAD_ORDER,
   BAKE_RESUME_MS,
   BAKE_SETTLE_MS,
   BAKE_START_DELAY_MS,
@@ -733,7 +736,8 @@ describe('the key check against the hub (B11-B13)', () => {
     expect(w.job().images).toEqual({ photo: 'photo-orig' });
     w.made();
     await w.flush();
-    expect(w.puts()).toHaveLength(3);
+    // the 1920 picture and the 640 preview (4K uploads a)
+    expect(w.puts()).toHaveLength(2);
     for (const p of w.puts()) expect(p.path.endsWith(`/prerenders/${w.keyOf(slide)}`)).toBe(true);
   });
 
@@ -819,29 +823,47 @@ describe('the queue and the upload (B14-B16)', () => {
     expect(slideEntry('p1', 'b')?.state).toBe('ready');
   });
 
-  it('B15 the upload is exactly the missing sizes, 1920 then 3840 then 640, with their content types, and never a size the listing holds', async () => {
+  it('B15 the upload is exactly the 1920 picture then the 640 preview, with their content types; the 3840 picture is never sent (4K uploads a)', async () => {
     const slide = heavy('s1');
     const w = world({ slides: [slide] });
     w.know('p1', slide, []);
     await w.begin();
-    w.made();
+    // the worker's order does not matter: the order comes from BAKE_SEND_SIZES
+    w.made({ sizes: [3840, 1920, 640] });
     await w.flush();
     expect(w.puts().map((p) => [p.query.get('size'), p.headers?.['content-type']])).toEqual([
       ['1920', 'image/png'],
-      ['3840', 'image/png'],
       ['640', 'image/webp'],
     ]);
+    expect(w.puts().some((p) => p.query.get('size') === '3840')).toBe(false);
     expect(w.puts().every((p) => p.query.get('madeBy') === 'operator 0.10.0 operate Linux')).toBe(true);
     expect(w.puts().every((p) => p.body instanceof Blob)).toBe(true);
-    // a key with its 1920 only: 3840 and 640
+    // a preview without its picture: the 1920 only
     const other = heavy('s2');
     const w2 = world({ slides: [other] });
-    w2.know('p1', other, [1920]);
+    w2.know('p1', other, [640]);
     await w2.begin();
     expect(w2.job().key).toBe(w2.keyOf(other));
     w2.made();
     await w2.flush();
-    expect(w2.puts().map((p) => p.query.get('size'))).toEqual(['3840', '640']);
+    expect(w2.puts().map((p) => p.query.get('size'))).toEqual(['1920']);
+  });
+
+  it('a ready sweep sends nothing: keys with their 1920 only make no job, no PUT and no POST', async () => {
+    const a = heavy('a');
+    const b = heavy('b');
+    const w = world({ slides: [a, b] });
+    w.know('p1', a, [1920]);
+    w.know('p1', b, [1920, 640]);
+    await w.begin();
+    await w.advance(BAKE_IDLE_SWEEP_MS + 1);
+    await w.advance(BAKE_IDLE_SWEEP_MS + 1);
+    expect(w.allJobs()).toEqual([]);
+    expect(w.puts()).toEqual([]);
+    expect(w.posts()).toEqual([]);
+    expect(slideEntry('p1', 'a')?.state).toBe('ready');
+    expect(slideEntry('p1', 'b')?.state).toBe('ready');
+    expect(w.service.snapshot().timers).toBe(0);
   });
 
   it('B16 201 and "dropped" both count: the slide is ready with its sizes, time and bytes; the listing is read once more after the last upload', async () => {
@@ -861,12 +883,9 @@ describe('the queue and the upload (B14-B16)', () => {
     const getsBefore = w.gets().length;
     w.made();
     await w.flush();
-    expect(w.puts()).toHaveLength(3);
-    expect(slideEntry('p1', 's1')).toMatchObject({
-      state: 'ready',
-      sizes: expect.arrayContaining([1920, 3840, 640]),
-      bytes: 1930 + 3850 + 650,
-    });
+    expect(w.puts()).toHaveLength(2);
+    expect(slideEntry('p1', 's1')).toMatchObject({ state: 'ready', bytes: 1930 + 650 });
+    expect([...(slideEntry('p1', 's1')?.sizes ?? [])].sort((x, y) => x - y)).toEqual([640, 1920]);
     expect(slideEntry('p1', 's1')?.ms).toBeDefined();
     // the snapshot says what the last picture cost, by phase and size, and never holds the bytes
     const last = w.service.snapshot().lastMade;
@@ -1188,6 +1207,12 @@ describe('failures: which are posted and which are retried (B24-B26)', () => {
       String(BAKE_JOB_DEADLINE_MS),
     );
     expect(/BAKE_UPLOAD_ORDER = \[([^\]]+)\]/.exec(renderer)?.[1]?.replaceAll(' ', '')).toBe('1920,3840,640');
+    // what this release sends (4K uploads a): the picture a screen draws, then the preview; a key is ready with its 1920
+    expect([...BAKE_SEND_SIZES]).toEqual([1920, 640]);
+    expect([...BAKE_READY_SIZES]).toEqual([1920]);
+    expect(BAKE_SEND_SIZES.every((x) => BAKE_UPLOAD_ORDER.includes(x))).toBe(true);
+    // a ready size never sent would leave every key queued and baked again each sweep, forever
+    expect(BAKE_READY_SIZES.every((x) => BAKE_SEND_SIZES.includes(x))).toBe(true);
     const hub = readFileSync(new URL('../../../apps/hub/src/prerenders.ts', import.meta.url), 'utf8');
     expect(/PAUSED_RETRY_S = (\d+)/.exec(hub)?.[1]).toBe(String(BAKE_RESUME_MS / 1000));
     expect(BAKE_WORKER_IDLE_MS).toBe(30_000);
@@ -1678,7 +1703,8 @@ describe('a key is worked out once, not at every check (B39, B40)', () => {
       await w.advance(BAKE_GAP_MS + 100);
     }
     await w.service.refresh('p1');
-    expect(w.puts().length).toBeGreaterThanOrEqual(12);
+    // four slides, two sizes each (1920, 640: 4K uploads a)
+    expect(w.puts().length).toBeGreaterThanOrEqual(8);
     expect(counted).toHaveLength(4);
   });
 

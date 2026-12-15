@@ -1,0 +1,19 @@
+e8q: a span with no slice record gets no run (an unsliced job is never picture work). Red: e2e/causalcheck.test.ts 'T7e: ...' and the busy-loop and hole cases.
+Run: pnpm mutate e8q -- npx vitest run e2e/causalcheck.test.ts
+Expect: e2e/causalcheck\.test\.ts > causalCheck \(Q115\.a\) > busy loop in the picture lane: exactly one offender, the one wait it overlaps
+Expect: e2e/causalcheck\.test\.ts > causalCheck \(Q115\.a\) > skips the window first live send \(Q113\.a\) but prints it; skipFirst false judges it
+Expect: e2e/causalcheck\.test\.ts > causalCheck \(Q115\.a\) > hole 1: a picture decode the link cancelled before the wait still counts until its real settle
+
+diff --git a/e2e/causalcheck.ts b/e2e/causalcheck.ts
+index 6609415..41ffa98 100644
+--- a/e2e/causalcheck.ts
++++ b/e2e/causalcheck.ts
+@@ -125,7 +125,7 @@ export function jobSpans(trace: TraceSnapshot): Span[] {
+       open.clear();
+     }
+   }
+-  for (const s of spans) if (!s.runs.length) s.runs.push([s.start, s.end]);
++
+   return spans;
+ }
+ 

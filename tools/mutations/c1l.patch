@@ -1,0 +1,17 @@
+c1l: the watchdog judges without a live job (armed always). Red: apps/output/src/watchdog.test.ts 'is idle without a live job'.
+Run: pnpm mutate c1l -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > is idle without a live job, however long the silence
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > the last live job ending disarms; one of two ending keeps it armed
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 1fd416b..14ec514 100644
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -362,7 +362,6 @@ export function judge(
+     fresh: state.warmAt === null,
+     state,
+   });
+-  if (state.live.length === 0) return out('idle', 'none');
+   // Q139 (refines O4): a generation that never beats at birth is still caught, at its fresh grace from its watch.
+   const since = state.firstBeatAt === null ? state.watchAt : state.lastBeatAt;
+   if (since === null) return out('ok', 'none');

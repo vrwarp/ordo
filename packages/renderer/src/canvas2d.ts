@@ -23,6 +23,7 @@ import {
   SRC_VIDEO,
   type Stack,
   type StackContent,
+  drawnPx,
   fitRect,
 } from './stacks.ts';
 
@@ -44,12 +45,24 @@ const BLEED = 1.5;
 type RoundMask = { rx: number; ry: number; path: Path2D };
 
 /**
+ * Bilinear, low, as the WebGPU sampler (gpu.ts: linear min/mag filter, no mips): a scaled picture is as sharp on
+ * Canvas 2D as on WebGPU, set explicitly rather than left to the browser's default (which it equals, so a 1:1 draw is
+ * unchanged). Context state is lost when a canvas is resized: these canvases never are (a new size makes a new
+ * compositor). Never 'high', never nearest.
+ */
+function bilinear(c: OffscreenCanvasRenderingContext2D): void {
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'low';
+}
+
+/**
  * Canvas 2D fallback compositor, used when WebGPU is unavailable (headless tests, odd machines, software
  * adapters). It draws the same bitmaps and video frames with the same crossfade maths: the pair is mixed
  * in a scratch canvas with additive blending of premultiplied colour (exact mix), then composited over.
  * A tight sprite (design/27 §7.3) is drawn at its offset, and a crossfade of two sprites mixes only the
- * rect they cover. A full-frame opaque bitmap at full weight is drawn with 'copy' (no blending) and
- * nothing under it is drawn, the clear included (`opaqueFrom`).
+ * rect they cover. A full-frame opaque bitmap at full weight is drawn over the last frame ('source-over': it covers
+ * every pixel at alpha 1, and Chromium gives a 'copy' draw an extra full-canvas pass, O48) and nothing under it is drawn,
+ * the clear included (`opaqueFrom`).
  *
  * A scene stack (SRC_SCENE, design/27 §7.2, scene.ts) draws its base, then, while its slot holds a frame
  * of the stack's generation, the video through its plane, then its over. The video is drawn with
@@ -105,10 +118,12 @@ export class Canvas2DCompositor implements Compositor {
     this.height = height;
     const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     if (!ctx) throw new Error('2D context unavailable');
+    bilinear(ctx);
     this.ctx = ctx;
     this.scratch = new OffscreenCanvas(width, height);
     const s = this.scratch.getContext('2d');
     if (!s) throw new Error('2D scratch context unavailable');
+    bilinear(s);
     this.sctx = s;
   }
 
@@ -148,11 +163,14 @@ export class Canvas2DCompositor implements Compositor {
     const n = f.layers.length;
     const first = opaqueFrom(f.layers, n, this.width, this.height);
     if (n > 0 && opaqueLive(f.layers[first]!, this.width, this.height)) {
-      // Opaque and covering the frame: it replaces the clear and every layer under it.
-      ctx.globalCompositeOperation = 'copy';
-      const b = f.layers[first]!.liveStack.bitmap!;
-      ctx.drawImage(b, 0, 0, b.width, b.height);
-      ctx.globalCompositeOperation = 'source-over';
+      // Opaque and covering the frame: it replaces the clear and every layer under it. Drawn 'source-over', not
+      // 'copy' (O48): Chromium's 2D canvas gives a 'copy' draw an extra full-canvas pass (it clears the whole canvas
+      // first), every frame (under SwiftShader at 3840 it doubled the GPU process's work); every pixel of an opaque bitmap
+      // that covers this alpha: false canvas is written either way.
+      const top = f.layers[first]!.liveStack;
+      const b = top.bitmap!;
+      // Covers the frame (opaqueLive): whole px, never short of it (the rest would keep the last frame).
+      ctx.drawImage(b, 0, 0, drawnPx(b.width, top.scale), drawnPx(b.height, top.scale));
       for (let i = first + 1; i < n; i++) this.drawLayer(f.layers[i]!, f);
     } else {
       ctx.fillStyle = this.clearStyle;
@@ -239,8 +257,8 @@ export class Canvas2DCompositor implements Compositor {
       if (!b) return;
       x0 = s.x;
       y0 = s.y;
-      x1 = s.x + b.width;
-      y1 = s.y + b.height;
+      x1 = s.x + drawnPx(b.width, s.scale);
+      y1 = s.y + drawnPx(b.height, s.scale);
     }
     if (x0 < m[0]!) m[0] = x0;
     if (y0 < m[1]!) m[1] = y0;
@@ -291,10 +309,11 @@ export class Canvas2DCompositor implements Compositor {
 
   private drawSource(ctx: OffscreenCanvasRenderingContext2D, s: Stack<ImageBitmap>, f: FrameInputs): void {
     /* @hot */
-    // Bitmaps are drawn 1:1 at their offset (a full-frame bitmap at 0, 0; a tight sprite where it was drawn).
+    // Bitmaps are drawn at their offset (a full-frame bitmap at 0, 0; a tight sprite where it was drawn), 1:1 or
+    // upscaled by their composite scale (a B1 picture decoded at 1920 on a wider window, `Stack.scale`).
     if (s.kind === SRC_BITMAP) {
       const b = s.bitmap;
-      if (b) ctx.drawImage(b, s.x, s.y, b.width, b.height);
+      if (b) ctx.drawImage(b, s.x, s.y, drawnPx(b.width, s.scale), drawnPx(b.height, s.scale));
       return;
     }
     if (s.kind === SRC_SCENE) {
@@ -482,6 +501,7 @@ export class Canvas2DCompositor implements Compositor {
       this.sceneCanvas = new OffscreenCanvas(this.width, this.height);
       const c = this.sceneCanvas.getContext('2d');
       if (!c) throw new Error('2D scene context unavailable');
+      bilinear(c);
       this.scenectx = c;
     }
     return this.scenectx;
@@ -493,6 +513,7 @@ export class Canvas2DCompositor implements Compositor {
       this.maskCanvas = new OffscreenCanvas(this.width, this.height);
       const c = this.maskCanvas.getContext('2d');
       if (!c) throw new Error('2D mask context unavailable');
+      bilinear(c);
       this.maskctx = c;
     }
     return this.maskctx;

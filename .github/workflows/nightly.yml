@@ -1,0 +1,169 @@
+name: Nightly
+
+# The long and the 2-CPU-sensitive picture arms (tag @nightly; design/23 "CI", ADR 0017): on the hub without
+# LibreOffice arms E, E4k, J, K, L, M and N; on the hub with LibreOffice EVERY arm (owner decision Q124.a; the other
+# arms of the hub without LibreOffice run in ci.yml's picture-arms job, also at retries 0). Retries 0: a retry would
+# hide a 1-in-10 failure (Q124), so a failing arm fails this run, except arm I's Q118 form on the LibreOffice hub
+# within its wait limit, which the arm prints as a stated outcome (Q130.a).
+#
+# When it runs:
+# - every night on main;
+# - by hand (workflow_dispatch): GitHub dispatches a workflow file only once it is on the default branch, so before
+#   the merge the evidence is the pull_request run on the final head (owner answer Q122);
+# - on a pull request that changes the picture chain or these arms (the paths below): GitHub runs a workflow from
+#   a PR's own branch for its pull_request event, so a PR that adds this file gets a run before it is merged
+#   (owner answer to Q122: the PR states that evidence).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/nightly.yml"
+      - "e2e/prerender*.spec.ts"
+      - "e2e/flipring.ts"
+      - "e2e/causalcheck.ts"
+      - "e2e/memsample.ts"
+      - "e2e/reportonly.ts"
+      - "e2e/ranktest.ts"
+      - "e2e/prerender-seed.ts"
+      - "apps/output/src/link-core.ts"
+      - "apps/output/src/link-trace.ts"
+      - "apps/output/src/asset.worker.ts"
+      - "apps/output/src/render.worker.ts"
+      - "apps/output/src/lanes.ts"
+      - "apps/output/src/picture-*.ts"
+      - "packages/renderer/src/stacks.ts"
+      - "packages/renderer/src/ring.ts"
+      - "packages/renderer/src/picture-contract.ts"
+      - "packages/renderer/src/canvas2d.ts"
+      - "packages/renderer/src/cue-flip.ts"
+      - "e2e/prerender-arms.ts"
+      - "e2e/armhelpers.ts"
+      - "e2e/armh-classify.ts"
+      - "e2e/helpers.ts"
+      - "e2e/hubproc.ts"
+      - "e2e/ports.ts"
+      - "e2e/pptxlive.ts"
+      - "playwright.config.ts"
+      - "tools/arms-ran.mjs"
+      - "pnpm-lock.yaml"
+      - "apps/hub/src/prerender*.ts"
+      - "packages/domain/src/prerender*.ts"
+      # the rest of the picture chain (review ci-ops-docs-privacy-6): watchdog, give-up clock, hosts, link, gates
+      - "apps/output/src/watchdog.ts"
+      - "apps/output/src/giveup-clock.ts"
+      - "apps/output/src/host.ts"
+      - "apps/output/src/host-protocol.ts"
+      - "apps/output/src/link.worker.ts"
+      - "apps/output/src/link-init.ts"
+      - "apps/output/src/pictures.ts"
+      - "apps/output/src/fill-order.ts"
+      - "apps/output/src/wire-plan.ts"
+      - "apps/output/src/bitmap-count.ts"
+      - "apps/output/src/opfs.ts"
+      - "apps/output/src/switches.ts"
+      - "apps/output/src/main.ts"
+      - "packages/renderer/src/gpu.ts"
+      - "packages/renderer/src/engine.ts"
+      - "packages/renderer/src/compositor.ts"
+      - "packages/renderer/src/messages.ts"
+      - "packages/renderer/src/picture.ts"
+      - "packages/renderer/src/bake.ts"
+      - "packages/domain/src/goLive.ts"
+      - "apps/hub/src/live.ts"
+      - "apps/hub/src/routes.ts"
+      - "apps/hub/src/hub.ts"
+      - "apps/hub/src/hubevents.ts"
+      - "packages/live-state/src/index.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arms:
+    name: Picture arms @nightly (${{ matrix.hub }})
+    runs-on: ubuntu-24.04
+    # A backstop, not a budget: arm N judges under its own deadline (e2e/reportonly.ts); the other arms end on
+    # Playwright's test timeout. The 3840 timing of arms J, K and L (and N's lateness) is report-only, printed
+    # against main's (ADR 0017 O32); arm N 3840's memory check blocks at 950 MB (O34), and its other checks block. A
+    # report-only arm that times out still fails the job. The arms' windows are all renderer=2d and the specs launch
+    # Chromium without the SwiftShader GL switch themselves (e2e/chromiumargs.ts armLaunchArgs; O41/O72, Q202): this
+    # runner's plain headless shell would keep it and draw every 2D frame in SwiftShader's GPU process. The set-up
+    # takes 3 to 34 minutes (ci.yml).
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The LibreOffice hub's arms run on two CPUs, as the release gate runs them (taskset 0,1).
+          - hub: lo
+            spec: e2e/prerender-lo.spec.ts
+            cpus: "0,1"
+          # LibreOffice is installed on this runner too: the spec starts its hub without it (e2e/prerender-arms.ts).
+          - hub: no-lo
+            spec: e2e/prerender.spec.ts
+            cpus: ""
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: System tools for the media pipeline and bundled fonts
+        run: |
+          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      # The run must judge something: no @nightly test in the spec (a renamed tag or file) fails here, not green.
+      # The pattern ends the tag: "@nightly-lo" or a longer word does not count.
+      - name: The @nightly arms of ${{ matrix.spec }}
+        shell: bash
+        run: |
+          nproc
+          pnpm e2e --list --project=chromium --grep '@nightly(\s|$)' ${{ matrix.spec }} | tee nightly-list.txt
+          grep -Eq '^Total: [1-9][0-9]* tests? in' nightly-list.txt
+      # ORDO_CI is unset on purpose: the config's retries (1 under ORDO_CI) never apply here; --retries=0 says so too.
+      # --forbid-only: a test.only left in the file would run one arm and report green.
+      - name: Arms (retries 0)
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.cpus }}" ]; then PIN="taskset -c ${{ matrix.cpus }}"; else PIN=""; fi
+          $PIN pnpm e2e --project=chromium --grep '@nightly(\s|$)' --retries=0 --forbid-only --reporter=list,json,html ${{ matrix.spec }} 2>&1 | tee nightly-${{ matrix.hub }}.log
+          exit "${PIPESTATUS[0]}"
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/nightly-${{ matrix.hub }}.json
+          PLAYWRIGHT_HTML_OPEN: never
+      # A skipped arm (no LibreOffice, no WebGPU) is not a passed arm: listed, ran once and passed, all three.
+      - name: Every listed arm ran and passed
+        if: always()
+        shell: bash
+        run: node tools/arms-ran.mjs nightly-list.txt test-results/nightly-${{ matrix.hub }}.json
+      # Q130.a (owner): arm I on the LibreOffice hub failing in exactly the Q118 form within the wait-size limit is a
+      # stated outcome, not a red run (the arm prints one I-Q118 line per offender and passes); shown here as a
+      # warning so a rise in its rate is seen across nights. Any other arm I failure is red in the step above.
+      - name: Arm I's Q118 outcomes (stated, Q130.a)
+        if: always()
+        shell: bash
+        run: |
+          if grep -h 'I-Q118 ' nightly-${{ matrix.hub }}.log; then
+            echo "::warning title=Arm I Q118 form (Q130.a)::$(grep -c 'I-Q118 ' nightly-${{ matrix.hub }}.log) offender line(s); see the log"
+          fi
+      # Every run keeps its traces and printed figures (S1 residue, rank test, report-only outcomes): the PR and the
+      # release gate cite them.
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: nightly-${{ matrix.hub }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 14

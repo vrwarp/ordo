@@ -1,0 +1,18 @@
+jf5: (O11) every beat gap is counted as fresh: a warm generation's long gap is never seen as warm. Red: apps/output/src/watchdog.test.ts "O11: the longest beat gap of a generation, fresh and warm apart ..."; apps/output/src/picture-link.test.ts "O11: warm beat gaps are traced apart from fresh ones ...".
+Run: pnpm mutate jf5 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts -t O11
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > O11: warm beat gaps are traced apart from fresh ones, a new record only for a longer gap
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > O11: warm beat gaps are traced apart from fresh ones, a new record only for a longer gap
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > O11: the longest beat gap of a generation, fresh and warm apart \(a gap is fresh if it began before the first job end\)
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -214,7 +214,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
+       const rose = ev.liveWork !== undefined && ev.liveWork > s.liveWork;
+       // O11: the gap since the previous beat, fresh if it began before the generation's first job end.
+       const gap = s.firstBeatAt !== null ? ev.at - s.lastBeatAt : 0;
+-      const warmGap = s.warmAt !== null && s.warmAt <= s.lastBeatAt;
++      const warmGap = false && s.warmAt !== null && s.warmAt <= s.lastBeatAt;
+       // Q147: the gap is one one-turn draw when the newest draw lies in it and leaves at most a beat period of it.
+       const d = s.lastDraw;
+       const drawMs =

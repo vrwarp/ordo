@@ -465,6 +465,31 @@ function isBackground(o: SlideObject): boolean {
   return o.origin?.role === 'bg';
 }
 
+/**
+ * The slide a B1 stand-in draws (Q129 a: "text and colours, no photos"): `minimalSlide` with only its text objects
+ * (no WordArt bend or 3-D look), its tables and its page colour kept, every picture, video and other object left
+ * out, and no background picture; `empty` when it shows no text at all (no text object with visible characters
+ * and an opacity above 0, no table cell with any): such a stand-in is never drawn or flipped (Q131 a), the
+ * previous slide stays until the slide is ready. Pure.
+ */
+export function standInSlide(slide: Slide): { slide: Slide; empty: boolean } {
+  const min = minimalSlide(slide);
+  const objects: SlideObject[] = [];
+  let empty = true;
+  for (const o of objectsOf(min)) {
+    if (o.type === 'text') {
+      const { warp: _w, look3d: _l, ...plain } = o;
+      objects.push(plain);
+      if (o.text.trim() !== '' && (o.opacity ?? 1) > 0) empty = false;
+    } else if (o.type === 'shape') {
+      objects.push(o);
+      if (o.table?.cells.some((c) => (c?.text ?? '').trim() !== '')) empty = false;
+    }
+  }
+  const { backgroundMediaId: _bg, ...rest } = min;
+  return { slide: withLyric({ ...rest, objects }), empty };
+}
+
 function objectsOf(slide: Slide): SlideObject[] {
   return Array.isArray(slide?.objects) ? slide.objects : [];
 }

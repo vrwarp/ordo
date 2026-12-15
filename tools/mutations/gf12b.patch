@@ -1,0 +1,16 @@
+gf12b: a removal that reached IndexedDB leaves its mark behind. Red: the reload-after-Save unit test's mark check.
+Run: pnpm mutate gf12b -- npx vitest run apps/operator/test/unsavedDrafts.test.ts
+Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a reload right after Save does not offer the saved draft back, though the journal removal had not landed
+
+diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/draftJournal.ts
+index 67a4b1d..f90531b 100644
+--- a/apps/operator/src/state/draftJournal.ts
++++ b/apps/operator/src/state/draftJournal.ts
+@@ -170,7 +170,6 @@ function enqueueCommit(): Promise<void> {
+       for (const [k, v] of batch) {
+         await store.set(k, v);
+       }
+-      clearMarks(removed);
+     } catch {
+       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
+     }

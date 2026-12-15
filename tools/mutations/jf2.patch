@@ -1,0 +1,19 @@
+jf2: (Q139 removed) a fresh asset-worker generation is judged SILENT at the warm limit (160 ms at 1080) like a warm one. Red: apps/output/src/watchdog.test.ts "Q139: a fresh generation is SILENT at 400 ms ..." and "... respawned generation is fresh again ..."; apps/output/src/picture-link.test.ts "Q139: a fresh generation is SILENT only at 400 ms ..." (restart at the first GO).
+Run: pnpm mutate jf2 -- npx vitest run apps/output/src/watchdog.test.ts apps/output/src/picture-link.test.ts -t Q139
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 160 ms \(the stall record says which\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q139: a fresh generation that never beats again is still caught, at 400 ms
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q139: a fresh generation is SILENT only at 400 ms until its first job ends, then at 160 ms \(the stall record says which\)
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+index 1fd416b..9e7eea1 100644
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -368,7 +368,7 @@ export function judge(
+   if (since === null) return out('ok', 'none');
+   // Q146: after a cancelled SILENT ping the silence counts from the cancel at the earliest.
+   const silentFor = q.now - Math.max(since, state.quietFrom);
+-  const silentLimit = state.warmAt === null ? state.freshMs : state.silentMs;
++  const silentLimit = state.warmAt === null ? state.silentMs : state.silentMs;
+   // O15: HUNG only while a counted job (live and started) is out. O4: HUNG is "beats but no progress": a thread
+   // that has not beaten for the warm limit is in one long turn, judged by SILENT alone (on a fresh generation that
+   // is the Q145 grace; on a warm one SILENT's limit is reached first anyway).

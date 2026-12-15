@@ -1,0 +1,17 @@
+gf9d: a new live stack version (a flip, a refresh in place) counts as unchanged. Red: engine.idle.test.ts cut and refresh.
+Run: pnpm mutate gf9d -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws a cut, then leaves the canvas showing it while nothing changes
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws new content of the live key \(a refresh in place\)
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 364be7e..ec62525 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -656,7 +656,6 @@ export class RenderEngine {
+     for (let i = 0; i < this.layers.length; i++) {
+       const l = this.layers[i]!;
+       if (l.fading || l.refading || this.drawnFade[i] === 1) return false;
+-      if (l.live !== this.drawnLive[i] || l.liveStack.version !== this.drawnVersion[i]) return false;
+     }
+     const v = this.video;
+     for (let i = 0; i < MAX_VIDEO_SLOTS; i++)

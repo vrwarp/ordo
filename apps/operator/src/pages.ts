@@ -223,8 +223,9 @@ export function gateState(
 
 /**
  * Load the failed chunks again; if one still fails and reloading is safe, reload the page. Chromium (the venue
- * PC's browser) keeps a failed dynamic import for the life of the document and never fetches it again, so a
- * Retry that only imports again can never succeed there (review of P0, measured; WebKit fetches again). The
+ * PC's browser) up to at least 153 keeps a failed dynamic import for the life of the document and never fetches it
+ * again, so a Retry that only imports again can never succeed there (review of P0, measured; WebKit and Chromium 158
+ * fetch again, and the import itself then succeeds: e2e/split-full.spec.ts (g)). The
  * reload happens only when the hub answers (`reachable`: a reload while it is down would leave the browser's
  * own error page) and `safe` says so (no service runs from this page). 'held': a chunk still fails and a
  * service runs from this page, so it did not reload (the page's error says so: PageHost); 'failed': the hub

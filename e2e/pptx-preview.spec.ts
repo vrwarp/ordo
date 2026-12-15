@@ -49,9 +49,8 @@ test('a PowerPoint sent with renderer=pptx-preview is drawn by pptx-preview', as
   );
   writeFileSync(deck, (await p.write({ outputType: 'nodebuffer' })) as Buffer);
 
-  const before = process.env.ORDO_CHROMIUM;
-  process.env.ORDO_CHROMIUM = chromium.executablePath();
   const hub = HubProcess.fresh(PORT);
+  hub.env.ORDO_CHROMIUM = chromium.executablePath();
   await hub.start();
   try {
     await login(page, `http://op.localhost:${PORT}`);
@@ -102,8 +101,6 @@ test('a PowerPoint sent with renderer=pptx-preview is drawn by pptx-preview', as
     await expect(page.getByText(/^done$/).first()).toBeVisible({ timeout: 15_000 });
   } finally {
     hub.kill();
-    if (before === undefined) delete process.env.ORDO_CHROMIUM;
-    else process.env.ORDO_CHROMIUM = before;
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -115,10 +112,11 @@ test('a PowerPoint sent with renderer=pptx-preview is drawn by pptx-preview', as
  */
 test('without LibreOffice the import screen offers editable slides only', async ({ page }) => {
   test.setTimeout(120_000);
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
   const LITE_PORT = portOf('pptx-preview', 1);
   const hub = HubProcess.fresh(LITE_PORT);
+  hub.env.ORDO_LIBREOFFICE = 'off';
+  // pictures on, the shipped default (Q120), pinned: an exported ORDO_PRERENDER does not change this spec
+  hub.env.ORDO_PRERENDER = 'on';
   await hub.start();
   try {
     await login(page, `http://op.localhost:${LITE_PORT}`);
@@ -151,7 +149,5 @@ test('without LibreOffice the import screen offers editable slides only', async 
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('libreoffice_unavailable');
   } finally {
     hub.kill();
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
   }
 });

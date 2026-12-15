@@ -1,7 +1,8 @@
 import { DEMO, ensureDemoHub, registerWindowProbe } from '@ordo/client';
 import { OutputHost } from './host.ts';
-import { outputSwitches } from './switches.ts';
+import { outputResolution, outputSwitches } from './switches.ts';
 import type { ChaosHooks } from './host-protocol.ts';
+import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
 import './style.css';
 import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
 
@@ -9,10 +10,11 @@ import { type WakeSentinel, WakeLockKeeper } from './wakelock.ts';
  * Output window entry: the thin main thread (design/25). URL: `?output=<id>&token=<token>` (plus `&out=K`
  * in path mode). Test hooks: `?test=1` writes the live slide cue index into the top-left pixel and exposes
  * `__ordo.chaos`; `?renderer=2d` forces the Canvas 2D compositor and `?renderer=webgpu` keeps WebGPU on a
- * software adapter (SwiftShader), which otherwise gets Canvas 2D; `?res=1280x720` overrides the render
- * resolution. Venue troubleshooting switches for drawing (switches.ts, design/14 "Late units"): `?late=next`,
- * `?warm=off`, `?effects=base`; in test mode `?unitTurnMs=` slows unit turns. Everything that is not DOM runs in
- * the link worker (link.worker.ts).
+ * software adapter (SwiftShader), which otherwise gets Canvas 2D. The render size is 1920x1080 whatever the
+ * display's pixel ratio (Q105.a; less on a screen with fewer device pixels, 16:9 inside it), and `?res=3840x2160`
+ * (320x180 to 7680x4320) overrides it (switches.ts `outputResolution`). Venue troubleshooting switches for drawing
+ * (switches.ts, design/14 "Late units"): `?late=next`, `?warm=off`, `?effects=base`; in test mode `?unitTurnMs=`
+ * slows unit turns. Everything that is not DOM runs in the link worker (link.worker.ts).
  */
 
 const q = new URLSearchParams(location.search);
@@ -23,23 +25,14 @@ const testMode = import.meta.env.MODE === 'test' || q.get('test') === '1';
 const switches = outputSwitches(q, testMode);
 for (const s of switches.refused) console.warn(`[ordo] ?${s} works only in test mode; ignored`);
 
-function resolution(): { width: number; height: number } {
-  const m = /^(\d{2,5})x(\d{2,5})$/.exec(q.get('res') ?? '');
-  if (m) return { width: Number(m[1]), height: Number(m[2]) };
-  // Render at the screen's device resolution in 16:9 (the logical canvas), capped at 4K.
-  const dpr = window.devicePixelRatio || 1;
-  const sw = Math.round((screen.width || window.innerWidth) * dpr);
-  const sh = Math.round((screen.height || window.innerHeight) * dpr);
-  let width = Math.min(3840, Math.max(320, sw));
-  let height = Math.round((width * 9) / 16);
-  if (height > sh && sh > 0) {
-    height = Math.max(180, Math.min(2160, sh));
-    width = Math.round((height * 16) / 9);
-  }
-  return { width: width - (width % 2), height: height - (height % 2) };
-}
-
-const { width, height } = resolution();
+// 1920x1080 by default whatever the pixel ratio (Q105.a), 16:9 inside the screen; `?res=WxH` overrides.
+const { width, height, refusedRes } = outputResolution(
+  q.get('res'),
+  { width: screen.width || window.innerWidth, height: screen.height || window.innerHeight },
+  window.devicePixelRatio || 1,
+);
+if (refusedRes !== undefined)
+  console.warn(`[ordo] ?res=${refusedRes} is not a size from 320x180 to 7680x4320; using the default`);
 const canvas = document.getElementById('out') as HTMLCanvasElement;
 const hold = document.getElementById('hold') as HTMLCanvasElement;
 const mediaBox = document.getElementById('media') as HTMLElement;
@@ -56,6 +49,8 @@ const host = new OutputHost({
   forceCanvas2d: switches.forceCanvas2d,
   allowFallbackAdapter: switches.allowFallbackAdapter,
   drawing: switches.drawing,
+  picture: switches.picture,
+  armH: switches.armH,
 });
 
 declare global {
@@ -66,6 +61,11 @@ declare global {
       state(): Record<string, unknown>;
       host: OutputHost;
       chaos?: ChaosHooks;
+      /** B1 test mode only: the link trace and the render flip ring (e2e/armhelpers.ts `snap`). */
+      trace?: () => Promise<LinkTraceSnapshot>;
+      ring?: () => Promise<RingSnapshot>;
+      /** B1 test mode only: the workers' bitmap counters (e2e/armhelpers.ts `bitmapCounts`). */
+      bitmapCounts?: OutputHost['bitmapCounts'];
     };
   }
 }
@@ -74,6 +74,9 @@ window.__ordo = {
   state: () => host.state(),
   host,
   chaos: testMode ? host.chaos() : undefined,
+  trace: testMode ? () => host.trace() : undefined,
+  ring: testMode ? () => host.ring() : undefined,
+  bitmapCounts: testMode ? () => host.bitmapCounts() : undefined,
 };
 
 // The GitHub Pages demo answers the hub's API from a service worker at the site root (apps/demo): start

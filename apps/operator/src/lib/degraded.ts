@@ -8,8 +8,40 @@ export type DegradedSummary = {
    * incomplete (a PowerPoint slide LibreOffice is still drawing), with a label the operator recognises and
    * the kind the banner groups them by (`degradedKind`).
    */
-  cues: { cueIndex: number; label: string; reason: string; kind: DegradedKind }[];
+  cues: { cueIndex: number; label: string; reason: string; kind: DegradedKind; group: BannerGroup }[];
 };
+
+/** The groups the live banner shows cue rows in (DegradedBanner.tsx), in its order. */
+export const BANNER_GROUPS = ['empty', 'media', 'drawing', 'other'] as const;
+export type BannerGroup = (typeof BANNER_GROUPS)[number];
+
+/**
+ * The banner group of a row's kind: every kind has one, so no line goLive writes is left out of the banner. A
+ * pre-rendered slide without its picture (W33, design/29 §3: critical, never blocks) and a missing slide file (W40) are
+ * shown with their own words under "went live with a warning".
+ */
+export function bannerGroup(kind: DegradedKind): BannerGroup {
+  return kind === 'picture' || kind === 'slideFile' ? 'other' : kind;
+}
+
+const slides = (n: number) => (n === 1 ? 'One slide' : `${n} slides`);
+
+/**
+ * The title of a banner group over its `n` cue rows (DegradedBanner.tsx). The group 'other' carries no count: a row
+ * may stand for several slides (a W33 line is one per presentation and names its own count).
+ */
+export function bannerTitle(group: BannerGroup, n: number): string {
+  switch (group) {
+    case 'empty':
+      return `${slides(n)} could not be shown and ${n === 1 ? 'was' : 'were'} replaced with an empty slide:`;
+    case 'media':
+      return `${slides(n)} went live without media that is not ready:`;
+    case 'drawing':
+      return `${slides(n)} from PowerPoint ${n === 1 ? 'is' : 'are'} not fully drawn yet:`;
+    default:
+      return 'Went live with a warning:';
+  }
+}
 
 /**
  * What the hub quarantined at goLive (design/25), in the operator's words. Empty when nothing was degraded.
@@ -29,7 +61,8 @@ export function summarizeDegraded(
     .map((d) => {
       const c = cues[d.cueIndex];
       const where = c ? `${c.sectionLabel ? c.sectionLabel + ': ' : ''}${c.label}` : `cue ${d.cueIndex + 1}`;
-      return { cueIndex: d.cueIndex, label: where, reason: d.reason, kind: degradedKind(d.reason) };
+      const kind = degradedKind(d.reason);
+      return { cueIndex: d.cueIndex, label: where, reason: d.reason, kind, group: bannerGroup(kind) };
     });
   return { service, cues: cueRows };
 }

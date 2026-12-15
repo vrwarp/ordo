@@ -143,6 +143,16 @@ describe('budgets map every red state to one action', () => {
     for (const b of Object.values(BUDGET_INFO)) expect(items).toContain(b.checklist);
     expect(items).toContain(CORE_GAVE_UP.checklist);
   });
+
+  it('tells the operator to leave ordo open before the service so it can make pictures (Q133), before Go live', () => {
+    const before = buildChecklist(EMPTY_SETTINGS, 'http://op').find(
+      (s) => s.title === 'Before the service',
+    )!.items;
+    const line =
+      'After importing or editing slides, leave ordo open on this computer for a few minutes before the service so it can make pictures.';
+    expect(before).toContain(line);
+    expect(before.indexOf(line)).toBeLessThan(before.findIndex((i) => i.includes('press Go live')));
+  });
 });
 
 /** A fake Worker: records posts; `ack` answers like the core would. */

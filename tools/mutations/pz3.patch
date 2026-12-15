@@ -1,0 +1,16 @@
+pz3: while the page does not paint the no-frame check keeps its count: at the first painted tick after a pause it restarts a healthy render worker (Answers13). Red: apps/output/src/link-core.test.ts (Answers13 painting case).
+Run: pnpm mutate pz3 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core > Answers13: after the page stopped painting, a renderer gets 3 s from the resume to present again
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index e52978c..fb02606 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -3192,7 +3192,6 @@ export class LinkCore {
+     // A page that does not paint gives the renderer no frame to present: nothing is judged, and the count starts
+     // again when it paints (Answers13: a renderer restarted at the first painted tick after a pause).
+     if (!painting) {
+-      this.presentedSeen.at = now;
+       return;
+     }
+     if (now - this.renderStartedAt < RENDER_GRACE_MS || this.compositor === 'none') return;

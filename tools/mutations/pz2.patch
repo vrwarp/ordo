@@ -1,0 +1,17 @@
+pz2: after a pause the no-frame check counts a silent render worker's silence from its last telemetry, not from the resume: it acts before the supervisor's restart is due (Answers13). Red: apps/output/src/link-core.test.ts (Answers13 pause case, the silent clause).
+Run: pnpm mutate pz2 -- npx vitest run apps/output/src/link-core.test.ts
+Expect: apps/output/src/link-core\.test\.ts > link worker core > Answers13 \(arm M reload, never flipped\): a pause of the whole page is not a stuck renderer; the check judges again from the resume
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index bac6a8c..66c9c64 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -3195,7 +3195,7 @@ export class LinkCore {
+     // its last heartbeat, about when this check would. A restart from here raced that one and counted a crash
+     // as a stall, so a second crash within STALL_RELOAD_WINDOW_MS reloaded the window (chaos-output e2e under
+     // load). Wait for the supervisor; act only once its restart is overdue.
+-    const silent = now - Math.max(this.renderTelAt, this.renderResumedAt);
++    const silent = now - this.renderTelAt;
+     if (silent >= RENDER_SILENT_MS && silent < RENDER_RESTART_DUE_MS) return;
+     this.presentedSeen.at = now;
+     this.stallRestarts = this.stallRestarts.filter((t) => now - t < STALL_RELOAD_WINDOW_MS);

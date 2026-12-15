@@ -4,7 +4,8 @@
  * picture rows of each presentation; a bundle without them still prepares.
  */
 import { type Presentation, type ResolvedPlaylist, degradedKind, newId } from '@ordo/domain';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cpuPool } from '../src/pool.ts';
 import { prepareGoLive } from '../src/golive-worker.ts';
 import { HEADER_INTERNAL } from '../src/http.ts';
 import { EDIT_PIN, login, OPERATE_PIN, startHub, type TestHub } from './helpers.ts';
@@ -18,6 +19,7 @@ const SHAPE_FILE = 'e'.repeat(64);
 let hub: TestHub | undefined;
 let tp: TwoProcesses | undefined;
 afterEach(async () => {
+  vi.restoreAllMocks();
   await hub?.cleanup();
   await tp?.close();
   hub = tp = undefined;
@@ -108,18 +110,17 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
     const files = Object.keys(b.files ?? {});
     // CHANGED EXPECTATION (store-2 step 3b, SU6): the pages of the slide file are not listed while GOLIVE_SLIDE_PAGES is off
     // (no screen reads one); `slideHeads` below still names them. Before: the pages were in `files`.
-    for (const h of [s.f.name, SHAPE_FILE, s.pictures[3840], s.pictures[1920]]) expect(files, h).toContain(h);
+    for (const h of [s.f.name, SHAPE_FILE, s.pictures[1920]]) expect(files, h).toContain(h);
+    // CHANGED EXPECTATION (owner, 4K uploads a): the hub lists only 1920 rows to screens; a stored 3840 picture is not listed.
+    expect(files).not.toContain(s.pictures[3840]);
     for (const page of s.f.pages.head.pages) expect(files, page).not.toContain(page);
     expect(files).not.toContain(s.pictures[640]);
     expect(b.files![s.f.name]).toMatchObject({ hash: s.f.name, mime: 'application/json' });
     expect(b.slideHeads).toEqual({ [s.f.name]: { pages: s.f.pages.head.pages } });
     expect(b.prerenderKeys).toEqual({ [s.p.id]: [s.key] });
-    expect(b.prerenders![s.p.id]!.map((r) => [r.slideId, r.key, r.size, r.file.hash]).sort()).toEqual(
-      [
-        ['geo', s.key, 1920, s.pictures[1920]],
-        ['geo', s.key, 3840, s.pictures[3840]],
-      ].sort(),
-    );
+    expect(b.prerenders![s.p.id]!.map((r) => [r.slideId, r.key, r.size, r.file.hash])).toEqual([
+      ['geo', s.key, 1920, s.pictures[1920]],
+    ]);
     // a presentation with no record adds nothing: the bundle has none of the new fields
     const ed = await login(tp.base, EDIT_PIN);
     const plain = await ed.json<Presentation>('/presentations', {
@@ -155,15 +156,14 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
     const r = JSON.parse(dec.decode(out.buffer)) as ResolvedPlaylist;
     const listed = (r.geoms ?? []).map((g) => g.hash);
     // CHANGED EXPECTATION (SU6): no pages in the copy's geoms while GOLIVE_SLIDE_PAGES is off (they were listed before).
-    for (const h of [s.f.name, s.pictures[3840], s.pictures[1920]]) expect(listed, h).toContain(h);
+    for (const h of [s.f.name, s.pictures[1920]]) expect(listed, h).toContain(h);
+    // CHANGED EXPECTATION (owner, 4K uploads a): the hub lists only 1920 rows to screens; a stored 3840 picture is not listed.
+    expect(listed).not.toContain(s.pictures[3840]);
     for (const page of s.f.pages.head.pages) expect(listed, page).not.toContain(page);
     expect(r.prerenderKeys).toEqual([s.key]);
-    expect(r.prerenders?.map((p) => [p.slideId, p.key, p.size, p.file]).sort()).toEqual(
-      [
-        ['geo', s.key, 1920, s.pictures[1920]],
-        ['geo', s.key, 3840, s.pictures[3840]],
-      ].sort(),
-    );
+    expect(r.prerenders?.map((p) => [p.slideId, p.key, p.size, p.file])).toEqual([
+      ['geo', s.key, 1920, s.pictures[1920]],
+    ]);
     expect((r.degraded ?? []).filter((d) => degradedKind(d.reason) === 'slideFile')).toEqual([]);
     // the head the hub does not list: the slide's full copy is missing (the list, never the words). CHANGED EXPECTATION (SU6): a
     // missing PAGE is no longer noticed here while GOLIVE_SLIDE_PAGES is off (no screen reads a page); before, it said W40.
@@ -202,22 +202,64 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
     };
     const ins = db.prepare(
       `INSERT INTO prerenders (presentation_id, key, size, slide_id, standby_id, version, kind, hash, mime, bytes, w, h, opaque, made_by, made_role, last_rev, created_at)
-       VALUES (?, ?, ?, 'geo', ?, 1, 'slide', ?, 'image/png', 9, 3840, 2160, 1, NULL, 'edit', 1, ?)`,
+       VALUES (?, ?, ?, 'geo', ?, 1, 'slide', ?, 'image/png', 9, 1920, 1080, 1, NULL, 'edit', 1, ?)`,
     );
-    ins.run(s.p.id, '1'.repeat(64), 3840, cur.standby_id, file('1'), 100);
-    ins.run(s.p.id, '2'.repeat(64), 3840, cur.standby_id, file('2'), 200); // newer stand-by of the same slide and size
-    ins.run(s.p.id, '3'.repeat(64), 3840, 'f'.repeat(64), file('3'), 300); // neither current nor a stand-by
+    ins.run(s.p.id, '1'.repeat(64), 1920, cur.standby_id, file('1'), 100);
+    ins.run(s.p.id, '2'.repeat(64), 1920, cur.standby_id, file('2'), 200); // newer stand-by of the same slide and size
+    ins.run(s.p.id, '3'.repeat(64), 1920, 'f'.repeat(64), file('3'), 300); // neither current nor a stand-by
     const b = await bundleOf(tp, s.playlistId);
     expect(b.prerenders![s.p.id]).toMatchObject([
-      { slideId: 'geo', key: '2'.repeat(64), size: 3840, standby: true },
+      { slideId: 'geo', key: '2'.repeat(64), size: 1920, standby: true },
     ]);
     expect(Object.keys(b.files!)).toContain(file('2'));
     expect(Object.keys(b.files!)).not.toContain(file('3'));
     // the current key's own picture beats any stand-by
-    ins.run(s.p.id, s.key, 3840, cur.standby_id, file('4'), 50);
+    ins.run(s.p.id, s.key, 1920, cur.standby_id, file('4'), 50);
     const c = await bundleOf(tp, s.playlistId);
-    expect(c.prerenders![s.p.id]).toMatchObject([{ key: s.key, size: 3840 }]);
+    expect(c.prerenders![s.p.id]).toMatchObject([{ key: s.key, size: 1920 }]);
     expect(c.prerenders![s.p.id]![0]!.standby).toBeUndefined();
+  });
+});
+
+describe('the bundle route and the picture keys (two processes)', () => {
+  const inter = (t: TwoProcesses) => {
+    const f = t.lib.lib.upsertFont({
+      family: 'Inter',
+      weight: 400,
+      style: 'normal',
+      file: { hash: 'e'.repeat(64), bytes: 10, mime: 'font/ttf', path: `fonts/${'e'.repeat(64)}.ttf` },
+      source: 'upload',
+    });
+    t.lib.lib.emit([{ kind: 'font', id: f.id, entity: f }]);
+  };
+  const addFile = (h: string) =>
+    tp!.lib.lib.addFile({
+      hash: h,
+      bytes: 40,
+      mime: 'application/json',
+      path: `media/${h.slice(0, 2)}/${h}.json`,
+    });
+
+  it('Go live right after a font upload serves the new key, not the old picture as the slide\u2019s own', async () => {
+    tp = await twoProcesses();
+    const s = await seed(tp.base, addFile);
+    inter(tp);
+    const b = await bundleOf(tp, s.playlistId);
+    expect(b.prerenderKeys?.[s.p.id]).toHaveLength(1);
+    expect(b.prerenderKeys?.[s.p.id]?.[0]).not.toBe(s.key);
+    // the old key's picture is at most a stand-by
+    expect((b.prerenders?.[s.p.id] ?? []).every((r) => r.standby === true)).toBe(true);
+  });
+
+  it('lists no key and no picture of a presentation it could not fill, and keeps its head', async () => {
+    tp = await twoProcesses();
+    const s = await seed(tp.base, addFile);
+    vi.spyOn(cpuPool(), 'run').mockRejectedValue(new Error('pool down'));
+    inter(tp);
+    const b = await bundleOf(tp, s.playlistId);
+    expect(b.prerenderKeys?.[s.p.id]).toBeUndefined();
+    expect(b.prerenders?.[s.p.id]).toBeUndefined();
+    expect(b.slideHeads?.[s.f.name]).toBeDefined();
   });
 });
 
@@ -238,10 +280,12 @@ describe('the in-process source (GL5)', () => {
     const r = st.state.resolved;
     const listed = (r.geoms ?? []).map((g) => g.hash);
     // CHANGED EXPECTATION (SU6): no pages while GOLIVE_SLIDE_PAGES is off (they were listed before).
-    for (const h of [s.f.name, s.pictures[3840], s.pictures[1920]]) expect(listed, h).toContain(h);
+    for (const h of [s.f.name, s.pictures[1920]]) expect(listed, h).toContain(h);
+    // CHANGED EXPECTATION (owner, 4K uploads a): the hub lists only 1920 rows to screens; a stored 3840 picture is not listed.
+    expect(listed).not.toContain(s.pictures[3840]);
     for (const page of s.f.pages.head.pages) expect(listed, page).not.toContain(page);
     expect(listed).not.toContain(s.pictures[640]);
     expect(r.prerenderKeys).toEqual([s.key]);
-    expect(r.prerenders).toHaveLength(2);
+    expect(r.prerenders).toHaveLength(1);
   });
 });

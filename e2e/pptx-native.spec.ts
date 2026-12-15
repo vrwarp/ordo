@@ -12,9 +12,10 @@ import {
   capture,
   diffShare,
   importPptx,
+  liteHub,
   liveEvent,
-  type OutputRec,
   outputFaces,
+  type OutputRec,
   pptxHub,
   roleWindow,
   settledOn,
@@ -24,6 +25,7 @@ import {
 } from './pptxlive.ts';
 import { TEXT_DECK, textDeck, VERSE_TEXT, VERSES } from './pptxdecks.ts';
 import { portOf } from './ports.ts';
+import { TAG_3840 } from './wide.ts';
 
 /**
  * A PowerPoint deck imported as editable slides, end to end (design/27 §14.12; §15 M3 exit): a synthetic
@@ -70,9 +72,9 @@ type Presentation = { id: string; title: string; kind: string; sections: { slide
 type Cue = { index: number; label: string; hidden?: boolean; slideId?: string };
 type Live = { live?: number; cues: Cue[] };
 
-test('an imported PowerPoint deck draws like the harness, shows its text everywhere and skips its hidden slide', async ({
-  context,
-}) => {
+test('an imported PowerPoint deck draws like the harness, shows its text everywhere and skips its hidden slide', {
+  tag: TAG_3840,
+}, async ({ context }) => {
   test.setTimeout(420_000);
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
@@ -423,16 +425,16 @@ test.describe('without LibreOffice on the hub (ORDO_LIBREOFFICE=off)', () => {
     });
     writeFileSync(deck, (await p.write({ outputType: 'nodebuffer' })) as Buffer);
 
-    const before = process.env.ORDO_LIBREOFFICE;
-    process.env.ORDO_LIBREOFFICE = 'off';
-    const hub = await pptxHub(LITE_PORT);
+    const hub = await liteHub(LITE_PORT, 'on');
     try {
       const a = await hubApi(LITE_PORT);
-      const caps = await apiJson<{ libreoffice: { state: string }; pptx: Record<string, boolean> }>(
-        a,
-        'capabilities',
-      );
+      const caps = await apiJson<{
+        libreoffice: { state: string };
+        pptx: Record<string, boolean>;
+        prerender: { state: string };
+      }>(a, 'capabilities');
       expect(caps.libreoffice.state).toBe('off');
+      expect(caps.prerender.state).toBe('on');
       expect(caps.pptx).toMatchObject({ pictures: false, reference: false, art: false });
 
       await login(page, `http://op.localhost:${LITE_PORT}`);
@@ -466,8 +468,6 @@ test.describe('without LibreOffice on the hub (ORDO_LIBREOFFICE=off)', () => {
       expect(slides[1]!.objects.some((o) => o.text === 'Giving this year')).toBe(true);
     } finally {
       hub.kill();
-      if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-      else process.env.ORDO_LIBREOFFICE = before;
     }
   });
 });

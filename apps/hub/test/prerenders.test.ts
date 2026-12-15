@@ -3,11 +3,14 @@
  * loop) and BU2 (the budget) in their own steps. The pictures are real PNGs and WebPs made by a few lines of zlib
  * and RIFF writing; the keys are the hub's own rows.
  */
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
 import { newId, type Presentation } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COLLECT_DELAY_DAYS, Collector } from '../src/collect.ts';
+import { PrerenderStore } from '../src/prerenders.ts';
 import { GIB } from '../src/diskfloor.ts';
 import {
   byType,
@@ -265,6 +268,46 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
     );
   });
 
+  it('refuses a malformed key or size on "Make picture again" and deletes nothing (PP6)', async () => {
+    const { ed, p, key } = await setup();
+    await put(ed, p.id, key, small(), 640);
+    await put(ed, p.id, key, makePng(1920, 1080), 1920);
+    const del = (k: string, q = '') =>
+      ed.fetch(`/presentations/${p.id}/prerenders/${k}${q}`, { method: 'DELETE' });
+    for (const [k, q, code] of [
+      [key, '?size=abc', 'bad_size'],
+      [key, '?size=100', 'bad_size'],
+      [key, '?size=', 'bad_size'],
+      ['zz', '', 'bad_key'],
+    ] as const) {
+      const r = await del(k, q);
+      expect(r.status, `${k} ${q}`).toBe(400);
+      expect((await refusal(r)).code).toBe(code);
+    }
+    expect(picRows(p.id)).toHaveLength(2);
+    expect((await del(key, '?size=640')).status).toBe(204);
+    expect(picRows(p.id).map((r) => r.size)).toEqual([1920]);
+    expect((await del(key)).status).toBe(204);
+    expect(picRows(p.id)).toEqual([]);
+  });
+
+  it('leaves a failure alone when the presentation named has not the key (PP6)', async () => {
+    const { ed, p, key } = await setup();
+    const other = await ed.json<Presentation>('/presentations', {
+      method: 'POST',
+      json: presentationOf([bigSlide('x', 3)], 'Other'),
+    });
+    await ed.fetch(`/presentations/${p.id}/prerenders/${key}/failed`, {
+      method: 'POST',
+      json: { reason: 'r' },
+    });
+    expect(
+      (await ed.fetch(`/presentations/${other.id}/prerenders/${key}`, { method: 'DELETE' })).status,
+    ).toBe(204);
+    const list = await ed.json<{ failures: { key: string }[] }>(`/presentations/${p.id}/prerenders`);
+    expect(list.failures.map((f) => f.key)).toEqual([key]);
+  });
+
   it('answers 423 to "Make picture again" while the presentation is live-locked (PP6)', async () => {
     const { ed, op, p, key } = await setup();
     await put(ed, p.id, key, small());
@@ -404,6 +447,27 @@ describe('while a service is live (PP4)', () => {
     expect((await put(ed, q.id, keyQ, small())).status).toBe(201);
     expect(seen).toHaveLength(1);
   });
+  it('lists and announces only the 1920 picture: a 3840 one is stored and stays out of the service (4K uploads a)', async () => {
+    const { ed, op, p, key } = await setup();
+    const seen: { size: number }[] = [];
+    hub!.prerenders.onAccepted((e) => seen.push(e));
+    // idle: the 3840 PUT is still accepted and stored
+    expect((await put(ed, p.id, key, makePng(3840, 2160), 3840)).status).toBe(201);
+    expect(picRows(p.id).map((r) => r.size)).toEqual([3840]);
+    const g = hub!.lib.prerenderIndex.goLive(p.id, (h) => hub!.lib.getFile(h));
+    expect(g.rows).toEqual([]);
+    expect(g.keys).toEqual([key]);
+    const pl = await ed.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
+    });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    const live = await op.json<{ state: { resolved?: { prerenders?: { size: number }[] } } }>('/live');
+    expect(live.state.resolved?.prerenders ?? []).toEqual([]);
+    // the 1920 one is announced; the 3840 one never is
+    expect((await put(ed, p.id, key, makePng(1920, 1080), 1920)).status).toBe(201);
+    expect(seen.map((e) => e.size)).toEqual([1920]);
+  });
 });
 
 describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
@@ -430,6 +494,43 @@ describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
     expect(after.state.prerendered).toEqual([
       { presentationId: p.id, slideId: 'big', key, size: 1920, file },
     ]);
+  });
+
+  it('spends no seq on a picture the service already has', async () => {
+    const { op, p, key } = await live();
+    const { applyHubEvent } = await import('../src/hubevents.ts');
+    const ev = {
+      k: 'prerender.add',
+      presentationId: p.id,
+      slideId: 'big',
+      key,
+      size: 1920,
+      file: 'b'.repeat(64),
+    };
+    const before = await state(op);
+    expect(applyHubEvent(hub!.live, ev)).toBe(before.seq + 1);
+    // the same picture again (a baker's retry answered with the stored file): nothing moves
+    expect(applyHubEvent(hub!.live, ev)).toBeUndefined();
+    expect((await state(op)).seq).toBe(before.seq + 1);
+    // another file for the same slide and size is news
+    expect(applyHubEvent(hub!.live, { ...ev, file: 'c'.repeat(64) })).toBe(before.seq + 2);
+  });
+
+  it('spends no seq on a picture the goLive already listed', async () => {
+    const s = await setup();
+    const r = await put(s.ed, s.p.id, s.key, makePng(1920, 1080), 1920);
+    const file = ((await r.json()) as { hash: string }).hash;
+    const pl = await s.ed.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: s.p.id }] },
+    });
+    await s.op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    const { applyHubEvent } = await import('../src/hubevents.ts');
+    const before = await state(s.op);
+    const ev = { k: 'prerender.add', presentationId: s.p.id, slideId: 'big', key: s.key, size: 1920, file };
+    expect(applyHubEvent(hub!.live, ev)).toBeUndefined();
+    expect((await state(s.op)).seq).toBe(before.seq);
+    expect((await state(s.op)).state.prerendered).toBeUndefined();
   });
 
   it('applies nothing and moves no seq for a key or a slide the service does not have (PA1)', async () => {
@@ -719,5 +820,137 @@ describe('the budget (BU2-BU4)', () => {
     t.now += COLLECT_DELAY_DAYS * 86_400_000;
     await c.run();
     for (const h of [f.name, ...f.pages.head.pages]) expect(hub.lib.getFile(h), h).toBeUndefined();
+  });
+});
+
+describe('a picture against Go live', () => {
+  const goLiveWith = async (ed: Client, op: Client, ...ids: string[]) => {
+    const pl = await ed.json<{ id: string }>('/playlists', {
+      method: 'POST',
+      json: {
+        name: 'S',
+        items: ids.map((presentationId) => ({ id: newId(), kind: 'presentation', presentationId })),
+      },
+    });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+  };
+  /** A PUT through the store whose body ends only when `end()` is called. */
+  const held = (id: string, key: string, body: Buffer, role: 'operate' | 'edit' = 'operate') => {
+    const s = new PassThrough();
+    s.write(body.subarray(0, 100));
+    const result = hub!.prerenders.put(id, key, 1920, s, { role }).then(
+      (r) => r,
+      (e: { status?: number; code?: string }) => ({ status: e.status ?? 0, body: { code: e.code } }),
+    );
+    return {
+      result,
+      end: () => {
+        s.end(body.subarray(100));
+      },
+    };
+  };
+  const liveState = async (op: Client) =>
+    await op.json<{
+      seq: number;
+      state: { prerendered?: { slideId: string; size: number; file: string }[] };
+    }>('/live');
+
+  it('announces a picture whose upload began before Go live and ended after', async () => {
+    const { ed, op, p, key } = await setup();
+    const seen: { size: number }[] = [];
+    hub!.prerenders.onAccepted((e) => seen.push(e));
+    const up = held(p.id, key, makePng(1920, 1080, { seed: 3 }));
+    await sleep(50);
+    await goLiveWith(ed, op, p.id);
+    up.end();
+    expect((await up.result).status).toBe(201);
+    expect(seen.map((e) => e.size)).toEqual([1920]);
+    expect((await liveState(op)).state.prerendered?.map((x) => x.slideId)).toEqual(['big']);
+  });
+
+  it('answers a retry during the service with the stored picture and tells the service', async () => {
+    const { ed, op, p, key } = await setup();
+    await goLiveWith(ed, op, p.id);
+    const seen: unknown[] = [];
+    hub!.prerenders.onAccepted((e) => seen.push(e));
+    expect((await put(ed, p.id, key, makePng(1920, 1080), 1920)).status).toBe(201);
+    const again = await put(ed, p.id, key, makePng(1920, 1080), 1920);
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { dropped?: boolean }).dropped).toBe(true);
+    expect(seen).toHaveLength(2);
+  });
+
+  it('keeps the picture a just-started service names: a replacement that ends after Go live is dropped', async () => {
+    const { ed, op, p, key } = await setup();
+    const x = await put(ed, p.id, key, makePng(1920, 1080, { seed: 1 }), 1920);
+    const xHash = ((await x.json()) as { hash: string }).hash;
+    const y = makePng(1920, 1080, { seed: 2 });
+    const up = held(p.id, key, y, 'operate');
+    await sleep(50);
+    await goLiveWith(ed, op, p.id);
+    up.end();
+    const r = await up.result;
+    expect(r).toMatchObject({ status: 200, body: { dropped: true, hash: xHash } });
+    expect(picRows(p.id).map((row) => row.hash)).toEqual([xHash]);
+    expect((await ed.fetch(`/files/${xHash}`)).status).toBe(200);
+    const yHash = createHash('sha256').update(y).digest('hex');
+    expect(hub!.lib.getFile(yHash)).toBeUndefined();
+  });
+
+  it("refuses 503 when the service that started during the upload is another playlist's", async () => {
+    const { ed, op, p } = await setup();
+    const f2 = fullOf(bigSlide('o', 260, 'other'));
+    await uploadSlideFile(ed, f2.pages);
+    const q = await ed.json<Presentation>('/presentations', {
+      method: 'POST',
+      json: presentationOf([f2.standIn], 'Other 2'),
+    });
+    const keyQ = keysOf(q.id)[0]!;
+    const up = held(q.id, keyQ, makePng(1920, 1080, { seed: 4 }));
+    await sleep(50);
+    await goLiveWith(ed, op, p.id);
+    up.end();
+    expect(await up.result).toMatchObject({ status: 503, body: { code: 'paused_during_service' } });
+    expect(picRows(q.id)).toEqual([]);
+  });
+
+  it('refuses 503 while the library does not yet know the service state', async () => {
+    const { p, key } = await setup();
+    const store = new PrerenderStore(
+      hub!.lib,
+      hub!.store,
+      {
+        known: () => false,
+        mode: () => 'idle',
+        locks: () => ({ presentations: new Set(), media: new Set(), fonts: new Set() }),
+      },
+      { log: hub!.log, open: () => true },
+    );
+    const s = new PassThrough();
+    s.end(makePng(1920, 1080));
+    await expect(store.put(p.id, key, 1920, s, { role: 'operate' })).rejects.toMatchObject({
+      status: 503,
+      code: 'paused_during_service',
+    });
+  });
+
+  it('tells the service of a shared picture for every slide that has the key (step 5)', async () => {
+    hub = await startHub();
+    const ed = await login(hub.url, EDIT_PIN);
+    const op = await login(hub.url, OPERATE_PIN);
+    const f = fullOf();
+    await uploadSlideFile(ed, f.pages);
+    const p = await ed.json<Presentation>('/presentations', {
+      method: 'POST',
+      json: presentationOf([f.standIn, { ...f.standIn, id: 'twin' }]),
+    });
+    expect(keysOf(p.id)).toHaveLength(1);
+    const key = keysOf(p.id)[0]!;
+    await goLiveWith(ed, op, p.id);
+    const seen: { slideId: string }[] = [];
+    hub.prerenders.onAccepted((e) => seen.push(e));
+    expect((await put(ed, p.id, key, makePng(1920, 1080), 1920)).status).toBe(201);
+    expect(seen.map((e) => e.slideId).sort()).toEqual(['big', 'twin']);
+    expect((await liveState(op)).state.prerendered?.map((x) => x.slideId).sort()).toEqual(['big', 'twin']);
   });
 });

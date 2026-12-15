@@ -1,0 +1,18 @@
+c1aa: the fallback is not cancelled when the picture lands first (m4). Red: apps/output/src/picture-link.test.ts 'picture first: the fallback is cancelled once ...'.
+Run: pnpm mutate c1aa -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > picture first: the fallback is cancelled once, one flipCue, a late fallback never flips \(test 6\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a flipAck 'missing' of the picture starts the fallback at once and keeps due \(test 5\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > picture first: the fallback is cancelled once, one flipCue, a late fallback never flips \(test 6\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -393,7 +393,7 @@
+         this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+         this.liveEnd(s.fallbackKey);
+       }
+-      if (e.fbJob || e.siJob) this.d.postAsset({ t: 'cancel', keys: drop });
++      void drop;
+       this.liveEnd(e.siKey);
+     }
+   }

@@ -1,0 +1,39 @@
+fx2: (review test-honesty-3, stall S4) the watchdog judges with nothing live: the link keeps ticking it after the last live job ends, judge() has no idle case and a ping is not voided when nothing is live (O4 removed). A stall of the asset thread while the live cue is fully shown and nothing is wanted is then taken for a SILENT worker and respawned. Red: e2e/prerender.spec.ts "stall S4 ..." (a respawn or a stall record where none is allowed). An earlier, partial form (judge() alone) stayed GREEN: the link does not tick the watchdog with nothing live.
+Build: pnpm -s build
+Run: pnpm mutate fx2 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "stall S4" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > stall S4: the asset thread blocked while the live cue is fully shown and nothing is wanted: no flip, no respawn
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -1064,10 +1064,6 @@
+   }
+ 
+   private watchTick(deferred: boolean): void {
+-    if (this.ws.live.length === 0) {
+-      if (this.ws.ping) this.endPing('void');
+-      return;
+-    }
+     if (this.restartRequested === this.gen) return;
+     const now = this.d.now();
+     const e = this.e;
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -334,7 +334,7 @@
+  */
+ export function pingOutcome(s: WatchdogState, now: number): PingOutcome {
+   const p = s.ping;
+-  if (!p || s.live.length === 0) return { outcome: 'void' };
++  if (!p) return { outcome: 'void' };
+   if (p.why === 'silent' && p.heard) return { outcome: 'cancelled', by: p.heard };
+   if (p.why === 'hung') {
+     if (p.progressed || counted(s).length === 0) return { outcome: 'cancelled', by: 'progress' };
+@@ -362,7 +362,6 @@
+     fresh: state.warmAt === null,
+     state,
+   });
+-  if (state.live.length === 0) return out('idle', 'none');
+   // Q139 (refines O4): a generation that never beats at birth is still caught, at its fresh grace from its watch.
+   const since = state.firstBeatAt === null ? state.watchAt : state.lastBeatAt;
+   if (since === null) return out('ok', 'none');

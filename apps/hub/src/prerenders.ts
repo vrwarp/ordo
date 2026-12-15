@@ -21,6 +21,14 @@ export const PICTURE_SIZES: Readonly<Record<number, readonly [number, number]>> 
   1920: [1920, 1080],
   640: [640, 360],
 };
+/**
+ * The sizes a goLive lists and a running service is told of (owner, 4K uploads a): 1920 only. A 3840 picture is
+ * still accepted and stored (PUT, listing, budget), not listed to screens until a screen can draw it.
+ */
+export const GOLIVE_PICTURE_SIZES: readonly (3840 | 1920)[] = [1920];
+/** Whether a goLive lists (and a service is told of) pictures of this size. */
+export const goLiveSize = (size: number): size is 3840 | 1920 =>
+  (GOLIVE_PICTURE_SIZES as readonly number[]).includes(size);
 /** The largest picture file (`PLATE_LIMITS.bytes` of add91d9). */
 export const PICTURE_MAX_BYTES = 32 * 1024 * 1024;
 /** What `Retry-After` says to a baker refused during a service (design/29: End service plus 2 minutes). */
@@ -103,15 +111,35 @@ export class PrerenderIndex {
     this.db = db;
   }
 
-  /** The keys of a presentation's current revision. */
+  /**
+   * The key of each slide of a presentation's current revision: the slide's NEWEST row. Rows are additive per revision
+   * (a font or picture change adds the new key beside the old one, prerenderkeys.ts, so a bake that started before the
+   * change still lands), but only the newest is the slide's key: an older one's picture is a stand-by when its stand-by
+   * id is the newest row's (a font upload, W39), else no picture of the slide (a picture file replaced: drawn live).
+   * NEWEST = the last inserted (rowid), never the clock (a stepped clock must not bring an old key back).
+   */
+  private currentRows(presentationId: string): { slide_id: string; key: string; standby_id: string }[] {
+    const all = this.db
+      .prepare(
+        `SELECT k.slide_id, k.key, k.standby_id FROM prerender_keys k JOIN presentations p ON p.id = k.presentation_id AND p.rev = k.rev
+         WHERE k.presentation_id = ? ORDER BY k.slide_id, k.rowid DESC`,
+      )
+      .all(presentationId) as { slide_id: string; key: string; standby_id: string }[];
+    const out: { slide_id: string; key: string; standby_id: string }[] = [];
+    for (const r of all) if (out.at(-1)?.slide_id !== r.slide_id) out.push(r);
+    return out;
+  }
+
+  /** The slides whose key (newest row, `currentRows`) this is: a duplicated slide shares its key. */
+  slidesOfCurrentKey(presentationId: string, key: string): string[] {
+    return this.currentRows(presentationId)
+      .filter((r) => r.key === key)
+      .map((r) => r.slide_id);
+  }
+
+  /** The keys of a presentation's current revision: each slide's newest (`currentRows`). */
   keySet(presentationId: string): string[] {
-    return (
-      this.db
-        .prepare(
-          `SELECT DISTINCT k.key FROM prerender_keys k JOIN presentations p ON p.id = k.presentation_id AND p.rev = k.rev WHERE k.presentation_id = ? ORDER BY k.key`,
-        )
-        .all(presentationId) as { key: string }[]
-    ).map((r) => r.key);
+    return [...new Set(this.currentRows(presentationId).map((r) => r.key))].sort();
   }
 
   /** The newest revision of a presentation that has key rows. */
@@ -143,15 +171,31 @@ export class PrerenderIndex {
     );
   }
 
-  /** Rows added beside the ones a revision has (a font or picture change): an existing key is left as it is. */
+  /**
+   * Rows added beside the ones a revision has (a font or picture change). A key added again becomes the slide's newest
+   * row (REPLACE deletes the old row and inserts it with a new, largest rowid) with its new sig and stand-by id: a
+   * font removed again brings the old key back as the slide's key (A, B, A).
+   */
   addKeys(presentationId: string, rev: number, rows: readonly KeyRow[]): void {
     const ins = this.db.prepare(
-      `INSERT OR IGNORE INTO prerender_keys (presentation_id, rev, slide_id, key, standby_id, sig, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO prerender_keys (presentation_id, rev, slide_id, key, standby_id, sig, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     );
     const at = Date.now();
     this.db.transaction(() => {
       for (const r of rows) ins.run(presentationId, rev, r.slideId, r.key, r.standbyId, r.sig, at);
     })();
+  }
+
+  /** The newest row of one slide at a revision (currentRows' order). */
+  newestKeyRow(presentationId: string, rev: number, slideId: string): KeyRow | undefined {
+    const r = this.db
+      .prepare(
+        `SELECT slide_id, key, standby_id, sig FROM prerender_keys WHERE presentation_id = ? AND rev = ? AND slide_id = ? ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(presentationId, rev, slideId) as
+      | { slide_id: string; key: string; standby_id: string; sig: string }
+      | undefined;
+    return r && { slideId: r.slide_id, key: r.key, standbyId: r.standby_id, sig: r.sig };
   }
 
   /** Presentations that have any key row: what a font or picture change may touch. */
@@ -197,7 +241,7 @@ export class PrerenderIndex {
   ): { slideId: string; standbyId: string; rev: number } | undefined {
     const r = this.db
       .prepare(
-        `SELECT slide_id, standby_id, rev FROM prerender_keys WHERE presentation_id = ? AND key = ? ORDER BY rev DESC LIMIT 1`,
+        `SELECT slide_id, standby_id, rev FROM prerender_keys WHERE presentation_id = ? AND key = ? ORDER BY rev DESC, slide_id LIMIT 1`,
       )
       .get(presentationId, key) as { slide_id: string; standby_id: string; rev: number } | undefined;
     return r && { slideId: r.slide_id, standbyId: r.standby_id, rev: r.rev };
@@ -299,7 +343,13 @@ export class PrerenderIndex {
         this.db
           .prepare(`DELETE FROM prerenders WHERE presentation_id = ? AND key = ? AND size = ?`)
           .run(presentationId, key, size);
-      this.db.prepare(`DELETE FROM prerender_failures WHERE key = ?`).run(key);
+      // the failure is the key's (keys are content digests): forget it only through a presentation that has the key,
+      // and only once no picture of the key is left there
+      const left = this.db
+        .prepare(`SELECT 1 FROM prerenders WHERE presentation_id = ? AND key = ? LIMIT 1`)
+        .get(presentationId, key);
+      if (this.hasKey(presentationId, key) && !left)
+        this.db.prepare(`DELETE FROM prerender_failures WHERE key = ?`).run(key);
       return rows.map((r) => r.hash);
     })();
   }
@@ -379,7 +429,7 @@ export class PrerenderIndex {
 
   /**
    * What a goLive lists of a presentation's pictures (design/29 §1.3, §1.7): the keys of its current revision and,
-   * per slide and size (3840 and 1920: the 640 preview is no goLive file), the picture of the slide's own key
+   * per slide and size (GOLIVE_PICTURE_SIZES: 1920; a stored 3840 picture and the 640 preview are no goLive file), the picture of the slide's own key
    * (the newest), else a stand-by (a picture of the same slide, live set, backdrops and media files made before a
    * font upload or by an older renderer, W39), marked `standby`. A picture whose file the library lacks is left out.
    */
@@ -387,16 +437,12 @@ export class PrerenderIndex {
     presentationId: string,
     file: (hash: string) => FileRef | undefined,
   ): { keys: string[]; rows: PrerenderRow[] } {
-    const cur = this.db
-      .prepare(
-        `SELECT k.slide_id, k.key, k.standby_id FROM prerender_keys k JOIN presentations p ON p.id = k.presentation_id AND p.rev = k.rev WHERE k.presentation_id = ? ORDER BY k.slide_id, k.key`,
-      )
-      .all(presentationId) as { slide_id: string; key: string; standby_id: string }[];
+    const cur = this.currentRows(presentationId);
     if (!cur.length) return { keys: [], rows: [] };
-    const keys = [...new Set(cur.map((r) => r.key))];
+    const keys = [...new Set(cur.map((r) => r.key))].sort();
     const pics = this.db
       .prepare(
-        `SELECT key, size, standby_id, hash, created_at FROM prerenders WHERE presentation_id = ? AND size IN (3840, 1920) ORDER BY created_at DESC`,
+        `SELECT key, size, standby_id, hash, created_at FROM prerenders WHERE presentation_id = ? AND size IN (${GOLIVE_PICTURE_SIZES.join(',')}) ORDER BY created_at DESC`,
       )
       .all(presentationId) as {
       key: string;
@@ -416,7 +462,7 @@ export class PrerenderIndex {
     const currentKeys = new Set(keys);
     const rows: PrerenderRow[] = [];
     for (const [slideId, s] of bySlide)
-      for (const size of [3840, 1920] as const) {
+      for (const size of GOLIVE_PICTURE_SIZES) {
         // `pics` is newest first
         const own = pics.find((p) => p.size === size && s.keys.has(p.key));
         const pick =
@@ -634,6 +680,36 @@ export class PrerenderStore {
     return { ok: true };
   }
 
+  /** Whether a picture of this key is one the running service may take: its locked presentation's current key. */
+  private serves(presentationId: string, key: string): boolean {
+    return (
+      this.live.mode() === 'live' &&
+      this.live.locks().presentations.has(presentationId) &&
+      this.lib.prerenderIndex.isCurrentKey(presentationId, key)
+    );
+  }
+
+  /**
+   * Tell the running service of a stored picture, for every slide whose current key it is (a duplicated slide shares
+   * the key), when its size is one a goLive lists. Repeats are dropped by `applyHubEvent` (no seq spent).
+   */
+  private announce(presentationId: string, key: string, size: number, file: FileRef): void {
+    if (!goLiveSize(size) || !this.serves(presentationId, key)) return;
+    for (const slideId of this.lib.prerenderIndex.slidesOfCurrentKey(presentationId, key))
+      for (const fn of this.accepted) {
+        try {
+          fn({ presentationId, slideId, key, size, file });
+        } catch (e) {
+          this.log.warn({ err: (e as Error).message }, 'announcing a picture to the live loop failed');
+        }
+      }
+  }
+
+  private announceStored(presentationId: string, key: string, size: number, hash: string): void {
+    const f = this.lib.getFile(hash);
+    if (f) this.announce(presentationId, key, size, f);
+  }
+
   private drain(stream: Readable): void {
     stream.resume();
   }
@@ -666,24 +742,25 @@ export class PrerenderStore {
       return refuse(
         new HttpError(409, 'unknown_key', 'The hub does not know this picture key for the presentation'),
       );
-    const live = this.live.mode() === 'live';
-    if (
-      live &&
-      !(this.live.locks().presentations.has(presentationId) && idx.isCurrentKey(presentationId, key))
-    )
-      return refuse(
-        new HttpError(
-          503,
-          'paused_during_service',
-          'Pictures are paused during the service. Try again after End service.',
-          {
-            retryAfterS: PAUSED_RETRY_S,
-          },
-        ),
+    const paused = () =>
+      new HttpError(
+        503,
+        'paused_during_service',
+        'Pictures are paused during the service. Try again after End service.',
+        {
+          retryAfterS: PAUSED_RETRY_S,
+        },
       );
+    // A library process that has not yet heard the service state cannot tell a picture of the service from one to
+    // hold back (two-process hub): the baker retries.
+    if (!this.live.known()) return refuse(paused());
+    const live = this.live.mode() === 'live';
+    if (live && !this.serves(presentationId, key)) return refuse(paused());
     const existing = idx.picture(presentationId, key, size);
     if (existing && (live || ctx.role !== 'operate')) {
       this.drain(stream);
+      // a retry during the service: tell the service of the stored picture (it may never have heard of it)
+      if (live) this.announceStored(presentationId, key, size, existing.hash);
       return { status: 200, body: { dropped: true, hash: existing.hash } };
     }
     const r = await this.store.receive(stream, PICTURE_MAX_BYTES);
@@ -712,6 +789,20 @@ export class PrerenderStore {
         );
       const mime = h.format === 'png' ? 'image/png' : 'image/webp';
       const ref = await this.store.put(r.path, { ext: h.format, mime, hash: r.hash, bytes: r.bytes });
+      // The second read: the service may have started, and another upload may have landed, while
+      // this one was read and stored. From here to the insert nothing awaits, so the decision and the row are one turn.
+      const liveNow = this.live.mode() === 'live';
+      if (liveNow && !this.serves(presentationId, key)) {
+        await this.release(r.hash);
+        throw paused();
+      }
+      const now = idx.picture(presentationId, key, size);
+      if (now && (liveNow || ctx.role !== 'operate' || now.hash === r.hash)) {
+        // a service that started during the upload keeps the picture its goLive names: no replacement mid-service
+        if (liveNow) this.announceStored(presentationId, key, size, now.hash);
+        await this.release(r.hash);
+        return { status: 200, body: { dropped: true, hash: now.hash } };
+      }
       const row: PictureRow = {
         presentationId,
         key,
@@ -731,25 +822,17 @@ export class PrerenderStore {
         lastRev: pres.rev,
         createdAt: Date.now(),
       };
-      const replaced = existing ? idx.replacePicture(row) : undefined;
-      if (replaced) {
-        await this.release(replaced);
-      } else if (!idx.insertPicture(row)) {
+      const replaced = now ? idx.replacePicture(row) : undefined;
+      if (!now && !idx.insertPicture(row)) {
         await this.release(r.hash);
         return { status: 200, body: { dropped: true } };
       }
       this.healthAt = 0;
-      if (live && (size === 3840 || size === 1920))
-        for (const fn of this.accepted) {
-          try {
-            fn({ presentationId, slideId: info.slideId, key, size, file: ref });
-          } catch (e) {
-            this.log.warn({ err: (e as Error).message }, 'announcing a picture to the live loop failed');
-          }
-        }
+      if (liveNow) this.announce(presentationId, key, size, ref);
+      if (replaced) await this.release(replaced);
       return {
-        status: existing ? 200 : 201,
-        body: { hash: r.hash, key, size, bytes: r.bytes, ...(existing ? { replaced: true } : {}) },
+        status: now ? 200 : 201,
+        body: { hash: r.hash, key, size, bytes: r.bytes, ...(now ? { replaced: true } : {}) },
       };
     } catch (e) {
       await discard();
@@ -825,7 +908,14 @@ export class PrerenderStore {
 export function goLiveExtras(
   lib: Library,
   presentations: Record<string, unknown>,
-  opts: { pages?: boolean } = {},
+  opts: {
+    pages?: boolean;
+    /**
+     * A presentation whose key rows may be stale (`PrerenderKeys.dirty`): its keys and pictures are not listed, so an
+     * old picture never serves as its own (the slides are drawn live, W33); its heads and shape files still are.
+     */
+    skipRows?: (id: string) => boolean;
+  } = {},
 ): {
   files: Record<string, FileRef>;
   slideHeads?: Record<string, { pages: string[] }>;
@@ -857,6 +947,7 @@ export function goLiveExtras(
         for (const used of head.uses.files) add(used);
       }
     }
+    if (opts.skipRows?.(id)) continue;
     const g = lib.prerenderIndex.goLive(id, (h) => lib.getFile(h));
     if (g.keys.length) prerenderKeys[id] = g.keys;
     if (g.rows.length) {

@@ -1,0 +1,18 @@
+gf11a: changedOnly is ignored: every drawn frame at least snapEvery after the last copy is copied, an idle floor redraw included (the behaviour before GateFix11). Red: engine.idle.test.ts copies.
+Run: pnpm mutate gf11a -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is copied once \(GateFix11\) > takes no new copy of an idle floor redraw when the copies are for the hold only
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 6553d81..dead293 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -642,8 +642,7 @@ export class RenderEngine {
+     if (
+       this.snapEvery > 0 &&
+       !this.snapBusy &&
+-      now >= this.snapNotBefore &&
+-      (!this.snapChangedOnly || this.shownSeq !== this.snapSeq)
++      now >= this.snapNotBefore
+     ) {
+       // A flip that has settled (no layer fading) is copied at once, else every snapEvery ms; never more
+       // often than SNAP_MIN_MS. Rare path: an async GPU copy, not per-frame work.

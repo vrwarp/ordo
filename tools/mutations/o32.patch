@@ -1,0 +1,17 @@
+o32: (O32, Q159) the 3840 timing arms report-only only on the LibreOffice hub (the old Q108/Q114 shape): J, K, L and N at 3840 block again on the hub without LibreOffice. Red: e2e/reportonly.test.ts "O32 (Q159): ...".
+Run: pnpm mutate o32 -- npx vitest run e2e/reportonly.test.ts
+Expect: e2e/reportonly\.test\.ts > reportOnlyFor > O32 \(Q159\): J, K, L and N at 3840 are report-only on every CPU count and hub, and nothing else at any size
+
+diff --git a/e2e/reportonly.ts b/e2e/reportonly.ts
+index 3ab829b..9af7c8f 100644
+--- a/e2e/reportonly.ts
++++ b/e2e/reportonly.ts
+@@ -61,7 +61,7 @@ export function reportOnlyFor(
+   res: Res,
+   gpu: { compositor?: 'webgpu' | 'canvas2d'; swiftshader?: boolean; cpus?: number } = {},
+ ): string | null {
+-  if (width(res) >= 3840 && (arm === 'J' || arm === 'K' || arm === 'L' || arm === 'N')) return O32_REASON;
++  if (_lo && width(res) >= 3840 && (arm === 'J' || arm === 'K' || arm === 'L' || arm === 'N')) return O32_REASON;
+   if (arm === 'L' && gpu.compositor === 'webgpu' && gpu.swiftshader === true) {
+     return 'Q109.b: rapid GOs on WebGPU over SwiftShader, a venue GPU run is wanted';
+   }

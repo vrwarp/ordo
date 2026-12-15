@@ -1,0 +1,16 @@
+c1af: the watchdog asks for a restart of the same generation again and again. Red: apps/output/src/picture-link.test.ts 'a stalled asset worker: ...'.
+Run: pnpm mutate c1af -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a stalled asset worker: SILENT -> the stand-in flips \(live cue not shown\) and a restart of that generation
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a stalled asset worker: SILENT -> the stand-in flips \(live cue not shown\) and a restart of that generation
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -1042,7 +1042,6 @@ export class PictureLink implements PictureClient {
+       if (this.ws.ping) this.endPing('void');
+       return;
+     }
+-    if (this.restartRequested === this.gen) return;
+     const now = this.d.now();
+     const e = this.e;
+     const q = {

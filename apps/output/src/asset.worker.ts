@@ -14,6 +14,7 @@ import {
   type FromAsset,
   GlyphCoverage,
   type ImageLookup,
+  type ContentRole,
   type JobRole,
   SRC_BITMAP,
   SRC_SCENE,
@@ -59,6 +60,7 @@ import {
   underFrame,
   underSlides,
 } from '@ordo/renderer/frame.ts';
+import { pictureAspectOk, pictureDecodeSize, pictureFits, pictureScale } from '@ordo/renderer/stacks.ts';
 import {
   setEffectUnits,
   UNIT_CACHE_BYTES,
@@ -67,16 +69,29 @@ import {
   unitUnmade,
   unitWork,
 } from '@ordo/renderer/units.ts';
-import { drawnMediaIds, LOGICAL_WIDTH, type Look, type Slide } from '@ordo/domain';
+import { drawnMediaIds, LOGICAL_WIDTH, type Look, type Slide, standInSlide } from '@ordo/domain';
 import { DecodeError, createDecoder } from './decode.ts';
 import { LATE_UNIT, REFRESH_FADE_MS } from './late.ts';
-import { Cancelled, Lanes, RANK, type Steps } from './lanes.ts';
-import { OpaqueFiles } from './opaque.ts';
+import { Cancelled, type LaneJob, Lanes, RANK, type Steps } from './lanes.ts';
+import {
+  type FallbackFields,
+  isLiveRank,
+  type JobSpan,
+  monoNow,
+  PICTURE_MAX_WIDTH,
+  type PictureJob,
+  SLICE_CAP_MS,
+  unhandled,
+} from './picture-contract.ts';
+import { type DecodeResult, PictureQueue, type Run, type StandInResult } from './picture-decode.ts';
+import { PICTURE_MAX_BYTES, pictureHead, refusePicture } from './picture-head.ts';
+import { OPAQUE_HEAD_BYTES, OpaqueFiles, opaqueImage } from './opaque.ts';
 import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
 import './prepare/tables.ts';
 import { framePictures } from './prepare/frame.ts';
 import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } from './prepare/units.ts';
+import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
 /**
  * Asset worker: OPFS reads, image decoding, font loading and text rasterization at output resolution.
@@ -85,7 +100,14 @@ import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } f
  * draws at its offset in the frame, or full-frame where that saves nothing (design/27 §7.3, `drawSprite`).
  * A full-frame bitmap known to be opaque (a cover-fitted JPEG, the props logo) says so. Jobs arrive from
  * the link worker on a port and results go back on it (design/25); the main thread only sends `init` and
- * the channel ends (`ports`). Supervised: heartbeat every 250 ms.
+ * the channel ends (`ports`). Supervised: heartbeat every 250 ms to the main thread; once the link sends `watch`
+ * (B1), a heartbeat to the link every `beatMs` and between two pieces of work, and a span per job (design/29 §1.6 (B1)
+ * §1.3, picture-decode.ts).
+ *
+ * B1 pictures (picture-decode.ts, design/29 §1.6 (B1)): a picture job reads a 1920 PNG or WebP and decodes it in the
+ * picture decode pool, never in the general one (`decodePoolOf`), and sends it to the render worker; it and the
+ * fallbacks that stand in for pictures wait in one queue by rank, so no decode for a later cue starts while a
+ * live job waits. A row above 1920x1080 is refused undecoded.
  *
  * Jobs run in raster lanes (lanes.ts, design/27 §7.5): props first, then the live cue's layers, then the
  * armed cue's, then late work, and bulk work (the pictures of the cue after the armed one, the live playlist's
@@ -122,6 +144,29 @@ let apiPrefix = '/api/v1';
 let canvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
 /**
+ * The shared canvas's one-turn rule (O1): `canvas` is used only inside a draw turn (`drawTurn`, the
+ * 'draw' slice of `run`), and a draw turn ends with nothing left on it (taken, or shrunk to 1x1 to measure), so no
+ * other job's draw can land on a half-drawn picture between two turns. A breach is counted (`done.canvasOutsideTurn`;
+ * expected never), not thrown: the picture it makes may still be whole.
+ */
+let drawTurn = false;
+let canvasOutsideTurn = 0;
+
+/** Run `fn` as the draw turn of the shared canvas, checking that it leaves no picture on it. */
+function inDrawTurn<T>(fn: () => T): T {
+  drawTurn = true;
+  try {
+    return fn();
+  } finally {
+    drawTurn = false;
+    if (canvas && !fresh && canvas.width * canvas.height > 1) noteOutsideTurn();
+  }
+}
+
+function noteOutsideTurn(): void {
+  if (canvasOutsideTurn++ === 0) console.error('[ordo asset] the shared canvas was used outside a draw turn');
+}
+/**
  * The output's drawing switches (`init`, `DrawingSwitches`: `?late=next`, `?warm=off`, `?effects=base`, and in
  * test mode `?unitTurnMs=`). `effects: 'base'` turns effect units off in this worker (`setEffectUnits(false)`,
  * C6, in `applyDrawing`): effects and decorations drawn as 62a1c3a drew them.
@@ -136,6 +181,11 @@ const store = new OpfsStore();
 // unrotated is kept at its displayed device size (design/27 §7.1); any other is reduced to the output size.
 // What a cue's draw holds is pinned from its preload until the draw is done (pictures.ts).
 const images = new BitmapCache<ImageBitmap>(DEFAULT_BITMAP_BUDGET, 64);
+/**
+ * B1 test mode: this worker's bitmap counters, installed by a test-mode `init` (production: none).
+ * Its `createImageBitmap` calls look the global up when they run, so the patched one counts them.
+ */
+let bitmaps: BitmapCounter = noCount;
 /** Which decoded files have no transparency (opaque.ts): read from their headers when they are decoded. */
 const opaqueFiles = new OpaqueFiles();
 
@@ -175,7 +225,402 @@ const coverage = new GlyphCoverage((font, text) => {
 }, blank);
 fonts.onChange(() => coverage.reset());
 
-const lanes = new Lanes();
+/**
+ * Decodes at once in the B1 picture pool (design/29 §1.6 (B1)): one, so a picture decode once started is the only one
+ * of its kind and the most urgent picture waits for nothing else; the general pool keeps main's two for photos.
+ */
+const PICTURE_DECODES = 1;
+
+const lanes = new Lanes({
+  pools: { picture: PICTURE_DECODES },
+  // B1 heartbeat: every slice end and decode settle is a work event of its job (picture-decode.ts `progress`);
+  // a slice over SLICE_CAP_MS is counted by its label in the job's timing (`done.overCap`, `longestLabel`).
+  // Each run of a picture job goes to the link's trace too (`JobSlice`: the causal check per slice).
+  onProgress: (kind, ms, info) => {
+    pictures.progress(info.key);
+    pictures.slice(info.key, kind === 'slice' ? 'run' : 'decode', ms);
+  },
+});
+
+/** The decode pool of a lane job: a picture's own, else the general one (design/29 §1.6 (B1), Track B). */
+function decodePoolOf(job: { kind: string }): string | undefined {
+  return job.kind === 'picture' ? 'picture' : undefined;
+}
+
+/**
+ * Queue a lane job that is not a B1 picture or fallback, with its span to the link once `watch` asked for spans
+ * (`JobSpan`, ADR 0017 Q115.a: a decode outside the picture pool is attributed to its lane).
+ */
+function push(j: LaneJob, kind: JobSpan['kind']): void {
+  lanes.push({
+    ...j,
+    started: () => pictures.span('start', j.key, kind, j.chain),
+    settled: (r) => {
+      if (r.ran) pictures.span('end', j.key, kind, j.chain, r.cancelled);
+    },
+  });
+}
+
+/** Spin this thread for `ms` (test mode's `stall`, the watchdog's e2e): nothing else runs meanwhile. */
+function block(ms: number): void {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    /* stalled on purpose */
+  }
+}
+
+/**
+ * The longest a picture's hub read may take before its job reports 'unavailable' and frees the picture slot (an
+ * engineering value: a GO's picture is useless after its 150 ms first draw, the fallback covers it;
+ * 2 s keeps a slow NAS read of a 1920 picture). OPFS reads are local and not timed.
+ */
+const PICTURE_READ_TIMEOUT_MS = 2000;
+
+/** A file that is not a picture this screen may decode (too large, not a PNG or WebP, another aspect). */
+class RefusedPicture extends Error {}
+
+/** Whether a picture bitmap is opaque (its file's header says so), noted at its decode for its delivery. */
+const opaquePictures = new WeakMap<object, boolean>();
+
+/**
+ * Read and decode a B1 picture (ADR 0017 Decision 1): a 1920 PNG or WebP the link knows is in its cache,
+ * read from OPFS (or the hub while the fill runs, aborted by a cancel or after PICTURE_READ_TIMEOUT_MS), its header
+ * checked BEFORE the decode (`refusePicture`: never a decode of a file too large, animated, not a picture, or not of
+ * the window's aspect), decoded in the picture pool at most at the window's size (a narrower window gets a bitmap
+ * resized in the decode; on a wider one the render worker scales the 1920 copy to the window once, on receipt, by
+ * `deliver`'s `scale`: O28). The queue checks the decoded size again (a header that lies).
+ */
+function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageBitmap>) => void): void {
+  let told = false;
+  const tell = (r: DecodeResult<ImageBitmap>) => {
+    if (told) {
+      if (r.ok) r.bitmap.close();
+      return;
+    }
+    told = true;
+    settled(r);
+  };
+  const abort = new AbortController();
+  let go = false;
+  const w = width;
+  const h = height;
+  lanes.push({
+    key: job.key,
+    chain: 'picture',
+    rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
+    decodePool: decodePoolOf(job),
+    started: () => {
+      go = run.started();
+    },
+    onCancel: () => abort.abort(new Cancelled()),
+    // Always settled, also when the lanes dropped it unstarted (cancelled while it queued): the queue's entry ends
+    // then, so it holds no slot and no live count for ever (GateFix13). A run that ran has told already (a no-op).
+    settled: () => tell({ ok: false, cancelled: true }),
+    run: async (steps) => {
+      if (!go) return;
+      let decodeStartAt: number | undefined;
+      const timer = setTimeout(
+        () => abort.abort(new UnavailableError('picture read timed out')),
+        PICTURE_READ_TIMEOUT_MS,
+      );
+      try {
+        const { blob } = await readFile(job.hash, { signal: abort.signal, maxBytes: PICTURE_MAX_BYTES });
+        clearTimeout(timer);
+        pictures.progress(job.key); // a read settle is a work event
+        steps.check();
+        const head = new Uint8Array(await blob.slice(0, OPAQUE_HEAD_BYTES).arrayBuffer());
+        const ph = pictureHead(head);
+        const why =
+          refusePicture(blob.size, ph) ??
+          (ph && !pictureAspectOk(ph.width, ph.height, w, h) ? 'not the window aspect' : null);
+        if (why) throw new RefusedPicture(`picture ${job.hash.slice(0, 8)}: ${why}`);
+        steps.check();
+        // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one
+        // pixel, so the bitmap fits and covers the frame the render worker checks); never upscaled here.
+        const ds = pictureDecodeSize(ph!.width, ph!.height, w, h);
+        const opts: ImageBitmapOptions | undefined = ds
+          ? { resizeWidth: ds.w, resizeHeight: ds.h, resizeQuality: 'high' }
+          : undefined;
+        const bitmap = await steps.decode(() => {
+          decodeStartAt = monoNow();
+          return createImageBitmap(blob, opts);
+        });
+        opaquePictures.set(bitmap, opaqueImage(head));
+        tell({ ok: true, bitmap, decodeStartAt: decodeStartAt!, decodeEndAt: monoNow(), bytes: blob.size });
+      } catch (err) {
+        const reason = abort.signal.aborted ? abort.signal.reason : undefined;
+        if (err instanceof Cancelled || reason instanceof Cancelled) tell({ ok: false, cancelled: true });
+        else {
+          const e = reason instanceof UnavailableError ? reason : err;
+          tell({
+            ok: false,
+            error: (e as Error).message ?? String(e),
+            cause:
+              e instanceof MissingError
+                ? 'missing'
+                : e instanceof UnavailableError
+                  ? 'unavailable'
+                  : 'invalid',
+            ...(e instanceof RefusedPicture ? { refused: true as const } : {}),
+            ...(decodeStartAt !== undefined ? { decodeStartAt, decodeEndAt: monoNow() } : {}),
+          });
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  });
+}
+
+/** A stand-in's own canvas (Q129 a): never the shared `canvas`, which a fallback's draw may hold. */
+let standInCanvas: OffscreenCanvas | null = null;
+
+/**
+ * Draw a B1 stand-in (Q129 a): the slide with text and colours only (`standInSlide`: no photo, no unit,
+ * no WordArt bend), at most 1920 wide (on a wider window the render worker scales it once, on receipt, by `scale`:
+ * O28), on its OWN canvas in ONE slice (no await inside), so a fallback's half-drawn frame on the shared canvas is
+ * never touched. A slide that shows no text draws nothing ('empty', Q131 a). The slide's text never reaches a span, a report or an error.
+ */
+async function runStandIn(
+  job: Extract<AssetJob, { kind: 'slide' }>,
+  steps: Steps,
+): Promise<StandInResult<ImageBitmap>> {
+  const w = Math.min(width, PICTURE_MAX_WIDTH);
+  const f = w / width;
+  const h = Math.max(1, Math.round(height * f));
+  const scale = w / LOGICAL_WIDTH;
+  return steps.slice(() => {
+    const drawStartAt = monoNow();
+    const { slide, empty } = standInSlide(job.slide);
+    if (empty) return { ok: true as const, empty: true as const, drawStartAt, drawEndAt: monoNow() };
+    if (!standInCanvas) standInCanvas = new OffscreenCanvas(w, h);
+    if (standInCanvas.width !== w || standInCanvas.height !== h) {
+      standInCanvas.width = w;
+      standInCanvas.height = h;
+    }
+    const c = standInCanvas.getContext('2d');
+    if (!c) throw new Error('2D context unavailable');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, w, h);
+    rasterSlide(c, slide, job.look, scale, NO_IMAGES, {
+      isSong: job.isSong,
+      presentationKind: job.presentationKind,
+    });
+    const bitmap = standInCanvas.transferToImageBitmap();
+    return { ok: true as const, bitmap, drawStartAt, drawEndAt: monoNow() };
+  }, 'standin');
+}
+
+/** A stand-in draws no picture. */
+const NO_IMAGES: ImageLookup = () => undefined;
+
+/** B1 C1-int: the host's test-mode chaos hooks (`ToAsset` 'chaos', main thread only); none in production. */
+type AssetChaos = Omit<Extract<ToAsset, { t: 'chaos' }>, 't'>;
+let chaos: AssetChaos = {};
+
+/** A picture decode with the chaos hooks applied (none outside test mode): a delay before it, or a failure. */
+function chaosDecode(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageBitmap>) => void): void {
+  const d = chaos.pictureDelay;
+  if (d && d.stage === 'decode' && d.ms > 0) {
+    const ms = d.ms;
+    // A cancel during the delay reaches no lane job yet (the decode is not pushed): it ends here, never started,
+    // as the lanes drop a queued job. The delay models a slow job, not one that outlives its cancel.
+    setTimeout(
+      () => (run.cancelled ? settled({ ok: false, cancelled: true }) : decodeOrFail(job, run, settled)),
+      ms,
+    );
+    return;
+  }
+  if (d && d.stage === 'run' && d.ms > 0) {
+    // Started, then held: a decode that runs and makes no progress (O15: the watchdog counts only started jobs).
+    // Not started (overtaken): the decode takes its own path at once.
+    if (!run.started()) decodeOrFail(job, run, settled);
+    else setTimeout(() => decodeOrFail(job, run, settled), d.ms);
+    return;
+  }
+  decodeOrFail(job, run, settled);
+}
+
+function decodeOrFail(job: PictureJob, run: Run, settled: (r: DecodeResult<ImageBitmap>) => void): void {
+  const f = chaos.pictureFail;
+  if (!f || (f.key !== '*' && f.key !== job.key)) {
+    decodePicture(job, run, settled);
+    return;
+  }
+  const t0 = monoNow();
+  const atMs = f.atMs;
+  decodePicture(job, run, (r) => {
+    if (!r.ok) return settled(r);
+    r.bitmap.close();
+    setTimeout(
+      () =>
+        settled({
+          ok: false,
+          error: 'chaos: picture failed',
+          cause: 'invalid',
+          decodeStartAt: r.decodeStartAt,
+          decodeEndAt: monoNow(),
+        }),
+      Math.max(0, t0 + atMs - monoNow()),
+    );
+  });
+}
+
+/** Post a content message to the renderer (closing the bitmap when no render port is there any more). */
+function toRender(msg: AssetToRender, bitmap: ImageBitmap): void {
+  if (!port) {
+    bitmap.close();
+    return;
+  }
+  bitmaps.transferred([bitmap]);
+  port.postMessage(msg, [bitmap]);
+}
+
+/**
+ * The B1 picture path (picture-decode.ts): picture jobs and the fallbacks that stand in for them, by rank, with the
+ * heartbeat and spans to the link once it sends `watch`.
+ */
+const pictures = new PictureQueue<ImageBitmap>({
+  now: monoNow,
+  every: (ms, fn) => {
+    const id = setInterval(fn, ms);
+    return () => clearInterval(id);
+  },
+  after: (ms, fn) => {
+    const id = setTimeout(fn, ms);
+    return () => clearTimeout(id);
+  },
+  post: (m) => post(m),
+  decode: chaosDecode,
+  deliver: (job, bitmap, role) => {
+    if (!port) throw new UnavailableError('render port not connected');
+    // A 1920 picture on a wider window is scaled to it once by the render worker (window width / 1920, O28); a
+    // narrower window got a bitmap decoded at its own size (scale 1). Opaque only when its file says so and it covers
+    // the frame.
+    // The scale keeps the drawn rect inside the frame (pictureFits, the render worker's check).
+    const s = pictureScale(bitmap.width, bitmap.height, width, height);
+    const opaque =
+      opaquePictures.get(bitmap) === true &&
+      pictureFits(bitmap.width, bitmap.height, 0, 0, s, true, width, height);
+    const msg: AssetToRender = {
+      t: 'content',
+      layer: job.layer,
+      key: job.key,
+      kind: SRC_BITMAP,
+      bitmap,
+      cueIndex: job.cue,
+      what: 'picture',
+      job: job.job,
+      gen: job.gen,
+      ...(role ? { role } : {}),
+      ...(s !== 1 ? { scale: s } : {}),
+      ...(opaque ? { opaque: true } : {}),
+    };
+    // Test mode's 'deliver' delay holds the finished picture before the renderer gets it (no cancel reaches it).
+    const d = chaos.pictureDelay;
+    if (d && d.stage === 'deliver' && d.ms > 0) setTimeout(() => toRender(msg, bitmap), d.ms);
+    else {
+      bitmaps.transferred([bitmap]);
+      port.postMessage(msg, [bitmap]);
+    }
+  },
+  fallback: (job, role, ids, r, settled) => {
+    // A live slide job in its layer's chain, as main draws a jump: it answers 'done' (with its generation and job).
+    fallbackIds.set(job, ids);
+    let go = false;
+    // Test mode's fallback delay models a SLOW slide draw, not a hung one: a work event each slice (SLICE_CAP_MS,
+    // as the lanes' slice ends) while it is held, so the watchdog's HUNG (no progress for 400 ms) does not judge
+    // it. A cancel during it ends the job unstarted (as the lanes drop a queued one).
+    const push = (x: Parameters<typeof lanes.push>[0]) => {
+      const ms = chaos.fallbackDelay;
+      if (!ms) return lanes.push(x);
+      const slices = setInterval(() => pictures.progress(job.key), SLICE_CAP_MS);
+      setTimeout(() => {
+        clearInterval(slices);
+        if (r.cancelled) settled();
+        else lanes.push(x);
+      }, ms);
+    };
+    push({
+      key: job.key,
+      chain: `layer ${job.layer}`,
+      rank: rankOf(job, role),
+      gate: fonts$,
+      started: () => {
+        go = r.started();
+      },
+      // Always settled, also when the lanes dropped it before it started (cancelled at its fonts gate or behind its
+      // layer's running job): else the queue's entry keeps the one fallback slot and no later fallback ever starts
+      // (gate epoch 13, arm J: a GO's fallback cancelled by its picture's flip while its lane waited). A job that
+      // gave its slot back (`started()` false) is already waiting again: the queue ignores this settle (GateFix13).
+      settled: () => settled(),
+      // Test mode's fallback failure (S7d): the draw fails as a failed slide draw does, reported to the link (O12).
+      run: (steps) => {
+        if (!go) return Promise.resolve();
+        if (!chaos.fallbackFail) return run(job, steps, role);
+        postError(job, new Error('chaos: fallback failed'));
+        return Promise.resolve();
+      },
+    });
+  },
+  standIn: (job, meta, r, settled) => {
+    // Its own chain (never behind the layer's fallback) and, when live, ahead of every live chain: it runs at the
+    // fallback's next slice boundary. It waits for the fonts sent before it, as every text draw.
+    let go = false;
+    let told = false;
+    const tell = (x: StandInResult<ImageBitmap>) => {
+      if (told) {
+        if (x.ok && 'bitmap' in x) x.bitmap.close();
+        return;
+      }
+      told = true;
+      settled(x);
+    };
+    lanes.push({
+      key: meta.key,
+      chain: `standin ${meta.layer}`,
+      rank: meta.role === 'live' ? RANK.props : RANK.armed,
+      gate: fonts$,
+      started: () => {
+        go = r.started();
+      },
+      // Always settled, also when the lanes dropped it unstarted: else it keeps the stand-in slot (GateFix13).
+      settled: () => tell({ ok: false, cancelled: true }),
+      run: async (steps) => {
+        if (!go) return;
+        try {
+          tell(await runStandIn(job, steps));
+        } catch (err) {
+          if (err instanceof Cancelled) tell({ ok: false, cancelled: true });
+          else tell({ ok: false, error: (err as Error).name || 'Error' });
+        }
+      },
+    });
+  },
+  deliverStandIn: (_job, meta, bitmap) => {
+    if (!port) throw new UnavailableError('render port not connected');
+    const s = pictureScale(bitmap.width, bitmap.height, width, height);
+    const msg: AssetToRender = {
+      t: 'content',
+      layer: meta.layer,
+      key: meta.key,
+      kind: SRC_BITMAP,
+      bitmap,
+      cueIndex: meta.cue,
+      standIn: { cue: meta.cue },
+      what: 'standin',
+      job: meta.job,
+      gen: meta.gen,
+      ...(s !== 1 ? { scale: s } : {}),
+    };
+    bitmaps.transferred([bitmap]);
+    port.postMessage(msg, [bitmap]);
+  },
+  block,
+});
+/** The contract ids of the slide jobs drawn as a picture's fallback, echoed by their 'done' (contract D1). */
+const fallbackIds = new WeakMap<AssetJob, FallbackFields>();
+
 /**
  * The font loads sent so far, in order: a job waits for those sent before it (text never draws in a fallback
  * for a face that was on its way), a job sent earlier does not.
@@ -198,20 +643,70 @@ class UnavailableError extends Error {}
 /** The hub does not have the file (HTTP 404/410): retried slowly by the link, never a flood of errors. */
 class MissingError extends UnavailableError {}
 
-async function readFile(hash: string): Promise<{ blob: Blob; source: 'opfs' | 'network' }> {
+/**
+ * How long a read that missed OPFS waits for the link's answer to its `want`: inside the
+ * 150 ms picture clock, so a join never turns a would-be hit into a stand-in. No answer (a link without the
+ * handler, a restart): the read fetches the file itself.
+ */
+const JOIN_WAIT_MS = 100;
+let wantSeq = 0;
+const wantsOut = new Map<number, (hash: string, stored: boolean) => void>();
+
+/** Whether the fill's download of `hash` has just been stored (false: none in flight, failed, no answer, abort). */
+function joinFill(hash: string, signal?: AbortSignal): Promise<boolean> {
+  if (!linkPort || signal?.aborted) return Promise.resolve(false);
+  const n = ++wantSeq;
+  return new Promise<boolean>((resolve) => {
+    const done = (stored: boolean) => {
+      clearTimeout(timer);
+      wantsOut.delete(n);
+      signal?.removeEventListener('abort', onAbort);
+      resolve(stored);
+    };
+    const onAbort = () => done(false);
+    const timer = setTimeout(() => done(false), JOIN_WAIT_MS);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    wantsOut.set(n, (h, stored) => done(h === hash && stored));
+    post({ t: 'want', hash, n });
+  });
+}
+
+/**
+ * A file from OPFS, else the hub. `signal` aborts the hub read (a B1 picture's cancel or read timeout); `maxBytes`
+ * refuses a file the hub says is larger without reading it (cause 'invalid', never retried).
+ */
+async function readFile(
+  hash: string,
+  o: { signal?: AbortSignal; maxBytes?: number } = {},
+): Promise<{ blob: Blob; source: 'opfs' | 'network' }> {
   const b = await store.get(hash).catch(() => undefined);
   if (b && b.size > 0) return { blob: b, source: 'opfs' };
-  // Not cached yet (fill still running): read through the hub.
+  // Not cached yet: if the link's fill is downloading it, wait for that download (one GET).
+  if (await joinFill(hash, o.signal)) {
+    const j = await store.get(hash).catch(() => undefined);
+    if (j && j.size > 0) return { blob: j, source: 'opfs' };
+  }
+  if (o.signal?.aborted) throw o.signal.reason;
+  // Not cached (fill still running, or not this file yet): read through the hub.
   try {
     const res = await fetch(
       `${apiPrefix}/files/${hash}${token ? `?token=${encodeURIComponent(token)}` : ''}`,
+      {
+        ...(o.signal ? { signal: o.signal } : {}),
+      },
     );
     if (res.status === 404 || res.status === 410)
       throw new MissingError(`file ${hash.slice(0, 8)} missing on the hub (HTTP ${res.status})`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const len = Number(res.headers?.get?.('content-length'));
+    if (o.maxBytes && len > o.maxBytes) {
+      void res.body?.cancel();
+      throw new RefusedPicture(`file ${hash.slice(0, 8)}: too large`);
+    }
     return { blob: await res.blob(), source: 'network' };
   } catch (err) {
-    if (err instanceof MissingError) throw err;
+    if (err instanceof MissingError || err instanceof RefusedPicture) throw err;
+    if (o.signal?.aborted) throw o.signal.reason;
     throw new UnavailableError(`file ${hash.slice(0, 8)} unavailable (${(err as Error).message})`);
   }
 }
@@ -262,6 +757,7 @@ function svgFromWindow(hash: string, blob: Blob): Promise<ImageBitmap> {
 
 /** The window's answer to `svgFromWindow`. */
 function onSvgRaster(m: { id: number; bitmap?: ImageBitmap; error?: string }): void {
+  bitmaps.received(m.bitmap);
   const w = svgWaits.get(m.id);
   if (!w) {
     m.bitmap?.close();
@@ -290,6 +786,7 @@ async function loadFonts(list: FontLoad[]): Promise<void> {
  * bench/sprites.ts), which a sprite must not pay for the whole frame.
  */
 function measuring(): OffscreenCanvasRenderingContext2D {
+  if (!drawTurn) noteOutsideTurn();
   if (!canvas) {
     // A software-backed surface: bitmaps from an accelerated canvas live in this worker's GPU context
     // and turn black on screen the moment this worker dies (found by the chaos e2e). CPU-backed bitmaps
@@ -461,7 +958,7 @@ async function prepare(
   // How it waits for units: absent, as long as `UNIT_WAIT_MS` (prepare/units.ts).
   const made = how ? unitJob(host, { stop: how.stop, afterTurn: turnWait(how.key) }) : undefined;
   try {
-    const split = await steps.slice(() => frameOf(job, scale, how?.area !== false));
+    const split = await steps.slice(() => frameOf(job, scale, how?.area !== false), 'frame-split');
     const pj = prepareJobOf(job, split, scale, steps);
     const missing = await prepareSlides(pj, host);
     // A frame made without a picture whose file was not there: reported with the slide's missing pictures, so the
@@ -480,7 +977,7 @@ async function prepare(
 function jobHost(steps: Steps): PrepareHost {
   return {
     read: async (hash) => (await readFile(hash)).blob,
-    slice: (fn) => steps.slice(fn),
+    slice: (fn) => steps.slice(fn, 'prepare'),
     check: () => steps.check(),
   };
 }
@@ -659,7 +1156,7 @@ async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Ste
    * the slide is drawn again with it. True when the parts changed. A turn of the lane's of its own (the split is
    * worked out here for the first time: the slide's planning is a turn of the same size).
    */
-  const replan = (): Promise<boolean> => steps.slice(replanned);
+  const replan = (): Promise<boolean> => steps.slice(replanned, 'replan');
   const replanned = (): boolean => {
     const was = late.approx;
     late.approx = undefined;
@@ -741,13 +1238,16 @@ async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Ste
 }
 
 function pushLate(job: SlideJob, late: LateJob, scale: number): void {
-  lanes.push({
-    key: lateKey(job.key),
-    chain: 'late',
-    rank: RANK.late,
-    gate: fonts$,
-    run: (s) => lateUnits(job, late, scale, s),
-  });
+  push(
+    {
+      key: lateKey(job.key),
+      chain: 'late',
+      rank: RANK.late,
+      gate: fonts$,
+      run: (s) => lateUnits(job, late, scale, s),
+    },
+    'other',
+  );
 }
 
 /**
@@ -862,19 +1362,22 @@ function queueWarmUnits(): void {
   if (!w || w.stopped || drawing.warm === false || warmQueued) return;
   const n = ++warmSeq;
   warmQueued = n;
-  lanes.push({
-    key: WARM_UNITS_KEY,
-    chain: WARM_UNITS_KEY,
-    rank: RANK.bulk,
-    gate: fonts$,
-    run: async (s) => {
-      try {
-        await warmUnits(w, s);
-      } finally {
-        if (warmQueued === n) warmQueued = 0;
-      }
+  push(
+    {
+      key: WARM_UNITS_KEY,
+      chain: WARM_UNITS_KEY,
+      rank: RANK.bulk,
+      gate: fonts$,
+      run: async (s) => {
+        try {
+          await warmUnits(w, s);
+        } finally {
+          if (warmQueued === n) warmQueued = 0;
+        }
+      },
     },
-  });
+    'warm',
+  );
 }
 
 /** Stop the warm-up's lane job (it stops at its next turn); `queueWarmUnits` goes on from its slide. */
@@ -923,7 +1426,7 @@ async function warmUnits(w: NonNullable<typeof warmList>, steps: Steps): Promise
       }
       for (let i = kept.length - 1; i >= 0; i--) unitCache.get('unit', kept[i]!);
       return { units, ready: made };
-    });
+    }, 'warm-ready');
     w.next++;
     if (w.next >= w.job.slides.length) w.stopped = 'done';
     post({
@@ -1198,15 +1701,21 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     // Measured, drawn, taken and sent in one turn: nothing can cancel it half-way.
     const timing: DrawTiming = { ms: 0, text: null };
     let made: ReturnType<typeof effectsMade> | undefined;
-    const ms = await steps.slice(() => {
-      const before = effectWork();
-      const d = timed(timing, draw);
-      // The effect sprites this draw had to make (none when they were cached): content, not the computer.
-      made = effectsMade(before, effectWork(), scale);
-      release?.();
-      release = undefined;
-      return deliver(job, d, t0);
-    });
+    const ms = await steps.slice(
+      () =>
+        inDrawTurn(() => {
+          const before = effectWork();
+          const d = timed(timing, draw);
+          // The effect sprites this draw had to make (none when they were cached): content, not the computer.
+          made = effectsMade(before, effectWork(), scale);
+          release?.();
+          release = undefined;
+          return deliver(job, d, t0, contentRole(job, role));
+          // One turn on the shared canvas by design: never split while `canvas` is shared (O1); the
+          // turn checks that it leaves nothing on it (`inDrawTurn`).
+        }),
+      'draw',
+    );
     // Drawn: its units stay pinned while it is its layer's last job of its role (live or armed): a hurried job's
     // cue is live, and a re-draw's is live when it fades in (`refreshFadeMs`), else armed.
     const held =
@@ -1241,17 +1750,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     done(job, ms, timing, steps, skipped, missing, uncovered, heavy, left.length);
   } catch (err) {
     if (err instanceof Cancelled) return;
-    const d = err instanceof DecodeError ? err : undefined;
-    post({
-      t: 'error',
-      layer: job.layer,
-      key: job.key,
-      error: (err as Error).message || String(err),
-      hash: d?.hash,
-      source: d?.source,
-      cause:
-        err instanceof MissingError ? 'missing' : err instanceof UnavailableError ? 'unavailable' : 'invalid',
-    });
+    postError(job, err);
   } finally {
     release?.();
     units?.release();
@@ -1277,12 +1776,23 @@ async function probeCoverage(timing: DrawTiming, steps: Steps): Promise<string> 
   // Characters seen before have their verdicts: lookups only, no slice.
   if (coverage.probeSome(text, 0)) return coverage.misses(text, MAX_UNCOVERED);
   for (let i = 0; i < PROBE_SLICES; i++)
-    if (await steps.slice(() => coverage.probeSome(text, PROBE_CHARS))) break;
-  return steps.slice(() => coverage.misses(text, MAX_UNCOVERED));
+    if (await steps.slice(() => coverage.probeSome(text, PROBE_CHARS), 'probe')) break;
+  return steps.slice(() => coverage.misses(text, MAX_UNCOVERED), 'probe-misses');
+}
+
+/**
+ * O84 (Q198): the role a drawn job's content carries to the render worker's stacks: 'live' for the live cue's job, a
+ * hurried one (its cue went live while it ran) and a re-draw that fades in over the live copy; 'armed' otherwise (the
+ * same rule as the layer's hold of its units, `run`).
+ */
+function contentRole(job: AssetJob, role: JobRole | undefined): ContentRole {
+  if (role === 'live' || hurried.has(job.key)) return 'live';
+  if (role === 'late') return job.kind === 'slide' && job.refreshFadeMs ? 'live' : 'armed';
+  return 'armed';
 }
 
 /** Send a drawn job to the render worker; returns the job's time from its start to the send. */
-function deliver(job: AssetJob, d: Drawn, t0: number): number {
+function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number {
   const { main, scene } = d;
   const bitmap = main.bitmap;
   const over = scene?.over?.bitmap ?? null;
@@ -1295,8 +1805,16 @@ function deliver(job: AssetJob, d: Drawn, t0: number): number {
     bitmap,
     cueIndex,
     refresh: job.kind === 'slide' ? job.refresh : undefined,
+    role,
   };
   if (job.kind === 'slide' && job.refresh && job.refreshFadeMs) msg.refreshFadeMs = job.refreshFadeMs;
+  // B1: a picture's fallback says so (its `what`, job and generation: pictureHeld and the flip ring echo them).
+  const fb = fallbackIds.get(job);
+  if (fb) {
+    msg.what = 'fallback';
+    msg.job = fb.job;
+    msg.gen = fb.gen;
+  }
   if (main.tight) {
     msg.x = main.x;
     msg.y = main.y;
@@ -1316,8 +1834,30 @@ function deliver(job: AssetJob, d: Drawn, t0: number): number {
     over?.close();
     throw new UnavailableError('render port not connected');
   }
-  port.postMessage(msg, over ? [bitmap, over] : [bitmap]);
+  const list = over ? [bitmap, over] : [bitmap];
+  bitmaps.transferred(list);
+  port.postMessage(msg, list);
   return performance.now() - t0;
+}
+
+/**
+ * Say to the link that a job failed. A picture's fallback echoes its generation and job number (O12: the link counts
+ * and logs a failed fallback draw; without them it could not tell it from another job of the same key).
+ */
+function postError(job: AssetJob, err: unknown): void {
+  const d = err instanceof DecodeError ? err : undefined;
+  const ids = fallbackIds.get(job);
+  post({
+    t: 'error',
+    layer: job.layer,
+    key: job.key,
+    error: (err as Error).message || String(err),
+    hash: d?.hash,
+    source: d?.source,
+    cause:
+      err instanceof MissingError ? 'missing' : err instanceof UnavailableError ? 'unavailable' : 'invalid',
+    ...(ids ? { gen: ids.gen, job: ids.job } : {}),
+  });
 }
 
 /** Say to the link that a job was sent, with its lane timing and the characters no face covers. */
@@ -1337,6 +1877,8 @@ function done(
     t: 'done',
     layer: job.layer,
     key: job.key,
+    // B1: a fallback's generation and job number, echoed (the link discards a result of another generation).
+    ...(fallbackIds.has(job) ? { gen: fallbackIds.get(job)!.gen, job: fallbackIds.get(job)!.job } : {}),
     ms,
     rasterMs: round(timing.ms),
     heavy: heavy || undefined,
@@ -1348,6 +1890,12 @@ function done(
     waitMs: round(t.waitMs),
     busyMs: round(t.busyMs),
     longestMs: round(t.longestMs),
+    // B1 slice cap (Q128 a, O1): the longest slice's step, the slices over SLICE_CAP_MS, and the beat timer's worst
+    // lateness since the last report (the thread's longest stretch without a yield; measurements, never a kill).
+    ...(t.longestLabel ? { longestLabel: t.longestLabel } : {}),
+    ...(t.overCap ? { overCap: t.overCap } : {}),
+    lateMs: round(pictures.takeLateness()),
+    ...(canvasOutsideTurn ? { canvasOutsideTurn } : {}),
     unitsLeft: unitsLeft || undefined,
     unitsMade: unitWork().made,
     unitCacheBytes: unitCache.bytes('unit'),
@@ -1463,25 +2011,36 @@ function onJobMessage(m: ToAsset): void {
         endTurnWaits(rush);
       }
       if (job.kind === 'slide' && (m.role ?? 'armed') === 'armed') armedSlides.set(job.key, job.layer);
+      // B1: a picture's fallback (`fallback` ids) waits in the picture queue by its rank (picture-decode.ts).
+      if (m.fallback && job.kind === 'slide') {
+        pictures.fallback(job, m.role ?? 'live', m.fallback);
+        return;
+      }
       // Each layer is a chain: its content reaches the renderer in the order its stacks expect.
-      lanes.push({
-        key: job.key,
-        chain: `layer ${job.layer}`,
-        rank: rankOf(job, m.role),
-        gate: fonts$,
-        run: (steps) => run(job, steps, m.role),
-      });
+      push(
+        {
+          key: job.key,
+          chain: `layer ${job.layer}`,
+          rank: rankOf(job, m.role),
+          gate: fonts$,
+          run: (steps) => run(job, steps, m.role),
+        },
+        job.kind === 'slide' ? 'slide' : job.kind === 'image' ? 'image' : 'other',
+      );
       return;
     }
     case 'warm': {
       const wj = m.warm;
-      lanes.push({
-        key: wj.key,
-        chain: 'warm',
-        rank: RANK.bulk,
-        gate: fonts$,
-        run: (s) => warmUp(wj, s).finally(() => hurried.delete(wj.key)),
-      });
+      push(
+        {
+          key: wj.key,
+          chain: 'warm',
+          rank: RANK.bulk,
+          gate: fonts$,
+          run: (s) => warmUp(wj, s).finally(() => hurried.delete(wj.key)),
+        },
+        'warm',
+      );
       return;
     }
     case 'warmUnits':
@@ -1510,13 +2069,16 @@ function onJobMessage(m: ToAsset): void {
       lateJobs.set(job.key, late);
       const role = m.role;
       const seq = heldSeq.get(`layer ${job.layer} ${role}`) ?? 0;
-      lanes.push({
-        key: lateKey(job.key),
-        chain: 'late',
-        rank: RANK.late,
-        gate: fonts$,
-        run: (s) => remakeUnits(job, role, late, seq, s),
-      });
+      push(
+        {
+          key: lateKey(job.key),
+          chain: 'late',
+          rank: RANK.late,
+          gate: fonts$,
+          run: (s) => remakeUnits(job, role, late, seq, s),
+        },
+        'other',
+      );
       return;
     }
     case 'hurry': {
@@ -1528,6 +2090,7 @@ function onJobMessage(m: ToAsset): void {
       return;
     }
     case 'cancel':
+      pictures.cancel(m.keys);
       lanes.cancel(m.keys);
       endTurnWaits(m.keys);
       for (const k of m.keys) {
@@ -1538,7 +2101,41 @@ function onJobMessage(m: ToAsset): void {
     case 'prune':
       images.prune(new Set(m.keep));
       return;
+    // B1 pictures (picture-decode.ts): a picture job, the heartbeat and spans, and test mode's stall.
+    case 'picture':
+      pictures.picture(m.job);
+      return;
+    case 'watch':
+      pictures.watch(m.gen, m.beatMs, m.sliceMs);
+      return;
+    case 'wanted':
+      wantsOut.get(m.n)?.(m.hash, m.stored);
+      return;
+    case 'standIn':
+      pictures.standIn(m.job, m.meta);
+      return;
+    case 'rerank':
+      pictures.rerank(m.items);
+      return;
+    case 'admit':
+      pictures.admit(m.goAt, m.windowMs, m.go);
+      return;
+    case 'ping':
+      // The watchdog's ping (Q146): answered at this turn with a pong; reading it at all proves the thread turns.
+      pictures.ping(m.gen, m.seq);
+      return;
+    // Main-thread messages (scope.onmessage handles them): named so that a new member fails the build here.
+    // `stall` and `chaos` are the host's chaos hooks (test mode only): never honoured from the link port.
+    case 'stall':
+    case 'chaos':
+    case 'bitmapCounts':
+    case 'init':
+    case 'ports':
+    case 'resize':
+    case 'svgRaster':
+      return;
     default:
+      unhandled(m);
       return;
   }
 }
@@ -1561,6 +2158,9 @@ function applyDrawing(d: DrawingSwitches): void {
   setFrames(drawing.frame !== 'off' && drawing.effects !== 'base');
 }
 
+/** The page's test mode (`init`): gates the `stall` chaos hook. */
+let testMode = false;
+
 scope.onmessage = (ev) => {
   const m = ev.data;
   if (isControl(m)) return;
@@ -1572,17 +2172,44 @@ scope.onmessage = (ev) => {
       token = m.token;
       apiPrefix = m.apiPrefix;
       applyDrawing(m.drawing ?? {});
+      testMode = m.testMode === true;
+      if (testMode && bitmaps === noCount)
+        bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
+      return;
+    case 'bitmapCounts':
+      // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches.
+      scope.postMessage({
+        t: 'bitmapCounts',
+        id: m.id,
+        counts: bitmaps.counts(),
+        cached: images.size + unitCache.count('unit'),
+      } satisfies AssetToMain);
+      return;
+    case 'stall':
+      // Test mode's chaos hook (host.ts stallAsset, the watchdog's e2e): only from the main thread, only in test mode.
+      if (testMode) pictures.stall(m.ms);
+      return;
+    case 'chaos':
+      // The e2e arms' picture hooks: only from the main thread, only in test mode.
+      if (testMode) {
+        const { t: _t, ...hooks } = m;
+        chaos = { ...chaos, ...hooks };
+      }
       return;
     case 'ports':
+      // Only the channels whose other end restarted come (wire-plan.ts): a fresh asset worker gets both; after a
+      // render restart only `render` comes, and the link channel (its jobs in flight) stays.
       try {
-        port?.close();
-        linkPort?.close();
+        if (m.render) port?.close();
+        if (m.link) linkPort?.close();
       } catch {
         /* closed */
       }
-      port = m.render;
-      linkPort = m.link;
-      linkPort.onmessage = (e: MessageEvent<ToAsset>) => onJobMessage(e.data);
+      if (m.render) port = m.render;
+      if (m.link) {
+        linkPort = m.link;
+        linkPort.onmessage = (e: MessageEvent<ToAsset>) => onJobMessage(e.data);
+      }
       // The switches this worker draws with, for the link's diagnostics.
       post({ t: 'drawing', switches: drawing });
       return;

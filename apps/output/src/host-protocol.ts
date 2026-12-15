@@ -1,6 +1,7 @@
 import type { AudioSettings } from '@ordo/domain';
 import type { RtcSignalIn } from '@ordo/client';
 import type { ClientMessageBody } from '@ordo/client';
+import type { LinkTraceSnapshot, RingSnapshot } from './picture-contract.ts';
 
 /**
  * Messages between the output window's main thread (the host) and its link worker (design/25).
@@ -97,9 +98,18 @@ export type MainToLink =
       busPort?: MessagePort;
       /** Why the window was last reloaded by itself (crash-only restart), for the log. */
       reloadReason?: string;
+      /**
+       * B1 `?picture=off` (test mode, switches.ts): the base path, no slide pictures. Absent = on, so with pictures
+       * on the init is what it was before B1 (sent on every generation: a restarted link keeps the switch).
+       */
+      picture?: 'off';
+      /** Arm H's test-mode toggles (switches.ts `?h=`); absent: the shipping behaviour. */
+      armH?: Partial<Record<'order' | 'nonext' | 'admit' | 'nofill', true>>;
+      /** O46 (Q167): the GO counter (`go-counter.ts`), the same buffer for every generation; absent: not isolated. */
+      goCounter?: SharedArrayBuffer;
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
-  | { t: 'ports'; render: MessagePort; asset: MessagePort; gens: Record<WorkerName, number> }
+  | { t: 'ports'; render?: MessagePort; asset?: MessagePort; gens: Record<WorkerName, number> }
   /** A new fallback-bus port from the opener (offerPort/acceptPorts). */
   | { t: 'busPort'; port: MessagePort }
   /** Main-thread watchdog tick, every 250 ms. */
@@ -115,7 +125,9 @@ export type MainToLink =
   | { t: 'hubSend'; msg: ClientMessageBody }
   /** Test hooks (`?test=1` only). */
   | { t: 'chaos'; action: 'injectDelta'; delta: unknown }
-  | { t: 'chaos'; action: 'verifyCache' };
+  | { t: 'chaos'; action: 'verifyCache' }
+  /** B1 test-mode probes (`__ordo.trace()`, `__ordo.ring()`): answered by a `probe` with the same id. */
+  | { t: 'chaos'; action: 'trace' | 'ring'; id: number };
 
 export type MediaEvent =
   | { k: 'loaded'; slot: number; key: string }
@@ -177,12 +189,40 @@ export type LinkToMain =
   /** Media events up to `n` were handled (the host stops keeping them for replay). */
   | { t: 'mediaAck'; n: number }
   /** Ask the host's supervisor to restart a worker (e.g. the renderer presents nothing). */
-  | { t: 'restartWorker'; name: WorkerName; reason: string }
+  | {
+      t: 'restartWorker';
+      name: WorkerName;
+      reason: string;
+      /**
+       * The worker generation the request is about (B1 watchdog: `gens.asset` from the last `ports`). The host skips
+       * a request whose generation no longer runs (the Supervisor restarted it meanwhile): two restart sources, one
+       * generation step. Absent: restart whatever runs (main's behaviour).
+       */
+      gen?: number;
+    }
   /** Ask the opener for a fresh fallback-bus port. */
-  | { t: 'portRequest' };
+  | { t: 'portRequest' }
+  /** B1 test mode: the answer to a trace or ring probe (`error` when it could not be answered). */
+  | { t: 'probe'; id: number; trace?: LinkTraceSnapshot; ring?: RingSnapshot; error?: string };
 
 export type ChaosHooks = {
   killWorker(name: WorkerName): void;
   injectDelta(delta: unknown): void;
   verifyCache(): void;
+  /**
+   * B1 watchdog e2e (`picture-contract.ts` WATCHDOG_E2E_STALL_MS): block the asset worker's thread for `ms` (a
+   * `stall` message to it from the main thread). Test mode only: the host does nothing otherwise.
+   */
+  stallAsset(ms: number): void;
+  /**
+   * B1 e2e arms, test mode only, the asset worker's picture hooks (`ToAsset` 'chaos'): hold each
+   * picture `ms` before its decode ('decode') or before it goes to the renderer ('deliver'); 0 clears.
+   */
+  pictureDelay(ms: number, stage: 'decode' | 'run' | 'deliver'): void;
+  /** Fail the decode of picture `key` ('*': every picture) `atMs` after it starts; '' clears. Test mode only. */
+  pictureFail(key: string, atMs: number): void;
+  /** Start each fallback draw `ms` late; 0 clears. Test mode only. */
+  fallbackDelay(ms: number): void;
+  /** Make every fallback draw fail (true) or not (false). Test mode only (E-arms S7d). */
+  fallbackFail(on: boolean): void;
 };

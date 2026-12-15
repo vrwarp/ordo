@@ -28,6 +28,7 @@ import {
   type PrerenderRow,
   resolvePlaylist,
 } from '@ordo/domain';
+import { letWorkerLimitsHold } from './worker-heap.ts';
 
 /** What the library process sends for one goLive (`GET /internal/golive/<id>`), plus when it was taken. */
 export type GoLiveBundle = {
@@ -258,6 +259,7 @@ export class GoLiveWorker {
     const fromSource = this.url.pathname.endsWith('.ts');
     let w: Worker;
     try {
+      letWorkerLimitsHold();
       w = new Worker(this.url, {
         workerData: { ordo: GOLIVE_WORKER_TAG },
         ...(fromSource ? { execArgv: ['--import', tsxLoaderUrl()] } : {}),

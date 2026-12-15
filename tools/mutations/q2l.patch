@@ -1,0 +1,18 @@
+q2l: (arm Q2 at 3840, Q119) the live cue's late picture is never given the layer's hold: the next cue's armed picture replaces it in the queue before the link flips it, and the live cue stays on its live-drawn slide. Red: packages/renderer/src/cue-flip.test.ts "the live cue's late picture is not evicted ..." and "a late picture's protection ends ...".
+Run: pnpm mutate q2l -- npx vitest run packages/renderer/src/cue-flip.test.ts
+Expect: cue-flip\.test\.ts > CueFlips > the live cue's late picture is not evicted by the next cue's arm before the link flips it \(Q119; arm Q2 at 3840\)
+Expect: cue-flip\.test\.ts > CueFlips > a late picture's protection ends with a newer GO or a plain GO: an older cue's picture never blocks a newer arm
+
+diff --git a/packages/renderer/src/cue-flip.ts b/packages/renderer/src/cue-flip.ts
+index 90b987b..66a3f82 100644
+--- a/packages/renderer/src/cue-flip.ts
++++ b/packages/renderer/src/cue-flip.ts
+@@ -184,7 +184,7 @@ export class CueFlips<B> {
+       o.what === 'picture' &&
+       o.cue !== undefined &&
+       o.cue !== -1 &&
+-      o.cue === this.liveCue &&
++      o.cue === -2 &&
+       ls.liveStack.key !== c.key &&
+       ls.holdKey === ''
+     ) {

@@ -157,4 +157,16 @@ describe('e2e port table', () => {
     ).map((f) => f.path);
     expect(missing).toEqual([]);
   });
+
+  it('the B1 picture specs have their rows: the hub without LibreOffice and the LibreOffice hub in separate files', () => {
+    // B1 (design/29 section 1.13, ADR 0017): LO-hub arms in their own file (Q124.a), each row with a
+    // hub and the port its restart or take-over uses.
+    const b1 = { prerender: 'prerender.spec.ts', 'prerender-lo': 'prerender-lo.spec.ts' } as const;
+    for (const [row, spec] of Object.entries(b1)) {
+      const r = PORT_TABLE[row as PortRow];
+      expect(r?.spec, row).toBe(spec);
+      expect(r.count, row).toBeGreaterThanOrEqual(2);
+    }
+    expect(PORT_TABLE['prerender-spare'].count).toBeGreaterThanOrEqual(1);
+  });
 });

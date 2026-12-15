@@ -1,0 +1,16 @@
+c1aq: PictureLink keeps and traces every held key, base content included, without bound (a leak and a trace that outgrows its per-GO budget). Red: apps/output/src/picture-link.test.ts 'base-path content held (other) is neither kept nor traced ...'.
+Run: pnpm mutate c1aq -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > base-path content held \('other'\) is neither kept nor traced; kept keys stay bounded
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > base-path content held \('other'\) is neither kept nor traced; kept keys stay bounded
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -622,7 +622,6 @@
+     this.turn();
+     this.missing.delete(m.key);
+     // The base path's content ('other') is LinkCore's `held` report's business: neither kept nor traced here.
+-    if (m.what === 'other' && m.slot === 'stack') return;
+     if (m.slot === 'standIn') this.slot.set(m.layer, m.key);
+     else {
+       this.stack.delete(m.key);

@@ -456,6 +456,9 @@ describe('Canvas2DCompositor scenes', () => {
     ).toEqual(new Set([1]));
     // The scratch mixes the outgoing bitmap and the composed scene with 'lighter', as for any pair.
     expect(calls('scratch')).toEqual([
+      // Set once when the context is made (B1: bilinear as the WebGPU sampler, canvas2d.ts `bilinear`).
+      ['imageSmoothingEnabled=', true],
+      ['imageSmoothingQuality=', 'low'],
       ['globalCompositeOperation=', 'source-over'],
       ['clearRect', 0, 0, W, H],
       ['globalAlpha=', 0.5],
@@ -548,6 +551,9 @@ describe('Canvas2DCompositor scenes', () => {
     const b: StackContent<ImageBitmap> = { key: 'B', kind: SRC_BITMAP, bitmap: bitmap('B') };
     c.draw(inputs([fading(a, b, c)], null, 7, 1500));
     expect(calls('scratch')).toEqual([
+      // Set once when the context is made (B1: bilinear as the WebGPU sampler, canvas2d.ts `bilinear`).
+      ['imageSmoothingEnabled=', true],
+      ['imageSmoothingQuality=', 'low'],
       ['globalCompositeOperation=', 'source-over'],
       ['clearRect', 0, 0, W, H],
       ['globalAlpha=', 0.5],

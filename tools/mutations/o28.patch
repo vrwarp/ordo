@@ -1,0 +1,17 @@
+o28: (O28, Q158) the render worker no longer scales a picture or stand-in narrower than the window when it receives it: it offers the 1920 bitmap at its composite scale, so the compositor upscales it on every frame again (the per-frame upscale restored). Red: apps/output/src/picture.workers.browser.test.ts (L2, the real render worker at 3840x2160: nothing made, nothing closed on receipt).
+Run: pnpm mutate o28 -- npx vitest run apps/output/src/picture.workers.browser.test.ts -t O28
+Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > O28: a 1920 picture and stand-in on a 3840 window are scaled once, on receipt, by the render worker
+
+diff --git a/apps/output/src/render.worker.ts b/apps/output/src/render.worker.ts
+index b89aebd..19f0bd3 100644
+--- a/apps/output/src/render.worker.ts
++++ b/apps/output/src/render.worker.ts
+@@ -176,7 +176,7 @@ function offerContent(layer: number, c: StackContent<ImageBitmap>, meta: OfferMe
+     cueFlips!.refuse(layer, c, monoNow());
+     return;
+   }
+-  cueFlips!.offer(layer, meta.what !== undefined ? prescaleContent(c, scaleOnce) : c, monoNow(), meta);
++  cueFlips!.offer(layer, meta.what !== undefined && !scaleOnce ? prescaleContent(c, scaleOnce) : c, monoNow(), meta);
+ }
+ 
+ function attachAsset(port: MessagePort): void {

@@ -1,0 +1,17 @@
+a18a: the render worker's frame glue counts only drawn frames, so a frame the engine skipped because the canvas already shows it (GateFix9) marks a cue flip presented on it undrawn in the B1 flip ring. Red: render-frame.test.ts.
+Run: pnpm mutate a18a -- npx vitest run apps/output/src/render-frame.test.ts
+Expect: apps/output/src/render-frame\.test\.ts > render worker frame glue \(O55\) > records a cue flip presented on a frame the engine did not draw because the canvas shows it as drawn
+
+diff --git a/apps/output/src/render-frame.ts b/apps/output/src/render-frame.ts
+index e8a9cc5..441c371 100644
+--- a/apps/output/src/render-frame.ts
++++ b/apps/output/src/render-frame.ts
+@@ -17,7 +17,7 @@ export type FrameFlips = {
+  * skipped frame counts as drawn for the flip ring). A frame the engine could not draw (no compositor while
+  * rebuilding, a draw that threw) is in neither.
+  */
+-export const shownFrames = (e: FrameCounts | null): number => (e ? e.framesDrawn + e.framesSkipped : 0);
++export const shownFrames = (e: FrameCounts | null): number => (e ? e.framesDrawn : 0);
+ 
+ /**
+  * The engine's `raf`: runs the engine's frame callback on the native rAF, then the cue flip's `afterFrame`. The rAF

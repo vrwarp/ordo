@@ -1,0 +1,16 @@
+hw2: the goLive worker starts without letWorkerLimitsHold (before GateFix8), so a process-wide V8 heap flag (NODE_OPTIONS=--max-old-space-size=8192) gives it that heap instead of GOLIVE_WORKER_LIMITS' 1024 MB. Red: apps/hub/test/worker-heap.test.ts (golive case).
+Run: pnpm mutate hw2 -- npx vitest run apps/hub/test/worker-heap.test.ts
+Expect: apps/hub/test/worker-heap\.test\.ts > worker heaps under process-wide V8 heap flags > a golive worker gets the same heap with the flags as without
+
+diff --git a/apps/hub/src/golive-worker.ts b/apps/hub/src/golive-worker.ts
+index 981e964..d43c8d1 100644
+--- a/apps/hub/src/golive-worker.ts
++++ b/apps/hub/src/golive-worker.ts
+@@ -259,7 +259,6 @@ export class GoLiveWorker {
+     const fromSource = this.url.pathname.endsWith('.ts');
+     let w: Worker;
+     try {
+-      letWorkerLimitsHold();
+       w = new Worker(this.url, {
+         workerData: { ordo: GOLIVE_WORKER_TAG },
+         ...(fromSource ? { execArgv: ['--import', tsxLoaderUrl()] } : {}),

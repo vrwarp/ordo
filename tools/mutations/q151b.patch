@@ -1,0 +1,16 @@
+q151b: (Q151) the late result of a cancelled picture decode is dropped without being closed: the bitmaps no longer balance (made 2, closed 0, delivered 1). Red: apps/output/src/picture-decode.test.ts "Q151: ... its late result is closed and never delivered".
+Run: pnpm mutate q151b -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: picture-decode\.test\.ts > .* > Q151: a cancelled running decode frees the picture slot at once; its late result is closed and never delivered
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+index 7e6ddde..846ffc6 100644
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -670,7 +670,6 @@ export class PictureQueue<B extends Bitmap> {
+     }
+     const b = r.bitmap;
+     if (e.cancelled || e.mute) {
+-      b.close();
+       return;
+     }
+     if (b.width > PICTURE_MAX_WIDTH || b.height > PICTURE_MAX_HEIGHT) {

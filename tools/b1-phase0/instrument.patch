@@ -1,0 +1,62 @@
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 1282a0a..2855dd4 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -729,6 +729,14 @@ export class LinkCore {
+   }
+ 
+   private postAsset(m: ToAsset, transfer: Transferable[] = []): void {
++    this.p0rec({
++      d: 'out',
++      t: m.t,
++      ...(m.t === 'job' ? { key: m.job.key, kind: m.job.kind, role: m.role ?? 'armed' } : {}),
++      ...(m.t === 'warm' ? { key: m.warm.key } : {}),
++      ...(m.t === 'cancel' || m.t === 'hurry' ? { keys: m.keys } : {}),
++      inflight: this.assetInflight.size,
++    });
+     try {
+       this.assetPort?.postMessage(m, transfer);
+     } catch {
+@@ -2349,7 +2357,20 @@ export class LinkCore {
+     }
+   }
+ 
++  /** Phase 0 measurement only (tools/b1-phase0): every link<->asset message, with both clocks. */
++  private p0log: Record<string, unknown>[] = [];
++  private p0rec(r: Record<string, unknown>): void {
++    if (this.p0log.length < 50_000) this.p0log.push({ mono: performance.now(), at: Date.now(), ...r });
++  }
++
+   private onAsset(m: FromAsset): void {
++    if (m.t !== 'fonts' && m.t !== 'drawing')
++      this.p0rec({
++        d: 'in',
++        ...Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v !== 'object' || v === null)),
++        role: 'key' in m ? this.inflightRole.get(m.key) : undefined,
++        inflight: this.assetInflight.size,
++      });
+     switch (m.t) {
+       case 'done': {
+         const role = this.inflightRole.get(m.key);
+@@ -2728,6 +2749,7 @@ export class LinkCore {
+       invariantResyncs: this.invariantResyncs,
+       // The asset worker's raster lanes (design/27 §7.5): per-lane wait and busy percentiles.
+       lanes: this.laneStats.summary(),
++      p0log: this.p0log,
+     };
+   }
+ 
+diff --git a/apps/output/src/render.worker.ts b/apps/output/src/render.worker.ts
+index 21c3b9f..ce9b0dc 100644
+--- a/apps/output/src/render.worker.ts
++++ b/apps/output/src/render.worker.ts
+@@ -199,7 +199,8 @@ function handle(m: ToRender): void {
+       e.setSnapshot(m.everyMs, m.width, m.height);
+       return;
+     case 'frames':
+-      postLink({ t: 'frames', frames: e.clock.frames() });
++      // Phase 0 measurement only (tools/b1-phase0): frame times on the wall clock.
++      postLink({ t: 'frames', frames: e.clock.frames().map((f) => f + performance.timeOrigin) });
+       return;
+     case 'tick':
+     case 'init':

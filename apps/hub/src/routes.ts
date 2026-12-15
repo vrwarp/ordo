@@ -56,7 +56,7 @@ import { badRequest, conflict, HttpError, locked, notFound, unauthorized } from 
 import type { FontService } from './fonts/service.ts';
 import type { ImportService } from './imports.ts';
 import type { PrerenderKeys } from './prerenderkeys.ts';
-import type { PrerenderStore } from './prerenders.ts';
+import { PICTURE_SIZES, type PrerenderStore } from './prerenders.ts';
 import type { SlideFiles } from './slidefiles.ts';
 import type { JobQueue } from './jobs.ts';
 import { FolderSchema, type Library, newToken, SETTINGS_KEYS, stripTokens } from './library.ts';
@@ -1452,9 +1452,13 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   );
   route('DELETE', '/presentations/:id/prerenders/:key', 'edit', 'full', async (req, reply) => {
     const { id, key } = params(req);
+    // validated before the lock check, so a malformed call is 400 in both modes (`size=abc` deleted nothing and said 204)
+    if (!KEY_RE.test(key!)) throw badRequest('key is 64 hex characters', 'bad_key');
+    const raw = (req.query as Record<string, unknown>).size;
+    const size = raw === undefined ? undefined : Number(raw);
+    if (size !== undefined && !PICTURE_SIZES[size]) throw badRequest('size is 3840, 1920 or 640', 'bad_size');
     assertPresentationUnlocked(id!);
-    const size = (req.query as Record<string, unknown>).size;
-    await hub.prerenders.remove(id!, key!, size === undefined ? undefined : Number(size));
+    await hub.prerenders.remove(id!, key!, size);
     return reply.code(204).send();
   });
   route('POST', '/presentations/:id/prerenders/:key/failed', 'edit', 'full', async (req) => {
@@ -1463,6 +1467,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       req.body,
     );
     const { id, key } = params(req);
+    if (!KEY_RE.test(key!)) throw badRequest('key is 64 hex characters', 'bad_key');
     hub.prerenders.fail(id!, key!, b.reason, b.madeBy);
     return { ok: true };
   });

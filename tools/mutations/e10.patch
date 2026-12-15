@@ -1,0 +1,17 @@
+e10: memBounds lets a leak through: the growth check is ten times looser than the ratio the arm names. Red: e2e/memsample.test.ts.
+Run: pnpm mutate e10 -- npx vitest run e2e/memsample.test.ts
+Expect: e2e/memsample\.test\.ts > memBounds > fails a steady growth past the ratio \(a leak per GO\) and prints the slope
+
+diff --git a/e2e/memsample.ts b/e2e/memsample.ts
+index cc6dc62..aec4525 100644
+--- a/e2e/memsample.ts
++++ b/e2e/memsample.ts
+@@ -147,7 +147,7 @@ export function memBounds(
+   if (max > opts.ceilingBytes) {
+     reasons.push(`max ${(max / MB).toFixed(1)} MB > ceiling ${(opts.ceilingBytes / MB).toFixed(1)} MB`);
+   }
+-  if (n >= minSamples && lateMedian > earlyMedian * opts.growthRatio) {
++  if (n >= minSamples && lateMedian > earlyMedian * opts.growthRatio * 10) {
+     reasons.push(
+       `late median ${(lateMedian / MB).toFixed(1)} MB > early median ${(earlyMedian / MB).toFixed(1)} MB x ${opts.growthRatio}`,
+     );

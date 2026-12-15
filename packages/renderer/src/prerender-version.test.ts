@@ -37,15 +37,22 @@ const src = join(root, 'packages/renderer/src');
  * the bundler would tree-shake it: a false inclusion costs one record, a false exclusion ships stale pictures.
  */
 const NOT_PIXELS: Record<string, string> = {
+  'canvas2d.ts': 'the Canvas 2D presenter',
   'compositor.ts': 'layer compositing and presentation on a screen',
+  'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
+  'engine.ts': 'the render engine: the frame loop that presents the live layers on a screen',
   'gpu.ts': 'the WebGPU presenter',
+  'go-counter.ts': 'the GO counter shared by the output link and render workers (O46, presentation)',
   'frame-ring.ts': 'the output frame ring (presentation)',
   'health.ts': 'telemetry',
   'messages.ts': 'worker message types',
+  'picture-contract.ts': 'the B1 picture contract: worker message types and timing constants',
+  'ring.ts': 'the output flip ring (presentation)',
   'timing.ts': 'timing helpers',
   'cache-policy.ts': 'cache policy of the live caches',
   'bitmap-cache.ts': 'a cache of decoded bitmaps',
   'plan.ts': 'the live planner: what a screen draws and when, not how a picture is drawn',
+  'prescale.ts': 'the scale-once of a received B1 picture or stand-in to the window on a screen (O28)',
   'props.ts': 'props on a live layer',
   'scene-raster.ts': 'the live layers and the video split',
   'stacks.ts': 'the live layer stacks',
@@ -97,7 +104,26 @@ const RECORDED = {
   // `'Shift+F1': { id: 'toggleBlankText' }` entry to `DEFAULT_KEYMAP` (keyboard shortcut only; no slide pixels change).
   // ADR 0016 (same slide pixels, PRERENDER_VERSION unchanged): defaults.ts adds `clientVideoTranscode: true`
   // to `DEFAULT_GENERAL` (upload setting only; no slide pixels change).
-  digest: 'a0e4e7cb8df2367817fb571a3ad26dc432a8b45bf144947f49a0538601be0f6c',
+  // B1 composite scale (same pixels, PRERENDER_VERSION unchanged): canvas2d.ts draws a bitmap at its `Stack.scale`
+  // (destination size width x scale), which only a B1 picture sent with `scale` > 1 sets (a 1920 picture on a wider
+  // window); every bitmap a bake or a screen drew before has scale 1 and the same 1:1 call (canvas2d.sprites.test.ts
+  // 'scale 1 draws exactly the 1:1 call of before'). Recorded in the same commit as the change (B1 AB2).
+  // B1 AB2 (same slide pixels, PRERENDER_VERSION unchanged): canvas2d.ts (the Canvas 2D presenter) and engine.ts (the
+  // frame loop) are no drawing source of a picture: NOT_PIXELS, proved by guard (c) (bake.ts's closure reaches
+  // neither). Their B1 edits (the whole-pixel composite scale, explicit bilinear smoothing equal to the default, the
+  // stand-in slot's flip, the drawn-frame count) change no bitmap a bake makes. Recorded in the same commit.
+  // B1 AB2 slice labels (same pixels, PRERENDER_VERSION unchanged): pictures.ts passes a label with each prepare slice
+  // ('picture-prepare', 'picture-first', 'picture-band') to the job's lanes, which only name the step in the job's
+  // timing; the same calls run in the same order (pictures.test.ts). Recorded in the same commit.
+  // B1 AB2 slice cap (same pixels, PRERENDER_VERSION unchanged): picture.ts prepares a picture in bands of 2^19 px
+  // (PREPARE_STEP_PIXELS, was 2^21), a turned one in the 2^21 of before (TURNED_STEP_PIXELS). Bands are the one pass
+  // byte for byte for every picture but a turned one's own edge (asset.lanes.browser.test.ts at 2^19 px, masked,
+  // mirrored, cropped and sub-pixel; picture-effects at 2^18 with a soft edge), which keeps its bands, so every
+  // picture a bake makes keeps its pixels. Recorded in the same commit.
+  // B1 HubOps 1920 round trip (same pixels, PRERENDER_VERSION unchanged): bake.ts `encodePicture` also decodes the
+  // 1920 PNG and compares it with the canvas it was written from (`verify`); the files are written as before
+  // (E1, E2, E6 and E6b unchanged), and `encodeRgbPng` is exported for the page helper. Recorded in the same commit.
+  digest: '9dcc86d78f49d039b4fa89d828ca0719192557a82ccb3f5ce20d548905f70e89',
 };
 
 /** The source without comments and layout. */

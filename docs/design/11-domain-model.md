@@ -497,7 +497,7 @@ objects whole (the lyric box, step-by-step text, playing pictures and what lies 
 (`minimalSlide`), within the live-raster bounds. The fields are optional, each with `.catch(undefined)`; older
 builds (0.8.1, whose schema is 0.8.0's, and 0.5.0, `schemas.prev.test-util.ts` and `schemas.prev05.test-util.ts`)
 strip them and draw the stand-in. Nothing writes them in sub-wave 1, and every path that would use them reads
-`PRERENDER_ON` (false). Sub-wave 3 (Q24.b) writes the inline record `{ why, live: [] }` of a heavy slide in which
+`PRERENDER_ON` (true since B1, 0.13.0). Sub-wave 3 (Q24.b) writes the inline record `{ why, live: [] }` of a heavy slide in which
 nothing moves, through `planRecord` (below).
 
 ```ts
@@ -525,7 +525,7 @@ file: notes, timing, transition, cues, sound and provenance stay on the stand-in
 **The model** (`prerender.ts`, pure, no drawing; the hub cannot import the renderer, so what needs it is passed
 in):
 
-- `PRERENDER_ON` (false): the one switch every pre-render path reads (design/29 §4); `PRERENDER_VERSION` (1) and
+- `PRERENDER_ON` (true since B1, 0.13.0): the one switch every pre-render path reads (design/29 §4); `PRERENDER_VERSION` (1) and
   `FALLBACK_FACES_DIGEST` (the default face and the script fallbacks) are part of every key. Two more constants
   (sub-wave 3, both false): `PRERENDER_ANCHORED` is the one gate Q24.a flips (a heavy slide with something that
   moves in it: `easyPlan` then ignores anchors and `planRecord` writes `liveSet`), and `PRERENDER_FILES` is the one

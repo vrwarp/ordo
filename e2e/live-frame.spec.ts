@@ -13,13 +13,15 @@ import {
   cacheReady,
   capture,
   diffShare,
+  liteHub,
   liveEvent,
   type OutputRec,
-  pptxHub,
+  type pptxHub,
   roleWindow,
   settledOn,
   telemetryOf,
 } from './pptxlive.ts';
+import { TAG_3840 } from './wide.ts';
 
 /**
  * The underlay frame end to end (r2b sub-wave 2, design 29 R1, design/14 "The underlay frame"): a slide with more
@@ -284,14 +286,7 @@ const stateOf = (p: Page) =>
   p.evaluate(() => (window as unknown as { __ordo: { state(): unknown } }).__ordo.state()) as Promise<State>;
 
 async function hubWithoutLibreOffice(port: number) {
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  try {
-    return await pptxHub(port);
-  } finally {
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
-  }
+  return liteHub(port, 'on');
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -362,7 +357,9 @@ async function until(w: Page, file: string, ok: (img: Pixels) => boolean, ms = 3
   return img;
 }
 
-test('(A) a crowded slide is drawn whole on both Audience screens', async ({ context }) => {
+test('(A) a crowded slide is drawn whole on both Audience screens', { tag: TAG_3840 }, async ({
+  context,
+}) => {
   test.setTimeout(300_000);
   const port = portOf('live-frame', 0);
   const hd = await roleWindow(context, port, audience1, { width: 1920, height: 1080 }, 'renderer=webgpu');
@@ -392,9 +389,9 @@ test('(A) a crowded slide is drawn whole on both Audience screens', async ({ con
   await uhd.close();
 });
 
-test('(B) a jump to it shows its direct part at once and the frame fades in once made', async ({
-  context,
-}) => {
+test('(B) a jump to it shows its direct part at once and the frame fades in once made', {
+  tag: TAG_3840,
+}, async ({ context }) => {
   test.setTimeout(420_000);
   const port = portOf('live-frame', 0);
   // The service is on cue 1 when the window opens, so cue 0 is neither live, armed nor warmed in it (a window opened on
@@ -451,7 +448,7 @@ test('(B) a jump to it shows its direct part at once and the frame fades in once
   await w.close();
 });
 
-test('(C) ?frame=off and ?effects=base give the cut drawing back', async ({ context }) => {
+test('(C) ?frame=off and ?effects=base give the cut drawing back', { tag: TAG_3840 }, async ({ context }) => {
   test.setTimeout(300_000);
   const port = portOf('live-frame', 0);
   for (const sw of ['frame=off', 'effects=base']) {
@@ -473,7 +470,7 @@ test('(C) ?frame=off and ?effects=base give the cut drawing back', async ({ cont
   }
 });
 
-test('(D) shadows past one frame of units are all drawn', async ({ context }) => {
+test('(D) shadows past one frame of units are all drawn', { tag: TAG_3840 }, async ({ context }) => {
   test.setTimeout(300_000);
   const port = portOf('live-frame', 0);
   const hd = await roleWindow(context, port, audience1, { width: 1920, height: 1080 }, 'renderer=webgpu');
@@ -510,9 +507,9 @@ test('(D) shadows past one frame of units are all drawn', async ({ context }) =>
   await uhd.close();
 });
 
-test('(E) an ordinary slide is drawn as it always was, with the frame on or off, and makes no frame', async ({
-  context,
-}) => {
+test('(E) an ordinary slide is drawn as it always was, with the frame on or off, and makes no frame', {
+  tag: TAG_3840,
+}, async ({ context }) => {
   test.setTimeout(300_000);
   const port = portOf('live-frame', 0);
   const shots: Pixels[] = [];

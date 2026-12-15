@@ -29,3 +29,4 @@ packages/renderer/golden/expected/*.actual.png
 
 # The shell's packaged builds (pnpm --filter @ordo/shell dist)
 apps/shell/release
+tools/mutations/.applied

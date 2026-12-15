@@ -50,8 +50,28 @@ const INDEX_KEY = 'index';
 const DEBOUNCE_MS = 400;
 
 export type DraftStoreBackend = Pick<JsonStore, 'get' | 'set'>;
+/** A synchronous store (localStorage) for removal marks. */
+export type RemovalMarkStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/**
+ * Removal marks: `journalRemove` (after Save or Discard) records the key and the time in a synchronous store
+ * at once, because the IndexedDB removal is debounced and async and a reload right after Save can unload the
+ * page before it lands (`pagehide`'s flush cannot be awaited). `journalReadAll` skips, and removes, an entry
+ * written no later than its key's mark, so a saved draft is not offered back as unsaved. The mark is cleared
+ * once the removal has reached IndexedDB.
+ */
+const MARKS_KEY = 'ordo-drafts-removed';
+
+function defaultMarks(): RemovalMarkStore | undefined {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
 
 let store: DraftStoreBackend = new JsonStore('ordo-drafts');
+let marks: RemovalMarkStore | undefined = defaultMarks();
 /** Active keys persisted (or pending write) in the journal. */
 let activeKeys = new Set<string>();
 let indexLoaded = false;
@@ -60,8 +80,11 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let chain: Promise<void> = Promise.resolve();
 let bypassUnload = false;
 
-/** Swap the underlying store for deterministic unit tests. */
-export function setDraftJournalBackendForTests(next?: DraftStoreBackend): void {
+/**
+ * Swap the underlying stores for deterministic unit tests. Calling it again with the same stores is a reload:
+ * what they hold stays, and every queued write in memory is dropped.
+ */
+export function setDraftJournalBackendForTests(next?: DraftStoreBackend, nextMarks?: RemovalMarkStore): void {
   clearTimeout(timer);
   timer = undefined;
   pending = new Map();
@@ -70,6 +93,41 @@ export function setDraftJournalBackendForTests(next?: DraftStoreBackend): void {
   chain = Promise.resolve();
   bypassUnload = false;
   store = next ?? new JsonStore('ordo-drafts');
+  marks = nextMarks;
+}
+
+function readMarks(): Record<string, number> {
+  try {
+    const raw = marks?.getItem(MARKS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMarks(m: Record<string, number>): void {
+  try {
+    if (Object.keys(m).length === 0) marks?.removeItem(MARKS_KEY);
+    else marks?.setItem(MARKS_KEY, JSON.stringify(m));
+  } catch {
+    /* storage unavailable: the IndexedDB removal still lands unless the page unloads first */
+  }
+}
+
+/** Clear the marks of keys whose removal (made at the given time) has reached IndexedDB. */
+function clearMarks(landed: Map<string, number>): void {
+  if (landed.size === 0 || !marks) return;
+  const m = readMarks();
+  let changed = false;
+  for (const [k, at] of landed) {
+    // A mark lowered by a later journalPut is older than this removal too; a newer removal keeps its own.
+    if (m[k] !== undefined && m[k] <= at) {
+      delete m[k];
+      changed = true;
+    }
+  }
+  if (changed) writeMarks(m);
 }
 
 /** Suppress `beforeunload` during an intentional reload (automated hub version update, Discard & Sign out). */
@@ -98,6 +156,9 @@ function enqueueCommit(): Promise<void> {
   if (pending.size === 0) return chain;
   const batch = new Map(pending);
   pending.clear();
+  const m = marks ? readMarks() : {};
+  const removed = new Map<string, number>();
+  for (const [k, v] of batch) if (v === null && m[k] !== undefined) removed.set(k, m[k]);
   chain = chain.then(async () => {
     await ensureIndex();
     for (const [k, v] of batch) {
@@ -109,6 +170,7 @@ function enqueueCommit(): Promise<void> {
       for (const [k, v] of batch) {
         await store.set(k, v);
       }
+      clearMarks(removed);
     } catch {
       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
     }
@@ -119,6 +181,15 @@ function enqueueCommit(): Promise<void> {
 /** Schedule a debounced write of one unsaved draft entry to IndexedDB. */
 export function journalPut(key: string, entry: JournalEntry): void {
   pending.set(key, entry);
+  if (marks) {
+    // A draft written in the same millisecond as its key's removal is newer than the removal: keep it.
+    const m = readMarks();
+    const at = m[key];
+    if (at !== undefined && entry.updatedAt <= at) {
+      m[key] = entry.updatedAt - 1;
+      writeMarks(m);
+    }
+  }
   clearTimeout(timer);
   timer = setTimeout(() => {
     timer = undefined;
@@ -129,6 +200,11 @@ export function journalPut(key: string, entry: JournalEntry): void {
 /** Remove an entry from the IndexedDB draft journal (after Save or Discard). */
 export function journalRemove(key: string): void {
   pending.set(key, null);
+  if (marks) {
+    const m = readMarks();
+    m[key] = Date.now();
+    writeMarks(m);
+  }
   clearTimeout(timer);
   timer = setTimeout(() => {
     timer = undefined;
@@ -148,12 +224,16 @@ export async function journalReadAll(): Promise<{ key: string; entry: JournalEnt
   await journalFlushNow();
   await ensureIndex();
   const keys = [...activeKeys];
+  const removedAt = readMarks();
   const out: { key: string; entry: JournalEntry }[] = [];
   for (const key of keys) {
     try {
       const entry = await store.get<JournalEntry | null>(key);
       if (entry && typeof entry === 'object' && 'kind' in entry) {
-        out.push({ key, entry });
+        const at = removedAt[key];
+        // Removed (saved or discarded) after this entry was written, before the removal reached IndexedDB.
+        if (at !== undefined && entry.updatedAt <= at) journalRemove(key);
+        else out.push({ key, entry });
       }
     } catch {
       /* ignore corrupt or unavailable entry */
@@ -174,6 +254,7 @@ export async function journalClearAll(): Promise<void> {
     try {
       await store.set(INDEX_KEY, []);
       for (const k of oldKeys) await store.set(k, null);
+      writeMarks({});
     } catch {
       /* ignore */
     }

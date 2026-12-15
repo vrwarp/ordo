@@ -1,0 +1,20 @@
+f4: a newer expectFlip closes the held cue's slot (D3 unamended, O5 dropped). Red: picture-contract.test.ts S5b.
+Run: pnpm mutate f4 -- npx vitest run apps/output/src/picture-contract.test.ts
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S3 flipCue \{standIn\} at \+150 is ok, moves the stand-in on its frame, one flip record
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S4 the picture landing after the stand-in flip flips again: two ordered flips for one go
+Expect: apps/output/src/picture-contract\.test\.ts > render side contract \(fake\) > S5 the slot is released when its cue presents a picture, and when a newer cue is expected
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+index d6dbdd4..2ccebe9 100644
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -331,7 +331,8 @@ export class FakeRenderSide implements RenderSide {
+   }
+ 
+   private prune(at: number): void {
+-    for (const [i, l] of this.layers) if (l.slot && !this.ownsSlot(l.slot.cue)) this.releaseSlot(i, l, at);
++    for (const [i, l] of this.layers)
++      if (l.slot && l.slot.cue !== this.expectCue && l.slot.cue !== this.goCue) this.releaseSlot(i, l, at);
+   }
+ 
+   offer(layer: number, key: string, at: number, o: OfferOpts = {}): void {

@@ -1,0 +1,16 @@
+c1be: every held report is traced twice (more records a GO than the trace was sized for). Red: apps/output/src/picture-link.test.ts 'a 333 s arm-N cadence does not wrap: ...'.
+Run: pnpm mutate c1be -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -656,6 +656,7 @@
+       if (this.stack.size > STACK_KEYS_MAX) this.stack.delete(this.stack.values().next().value!);
+     }
+     this.d.trace.emit({ kind: 'held', key: m.key, cue: m.cue, job: m.job, what: m.what });
++    this.d.trace.emit({ kind: 'held', key: m.key, cue: m.cue, job: m.job, what: m.what });
+     const e = this.e;
+     if (e && m.slot === 'stack' && (m.key === e.s.pictureKey || m.key === e.s.fallbackKey)) this.drive(e);
+   }

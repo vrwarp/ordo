@@ -111,8 +111,8 @@ const standbyOf = (s: Slide, i: PictureInputs = inputs(), live = liveSet(s)) =>
   standbyId(pictureSource(s, live, i));
 
 describe('PRERENDER_ON (design/29 §4: the one pre-render switch)', () => {
-  it('is off until the gate of sub-wave 4 passes', () => {
-    expect(PRERENDER_ON).toBe(false);
+  it('is on since B1 (0.13.0, "Pictures on"): every hub on auto, the demo VM hub included (Q120)', () => {
+    expect(PRERENDER_ON).toBe(true);
   });
 });
 

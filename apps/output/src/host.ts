@@ -12,8 +12,16 @@ import {
   windowEndpoint,
 } from '@ordo/client';
 import { API_PREFIX } from '@ordo/protocol';
-import type { AssetToMain, DrawingSwitches, FromRender, ToAsset, ToRender } from '@ordo/renderer';
+import type {
+  AssetToMain,
+  BitmapCountsMsg,
+  DrawingSwitches,
+  FromRender,
+  ToAsset,
+  ToRender,
+} from '@ordo/renderer';
 import { vframeClock } from '@ordo/renderer/frame-ring.ts';
+import { goCounterBuffer } from '@ordo/renderer/go-counter.ts';
 import { Diagnostics } from './diagnostics.ts';
 import {
   type AudioCommand,
@@ -28,10 +36,25 @@ import {
   type WorkerName,
   type WorkerStat,
 } from './host-protocol.ts';
+
+type ProbeMsg = Extract<LinkToMain, { t: 'probe' }>;
+/** A worker's answer to `bitmapCounts` (render: `held`; asset: `cached`). */
+type BitmapAnswer = Extract<FromRender | AssetToMain, { t: 'bitmapCounts' }>;
 import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
+import { snapshotRequest } from './snapshot-rate.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
 import { svgBitmap } from './svg.ts';
+import {
+  type LinkTraceSnapshot,
+  type PictureSwitch,
+  type RingSnapshot,
+  unhandled,
+} from './picture-contract.ts';
+import { linkInit } from './link-init.ts';
+import { shouldRestart } from './picture-gate.ts';
+import { onGaveUp, planWire } from './wire-plan.ts';
+import type { ArmHSwitches } from './switches.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent';
 
@@ -47,6 +70,10 @@ export type HostOptions = {
   allowFallbackAdapter?: boolean;
   /** The URL's drawing switches (switches.ts), for the asset worker's init. */
   drawing?: DrawingSwitches;
+  /** B1 `?picture=off` (switches.ts, test mode): carried to the link worker's init; absent or 'on': pictures on. */
+  picture?: PictureSwitch;
+  /** Arm H's test-mode toggles (switches.ts `?h=`): carried to the link worker's init. */
+  armH?: ArmHSwitches;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -63,9 +90,6 @@ const HOLD_LOST_MAX_MS = 30_000;
 const RENDER_SILENT_MS = 200;
 /** Video frames are not posted to a render worker that has been silent this long (it may be dead). */
 const VFRAME_SILENT_MS = 600;
-/** Snapshot periods: idle (the hold image) and while the program view is watched. */
-const SNAP_IDLE_MS = 500;
-const SNAP_PROGRAM_MS = 150;
 /**
  * The hold image is a copy at half the output's resolution, never below 640x360 (a 640x360 copy upscaled
  * 6x at 4K is a visible blur, review F6); the worker's createImageBitmap copy costs about the same.
@@ -129,6 +153,11 @@ export class OutputHost {
   private master = false;
   private handles = new Map<HTMLMediaElement, SourceHandle>();
   private hubOffset = 0;
+  /**
+   * O46 (Q167): the GO counter the link worker writes and the render worker reads at its frames, one buffer for every
+   * worker generation; undefined when this window is not cross-origin isolated (`go-counter.ts`).
+   */
+  private readonly goCounter = goCounterBuffer();
   private pendingBlob = new Map<string, { blob?: Blob; url: string }>();
 
   private view?: LinkView;
@@ -160,6 +189,8 @@ export class OutputHost {
   private logBuffer: string[] = [];
   private gens: Record<WorkerName, number> = { link: 0, render: 0, asset: 0 };
   private wireQueued = false;
+  /** Workers restarted since the last wire: only their channels are remade. */
+  private wireDirty = new Set<WorkerName>();
 
   // Fallback bus carriers
   private readonly outputId: string;
@@ -221,9 +252,12 @@ export class OutputHost {
       this.log(`worker ${name} restarted (generation ${generation}): ${reason}`);
     });
     this.sup.on('gaveUp', ({ name, reason }) => {
-      this.log(`worker ${name} keeps failing; supervisor gave up: ${reason}`);
-      if (name === 'render' || name === 'link')
-        this.diag.showFatal(`The output's ${name} worker keeps crashing.`, reason);
+      onGaveUp(name as WorkerName, reason, {
+        log: (l) => this.log(l),
+        fatal: (n, r) => this.diag.showFatal(`The output's ${n} worker keeps crashing.`, r),
+        revive: (n) => this.sup.revive(n),
+        after: (ms, fn) => void setTimeout(fn, ms),
+      });
     });
   }
 
@@ -253,6 +287,7 @@ export class OutputHost {
         new Worker(new URL('./asset.worker.ts', import.meta.url), { type: 'module', name: 'ordo-asset' }),
       start: (w, gen) => this.startAsset(w, gen),
     });
+    for (const n of ['link', 'render', 'asset'] as const) this.wireDirty.add(n);
     this.wire();
 
     // Fallback-bus ports from the opener (the operator's worker then talks to the link worker directly).
@@ -302,8 +337,7 @@ export class OutputHost {
     } catch {
       /* storage blocked */
     }
-    const init: MainToLink = {
-      t: 'init',
+    const init = linkInit({
       outputId: this.outputId,
       token: this.token,
       width: this.opts.width,
@@ -312,8 +346,11 @@ export class OutputHost {
       generation: gen,
       bridge: bridge.port2,
       busPort,
-      reloadReason: gen === 0 ? reloadReason : undefined,
-    };
+      reloadReason,
+      picture: this.opts.picture,
+      armH: this.opts.armH,
+      goCounter: this.goCounter,
+    });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
     // What the media elements did is in the first status the link receives (review 2026-11-04 item 2):
@@ -327,7 +364,7 @@ export class OutputHost {
     if (gen > 0) {
       // The bus port died with the old worker: ask the operator for a new one (the relay works meanwhile).
       requestPort(this.operatorOrigin, this.outputId);
-      this.scheduleWire();
+      this.scheduleWire('link');
     }
   }
 
@@ -361,6 +398,8 @@ export class OutputHost {
       this.restoredSnapPending = false;
       const c = document.createElement('canvas');
       c.className = this.opts.canvas.className;
+      // The same element id (as replaceCanvas): what reads the output canvas by it finds the new one.
+      c.id = this.opts.canvas.id;
       c.width = this.opts.width;
       c.height = this.opts.height;
       this.pendingCanvas = c;
@@ -377,9 +416,10 @@ export class OutputHost {
       allowFallbackAdapter: this.opts.allowFallbackAdapter,
       clear: { r: 0, g: 0, b: 0, a: 1 },
       clockOffset: this.hubOffset,
+      ...(this.goCounter ? { goCounter: this.goCounter } : {}),
     };
     w.postMessage(init, [offscreen]);
-    if (gen > 0) this.scheduleWire();
+    if (gen > 0) this.scheduleWire('render');
   }
 
   private startAsset(w: Worker, gen: number): void {
@@ -387,7 +427,12 @@ export class OutputHost {
     // The worker's only request of the window: an SVG it cannot decode (design/14 "Pictures").
     w.onmessage = (ev: MessageEvent<AssetToMain | { __ordo?: string }>) => {
       const d = ev.data as AssetToMain & { __ordo?: string };
-      if (d.__ordo || d.t !== 'svgRaster') return;
+      if (d.__ordo) return;
+      if (d.t === 'bitmapCounts') {
+        if (this.sup.worker('asset') === w) this.onBitmapCounts(d);
+        return;
+      }
+      if (d.t !== 'svgRaster') return;
       void this.drawSvg(w, d);
     };
     const init: ToAsset = {
@@ -397,16 +442,17 @@ export class OutputHost {
       token: this.token,
       apiPrefix: API_PREFIX,
       ...(this.opts.drawing ? { drawing: this.opts.drawing } : {}),
+      ...(this.opts.testMode ? { testMode: true } : {}),
     };
     w.postMessage(init);
-    if (gen > 0) this.scheduleWire();
+    if (gen > 0) this.scheduleWire('asset');
   }
 
   /**
    * Draw an SVG for the asset worker (svg.ts) and hand the bitmap over. A legacy library's SVG without the
    * still the uploading client draws now; logged, as it costs this thread the draw.
    */
-  private async drawSvg(w: Worker, req: AssetToMain): Promise<void> {
+  private async drawSvg(w: Worker, req: Extract<AssetToMain, { t: 'svgRaster' }>): Promise<void> {
     const t0 = performance.now();
     let bitmap: ImageBitmap | undefined;
     let error: string | undefined;
@@ -428,7 +474,9 @@ export class OutputHost {
     w.postMessage(answer, bitmap ? [bitmap] : []);
   }
 
-  private scheduleWire(): void {
+  /** Two workers restarted in one turn give one wire with the union of their channels. */
+  private scheduleWire(...names: WorkerName[]): void {
+    for (const n of names) this.wireDirty.add(n);
     if (this.wireQueued) return;
     this.wireQueued = true;
     queueMicrotask(() => {
@@ -439,28 +487,46 @@ export class OutputHost {
 
   /**
    * Fresh channels between the workers (asset↔render, link↔render, link↔asset), sent to each. Runs at
-   * startup and after any worker restart, so arming never crosses the main thread.
+   * startup and after any worker restart, so arming never crosses the main thread. Only the channels with a
+   * restarted end are remade (wire-plan.ts): an asset restart keeps link↔render, so a flipCue or its ack in
+   * flight is not lost. A worker missing (the Supervisor gave it up) keeps the restarts pending: its next
+   * start wires the union. The link always hears of the wire, with the generations, in the same message.
    */
   private wire(): void {
     const link = this.sup.worker<Worker>('link');
     const render = this.sup.worker<Worker>('render');
     const asset = this.sup.worker<Worker>('asset');
     if (!link || !render || !asset) return;
-    const ar = new MessageChannel();
-    const lr = new MessageChannel();
-    const la = new MessageChannel();
-    render.postMessage({ t: 'ports', asset: ar.port2, link: lr.port2 } satisfies ToRender, [
-      ar.port2,
-      lr.port2,
-    ]);
-    asset.postMessage({ t: 'ports', render: ar.port1, link: la.port2 } satisfies ToAsset, [
-      ar.port1,
-      la.port2,
-    ]);
-    link.postMessage(
-      { t: 'ports', render: lr.port1, asset: la.port1, gens: { ...this.gens } } satisfies MainToLink,
-      [lr.port1, la.port1],
-    );
+    const ch = new Set(planWire(this.wireDirty));
+    this.wireDirty.clear();
+    if (!ch.size) return;
+    const ar = ch.has('ar') ? new MessageChannel() : undefined;
+    const lr = ch.has('lr') ? new MessageChannel() : undefined;
+    const la = ch.has('la') ? new MessageChannel() : undefined;
+    // Asset first, render, link last: the link then watches the new asset worker before it re-issues the jobs.
+    if (ar || la) {
+      const m: ToAsset = {
+        t: 'ports',
+        ...(ar ? { render: ar.port1 } : {}),
+        ...(la ? { link: la.port2 } : {}),
+      };
+      asset.postMessage(m, [...(ar ? [ar.port1] : []), ...(la ? [la.port2] : [])]);
+    }
+    if (ar || lr) {
+      const m: ToRender = {
+        t: 'ports',
+        ...(ar ? { asset: ar.port2 } : {}),
+        ...(lr ? { link: lr.port2 } : {}),
+      };
+      render.postMessage(m, [...(ar ? [ar.port2] : []), ...(lr ? [lr.port2] : [])]);
+    }
+    const m: MainToLink = {
+      t: 'ports',
+      ...(lr ? { render: lr.port1 } : {}),
+      ...(la ? { asset: la.port1 } : {}),
+      gens: { ...this.gens },
+    };
+    link.postMessage(m, [...(lr ? [lr.port1] : []), ...(la ? [la.port1] : [])]);
   }
 
   // ---------------------------------------------------------------- fallback bus relay
@@ -581,6 +647,9 @@ export class OutputHost {
 
   private onLink(m: LinkToMain): void {
     switch (m.t) {
+      case 'probe':
+        this.onProbe(m);
+        return;
       case 'view':
         this.view = m.view;
         // Lower a rebuild hold only on a view about the current render generation, after its canvas is on screen.
@@ -622,6 +691,14 @@ export class OutputHost {
         this.mediaUnacked = this.mediaUnacked.filter((u) => u.n > m.n);
         return;
       case 'restartWorker':
+        // Two restart sources (the Supervisor's heartbeat check, the link's B1 watchdog): a request about a
+        // generation that no longer runs is dropped, so it never kills the fresh worker nor spends budget.
+        if (!shouldRestart(m.gen, this.gens[m.name])) {
+          this.log(
+            `restart of ${m.name} generation ${m.gen} skipped: generation ${this.gens[m.name]} already runs`,
+          );
+          return;
+        }
         this.sup.restart(m.name, m.reason);
         return;
       case 'portRequest':
@@ -832,7 +909,20 @@ export class OutputHost {
       case 'canvasUnused':
         this.pendingCanvas = undefined;
         return;
+      case 'bitmapCounts':
+        this.onBitmapCounts(m);
+        return;
+      // The link worker's messages (it hears them on its port; the main thread acts on none of them).
+      case 'telemetry':
+      case 'frames':
+      case 'held':
+      case 'flipAck':
+      case 'pictureHeld':
+      case 'pictureGone':
+      case 'ring':
+        return;
       default:
+        unhandled(m);
         return;
     }
   }
@@ -846,6 +936,8 @@ export class OutputHost {
     const old = this.opts.canvas;
     const c = document.createElement('canvas');
     c.className = old.className;
+    // The same element id: what reads the output canvas by it (main.ts at start, the e2e arms) finds the new one.
+    c.id = old.id;
     c.width = this.opts.width;
     c.height = this.opts.height;
     this.pendingCanvas = c;
@@ -968,9 +1060,7 @@ export class OutputHost {
   }
 
   private updateSnapshotRate(): void {
-    const everyMs = this.program.active ? SNAP_PROGRAM_MS : SNAP_IDLE_MS;
-    const size = snapshotSize(this.opts.width, this.opts.height);
-    this.toRender({ t: 'snapshot', everyMs, width: size.width, height: size.height });
+    this.toRender(snapshotRequest(this.program.active, snapshotSize(this.opts.width, this.opts.height)));
   }
 
   // ---------------------------------------------------------------- status
@@ -1059,6 +1149,105 @@ export class OutputHost {
       },
       injectDelta: (delta) => this.toLink({ t: 'chaos', action: 'injectDelta', delta }),
       verifyCache: () => this.toLink({ t: 'chaos', action: 'verifyCache' }),
+      // A 10 s stall outlives the Supervisor's 5 s heartbeat limit: with the watchdog off the Supervisor restarts
+      // the worker at about 5-6 s (mutation m11's red); with it on, the link asks at the watchdog's bound.
+      stallAsset: (ms) => {
+        if (!this.opts.testMode) return;
+        this.log(`chaos: stalling the asset worker for ${ms} ms`);
+        this.sup.worker<Worker>('asset')?.postMessage({ t: 'stall', ms } satisfies ToAsset);
+      },
+      // The e2e arms' picture hooks: sent to the running asset worker only; a respawned one starts
+      // without them (the spec sends them again when it wants them).
+      pictureDelay: (ms, stage) => this.assetChaos({ pictureDelay: { ms, stage } }),
+      pictureFail: (key, atMs) => this.assetChaos({ pictureFail: key ? { key, atMs } : null }),
+      fallbackDelay: (ms) => this.assetChaos({ fallbackDelay: ms }),
+      fallbackFail: (on) => this.assetChaos({ fallbackFail: on }),
     };
+  }
+
+  /** Test mode only: one of the asset worker's chaos hooks (`ToAsset` 'chaos'). */
+  private assetChaos(hooks: Omit<Extract<ToAsset, { t: 'chaos' }>, 't'>): void {
+    if (!this.opts.testMode) return;
+    this.log(`chaos: asset ${JSON.stringify(hooks)}`);
+    this.sup.worker<Worker>('asset')?.postMessage({ t: 'chaos', ...hooks } satisfies ToAsset);
+  }
+
+  private probeId = 0;
+  private probes = new Map<number, { ok: (m: ProbeMsg) => void; no: (e: Error) => void; timer: number }>();
+
+  /** B1 test mode: one probe of the link (its trace, or the render ring through it); rejects after 2 s. */
+  private probe(action: 'trace' | 'ring'): Promise<ProbeMsg> {
+    if (!this.opts.testMode) return Promise.reject(new Error('test mode only'));
+    return new Promise((ok, no) => {
+      const id = ++this.probeId;
+      const timer = window.setTimeout(() => {
+        this.probes.delete(id);
+        no(new Error(`${action}: no answer in 2 s`));
+      }, 2000);
+      this.probes.set(id, { ok, no, timer });
+      this.toLink({ t: 'chaos', action, id });
+    });
+  }
+
+  /** The link trace (test mode only; `__ordo.trace()`). */
+  async trace(): Promise<LinkTraceSnapshot> {
+    const m = await this.probe('trace');
+    if (!m.trace) throw new Error(m.error ?? 'trace: no snapshot');
+    return m.trace;
+  }
+
+  /** The render worker's flip ring, read through the link (test mode only; `__ordo.ring()`). */
+  async ring(): Promise<RingSnapshot> {
+    const m = await this.probe('ring');
+    if (!m.ring) throw new Error(m.error ?? 'ring: no snapshot');
+    return m.ring;
+  }
+
+  private bitmapSeq = 0;
+  private bitmapWaits = new Map<number, { ok: (m: BitmapAnswer) => void; timer: number }>();
+
+  /** One worker's bitmap counters (test mode only); rejects after 2 s, so a dead worker is an error, not a hang. */
+  private askBitmaps(name: 'render' | 'asset'): Promise<BitmapAnswer> {
+    if (!this.opts.testMode) return Promise.reject(new Error('test mode only'));
+    const w = this.sup.worker<Worker>(name);
+    if (!w) return Promise.reject(new Error(`bitmapCounts: no ${name} worker`));
+    return new Promise((ok, no) => {
+      const id = ++this.bitmapSeq;
+      const timer = window.setTimeout(() => {
+        this.bitmapWaits.delete(id);
+        no(new Error(`bitmapCounts: the ${name} worker did not answer in 2 s`));
+      }, 2000);
+      this.bitmapWaits.set(id, { ok, timer });
+      w.postMessage({ t: 'bitmapCounts', id } satisfies ToRender & ToAsset);
+    });
+  }
+
+  /**
+   * B1 test mode (`__ordo.bitmapCounts()`): the render and asset workers' bitmap counters, with the
+   * bitmaps the renderer's stacks hold and the asset worker's caches hold (e2e/memsample.ts `bitmapBalance`).
+   */
+  async bitmapCounts(): Promise<{
+    render: BitmapCountsMsg & { held: number };
+    asset: BitmapCountsMsg & { cached: number };
+  }> {
+    const [r, a] = await Promise.all([this.askBitmaps('render'), this.askBitmaps('asset')]);
+    if (!('held' in r) || !('cached' in a)) throw new Error('bitmapCounts: answers crossed');
+    return { render: { ...r.counts, held: r.held }, asset: { ...a.counts, cached: a.cached } };
+  }
+
+  private onBitmapCounts(m: BitmapAnswer): void {
+    const wait = this.bitmapWaits.get(m.id);
+    if (!wait) return;
+    this.bitmapWaits.delete(m.id);
+    window.clearTimeout(wait.timer);
+    wait.ok(m);
+  }
+
+  private onProbe(m: ProbeMsg): void {
+    const p = this.probes.get(m.id);
+    if (!p) return;
+    this.probes.delete(m.id);
+    window.clearTimeout(p.timer);
+    p.ok(m);
   }
 }

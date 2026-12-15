@@ -120,7 +120,7 @@ from the long poll (`packages/protocol` `LIVE_PREPARE_PATH`, `LivePrepareReq`, `
 ## Pre-render messages
 
 Wave r2b (design/29 §1.7, §1.11): two live events for pre-rendered slides, built in sub-wave 1 and used from
-sub-wave 3 on (nothing sends them while `PRERENDER_ON` is false).
+sub-wave 3 on (sent since 0.13.0, when `PRERENDER_ON` became true; a hub started with `ORDO_PRERENDER=off` sends none). The stand-in an output's asset worker sends its render worker with an arm (B1, ADR 0017) is a worker message, not a protocol one.
 
 ```ts
 type LiveEvent +=

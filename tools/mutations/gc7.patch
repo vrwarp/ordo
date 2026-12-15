@@ -1,0 +1,16 @@
+gc7: the hub serves outputs without Document-Isolation-Policy: the output is not cross-origin isolated and has no GO counter (O46). Red: apps/hub/test/output-isolation.test.ts.
+Run: pnpm mutate gc7 -- npx vitest run apps/hub/test/output-isolation.test.ts
+Expect: apps/hub/test/output-isolation\.test\.ts > output isolation > the output is isolated \(credentialless\) without COOP; the other apps and the API are not
+
+diff --git a/apps/hub/src/static.ts b/apps/hub/src/static.ts
+index a407605..2f522ef 100644
+--- a/apps/hub/src/static.ts
++++ b/apps/hub/src/static.ts
+@@ -86,7 +86,6 @@ export function securityHeaders(
+     // O46 (Q167): cross-origin isolated without COOP, so the output's workers share the GO counter
+     // (apps/output, packages/renderer/src/go-counter.ts); the opener is kept. Credentialless: a cross-origin
+     // subresource without CORP still loads (without cookies). A browser without the header just is not isolated.
+-    h['Document-Isolation-Policy'] = 'isolate-and-credentialless';
+     h['Permissions-Policy'] =
+       'fullscreen=(self), screen-wake-lock=(self), window-management=(self), autoplay=(self), speaker-selection=(self), microphone=(self), camera=(), geolocation=(), payment=(), usb=(), hid=(), midi=()';
+   } else {

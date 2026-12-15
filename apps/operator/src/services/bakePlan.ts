@@ -23,7 +23,7 @@ import {
   BAKE_SLICE_MS,
   BAKE_TRANSIENT_BACKOFF_MS,
   BAKE_UNKNOWN_BACKOFF_MS,
-  BAKE_UPLOAD_ORDER,
+  BAKE_SEND_SIZES,
 } from './bakeConsts.ts';
 
 /**
@@ -137,19 +137,19 @@ const NONE: number[] = [];
 /**
  * What the hub's listing says of a slide whose local key is `key`. UNKNOWN IS NOT MISSING (C-BW2): with no listing,
  * or a key the hub does not list yet, the slide is `queued`, waiting for the hub's key, never `none` and never
- * `failed`. A key is ready with its 1920 and 3840 pictures (the two a screen draws): its 640 preview is not made
- * again for being absent (D8); a recorded failure holds the key unless someone made the picture since.
+ * `failed`. A key is ready with its 1920 picture (the one a screen draws): its 640 preview is not made again for
+ * being absent (D8), and the 3840 picture is not sent in this release; a recorded failure holds the key unless someone made the picture since.
  */
 export function classify(args: { slide: Slide; key: string; listing: Listing | undefined }): Classified {
   const { slide, key, listing } = args;
   const unknown: Classified = {
     state: 'queued',
     sizes: NONE,
-    missingSizes: [...BAKE_UPLOAD_ORDER],
+    missingSizes: [...BAKE_SEND_SIZES],
     waiting: 'hub-key',
   };
   if (slide?.pptx?.pending === true)
-    return { state: 'queued', sizes: NONE, missingSizes: [...BAKE_UPLOAD_ORDER], waiting: 'pending' };
+    return { state: 'queued', sizes: NONE, missingSizes: [...BAKE_SEND_SIZES], waiting: 'pending' };
   if (!listing) return unknown;
   const row = listing.keys.find((k) => k.key === key);
   if (!row) return unknown;
@@ -175,7 +175,7 @@ export function classify(args: { slide: Slide; key: string; listing: Listing | u
       ...(failure.at !== undefined ? { at: failure.at } : {}),
     };
   }
-  return { state: 'queued', ...common, missingSizes: BAKE_UPLOAD_ORDER.filter((s) => !have.has(s)) };
+  return { state: 'queued', ...common, missingSizes: BAKE_SEND_SIZES.filter((s) => !have.has(s)) };
 }
 
 /** The hub's key of a slide kept in a slide file: the first (the newest revision's) key the listing names for it. */

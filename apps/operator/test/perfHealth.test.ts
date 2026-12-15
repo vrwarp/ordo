@@ -31,6 +31,7 @@ describe('performance and fonts in the diagnostics view', () => {
     const outputs = [
       { ...data.settings.outputs[0], id: 'o1', name: 'Audience 4K', enabled: true },
       { ...data.settings.outputs[0], id: 'o2', name: 'Lobby', enabled: true },
+      { ...data.settings.outputs[0], id: 'o3', name: 'Stage', enabled: true },
     ] as typeof data.settings.outputs;
     const lib = { data: { ...data, settings: { ...data.settings, outputs } } };
     Object.assign(useLibrary.getInitialState(), lib);
@@ -46,7 +47,14 @@ describe('performance and fonts in the diagnostics view', () => {
         wholeUploads: { count: 3, maxMs: 8.8 },
         fontCoverage: { chars: '☧', count: 1, scripts: ['Zyyy'] },
       }),
-      o2: entry({ outputId: 'o2', compositor: '2d', budgets: { rasterP95Ms: 10, uploadMs: 4, gpuMB: 100 } }),
+      o2: entry({
+        outputId: 'o2',
+        compositor: '2d',
+        budgets: { rasterP95Ms: 10, uploadMs: 4, gpuMB: 100 },
+        alarms: ['raster'],
+        rasterMs: { n: 40, p50: 6, p95: 12, max: 20 },
+      }),
+      o3: entry({ outputId: 'o3', compositor: '2d', budgets: { rasterP95Ms: 10, uploadMs: 4, gpuMB: 100 } }),
     };
     Object.assign(useLive.getInitialState(), { health });
     useLive.setState({ health });
@@ -61,12 +69,19 @@ describe('performance and fonts in the diagnostics view', () => {
     expect(a).toContain('<td>412.4 MB');
     expect(a).toContain('(≤ 400 MB)');
     expect(a).toContain('1 character(s) without a font');
-    expect(a).toContain('data-issue="upload" data-level="warn"');
-    expect(a).toContain('This computer is slow to send new slides to the screen');
+    // Q105.d: a 4K screen's alarm is a note here (the figure cell stays amber), never a top-bar alarm
+    expect(a).toContain('data-issue="upload" data-level="note"');
+    expect(a).toContain('<span>This computer is slow to send new slides');
+    expect(a).not.toContain('<b>This computer');
+    expect(a).toContain('runs above 1080');
     expect(a).toContain('data-issue="fontCoverage" data-level="note"');
+    // a 1080 screen's alarm stays a warning
     const b = row('o2');
     expect(b).toContain('none (2D)');
-    expect(b).toContain('>ok<');
-    expect(b).not.toContain('data-issue');
+    expect(b).toContain('data-issue="raster" data-level="warn"');
+    expect(b).toContain('<b>This computer is slow to prepare slides');
+    const c = row('o3');
+    expect(c).toContain('>ok<');
+    expect(c).not.toContain('data-issue');
   });
 });

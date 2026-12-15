@@ -1,0 +1,18 @@
+c1ac: the give-up flips the stand-in key whether or not the slot holds it (Q131 broken). Red: apps/output/src/picture-link.test.ts 'Q131: nothing held and no stand-in ...'.
+Run: pnpm mutate c1ac -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q131: nothing held and no stand-in at \+150: no flip, the previous slide stays, counted once
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > an asset worker gone for good: the live cue gives up at \+150 \(the previous slide stays\), no restart loop
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q131: nothing held and no stand-in at \+150: no flip, the previous slide stays, counted once
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -421,7 +421,7 @@
+     if (!e || e.cue !== g.cue || e.drawn) return;
+     this.giveUps++;
+     const s = e.s;
+-    const standIn = this.slot.get(s.layer) === e.siKey;
++    const standIn = true;
+     const pic = this.isHeld(s.pictureKey);
+     const fb = this.isHeld(s.fallbackKey);
+     const real = e.shown === 'fallback' || e.shown === 'picture';

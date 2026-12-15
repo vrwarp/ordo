@@ -1,0 +1,16 @@
+gc3: the engine does not apply the GOs the counter shows before a frame flips: an older cue's flip is drawn first and only taken back after the draw (O46). Red: packages/renderer/src/go-guard.test.ts (between-frames case).
+Run: pnpm mutate gc3 -- npx vitest run packages/renderer/src/go-guard.test.ts
+Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > a GO the link received between frames drops the older flip before the next frame flips it \(never drawn\)
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index cbd2a40..caa08b8 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -564,7 +564,6 @@ export class RenderEngine {
+     this.inputs.now = now;
+     const g = this.host.goGuard;
+     // O46 (Q167): every GO the link has received so far drops an older cue's pending flips before this frame flips.
+-    if (g) g.apply();
+     const cp = g !== undefined && this.checkpointIfFlips();
+     this.tickFrame(now, frameMs);
+     const c = this.compositor;

@@ -1,0 +1,17 @@
+q151a: (Q151, review ordering-5) a cancelled running picture decode keeps the picture slot until it settles, so the new live cue's picture waits behind it. Red: apps/output/src/picture-decode.test.ts "Q151: a cancelled running decode frees the picture slot at once ...".
+Run: pnpm mutate q151a -- npx vitest run apps/output/src/picture-decode.test.ts
+Expect: picture-decode\.test\.ts > .* > Q151: a cancelled running decode frees the picture slot at once; its late result is closed and never delivered
+
+diff --git a/apps/output/src/picture-decode.ts b/apps/output/src/picture-decode.ts
+index 7e6ddde..ed1ae54 100644
+--- a/apps/output/src/picture-decode.ts
++++ b/apps/output/src/picture-decode.ts
+@@ -541,7 +541,7 @@ export class PictureQueue<B extends Bitmap> {
+    */
+   private busy(kind: Kind): number {
+     let k = 0;
+-    for (const e of this.running) if (e.kind === kind && !(kind === 'picture' && e.cancelled)) k++;
++    for (const e of this.running) if (e.kind === kind) k++;
+     return k;
+   }
+ 

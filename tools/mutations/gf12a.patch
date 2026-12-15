@@ -1,0 +1,16 @@
+gf12a: journalRemove writes no removal mark (the e2e editor-format :216 race: a reload right after Save offers the saved draft back). Red: the reload-after-Save unit test.
+Run: pnpm mutate gf12a -- npx vitest run apps/operator/test/unsavedDrafts.test.ts
+Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a reload right after Save does not offer the saved draft back, though the journal removal had not landed
+
+diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/draftJournal.ts
+index 67a4b1d..8aa348d 100644
+--- a/apps/operator/src/state/draftJournal.ts
++++ b/apps/operator/src/state/draftJournal.ts
+@@ -203,7 +203,6 @@ export function journalRemove(key: string): void {
+   if (marks) {
+     const m = readMarks();
+     m[key] = Date.now();
+-    writeMarks(m);
+   }
+   clearTimeout(timer);
+   timer = setTimeout(() => {

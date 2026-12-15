@@ -723,7 +723,8 @@ running service is kept and sent by reference ("The running service by reference
 <!-- store-2:config -->
 `ORDO_PRERENDER` (`auto` by default and when unset; `on`; `off`; `1`, `true` and `yes` are on, `0`, `false` and `no` are off; any
 other value is auto with a start-up warning): the release's one switch for pictures of heavy slides, read once at start by
-each hub process (a change needs a restart). `auto` follows the release's own switch, the domain constant `PRERENDER_ON`; before
+each hub process (a change needs a restart). `auto` follows the release's own switch, the domain constant `PRERENDER_ON` (true since B1, 0.13.0: a hub on auto, the
+demo's VM hub included, is on); before
 the release's switch commit it is the 0.10.0 hub (operators are told off, the picture line of a Go-live check is not judged, and
 the store stays open: a picture is accepted and keys are computed). `on` turns the release's pictures on whatever the build
 says. `off` closes what the release adds: a picture is refused (503 `prerender_off`), no key is computed (a save writes no key

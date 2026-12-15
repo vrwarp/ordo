@@ -1,0 +1,18 @@
+c1bf: every gone report is traced, the base path's content too. Red: apps/output/src/picture-link.test.ts 'base-path content held ('other') is neither kept nor traced; kept keys stay bounded'.
+Run: pnpm mutate c1bf -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > base-path content held \('other'\) is neither kept nor traced; kept keys stay bounded
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > base-path content held \('other'\) is neither kept nor traced; kept keys stay bounded
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 68450d5..3fffacc 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -817,7 +817,7 @@ export class PictureLink implements PictureClient {
+       if (kept) this.slot.delete(m.layer);
+     } else kept = this.stack.delete(m.key);
+     // Like `held`: the base path's content is not traced; a key kept here, or a picture or stand-in refused, is.
+-    if (kept || m.key.startsWith('pic|') || m.key.startsWith('si:'))
++    if (kept || m.key.startsWith('pic|') || m.key.startsWith('si:') || true)
+       this.d.trace.emit({
+         kind: 'gone',
+         key: m.key,

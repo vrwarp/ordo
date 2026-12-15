@@ -1,0 +1,18 @@
+c1n: a beat counts as live progress (HUNG unreachable). Red: apps/output/src/watchdog.test.ts 'beats alone for 2 s ... HUNG at 400'.
+Run: pnpm mutate c1n -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > beats alone for 2 s with a live job: HUNG at 400 ms, not before \(a beat is not progress\)
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > live progress restarts the HUNG clock \(a rising liveWork in a beat counts\)
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > the HUNG clock starts at arming; SILENT is not reset by arming
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -236,7 +236,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
+         firstBeatAt: s.firstBeatAt ?? ev.at,
+         lastBeatAt: Math.max(s.lastBeatAt, ev.at),
+         liveWork: ev.liveWork !== undefined ? Math.max(s.liveWork, ev.liveWork) : s.liveWork,
+-        lastLiveWorkAt: rose ? Math.max(s.lastLiveWorkAt, ev.at) : s.lastLiveWorkAt,
++        lastLiveWorkAt: Math.max(s.lastLiveWorkAt, ev.at),
+         ping: rose ? progressed(s.ping) : s.ping,
+       };
+     }

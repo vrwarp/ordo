@@ -1,0 +1,19 @@
+gf13a: a fallback the lanes drop unstarted never settles its queue entry (before GateFix13: the one fallback slot is held for ever; gate epoch 13, arm J). Red: the GateFix13 fallback unit test.
+Run: pnpm mutate gf13a -- npx vitest run apps/output/src/asset.worker.test.ts
+Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a live fallback its lane drops before running it \(cancelled at its fonts gate\) frees the fallback slot: the next fallback is drawn \(GateFix13\)
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 2a2a48c..2bbcc61 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -551,7 +551,9 @@ const pictures = new PictureQueue<ImageBitmap>({
+       // layer's running job): else the queue's entry keeps the one fallback slot and no later fallback ever starts
+       // (gate epoch 13, arm J: a GO's fallback cancelled by its picture's flip while its lane waited). A job that
+       // gave its slot back (`started()` false) is already waiting again: the queue ignores this settle (GateFix13).
+-      settled: () => settled(),
++      settled: () => {
++        if (go) settled();
++      },
+       // Test mode's fallback failure (S7d): the draw fails as a failed slide draw does, reported to the link (O12).
+       run: (steps) => {
+         if (!go) return Promise.resolve();

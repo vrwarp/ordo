@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { outputSwitches } from './switches.ts';
+import { OUTPUT_DEFAULT_HEIGHT, OUTPUT_DEFAULT_WIDTH, outputResolution, outputSwitches } from './switches.ts';
 
 /*
  * The output window's URL switches (main.ts, beside `?renderer=2d`): venue troubleshooting switches for drawing
@@ -54,5 +54,151 @@ describe('output URL switches', () => {
     const venue = outputSwitches(q('unitTurnMs=40&late=next'), false);
     expect(venue.drawing).toEqual({ late: 'next' });
     expect(venue.refused).toEqual(['unitTurnMs']);
+  });
+  it('takes ?h= (arm H toggles) only in test mode; an unknown token refuses the whole switch', () => {
+    expect(outputSwitches(q('h=nonext,admit'), true)).toMatchObject({
+      armH: { nonext: true, admit: true },
+      refused: [],
+    });
+    expect(outputSwitches(q('h=order,nofill'), true).armH).toEqual({ order: true, nofill: true });
+    expect(outputSwitches(q('h=defer'), true).armH).toEqual({ defer: true });
+    const venue = outputSwitches(q('h=nonext'), false);
+    expect(venue.armH).toBeUndefined();
+    expect(venue.refused).toEqual(['h']);
+    const typo = outputSwitches(q('h=nonext,nonxt'), true);
+    expect(typo.armH).toBeUndefined();
+    expect(typo.refused).toEqual(['h']);
+    expect(outputSwitches(q(''), true).armH).toBeUndefined();
+    expect(outputSwitches(q('h='), true)).toMatchObject({ refused: [] });
+  });
+
+  it('takes ?picture=off only in test mode, as the exact value off, and refuses it outside test mode (B1)', () => {
+    expect(outputSwitches(q(''), true).picture).toBe('on');
+    expect(outputSwitches(q('picture=off'), true)).toMatchObject({ picture: 'off', refused: [] });
+    // only `off` is the switch (picture-contract.ts grammar); nothing else turns pictures off or is refused
+    for (const v of ['on', 'OFF', 'Off', '0', 'false', 'no', '', 'off ']) {
+      expect(outputSwitches(q(`picture=${encodeURIComponent(v)}`), true), v).toMatchObject({
+        picture: 'on',
+        refused: [],
+      });
+      expect(outputSwitches(q(`picture=${encodeURIComponent(v)}`), false).refused, v).toEqual([]);
+    }
+    // a venue window: refused and said, pictures stay on, the other switches unchanged
+    const venue = outputSwitches(q('picture=off&late=next&renderer=2d'), false);
+    expect(venue).toMatchObject({ picture: 'on', forceCanvas2d: true, drawing: { late: 'next' } });
+    expect(venue.refused).toEqual(['picture']);
+    expect(outputSwitches(q('picture=off&unitTurnMs=5'), false).refused).toEqual(['unitTurnMs', 'picture']);
+    // it is not a drawing switch: the asset worker's init does not carry it
+    expect(outputSwitches(q('picture=off'), true).drawing).toEqual({});
+  });
+});
+
+/*
+ * The output's render size (main.ts): 1920x1080 by default whatever the display's pixel ratio (Q105.a; design/29 "B1"),
+ * 16:9 inside the screen's device pixels, and `?res=WxH` as the override (its regex as before).
+ */
+describe('output resolution (Q105.a)', () => {
+  const r = (res: string | null, w: number, h: number, dpr: number) =>
+    outputResolution(res, { width: w, height: h }, dpr);
+  const HD = { width: 1920, height: 1080 };
+
+  it('is 1920x1080 by default', () => {
+    expect({ width: OUTPUT_DEFAULT_WIDTH, height: OUTPUT_DEFAULT_HEIGHT }).toEqual(HD);
+  });
+
+  it('draws 1080 on a 1080 screen at pixel ratio 1 and 2, and on a 4K screen', () => {
+    expect(r(null, 1920, 1080, 1)).toEqual(HD);
+    // a 4K panel at 200 % (screen 1920x1080 CSS px, 3840x2160 device px): main drew 3840x2160
+    expect(r(null, 1920, 1080, 2)).toEqual(HD);
+    // a 4K screen at 100 %
+    expect(r(null, 3840, 2160, 1)).toEqual(HD);
+    // a 4K panel at 150 %, a 1440p screen at 150 %, an ultrawide
+    expect(r(null, 2560, 1440, 1.5)).toEqual(HD);
+    expect(r(null, 2560, 1440, 1)).toEqual(HD);
+    expect(r(null, 3440, 1440, 1)).toEqual(HD);
+    // a 5K panel at 200 %
+    expect(r(null, 2560, 1440, 2)).toEqual(HD);
+  });
+
+  it('keeps 16:9 inside a smaller or narrower screen, as main did', () => {
+    expect(r(null, 1280, 720, 1)).toEqual({ width: 1280, height: 720 }); // the e2e viewport
+    expect(r(null, 1280, 720, 1.5)).toEqual(HD); // its device pixels are 1920x1080
+    expect(r(null, 1366, 768, 1)).toEqual({ width: 1366, height: 768 });
+    expect(r(null, 1024, 768, 1)).toEqual({ width: 1024, height: 576 });
+    expect(r(null, 1280, 1024, 1)).toEqual({ width: 1280, height: 720 }); // xvfb-run's default display
+    // a screen less than 16:9 tall: fitted by its height
+    expect(r(null, 1920, 800, 1)).toEqual({ width: 1422, height: 800 });
+    expect(r(null, 3840, 1600, 1)).toEqual(HD);
+    // floors
+    expect(r(null, 200, 100, 1)).toEqual({ width: 320, height: 180 });
+    // portrait: 16:9 across its width
+    expect(r(null, 1080, 1920, 1)).toEqual({ width: 1080, height: 608 });
+    // a pixel ratio the browser does not give is taken as 1
+    expect(r(null, 1280, 720, 0)).toEqual({ width: 1280, height: 720 });
+  });
+
+  it('never goes above 1920x1080 nor gives an odd side without ?res', () => {
+    for (const [w, h] of [
+      [1920, 1080],
+      [3840, 2160],
+      [1366, 768],
+      [1440, 900],
+      [2048, 1536],
+      [1093, 615],
+    ] as const)
+      for (const dpr of [1, 1.25, 1.5, 2, 3]) {
+        const o = r(null, w, h, dpr);
+        expect(o.width).toBeLessThanOrEqual(1920);
+        expect(o.height).toBeLessThanOrEqual(1080);
+        expect((o.width % 2) + (o.height % 2)).toBe(0);
+      }
+  });
+
+  it('takes ?res=WxH as the override, 4K included, with the regex as before', () => {
+    expect(r('3840x2160', 1920, 1080, 1)).toEqual({ width: 3840, height: 2160 });
+    expect(r('3840x2160', 1920, 1080, 2)).toEqual({ width: 3840, height: 2160 });
+    expect(r('1280x720', 3840, 2160, 2)).toEqual({ width: 1280, height: 720 });
+    // not the grammar: the default
+    for (const bad of ['', '4k', '3840X2160', '3840x', '1x1', '123456x2160', ' 3840x2160', '3840x2160px'])
+      expect(r(bad, 3840, 2160, 2)).toEqual(bad ? { ...HD, refusedRes: bad } : HD);
+  });
+
+  it('bounds ?res to 320x180..7680x4320, even sides, and names a refused one', () => {
+    expect(r('320x180', 1920, 1080, 1)).toEqual({ width: 320, height: 180 });
+    expect(r('7680x4320', 1920, 1080, 1)).toEqual({ width: 7680, height: 4320 });
+    expect(r('1080x1920', 1920, 1080, 1)).toEqual({ width: 1080, height: 1920 }); // portrait: bounds only
+    expect(r('1921x1081', 1920, 1080, 1)).toEqual(HD); // even, rounded down
+    expect(r('321x181', 1920, 1080, 1)).toEqual({ width: 320, height: 180 });
+    for (const bad of [
+      '00x00',
+      '319x180',
+      '320x179',
+      '7681x4320',
+      '7680x4321',
+      '99999x99999',
+      '1920x',
+      '-1920x1080',
+    ])
+      expect(r(bad, 1920, 1080, 1), bad).toEqual({ ...HD, refusedRes: bad });
+    expect('refusedRes' in r(null, 1920, 1080, 1)).toBe(false);
+    expect('refusedRes' in r('', 1920, 1080, 1)).toBe(false);
+    expect(r('x'.repeat(100), 1920, 1080, 1).refusedRes).toHaveLength(32);
+    // any string: a bounded, even, finite canvas
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    for (let i = 0; i < 500; i++) {
+      const s = `${Math.floor(rnd() * 120000)}x${Math.floor(rnd() * 120000)}`;
+      const o = r(s, 1920, 1080, 1);
+      expect(o.width >= 320 && o.width <= 7680 && o.height >= 180 && o.height <= 4320, s).toBe(true);
+      expect((o.width % 2) + (o.height % 2), s).toBe(0);
+    }
+  });
+
+  it("keeps main's page-zoom behaviour: a pixel ratio below 1 shrinks the device pixels (pinned)", () => {
+    // B1 decision: keep main's zoom behaviour (a zoom change was not taken) and pin it here.
+    expect(r(null, 1920, 1080, 0.8)).toEqual({ width: 1536, height: 864 });
+    expect(r(null, 1920, 1080, 0.5)).toEqual({ width: 960, height: 540 });
+    expect(r(null, 1920, 1080, Number.NaN)).toEqual(HD);
+    expect(r(null, 1920, 1080, -2)).toEqual(HD);
   });
 });

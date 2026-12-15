@@ -4,7 +4,7 @@ import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPla
 import { withSongTitleSlide } from './lyrics.ts';
 import { drawnShapeFileRefs } from './m9-readers.ts';
 import { type MissingKind, missingKinds, missingLabel } from './missing.ts';
-import { PRERENDER_ON, resolveDraw } from './prerender.ts';
+import { PRERENDER_ON, resolveDraw, SCREEN_PICTURE_MAX } from './prerender.ts';
 import {
   type SlidePlay,
   manifestFiles,
@@ -263,6 +263,28 @@ export type ResolveOptions = {
 };
 
 /**
+ * The files of a service a screen fetches into its cache (design/29 §1.6, Q110.c): the manifest's `files` without those
+ * only a picture row wider than the screen decodes names. A screen never decodes a picture wider than `maxWidth` (1920:
+ * a 3840 window upscales the 1920 copy once, when the render worker receives it, O28), so a 3840 row's file would only
+ * cost the link a download and a cache slot. A file that a row at most `maxWidth` wide, a medium or a font also names
+ * stays. The resolved playlist is not changed: `files`, `geoms` and the manifest id are the hub's, for every reader.
+ * The output's link passes its own constant (`PICTURE_MAX_WIDTH`).
+ */
+export function screenFiles(
+  resolved: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,
+  maxWidth: number,
+): ManifestFile[] {
+  const wide = new Set<string>();
+  const kept = new Set<string>();
+  for (const r of resolved.prerenders ?? []) (r.size > maxWidth ? wide : kept).add(r.file);
+  for (const f of manifestFiles(Object.values(resolved.media), resolved.fonts)) kept.add(f.hash);
+  const skip = [...wide].filter((x) => !kept.has(x));
+  if (!skip.length) return [...resolved.files];
+  const out = new Set(skip);
+  return resolved.files.filter((f) => !out.has(f.hash));
+}
+
+/**
  * Resolve a playlist into the frozen copy a goLive carries. Every presentation is validated against the
  * schema; what fails is quarantined and listed in `degraded`, and the service still goes live. Missing
  * presentations and media that is not ready still refuse the goLive, except the clips and sounds slides play
@@ -518,7 +540,10 @@ const SLIDE_FILE_MARK = ' full copy on the hub, ';
 /** The degraded line of pre-rendered slides of one presentation without a picture yet (W33; critical). */
 function pictureMissing(title: string, n: number): string {
   const which = n === 1 ? `1 slide of "${title}" has` : `${n} slides of "${title}" have`;
-  return `${which} no picture yet. Until a picture is ready, the screens draw the slide themselves, so it may appear a moment late.`;
+  const them = n === 1 ? 'it' : 'them';
+  const they = n === 1 ? 'it' : 'they';
+  // Q132/Q138: no promise that a picture becomes ready (the line is computed once, at goLive).
+  return `${which} no picture yet. In this service the screens draw ${them} themselves, so ${they} may appear a moment late.`;
 }
 const PICTURE_MARK = ' no picture yet. ';
 
@@ -586,6 +611,9 @@ function geomFiles(
       list.push(r);
       bySlide.set(r.slideId, list);
     }
+    // 1920 before 3840 whatever the hub's order (stable within a size), so the row cap never keeps a slide's 3840
+    // row and drops its 1920 one (the one a screen reads).
+    for (const l of bySlide.values()) l.sort((a, b) => a.size - b.size);
     rows.set(p.id, bySlide);
   }
   out.keys = [...keys];
@@ -609,7 +637,8 @@ function geomFiles(
         const before = seen.size;
         add(r.file.hash, r.file);
         if (seen.size === before && !seen.has(r.file.hash)) continue;
-        pictured = true;
+        // O3: pictured only by a row a screen decodes; a wider row is still listed (a later 4K reader).
+        if (r.size <= SCREEN_PICTURE_MAX) pictured = true;
         out.prerenders.push({
           presentationId: p.id,
           slideId: s.id,
@@ -640,7 +669,8 @@ function geomFiles(
           }
         }
       }
-      if (pictures && !pictured && inCue && resolveDraw(s, p.meta) === 'picture')
+      // Offline (no file index: the operator PC from its cache) there are no picture rows to judge by: no line.
+      if (pictures && index && !pictured && inCue && resolveDraw(s, p.meta) === 'picture')
         pictureLess.set(p.id, (pictureLess.get(p.id) ?? 0) + 1);
     }
     for (const ref of new Set([...drawnShapeFileRefs(s), ...(pre?.uses?.files ?? [])])) {

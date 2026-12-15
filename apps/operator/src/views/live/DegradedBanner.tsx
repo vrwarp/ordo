@@ -1,32 +1,17 @@
-import type { DegradedKind } from '@ordo/domain';
 import { useState } from 'react';
-import { degradedKey, summarizeDegraded } from '../../lib/degraded.ts';
+import { type BannerGroup, bannerTitle, degradedKey, summarizeDegraded } from '../../lib/degraded.ts';
 import { useLive } from '../../state/live.ts';
-
-const slides = (n: number) => (n === 1 ? 'One slide' : `${n} slides`);
 
 /**
  * The cue rows by what their slides show (`degradedKind`): only a quarantined slide is empty; a slide whose
  * clip, sound, background or PowerPoint picture is not ready shows its poster or goes without it, and going
  * live again once it is ready brings it back; a PowerPoint slide LibreOffice is drawing shows what it has.
  */
-const groups: { kind: DegradedKind; title: (n: number) => string; after?: string }[] = [
-  {
-    kind: 'empty',
-    title: (n) =>
-      `${slides(n)} could not be shown and ${n === 1 ? 'was' : 'were'} replaced with an empty slide:`,
-    after: 'Fix them in the editor after the service.',
-  },
-  {
-    kind: 'media',
-    title: (n) => `${slides(n)} went live without media that is not ready:`,
-    after: 'A clip still processing plays once you go live again after it is ready.',
-  },
-  {
-    kind: 'drawing',
-    title: (n) => `${slides(n)} from PowerPoint ${n === 1 ? 'is' : 'are'} not fully drawn yet:`,
-  },
-  { kind: 'other', title: (n) => `${slides(n)} went live with a warning:` },
+const groups: { kind: BannerGroup; after?: string }[] = [
+  { kind: 'empty', after: 'Fix them in the editor after the service.' },
+  { kind: 'media', after: 'A clip still processing plays once you go live again after it is ready.' },
+  { kind: 'drawing' },
+  { kind: 'other' },
 ];
 
 /**
@@ -57,11 +42,11 @@ export function DegradedBanner() {
           </div>
         ))}
         {groups.map((g) => {
-          const rows = sum.cues.filter((c) => c.kind === g.kind);
+          const rows = sum.cues.filter((c) => c.group === g.kind);
           if (!rows.length) return null;
           return (
             <div key={g.kind} data-degraded-kind={g.kind}>
-              <b>{g.title(rows.length)}</b>
+              <b>{bannerTitle(g.kind, rows.length)}</b>
               <ul style={{ margin: '2px 0 4px', paddingLeft: 18 }}>
                 {rows.map((c) => (
                   <li key={`${c.cueIndex}:${c.reason}`}>

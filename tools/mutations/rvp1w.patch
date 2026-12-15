@@ -1,0 +1,21 @@
+rvp1w: (review performance-1 / recheck-1, the fix site) the asset worker decodes a picture wider than the window at the old proportional size, round(1080 x W/1920) rows (945 for a 1680x944 window), so the render worker refuses it (it does not fit the frame by half a pixel) and the cue is drawn live. Red: apps/output/src/picture.workers.browser.test.ts (L2, the real asset and render workers at 1680x944: gone 'refused', not held, flip acks missing).
+Run: pnpm mutate rvp1w -- npx vitest run apps/output/src/picture.workers.browser.test.ts -t 1680x944
+Expect: apps/output/src/picture\.workers\.browser\.test\.ts > B1 pictures on the real asset worker in headless Chromium \(C1-int L2\) > a 1920x1080 picture on a 1680x944 window is decoded to fit the frame: held, flipped and presented \(review recheck-1\)
+
+diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
+index 85d84b6..0331068 100644
+--- a/apps/output/src/asset.worker.ts
++++ b/apps/output/src/asset.worker.ts
+@@ -336,7 +336,11 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
+         steps.check();
+         // Never above the window: a narrower window decodes at exactly its own size (the aspect check allows one
+         // pixel, so the bitmap fits and covers the frame the render worker checks); never upscaled here.
+-        const ds = pictureDecodeSize(ph!.width, ph!.height, w, h);
++        const k = Math.min(1, w / ph!.width);
++        const ds =
++          k < 1
++            ? { w: Math.max(1, Math.round(ph!.width * k)), h: Math.max(1, Math.round(ph!.height * k)) }
++            : pictureDecodeSize(ph!.width, ph!.height, w, h);
+         const opts: ImageBitmapOptions | undefined = ds
+           ? { resizeWidth: ds.w, resizeHeight: ds.h, resizeQuality: 'high' }
+           : undefined;

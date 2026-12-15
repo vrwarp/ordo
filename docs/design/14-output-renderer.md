@@ -35,6 +35,18 @@ for the link, 3 s for the renderer, 5 s for the asset worker; a stall-tolerant c
 thread does not condemn healthy workers) and restarts a dead or `fatal` worker, at most 5 times a
 minute, then gives up and says so. Restarts per worker are in `health.workers`.
 
+Picture watchdog (B1, 0.13.0; design/29 §1.6, [ADR 0017](../adr/0017-b1-picture-chain.md)). Separate from the
+Supervisor, which stays as it is, the link worker judges the asset worker while a live cue's job is outstanding: SILENT
+after 160 ms without a heartbeat (the asset worker beats every 40 ms to the link; the limit scales with the window's
+pixels, at most 400 ms) and HUNG after 400 ms with no progress of a started live job. A fresh worker has a 400 ms grace
+(scaled) until its first job ends. A verdict first pings the worker and waits up to 400 ms; only then does the link flip
+the cue's stand-in, replace the asset worker and resend only the live cue's jobs (at most 2 replacements a minute).
+Asset-worker prepare slices are capped at 50 ms; the slide draw and the stand-in draw are one turn each. The render
+worker keeps a per-layer stand-in slot (the armed and live cues' stand-ins, sent with the arm) and a flip ring of
+65,536 records (GO, flip and coalesced stalled-frame records). Outputs render at 1920x1080 by default whatever the
+display's pixel ratio; `?res=3840x2160` is the override (a 1920 picture is upscaled at composite) and
+`?picture=off` (test mode only) is the base path without pictures.
+
 Liveness is judged on the host's timers, so it assumes a visible window. That holds by design: an output
 is a fullscreen window on its own display and is never hidden or occluded during a service (Chrome
 throttles a hidden window's timers to once a second and, after five minutes, to once a minute; the
@@ -101,7 +113,7 @@ refusal is in `health.error` for the rest of the window (review 2026-11-04 item 
 ## Abrupt worker death
 
 What the audience sees when the render worker dies without a supervised restart was measured in headless
-Chromium (review 2026-11-04, "two things to know"; experiment pages under `/tmp/claude-0/limits`, headless
+Chromium (review 2026-11-04, "two things to know"; experiment pages, not kept; headless
 Chromium 1243 with SwiftShader; WebGPU works there with `--use-vulkan=swiftshader
 --enable-features=Vulkan`, while the default ANGLE SwiftShader loses its device at start).
 
@@ -790,7 +802,8 @@ Arm sequence for a cue (asset worker, then render worker):
    sprite's offset) in strips, outside `draw` (Frame loop above). A stack is uploaded once
    per content (`Stack.version`), and again only after a device loss. An opaque layer at
    full weight is written without blending and hides everything under it: neither the
-   clear nor the lower layers are drawn (WebGPU `replace-t`, Canvas 2D `'copy'`).
+   clear nor the lower layers are drawn (WebGPU `replace-t`; Canvas 2D draws it `'source-over'` over the last
+   frame, which it covers: a `'copy'` draw costs Chromium an extra full-canvas pass, O48).
 5. For video (background or media cue), the main thread creates a `<video>` for the
    armed asset from the OPFS file (`URL.createObjectURL(file)`), preloads to the first
    frame (`preload=auto`, wait for `canplaythrough` and one `requestVideoFrameCallback`),
@@ -1095,7 +1108,9 @@ characters, and generated CJK and Thai faces that the generic families resolve t
 alarm is a warning: the output's dot in the top bar turns amber, its tooltip says what it means in plain
 words, and a "things to check on the screens" tag opens Diagnostics. A missing font and characters without a
 font are notes: nothing a volunteer can do during the service, so the dot stays as it is and the top bar says
-nothing; the dot's tooltip and Diagnostics list them for the tech to fix before the next service. Each issue
+nothing; the dot's tooltip and Diagnostics list them for the tech to fix before the next service. The
+performance alarms of a screen running above 1080 are notes too (Q105.d, since 0.13.0): the 1080 bounds alone
+turn the dot amber. Each issue
 has a label for the volunteer at the desk (what the audience may notice and whom to tell, no figures: "This
 computer is slow to send new slides to the screen, so motion may stutter at a change.": the figure is the
 render worker's CPU time, so it does not blame the graphics card) and a detail for the tech, with the figures

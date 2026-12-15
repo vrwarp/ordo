@@ -1,0 +1,17 @@
+gf14a: a frame with a flip pending under the GO guard is drawn though it shows what the canvas shows (before GateFix14: the next rAF callback starts a draw late and the due flip comes late; gate epoch 14, sw2-seams A). Red: engine.idle.test.ts GateFix14 not-due case.
+Run: pnpm mutate gf14a -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > does not draw the frames before a pending flip is due, with the GO guard; the frame due flips and draws \(GateFix14\)
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index c0f4746..a096519 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -619,7 +619,7 @@ export class RenderEngine {
+     // GateFix14: a frame whose pending flip is not due yet shows what the canvas shows, so it is not drawn either (with
+     // the GO guard's checkpoint taken: nothing flipped, so there is nothing to take back). Drawing it made the next rAF
+     // callback start one draw later than its frame time, and the flip that frame was due to make came late.
+-    const same = c === this.drawnBy && this.showsDrawn();
++    const same = !cp && c === this.drawnBy && this.showsDrawn();
+     if (same && ts - this.drawnAt < IDLE_REDRAW_MS) {
+       // GateFix9: the canvas already shows this frame. Armed content still uploads in strips (off-screen work).
+       c.drainUploads?.(this.inputs, true);

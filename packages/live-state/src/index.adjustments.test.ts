@@ -19,7 +19,8 @@ import { checkInvariants } from './invariants.ts';
  * - item.skip: skips/unskips off-air items; next/prev/nextItem/prevItem step over them; explicit go auto-unskips.
  * - item.arrange: sets/clears per-service sections on off-air presentation items; remaps active cue indices.
  * - item.hideSlides: sets per-service hidden slides on presentation items.
- * - slide.editText: updates native text on off-air slides; refuses on-air and picture slides.
+ * - slide.editText: updates native text on off-air slides; refuses on-air and picture slides; a pictured slide's
+ *   picture rows go stale (Q152).
  */
 
 const f = { hash: 'h', bytes: 1, mime: 'x', path: 'p' };
@@ -232,6 +233,69 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     expect(s.cues[1]?.label).toBe('Fixed Lyric');
     const obj = s.resolved?.presentations.s1?.sections[0]?.slides[0]?.objects[0];
     expect(obj?.type === 'text' && obj.text).toBe('Fixed Lyric');
+  });
+
+  it('Q152: slide.editText on an off-air pictured slide is accepted and its picture rows go stale (drawn live)', () => {
+    const fx = makeFixture();
+    const s1 = fx.presentations.s1!;
+    const pictured = { ...s1.sections[0]!.slides[0]!, prerender: { why: ['chosen'], live: [] } } as Slide;
+    const key = (n: number) => n.toString(16).padStart(64, '0');
+    const resolved: ResolvedPlaylist = {
+      ...fx,
+      presentations: {
+        ...fx.presentations,
+        s1: {
+          ...s1,
+          sections: [
+            { ...s1.sections[0]!, slides: [pictured, ...s1.sections[0]!.slides.slice(1)] },
+            ...s1.sections.slice(1),
+          ],
+        },
+      },
+      prerenders: [
+        { presentationId: 's1', slideId: 's1-1', key: key(1), size: 1920, file: key(1) },
+        { presentationId: 's1', slideId: 's1-1', key: key(2), size: 1920, file: key(2), standby: true },
+        { presentationId: 's1', slideId: 's1-2', key: key(3), size: 1920, file: key(3) },
+      ],
+      prerenderKeys: [key(1), key(3), key(4)],
+    };
+    let s = reduceAll(initialState(), [
+      { k: 'goLive', resolved },
+      { k: 'go', cueIndex: 0, at: 100 },
+      { k: 'prerender.add', presentationId: 's1', slideId: 's1-1', key: key(4), size: 3840, file: key(4) },
+    ]);
+    s = reduce(s, {
+      k: 'slide.editText',
+      presentationId: 's1',
+      slideId: 's1-1',
+      objectId: 's1-1-t',
+      text: 'New words',
+    });
+    expect(s.cues[1]?.label).toBe('New words');
+    const obj = s.resolved?.presentations.s1?.sections[0]?.slides[0]?.objects[0];
+    expect(obj?.type === 'text' && obj.text).toBe('New words');
+    // every row of the slide known at the fix (the go-live rows, a stand-by, one baked during the service) is stale
+    expect(s.stalePictures).toEqual([
+      { presentationId: 's1', slideId: 's1-1', key: key(1) },
+      { presentationId: 's1', slideId: 's1-1', key: key(2) },
+      { presentationId: 's1', slideId: 's1-1', key: key(4) },
+    ]);
+    expect(checkInvariants(s)).toEqual([]);
+    // a picture of the old words baked after the fix is not taken
+    const before = s.prerendered;
+    s = reduce(s, {
+      k: 'prerender.add',
+      presentationId: 's1',
+      slideId: 's1-1',
+      key: key(1),
+      size: 1920,
+      file: key(1),
+    });
+    expect(s.prerendered).toEqual(before);
+    // the other slide's rows are untouched, and End service clears the list
+    expect(s.stalePictures?.some((x) => x.slideId === 's1-2')).toBe(false);
+    s = reduce(s, { k: 'endService', at: 200 });
+    expect(s.stalePictures).toBeUndefined();
   });
 
   it('isLiveEventShape accepts all four new adjustment events', () => {

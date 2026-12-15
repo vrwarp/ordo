@@ -1,0 +1,26 @@
+c1ad: a flipAck 'missing' waits for the give-up instead of starting the fallback at once (m10). Red: apps/output/src/picture-link.test.ts "a flipAck 'missing' of the picture ...".
+Run: pnpm mutate c1ad -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a flipAck 'missing' of the picture starts the fallback at once and keeps due \(test 5\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a flipAck 'missing' of the picture starts the fallback at once and keeps due \(test 5\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 8712fc4..768cd4f 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -753,16 +753,10 @@ export class PictureLink implements PictureClient {
+       this.stack.delete(k);
+       this.missing.add(k);
+     }
+-    e.needFallback = true;
+-    // F13: the GO was not ready after all (what was held at it is gone): it runs the not-ready GO's turn now (Q119):
+-    // the expectFlip (a stack that does not expect the slide refuses it), the fallback, the picture and the live
+-    // stand-in, so the give-up has a stand-in to show.
+-    e.started = false;
+     // Plan 1.2: due does not move: a fast-path GO's give-up runs from its first flip (about the GO's receipt), not
+     // from this answer's receipt (review ordering-4). A scheduled GO's wait is not hold, as in `drive`.
+     const wait = e.s.at - this.d.hubNow();
+     this.giveUp.sent(e.cue, wait > 0 ? this.d.now() + wait : undefined, e.firstFlipAt);
+-    this.drive(e);
+     this.giveUp.sent(e.cue);
+   }
+ 

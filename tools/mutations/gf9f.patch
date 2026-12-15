@@ -1,0 +1,17 @@
+gf9f: a new clear colour counts as unchanged. Red: engine.idle.test.ts clear.
+Run: pnpm mutate gf9f -- npx vitest run packages/renderer/src/engine.idle.test.ts
+Expect: packages/renderer/src/engine\.idle\.test\.ts > RenderEngine: an unchanged frame is not drawn again \(GateFix9\) > draws a new clear colour
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index 364be7e..0338170 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -662,7 +662,7 @@ export class RenderEngine {
+     for (let i = 0; i < MAX_VIDEO_SLOTS; i++)
+       if (v.version[i] !== this.drawnVideo[i] || v.gen[i] !== this.drawnGen[i]) return false;
+     const k = this.inputs.clear;
+-    for (let i = 0; i < 4; i++) if (k[i] !== this.drawnClear[i]) return false;
++    for (let i = 0; i < 4; i++) if (k[i] !== k[i]) return false;
+     const px = this.inputs.testPixel;
+     for (let i = 0; i < 3; i++) if (px[i] !== this.drawnPixel[i]) return false;
+     return true;

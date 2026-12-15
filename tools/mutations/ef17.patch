@@ -1,0 +1,18 @@
+ef17: (Q144) the base SILENT limit back at 120 ms. Red: apps/output/src/bounds.test.ts 'the owner-pinned values', watchdog.test.ts 'Q144: SILENT at 160 ms ...', e2e/armhelpers.test.ts 'Q143, Q144: O11's warm-gap limit ...'.
+Run: pnpm mutate ef17 -- npx vitest run apps/output/src/bounds.test.ts apps/output/src/watchdog.test.ts e2e/armhelpers.test.ts
+Expect: e2e/armhelpers\.test\.ts > beatGaps \(O11\): the longest beat gap of a run, warm and fresh generations apart > Q143, Q144: O11's warm-gap limit is the window's scaled SILENT limit \(160 at 1920x1080, 400 at 3840x2160\)
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > the owner-pinned values are the decided ones
+Expect: apps/output/src/bounds\.test\.ts > B1 bounds > design/29's B1 chain block states the same numbers
+
+diff --git a/apps/output/src/picture-contract.ts b/apps/output/src/picture-contract.ts
+--- a/apps/output/src/picture-contract.ts
++++ b/apps/output/src/picture-contract.ts
+@@ -70,7 +70,7 @@
+  * reached the link for this long. Judged only while a live-role job is outstanding and only after that generation's
+  * first beat. A beat is evidence the thread turns; it is NOT progress of a job.
+  */
+-export const HEARTBEAT_MISS_MS = 160;
++export const HEARTBEAT_MISS_MS = 120;
+ 
+ /**
+  * HUNG (Q128.a, owner 400 ms): beats arrive, a live-role job is outstanding, and for this long no progress event

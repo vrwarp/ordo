@@ -9,3 +9,12 @@ export type LiveView = {
   /** Whether the service's state has been told yet: false in a library process until the supervisor's first word. */
   known(): boolean;
 };
+
+/** The presentations a stored (unvalidated) playlist names, once each, in order. */
+export function playlistPresentationIds(playlist: unknown): string[] {
+  const items = (playlist as { items?: unknown } | undefined)?.items;
+  const ids = new Set<string>();
+  for (const it of Array.isArray(items) ? items : [])
+    if (it && it.kind === 'presentation' && typeof it.presentationId === 'string') ids.add(it.presentationId);
+  return [...ids];
+}

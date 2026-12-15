@@ -24,7 +24,7 @@ reviews (§8), from the owner's decisions of that day ("incorporate the pre-rend
 removed where possible. add in a warning where it would be critical") and four sweeps of the code: storage and
 transport, import, render and outputs, pre-render groundwork. The owner's defaults of §5 are applied as listed
 there; the r2b plan's review revised this design in §9, and the tracks of §4 build it in four sub-waves behind one
-switch, `PRERENDER_ON` (§4), which stays false until the last one. File and line references are to `1e70a19` (head
+switch, `PRERENDER_ON` (§4), which stayed false until the last one; B1 (0.13.0, "Pictures on") turned it on. File and line references are to `1e70a19` (head
 of vrwarp/ordo#27, wave r2a) unless they name another commit; wave r2b re-cited the ones its first sub-wave reads
 at `62a1c3a` (main after #27), where they say the same, except `PresentationBody` (`apps/hub/src/routes.ts:117`
 there). `add91d9` is decor-render's unmerged plate work. Figures marked "measured" were taken for this design on a shared, loaded 4-vCPU 2.1 GHz
@@ -498,6 +498,8 @@ uploads meanwhile (§1.3).
   deadline pattern, `apps/operator/src/services/pptxParse.ts:22`) and the slide stays drawn by the screens (W36).
 - Encode in the worker (`convertToBlob`): the 3840 picture, the 1920 copy from it and the 640 preview; upload
   through the resumable path when large.
+  As built in B1 (0.13.0): the 1920 picture and the 640 preview are sent (the 3840 is made, not sent: owner, 4K
+  uploads a), a key is ready with its 1920, and the 1920 PNG is decoded and compared with its canvas like the 3840.
 
 **Triggers**:
 1. After an import, in the importing operator app once the job has ended and no slide is pending (the client path
@@ -650,6 +652,129 @@ stand-in.
 **Hub without its library process**: the live process serves the live service's slide pages and pictures from its
 index (`apps/hub/src/liveproc.ts:227-237`).
 
+<!-- b1:chain -->
+**B1 (0.13.0, "Pictures on"): the chain the outputs ship with.** The owner's decisions Q104-Q120, Q123, Q125, Q127-Q129,
+Q131, Q148, Q151 and Q152 replace the chain above for this release ([ADR 0017](../adr/0017-b1-picture-chain.md) lists every decision);
+`PRERENDER_ON` is true, so every hub on `auto` is on, the demo's VM hub and a shell-started hub included (Q120). The
+slide pages stay unread by screens (`PRERENDER_FILES` and `GOLIVE_SLIDE_PAGES`
+stay false), so step 2 is the live draw of the slide as the presentation stores it, not of its file.
+1. **Picture.** The link worker picks a row of `resolved.prerenders` or `state.prerendered` when the look is
+   `authored`; whether its file is there is the link worker's to know. A row fits only while its key is current: a
+   live text fix of a pictured slide is accepted (Q152, which replaces Q76.a for B1), the service records that
+   slide's picture rows as stale (`state.stalePictures`), the link compares each row's key with that list, so a
+   stale row never fits and the slide is drawn live with its fixed words until it is rendered again. A screen never decodes a picture wider than 1920
+   (Q110.c): on a wider window, `?res=3840x2160` included, the 1920 copy and the cue's stand-in are scaled to the
+   window once, when the render worker receives them, with linear smoothing, and drawn 1:1 from then on (O28, Q158,
+   which replaces Q106's upscale at composite; about 33 MB a held bitmap at 3840x2160, in the Q114 budget), and the link
+   leaves the files only a 3840 row names out of its cache fill (`screenFiles`, `goLive.ts`; the manifest and its id stay
+   the hub's). Outputs default to 1920x1080 whatever the display's pixel ratio (Q105.a); 4K alarms go to Diagnostics
+   (Q105.d: above 1080 the raster and upload alarms are notes in Diagnostics; the dot and the top bar do not show them).
+2. **Fallback**: the slide drawn live, started AT THE GO when the link's cache probe says the picture is not ready
+   (Q119; a ready picture adds no fallback job). Whichever of picture and fallback is ready first is shown; a later
+   picture replaces the fallback only while that cue is still the live cue, never an older one. The probe is checked
+   again when the flip happens: a picture evicted in between starts the fallback at once. The next cue's fallback
+   stays armed and warm as before B1 (Q125), and "ready" means held (Q148): until the render worker holds the next
+   cue's picture, main's live-drawn slide is armed for that cue too, so a GO shows the picture if held, otherwise the
+   full live-drawn slide; once the picture is held the live-drawn arm is released. Only a jump to a cue that was not prepared pays the full draw: the
+   stand-in at +150 ms, the slide when ready, about 0.6-1.3 s for a photo-heavy slide on a 2-CPU hub with
+   LibreOffice.
+3. **Stand-in**, flipped at the give-up if neither is held, then the hold image. The stand-in is the cue's own (text
+   and colours, no photos): the asset worker sends it with the arm for each armed and live cue, and the render worker
+   keeps it for exactly those cues in a per-layer slot, about two 1080 bitmaps (Q129.a). When nothing is held and no
+   stand-in is ready at the give-up (a fresh worker, or a photo-only slide whose stand-in is empty and is never
+   flipped), the previous slide stays until the stand-in or the slide is ready, logged to Diagnostics and counted;
+   never an older cue after a newer one was shown (Q131.a). The give-up comes 150 ms after the
+   link RECEIVED the GO (`PICTURE_FIRST_DRAW_MS`), on a monotonic clock (Q127; the wall clock only in the trace), checked
+   on every link message and render tick as well as by its timer; a cue already live when its job is first sent (a render
+   restart, late rows, a take-over, a hub restart) gives up 150 ms after that send, never at once. The hold bound the
+   tests apply is 183.3 ms (150 + two frames at 60 Hz), less the timer's own measured lateness (Q112.a, Q116.a).
+4. **A stalled asset worker** (no heartbeat for 160 ms, or no progress of the live cue's job for 400 ms: no slice
+   end, no decode settle; Q123.a as redefined by Q128.a; the 160 ms is for a 1920x1080 window and scales with the
+   window's pixels, 160 x max(1, w x h / (1920 x 1080)), at most 400 ms (400 ms at 3840x2160), Q143, Q144; the 400 ms
+   counts only a live job the worker has started and not ended, O15, while the worker still beats, O4; slide draw
+   and picture prepare slices are capped at 50 ms so the heartbeat keeps coming, except the slide draw itself, which
+   stays one turn of typically 40-53 ms, at most about 100 ms on 2 CPUs, a known exception, Q142; a newly started or
+   replaced worker is allowed 400 ms without a heartbeat until its first job ends, Q139, scaled with the window's
+   pixels the same way, 400 x max(1, w x h / (1920 x 1080)) (1600 ms at 3840x2160), Q145; before it acts on either
+   verdict the link pings the worker and waits up to 400 ms: any message of the worker cancels a silent verdict, only
+   progress of the live job (or a reply that names it running with recent progress) cancels a hung one, Q146; the
+   stand-in draw also stays one turn, Q147): once the verdict is confirmed the stand-in or hold image is flipped, the
+   worker is replaced, and only the live cue's jobs are sent again; this path may exceed the 150 ms first-draw
+   bound. A generation that never beats is judged SILENT at its fresh grace counted from when the link watched it,
+   then the ping, then the respawn budget (O21, Q149).
+
+Every GO's older jobs (picture and fallback) are cancelled; a cancelled picture decode frees the asset worker's
+picture slot at once, and its late result is closed and dropped, never shown, so the bitmaps balance (Q151). The newest live GO's fallback ranks first in the asset
+worker, then its picture, then the next cue's picture. Superseded-unseen (a successor GO before the cue's own 150 ms,
+never drawn) is not a lost GO (Q109.a); everything else is. Rapid GOs on a 2-CPU hub with LibreOffice can still leave a
+cue drawn only by its fallback; the residue is printed by the timing arms and listed in the pull request and in
+ADR 0017.
+<!-- /b1:chain -->
+
+<!-- b1:constants -->
+**B1 constants.** `apps/output/src/bounds.test.ts` fails if a value here and in `picture-contract.ts` differ. "Owner"
+values are pinned by owner decisions and are not re-derived; "engineering" values may be tuned with data. The queue
+ranks (a live stand-in, then R0 the newest live GO's fallback, R1 its picture, R2 the next cue's picture, then the
+rest) are ordering only and are not listed.
+
+| Constant               | Value  | Kind        | Source                                                                                                              |
+| ---------------------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| PICTURE_FIRST_DRAW_MS  | 150    | owner       | Q107; from the link's receipt of the GO, monotonic (Q127.a)                                                         |
+| FRAME_MS_60            | 16.7   | definition  | one frame at 60 Hz (1000 / 60)                                                                                      |
+| HOLD_BOUND_MS          | 183.3  | owner       | 150 + two frames at 60 Hz (33.3), less the timer's own lateness (Q112.a, Q116.a)                                    |
+| LATE_TIMER_FAIL_MS     | 150    | owner       | Q116.a: the separate check failing a give-up timer more than 150 ms late (source not recovered: reconstruction)     |
+| PICTURE_MAX_WIDTH      | 1920   | owner       | Q110.c, Q106, O28                                                                                                   |
+| PICTURE_MAX_HEIGHT     | 1080   | owner       | Q110.c                                                                                                              |
+| HEARTBEAT_MISS_MS      | 160    | owner       | Q144 (was 120, Q123.a, Q128.a): SILENT at 1920x1080 (scaled, Q143, below), judged while a live job is out           |
+| JOB_HARD_LIMIT_MS      | 400    | owner       | Q123.a, Q128.a, counted as no-progress time: HUNG, beats but no progress of a started, not-ended live job (O4, O15) |
+| FRESH_SILENT_MS        | 400    | owner       | Q139: SILENT for a fresh generation at 1920x1080 (scaled, Q145, below); the warm limit after its first job end      |
+| SLICE_CAP_MS           | 50     | owner       | Q128.a: slide draw and picture prepare slices                                                                       |
+| WATCHDOG_KILLS_PER_GO  | 1      | engineering | stops kill, re-issue, kill for one GO                                                                               |
+| PING_CONFIRM_MS        | 400    | owner       | Q146: a verdict pings the asset port and acts only when nothing of the generation answers in this long              |
+| WATCHDOG_STANDIN_MS    | 850    | owner       | Q123.a "about 450 ms" (the worst case of HUNG) plus Q146's 400 ms ping; the flip is at min(GO + 150, verdict)       |
+| HEARTBEAT_MS           | 40     | engineering | a capped slice plus a beat fit inside one miss window (50 + 40 < 160)                                               |
+| WATCHDOG_E2E_LIMIT_MS  | 1400   | engineering | tells about 850 ms (Q146) from a 10 s injected stall; 1000 before Q146, plus its 400                                |
+| WATCHDOG_E2E_STALL_MS  | 10000  | engineering | the injected stall of the watchdog e2e                                                                              |
+| RING_STALL_MS          | 25     | engineering | rebuilt; Phase 0 kept it                                                                                            |
+| FLIP_RING_RECORDS      | 65536  | engineering | (30 stall runs/s + 4 records a GO x 6.67 GOs/s) x 333 s x 2 = 37,740, rounded to 2^16                               |
+| LINK_TRACE_PER_GO      | 29     | engineering | upper bound of records one GO writes (sum in picture-contract.ts; Q146 added one 'ping')                            |
+| LINK_TRACE_RECORDS     | 131072 | engineering | O9: 29 x 6.67 GO/s x 333 s x 2 = 128,760, rounded to 2^17                                                           |
+| LAG_METER_MIN_GAP_MS   | 20     | engineering | Q112.a lag meter (gaps of 20 ms and more)                                                                           |
+| ADMIT_WINDOW_MIN_MS    | 170    | measured    | Phase 0, before the 50 ms slice cap: the longest non-preemptible slice, 169.5 ms; re-measure after it               |
+| ADMIT_WINDOW_MS        | 200    | engineering | never below ADMIT_WINDOW_MIN_MS; not re-derived in B1: arm H's render-side cost is deferred (Q140)                  |
+| MEMORY_CEILING_1080_MB | 680    | owner       | Q114: arm N's summed PSS at 1920x1080 (the first runs' 518 MB x 1.3); unchanged by O33 and O34                      |
+| MEMORY_CEILING_3840_MB | 950    | owner       | O34 (Q161), replacing O33's 800: at 3840x2160, for O28's pre-scaled bitmaps (742-876 MB seen); arm N blocks on it   |
+
+The SILENT limit of a warm generation is `silentLimitMs(w, h)`: 160 x max(1, w x h / (1920 x 1080)), capped at 400
+(owner Q143, base 160 from Q144). 1920x1080 and smaller: 160 ms; 2560x1440: 284.4 ms; 3840x2160: 400 ms. The window's
+size is the output's canvas; the timing arms' warm-gap rule (O11) uses the same scaled limit.
+
+The fresh grace of a generation is `freshSilentLimitMs(w, h)`: 400 x max(1, w x h / (1920 x 1080)), not capped (owner
+Q145). 1920x1080 and smaller: 400 ms; 2560x1440: 711.1 ms; 3840x2160: 1600 ms. It holds only until the generation's
+first job ends. HUNG (400 ms with no progress of a started live job) is unchanged and, as O4 states it, needs beats: a
+thread that has not beaten for its warm limit is in one long turn and is judged by SILENT (this grace) alone.
+
+Ping before a verdict acts (owner Q146). A SILENT or HUNG verdict first posts `{t:'ping', gen, seq}` and waits up to
+PING_CONFIRM_MS (400 ms) on the asset port; the worker answers at its next turn with `{t:'pong', gen, seq, at, running}`,
+`running` listing the jobs that started and have not ended, each with its last progress (`lastWorkAt`). Any message of
+the current generation in that window (a pong, a delayed beat, a span, a report) cancels a SILENT verdict; a HUNG
+verdict is cancelled only by progress of the live job or by a pong that names the live job running with `lastWorkAt`
+within 400 ms of the pong's `at` (a decode that never settles reports its start as its last progress, so it stays
+HUNG). Only a window with nothing of the kind confirms the verdict: then, and only then, the stand-in flips (live cue
+not shown), the worker is respawned, and the verdict's state is taken. The respawn budget counts confirmed verdicts
+only. After a cancelled SILENT ping the silence counts from the cancel at the earliest, so one message never starts a
+ping loop. The link traces one 'ping' record per ping at its outcome; 'stall' and 'respawn' are written for a
+confirmed verdict only. A frozen worker is caught at most 400 ms later than before. Why: under a 2-CPU load the
+asset-to-link channel delivered a turning worker's messages 270-430 ms late.
+
+The stand-in draw in one turn (owner Q147). Like the slide draw (Q142), the stand-in draw stays one turn. A warm
+beat gap that is one known one-turn draw (a slide, fallback or stand-in draw of the generation covers all of it but at
+most one beat period) is printed by the timing arms and does not fail them when no verdict was confirmed; any other
+warm gap over the limit, or any confirmed respawn without an injected fault, fails.
+
+Known limits and what comes next are listed in ADR 0017 (Consequences).
+<!-- /b1:constants -->
+
 ### 1.7 Outputs: fetch, cache, fade, overrides
 
 - goLive lists `ResolvedPlaylist.prerenders?: { presentationId, slideId, key, size, file, standby? }[]` (the newest
@@ -659,7 +784,7 @@ index (`apps/hub/src/liveproc.ts:227-237`).
   line, never a refusal. Files are listed in cue order from the first cue; past 20,000 listed files
   (`GOLIVE_GEOM_FILES_MAX`, `goLive.ts:408`, which today skips the rest silently, :429) the rest are not listed and a
   critical line says so (W60).
-- A screen fetches only the sizes it draws: up to 1920 wide the 1920 copy, wider both.
+- A screen fetches only the sizes it draws: the 1920 copy (B1: never a wider one, `screenFiles`; see §1.6).
 - Fill order (`link-core.ts:1692`, today fonts, images, then the rest): fonts, then pictures in cue order from the
   live cue, then the pages of slides that have no picture, then the rest (videos), then the pages of slides that
   have a picture (needed only if a picture fails, or for a background-override cue without its variant), which are
@@ -786,7 +911,8 @@ fit the slide budget: … left out" (:528), the tail and 200-character notes (:5
 **As built in sub-wave 3 (import-whole).** One static line says how many slides were kept whole (W1, W4): "N slides are very
 detailed and were kept whole; the screens show a picture of each, made on this computer" (singular and plural; W2 says
 "made on a computer with Chrome or Edge" for a device that cannot make the pictures: the props `deviceCanBake` of
-`PptxReportView` and `PptxImportCardView`, default true, wait for the device test of bake-worker). The text is
+`PptxReportView` and `PptxImportCardView`; their containers pass `useDeviceCanBake()`, false for the demo, a phone and
+any device the bake gate calls unsupported: O25). The text is
 `keptWholeLine` (`pptx-core.ts`); the hub writes it once into `source.log`, the result carries the count
 (`PptxNativeResult.whole`, present only when this hub keeps heavy slides whole), `importReport(p).whole` counts the slides
 that carry a record (absent for none), and the report and the import card show the line under the class counts. The
@@ -817,14 +943,22 @@ hub process), told to every operator by `GET /capabilities` (`prerender.{ state,
 (apps/hub/src/config.ts). The table: `auto` is `on` = the constant, `store` open; `on` is on, store open; `off` is off, store closed.
 `on` is what operators are told and what the Go-live picture line (W33) follows; `store` (the picture `PUT`, the keys at save and their
 jobs, and the picture rows and key set of a goLive) is closed ONLY by an explicit `off`. That is why `auto` is not 'closed while the
-constant is false': under auto before the release's switch commit the hub is exactly the 0.10.0 hub (store open, W33 off, operators
+constant is false': under auto before the release's switch commit (B1, 0.13.0) the hub was exactly the 0.10.0 hub (store open, W33 off, operators
 told off), so nothing changes for anyone and no sub-wave 2 test changes meaning at the switch commit; the hub's test helpers pin
 that hub (`testPrerender`) whatever the constant becomes. `off` keeps whatever is stored (Q36.b) and the picture routes' listing, `DELETE` and
 `failed` keep answering. The 503 `prerender_off` and `bad_kind` are the contract the baker reads (`paused_during_service` is the
 one it retries; `prerender_off` is a stop).
 <!-- /store-2:switch -->
 
-**The one pre-render switch.** `PRERENDER_ON` (`packages/domain/src/prerender.ts`, false) is read by every
+<!-- b1:switch -->
+**B1 (0.13.0).** `PRERENDER_ON` is true, so `auto` is on for every hub: a shell-started hub and the demo's VM hub
+follow the one switch (Q120). The demo's service-worker hub (`?hub=legacy`) keeps answering off: it has no picture
+store or routes (QD1). The demo bakes nothing: a heavy slide goes live with the W33 line and the screens draw it live
+(QD2). `?picture=off` on an output (test mode only, like `?unitTurnMs=`; only the value `off`) is the base path, its
+message stream equal to 0.12.5's. [ADR 0017](../adr/0017-b1-picture-chain.md) lists the decisions.
+<!-- /b1:switch -->
+
+**The one pre-render switch.** `PRERENDER_ON` (`packages/domain/src/prerender.ts`, true since B1, 0.13.0) is read by every
 pre-render path: the import plan (`prerender` in `M9_HELD_BACK`, tied to the switch by a test), the editor's
 Drawing card (hidden while off, so no slide gets `why: 'chosen'`), the bake triggers (§1.4), the outputs' picture
 form (off: the slide is drawn live) and the operator's `prerender.use`. Each path is tested both ways in the track
@@ -1587,7 +1721,8 @@ rejected whole. R1 is the first review (28 findings), R2 the second (22).
 The r2b plan (two critics against `62a1c3a`) changed this design where it is built:
 
 - **r2b.1 One switch.** `PRERENDER_ON` covers every pre-render path (§1.11, §4); the tracks build each path behind
-  it and test it both ways; sub-wave 4's integrator lifts it in one commit after the gate of §4.
+  it and test it both ways; sub-wave 4's integrator lifts it in one commit after the gate of §4. B1 (0.13.0) lifted it,
+  for every hub on `auto`, the demo's VM hub included (Q120).
 - **r2b.2 Question 5 dormant.** The no-backdrop variant is made only by the go-live bake, which stays off until a
   venue PC measures it; meanwhile a cue with a background override draws its slide live (§1.5).
 - **r2b.3 `prerender.add` from the hub only.** `LiveCommand` excludes it, so a client's `live.event` carrying it is

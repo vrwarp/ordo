@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { GeometryCase, PropsRun } from './asset.lanes.page.test-util.ts';
+import type { GeometryCase, PictureRun, PropsRun } from './asset.lanes.page.test-util.ts';
 import { findChromium } from '../../../tools/find-chromium.ts';
 
 /**
@@ -148,4 +148,131 @@ describe.skipIf(!executablePath)('asset worker raster lanes in headless Chromium
       PROPS_LEAD_MS + FRAME_MS,
     );
   }, 180_000);
+
+  it('B1 pictures: a 1920 PNG at 3840 arrives 1920 wide with scale 2, opaque; at 1280 it arrives 1280x720, whole; a 4000x3000 PNG is refused undecoded', async () => {
+    const esbuild = await loadEsbuild();
+    const [worker, page] = await Promise.all([
+      bundle(esbuild, 'asset.worker.ts'),
+      bundle(esbuild, 'asset.lanes.page.test-util.ts'),
+    ]);
+    const { chromium } = await import('@playwright/test');
+    const browser = await chromium.launch({ headless: true, executablePath });
+    let runs: PictureRun[];
+    try {
+      const p = await browser.newPage();
+      const errors: string[] = [];
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.route('https://lanes.test/**', (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/asset.js')
+          return route.fulfill({ contentType: 'text/javascript', body: worker });
+        return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
+      });
+      await p.goto('https://lanes.test/');
+      await p.addScriptTag({ content: page });
+      runs = await p.evaluate(
+        (u) =>
+          (window as unknown as { __lanes: { pictures(u: string): Promise<never> } }).__lanes.pictures(u),
+        'https://lanes.test/asset.js',
+      );
+      expect(errors).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+    const [k4, small, big] = runs;
+    console.log(
+      `B1 pictures: ${JSON.stringify(runs.map((r) => ({ w: r.window, report: r.report, content: r.content })))}`,
+    );
+    // 3840: the 1920 copy, upscaled when it composites; opaque from its RGB header.
+    expect(k4!.report).toMatchObject({ t: 'picture', key: 'pic|b1-quad-1920', outcome: 'delivered' });
+    expect(k4!.content).toEqual({ width: 1920, height: 1080, scale: 2, opaque: true, what: 'picture' });
+    // 1280: decoded at the window's size (resized in the decode, never cropped): every quadrant where it belongs.
+    expect(small!.report).toMatchObject({ outcome: 'delivered' });
+    expect(small!.content).toEqual({ width: 1280, height: 720, opaque: true, what: 'picture' });
+    const want = [
+      [255, 0, 0],
+      [0, 255, 0],
+      [0, 0, 255],
+      [255, 255, 0],
+      [255, 0, 0],
+      [0, 255, 0],
+      [0, 0, 255],
+      [255, 255, 0],
+      [255, 0, 0],
+      [0, 255, 0],
+    ];
+    expect(
+      small!.pixels.map((p) =>
+        p.slice(2).map((v, i) => Math.abs(v - want[small!.pixels.indexOf(p)]![i]!) <= 8),
+      ),
+    ).toEqual(want.map(() => [true, true, true]));
+    // 4000x3000: refused from its header, never decoded, nothing sent to the renderer.
+    expect(big!.report).toMatchObject({ outcome: 'refused' });
+    expect(big!.report).not.toHaveProperty('decodeStartAt');
+    expect(big!.content).toBeUndefined();
+  }, 120_000);
+
+  it('B1 stand-in: it waits for a font load sent before it, not for one sent after', async () => {
+    const esbuild = await loadEsbuild();
+    const [worker, page] = await Promise.all([
+      bundle(esbuild, 'asset.worker.ts'),
+      bundle(esbuild, 'asset.lanes.page.test-util.ts'),
+    ]);
+    const { chromium } = await import('@playwright/test');
+    const browser = await chromium.launch({ headless: true, executablePath });
+    // Each font file's hub read is held until the test releases it.
+    const holds = new Map<string, () => void>();
+    const held = (hash: string) => new Promise<void>((r) => holds.set(hash, r));
+    const gates = { 'font-a': held('font-a'), 'font-b': held('font-b') } as Record<string, Promise<void>>;
+    type Lanes = {
+      fontGateStart(u: string): Promise<void>;
+      fontGateStep(o: string[], h: string, k: string, ms: number): Promise<string[]>;
+      fontGateWait(k: string): Promise<string[]>;
+    };
+    try {
+      const p = await browser.newPage();
+      const errors: string[] = [];
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.route('https://lanes.test/**', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/asset.js')
+          return route.fulfill({ contentType: 'text/javascript', body: worker });
+        const font = /\/api\/v1\/files\/(font-[ab])/.exec(url.pathname)?.[1];
+        if (font) {
+          await gates[font];
+          return route.fulfill({ status: 200, contentType: 'font/woff2', body: Buffer.from('not a font') });
+        }
+        return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
+      });
+      await p.goto('https://lanes.test/');
+      await p.addScriptTag({ content: page });
+      const lanes = (fn: string, ...args: unknown[]) =>
+        p.evaluate(
+          ([f, a]) =>
+            (window as unknown as Record<string, Record<string, (...x: unknown[]) => unknown>>).__lanes![f!]!(
+              ...(a as unknown[]),
+            ),
+          [fn, args] as const,
+        ) as Promise<string[]>;
+      await lanes('fontGateStart' satisfies keyof Lanes, 'https://lanes.test/asset.js');
+      // Fonts sent before it, their read held: the stand-in waits.
+      expect(
+        await lanes('fontGateStep' satisfies keyof Lanes, ['fonts', 'standIn'], 'font-a', 'si:a', 400),
+      ).toEqual([]);
+      holds.get('font-a')!();
+      expect(await lanes('fontGateWait' satisfies keyof Lanes, 'si:a')).toEqual(['si:a:delivered']);
+      // Fonts sent after it, held: it does not wait for them.
+      expect(
+        await lanes('fontGateStep' satisfies keyof Lanes, ['standIn', 'fonts'], 'font-b', 'si:b', 0),
+      ).toBeDefined();
+      expect(await lanes('fontGateWait' satisfies keyof Lanes, 'si:b')).toEqual([
+        'si:a:delivered',
+        'si:b:delivered',
+      ]);
+      expect(errors).toEqual([]);
+    } finally {
+      for (const r of holds.values()) r();
+      await browser.close();
+    }
+  }, 120_000);
 });

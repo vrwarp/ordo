@@ -23,6 +23,7 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
   pptxHub,
@@ -69,23 +70,12 @@ type StoredSlide = {
   objects: Obj[];
   pptx?: { class?: string; missing?: string[]; pending?: boolean; notes?: string[]; artText?: string };
   imported?: { imageMediaId?: string };
+  prerender?: unknown;
 };
 type Presentation = { id: string; title: string; sections: { slides: StoredSlide[] }[] };
 
 const close = (got: RGB, want: readonly [number, number, number]) =>
   got.every((v, k) => Math.abs(v - want[k]!) <= TOL);
-
-/** A hub without LibreOffice on `port` (the variable set for its start only). */
-async function liteHub(port: number) {
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  try {
-    return await pptxHub(port);
-  } finally {
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
-  }
-}
 
 /** Every job of the hub done (the import and its follow-ups: version 2 where a slide waits for LibreOffice). */
 async function settled(a: APIRequestContext): Promise<Job[]> {
@@ -129,6 +119,8 @@ async function storedAsTheRuleSays(a: APIRequestContext, id: string): Promise<Pr
   expect(t.cells.slice(0, 5).map((c) => c.text)).toEqual([...TABLE.headerText]);
   expect(t.fills?.length ?? 0, "the header's fill").toBeGreaterThan(0);
   expect(plan.pptx?.missing ?? []).toEqual([]);
+  // a light deck stores no picture record, whatever the hub's picture plan
+  expect(slides.map((s) => s.prerender)).toEqual([undefined, undefined]);
   expect(plan.pptx?.pending, 'nothing waits for LibreOffice').toBeUndefined();
   expect(plan.pptx?.class).toBe('native');
   expect(tableOf(plan).cells).toHaveLength(PLAN.rows * PLAN.cols);
@@ -307,7 +299,7 @@ test('tables imported in the browser for a hub without LibreOffice are table obj
   rmSync(join(OUT, 'tab'), { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   const deck = await tableDeck(join(OUT, 'tab'));
-  const hub = await liteHub(TAB_PORT);
+  const hub = await liteHub(TAB_PORT, 'on');
   try {
     const a = await hubApi(TAB_PORT);
     await login(page, opOrigin(TAB_PORT));
@@ -337,11 +329,15 @@ test('tables uploaded to a hub without LibreOffice are table objects', async ({ 
   rmSync(join(OUT, 'upload'), { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   const deck = await tableDeck(join(OUT, 'upload'));
-  const hub = await liteHub(UPLOAD_PORT);
+  const hub = await liteHub(UPLOAD_PORT, 'on');
   try {
     const a = await hubApi(UPLOAD_PORT);
-    const caps = await apiJson<{ libreoffice: { state: string } }>(a, 'capabilities');
+    const caps = await apiJson<{ libreoffice: { state: string }; prerender: { state: string } }>(
+      a,
+      'capabilities',
+    );
     expect(caps.libreoffice.state).toBe('off');
+    expect(caps.prerender.state).toBe('on');
     const job = await importPptx(a, deck);
     const jobs = await settled(a);
     expect(jobs.filter((j) => j.kind === 'pptx-lo')).toHaveLength(0);
@@ -462,7 +458,7 @@ test('a table with East Asian vertical cells is the table object on both kinds o
   }
   // A hub without LibreOffice, parsed by the hub (the upload route).
   {
-    const hub = await liteHub(UPLOAD_PORT);
+    const hub = await liteHub(UPLOAD_PORT, 'on');
     try {
       const a = await hubApi(UPLOAD_PORT);
       const job = await importPptx(a, deck);
@@ -477,7 +473,7 @@ test('a table with East Asian vertical cells is the table object on both kinds o
   // its Hangul cells with a face only its computer has (rule H): then the hub refuses the browser's scene and
   // parses the deck itself. Either way the same stored form.
   {
-    const hub = await liteHub(TAB_PORT);
+    const hub = await liteHub(TAB_PORT, 'on');
     try {
       const a = await hubApi(TAB_PORT);
       await login(page, opOrigin(TAB_PORT));

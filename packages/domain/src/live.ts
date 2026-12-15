@@ -46,6 +46,11 @@ export const PRERENDERS_MAX = 20_000;
 export const PRERENDERED_MAX = 4_096;
 /** At most this many slides `state.drawOverride` keeps ("Use the picture during this service"). */
 export const DRAW_OVERRIDE_MAX = 1_000;
+/**
+ * At most this many picture rows `state.stalePictures` keeps (Q152: rows of slides whose text was fixed live). A
+ * fix that would pass it is refused, so a stale row never fits again.
+ */
+export const STALE_PICTURES_MAX = 4_096;
 
 /** One entry of the service cache manifest. Content addressed by sha256. */
 export const ManifestFile = z.object({ hash: z.string(), bytes: z.number().int(), mime: z.string() });
@@ -264,6 +269,12 @@ export type LiveState = {
    * presentation (locked while live) is unchanged; cleared at End service.
    */
   drawOverride?: { presentationId: Id; slideId: Id }[];
+  /**
+   * Q152: picture rows (by slide and key) made of words a live text fix (`slide.editText`) replaced. A screen's
+   * link never takes a stale row, so the slide is drawn live with its fixed words; `prerender.add` of a stale row is
+   * not taken. At most `STALE_PICTURES_MAX`; cleared at End service.
+   */
+  stalePictures?: { presentationId: Id; slideId: Id; key: string }[];
 };
 
 /** Hub ms; clients derive it from a clock-offset estimate, so it need not be an integer. */

@@ -338,6 +338,23 @@ describe.skipIf(!executablePath)('the bake in headless Chromium', () => {
       expect(r.changedRow.ok).toBe(false);
     }, 300_000);
 
+    it('E4b the 1920 picture, the one screens show, has its own round trip (opaque and with transparency)', async () => {
+      for (const subject of [{ subject: 'opaque' }, { subject: 'translucent', translucent: true }]) {
+        const fresh = await run<Encoded>('encode', subject);
+        expect(fresh.ok, `${subject.subject} fresh: ${fresh.reason} ${fresh.detail}`).toBe(true);
+        for (const alter1920 of ['row', 'cut'] as const) {
+          const r = await run<Encoded>('encode', { ...subject, alter1920 });
+          expect(r.ok, `${subject.subject} ${alter1920}`).toBe(false);
+          expect(r.reason, `${subject.subject} ${alter1920}`).toBe('verify');
+          expect(r.detail, `${subject.subject} ${alter1920}`).toMatch(/^1920: /);
+          expect(
+            r.hygiene.every((w) => w === 0),
+            'every canvas zeroed',
+          ).toBe(true);
+        }
+      }
+    }, 300_000);
+
     it('E5 a picture over the bound is `size`', async () => {
       const r = await run<Encoded>('encode', { subject: 'p5', maxBytes: 1000 });
       expect(r.ok).toBe(false);

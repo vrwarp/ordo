@@ -1,0 +1,20 @@
+o84a: the stack drops the role check (an armed-role newcomer evicts a GO's live-role content that came before its flip, as before O84: the render stack depends on the order the render worker gets the asset port's content and the link port's flip). Red: stacks.test.ts O84 cases; render-frame.test.ts O84 case (the real engine and CueFlips).
+Run: pnpm mutate o84a -- npx vitest run packages/renderer/src/stacks.test.ts apps/output/src/render-frame.test.ts
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 eviction safety \(expectFlip, holdFlip; ADR 0017 Decision 2\) > O84: the armed cue's content delivered before the GO's flip \(the inverted order\) never evicts the GO
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 eviction safety \(expectFlip, holdFlip; ADR 0017 Decision 2\) > O84: during a fade the GO's queued live-role content is not evicted by an armed-role newcomer
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack: B1 eviction safety \(expectFlip, holdFlip; ADR 0017 Decision 2\) > O84: a flip requested to another key spends a live role; without roles the stack keeps its old rules
+Expect: apps/output/src/render-frame\.test\.ts > render worker: content carries its role \(O84, Q198\) > the armed cue's content delivered before the GO's flip \(the inverted order\) still lets the GO draw on its frame
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index 00d2c79..c1c4a53 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -383,7 +383,7 @@ export class LayerStack<B> {
+     // O84 (Q198): live-role content no flip has taken yet (a GO's content that came before its flip, from the asset
+     // port while the flip comes on the link port) is never evicted by an armed-role newcomer, from the armed stack
+     // or the queue. The newcomer is let go and reported, as below; the link arms it again (`pruneDelivered`).
+-    const armedNew = c.role === 'armed';
++    const armedNew = false;
+     if (armedNew && c.key !== armedKey && this.armedStack.liveRole && !this.fading) {
+       this.letGo(c);
+       return;

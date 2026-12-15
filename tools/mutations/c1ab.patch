@@ -1,0 +1,18 @@
+c1ab: a newer GO does not cancel the older cue's picture and stand-in (m6). Red: apps/output/src/picture-link.test.ts 'fallback first, then a newer GO ...', 'a newer GO cancels the older cue's jobs ...'.
+Run: pnpm mutate c1ab -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > fallback first, then a newer GO: the older picture is cancelled and never flipped \(stale cue\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a newer GO cancels the older cue's jobs before the new cue's first job \(test 7\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a 333 s arm-N cadence does not wrap: 2,222 GOs at 150 ms, dropped 0, at most 20 records a GO
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 6cf48b5..f694ad0 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -597,7 +597,6 @@ export class PictureLink implements PictureClient {
+       if (e.fbCancelled !== e.fbJob)
+         this.d.trace.emit({ kind: 'fbcancel', key: s.fallbackKey, cue: e.cue, job: e.fbJob, go: e.go });
+     }
+-    if (keys.length) this.d.postAsset({ t: 'cancel', keys });
+     for (const k of [s.pictureKey, s.fallbackKey, e.siKey]) this.liveEnd(k);
+   }
+ 

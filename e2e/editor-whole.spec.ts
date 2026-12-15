@@ -18,7 +18,7 @@ import { hubApi } from './linkhelpers.ts';
 import { decodePng, type Pixels } from './png.ts';
 import { LINE_ART_BLACK_BOX, lineArtDeck, lineArtInk } from './pptxdecks.ts';
 import { portOf } from './ports.ts';
-import { apiJson, importPptx, liveEvent, pptxHub } from './pptxlive.ts';
+import { apiJson, importPptx, liteHub, liveEvent } from './pptxlive.ts';
 
 /**
  * The desktop editor draws what the slide's drawing budget would draw as a lighter copy whole (design/15 "Canvas
@@ -55,11 +55,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  hub = await pptxHub(PORT);
-  if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-  else process.env.ORDO_LIBREOFFICE = before;
+  hub = await liteHub(PORT, 'on');
 });
 
 test.afterAll(() => {

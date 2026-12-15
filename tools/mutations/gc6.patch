@@ -1,0 +1,17 @@
+gc6: a restore forgets an upload the frame made of content it did not move (uploaded again, a flip held for it) (O46). Red: packages/renderer/src/stacks.test.ts (upload case).
+Run: pnpm mutate gc6 -- npx vitest run packages/renderer/src/stacks.test.ts
+Expect: packages/renderer/src/stacks\.test\.ts > LayerStack checkpoint \(O46: a frame taken back\) > restore keeps what an upload in the frame did to content the frame did not move \(it is not uploaded twice\)
+
+diff --git a/packages/renderer/src/stacks.ts b/packages/renderer/src/stacks.ts
+index 2e896fd..03258d0 100644
+--- a/packages/renderer/src/stacks.ts
++++ b/packages/renderer/src/stacks.ts
+@@ -257,7 +257,7 @@ export class LayerStack<B> {
+       const s = this.ownStacks(i);
+       const sh = this.shadows[i]!;
+       // Content not moved keeps what the compositor did meanwhile (an upload made it ready).
+-      const ready = sh.version === s.version ? s.ready : sh.ready;
++      const ready = sh.ready;
+       copyStack(s, sh);
+       s.ready = ready;
+     }

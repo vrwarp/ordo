@@ -1,0 +1,24 @@
+gf12e: a removal's mark is cleared when its write starts, not once it has landed (the page can unload in between). Red: the pagehide-in-flight unit test.
+Run: pnpm mutate gf12e -- npx vitest run apps/operator/test/unsavedDrafts.test.ts
+Expect: apps/operator/test/unsavedDrafts\.test\.ts > unsaved drafts across tabs, multiple presentations, themes, settings, Go live, and journal recovery > a reload while pagehide's flush of the removal is still in flight does not offer the saved draft back
+
+diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/draftJournal.ts
+index 67a4b1d..c250e74 100644
+--- a/apps/operator/src/state/draftJournal.ts
++++ b/apps/operator/src/state/draftJournal.ts
+@@ -159,6 +159,7 @@ function enqueueCommit(): Promise<void> {
+   const m = marks ? readMarks() : {};
+   const removed = new Map<string, number>();
+   for (const [k, v] of batch) if (v === null && m[k] !== undefined) removed.set(k, m[k]);
++  clearMarks(removed);
+   chain = chain.then(async () => {
+     await ensureIndex();
+     for (const [k, v] of batch) {
+@@ -170,7 +171,6 @@ function enqueueCommit(): Promise<void> {
+       for (const [k, v] of batch) {
+         await store.set(k, v);
+       }
+-      clearMarks(removed);
+     } catch {
+       /* storage unavailable or quota exceeded: in-memory drafts remain intact */
+     }

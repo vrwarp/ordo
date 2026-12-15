@@ -1,0 +1,18 @@
+c1ae: a GO to the armed cue cancels and resends its picture instead of rerank (D7). Red: apps/output/src/picture-link.test.ts 'a GO to the armed cue whose picture is still in flight ...'.
+Run: pnpm mutate c1ae -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a GO to the armed cue whose picture is still in flight promotes it by rerank, never cancel \+ resend \(D7\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a GO to the armed cue whose picture is still in flight promotes it by rerank, never cancel \+ resend \(D7\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 2dbba39..e38bfb7 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -419,7 +419,7 @@ export class PictureLink implements PictureClient {
+     // not held it is sent again live (the worker's decode cache makes it quick), else it is flipped. (An armed
+     // stand-in the slot refused stays as it was: the live cue's give-up finds no stand-in, Q131.)
+     const a = this.armed;
+-    if (a && a.cue === s.cue && a.s.pictureKey === s.pictureKey) {
++    if (a && a.cue === -2) {
+       e.picJob = a.picEnded ? 0 : a.picJob;
+       e.siJob = a.siJob;
+       const items: RerankItem[] = [];

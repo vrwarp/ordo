@@ -1,0 +1,16 @@
+ef22: (EFix2) the arms' fault-free check sees only warm stall verdicts (a fresh generation's verdict and the respawn missed). Red: e2e/armhelpers.test.ts 'EFix2: watchdogVerdicts lists ...'.
+Run: pnpm mutate ef22 -- npx vitest run e2e/armhelpers.test.ts
+Expect: e2e/armhelpers\.test\.ts > beatGaps \(O11\): the longest beat gap of a run, warm and fresh generations apart > EFix2: watchdogVerdicts lists every stall verdict and respawn of a run \(fresh ones too\), nothing else
+
+diff --git a/e2e/armhelpers.ts b/e2e/armhelpers.ts
+--- a/e2e/armhelpers.ts
++++ b/e2e/armhelpers.ts
+@@ -121,7 +121,7 @@
+   trace: LinkTraceSnapshot,
+ ): [string, string, number | '', boolean | '', number][] {
+   return trace.records
+-    .filter((r) => r.kind === 'respawn' || r.kind === 'stall')
++    .filter((r) => r.kind === 'stall' && !r.fresh)
+     .map((r) => [r.kind, r.why ?? '', r.gen ?? '', r.fresh ?? '', r.cue]);
+ }
+ 

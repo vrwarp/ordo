@@ -48,6 +48,7 @@ type Hooks = {
       mainThreadStallMaxMs?: number;
       unacknowledged: number;
     };
+    onLive(fn: () => void): () => void;
     chaos: {
       killWorker(name: string): boolean;
       blockMain(ms: number): void;
@@ -697,28 +698,42 @@ test('the core dies while handing the service back to the hub: the hub ends up w
     const before = await opLive(page);
 
     const watch = await ScreenWatch.start(o);
+    // Kill the core the moment it starts the hand-back (hub connected while still the authority). O69: the
+    // probe is armed before the hub starts and checks every live state the page receives (onLive), not a
+    // 2 ms sample: the core can reconnect on its own backoff while the hub starts, and the hand-back's
+    // states (awaitState, adopting) can last only a few ms before the hub is the authority.
+    await page.evaluate(() => {
+      const w = window as unknown as Hooks & { __handBack?: Promise<string> };
+      const o = w.__ordo;
+      w.__handBack = new Promise<string>((resolve) => {
+        let done = false;
+        let off = () => {};
+        const end = (phase: string) => {
+          done = true;
+          off();
+          clearTimeout(timer);
+          resolve(phase);
+        };
+        const check = () => {
+          if (done) return;
+          const l = o.live();
+          if (l.authority === 'fallback' && (l.reconcile || l.hubConnected)) {
+            end(l.reconcile ?? 'connected');
+            o.chaos.killWorker('core');
+          } else if (l.authority !== 'fallback') end(`missed (authority ${l.authority})`);
+        };
+        const timer = setTimeout(() => {
+          if (!done) end(`missed (authority ${o.live().authority})`);
+        }, 30_000);
+        off = o.onLive(check);
+        check();
+      });
+    });
     await hub.start();
-    // Kill the core the moment it starts the hand-back (hub connected while still the authority).
-    const killer = page.evaluate(
-      () =>
-        new Promise<string>((resolve) => {
-          const o = (window as unknown as Hooks).__ordo;
-          const t0 = performance.now();
-          const id = setInterval(() => {
-            const l = o.live();
-            if (l.authority === 'fallback' && (l.reconcile || l.hubConnected)) {
-              clearInterval(id);
-              o.chaos.killWorker('core');
-              resolve(l.reconcile ?? 'connected');
-            } else if (l.authority !== 'fallback' || performance.now() - t0 > 30_000) {
-              clearInterval(id);
-              resolve(`missed (authority ${l.authority})`);
-            }
-          }, 2);
-        }),
-    );
     await page.evaluate(() => (window as unknown as Hooks).__ordo.chaos.kickHub());
-    const phase = await killer;
+    const phase = await page.evaluate(
+      () => (window as unknown as { __handBack: Promise<string> }).__handBack,
+    );
     console.log(`core killed during the hand-back, phase: ${phase}`);
     expect(phase).not.toMatch(/missed/);
     const a2 = await hubApi(PORT);

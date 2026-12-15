@@ -1,0 +1,15 @@
+f33: a key resent while waiting is appended, not replaced. Red: picture-contract.test.ts property (widened) P2/P3.
+Run: pnpm mutate f33 -- npx vitest run apps/output/src/picture-contract.test.ts -t property
+Expect: apps/output/src/picture-contract\.test\.ts > asset side contract \(fake\) > property \(widened\): rank order per kind with admission, rerank and resend; each job starts once, as the newest job of its key; no armed start or delivery inside a window; every report once; everything not cancelled starts; no bitmap leaks
+
+diff --git a/apps/output/src/picture-fakes.test-util.ts b/apps/output/src/picture-fakes.test-util.ts
+--- a/apps/output/src/picture-fakes.test-util.ts
++++ b/apps/output/src/picture-fakes.test-util.ts
+@@ -915,7 +915,6 @@ export class FakeAssetSide implements AssetSide {
+     >,
+   ): void {
+     // A WAITING job sent again under its key is replaced (by key, as picture-decode.ts): one start, the new job.
+-    this.queue = this.queue.filter((q) => q.key !== e.key);
+     // One IN FLIGHT (or settled and admission-held) and not cancelled: the new send adopts it, no second decode.
+     const inFlight = [...this.running.values(), ...this.parked].find(
+       (r) => r.key === e.key && !r.cancelled && !r.mute,

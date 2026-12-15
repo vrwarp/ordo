@@ -1,0 +1,18 @@
+m5: (plan m5; review test-honesty-3) a later picture replaces a non-live cue: a picture held for another cue (the armed or an older one) is flipped over the live cue. Red: picture-link.test.ts C1-int R1 and R3 (an older or the next cue's content never shows over the live cue).
+Run: pnpm mutate m5 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 C1-int real pair on the real sides > R1: an older arm that reaches the render before flipCue\(N\) never evicts N's target \(port delay 0 ms; m1, m2\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 C1-int real pair on the real sides > R1: an older arm that reaches the render before flipCue\(N\) never evicts N's target \(port delay 16 ms; m1, m2\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 C1-int real pair on the real sides > R1: an older arm that reaches the render before flipCue\(N\) never evicts N's target \(port delay 48 ms; m1, m2\)
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 8712fc4..b49cf33 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -781,6 +781,7 @@ export class PictureLink implements PictureClient {
+     this.d.trace.emit({ kind: 'held', key: m.key, cue: m.cue, job: m.job, what: m.what });
+     const e = this.e;
+     if (e && m.slot === 'stack' && (m.key === e.s.pictureKey || m.key === e.s.fallbackKey)) this.drive(e);
++    else if (e && m.slot === 'stack' && m.what === 'picture') this.flip(e, m.key, 'picture');
+   }
+ 
+   onGone(m: PictureGone): void {

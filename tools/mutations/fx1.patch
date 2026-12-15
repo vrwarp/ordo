@@ -1,0 +1,19 @@
+fx1: (review correctness-1, the critic's e2e hotfix-then-GO case; Q152) the link takes a picture row whatever its key: a row a live text fix made stale (state.stalePictures) still fits, so the GO of a slide whose words were fixed live shows the picture of the old words. Red: e2e/prerender.spec.ts "Q152 hotfix then GO ..." (a picture flipped, the held key is the picture's); unit: apps/output/src/link-core.test.ts "Q152: a slide whose picture rows are stale ...".
+Build: pnpm -s build
+Run: pnpm mutate fx1 -- taskset -c 0,1 pnpm -s exec playwright test e2e/prerender.spec.ts --project=chromium --retries=0 -g "Q152 hotfix" --reporter=list,json
+Expect: prerender\.spec\.ts > B1 pictures, hub without LibreOffice > Q152 hotfix then GO: a live text fix of an off-air pictured slide is accepted; its GO shows the fixed words drawn live, no old picture
+
+diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 0eb1bac..ea4586e 100644
+--- a/apps/output/src/link-core.ts
++++ b/apps/output/src/link-core.ts
+@@ -779,8 +779,7 @@ export class LinkCore {
+       r.presentationId === d.presentationId &&
+       r.slideId === d.slideId &&
+       r.size <= PICTURE_MAX_WIDTH &&
+-      !r.standby &&
+-      !isStale(state, r);
++      !r.standby;
+     const row =
+       [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
+     if (!row) return undefined;

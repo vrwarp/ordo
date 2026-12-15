@@ -1,0 +1,19 @@
+ef11: (O12) the race never keeps a live cue whose picture failed. Red: apps/output/src/picture-link.test.ts 'O12 (F3) ...'.
+Run: pnpm mutate ef11 -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a picture that fails: the slide is drawn live, never a loop of posts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > O12 \(F3\): a picture AND its fallback fail: the stand-in flips at \+150 and stays; the failed draw is counted and logged
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a picture that fails: the slide is drawn live, never a loop of posts
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index ce495c0..f730f36 100644
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -188,7 +188,7 @@ export class PictureLink implements PictureClient {
+    */
+   keeps(cue: number, pictureKey: string): boolean {
+     const e = this.e;
+-    return !!e && e.cue === cue && e.s.pictureKey === pictureKey;
++    return !!e && e.cue === cue && e.s.pictureKey === pictureKey && false;
+   }
+ 
+   /** The failed picture keys (LinkCore arms their slides by the live draw). */

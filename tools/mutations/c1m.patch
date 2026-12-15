@@ -1,0 +1,18 @@
+c1m: SILENT strictly after the limit, 160 ms at 1080 (> instead of >=). Red: apps/output/src/watchdog.test.ts 'Q144: SILENT at 160 ms ...'.
+Run: pnpm mutate c1m -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > Q144: SILENT at 160 ms without a beat, not at 159 \(a warm generation\)
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > is not judged before the generation's first beat, and ignores an older generation's beats
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > Q139: the first job end warms the generation: 160 ms from then on; a cancelled end is not sent as one
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -223,7 +223,7 @@
+   const beating = silentFor < state.silentMs;
+   const hungFor =
+     state.armedAt === null || !beating ? 0 : q.now - Math.max(state.lastLiveWorkAt, state.armedAt);
+-  const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
++  const stalled = silentFor > silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
+   if (!stalled) return out('ok', 'none');
+   if (q.linkGapMs >= LAG_METER_MIN_GAP_MS && !q.deferred) return out('defer', 'recheck');
+   const why: StallWhy = silentFor >= silentLimit ? 'silent' : 'hung';

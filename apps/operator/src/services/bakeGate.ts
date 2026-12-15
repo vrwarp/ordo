@@ -1,9 +1,9 @@
 import { DEMO } from '@ordo/client';
-import { BAKE_ROLES, type BakeVerdict } from '../lib/capabilities.ts';
+import { BAKE_ROLES, type BakeVerdict, deviceCanBakeOf } from '../lib/capabilities.ts';
 import { bakeGate, readBakeWorld } from '../lib/bakeWorld.ts';
 import { useHubCapsStore } from '../lib/hubCaps.ts';
 import { currentLayout, thisIsPhone } from '../lib/layout.ts';
-import { currentRole } from '../state/session.ts';
+import { currentRole, useSession } from '../state/session.ts';
 
 /**
  * `canBake` for this computer, now: the layout, the phone and demo checks, the hub's own switch (from `/capabilities`)
@@ -23,4 +23,14 @@ export function realGate(): BakeVerdict {
     readBakeWorld(),
     BAKE_ROLES,
   );
+}
+
+/**
+ * The kept-whole line's `deviceCanBake` for this computer (O25), for the import card and the PowerPoint report: read
+ * again when the hub's answer or the session's role changes.
+ */
+export function useDeviceCanBake(): boolean | undefined {
+  useHubCapsStore((s) => s.caps?.prerender?.state);
+  useSession((s) => s.me?.role ?? s.offlineRole);
+  return deviceCanBakeOf(realGate(), DEMO);
 }

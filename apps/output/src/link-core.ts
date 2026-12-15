@@ -14,10 +14,13 @@ import {
   type Slide,
   drawnMediaIds,
   isHiddenCue,
+  manifestFiles,
   playableFile,
+  screenFiles,
   stillFile,
 } from '@ordo/domain';
-import { checkInvariants, reduce, startSlideSound } from '@ordo/live-state';
+import { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
+import { checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth, ROUTES } from '@ordo/protocol';
 import {
   type AssetJob,
@@ -69,6 +72,7 @@ import {
   type Transport,
   type WorkerName,
 } from './host-protocol.ts';
+import { type FillRanks, fillOrder, pictureRanks, quietWait } from './fill-order.ts';
 import { LaneStats } from './lane-stats.ts';
 import { LATE_HOLD_MS, LATE_REDRAW_MAX_MS, LATE_RESTARTS, REFRESH_FADE_MS } from './late.ts';
 import { SlotPair } from './media.ts';
@@ -81,8 +85,27 @@ import {
   findCorrupt,
   fillStreaming,
 } from './opfs.ts';
+import { LinkTrace } from './link-trace.ts';
+import {
+  type FallbackFields,
+  type LinkTraceSnapshot,
+  PICTURE_MAX_WIDTH,
+  type PictureSwitch,
+  freshSilentLimitMs,
+  monoNow,
+  silentLimitMs,
+  unhandled,
+} from './picture-contract.ts';
+import { picturesOn } from './picture-gate.ts';
+import { PictureLink, type PicturedSlide } from './picture-link.ts';
+import type { ArmHSwitches } from './switches.ts';
 
 const DELIVERED_GRACE_MS = 1500;
+/**
+ * A delivered key a held report does not show is taken as let go (evicted) once it was delivered this long ago: the
+ * render worker reports held keys within 40 ms of a change, so a report this late would show it if it were held.
+ */
+const DELIVERED_REPORT_MS = 250;
 const ERROR_RETRY_MS = 3000;
 const STATE_CACHE_MAX_AGE_MS = 12 * 3600_000;
 /**
@@ -107,6 +130,12 @@ const RENDER_SILENT_MS = 1000;
  * no-frame check acts on it only once that restart is this late, as for a worker the supervisor gave up on.
  */
 const RENDER_RESTART_DUE_MS = 2 * RENDER_DEAD_AFTER_MS;
+/**
+ * The no-frame check runs with the health tick (every 1 s). A longer gap between its runs means this thread, or
+ * the whole page or machine, was paused (a suspend, a long stall): nothing could be presented or posted meanwhile,
+ * so the check judges again from the resume (the supervisor's own rule, isolation.ts `check`; Answers13, arm M).
+ */
+const RENDER_CHECK_GAP_MS = 4000;
 /** A persisted operator hold is honoured after a reload for at most this long (one long service day). */
 const HELD_MAX_AGE_MS = 8 * 60 * 60 * 1000;
 /** Cached files are checked against the manifest this often while live. */
@@ -167,6 +196,14 @@ export type LinkCoreDeps = {
   restarted?: boolean;
   /** A service-cache file body from the hub (default: fetch fileUrl). */
   fetchNetwork?: (hash: string, signal?: AbortSignal) => Promise<FileBody>;
+  /** B1 `?picture=off` (test mode): the base path whatever the hub says. Absent: 'on'. */
+  picture?: PictureSwitch;
+  /** O46 (Q167): the GO counter shared with the render worker (`go-counter.ts`); absent when the window shares none. */
+  goCounter?: SharedArrayBuffer;
+  /** Arm H's test-mode toggles (switches.ts `?h=`); absent: the shipping behaviour. */
+  armH?: ArmHSwitches;
+  /** The hub's public health (default: GET /health); its `prerender` field feeds the B1 picture gate. */
+  fetchHealth?: () => Promise<{ prerender?: unknown }>;
 };
 
 /**
@@ -213,6 +250,8 @@ export class LinkCore {
   private lookSig = '';
   private cachedState?: LiveState;
   private compositor: 'webgpu' | '2d' | 'none' = 'none';
+  /** The GO count traced while pictures are off (PictureLink counts them while on). */
+  private offGoSeq = 0;
   private renderNote?: string;
   private fatal?: string;
 
@@ -286,7 +325,20 @@ export class LinkCore {
   private frameWorkBytes = 0;
   /** Per-lane timing of the asset worker's jobs, and the jobs cancelled as superseded. */
   private laneStats = new LaneStats();
+  /**
+   * B1 (picture-contract.ts `PictureClient`, Track C1): the link's picture half, fed only from `onRender` and
+   * `onAsset`. Undefined = pictures off = main's behaviour (the base path).
+   */
+  private pictures?: PictureLink;
+  /** The hub's public health `prerender` answer (undefined: not known yet; the gate is then off). */
+  private hubPrerender: unknown;
+  /** Whether the picture path ran on the last sync (a change turns the race off once). */
+  private picturesWereOn = false;
+  /** B1 link trace (O9: records only in test mode). */
+  private readonly trace: LinkTrace;
   private delivered = new Map<string, number>();
+  /** GateFix17: the look again at delivered keys a held report did not show while they were young (`pruneDelivered`). */
+  private deliveredTimer?: ReturnType<typeof setTimeout>;
   /** Arm errors by key; the key is not tried again before `until`. */
   private errors = new Map<string, { error: string; at: number; until: number }>();
   /** Consecutive "file unavailable" failures per key (backoff; never quarantined). */
@@ -301,6 +353,12 @@ export class LinkCore {
   private refreshedAt = new Map<string, number>();
   private rearmTimer?: ReturnType<typeof setTimeout>;
   private flips: { key: string; at: number; fadeMs: number; cue: number }[] = [];
+  /** B1 rule g: the other layers that rode a pictured cue's first flipCue (its seq), undone by a 'missing' ack. */
+  private companionFlip?: { seq: number; layers: { layer: number; key: string }[] };
+  /** B1 fill gate: the last GO (monotonic), the waits woken when a job answers, the count. */
+  private lastGoAt = Number.NEGATIVE_INFINITY;
+  private quietWake = new Set<() => void>();
+  private fillYields = 0;
   private livePlan?: FramePlan;
   private armedPlan?: FramePlan;
   /** The live slide's click-start sound that waits for F8, preloaded by the audio master. */
@@ -397,6 +455,9 @@ export class LinkCore {
   private presentedSeen = { count: -1, at: Date.now(), raf: -1, rafAt: Date.now() };
   /** When the render worker last posted its telemetry (0 never). */
   private renderTelAt = 0;
+  /** The no-frame check's previous run (-1 none) and the end of the last gap between its runs (0 none). */
+  private renderCheckAt = -1;
+  private renderResumedAt = 0;
   private stallRestarts: number[] = [];
   /** A GPU device rebuild in progress since (0 none): the no-frame check waits for it. */
   private rebuildingSince = 0;
@@ -426,6 +487,10 @@ export class LinkCore {
 
   private deps: LinkCoreDeps;
   constructor(deps: LinkCoreDeps) {
+    this.trace = new LinkTrace(
+      { now: Date.now, mono: monoNow },
+      { enabled: deps.testMode, strict: deps.testMode },
+    );
     this.deps = deps;
     this.link = deps.link;
     this.store = deps.store;
@@ -533,6 +598,21 @@ export class LinkCore {
     this.requestSync();
 
     this.link.mirror.on('change', ({ event }) => {
+      // B1: the GO is stamped here, in the handler, before the state is applied (the 150 ms anchor, Q127.a).
+      const ev = event as { k?: string; cueIndex?: number; at?: number } | undefined;
+      if (ev?.k === 'go') this.lastGoAt = monoNow();
+      if (ev?.k === 'go' && typeof ev.cueIndex === 'number') {
+        // How far the GO is scheduled ahead of this window's hub clock (its flip waits for it), for the trace.
+        const clk = {
+          schedMs: typeof ev.at === 'number' ? Math.max(0, Math.round((ev.at - clock.now()) * 10) / 10) : 0,
+          rttMs: clock.rtt,
+        };
+        if (this.pictures && this.picturesActive())
+          this.pictures.goReceived(ev.cueIndex, clk, this.link.mirror.state.live === ev.cueIndex);
+        // Pictures off (`?picture=off`, or the hub's): the trace (test mode only) still marks the GO's receipt,
+        // so arm H's off windows are measured as its on windows.
+        else this.trace.emit({ kind: 'go', key: '', cue: ev.cueIndex, go: ++this.offGoSeq, ...clk });
+      }
       this.cachedState = undefined;
       this.onMirrorChange(event === undefined);
     });
@@ -549,6 +629,7 @@ export class LinkCore {
       this.diagLog(`bus: ${bus}${reason ? ` (${reason})` : ''}`);
       this.sendClock();
       if (bus === 'hub' && !this.config) void this.loadConfig();
+      if (bus === 'hub') void this.loadHealth();
       this.queueView();
     });
     this.link.on('rtc', (m) => this.post({ t: 'rtc', m }));
@@ -563,6 +644,7 @@ export class LinkCore {
     this.link.hub.on('preview', (m) => this.onPreview(m));
     this.link.start();
     void this.loadConfig();
+    void this.loadHealth();
     void this.probeStore();
 
     setInterval(() => this.sendClock(), 500);
@@ -606,6 +688,155 @@ export class LinkCore {
       this.post({ t: 'reload', reason: `${what}: the service cache is unusable` });
   }
 
+  // ---------------------------------------------------------------- B1 pictures
+
+  /**
+   * The hub's effective picture answer (public `GET /health` `prerender`), at start and whenever the hub bus
+   * comes back. A failed fetch keeps the last answer; none yet = off (picture-gate.ts).
+   */
+  private async loadHealth(): Promise<void> {
+    try {
+      const h = await (this.deps.fetchHealth ?? (() => api<{ prerender?: unknown }>('/health')))();
+      if (h && this.hubPrerender !== h.prerender) {
+        this.hubPrerender = h.prerender;
+        // O14: the picture files are fetched only while the capability is on.
+        this.ensureFiles();
+        this.requestSync();
+      }
+    } catch {
+      /* unknown stays as it was */
+    }
+  }
+
+  /** The one gate: the switch, the hub's answer and the watchdog's budget (O4). */
+  private picturesActive(): boolean {
+    if (!picturesOn(this.deps.picture ?? 'on', this.hubPrerender)) return false;
+    if (!this.pictures) {
+      this.pictures = new PictureLink({
+        now: monoNow,
+        hubNow: () => clock.now(),
+        after: (ms, fn) => {
+          const t = setTimeout(fn, ms);
+          return () => clearTimeout(t);
+        },
+        postRender: (m) => this.postRender(m),
+        postAsset: (m) => this.postAsset(m),
+        sendFallback: (job, fields) => this.job(job, 'live', fields),
+        held: (k) => this.heldSet.has(k),
+        release: (k) => this.releaseJob(k),
+        flipped: (layer, key, cue) => {
+          this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
+        },
+        companions: (cue, seq) => this.companions(cue, seq),
+        requestSync: () => this.requestSync(),
+        restartAsset: (gen, reason) => this.post({ t: 'restartWorker', name: 'asset', reason, gen }),
+        diag: (l) => this.diagLog(l),
+        trace: this.trace,
+        ...(this.deps.armH ? { armH: this.deps.armH } : {}),
+        ...(this.deps.goCounter ? { goCounter: new GoCounterWriter(this.deps.goCounter) } : {}),
+        // Q143: the warm SILENT limit scales with this window's pixels (400 ms at 3840x2160).
+        silentMs: silentLimitMs(this.width, this.height),
+        // Q145: so does the fresh grace (1600 ms at 3840x2160).
+        freshMs: freshSilentLimitMs(this.width, this.height),
+      });
+      if (this.assetPort) this.pictures.onAssetGen(this.gens.asset);
+    }
+    return this.pictures.allowed();
+  }
+
+  /** The link trace (test mode; `__ordo.trace()`), oldest first. */
+  traceSnapshot(): LinkTraceSnapshot {
+    return this.trace.snapshot();
+  }
+
+  /** Probe ids waiting for the render ring, oldest first (bounded). */
+  private ringAsks: number[] = [];
+
+  /**
+   * B1 test-mode probes: the link trace at once; the render ring through the render port (its
+   * answer comes to the link). Refused outside test mode (the host refuses too); a render restart fails the asks.
+   */
+  probe(action: 'trace' | 'ring', id: number): void {
+    if (!this.deps.testMode) return;
+    if (action === 'trace') {
+      this.post({ t: 'probe', id, trace: this.trace.snapshot() });
+      return;
+    }
+    const error = !this.renderPort
+      ? 'no render port'
+      : this.ringAsks.length >= 8
+        ? 'too many ring probes'
+        : '';
+    if (error) {
+      this.post({ t: 'probe', id, error });
+      return;
+    }
+    this.ringAsks.push(id);
+    this.postRender({ t: 'ring' });
+  }
+
+  /**
+   * The slide of `plan` drawn from its picture (design/29 b1:chain item 1), or undefined (the base path): the
+   * authored look, a slide whose pre-render has no live set and no clip in place, and a row of the slide
+   * (`state.prerendered` first, the newest last; then `resolved.prerenders`) no wider than PICTURE_MAX_WIDTH, not
+   * a stand-by, not stale (Q152), whose picture has not failed in this window.
+   */
+  private pictureFor(plan: FramePlan | undefined, state: LiveState): PicturedSlide | undefined {
+    const d = plan?.slide.desc;
+    if (!plan || !d || d.video || !plan.slide.key) return undefined;
+    if (clampLook(this.look).layers.slide.mode !== 'authored') return undefined;
+    // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
+    const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
+    const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
+    if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
+    // Q152: a row whose key a live text fix made stale never fits (the slide is drawn live with its fixed words).
+    const fits = (r: {
+      presentationId: string;
+      slideId: string;
+      key: string;
+      size: number;
+      standby?: boolean;
+    }) =>
+      r.presentationId === d.presentationId &&
+      r.slideId === d.slideId &&
+      r.size <= PICTURE_MAX_WIDTH &&
+      !r.standby &&
+      !isStale(state, r);
+    const row =
+      [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
+    if (!row) return undefined;
+    const pictureKey = `pic|${row.file}|${row.size}`;
+    // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
+    // stays in its race (O12: its stand-in or fallback, never the base path's undrawn slide key over them).
+    if (this.pictures?.hasFailed(pictureKey) && !this.pictures.keeps(d.cueIndex, pictureKey))
+      return undefined;
+    const w = Math.min(row.size, PICTURE_MAX_WIDTH);
+    return {
+      cue: d.cueIndex,
+      layer: LAYER_INDEX.slide,
+      fallbackKey: plan.slide.key,
+      pictureKey,
+      hash: row.file,
+      w,
+      h: Math.round((w * 9) / 16),
+      job: {
+        kind: 'slide',
+        layer: LAYER_INDEX.slide,
+        key: plan.slide.key,
+        cueIndex: d.cueIndex,
+        slide: d.slide,
+        ...(d.full ? { full: d.full } : {}),
+        nextSlide: d.nextSlide,
+        isSong: d.isSong,
+        presentationKind: d.presentationKind,
+        look: this.look,
+        images: this.slideImages(d.full ?? d.slide, d.nextSlide),
+      },
+      fadeMs: this.awaitingCover ? 0 : plan.slide.fadeMs,
+      at: plan.slide.at,
+    };
+  }
+
   /**
    * Fetch the output config (at start, on every hub `welcome`, on a settings/font/media change). Fetches
    * may overlap; a response older than one already applied is dropped, so a slow stale answer never
@@ -639,22 +870,41 @@ export class LinkCore {
 
   // ---------------------------------------------------------------- ports and workers
 
-  /** New channel ends to the render and asset workers (first start, or after any worker restart). */
-  onPorts(render: MessagePort, asset: MessagePort, gens: Record<WorkerName, number>): void {
+  /**
+   * New channel ends to the render and asset workers (first start, or after any worker restart). Only the
+   * channels whose other end restarted come (wire-plan.ts): after an asset restart the render port is kept, so
+   * a flipCue or its ack in flight on it completes.
+   */
+  onPorts(
+    render: MessagePort | undefined,
+    asset: MessagePort | undefined,
+    gens: Record<WorkerName, number>,
+  ): void {
     const renderChanged = gens.render !== this.gens.render;
     const assetChanged = gens.asset !== this.gens.asset;
     const firstStart = this.gens.render < 0;
     this.gens = { ...gens };
     try {
-      this.renderPort?.close();
-      this.assetPort?.close();
+      if (render) this.renderPort?.close();
+      if (asset) this.assetPort?.close();
     } catch {
       /* already closed */
     }
-    this.renderPort = render;
-    this.assetPort = asset;
-    render.onmessage = (ev: MessageEvent<FromRender>) => this.onRender(ev.data);
-    asset.onmessage = (ev: MessageEvent<FromAsset>) => this.onAsset(ev.data);
+    // B1: apply the message, then check the give-up (the best thing held is known at the check).
+    if (render) {
+      this.renderPort = render;
+      render.onmessage = (ev: MessageEvent<FromRender>) => {
+        this.onRender(ev.data);
+        this.pictures?.check();
+      };
+    }
+    if (asset) {
+      this.assetPort = asset;
+      asset.onmessage = (ev: MessageEvent<FromAsset>) => {
+        this.onAsset(ev.data);
+        this.pictures?.check();
+      };
+    }
     // An asset worker restarted while drawing a job (it missed its heartbeat): that job counts as an arm
     // failure, so a slide whose content blocks the worker is quarantined after a few restarts instead of
     // being sent again until the supervisor gives the worker up for the rest of the service.
@@ -673,6 +923,9 @@ export class LinkCore {
     if (assetChanged) this.lateLeft.clear();
     for (const s of this.slots) if (s.waiter) this.inflight.add(s.waiter.key);
     if (renderChanged) {
+      // The new render worker's ring is empty: it never answers an ask the old one had.
+      for (const id of this.ringAsks.splice(0))
+        this.post({ t: 'probe', id, error: 'render worker restarted' });
       this.held = [];
       this.heldSet.clear();
       this.delivered.clear();
@@ -715,6 +968,11 @@ export class LinkCore {
         }
       }
     }
+    // B1: a new render worker holds nothing; a new asset worker is watched first, then the live cue's jobs again.
+    if (this.pictures) {
+      if (renderChanged) this.pictures.onRenderGen();
+      if (assetChanged || firstStart) this.pictures.onAssetGen(gens.asset);
+    }
     this.ensureFiles();
     this.sendClock();
     this.requestSync();
@@ -745,6 +1003,7 @@ export class LinkCore {
   onTick(): void {
     this.sampleStall();
     this.lastTick = performance.now();
+    this.pictures?.check();
   }
 
   private sampleStall(): void {
@@ -762,6 +1021,7 @@ export class LinkCore {
       this.presentedSeen.rafAt = Date.now();
     }
     this.endedFromHost();
+    this.pictures?.check();
   }
 
   /**
@@ -1117,16 +1377,46 @@ export class LinkCore {
       this.postRender({ t: 'clear', color: look.clearColor });
     }
 
+    // B1: the slide layer of a cue that has a picture runs the picture race (picture-link.ts); every other layer,
+    // and every cue without a picture row, takes the base path untouched (C11).
+    const on = !this.preview && state.mode === 'live' && this.picturesActive();
+    if (this.picturesWereOn && !on) this.pictures?.off();
+    this.picturesWereOn = on;
+    const livePic = on ? this.pictureFor(live, state) : undefined;
+    const armedPic = on && armed ? this.pictureFor(armed, state) : undefined;
+    const armedPicHeld = !!armedPic && !!this.pictures?.holds(armedPic.pictureKey);
+    // A GO to a pictured cue cancels the older cue's jobs (its fallback is a slide key: the need-set's cancel)
+    // before the new live cue's first job, so the worker never starts one of them first (ADR 0017
+    // Decision 6). Only on the race path: a plain cue's stream stays the base path's (C11).
+    if (livePic) this.cancelSuperseded(false);
+    if (on) {
+      if (livePic) this.pictures!.live(livePic);
+      else this.pictures!.livePlain();
+      this.pictures!.arm(armedPic && armedPic.fallbackKey !== live.slide.key ? armedPic : undefined);
+    }
     for (const name of PLAN_LAYERS) {
       const lp = live[name] as LayerPlan<{ key: string }>;
-      this.ensureContent(name, lp, live, state, 'live');
+      const raced = name === 'slide' && !!livePic;
+      if (!raced) this.ensureContent(name, lp, live, state, 'live');
+      // GateFix17: the layer's flip is sent before the armed cue's job of the layer. The asset worker posts a drawn
+      // job straight to the render worker, so the armed cue's content sent before the flip could reach the render
+      // worker first: with no flip pending yet, it took the armed stack from the GO's content, which the flip then
+      // waited for (gate epoch 17, arm J's ?picture=off window: a GO never drawn). Sent first, the flip is pending
+      // when that content comes, and the stack queues it behind the flip's target (`LayerStack.offer`).
+      if (!raced && !this.companionHeld(livePic, lp.key)) {
+        // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
+        // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
+        // would be seen half-done. Cuts, until the screen is covered by the renderer again.
+        const fade = this.awaitingCover ? 0 : lp.fadeMs;
+        this.sendFlip(name, this.shown(lp.key), lp.at, fade, name === 'slide' ? live.slideCue : -1);
+      }
       const ap = armed?.[name] as LayerPlan<{ key: string }> | undefined;
-      if (ap && ap.key !== lp.key) this.ensureContent(name, ap, armed!, state, 'armed');
-      // Re-arming a restarted render worker: the hold covers it, and it comes down 200 ms after the live
-      // keys are held, so a crossfade into the re-armed content (a late flip fades from its arrival)
-      // would be seen half-done. Cuts, until the screen is covered by the renderer again.
-      const fade = this.awaitingCover ? 0 : lp.fadeMs;
-      this.sendFlip(name, this.shown(lp.key), lp.at, fade, name === 'slide' ? live.slideCue : -1);
+      // Q148: the next cue's live-drawn slide stays armed until the render worker holds its picture (a GO then shows
+      // the picture if held, else this slide at once); once the picture is held it is released.
+      if (ap && ap.key !== lp.key && !(name === 'slide' && armedPicHeld))
+        this.ensureContent(name, ap, armed!, state, 'armed');
+      else if (ap && ap.key !== lp.key && name === 'slide' && this.inflightRole.get(ap.key) === 'armed')
+        this.releaseJob(ap.key);
     }
     this.syncVideos(live, armed);
     this.syncAudio(live, armed, state);
@@ -1246,8 +1536,9 @@ export class LinkCore {
    * job ran (Next pressed quickly), a props second passed, the warm cue moved on. The asset worker drops
    * them, or stops them at their next step, and answers nothing; they are forgotten here at once, so a
    * key needed again later is simply sent again. A slide that waited for a late image keeps waiting for it.
+   * `warm` false (the early call at a pictured GO): the warm job is judged at the end of the sync only.
    */
-  private cancelSuperseded(): void {
+  private cancelSuperseded(warm = true): void {
     const need = new Set<string>();
     for (const p of [this.livePlan, this.armedPlan])
       if (p) for (const n of PLAN_LAYERS) need.add((p[n] as LayerPlan<{ key: string }>).key);
@@ -1259,7 +1550,7 @@ export class LinkCore {
       this.inflightRole.delete(k);
       if (this.missingImages.has(k)) this.refreshKeys.add(k);
     }
-    if (this.warmRunning && this.warmRunning !== this.warmWanted) {
+    if (warm && this.warmRunning && this.warmRunning !== this.warmWanted) {
       gone.push(this.warmRunning);
       this.warmRunning = '';
     }
@@ -1268,12 +1559,86 @@ export class LinkCore {
     this.postAsset({ t: 'cancel', keys: gone });
   }
 
+  /** A superseded live fallback a plan still names (picture-link `release`): cancelled and forgotten here. */
+  private releaseJob(key: string): void {
+    if (!this.assetInflight.has(key)) return;
+    this.assetInflight.delete(key);
+    this.inflight.delete(key);
+    this.inflightRole.delete(key);
+    if (this.missingImages.has(key)) this.refreshKeys.add(key);
+    this.laneStats.cancelled(1);
+    this.postAsset({ t: 'cancel', keys: [key] });
+  }
+
+  /**
+   * B1 rule g: the live pictured cue's other layers whose flip would change, so its first flipCue
+   * moves every layer on one frame. `seq` undefined: all of them (the expectFlip protects their keys). `seq` given:
+   * those held (or '') ride flipCue `seq`; they are recorded flipped exactly as `sendFlip` would record them, so
+   * the base loop sends nothing more for them. One not held keeps the base flip.
+   */
+  private companions(cue: number, seq: number | undefined): { layer: number; key: string }[] {
+    const live = this.livePlan;
+    if (!live || live.slideCue !== cue) return [];
+    const out: { layer: number; key: string }[] = [];
+    for (const name of PLAN_LAYERS) {
+      if (name === 'slide') continue;
+      const lp = live[name] as LayerPlan<{ key: string }>;
+      const key = this.shown(lp.key);
+      const at = lp.at;
+      const fadeMs = this.awaitingCover ? 0 : lp.fadeMs;
+      const layer = LAYER_INDEX[name];
+      const prev = this.flips[layer];
+      if (prev && prev.key === key && prev.at === at && prev.fadeMs === fadeMs && prev.cue === -1) continue;
+      if (seq !== undefined && key !== '' && !this.heldSet.has(key)) continue;
+      out.push({ layer, key });
+      if (seq !== undefined) this.flips[layer] = { key, at, fadeMs, cue: -1 };
+    }
+    if (seq !== undefined && out.length) this.companionFlip = { seq, layers: out };
+    return out;
+  }
+
+  /** Rule g: a held layer of a pictured cue not flipped yet rides that cue's first flipCue (`companions`). */
+  private companionHeld(livePic: { cue: number } | undefined, key: string): boolean {
+    return (
+      !!livePic &&
+      this.pictures!.holdsCompanions(livePic.cue) &&
+      (this.shown(key) === '' || this.heldSet.has(this.shown(key)))
+    );
+  }
+
   /** A quarantined key is never flipped to; the layer shows nothing instead of retrying. */
   private shown(key: string): string {
     return key && this.quarantine.has(key) ? '' : key;
   }
 
   // ---------------------------------------------------------------- content
+
+  /**
+   * Forget the delivered keys the last held report does not show, once they were delivered DELIVERED_REPORT_MS ago,
+   * so the next sync arms them again. GateFix17: a key the report did not show while younger is looked at again when
+   * it is that old (and a sync follows), not only at the render worker's next report, which comes only when what it
+   * holds changes: content let go just after its delivery (a GO's slide whose armed stack the next cue's content
+   * took) was otherwise armed again only by the 2 s sync, or the next GO.
+   */
+  private pruneDelivered(): void {
+    const now = Date.now();
+    let due = Number.POSITIVE_INFINITY;
+    for (const [k, t] of this.delivered) {
+      if (this.heldSet.has(k)) continue;
+      if (now - t > DELIVERED_REPORT_MS) this.delivered.delete(k);
+      else due = Math.min(due, t + DELIVERED_REPORT_MS + 1);
+    }
+    if (due === Number.POSITIVE_INFINITY || this.deliveredTimer) return;
+    this.deliveredTimer = setTimeout(
+      () => {
+        this.deliveredTimer = undefined;
+        const before = this.delivered.size;
+        this.pruneDelivered();
+        if (this.delivered.size !== before) this.requestSync();
+      },
+      Math.max(0, due - now),
+    );
+  }
 
   private has(key: string): boolean {
     if (!key) return true;
@@ -1552,13 +1917,14 @@ export class LinkCore {
   }
 
   /** Send a job to the asset worker; `role`: whether it draws for the live or the armed cue (its lane). */
-  private job(job: AssetJob, role?: JobRole): void {
+  private job(job: AssetJob, role?: JobRole, fallback?: FallbackFields): void {
     if (!this.assetPort) return;
     this.inflight.add(job.key);
     this.inflightRole.set(job.key, role);
     this.assetInflight.delete(job.key);
     this.assetInflight.add(job.key);
-    this.postAsset(role ? { t: 'job', job, role } : { t: 'job', job });
+    if (fallback) this.postAsset({ t: 'job', job, role, fallback });
+    else this.postAsset(role ? { t: 'job', job, role } : { t: 'job', job });
   }
 
   /** Load a file into a host media slot; resolves when its first frame is available. */
@@ -1646,8 +2012,20 @@ export class LinkCore {
             layer !== LAYER_INDEX.media ||
             this.livePlan?.media.key === key ||
             this.armedPlan?.media.key === key;
+          // O84: the content carries its role (live when the live cue shows it), as the asset worker's does.
+          const role =
+            this.livePlan?.background.key === key || this.livePlan?.media.key === key ? 'live' : 'armed';
           if (visible)
-            this.postRender({ t: 'content', layer, key, kind: SRC_VIDEO, videoSlot: slot.id, fit, cueIndex });
+            this.postRender({
+              t: 'content',
+              layer,
+              key,
+              kind: SRC_VIDEO,
+              videoSlot: slot.id,
+              fit,
+              cueIndex,
+              role,
+            });
         }
         this.syncVideos(this.livePlan, this.armedPlan);
       })
@@ -1685,6 +2063,10 @@ export class LinkCore {
     if (prev && prev.key === key && prev.at === at && prev.fadeMs === fadeMs && prev.cue === cue) return;
     this.flips[layer] = { key, at, fadeMs, cue };
     this.postRender({ t: 'flip', layer, key, at, fadeMs, cueIndex: name === 'slide' ? cue : undefined });
+    // Test mode: the base path's slide flip is traced at its send (go 0, what 'other'), so arm H splits a plain
+    // GO's hold into the link's part (receipt to send) and the renderer's (send to the ring's presented flip).
+    if (name === 'slide' && cue >= 0)
+      this.trace.emit({ kind: 'flip', key, cue, go: 0, what: 'other', flipSeq: 0 });
   }
 
   // ---------------------------------------------------------------- media transport
@@ -1952,10 +2334,71 @@ export class LinkCore {
 
   // ---------------------------------------------------------------- cache
 
+  /** Whether a live slide job is drawing in the asset worker. */
+  private liveBusy(): boolean {
+    for (const k of this.assetInflight) if (this.inflightRole.get(k) === 'live') return true;
+    return false;
+  }
+
+  /**
+   * The fill's gate for a far picture: undefined when live work is quiet, else a wait until
+   * no live job is drawing and FILL_YIELD_MS have passed since the last GO, at most FILL_YIELD_MAX_MS, or the
+   * fill is aborted. Only a download not started yet waits; one running is never paused.
+   */
+  private liveQuiet(signal: AbortSignal): Promise<void> | undefined {
+    const waitingSince = monoNow();
+    const q = () =>
+      quietWait({ now: monoNow(), waitingSince, lastGoAt: this.lastGoAt, liveBusy: this.liveBusy() });
+    if (q() <= 0) return undefined;
+    this.fillYields++;
+    return (async () => {
+      for (let ms = q(); ms > 0 && !signal.aborted; ms = q())
+        await new Promise<void>((r) => {
+          const done = () => {
+            clearTimeout(t);
+            this.quietWake.delete(done);
+            signal.removeEventListener('abort', done);
+            r();
+          };
+          const t = setTimeout(done, ms);
+          this.quietWake.add(done);
+          signal.addEventListener('abort', done);
+        });
+    })();
+  }
+
   private ensureFiles(): void {
     const state = this.state();
     const files = new Map<string, ManifestFile>();
-    for (const f of state.resolved?.files ?? []) files.set(f.hash, f);
+    // A screen never decodes a picture wider than PICTURE_MAX_WIDTH: the files only 3840 rows name are not fetched
+    // (design/29 b1:chain item 1). The manifest and its id stay the hub's.
+    // Arm H's `nofill` (test mode): the picture files are left out (each is read when its job runs).
+    // O14 (plan 1.7): with the picture capability off or not known (the switch or the hub's answer) no picture file
+    // is requested at all; a file a media item or font also names stays.
+    const picturesWanted = picturesOn(this.deps.picture ?? 'on', this.hubPrerender);
+    let pictureFiles: Set<string> | undefined;
+    if (this.deps.armH?.nofill) pictureFiles = new Set((state.resolved?.prerenders ?? []).map((r) => r.file));
+    else if (!picturesWanted) {
+      const kept = new Set(
+        manifestFiles(Object.values(state.resolved?.media ?? {}), state.resolved?.fonts ?? []).map(
+          (f) => f.hash,
+        ),
+      );
+      pictureFiles = new Set(
+        [...(state.resolved?.prerenders ?? []), ...(state.prerendered ?? [])]
+          .map((r) => r.file)
+          .filter((h) => !kept.has(h)),
+      );
+    }
+    for (const f of state.resolved ? screenFiles(state.resolved, PICTURE_MAX_WIDTH) : [])
+      if (!pictureFiles?.has(f.hash)) files.set(f.hash, f);
+    // Pictures baked during the service (`prerender.add`) are in no manifest (frozen at goLive): fetched like it,
+    // else each first show is a network read of the asset worker. Their size is not known
+    // (`bytes` 0: any non-empty body is taken, and the cache check skips it); the hub bakes WebP by default, the
+    // decoder reads the bytes either way. Only those a screen decodes.
+    for (const r of state.prerendered ?? [])
+      if (r.size <= PICTURE_MAX_WIDTH && !files.has(r.file) && !this.deps.armH?.nofill && picturesWanted)
+        files.set(r.file, { hash: r.file, bytes: 0, mime: 'image/webp' });
     for (const m of this.preview?.media ?? [])
       for (const f of [playableFile(m), m.poster])
         if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
@@ -1985,7 +2428,22 @@ export class LinkCore {
     if (sig === this.manifestSig) return;
     this.manifestSig = sig;
     this.manifestFiles = [...files.values()];
-    void this.fill(this.manifestFiles, new Set(fonts.keys()), sig, state.mode === 'live');
+    // B1: pictures after the media they have no fallback for, nearest cue first; ranked from
+    // the live position when the fill starts (a GO never restarts the fill: it is not in the sig).
+    const media = new Set(
+      manifestFiles(Object.values(state.resolved?.media ?? {}), state.resolved?.fonts ?? []).map(
+        (f) => f.hash,
+      ),
+    );
+    for (const h of fonts.keys()) media.add(h);
+    const ranks = pictureRanks(
+      state.cues,
+      state.mode === 'live' ? state.live : undefined,
+      [...(state.prerendered ?? []), ...(state.resolved?.prerenders ?? [])],
+      media,
+      PICTURE_MAX_WIDTH,
+    );
+    void this.fill(this.manifestFiles, new Set(fonts.keys()), sig, state.mode === 'live', ranks);
   }
 
   /** The body of a service-cache file: from the operator while it is the authority, else the hub. */
@@ -2014,6 +2472,7 @@ export class LinkCore {
     fontHashes: Set<string>,
     sig: string,
     live: boolean,
+    ranks: Pick<FillRanks, 'near' | 'pictures'> = { near: new Set(), pictures: new Map() },
   ): Promise<void> {
     // The previous fill's queue stops; of its downloads only those whose file left the manifest are
     // cancelled, the rest keep going and this fill joins them (review 2026-11-04 item 11).
@@ -2030,9 +2489,8 @@ export class LinkCore {
       return !ff || (!ff.gaveUp && ff.next <= now);
     });
     const deferred = files.length - due.length;
-    // Fonts first, then images, then everything else (videos).
-    const rank = (f: ManifestFile) => (fontHashes.has(f.hash) ? 0 : f.mime.startsWith('image/') ? 1 : 2);
-    const sorted = [...due].sort((a, b) => rank(a) - rank(b));
+    // Fonts first, then images (and the near cues' pictures), then everything else (videos), then the far pictures.
+    const sorted = fillOrder(due, { fonts: fontHashes, ...ranks });
     const total = new Set(files.map((f) => f.hash)).size;
     this.cacheProgress = { ready: 0, total };
     const t0 = performance.now();
@@ -2053,6 +2511,8 @@ export class LinkCore {
           onStoreError: (e) => this.storeError(e),
           accepted: this.acceptedSizes,
           downloads: this.downloads,
+          gate: (f) =>
+            ranks.pictures.has(f.hash) && !ranks.near.has(f.hash) ? this.liveQuiet(ac.signal) : undefined,
         },
       );
     } catch (err) {
@@ -2068,7 +2528,7 @@ export class LinkCore {
     this.noteFillOutcome(sorted, p.failures, p.mismatched);
     const failed = p.failed.length + deferred;
     this.diagLog(
-      `cache: ${p.ready}/${total} files in ${Math.round(performance.now() - t0)} ms${failed ? `, ${failed} not cached` : ''}`,
+      `cache: ${p.ready}/${total} files in ${Math.round(performance.now() - t0)} ms${failed ? `, ${failed} not cached` : ''}${this.fillYields ? `, ${this.fillYields} yield(s) to live work` : ''}`,
     );
     if (failed) this.scheduleFillRetry(ac);
     else if (mayPrune(live, failed)) {
@@ -2295,6 +2755,7 @@ export class LinkCore {
         return;
       case 'telemetry':
         this.tel = m.tel;
+        this.pictures?.presented(m.tel.slideCue);
         this.compositor = m.tel.compositor;
         this.renderTelAt = Date.now();
         return;
@@ -2310,9 +2771,7 @@ export class LinkCore {
           if (h.queued) this.heldSet.add(h.queued);
         }
         // Content delivered a while ago that the renderer no longer holds was evicted: arm it again.
-        const now = Date.now();
-        for (const [k, t] of this.delivered)
-          if (now - t > 250 && !this.heldSet.has(k)) this.delivered.delete(k);
+        this.pruneDelivered();
         // A slide the renderer no longer holds needs no re-draw for its late images.
         for (const k of this.missingImages.keys()) if (!this.has(k)) this.missingImages.delete(k);
         for (const k of this.fontFallbackKeys.keys()) if (!this.has(k)) this.fontFallbackKeys.delete(k);
@@ -2344,14 +2803,56 @@ export class LinkCore {
         this.fatal = m.error;
         this.diagLog(`fatal: ${m.error}`);
         return;
+      // B1 pictures (picture-contract.ts): the link's picture client reads them (absent: pictures off).
+      case 'flipAck': {
+        // Rule g: a flipCue not done ('missing': no layer flipped; 'unsupported') leaves its other layers to be
+        // flipped again: forget them as flipped, so the next flip (or the base flip) carries them.
+        const c = this.companionFlip;
+        if (c && c.seq === m.seq) {
+          this.companionFlip = undefined;
+          if (m.outcome !== 'ok') {
+            for (const l of c.layers) if (this.flips[l.layer]?.key === l.key) delete this.flips[l.layer];
+            this.requestSync();
+          }
+        }
+        this.pictures?.onFlipAck(m);
+        return;
+      }
+      case 'pictureHeld':
+        this.pictures?.onHeld(m);
+        return;
+      case 'pictureGone':
+        this.pictures?.onGone(m);
+        return;
+      case 'ring': {
+        this.pictures?.onRing(m.ring);
+        const id = this.ringAsks.shift();
+        if (id !== undefined) this.post({ t: 'probe', id, ring: m.ring });
+        return;
+      }
+      // Main-thread messages: never on the link's port.
+      case 'snapshot':
+        m.bitmap.close();
+        return;
+      case 'bitmapCounts':
+      case 'needCanvas':
+      case 'canvasUnused':
+        return;
       default:
+        unhandled(m);
         return;
     }
   }
 
   private onAsset(m: FromAsset): void {
+    // A job answered: far picture downloads waiting for live work look again (after this message is applied).
+    if ((m.t === 'done' || m.t === 'error') && this.quietWake.size)
+      queueMicrotask(() => {
+        for (const w of [...this.quietWake]) w();
+      });
     switch (m.t) {
       case 'done': {
+        this.pictures?.onFallbackDone(m.key, m.gen, m.job);
         const role = this.inflightRole.get(m.key);
         this.inflight.delete(m.key);
         this.inflightRole.delete(m.key);
@@ -2423,6 +2924,9 @@ export class LinkCore {
         return;
       }
       case 'error': {
+        // B1 (O12): a picture's fallback draw failed (its generation and job echoed): the race counts and logs it.
+        if (m.gen !== undefined && m.job !== undefined)
+          this.pictures?.onFallbackFailed(m.key, m.gen, m.job, m.error);
         this.inflight.delete(m.key);
         this.inflightRole.delete(m.key);
         this.assetInflight.delete(m.key);
@@ -2492,6 +2996,49 @@ export class LinkCore {
         );
         this.fontsFailed = m.failed.length > 0;
         if (m.ready?.length) this.fontsReady(m.ready);
+        return;
+      // B1 pictures (picture-contract.ts): the link's picture client reads them (absent: pictures off).
+      case 'picture':
+        this.pictures?.onReport(m);
+        return;
+      case 'standIn':
+        this.pictures?.onStandIn(m);
+        return;
+      case 'beat':
+        this.pictures?.onBeat(m);
+        return;
+      case 'span':
+        this.pictures?.onSpan(m);
+        return;
+      case 'slice':
+        this.pictures?.onSlice(m);
+        return;
+      case 'pong':
+        this.pictures?.onPong(m);
+        return;
+      case 'want': {
+        // A worker's read missed OPFS: if the fill downloads that file, answer once it is
+        // stored so the read takes it from OPFS (one GET); otherwise at once, and the worker fetches it. The answer
+        // goes to the port that asked: a worker restarted meanwhile never gets an older worker's answer.
+        const port = this.assetPort;
+        const answer = (stored: boolean) => {
+          try {
+            port?.postMessage({ t: 'wanted', n: m.n, hash: m.hash, stored } satisfies ToAsset);
+          } catch {
+            /* that channel is gone */
+          }
+        };
+        const p = this.downloads.wait(m.hash);
+        if (!p) answer(false);
+        else
+          p.then(
+            (o) => answer(o.ok),
+            () => answer(false),
+          );
+        return;
+      }
+      default:
+        unhandled(m);
         return;
     }
   }
@@ -2675,6 +3222,13 @@ export class LinkCore {
    */
   private checkRenderer(): void {
     const now = Date.now();
+    const gap = this.renderCheckAt < 0 ? 0 : now - this.renderCheckAt;
+    this.renderCheckAt = now;
+    if (gap > RENDER_CHECK_GAP_MS) {
+      this.presentedSeen.at = now;
+      this.renderResumedAt = now;
+      return;
+    }
     const presented = this.tel.presented;
     if (presented !== this.presentedSeen.count) {
       this.presentedSeen.count = presented;
@@ -2691,13 +3245,19 @@ export class LinkCore {
       this.presentedSeen.at = now;
       return;
     }
-    if (!painting || now - this.renderStartedAt < RENDER_GRACE_MS || this.compositor === 'none') return;
+    // A page that does not paint gives the renderer no frame to present: nothing is judged, and the count starts
+    // again when it paints (Answers13: a renderer restarted at the first painted tick after a pause).
+    if (!painting) {
+      this.presentedSeen.at = now;
+      return;
+    }
+    if (now - this.renderStartedAt < RENDER_GRACE_MS || this.compositor === 'none') return;
     if (now - this.presentedSeen.at < NO_FRAME_MS) return;
     // A worker that stopped talking died or is blocked: its supervisor restarts it RENDER_DEAD_AFTER_MS after
     // its last heartbeat, about when this check would. A restart from here raced that one and counted a crash
     // as a stall, so a second crash within STALL_RELOAD_WINDOW_MS reloaded the window (chaos-output e2e under
     // load). Wait for the supervisor; act only once its restart is overdue.
-    const silent = now - this.renderTelAt;
+    const silent = now - Math.max(this.renderTelAt, this.renderResumedAt);
     if (silent >= RENDER_SILENT_MS && silent < RENDER_RESTART_DUE_MS) return;
     this.presentedSeen.at = now;
     this.stallRestarts = this.stallRestarts.filter((t) => now - t < STALL_RELOAD_WINDOW_MS);
@@ -2719,6 +3279,8 @@ export class LinkCore {
     return {
       ...h,
       compositor: this.compositor,
+      // Arm H's toggles in force (test mode `?h=`): a run's dump proves which variant ran.
+      ...(this.deps.armH ? { armH: Object.keys(this.deps.armH).sort().join(',') } : {}),
       bus: this.link.bus,
       frameMs: this.tel.frameMs,
       frames: this.frames,
@@ -2782,6 +3344,14 @@ export class LinkCore {
       size: `${this.width}x${this.height}`,
       resyncs: this.gaps,
       invariantResyncs: this.invariantResyncs,
+      pictures: this.pictures
+        ? {
+            giveUps: this.pictures.giveUps,
+            noStandIn: this.pictures.noStandIn,
+            stalls: this.pictures.stalls,
+            fallbackFailed: this.pictures.fallbackFailed,
+          }
+        : null,
       log: [...this.log],
     };
   }

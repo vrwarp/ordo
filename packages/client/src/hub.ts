@@ -115,6 +115,8 @@ export class HubConnection extends Emitter<HubEvents> {
   private stopped = false;
   private backoff = 500;
   private pingTimer?: ReturnType<typeof setInterval>;
+  /** When this socket's hello was sent (Date.now()): the welcome's clock sample starts there. */
+  private helloAt?: number;
   private checkTimer?: ReturnType<typeof setInterval>;
   private burstTimers: ReturnType<typeof setTimeout>[] = [];
   private reconnectTimer?: ReturnType<typeof setTimeout>;
@@ -257,6 +259,7 @@ export class HubConnection extends Emitter<HubEvents> {
     this.ws = ws;
     ws.onopen = () => {
       if (this.ws !== ws) return;
+      this.helloAt = Date.now();
       ws.send(
         JSON.stringify({
           t: 'hello',
@@ -384,7 +387,9 @@ export class HubConnection extends Emitter<HubEvents> {
         this.authBlocked = false;
         this.authRetry = AUTH_RETRY_MS;
         this.lastPong = Date.now();
-        this.clock.addSample(Date.now(), m.hubMs, Date.now());
+        // The welcome answers the hello: a round trip from the hello's send to this read (not a zero-RTT sample,
+        // which won every later min-RTT selection and kept a late-read welcome's error for the whole page).
+        this.clock.addSample(this.helloAt ?? Date.now(), m.hubMs, Date.now());
         this.setConnected(true);
         // A burst of pings for a good initial offset (min-RTT selection); they do not count for liveness.
         this.clearTimers();

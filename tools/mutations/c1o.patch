@@ -1,0 +1,15 @@
+c1o: the link's own lag never defers the verdict. Red: apps/output/src/watchdog.test.ts 'defers once ...'.
+Run: pnpm mutate c1o -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 asset-worker watchdog verdict \(O4\) > defers once for the link's own lag, then judges
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -225,7 +225,6 @@
+     state.armedAt === null || !beating ? 0 : q.now - Math.max(state.lastLiveWorkAt, state.armedAt);
+   const stalled = silentFor >= silentLimit || hungFor >= JOB_HARD_LIMIT_MS;
+   if (!stalled) return out('ok', 'none');
+-  if (q.linkGapMs >= LAG_METER_MIN_GAP_MS && !q.deferred) return out('defer', 'recheck');
+   const why: StallWhy = silentFor >= silentLimit ? 'silent' : 'hung';
+   const forMs = why === 'silent' ? silentFor : hungFor;
+   if (state.offUntil !== null) return out(why, 'none', forMs);

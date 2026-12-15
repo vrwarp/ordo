@@ -1,0 +1,16 @@
+gf2a: the welcome is read as a zero-RTT clock sample again (its send time taken as its read time), so a welcome read late wins every later min-RTT selection and the window's hub clock stays behind the hub (gate epoch 2, arm L's hooked window: schedMs 15-22, rttMs 0). Red: packages/client/src/hub.test.ts (the GateFix2 clock-sync case: the welcome's round trip is 0, not 25).
+Run: pnpm mutate gf2a -- npx vitest run packages/client/src/hub.test.ts
+Expect: packages/client/src/hub\.test\.ts > HubConnection clock sync \(GateFix2: the welcome is a round trip, not a zero-RTT sample\) > a welcome read late does not set the clock: the burst pings with a smaller round trip do
+
+diff --git a/packages/client/src/hub.ts b/packages/client/src/hub.ts
+--- a/packages/client/src/hub.ts
++++ b/packages/client/src/hub.ts
+@@ -389,7 +389,7 @@
+         this.lastPong = Date.now();
+         // The welcome answers the hello: a round trip from the hello's send to this read (not a zero-RTT sample,
+         // which won every later min-RTT selection and kept a late-read welcome's error for the whole page).
+-        this.clock.addSample(this.helloAt ?? Date.now(), m.hubMs, Date.now());
++        this.clock.addSample(Date.now(), m.hubMs, Date.now());
+         this.setConnected(true);
+         // A burst of pings for a good initial offset (min-RTT selection); they do not count for liveness.
+         this.clearTimers();

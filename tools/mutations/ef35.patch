@@ -1,0 +1,16 @@
+ef35: (Q146) a cancelled SILENT ping leaves the silence where it was: one message starts a ping loop. Red: apps/output/src/watchdog.test.ts 'after a cancelled SILENT ping ...'.
+Run: pnpm mutate ef35 -- npx vitest run apps/output/src/watchdog.test.ts
+Expect: apps/output/src/watchdog\.test\.ts > B1 watchdog Q146: a ping before a verdict acts \(owner, 2026-12-05\) > after a cancelled SILENT ping, SILENT counts from the cancel at the earliest \(one message never starts a ping loop\)
+
+diff --git a/apps/output/src/watchdog.ts b/apps/output/src/watchdog.ts
+--- a/apps/output/src/watchdog.ts
++++ b/apps/output/src/watchdog.ts
+@@ -277,7 +277,7 @@ export function step(s: WatchdogState, ev: WatchdogEvent): WatchdogState {
+     case 'pingEnd': {
+       if (!s.ping) return s;
+       const silent = s.ping.why === 'silent';
+-      return { ...s, ping: null, quietFrom: ev.cancelled && silent ? ev.now : s.quietFrom };
++      return { ...s, ping: null, quietFrom: s.quietFrom && silent ? s.quietFrom : s.quietFrom };
+     }
+     case 'liveStart':
+       if (s.live.includes(ev.key)) return s;

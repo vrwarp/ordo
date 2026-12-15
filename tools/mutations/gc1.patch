@@ -1,0 +1,19 @@
+gc1: the engine reads the GO counter after the draw but never takes the frame back: a frame that drew the replaced cue's upgrade while a GO arrived is committed and stamped after the GO's receipt (O46, arm M in-frame window). Red: packages/renderer/src/go-guard.test.ts (in-frame cases).
+Run: pnpm mutate gc1 -- npx vitest run packages/renderer/src/go-guard.test.ts
+Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > a GO that reaches the link while a frame draws the replaced cue's upgrade: the frame is drawn again without it
+Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > the frame taken back keeps every other flip on it: a layer the GO does not drop flips on the same frame
+Expect: packages/renderer/src/go-guard\.test\.ts > O46: the GO counter at the frame \(arm M in-frame window\) > a frame taken back releases no bitmap the restored frame shows, and every bitmap it let go is closed once
+
+diff --git a/packages/renderer/src/engine.ts b/packages/renderer/src/engine.ts
+index cbd2a40..4e745c7 100644
+--- a/packages/renderer/src/engine.ts
++++ b/packages/renderer/src/engine.ts
+@@ -663,7 +663,7 @@ export class RenderEngine {
+     for (let k = 0; ; k++) {
+       g.stamp();
+       if (!g.changed()) return;
+-      if (!cp || k >= GUARD_REDRAWS || !this.flippedSinceCheckpoint()) {
++      if (!cp || k >= 0 || !this.flippedSinceCheckpoint()) {
+         g.apply();
+         return;
+       }

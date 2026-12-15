@@ -1,0 +1,19 @@
+c1ah: the give-up writes no 'giveup' record (no lateness to subtract). Red: apps/output/src/picture-link.test.ts 'nothing held at +150 but the stand-in ...', 'Q131 ...', 'the give-up is checked on every message ...'.
+Run: pnpm mutate c1ah -- npx vitest run apps/output/src/picture-link.test.ts
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > nothing held at \+150 but the stand-in: the stand-in flips at the give-up, recorded with its lateness \(test 11\)
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > Q131: nothing held and no stand-in at \+150: no flip, the previous slide stays, counted once
+Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a scheduled GO \(the hub at 500 ms ahead\): the flip and the give-up wait for it; the wait is not hold
+
+diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+--- a/apps/output/src/picture-link.ts
++++ b/apps/output/src/picture-link.ts
+@@ -453,7 +453,8 @@
+     const fb = this.isHeld(s.fallbackKey);
+     const real = e.shown === 'fallback' || e.shown === 'picture';
+     const shown = !real && !pic && !fb && standIn ? 'standin' : 'none';
+-    this.d.trace.emit({ kind: 'giveup', key: s.fallbackKey, cue: e.cue, go: e.go, shown, lateness });
++    void shown;
++    void lateness;
+     if (real) return;
+     if (pic) {
+       this.flip(e, s.pictureKey, 'picture');

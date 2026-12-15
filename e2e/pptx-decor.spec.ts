@@ -12,6 +12,7 @@ import {
   cacheReady,
   capture,
   importPptx,
+  liteHub,
   liveEvent,
   type OutputRec,
   pptxHub,
@@ -152,15 +153,8 @@ test('a crowded slide imported in the browser for a hub without LibreOffice draw
   rmSync(join(OUT, 'client'), { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   const deck = crowdedDeck(join(OUT, 'client'));
-  const before = process.env.ORDO_LIBREOFFICE;
-  process.env.ORDO_LIBREOFFICE = 'off';
-  let hub: Awaited<ReturnType<typeof pptxHub>>;
-  try {
-    hub = await pptxHub(PORT);
-  } finally {
-    if (before === undefined) delete process.env.ORDO_LIBREOFFICE;
-    else process.env.ORDO_LIBREOFFICE = before;
-  }
+  // Q120: pictures are on by default since B1 (0.13.0); this test is about the plan of before (the guard's cut), so it pins ORDO_PRERENDER=off. The on plan of the same deck: pptx-prerender-import.spec.ts.
+  const hub = await liteHub(PORT, 'off');
   try {
     const a = await hubApi(PORT);
     await login(page, opOrigin(PORT));

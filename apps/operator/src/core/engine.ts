@@ -49,6 +49,7 @@ import { type Authority, LiveCore, type LiveNotice, type PendingCommand } from '
 import { SearchIndex } from '../lib/search.ts';
 import { DualEndpoint } from './dualEndpoint.ts';
 import { diffLibrary, LibraryStore } from './libraryStore.ts';
+import { localResolveCaps, ownCacheFiles } from './localResolve.ts';
 import type {
   CallName,
   CoreStats,
@@ -872,7 +873,7 @@ export class CoreEngine {
           }
         : undefined,
       playlistId,
-      { digest: localDigest, warn: (m) => this.log('warn', m) },
+      { digest: localDigest, ...localResolveCaps(), warn: (m) => this.log('warn', m) },
     );
   }
 
@@ -885,8 +886,10 @@ export class CoreEngine {
     } catch (e) {
       return { ...base, ok: false, error: (e as Error).message };
     }
+    // what this PC keeps for the service (no picture wider than a screen decodes): a 3840-only file is never missing
+    const kept = ownCacheFiles(resolved);
     const present = new Set<string>();
-    for (const f of resolved.files) if (await this.files.has(f.hash).catch(() => false)) present.add(f.hash);
+    for (const f of kept) if (await this.files.has(f.hash).catch(() => false)) present.add(f.hash);
     const names = new Map<string, string>();
     for (const m of Object.values(resolved.media)) {
       if (m.delivery) names.set(m.delivery.hash, m.name);
@@ -897,12 +900,10 @@ export class CoreEngine {
       names.set(f.file.hash, `${f.family} ${f.weight}${f.style === 'italic' ? ' italic' : ''}`);
     const missing = [
       ...new Set(
-        resolved.files
-          .filter((f) => !present.has(f.hash))
-          .map((f) => names.get(f.hash) ?? f.hash.slice(0, 12)),
+        kept.filter((f) => !present.has(f.hash)).map((f) => names.get(f.hash) ?? f.hash.slice(0, 12)),
       ),
     ];
-    return { ...base, ok: true, missing, files: resolved.files.length };
+    return { ...base, ok: true, missing, files: kept.length };
   }
 
   /**
@@ -912,7 +913,7 @@ export class CoreEngine {
   private async offlineDownload(playlistId: string): Promise<void> {
     let files: ManifestFile[];
     try {
-      files = this.resolveLocal(playlistId).files;
+      files = ownCacheFiles(this.resolveLocal(playlistId));
     } catch (e) {
       this.setOffline(playlistId, {
         state: 'failed',
@@ -1156,7 +1157,7 @@ export class CoreEngine {
     // does not spend the fill budget on a dead origin).
     if (resolved && resolved.manifestId !== this.fillingManifest && this.hub.connected) {
       this.fillingManifest = resolved.manifestId;
-      void this.fillOwnCache(resolved.files, resolved.manifestId);
+      void this.fillOwnCache(ownCacheFiles(resolved), resolved.manifestId);
     }
   }
 
@@ -1271,7 +1272,7 @@ export class CoreEngine {
     this.budgets.reset('cacheFill');
     if (!resolved) return;
     this.fillingManifest = resolved.manifestId;
-    void this.fillOwnCache(resolved.files, resolved.manifestId);
+    void this.fillOwnCache(ownCacheFiles(resolved), resolved.manifestId);
   }
 
   /**

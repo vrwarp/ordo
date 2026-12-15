@@ -11,6 +11,10 @@ import { describe, expect, it } from 'vitest';
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const MARK = '/* @hot */';
+/** The render worker (apps/output): its frame callback is frame-path code too. */
+const RENDER_WORKER = '../../../apps/output/src/render.worker.ts';
+/** The render worker's frame glue (apps/output, O55): its `afterEngineFrame` runs every frame. */
+const RENDER_FRAME = '../../../apps/output/src/render-frame.ts';
 
 type Violation = { file: string; line: number; rule: string; text: string };
 
@@ -76,6 +80,31 @@ describe('frame-path allocation lint', () => {
     const violations: Violation[] = [];
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts') && !x.endsWith('.test.ts')))
       violations.push(...lint(f, readFileSync(join(dir, f), 'utf8')));
+    // The render worker and its frame callback (apps/output) run every frame too.
+    for (const f of [RENDER_WORKER, RENDER_FRAME])
+      violations.push(...lint(f, readFileSync(join(dir, f), 'utf8')));
     expect(violations).toEqual([]);
+  });
+
+  it('marks the B1 frame path hot: CueFlips.afterFrame, presented, prune and the render worker callback (review performance-4)', () => {
+    const marked = (src: string, head: RegExp) => {
+      const m = head.exec(src);
+      if (!m) return 'missing';
+      const open = src.indexOf('{', m.index + m[0].length - 1);
+      return src
+        .slice(open + 1, open + 1 + 40)
+        .trimStart()
+        .startsWith(MARK)
+        ? 'hot'
+        : 'unmarked';
+    };
+    const cf = readFileSync(join(dir, 'cue-flip.ts'), 'utf8');
+    const rw = readFileSync(join(dir, RENDER_FRAME), 'utf8');
+    expect({
+      afterFrame: marked(cf, /\n {2}afterFrame\(.*\): void \{/),
+      presented: marked(cf, /\n {2}presented\([^)]*\): void \{/),
+      prune: marked(cf, /\n {2}private prune\([^)]*\): void \{/),
+      afterEngineFrame: marked(rw, /const afterEngineFrame = \([^)]*\): void => \{/),
+    }).toEqual({ afterFrame: 'hot', presented: 'hot', prune: 'hot', afterEngineFrame: 'hot' });
   });
 });
