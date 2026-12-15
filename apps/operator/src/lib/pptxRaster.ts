@@ -3,7 +3,8 @@
  * whose many-point shapes were drawn into pictures at import, and the test that finds such a slide. Plain English: the
  * owner's words are "picture" and "shape" (no "raster", no "recipe", no "converter").
  */
-import type { Slide } from '@ordo/domain';
+import { type Presentation, RASTER_EDIT_ON, type Slide, type SlideObject } from '@ordo/domain';
+import type { PptxUnpictured } from '@ordo/protocol';
 
 /** Whether the slide holds a picture of shapes (an object of origin role 'raster'): Reset slide can bring the shapes back. */
 export function holdsRaster(slide: Pick<Slide, 'objects'>): boolean {
@@ -20,7 +21,58 @@ export const RASTER_RESET_CONFIRM =
 
 /** The card of the picture of shapes in the slide panel (what it is, what editing it can do). */
 export const RASTER_PICTURE_CARD =
-  'A picture of shapes made when the file was imported. Move, resize or delete it. It cannot be edited as shapes, and the words in it are no longer text. Reset slide from PowerPoint brings the shapes back as shapes; shapes too large for ordo stay boxes.';
+  'A picture of shapes made when the file was imported. Move, resize or delete it. Select it and press Make shapes editable to bring its shapes back as shapes you can edit; the rest of the slide stays. Reset slide from PowerPoint brings back every shape of the slide; shapes too large for ordo stay boxes.';
+
+// ── "Make shapes editable" (B5 Part A, Q62, Q91) ─────────────────────────────────────────────────────────
+
+/** The button under a selected picture of shapes. */
+export const RASTER_UNPICTURE_BUTTON = 'Make shapes editable';
+
+/** Its hint. */
+export const RASTER_UNPICTURE_HINT =
+  "Brings this picture's shapes back as shapes you can edit. The rest of the slide stays as it is. A picture with a shape too large for ordo stays a picture.";
+
+/**
+ * Whether the editor offers "Make shapes editable" for `o`: a picture of shapes with what the import recorded of it
+ * (`origin.raster`), in a presentation whose PowerPoint file is stored, while the feature is on (`on`, default
+ * `RASTER_EDIT_ON`). The hub checks it all again.
+ */
+export function canUnpicture(
+  o: SlideObject,
+  p: Pick<Presentation, 'source'>,
+  on: boolean = RASTER_EDIT_ON,
+): boolean {
+  return (
+    on &&
+    o.type === 'image' &&
+    o.origin?.role === 'raster' &&
+    !!o.origin.raster &&
+    p.source?.kind === 'pptx' &&
+    !!p.source.fileId
+  );
+}
+
+/** What the editor says when "Make shapes editable" is done (the hub's `PptxReimportResult.unpictured`). */
+export function unpictureMessage(u: PptxUnpictured | undefined): { text: string; tone: 'ok' | 'warn' } {
+  if (!u) return { text: 'Done. Reload the presentation to see it.', tone: 'warn' };
+  if ('shapes' in u) {
+    const n = `${u.shapes} ${u.shapes === 1 ? 'shape' : 'shapes'}`;
+    return u.placed === 'imported'
+      ? {
+          text: `The picture is ${n} again, placed where it was imported (the picture had been resized or turned).`,
+          tone: 'ok',
+        }
+      : { text: `The picture is ${n} again.`, tone: 'ok' };
+  }
+  const why: Record<typeof u.refused, string> = {
+    limit: 'one of its shapes is too large for ordo',
+    objects: 'the slide would hold more than 200 objects',
+    points: 'the slide would hold too many shape points to draw live',
+    changed: 'the PowerPoint file no longer makes this picture the same way',
+    gone: 'the picture is no longer on the slide, or this hub does not offer it',
+  };
+  return { text: `The picture stays a picture: ${why[u.refused] ?? 'ordo could not do it'}.`, tone: 'warn' };
+}
 
 /** The line of the Re-import dialog (Q67): a whole Re-import draws the pictures again. */
 export const RASTER_REIMPORT_LINE =
