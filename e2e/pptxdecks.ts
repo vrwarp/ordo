@@ -756,6 +756,101 @@ export function continentsDeck(dir: string): string {
   );
 }
 
+/**
+ * B5 Part A ("Make shapes editable"): the continents deck made small enough to come back as shapes. Two outlines of 1,000
+ * and 300 points (each within the converter's 8 x 4,096) and six squares between them: one picture of 8 shapes; the title
+ * text box over the first outline stays live text. In logical px; solid colours, so a screen's pixel says what is drawn.
+ */
+export const SMALL_CONTINENTS = {
+  points: [1_000, 300] as const,
+  small: 6,
+  /** The shapes the picture holds (the two outlines and the squares). */
+  shapes: 8,
+  title: 'Continents',
+  outlineA: { centre: [500, 440] as [number, number], color: [0x33, 0x66, 0xaa] as [number, number, number] },
+} as const;
+
+/** The small continents deck (see `SMALL_CONTINENTS`), zipped into `dir`. */
+export function smallContinentsDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const EMU = 6_350;
+  const outline = (id: number, cost: number, x: number, y: number, w: number, h: number, color: string) =>
+    sp({
+      id,
+      name: `Outline ${id}`,
+      x: x * EMU,
+      y: y * EMU,
+      cx: w * EMU,
+      cy: h * EMU,
+      geom: 'none',
+      fill: custGeom({ paths: ellipsePath(cost, id) }) + solid(color),
+    });
+  let squares = '';
+  for (let k = 0; k < SMALL_CONTINENTS.small; k++)
+    squares += sp({
+      id: 10 + k,
+      name: `Square ${k}`,
+      x: (120 + k * 40) * EMU,
+      y: 700 * EMU,
+      cx: 22 * EMU,
+      cy: 12 * EMU,
+      fill: solid(k % 2 ? 'AA3366' : '33AA66'),
+    });
+  const title = sp({
+    id: 700,
+    name: 'Title',
+    x: 240 * EMU,
+    y: 180 * EMU,
+    cx: 520 * EMU,
+    cy: 80 * EMU,
+    txBox: true,
+    txBody: body(para(run(SMALL_CONTINENTS.title, 'sz="3200"', solid('FFFFFF')))),
+  });
+  const shapes =
+    outline(2, SMALL_CONTINENTS.points[0], 120, 130, 760, 520, '3366AA') +
+    squares +
+    outline(3, SMALL_CONTINENTS.points[1], 1000, 160, 700, 500, 'C07020') +
+    title;
+  return zip(buildDeck({ slides: [{ bg: solidBg('F4EFE6'), shapes }] }), join(dir, 'SmallContinents.pptx'));
+}
+
+// ---- the picture effects deck (B5 Part B) -----------------------------------------------------------------------------
+
+/**
+ * B5 Part B: one slide on white with one solid 0x3366aa picture of 6 x 3 in (900 x 450 logical px at (480, 90)) carrying an
+ * inner shadow (black, alpha 60 %, 6 pt down, blur 8 pt) and a mirror reflection (blur 0.5 pt, stA 50 %, endPos 35 %, dist 0,
+ * sy -100 %, algn bl).
+ */
+export const PICTURE_FX = {
+  box: { x: 480, y: 90, w: 900, h: 450 },
+  color: [0x33, 0x66, 0xaa] as [number, number, number],
+} as const;
+
+/** The picture effects deck (see `PICTURE_FX`), zipped into `dir`. */
+export function pictureFxDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const EMU = 6_350;
+  const b = PICTURE_FX.box;
+  const effects =
+    '<a:effectLst><a:innerShdw blurRad="101600" dist="76200" dir="5400000"><a:srgbClr val="000000"><a:alpha val="60000"/></a:srgbClr></a:innerShdw>' +
+    '<a:reflection blurRad="6350" stA="50000" endPos="35000" dist="0" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/></a:effectLst>';
+  const photo = pic({
+    id: 2,
+    x: b.x * EMU,
+    y: b.y * EMU,
+    cx: b.w * EMU,
+    cy: b.h * EMU,
+    rId: 'rIdFx',
+  }).replace('</a:prstGeom></p:spPr>', `</a:prstGeom>${effects}</p:spPr>`);
+  return zip(
+    buildDeck({
+      slides: [{ bg: solidBg('FFFFFF'), shapes: photo, rels: [imageRel('rIdFx', 'fx.png')] }],
+      media: { 'ppt/media/fx.png': solidPng(64, 32, PICTURE_FX.color) },
+    }),
+    join(dir, 'PictureFx.pptx'),
+  );
+}
+
 // ---- the crowded deck (M9 decorations, decor-render) ----------------------------------------------------
 
 /** The crowded deck's grid: 230 squares in 10 rows of 23 under a title band, in logical px (1920 x 1080). */
