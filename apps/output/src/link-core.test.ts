@@ -3535,4 +3535,36 @@ describe('deck-embedded faces on an output (B3 embedded fonts)', () => {
     expect(c.slideFontScope('other')).toEqual({});
     t.close();
   });
+
+  // Two decks that embed the same face (a duplicated deck shares its source's files; one face decodes to one file)
+  // list two rows on one file: each keeps its own scope, and a scope change alone posts the fonts again.
+  it('scoped faces of two presentations on one file: both scopes are kept and posted', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const s = slideLive(0);
+    const pid = s.cues[0]!.presentationId!;
+    const shared = (id: string, scope: string) => ({
+      ...face(id, scope),
+      file: { hash: 'font-shared', bytes: 10, mime: 'font/ttf', path: 'fonts/font-shared.ttf' },
+    });
+    const c = t.core as unknown as { slideFontScope(presentationId: string): { fontScope?: string } };
+    const posted = () =>
+      t.toAsset.flatMap((m) =>
+        m.t === 'fonts' ? [m.fonts.filter((f) => f.hash === 'font-shared').map((f) => f.scope)] : [],
+      );
+    t.hub.emit(
+      'state',
+      stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [shared('a', pid), shared('b', 'copy')] } }),
+    );
+    await tick(40);
+    expect(c.slideFontScope(pid)).toEqual({ fontScope: pid });
+    expect(c.slideFontScope('copy')).toEqual({ fontScope: 'copy' });
+    expect(posted().at(-1)?.sort()).toEqual(['copy', pid].sort());
+    // The same file, now only another deck's: posted again with that scope, and pid's slides lose it.
+    t.hub.emit('state', stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [shared('c', 'third')] } }));
+    await tick(40);
+    expect(posted().at(-1)).toEqual(['third']);
+    expect(c.slideFontScope(pid)).toEqual({});
+    t.close();
+  });
 });

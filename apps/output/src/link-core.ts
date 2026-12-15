@@ -2464,9 +2464,11 @@ export class LinkCore {
     for (const m of this.preview?.media ?? [])
       for (const f of [playableFile(m), m.poster])
         if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
+    // By file and scope (B3): two decks' embedded rows on one file (a duplicated deck shares its source's files, and one
+    // face decodes to one file) each keep their scope; the library's rows are one per file, as before.
     const fonts = new Map<string, Font>();
     for (const f of [...(this.config?.fonts ?? []), ...(state.resolved?.fonts ?? [])])
-      fonts.set(f.file.hash, f);
+      fonts.set(f.scope ? `${f.file.hash}|${f.scope}` : f.file.hash, f);
     for (const f of fonts.values())
       files.set(f.file.hash, { hash: f.file.hash, bytes: f.file.bytes, mime: f.file.mime });
     const extra = [
@@ -2499,7 +2501,7 @@ export class LinkCore {
         (f) => f.hash,
       ),
     );
-    for (const h of fonts.keys()) media.add(h);
+    for (const f of fonts.values()) media.add(f.file.hash);
     const ranks = pictureRanks(
       state.cues,
       state.mode === 'live' ? state.live : undefined,
@@ -2507,7 +2509,13 @@ export class LinkCore {
       media,
       PICTURE_MAX_WIDTH,
     );
-    void this.fill(this.manifestFiles, new Set(fonts.keys()), sig, state.mode === 'live', ranks);
+    void this.fill(
+      this.manifestFiles,
+      new Set([...fonts.values()].map((f) => f.file.hash)),
+      sig,
+      state.mode === 'live',
+      ranks,
+    );
   }
 
   /** The body of a service-cache file: from the operator while it is the authority, else the hub. */
