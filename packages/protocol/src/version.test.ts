@@ -100,9 +100,13 @@ import { APP_VERSION } from './index.ts';
 // without it, so an operator, output or stage tab still running 0.12.5 from its cache reloads on the hub's bye
 // version rather than go on without the picture chain or the stale-picture rows above. The digest is unchanged
 // (it leaves the APP_VERSION line out).
+// B3 embedded fonts (track F), recorded at the UNCHANGED version 0.13.0: schemas.ts adds the optional Font.scope and
+// Font.embed (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them on a re-save and treats the face as a library
+// face, nothing lost). The release's one bump to 0.14.0, the last commit of its pull request, covers it; the integrator
+// records the merged digest after the merge.
 const RECORDED = {
   version: '0.13.0',
-  digest: '94e01e50a285c6a35f50fa04ea9098fe6e1140c558831a6a8ddee33c37e80e8d',
+  digest: '2e8e28d98ce6ba7650eddd29f88cbb70ad388fd950c6b725177ebc32a7c16d9a',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

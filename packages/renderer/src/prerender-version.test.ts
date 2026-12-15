@@ -123,7 +123,13 @@ const RECORDED = {
   // B1 HubOps 1920 round trip (same pixels, PRERENDER_VERSION unchanged): bake.ts `encodePicture` also decodes the
   // 1920 PNG and compares it with the canvas it was written from (`verify`); the files are written as before
   // (E1, E2, E6 and E6b unchanged), and `encodeRgbPng` is exported for the page helper. Recorded in the same commit.
-  digest: '9dcc86d78f49d039b4fa89d828ca0719192557a82ccb3f5ce20d548905f70e89',
+  // B3 embedded fonts, track F (same pixels, PRERENDER_VERSION unchanged; plan §2.4): text/fonts.ts adds the
+  // resolver's scoped view (`scoped`, `withFontScope`) whose font strings put a deck-embedded face (`FontFile.scope`)
+  // first; `font()` for scope '' builds exactly the string of before, and no stored slide has a scoped face (none was
+  // ever written), so every picture a bake made keeps its pixels. bake.ts runs a drawing turn inside `withFontScope`
+  // only when `BakeOptions.fontScope` is given (a deck with a listed embedded face). Recorded on the track's branch;
+  // the integrator records the merged digest after the merge.
+  digest: '90bd06461d42f6a329b05365a76a7287334c22bb56a347e072064f9c082d9059',
 };
 
 /** The source without comments and layout. */
