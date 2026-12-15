@@ -32,7 +32,6 @@ import { capOf, HUB_UNREACHABLE, refreshSession, useSession } from './state/sess
 import { hasAnyPendingWork } from './state/unsaved.ts';
 import { navigate, useRoute } from './useRoute.ts';
 import { LoginView } from './views/auth/LoginView.tsx';
-import { SetupView } from './views/auth/SetupView.tsx';
 import { LibraryView } from './views/library/LibraryView.tsx';
 import { RegularFrame } from './views/RegularFrame.tsx';
 
@@ -66,14 +65,14 @@ export function App() {
   if (updateFailed) return <UpdateFailedScreen />;
   // The waits before the shell: the compact layout in its own words (design/28 §2.12), the regular as before.
   const compact = layout === 'compact';
-  if (session.status === 'loading')
-    return (
-      <div className="center">
-        <span className="muted" data-connecting>
-          {compact ? t('shell.connecting') : 'Connecting to the hub…'}
-        </span>
-      </div>
-    );
+  const connecting = (
+    <div className="center">
+      <span className="muted" data-connecting>
+        {compact ? t('shell.connecting') : 'Connecting to the hub…'}
+      </span>
+    </div>
+  );
+  if (session.status === 'loading') return connecting;
   if (session.status === 'error' && !session.me)
     return (
       <div className="center">
@@ -88,7 +87,9 @@ export function App() {
         </div>
       </div>
     );
-  if (session.me?.setupRequired) return <SetupView />;
+  // The first-run setup comes from the registry (B2 Q99.a); while it loads, the session wait's words stay.
+  if (session.me?.setupRequired)
+    return <PageHost name="hubSetup" chunk={PAGES.hubSetup} props={{}} loading={connecting} />;
   const role = session.me?.role ?? session.offlineRole;
   if (role !== 'operate' && role !== 'edit') {
     // The session ended under a running operator (review item 5): keep the shell, its output windows and

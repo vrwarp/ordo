@@ -184,6 +184,13 @@ describe('preload sets', () => {
         .sort(),
     );
     expect(REGULAR_PAGES.edit).not.toContain('compact');
+    // The library pieces that left the first load (B2 Q99.a) are preloaded on both regular profiles, so the
+    // venue PC's gate and an iPad open them with no "Loading…", as before.
+    for (const k of ['media', 'newSong', 'hubSetup'] as const) {
+      expect(REGULAR_PAGES.full, k).toContain(k);
+      expect(REGULAR_PAGES.edit, k).toContain(k);
+    }
+    expect(VENUE_CRITICAL.map((c) => c.module)).toEqual([PAGES.live.module, OPERATE.module]);
     // An iPad never opens the live view or Setup (allowedForRole on the edit profile).
     expect(REGULAR_PAGES.edit).not.toContain('live');
     expect(REGULAR_PAGES.edit).not.toContain('setup');

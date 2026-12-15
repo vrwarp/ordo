@@ -9,7 +9,7 @@ import { VirtualList } from '../../components/VirtualList.tsx';
 import { navigate } from '../../useRoute.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
-import { stateTag } from '../library/MediaTab.tsx';
+import { stateTag } from '../library/mediaShared.tsx';
 
 export const ACTIONS: { value: ActionId; label: string }[] = [
   { value: 'clearAll', label: 'Clear all to black' },

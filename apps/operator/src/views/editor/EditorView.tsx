@@ -49,7 +49,7 @@ import {
 } from './actions.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { treatAsSlides } from '../../lib/pptxImport.ts';
-import { uploadFiles } from '../library/MediaTab.tsx';
+import { uploadFiles } from '../library/mediaShared.tsx';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
 import { buildCanvasContextMenu } from './editorContextMenu.ts';

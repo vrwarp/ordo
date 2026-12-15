@@ -6,7 +6,7 @@ import { isPresentationPicture } from '../../lib/mediaUse.ts';
 import { useVenueLive } from '../../lib/venueLive.ts';
 import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
-import { MediaPreview } from '../library/MediaTab.tsx';
+import { MediaPreview } from '../library/mediaShared.tsx';
 import { mediaStateKey } from './mediaState.ts';
 
 const STATE_TAG: Record<Media['state'], string> = {

@@ -2,7 +2,6 @@ import { Icon, type IconName } from '../../components/Icons.tsx';
 import { PageHost } from '../../components/PageHost.tsx';
 import { PAGES } from '../../pages.ts';
 import { useIsThemeDirty, useUnsaved } from '../../state/unsaved.ts';
-import { MediaTab } from './MediaTab.tsx';
 import { PresentationsTab } from './PresentationsTab.tsx';
 
 const TABS: readonly ['presentations' | 'media' | 'themes' | 'fonts' | 'import', string, IconName][] = [
@@ -40,8 +39,9 @@ export function LibraryView({ tab }: { tab: 'presentations' | 'media' | 'themes'
       </div>
       <div style={{ minHeight: 0 }}>
         {tab === 'presentations' && <PresentationsTab />}
-        {tab === 'media' && <MediaTab />}
-        {/* Themes, Fonts and Import come from the page registry: never on the compact path (design/28 §2.1). */}
+        {/* Media, Themes, Fonts and Import come from the page registry: never on the compact path (design/28 §2.1);
+            Media left the first load in B2 (Q99.a), its shared parts are in mediaShared.tsx. */}
+        {tab === 'media' && <PageHost name="media" chunk={PAGES.media} props={{}} />}
         {tab === 'themes' && <PageHost name="themes" chunk={PAGES.themes} props={{}} />}
         {tab === 'fonts' && <PageHost name="fonts" chunk={PAGES.fonts} props={{}} />}
         {tab === 'import' && <PageHost name="import" chunk={PAGES.import} props={{}} />}

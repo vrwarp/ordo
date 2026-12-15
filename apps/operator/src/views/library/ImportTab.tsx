@@ -25,7 +25,7 @@ import { upsertLocal, useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
-import { DropZone } from './MediaTab.tsx';
+import { DropZone } from './mediaShared.tsx';
 import { JobProgress, PptxImportCard } from './PptxImportCard.tsx';
 
 export function JobCard({ id, title }: { id: string; title: string }) {

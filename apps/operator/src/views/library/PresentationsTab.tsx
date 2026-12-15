@@ -16,7 +16,8 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
-import { NewSongDialog } from './NewSongDialog.tsx';
+import { PAGES, useChunk } from '../../pages.ts';
+import { NewSongHost, warmNewSong } from './NewSongHost.tsx';
 
 export function explainSaveError(e: unknown): string {
   if (e instanceof ApiFailure && e.status === 423)
@@ -216,6 +217,8 @@ export function PresentationsTab() {
   const [q, setQ] = useState('');
   const [tag, setTag] = useState<string>();
   const [newSong, setNewSong] = useState(false);
+  // The dialog's chunk state, read only (NewSongHost and the button start the load): the button's aria-busy.
+  const newSongStatus = useChunk(PAGES.newSong, false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const byId = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
   const tags = useMemo(
@@ -309,7 +312,17 @@ export function PresentationsTab() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <button type="button" className="primary small" onClick={() => setNewSong(true)}>
+        <button
+          type="button"
+          className="primary small"
+          aria-busy={newSong && newSongStatus.status === 'loading' ? true : undefined}
+          onPointerEnter={() => warmNewSong()}
+          onFocus={() => warmNewSong()}
+          onClick={() => {
+            warmNewSong();
+            setNewSong(true);
+          }}
+        >
           <Icon name="plus" size={12} />
           New song
         </button>
@@ -622,7 +635,7 @@ export function PresentationsTab() {
           { id: 'pres-inspector', size: 296, min: 230, max: 440, content: inspectorPane },
         ]}
       />
-      {newSong && <NewSongDialog onClose={() => setNewSong(false)} folderId={folderId ?? undefined} />}
+      {newSong && <NewSongHost onClose={() => setNewSong(false)} folderId={folderId ?? undefined} />}
     </>
   );
 }

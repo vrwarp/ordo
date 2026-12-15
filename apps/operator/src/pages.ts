@@ -132,6 +132,18 @@ export const PAGES = {
   import: chunk('./views/library/ImportTab.tsx', () =>
     import('./views/library/ImportTab.tsx').then((m) => m.ImportTab),
   ),
+  /** The library's Media tab (B2 Q99.a: out of the first load; its shared parts are views/library/mediaShared.tsx). */
+  media: chunk('./views/library/MediaTab.tsx', () =>
+    import('./views/library/MediaTab.tsx').then((m) => m.MediaTab),
+  ),
+  /** The New song dialog, opened from the Presentations tab (B2 Q99.a). */
+  newSong: chunk('./views/library/NewSongDialog.tsx', () =>
+    import('./views/library/NewSongDialog.tsx').then((m) => m.NewSongDialog),
+  ),
+  /** The first-run hub setup (the hub's first account), shown before any sign-in (B2 Q99.a). */
+  hubSetup: chunk('./views/auth/SetupView.tsx', () =>
+    import('./views/auth/SetupView.tsx').then((m) => m.SetupView),
+  ),
   /** The compact layout's frame and P0 views (a phone's shell; never on the venue PC). */
   compact: chunk('./views/compact/index.ts', () => import('./views/compact/index.ts')),
 };
@@ -143,8 +155,32 @@ export const OPERATE = chunk('./services/operateServices.ts', () => import('./se
 
 /** The regular pages a device of this capability profile can open (allowedForRole's widest role, operate). */
 export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
-  full: ['live', 'edit', 'playlists', 'previews', 'settings', 'setup', 'themes', 'fonts', 'import'],
-  edit: ['edit', 'playlists', 'previews', 'settings', 'themes', 'fonts', 'import'],
+  full: [
+    'live',
+    'edit',
+    'playlists',
+    'previews',
+    'settings',
+    'setup',
+    'themes',
+    'fonts',
+    'import',
+    'media',
+    'newSong',
+    'hubSetup',
+  ],
+  edit: [
+    'edit',
+    'playlists',
+    'previews',
+    'settings',
+    'themes',
+    'fonts',
+    'import',
+    'media',
+    'newSong',
+    'hubSetup',
+  ],
 };
 
 /** The compact layout's own pages: the compact chunk (its frame and P0 views). */

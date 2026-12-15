@@ -45,6 +45,33 @@ const FORBIDDEN: { why: string; test: (m: string) => boolean }[] = [
   { why: '@ordo/surfaces', test: (m) => m.startsWith('packages/surfaces/') },
   { why: "the renderer's barrel", test: (m) => m === 'packages/renderer/src/index.ts' },
   { why: "the renderer's preset geometry", test: (m) => m.startsWith('packages/renderer/src/geom/') },
+  {
+    why: 'the library media tab (a page: pages.ts media)',
+    test: (m) => m === `${OP}views/library/MediaTab.tsx`,
+  },
+  {
+    why: 'the new song dialog (pages.ts newSong)',
+    test: (m) => m === `${OP}views/library/NewSongDialog.tsx`,
+  },
+  { why: 'first-run hub setup (pages.ts hubSetup)', test: (m) => m === `${OP}views/auth/SetupView.tsx` },
+  {
+    why: 'uploads (mediaShared, reached from lazy chunks only)',
+    test: (m) => m === `${OP}services/upload.ts`,
+  },
+  {
+    why: 'the picture UI and the bake store and services (B2 Q99.a: built lazy from birth)',
+    test: (m) =>
+      [
+        'state/bake.ts',
+        'services/bake.ts',
+        'services/bakeBoot.ts',
+        'services/bakePlan.ts',
+        'services/bakeGate.ts',
+        'lib/pictureWords.ts',
+        'views/editor/PictureCard.tsx',
+        'components/PictureSlot.tsx',
+      ].some((p) => m === OP + p),
+  },
 ];
 
 /** The entry's violations, each with its import chain. */
