@@ -100,9 +100,14 @@ import { APP_VERSION } from './index.ts';
 // without it, so an operator, output or stage tab still running 0.12.5 from its cache reloads on the hub's bye
 // version rather than go on without the picture chain or the stale-picture rows above. The digest is unchanged
 // (it leaves the APP_VERSION line out).
+// B2 'moving slides get pictures' (ADR 0018), recorded on its track's branch at the UNCHANGED version 0.13.0: content.ts
+// adds `picturedForm` and `PICTURE_MEDIA_PREFIX`, the form an output's link builds for a composite picture (only a B2
+// output calls it; `slideContent` and every reader are unchanged), and the B2 hub sends `prerender.moving` with its
+// capabilities. The release's one bump to 0.14.0, the last commit of its pull request, covers it, and the integrator
+// records the merged digest after each merge.
 const RECORDED = {
   version: '0.13.0',
-  digest: '94e01e50a285c6a35f50fa04ea9098fe6e1140c558831a6a8ddee33c37e80e8d',
+  digest: 'be1edfca8bf2a14492c14b2ba9d864b450ad2a5a5a9a7c28eafa6d8cdd9700b4',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -123,7 +123,12 @@ const RECORDED = {
   // B1 HubOps 1920 round trip (same pixels, PRERENDER_VERSION unchanged): bake.ts `encodePicture` also decodes the
   // 1920 PNG and compares it with the canvas it was written from (`verify`); the files are written as before
   // (E1, E2, E6 and E6b unchanged), and `encodeRgbPng` is exported for the page helper. Recorded in the same commit.
-  digest: '9dcc86d78f49d039b4fa89d828ca0719192557a82ccb3f5ce20d548905f70e89',
+  // B2 moving slides (same pixels, PRERENDER_VERSION unchanged; ADR 0018), recorded on its track's branch: content.ts adds
+  // `picturedForm` (the live set over a picture file, built only by an output's link for a composite; `slideContent`,
+  // which every drawer reads, is unchanged), bakeJob.ts stops a moving job whose live set no longer fits its slide
+  // ('stale', before any drawing; a bake it lets through is drawn by the same calls), and picture-contract.ts adds the
+  // optional type field `PictureJob.draw` (no code). No stored slide's picture changes: a live-set picture is new.
+  digest: '40b5c7187987e03b2b17443f1602ebb3036313ad2ecf6aa019f54a1ded803dc7',
 };
 
 /** The source without comments and layout. */
