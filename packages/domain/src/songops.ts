@@ -135,7 +135,8 @@ export function slideSectionLabel(
 
 /**
  * The sections Convert to song makes (pure, no id made): slides in authoring order, a new section at each slide
- * that starts a label (`slideSectionLabel`), unlabelled slides continuing the section before them. Each original
+ * that starts a label (`slideSectionLabel`) other than the one of the slide before it, unlabelled slides (and
+ * slides repeating the label before them) continuing the section before them. Each original
  * section's first part keeps its id (`keepId`: playlist arrangements, per-service section overrides and hidden
  * slides keep resolving) and takes the label of its first slide when that has one. Repeated sections stay sections
  * of their own (no slide is ever dropped). Past `MAX_SECTIONS` the slides stay in the section before.
@@ -153,8 +154,13 @@ export function sectionPlan(p: Pick<Presentation, 'sections'>): PlannedSection[]
     };
     out.push(first);
     let cur = first;
+    let prev: string | undefined;
     for (const sl of sec.slides) {
-      const l = slideSectionLabel(sl);
+      const found = slideSectionLabel(sl);
+      // A slide repeating the label of the slide before it continues that section (the steps of a reveal, a
+      // chorus over two slides each titled 'Chorus').
+      const l = found && found.label !== prev ? found : null;
+      prev = found?.label;
       if (l && cur === first && !first.slideIds.length) {
         first.label = l.label;
         first.short = l.short;

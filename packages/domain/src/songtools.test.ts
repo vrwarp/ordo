@@ -250,6 +250,26 @@ describe('Convert to song', () => {
     expect(out.meta).toBe(p.meta);
   });
 
+  it('keeps consecutive slides with the same label in one section (a reveal, or a chorus over two slides)', () => {
+    const p = pres([
+      {
+        id: 'x',
+        label: 'Slides',
+        slides: [
+          slide('a', [title('ta', 'Chorus'), text('la', 'One')], { lyricObjectId: 'la' }),
+          slide('b', [title('tb', 'Chorus'), text('lb', 'One\nTwo')], { lyricObjectId: 'lb' }),
+          slide('c', [title('tc', 'Verse 1'), text('lc', 'Three')], { lyricObjectId: 'lc' }),
+          slide('d', [title('td', 'Chorus'), text('ld', 'One')], { lyricObjectId: 'ld' }),
+        ],
+      },
+    ]);
+    expect(sectionPlan(p).map((s) => [s.label, s.slideIds])).toEqual([
+      ['Chorus', ['a', 'b']],
+      ['Verse 1', ['c']],
+      ['Chorus', ['d']],
+    ]);
+  });
+
   it('names the first section from its first slide when that one starts a label', () => {
     const p = pres([{ id: 'x', label: 'Slides', slides: [slide('a', [text('t', 'Chorus\nWords')])] }]);
     const out = convertToSong(p, () => 'n');
