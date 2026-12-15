@@ -62,7 +62,7 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
 
 | Id    | Default                                                                                                              |
 | ----- | -------------------------------------------------------------------------------------------------------------------- |
-| OQ1   | Heavy PowerPoint slides with a clip or step text are kept whole at import when B2 is on (inside the 2 MiB share)    |
+| OQ1   | Heavy PowerPoint slides with a clip or step text are kept whole at import when B2 is on (inside the 2 MiB share)     |
 | OQ2   | An in-slide video is composited only when its media slot is held at plan time; otherwise drawn live for that showing |
 | OQ3   | The off switch is a separate hub env, `ORDO_PRERENDER_MOVING` (auto = on), under `ORDO_PRERENDER`                    |
 | 4.2.4 | The hub re-plans at a save (records and reveal siblings by object ids), only with the switch on                      |
