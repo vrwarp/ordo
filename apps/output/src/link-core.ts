@@ -12,7 +12,11 @@ import {
   type Presentation,
   type ResolvedPlaylist,
   type Slide,
+  canonicalJson,
   drawnMediaIds,
+  PICTURE_MEDIA_PREFIX,
+  picturedForm,
+  sha256Text,
   isHiddenCue,
   manifestFiles,
   playableFile,
@@ -48,6 +52,7 @@ import {
   armStatus,
   buildHealth,
   clampLook,
+  clampSlide,
   fontLoads,
   keepSet,
   lookSignature,
@@ -783,12 +788,17 @@ export class LinkCore {
    */
   private pictureFor(plan: FramePlan | undefined, state: LiveState): PicturedSlide | undefined {
     const d = plan?.slide.desc;
-    if (!plan || !d || d.video || !plan.slide.key) return undefined;
+    if (!plan || !d || !plan.slide.key) return undefined;
     if (clampLook(this.look).layers.slide.mode !== 'authored') return undefined;
     // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
     const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
     const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
-    if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
+    if (!pre || !Array.isArray(pre.live)) return undefined;
+    // B2 (ADR 0018): a live set is drawn over the picture (a composite); an in-slide clip only when it is in the live
+    // set (else the picture would hold its poster under a playing copy).
+    const live = pre.live.filter((x): x is string => typeof x === 'string');
+    if (live.length !== pre.live.length) return undefined;
+    if (d.video && !live.includes(d.video.objectId)) return undefined;
     // Q152: a row whose key a live text fix made stale never fits (the slide is drawn live with its fixed words).
     const fits = (r: {
       presentationId: string;
@@ -805,7 +815,35 @@ export class LinkCore {
     const row =
       [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
     if (!row) return undefined;
-    const pictureKey = `pic|${row.file}|${row.size}`;
+    let pictureKey = `pic|${row.file}|${row.size}`;
+    let draw: PicturedSlide['draw'];
+    if (live.length) {
+      // B2: the clip's media slot must be held now (owner default): else today's live draw for this showing.
+      const video = d.video ? this.slideVideo(d, plan) : undefined;
+      if (d.video && !video) return undefined;
+      const picId = PICTURE_MEDIA_PREFIX + row.file;
+      // The UNCLAMPED slide the plan drew (`d.full` when the live clamp cut it): a live object past the first 200
+      // would otherwise vanish; the form is then clamped as any live slide (200 objects, 16 pictures, per object).
+      const form = clampSlide(picturedForm(d.full ?? d.slide, live, picId));
+      // The composite's key: the picture's, the plan's slide key and what the live objects are, and the clip's slot,
+      // so a held composite is never shown for other live content (no stale picture).
+      pictureKey = `pic|${row.file}|${row.size}|${plan.slide.key}|${liveDigest(stored as Slide, live)}${
+        video ? `|${sceneSig(video)}` : ''
+      }`;
+      draw = {
+        kind: 'slide',
+        layer: LAYER_INDEX.slide,
+        key: pictureKey,
+        cueIndex: d.cueIndex,
+        slide: form,
+        nextSlide: d.nextSlide,
+        isSong: d.isSong,
+        presentationKind: d.presentationKind,
+        look: this.look,
+        images: { ...this.slideImages(form), [picId]: row.file },
+        ...(video ? { video } : {}),
+      };
+    }
     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
     // stays in its race (O12: its stand-in or fallback, never the base path's undrawn slide key over them).
     if (this.pictures?.hasFailed(pictureKey) && !this.pictures.keeps(d.cueIndex, pictureKey))
@@ -834,6 +872,7 @@ export class LinkCore {
       },
       fadeMs: this.awaitingCover ? 0 : plan.slide.fadeMs,
       at: plan.slide.at,
+      ...(draw ? { draw } : {}),
     };
   }
 
@@ -3413,6 +3452,19 @@ function hashString(s: string): string {
 }
 
 /** The slot and load generation a slide's scene was drawn for. */
+/** B2: a digest of a stored slide's live objects, once per stored slide object and live set (live-state replaces a changed slide). */
+const liveDigests = new WeakMap<Slide, { live: string; digest: string }>();
+function liveDigest(stored: Slide, live: readonly string[]): string {
+  const ids = live.join('\u0000');
+  const hit = liveDigests.get(stored);
+  if (hit && hit.live === ids) return hit.digest;
+  const set = new Set(live);
+  const objects = (Array.isArray(stored?.objects) ? stored.objects : []).filter((o) => set.has(o?.id));
+  const digest = sha256Text(canonicalJson({ live, objects })).slice(0, 32);
+  liveDigests.set(stored, { live: ids, digest });
+  return digest;
+}
+
 function sceneSig(v: { slot: number; gen: number }): string {
   return `${v.slot}|${v.gen}`;
 }

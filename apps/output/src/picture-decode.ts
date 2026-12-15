@@ -95,6 +95,16 @@ export type StandInResult<B extends Bitmap> =
   | { ok: false; error: string }
   | { ok: false; cancelled: true };
 
+/**
+ * How a host's composite picture settled (B2, `PictureJob.draw`): drawn, its message ready to `send` to the render
+ * worker under the picture's key (or `drop`ped: its bitmaps closed); or failed; or cancelled before anything was
+ * drawn. `drawStartAt`/`drawEndAt` bound the draw (reported as the decode's times).
+ */
+export type CompositeResult =
+  | { ok: true; send(role: 'live' | 'armed'): void; drop(): void; drawStartAt: number; drawEndAt: number }
+  | { ok: false; error: string; cause?: PictureReport['cause'] }
+  | { ok: false; cancelled: true };
+
 /** A running job as its host sees it. */
 export type Run = {
   /**
@@ -130,6 +140,12 @@ export interface PictureHost<B extends Bitmap> {
   deliverStandIn(job: FallbackJob, meta: StandInMeta, bitmap: B): void;
   /** Block this thread for `ms` (test mode's chaos hook, `stall`). */
   block(ms: number): void;
+  /**
+   * B2: draw the composite picture `job.draw` (the live set over the picture file) through the slide path, sliced,
+   * its content under `job.key` with `what: 'picture'`; call `settled` exactly once. Absent: a composite job is
+   * reported 'unsupported'.
+   */
+  composite?(job: PictureJob, run: Run, settled: (r: CompositeResult) => void): void;
 }
 
 export type FallbackJob = Extract<AssetJob, { kind: 'slide' }>;
@@ -644,7 +660,18 @@ export class PictureQueue<B extends Bitmap> {
         this.pump();
       }
     };
-    if (e.kind === 'picture') {
+    if (e.kind === 'picture' && e.picture!.draw) {
+      // B2: a composite picture takes the picture slot and rank as a decode does (a cancel frees the slot at once).
+      const job = e.picture!;
+      if (!this.host.composite) {
+        end(() => {
+          if (!e.cancelled && !e.mute)
+            this.report({ ...job, gen: e.gen, job: e.job }, { outcome: 'unsupported' });
+        });
+        return;
+      }
+      this.host.composite(job, run, (r) => end(() => this.settleComposite(e, r)));
+    } else if (e.kind === 'picture') {
       const job = e.picture!;
       this.host.decode(job, run, (r) => end(() => this.settlePicture(e, r)));
     } else if (e.kind === 'fallback') {
@@ -700,6 +727,43 @@ export class PictureQueue<B extends Bitmap> {
       });
     };
     this.deliverOrHold(e, deliver, () => b.close());
+  }
+
+  /**
+   * B2: a composite's draw settled: dropped if cancelled or muted (never a late delivery); a failure goes to its
+   * picture report only; else delivered, or held by an admit window, as a decoded picture.
+   */
+  private settleComposite(e: Entry, r: CompositeResult): void {
+    const job = () => ({ ...e.picture!, gen: e.gen, job: e.job });
+    if (!r.ok) {
+      if ('cancelled' in r || e.cancelled || e.mute) return;
+      this.report(job(), { outcome: 'error', error: r.error, cause: r.cause ?? 'invalid' });
+      return;
+    }
+    if (e.cancelled || e.mute) {
+      r.drop();
+      return;
+    }
+    const deliver = () => {
+      const j = job();
+      if (e.cancelled || e.mute) {
+        r.drop();
+        return;
+      }
+      try {
+        r.send(e.role);
+      } catch (err) {
+        r.drop();
+        this.report(j, {
+          outcome: 'error',
+          error: (err as Error).message ?? String(err),
+          cause: 'unavailable',
+        });
+        return;
+      }
+      this.report(j, { outcome: 'delivered', decodeStartAt: r.drawStartAt, decodeEndAt: r.drawEndAt });
+    };
+    this.deliverOrHold(e, deliver, () => r.drop());
   }
 
   /** A stand-in's draw settled: as a picture, under its own report (`StandInReport`). */

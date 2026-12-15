@@ -9,6 +9,7 @@
  *
  * FROZEN (the B1 contract freeze, ADR 0017 and design/29 b1:chain, with the stand-in slot rule O5): the union
  * members, case labels and field names below change only with a decision recorded there; bodies may change.
+ * Recorded change: ADR 0018 (B2) adds the optional `PictureJob.draw` (a composite picture); nothing else.
  * Every switch over these unions ends in `unhandled(m)`, so a new member is a build failure, never a silent drop.
  *
  * Rules every side codes to (the decisions of the freeze):
@@ -59,6 +60,8 @@
  * within the page and comparable between its workers (each worker's `performance.now()` alone starts at its own
  * origin). Deadlines are never computed from hub time or `Date.now()` (Q127.a); `Date.now()` is a trace field only.
  */
+
+import type { AssetJob } from './messages.ts';
 
 /** Doc aliases only (no brand): which clock a number is on. FlipCue.at is the ONLY HubMs in this contract. */
 export type MonoMs = number;
@@ -169,6 +172,13 @@ export type JobIds = { gen: number; job: number; go: number };
  * The picture of one layer of a cue: decode the file `hash` (a 1920 PNG or WebP the link knows is in its cache)
  * at `w` x `h` and send it to the render worker as the layer's content under `key`, with `what: 'picture'`.
  * Every report and span echoes `gen` and `job`; a report of another generation is discarded by the link.
+ *
+ * B2 (ADR 0018) `draw`: a COMPOSITE picture of a slide with a live set. The "picture" is this slide job (the live
+ * set over the picture file as its page picture, `picturedForm`, under the same `key`) drawn by the asset worker's
+ * slide path and sent with `what: 'picture'`, `job` and `gen`; it takes the picture slot and rank as a decode does,
+ * its report is the same `PictureReport` (`decodeStartAt`/`decodeEndAt` bound the draw), its failure goes to that
+ * report only, and a cancel frees the slot at once and drops any late delivery. The 1920 cap still applies to
+ * `w`/`h`. Absent: the B1 decode.
  */
 export type PictureJob = {
   kind: 'picture';
@@ -180,6 +190,7 @@ export type PictureJob = {
   cue: number;
   role: 'live' | 'armed';
   rank: PictureRank;
+  draw?: Extract<AssetJob, { kind: 'slide' }>;
 } & JobIds;
 
 /**
