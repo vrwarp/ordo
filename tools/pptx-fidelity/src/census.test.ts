@@ -592,7 +592,8 @@ describe('the Q24.b columns (step 2 of import-whole)', () => {
     const motion = await rowsOf(file, dir, { whole: { anchors: 'motion' } });
     expect(motion.slides[1]).toMatchObject({ bgOwn: true, wholeKept: true });
     expect(motion.slides[1]!.anchorKinds).toBeUndefined();
-    const own = await rowsOf(file, dir, { whole: { anchors: 'own' } });
+    // B2 turned the gate on (every anchor lifted); the arm 'own' is pinned with the gate injected off.
+    const own = await rowsOf(file, dir, { whole: { anchors: 'own', anchored: false } });
     expect(own.slides[1]).toMatchObject({ bgOwn: true, wholeKept: false, anchorKinds: ['background'] });
     expect(own.slides[0]).toMatchObject({ wholeKept: true });
   }, 180_000);

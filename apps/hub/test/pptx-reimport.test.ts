@@ -1621,7 +1621,8 @@ describe('the pre-render record through a re-import, Reset slide and the LibreOf
         ...(record ? { prerender: record } : {}),
       } as Partial<Slide>);
       const spy = motion(['vid'], ['pic']);
-      const patched = patchSlide(slide, lo, work, 'deck', { isMotion: spy });
+      // The gate off (a hub with ORDO_PRERENDER_MOVING=off, B1's rule), injected as the follow-up passes it.
+      const patched = patchSlide(slide, lo, work, 'deck', { isMotion: spy, anchored: false });
       // The same slide through a re-import.
       const cur = native(
         0,
@@ -1648,6 +1649,10 @@ describe('the pre-render record through a re-import, Reset slide and the LibreOf
     const unknown = run('who');
     expect(recordOf(unknown.patched)).toBeUndefined();
     expect(recordOf(unknown.merged)).toBeUndefined();
+    // B2, the gate on: a moving own background is its own layer, so the slide keeps a record with no live set.
+    const { slide, lo, work } = waitingSlide(200, { backgroundMediaId: 'vid' } as Partial<Slide>);
+    const on = patchSlide(slide, lo, work, 'deck', { isMotion: motion(['vid'], []), anchored: true });
+    expect(recordOf(on)).toEqual({ why: ['count'], live: [] });
   });
 
   it('a clip of the fresh import is a motion whatever the hub knows of it (the rebuild has the import core)', () => {

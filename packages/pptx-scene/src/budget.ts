@@ -172,11 +172,11 @@ export interface BudgetPlan {
  */
 export const WHOLE_OBJECTS_MAX = 1_000;
 /**
- * Easy-plan's `PRERENDER_ANCHORED` (`@ordo/domain` `prerender.ts`; false), written out: this package imports
+ * Easy-plan's `PRERENDER_ANCHORED` (`@ordo/domain` `prerender.ts`; true since B2), written out: this package imports
  * no domain module but the pure tables (`purity.test.ts`). `budget.whole.test.ts` pins the two equal, so
  * flipping Q24.a's gate fails there until both change in one commit.
  */
-export const WHOLE_ANCHORED = false;
+export const WHOLE_ANCHORED = true;
 
 /**
  * Why a slide cannot be kept whole, apart from its size (`BudgetOptions.whole`): a CLIP, or a picture

@@ -184,12 +184,12 @@ export function pictureUnits(slide: Slide, cost?: CostReasons): PicturePlan {
 
 /**
  * The one gate Q24.a (a heavy slide with something that moves in it) flips. Off: a slide with an anchor is not
- * eligible, `planRecord` writes `live: []` and leaves a record that has a live set alone. On: `easyPlan` ignores
- * anchors and `planRecord` writes and refreshes `live: liveSet(slide)`. Nothing in this release turns it on; the
- * `anchored` option of `easyPlan` and `planRecord` exercises the other arm in tests, and no production caller
- * passes it.
+ * eligible, `planRecord` writes `live: []` and leaves a record that has a live set alone. On (B2, 0.14.0, ADR 0018):
+ * an anchored slide is eligible when one live draw holds its live set (`livePlan`), and `planRecord` writes and
+ * refreshes that set. It is the `auto` answer of the hub's ORDO_PRERENDER_MOVING; every production caller passes the
+ * hub's answer as `anchored`, so this constant decides only where no hub answers (tests, the census, the demo).
  */
-export const PRERENDER_ANCHORED = false;
+export const PRERENDER_ANCHORED = true;
 
 /**
  * The one gate for slide files (design/29 §1.2): a heavy slide kept as a head and pages with a bounded stand-in.

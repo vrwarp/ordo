@@ -48,8 +48,14 @@ const log = () => {};
 /** No sheets (what the hub and the client store until `decor-sheets`): every picture is its own object. */
 const NO_SHEETS: ParseOptions = { sheets: false };
 const NO_LO: ParseOptions = { libreoffice: false, sheets: false };
-const WHOLE: ParseOptions = { wholeSlides: true, sheets: false };
-const WHOLE_NO_LO: ParseOptions = { wholeSlides: true, libreoffice: false, sheets: false };
+// B2 turned the gate on (WHOLE_ANCHORED); these cases pin its off arm (a hub with ORDO_PRERENDER_MOVING=off), injected.
+const WHOLE: ParseOptions = { wholeSlides: true, sheets: false, wholeAnchored: false };
+const WHOLE_NO_LO: ParseOptions = {
+  wholeSlides: true,
+  libreoffice: false,
+  sheets: false,
+  wholeAnchored: false,
+};
 
 const TWO = ['336699', '993366'];
 const textBox = (id: number, x = 0, y = 0) =>
@@ -349,7 +355,7 @@ function clip(
   } as unknown as Element;
 }
 const plan = (elements: Element[], opts: BudgetOptions = {}, bg: Background = NONE): BudgetPlan =>
-  fitBudgets({ frame: FRAME, log }, elements, bg, { sheets: false, ...opts });
+  fitBudgets({ frame: FRAME, log }, elements, bg, { sheets: false, anchored: false, ...opts });
 
 describe('a crowded slide is kept whole (T2, T3)', () => {
   it('T2: 400 pictures of 400 files: nothing left out, nothing in the art, all 400 planned', () => {
@@ -455,7 +461,9 @@ describe('anchors keep a slide out (T5, T6, T8)', () => {
       const p = plan(els, { whole: true });
       expect(p.whole, name).toBe(!anchor);
       expect(p.anchorKinds, name).toEqual(anchor ? ['clip'] : []);
-      expect(wholeAnchorKinds(els, NONE, { whole: true }), name).toEqual(anchor ? ['clip'] : []);
+      expect(wholeAnchorKinds(els, NONE, { whole: true, anchored: false }), name).toEqual(
+        anchor ? ['clip'] : [],
+      );
     }
     // An anchored slide is planned as today, whole or not: LibreOffice's art draws what the guard leaves out.
     const anchored = [...crowd(), clip({ kind: 'video', part: 'ppt/media/m.mp4' })];
@@ -514,7 +522,9 @@ describe('anchors keep a slide out (T5, T6, T8)', () => {
       art: 0,
     });
     expect(wholeSlide(e, NONE, { whole: true, anchored: true })).toBe(true);
-    expect(wholeSlide(e, NONE, { whole: true })).toBe(false);
+    expect(wholeSlide(e, NONE, { whole: true, anchored: false })).toBe(false);
+    // Not given: the constant (on since B2).
+    expect(wholeSlide(e, NONE, { whole: true })).toBe(WHOLE_ANCHORED);
     // The gate lifts a background anchor too.
     const bg: Background = {
       fill: { kind: 'picture', picture: { part: 'ppt/media/bg.png' } } as Background['fill'],
