@@ -11,6 +11,7 @@
  * | `pictures.ts` | D    | setCrop, setMask, setFlip, replacePicture |
  * | `slides.ts`   | E    | findText, findReplace, hideSlide, replaceBackground, similarObjects, applyStyleToSimilar, newSlideLike, useAsBackground |
  * | `common.ts`   | -    | withSlide, withObject, withEverySlide (identity-keeping updates) |
+ * | `song.ts`     | B4   | splitReveal, revealCopy, showAllLines, setTranslationBox, reflowSong |
  */
 export * from './clipboard.ts';
 export * from './common.ts';
@@ -19,3 +20,4 @@ export * from './pictures.ts';
 export * from './slides.ts';
 export * from './table.ts';
 export * from './text.ts';
+export * from './song.ts';
