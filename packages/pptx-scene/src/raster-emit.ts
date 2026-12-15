@@ -238,7 +238,9 @@ export interface RasterPutBack {
 }
 
 /** What a put-back conversion did: the ids of the objects written in the picture's place, or why none (Q91). */
-export type PutBackResult = { ids: string[]; shapes: number } | { refused: 'limit' };
+export type PutBackResult =
+  | { ids: string[]; shapes: number; rect: { x: number; y: number; w: number; h: number } }
+  | { refused: 'limit' };
 
 // ── Reading a custom geometry past the converter's limits ───────────────────────────────────────────────────
 
@@ -628,7 +630,11 @@ export function emitRaster(
     if (run.members.some((m) => m.candidate && m.form === 'box')) ctx.putBackResult = { refused: 'limit' };
     else {
       out.push(...putBack);
-      ctx.putBackResult = { ids: putBack.map((o) => o.id), shapes: run.members.length };
+      ctx.putBackResult = {
+        ids: putBack.map((o) => o.id),
+        shapes: run.members.length,
+        rect: { x: rect.x, y: rect.y, w: rect.w, h: rect.h },
+      };
       return true;
     }
   }

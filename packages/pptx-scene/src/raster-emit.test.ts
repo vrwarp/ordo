@@ -785,7 +785,11 @@ describe('emitRaster: put back for "Make shapes editable" (B5 Part A, Q62, Q91)'
     expect(r.out.map((o) => o.type)).toEqual(['shape', 'shape']);
     expect(r.out.every((o) => !o.locked)).toBe(true);
     expect(r.out.map((o) => o.origin?.role)).toEqual(['shape', 'shape']);
-    expect(ctx.putBackResult).toEqual({ ids: r.out.map((o) => o.id), shapes: 2 });
+    expect(ctx.putBackResult).toEqual({
+      ids: r.out.map((o) => o.id),
+      shapes: 2,
+      rect: { x: 144, y: 144, w: 160, h: 72 },
+    });
   });
 
   it('matched by its refs when the hash differs (a converter change), with the same count and source', () => {
