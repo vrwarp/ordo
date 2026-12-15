@@ -83,10 +83,14 @@ export function slideInputs(lib: { media: readonly Media[]; fonts: readonly Font
       files.set(m.id, undefined);
     }
   }
-  const fonts: { family: string; file: { hash: string } }[] = [];
+  const fonts: { family: string; file: { hash: string }; scope?: string }[] = [];
   for (const f of Array.isArray(lib?.fonts) ? lib.fonts : [])
     if (f && typeof f.family === 'string' && typeof f.file?.hash === 'string')
-      fonts.push({ family: f.family, file: { hash: f.file.hash } });
+      fonts.push({
+        family: f.family,
+        file: { hash: f.file.hash },
+        ...(typeof f.scope === 'string' && f.scope ? { scope: f.scope } : {}),
+      });
   return {
     mediaFile: (id) => files.get(id),
     kindOf: (id) => kinds.get(id),
@@ -341,7 +345,8 @@ function compute(p: Presentation, slide: Slide, inputs: PlanInputs, deps: PlanDe
     const file = slide.prerender?.file;
     // a slide kept in a slide file is never keyed here
     if (file) return { eligible: true, form: 'file', file: { ref: file.ref, bytes: file.bytes }, live };
-    const key = keyOf(slide, inputs);
+    // The slide's presentation: its deck-embedded faces count in its key, as the hub counts them (B3).
+    const key = keyOf(slide, { ...inputs, scope: p.id });
     const images: Record<string, string> = {};
     for (const id of drawnMediaIds(slide)) {
       const h = inputs.mediaFile(id);

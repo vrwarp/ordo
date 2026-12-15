@@ -183,7 +183,9 @@ class Thumbs {
       style: f.style,
       hash: f.file.hash,
       url: fileUrl(f.file.hash),
+      ...(f.scope ? { scope: f.scope } : {}),
     }));
+    this.scoped = new Set(fonts.flatMap((f) => (f.scope ? [f.scope] : [])));
     const key = JSON.stringify(list);
     if (key === this.fontKey) return;
     this.fontKey = key;
@@ -213,13 +215,22 @@ class Thumbs {
 
   version = 0;
 
+  /** Presentations with a deck-embedded face listed (B3): their thumbnails are drawn in their scope. */
+  private scoped = new Set<string>();
+  /** The font scope a thumbnail of presentation `id` is drawn in: its id when it has a listed embedded face. */
+  scopeOf(id: string | undefined): string | undefined {
+    return id && this.scoped.has(id) ? id : undefined;
+  }
+
   keyOf(job: ThumbJob): string {
     const extra =
       job.clear || job.nextSlide || job.presentationKind
         ? // Look previews: the look's content too (an edited look re-renders under the same id).
           `:${job.look ? fnv(JSON.stringify(job.look)) : ''}:${job.clear ? Object.values(job.clear).join(',') : ''}:${job.nextSlide ? slideHash(job.nextSlide) : ''}:${job.presentationKind ?? ''}`
         : '';
-    return `${slideHash(job.slide)}:${job.bg ?? ''}:${job.look?.id ?? 'authored'}:${job.width}:${this.version}${extra}`;
+    // A thumbnail drawn with a deck's embedded faces is another picture than the library's (B3).
+    const scoped = job.fontScope ? `:scope=${job.fontScope}` : '';
+    return `${slideHash(job.slide)}:${job.bg ?? ''}:${job.look?.id ?? 'authored'}:${job.width}:${this.version}${extra}${scoped}`;
   }
 
   peek(key: string): string | undefined {
@@ -299,10 +310,13 @@ export function useThumb(
     bg?: string;
     media: (id: string) => Media | undefined;
     width?: number;
+    /** The slide's presentation: drawn with its deck-embedded faces when it has some (B3). */
+    presentationId?: string;
   },
   visible: boolean,
 ): string | undefined {
   const width = opts.width ?? 320;
+  const fontScope = thumbs.scopeOf(opts.presentationId);
   const job: ThumbJob | undefined = slide
     ? {
         slide,
@@ -312,6 +326,7 @@ export function useThumb(
         images: slideImages(slide, opts.media),
         width,
         height: Math.round((width * 9) / 16),
+        ...(fontScope ? { fontScope } : {}),
       }
     : undefined;
   const key = job ? thumbs.keyOf(job) : '';

@@ -161,7 +161,13 @@ function ManuscriptSlideRow(props: {
   const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
   const thumbUrl = useThumb(
     slide,
-    { isSong: p.kind === 'song', media, bg: bgId ? stillHash(media(bgId)) : undefined, width: 640 },
+    {
+      isSong: p.kind === 'song',
+      presentationId: p.id,
+      media,
+      bg: bgId ? stillHash(media(bgId)) : undefined,
+      width: 640,
+    },
     visible,
   );
 

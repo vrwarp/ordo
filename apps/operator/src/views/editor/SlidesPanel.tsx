@@ -68,7 +68,13 @@ function SlideItem(props: {
   const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
   const url = useThumb(
     props.slide,
-    { isSong: props.p.kind === 'song', media, bg: bgId ? stillHash(media(bgId)) : undefined, width: 320 },
+    {
+      isSong: props.p.kind === 'song',
+      presentationId: props.p.id,
+      media,
+      bg: bgId ? stillHash(media(bgId)) : undefined,
+      width: 320,
+    },
     visible,
   );
   const hidden = !!props.slide.hidden;

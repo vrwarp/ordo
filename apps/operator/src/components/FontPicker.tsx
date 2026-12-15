@@ -1,9 +1,10 @@
 import { api } from '@ordo/client';
 import type { GoogleFontFamily, Job } from '@ordo/protocol';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { fontFamilies } from '../services/fonts.ts';
 import { useLibrary } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
+import { DeckSwatchesSource } from './deckSwatches.ts';
 import { Dialog } from './Dialog.tsx';
 
 /** The value of the placeholder option a mixed selection shows (never a family: families are not empty). */
@@ -28,9 +29,14 @@ export function FontPicker(props: {
 }) {
   const fonts = useLibrary((s) => s.data.fonts);
   const [search, setSearch] = useState(false);
-  const families = fontFamilies(fonts);
+  // The open deck's embedded families are offered too ("in this deck", B3); another deck's never are.
+  const deck = useContext(DeckSwatchesSource)?.presentation?.id;
+  const families = fontFamilies(fonts, deck);
   if (props.value && !families.includes(props.value)) families.unshift(props.value);
-  const missing = !props.mixed && props.value && !fonts.some((f) => f.family === props.value);
+  const missing =
+    !props.mixed &&
+    props.value &&
+    !fonts.some((f) => f.family === props.value && (!f.scope || f.scope === deck));
   return (
     <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
       <select

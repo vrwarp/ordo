@@ -22,6 +22,7 @@ import {
   type FontHost,
   FontResolver,
   installFontEnv,
+  withFontScope,
   LEGACY_FONT_ENV,
 } from './text/fonts.ts';
 import { canvas2d, type UnitRun } from './units.ts';
@@ -125,6 +126,11 @@ export interface BakeOptions {
   readonly cancelled?: () => boolean;
   /** `'allow'` (Q31.c, the default): a family with no face of its own is drawn in ordo's default face and listed. */
   readonly standIns?: 'allow' | 'abort';
+  /**
+   * The presentation whose deck-embedded faces draw this picture (B3 embedded fonts): every drawing turn runs in
+   * `withFontScope`, so the picture uses the faces the screens will. Absent: the library's faces.
+   */
+  readonly fontScope?: string;
   /** Turn length before the bake yields to the event loop (default 20 ms). */
   readonly yieldMs?: number;
   /** The clock (tests). */
@@ -404,7 +410,7 @@ async function bake(
       }
       stats.turns++;
       const t = now();
-      const out = fn();
+      const out = options.fontScope ? withFontScope(options.fontScope, fn) : fn();
       stats.longestTurn = Math.max(stats.longestTurn, now() - t);
       return out;
     },
@@ -436,7 +442,10 @@ async function bake(
     const t2 = now();
     made = canvas2d(split.rect.w, split.rect.h);
     if (!made) return failure('canvas', 'no canvas of the picture size');
-    drawSlide2D(made.c as never, bare, { scale, under: underFrame(split, generation) });
+    const c2 = made.c;
+    withFontScope(options.fontScope, () =>
+      drawSlide2D(c2 as never, bare, { scale, under: underFrame(split, generation) }),
+    );
     stats.ms.compose = Math.round(now() - t2);
     run.check();
   } catch (err) {
