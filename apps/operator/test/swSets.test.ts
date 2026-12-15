@@ -103,4 +103,20 @@ describe('precache sets', () => {
     expect(c).toContain('assets/LiveView.js');
     expect(c).not.toContain('assets/PlaylistsView.js');
   });
+
+  it('B3 WordArt: the desktop thumbnail worker and the warp painter chunk it loads are never precached for a phone', () => {
+    const withBent: SetBundle = {
+      ...bundle,
+      'assets/thumbBent.worker-eeee5555.js': asset(
+        'assets/thumbBent.worker-eeee5555.js',
+        'const w=()=>import("./warp-ffff6666.js");',
+      ),
+      'assets/warp-ffff6666.js': asset('assets/warp-ffff6666.js', ''),
+    };
+    const c = compactFiles(withBent, { root: ROOT });
+    expect(c).toContain('assets/thumb.worker-bbbb2222.js');
+    expect(c).not.toContain('assets/thumbBent.worker-eeee5555.js');
+    expect(c).not.toContain('assets/warp-ffff6666.js');
+    expect(allFiles(withBent)).toContain('assets/thumbBent.worker-eeee5555.js');
+  });
 });
