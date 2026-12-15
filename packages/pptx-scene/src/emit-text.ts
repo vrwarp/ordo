@@ -12,6 +12,7 @@
  * Pure: IR in, ordo objects out.
  */
 import type { TextObject } from '@ordo/domain';
+import { isWordArtPreset } from '@ordo/domain/wordart.ts';
 import { chargeText, overText } from './emit-budget.ts';
 import {
   type Box,
@@ -25,6 +26,7 @@ import {
   quarterTurn,
   clampBox,
   visibleChars,
+  writes,
 } from './emit-ctx.ts';
 import { lenPx, multiply, ptPx } from './frame.ts';
 import { textRectOf } from './geom.ts';
@@ -179,7 +181,7 @@ export function textObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean)
     body.vert === 'vert270'
   )
     box = quarterTurn(box, body.vert === 'vert270' ? -90 : 90);
-  if (body.vert || body.warp || body.numCol)
+  if (body.vert || (body.warp && !warpWritten(ctx, body)) || body.numCol)
     ctx.log('vertical, warped or multi-column text is drawn as plain text (M8)');
 
   const face = scriptOf(dom.text);
@@ -262,14 +264,23 @@ function richTextObject(ctx: EmitCtx, e: ShapeElement, shapeVisible: boolean): T
   return o;
 }
 
+/** Whether the body's warp is written (`warpOf`): 'warp' in `EmitOptions.m9Writes` and one of the 40 presets. */
+function warpWritten(ctx: EmitCtx, body: TextBody): boolean {
+  return writes(ctx, 'warp') && isWordArtPreset(body.warp?.preset);
+}
+
 /**
- * M9 (`text-conv`, warps.md §4.2): the `TextObject.warp` of a body (`TextBody.warp`, its preset and adjust
- * values), with the legacy style an older build best draws written into `o` (the box-filling size, no wrap,
- * centred, zero insets), or undefined. Only when `EmitOptions.m9Writes` has 'warp'. Stub: none yet (the body
- * is drawn as plain text, as before).
+ * M9 (`text-conv`, warps.md §4.2; B3 WordArt): the `TextObject.warp` of a body (`TextBody.warp`, its preset and
+ * adjust values), or undefined. Only when `EmitOptions.m9Writes` has 'warp' (`WORDART_ON`, `version.ts`
+ * `heldBack`) and the preset is one of the 40; an unknown name stays residual (`context.ts` `nativeWarp`). The
+ * object keeps the deck's own style, so an older build draws it as plain rich text, as before; the box-filling
+ * legacy size is conformance polish.
  */
-export function warpOf(_ctx: EmitCtx, _body: TextBody, _o: TextObject): TextObject['warp'] {
-  return undefined;
+export function warpOf(ctx: EmitCtx, body: TextBody, _o: TextObject): TextObject['warp'] {
+  const w = body.warp;
+  if (!w || !warpWritten(ctx, body)) return undefined;
+  const preset = w.preset as NonNullable<TextObject['warp']>['preset'];
+  return w.adj?.length ? { preset, adj: w.adj.map(([n, v]): [string, number] => [n, v]) } : { preset };
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   TIER_BLOCKERS,
   tierOf,
 } from './classify.ts';
+import { ALL_M9_FIELDS } from './emit-ctx.ts';
 import { frameOf } from './frame.ts';
 import { emitSlides, parseDeck } from './index.ts';
 import type { Affine, Element, ShapeElement, SlideScene } from './ir.ts';
@@ -348,7 +349,17 @@ describe('element support (design/27 §5)', () => {
     expect(support(textBox(2, para(run('Text'), 'algn="ctr"') + para(''), 'anchorCtr="1"'))).toEqual([
       ['native', []],
     ]);
-    expect(support(textBoxWith(2, '<a:prstTxWarp prst="textWave1"><a:avLst/></a:prstTxWarp>'))).toEqual([
+    // B3 WordArt: a known preset is native when the import writes 'warp' (the default, every M9 field), residual
+    // without it (`WORDART_ON` off holds it back); an unknown preset is residual either way (`warp.test.ts`).
+    const wave = textBoxWith(2, '<a:prstTxWarp prst="textWave1"><a:avLst/></a:prstTxWarp>');
+    expect(support(wave)).toEqual([['native', []]]);
+    const noWarps = new Set([...ALL_M9_FIELDS].filter((f) => f !== 'warp'));
+    expect(
+      parseDeck(buildDeck({ slides: [{ shapes: wave }] }), { m9Writes: noWarps }).slides[0]!.elements.map(
+        (e) => [e.support, e.reasons ?? []],
+      ),
+    ).toEqual([['residual', ['warp']]]);
+    expect(support(textBoxWith(2, '<a:prstTxWarp prst="textFoo"><a:avLst/></a:prstTxWarp>'))).toEqual([
       ['residual', ['warp']],
     ]);
     expect(support(textBox(2, para(run('x') + '<a14:m><m:oMathPara/></a14:m>')))).toEqual([

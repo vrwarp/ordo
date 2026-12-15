@@ -6,3 +6,62 @@
  * ways; a test never edits it.
  */
 export const WORDART_ON = false;
+
+/**
+ * The 40 WordArt presets ordo draws bent (ECMA-376 ST_TextShapeType without textNoShape), the same list as the
+ * schema's `TEXT_WARPS` (`schemas.ts`, pinned equal by `wordart.test.ts`). Here so that the converter, which reads
+ * only pure domain modules (`@ordo/pptx-scene` `purity.test.ts`), can tell a preset it writes from a name it
+ * leaves residual.
+ */
+const PRESETS: ReadonlySet<string> = /* @__PURE__ */ new Set([
+  'textPlain',
+  'textStop',
+  'textTriangle',
+  'textTriangleInverted',
+  'textChevron',
+  'textChevronInverted',
+  'textRingInside',
+  'textRingOutside',
+  'textArchUp',
+  'textArchDown',
+  'textCircle',
+  'textButton',
+  'textArchUpPour',
+  'textArchDownPour',
+  'textCirclePour',
+  'textButtonPour',
+  'textCurveUp',
+  'textCurveDown',
+  'textCanUp',
+  'textCanDown',
+  'textWave1',
+  'textWave2',
+  'textDoubleWave1',
+  'textWave4',
+  'textInflate',
+  'textDeflate',
+  'textInflateBottom',
+  'textDeflateBottom',
+  'textInflateTop',
+  'textDeflateTop',
+  'textDeflateInflate',
+  'textDeflateInflateDeflate',
+  'textFadeRight',
+  'textFadeLeft',
+  'textFadeUp',
+  'textFadeDown',
+  'textSlantUp',
+  'textSlantDown',
+  'textCascadeUp',
+  'textCascadeDown',
+]);
+
+/** Whether `name` is one of the 40 WordArt presets (a deck string: compared, never used as a key). */
+export function isWordArtPreset(name: unknown): boolean {
+  return typeof name === 'string' && PRESETS.has(name);
+}
+
+/** The presets, in the schema's order (for the test that pins them to `TEXT_WARPS`). */
+export function wordArtPresets(): string[] {
+  return [...PRESETS];
+}
