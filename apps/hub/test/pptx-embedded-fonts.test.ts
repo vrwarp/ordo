@@ -11,7 +11,7 @@ import { body, buildDeck, para, run, sp } from '@ordo/pptx-scene/test-util.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { embeddedFontsConfig } from '../src/config.ts';
 import { eotTask } from '../src/fonts/eot.ts';
-import type { CpuPool } from '../src/pool.ts';
+import { type CpuPool, WorkerStartError } from '../src/pool.ts';
 import { importEmbeddedFonts } from '../src/pptx/embeddedFonts.ts';
 import type { PptxNativeResult } from '../src/pptx/shared.ts';
 import { withFsType, writeEot } from './eotFixture.ts';
@@ -171,5 +171,53 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     expect(frozen.map((f) => f.id)).toEqual(again.map((f) => f.id));
     expect(on.lib.scopedFonts('pres-bound').map((f) => f.id)).toEqual(again.map((f) => f.id));
     expect(lines.join('\n')).toMatch(/live session/);
+  });
+
+  it('a face that fails for a passing reason (a pool timeout, no worker, the bound) keeps the row an earlier run stored', async () => {
+    const deck = await zipDeck(embeddedDeck(writeEot(mono())), dir, 'transient.pptx');
+    const pool = (eot: () => Promise<never> | undefined): Pick<CpuPool, 'run'> => ({
+      run: (async (kind: string, input: unknown) => {
+        if (kind === 'eot') return eot() ?? eotTask(input as Parameters<typeof eotTask>[0]);
+        if (kind === 'pptx-font-refs')
+          return readEmbeddedFontRefs(openPackage((input as { parts: Map<string, Uint8Array> }).parts));
+        throw new Error(kind);
+      }) as CpuPool['run'],
+    });
+    const lines: string[] = [];
+    const common = {
+      deck,
+      scratch: tempDir(),
+      presentationId: 'pres-transient',
+      lib: on.lib,
+      store: on.store,
+      pool: pool(() => undefined),
+      signal: new AbortController().signal,
+      log: (_l: string, line: string) => lines.push(line),
+    };
+    const stored: Font[] = await importEmbeddedFonts(common);
+    expect(stored).toHaveLength(1);
+    const ids = stored.map((f) => f.id);
+    const hash = stored[0]!.file.hash;
+    const failures: [string, Partial<typeof common> & { decodedBytes?: number }][] = [
+      ['timeout', { pool: pool(() => Promise.reject(new Error('the task timed out after 20000 ms'))) }],
+      ['no worker', { pool: pool(() => Promise.reject(new WorkerStartError('no worker'))) }],
+      ['the bound', { decodedBytes: 1000 }],
+    ];
+    for (const [why, over] of failures) {
+      const after = await importEmbeddedFonts({ ...common, ...over });
+      expect(
+        after.map((f) => f.id),
+        why,
+      ).toEqual(ids);
+      expect(
+        on.lib.scopedFonts('pres-transient').map((f) => f.id),
+        why,
+      ).toEqual(ids);
+      expect(on.lib.getFile(hash), why).toBeDefined();
+    }
+    // A face the decoder refuses (the deck's own part) is dropped as before.
+    const bad = await zipDeck(embeddedDeck(new Uint8Array(64).fill(7)), dir, 'transient-bad.pptx');
+    expect(await importEmbeddedFonts({ ...common, deck: bad })).toEqual([]);
+    expect(on.lib.scopedFonts('pres-transient')).toEqual([]);
   });
 });

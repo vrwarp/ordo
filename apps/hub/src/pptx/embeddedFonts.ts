@@ -7,7 +7,10 @@
  *
  * Bounds of an untrusted deck: at most `PPTX_LIMITS.fonts` parts, each at most `EOT_LIMITS.inBytes` read, at most
  * `EMBEDDED_FONT_LIMITS.decodedBytes` decoded per import (a hard bound: faces past it are skipped and logged), two
- * decodes at once. A face that fails is skipped with its reason; a failure never fails the import.
+ * decodes at once. A face that fails is skipped with its reason; a failure never fails the import. A face that fails
+ * for a passing reason (the pool timed out, had no worker or failed the task, or the import's decoded bound was reached
+ * first) keeps the row an earlier import stored for it: Re-import, Reset slide and Make shapes editable rebuild on a
+ * busy hub without stripping the deck's faces. A face the decoder refuses, or no longer in the deck, is dropped.
  */
 import { readFile } from 'node:fs/promises';
 import type { Font } from '@ordo/domain';
@@ -78,8 +81,9 @@ async function refsOf(a: EmbeddedFontsArgs): Promise<EmbeddedFontRef[]> {
 }
 
 /**
- * Import the deck's embedded faces for `presentationId`: the rows written (the presentation's scoped faces after the
- * import; the presentation's earlier scoped faces this import did not write are dropped, as a re-import of the deck).
+ * Import the deck's embedded faces for `presentationId`: the presentation's scoped faces after the import (the rows
+ * written, and those an earlier import stored for a face this run could not decode for a passing reason); its other
+ * earlier scoped faces are dropped, as a re-import of the deck.
  */
 export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]> {
   // A live presentation's faces are on the outputs' manifest: nothing replaces or drops them during the service.
@@ -122,6 +126,26 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
   const written: Font[] = [];
   const notUsed = (r: EmbeddedFontRef, why: string) =>
     a.log('info', `embedded face ${logSafe(r.typeface, 100)} (${r.slot}) not used: ${why}`);
+  // The rows an earlier import stored, and those of them a passing failure of this run keeps.
+  const before = a.lib.scopedFonts(a.presentationId);
+  const kept: Font[] = [];
+  const keepEarlier = (r: EmbeddedFontRef) => {
+    const face = SLOT_FACE[r.slot];
+    for (const f of before)
+      if (
+        f.family === r.typeface &&
+        f.weight === face.weight &&
+        f.style === face.style &&
+        !f.unicodeRange &&
+        !kept.includes(f)
+      )
+        kept.push(f);
+  };
+  /** Not used this run for a passing reason: the face an earlier run stored stays. */
+  const notNow = (r: EmbeddedFontRef, why: string) => {
+    notUsed(r, why);
+    keepEarlier(r);
+  };
   let next = 0;
   let poolDown = false;
   const work = async () => {
@@ -133,11 +157,11 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
         continue;
       }
       if (poolDown) {
-        notUsed(r, 'no worker');
+        notNow(r, 'no worker');
         continue;
       }
       if (decoded >= bound) {
-        notUsed(r, 'size (the import’s decoded fonts are at their bound)');
+        notNow(r, 'size (the import’s decoded fonts are at their bound)');
         continue;
       }
       const buf = new Uint8Array(await readFile(file));
@@ -151,7 +175,7 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
       } catch (e) {
         if (a.signal.aborted) throw e;
         if (e instanceof WorkerStartError) poolDown = true;
-        notUsed(r, /timed out/i.test(errorMessage(e)) ? 'timeout' : logSafe(errorMessage(e), 120));
+        notNow(r, /timed out/i.test(errorMessage(e)) ? 'timeout' : logSafe(errorMessage(e), 120));
         continue;
       }
       if ('refused' in out) {
@@ -160,7 +184,7 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
       }
       if (decoded + out.ttf.length > bound) {
         decoded = bound;
-        notUsed(r, 'size (the import’s decoded fonts are at their bound)');
+        notNow(r, 'size (the import’s decoded fonts are at their bound)');
         continue;
       }
       decoded += out.ttf.length;
@@ -178,9 +202,15 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
     }
   };
   await Promise.all(Array.from({ length: EMBEDDED_FONT_LIMITS.concurrent }, work));
-  await dropScopedFaces(a, a.presentationId, new Set(written.map((f) => f.id)));
-  a.log('info', `${written.length} embedded face(s) used`);
-  return written;
+  const keep = new Set(written.map((f) => f.id));
+  const still = kept.filter((f) => !keep.has(f.id));
+  for (const f of still) keep.add(f.id);
+  await dropScopedFaces(a, a.presentationId, keep);
+  a.log(
+    'info',
+    `${written.length} embedded face(s) used${still.length ? `, ${still.length} kept from an earlier import` : ''}`,
+  );
+  return [...written, ...still];
 }
 
 /**
