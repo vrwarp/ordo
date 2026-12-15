@@ -82,6 +82,8 @@ export interface EmitCtx {
   textBytes: number;
   clipId: (key: string) => string;
   transitionSounds: boolean;
+  /** B4: mark the other box of a bilingual slide as its translation (`EmitOptions.songTools`). */
+  songTools: boolean;
   /** The slide's clips (`media.ts`). */
   clips?: EmittedClip[];
   /** What emitting this slide cut and nothing draws (`Slide.pptx.missing` entries: `element:shapes` at the object cap, W10). */

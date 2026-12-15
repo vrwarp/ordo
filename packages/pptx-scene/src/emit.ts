@@ -103,6 +103,7 @@ import type {
   TextObject,
 } from '@ordo/domain';
 import { missingEntry } from '@ordo/domain/missing.ts';
+import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
 import { drawnBounds } from '@ordo/renderer/geom/bounds.ts';
 import { geometryAt, legacyGeometry } from '@ordo/renderer/geom/built.ts';
 import {
@@ -257,6 +258,12 @@ export interface EmitOptions {
   clipId?: (key: string) => string;
   /** 'Import transition sounds' (default false): a slide's transition sound becomes its sound. */
   transitionSounds?: boolean;
+  /**
+   * B4 song tools (default `SONG_TOOLS_ON`): the other box of a bilingual slide (`bilingual`) gets origin role
+   * 'translation', which the lyric-only band shows with the lyric (owner OQ4). In the converter version
+   * (`converterVersion`), so a client scene and the hub agree on it.
+   */
+  songTools?: boolean;
   /**
    * Write large geometries in geometry files (M6 round 2, `ShapeGeom.ref`; default true). With false every
    * geometry's paths stay in the slide (what the importer writes while the schema ships one release ahead
@@ -548,6 +555,7 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       textBytes: 0,
       clipId,
       transitionSounds: opts.transitionSounds ?? false,
+      songTools: opts.songTools ?? SONG_TOOLS_ON,
       ...(opts.sheets === false ? {} : { sheet, sheets: [] }),
       ...(rasters
         ? {
@@ -779,8 +787,10 @@ function emitSlide(ctx: EmitCtx, s: SlideScene, spans: [number, number][] = []):
   if (plan.stack.length || plan.effects.length || slow.size)
     ctx.plate = { ...plan, pastBudget: objects.filter((o) => slow.has(o.id)).map((o) => o.id) };
   // A SmartArt node's text is a fragment of a diagram, never the lyric box.
-  const lyric = lyricOf(texts.filter((t) => objects.includes(t.o) && t.e.diagram === undefined));
-  if (lyric) slide.lyricObjectId = lyric.id;
+  const picked = lyricOf(texts.filter((t) => objects.includes(t.o) && t.e.diagram === undefined));
+  if (picked) slide.lyricObjectId = picked.lyric.id;
+  // B4: the other language of a bilingual slide, for the lyric-only band (provenance only: never drawn).
+  if (picked?.translation?.origin && ctx.songTools) picked.translation.origin.role = 'translation';
   return slide;
 }
 
@@ -936,7 +946,8 @@ interface Candidate {
   chars: number;
 }
 
-function lyricOf(texts: Emitted[]): TextObject | undefined {
+/** The lyric box of a slide and, on a bilingual slide, the box of its other language. */
+function lyricOf(texts: Emitted[]): { lyric: TextObject; translation?: TextObject } | undefined {
   const own: Candidate[] = [];
   for (const t of texts) {
     if (t.e.from !== 'slide') continue;
@@ -953,7 +964,7 @@ function lyricOf(texts: Emitted[]): TextObject | undefined {
         topScore = v;
       }
     }
-    return top?.t.o;
+    return top ? { lyric: top.t.o } : undefined;
   };
   const chars = (c: Candidate) => c.chars;
   const body = own.filter((c) => c.t.e.ph && masterClass(c.t.e.ph.type) === 'body');
@@ -981,7 +992,7 @@ const WIDE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Scr
  * comparable length, the lyric box is the first of them in reading order: the left one of two side by side,
  * else the upper one.
  */
-function bilingual(list: Candidate[]): TextObject | undefined {
+function bilingual(list: Candidate[]): { lyric: TextObject; translation: TextObject } | undefined {
   if (list.length < 2) return undefined;
   const weighed = list.map((c) => ({ c, n: textWeight(c.t.o.text) })).sort((x, y) => y.n - x.n);
   const [a, b] = weighed;
@@ -991,7 +1002,7 @@ function bilingual(list: Candidate[]): TextObject | undefined {
   const overlap = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y);
   const sideBySide = overlap > 0.5 * Math.min(A.h, B.h);
   const aFirst = sideBySide ? A.x <= B.x : A.y <= B.y;
-  return (aFirst ? a : b).c.t.o;
+  return aFirst ? { lyric: a.c.t.o, translation: b.c.t.o } : { lyric: b.c.t.o, translation: a.c.t.o };
 }
 
 /** The length of a text for comparing two languages: visible characters, wide scripts weighed more. */

@@ -467,6 +467,18 @@ const KEPT = [
  * with the same type and role, and placeholder when both have one), else the one at the same place among
  * the imported objects of its type. Undefined when nothing matches.
  */
+/**
+ * Whether two origin roles name the same box for matching. B4: the converter marks the second language of a
+ * bilingual slide 'translation' where an earlier one wrote 'body' or 'text', and the editor can re-mark it either
+ * way, so a box keeps its match by shape id across that mark. Every other pair matches only when equal (as before
+ * B4: data made with the song tools off never has the mark).
+ */
+const BODY_ROLES: ReadonlySet<string> = new Set(['body', 'text', 'translation']);
+function sameRole(a: string | undefined, b: string | undefined): boolean {
+  if (a === b) return true;
+  return (a === 'translation' || b === 'translation') && BODY_ROLES.has(a ?? '') && BODY_ROLES.has(b ?? '');
+}
+
 function sameImported(o: SlideObject, cur: Slide, f: Slide): SlideObject | undefined {
   const og = o.origin;
   if (!og) return undefined;
@@ -475,7 +487,7 @@ function sameImported(o: SlideObject, cur: Slide, f: Slide): SlideObject | undef
     const hits = fresh.filter(
       (x) =>
         x.origin!.shapeId === og.shapeId &&
-        x.origin!.role === og.role &&
+        sameRole(x.origin!.role, og.role) &&
         (og.ph === undefined || x.origin!.ph === undefined || x.origin!.ph === og.ph),
     );
     if (hits.length === 1) return hits[0];
