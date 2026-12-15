@@ -426,6 +426,41 @@ describe('a bad slide never kills the worker (J4)', () => {
       expect(h.canvas.width === 0 || h.canvas.width === 3840).toBe(true);
     });
 
+  it('B2 a moving job whose live set no longer fits its slide stops "stale" before any drawing; one that fits bakes with it', async () => {
+    const stepped = (extra: object[] = []) =>
+      ({
+        ...heavySlide(),
+        objects: [
+          ...heavySlide().objects,
+          {
+            id: 'steps',
+            type: 'text',
+            box: { x: 100, y: 900, w: 600, h: 100, rotation: 0 },
+            text: 'one\ntwo',
+            paras: [{}, { hidden: true }],
+            style: { fontFamily: 'Inter', fontSizePx: 40 },
+            opacity: 1,
+          },
+          ...extra,
+        ],
+        prerender: { why: ['count'], live: ['steps'] },
+      }) as unknown as Slide;
+    const ok = harness();
+    await ok.runner.run(job({ slide: stepped(), live: ['steps'], moving: true }));
+    expect(ok.failed()).toEqual([]);
+    expect(ok.bakeOpts).toMatchObject({ live: ['steps'] });
+    // a box put over the live one since the plan
+    const cover = { ...rect(9999), id: 'cover', box: { x: 120, y: 920, w: 50, h: 50, rotation: 0 } };
+    const bad = harness();
+    await bad.runner.run(job({ slide: stepped([cover]), live: ['steps'], moving: true }));
+    expect(bad.failed()).toEqual([expect.objectContaining({ reason: 'stale' })]);
+    expect(bad.calls).not.toContain('bakeSlides');
+    // without the moving mark (a plan of before B2) the job is as it was
+    const before = harness();
+    await before.runner.run(job({ slide: stepped([cover]), live: ['steps'] }));
+    expect(before.failed()).toEqual([]);
+  });
+
   it('a file that is not there when the decoder reads it is a failed "files" (the page may have it a moment later)', async () => {
     const h = harness();
     h.deps.bakeSlide = (async () => {

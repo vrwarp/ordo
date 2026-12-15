@@ -1,5 +1,5 @@
 import { drawnMediaIds, type Slide } from '@ordo/domain';
-import { pictureSource, prerenderKey } from '@ordo/domain/prerender.ts';
+import { liveSetHolds, pictureSource, prerenderKey } from '@ordo/domain/prerender.ts';
 import { SLIDE_FILE_LIMITS, SlideFileHead, SlideFilePage, slideFromFile } from '@ordo/domain/slidefile.ts';
 import type { BakeReason } from '@ordo/renderer';
 import type {
@@ -52,6 +52,11 @@ export type BakeJobIn = {
   slide: Slide;
   /** The live set above the picture: the record's (H-W1). */
   live: readonly string[];
+  /**
+   * B2: planned with the hub's moving answer: the worker checks once more, on the slide it is given, that the live set
+   * still fits it (`liveSetHolds`) and stops 'stale' otherwise. Absent: as before B2.
+   */
+  moving?: true;
   /** The file each drawn picture decodes, by media id (empty for a file-form slide: the worker asks). */
   images: Record<string, string>;
   /** The time the bake may take, ms (the renderer's bound; Q38.a). */
@@ -373,6 +378,9 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
         );
         if (key !== job.file.listedKey) throw new Stop('stale', 'the hub key is not the key of this slide');
       }
+      // B2: never a picture of a slide whose moving parts no longer match its live set (bounded, pure).
+      if (job.moving === true && !job.file && job.live.length && !liveSetHolds(slide, job.live))
+        throw new Stop('stale', 'the moving parts of this slide changed since it was planned');
       ms.read = deps.now() - t0;
       await syncFonts();
       await deps.env.ready();

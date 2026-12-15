@@ -10,6 +10,7 @@ import {
 } from '@ordo/domain';
 import { APP_VERSION } from '@ordo/protocol';
 import type { BakeVerdict } from '../lib/capabilities.ts';
+import { useHubCapsStore } from '../lib/hubCaps.ts';
 import { parseRoute } from '../lib/route.ts';
 import {
   type BakeCode,
@@ -893,6 +894,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
         key: item.key,
         slide: item.slide,
         live: item.live,
+        ...(item.moving ? { moving: true as const } : {}),
         images: item.images,
         deadlineMs: BAKE_JOB_DEADLINE_MS,
         standIns: BAKE_STAND_INS,
@@ -1519,6 +1521,8 @@ function realDeps(): BakeServiceDeps {
       }
     },
     log: (level, text) => log(level, text),
+    // B2: the hub's moving answer, read at each plan (unknown is off, as the hub's own answer decides).
+    plan: { moving: () => useHubCapsStore.getState().caps?.prerender?.moving === 'on' },
     ...(bakeTestMode() ? { timings: bakeTimingsFromUrl() } : {}),
   };
 }
