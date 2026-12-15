@@ -934,6 +934,43 @@ export function pictureTextDeck(dir: string): string {
   );
 }
 
+// ---- the WordArt deck (B3, a warped title) -----------------------------------------------------------------
+
+/**
+ * The WordArt box: 'HHHHHH' at 160 pt in black on white, a 12 x 4.5 in text box at (0.67, 1.5) in on the 13.33 x
+ * 7.5 in slide (EMU), warped to a triangle (`textTriangle`, its default adjust: the top rises from the box's left
+ * and right middles to its top centre; the bottom stays straight).
+ */
+export const WORDART = {
+  text: 'HHHHHH',
+  pt: 160,
+  preset: 'textTriangle',
+  x: 0.67 * IN,
+  y: 1.5 * IN,
+  cx: 12 * IN,
+  cy: 4.5 * IN,
+} as const;
+
+/**
+ * One slide on white: the WordArt box (`WORDART`), `a:prstTxWarp prst="textTriangle"`, no wrap, no autofit. Raw XML
+ * (`test-util.ts`): pptxgenjs writes no text warp. Ordo's own content, not a real deck.
+ */
+export function wordArtDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const t = WORDART;
+  const bodyPr = `<a:bodyPr wrap="none" anchor="t"><a:prstTxWarp prst="${t.preset}"><a:avLst/></a:prstTxWarp><a:noAutofit/></a:bodyPr>`;
+  const txBody = body(
+    para(run(t.text, `sz="${t.pt * 100}"`, `${solid('000000')}<a:latin typeface="Arial"/>`), 'algn="ctr"'),
+  ).replace('<a:bodyPr/>', bodyPr);
+  const slides: SlideSpec[] = [
+    {
+      bg: solidBg('FFFFFF'),
+      shapes: sp({ id: 2, name: 'WordArt', x: t.x, y: t.y, cx: t.cx, cy: t.cy, txBox: true, txBody }),
+    },
+  ];
+  return zip(buildDeck({ slides }), join(dir, 'WordArt.pptx'));
+}
+
 // ---- the table deck (M9, tables-conv) -------------------------------------------------------------------
 
 /**

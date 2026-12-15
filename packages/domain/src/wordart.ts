@@ -1,11 +1,13 @@
 /**
  * B3 WordArt (design/27 M8 `prstTxWarp`): text drawn bent along its preset. The one switch of the feature, read by
  * the converter's version (`@ordo/pptx-scene` `converterVersion`), the warp painter's loader and the picture key.
- * A compile-time constant like `PRERENDER_ON`: false until the WordArt track's switch commit, so this scaffolding
- * changes nothing. Every reader takes it as an injected default (`opts.wordart ?? WORDART_ON`) and is tested both
- * ways; a test never edits it.
+ * A compile-time constant like `PRERENDER_ON`: on since the WordArt track's switch commit (B3). Off gives today's
+ * behaviour exactly: the converter holds 'warp' back (residual: LibreOffice's art, or plain text; version without
+ * WordArt), the warp painter is neither loaded nor applied (a stored warp draws flat), and the picture key leaves a
+ * warp out (`prerender.ts` `drawnPart`). Every reader takes it as an injected default (`opts.wordart ?? WORDART_ON`)
+ * and is tested both ways; a test never edits it.
  */
-export const WORDART_ON = false;
+export const WORDART_ON = true;
 
 /**
  * The 40 WordArt presets ordo draws bent (ECMA-376 ST_TextShapeType without textNoShape), the same list as the
