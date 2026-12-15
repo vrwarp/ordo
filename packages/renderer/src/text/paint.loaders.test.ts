@@ -2,16 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ratingsGeneration } from '../geombudget.ts';
 import { loadShapeDrawers, shapeDrawersWanted } from '../shape.ts';
 import { unitsGeneration } from '../units.ts';
+import { type GlyphPainter, glyphPainterFor, PLAIN_PAINTER, registerGlyphPainter } from './paint.ts';
 import {
-  type GlyphPainter,
-  glyphPainterFor,
   glyphPaintersGeneration,
   glyphPaintersWanted,
   loadGlyphPainters,
-  PLAIN_PAINTER,
-  registerGlyphPainter,
   registerGlyphPainterLoader,
-} from './paint.ts';
+} from './painterLoaders.ts';
 
 /*
  * B3 WordArt: the warp painter is loaded the first time a slide holds a warped text (`loadGlyphPainters`, folded
@@ -100,5 +97,15 @@ describe('the glyph painters loaded per kind', () => {
     off();
     expect(mid).toBeGreaterThan(gen);
     expect(glyphPaintersGeneration()).toBeGreaterThan(mid);
+  });
+});
+
+describe('who registers the warp loader', () => {
+  it("not the renderer's index (the thumbnail worker a phone runs must never load the 40-preset table)", async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/warpLoader|registerWordArtLoader|text\/warp\.ts/);
+    const paint = readFileSync(new URL('./paint.ts', import.meta.url), 'utf8');
+    expect(paint).not.toMatch(/import\(/);
   });
 });

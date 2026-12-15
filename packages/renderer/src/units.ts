@@ -39,7 +39,7 @@ import {
   placeBox,
 } from './shape.ts';
 import { type CachedSprite, SpriteCache } from './spritecache.ts';
-import { glyphPaintersGeneration } from './text/paint.ts';
+import { glyphPaintersGeneration } from './text/painterLoaders.ts';
 import { drawObject, type ImageLookup, registerSlideObjectsDrawer } from './text2d.ts';
 
 /*

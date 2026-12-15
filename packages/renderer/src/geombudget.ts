@@ -18,7 +18,7 @@ import { geomFilesVersion, storedCost, storedGeometry } from './geom/stored.ts';
 import { hasPictureEffects, keepRoundMask, pictureShape, pictureTarget } from './picture.ts';
 import { decorFilesVersion } from './decor/files.ts';
 import { clampShapeObject, decorHooks, decorHooksGeneration } from './shape.ts';
-import { glyphPaintersGeneration } from './text/paint.ts';
+import { glyphPaintersGeneration } from './text/painterLoaders.ts';
 
 /*
  * A slide's drawing budget (design/27 §12 "drawing cost", §13), the same for every drawer: the outputs'

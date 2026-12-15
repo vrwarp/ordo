@@ -1,7 +1,7 @@
 import type { Box, ShapeObject } from '@ordo/domain';
 
 import { CLAMP, clampObject, isClamped, num } from './clamp.ts';
-import { glyphPaintersWanted, loadGlyphPainters } from './text/paint.ts';
+import { glyphPaintersWanted, loadGlyphPainters } from './text/painterLoaders.ts';
 import type { Ctx2D } from './ctx.ts';
 import { digest } from './digest.ts';
 import { drawEffected, type EffectSource, type Look3dPlan } from './effects.ts';

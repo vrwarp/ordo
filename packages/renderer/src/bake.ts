@@ -14,7 +14,7 @@ import {
   wholeSplit,
 } from './frame.ts';
 import { loadShapeDrawers, registerShapeDrawerLoader, shapeDrawersWanted } from './shape.ts';
-import { registerWordArtLoader } from './text/paint.ts';
+import { registerWordArtLoader } from './text/warpLoader.ts';
 import { drawSlide2D } from './text2d.ts';
 import { type BlankFace, registerBlankFace } from './text/blankface.ts';
 import { contextMetrics, GlyphCoverage } from './text/coverage.ts';

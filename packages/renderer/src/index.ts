@@ -1,5 +1,4 @@
 import { registerShapeDrawerLoader } from './shape.ts';
-import { registerWordArtLoader } from './text/paint.ts';
 
 export * from './text2d.ts';
 export * from './picture.ts';
@@ -66,6 +65,3 @@ export {
 // at once (the fidelity harness, goldens and benches), stay out of every initial bundle.
 registerShapeDrawerLoader('table', () => import('./table/index.ts'));
 registerShapeDrawerLoader('decor', () => import('./decor/index.ts'));
-// B3 WordArt: the warp painter (`text/warp.ts` and its 17 kB geometry table), loaded the first time a slide holds a
-// warped text, while `WORDART_ON` (`loadShapeDrawers` loads it with the drawers).
-registerWordArtLoader();

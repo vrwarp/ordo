@@ -124,13 +124,13 @@ const RECORDED = {
   // 1920 PNG and compares it with the canvas it was written from (`verify`); the files are written as before
   // (E1, E2, E6 and E6b unchanged), and `encodeRgbPng` is exported for the page helper. Recorded in the same commit.
   // B3 WordArt track (same pixels, PRERENDER_VERSION unchanged; owner default, B2-B5 plan §2.4): the warp painter
-  // (text/warp.ts, new, loaded lazily), its loader and generation (text/paint.ts, shape.ts `loadShapeDrawers`,
-  // units.ts, geombudget.ts), the full warp clamp (clamp/warp.ts) and the bake's refusal of a warp whose painter is
+  // (text/warp.ts, new, loaded lazily), its loader and generation (text/painterLoaders.ts and text/warpLoader.ts, new;
+  // text/paint.ts, shape.ts `loadShapeDrawers`, units.ts, geombudget.ts), the full warp clamp (clamp/warp.ts) and the bake's refusal of a warp whose painter is
   // missing (bake.ts). Only a text object with a `warp` draws differently, and no stored slide has one: the converter
   // never wrote it before this track (`warpOf` was a stub), and with WORDART_ON off the painter does not apply and the
   // picture key leaves the warp out (`@ordo/domain` `drawnPart`). Every other object draws the same calls
   // (paint.hooks.test.ts pins the plain painter's). Recorded on the track's branch in the same commit.
-  digest: '2778982fca039ba7c94fb86e9c458b5603a1765edc1284eb72e6f9bf45b4af05',
+  digest: '3d8eae0acf90a28067a1cc159383a2238e537c7cbf7161eda3de5f183c5996a8',
 };
 
 /** The source without comments and layout. */

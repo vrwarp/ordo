@@ -90,9 +90,13 @@ import { snapBox } from './snapping.ts';
 import { TableCanvasOverlay } from './TableCanvasOverlay.tsx';
 import { markTableKitLoaded, tableKitLoaded } from './tableKitState.ts';
 import { flatWhileEditing, TEXT_MARGIN, textDensity, textRasterKey } from './textRaster.ts';
+import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { floatingBarSpot, objectToolsSpot, rotaterAngle } from './touchGeometry.ts';
 import { alignCacheRect, useWholeDraw } from './wholeDraw.ts';
 import { noteWholeDraw, wholeSlideKey } from './wholeState.ts';
+
+// B3 WordArt: the editor draws warped text bent (flat while edited), its painter loaded with the drawers.
+registerWordArtLoader();
 
 // ---- image cache (HTMLImageElement per file hash) ----
 const images = new Map<string, HTMLImageElement>();

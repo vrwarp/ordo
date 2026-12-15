@@ -8,12 +8,8 @@ import {
   registerShapeDrawerLoader,
   shapeDrawerRegistered,
 } from '@ordo/renderer/shape.ts';
-import {
-  glyphPainterFor,
-  PLAIN_PAINTER,
-  registerGlyphPainter,
-  registerGlyphPainterLoader,
-} from '@ordo/renderer/text/paint.ts';
+import { glyphPainterFor, PLAIN_PAINTER, registerGlyphPainter } from '@ordo/renderer/text/paint.ts';
+import { registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { drawShape } from '@ordo/renderer/text2d.ts';
 import { traceCtx } from '@ordo/renderer/trace.test-util.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';

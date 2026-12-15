@@ -2,12 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { type BakeEnv, type BakeFailure, bakeSlide } from './bake.ts';
 import { slideOf, square, textBox } from './frame.test-util.ts';
 import { FontResolver, installFontEnv, LEGACY_FONT_ENV } from './text/fonts.ts';
-import {
-  PLAIN_PAINTER,
-  registerGlyphPainter,
-  registerGlyphPainterLoader,
-  registerWordArtLoader,
-} from './text/paint.ts';
+import { PLAIN_PAINTER, registerGlyphPainter } from './text/paint.ts';
+import { registerGlyphPainterLoader } from './text/painterLoaders.ts';
+import { registerWordArtLoader } from './text/warpLoader.ts';
 
 /*
  * B3 WordArt, the bake's stale-picture guard (spec-b3-wordart §5 risk (b)): a slide holding a warped text is never
