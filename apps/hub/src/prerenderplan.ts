@@ -7,7 +7,9 @@ import { WHOLE_BACKGROUND_ANCHORS } from '@ordo/importers/pptx-core.ts';
  * `planRecord`), so an edit that adds a step box or moves an object over a live one would leave the stored live set
  * stale: the keys job then gives the slide no key (`liveSetHolds`), and it is drawn live, safe but without its picture.
  * A save re-plans, with the one writer (`planRecord`, gate on), the inline record of:
- * - every slide that already carries one (ours only: a slide file, `tail`, `chosen` are left alone by `planRecord`);
+ * - every slide that already carries one (ours only: a slide file, `tail`, `chosen` are left alone by `planRecord`); a
+ *   B1 record (an empty live set) is re-planned only into one with a live set (a moving part was added), never
+ *   dropped or refreshed, so a B1 slide is saved as 0.13.0 saves it;
  * - a slide without one that shares its object ids, in order, with a slide that carries one (a reveal sibling: B4's
  *   Split reveal copies keep the object ids, so each step gets the record its first step has).
  * Nothing else is planned: a slide never planned keeps today's rule (only an import gives a record). Pure; never
@@ -49,6 +51,9 @@ export function replanOnSave(
           if (!k || !recorded.has(k)) return s;
         }
         const next = planRecord(s, opts);
+        // A B1 record (no live set) only ever gains a live set here: a save that would drop or merely refresh it is
+        // today's save (the slide as sent), so B1's pictures and keys are as 0.13.0 makes them.
+        if (s.prerender && !s.prerender.live?.length && !next.prerender?.live?.length) return s;
         if (next !== s) secChanged = true;
         return next;
       });

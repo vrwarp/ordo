@@ -68,6 +68,21 @@ describe('replanOnSave', () => {
     });
   });
 
+  it('a B1 record (no live set) is saved as it came unless the slide gained a moving part (B1 save kept)', () => {
+    // Found at the B2-B5 integration (e2e prerender.spec.ts S7c and Q2): a save re-planned a B1 record on a light slide
+    // away, so an edited pictured slide got no new picture key. A B1 record only ever gains a live set at a save.
+    const light = {
+      id: 'l',
+      objects: [steps('t', box(100, 300, 1600, 400))].map((o) => ({ ...o, paras: [] })),
+      prerender: { why: ['count'], live: [] },
+    } as unknown as Slide;
+    const p = pres([light]);
+    expect(replanOnSave(p, opts)).toBe(p);
+    const b1 = planRecord({ id: 'a', objects: rects(300) } as Slide, { anchored: false });
+    const shrunk = { ...b1, objects: b1.objects.slice(0, 2) };
+    expect(slidesOf(replanOnSave(pres([shrunk]), opts))[0]).toBe(shrunk);
+  });
+
   it('a reveal sibling (same object ids, no record) is planned; an unrelated slide without a record is not', () => {
     const first = planRecord({ id: 'a', objects: [...rects(300), steps()] } as Slide, { anchored: true });
     const sibling = {

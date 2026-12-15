@@ -44,8 +44,10 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
 5. **Save.** `PUT /presentations/:id` re-plans (`replanOnSave`, plan 4.2.4) the inline record of every slide that
    carries one, and of a slide without one that has the same object ids in the same order as one that does (a reveal
    sibling: B4's Split reveal copies keep the ids), with the hub's answer. An edit that adds a step box or moves an
-   object over the live set is saved with the live set it is due, never a stale one. Only while the switch is on; off,
-   the body is saved as sent. The size is the JSON size (the importer measures the stored form): a slide within a few
+   object over the live set is saved with the live set it is due, never a stale one. A B1 record (an empty live set)
+   is only ever re-planned into one with a live set (a moving part was added); otherwise it is saved as sent, so a B1
+   slide's record and key are as 0.13.0 keeps them (found at the B2-B5 integration: e2e prerender.spec.ts S7c and Q2).
+   Only while the switch is on; off, the body is saved as sent. The size is the JSON size (the importer measures the stored form): a slide within a few
    bytes of 64 KiB may gain or lose its `bytes` reason at a save, which only moves it between picture and live draw.
 6. **Switch.** `ORDO_PRERENDER_MOVING` (`auto` | `on` | `off`, auto = `PRERENDER_ANCHORED`, now true), effective only
    under `ORDO_PRERENDER` (`movingOn`). The hub tells operators `prerender.moving` in `GET /capabilities`. Every writer
