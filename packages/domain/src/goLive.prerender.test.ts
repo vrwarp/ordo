@@ -11,7 +11,7 @@ import {
   screenFiles,
 } from './goLive.ts';
 import { PRERENDERS_MAX, ResolvedPlaylist } from './live.ts';
-import { SCREEN_PICTURE_MAX } from './prerender.ts';
+import { PRERENDER_ANCHORED, SCREEN_PICTURE_MAX } from './prerender.ts';
 import { type FileRef, type Media, type Presentation, type Slide, Slide as SlideSchema } from './schemas.ts';
 import type { SlideFileHead } from './slidefile.ts';
 import { GOLIVE_SLOW_BYTES, resolvedBytes } from './size.ts';
@@ -488,5 +488,77 @@ describe('screenFiles: the files a screen fetches, without pictures wider than i
     const kept = screenFiles(r, 1920);
     expect(kept).not.toBe(r.files);
     expect(JSON.stringify(r)).toBe(before);
+  });
+});
+
+describe('goLive: moving slides (B2, ResolveOptions.moving)', () => {
+  /** An inline whole slide with a live set (a step box), as B2's planRecord writes it. */
+  const moving = (id: string) =>
+    SlideSchema.parse({
+      id,
+      objects: [
+        {
+          id: `${id}-steps`,
+          type: 'text',
+          box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 },
+          text: 'one\ntwo',
+          paras: [{}, { hidden: true }],
+          style: DEFAULT_LYRIC_STYLE,
+        },
+      ],
+      prerender: { why: ['count'], live: [`${id}-steps`] },
+    });
+  /** The same with no live set (a B1 record). */
+  const still = (id: string) => SlideSchema.parse({ ...moving(id), prerender: { why: ['count'], live: [] } });
+  const both = () =>
+    inputs([pres('p', 'Deck', [moving('m'), still('s')])], {
+      prerenders: () => [
+        ...rows('m'),
+        ...rows('s'),
+        { slideId: 'm', key: OLD_KEY, size: 1920, file: fileRef(PIC_1080), standby: true },
+      ],
+      prerenderKeys: () => [KEY],
+    });
+  const resolve = (moving?: boolean) =>
+    resolvePlaylist(both(), 'pl', {
+      digest: localDigest,
+      prerenderOn: true,
+      ...(moving === undefined ? {} : { moving }),
+    });
+
+  it('off: no rows (stand-by rows too) and no W33 for a slide whose record has a live set; the still slide as before', () => {
+    const r = resolve(false);
+    expect((r.prerenders ?? []).map((x) => x.slideId)).toEqual(['s', 's']);
+    expect(r.degraded).toBeUndefined();
+    // Without its rows the moving slide is not counted pictureless either.
+    const none = resolvePlaylist(
+      inputs([pres('p', 'Deck', [moving('m')])], { prerenderKeys: () => [KEY] }),
+      'pl',
+      {
+        digest: localDigest,
+        prerenderOn: true,
+        moving: false,
+      },
+    );
+    expect(none.degraded).toBeUndefined();
+  });
+
+  it('on: its rows are listed and a moving slide without one is W33', () => {
+    const r = resolve(true);
+    expect((r.prerenders ?? []).filter((x) => x.slideId === 'm').length).toBe(3);
+    const none = resolvePlaylist(
+      inputs([pres('p', 'Deck', [moving('m')])], { prerenderKeys: () => [KEY] }),
+      'pl',
+      {
+        digest: localDigest,
+        prerenderOn: true,
+        moving: true,
+      },
+    );
+    expect((none.degraded ?? []).map((d) => degradedKind(d.reason))).toContain('picture');
+  });
+
+  it('not given: PRERENDER_ANCHORED decides', () => {
+    expect(resolve()).toEqual(resolve(PRERENDER_ANCHORED));
   });
 });

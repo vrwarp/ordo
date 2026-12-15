@@ -4,7 +4,7 @@ import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPla
 import { withSongTitleSlide } from './lyrics.ts';
 import { drawnShapeFileRefs } from './m9-readers.ts';
 import { type MissingKind, missingKinds, missingLabel } from './missing.ts';
-import { PRERENDER_ON, resolveDraw, SCREEN_PICTURE_MAX } from './prerender.ts';
+import { PRERENDER_ANCHORED, PRERENDER_ON, resolveDraw, SCREEN_PICTURE_MAX } from './prerender.ts';
 import {
   type SlidePlay,
   manifestFiles,
@@ -260,6 +260,12 @@ export type ResolveOptions = {
   pictures?: boolean;
   /** Whether to list the pages of slide files (tests; default `GOLIVE_SLIDE_PAGES`). */
   slidePages?: boolean;
+  /**
+   * B2 (ORDO_PRERENDER_MOVING, ADR 0018): whether the screens draw a slide whose inline record has a live set from
+   * its picture. false: such a slide lists no rows (stand-by rows too) and no picture line (W33): it is drawn live,
+   * as before B2. Not given: `PRERENDER_ANCHORED`. The hub passes its own answer.
+   */
+  moving?: boolean;
 };
 
 /**
@@ -351,6 +357,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     opts.prerenderOn ?? PRERENDER_ON,
     opts.pictures !== false,
     opts.slidePages ?? GOLIVE_SLIDE_PAGES,
+    opts.moving ?? PRERENDER_ANCHORED,
   );
   for (const f of geoms.files)
     files.push({ hash: f.hash, bytes: f.bytes, mime: f.mime } satisfies ManifestFile);
@@ -574,6 +581,7 @@ function geomFiles(
   prerenderOn: boolean,
   pictures = true,
   slidePages = GOLIVE_SLIDE_PAGES,
+  moving = PRERENDER_ANCHORED,
 ): Listed {
   const out: Listed = { files: [], unindexed: [], prerenders: [], keys: [], problems: [] };
   const presentations = resolved.presentations;
@@ -630,7 +638,9 @@ function geomFiles(
     const pre = s.prerender;
     if (pre) {
       let pictured = false;
-      for (const r of rows.get(p.id)?.get(s.id) ?? []) {
+      // B2 off: an inline record with a live set is drawn live, with no rows and no line (the slide-file form keeps its own rule).
+      const drawnLive = !moving && !pre.file && Array.isArray(pre.live) && pre.live.length > 0;
+      for (const r of drawnLive ? [] : (rows.get(p.id)?.get(s.id) ?? [])) {
         if (!isGeomFileRef(r.key) || !isGeomFileRef(r.file?.hash)) continue;
         if (!keys.has(r.key) && !r.standby) continue;
         if (out.prerenders.length >= PRERENDERS_MAX) break;
@@ -670,7 +680,7 @@ function geomFiles(
         }
       }
       // Offline (no file index: the operator PC from its cache) there are no picture rows to judge by: no line.
-      if (pictures && index && !pictured && inCue && resolveDraw(s, p.meta) === 'picture')
+      if (pictures && index && !drawnLive && !pictured && inCue && resolveDraw(s, p.meta) === 'picture')
         pictureLess.set(p.id, (pictureLess.get(p.id) ?? 0) + 1);
     }
     for (const ref of new Set([...drawnShapeFileRefs(s), ...(pre?.uses?.files ?? [])])) {
