@@ -156,6 +156,12 @@ export type PrerenderKeysTaskInput = {
    * whatever its rows: goLive lists none of them with the switch off, and an output before B2 refuses them).
    */
   moving?: boolean;
+  /**
+   * B3 WordArt and B5 Part B (plan §4.2 fix 6): false keys the warp drawn flat, or the picture drawn plain, as
+   * `drawnPart` does with the switch off. Absent: the build's switch (`WORDART_ON`, `PICTURE_FX_ON`).
+   */
+  wordart?: false;
+  pictureFx?: false;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -198,6 +204,8 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         mediaFile: (id) => s.media[id] ?? undefined,
         fonts,
         ...(s.scope ? { scope: s.scope } : {}),
+        ...(input.wordart === false ? { wordart: false } : {}),
+        ...(input.pictureFx === false ? { pictureFx: false } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });

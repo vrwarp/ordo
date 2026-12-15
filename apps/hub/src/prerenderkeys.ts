@@ -8,7 +8,8 @@
  *
  * `sig` is the digest of what produced a row: the stand-in (without the notes, timing and cues that never draw),
  * the file each drawn picture decodes and the faces of the slide's font chain (the families its head names, the
- * default face and the script fallbacks). Rows are additive per revision: a font or media change adds the new key
+ * default face and the script fallbacks), and a drawn-part switch (`WORDART_ON`, `PICTURE_FX_ON`) while it is off
+ * (plan §4.2 fix 6). Rows are additive per revision: a font or media change adds the new key
  * beside the old one, so a bake that started before the change still lands. The jobs (a font or picture change, a
  * writer that saved without keys, a library that starts with slides lacking rows) are paced one slide at a time
  * and never run while a service is live.
@@ -18,11 +19,13 @@ import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_FONT,
   drawnMediaIds,
+  PICTURE_FX_ON,
   type Presentation,
   SCRIPT_FALLBACK_FONTS,
   type Slide,
   slideMediaIds,
   stillFile,
+  WORDART_ON,
 } from '@ordo/domain';
 import { slideUses } from '@ordo/domain/prerender.ts';
 import type { Logger } from 'pino';
@@ -65,6 +68,14 @@ export type KeysOptions = {
    * keyed (in the pool, only while the set still fits the slide). Absent: never.
    */
   moving?: () => boolean;
+  /**
+   * B3 WordArt and B5 Part B (B2-B5 plan §4.2 fix 6): whether warps are drawn bent and pictures' reflections and inner
+   * shadows drawn (defaults `WORDART_ON`, `PICTURE_FX_ON`). Each is in the sig while off, and passed to the pool's key
+   * task, so a build that turns one off recomputes the rows `drawnPart` now gives instead of reusing those computed
+   * with it on (and back on, again). Injected by tests only.
+   */
+  wordart?: boolean;
+  pictureFx?: boolean;
 };
 
 type Pool = Pick<CpuPool, 'run'>;
@@ -237,8 +248,18 @@ export class PrerenderKeys {
     // B2: a live-set record's row depends on the switch and the kind too (a row kept from a run with the switch on must
     // not be reused with it off); nothing is added for any other slide, so B1's sigs are unchanged.
     const moving = !pre.file && pre.live.length > 0 ? { moving: this.movingOn(), kind: kind ?? null } : {};
+    // §4.2 fix 6: a switch of the drawn part that is off joins the sig (on, nothing is added: the sigs stay B1's).
+    const off = this.switchesOff();
     const sig = createHash('sha256')
-      .update(JSON.stringify({ slide: stable, media, faces, ...moving }))
+      .update(
+        JSON.stringify({
+          slide: stable,
+          media,
+          faces,
+          ...moving,
+          ...(Object.keys(off).length ? { off } : {}),
+        }),
+      )
       .digest('hex');
     return { slide, scope, head, media, sig, ...(kind ? { kind } : {}) };
   }
@@ -249,6 +270,14 @@ export class PrerenderKeys {
     } catch {
       return false;
     }
+  }
+
+  /** The drawn-part switches that are off, as the pool's key task takes them (`{}` while both are on). */
+  private switchesOff(): { wordart?: false; pictureFx?: false } {
+    return {
+      ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
+      ...((this.opts.pictureFx ?? PICTURE_FX_ON) ? {} : { pictureFx: false as const }),
+    };
   }
 
   private faces(): { family: string; hash: string; scope?: string }[] {
@@ -320,6 +349,7 @@ export class PrerenderKeys {
       slides,
       fonts: this.faces(),
       ...(this.movingOn() ? { moving: true } : {}),
+      ...this.switchesOff(),
     });
     const sigs = new Map(works.map((w) => [w.slide.id, w.sig]));
     const rows: PrerenderKeyRow[] = [];
