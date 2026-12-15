@@ -178,6 +178,8 @@ export type FontLoad = {
   hash: string;
   /** `Font.unicodeRange`: the CSS unicode-range of a subset or script face, for its FontFace (design/27 §10). */
   unicodeRange?: string;
+  /** `Font.scope`: a deck-embedded face, drawn only for that presentation's slides (B3 embedded fonts). */
+  scope?: string;
 };
 
 export type AssetJob =
@@ -209,6 +211,11 @@ export type AssetJob =
        * plain bitmap, the poster included.
        */
       video?: { objectId: string; slot: number; gen: number; w?: number; h?: number };
+      /**
+       * The presentation whose deck-embedded faces draw this slide (B3 embedded fonts, `withFontScope`): set only
+       * when one of its scoped faces is listed. Absent: the library's faces only.
+       */
+      fontScope?: string;
     }
   | { kind: 'image'; layer: number; key: string; hash: string; fit: 'contain' | 'cover'; cueIndex?: number }
   | { kind: 'lowerThird'; layer: number; key: string; text: string; look: Look }
@@ -538,5 +545,6 @@ export function fontLoads(fonts: Font[]): FontLoad[] {
     style: f.style,
     hash: f.file.hash,
     ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+    ...(f.scope ? { scope: f.scope } : {}),
   }));
 }

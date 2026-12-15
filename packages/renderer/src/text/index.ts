@@ -40,6 +40,7 @@ export {
   internalFamilyName,
   installFontEnv,
   metricCompatible,
+  withFontScope,
 } from './fonts.ts';
 export { WidthCache, canvasMeasurer, measurerFor } from './measure.ts';
 export { firstStrong, hasStrongRtl } from './bidi.ts';
