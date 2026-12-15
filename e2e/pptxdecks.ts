@@ -1330,3 +1330,91 @@ export function wholeDeck(dir: string, m: ProbeMedia): string {
   writeFileSync(file, zipParts(buildDeck({ slides, media })));
   return file;
 }
+
+// ---- the embedded font deck (B3 embedded fonts) -----------------------------------------------------------
+
+/** The face the deck embeds: DejaVu Sans Mono of the CI image (a family no library has under this name). */
+export const EMBEDDED_FONT = {
+  file: '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
+  family: 'Ordo Embedded Test',
+  /** A family neither the library nor the deck has: its text draws in ordo's default face. */
+  missing: 'Ordo Missing Test',
+  text: 'iiiiiiiiii',
+  pt: 96,
+} as const;
+
+/** An uncompressed EOT (v2.1) around a TrueType file, as PowerPoint stores an embedded face (`.fntdata`). */
+export function eotOf(ttf: Uint8Array, family: string): Buffer {
+  const fixed = Buffer.alloc(82);
+  fixed.writeUInt32LE(0x00020001, 8);
+  fixed[26] = 1;
+  fixed.writeUInt32LE(400, 28);
+  fixed.writeUInt16LE(0x504c, 34);
+  const name = (s: string, padded = true) => {
+    const b = Buffer.from(s, 'utf16le');
+    const h = Buffer.alloc(padded ? 4 : 2);
+    h.writeUInt16LE(b.length, padded ? 2 : 0);
+    return Buffer.concat([h, b]);
+  };
+  const head = Buffer.concat([
+    fixed,
+    name(family, false),
+    name('Regular'),
+    name('1'),
+    name(family),
+    name(''),
+  ]);
+  const out = Buffer.concat([head, Buffer.from(ttf)]);
+  out.writeUInt32LE(out.length, 0);
+  out.writeUInt32LE(ttf.length, 4);
+  return out;
+}
+
+/**
+ * Two slides on white, the same ten i's at 96 pt: slide 1 in the deck's embedded face (`EMBEDDED_FONT.family`,
+ * DejaVu Sans Mono wrapped as EOT in `ppt/fonts/font1.fntdata`, listed in `p:embeddedFontLst`), slide 2 in a family
+ * nobody has. With embedded fonts on, slide 1's i's are monospace (wide); slide 2's are the default face's.
+ */
+export function embeddedFontDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const e = EMBEDDED_FONT;
+  const slide = (family: string): SlideSpec => ({
+    bg: solidBg('FFFFFF'),
+    shapes: sp({
+      id: 2,
+      name: 'Embedded text',
+      x: 0.5 * IN,
+      y: 2 * IN,
+      cx: 12.33 * IN,
+      cy: 3 * IN,
+      txBox: true,
+      txBody: body(
+        para(
+          run(e.text, `sz="${e.pt * 100}"`, `${solid('000000')}<a:latin typeface="${family}"/>`),
+          'algn="ctr"',
+        ),
+      ).replace('<a:bodyPr/>', '<a:bodyPr wrap="none" anchor="ctr"/>'),
+    }),
+  });
+  const parts = buildDeck({ slides: [slide(e.family), slide(e.missing)] });
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const edit = (k: string, f: (s: string) => string) => parts.set(k, enc.encode(f(dec.decode(parts.get(k)))));
+  edit('ppt/presentation.xml', (x) =>
+    x.replace(
+      /(<p:sldSz)/,
+      `<p:embeddedFontLst><p:embeddedFont><p:font typeface="${e.family}"/><p:regular r:id="rId900"/></p:embeddedFont></p:embeddedFontLst>$1`,
+    ),
+  );
+  edit('ppt/_rels/presentation.xml.rels', (x) =>
+    x.replace(
+      '</Relationships>',
+      `<Relationship Id="rId900" Type="${NS_R}/font" Target="fonts/font1.fntdata"/></Relationships>`,
+    ),
+  );
+  edit('[Content_Types].xml', (x) =>
+    x.replace('</Types>', '<Default Extension="fntdata" ContentType="application/x-fontdata"/></Types>'),
+  );
+  parts.set('ppt/fonts/font1.fntdata', eotOf(new Uint8Array(readFileSync(e.file)), e.family));
+  return zip(parts, join(dir, 'Embedded font.pptx'));
+}

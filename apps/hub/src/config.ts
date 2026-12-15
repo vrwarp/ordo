@@ -100,8 +100,8 @@ export type HubConfig = {
   prerenderMoving: SwitchConfig;
   /**
    * ORDO_EMBEDDED_FONTS (B3): a deck's own embedded faces decoded at import and used for that deck only. `auto`
-   * follows pptx-scene's `EMBEDDED_FONTS_ON`. Read once at start (`embeddedFontsConfig`); nothing reads it yet (B3's
-   * fonts track does).
+   * follows pptx-scene's `EMBEDDED_FONTS_ON`. Read once at start (`embeddedFontsConfig`): the import decodes a deck's
+   * faces, and the library lists (`Library.embeddedFonts`), goLive and the picture keys see them, only while on.
    */
   embeddedFonts: SwitchConfig;
   /**

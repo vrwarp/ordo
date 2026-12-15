@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { opOrigin, type PresentationRec, slidesOf } from './editorhelpers.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import type { Pixels } from './png.ts';
-import { pictureTextDeck } from './pptxdecks.ts';
+import { EMBEDDED_FONT, embeddedFontDeck, pictureTextDeck } from './pptxdecks.ts';
 import { portOf } from './ports.ts';
 import {
   apiJson,
@@ -184,6 +184,72 @@ test('picture-filled text imported in the browser and by the hub draws its lette
       expect(box.y1 - box.y0, name).toBeGreaterThan(200);
       expect(red, `${name}: the dark red outline is drawn`).toBeGreaterThan(1000);
     }
+  } finally {
+    hub.kill();
+  }
+});
+
+/** Columns of a capture with ink (any channel darker than 128). */
+function inkColumns(px: Pixels): number {
+  let n = 0;
+  for (let x = 0; x < px.width; x++)
+    for (let y = 0; y < px.height; y++) {
+      const i = (y * px.width + x) * 4;
+      if (Math.min(px.data[i]!, px.data[i + 1]!, px.data[i + 2]!) < 128) {
+        n++;
+        break;
+      }
+    }
+  return n;
+}
+
+test('embedded font draws with its deck’s face (B3)', async ({ context }) => {
+  test.setTimeout(300_000);
+  const out = join(OUT, 'embedded');
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const deck = embeddedFontDeck(join(out, 'deck'));
+  const hub = await liteHub(PORT, 'on', { ORDO_EMBEDDED_FONTS: 'on' });
+  try {
+    const a = await hubApi(PORT);
+    const job = await importPptx(a, deck);
+    const log = (await apiJson<Job>(a, `jobs/${job.id}`)).log.join('\n');
+    expect(log).toMatch(/1 embedded face\(s\) used/);
+    const p = await apiJson<PresentationRec>(a, `presentations/${job.result!.presentationId}`);
+    // The face is the presentation's: listed with its scope, never as a library family.
+    const fonts = await apiJson<{ family: string; scope?: string }[]>(a, 'fonts');
+    expect(fonts.filter((f) => f.family === EMBEDDED_FONT.family).map((f) => f.scope)).toEqual([p.id]);
+    // The import report counts the family as present (no "upload a font" prompt for it); the other is missing.
+    const missing = (job.result as { missingFonts?: string[] }).missingFonts ?? [];
+    expect(missing).not.toContain(EMBEDDED_FONT.family);
+    expect(missing).toContain(EMBEDDED_FONT.missing);
+
+    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+      post: { name: 'Embedded', items: [{ id: 'e', kind: 'presentation', presentationId: p.id }] },
+    });
+    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
+    const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
+    const w = await roleWindow(context, PORT, audience, { width: 1920, height: 1080 }, 'renderer=webgpu');
+    await cacheReady(w);
+    const width: Record<number, number> = {};
+    for (const cue of [0, 1]) {
+      await liveEvent(a, { k: 'go', cueIndex: cue, at: Date.now() });
+      await settledOn(w, cue);
+      await expect
+        .poll(
+          async () => {
+            width[cue] = inkColumns(await capture(w, join(out, `audience-${cue}.png`)));
+            return width[cue];
+          },
+          { timeout: 20_000, intervals: [300, 600, 1000] },
+        )
+        .toBeGreaterThan(0);
+    }
+    console.log(`embedded face: ${width[0]} ink columns; default face: ${width[1]}`);
+    // DejaVu Sans Mono's i is 0.6 em wide with a long foot and serif; the default face's is a thin stem: the
+    // embedded face's ten i's cover several times the columns.
+    expect(width[0]!).toBeGreaterThan(2 * width[1]!);
   } finally {
     hub.kill();
   }
