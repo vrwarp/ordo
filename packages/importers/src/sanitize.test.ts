@@ -7,7 +7,7 @@ import {
   type TextObject,
   type TextRun,
 } from '@ordo/domain';
-import { IMPORT_LIMITS, cutText, sanitizePresentation } from './sanitize.ts';
+import { IMPORT_LIMITS, cutText, sanitizeObject, sanitizePresentation } from './sanitize.ts';
 
 /**
  * design/27 §3.2 and §14.7: runs and paragraph styles are cut together with the text, so whatever an
@@ -698,5 +698,44 @@ describe('sanitize: runs and paragraph styles are cut with the text', () => {
         lineSpacing: 13.2, // max 13.2
       });
     });
+  });
+});
+
+describe('sanitize: a picture reflection and inner shadow (B5 Part B)', () => {
+  const img = (extra: Record<string, unknown>) =>
+    ({
+      id: 'p',
+      type: 'image',
+      box: { x: 0, y: 0, w: 100, h: 100, rotation: 0 },
+      mediaId: 'm',
+      fit: 'stretch',
+      opacity: 1,
+      radius: 0,
+      ...extra,
+    }) as unknown as SlideObject;
+
+  it('bounds lengths, shares and colour; NaN, 1e9 and a negative alpha never pass', () => {
+    const o = sanitizeObject(
+      img({
+        reflection: { dist: 1e9, blur: Number.NaN, stA: -0.5, stPos: 2, endA: 0.2, endPos: 0.5 },
+        innerShadow: { dx: 1e9, dy: -1e9, blur: Number.NaN, color: { r: 999, g: 0, b: 0, a: -1 } },
+      }),
+    ) as Extract<SlideObject, { type: 'image' }>;
+    expect(o.reflection).toEqual({ dist: 500, blur: 0, stA: 0, stPos: 1, endA: 0.2, endPos: 0.5 });
+    expect(o.innerShadow).toEqual({ dx: 500, dy: -500, blur: 0, color: { r: 255, g: 0, b: 0, a: 0 } });
+  });
+
+  it('drops a reflection that shows nothing, and absent fields stay absent', () => {
+    const none = sanitizeObject(
+      img({ reflection: { dist: 0, blur: 0, stA: 0, stPos: 0, endA: 0, endPos: 0.5 } }),
+    );
+    expect(none).not.toHaveProperty('reflection');
+    const zero = sanitizeObject(
+      img({ reflection: { dist: 0, blur: 0, stA: 0.5, stPos: 0, endA: 0, endPos: 0 } }),
+    );
+    expect(zero).not.toHaveProperty('reflection');
+    const plain = sanitizeObject(img({}));
+    expect(plain).not.toHaveProperty('reflection');
+    expect(plain).not.toHaveProperty('innerShadow');
   });
 });
