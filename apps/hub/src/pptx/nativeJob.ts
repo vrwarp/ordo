@@ -761,7 +761,7 @@ class NativeImport {
     // Rule H: the scripts this hub measures table cells in with a face only its computer has (the faces it
     // resolved at start, awaited, and the library's list; no deck read): the pool task refuses a scene with a
     // table cell in one of them.
-    const only = systemOnlyScripts((await this.deps.systemFaces?.ready) ?? [], this.deps.lib.listFonts());
+    const only = systemOnlyScripts((await this.deps.systemFaces?.ready) ?? [], this.deps.lib.libraryFonts());
     this.checkCancelled();
     let checked: ClientSceneTaskOutput;
     try {

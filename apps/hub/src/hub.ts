@@ -120,7 +120,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   const log = createLogger({ level: cfg.logLevel, stdout: cfg.logToStdout, ring });
 
   const db = openDb(join(cfg.dataDir, 'ordo.db'));
-  const lib = new Library(db, { timeZone: cfg.timeZone });
+  const lib = new Library(db, { timeZone: cfg.timeZone, embeddedFonts: cfg.embeddedFonts.on });
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): the routes that store a file ask it; measured now and every 30 s.
@@ -331,7 +331,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
         audio: s.audio,
         general: s.general,
         logo,
-        fonts: outputFonts(lib.listFonts(), s.looks, (f) => lib.namesFontFamily(f)),
+        fonts: outputFonts(lib.libraryFonts(), s.looks, (f) => lib.namesFontFamily(f)),
       };
     },
   });

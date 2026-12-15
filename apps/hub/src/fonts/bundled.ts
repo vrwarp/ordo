@@ -291,7 +291,7 @@ export async function registerBundledFonts(
 ): Promise<BundledResult> {
   const { lib, store, log } = deps;
   const result: BundledResult = { registered: 0, unchanged: 0, kept: 0, removed: 0, missing: [] };
-  const rows = new Map(lib.listFonts().map((f) => [keyOf(f), f]));
+  const rows = new Map(lib.libraryFonts().map((f) => [keyOf(f), f]));
   const changes: Change[] = [];
   const release: string[] = [];
   const paths = await locate(dir, list);

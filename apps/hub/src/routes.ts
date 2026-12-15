@@ -772,6 +772,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     lib.db.prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ?`).run(id);
     await hub.prerenders.forget(id);
     lib.emit([{ kind: 'presentation', id, deleted: true }]);
+    await hub.fonts.dropScoped(id);
     return reply.code(204).send();
   });
   route('GET', '/presentations/:id/revisions', 'edit', 'light', async (req) => {

@@ -122,13 +122,31 @@ export class FontService {
 
   async remove(id: string): Promise<Font | undefined> {
     // Bundled faces come back at the next start and outputs rely on them (design/27 §10): not deletable.
-    if (this.lib.getFont(id)?.source === 'bundled')
+    const row = this.lib.getFont(id);
+    if (row?.source === 'bundled')
       throw new HttpError(409, 'bundled_font', 'This font is bundled with ordo and cannot be deleted');
+    // A deck-embedded face goes with its presentation only (B3 fonts; `dropScoped`).
+    if (row?.scope)
+      throw new HttpError(409, 'embedded_font', 'This font is embedded in a presentation and goes with it');
     const f = this.lib.deleteFont(id);
     if (!f) return undefined;
     this.lib.emit([{ kind: 'font', id, deleted: true }]);
     await this.store.release(f.file.hash);
     return f;
+  }
+
+  /**
+   * Delete a presentation's deck-embedded faces (its deletion, or a re-import's faces it no longer has: those not in
+   * `keep`) and release their files when nothing else names them (a file shared with a library upload or another
+   * deck stays). Whatever ORDO_EMBEDDED_FONTS says: the rows are the presentation's.
+   */
+  async dropScoped(presentationId: string, keep: ReadonlySet<string> = new Set()): Promise<number> {
+    const gone = this.lib.scopedFonts(presentationId).filter((f) => !keep.has(f.id));
+    if (!gone.length) return 0;
+    for (const f of gone) this.lib.deleteFont(f.id);
+    this.lib.emit(gone.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
+    for (const h of new Set(gone.map((f) => f.file.hash))) await this.store.release(h);
+    return gone.length;
   }
 
   queueGoogle(family: string) {
@@ -187,7 +205,7 @@ export class FontService {
    */
   private async dropStaleGoogle(family: string, keep: Set<string>): Promise<number> {
     const stale = this.lib
-      .listFonts()
+      .libraryFonts()
       .filter((f) => f.source === 'google' && f.family === family && !keep.has(f.id));
     if (!stale.length) return 0;
     for (const f of stale) this.lib.deleteFont(f.id);

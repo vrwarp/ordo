@@ -133,7 +133,7 @@ export async function createLibraryProcess(
   logSwitch(cfg.embeddedFonts, 'ORDO_EMBEDDED_FONTS', log);
 
   const db = openDb(join(cfg.dataDir, 'ordo.db'));
-  const lib = new Library(db, { timeZone: cfg.timeZone });
+  const lib = new Library(db, { timeZone: cfg.timeZone, embeddedFonts: cfg.embeddedFonts.on });
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): only this process stores files, so only this process asks it.
@@ -289,7 +289,7 @@ export async function createLibraryProcess(
     return {
       settings,
       // What outputs receive through their config: every face but the CJK fallbacks (design/27 §10).
-      fonts: outputFonts(lib.listFonts(), settings.looks, (f) => lib.namesFontFamily(f)),
+      fonts: outputFonts(lib.libraryFonts(), settings.looks, (f) => lib.namesFontFamily(f)),
       logo: logoId ? lib.media.get(logoId) : undefined,
       // Everything up to this library sequence is in this copy (the live proxy's read-your-writes barrier).
       seq: lib.seq(),
