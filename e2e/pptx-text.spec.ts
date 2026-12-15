@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { opOrigin, type PresentationRec, slidesOf } from './editorhelpers.ts';
+import { editorReady, opOrigin, type PresentationRec, slidesOf } from './editorhelpers.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import type { Pixels } from './png.ts';
 import { CONVERTER_VERSION } from '../packages/pptx-scene/src/version.ts';
@@ -289,6 +289,62 @@ test('WordArt is drawn bent', async ({ context, page }) => {
       )
       .toBe(true);
     console.log(`WordArt: top-left corner ink ${got.corner}, peak ink ${got.peak}, base ink ${got.base}`);
+
+    // The operator's thumbnail of the slide is bent too (owner, 2026-12-15: "bent on desktop now"): this page is a
+    // desktop's, so its thumbnails come from the WordArt thumbnail worker (services/thumbs.ts thumbWorkerKind). The
+    // same three regions as fractions of the picture (a thumbnail is 320 px wide: the ink counts scale by 1/36).
+    await page.evaluate((pid) => {
+      location.hash = `#/edit/${encodeURIComponent(pid)}`;
+    }, p.id);
+    await editorReady(page, p.id);
+    const frac = (r: { x0: number; y0: number; x1: number; y1: number }) => ({
+      x0: r.x0 / 1920,
+      y0: r.y0 / 1080,
+      x1: r.x1 / 1920,
+      y1: r.y1 / 1080,
+    });
+    const thumbRegions = [region(0, 0, 0.15, 0.15), region(0.4, 0, 0.6, 0.2), region(0, 0.8, 0.2, 1)].map(
+      frac,
+    );
+    const thumb = page.locator('.ed-slide-card').first().locator('.ed-slide-thumb-wrap img');
+    let tgot = [-1, 0, 0];
+    try {
+      await expect
+        .poll(
+          async () => {
+            tgot = await thumb.evaluate(async (img: HTMLImageElement, rs) => {
+              await img.decode().catch(() => undefined);
+              const c = document.createElement('canvas');
+              c.width = img.naturalWidth;
+              c.height = img.naturalHeight;
+              const g = c.getContext('2d');
+              if (!g || !c.width) return [-1, 0, 0];
+              g.drawImage(img, 0, 0);
+              const d = g.getImageData(0, 0, c.width, c.height).data;
+              return rs.map((r) => {
+                let n = 0;
+                for (let y = Math.round(r.y0 * c.height); y < Math.round(r.y1 * c.height); y++)
+                  for (let x = Math.round(r.x0 * c.width); x < Math.round(r.x1 * c.width); x++) {
+                    const i = (y * c.width + x) * 4;
+                    if (Math.min(d[i]!, d[i + 1]!, d[i + 2]!) < 128) n++;
+                  }
+                return n;
+              });
+            }, thumbRegions);
+            return tgot[0] === 0 && tgot[1]! > 5 && tgot[2]! > 5;
+          },
+          {
+            timeout: 30_000,
+            intervals: [300, 600, 1000],
+            message: "the slide's thumbnail draws the WordArt bent",
+          },
+        )
+        .toBe(true);
+    } finally {
+      console.log(
+        `WordArt thumbnail: top-left corner ink ${tgot[0]}, peak ink ${tgot[1]}, base ink ${tgot[2]}`,
+      );
+    }
   } finally {
     hub.kill();
   }
