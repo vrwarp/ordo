@@ -187,7 +187,9 @@ import {
   type EmittedRaster,
   type EmittedRasterInfo,
   emitRaster,
+  type PutBackResult,
   type RasterGeometry,
+  type RasterPutBack,
   type RasterRegistry,
   rasterRegistry,
   type RegisteredRaster,
@@ -303,6 +305,12 @@ export interface EmitOptions {
   rasterGeometry?: RasterGeometry;
   /** Q53, `convertDeck`'s: the recipes of the whole call (its slides are emitted one by one). */
   rasterRegistry?: RasterRegistry;
+  /**
+   * B5 Part A ("Make shapes editable", Q62, Q91): the stored picture of shapes to write as its put-back objects
+   * (`raster-emit.ts` `RasterPutBack`), with `rasters` 'plan'. The hub's put-back job converts one slide with it;
+   * every other run stays a picture placeholder, which the job never stores. `EmittedSlide.putBack` says what came of it.
+   */
+  rasterPutBack?: RasterPutBack;
   /** Solid backgrounds cover the whole 1920x1080 frame instead of the slide area (default true). */
   extendBackgrounds?: boolean;
   /**
@@ -399,6 +407,8 @@ export interface EmittedSlide {
   rasterInfo?: EmittedRasterInfo;
   /** Q53: the words of the pictured shapes (bottom first, cut at `RASTER_WORDS_MAX`), for the slide's imported text. */
   rasterWords?: string;
+  /** B5 Part A: what became of `EmitOptions.rasterPutBack` on this slide; absent when no run matched it. */
+  putBack?: PutBackResult;
   /**
    * M9 (`decor-conv`, decisions.md "Slow-to-draw elements"): what the client bakes into the slide's
    * decoration plates (`decor.ts` `platePlan`: the static decoration stack and the objects above it with
@@ -556,6 +566,7 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
             raster: (recipe, hash) => rasters.add(recipe, hash),
             rasters: [],
             ...(opts.rasterGeometry ? { rasterGeometry: opts.rasterGeometry } : {}),
+            ...(opts.rasterPutBack ? { putBack: opts.rasterPutBack } : {}),
           }
         : {}),
       mediaPart,
@@ -619,6 +630,7 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       ...(ctx.rasters?.length ? { rasters: ctx.rasters } : {}),
       ...(rasterInfo ? { rasterInfo } : {}),
       ...(rasterWords ? { rasterWords } : {}),
+      ...(ctx.putBackResult ? { putBack: ctx.putBackResult } : {}),
       ...(plate ? { plate } : {}),
     };
   });

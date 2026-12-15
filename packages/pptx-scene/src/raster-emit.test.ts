@@ -759,3 +759,107 @@ describe('emitRaster with a wide compile (the injected seam, wired at step 6-0)'
     expect(cut.paths![0]!.cmds).toHaveLength(1_001);
   });
 });
+
+describe('emitRaster: put back for "Make shapes editable" (B5 Part A, Q62, Q91)', () => {
+  const run2 = () => {
+    resetIds();
+    const els = [
+      candEl({ box: [1, 1, 0.5, 0.5], cost: 300 }),
+      candEl({ box: [1.6, 1, 0.5, 0.5], cost: 400 }),
+    ];
+    return plan(els).runs[0]!;
+  };
+  /** The provenance a first emission stores for the run (its hash prefix and refs). */
+  const stored = () => {
+    const r = rig();
+    expect(emitRaster(r.ctx, run2(), r.out, r.emitOne)).toBe(true);
+    return (r.out[0] as ImageObject).origin!.raster!;
+  };
+
+  it('matched by its hash: writes the put-back objects in place of the picture and registers no recipe', () => {
+    const prov = stored();
+    const r = rig();
+    const ctx: RasterEmitCtx = { ...r.ctx, putBack: { h: prov.h!, n: prov.n!, from: prov.from! } };
+    expect(emitRaster(ctx, run2(), r.out, r.emitOne)).toBe(true);
+    expect(r.recipes.size).toBe(0);
+    expect(r.out.map((o) => o.type)).toEqual(['shape', 'shape']);
+    expect(r.out.every((o) => !o.locked)).toBe(true);
+    expect(r.out.map((o) => o.origin?.role)).toEqual(['shape', 'shape']);
+    expect(ctx.putBackResult).toEqual({ ids: r.out.map((o) => o.id), shapes: 2 });
+  });
+
+  it('matched by its refs when the hash differs (a converter change), with the same count and source', () => {
+    const prov = stored();
+    const r = rig();
+    const ctx: RasterEmitCtx = {
+      ...r.ctx,
+      putBack: { h: '0'.repeat(16), n: prov.n!, from: prov.from!, ...(prov.refs ? { refs: prov.refs } : {}) },
+    };
+    expect(prov.refs).toBeDefined();
+    expect(emitRaster(ctx, run2(), r.out, r.emitOne)).toBe(true);
+    expect(ctx.putBackResult).toMatchObject({ shapes: 2 });
+    // Another count does not match by refs.
+    const r2 = rig();
+    const ctx2: RasterEmitCtx = {
+      ...r2.ctx,
+      putBack: { h: '0'.repeat(16), n: 3, from: prov.from!, refs: prov.refs! },
+    };
+    expect(emitRaster(ctx2, run2(), r2.out, r2.emitOne)).toBe(true);
+    expect(ctx2.putBackResult).toBeUndefined();
+    expect(r2.out.map((o) => o.type)).toEqual(['image']);
+  });
+
+  it('Q91: a run with a shape over the limits keeps its picture and says so', () => {
+    resetIds();
+    const els = [
+      candEl({ box: [1, 1, 0.5, 0.5], cost: 300 }),
+      candEl({ box: [1.6, 1, 0.5, 0.5], cost: 9_000, limit: true }),
+    ];
+    const geometry: RasterGeometry = { compile: compileGeom, build: buildGeom };
+    const first = rig();
+    expect(
+      emitRaster({ ...first.ctx, rasterGeometry: geometry }, plan(els).runs[0]!, first.out, first.emitOne),
+    ).toBe(true);
+    const prov = (first.out[0] as ImageObject).origin!.raster!;
+    resetIds();
+    const again = [
+      candEl({ box: [1, 1, 0.5, 0.5], cost: 300 }),
+      candEl({ box: [1.6, 1, 0.5, 0.5], cost: 9_000, limit: true }),
+    ];
+    const r = rig();
+    const ctx: RasterEmitCtx = {
+      ...r.ctx,
+      rasterGeometry: geometry,
+      putBack: { h: prov.h!, n: prov.n!, from: prov.from! },
+    };
+    expect(emitRaster(ctx, plan(again).runs[0]!, r.out, r.emitOne)).toBe(true);
+    expect(ctx.putBackResult).toEqual({ refused: 'limit' });
+    expect(r.out.map((o) => o.type)).toEqual(['image']);
+  });
+
+  it('a run that does not match stays a picture and leaves no result', () => {
+    const r = rig();
+    const ctx: RasterEmitCtx = { ...r.ctx, putBack: { h: 'f'.repeat(16), n: 2, from: 'slide' } };
+    expect(emitRaster(ctx, run2(), r.out, r.emitOne)).toBe(true);
+    expect(r.out.map((o) => o.type)).toEqual(['image']);
+    expect(ctx.putBackResult).toBeUndefined();
+  });
+});
+
+describe('sameRefs', () => {
+  it('compares encoded refs triple by triple', async () => {
+    const { sameRefs } = await import('./raster.ts');
+    expect(sameRefs([[2, 0, 3]], [[2, 0, 3]])).toBe(true);
+    expect(sameRefs([[2, 0, 3]], [[2, 0, 4]])).toBe(false);
+    expect(
+      sameRefs(
+        [[2, 0, 3]],
+        [
+          [2, 0, 3],
+          [9, 1, 1],
+        ],
+      ),
+    ).toBe(false);
+    expect(sameRefs(undefined, [[2, 0, 3]])).toBe(false);
+  });
+});

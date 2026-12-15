@@ -74,7 +74,9 @@ export { DECOR_PREFIX, type PlatePlan, platePlan } from './decor.ts';
 export type {
   EmittedRaster,
   EmittedRasterInfo,
+  PutBackResult,
   RasterGeometry,
+  RasterPutBack,
   RasterRegistry,
   RegisteredRaster,
 } from './raster-emit.ts';

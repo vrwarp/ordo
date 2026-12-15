@@ -56,6 +56,7 @@ import {
   commandCost,
   encodePath,
   encodeRefs,
+  sameRefs,
   hashOfBytes,
   pathListOf,
   RASTER_DENSITY,
@@ -147,6 +148,13 @@ export interface RasterEmitCtx {
   pairGroup?: () => number | undefined;
   /** Told why a run could not be made (a short word: the report counts them). */
   rasterFailed?: (reason: string) => void;
+  /**
+   * B5 Part A ("Make shapes editable", Q62): the run to write as its put-back objects instead of its picture, named
+   * by a stored picture's provenance (`RasterPutBack`). Set by the hub's put-back job only.
+   */
+  putBack?: RasterPutBack;
+  /** B5 Part A: what became of `putBack` on this slide; undefined when no run matched it. */
+  putBackResult?: PutBackResult;
 }
 
 /** A recipe the call registered: its placeholder media id, hash, canonical size and the recipe itself. */
@@ -215,6 +223,22 @@ export interface RasterProvenance {
   from: 'slide' | 'layout' | 'master';
   refs?: [number, number, number][];
 }
+
+/**
+ * B5 Part A: the stored picture of shapes a put-back conversion turns back into shapes, from its provenance
+ * (`RasterProvenance`): the first 16 hex characters of its recipe hash, its member count, its source, and the
+ * members' references when it has them. A run matches by the hash, or by the references (same count and source)
+ * when a converter change moved the hash.
+ */
+export interface RasterPutBack {
+  h: string;
+  n: number;
+  from: 'slide' | 'layout' | 'master';
+  refs?: [number, number, number][];
+}
+
+/** What a put-back conversion did: the ids of the objects written in the picture's place, or why none (Q91). */
+export type PutBackResult = { ids: string[]; shapes: number } | { refused: 'limit' };
 
 // ── Reading a custom geometry past the converter's limits ───────────────────────────────────────────────────
 
@@ -591,6 +615,23 @@ export function emitRaster(
   }
   if (bytes.length > RASTER_RUN.bytes) return fail('recipe-bytes');
   const hash = hashOfBytes(bytes);
+  const pb = ctx.putBack;
+  if (
+    pb &&
+    (hash.slice(0, 16) === pb.h ||
+      (pb.refs !== undefined &&
+        run.members.length === pb.n &&
+        run.from === pb.from &&
+        sameRefs(encodeRefs(run.refs), pb.refs)))
+  ) {
+    // Q91, all or nothing: a member over the converter's limits ('box') keeps the whole run a picture.
+    if (run.members.some((m) => m.candidate && m.form === 'box')) ctx.putBackResult = { refused: 'limit' };
+    else {
+      out.push(...putBack);
+      ctx.putBackResult = { ids: putBack.map((o) => o.id), shapes: run.members.length };
+      return true;
+    }
+  }
   const placeholder = rasterPlaceholder(hash);
   const id = ctx.raster(recipe, hash);
   if (id === undefined) return fail('budget');
