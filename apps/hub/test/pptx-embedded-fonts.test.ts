@@ -165,5 +165,11 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     const without = await zipDeck(buildDeck({ slides: [{}] }), dir, 'none.pptx');
     expect(await importEmbeddedFonts({ ...common, deck: without })).toEqual([]);
     expect(on.lib.scopedFonts('pres-bound')).toEqual([]);
+    // A presentation frozen in the live session: its faces are left exactly as they are (nothing written or dropped).
+    const again: Font[] = await importEmbeddedFonts(common);
+    const frozen = await importEmbeddedFonts({ ...common, deck: without, locked: () => true });
+    expect(frozen.map((f) => f.id)).toEqual(again.map((f) => f.id));
+    expect(on.lib.scopedFonts('pres-bound').map((f) => f.id)).toEqual(again.map((f) => f.id));
+    expect(lines.join('\n')).toMatch(/live session/);
   });
 });

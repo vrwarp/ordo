@@ -46,6 +46,8 @@ export type EmbeddedFontsArgs = {
   log: (level: 'info' | 'warn', line: string) => void;
   /** Tests: a smaller decoded bound. */
   decodedBytes?: number;
+  /** Whether the presentation is frozen in the live session (ADR 0007): its faces are then left as they are. */
+  locked?: (presentationId: string) => boolean;
 };
 
 /** The embedded faces the deck lists (pool task `pptx-font-refs` over the structure parts). */
@@ -78,6 +80,11 @@ async function refsOf(a: EmbeddedFontsArgs): Promise<EmbeddedFontRef[]> {
  * import; the presentation's earlier scoped faces this import did not write are dropped, as a re-import of the deck).
  */
 export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]> {
+  // A live presentation's faces are on the outputs' manifest: nothing replaces or drops them during the service.
+  if (a.locked?.(a.presentationId)) {
+    a.log('info', 'embedded faces left as they are: the presentation is in the live session');
+    return a.lib.scopedFonts(a.presentationId);
+  }
   let refs: EmbeddedFontRef[];
   try {
     refs = await refsOf(a);

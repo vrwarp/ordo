@@ -629,6 +629,7 @@ class NativeImport {
       store: this.deps.store,
       pool: this.pool,
       signal: this.ctx.signal,
+      locked: (id) => this.deps.locked(id),
       log: (level, line) => {
         this.ctx.log(level === 'warn' ? `[warn] ${line}` : line);
         if (level === 'warn' || /face\(s\) used/.test(line)) this.log.add(level, line);
