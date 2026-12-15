@@ -43,6 +43,7 @@ function SlideMiniThumb({
     slide,
     {
       isSong: p.kind === 'song',
+      presentationId: p.id,
       bg,
       media,
       width: 480,

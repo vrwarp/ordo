@@ -83,8 +83,9 @@ export const M9_WRITES: ReadonlySet<M9Field> = new Set(
 export const PPTX_SHEETS = false;
 
 /**
- * B3 embedded fonts (MTX/EOT faces stored in a deck, decoded at import and used for that deck only): the default of
- * the hub's `ORDO_EMBEDDED_FONTS=auto` (`apps/hub/src/config.ts` `embeddedFontsConfig`). False until the fonts
- * track's switch commit, so this scaffolding changes nothing; nothing reads the hub's answer yet.
+ * B3 embedded fonts (EOT/MTX/ODTTF faces stored in a deck, decoded at import on the CPU pool and used for that deck
+ * only, `Font.scope`): the default of the hub's `ORDO_EMBEDDED_FONTS=auto` (`apps/hub/src/config.ts`
+ * `embeddedFontsConfig`). On since the fonts track's switch commit; `ORDO_EMBEDDED_FONTS=off` returns a hub to the
+ * import, lists and keys of before (scoped rows and files stay, unseen).
  */
-export const EMBEDDED_FONTS_ON = false;
+export const EMBEDDED_FONTS_ON = true;

@@ -1268,6 +1268,17 @@ export const Font = z.object({
   source: z.enum(['upload', 'google', 'bundled']),
   /** CSS `unicode-range` of a subset face (a Google Fonts subset), passed to `FontFace` (design/27 §10). */
   unicodeRange: z.string().max(4000).optional(),
+  /**
+   * A deck-embedded face (B3 embedded fonts, design/27 §10 M8): the presentation whose objects alone use it, written
+   * by the import that decoded it. Absent: a library face. A build before 0.14 strips it and uses the face as a
+   * library face (a fidelity change, nothing lost).
+   */
+  scope: Id.optional().catch(undefined),
+  /** The embedded face's OS/2 fsType and EOT subset flag (view-only rules come in a later round). */
+  embed: z
+    .object({ fsType: z.number().int().min(0).max(65_535), subset: z.boolean() })
+    .optional()
+    .catch(undefined),
 });
 export type Font = z.infer<typeof Font>;
 

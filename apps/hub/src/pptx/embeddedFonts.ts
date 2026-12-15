@@ -1,0 +1,201 @@
+/**
+ * A deck's embedded fonts at import (B3 embedded fonts; design/27 §10 M8): the faces `p:embeddedFontLst` lists are
+ * read from the stored deck, decoded on the CPU pool (task `eot`, `fonts/eot.ts`: EOT, MTX, ODTTF, plain sfnt; never
+ * on the event loop), stored content-addressed (two decks embedding one face share its file) and written as font rows
+ * scoped to the presentation (`Font.scope`, `Font.embed`): only that presentation's objects use them. Decoding happens
+ * here only, never at goLive: outputs fetch the stored files before GO like any library face.
+ *
+ * Bounds of an untrusted deck: at most `PPTX_LIMITS.fonts` parts, each at most `EOT_LIMITS.inBytes` read, at most
+ * `EMBEDDED_FONT_LIMITS.decodedBytes` decoded per import (a hard bound: faces past it are skipped and logged), two
+ * decodes at once. A face that fails is skipped with its reason; a failure never fails the import.
+ */
+import { readFile } from 'node:fs/promises';
+import type { Font } from '@ordo/domain';
+import { extractZip } from '@ordo/importers/zip-stream.ts';
+import { type EmbeddedFontRef, SLOT_FACE } from '@ordo/pptx-scene/deck.ts';
+import { errorMessage } from '../errors.ts';
+import { EOT_LIMITS } from '../fonts/eot.ts';
+import type { Library } from '../library.ts';
+import { type CpuPool, type CpuTasks, WorkerStartError } from '../pool.ts';
+import type { Store } from '../store.ts';
+import { FONT_PART } from './deckParts.ts';
+import { logSafe } from './report.ts';
+import { PPTX_LIMITS } from './shared.ts';
+
+const MiB = 1024 * 1024;
+
+export const EMBEDDED_FONT_LIMITS = {
+  /** Decoded bytes of one import's faces together: a hard bound (faces past it are skipped). */
+  decodedBytes: 256 * MiB,
+  /** Decodes at once on the pool. */
+  concurrent: 2,
+} as const;
+
+/** The deck parts that say which faces are embedded: the package and presentation relationships, the presentation. */
+const STRUCTURE =
+  /^(\[Content_Types\]\.xml|_rels\/\.rels|ppt\/presentation\.xml|ppt\/_rels\/presentation\.xml\.rels)$/i;
+
+export type EmbeddedFontsArgs = {
+  deck: string;
+  scratch: string;
+  presentationId: string;
+  lib: Library;
+  store: Store;
+  pool: Pick<CpuPool, 'run'>;
+  signal: AbortSignal;
+  log: (level: 'info' | 'warn', line: string) => void;
+  /** Tests: a smaller decoded bound. */
+  decodedBytes?: number;
+  /** Whether the presentation is frozen in the live session (ADR 0007): its faces are then left as they are. */
+  locked?: (presentationId: string) => boolean;
+};
+
+/** The embedded faces the deck lists (pool task `pptx-font-refs` over the structure parts). */
+async function refsOf(a: EmbeddedFontsArgs): Promise<EmbeddedFontRef[]> {
+  const fontParts = new Set<string>();
+  const zip = await extractZip(a.deck, {
+    dir: a.scratch,
+    nested: false,
+    distinct: true,
+    spill: () => false,
+    skip: (path) => {
+      // Font parts are only named here (a slot must name a part that exists); their bytes are read later.
+      if (FONT_PART.test(path)) {
+        fontParts.add(path);
+        return true;
+      }
+      return !STRUCTURE.test(path);
+    },
+    maxEntryBytes: PPTX_LIMITS.xmlPartBytes,
+    maxInMemoryBytes: 4 * PPTX_LIMITS.xmlPartBytes,
+    signal: a.signal,
+  });
+  // A deck without font parts embeds nothing: no pool call (the common case).
+  if (!fontParts.size) return [];
+  const parts = new Map<string, Uint8Array>(zip.files);
+  for (const k of fontParts) parts.set(k, new Uint8Array(0));
+  return a.pool.run('pptx-font-refs', { parts }, { signal: a.signal });
+}
+
+/**
+ * Import the deck's embedded faces for `presentationId`: the rows written (the presentation's scoped faces after the
+ * import; the presentation's earlier scoped faces this import did not write are dropped, as a re-import of the deck).
+ */
+export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]> {
+  // A live presentation's faces are on the outputs' manifest: nothing replaces or drops them during the service.
+  if (a.locked?.(a.presentationId)) {
+    a.log('info', 'embedded faces left as they are: the presentation is in the live session');
+    return a.lib.scopedFonts(a.presentationId);
+  }
+  let refs: EmbeddedFontRef[];
+  try {
+    refs = await refsOf(a);
+  } catch (e) {
+    if (a.signal.aborted) throw e;
+    a.log('warn', `embedded fonts not read: ${logSafe(errorMessage(e), 200)}`);
+    return [];
+  }
+  if (!refs.length) {
+    await dropScopedFaces(a, a.presentationId, new Set());
+    return [];
+  }
+  if (refs.length > PPTX_LIMITS.fonts) {
+    a.log(
+      'warn',
+      `${refs.length - PPTX_LIMITS.fonts} embedded face(s) past the ${PPTX_LIMITS.fonts} an import reads: not used`,
+    );
+    refs = refs.slice(0, PPTX_LIMITS.fonts);
+  }
+  const want = new Set(refs.map((r) => r.part));
+  const spilled = await extractZip(a.deck, {
+    dir: a.scratch,
+    nested: false,
+    distinct: true,
+    spill: () => true,
+    skip: (path) => !want.has(path),
+    maxEntryBytes: EOT_LIMITS.inBytes,
+    maxSpillBytes: Math.min(PPTX_LIMITS.spillBytes, PPTX_LIMITS.fonts * EOT_LIMITS.inBytes),
+    signal: a.signal,
+  });
+  const bound = a.decodedBytes ?? EMBEDDED_FONT_LIMITS.decodedBytes;
+  let decoded = 0;
+  const written: Font[] = [];
+  const notUsed = (r: EmbeddedFontRef, why: string) =>
+    a.log('info', `embedded face ${logSafe(r.typeface, 100)} (${r.slot}) not used: ${why}`);
+  let next = 0;
+  let poolDown = false;
+  const work = async () => {
+    while (next < refs.length) {
+      const r = refs[next++]!;
+      const file = spilled.onDisk.get(r.part);
+      if (!file) {
+        notUsed(r, 'size');
+        continue;
+      }
+      if (poolDown) {
+        notUsed(r, 'no worker');
+        continue;
+      }
+      if (decoded >= bound) {
+        notUsed(r, 'size (the import’s decoded fonts are at their bound)');
+        continue;
+      }
+      const buf = new Uint8Array(await readFile(file));
+      let out: CpuTasks['eot']['output'];
+      try {
+        out = await a.pool.run(
+          'eot',
+          { buf, part: r.part },
+          { signal: a.signal, transfer: [buf.buffer as ArrayBuffer] },
+        );
+      } catch (e) {
+        if (a.signal.aborted) throw e;
+        if (e instanceof WorkerStartError) poolDown = true;
+        notUsed(r, /timed out/i.test(errorMessage(e)) ? 'timeout' : logSafe(errorMessage(e), 120));
+        continue;
+      }
+      if ('refused' in out) {
+        notUsed(r, out.refused);
+        continue;
+      }
+      if (decoded + out.ttf.length > bound) {
+        decoded = bound;
+        notUsed(r, 'size (the import’s decoded fonts are at their bound)');
+        continue;
+      }
+      decoded += out.ttf.length;
+      const ref = await a.store.putBytes(out.ttf, { ext: 'ttf', mime: 'font/ttf', dir: 'fonts' });
+      const font = a.lib.upsertFont({
+        family: r.typeface,
+        ...SLOT_FACE[r.slot],
+        file: ref,
+        source: 'upload',
+        scope: a.presentationId,
+        embed: { fsType: out.fsType, subset: out.subset },
+      });
+      a.lib.emit([{ kind: 'font', id: font.id, entity: font }]);
+      written.push(font);
+    }
+  };
+  await Promise.all(Array.from({ length: EMBEDDED_FONT_LIMITS.concurrent }, work));
+  await dropScopedFaces(a, a.presentationId, new Set(written.map((f) => f.id)));
+  a.log('info', `${written.length} embedded face(s) used`);
+  return written;
+}
+
+/**
+ * Delete a presentation's scoped faces not in `keep` and release their files when nothing else names them (a file a
+ * library upload or another deck shares stays). The rows are the presentation's, whatever ORDO_EMBEDDED_FONTS says.
+ */
+export async function dropScopedFaces(
+  deps: { lib: Library; store: Store },
+  presentationId: string,
+  keep: ReadonlySet<string>,
+): Promise<number> {
+  const gone = deps.lib.scopedFonts(presentationId).filter((f) => !keep.has(f.id));
+  if (!gone.length) return 0;
+  for (const f of gone) deps.lib.deleteFont(f.id);
+  deps.lib.emit(gone.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
+  for (const h of new Set(gone.map((f) => f.file.hash))) await deps.store.release(h);
+  return gone.length;
+}

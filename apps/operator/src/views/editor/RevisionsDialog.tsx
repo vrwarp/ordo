@@ -14,7 +14,13 @@ function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
   const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
   const url = useThumb(
     slide,
-    { isSong: p.kind === 'song', media, bg: bgId ? stillHash(media(bgId)) : undefined, width: 320 },
+    {
+      isSong: p.kind === 'song',
+      presentationId: p.id,
+      media,
+      bg: bgId ? stillHash(media(bgId)) : undefined,
+      width: 320,
+    },
     true,
   );
   return (

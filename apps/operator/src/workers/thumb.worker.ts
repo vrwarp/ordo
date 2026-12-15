@@ -1,7 +1,14 @@
 /// <reference lib="webworker" />
 import type { Look, Rgba, Slide } from '@ordo/domain';
 import { isControl, startHeartbeat } from '@ordo/client';
-import { FontResolver, drawImageFit, drawSlide2D, fillColor, installFontEnv } from '@ordo/renderer';
+import {
+  FontResolver,
+  drawImageFit,
+  drawSlide2D,
+  fillColor,
+  installFontEnv,
+  withFontScope,
+} from '@ordo/renderer';
 import { glyphPaintersWanted } from '@ordo/renderer/text/painterLoaders.ts';
 // The outputs' slide prepare steps (geometry files, and what M9 registers): thumbnails draw what outputs draw.
 import { jobSlides, prepareSlides } from '../../../output/src/prepare/index.ts';
@@ -25,6 +32,8 @@ export type ThumbJob = {
   clear?: Rgba;
   /** Look previews: the following slide, for a look that shows it (the stage look). */
   nextSlide?: Slide;
+  /** The presentation whose deck-embedded faces draw the slide (B3; set when one of them is listed). */
+  fontScope?: string;
 };
 export type ThumbFont = {
   family: string;
@@ -33,6 +42,8 @@ export type ThumbFont = {
   /** The file's hash: read from the service-file cache when it is there. */
   hash: string;
   url: string;
+  /** `Font.scope`: a deck-embedded face, drawn only for its presentation (B3). */
+  scope?: string;
 };
 export type ThumbIn =
   /**
@@ -178,14 +189,16 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
     const b = await bitmap(job.bg);
     if (b) drawImageFit(ctx, b, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, 'cover');
   }
-  drawSlide2D(ctx, job.slide, {
-    scale,
-    look: job.look,
-    images: (id) => bms.get(id),
-    isSong: job.isSong,
-    presentationKind: job.presentationKind,
-    nextSlide: job.nextSlide,
-  });
+  withFontScope(job.fontScope, () =>
+    drawSlide2D(ctx, job.slide, {
+      scale,
+      look: job.look,
+      images: (id) => bms.get(id),
+      isSong: job.isSong,
+      presentationKind: job.presentationKind,
+      nextSlide: job.nextSlide,
+    }),
+  );
   const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
     : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 }));

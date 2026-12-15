@@ -135,8 +135,15 @@ const RECORDED = {
   // never wrote it before this track (`warpOf` was a stub), and with WORDART_ON off the painter does not apply and the
   // picture key leaves the warp out (`@ordo/domain` `drawnPart`). Every other object draws the same calls
   // (paint.hooks.test.ts pins the plain painter's). Recorded on the track's branch in the same commit.
-  // B2-B5 integration, after merging B3 WordArt onto B2 (same pixels): the two tracks' sources together, recorded once.
-  digest: '69233bb79f020080a8e1fb1d9951a6851ac893ef8ba9e68dc7f240afa4c705e8',
+  // B3 embedded fonts, track F (same pixels, PRERENDER_VERSION unchanged; plan §2.4): text/fonts.ts adds the
+  // resolver's scoped view (`scoped`, `withFontScope`) whose font strings put a deck-embedded face (`FontFile.scope`)
+  // first; `font()` for scope '' builds exactly the string of before, and no stored slide has a scoped face (none was
+  // ever written), so every picture a bake made keeps its pixels. bake.ts runs a drawing turn inside `withFontScope`
+  // only when `BakeOptions.fontScope` is given (a deck with a listed embedded face). Recorded on the track's branch;
+  // the integrator records the merged digest after the merge.
+  // B2-B5 integration, after merging B3 WordArt and B3 embedded fonts onto B2 (same pixels): the three tracks' sources
+  // together, recorded once.
+  digest: '83cbfc4adea196031ff99895ecdc627125efa0b13c05d2bcd6efbc2e8ce70e79',
 };
 
 /** The source without comments and layout. */

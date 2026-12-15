@@ -506,7 +506,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
   async function heavyKeys(input: PlanInput): Promise<Map<Slide, string> | undefined> {
     if (!deps.createKeysWorker) return undefined;
     const lib = input.library;
-    const wanted: Slide[] = [];
+    const wanted: { slide: Slide; scope: string }[] = [];
     const inputs = slideInputs(lib);
     for (const p of input.presentations) {
       if (!p || typeof p !== 'object' || recordSlides(p).length === 0) continue;
@@ -514,7 +514,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
       for (const slide of recordSlides(p)) {
         if (known.has(slide.id) || slide.prerender?.file) continue;
         if (!Array.isArray(slide.objects) || slide.objects.length < BAKE_KEYS_MIN_OBJECTS) continue;
-        wanted.push(slide);
+        wanted.push({ slide, scope: p.id });
       }
     }
     if (wanted.length === 0) return undefined;
@@ -529,15 +529,20 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
       k.postMessage({
         t: 'keys',
         id,
-        slides: wanted.map((slide) => ({
+        slides: wanted.map(({ slide, scope }) => ({
           slide,
+          scope,
           files: Object.fromEntries(
             drawnMediaIds(slide)
               .map((m) => [m, inputs.mediaFile(m)] as const)
               .filter((e): e is [string, string] => typeof e[1] === 'string'),
           ),
         })),
-        fonts: inputs.fonts.map((f) => ({ family: f.family, file: { hash: f.file.hash } })),
+        fonts: inputs.fonts.map((f) => ({
+          family: f.family,
+          file: { hash: f.file.hash },
+          ...(f.scope ? { scope: f.scope } : {}),
+        })),
       });
     } catch {
       killKeys();
@@ -554,7 +559,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
     const out = new Map<Slide, string>();
     keys.forEach((key, i) => {
       if (typeof key === 'string') {
-        out.set(wanted[i] as Slide, key);
+        out.set(wanted[i]!.slide, key);
         keysByWorker++;
       }
     });
@@ -576,6 +581,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
       style: f.style,
       hash: f.file.hash,
       url: deps.fontUrl(f.file.hash),
+      ...(f.scope ? { scope: f.scope } : {}),
     }));
   }
 
@@ -900,6 +906,9 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
         standIns: BAKE_STAND_INS,
         madeBy: deps.madeBy(),
         ...(item.file ? { file: item.file } : {}),
+        ...(plannedFonts.some((f) => f.scope === item.presentationId)
+          ? { fontScope: item.presentationId }
+          : {}),
       };
       w.postMessage({ t: 'bake', job });
       // the hard bound: a worker that stays silent this long is killed. A worker that answered and then went quiet

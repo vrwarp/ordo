@@ -879,9 +879,16 @@ export function drawnPart(
 export type PictureInputs = {
   /** The file a drawn picture decodes (`stillFile(media).hash`: an image's delivery, a video's poster). */
   mediaFile(mediaId: string): string | undefined;
-  /** The library's faces, bundled ones included (`Font` rows). */
-  fonts: readonly { family: string; file: { hash: string } }[];
-  /** The font scope of the faces (`familyKey`): '' today. */
+  /**
+   * The faces the drawers have: the library's, bundled ones included, and deck-embedded ones (`Font.scope`, B3; the
+   * hub lists those only while ORDO_EMBEDDED_FONTS is on).
+   */
+  fonts: readonly { family: string; file: { hash: string }; scope?: string }[];
+  /**
+   * The slide's presentation (B3 embedded fonts): its deck-embedded faces join the key's faces, and the key's scope is
+   * this id, only when one of them is of a family the picture's text resolves through; otherwise the scope is '' and
+   * the key is the library's (plan §4.2 fix 1: a deck without embedded faces keeps its key). Absent: ''.
+   */
   scope?: string;
   /** false: the variant without the slide's backdrops, for a background override (question 5). */
   backdrops?: boolean;
@@ -956,10 +963,19 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
   addMedia(part.picture);
   for (const o of part.objects) if (o.type === 'image') addMedia(o.mediaId);
   const faces: Record<string, string[] | null> = {};
-  for (const fam of chainFamilies(part.objects)) {
+  const chain = chainFamilies(part.objects);
+  // The deck's embedded faces count only for their own presentation and only through a chain family (B3).
+  const own = inputs.scope ?? '';
+  const scope = own && inputs.fonts.some((f) => f?.scope === own && chain.has(famKey(f.family))) ? own : '';
+  for (const fam of chain) {
     const hashes = new Set<string>();
     for (const f of inputs.fonts)
-      if (famKey(f?.family) === fam && typeof f.file?.hash === 'string') hashes.add(f.file.hash);
+      if (
+        famKey(f?.family) === fam &&
+        typeof f.file?.hash === 'string' &&
+        (!f.scope || (scope !== '' && f.scope === scope))
+      )
+        hashes.add(f.file.hash);
     faces[fam] = hashes.size ? [...hashes].sort() : null;
   }
   return {
@@ -969,7 +985,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     live: [...live],
     backdrops: inputs.backdrops !== false,
     media,
-    fonts: { scope: inputs.scope ?? '', faces },
+    fonts: { scope, faces },
     fallback: FALLBACK_FACES_DIGEST,
   };
 }

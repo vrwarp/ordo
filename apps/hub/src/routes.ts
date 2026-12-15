@@ -749,6 +749,9 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const keys = await hub.prerenderKeys.keysFor(p);
     const saved = lib.savePresentation(p, { create: true, by: by(req), keys });
     lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
+    // A duplicate (`?copyOf=<id>`, B3): the source's deck-embedded faces are the copy's too (same files).
+    const copyOf = (req.query as Record<string, unknown>).copyOf;
+    if (typeof copyOf === 'string' && copyOf && copyOf !== saved.id) hub.fonts.copyScoped(copyOf, saved.id);
     return reply.code(201).send(saved);
   });
   route('PUT', '/presentations/:id', 'edit', 'light', async (req) => {
@@ -781,6 +784,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     lib.db.prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ?`).run(id);
     await hub.prerenders.forget(id);
     lib.emit([{ kind: 'presentation', id, deleted: true }]);
+    await hub.fonts.dropScoped(id);
     return reply.code(204).send();
   });
   route('GET', '/presentations/:id/revisions', 'edit', 'light', async (req) => {

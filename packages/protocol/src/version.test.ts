@@ -105,9 +105,15 @@ import { APP_VERSION } from './index.ts';
 // output calls it; `slideContent` and every reader are unchanged), and the B2 hub sends `prerender.moving` with its
 // capabilities. The release's one bump to 0.14.0, the last commit of its pull request, covers it, and the integrator
 // records the merged digest after each merge.
+// B3 embedded fonts (track F), recorded at the UNCHANGED version 0.13.0: schemas.ts adds the optional Font.scope and
+// Font.embed (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them on a re-save and treats the face as a library
+// face, nothing lost). The release's one bump to 0.14.0, the last commit of its pull request, covers it; the integrator
+// records the merged digest after the merge.
+// B2-B5 integration, after merging B3 embedded fonts (track F) onto B2 and B3 WordArt: both tracks' shared sources
+// together, recorded once at the UNCHANGED version 0.13.0 (the release's one bump covers it).
 const RECORDED = {
   version: '0.13.0',
-  digest: 'be1edfca8bf2a14492c14b2ba9d864b450ad2a5a5a9a7c28eafa6d8cdd9700b4',
+  digest: 'a42ffad6247e5e013908cd194f38f73cc17080cf4e04076ecd7e1a41c2c4caa5',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

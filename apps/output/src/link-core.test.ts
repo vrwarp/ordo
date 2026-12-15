@@ -3434,3 +3434,63 @@ describe('link worker core: B1 test-mode probes', () => {
     t.close();
   });
 });
+
+describe('deck-embedded faces on an output (B3 embedded fonts)', () => {
+  const face = (id: string, scope?: string) => ({
+    id,
+    family: 'Ordo Embedded Test',
+    weight: 400,
+    style: 'normal' as const,
+    file: { hash: `font-${id}`, bytes: 10, mime: 'font/ttf', path: `fonts/font-${id}.ttf` },
+    source: 'upload' as const,
+    ...(scope ? { scope } : {}),
+  });
+  const slideJobs = (t: ReturnType<typeof setup>) =>
+    t.toAsset.flatMap((m) => (m.t === 'job' && m.job.kind === 'slide' ? [m.job] : []));
+
+  it('a slide of a presentation with a scoped face is drawn in its scope; the face is listed with it', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const s = slideLive(0);
+    const pid = s.cues[0]!.presentationId!;
+    t.hub.emit('state', stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [face('a', pid), face('b')] } }));
+    await tick(40);
+    const msg = t.toAsset.find((m) => m.t === 'fonts');
+    expect(msg?.t === 'fonts' ? msg.fonts.find((f) => f.hash === 'font-a')?.scope : undefined).toBe(pid);
+    const jobs = slideJobs(t);
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const j of jobs) if (j.cueIndex === 0) expect(j.fontScope).toBe(pid);
+    t.close();
+  });
+
+  it('no scoped face of the presentation: no fontScope (the library faces only, as before)', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const s = slideLive(0);
+    t.hub.emit(
+      'state',
+      stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [face('a', 'another'), face('b')] } }),
+    );
+    await tick(40);
+    const jobs = slideJobs(t);
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const j of jobs) expect(j).not.toHaveProperty('fontScope');
+    t.close();
+  });
+
+  // TODO(B2 composite, plan §4.2 fix 5): when track P's `PicturedSlide.draw` (the composite job of a moving slide, spec
+  // b2-moving §4.7) lands on this branch, its draw job must carry `fontScope` exactly like the slide jobs above, and the
+  // asset worker's composite run must be inside `withFontScope`. This hook pins the rule on the job builder they share.
+  it('B2 composite hook: the shared slide-job builder gives a pictured slide’s fallback job the scope too', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const s = slideLive(0);
+    const pid = s.cues[0]!.presentationId!;
+    t.hub.emit('state', stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [face('a', pid)] } }));
+    await tick(40);
+    const c = t.core as unknown as { slideFontScope(presentationId: string): { fontScope?: string } };
+    expect(c.slideFontScope(pid)).toEqual({ fontScope: pid });
+    expect(c.slideFontScope('other')).toEqual({});
+    t.close();
+  });
+});

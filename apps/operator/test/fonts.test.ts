@@ -6,7 +6,7 @@
 import type { Font } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import type { Layout } from '../src/lib/layout.ts';
-import { createFontSync } from '../src/services/fonts.ts';
+import { createFontSync, fontFamilies } from '../src/services/fonts.ts';
 
 const font = (family: string, hash: string): Font =>
   ({
@@ -77,5 +77,33 @@ describe('syncFonts', () => {
     h.set('regular');
     expect(h.resolverLists).toEqual([]);
     expect(h.faces).toEqual([]);
+  });
+});
+
+describe('deck-embedded faces on the page (B3 embedded fonts)', () => {
+  const scoped = { ...font('Calibri', 'p-calibri'), scope: 'P' } as Font;
+
+  it('the resolver gets a scoped face with its scope; no document face is added under the family for it', () => {
+    const lists: { family: string; hash: string; scope?: string }[][] = [];
+    const faces: string[] = [];
+    const sync = createFontSync({
+      setThumbFonts: () => undefined,
+      resolverSync: (f) => lists.push(f),
+      addDocumentFace: (family, url) => faces.push(`${family} ${url}`),
+      layout: () => 'regular',
+      fileUrl: (h) => `/api/v1/files/${h}`,
+    });
+    sync.sync([font('Calibri', 'lib-calibri'), scoped]);
+    expect(lists[0]!.find((f) => f.hash === 'p-calibri')?.scope).toBe('P');
+    expect(lists[0]!.find((f) => f.hash === 'lib-calibri')).not.toHaveProperty('scope');
+    expect(faces).toEqual(['Calibri /api/v1/files/lib-calibri']);
+  });
+
+  it('the picker lists library families, plus the open deck’s own (and no other deck’s)', () => {
+    const fonts = [font('Lato', 'lato'), { ...font('Deck Face', 'd'), scope: 'P' } as Font];
+    expect(fontFamilies(fonts)).not.toContain('Deck Face');
+    expect(fontFamilies(fonts, 'Q')).not.toContain('Deck Face');
+    expect(fontFamilies(fonts, 'P')).toContain('Deck Face');
+    expect(fontFamilies(fonts)).toContain('Lato');
   });
 });

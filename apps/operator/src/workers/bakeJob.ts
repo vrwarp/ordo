@@ -38,6 +38,8 @@ export type BakeFont = {
   hash: string;
   /** Where the file is fetched from when the service-file cache does not have it (absolute). */
   url: string;
+  /** `Font.scope`: a deck-embedded face, drawn only for its presentation's pictures (B3). */
+  scope?: string;
 };
 
 /** One picture to make. */
@@ -65,6 +67,8 @@ export type BakeJobIn = {
   madeBy: string;
   /** A slide kept in a slide file (Q54): its head, the bytes of its parts and the key the hub listed for it. */
   file?: { ref: string; listedKey: string; bytes: number };
+  /** The presentation whose deck-embedded faces draw the picture (B3; set when one of them is listed). */
+  fontScope?: string;
 };
 
 export type BakeIn =
@@ -373,7 +377,12 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
         const key = prerenderKey(
           pictureSource(full, job.live, {
             mediaFile: (m) => files[m],
-            fonts: fonts.map((f) => ({ family: f.family, file: { hash: f.hash } })),
+            fonts: fonts.map((f) => ({
+              family: f.family,
+              file: { hash: f.hash },
+              ...(f.scope ? { scope: f.scope } : {}),
+            })),
+            scope: job.presentationId,
           }),
         );
         if (key !== job.file.listedKey) throw new Stop('stale', 'the hub key is not the key of this slide');
@@ -441,6 +450,7 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
         deadlineMs: job.deadlineMs,
         cancelled: isCancelled,
         standIns: job.standIns,
+        ...(job.fontScope ? { fontScope: job.fontScope } : {}),
       });
       // the full slide is not needed any more: the encoders hold the canvas only
       slide = undefined;

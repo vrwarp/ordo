@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { m9Slide } from './m9.test-util.ts';
 import { richSlide, richText } from './rich.test-util.ts';
-import { PlaylistItem, Slide, TextObject } from './schemas.ts';
+import { Font, PlaylistItem, Slide, TextObject } from './schemas.ts';
+import * as prevR from './schemas.prev.test-util.ts';
 import * as prev from './schemas.prev05.test-util.ts';
 
 /**
@@ -106,5 +107,35 @@ describe('the previous release (main 0.5.0) and an M9 slide', () => {
       countdownTimer: { kind: 'countdownTo', timeOfDay: '10:30', label: 'Service starts' },
     });
     expect(prev.PlaylistItem.parse(item)).toEqual(item);
+  });
+});
+
+describe('a deck-embedded face (B3 embedded fonts: Font.scope, Font.embed)', () => {
+  const row = {
+    id: 'f1',
+    family: 'Montserrat',
+    weight: 400,
+    style: 'normal',
+    file: { hash: 'a'.repeat(64), bytes: 1000, mime: 'font/ttf', path: `fonts/${'a'.repeat(64)}.ttf` },
+    source: 'upload',
+  } as const;
+
+  it('a row without the fields still parses, unchanged', () => {
+    expect(Font.parse(row)).toEqual(row);
+  });
+
+  it('keeps scope and embed; a malformed one is dropped, not a failure', () => {
+    const scoped = { ...row, scope: 'pres1', embed: { fsType: 8, subset: true } };
+    expect(Font.parse(scoped)).toEqual(scoped);
+    const bad = Font.parse({ ...row, scope: 42, embed: { fsType: 70_000, subset: 'yes' } });
+    expect(bad).toEqual(row);
+  });
+
+  it('the previous release strips them (its build treats the face as a library face)', () => {
+    const scoped = { ...row, scope: 'pres1', embed: { fsType: 8, subset: true } };
+    const old = prevR.Font.parse(scoped);
+    expect(old).not.toHaveProperty('scope');
+    expect(old).not.toHaveProperty('embed');
+    expect(Font.parse(old)).toEqual(row);
   });
 });

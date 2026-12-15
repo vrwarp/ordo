@@ -70,6 +70,8 @@ export type KeysOptions = {
 type Pool = Pick<CpuPool, 'run'>;
 type Work = {
   slide: Slide;
+  /** The slide's presentation: its deck-embedded faces count in its key (B3). */
+  scope: string;
   head?: HeadRow;
   media: Record<string, string | null>;
   sig: string;
@@ -89,7 +91,7 @@ export class PrerenderKeys {
   private store: Store;
   private pool: () => Pool;
   private opts: KeysOptions;
-  private faceCache?: { family: string; hash: string }[];
+  private faceCache?: { family: string; hash: string; scope?: string }[];
   private queue = new Set<string>();
   private running = false;
   private stopped = false;
@@ -152,7 +154,7 @@ export class PrerenderKeys {
     for (const sec of p.sections ?? [])
       for (const slide of sec.slides) {
         if (!slide.prerender) continue;
-        const w = this.plan(slide, files, p.kind);
+        const w = this.plan(slide, p.id, files, p.kind);
         if (!w) continue;
         prev ??= this.previousRows(p.id);
         const hit = prev.get(slide.id)?.find((r) => r.sig === w.sig);
@@ -192,6 +194,7 @@ export class PrerenderKeys {
   /** What one slide's key is made of: its head, the files of its pictures, its font chain, and the sig. */
   private plan(
     slide: Slide,
+    scope: string,
     files?: Map<string, string | null>,
     kind?: Presentation['kind'],
   ): Work | undefined {
@@ -217,8 +220,8 @@ export class PrerenderKeys {
     }
     const chain = new Set([...uses.fonts.map(lower), ...FALLBACK_FAMILIES]);
     const faces = this.faces()
-      .filter((f) => chain.has(lower(f.family)))
-      .map((f) => [lower(f.family), f.hash])
+      .filter((f) => chain.has(lower(f.family)) && (!f.scope || f.scope === scope))
+      .map((f) => (f.scope ? [lower(f.family), f.hash, f.scope] : [lower(f.family), f.hash]))
       .sort((a, b) => (a[0]! + a[1]!).localeCompare(b[0]! + b[1]!));
     const stable: Record<string, unknown> = { ...slide };
     for (const k of UNDRAWN) delete stable[k];
@@ -237,7 +240,7 @@ export class PrerenderKeys {
     const sig = createHash('sha256')
       .update(JSON.stringify({ slide: stable, media, faces, ...moving }))
       .digest('hex');
-    return { slide, head, media, sig, ...(kind ? { kind } : {}) };
+    return { slide, scope, head, media, sig, ...(kind ? { kind } : {}) };
   }
 
   private movingOn(): boolean {
@@ -248,8 +251,11 @@ export class PrerenderKeys {
     }
   }
 
-  private faces(): { family: string; hash: string }[] {
-    this.faceCache ??= this.lib.listFonts().map((f) => ({ family: f.family, hash: f.file.hash }));
+  private faces(): { family: string; hash: string; scope?: string }[] {
+    // Deck-embedded faces only while ORDO_EMBEDDED_FONTS is on (`listFonts`): off, every key is the library's.
+    this.faceCache ??= this.lib
+      .listFonts()
+      .map((f) => ({ family: f.family, hash: f.file.hash, ...(f.scope ? { scope: f.scope } : {}) }));
     return this.faceCache;
   }
 
@@ -274,6 +280,7 @@ export class PrerenderKeys {
           slideId: w.slide.id,
           standIn: w.slide,
           media: w.media,
+          scope: w.scope,
           ...(w.kind ? { kind: w.kind } : {}),
         });
         batchWorks.push(w);
@@ -295,6 +302,7 @@ export class PrerenderKeys {
         head: new Uint8Array(head!.buffer, head!.byteOffset, head!.byteLength),
         pages: pages.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength)),
         media: w.media,
+        scope: w.scope,
       });
       batchWorks.push(w);
       bytes += size;
@@ -542,7 +550,7 @@ export class PrerenderKeys {
           let added = false;
           for (let tries = 0; tries < 2 && !added; tries++) {
             const gen = this.gen;
-            const w = this.plan(slide, undefined, p.kind);
+            const w = this.plan(slide, id, undefined, p.kind);
             if (!w) {
               added = true;
               break;

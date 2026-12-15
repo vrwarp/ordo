@@ -349,7 +349,13 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
       f.trim().toLowerCase(),
     ),
   );
-  const fonts: Font[] = inputs.fonts().filter((f) => families.has(f.family.trim().toLowerCase()));
+  // A deck-embedded face (B3, `Font.scope`) goes only with its own presentation: it draws no other deck's text.
+  const fonts: Font[] = inputs
+    .fonts()
+    .filter(
+      (f) =>
+        families.has(f.family.trim().toLowerCase()) && (!f.scope || Object.hasOwn(presentations, f.scope)),
+    );
   const files = manifestFiles(Object.values(media), fonts);
   const geoms = geomFiles(
     { playlist, presentations, media },

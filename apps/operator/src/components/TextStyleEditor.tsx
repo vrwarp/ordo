@@ -1,10 +1,11 @@
 import type { TextStyle } from '@ordo/domain';
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
 import { AlignIcon, VAlignIcon } from './AlignIcons.tsx';
 import { ColorField } from './ColorField.tsx';
 import { Check, Field, NumberField, Select } from './fields.tsx';
 import { FontPicker } from './FontPicker.tsx';
 import { fontFamilies } from '../services/fonts.ts';
+import { DeckSwatchesSource } from './deckSwatches.ts';
 import { useLibrary } from '../state/library.ts';
 
 /** The four sides of a text box's insets. */
@@ -703,7 +704,7 @@ export function TextStyleEditor(props: {
  */
 function FallbackFontField(props: { label: ReactNode; value: string; onChange: (family: string) => void }) {
   const fonts = useLibrary((st) => st.data.fonts);
-  const families = fontFamilies(fonts);
+  const families = fontFamilies(fonts, useContext(DeckSwatchesSource)?.presentation?.id);
   if (props.value && !families.includes(props.value)) families.unshift(props.value);
   return (
     <Field label={props.label} hint="For characters the font does not have, such as a second language.">

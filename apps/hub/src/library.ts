@@ -33,6 +33,7 @@ import type {
   SettingsKey,
 } from '@ordo/protocol';
 import { z } from 'zod';
+import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import { type DB, nowIso } from './db.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
 import { RefIndex } from './collect.ts';
@@ -256,9 +257,15 @@ export class Library {
   private timeZone: string;
 
   readonly db: DB;
-  constructor(db: DB, opts: { timeZone: string }) {
+  /**
+   * ORDO_EMBEDDED_FONTS (B3): whether clients see deck-embedded faces (`Font.scope`). Off, every list a client, a
+   * drawer or a key reads is today's (`listFonts`, the snapshot, deltas); the rows and their files stay.
+   */
+  readonly embeddedFonts: boolean;
+  constructor(db: DB, opts: { timeZone: string; embeddedFonts?: boolean }) {
     this.db = db;
     this.timeZone = opts.timeZone;
+    this.embeddedFonts = opts.embeddedFonts ?? EMBEDDED_FONTS_ON;
     this.presentations = new EntityTable(
       db,
       'presentations',
@@ -724,26 +731,47 @@ export class Library {
   }
 
   // ---- fonts ----
+  /**
+   * The faces clients see: the library's, and the deck-embedded ones (`Font.scope`) while ORDO_EMBEDDED_FONTS is on.
+   */
   listFonts(): Font[] {
+    const all = this.allFonts();
+    return this.embeddedFonts ? all : all.filter((f) => !f.scope);
+  }
+  /** Every font row, deck-embedded ones included whatever the switch (their lifecycle). */
+  allFonts(): Font[] {
     return (
       this.db.prepare(`SELECT json FROM fonts ORDER BY family, weight, style`).all() as { json: string }[]
     ).map((r) => JSON.parse(r.json) as Font);
+  }
+  /** The library's own faces (no deck-embedded one): bundled sync, Google maintenance, looks, the picture page. */
+  libraryFonts(): Font[] {
+    return this.allFonts().filter((f) => !f.scope);
+  }
+  /** A presentation's deck-embedded faces, whatever the switch. */
+  scopedFonts(presentationId: string): Font[] {
+    return this.allFonts().filter((f) => f.scope === presentationId);
   }
   getFont(id: string): Font | undefined {
     const r = this.db.prepare(`SELECT json FROM fonts WHERE id = ?`).get(id) as { json: string } | undefined;
     return r ? (JSON.parse(r.json) as Font) : undefined;
   }
   /**
-   * Insert or replace the face with the same family/weight/style and unicode-range: the subsets of one
-   * Google family, weight and style are separate faces (design/27 §10).
+   * Insert or replace the face with the same family/weight/style, unicode-range and scope: the subsets of one
+   * Google family, weight and style are separate faces (design/27 §10), and a deck-embedded face (`scope`) never
+   * replaces a library face or another deck's, nor the reverse (B3 fonts).
    */
   upsertFont(f: Omit<Font, 'id'> & { id?: string }): Font {
     const range = f.unicodeRange ?? '';
+    const scope = f.scope ?? '';
     const existing = (
       this.db
         .prepare(`SELECT id, json FROM fonts WHERE family = ? AND weight = ? AND style = ?`)
         .all(f.family, f.weight, f.style) as { id: string; json: string }[]
-    ).find((r) => ((JSON.parse(r.json) as Font).unicodeRange ?? '') === range);
+    ).find((r) => {
+      const o = JSON.parse(r.json) as Font;
+      return (o.unicodeRange ?? '') === range && (o.scope ?? '') === scope;
+    });
     const font = validate(Font, { ...f, id: existing?.id ?? f.id ?? newId() });
     this.db
       .prepare(
@@ -803,8 +831,10 @@ export class Library {
         return this.themes.get(id);
       case 'folder':
         return this.folders.get(id);
-      case 'font':
-        return this.getFont(id);
+      case 'font': {
+        const f = this.getFont(id);
+        return f?.scope && !this.embeddedFonts ? undefined : f;
+      }
       case 'settings': {
         if (!(SETTINGS_KEYS as string[]).includes(id)) return undefined;
         const v = this.getSetting(id as SettingsKey);

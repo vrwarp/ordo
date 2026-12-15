@@ -114,3 +114,42 @@ My hope is built on nothing less
 CCLI Song # 777777
 Edward Mote
 © 2012 Hillsong Music`;
+
+describe('deck-embedded faces at goLive (B3 embedded fonts)', () => {
+  const fam = () => {
+    const r = resolvePlaylist(
+      inputs({
+        fonts: () =>
+          ['Inter', 'Open Sans', 'Montserrat', 'Arial'].map((family, i) => ({
+            id: `l${i}`,
+            family,
+            weight: 400,
+            style: 'normal' as const,
+            file: { hash: `${i}`.repeat(64), bytes: 1, mime: 'font/ttf', path: 'x' },
+            source: 'upload' as const,
+          })),
+      }),
+      'pl',
+      { digest: localDigest },
+    );
+    return r.fonts[0]!.family;
+  };
+  const face = (id: string, family: string, scope?: string) => ({
+    id,
+    family,
+    weight: 400,
+    style: 'normal' as const,
+    file: { hash: id.padEnd(64, '0'), bytes: 1, mime: 'font/ttf', path: `fonts/${id}.ttf` },
+    source: 'upload' as const,
+    ...(scope ? { scope } : {}),
+  });
+
+  it('ships a scoped face only with its own presentation; the library face always', () => {
+    const family = fam();
+    const fonts = [face('lib', family), face('mine', family, song.id), face('theirs', family, 'another')];
+    const r = resolvePlaylist(inputs({ fonts: () => fonts }), 'pl', { digest: localDigest });
+    expect(r.fonts.map((f) => f.id).sort()).toEqual(['lib', 'mine']);
+    expect(r.files.map((f) => f.hash)).toContain('mine'.padEnd(64, '0'));
+    expect(r.files.map((f) => f.hash)).not.toContain('theirs'.padEnd(64, '0'));
+  });
+});
