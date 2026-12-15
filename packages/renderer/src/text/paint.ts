@@ -1,5 +1,6 @@
 import {
   type Gradient,
+  hiddenParas,
   LOGICAL_HEIGHT,
   type Rgba,
   type Shadow,
@@ -674,20 +675,8 @@ function buildPlan(o: TextObject, l: RichLayout): PaintPlan {
   return plan;
 }
 
-/**
- * Whether each paragraph is hidden (the M8 split reveal), as itemize.ts resolves it: its own `hidden`, else,
- * for a soft paragraph (a line break inside one PowerPoint paragraph), the hidden state of the paragraph it
- * continues.
- */
-export function hiddenParas(o: TextObject): boolean[] {
-  const out: boolean[] = [];
-  const paras = o.paras ?? [];
-  for (let i = 0; i < paras.length; i++) {
-    const p = paras[i];
-    out.push(p?.hidden ?? (i > 0 && p?.soft === true ? out[i - 1]! : false));
-  }
-  return out;
-}
+/** Whether each paragraph is hidden (the M8 split reveal): one rule, the domain's (`@ordo/domain` reveal.ts). */
+export { hiddenParas };
 
 /**
  * Highlight and decoration rectangles of one line. A mark continues its kind's previous one when that came

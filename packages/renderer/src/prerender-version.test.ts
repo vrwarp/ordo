@@ -73,6 +73,7 @@ const EXTRA = [
   'packages/domain/src/m9-readers.ts',
   'packages/domain/src/pathdata.ts',
   'packages/domain/src/readable.ts',
+  'packages/domain/src/reveal.ts',
   'packages/domain/src/table.ts',
 ];
 
@@ -123,7 +124,12 @@ const RECORDED = {
   // B1 HubOps 1920 round trip (same pixels, PRERENDER_VERSION unchanged): bake.ts `encodePicture` also decodes the
   // 1920 PNG and compares it with the canvas it was written from (`verify`); the files are written as before
   // (E1, E2, E6 and E6b unchanged), and `encodeRgbPng` is exported for the page helper. Recorded in the same commit.
-  digest: '9dcc86d78f49d039b4fa89d828ca0719192557a82ccb3f5ce20d548905f70e89',
+  // B4 song tools (same pixels, PRERENDER_VERSION unchanged): text/paint.ts takes `hiddenParas` from the domain
+  // (reveal.ts, now digested: the same rule, moved so the band and the drawing share it), and text2d.ts's
+  // `lyricTextFor`/`bandSource` read the lines revealed and an imported translation box when SONG_TOOLS_ON. A picture
+  // is drawn with no look, so it never reaches a lyric-only band (the authored branch returns first); the paint
+  // tests pass unchanged. Recorded on the track's branch (br/S) in the same commit.
+  digest: '16390583c970ea0448f17e7cb68a23b773dbc34ae7ff15ff76b54fef5184090d',
 };
 
 /** The source without comments and layout. */

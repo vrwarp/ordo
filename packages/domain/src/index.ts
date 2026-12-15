@@ -26,5 +26,7 @@ export * from './sha256.ts';
 export * from './stageNotes.ts';
 export * from './wordart.ts';
 export * from './songtools.ts';
+export * from './reveal.ts';
+export * from './songops.ts';
 export * from './rasterEdit.ts';
 export * from './pictureFx.ts';
