@@ -2,6 +2,7 @@
 import type { Look, Rgba, Slide } from '@ordo/domain';
 import { isControl, startHeartbeat } from '@ordo/client';
 import { FontResolver, drawImageFit, drawSlide2D, fillColor, installFontEnv } from '@ordo/renderer';
+import { glyphPaintersWanted } from '@ordo/renderer/text/painterLoaders.ts';
 // The outputs' slide prepare steps (geometry files, and what M9 registers): thumbnails draw what outputs draw.
 import { jobSlides, prepareSlides } from '../../../output/src/prepare/index.ts';
 import '../../../output/src/prepare/tables.ts';
@@ -44,7 +45,11 @@ export type ThumbIn =
   | { t: 'render'; id: number; job: ThumbJob }
   | { t: 'decoded'; id: number; hash: string; bmp?: ImageBitmap };
 export type ThumbOut =
-  | { t: 'done'; id: number; blob?: Blob; error?: string }
+  /**
+   * `flat`: a warped text was drawn flat because its painter could not be loaded (B3 WordArt, the desktop worker
+   * `thumbBent.worker.ts`): show it, do not keep it, so the next request loads the painter again.
+   */
+  | { t: 'done'; id: number; blob?: Blob; error?: string; flat?: true }
   /** A font failed at first and has loaded since: thumbnails drawn before used a fallback for it. */
   | { t: 'fonts'; families: string[] }
   | { t: 'decode'; id: number; hash: string };
@@ -133,7 +138,19 @@ fonts.onChange((c) => {
   if (c.late) scope.postMessage({ t: 'fonts', families: c.families } satisfies ThumbOut);
 });
 
-async function render(job: ThumbJob): Promise<Blob> {
+/**
+ * Whether the slides hold a warped text whose painter has a loader but is not registered (B3 WordArt): it was just
+ * drawn flat for want of the painter (a failed load). Never with no loader (this worker on a phone, or WordArt off),
+ * where flat is the look. Only for a look that draws the slides as authored (the shape drawers step's rule).
+ */
+function drewWarpFlat(job: ThumbJob): boolean {
+  if ((job.look?.layers.slide.mode ?? 'authored') !== 'authored') return false;
+  const objects: unknown[] = [];
+  for (const s of jobSlides(job)) if (Array.isArray(s.objects)) objects.push(...s.objects);
+  return glyphPaintersWanted(objects).length > 0;
+}
+
+async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
   await fontsReady;
   const canvas = new OffscreenCanvas(job.width, job.height);
   const ctx = canvas.getContext('2d');
@@ -169,9 +186,10 @@ async function render(job: ThumbJob): Promise<Blob> {
     presentationKind: job.presentationKind,
     nextSlide: job.nextSlide,
   });
-  return job.clear && job.clear.a < 1
+  const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
-    : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
+    : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 }));
+  return { blob, flat: drewWarpFlat(job) };
 }
 
 startHeartbeat(scope);
@@ -197,7 +215,10 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
     return;
   }
   render(m.job).then(
-    (blob) => scope.postMessage({ t: 'done', id: m.id, blob } satisfies ThumbOut),
+    ({ blob, flat }) =>
+      scope.postMessage(
+        (flat ? { t: 'done', id: m.id, blob, flat } : { t: 'done', id: m.id, blob }) satisfies ThumbOut,
+      ),
     (e) => scope.postMessage({ t: 'done', id: m.id, error: String(e) } satisfies ThumbOut),
   );
 };
