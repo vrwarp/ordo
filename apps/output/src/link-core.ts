@@ -829,9 +829,13 @@ export class LinkCore {
       const form = clampSlide(picturedForm(d.full ?? d.slide, live, picId));
       // The composite's key: the picture's, the plan's slide key and what the live objects are, and the clip's slot,
       // so a held composite is never shown for other live content (no stale picture).
+      // B3 (plan §4.2 fix 5): a deck with an embedded face draws its live set in its scope, as its picture was baked
+      // and as its fallback job draws (`slideFontScope`); the key names the scope, so a composite drawn with the
+      // library faces never stands for one drawn with the deck's.
+      const scope = this.slideFontScope(d.presentationId);
       pictureKey = `pic|${row.file}|${row.size}|${plan.slide.key}|${liveDigest(stored as Slide, live)}${
         video ? `|${sceneSig(video)}` : ''
-      }`;
+      }${scope.fontScope ? `|scope=${scope.fontScope}` : ''}`;
       draw = {
         kind: 'slide',
         layer: LAYER_INDEX.slide,
@@ -844,6 +848,7 @@ export class LinkCore {
         look: this.look,
         images: { ...this.slideImages(form), [picId]: row.file },
         ...(video ? { video } : {}),
+        ...scope,
       };
     }
     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed

@@ -3478,9 +3478,44 @@ describe('deck-embedded faces on an output (B3 embedded fonts)', () => {
     t.close();
   });
 
-  // TODO(B2 composite, plan §4.2 fix 5): when track P's `PicturedSlide.draw` (the composite job of a moving slide, spec
-  // b2-moving §4.7) lands on this branch, its draw job must carry `fontScope` exactly like the slide jobs above, and the
-  // asset worker's composite run must be inside `withFontScope`. This hook pins the rule on the job builder they share.
+  // Plan §4.2 fix 5 (B2 composite x B3 embedded fonts): the composite job of a moving slide (`PicturedSlide.draw`) draws
+  // its live set over a picture baked in the deck's scope, so it carries the same `fontScope` as the slide's fallback
+  // job; the asset worker runs a composite through the slide path (`compositeOf`), whose draw turn is inside
+  // `withFontScope(job.fontScope)`. Its key names the scope, so a composite drawn with the library faces is never
+  // shown for one drawn with the deck's (no stale picture).
+  it('B2 composite: a moving slide of a presentation with a scoped face draws its live set in the scope', async () => {
+    const run = async (scoped: boolean) => {
+      const t = setup({
+        fetchNetwork: async () => new Blob([new Uint8Array(10)]),
+        fetchHealth: () => Promise.resolve({ prerender: 'on' }),
+      });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      const firstId = (sl: { objects: { id: string }[] }) => (sl.objects[0] ? [sl.objects[0].id] : []);
+      const s = pictured(slideLive(0), { live: firstId });
+      const pid = s.cues[0]!.presentationId!;
+      const fonts = scoped ? [face('a', pid), face('b')] : [face('a', 'another'), face('b')];
+      t.hub.emit('state', stateMsg({ ...s, resolved: { ...s.resolved!, fonts } }));
+      await tick(40);
+      t.close();
+      const live = t.toAsset
+        .flatMap((m) => (m.t === 'picture' ? [m.job] : []))
+        .find((j) => j.role === 'live');
+      return { pid, live };
+    };
+    const on = await run(true);
+    expect(on.live?.draw, "the live cue's composite is sent").toBeDefined();
+    expect(on.live!.draw!.fontScope).toBe(on.pid);
+    expect(on.live!.draw!.key).toBe(on.live!.key);
+    const off = await run(false);
+    expect(off.live?.draw).toBeDefined();
+    expect(off.live!.draw).not.toHaveProperty('fontScope');
+    expect(on.live!.key).not.toBe(off.live!.key);
+  });
+
+  // The job builder the composite and the fallback share.
   it('B2 composite hook: the shared slide-job builder gives a pictured slide’s fallback job the scope too', async () => {
     const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
     await t.core.start();

@@ -612,6 +612,8 @@ const pictures = new PictureQueue<ImageBitmap>({
   composite: (job, r, settled) => {
     // B2 (ADR 0018): the live set over the picture file, drawn by the slide path in the picture chain (beside a
     // fallback, never behind it), its content sent or dropped by the queue (`compositeOf`), never by `deliver`.
+    // B3 (plan §4.2 fix 5): the draw job's `fontScope` (link-core `pictureFor`) rides along, so the slide path's draw
+    // turn runs the composite inside `withFontScope`, as it runs the slide's fallback.
     const slideJob: FallbackJob = { ...job.draw!, key: job.key, layer: job.layer, cueIndex: job.cue };
     let go = false;
     let told = false;
