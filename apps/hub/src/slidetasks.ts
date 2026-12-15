@@ -137,9 +137,11 @@ export type PrerenderKeysTaskInput = {
     pages?: Uint8Array[];
     /** The file each drawn picture decodes, by media id; null when the library lacks it. */
     media: Record<string, string | null>;
+    /** The slide's presentation (B3: its deck-embedded faces count in its key, `PictureInputs.scope`). */
+    scope?: string;
   }[];
-  /** The library's faces, bundled ones included. */
-  fonts: { family: string; hash: string }[];
+  /** The library's faces, bundled ones included, and deck-embedded ones while ORDO_EMBEDDED_FONTS is on. */
+  fonts: { family: string; hash: string; scope?: string }[];
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -147,7 +149,11 @@ export type PrerenderKeysTaskOutput = {
 };
 
 export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysTaskOutput {
-  const fonts = input.fonts.map((f) => ({ family: f.family, file: { hash: f.hash } }));
+  const fonts = input.fonts.map((f) => ({
+    family: f.family,
+    file: { hash: f.hash },
+    ...(f.scope ? { scope: f.scope } : {}),
+  }));
   const out: PrerenderKeysTaskOutput['keys'] = [];
   for (const s of input.slides) {
     try {
@@ -157,7 +163,11 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         const pages = (s.pages ?? []).map((b) => SlideFilePage.parse(JSON.parse(dec.decode(b))));
         full = slideFromFile(s.standIn, head, pages);
       }
-      const inputs: PictureInputs = { mediaFile: (id) => s.media[id] ?? undefined, fonts };
+      const inputs: PictureInputs = {
+        mediaFile: (id) => s.media[id] ?? undefined,
+        fonts,
+        ...(s.scope ? { scope: s.scope } : {}),
+      };
       const src = pictureSource(full, s.standIn.prerender?.live ?? [], inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });
     } catch (e) {
