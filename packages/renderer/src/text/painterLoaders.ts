@@ -2,7 +2,8 @@
  * Glyph painters loaded per kind (B3 WordArt, the bundle budget): the warp painter (`text/warp.ts`, with the 40-preset
  * geometry table) is fetched the first time a slide holds a warped text, so pages and workers that never meet one never
  * load its code. An app's drawing entry that bends WordArt registers its loader (`text/warpLoader.ts`
- * `registerWordArtLoader`: the outputs' asset worker, the editor canvas, the bake) while WordArt is on;
+ * `registerWordArtLoader`: the outputs' asset worker, the editor canvas, the bake, the operator's desktop thumbnail
+ * worker) while WordArt is on;
  * `loadShapeDrawers` (`shape.ts`), which every drawing path awaits before it draws, loads it too. Until it is loaded a
  * warped text draws plain (what an older build draws); the bake refuses a slide meanwhile.
  *
