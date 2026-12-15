@@ -130,3 +130,46 @@ describe.skipIf(!existsSync(DEJAVU))('lifecycle of deck-embedded faces on the hu
     expect(existsSync(hub.store.abs(f.file.path))).toBe(true);
   });
 });
+
+describe.skipIf(!existsSync(DEJAVU))('a copy of a presentation with embedded faces (B3)', () => {
+  it('POST /presentations?copyOf=<id> gives the copy its own scoped rows on the same file', async () => {
+    hub = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
+    const p = hub.lib.savePresentation(song('Embedded'), { create: true });
+    const file = await hub.store.putBytes(new Uint8Array(readFileSync(DEJAVU)), {
+      ext: 'ttf',
+      mime: 'font/ttf',
+      dir: 'fonts',
+    });
+    hub.lib.upsertFont({
+      family: 'Ordo Embedded Test',
+      weight: 400,
+      style: 'normal',
+      file,
+      source: 'upload',
+      scope: p.id,
+      embed: { fsType: 0, subset: true },
+    });
+    const c = await login(hub.url, EDIT_PIN);
+    const copy = await c.json<{ id: string }>(`/presentations?copyOf=${p.id}`, {
+      method: 'POST',
+      json: { ...p, id: 'copy-1', rev: 1, title: 'Copy' },
+    });
+    const rows = hub.lib.scopedFonts(copy.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      family: 'Ordo Embedded Test',
+      file: { hash: file.hash },
+      embed: { subset: true },
+    });
+    // Deleting the original keeps the copy's face and its file.
+    expect((await c.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(hub.lib.scopedFonts(copy.id)).toHaveLength(1);
+    expect(existsSync(hub.store.abs(file.path))).toBe(true);
+    // A copy of nothing, or of a presentation without faces: nothing copied.
+    const plain = await c.json<{ id: string }>('/presentations?copyOf=missing', {
+      method: 'POST',
+      json: { ...p, id: 'copy-2', rev: 1, title: 'Copy 2' },
+    });
+    expect(hub.lib.scopedFonts(plain.id)).toEqual([]);
+  });
+});

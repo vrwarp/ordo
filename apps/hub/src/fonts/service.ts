@@ -145,6 +145,20 @@ export class FontService {
     return dropScopedFaces({ lib: this.lib, store: this.store }, presentationId, keep);
   }
 
+  /**
+   * Give presentation `to` (a duplicate of `from`) its own rows of `from`'s deck-embedded faces, on the same files (no
+   * new bytes; each file stays while any row names it). Keys of the copy then count them as the source's do.
+   */
+  copyScoped(from: string, to: string): number {
+    const made: Font[] = [];
+    for (const f of this.lib.scopedFonts(from)) {
+      const { id: _id, ...rest } = f;
+      made.push(this.lib.upsertFont({ ...rest, scope: to }));
+    }
+    if (made.length) this.lib.emit(made.map((f) => ({ kind: 'font' as const, id: f.id, entity: f })));
+    return made.length;
+  }
+
   queueGoogle(family: string) {
     const fam = family.trim();
     if (!fam || fam.length > 100 || !/^[\w .'-]+$/u.test(fam)) throw badRequest('Invalid font family name');

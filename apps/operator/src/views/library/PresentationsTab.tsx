@@ -269,7 +269,11 @@ export function PresentationsTab() {
         rev: 1,
         title: `${p.title} (copy)`,
       };
-      const saved = await api<Presentation>('/presentations', { method: 'POST', json: copy });
+      // copyOf: the hub gives the copy the source's deck-embedded faces (B3).
+      const saved = await api<Presentation>(`/presentations?copyOf=${encodeURIComponent(p.id)}`, {
+        method: 'POST',
+        json: copy,
+      });
       upsertLocal('presentations', saved);
       toast(`Duplicated as “${saved.title}”.`, 'ok');
     } catch (e) {
