@@ -106,6 +106,8 @@ export type PrepareInput = {
    */
   prerenderOn?: boolean;
   pictures?: boolean;
+  /** B2 (`movingOn`): false draws slides whose record has a live set live (no rows, no W33). Absent: the constant. */
+  moving?: boolean;
 };
 export type PrepareWarning = { message: string; detail?: Record<string, unknown> };
 export type PrepareOutput =
@@ -157,6 +159,7 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
         warn: (message, detail) => warnings.push({ message, detail }),
         ...(input.prerenderOn !== undefined ? { prerenderOn: input.prerenderOn } : {}),
         ...(input.pictures !== undefined ? { pictures: input.pictures } : {}),
+        ...(input.moving !== undefined ? { moving: input.moving } : {}),
       },
     );
     const t2 = performance.now();

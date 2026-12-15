@@ -17,7 +17,7 @@ import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
-import { type HubConfig, loadConfig, logPrerender, logSwitch } from './config.ts';
+import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { errorMessage, notFound } from './errors.ts';
@@ -199,6 +199,7 @@ export async function createLibraryProcess(
     live: () => locks.mode,
     log,
     open: () => cfg.prerender.store,
+    moving: () => movingOn(cfg),
   });
   const prerenders = new PrerenderStore(lib, store, liveView, { log, open: () => cfg.prerender.store });
   const backfill = new RefBackfill(lib, { live: () => locks.mode, log });

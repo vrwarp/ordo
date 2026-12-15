@@ -588,14 +588,7 @@ export function prerenderOn(cfg: HubConfig): boolean {
   return cfg.prerender.on === true;
 }
 
-/**
- * B2 (ADR 0018): whether this hub pictures slides with something moving in them (`ORDO_PRERENDER_MOVING`), only under
- * ORDO_PRERENDER (`prerenderOn`). Read from the configuration, never from `PRERENDER_ANCHORED`, so one hub answers one
- * way for the import, a re-import, the follow-up, the keys job, a save's re-plan and goLive.
- */
-export function movingOn(cfg: HubConfig): boolean {
-  return prerenderOn(cfg) && cfg.prerenderMoving?.on === true;
-}
+export { movingOn } from '../config.ts';
 
 /** Whether a media file moves, as the hub's media row says (a video); undefined for a file it does not know. */
 export function mediaMotion(lib: Pick<Library, 'media'>): (mediaId: string) => boolean | undefined {
