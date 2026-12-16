@@ -695,7 +695,7 @@ the art.
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `residual.ts`    | The decision table: per reason its decision (native, approx, residual, unread), census features, who rates it, its missing kind; `decisionOf`, `missingKindOf`, `rowOf` | each area's rows |
 | `emit-ctx.ts`    | `EmitCtx`, `M9_FIELDS` and `writes` (the `EmitOptions.m9Writes` gate), box, colour and object helpers                                                                   | (frozen)         |
-| `emit-text.ts`   | Text bodies (`textObject`, `richTextObject`, legacy text, `marginOf`); `warpOf` (B3), stub `writingOf`                                                                    | `text-conv`      |
+| `emit-text.ts`   | Text bodies (`textObject`, `richTextObject`, legacy text, `marginOf`); `warpOf` (B3), stub `writingOf`                                                                  | `text-conv`      |
 | `emit-budget.ts` | `storedSlideBytes`, `fitBytes`, `chargeText`, `slideBudget` (was `overBudget`), `compactRuns`, `MAX_SLIDE_BYTES`, `TEXT_BUDGET_BYTES`                                   | `ladder`         |
 | `emit-table.ts`  | The table object (`emitTableObject`, since `tables-conv`), the M6 table group without 'table'                                                                           | `tables-conv`    |
 | `chart.ts`       | Stubs `readChart`, `emitChart`                                                                                                                                          | `charts-conv`    |
