@@ -193,7 +193,9 @@ const RECORDED = {
   // B3 WordArt, deepen round 2 (same pixels, PRERENDER_VERSION unchanged): text/paint.ts gains the optional
   // `GlyphPainter.warm` and `warmGlyphPainters`, and text/warp.ts's `warm` builds a warp's geometry (`warpArcs`, the
   // memo the draw reads) in a prepare turn ahead of the draw. The draw finds the same geometry; it draws the same calls.
-  digest: 'a2a80d0d3dee1dd81338aff20a45a988a298c604aa28c1c87a355d945ab21f83',
+  // Then geom/textwarps.gen.ts is printed lean (tools/geom-gen `printGeom` `lean`): no guide names and no adjust
+  // handles, which nothing that builds or draws a warp reads (slots only); every warp builds the same paths.
+  digest: '1c115806819ec0e89fba1f3a7836133dafa8c3616b27aa8f427710f5c43748ca',
 };
 
 /** The source without comments and layout. */

@@ -13,6 +13,8 @@ import {
   TEXTWARPS_SHA256,
 } from './gen.ts';
 import { parseXml } from './xml.ts';
+import { buildGeom } from '../../../packages/renderer/src/geom/path.ts';
+import { TEXT_WARP_GEOMS } from '../../../packages/renderer/src/geom/textwarps.gen.ts';
 
 const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const XML = read('../../../third_party/poi-presets/presetShapeDefinitions.xml');
@@ -119,6 +121,28 @@ describe('text warps', () => {
     expect(generateTextWarps(warps())).toBe(out);
     expect(out).toContain(TEXTWARPS_SHA256);
     expect(out).toContain('export const TEXT_WARP_GEOMS: ReadonlyMap<string, CompiledGeom>');
+  });
+
+  it('prints the warps lean (no guide names, no handles), and each builds the same paths as its full compile', () => {
+    const full = compilePresets(readPresets(warps(), ROOT));
+    expect(TEXT_WARP_GEOMS.size).toBe(40);
+    const boxes = [
+      [360, 240],
+      [1920, 1080],
+      [1, 5000],
+    ] as const;
+    for (const [name, lean] of TEXT_WARP_GEOMS) {
+      const whole = full.get(name)!;
+      expect(lean.n, name).toEqual([]);
+      expect(lean.h, name).toBeUndefined();
+      // Everything a build reads is the full compile's.
+      expect({ ...lean, n: whole.n, h: whole.h }, name).toEqual(whole);
+      for (const [w, h] of boxes) {
+        expect(buildGeom(lean, w, h), `${name} ${w}x${h}`).toEqual(buildGeom(whole, w, h));
+        const adj = whole.a.map((a, i): [string, number] => [a, 7_000 * (i + 1)]);
+        expect(buildGeom(lean, w, h, adj), `${name} ${w}x${h} adj`).toEqual(buildGeom(whole, w, h, adj));
+      }
+    }
   });
 
   it('reads the 40 presets of the domain schema, each with its parts and no text rectangle', () => {
