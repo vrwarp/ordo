@@ -15,6 +15,8 @@ import { WidthCache, canvasMeasurer, measurerFor } from '../src/text/measure.ts'
 import { paintRich } from '../src/text/paint.ts';
 import { clampTextObject, layoutRich } from '../src/text/rich.ts';
 import { clearUnits, prepareSlideUnits, unitsOfSlide } from '../src/units.ts';
+// B3 WordArt: the warp painter, registered as the outputs' asset worker registers it once it loads (bench/cases/wordart.ts).
+import '../src/text/warp.ts';
 
 /**
  * Browser side of the raster bench (design/27 §13, §14 item 13): runs in a dedicated worker, as the outputs'

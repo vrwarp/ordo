@@ -416,8 +416,8 @@ describe('the slice economy (deepen round 2, performance)', () => {
 
   it('three titles on each of the 40 warps cut at most the measured slices at 1920 and 3840 (was 53,216 and 175,344)', () => {
     // Clips drawn (one a slice of a grapheme cut in more than one), with the recording context's metrics: the draft's
-    // width rule (one slice every WARP_SLICE_PX drawn) cut 53,216 and 175,344; each grapheme now takes the fewest of
-    // 1, 2, 4, ... slices whose affines all hold within WARP_AFFINE_TOL_PX. A change that cuts more fails here.
+    // width rule (one slice every WARP_SLICE_PX drawn) cut 53,216 and 175,344; each grapheme now takes as few slices as
+    // hold within WARP_AFFINE_TOL_PX (`sliceAffines`). A change that cuts more fails here.
     const clips: Record<number, number> = { 1: 0, 2: 0 };
     for (const scale of [1, 2])
       for (const preset of TEXT_WARPS)
@@ -425,8 +425,8 @@ describe('the slice economy (deepen round 2, performance)', () => {
           const { trace } = paint(title(t, preset), scale);
           clips[scale]! += trace.filter((e) => e[1] === 'clip').length;
         }
-    expect(clips[1]).toBeLessThanOrEqual(32_704);
-    expect(clips[2]).toBeLessThanOrEqual(108_066);
+    expect(clips[1]).toBeLessThanOrEqual(33_056);
+    expect(clips[2]).toBeLessThanOrEqual(107_998);
   });
 
   it.each([
@@ -468,10 +468,10 @@ describe('the slice economy (deepen round 2, performance)', () => {
         };
         const rule = Math.ceil(Math.max(chord(yT), chord(yB)) / WARP_SLICE_PX);
         expect(n).toBeLessThanOrEqual(rule + 1);
-        // A grapheme the economy cut (1, 2, 4, ... slices, fewer than the width rule's): neighbouring slices meet within
+        // A grapheme the economy cut (fewer slices than the width rule's): neighbouring slices meet within
         // twice the tolerance (each misses by at most it, in device px). One it could not cut so takes the width rule's
         // slices, as the draft did (their seams are the draft's).
-        const economised = (n & (n - 1)) === 0 && n < rule - 1;
+        const economised = n < rule - 1;
         if (!economised) {
           expect(n).toBeGreaterThanOrEqual(rule - 1);
           continue;

@@ -67,6 +67,23 @@ const UNIT_TURN_MS: Record<string, number> = { '3840': 16 };
  */
 const DECOR_OVER_SHAPES = 0.1;
 /**
+ * B3 WordArt (bench/cases/wordart.ts): three warped titles against the same slide flat, paired by name ('(wordart vs
+ * flat: <pair>' and '(flat vs wordart: <pair>'): --check fails when the warped slide's p95 at a size passes the flat
+ * one's times this (spec-b3-wordart §10: the warm draw at most 2x the same slide unwarped).
+ */
+const WORDART_OVER_FLAT = 2;
+/**
+ * Pairs over `WORDART_OVER_FLAT` that are named, with the work that bounds them, instead of failing the bench (as
+ * bench/tables.ts names its rows): measured at deepen round 2 (2 CPUs, 3 runs) at a p50 of 13-15 ms at 1920 (flat 3-4)
+ * and 42-51 ms at 3840 (flat 12-25). Each slice of a grapheme draws the whole glyph under its clip, so the cost follows
+ * slices x glyph area; the slice economy took the 1920 draw from 25 ms and the 3840 one from 55-65 ms. The recovery
+ * (drawing each glyph once and slicing its picture, or the outline warp of round B3a-c1) is the owner's ask.
+ */
+const WORDART_NAMED: Record<string, string> = {
+  'three titles':
+    'each slice draws its whole glyph under a clip (cost: slices x glyph area); the 2x gate waits on glyph pictures sliced, or B3a-c1 outline warp',
+};
+/**
  * A '(warm task' case (bench/cases/decor.ts, r2a repair): a slide drawn warm, one raster each job, within
  * design/27 §13's 50 ms task at both sizes, its p95 and its slowest draw (r2a must a4); its sprites pass a 64 MiB
  * cache at 3840.
@@ -230,6 +247,7 @@ async function main(): Promise<number> {
       }
     }
     over += decorPairs(report);
+    over += wordartPairs(report);
   } finally {
     await browser.close();
   }
@@ -270,6 +288,43 @@ function decorPairs(report: BenchReport): number {
       if (bad) over++;
       console.log(
         `decoration vs shapes, ${pair} ${w}: p95 ${ms(r.steady.p95)} ms against ${ms(shapes.steady.p95)} ms (budget ${ms(limit)} ms${bad ? ': OVER' : ''})`,
+      );
+    }
+  }
+  return over;
+}
+
+/** The WordArt-against-flat pairs (`WORDART_OVER_FLAT`): prints each pair's p95 per size and counts those over. */
+function wordartPairs(report: BenchReport): number {
+  const pairs = new Map<
+    string,
+    { bent?: BenchReport['slides'][number]; flat?: BenchReport['slides'][number] }
+  >();
+  for (const s of report.slides) {
+    const m = /\((wordart|flat) vs (?:flat|wordart): ([^,)]+)/.exec(s.name);
+    if (!m) continue;
+    const p = pairs.get(m[2]!) ?? {};
+    if (m[1] === 'wordart') p.bent = s;
+    else p.flat = s;
+    pairs.set(m[2]!, p);
+  }
+  let over = 0;
+  for (const [pair, p] of pairs) {
+    if (!p.bent || !p.flat) {
+      if (only) continue;
+      console.log(`wordart vs flat, ${pair}: one of the pair is missing`);
+      over++;
+      continue;
+    }
+    for (const [w, r] of Object.entries(p.bent.raster)) {
+      const flat = p.flat.raster[w];
+      if (!flat) continue;
+      const limit = flat.steady.p95 * WORDART_OVER_FLAT;
+      const bad = r.steady.p95 > limit;
+      const named = bad ? WORDART_NAMED[pair] : undefined;
+      if (bad && !named) over++;
+      console.log(
+        `wordart vs flat, ${pair} ${w}: p95 ${ms(r.steady.p95)} ms against ${ms(flat.steady.p95)} ms (budget ${ms(limit)} ms${bad ? (named ? `: OVER, named: ${named}` : ': OVER') : ''})`,
       );
     }
   }

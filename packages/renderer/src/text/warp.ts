@@ -436,32 +436,34 @@ function slicesFor(map: LineMap, x0: number, x1: number, scale: number): number 
 
 /**
  * Slice economy: how far (device px) a slice's one affine may miss the warp. A grapheme is cut into as few slices as
- * keep every slice within it (1, 2, 4, ... up to the width rule's count, `slicesFor`): where the warp is locally
+ * keep every slice within it (`sliceAffines`, up to the width rule's count, `slicesFor`): where the warp is locally
  * affine one slice draws it, with no clip. Below a quarter of a pixel the drawings are alike to the eye and to the
  * antialiasing, and neighbouring slices meet within half a pixel (less than their overlap, `SEAM_PX`).
  */
 export const WARP_AFFINE_TOL_PX = 0.25;
-/** Points per edge at which a slice's affine is checked against the warp (`affineHolds`): its quarters. */
+/** Points per edge at which a slice's affine is checked against the warp (`affineMiss`): its quarters. */
 const AFFINE_SAMPLES = 4;
 
-/** Whether `m` maps the flat strip [x0, x1]'s top and bottom edges, at every quarter, within `tol` of the warp. */
-function affineHolds(map: LineMap, x0: number, x1: number, tol: number, m: Affine): boolean {
+/** How far `m` maps the flat strip [x0, x1]'s top and bottom edges from the warp, at most, over their quarters. */
+function affineMiss(map: LineMap, x0: number, x1: number, m: Affine): number {
   const { top, bottom } = bandOf(map);
+  let worst = 0;
   for (let i = 0; i <= AFFINE_SAMPLES; i++) {
     const x = x0 + ((x1 - x0) * i) / AFFINE_SAMPLES;
     for (const y of [top, bottom]) {
       const p = map.at(x, y);
-      const ax = m[0] * x + m[2] * y + m[4];
-      const ay = m[1] * x + m[3] * y + m[5];
-      if (!(Math.hypot(ax - p.x, ay - p.y) <= tol)) return false;
+      const d = Math.hypot(m[0] * x + m[2] * y + m[4] - p.x, m[1] * x + m[3] * y + m[5] - p.y);
+      if (!(d <= worst)) worst = Number.isFinite(d) ? d : Number.POSITIVE_INFINITY;
     }
   }
-  return true;
+  return worst;
 }
 
 /**
- * The slices' affines of the flat strip [x0, x1] at `scale`: the fewest of 1, 2, 4, ... (at most `most`) whose every
- * affine holds within `WARP_AFFINE_TOL_PX` (`affineHolds`), else `most` of them (what the width rule cuts).
+ * The slices' affines of the flat strip [x0, x1] at `scale`: the fewest whose every affine misses the warp by at most
+ * `WARP_AFFINE_TOL_PX` (`affineMiss`), at most `most` (the width rule's count, which it takes when no fewer hold).
+ * One slice is tried first; else the count its miss suggests (a bend's miss falls as the square of the slice count),
+ * doubled until every slice holds.
  */
 function sliceAffines(
   map: LineMap,
@@ -471,22 +473,24 @@ function sliceAffines(
   most: number,
 ): (Affine | undefined)[] {
   const tol = WARP_AFFINE_TOL_PX / scale;
-  const cut = (n: number) => {
-    const out: (Affine | undefined)[] = [];
-    for (let s = 0; s < n; s++)
-      out.push(stripAffine(map, x0 + ((x1 - x0) * s) / n, x0 + ((x1 - x0) * (s + 1)) / n));
-    return out;
-  };
-  for (let n = 1; n < most; n *= 2) {
-    const ms = cut(n);
-    if (
-      ms.every(
-        (m, s) => !!m && affineHolds(map, x0 + ((x1 - x0) * s) / n, x0 + ((x1 - x0) * (s + 1)) / n, tol, m),
-      )
-    )
-      return ms;
+  const at = (n: number, s: number) => x0 + ((x1 - x0) * s) / n;
+  const one = stripAffine(map, x0, x1);
+  const miss1 = one ? affineMiss(map, x0, x1, one) : Number.POSITIVE_INFINITY;
+  if (miss1 <= tol || most <= 1) return [one];
+  let n = Number.isFinite(miss1) ? Math.max(2, Math.ceil(Math.sqrt(miss1 / tol))) : most;
+  for (; n < most; n *= 2) {
+    const ms: (Affine | undefined)[] = [];
+    let holds = true;
+    for (let s = 0; s < n && holds; s++) {
+      const m = stripAffine(map, at(n, s), at(n, s + 1));
+      holds = !!m && affineMiss(map, at(n, s), at(n, s + 1), m) <= tol;
+      ms.push(m);
+    }
+    if (holds) return ms;
   }
-  return cut(Math.max(1, most));
+  const ms: (Affine | undefined)[] = [];
+  for (let s = 0; s < most; s++) ms.push(stripAffine(map, at(most, s), at(most, s + 1)));
+  return ms;
 }
 
 /** A grapheme of a run as its passes draw it at one scale (`cutsOf`). */
