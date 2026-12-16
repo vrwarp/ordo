@@ -3131,6 +3131,42 @@ describe('asset worker: B1 picture jobs', () => {
     expect(liveOpenNow()).toBe(0);
   });
 
+  // B2 perf round 2 (plan §6 "arm N memory at 3840", deepen2-P): a composite draws its picture file as the slide's page
+  // picture, prepared at the window's size in the decoded-picture cache. Once the composite is drawn (it is the
+  // content the screen holds) its picture is let go from that cache: at 3840 each one is a 33 MB bitmap, and arm N
+  // with moving slides held eight (264 MB, its memory past O34's 950 MB ceiling) where B1's pictures hold none.
+  it('B2: a drawn composite lets its picture go from the decoded-picture cache (nothing of it stays cached)', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const before = (await readBitmaps()).cached;
+    const file = 'b2mem.png';
+    const form: Slide = {
+      id: 'b2-mem',
+      objects: [text('live', 'Step one', box(100, 800, 800, 120))],
+      imported: { fileId: `pic:${file}`, page: 0, imageMediaId: `pic:${file}` },
+    };
+    send({
+      t: 'picture',
+      job: pic('b2mem', {
+        hash: file,
+        job: 91,
+        draw: slideJob({
+          slide: form,
+          video: undefined,
+          key: 'b2mem',
+          images: { [`pic:${file}`]: file },
+        }) as NonNullable<PictureJob['draw']>,
+      }),
+    });
+    await vi.waitFor(() => expect(reps().map((r) => r.key)).toContain('b2mem'));
+    expect(decoded, 'the picture file was decoded for the composite').toContain(file);
+    expect(
+      rendered.map((r) => r.msg.key),
+      'the composite was sent',
+    ).toContain('b2mem');
+    await vi.waitFor(async () => expect((await readBitmaps()).cached).toBe(before));
+  });
+
   // B2 deepen (plan §4.3 bar table, live safety): a composite in flight stops within a quarter second of its cancel,
   // on the test's manual clock. An armed composite of a slide past the unit budget makes its units in timed steps (20
   // ms of the clock each) before it is drawn; the cancel comes between two steps: no step after the next one, the

@@ -79,6 +79,25 @@ describe('decoded image cache byte budget (review item 26)', () => {
     expect(c.bytes).toBe(bitmapBytes(source) + bitmapBytes(at1080));
   });
 
+  it("drops every size of one file (B2: a drawn composite's picture), never a pinned entry", () => {
+    const c = new BitmapCache<Bmp>(100 * MB);
+    const a = new Bmp(10, 10);
+    const a4k = new Bmp(3840, 2160);
+    const pinned = new Bmp(20, 20);
+    const other = new Bmp(10, 10);
+    c.set(pictureKey('abc'), a);
+    c.set(pictureKey('abc', { key: '3840x2160 contain' }), a4k);
+    c.set(pictureKey('abc', { key: '640x360 contain' }), pinned);
+    c.pin(pictureKey('abc', { key: '640x360 contain' }));
+    c.set(pictureKey('def'), other);
+    expect(c.dropFile('abc')).toBe(2);
+    expect(a.closed && a4k.closed).toBe(true);
+    expect(pinned.closed || other.closed).toBe(false);
+    expect(c.size).toBe(2);
+    expect(c.bytes).toBe(bitmapBytes(pinned) + bitmapBytes(other));
+    expect(c.dropFile('nothing')).toBe(0);
+  });
+
   it('also bounds the count', () => {
     const c = new BitmapCache<Bmp>(100 * MB, 2);
     c.set('a', new Bmp(1, 1));

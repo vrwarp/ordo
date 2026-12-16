@@ -671,7 +671,14 @@ const pictures = new PictureQueue<ImageBitmap>({
         settled: () => tell({ ok: false, cancelled: true }),
         run: async (steps) => {
           if (!go) return;
-          await run(slideJob, steps, job.role === 'live' ? 'live' : 'armed');
+          try {
+            await run(slideJob, steps, job.role === 'live' ? 'live' : 'armed');
+          } finally {
+            // The picture file is drawn into the composite (the content the screen holds): its decoded bitmap, at the
+            // window's size (33 MB at 3840), is let go rather than kept in the cache beside it (arm N at 3840 held
+            // eight). A composite made again (a late clip slot, a new generation) decodes it again.
+            images.dropFile(job.hash);
+          }
           // Not drawn (cancelled at a slice boundary): nothing to send.
           tell({ ok: false, cancelled: true });
         },
