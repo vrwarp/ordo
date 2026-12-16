@@ -230,7 +230,10 @@ const RECORDED = {
   // it, and the bake's prepare step no longer makes WordArt pictures ahead (apps/output prepare `pictures`, outside
   // these sources), so a bake draws each bent text directly, as the WordArt note above says its first draw does. Only
   // a text object with a `warp` is concerned, and no released build stored one.
-  digest: '1bf813c6fa0910a96690e54df21ce8799ca00cff0e74d3c41fd976cef70ce129',
+  // Closing round (same pixels, PRERENDER_VERSION unchanged): text/pictures.ts adds `collectWarpPictures` (re-exported
+  // by text2d.ts), which only lists the keys of the pictures made while it runs (an output's heavy live draw lets them
+  // go after its draw); what is drawn, and how, is unchanged, and a bake never runs under it.
+  digest: '4dfe1735b13f9ac1b580431a17d3b8e6689cd50c1c19388366b071fc2bd6c696',
 };
 
 /** The source without comments and layout. */

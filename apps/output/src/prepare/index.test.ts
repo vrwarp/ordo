@@ -16,10 +16,12 @@ import { drawShape } from '@ordo/renderer/text2d.ts';
 import { traceCtx } from '@ordo/renderer/trace.test-util.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  bentTextPixels,
   decorationFiles,
   geometryFiles,
   shapeDrawers,
   jobSlides,
+  LIVE_BENT_DIRECT_PX,
   type PrepareHost,
   type PrepareStep,
   prepareSlides,
@@ -499,6 +501,47 @@ describe('the shape drawers step: WordArt pictured ahead (B3 WordArt, deepen rou
     );
     expect(warpPicturesMade()).toBe(made);
     expect(log).not.toContain('slice');
+  });
+
+  it('a job that must draw now pictures its bent texts, one a turn, when they pass LIVE_BENT_DIRECT_PX at its scale (closing round)', async () => {
+    pictured();
+    const big = (id: string, warp: string) => ({
+      ...text(id, warp),
+      box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+    });
+    const heavy = {
+      id: 'h',
+      objects: [big('a', 'textArchUp'), text('plain'), big('b', 'textWave1')],
+    } as unknown as Slide;
+    // The painter is there already (loaded by an earlier job): its bent texts are pictured ones.
+    await shapeDrawers.run({ slides: [heavy], scale: 2 }, host({}));
+    expect(bentTextPixels(heavy.objects, 2)).toBe(2 * 1920 * 1080 * 4);
+    expect(bentTextPixels(heavy.objects, 2)).toBeGreaterThan(LIVE_BENT_DIRECT_PX);
+    // The light slide above at 3840: 2 x 400 x 200 x 4 px, within the bound (drawn directly when hurried).
+    expect(bentTextPixels(slide.objects, 2)).toBeLessThanOrEqual(LIVE_BENT_DIRECT_PX);
+    spriteCache.clear('warp');
+    const made = warpPicturesMade();
+    const log: string[] = [];
+    const transient: string[] = [];
+    await shapeDrawers.run(
+      { slides: [heavy], scale: 2 },
+      { ...host({}, log), pictures: true, hurried: () => true, transient },
+    );
+    expect(warpPicturesMade() - made).toBe(2);
+    expect(log.filter((e) => e === 'slice').length).toBe(2);
+    // Each listed for the host to let go after its draw.
+    expect(transient).toHaveLength(2);
+    expect(spriteCache.count('warp')).toBe(2);
+    // None for a host that does not let them go (a B2 composite) or has no pictures (the bake), however heavy.
+    for (const h of [
+      { ...host({}), pictures: true, hurried: () => true },
+      { ...host({}), hurried: () => true, transient: [] },
+    ]) {
+      spriteCache.clear('warp');
+      const made2 = warpPicturesMade();
+      await shapeDrawers.run({ slides: [heavy], scale: 2 }, h);
+      expect(warpPicturesMade()).toBe(made2);
+    }
   });
 });
 

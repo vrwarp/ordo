@@ -50,6 +50,7 @@ import {
   slideJobCost,
   slidePictures,
   slideReach,
+  spriteCache,
   spriteRect,
 } from '@ordo/renderer';
 import {
@@ -1096,9 +1097,9 @@ async function prepare(
   job: FrameJob & { nextSlide?: Slide; images?: Record<string, string> },
   scale: number,
   steps: Steps,
-  how?: { key: string; stop(): boolean; area?: boolean; live?: boolean },
-): Promise<{ missing: string[]; units: UnitHold; made?: UnitJob; split?: FrameSplit }> {
-  const host = jobHost(steps, how?.key, how?.live);
+  how?: { key: string; stop(): boolean; area?: boolean; live?: boolean; composite?: boolean },
+): Promise<{ missing: string[]; units: UnitHold; made?: UnitJob; split?: FrameSplit; transient: string[] }> {
+  const host = jobHost(steps, how?.key, how?.live, how?.composite);
   // The geometry units it makes or finds stay pinned until the job lets them go (`keepUnits`).
   const units = holdUnits(host);
   // How it waits for units: absent, as long as `UNIT_WAIT_MS` (prepare/units.ts).
@@ -1112,7 +1113,7 @@ async function prepare(
     if (pj.frame)
       for (const m of frameMissing(pj.frame.key))
         if (!m.startsWith('media:') && !missing.includes(m)) missing.push(m);
-    return { missing, units, made, ...(split ? { split } : {}) };
+    return { missing, units, made, ...(split ? { split } : {}), transient: host.transient ?? [] };
   } catch (err) {
     units.release();
     throw err;
@@ -1125,7 +1126,7 @@ async function prepare(
  * step's wait is woken by the job's cancel, hurry or rush (`PrepareHost.until`, through `turnWaits`: no polling). A
  * `live` job (D2-1: the cue being taken) never waits at all: it draws with what is ready.
  */
-function jobHost(steps: Steps, key?: string, live = false): PrepareHost {
+function jobHost(steps: Steps, key?: string, live = false, composite = false): PrepareHost {
   return {
     read: async (hash) => (await readFile(hash)).blob,
     slice: (fn) => steps.slice(fn, 'prepare'),
@@ -1135,6 +1136,9 @@ function jobHost(steps: Steps, key?: string, live = false): PrepareHost {
           hurried: () => live || hurried.has(key) || rushed.has(key),
           until: (p) => untilWoken(key, p),
           pictures: true,
+          // Closing round: a slide job that must draw now pictures heavy WordArt in turns of its own and lets the
+          // pictures go after its draw; a B2 composite (drawn at each GO) draws it directly (see PrepareHost).
+          ...(composite ? {} : { transient: [] }),
         }
       : {}),
   };
@@ -1850,6 +1854,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   let release: (() => void) | undefined;
   let units: UnitHold | undefined;
   let unitsMade: UnitJob | undefined;
+  /** The bent texts' pictures a job that must draw now made only to bound its draw turn: let go after it. */
+  let transient: readonly string[] = [];
   /** The slide a slide job draws: its direct part when the slide has an underlay frame. */
   let drawn: Slide | undefined;
   /** A draw cut without rule (e): its late job works the whole split out (`lateUnits`). */
@@ -1878,9 +1884,11 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         stop: () => !waits || hurried.has(job.key) || rushed.has(job.key),
         area,
         live: role === 'live',
+        composite: compositeOf.has(job),
       });
       units = prep.units;
       unitsMade = prep.made;
+      transient = prep.transient;
       const geoms = prep.missing;
       // A slide with an underlay frame (`frame.ts`) is drawn as its direct part, the frame copied under it: the
       // frame's pictures are the frame's (one at a time), the preload holds the direct part's.
@@ -2014,6 +2022,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   } finally {
     release?.();
     units?.release();
+    for (const k of transient) spriteCache.delete('warp', k);
     hurried.delete(job.key);
     rushed.delete(job.key);
   }
@@ -2458,12 +2467,13 @@ scope.onmessage = (ev) => {
         bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
       return;
     case 'bitmapCounts':
-      // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches.
+      // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches (the bent texts'
+      // pictures among them: bitmaps of the sprite cache's 'warp' share, B3 WordArt).
       scope.postMessage({
         t: 'bitmapCounts',
         id: m.id,
         counts: bitmaps.counts(),
-        cached: images.size + unitCache.count('unit'),
+        cached: images.size + unitCache.count('unit') + spriteCache.count('warp'),
       } satisfies AssetToMain);
       return;
     case 'stall':

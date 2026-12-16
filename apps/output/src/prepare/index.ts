@@ -7,6 +7,7 @@ import {
   type Slide,
 } from '@ordo/domain';
 import {
+  collectWarpPictures,
   glyphPaintersWarmable,
   loadShapeDrawers,
   prepareTextPictures,
@@ -64,6 +65,14 @@ export interface PrepareHost {
    * raster and a copy more than drawing the text, and sit in the sprite cache for a draw that does not come).
    */
   pictures?: boolean;
+  /**
+   * Where a job that must draw now puts the sprite cache keys of the bent texts' pictures it makes only to bound its
+   * draw turn (`LIVE_BENT_DIRECT_PX`): the asset worker lets them go once the slide is drawn, so a GO's pictures never
+   * fill the cache's share. Absent (a B2 composite, the bake, a thumbnail): such a job makes none and draws its bent
+   * texts directly, as before (closing round: a composite is drawn at each GO, and pictures made at each GO of arm N
+   * at 3840 took its memory past O34's ceiling).
+   */
+  transient?: string[];
 }
 
 /** What is about to be drawn: the slides of the job (the slide, and the next one a look shows). */
@@ -162,6 +171,29 @@ export const PAINTER_WAIT_MS = 1_000;
 export const PAINTER_POLL_MS = 20;
 
 /**
+ * The most device pixels of bent text (WordArt drawn through its picture, the boxes' area at the job's scale) a draw
+ * that must be done now (a live job, a GO's hurried or rushed one) paints directly in its one draw turn. A bent text
+ * costs about 10 ms a million device px drawn directly (three 96 px titles of 1600 x 280: 13-20 ms at 1920, 42-64 ms
+ * at 3840, closing round), so past this the turn would pass design/27 §13's 50 ms task with the rest of the slide:
+ * such a slide's bent texts are pictured first, one a turn of the prepare step, and the draw copies them. At or under
+ * it they are drawn directly, as before (perf-4: a picture costs a bounds pass and a copy more than the paint).
+ */
+export const LIVE_BENT_DIRECT_PX = 1_048_576;
+
+/** The device px of the boxes of the bent texts among `objects` (their painter pictures them) at `scale`. */
+export function bentTextPixels(objects: readonly unknown[], scale: number): number {
+  let px = 0;
+  for (const o of objects) {
+    if (!textPicturesWanted([o])) continue;
+    const b = (o as { box?: { w?: unknown; h?: unknown } }).box;
+    const w = Number(b?.w);
+    const h = Number(b?.h);
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) px += w * h * scale * scale;
+  }
+  return px;
+}
+
+/**
  * The drawers of the M9 object kinds the slides hold (a table's, a decoration's), each module loaded the first
  * time a slide needs it (`loadShapeDrawers`, the renderer's per-kind loaders): before the synchronous draw, so a table is
  * never drawn as its legacy rect for want of its code. Only for a look that draws the slide as authored.
@@ -211,13 +243,20 @@ export const shapeDrawers: PrepareStep = {
     }
     if (glyphPaintersWarmable(objects)) await host.slice(() => warmGlyphPainters(objects));
     // WordArt pictured ahead (deepen round 2): each bent text drawn into its picture in a turn of its own, so the
-    // slide's draw copies it. A job that must draw now makes none (its draw draws the text directly, as before).
+    // slide's draw copies it. A job that must draw now makes none (its draw draws the text directly, as before),
+    // unless its bent texts are past what one draw turn paints directly (`LIVE_BENT_DIRECT_PX`, closing round: the
+    // first GO to a slide of heavy WordArt at 3840 that no armed job prepared) and its host lets such pictures go after
+    // the draw (`transient`): then it pictures them too, one a turn, and its draw turn copies them.
     if (!host.pictures || !textPicturesWanted(objects)) return undefined;
+    const heavy = !!host.transient && bentTextPixels(objects, job.scale) > LIVE_BENT_DIRECT_PX;
     for (const o of objects) {
       host.check();
-      if (host.hurried?.()) return undefined;
+      if (!heavy && host.hurried?.()) return undefined;
       if (!textPicturesWanted([o])) continue;
-      await host.slice(() => withFontScope(job.fontScope, () => prepareTextPictures([o], job.scale)));
+      const make = () => withFontScope(job.fontScope, () => prepareTextPictures([o], job.scale));
+      await host.slice(() =>
+        host.transient && host.hurried?.() ? collectWarpPictures(host.transient, make) : make(),
+      );
     }
     return undefined;
   },

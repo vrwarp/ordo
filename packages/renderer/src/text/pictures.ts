@@ -72,6 +72,23 @@ export function drawWithoutMakingPictures<T>(fn: () => T): T {
   }
 }
 
+/** Where `collectWarpPictures` puts the keys of the pictures made meanwhile, if it runs. */
+let collected: string[] | undefined;
+
+/**
+ * Runs `fn` and adds to `into` the sprite cache key ('warp' kind) of each picture it made: the outputs' heavy live
+ * draw (closing round) makes them in turns of its own only to bound its draw turn, and lets them go after it.
+ */
+export function collectWarpPictures<T>(into: string[], fn: () => T): T {
+  const was = collected;
+  collected = into;
+  try {
+    return fn();
+  } finally {
+    collected = was;
+  }
+}
+
 /** Contexts that only make pictures ahead of a draw (`picturesAhead`): nothing is drawn on them. */
 const ahead = new WeakSet<object>();
 
@@ -432,7 +449,7 @@ function pictureOf(
     picturesMade++;
     lastRect = { x0: ox + b.x0, y0: oy + b.y0, x1: ox + b.x1, y1: oy + b.y1 };
     noteHeavyDraw(W, H);
-    spriteCache.set('warp', keyOf(b), pic);
+    if (spriteCache.set('warp', keyOf(b), pic)) collected?.push(keyOf(b));
   }
   if (early || !b) return true;
   noteRuns(ctx, plan);
