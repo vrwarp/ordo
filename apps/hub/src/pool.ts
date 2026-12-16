@@ -150,6 +150,12 @@ export class CpuPool {
   private closed = false;
 
   readonly size: number;
+  /**
+   * Whether a service's tasks (`SERVICE_TASKS`) go ahead of the queued import tasks: on with ORDO_EMBEDDED_FONTS (the
+   * library process sets it), whose large face decodes the lane is for. Off: every task in the order it was asked, as
+   * 0.13.0.
+   */
+  serviceFirst = false;
   private url: URL;
   constructor(size = 1, url: URL = cpuWorkerUrl()) {
     this.size = size;
@@ -201,7 +207,7 @@ export class CpuPool {
         };
       task.resolve = done(task.resolve);
       task.reject = done(task.reject);
-      if (SERVICE_TASKS.has(kind)) {
+      if (this.serviceFirst && SERVICE_TASKS.has(kind)) {
         // ahead of the queued import tasks, behind the service's tasks already queued
         const at = this.queue.findIndex((q) => !SERVICE_TASKS.has(q.kind));
         this.queue.splice(at < 0 ? this.queue.length : at, 0, task);

@@ -37,6 +37,7 @@ describe('the CPU pool: a service’s tasks go ahead of an import’s queued one
       const big = (await readZip(new Uint8Array(readFileSync(ELCA)))).get('ppt/fonts/font3.fntdata')!;
       expect(big.length).toBeGreaterThan(300_000);
       pool = new CpuPool(1);
+      pool.serviceFirst = true;
       const order: string[] = [];
       const settle = (name: string, p: Promise<unknown>) =>
         p.then(
@@ -64,4 +65,21 @@ describe('the CPU pool: a service’s tasks go ahead of an import’s queued one
       expect(order).toEqual(['eot0', 'keys1', 'keys2', 'eot1', 'eot2', 'eot3']);
     },
   );
+
+  it('off (ORDO_EMBEDDED_FONTS off, the pool’s default): every task in the order it was asked, as 0.13.0 (f-lane-off)', async () => {
+    pool = new CpuPool(1);
+    expect(pool.serviceFirst).toBe(false);
+    const order: string[] = [];
+    const settle = (name: string, p: Promise<unknown>) =>
+      p.then(
+        () => order.push(name),
+        () => order.push(`${name}!`),
+      );
+    const work: Promise<unknown>[] = [];
+    for (let i = 0; i < 3; i++)
+      work.push(settle(`refs${i}`, pool.run('pptx-font-refs', { parts: new Map() })));
+    work.push(settle('keys', pool.run('prerender-keys', { slides: [], fonts: [] })));
+    await Promise.all(work);
+    expect(order.map((x) => x.replace('!', ''))).toEqual(['refs0', 'refs1', 'refs2', 'keys']);
+  });
 });

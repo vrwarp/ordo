@@ -132,6 +132,8 @@ export async function createLibraryProcess(
   logSwitch(cfg.prerenderMoving, 'ORDO_PRERENDER_MOVING', log);
   logSwitch(cfg.embeddedFonts, 'ORDO_EMBEDDED_FONTS', log);
 
+  // f-bar-1's lane (a service's pool tasks ahead of an import's) only with the embedded faces it is for: off, 0.13.0's order.
+  cpuPool().serviceFirst = cfg.embeddedFonts.on;
   const db = openDb(join(cfg.dataDir, 'ordo.db'));
   const lib = new Library(db, { timeZone: cfg.timeZone, embeddedFonts: cfg.embeddedFonts.on });
   const store = new Store(cfg.dataDir, lib);
