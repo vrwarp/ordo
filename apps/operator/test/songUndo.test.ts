@@ -6,6 +6,12 @@
  */
 import { DEFAULT_LYRIC_STYLE, type Presentation, type Slide, type TextObject } from '@ordo/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type DraftStoreBackend,
+  journalFlushNow,
+  journalReadAll,
+  setDraftJournalBackendForTests,
+} from '../src/state/draftJournal.ts';
 import { typeText } from '../src/views/editor/actions.ts';
 import {
   openPresentation,
@@ -166,6 +172,8 @@ describe('the undo history and object ids shared by reveal steps (plan §4.2 fix
     selectSlide(s1);
     typeText('lyr', 'Verse 1\nOne\nTwo?\nThree');
     expect((getSlide(draft(), s1!)!.objects[0] as TextObject).text).toContain('Two?');
+    // The edit went to the open slide only, though both hold an object 'lyr'.
+    expect(getSlide(draft(), s0!)).toBe(getSlide(typed, s0!));
     undo();
     // Only the second slide's typing is taken back.
     expect(draft()).toBe(typed);
@@ -180,5 +188,42 @@ describe('the undo history and object ids shared by reveal steps (plan §4.2 fix
     typeText('lyr', 'Verse 1\nOne\nTwo\nThree!!');
     undo();
     expect(draft()).toBe(before);
+  });
+});
+
+describe('the draft journal keeps reveal steps apart (plan §4.2 fix 3)', () => {
+  it('a draft with an edited step is journaled whole: each step its own slide, the edit on its slide only', async () => {
+    const data = new Map<string, unknown>();
+    const backend: DraftStoreBackend = {
+      get: async <T>(k: string) => (data.has(k) ? (structuredClone(data.get(k)) as T) : undefined),
+      set: async (k: string, v: unknown) => {
+        data.set(k, structuredClone(v));
+      },
+    };
+    const marks = new Map<string, string>();
+    setDraftJournalBackendForTests(backend, {
+      getItem: (k) => marks.get(k) ?? null,
+      setItem: (k, v) => void marks.set(k, v),
+      removeItem: (k) => void marks.delete(k),
+    });
+    try {
+      openPresentation(deck());
+      splitRevealAction('a');
+      const [s0, s1] = slideIds();
+      selectSlide(s1);
+      typeText('lyr', 'Verse 1\nOne\nTwo?\nThree');
+      await journalFlushNow();
+      const entry = (await journalReadAll()).find((x) => x.key === 'pres:p1')?.entry;
+      expect(entry?.kind).toBe('presentation');
+      if (entry?.kind !== 'presentation') return;
+      expect(entry.draft).toEqual(draft());
+      expect(entry.slideId).toBe(s1);
+      const lyr = (id: string) => getSlide(entry.draft, id)!.objects[0] as TextObject;
+      expect(lyr(s1!).text).toContain('Two?');
+      expect(lyr(s0!).text).not.toContain('Two?');
+      expect(lyr(s0!).id).toBe(lyr(s1!).id);
+    } finally {
+      setDraftJournalBackendForTests();
+    }
   });
 });
