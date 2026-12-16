@@ -134,7 +134,14 @@ import {
     const at = adr.indexOf('## As built');
     expect(at, 'an As built section').toBeGreaterThanOrEqual(0);
     const built = adr.slice(at);
-    for (const word of ['Q99.a', 'OQ2', 'MediaTab.tsx', 'NewSongDialog.tsx', 'SetupView.tsx', 'entry.test.ts'])
+    for (const word of [
+      'Q99.a',
+      'OQ2',
+      'MediaTab.tsx',
+      'NewSongDialog.tsx',
+      'SetupView.tsx',
+      'entry.test.ts',
+    ])
       expect(built, word).toContain(word);
     expect(built).toMatch(/the revert (of [^.]*)?is the off switch/i);
   });
