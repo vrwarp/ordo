@@ -742,6 +742,30 @@ owner's question Q27 at its default b, which was chosen while the owner has not 
 them so) and true would keep them whole on such a hub too (Q27.a). With the switch off nothing of this applies.
 <!-- import-whole:end config -->
 
+<!-- b2b5:switches -->
+`ORDO_PRERENDER_MOVING` (B2, ADR 0018; `auto` by default and when unset; `on`; `off`; the same spellings as
+`ORDO_PRERENDER`; any other value is auto with a start-up warning): pictures of heavy slides with something moving in
+them (a clip in the slide, step text, a song's lyric box, a moving own background): the still part is pictured and the
+moving part (the slide's live set) is drawn live on top on the screens. `auto` follows the domain constant
+`PRERENDER_ANCHORED` (true since B2). It is effective only under `ORDO_PRERENDER` (`movingOn`: with `ORDO_PRERENDER` off it
+is off too), read once at start by each hub process (a change needs a restart), and told to operators as
+`prerender.moving` in `GET /capabilities`. Off is today's behaviour: no import keeps a moving slide whole, a save
+re-plans nothing, and a goLive lists no picture row for a slide whose record has a live set, so it is drawn live;
+nothing stored is deleted (records with a live set stay, unused). A setting other than auto is said in one start-up
+line.
+
+`ORDO_EMBEDDED_FONTS` (B3; `auto` by default and when unset; `on`; `off`; the same spellings; any other value is auto
+with a start-up warning): a PowerPoint deck's own embedded faces (EOT, MTX, obfuscated) are decoded at import, in the
+CPU pool only and within the import's bounds (64 MiB decoded per face, 256 MiB per import, 20 s per face), stored as
+library `Font` rows scoped to that presentation (`Font.scope`) and used for that deck only: its slides, thumbnails,
+editor, picture keys and the screens. A face whose licence forbids embedding (OpenType `fsType` restricted with neither
+preview nor editable set) is skipped and listed as not used. `auto` follows pptx-scene's constant `EMBEDDED_FONTS_ON`
+(true since B3). It is read once at start by each hub process (a change needs a restart); a setting other than auto is said
+in one start-up line. Off is today's behaviour: an import decodes nothing and logs that the faces were not used, the font
+lists, goLive and the picture keys see library faces only, and scoped rows and their files stay stored, unused, until
+the switch is on again or their presentation is deleted.
+<!-- /b2b5:switches -->
+
 Environment variables: `ORDO_DOMAIN` (`<venue>.synology.me`), `ORDO_DATA=/data`,
 `ORDO_TRUSTED_PROXY` (DSM's address), `ORDO_TZ`, `ORDO_PORT=8080`,
 `ORDO_ALLOWED_HOSTS` (optional extra host names), `ORDO_CHROMIUM` and `ORDO_CHROMIUM_SANDBOX`
