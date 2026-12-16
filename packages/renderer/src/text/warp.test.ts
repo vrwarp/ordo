@@ -372,3 +372,41 @@ describe('right-to-left and joining scripts drawn one affine a word', () => {
 function ctxWidth(text: string): number {
   return [...text].length * 60;
 }
+
+describe('the slices of a line meet: no step at a seam', () => {
+  it('two lines on Deflate: neighbouring slices of a glyph map their shared edge within a device px, at the line’s top and bottom', () => {
+    const scale = 2;
+    const o = obj('HH\nHH', 'textDeflate', {
+      style: {
+        ...DEFAULT_LYRIC_STYLE,
+        fontSizePx: 120,
+        lineHeight: 1,
+        outline: undefined,
+        shadow: undefined,
+      },
+    });
+    const { hits } = paint(o, scale);
+    const fills = hits.filter((h) => h.kind === 'fillText');
+    const ctx = recorder().ctx;
+    ctx.font = '120px Golden';
+    const gw = ctx.measureText('H').width;
+    // Group the slices by glyph (each slice of a glyph is drawn at the glyph's own x, y).
+    const groups = new Map<string, Hit[]>();
+    for (const f of fills) groups.set(`${f.x},${f.y}`, [...(groups.get(`${f.x},${f.y}`) ?? []), f]);
+    let worst = 0;
+    for (const g of groups.values()) {
+      const n = g.length;
+      if (n < 2) continue;
+      // The recording context's ink: 0.8 em above the baseline, 0.2 below.
+      for (const y of [g[0]!.y - 0.8 * 120, g[0]!.y + 0.2 * 120])
+        for (let s = 0; s + 1 < n; s++) {
+          const xb = g[s]!.x + (gw * (s + 1)) / n;
+          const a = apply(g[s]!.m, xb, y);
+          const b = apply(g[s + 1]!.m, xb, y);
+          worst = Math.max(worst, Math.hypot(a.x - b.x, a.y - b.y));
+        }
+    }
+    expect(groups.size).toBe(4);
+    expect(worst).toBeLessThanOrEqual(1);
+  });
+});

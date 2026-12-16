@@ -45,9 +45,12 @@ import type { RichLayout } from './types.ts';
  * locally affine.
  */
 
-/** Slice width in device px, and most slices a grapheme. */
+/**
+ * Slice width in device px, and most slices a grapheme (a glyph stretched across a wide warp can be hundreds of px
+ * drawn; the object's slices stay bounded by `WARP_LIMITS.slices` whatever this allows one glyph).
+ */
 export const WARP_SLICE_PX = 6;
-export const WARP_SLICES_PER_GLYPH = 12;
+export const WARP_SLICES_PER_GLYPH = 512;
 
 /** Per object: most graphemes drawn warped one by one, most slices a pass, most runs. */
 export const WARP_LIMITS = { graphemes: 2_000, slices: 8_192, runs: 500 } as const;
@@ -63,7 +66,7 @@ export type Pt = { x: number; y: number };
 export type Affine = [number, number, number, number, number, number];
 
 /** The ink of one visible layout line: its block (an area's) and its own left and width. */
-type LineInk = { area: number; left: number; width: number; baseline: number };
+type LineInk = { area: number; left: number; width: number; baseline: number; top: number; bottom: number };
 /** An area's block: the top of its highest ink and the bottom of its lowest, and its first baseline. */
 type AreaBlock = { top: number; bottom: number; baseline: number };
 
@@ -244,7 +247,14 @@ function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
     const a = acc.get(line);
     if (!a) continue;
     const area = deal[rank] ?? 0;
-    lines.set(line, { area, left: a.left, width: a.right - a.left, baseline: a.baseline });
+    lines.set(line, {
+      area,
+      left: a.left,
+      width: a.right - a.left,
+      baseline: a.baseline,
+      top: a.top,
+      bottom: a.bottom,
+    });
     const b = areas[area];
     if (!b) areas[area] = { top: a.top, bottom: a.bottom, baseline: a.baseline };
     else {
@@ -323,13 +333,23 @@ function put(ctx: Ctx2D, text: string, x: number, y: number, pass: GlyphPass): v
 }
 
 /**
- * The affine of the flat strip [x0, x1] of a line's block (envelope and affine modes): the one that fits the strip's
+ * The rows a line's strips are fitted on: the line's own ink (the area's block when it has none). A strip's affine is
+ * exact only along a parallelogram; fitted on the line's band rather than the whole area's, a lower line of a
+ * several-line area keeps its seams closed where the envelope turns.
+ */
+function bandOf(map: LineMap): { top: number; bottom: number } {
+  const { top, bottom } = map.line;
+  return Number.isFinite(top) && Number.isFinite(bottom) && bottom - top > 1e-6 ? { top, bottom } : map.block;
+}
+
+/**
+ * The affine of the flat strip [x0, x1] of a line's band (`bandOf`) (envelope and affine modes): the one that fits the strip's
  * four mapped corners best, centred on their mean, its sides the means of the opposite sides. An affine envelope (a
  * parallelogram) is mapped exactly; elsewhere the error is split between the strip's two ends instead of all put on
  * its far side (a strip mapped by three corners overshoots its fourth by the whole turn of the envelope across it).
  */
 function stripAffine(map: LineMap, x0: number, x1: number): Affine | undefined {
-  const { top, bottom } = map.block;
+  const { top, bottom } = bandOf(map);
   const p00 = map.at(x0, top);
   const p10 = map.at(x1, top);
   const p01 = map.at(x0, bottom);
@@ -397,17 +417,57 @@ function drawWords(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, map: LineMap, 
 }
 
 /**
- * How wide the flat strip [x0, x1] of a line is once warped (logical px): the longer of its top and bottom edges'
- * chords. A line stretched across the warp is wider drawn than laid out, and its slices are cut by the drawn width.
+ * How many slices the flat strip [x0, x1] of a line takes at `scale` device px a logical px (before the bounds): one
+ * every `WARP_SLICE_PX` of its drawn width, the longer of its top and bottom edges' chords (a line stretched across
+ * the warp is wider drawn than laid out: a short word in a wide box is stretched many times, and slices cut by its
+ * laid-out width would leave steps at their seams).
  */
-function mappedWidth(map: LineMap, x0: number, x1: number): number {
-  const { top, bottom } = map.block;
+function slicesFor(map: LineMap, x0: number, x1: number, scale: number): number {
+  const { top, bottom } = bandOf(map);
   const a = map.at(x0, top);
   const b = map.at(x1, top);
   const c = map.at(x0, bottom);
   const d = map.at(x1, bottom);
-  const w = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(d.x - c.x, d.y - c.y));
-  return Number.isFinite(w) ? w : 0;
+  const wide = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(d.x - c.x, d.y - c.y));
+  const n = Math.ceil((wide * scale) / WARP_SLICE_PX);
+  return Number.isFinite(n) ? n : 1;
+}
+
+/**
+ * Whether the flat strip [x0, x1] of a line's band, grown by `pad` above and below, lies wholly outside the context's
+ * canvas once warped and transformed (a conservative test: its four mapped corners' box, grown by the mapped pad).
+ */
+function offCanvas(ctx: Ctx2D, map: LineMap, x0: number, x1: number, pad: number): boolean {
+  const c = (ctx as { canvas?: { width?: number; height?: number } }).canvas;
+  const cw = c?.width;
+  const ch = c?.height;
+  const t = ctx.getTransform?.();
+  if (!t || !(typeof cw === 'number' && cw > 0) || !(typeof ch === 'number' && ch > 0)) return false;
+  const { top, bottom } = bandOf(map);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of [
+    [x0, top - pad],
+    [x1, top - pad],
+    [x0, bottom + pad],
+    [x1, bottom + pad],
+    [(x0 + x1) / 2, top - pad],
+    [(x0 + x1) / 2, bottom + pad],
+  ] as const) {
+    const p = map.at(x, y);
+    const dx = t.a * p.x + t.c * p.y + t.e;
+    const dy = t.b * p.x + t.d * p.y + t.f;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+    minX = Math.min(minX, dx);
+    maxX = Math.max(maxX, dx);
+    minY = Math.min(minY, dy);
+    maxY = Math.max(maxY, dy);
+  }
+  // A margin of the strip's own size: the bend between its corners never reaches further than that.
+  const m = Math.max(maxX - minX, maxY - minY);
+  return maxX + m < 0 || minX - m > cw || maxY + m < 0 || minY - m > ch;
 }
 
 /** One run drawn warped (see the module comment), or false when it cannot be (the caller draws it plain). */
@@ -442,7 +502,7 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const sliced = !map.path && (pass === 'fill' || pass === 'outline' || pass === 'bullet');
   const budget = Math.max(1, Math.floor(WARP_LIMITS.slices / Math.max(1, wp.graphemes)));
   const eps = SEAM_PX / scale;
-  const { top, bottom } = map.block;
+  const { top, bottom } = bandOf(map);
   const pad = (bottom - top) * 0.5 + 2;
   let x = g.x;
   for (let i = 0; i < parts.length; i++) {
@@ -461,15 +521,10 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
       ctx.restore();
       continue;
     }
+    // A grapheme wholly off the canvas draws nothing: its slices are not cut (a huge box past the frame).
+    if (sliced && offCanvas(ctx, map, x0, x1, pad)) continue;
     const n = sliced
-      ? Math.max(
-          1,
-          Math.min(
-            WARP_SLICES_PER_GLYPH,
-            budget,
-            Math.ceil((mappedWidth(map, x0, x1) * scale) / WARP_SLICE_PX),
-          ),
-        )
+      ? Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, slicesFor(map, x0, x1, scale)))
       : 1;
     for (let s = 0; s < n; s++) {
       const sx0 = x0 + (w * s) / n;

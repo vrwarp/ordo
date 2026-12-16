@@ -169,7 +169,11 @@ const RECORDED = {
   // takes an optional `waitMs` (an output's prepare step passes it, so a stalled chunk never holds a slide job) and
   // shape.ts `loadShapeDrawers` passes it on; without it (the bake, the editor) the load is awaited as before, and a
   // text whose painter is not loaded draws plain as it did.
-  digest: 'fea87c2383805e2931719af4299915d46d8ba87e284374764e7538648a25175a',
+  // B3 WordArt, deepen round 1, closed seams: text/warp.ts fits a line's slices on the line's own ink band (not its
+  // area's), cuts them by their drawn width with up to 512 a glyph (12 left 100 px slices with steps at their seams
+  // on a short word stretched across a wide box), and skips a grapheme wholly off the canvas. Warped text only, as
+  // above.
+  digest: 'fa90f812272701b573e850c8ea1690bf33c5a4e42da9c7414507183c6ba0a682',
 };
 
 /** The source without comments and layout. */
