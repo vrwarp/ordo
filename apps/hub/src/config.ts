@@ -95,13 +95,14 @@ export type HubConfig = {
   /**
    * ORDO_PRERENDER_MOVING (B2): pictures of heavy slides with something moving in them (the still part pictured, the
    * moving part drawn live on top), under ORDO_PRERENDER. `auto` follows the domain's `PRERENDER_ANCHORED`. Read
-   * once at start (`prerenderMovingConfig`); nothing reads it yet (B2's track does).
+   * once at start (`prerenderMovingConfig`) and effective only under it (`movingOn`); design/12 "Configuration".
    */
   prerenderMoving: SwitchConfig;
   /**
    * ORDO_EMBEDDED_FONTS (B3): a deck's own embedded faces decoded at import and used for that deck only. `auto`
    * follows pptx-scene's `EMBEDDED_FONTS_ON`. Read once at start (`embeddedFontsConfig`): the import decodes a deck's
-   * faces, and the library lists (`Library.embeddedFonts`), goLive and the picture keys see them, only while on.
+   * faces, and the library lists (`Library.embeddedFonts`), goLive and the picture keys see them, only while on;
+   * design/12 "Configuration".
    */
   embeddedFonts: SwitchConfig;
   /**
