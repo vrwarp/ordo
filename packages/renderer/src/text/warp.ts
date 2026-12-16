@@ -40,8 +40,8 @@ import type { RichLayout } from './types.ts';
  * draws coarser (one affine a grapheme, then one a run). A degenerate or non-finite matrix skips its slice. The
  * painter never throws: a run that fails is drawn plain.
  *
- * Draft limits (named deepen items): right-to-left and joining scripts are drawn one affine per run (not per word);
- * the reach is the whole frame (`sprite.ts` `textHooked`); the slices are not economised where the envelope is
+ * Right-to-left and joining scripts are drawn one affine a word, so their shaping holds. Draft limits (named deepen
+ * items): the reach is the whole frame (`sprite.ts` `textHooked`); the slices are not economised where the envelope is
  * locally affine.
  */
 
@@ -164,7 +164,9 @@ function graphemes(text: string): string[] {
   return Array.from(text);
 }
 
-/** Right-to-left and joining scripts are drawn one affine a run (shaping would break per grapheme). */
+/** Right-to-left and joining scripts are drawn one affine a word (shaping would break per grapheme). */
+/** A word with the spaces after it (a no-break space parts words too: each is turned on its own). */
+const WORD = /[^\s\u00a0]+[\s\u00a0]*|[\s\u00a0]+/gu;
 const JOINING = /[֐-ࣿיִ-﷿ﹰ-﻿܀-ݏ᠀-᢯฀-໿ऀ-෿]/;
 
 /** The px size in a CSS font string, else 16. */
@@ -372,6 +374,29 @@ function applyAffine(ctx: Ctx2D, m: Affine): void {
 }
 
 /**
+ * A right-to-left or joining run drawn one affine a word (shaping holds inside a word; a grapheme drawn alone would
+ * lose its joins): each word with its following spaces, placed where the whole run puts it (from the run's right end
+ * for a right-to-left run, whose first word is its rightmost), turned with a path or mapped by its strip.
+ */
+function drawWords(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, map: LineMap, full: number): void {
+  const rtl = g.dir === 'rtl';
+  for (const w of g.text.matchAll(WORD)) {
+    const text = w[0];
+    const end = (w.index ?? 0) + text.length;
+    const width = ctx.measureText(text).width;
+    const through = ctx.measureText(g.text.slice(0, end)).width;
+    const x0 = rtl ? g.x + full - through : g.x + through - width;
+    if (!(width > 0) || !text.trim()) continue;
+    const m = map.path ? pathAffine(map, x0 + width / 2, width, g.y) : stripAffine(map, x0, x0 + width);
+    if (!m) continue;
+    ctx.save();
+    applyAffine(ctx, m);
+    put(ctx, text, x0, g.y, pass);
+    ctx.restore();
+  }
+}
+
+/**
  * How wide the flat strip [x0, x1] of a line is once warped (logical px): the longer of its top and bottom edges'
  * chords. A line stretched across the warp is wider drawn than laid out, and its slices are cut by the drawn width.
  */
@@ -391,8 +416,12 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   if (!map) return false;
   const coarse = wp.graphemes > WARP_LIMITS.graphemes || wp.runs > WARP_LIMITS.runs;
   // An affine area is exact with one matrix a run (and costs what plain text costs).
-  const whole = coarse || wp.arcs.mode === 'affine' || g.dir === 'rtl' || JOINING.test(g.text);
+  const whole = coarse || wp.arcs.mode === 'affine';
   const full = ctx.measureText(g.text).width;
+  if (!whole && (g.dir === 'rtl' || JOINING.test(g.text))) {
+    drawWords(ctx, g, pass, map, full);
+    return true;
+  }
   if (whole) {
     const m = map.path
       ? pathAffine(map, g.x + full / 2, full, g.y)

@@ -318,3 +318,57 @@ describe('the arc continued past its ends', () => {
     }
   });
 });
+
+describe('right-to-left and joining scripts drawn one affine a word', () => {
+  // A no-break space keeps the line one run: the painter, not the layout, must part its words.
+  const ARABIC = 'سلام\u00a0عليكم\u00a0يا\u00a0أصدقاء';
+  const words = ARABIC.split('\u00a0');
+  const WIDE = { ...BOX, x: 40, w: 1840 };
+  const fillsOf = (o: TextObject) => paint(o).hits.filter((h) => h.kind === 'fillText');
+  const trimmed = (fills: Hit[]) => fills.map((f) => f.text.replace(/[\s\u00a0]+$/u, ''));
+
+  it('an Arabic line on a wave: each word whole (never cut into letters), each under its own affine', () => {
+    for (const text of [ARABIC, words.join(' ')]) {
+      const fills = fillsOf(obj(text, 'textWave1', {}, WIDE));
+      expect(trimmed(fills).sort(), text).toEqual([...words].sort());
+      expect(new Set(fills.map((f) => f.m.join(','))).size, text).toBe(words.length);
+    }
+  });
+
+  it('places the words right to left: the first word of a right-to-left run at its right end', () => {
+    for (const preset of ['textWave1', 'textArchUpPour'] as const) {
+      const fills = fillsOf(obj(ARABIC, preset, {}, WIDE));
+      const centre = (w: string) => {
+        const f = fills.find((h) => h.text.startsWith(w))!;
+        return apply(f.m, f.x + ctxWidth(f.text) / 2, f.y).x;
+      };
+      for (let i = 1; i < words.length; i++)
+        expect(centre(words[i - 1]!), `${preset} ${i}`).toBeGreaterThan(centre(words[i]!));
+    }
+  });
+
+  it('a joining script left to right (Devanagari) is drawn by word too, in order', () => {
+    const text = 'नमस्ते\u00a0दुनिया';
+    const fills = fillsOf(obj(text, 'textArchUpPour', {}, WIDE));
+    expect(trimmed(fills)).toEqual(text.split('\u00a0'));
+    const xs = fills.map((f) => apply(f.m, f.x, f.y).x);
+    expect(xs[0]!).toBeLessThan(xs[1]!);
+  });
+
+  it('a path warp turns each word with the arc', () => {
+    const fills = fillsOf(obj(ARABIC, 'textArchUp', {}, WIDE));
+    expect(trimmed(fills).sort()).toEqual([...words].sort());
+    expect(new Set(fills.map((f) => Math.atan2(f.m[1]!, f.m[0]!).toFixed(3))).size).toBe(words.length);
+  });
+
+  it('a Latin run is still cut into graphemes and slices', () => {
+    const fills = fillsOf(obj('Grace\u00a0Amen', 'textWave1', {}, WIDE));
+    expect(fills.length).toBeGreaterThan(9);
+    expect(fills.every((f) => [...f.text].length === 1)).toBe(true);
+  });
+});
+
+/** The recording context's width of a string at the test's 120 px (0.5 em a code point). */
+function ctxWidth(text: string): number {
+  return [...text].length * 60;
+}

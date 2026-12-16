@@ -161,10 +161,11 @@ const RECORDED = {
   // its scope in its frame's key, which it forgets before and after making it: the bake draws the same calls.
   // B3 WordArt, deepen round 1 (PRERENDER_VERSION unchanged; plan §7 rule 2): text/warp.ts continues an arc straight
   // past its ends (a run's advance past its last ink is no longer squeezed onto the arc's end point), fits each
-  // slice's affine to its four mapped corners, and cuts slices by their drawn width. Only a text object with a `warp`
+  // slice's affine to its four mapped corners, and cuts slices by their drawn width; a right-to-left or joining run is drawn one affine a word (it
+  // was one a run), parted by the painter whatever the layout's runs. Only a text object with a `warp`
   // draws differently, and no released build stored one (the warp is new in this unreleased B2-B5 release); every
   // other object draws the same calls. Recorded on the track's branch (dc/T).
-  digest: '6d402098b6371f9608fd173aa98e6369d014b0e19d073c34b3c02dfdb66ef0df',
+  digest: '4716e9040abb4a57b3c6a170dae43118c21a5f3688855ccf6d48840ae28e824b',
 };
 
 /** The source without comments and layout. */
