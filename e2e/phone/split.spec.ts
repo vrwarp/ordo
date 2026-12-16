@@ -245,6 +245,65 @@ test('(7) Request Desktop Website: a phone on the regular layout still never mou
   }
 });
 
+/**
+ * B2 Q99.a deepen (the phone cold path, Chromium side): the Media tab and the New song dialog left the first load, and
+ * a phone preloads none of the regular pages, so a phone on the regular layout (Android Chrome's "Desktop site": a
+ * 980 px layout viewport on a phone's screen) fetches each chunk on its first open, then shows it: no fetch before,
+ * one on the click, and the dialog and the tab render (no page error, no registry "Loading…" left). WebKit's
+ * Request Desktop Website is (7)'s context and its screen report; this one runs where the screen is emulated.
+ */
+test('(8) a phone on the regular layout fetches the New song and Media chunks on first open, and both open', async ({
+  browser,
+}) => {
+  test.skip(
+    test.info().project.name !== 'chromium-android',
+    'Android Chrome’s Desktop site (Chromium emulates the screen)',
+  );
+  const { defaultBrowserType: _b, ...pixel } = devices['Pixel 5']!;
+  const ctx = await browser.newContext({
+    ...pixel,
+    viewport: { width: 980, height: 2120 },
+    screen: { width: 360, height: 800 },
+  });
+  const ctxRefusals = watchRefusals(ctx);
+  try {
+    const page = await ctx.newPage();
+    const assets = watchAssets(page);
+    await signInPhone(page, url);
+    expect(await page.evaluate(() => [window.screen.width, window.screen.height])).toEqual([360, 800]);
+    expect(await ordoLayout(page)).toBe('regular');
+    await page.evaluate(() => {
+      location.hash = '#/library';
+    });
+    const newSong = page.getByRole('button', { name: 'New song' });
+    await expect(newSong).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(500);
+    expect(fetched(assets(), 'views/library/NewSongDialog.tsx'), 'New song before its first open').toBe(
+      false,
+    );
+    expect(fetched(assets(), 'views/library/MediaTab.tsx'), 'the Media tab before its first open').toBe(
+      false,
+    );
+    await newSong.tap();
+    await expect(page.locator('textarea')).toBeVisible({ timeout: 20_000 });
+    expect(fetched(assets(), 'views/library/NewSongDialog.tsx')).toBe(true);
+    await expect(page.locator('[data-page-error]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.evaluate(() => {
+      location.hash = '#/library/media';
+    });
+    await expect(page.getByPlaceholder('Search media…')).toBeVisible({ timeout: 20_000 });
+    expect(fetched(assets(), 'views/library/MediaTab.tsx')).toBe(true);
+    await expect(page.locator('[data-page-error], [data-page-loading]')).toHaveCount(0);
+    // Still a phone: the editor was never fetched.
+    expect(fetched(assets(), 'views/editor/EditorView.tsx')).toBe(false);
+    expect(await ctxRefusals(), 'refusals on the regular layout').toEqual([]);
+  } finally {
+    await ctx.close();
+  }
+});
+
 /** A phone's first load: sign in, the Library, 3 s idle. Returns every request the page made. */
 async function firstLoad(page: Page): Promise<{ url: string; sources: string[] | undefined }[]> {
   const reqs: { url: string; sources: string[] | undefined }[] = [];
