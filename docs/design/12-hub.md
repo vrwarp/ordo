@@ -138,7 +138,11 @@ holding the live tables.
 
 **CPU work** (`src/pool.ts`, `src/cpu.worker.ts`): ProPresenter decode (including its RTF), PPTX text
 extraction and font table parsing run on a worker-thread pool in the library process (`ORDO_CPU_WORKERS`,
-default 1). Each task has a timeout (pro7 15 min, pptx 2 min, font 15 s); a stuck or aborted task
+default 1). The tasks a running service asks of it (`SERVICE_TASKS`: a saved slide's picture keys, the check of a
+slide file a writer PUT) go ahead of every queued import task, in their own order; a running task is never
+interrupted, so an import (a deck's parse, its embedded faces' decodes) holds them up by one task at most (B3,
+deepen round 2; a GO is the live process's and never reaches the pool). Each task has a timeout (pro7 15 min,
+pptx 2 min, font 15 s); a stuck or aborted task
 terminates its worker and the next task gets a fresh one. Each worker has its own small heap (512 MB old
 generation, 64 MB young): a runaway parse fails within seconds inside its worker, with "… needs more
 memory than an import may use (512 MB) …", instead of growing the library process towards the container's

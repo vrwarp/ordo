@@ -1492,6 +1492,7 @@ the cells are measured by estimate as before (until integrate-1c repair 1 the Nu
 - Stored as `Font{source:'upload', scope: presentationId, embed}` under the `p:embeddedFont` typeface and slot, not the font's own name table.
 - Kept in a table of their own, `deck_fonts` (migration 17), never in the library's `fonts`: never upserted over a library face, and a hub rolled back to 0.13.0 (which reads, replaces and deletes faces in `fonts` only, by family, weight, style and unicode-range) neither lists, replaces nor deletes them, nor uses them as library faces (design/12 "Rollback to 0.13.0").
 - goLive ships a scoped face only with its own presentation (the family filter in `resolvePlaylist` checks `scope`). The resolver uses it only for objects of that presentation, so a deck's subset 'Calibri' never reaches another deck.
+- The operator's drawers read a deck's faces only when they draw in that deck (`apps/operator/src/lib/scopedFaces.ts`): the page's resolver when the editor opens it, the thumbnail worker with its first thumbnail, the bake worker for a picture of one of its slides (library faces and that deck's only). Nothing reads every deck's faces at sign-in.
 - fsType preview&print faces and subset faces are view-only: the editor warns before new characters are typed.
 
 ### The bake profile (sub-wave 3)
