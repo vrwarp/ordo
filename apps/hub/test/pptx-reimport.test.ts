@@ -21,6 +21,7 @@ import {
   type TextObject,
 } from '@ordo/domain';
 import { digestOf } from '@ordo/pptx-scene/emit.ts';
+import { splitReveal } from '../../operator/src/views/editor/ops/song.ts';
 import { importDigest } from '@ordo/importers/pptx-core.ts';
 import { quickBytes } from '@ordo/importers/pptx-ladder.ts';
 import { pictureGuardDeck } from '@ordo/importers/pptx-guard.test-util.ts';
@@ -249,6 +250,23 @@ describe('the plan (GET, nothing read but the presentation)', () => {
     // One slide asked for ('Make editable', 'Reset slide'): the others are kept.
     const one = planReimport(p, { slideIds: [legacy.id] }, tagged);
     expect(one.slides.map((s) => s.action)).toEqual(['keep', 'keep', 'keep', 'keep', 'replace', 'keep']);
+  });
+
+  it('keeps every step of a split reveal (B4): none is rebuilt into the whole deck slide', () => {
+    const lyr = text('l', 'One\nTwo\nThree', { origin: PPTX });
+    const sl = native(0, [lyr], { lyricObjectId: 'l' });
+    expect(unedited(sl)).toBe(true);
+    const p = presentation([[sl]]);
+    const steps = slidesIn(splitReveal(p, sl.id).p);
+    expect(steps).toHaveLength(3);
+    // Step 0 hides lines of an imported box (an edit of the import); the later steps are copies (no digest).
+    expect(steps.map(unedited)).toEqual([false, false, false]);
+    const plan = planReimport({ ...p, sections: [{ ...p.sections[0]!, slides: steps }] }, {}, noTags);
+    expect(plan.slides.map((s) => [s.kind, s.action])).toEqual([
+      ['native', 'keep-edited'],
+      ['native', 'keep-edited'],
+      ['native', 'keep-edited'],
+    ]);
   });
 });
 
