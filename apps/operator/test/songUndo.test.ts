@@ -12,6 +12,8 @@ import {
   journalReadAll,
   setDraftJournalBackendForTests,
 } from '../src/state/draftJournal.ts';
+import { emptyLibrary } from '../src/core/libraryStore.ts';
+import { useLibrary } from '../src/state/library.ts';
 import { typeText } from '../src/views/editor/actions.ts';
 import {
   openPresentation,
@@ -158,6 +160,35 @@ describe('each song tool is one undo step', () => {
     ]);
     undo();
     expect(draft()).toBe(before);
+  });
+});
+
+describe('Re-flow and the hidden slides of a service (deepen round 2, s-1)', () => {
+  afterEach(() => useLibrary.setState({ data: emptyLibrary() }));
+  it('a section a service of the library hides a slide of is kept as it is', () => {
+    const p = deck('song');
+    p.sections.push({
+      id: 'sec2',
+      label: 'Two',
+      short: 'T',
+      slides: [slide('c', 'Six\nSeven'), slide('d', 'Eight')],
+    });
+    useLibrary.setState({
+      data: {
+        ...emptyLibrary(),
+        playlists: [
+          {
+            id: 'pl',
+            rev: 1,
+            name: 'Sunday',
+            items: [{ id: 'i', kind: 'presentation', presentationId: 'p1', hiddenSlides: ['d'] }],
+          },
+        ],
+      } as never,
+    });
+    openPresentation(p);
+    expect(reflowAction(1)).toBe(2);
+    expect(draft().sections[1]!.slides.map((s) => s.id)).toEqual(['c', 'd']);
   });
 });
 

@@ -91,7 +91,10 @@ describe('replanOnSave', () => {
     } as Slide;
     const other = { id: 'c', objects: rects(300) } as Slide;
     const out = slidesOf(replanOnSave(pres([first, sibling, other]), opts));
-    expect(out[1]!.prerender).toEqual({ why: ['count'], live: [] });
+    // Nothing on the sibling steps (every line shown): alone it is due a B1 record (an empty live set), and it takes
+    // its sibling's live set instead, so both share one still picture (deepen round 2, one picture per reveal).
+    expect(planRecord(sibling, { anchored: true }).prerender).toEqual({ why: ['count'], live: [] });
+    expect(out[1]!.prerender).toEqual({ why: ['count'], live: ['steps'] });
     expect(out[2]).toBe(other);
   });
 

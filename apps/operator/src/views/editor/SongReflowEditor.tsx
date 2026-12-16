@@ -49,6 +49,8 @@ export function SongReflowEditor(props: {
   selectedSlideId?: string;
   onSwitchToCanvas: () => void;
   banners?: ReactNode;
+  /** B4 song tools (default `SONG_TOOLS_ON`): the Re-flow control; injected so both ways are tested. */
+  songTools?: boolean;
 }) {
   const { presentation: p, readOnly, selectedSlideId, onSwitchToCanvas, banners } = props;
   const themes = useLibrary((s) => s.data.themes);
@@ -374,7 +376,7 @@ export function SongReflowEditor(props: {
           <span>{p.meta.titleSlide ? '✓ Title Slide' : '+ Title Slide'}</span>
         </button>
 
-        {SONG_TOOLS_ON && !readOnly && <ReflowLines p={p} />}
+        {(props.songTools ?? SONG_TOOLS_ON) && !readOnly && <ReflowLines p={p} />}
 
         <span className="spacer" />
 
@@ -1241,7 +1243,7 @@ export function SongReflowEditor(props: {
 /**
  * B4 Re-flow lyrics (design/27 §11 item 16): every section joined and cut again every n lines, written to
  * `linesPerSlide`. A section whose later slides carry their own settings is left as it is, and the toast says how
- * many. One undo step. Shown only while `SONG_TOOLS_ON`.
+ * many. One undo step. Shown only while the editor's `songTools` (default `SONG_TOOLS_ON`) is on.
  */
 function ReflowLines({ p }: { p: Presentation }) {
   const options = Array.from({ length: REFLOW_MAX - REFLOW_MIN + 1 }, (_, i) => REFLOW_MIN + i);
@@ -1256,7 +1258,7 @@ function ReflowLines({ p }: { p: Presentation }) {
           const skipped = reflowAction(n);
           if (skipped)
             toast(
-              `${skipped} section${skipped === 1 ? '' : 's'} kept as ${skipped === 1 ? 'it is' : 'they are'}: a slide in it has its own notes, cues, sound or look.`,
+              `${skipped} section${skipped === 1 ? '' : 's'} kept as ${skipped === 1 ? 'it is' : 'they are'}: a slide in it has its own notes, cues, sound or look, or a service hides one.`,
               'warn',
             );
         }}

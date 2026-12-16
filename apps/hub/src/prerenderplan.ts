@@ -1,5 +1,5 @@
 import type { Presentation, Slide } from '@ordo/domain';
-import { type EasyOptions, planRecord } from '@ordo/domain/prerender.ts';
+import { type EasyOptions, liveSetHolds, planRecord } from '@ordo/domain/prerender.ts';
 import { WHOLE_BACKGROUND_ANCHORS } from '@ordo/importers/pptx-core.ts';
 
 /**
@@ -12,6 +12,10 @@ import { WHOLE_BACKGROUND_ANCHORS } from '@ordo/importers/pptx-core.ts';
  *   dropped or refreshed, so a B1 slide is saved as 0.13.0 saves it;
  * - a slide without one that shares its object ids, in order, with a slide that carries one (a reveal sibling: B4's
  *   Split reveal copies keep the object ids, so each step gets the record its first step has).
+ * Siblings share one still picture (B4 perf, "one still picture per reveal"): a sibling planned with an empty live set
+ * (the last step of a reveal, every line shown, so nothing on it steps) takes the live set of its first sibling that
+ * has one, when that set holds for it (`liveSetHolds`): its still part, and so its key, is then the other steps', and
+ * the reveal has one picture, not two. Its text is drawn live with every line, as on the steps before it.
  * Nothing else is planned: a slide never planned keeps today's rule (only an import gives a record). Pure; never
  * throws; the same presentation object when nothing changes; only `Slide.prerender` is written. Off (`moving`
  * false, ORDO_PRERENDER_MOVING off or ORDO_PRERENDER off): the presentation as it came, today's save exactly.
@@ -56,6 +60,51 @@ export function replanOnSave(
         if (s.prerender && !s.prerender.live?.length && !next.prerender?.live?.length) return s;
         if (next !== s) secChanged = true;
         return next;
+      });
+      if (!secChanged) return sec;
+      changed = true;
+      return { ...sec, slides };
+    });
+    const planned = changed ? { ...p, sections } : p;
+    return sharedStill(planned, idsOf, p.kind);
+  } catch {
+    return p;
+  }
+}
+
+/**
+ * The siblings of a reveal (slides with one object-id list) planned with an empty live set take the live set of the
+ * first sibling, in authoring order, that has one, when it holds for them: one still part, one key, one picture. A
+ * record with a live set, a slide file, and a slide with no record are left as they are. The same presentation when
+ * nothing changes.
+ */
+function sharedStill(
+  p: Presentation,
+  idsOf: (s: Slide) => string | undefined,
+  kind: Presentation['kind'] | undefined,
+): Presentation {
+  try {
+    const groupLive = new Map<string, string[]>();
+    for (const sec of p.sections)
+      for (const s of Array.isArray(sec?.slides) ? sec.slides : []) {
+        const live = s?.prerender && !s.prerender.file ? s.prerender.live : undefined;
+        if (!live?.length) continue;
+        const k = idsOf(s);
+        if (k && !groupLive.has(k)) groupLive.set(k, live);
+      }
+    if (!groupLive.size) return p;
+    let changed = false;
+    const sections = p.sections.map((sec) => {
+      if (!Array.isArray(sec?.slides)) return sec;
+      let secChanged = false;
+      const slides = sec.slides.map((s) => {
+        const pre = s?.prerender;
+        if (!pre || pre.file || pre.live?.length) return s;
+        const k = idsOf(s);
+        const live = k ? groupLive.get(k) : undefined;
+        if (!live || !liveSetHolds(s, live, kind ? { kind } : {})) return s;
+        secChanged = true;
+        return { ...s, prerender: { ...pre, live: [...live] } };
       });
       if (!secChanged) return sec;
       changed = true;

@@ -107,6 +107,12 @@ export type HubConfig = {
    */
   embeddedFonts: SwitchConfig;
   /**
+   * Tests only: the B4 song tools' switch (default the domain's `SONG_TOOLS_ON`, a build constant with no env
+   * variable), injected so the hub's part (a save that converts a deck to a song remaps per-service section orders)
+   * is tested both ways.
+   */
+  songTools?: boolean;
+  /**
    * Tests only: decides each server tool's state instead of looking for it on the PATH and running its version
    * command (`tools.ts` `HubTools`). `libreoffice.mode: 'off'` still wins.
    */

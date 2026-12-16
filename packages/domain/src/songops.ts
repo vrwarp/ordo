@@ -220,3 +220,49 @@ export function convertToSlides(p: Presentation): Presentation {
 export function canConvertToSong(p: Pick<Presentation, 'kind' | 'sections'>): boolean {
   return p.kind === 'slides' && p.sections.some((s) => s.slides.length > 0);
 }
+
+/** Section ids a playlist item's per-service order holds at most (the schema's `PlaylistItem.sections`). */
+const MAX_SERVICE_SECTIONS = 500;
+
+/**
+ * How a save split the sections of a presentation (Convert to song), read from the presentation before and after it
+ * (pure; nothing stored records it): each section of `before` still in `after`, mapped to its id followed by the new
+ * sections right after it in `after` that hold only its slides. Only sections split into two or more parts are listed.
+ */
+export function sectionSplits(
+  before: Pick<Presentation, 'sections'>,
+  after: Pick<Presentation, 'sections'>,
+): Map<string, string[]> {
+  const owner = new Map<string, string>();
+  for (const sec of before.sections) for (const sl of sec.slides) owner.set(sl.id, sec.id);
+  const old = new Set(before.sections.map((s) => s.id));
+  const out = new Map<string, string[]>();
+  let cur: { id: string; parts: string[] } | undefined;
+  for (const sec of after.sections) {
+    if (old.has(sec.id)) {
+      cur = { id: sec.id, parts: [sec.id] };
+      continue;
+    }
+    if (cur && sec.slides.length && sec.slides.every((sl) => owner.get(sl.id) === cur!.id)) {
+      cur.parts.push(sec.id);
+      out.set(cur.id, cur.parts);
+    } else cur = undefined;
+  }
+  return out;
+}
+
+/**
+ * A per-service section order (`PlaylistItem.sections`) with every split section (`sectionSplits`) expanded to its
+ * parts, so the service shows the same slides in the same order; at most `MAX_SERVICE_SECTIONS` ids. The same array
+ * when it names no split section.
+ */
+export function remapSectionIds(
+  ids: readonly string[],
+  splits: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  if (!ids.some((id) => splits.has(id))) return ids as string[];
+  const out: string[] = [];
+  for (const id of ids)
+    for (const x of splits.get(id) ?? [id]) if (out.length < MAX_SERVICE_SECTIONS) out.push(x);
+  return out;
+}

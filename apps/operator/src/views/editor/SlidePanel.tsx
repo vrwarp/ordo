@@ -61,7 +61,18 @@ export async function makeSlideEditable(
  * Slide-level properties: lyric box, background override, the slide's own sound, loop duration, notes, theme
  * overrides, import.
  */
-export function SlidePanel({ slide, p, readOnly }: { slide: Slide; p: Presentation; readOnly: boolean }) {
+export function SlidePanel({
+  slide,
+  p,
+  readOnly,
+  songTools = SONG_TOOLS_ON,
+}: {
+  slide: Slide;
+  p: Presentation;
+  readOnly: boolean;
+  /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
+  songTools?: boolean;
+}) {
   const themes = useLibrary((s) => s.data.themes);
   const media = useLibrary((s) => s.data.media);
   const dirty = useEditor((s) => s.dirty);
@@ -102,7 +113,7 @@ export function SlidePanel({ slide, p, readOnly }: { slide: Slide; p: Presentati
           </select>
         </label>
       )}
-      {SONG_TOOLS_ON && <SongSlideTools slide={slide} readOnly={readOnly} />}
+      {songTools && <SongSlideTools slide={slide} readOnly={readOnly} />}
       {p.kind === 'slides' && (
         <div className="card col small" style={{ gap: 6, padding: 8 }}>
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -306,7 +317,7 @@ export function SlidePanel({ slide, p, readOnly }: { slide: Slide; p: Presentati
 /**
  * B4 song tools on one slide (spec-b4-songs.md §3.1, §5.1): Split reveal into slides, the reveal step it is with
  * Show all lines, and the translation box of an imported bilingual slide (owner OQ4: imported boxes only). Each
- * is one change (one undo step). Shown only while `SONG_TOOLS_ON`.
+ * is one change (one undo step). Shown only while the panel's `songTools` (default `SONG_TOOLS_ON`) is on.
  */
 export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
   const step = revealInfo(slide);
