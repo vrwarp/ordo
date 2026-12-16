@@ -227,7 +227,10 @@ const MAX_SERVICE_SECTIONS = 500;
 /**
  * How a save split the sections of a presentation (Convert to song), read from the presentation before and after it
  * (pure; nothing stored records it): each section of `before` still in `after`, mapped to its id followed by the new
- * sections right after it in `after` that hold only its slides. Only sections split into two or more parts are listed.
+ * sections after it in `after` (up to the next section of `before`) that are its parts. A new section is a part when
+ * it holds a slide of that section, or only slides no section of `before` held (slides added in the same draft); a
+ * new section holding only slides of other sections (moved in the draft) is not, and does not end the run. Only
+ * sections split into two or more parts are listed.
  */
 export function sectionSplits(
   before: Pick<Presentation, 'sections'>,
@@ -243,10 +246,13 @@ export function sectionSplits(
       cur = { id: sec.id, parts: [sec.id] };
       continue;
     }
-    if (cur && sec.slides.length && sec.slides.every((sl) => owner.get(sl.id) === cur!.id)) {
+    if (!cur || !sec.slides.length) continue;
+    const id = cur.id;
+    const own = sec.slides.some((sl) => owner.get(sl.id) === id);
+    if (own || sec.slides.every((sl) => !owner.has(sl.id))) {
       cur.parts.push(sec.id);
-      out.set(cur.id, cur.parts);
-    } else cur = undefined;
+      out.set(id, cur.parts);
+    }
   }
   return out;
 }
@@ -261,8 +267,14 @@ export function remapSectionIds(
   splits: ReadonlyMap<string, readonly string[]>,
 ): string[] {
   if (!ids.some((id) => splits.has(id))) return ids as string[];
+  // A part the order already names is not added again (a redo of Convert to song saves the same parts).
+  const named = new Set(ids);
   const out: string[] = [];
-  for (const id of ids)
-    for (const x of splits.get(id) ?? [id]) if (out.length < MAX_SERVICE_SECTIONS) out.push(x);
+  for (const id of ids) {
+    const parts = splits.get(id);
+    const xs = parts ? parts.filter((x) => x === id || !named.has(x)) : [id];
+    for (const x of xs) if (out.length < MAX_SERVICE_SECTIONS) out.push(x);
+  }
+  if (out.length === ids.length && out.every((x, i) => x === ids[i])) return ids as string[];
   return out;
 }

@@ -80,7 +80,76 @@ describe('sectionSplits', () => {
   });
 });
 
+describe('sectionSplits with other edits in the same draft (safety-r2-sectionsplits-new-slide)', () => {
+  const labelled = (): Presentation =>
+    ({
+      ...deck(),
+      sections: [
+        { id: 'A', label: 'A', short: 'A', slides: [slide('a1', 'Verse 1\nx'), slide('a2', 'plain')] },
+        {
+          id: 'B',
+          label: 'B',
+          short: 'B',
+          slides: [
+            slide('b1', 'Verse 2\nx'),
+            slide('b2', 'plain'),
+            slide('b3', 'Chorus\ny'),
+            slide('b4', 'Bridge\nz'),
+          ],
+        },
+      ],
+    }) as Presentation;
+  const withSlide = (p: Presentation, sec: string, at: number, sl: Slide): Presentation => ({
+    ...p,
+    sections: p.sections.map((s) =>
+      s.id === sec ? { ...s, slides: [...s.slides.slice(0, at), sl, ...s.slides.slice(at)] } : s,
+    ),
+  });
+
+  it('a slide added to the section in the draft: every part is still listed and the service keeps all of its slides', () => {
+    const before = labelled();
+    const draft = withSlide(before, 'B', 2, slide('x', 'Chorus\nnew'));
+    const after = convertToSong(draft, ids);
+    const splits = sectionSplits(before, after);
+    expect(splits.get('B')).toEqual(after.sections.filter((s) => s.id !== 'A').map((s) => s.id));
+    expect(shown(after, remapSectionIds(['A', 'B'], splits))).toEqual([
+      'a1',
+      'a2',
+      'b1',
+      'b2',
+      'x',
+      'b3',
+      'b4',
+    ]);
+  });
+  it('a slide moved into the section from another one in the draft: the later parts are still listed', () => {
+    const before = labelled();
+    const moved = before.sections[0]!.slides[1]!;
+    const draft = withSlide(
+      {
+        ...before,
+        sections: [{ ...before.sections[0]!, slides: [before.sections[0]!.slides[0]!] }, before.sections[1]!],
+      },
+      'B',
+      3,
+      moved,
+    );
+    const after = convertToSong(draft, ids);
+    const splits = sectionSplits(before, after);
+    expect(shown(after, remapSectionIds(['B'], splits))).toEqual(['b1', 'b2', 'b3', 'a2', 'b4']);
+  });
+});
+
 describe('remapSectionIds', () => {
+  it('an order already naming the parts is not expanded again (undo, then redo, of Convert to song)', () => {
+    const before = deck();
+    const after = convertToSong(before, ids);
+    const splits = sectionSplits(before, after);
+    const once = remapSectionIds(['a', 'b'], splits);
+    expect(once).toEqual(['a', ...splits.get('a')!.slice(1), 'b']);
+    expect(remapSectionIds(once, splits)).toEqual(once);
+  });
+
   it('a per-service order written on the deck shows the same slides, in the same order, after the conversion', () => {
     const before = deck();
     const after = convertToSong(before, ids);
