@@ -316,6 +316,24 @@ describe('deepen (correctness): placement, ids and geometry files', () => {
       }),
     ).toEqual({ refused: 'points' });
   });
+
+  it('stops reading geometry files once the slide is past 65,536 points: the files read are bounded by the budget', () => {
+    // 150 objects of the slide, each its own geometry file (up to 2.6 MB, about 26 ms to read and count at the bound):
+    // the first two pass the budget, and no further file is read.
+    const many = Array.from({ length: 150 }, (_, i) =>
+      shape(`g${i}`, i, { geom: { ref: i.toString(16).padStart(64, '0'), paths: [] } }),
+    );
+    const read: string[] = [];
+    const r = spliceUnpicture(cur(picture(), many), fresh(), put, 'pic', {
+      ...opts,
+      geomPoints: (ref) => {
+        read.push(ref);
+        return 40_000;
+      },
+    });
+    expect(r).toEqual({ refused: 'points' });
+    expect(read).toHaveLength(2);
+  });
 });
 
 describe('the geometry files of a put-back, read bounded by GEOM_FILE_MAX_BYTES', () => {

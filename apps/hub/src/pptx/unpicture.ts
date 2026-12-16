@@ -125,9 +125,13 @@ export function spliceUnpicture(
   const others = cur.objects.filter((_, i) => i !== target.at);
   if (others.length + run.length > PICTURE_COUNTS.objects) return { refused: 'objects' };
   const geomPoints = opts.geomPoints ?? (() => undefined);
+  // Counted until the budget is passed: no file is read past it (one at the bound holds about 150,000 points and
+  // takes about 26 ms to read and count; a slide of 200 such refs would block the job for seconds).
   let points = 0;
-  for (const o of [...others, ...run]) points += pointsOf(o, geomPoints);
-  if (points > GEOM_COST.slidePoints) return { refused: 'points' };
+  for (const o of [...others, ...run]) {
+    points += pointsOf(o, geomPoints);
+    if (points > GEOM_COST.slidePoints) return { refused: 'points' };
+  }
 
   // Placement (OQ5): where the picture is now against where the fresh run is. A flipped or cropped picture shows its
   // shapes otherwise than they come back, so it counts as turned or resized: as imported, and the result says so.
