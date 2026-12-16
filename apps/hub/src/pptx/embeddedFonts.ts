@@ -236,6 +236,8 @@ export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFa
       });
     }
   };
+  // The job's log marks where the decodes start ('embedded fonts read in' marks their end, `nativeJob.ts`).
+  a.log('info', `decoding ${refs.length} embedded face(s)`);
   try {
     await Promise.all(Array.from({ length: EMBEDDED_FONT_LIMITS.concurrent }, work));
   } catch (e) {

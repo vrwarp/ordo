@@ -2,7 +2,8 @@
  * B3 embedded fonts, f-bar-1 (deepen round 2): a GO during an import that decodes large embedded faces. The real
  * two-process hub (library and live processes, the CPU pool at its default of one worker) runs a service while a
  * golden deck with four large MicroType Express faces is imported; GOs are sent all along. Asserted: every GO is
- * applied (in order, none refused) while the import's faces were being decoded, and the faces were decoded on the
+ * applied (in order, none refused), and at least one was sent and answered inside the decode window the job's own log
+ * marks, and the faces were decoded on the
  * pool of the library process. The GO round trips with and without the import are printed, not asserted (a wall
  * clock on this 2-CPU container is no test): see the B3 notes for the numbers.
  */
@@ -139,25 +140,32 @@ describe.skipIf(!existsSync(ELCA))('a GO while an import decodes large embedded 
       })
     ).seq;
     type Job = { state: string; log: string[] };
-    let job: Job = { state: 'queued', log: [] };
+    const jobNow = () => op.json<Job>(`/jobs/${jobId}`);
+    // The decode window, from the job's own log: from 'decoding <n> embedded face(s)' (written as the first decode
+    // starts) to 'embedded fonts read in' (written after the last one ended and the faces were stored).
+    const decodeStarted = (j: Job) => j.log.some((l) => /decoding \d+ embedded face\(s\)/.test(l));
+    const decodeEnded = (j: Job) => j.log.some((l) => /embedded fonts read in/.test(l));
+    let job = await jobNow();
+    // GOs sent after the decodes started and answered before they ended (the job read before and after each GO),
+    // and every other GO of the import.
     const decoding: number[] = [];
-    const parsing: number[] = [];
-    let polls = 0;
+    const rest: number[] = [];
     while (!/^(done|failed)$/.test(job.state)) {
+      const before = job;
       const ms = await go();
-      const facesDone = job.log.some((l) => /embedded face/.test(l));
-      (facesDone ? parsing : decoding).push(ms);
-      if (++polls % 3 === 0) job = await op.json<Job>(`/jobs/${jobId}`);
-      await sleep(20);
+      job = await jobNow();
+      (decodeStarted(before) && !decodeEnded(job) ? decoding : rest).push(ms);
     }
     expect(job.state, job.log.join('\n')).toBe('done');
     // the faces were decoded and used (four large MicroType Express faces among them), while the service ran
     expect(job.log.join('\n')).toMatch(/\d+ embedded face\(s\) used/);
+    expect(decodeStarted(job) && decodeEnded(job)).toBe(true);
+    // At least one GO was sent and applied wholly inside the decode window: the GOs interleave with the decode.
     expect(decoding.length).toBeGreaterThan(0);
     console.log(
       `GO round trip (ms) idle p50 ${pct(idle, 50)} p95 ${pct(idle, 95)} max ${pct(idle, 100)} (n=${idle.length}); ` +
         `while the faces decode p50 ${pct(decoding, 50)} p95 ${pct(decoding, 95)} max ${pct(decoding, 100)} (n=${decoding.length}); ` +
-        `rest of the import p50 ${pct(parsing, 50)} p95 ${pct(parsing, 95)} max ${pct(parsing, 100)} (n=${parsing.length})`,
+        `rest of the import p50 ${pct(rest, 50)} p95 ${pct(rest, 95)} max ${pct(rest, 100)} (n=${rest.length})`,
     );
     proc.kill('SIGTERM');
     await new Promise((r) => proc!.once('exit', r));
