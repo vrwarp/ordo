@@ -5,8 +5,8 @@
  * no picture drawn, `reimport.ts`), and `spliceUnpicture` puts the run's objects in the picture's place. Pure.
  *
  * Owner OQ5 (orchestrator defaults pending owner review): a picture that was moved takes its shapes with it; after a
- * resize or a turn they come back where and at the size they were imported (scaling text boxes would change their line
- * breaks), and the result says so; and the run stays a picture when the spliced slide would pass 200 objects
+ * resize or a turn (a flip or a crop counts as one) they come back where and at the size they were imported (scaling
+ * text boxes would change their line breaks), and the result says so; and the run stays a picture when the spliced slide would pass 200 objects
  * (`PICTURE_COUNTS.objects`, the screens' clamp) or 65,536 stored path points (`GEOM_COST.slidePoints`). Q91: all or
  * nothing per run: a run holding a shape over the converter limits stays a picture (the converter says so).
  */
@@ -45,8 +45,12 @@ export type SpliceOptions = {
   deck: string;
   /** The pre-render record's options when the hub keeps heavy slides whole (`planRecord`, as `rebuild`). */
   record?: EasyOptions;
-  /** The stored points of a geometry file (`ShapeGeom.ref`), read bounded by `GEOM_FILE_MAX_BYTES`; 0 when unread. */
-  geomPoints?: (ref: string) => number;
+  /**
+   * The stored points of a geometry file (`ShapeGeom.ref`), read bounded by `GEOM_FILE_MAX_BYTES`; undefined when it
+   * cannot be read (missing, too large, not a geometry), and the paths stored beside the ref are counted instead, as
+   * the screens then draw them (`renderer/geom/stored.ts` `resolvedGeom`).
+   */
+  geomPoints?: (ref: string) => number | undefined;
   /** A new object id (`newId` by default). */
   newId?: () => string;
 };
@@ -58,14 +62,28 @@ export type Spliced = {
   placed: 'same' | 'moved' | 'imported';
 };
 
+/** How many new ids a colliding object may be offered before the splice gives up (`newId` collides next to never). */
+const ID_TRIES = 8;
+
+/** A picture flipped, or cropped on any side: what it shows is not its shapes as they come back. */
+function reshaped(o: SlideObject): boolean {
+  if (o.type !== 'image') return false;
+  const c = o.crop;
+  return !!o.flipH || !!o.flipV || (!!c && (c.l !== 0 || c.t !== 0 || c.r !== 0 || c.b !== 0));
+}
+
 /** Within a logical px. */
 const near = (a: number, b: number) => Math.abs(a - b) <= 1;
 
-/** The stored path points of an object (inline paths, and its geometry file by `geomPoints`). */
-function pointsOf(o: SlideObject, geomPoints: (ref: string) => number): number {
+/**
+ * The stored path points of an object: its geometry file's by `geomPoints` when that file is read, else its inline
+ * paths (what the screens draw while the file is unread or invalid).
+ */
+function pointsOf(o: SlideObject, geomPoints: (ref: string) => number | undefined): number {
   const geom = o.type === 'shape' ? o.geom : o.type === 'image' ? o.mask : undefined;
   if (!geom) return 0;
-  if (geom.ref) return geomPoints(geom.ref);
+  const inFile = geom.ref ? geomPoints(geom.ref) : undefined;
+  if (inFile !== undefined) return inFile;
   let n = 0;
   for (const p of geom.paths ?? []) n += pathDataPoints(parsePathData(p.d));
   return n;
@@ -102,30 +120,44 @@ export function spliceUnpicture(
   const pic = cur.objects[target.at]!;
   const others = cur.objects.filter((_, i) => i !== target.at);
   if (others.length + run.length > PICTURE_COUNTS.objects) return { refused: 'objects' };
-  const geomPoints = opts.geomPoints ?? (() => 0);
+  const geomPoints = opts.geomPoints ?? (() => undefined);
   let points = 0;
   for (const o of [...others, ...run]) points += pointsOf(o, geomPoints);
   if (points > GEOM_COST.slidePoints) return { refused: 'points' };
 
-  // Placement (OQ5): where the picture is now against where the fresh run is.
+  // Placement (OQ5): where the picture is now against where the fresh run is. A flipped or cropped picture shows its
+  // shapes otherwise than they come back, so it counts as turned or resized: as imported, and the result says so.
   const b = pic.box;
   const r = put.rect;
   let placed: Spliced['placed'] = 'imported';
-  if (!b.rotation && near(b.w, r.w) && near(b.h, r.h))
+  if (!b.rotation && !reshaped(pic) && near(b.w, r.w) && near(b.h, r.h))
     placed = near(b.x, r.x) && near(b.y, r.y) ? 'same' : 'moved';
   if (placed === 'moved') {
     const dx = b.x - r.x;
     const dy = b.y - r.y;
     for (const o of run) o.box = { ...o.box, x: o.box.x + dx, y: o.box.y + dy };
   }
-  // Ids: new where the slide already uses one. Groups: the run's numbers moved past every number the slide uses.
+  // Ids: new where the slide (or the picture itself) already uses one, never one in use or still to come in the run
+  // (`Slide` does not check that ids are unique). Groups: the run's numbers moved past every number the slide uses.
   const make = opts.newId ?? newId;
-  const used = new Set(others.map((o) => o.id));
+  const used = new Set([pic.id, ...others.map((o) => o.id)]);
+  const ahead = new Map<string, number>();
+  for (const o of run) ahead.set(o.id, (ahead.get(o.id) ?? 0) + 1);
   let top = 0;
   for (const o of others) if (o.origin?.group !== undefined) top = Math.max(top, o.origin.group);
   const groups = new Map<number, number>();
   for (const o of run) {
-    if (used.has(o.id)) o.id = make();
+    const own = o.id;
+    ahead.set(own, ahead.get(own)! - 1);
+    if (used.has(own)) {
+      let id: string | undefined;
+      for (let i = 0; i < ID_TRIES && id === undefined; i++) {
+        const c = make();
+        if (!used.has(c) && !ahead.get(c)) id = c;
+      }
+      if (id === undefined) return { refused: 'changed' };
+      o.id = id;
+    }
     used.add(o.id);
     const g = o.origin?.group;
     if (o.origin && g !== undefined) {

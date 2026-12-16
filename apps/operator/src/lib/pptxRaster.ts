@@ -59,7 +59,7 @@ export function unpictureMessage(u: PptxUnpictured | undefined): { text: string;
     const n = `${u.shapes} ${u.shapes === 1 ? 'shape' : 'shapes'}`;
     return u.placed === 'imported'
       ? {
-          text: `The picture is ${n} again, placed where it was imported (the picture had been resized or turned).`,
+          text: `The picture is ${n} again, placed where it was imported (the picture had been resized, turned, flipped or cropped).`,
           tone: 'ok',
         }
       : { text: `The picture is ${n} again.`, tone: 'ok' };
