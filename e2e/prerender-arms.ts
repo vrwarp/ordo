@@ -308,8 +308,11 @@ function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
 
 /**
  * Closing round (3): the picture jobs' runs on the asset thread (the link trace's 'slice' records of `sliceOf` 'run':
- * one turn each, a B2 composite's draw turn among them), the longest of the live ones (sent with role 'live') and of
- * all, against design/27 §13's 50 ms task. A report line (the arms' 3840 timing is report-only, O32).
+ * one turn each), the longest of the live ones (sent with role 'live') and of all, against design/27 §13's 50 ms task.
+ * A report line (the arms' 3840 timing is report-only, O32). NOT among them: a B2 composite's draw turn. It ends after
+ * its job has left the picture queue (sink, then settled), and picture-decode.ts posts a slice only while the job is
+ * running, so that turn is never traced; the line says so. The composite turn's guards are arm N's O11 warm beat gap
+ * and asset.worker.test.ts's counted composite test (closing.md (3) has its one-off measurement).
  */
 function pictureTurns(s: Snap, arm: string): string {
   const live = new Set(
@@ -326,7 +329,7 @@ function pictureTurns(s: Snap, arm: string): string {
     sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))]! : 0;
   const liveRuns = runs.filter((r) => live.has(`${r.key}#${r.job}`)).map(ms);
   const over = sorted.filter((x) => x > 50).length;
-  return `${arm}: picture job turns ${sorted.length}, p50 ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms, longest ${(sorted.at(-1) ?? 0).toFixed(1)} ms, over 50 ms ${over}; live (${liveRuns.length}) longest ${(liveRuns.length ? Math.max(...liveRuns) : 0).toFixed(1)} ms`;
+  return `${arm}: picture job turns ${sorted.length}, p50 ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms, longest ${(sorted.at(-1) ?? 0).toFixed(1)} ms, over 50 ms ${over}; live (${liveRuns.length}) longest ${(liveRuns.length ? Math.max(...liveRuns) : 0).toFixed(1)} ms (composite draw turns not traced)`;
 }
 
 /** Options of one registration of the arms: which hub, its port, the describe's title. */
