@@ -187,7 +187,10 @@ const RECORDED = {
   // released build ever stored one. Recorded on the track's branch; the integrator records the merged digest.
   // Integrator, deepen round 1: the merged digest of dc/E with the rest (each as described above), recorded after the
   // merge at the same version.
-  digest: 'aba7598b1b3ad5e429179730829106f72531d0fafa6aaffe2ddee32bfb5eff7e',
+  // B3 WordArt, deepen round 1 fix (same pixels, PRERENDER_VERSION unchanged): frame.ts `frameKey` names a warped under
+  // text drawn flat while the warp painter is not registered (text/painterLoaders.ts `glyphPainterRegistered`), so an
+  // in-memory frame made flat is never copied after the painter lands; the frame draws the same calls.
+  digest: '75f3e8b448cbaa2a9dd260191c8cfac9b86c9bbf553aeba8e0722cc643cb1ae3',
 };
 
 /** The source without comments and layout. */

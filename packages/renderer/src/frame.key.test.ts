@@ -4,6 +4,7 @@ import { clampSlide } from './clamp.ts';
 import { frameKey, type FrameSplit, setFrames, splitFrame } from './frame.ts';
 import { picture, slideOf, squares, textBox } from './frame.test-util.ts';
 import { clearGeomFiles, putGeomFile } from './geom/stored.ts';
+import { PLAIN_PAINTER, registerGlyphPainter } from './text/paint.ts';
 import { clearUnits, setUnitMedia } from './units.ts';
 
 /*
@@ -105,6 +106,30 @@ describe('frameKey', () => {
     // the same file under another media id keys alike
     setUnitMedia((id) => (id === 'photo' ? 'hash-b' : undefined));
     expect(key(under())).toBe(b);
+  });
+
+  it('changes once the warp painter a warped under text was drawn without is registered (B3 WordArt)', () => {
+    // The output's prepare waits for the warp painter a bounded time only: a frame made before it landed has the
+    // text flat, and must never be copied for a draw after it (the effect units and the ratings follow the same rule).
+    const warped = (): SlideObject =>
+      ({ ...textBox('w', 'Arch', 100, 100, 400, 100), warp: { preset: 'textArchUp' } }) as SlideObject;
+    const plain = key(split(warped, 5));
+    const off = registerGlyphPainter('warp', (o) => !!o.warp, {
+      kind: 'warp',
+      glyphs: PLAIN_PAINTER.glyphs,
+      rect: PLAIN_PAINTER.rect,
+    });
+    try {
+      const bent = key(split(warped, 5));
+      expect(bent).not.toBe(plain);
+      // A slide with no warped text keeps its key whatever painters are registered.
+      const none = key(split());
+      off();
+      expect(key(split())).toBe(none);
+      expect(key(split(warped, 5))).toBe(plain);
+    } finally {
+      off();
+    }
   });
 
   it('changes when a geometry file the frame waits for arrives', () => {

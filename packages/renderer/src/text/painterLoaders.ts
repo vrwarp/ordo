@@ -37,6 +37,11 @@ export function glyphPaintersGeneration(): number {
   return generation;
 }
 
+/** Whether a painter of `kind` is registered now (a warped text drawn while it is not is drawn plain). */
+export function glyphPainterRegistered(kind: PainterKind): boolean {
+  return registered.has(kind);
+}
+
 /** Register how a kind's painter is loaded (the last one registered wins); returns its unregistration. */
 export function registerGlyphPainterLoader(kind: 'warp', load: GlyphPainterLoader): () => void {
   loaders.set(kind, load);

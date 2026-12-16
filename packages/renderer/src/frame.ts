@@ -16,6 +16,7 @@ import { type PictureSource, pictureTarget } from './picture.ts';
 import { drawGeomShape } from './shape.ts';
 import { drawObject, type ImageLookup, type UnderFrame } from './text2d.ts';
 import { withFontScope } from './text/fonts.ts';
+import { glyphPainterRegistered } from './text/painterLoaders.ts';
 import {
   canvas2d,
   clearUnitUnmade,
@@ -340,6 +341,15 @@ function awaited(o: SlideObject): boolean {
   return false;
 }
 
+/**
+ * Whether `o` is a warped text drawn flat because the warp painter is not registered (B3 WordArt: an output's prepare
+ * waits for it a bounded time only). The frame's key says so, so a frame made flat is never copied once the painter
+ * has landed; with the painter registered, or no warped text under, the key is as it was.
+ */
+function drawnFlat(o: SlideObject): boolean {
+  return o.type === 'text' && o.warp !== undefined && !glyphPainterRegistered('warp');
+}
+
 const keyMemo = new WeakMap<FrameSplit, Map<string, string>>();
 
 /**
@@ -360,12 +370,15 @@ export function frameKey(split: FrameSplit, epoch = 0, scope?: string): string {
   if (hit !== undefined) return hit;
   const parts: string[] = [];
   let waiting = '';
+  let flat = false;
   split.under.forEach((o, i) => {
     parts.push(placedDigest(o));
     if (awaited(o)) waiting += `${i},`;
+    if (!flat && drawnFlat(o)) flat = true;
   });
   const scoped = scope ? `|scope=${scope}` : '';
-  const key = `f${UNIT_VERSION}:${digest(`${UNIT_VERSION}|frame|${split.scale}|${epoch}${scoped}|${waiting}|${parts.join(',')}`)}@${split.scale}`;
+  const flatly = flat ? '|flat' : '';
+  const key = `f${UNIT_VERSION}:${digest(`${UNIT_VERSION}|frame|${split.scale}|${epoch}${scoped}${flatly}|${waiting}|${parts.join(',')}`)}@${split.scale}`;
   if (m.size >= 8) m.clear();
   m.set(at, key);
   return key;
