@@ -13,7 +13,16 @@ import { PptxReport } from './PptxReport.tsx';
 import { convertToSlidesAction, convertToSongAction } from './songActions.ts';
 
 /** Presentation metadata, theme, background, transition, loop timing and arrangements. */
-export function PresentationPanel({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
+export function PresentationPanel({
+  p,
+  readOnly,
+  songTools = SONG_TOOLS_ON,
+}: {
+  p: Presentation;
+  readOnly: boolean;
+  /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
+  songTools?: boolean;
+}) {
   const themes = useLibrary((s) => s.data.themes);
   const [theme, setTheme] = useState(p.themeId ?? '');
   const set = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
@@ -61,7 +70,7 @@ export function PresentationPanel({ p, readOnly }: { p: Presentation; readOnly: 
           </span>
         </div>
       </div>
-      {SONG_TOOLS_ON && !readOnly && <SongKindTools p={p} />}
+      {songTools && !readOnly && <SongKindTools p={p} />}
       <TextField
         label="Tags (comma separated)"
         value={(meta.tags ?? []).join(', ')}
@@ -363,7 +372,7 @@ const FROM_DECK = new Set(['pptx', 'pdf', 'pro7']);
 /**
  * B4 Convert to song (spec-b4-songs.md §4.1): a slide deck becomes a song, sections at the labels its slides carry
  * (Verse 1, Chorus...), every slide moved as it is; a song made from a deck goes back with Treat as slides. One
- * undo step each. Shown only while `SONG_TOOLS_ON`.
+ * undo step each. Shown only while the panel's `songTools` (default `SONG_TOOLS_ON`) is on.
  */
 export function SongKindTools({ p }: { p: Presentation }) {
   if (p.kind === 'slides' && canConvertToSong(p))

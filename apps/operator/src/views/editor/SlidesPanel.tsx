@@ -118,6 +118,7 @@ function SlideItem(props: {
       {...props.sort.mouseArea}
       tabIndex={0}
       data-slide-id={props.slide.id}
+      data-split-reveal={props.onSplitReveal ? '' : undefined}
       className={`ed-slide-card ${props.selected ? 'sel' : ''} ${hidden ? 'hidden-slide' : ''} ${props.sort.cls}`}
       onClick={() => selectSlide(props.slide.id)}
       onContextMenu={(e) => {
@@ -217,11 +218,14 @@ export function SlidesPanel({
   readOnly,
   onSwitchToReflow,
   onOpenDeckNotes,
+  songTools = SONG_TOOLS_ON,
 }: {
   p: Presentation;
   readOnly: boolean;
   onSwitchToReflow?: () => void;
   onOpenDeckNotes?: () => void;
+  /** B4 song tools (default `SONG_TOOLS_ON`): the Split reveal menu item; injected so both ways are tested. */
+  songTools?: boolean;
 }) {
   const slideId = useEditor((s) => s.slideId);
   const themes = useLibrary((s) => s.data.themes);
@@ -422,9 +426,7 @@ export function SlidesPanel({
                   onSplit={p.kind === 'song' ? () => edit((q) => splitSlide(q, sl.id)) : undefined}
                   onMerge={p.kind === 'song' ? () => edit((q) => mergeWithNext(q, sl.id)) : undefined}
                   onSplitReveal={
-                    SONG_TOOLS_ON && canSplitReveal(sl)
-                      ? () => !readOnly && splitRevealAction(sl.id)
-                      : undefined
+                    songTools && canSplitReveal(sl) ? () => !readOnly && splitRevealAction(sl.id) : undefined
                   }
                   onResetToTheme={() =>
                     edit((q) => updateSlide(q, sl.id, (s) => resetSlideToTheme(s, theme)))
