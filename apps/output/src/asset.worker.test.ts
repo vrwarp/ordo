@@ -50,6 +50,8 @@ import { OpfsStore } from '@ordo/cache';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { glyphPainterRegistered, registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { PLAIN_PAINTER, registerGlyphPainter } from '@ordo/renderer/text/paint.ts';
+import { warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
+import { spriteCache } from '@ordo/renderer/spritecache.ts';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
 import { PAINTER_WAIT_MS, registerPrepareStep } from './prepare/index.ts';
 
@@ -114,8 +116,10 @@ const slowDecodes = new Map<string, Promise<void>>();
 const bitmapsMade: { tag?: string; closed: boolean }[] = [];
 
 /** A 2D context that logs fillText and drawImage on `rec` (every glyph is 10 device px wide). */
-function fakeCtx(rec: { ops: string[]; drawn: FakeBitmap[] }) {
+function fakeCtx(rec: { ops: string[]; drawn: FakeBitmap[] }, canvas?: { width: number; height: number }) {
   const state: Record<string | symbol, unknown> = {
+    // Its canvas (a drawer that reads the canvas's size, as a WordArt picture does, sees the surface's).
+    ...(canvas ? { canvas } : {}),
     font: '10px x',
     letterSpacing: '0px',
     globalAlpha: 1,
@@ -165,7 +169,7 @@ function fakeCtx(rec: { ops: string[]; drawn: FakeBitmap[] }) {
 
 class FakeOffscreenCanvas {
   private readonly rec = { ops: [] as string[], drawn: [] as FakeBitmap[] };
-  private ctx = fakeCtx(this.rec);
+  private ctx = fakeCtx(this.rec, this);
   private w: number;
   private h: number;
   /** Every size a surface was set to (the asset worker sizes it to each tight sprite). */
@@ -945,6 +949,38 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
       release();
       await new Promise((r) => setTimeout(r, 0));
     }
+  });
+
+  it('pictures a bent text ahead in the armed job: its draw and the live draw copy the picture (deepen round 2)', async () => {
+    let glyphs = 0;
+    const painter = {
+      ...PLAIN_PAINTER,
+      kind: 'warp' as const,
+      pictured: () => true,
+      glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+        glyphs++;
+        PLAIN_PAINTER.glyphs(...a);
+      },
+    };
+    offs.push(
+      registerGlyphPainterLoader('warp', async () => {
+        offs.push(registerGlyphPainter('warp', (o) => o.warp !== undefined, painter));
+      }),
+    );
+    offs.push(() => spriteCache.clear('warp'));
+    const made = warpPicturesMade();
+    const job = slideJob({ slide: warped('wa-pic'), images: {}, video: undefined, key: 'sl|wa-pic' });
+    const armed = await answerOf(job, 'armed');
+    expect(armed.reply).toMatchObject({ t: 'done' });
+    // Made in the prepare step: the paint bounded once, then drawn into the picture (one run, one pass each); the
+    // slide's draw copied it, painting nothing.
+    expect(warpPicturesMade() - made).toBe(1);
+    expect(glyphs).toBe(2);
+    // The GO's draw of the same slide copies it too: the picture was made for the output's own frame.
+    const live = await answerOf({ ...job, key: 'sl|wa-pic|live' }, 'live');
+    expect(live.reply).toMatchObject({ t: 'done' });
+    expect(warpPicturesMade() - made).toBe(1);
+    expect(glyphs).toBe(2);
   });
 
   it('a load that never settles (a stalled chunk fetch): the job draws the text flat after PAINTER_WAIT_MS, and the next one does not wait again', async () => {

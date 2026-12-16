@@ -208,7 +208,7 @@ const RECORDED = {
   // (warp.picture.browser.test.ts), which differs from the direct draw at the object's place only where Skia's
   // anti-aliased clips are not invariant under a whole-pixel translation (a few slice-seam pixels, at most 0.05 % of
   // the ink there). Only a text object with a `warp` is concerned, and no released build stored one.
-  digest: 'c9613e84720e742392f02a4382127ab371072a86af0389d2b53c91dd46e04c7d',
+  digest: '1b6a5de3293dc30821dfc7bf12bbb9aa63740df3b1b67fd27e257aa1e01c5b5a',
 };
 
 /** The source without comments and layout. */

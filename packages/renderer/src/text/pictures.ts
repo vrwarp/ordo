@@ -328,10 +328,11 @@ function drawnKey(o: TextObject, plan: PaintPlan, env: FontEnv): string {
 
 /** Whether a copy onto `ctx` draws what painting onto it does (no shadow, filter or blend mode of its own). */
 function copyHolds(ctx: Ctx2D): boolean {
-  const c = ctx as Ctx2D & { filter?: string };
-  if (c.filter !== undefined && c.filter !== 'none' && c.filter !== '') return false;
-  if (ctx.globalCompositeOperation !== 'source-over') return false;
-  return !(ctx.shadowBlur > 0) && !ctx.shadowOffsetX && !ctx.shadowOffsetY;
+  const c = ctx as Ctx2D & { filter?: unknown };
+  if (typeof c.filter === 'string' && c.filter !== 'none' && c.filter !== '') return false;
+  const op: unknown = ctx.globalCompositeOperation;
+  if (typeof op === 'string' && op !== 'source-over') return false;
+  return !(Number(ctx.shadowBlur) > 0) && !Number(ctx.shadowOffsetX) && !Number(ctx.shadowOffsetY);
 }
 
 /** The runs of a plan noted on `ctx` with a zero width (draws nothing): what a coverage probe reads. */
@@ -373,28 +374,27 @@ function pictureOf(
   const ch = canvas?.height;
   if (!(typeof cw === 'number' && cw > 0) || !(typeof ch === 'number' && ch > 0)) return !!early;
   const base = `${drawnKey(o, plan, env)}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e} ${t.f}|${cw} ${ch}`;
-  // A draw that finds no picture draws directly (what it cost before, the GO's draw included) and marks the object;
-  // the picture is made ahead (`picturesAhead`) or by the object's next draw.
-  if (!early && !spriteCache.marked('warp', base)) {
-    spriteCache.mark('warp', base);
-    return false;
-  }
   // The bounds are the costly part of a key: memoised by what fixes them.
   let b = boundsMemo.get(base);
-  if (b === undefined) {
-    b = paintedBounds(ctx, t, { width: cw, height: ch }, paint) ?? null;
-    if (boundsMemo.size >= 256) boundsMemo.delete(boundsMemo.keys().next().value!);
-    boundsMemo.set(base, b);
-  }
-  if (!b) return !!early;
-  const W = b.x1 - b.x0;
-  const H = b.y1 - b.y0;
-  if (W * H > WARP_PICTURE.pixels) return !!early;
-  const key = `${base}|${b.x0} ${b.y0} ${W} ${H}`;
-  let pic = spriteCache.get('warp', key) as WarpPicture | undefined;
+  const keyOf = (r: Bounds) => `${base}|${r.x0} ${r.y0} ${r.x1 - r.x0} ${r.y1 - r.y0}`;
+  let pic = b ? (spriteCache.get('warp', keyOf(b)) as WarpPicture | undefined) : undefined;
   if (!pic) {
+    // A draw that finds no picture draws directly (what it cost before, the GO's draw included) and marks the
+    // object; the picture is made ahead (`picturesAhead`) or by the object's next draw.
+    if (!early && !spriteCache.marked('warp', base)) {
+      spriteCache.mark('warp', base);
+      return false;
+    }
+    if (b === undefined) {
+      b = paintedBounds(ctx, t, { width: cw, height: ch }, paint) ?? null;
+      if (boundsMemo.size >= 256) boundsMemo.delete(boundsMemo.keys().next().value!);
+      boundsMemo.set(base, b);
+    }
+    if (!b) return !!early;
+    const W = b.x1 - b.x0;
+    const H = b.y1 - b.y0;
     const bytes = W * H * 4;
-    if (!spriteCache.room(bytes)) return !!early;
+    if (W * H > WARP_PICTURE.pixels || !spriteCache.room(bytes)) return !!early;
     if (!spriteCache.fitKind('warp', bytes, WARP_PICTURE.share * spriteCache.budgetBytes)) return !!early;
     const c = new OffscreenCanvas(W, H);
     // Software-backed, as the outputs' surface and the effect sprites: copied by the CPU.
@@ -408,9 +408,9 @@ function pictureOf(
     picturesMade++;
     lastRect = b;
     noteHeavyDraw(W, H);
-    spriteCache.set('warp', key, pic);
+    spriteCache.set('warp', keyOf(b), pic);
   }
-  if (early) return true;
+  if (early || !b) return true;
   noteRuns(ctx, plan);
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
