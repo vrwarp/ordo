@@ -4,10 +4,11 @@ Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the fake sid
 Expect: apps/output/src/picture-link\.test\.ts > B1 picture race on the real sides \(Q107, Q119, Q131; ADR 0017 Decisions 2-3; C1-int L1\) > a re-draw of the cue on screen never gives up to a stand-in; the old slide stays until the new one is held
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
+index 0808e33..dd039e1 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -226,6 +226,7 @@
-       // A key change of the cue on screen is a re-draw: the old content stays until the new one is held.
+@@ -374,6 +374,7 @@ export class PictureLink implements PictureClient {
+       }
        e.s = s;
        e.siKey = standInKey(s.fallbackKey);
 +      e.drawn = false;

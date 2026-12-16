@@ -5,10 +5,10 @@ Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a GO cancels the older cue's race before the new live cue's first job
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
-index 8c37b61..c9fd23c 100644
+index 777e9b4..bda7787 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -814,7 +814,7 @@ export class LinkCore {
+@@ -825,7 +825,7 @@ export class LinkCore {
        !isStale(state, r);
      const row =
        [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
@@ -16,4 +16,4 @@ index 8c37b61..c9fd23c 100644
 +    if (row || !row) return undefined;
      let pictureKey = `pic|${row.file}|${row.size}`;
      let draw: PicturedSlide['draw'];
-     if (live.length) {
+     // B2: the clip's media slot must be held now (owner default): else today's live draw, until a slot comes (the
