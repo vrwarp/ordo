@@ -49,19 +49,22 @@ describe('decoder fuzz: 500 seeded mutations over MTX, CTF and plain EOT parts (
         const base = bases[i % bases.length]!;
         const from = dataStart(base);
         let b = base.slice();
+        const flip = (at: number) => {
+          b[at] = b[at]! ^ (1 + rnd(255));
+        };
         expect(from > 0 && from < b.length - 8).toBe(true);
         switch (Math.floor(i / bases.length) % 6) {
           case 0: // truncate anywhere
             b = b.subarray(0, rnd(b.length));
             break;
           case 1: // flip bytes in the EOT header
-            for (let k = 1 + rnd(6); k > 0; k--) b[rnd(from)] ^= 1 + rnd(255);
+            for (let k = 1 + rnd(6); k > 0; k--) flip(rnd(from));
             break;
           case 2: // flip bytes in the first 64 bytes of the font data (MTX/CTF headers, offsets, counts)
-            for (let k = 1 + rnd(4); k > 0; k--) b[from + rnd(Math.min(64, b.length - from))] ^= 1 + rnd(255);
+            for (let k = 1 + rnd(4); k > 0; k--) flip(from + rnd(Math.min(64, b.length - from)));
             break;
           case 3: // flip bytes anywhere in the font data (LZCOMP stream, CTF glyph streams)
-            for (let k = 1 + rnd(16); k > 0; k--) b[from + rnd(b.length - from)] ^= 1 + rnd(255);
+            for (let k = 1 + rnd(16); k > 0; k--) flip(from + rnd(b.length - from));
             break;
           case 4: {
             // write a huge 32-bit count somewhere in the font data
