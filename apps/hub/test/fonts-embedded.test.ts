@@ -173,3 +173,115 @@ describe.skipIf(!existsSync(DEJAVU))('a copy of a presentation with embedded fac
     expect(hub.lib.scopedFonts(plain.id)).toEqual([]);
   });
 });
+
+describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepen)', () => {
+  async function scopedFace(h: TestHub, title: string) {
+    const p = h.lib.savePresentation(song(title), { create: true });
+    const file = await h.store.putBytes(new Uint8Array(readFileSync(DEJAVU)), {
+      ext: 'ttf',
+      mime: 'font/ttf',
+      dir: 'fonts',
+    });
+    h.lib.upsertFont({
+      family: 'Ordo Embedded Test',
+      weight: 400,
+      style: 'normal',
+      file,
+      source: 'upload',
+      scope: p.id,
+      embed: { fsType: 0, subset: false },
+    });
+    return { p, file };
+  }
+  const rowsNaming = (h: TestHub, hash: string) =>
+    h.lib.allFonts().filter((f) => f.file.hash === hash).length;
+
+  it('original, copy and a copy of the copy: the file stays until the last of them is deleted, in any order', async () => {
+    for (const order of [
+      [0, 1, 2],
+      [2, 1, 0],
+      [1, 0, 2],
+    ]) {
+      hub = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
+      const { p, file } = await scopedFace(hub, 'Original');
+      const c = await login(hub.url, EDIT_PIN);
+      const copy = await c.json<{ id: string }>(`/presentations?copyOf=${p.id}`, {
+        method: 'POST',
+        json: { ...p, id: 'copy-a', rev: 1, title: 'Copy' },
+      });
+      const copy2 = await c.json<{ id: string }>(`/presentations?copyOf=${copy.id}`, {
+        method: 'POST',
+        json: { ...p, id: 'copy-b', rev: 1, title: 'Copy of copy' },
+      });
+      const ids = [p.id, copy.id, copy2.id];
+      expect(rowsNaming(hub, file.hash)).toBe(3);
+      // One file for the three rows: copying writes no bytes.
+      expect(hub.lib.getFile(file.hash)).toBeDefined();
+      for (const [k, i] of order.entries()) {
+        expect((await c.fetch(`/presentations/${ids[i]}`, { method: 'DELETE' })).status).toBe(204);
+        expect(hub.lib.scopedFonts(ids[i]!)).toEqual([]);
+        const left = 2 - k;
+        expect(rowsNaming(hub, file.hash), `order ${order} after ${k + 1}`).toBe(left);
+        expect(existsSync(hub.store.abs(file.path)), `order ${order} after ${k + 1}`).toBe(left > 0);
+        expect(!!hub.lib.getFile(file.hash)).toBe(left > 0);
+      }
+      await hub.cleanup();
+      hub = undefined;
+    }
+  });
+
+  it('two decks that embed the same face share one file; deleting one keeps the other’s face', async () => {
+    hub = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
+    const a = await scopedFace(hub, 'Deck A');
+    const b = await scopedFace(hub, 'Deck B');
+    expect(b.file.hash).toBe(a.file.hash);
+    const c = await login(hub.url, EDIT_PIN);
+    expect((await c.fetch(`/presentations/${a.p.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(hub.lib.scopedFonts(b.p.id)).toHaveLength(1);
+    expect(existsSync(hub.store.abs(b.file.path))).toBe(true);
+    expect((await c.fetch(`/presentations/${b.p.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(existsSync(hub.store.abs(b.file.path))).toBe(false);
+  });
+
+  it('copying twice into the same presentation never doubles its rows', async () => {
+    hub = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
+    const { p } = await scopedFace(hub, 'Original');
+    expect(hub.fonts.copyScoped(p.id, 'x')).toBe(1);
+    expect(hub.fonts.copyScoped(p.id, 'x')).toBe(1);
+    expect(hub.lib.scopedFonts('x')).toHaveLength(1);
+  });
+
+  it('a duplicate whose save fails leaves no rows of its own behind', async () => {
+    hub = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
+    const { p, file } = await scopedFace(hub, 'Original');
+    const c = await login(hub.url, EDIT_PIN);
+    const keysFor = hub.prerenderKeys.keysFor.bind(hub.prerenderKeys);
+    hub.prerenderKeys.keysFor = async () => {
+      throw new Error('keys failed');
+    };
+    const r = await c.fetch(`/presentations?copyOf=${p.id}`, {
+      method: 'POST',
+      json: { ...p, id: 'copy-fails', rev: 1, title: 'Copy' },
+    });
+    expect(r.status).toBe(500);
+    hub.prerenderKeys.keysFor = keysFor;
+    expect(hub.lib.presentations.get('copy-fails')).toBeUndefined();
+    expect(hub.lib.scopedFonts('copy-fails')).toEqual([]);
+    expect(rowsNaming(hub, file.hash)).toBe(1);
+  });
+
+  it('with the switch off, copy and delete still carry and release the rows (they are the presentation’s)', async () => {
+    hub = await startHub({ embeddedFonts: embeddedFontsConfig('off') });
+    const { p, file } = await scopedFace(hub, 'Original');
+    const c = await login(hub.url, EDIT_PIN);
+    const copy = await c.json<{ id: string }>(`/presentations?copyOf=${p.id}`, {
+      method: 'POST',
+      json: { ...p, id: 'copy-off', rev: 1, title: 'Copy' },
+    });
+    expect(hub.lib.scopedFonts(copy.id)).toHaveLength(1);
+    for (const id of [p.id, copy.id])
+      expect((await c.fetch(`/presentations/${id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(rowsNaming(hub, file.hash)).toBe(0);
+    expect(existsSync(hub.store.abs(file.path))).toBe(false);
+  });
+});
