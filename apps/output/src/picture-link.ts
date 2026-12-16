@@ -340,13 +340,38 @@ export class PictureLink implements PictureClient {
     if (e && e.cue === cue && (e.shown === 'fallback' || e.shown === 'picture')) e.drawn = true;
   }
 
-  /** The live cue is pictured: run its race. Called on every sync. */
-  live(s: PicturedSlide): void {
+  /**
+   * The live cue is pictured: run its race. Called on every sync. `onScreen`: the cue is already shown by the base
+   * path's draw of its fallback key (B2: its clip's slot or its picture row came after the GO): a re-draw in place,
+   * never a new GO (no stand-in, no give-up; the slide shown stays until the picture is held).
+   */
+  live(s: PicturedSlide, onScreen = false): void {
     this.turn();
     let e = this.e;
-    if (!e || e.cue !== s.cue) e = this.newGo(s);
-    else if (e.s.fallbackKey !== s.fallbackKey || e.s.pictureKey !== s.pictureKey) {
-      // A key change of the cue on screen is a re-draw: the old content stays until the new one is held.
+    if (!e || e.cue !== s.cue) {
+      e = this.newGo(s);
+      if (onScreen && e.shown === 'none') {
+        e.drawn = true;
+        e.shown = 'fallback';
+        e.flipKey = s.fallbackKey;
+        e.flipWhat = 'fallback';
+        // The flip of the cue on screen was acked by the base path: the next cue may be armed (D4).
+        this.liveAcked = true;
+      }
+    } else if (e.s.fallbackKey !== s.fallbackKey || e.s.pictureKey !== s.pictureKey) {
+      // A key change of the cue on screen is a re-draw: the old content stays until the new one is held. A picture
+      // job of the older key not held yet is stale (B2: a composite made for another clip slot): cancelled.
+      if (e.picJob && e.s.pictureKey !== s.pictureKey && !this.stack.has(e.s.pictureKey)) {
+        this.d.postAsset({ t: 'cancel', keys: [e.s.pictureKey] });
+        this.d.trace.emit({
+          kind: 'pcancel',
+          key: e.s.pictureKey,
+          cue: e.cue,
+          job: e.picJob,
+          jobKind: 'picture',
+        });
+        this.liveEnd(e.s.pictureKey);
+      }
       e.s = s;
       e.siKey = standInKey(s.fallbackKey);
       e.started = false;

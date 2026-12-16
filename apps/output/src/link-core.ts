@@ -411,6 +411,8 @@ export class LinkCore {
    * again in place (`refresh`), so its scene never waits on, or shows, another load.
    */
   private sceneVideo = new Map<string, string>();
+  /** B2: held slide keys of a pictured cue drawn for another clip slot or generation (the race draws them again). */
+  private staleScenes = new Set<string>();
   private endedSent = new Set<string>();
   /** Ended reports (replayed by the host) that arrived before the live plan was known. */
   private pendingEnded: { key: string; at: number }[] = [];
@@ -728,8 +730,15 @@ export class LinkCore {
         },
         postRender: (m) => this.postRender(m),
         postAsset: (m) => this.postAsset(m),
-        sendFallback: (job, fields) => this.job(job, 'live', fields),
-        held: (k) => this.heldSet.has(k),
+        sendFallback: (job, fields) => {
+          // B2: the scene a slide's live draw is made for (its clip's slot), as the base path records it.
+          if (job.kind === 'slide') {
+            this.sceneVideo.set(job.key, job.video ? sceneSig(job.video) : '');
+            this.staleScenes.delete(job.key);
+          }
+          this.job(job, 'live', fields);
+        },
+        held: (k) => this.heldSet.has(k) && !this.staleScenes.has(k),
         release: (k) => this.releaseJob(k),
         flipped: (layer, key, cue) => {
           this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
@@ -819,10 +828,18 @@ export class LinkCore {
     if (!row) return undefined;
     let pictureKey = `pic|${row.file}|${row.size}`;
     let draw: PicturedSlide['draw'];
+    // B2: the clip's media slot must be held now (owner default): else today's live draw, until a slot comes (the
+    // cue is then composited again in place: `live(s, onScreen)`).
+    const video = d.video ? this.slideVideo(d, plan) : undefined;
+    if (d.video && !video) return undefined;
+    // The live draw racing the composite (fallback, stand-in) draws the clip's slot as the base path would; a held
+    // draw of the slide made for another slot or generation (its poster while no slot was free) is stale: it is
+    // not counted as held by the race and is drawn again in place (`refresh`).
+    const fallbackStale =
+      !!video && this.has(plan.slide.key) && this.sceneVideo.get(plan.slide.key) !== sceneSig(video);
+    if (fallbackStale) this.staleScenes.add(plan.slide.key);
+    else this.staleScenes.delete(plan.slide.key);
     if (live.length) {
-      // B2: the clip's media slot must be held now (owner default): else today's live draw for this showing.
-      const video = d.video ? this.slideVideo(d, plan) : undefined;
-      if (d.video && !video) return undefined;
       const picId = PICTURE_MEDIA_PREFIX + row.file;
       // The UNCLAMPED slide the plan drew (`d.full` when the live clamp cut it): a live object past the first 200
       // would otherwise vanish; the form is then clamped as any live slide (200 objects, 16 pictures, per object).
@@ -876,6 +893,8 @@ export class LinkCore {
         presentationKind: d.presentationKind,
         look: this.look,
         images: this.slideImages(d.full ?? d.slide, d.nextSlide),
+        ...(video ? { video } : {}),
+        ...(fallbackStale ? { refresh: true } : {}),
         ...this.slideFontScope(d.presentationId),
       },
       fadeMs: this.awaitingCover ? 0 : plan.slide.fadeMs,
@@ -979,6 +998,7 @@ export class LinkCore {
       this.flips = [];
       this.clearSent = '';
       this.sceneVideo.clear();
+      this.staleScenes.clear();
       this.propsKey = '';
       this.clockOffsetSent = Number.NaN;
       this.telBase = {
@@ -1437,8 +1457,12 @@ export class LinkCore {
     // Decision 6). Only on the race path: a plain cue's stream stays the base path's (C11).
     if (livePic) this.cancelSuperseded(false);
     if (on) {
-      if (livePic) this.pictures!.live(livePic);
-      else this.pictures!.livePlain();
+      if (livePic) {
+        // A cue already on screen by the base path (its slot came late, or its row did) is composited again in
+        // place: a re-draw, never a new GO over the slide shown.
+        const f = this.flips[livePic.layer];
+        this.pictures!.live(livePic, !!f && f.cue === livePic.cue && f.key === livePic.fallbackKey);
+      } else this.pictures!.livePlain();
       this.pictures!.arm(armedPic && armedPic.fallbackKey !== live.slide.key ? armedPic : undefined);
     }
     for (const name of PLAN_LAYERS) {
@@ -2854,6 +2878,7 @@ export class LinkCore {
         for (const k of this.lateRestarts.keys()) if (!this.has(k)) this.lateRestarts.delete(k);
         for (const k of this.remake) if (!this.has(k)) this.remake.delete(k);
         for (const k of this.sceneVideo.keys()) if (!this.has(k)) this.sceneVideo.delete(k);
+        for (const k of this.staleScenes) if (!this.has(k)) this.staleScenes.delete(k);
         this.requestSync();
         this.queueView();
         return;
