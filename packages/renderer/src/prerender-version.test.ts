@@ -191,15 +191,15 @@ const RECORDED = {
   // text drawn flat while the warp painter is not registered (text/painterLoaders.ts `glyphPainterRegistered`), so an
   // in-memory frame made flat is never copied after the painter lands; the frame draws the same calls.
   // B5 picture effects, deepen round 2 (performance) on track E (same pixels for every picture a released build stored,
-  // PRERENDER_VERSION unchanged): picture.ts casts an inner shadow whose σ is 2 device px or more on a layer reduced
-  // ⌊σ/2⌋ times, on one grid of rows for every band (the prepared step's bands still give its one-step bitmap byte for
-  // byte) and for the source path (picture-effects.ts), its frame off the layer; effects.ts counts the layers
+  // PRERENDER_VERSION unchanged): picture.ts casts an inner shadow on a layer reduced ⌊σ/2⌋ times (1 for a hard one),
+  // on one grid of rows for every band (the prepared step's bands still give its one-step bitmap byte for byte) and
+  // for the source path (picture-effects.ts), its frame off the layer; effects.ts counts the layers
   // picture*.ts make (`countEffectWork`). Only a picture with an inner shadow draws otherwise, and no released build
   // ever stored one. Recorded on the track's branch (dp/E).
   // The same round: geom/cost.ts weighs a reflection's layer `EFFECT_COST.reflection` (2) in the effect budget. Only
   // a slide whose reflections reach the budget draws otherwise (later effects dropped sooner); no released build
   // stored a reflection. Recorded on dp/E.
-  digest: '85b7b2850aef5e993364221fda057092aa502379d184b76b30c62c280e9a0313',
+  digest: 'afdc8418202e5743bb06c64c6c3c63d87ec94bb9ec1560a543c3c113d16ba7f1',
 };
 
 /** The source without comments and layout. */

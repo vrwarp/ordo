@@ -605,13 +605,12 @@ function innerShadowBands(
  * silhouette), over its device rows y..y+rows of `width` px. `place(c, top)` maps box space onto a layer whose row 0
  * is `into`'s row `top`; `device` is device px per logical px. Nothing without OffscreenCanvas.
  *
- * A frame around the silhouette casts the shadow. Where σ is 2 device px or more, it is cast on a layer reduced
- * k = ⌊σ/2⌋ times (at most `BLUR_MAX_REDUCTION`, as `effects.ts` blurs a shadow's layer) and enlarged bilinear: its
- * rows lie on one grid of k-row steps from `into`'s row 0, with two rows past the band each way, so a band draws
- * the rows the whole would (a 4K full-frame band on a full-resolution layer blurred 3σ of rows past the band each
- * time: a masked picture's 16 bands took 21-24 ms each). The frame is drawn off the layer and only its shadow
- * lands on it (shifted back by the shadow's offset), and 'source-atop' keeps it to the picture's pixels. Below
- * that σ (a hard shadow, no reduction to gain), it is cast at full resolution and cut to the silhouette.
+ * A frame around the silhouette casts the shadow on a layer reduced k = ⌊σ/2⌋ times (1 below σ = 4 device px, at
+ * most `BLUR_MAX_REDUCTION`, as `effects.ts` blurs a shadow's layer) and enlarged bilinear: its rows lie on one grid
+ * of k-row steps from `into`'s row 0, with two rows past the band each way, so a band draws the rows the whole would
+ * (a 4K full-frame band on a full-resolution layer blurred 3σ of rows past the band each time: a masked picture's 16
+ * bands took 21-24 ms each). The frame is drawn off the layer and only its shadow lands on it (shifted back by the
+ * shadow's offset), and 'source-atop' keeps it to the picture's pixels.
  */
 export function paintInnerShadow(
   into: Ctx2D,
@@ -631,50 +630,7 @@ export function paintInnerShadow(
   frame.rect(-pad, -pad, lw + 2 * pad, lh + 2 * pad);
   frame.addPath(fill);
   const sigma = sh.blur * STACK_BLUR_SIGMA * device;
-  const k = Math.min(BLUR_MAX_REDUCTION, Math.floor(sigma / 2));
-  if (k >= 2) {
-    paintInnerShadowReduced(into, width, y, rows, place, frame, lw, lh, pad, sh, device, sigma, k);
-    return;
-  }
-  const layer = new OffscreenCanvas(Math.ceil(width), Math.ceil(rows)).getContext('2d');
-  if (!layer) return;
-  countEffectWork(Math.ceil(width) * Math.ceil(rows), false);
-  layer.save();
-  place(layer, y);
-  layer.shadowColor = rgbaCss(sh.color);
-  // A Canvas shadow's blur is 2σ, in device px (not transformed).
-  layer.shadowBlur = 2 * sigma;
-  layer.shadowOffsetX = sh.dx * device;
-  layer.shadowOffsetY = sh.dy * device;
-  layer.fillStyle = '#000';
-  layer.fill(frame, 'evenodd');
-  layer.shadowColor = 'rgba(0,0,0,0)';
-  layer.globalCompositeOperation = 'destination-in';
-  layer.fill(fill, 'nonzero');
-  layer.restore();
-  into.save();
-  into.setTransform(1, 0, 0, 1, 0, 0);
-  into.globalCompositeOperation = 'source-atop';
-  into.drawImage(layer.canvas, 0, y);
-  into.restore();
-}
-
-/** `paintInnerShadow` on its reduced grid (k a whole number of device px, 2 or more). */
-function paintInnerShadowReduced(
-  into: Ctx2D,
-  width: number,
-  y: number,
-  rows: number,
-  place: (c: Ctx2D, top: number) => void,
-  frame: Path2D,
-  lw: number,
-  lh: number,
-  pad: number,
-  sh: Shadow,
-  device: number,
-  sigma: number,
-  k: number,
-): void {
+  const k = Math.max(1, Math.min(BLUR_MAX_REDUCTION, Math.floor(sigma / 2)));
   const r0 = Math.floor(y / k) - 2;
   const r1 = Math.ceil((y + rows) / k) + 2;
   const top = r0 * k;
@@ -682,7 +638,7 @@ function paintInnerShadowReduced(
   const rh = r1 - r0;
   const layer = new OffscreenCanvas(rw, rh).getContext('2d');
   if (!layer) return;
-  countEffectWork(rw * rh, true);
+  countEffectWork(rw * rh, k > 1);
   layer.save();
   layer.scale(1 / k, 1 / k);
   place(layer, top);
