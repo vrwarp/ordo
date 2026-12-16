@@ -189,14 +189,11 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         full = slideFromFile(s.standIn, head, pages);
       }
       const live = s.standIn.prerender?.live ?? [];
-      // B2: with the switch on, an inline live-set record is keyed only while the set fits the slide (an edit the
-      // editor did not re-plan can leave it stale): otherwise no key, so no row and no picture, never an error.
-      if (
-        live.length &&
-        s.head === undefined &&
-        input.moving === true &&
-        !liveSetHolds(full, live, { kind: s.kind })
-      ) {
+      // B2: with the switch on, a live-set record is keyed only while the set fits the slide (an edit the editor did
+      // not re-plan can leave it stale; a slide file's set is `liveSet`'s, which may leave an anchor out): otherwise
+      // no key, so no row and no picture, never an error. A slide file is checked on the whole slide its pages hold,
+      // here in the pool, within the check's bound (FILE_OBJECTS_MAX objects, at most 200 live).
+      if (live.length && input.moving === true && !liveSetHolds(full, live, { kind: s.kind })) {
         out.push({ slideId: s.slideId, skipped: 'moving' });
         continue;
       }

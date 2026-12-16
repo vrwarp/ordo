@@ -95,7 +95,8 @@ export type HubConfig = {
   /**
    * ORDO_PRERENDER_MOVING (B2): pictures of heavy slides with something moving in them (the still part pictured, the
    * moving part drawn live on top), under ORDO_PRERENDER. `auto` follows the domain's `PRERENDER_ANCHORED`. Read
-   * once at start (`prerenderMovingConfig`) and effective only under it (`movingOn`); design/12 "Configuration".
+   * once at start (`prerenderMovingConfig`) and effective only under it: every reader takes `movingOn(cfg)`
+   * (docs/design/12-hub.md, Configuration).
    */
   prerenderMoving: SwitchConfig;
   /**

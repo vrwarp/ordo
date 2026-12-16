@@ -200,7 +200,9 @@ _The pre-render switch (r2b sub-wave 3, track `store-2`)._ `GET /capabilities` a
 `'off'`, and `setting` is what `ORDO_PRERENDER` said (`'auto'`, `'on'`, `'off'`: Configuration). An operator reads the
 state, never the domain constant (a tab of another build would disagree); a hub from before the field gives none, which
 reads as off, and the Pages demo answers off. The public `GET /health` carries `prerender: 'on' | 'off'` (a state: no
-tool name, no version); the diagnostics zip's `capabilities.json` carries the field too.
+tool name, no version); the diagnostics zip's `capabilities.json` carries the field too. B2: `prerender.moving` (`'on'` or
+`'off'`) says whether the hub pictures slides with something moving in them (`ORDO_PRERENDER_MOVING`, Configuration);
+absent reads as off.
 <!-- /store-2:capabilities -->
 
 <!-- prerender-store:routes -->
@@ -749,10 +751,11 @@ them (a clip in the slide, step text, a song's lyric box, a moving own backgroun
 moving part (the slide's live set) is drawn live on top on the screens. `auto` follows the domain constant
 `PRERENDER_ANCHORED` (true since B2). It is effective only under `ORDO_PRERENDER` (`movingOn`: with `ORDO_PRERENDER` off it
 is off too), read once at start by each hub process (a change needs a restart), and told to operators as
-`prerender.moving` in `GET /capabilities`. Off is today's behaviour: no import keeps a moving slide whole, a save
-re-plans nothing, and a goLive lists no picture row for a slide whose record has a live set, so it is drawn live;
-nothing stored is deleted (records with a live set stay, unused). A setting other than auto is said in one start-up
-line.
+`prerender.moving` in `GET /capabilities`, which the operator's import, parse and baker follow. Off is today's
+behaviour: no import keeps a moving slide whole, a save re-plans nothing, a goLive lists no picture row and no 'not
+pre-rendered yet' line for a slide whose record has a live set, so it is drawn live, and the keys job keys every record
+as before; nothing stored is changed or deleted (records with a live set stay, unused). A setting other than auto is
+said in one start-up line.
 
 `ORDO_EMBEDDED_FONTS` (B3; `auto` by default and when unset; `on`; `off`; the same spellings; any other value is auto
 with a start-up warning): a PowerPoint deck's own embedded faces (EOT, MTX, obfuscated) are decoded at import, in the

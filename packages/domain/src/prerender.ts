@@ -663,6 +663,9 @@ export function liveSetHolds(
 ): boolean {
   try {
     if (!isObj(full) || !Array.isArray(live) || live.length > PRERENDER_LIMITS.live) return false;
+    // More live objects than one live draw holds can never fit (`liveCountsFit`): refused before the walk, so the
+    // walk's cost (objects x live) is at most FILE_OBJECTS_MAX x PICTURE_COUNTS.objects.
+    if (live.length > PICTURE_COUNTS.objects) return false;
     const o = isObj(opts) ? opts : {};
     const ids = new Set<string>();
     for (const id of live) {

@@ -2,6 +2,7 @@ import { HubConnection, joinState, OutputLink } from '@ordo/client';
 import { type LiveState, type Media, expandCues, slideContent } from '@ordo/domain';
 import { CONTENT_CASES } from '@ordo/domain/content.test-util.ts';
 import { EMPTY_TELEMETRY, type FromAsset, findSlide, type ToAsset, type ToRender } from '@ordo/renderer';
+import { reduce } from '@ordo/live-state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liveState, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { OutputConfigRes } from '@ordo/protocol';
@@ -2420,6 +2421,63 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(draw.slide.objects.map((o) => o.id)).toEqual(firstId(stored as never));
   });
 
+  // B2 deepen (plan §6 "d.full against the clamp"): the composite is built from the slide the plan drew UNCLAMPED
+  // (`d.full` when the live clamp cut it), so a live object past the live clamp's first 200 is still drawn over the
+  // picture; the pictured form is then clamped as any live slide, and a live list the clamp would cut (a hostile
+  // one of 250 ids: the planner never writes more than 200) is not composited at all (the slide is drawn live), so
+  // no live object is ever in neither the picture nor the live draw.
+  for (const n of [1, 250] as const)
+    it(`B2: a crowded slide's composite ${n === 1 ? 'draws its live object past the first 200' : 'is not made for 250 live objects'} (d.full, then the live clamp)`, async () => {
+      const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      const base = slideLive(0);
+      const r = structuredClone(base.resolved!);
+      const c = base.cues[0]!;
+      const sl = findSlide(r.presentations, c.presentationId!, c.slideId!)!.slide as {
+        objects: { id: string }[];
+      };
+      const proto = sl.objects.find((o) => (o as { type?: string }).type === 'text') ?? sl.objects[0]!;
+      sl.objects = Array.from({ length: 250 }, (_, i) => ({ ...structuredClone(proto), id: `o${i}` }));
+      const ids = sl.objects.map((o) => o.id);
+      const live = n === 1 ? ['o249'] : ids;
+      const state = pictured({ ...base, resolved: r }, { live: () => live });
+      t.hub.emit('state', stateMsg(state));
+      await tick(20);
+      t.close();
+      const job = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).find((j) => j.role === 'live');
+      if (n === 250) {
+        expect(job, 'no composite: the clamp would cut live objects').toBeUndefined();
+        return;
+      }
+      expect(job?.draw, 'the composite is sent').toBeDefined();
+      expect(job!.draw!.slide.objects.map((o) => o.id)).toEqual(['o249']);
+    });
+
+  // B2 deepen: a live object the slide the screen has does not hold (a slide file's stand-in keeps its live objects
+  // only while they fit its cap; a record out of step with its slide) would be in neither the picture nor the live
+  // draw: such a slide is drawn live, never composited with a moving part missing.
+  it('B2: a live set naming an object the slide does not hold is not composited (the slide is drawn live)', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const state = pictured(slideLive(0), {
+      live: (sl) => [...(sl.objects[0] ? [sl.objects[0].id] : []), 'not-on-the-slide'],
+    });
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    t.close();
+    expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 0)).toEqual([]);
+    expect(
+      t.toAsset.some((m) => m.t === 'job' && m.job.kind === 'slide' && m.job.cueIndex === 0),
+      "the slide's live draw",
+    ).toBe(true);
+  });
+
   it('B2: a slide with no live set keeps the B1 picture exactly (no draw, the same key)', async () => {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     await t.core.start();
@@ -2770,6 +2828,53 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 1)).toEqual([]);
     expect(toAsset.filter((m) => m.t === 'standIn' && m.meta.cue === 1)).toEqual([]);
     t.close();
+  });
+
+  // B2 deepen (plan §6 "Q152 with a live object"): the picture key covers the still part only, so a live text fix
+  // on an object of the live set leaves the key unchanged. The owner rule stands (any live text fix makes the
+  // slide's rows stale): the slide is drawn live with its fixed words, never composited over a row of that key.
+  it('Q152 x B2: a live text fix on an object of the live set makes the rows stale: the slide is drawn live with the fixed words, no composite', async () => {
+    const textIds = (sl: { objects: { id: string }[] }) =>
+      sl.objects.filter((o) => (o as { type?: string }).type === 'text').map((o) => o.id);
+    let st = pictured(slideLive(0), { live: (sl) => textIds(sl).slice(0, 1) });
+    const c = st.cues[1]!;
+    const stored = findSlide(st.resolved!.presentations, c.presentationId!, c.slideId!)!.slide;
+    const objectId = textIds(stored as never)[0]!;
+    expect(objectId, 'cue 1 has a text object in its live set').toBeDefined();
+    expect((stored as { prerender?: { live: string[] } }).prerender?.live).toEqual([objectId]);
+    st = reduce(st, {
+      k: 'slide.editText',
+      presentationId: c.presentationId!,
+      slideId: c.slideId!,
+      objectId,
+      text: 'Fixed live words',
+    });
+    expect(st.stalePictures?.map((x) => x.slideId)).toEqual([c.slideId]);
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(st));
+    await tick(30);
+    const a0 = t.toAsset.length;
+    const r0 = t.toRender.length;
+    st = reduce(st, { k: 'go', cueIndex: 1, at: Date.now() });
+    t.hub.emit('state', stateMsg({ ...st, seq: st.seq + 1 }));
+    await tick(30);
+    t.close();
+    expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 1)).toEqual([]);
+    expect(t.toRender.slice(r0).filter((m) => m.t === 'flipCue' && m.cue === 1)).toEqual([]);
+    // Cue 1 was armed (drawn live ahead) and the GO hurried that job: the base path's draw of it.
+    expect(t.toAsset.slice(a0).some((m) => m.t === 'hurry')).toBe(true);
+    const job = t.toAsset.flatMap((m) =>
+      m.t === 'job' && m.job.kind === 'slide' && m.job.cueIndex === 1 && !('fallback' in m && m.fallback)
+        ? [m.job]
+        : [],
+    )[0];
+    expect(job, "cue 1's slide, drawn live by the base path").toBeDefined();
+    const fixed = job!.slide.objects.find((o) => o.id === objectId);
+    expect(fixed?.type === 'text' && fixed.text).toBe('Fixed live words');
   });
 
   it('a plain GO in a pictured service is the base path: no race, no picture message of its own (m13, review test-honesty-2)', async () => {

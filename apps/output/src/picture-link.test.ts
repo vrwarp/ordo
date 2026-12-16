@@ -816,11 +816,18 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.flipCues()).toHaveLength(1);
       expect(t.records('giveup')).toEqual([]);
       expect(t.sends('standIn')).toHaveLength(1);
-      t.run(300);
+      // B2 deepen: the older key's picture, not held, is stale: it is cancelled at the key change (its slot freed,
+      // Q151), so the new picture is not queued behind it and replaces the old slide in place.
+      const cancels = (t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[]).flatMap((c) => c.keys);
+      expect(cancels).toContain(pic(1));
+      t.run(6000);
       const f = t.flipCues();
-      expect(f.map((x) => x.layers[0]!.key)).toEqual(
-        [fb(1), edited.fallbackKey, edited.pictureKey].slice(0, f.length),
-      );
+      // The new picture lands last; the new live draw may land first (the fake sides) or not at all (the real ones,
+      // where the picture, no longer queued behind the cancelled one, is held first and cancels it).
+      expect([
+        [fb(1), edited.fallbackKey, edited.pictureKey],
+        [fb(1), edited.pictureKey],
+      ]).toContainEqual(f.map((x) => x.layers[0]!.key));
       expect(f[1]).toMatchObject({ cue: 1, fadeMs: REFRESH_FADE_MS });
     });
 
