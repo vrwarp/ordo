@@ -3,7 +3,7 @@ import { CueFlips } from '@ordo/renderer/cue-flip.ts';
 import { RenderEngine } from '@ordo/renderer/engine.ts';
 import type { HeldKeys } from '@ordo/renderer/messages.ts';
 import { FlipRing } from '@ordo/renderer/ring.ts';
-import { SRC_BITMAP } from '@ordo/renderer/stacks.ts';
+import { SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 import type { FromRenderPicture, ToRenderPicture } from './picture-contract.ts';
 import type { OfferOpts, RenderSide } from './picture-fakes.test-util.ts';
 
@@ -100,6 +100,36 @@ export class RealRenderSide implements RenderSide {
       cue: o.cue,
       standIn: o.standIn,
     });
+  }
+
+  /**
+   * B2 (ADR 0018): a composite as the asset worker answers it for a slide with an in-slide clip: SRC_SCENE content
+   * (its base bitmap, the clip's slot and load generation), offered through the cue flip as the render worker does.
+   */
+  offerScene(
+    layer: number,
+    key: string,
+    at: number,
+    o: OfferOpts,
+    scene: { videoSlot: number; videoGen: number },
+  ): void {
+    this.s.clock.t = at;
+    this.created++;
+    const bitmap = {
+      close: () => {
+        this.closed++;
+      },
+      width: 1920,
+      height: 1080,
+    } as unknown as ImageBitmap;
+    const c: StackContent<ImageBitmap> = { key, kind: SRC_SCENE, bitmap, over: null, ...scene };
+    this.flips.offer(layer, c, at, { what: o.what, job: o.job, cue: o.cue, standIn: o.standIn });
+  }
+
+  /** The live content of `layer` (its kind and scene fields). */
+  liveContent(layer: number): { key: string; kind: number; videoSlot?: number; videoGen?: number } {
+    const st = this.s.engine.layers[layer]!.liveStack;
+    return { key: st.key, kind: st.kind, videoSlot: st.videoSlot, videoGen: st.videoGen };
   }
 
   /** The real flip ring (CueFlips'). */
