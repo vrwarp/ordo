@@ -73,7 +73,7 @@ describe('sectionSplits', () => {
   });
   it('nothing for a save that splits nothing, or between unrelated presentations', () => {
     const before = deck();
-    expect(sectionSplits(before, { ...before, kind: 'song' }).size).toBe(0);
+    expect(sectionSplits(before, { ...before, kind: 'song' } as Presentation).size).toBe(0);
     expect(sectionSplits(before, convertToSlides(convertToSong(before, ids))).size).toBeGreaterThan(0);
     const other = { ...before, sections: [{ id: 'z', label: 'Z', short: 'Z', slides: [slide('9', 'x')] }] };
     expect(sectionSplits(before, other as Presentation).size).toBe(0);
