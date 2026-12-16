@@ -11,9 +11,11 @@ import { body, buildDeck, para, run, sp } from '@ordo/pptx-scene/test-util.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { embeddedFontsConfig } from '../src/config.ts';
 import { eotTask } from '../src/fonts/eot.ts';
-import { type CpuPool, WorkerStartError } from '../src/pool.ts';
-import { importEmbeddedFonts } from '../src/pptx/embeddedFonts.ts';
-import type { PptxNativeResult } from '../src/pptx/shared.ts';
+import { JobDeferred, type JobCtx } from '../src/jobs.ts';
+import { type CpuPool, cpuPool, WorkerStartError } from '../src/pool.ts';
+import { importEmbeddedFonts, stageEmbeddedFonts } from '../src/pptx/embeddedFonts.ts';
+import { reimportJob } from '../src/pptx/reimport.ts';
+import type { PptxNativeResult, PptxReimportPayload } from '../src/pptx/shared.ts';
 import { withFsType, writeEot } from './eotFixture.ts';
 import { startHub, type TestHub, tempDir } from './helpers.ts';
 import { storeDeck, waitJob, zipDeck } from './pptx-helpers.ts';
@@ -220,4 +222,132 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     expect(await importEmbeddedFonts({ ...common, deck: bad })).toEqual([]);
     expect(on.lib.scopedFonts('pres-transient')).toEqual([]);
   });
+
+  it('staged faces write no row; discarded, the files they stored go; committed once, they are the rows', async () => {
+    const deck = await zipDeck(embeddedDeck(writeEot(mono())), dir, 'staged.pptx');
+    const pool: Pick<CpuPool, 'run'> = {
+      run: (async (kind: string, input: unknown) => {
+        if (kind === 'eot') return eotTask(input as Parameters<typeof eotTask>[0]);
+        if (kind === 'pptx-font-refs')
+          return readEmbeddedFontRefs(openPackage((input as { parts: Map<string, Uint8Array> }).parts));
+        throw new Error(kind);
+      }) as CpuPool['run'],
+    };
+    // A hub of its own: no other row names the face's file.
+    const h = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
+    try {
+      const args = {
+        deck,
+        scratch: tempDir(),
+        presentationId: 'pres-staged',
+        lib: h.lib,
+        store: h.store,
+        pool,
+        signal: new AbortController().signal,
+        log: () => {},
+      };
+      const a = await stageEmbeddedFonts(args);
+      expect(a.faces).toHaveLength(1);
+      expect(a.faces[0]!.id).toMatch(/^staged:/);
+      expect(h.lib.scopedFonts('pres-staged')).toEqual([]);
+      const file = a.faces[0]!.file;
+      expect(h.lib.getFile(file.hash)).toBeDefined();
+      await a.discard();
+      expect(h.lib.getFile(file.hash)).toBeUndefined();
+      expect(existsSync(h.store.abs(file.path))).toBe(false);
+      // A discarded stage commits nothing afterwards.
+      expect(await a.commit()).toEqual([]);
+      const b = await stageEmbeddedFonts(args);
+      const rows = await b.commit();
+      expect(rows.map((f) => f.family)).toEqual([FAMILY]);
+      expect(h.lib.scopedFonts('pres-staged').map((f) => f.id)).toEqual(rows.map((f) => f.id));
+      // Discard after commit changes nothing.
+      await b.discard();
+      expect(h.lib.scopedFonts('pres-staged')).toHaveLength(1);
+      expect(existsSync(h.store.abs(rows[0]!.file.path))).toBe(true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  /**
+   * A re-import of `p` run directly, every pool task the hub's own but `eot`, which `onEot` answers (refusing the face,
+   * so the build would drop it). `deps` overrides what the job reads (locked).
+   */
+  async function reimport(
+    hub: TestHub,
+    p: { id: string },
+    hash: string,
+    onEot: () => void,
+    deps: Partial<typeof hub.imports.pptx.deps> = {},
+    req: Partial<PptxReimportPayload> = {},
+  ) {
+    const real = cpuPool();
+    const pool: CpuPool = Object.assign(Object.create(real) as CpuPool, {
+      run: ((kind: string, input: unknown, o?: unknown) => {
+        if (kind === 'eot') {
+          onEot();
+          return Promise.resolve({ refused: 'sfnt' });
+        }
+        return (real.run as (k: string, i: unknown, o?: unknown) => Promise<unknown>)(kind, input, o);
+      }) as CpuPool['run'],
+    });
+    const log: string[] = [];
+    const ctx: JobCtx<PptxReimportPayload> = {
+      id: `reimport-${Math.random().toString(36).slice(2)}`,
+      payload: { presentationId: p.id, hash, ...req },
+      signal: new AbortController().signal,
+      log: (m) => log.push(m),
+      progress: () => {},
+      setPayload: (np) => {
+        ctx.payload = np;
+      },
+    };
+    return { run: () => reimportJob({ ...hub.imports.pptx.deps, ...deps }, { pool })(ctx), log };
+  }
+
+  it('a re-import that is not saved leaves the deck’s faces as they were (live, or the deck changed); a saved one writes them', async () => {
+    const { result } = await imp(on, embeddedDeck(writeEot(mono())));
+    const p = on.lib.presentations.must(result.presentationId);
+    const hash = (p.source as { fileId: string }).fileId;
+    const before = on.lib.scopedFonts(p.id);
+    expect(before).toHaveLength(1);
+    const ids = () => on.lib.scopedFonts(p.id).map((f) => f.id);
+    const stays = () => {
+      expect(ids()).toEqual(before.map((f) => f.id));
+      expect(on.lib.getFile(before[0]!.file.hash)).toBeDefined();
+    };
+    // 1. A service goes live while the re-import converts (an import during a service never touches the faces the
+    // outputs hold): the job defers at its save.
+    let live = false;
+    const r1 = await reimport(on, p, hash, () => (live = true), { locked: () => live });
+    await expect(r1.run()).rejects.toBeInstanceOf(JobDeferred);
+    stays();
+    // 2. The presentation is moved to another deck meanwhile: the re-import fails and saves nothing.
+    const r2 = await reimport(on, p, hash, () => {
+      const cur = on.lib.presentations.must(p.id);
+      on.lib.savePresentation({ ...cur, source: { ...cur.source!, fileId: 'f'.repeat(64) } } as never, {
+        expectedRev: cur.rev,
+        by: 'test',
+      });
+    });
+    await expect(r2.run()).rejects.toThrow(/another PowerPoint file/);
+    stays();
+    // 3. Saved: a Reset slide of an edited slide saves a revision, and the faces its build measured with are the
+    // deck's from then on (here the face the injected decoder refused is dropped with it).
+    const back = on.lib.presentations.must(p.id);
+    on.lib.savePresentation({ ...back, source: p.source } as never, { expectedRev: back.rev, by: 'test' });
+    const cur = on.lib.presentations.must(p.id);
+    const slide = cur.sections[0]!.slides[0]!;
+    const edited = structuredClone(cur);
+    edited.sections[0]!.slides[0]!.objects = [];
+    const saved = on.lib.savePresentation(edited, { expectedRev: cur.rev, by: 'test' });
+    const r3 = await reimport(on, p, hash, () => {}, {}, { slideIds: [slide.id], reset: [slide.id] });
+    const res = (await r3.run()) as { rev?: number };
+    expect(res.rev, r3.log.join('\n')).toBeGreaterThan(saved.rev);
+    expect(ids()).toEqual([]);
+    // Its file stays only while another row names it (other tests' decks embed the same face on this hub).
+    const named = on.lib.allFonts().some((f) => f.file.hash === before[0]!.file.hash);
+    expect(!!on.lib.getFile(before[0]!.file.hash)).toBe(named);
+  }, 120_000);
 });
