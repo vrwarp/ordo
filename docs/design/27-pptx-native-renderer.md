@@ -1391,7 +1391,10 @@ same switch (`LoopDeckBanner`), so a volunteer learns it before the service, not
     in order, a recorded slide's; pinned in `songTools.test.ts`), without MIDI, strap, sound, pre-render record and PowerPoint digest). The import option is the
     named round "B4-c1 reveal on import" (Re-import maps slides by deck index and would duplicate steps). Only the
     audience-facing lyric-only band hides the lines not yet revealed (`text2d.ts` `lyricTextFor`/`bandSource`,
-    domain `bandParts`); stage, cue labels and thumbnails read the whole text.
+    domain `bandParts`); stage, cue labels and thumbnails read the whole text. Each song tool is one undo step with no
+    coalesce key (`songActions.ts`), and the editor's coalescing is per open slide (`editorStore.ts` `change`), since
+    the steps share object ids. A re-import keeps every step (each counts as edited: step 0's hidden lines change
+    the import's digest, the copies carry none).
 - **Slide transitions.** `expandCues` uses `item.transition ?? slide.transition ?? p.transition` (`cues.ts:53`), so a transition the operator sets on the playlist item for this service wins. Push and wipe styles are not in scope.
 - **Hidden slides** (`Slide.hidden`, M3). `expandCues` emits their cues with `hidden: true` (labels unchanged). The reducer (pure, the same on every client) skips flagged cues in:
   - `next` (target = the first non-hidden cue after `live`);
@@ -1533,7 +1536,7 @@ computers. The live profile is the default and builds the strings it always did.
 ### Editor extensions for churches
 
 Every edit is a pure op in `apps/operator/src/views/editor/ops.ts` through `change(fn, key)`:
-- one undo step per op (coalesced per key, 200 deep);
+- one undo step per op (coalesced per key on the open slide, 200 deep);
 - whole-presentation PUT with rev;
 - validation by the hub schema and a revision row;
 - the live lock (ADR 0007) is unchanged.

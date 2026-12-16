@@ -1,4 +1,4 @@
-import { canConvertToSong, convertToSong, newId, type Presentation, SONG_TOOLS_ON } from '@ordo/domain';
+import { canConvertToSong, type Presentation, SONG_TOOLS_ON } from '@ordo/domain';
 import type { PptxReimportPlan } from '@ordo/protocol';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -21,6 +21,7 @@ import { useLibrary } from '../../state/library.ts';
 import { errorText } from '../../state/toasts.ts';
 import { JobProgress } from '../library/PptxImportCard.tsx';
 import { change, selectSlide, useEditor } from './editorStore.ts';
+import { convertToSongAction } from './songActions.ts';
 import { type ReimportRun, reimportRunning, startReimport, useReimport } from './pptxJobs.ts';
 
 /**
@@ -80,9 +81,7 @@ export function PptxReport({
         onReimport={() => setOpen(true)}
         onOpenSlide={(id) => selectSlide(id)}
         onTreatAsSlides={() => change(treatAsSlides, 'kind')}
-        onConvertToSong={
-          songTools && canConvertToSong(p) ? () => change((q) => convertToSong(q, newId), 'kind') : undefined
-        }
+        onConvertToSong={songTools && canConvertToSong(p) ? convertToSongAction : undefined}
       />
       {open && <ReimportDialog p={p} onClose={close} />}
     </>

@@ -1,0 +1,47 @@
+import { convertToSlides, convertToSong, newId } from '@ordo/domain';
+import { change } from './editorStore.ts';
+import { reflowSong, setTranslationBox, showAllLines, splitReveal } from './ops/song.ts';
+
+/*
+ * The B4 song tools as the editor applies them (spec-b4-songs.md §3.1, §4.1, §5.1): each one `change()` on the
+ * draft, so one undo step, carried by the draft journal like any edit. The Slides panel, the Slide panel, the
+ * Presentation panel, the PowerPoint report and the Lyric Script call these, so the undo rule is in one place:
+ * no coalesce key, so two actions, however quickly one follows the other, are two steps (a key such as 'reveal'
+ * would fold a Show all lines into the Split reveal before it, or a Treat as slides into Convert to song).
+ */
+
+/** Split reveal into slides on `slideId` (its lyric object, or `objectId`'s text). */
+export function splitRevealAction(slideId: string, objectId?: string): void {
+  change((q) => splitReveal(q, slideId, objectId).p);
+}
+
+/** Show all lines on one slide. */
+export function showAllLinesAction(slideId: string): void {
+  change((q) => showAllLines(q, slideId));
+}
+
+/** Mark `objectId` (or, undefined, none) as the slide's translation box. */
+export function translationAction(slideId: string, objectId: string | undefined): void {
+  change((q) => setTranslationBox(q, slideId, objectId));
+}
+
+/** Convert to song. */
+export function convertToSongAction(): void {
+  change((q) => convertToSong(q, newId));
+}
+
+/** Treat a converted song as slides again. */
+export function convertToSlidesAction(): void {
+  change(convertToSlides);
+}
+
+/** Re-flow the song every `n` lines; the sections kept as they are (their slides have settings of their own). */
+export function reflowAction(n: number): number {
+  let skipped = 0;
+  change((q) => {
+    const r = reflowSong(q, n);
+    skipped = r.skipped;
+    return r.p;
+  });
+  return skipped;
+}

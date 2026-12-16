@@ -16,14 +16,8 @@ import {
 } from '../../components/MidiTriggerPicker.tsx';
 import { applyNoteFormatting, handleSpeakerNoteKeyDown } from './noteEditing.ts';
 import { resetSlideToTheme, themeOf, updateSlide } from './ops.ts';
-import {
-  canSplitReveal,
-  revealInfo,
-  setTranslationBox,
-  showAllLines,
-  splitReveal,
-  translationChoices,
-} from './ops/song.ts';
+import { canSplitReveal, revealInfo, translationChoices } from './ops/song.ts';
+import { showAllLinesAction, splitRevealAction, translationAction } from './songActions.ts';
 import { PptxSlideCard } from './PptxSlideCard.tsx';
 import { followReimport, isJob, rebuildsFromPptx } from './pptxJobs.ts';
 
@@ -331,7 +325,7 @@ export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: bo
             type="button"
             className="small ghost"
             disabled={readOnly}
-            onClick={() => change((q) => showAllLines(q, slide.id), 'reveal')}
+            onClick={() => showAllLinesAction(slide.id)}
           >
             Show all lines
           </button>
@@ -343,7 +337,7 @@ export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: bo
             className="small"
             disabled={readOnly}
             title="One slide per line or paragraph; each shows one more, in place"
-            onClick={() => change((q) => splitReveal(q, slide.id).p, 'reveal')}
+            onClick={() => splitRevealAction(slide.id)}
           >
             Split reveal into slides
           </button>
@@ -355,9 +349,7 @@ export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: bo
           <select
             value={marked?.id ?? ''}
             disabled={readOnly}
-            onChange={(e) =>
-              change((q) => setTranslationBox(q, slide.id, e.target.value || undefined), 'translation')
-            }
+            onChange={(e) => translationAction(slide.id, e.target.value || undefined)}
           >
             <option value="">None</option>
             {choices.map((t, i) => (
