@@ -132,9 +132,16 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     const bad = await imp(on, embeddedDeck(new Uint8Array(64).fill(7)));
     expect(on.lib.scopedFonts(bad.result.presentationId)).toEqual([]);
     expect(bad.job.log.join('\n')).toMatch(/not used: header/);
+    // When every face fails, the import report says so plainly, with the reasons (never "0 embedded face(s) used").
+    const report = (r: typeof bad) => on.lib.presentations.must(r.result.presentationId).source?.log ?? '';
+    expect(report(bad)).toMatch(
+      /the deck's 1 embedded face\(s\) could not be used \(header\): its text is drawn with the library's faces/,
+    );
+    expect(report(bad)).not.toMatch(/0 embedded face\(s\) used/);
     const restricted = await imp(on, embeddedDeck(writeEot(withFsType(mono(), 2))));
     expect(on.lib.scopedFonts(restricted.result.presentationId)).toEqual([]);
     expect(restricted.job.log.join('\n')).toMatch(/not used: restricted/);
+    expect(report(restricted)).toMatch(/1 embedded face\(s\) could not be used \(restricted\)/);
   });
 
   it('the per-import decoded total is a hard bound, and a face no longer in the deck is dropped', async () => {

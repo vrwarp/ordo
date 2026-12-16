@@ -133,7 +133,7 @@ export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFa
     a.log('warn', `embedded fonts not read: ${logSafe(errorMessage(e), 200)}`);
     return { ...unchanged([]), commit: async () => [] };
   }
-  if (!refs.length) return commitLater(a, [], [], () => '');
+  if (!refs.length) return commitLater(a, [], [], () => undefined);
   if (refs.length > PPTX_LIMITS.fonts) {
     a.log(
       'warn',
@@ -155,8 +155,13 @@ export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFa
   const bound = a.decodedBytes ?? EMBEDDED_FONT_LIMITS.decodedBytes;
   let decoded = 0;
   const staged: Font[] = [];
-  const notUsed = (r: EmbeddedFontRef, why: string) =>
+  // Why faces were not used this run, by reason code (the summary line when none is).
+  const reasons = new Map<string, number>();
+  const notUsed = (r: EmbeddedFontRef, why: string) => {
+    const code = why.replace(/ \(.*$/, '');
+    reasons.set(code, (reasons.get(code) ?? 0) + 1);
     a.log('info', `embedded face ${logSafe(r.typeface, 100)} (${r.slot}) not used: ${why}`);
+  };
   // The rows an earlier import stored, and those of them a passing failure of this run keeps.
   const before = a.lib.scopedFonts(a.presentationId);
   const kept: Font[] = [];
@@ -238,12 +243,23 @@ export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFa
     throw e;
   }
   const still = kept.filter((f) => !staged.some((s) => sameFace(s, f)));
-  return commitLater(
-    a,
-    staged,
-    still,
-    (n) => `${n} embedded face(s) used${still.length ? `, ${still.length} kept from an earlier import` : ''}`,
-  );
+  const why = [...reasons].map(([code, n]) => (n > 1 ? `${code} ×${n}` : code)).join(', ');
+  return commitLater(a, staged, still, (n) => {
+    // Every face failed: said plainly, with the reasons, in the import report (a warning).
+    if (!n && !still.length)
+      return {
+        level: 'warn',
+        line: `the deck's ${refs.length} embedded face(s) could not be used (${logSafe(why, 160)}): its text is drawn with the library's faces`,
+      };
+    const notUsedCount = [...reasons.values()].reduce((x, y) => x + y, 0);
+    return {
+      level: 'info',
+      line:
+        `${n} embedded face(s) used` +
+        (still.length ? `, ${still.length} kept from an earlier import` : '') +
+        (notUsedCount ? `, ${notUsedCount} not used (${logSafe(why, 120)})` : ''),
+    };
+  });
 }
 
 const sameFace = (a: Font, b: Font) =>
@@ -258,7 +274,7 @@ function commitLater(
   a: EmbeddedFontsArgs,
   staged: Font[],
   still: Font[],
-  line: (written: number) => string,
+  line: (written: number) => { level: 'info' | 'warn'; line: string } | undefined,
 ): StagedFaces {
   let settled = false;
   return {
@@ -281,7 +297,7 @@ function commitLater(
       const stillThere = still.filter((f) => a.lib.getFont(f.id));
       await dropScopedFaces(a, a.presentationId, keep);
       const said = line(written.length);
-      if (said) a.log('info', said);
+      if (said) a.log(said.level, said.line);
       return [...written, ...stillThere];
     },
     async discard() {
