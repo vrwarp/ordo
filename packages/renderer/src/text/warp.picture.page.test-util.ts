@@ -1,4 +1,5 @@
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset } from '@ordo/domain';
+import { richTextReach } from '../sprite.ts';
 import { spriteCache } from '../spritecache.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
 import { drawRichText } from './rich.ts';
@@ -39,6 +40,10 @@ export type PictureResult = {
   readonly moved: number;
   /** Pictures made by a draw on a canvas moved by whole pixels (37, 11) after the third: 0, the picture is found. */
   readonly shifted: number;
+  /** Pixels of the first draw with ink outside the object's reach (`richTextReach`, at the draw's scale). */
+  readonly outsideReach: number;
+  /** Whether the reach is finite (not the whole frame). */
+  readonly finite: boolean;
 };
 
 function textObject(c: PictureCase): TextObject {
@@ -112,6 +117,17 @@ function run(c: PictureCase): PictureResult {
   const shifted = warpPicturesMade() - made3;
   spriteCache.clear('warp');
   const own = drawOnce(c, { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 });
+  const reach = richTextReach(new OffscreenCanvas(1, 1).getContext('2d')!, textObject(c));
+  const k = c.scale;
+  const rr = reach
+    ? {
+        x0: Math.floor(reach.x * k),
+        y0: Math.floor(reach.y * k),
+        x1: Math.ceil((reach.x + reach.w) * k),
+        y1: Math.ceil((reach.y + reach.h) * k),
+      }
+    : { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
+  let outsideReach = 0;
   let cut = 0;
   let inked = 0;
   let worst2 = 0;
@@ -127,6 +143,7 @@ function run(c: PictureCase): PictureResult {
     if (f[3] > 0) {
       inked++;
       if (!inside) cut++;
+      if (x < rr.x0 || x >= rr.x1 || y < rr.y0 || y >= rr.y1) outsideReach++;
     }
     if (Math.max(...f.map((v, k) => Math.abs(v - s2[k]!))) > 64) moved++;
     if (!inside) continue;
@@ -139,7 +156,17 @@ function run(c: PictureCase): PictureResult {
     }
   }
   const round = (v: number) => Math.round(v * 100) / 100;
-  return { made, cut, inked, second: round(worst2), third: round(worst3), moved, shifted };
+  return {
+    made,
+    cut,
+    inked,
+    second: round(worst2),
+    third: round(worst3),
+    moved,
+    shifted,
+    outsideReach,
+    finite: !!reach,
+  };
 }
 
 async function pictures(fontBase64: string, cases: PictureCase[]): Promise<PictureResult[]> {

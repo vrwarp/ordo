@@ -34,7 +34,9 @@ import {
   PLAIN_PAINTER,
   type PaintPlan,
   paintPlan,
+  paintRich,
 } from './text/paint.ts';
+import { paintedReach } from './text/pictures.ts';
 import {
   BAND_MIN_FONT_SCALE,
   type RichLayoutOptions,
@@ -299,12 +301,30 @@ export function legacyTextReach(
  */
 export function richTextReach(ctx: Ctx2D, o: TextObject, opts?: RichLayoutOptions): Reach {
   const c = clampTextObject(o);
-  if (textHooked(c)) return null;
+  if (textHooked(c)) return pictureReach(ctx, c, opts) ?? null;
   const m = measurerFor(ctx);
   const l = layoutRich(m, c, currentFontEnv(), opts);
   const k = richLayoutBounds(m, c, l);
   if (!k) return EMPTY;
   return turned(k.x0, k.y0, k.x1, k.y1, c.box, k.fx);
+}
+
+/**
+ * The reach of a text object its painter draws through a picture (deepen round 2: WordArt drawn bent, the face drawn
+ * directly): what its paint paints at scale 1, bounded by running it on a context that only bounds each call
+ * (text/pictures.ts `paintedReach`, memoised by what the object draws; warp.picture.browser.test.ts holds it over all
+ * 40 warps). Undefined when it is not known (another hook, or a call the bounds do not know): the whole frame.
+ */
+function pictureReach(ctx: Ctx2D, c: TextObject, opts?: RichLayoutOptions): Reach | undefined {
+  if (faceTargetFor(c) !== DIRECT_TARGET) return undefined;
+  const painter = glyphPainterFor(c);
+  if (!painter.pictured) return undefined;
+  const env = currentFontEnv();
+  const l = layoutRich(measurerFor(ctx), c, env, opts);
+  const plan = painter.plan?.(c, l) ?? paintPlan(c, l);
+  const b = paintedReach(ctx, c, plan, env, (p) => paintRich(p, c, l, 1, env, { painter, pictures: false }));
+  if (b === undefined) return undefined;
+  return b ? { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 } : EMPTY;
 }
 
 /**

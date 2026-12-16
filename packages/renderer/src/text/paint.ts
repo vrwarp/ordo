@@ -351,7 +351,13 @@ export function faceTargetFor(o: TextObject): FaceTarget {
  * painter (when it is the one the object gets) paints on whole device pixels (`DEVICE_PIXEL_PAINTER`), as the
  * table drawer asks for its cells' text.
  */
-export type PaintHooks = { painter?: GlyphPainter; target?: FaceTarget; devicePixels?: boolean };
+export type PaintHooks = {
+  painter?: GlyphPainter;
+  target?: FaceTarget;
+  devicePixels?: boolean;
+  /** False: paint directly even where the painter asks for a picture (what bounds the picture paints). */
+  pictures?: boolean;
+};
 
 /** Paint a layout of `o` (made by `layoutRich` for the same object) at `scale` device px per logical px. */
 export function paintRich(
@@ -425,7 +431,12 @@ export function paintRich(
     ctx.restore();
   };
   // A painter that keeps pictures (the warp's) draws through them when the face is drawn directly.
-  if (target === DIRECT_TARGET && painter.pictured?.(plan) && drawPictured(ctx, o, plan, env, scale, paint))
+  if (
+    hooks?.pictures !== false &&
+    target === DIRECT_TARGET &&
+    painter.pictured?.(plan) &&
+    drawPictured(ctx, o, plan, env, scale, paint)
+  )
     return;
   if (aheadOf(ctx)) return;
   paint(ctx);

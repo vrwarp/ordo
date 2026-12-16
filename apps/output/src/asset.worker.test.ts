@@ -958,7 +958,8 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
       kind: 'warp' as const,
       pictured: () => true,
       glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
-        glyphs++;
+        // Painted on a canvas (the bounds of a picture or of the slide's reach are found on a context with none).
+        if ((a[0] as { canvas?: unknown }).canvas) glyphs++;
         PLAIN_PAINTER.glyphs(...a);
       },
     };
@@ -972,15 +973,15 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
     const job = slideJob({ slide: warped('wa-pic'), images: {}, video: undefined, key: 'sl|wa-pic' });
     const armed = await answerOf(job, 'armed');
     expect(armed.reply).toMatchObject({ t: 'done' });
-    // Made in the prepare step: the paint bounded once, then drawn into the picture (one run, one pass each); the
-    // slide's draw copied it, painting nothing.
+    // Made in the prepare step, drawn into the picture once (one run, one pass); the slide's draw copied it, painting
+    // nothing.
     expect(warpPicturesMade() - made).toBe(1);
-    expect(glyphs).toBe(2);
+    expect(glyphs).toBe(1);
     // The GO's draw of the same slide copies it too: the picture was made for the output's own frame.
     const live = await answerOf({ ...job, key: 'sl|wa-pic|live' }, 'live');
     expect(live.reply).toMatchObject({ t: 'done' });
     expect(warpPicturesMade() - made).toBe(1);
-    expect(glyphs).toBe(2);
+    expect(glyphs).toBe(1);
   });
 
   it('a load that never settles (a stalled chunk fetch): the job draws the text flat after PAINTER_WAIT_MS, and the next one does not wait again', async () => {

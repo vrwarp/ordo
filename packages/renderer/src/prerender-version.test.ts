@@ -207,8 +207,10 @@ const RECORDED = {
   // draws each slide once); a copy is pixel for pixel the direct draw of the picture's own canvas
   // (warp.picture.browser.test.ts), which differs from the direct draw at the object's place only where Skia's
   // anti-aliased clips are not invariant under a whole-pixel translation (a few slice-seam pixels, at most 0.05 % of
-  // the ink there). Only a text object with a `warp` is concerned, and no released build stored one.
-  digest: 'f0a69b1eba9da86313fe9d2778a6766356a753c661b930b8eeeaacb2972597af',
+  // the ink there). Only a text object with a `warp` is concerned, and no released build stored one. sprite.ts gives
+  // such an object a finite reach (`paintedReach`) instead of the whole frame: a tight sprite draws the same calls at
+  // a whole-pixel offset (the picture found there is the same one).
+  digest: '248996ad726e006823224b6a0fb5e69a5db42e489d66f0060d30b514fa1e9176',
 };
 
 /** The source without comments and layout. */

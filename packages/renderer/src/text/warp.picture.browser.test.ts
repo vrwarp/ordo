@@ -120,11 +120,14 @@ describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its
     }
   });
 
-  it('never cuts ink: every pixel the direct draw inks, the copy inks (all 40 warps, effects, turned, cut)', () => {
+  it('never cuts ink: every pixel the direct draw inks lies in the picture and in the object reach (all 40 warps, effects, turned, cut)', () => {
     for (const { name } of cases) {
       const r = results.get(name)!;
       expect(r.inked, name).toBeGreaterThan(0);
       expect(r.cut, name).toBe(0);
+      // The object's reach (an output's tight sprite, the B2 split) holds its ink too: finite, not the whole frame.
+      expect(r.finite, name).toBe(true);
+      expect(r.outsideReach, name).toBe(0);
     }
   });
 

@@ -454,3 +454,26 @@ export function drawPictured(
   }
   return done;
 }
+
+/** Reaches by what fixes them (`paintedReach`): at most 256. */
+const reaches = new Map<string, Bounds | null | undefined>();
+
+/**
+ * Where `o` (laid out as `plan`) paints at scale 1 under no transform, logical px (`paintedBounds` of `paint`, no
+ * canvas): what an output's tight sprite and the B2 split reach for it (sprite.ts). Memoised by what the object draws
+ * (each job's slide is a copy), so a slide's draws after the first bound nothing again.
+ */
+export function paintedReach(
+  measure: Ctx2D,
+  o: TextObject,
+  plan: PaintPlan,
+  env: FontEnv,
+  paint: (c: Ctx2D) => void,
+): Bounds | null | undefined {
+  const k = drawnKey(o, plan, env);
+  if (reaches.has(k)) return reaches.get(k);
+  const b = paintedBounds(measure, { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, undefined, paint);
+  if (reaches.size >= 256) reaches.delete(reaches.keys().next().value!);
+  reaches.set(k, b);
+  return b;
+}
