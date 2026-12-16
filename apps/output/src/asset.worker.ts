@@ -195,6 +195,24 @@ const store = new OpfsStore();
 // unrotated is kept at its displayed device size (design/27 §7.1); any other is reduced to the output size.
 // What a cue's draw holds is pinned from its preload until the draw is done (pictures.ts).
 const images = new BitmapCache<ImageBitmap>(DEFAULT_BITMAP_BUDGET, 64);
+
+/** The picture file a composite kept decoded for the next one (`letCompositeFileGo`): at most one. */
+let keptCompositeFile: string | undefined;
+
+/**
+ * After a composite of picture file `hash` (drawn or cancelled): its decode is let go, unless `shared` (another
+ * slide's picture names the same file): then it is kept for the next composite, and the file kept before it, if
+ * another, is let go. A file not shared that was kept is let go too.
+ */
+function letCompositeFileGo(hash: string, shared: boolean): void {
+  if (shared) {
+    if (keptCompositeFile !== undefined && keptCompositeFile !== hash) images.dropFile(keptCompositeFile);
+    keptCompositeFile = hash;
+    return;
+  }
+  images.dropFile(hash);
+  if (keptCompositeFile === hash) keptCompositeFile = undefined;
+}
 /**
  * B1 test mode: this worker's bitmap counters, installed by a test-mode `init` (production: none).
  * Its `createImageBitmap` calls look the global up when they run, so the patched one counts them.
@@ -678,8 +696,10 @@ const pictures = new PictureQueue<ImageBitmap>({
           } finally {
             // The picture file is drawn into the composite (the content the screen holds): its decoded bitmap, at the
             // window's size (33 MB at 3840), is let go rather than kept in the cache beside it (arm N at 3840 held
-            // eight). A composite made again (a late clip slot, a new generation) decodes it again.
-            images.dropFile(job.hash);
+            // eight). A composite made again (a late clip slot, a new generation) decodes it again. A file another
+            // slide's picture shares (`pictureShared`: a reveal's steps, a song over one still) is kept for the next
+            // composite instead, one such file at most: N steps decode it once (perf-2).
+            letCompositeFileGo(job.hash, slideJob.pictureShared === true);
           }
           // Not drawn (cancelled at a slice boundary): nothing to send.
           tell({ ok: false, cancelled: true });

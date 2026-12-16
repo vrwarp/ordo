@@ -2435,6 +2435,40 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(draw.slide.objects.map((o) => o.id)).toEqual(firstId(stored as never));
   });
 
+  // perf-2 (deepen round 2 review): slides whose pictures name one file (a split reveal's steps, a song over one
+  // still part) send composites marked `pictureShared`, so the asset worker decodes that file once for all of them;
+  // a composite whose file no other slide's picture names is not marked (its decode is let go once drawn).
+  it('B2: a composite whose picture file another slide shares is marked pictureShared; one of its own file is not', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const firstId = (sl: { objects: { id: string }[] }) => (sl.objects[0] ? [sl.objects[0].id] : []);
+    const state = pictured(slideLive(0), { live: firstId });
+    const rows = state.resolved!.prerenders!;
+    // Cues 0 and 1 share cue 0's file; every other cue keeps its own.
+    rows[1] = { ...rows[1]!, file: rows[0]!.file };
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    // A GO to cue 2, whose file is its own.
+    const st = t.core.state();
+    t.core.injectDelta({
+      t: 'live.delta',
+      v: 1,
+      seq: st.seq + 1,
+      fromSeq: st.seq,
+      event: { k: 'go', cueIndex: 2, at: Date.now() },
+    });
+    await tick(20);
+    t.close();
+    const jobs = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).filter((j) => j.draw);
+    const byCue = (c: number) => jobs.find((j) => j.cue === c);
+    expect(byCue(0)?.draw?.pictureShared).toBe(true);
+    expect(byCue(2)?.draw).toBeDefined();
+    expect(byCue(2)?.draw?.pictureShared).toBeUndefined();
+  });
+
   // B2 perf round 2 (plan §6 "the liveDigest memo hit rate"): a composite's key digests its live objects once per
   // stored slide object (live-state replaces a slide only when it changes): GOs back and forth between two composite
   // cues, by deltas, digest each stored slide once, however often the cue is planned, armed or taken.

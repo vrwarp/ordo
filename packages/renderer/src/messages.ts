@@ -216,6 +216,12 @@ export type AssetJob =
        * when one of its scoped faces is listed. Absent: the library's faces only.
        */
       fontScope?: string;
+      /**
+       * B2 composite (`PictureJob.draw`) only: another slide's picture names the same picture file (the steps of a
+       * split reveal, a song's slides over one still part), so the asset worker keeps the file's decode for the next
+       * composite rather than letting it go once drawn (at most one such file is kept). Absent: let go when drawn.
+       */
+      pictureShared?: boolean;
     }
   | { kind: 'image'; layer: number; key: string; hash: string; fit: 'contain' | 'cover'; cueIndex?: number }
   | { kind: 'lowerThird'; layer: number; key: string; text: string; look: Look }

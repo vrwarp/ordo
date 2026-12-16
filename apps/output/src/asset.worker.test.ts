@@ -3398,6 +3398,45 @@ describe('asset worker: B1 picture jobs', () => {
     await vi.waitFor(async () => expect((await readBitmaps()).cached).toBe(before));
   });
 
+  // perf-2 (deepen round 2 review): the steps of a split reveal, and a song's slides over one still part, share one
+  // picture file. A composite whose file another slide's picture also names (`draw.pictureShared`, set by the link)
+  // keeps its decode for the next one: N steps decode the file once, not N times. At most one such file is kept: the
+  // next shared composite of another file lets the earlier one go.
+  it('B2: composites of slides sharing one picture file decode it once; at most one shared file stays decoded', async () => {
+    rendered.length = 0;
+    replies.length = 0;
+    const before = (await readBitmaps()).cached;
+    const composite = (key: string, file: string, job: number) => {
+      const form: Slide = {
+        id: key,
+        objects: [text(`${key}-live`, key, box(100, 800, 800, 120))],
+        imported: { fileId: `pic:${file}`, page: 0, imageMediaId: `pic:${file}` },
+      };
+      return pic(key, {
+        hash: file,
+        job,
+        draw: {
+          ...slideJob({ slide: form, video: undefined, key, images: { [`pic:${file}`]: file } }),
+          pictureShared: true,
+        } as NonNullable<PictureJob['draw']>,
+      });
+    };
+    const decodesOf = (file: string) => decoded.filter((h) => h === file).length;
+    const steps = ['b2rv|1', 'b2rv|2', 'b2rv|3'];
+    for (const [i, key] of steps.entries()) {
+      send({ t: 'picture', job: composite(key, 'b2rv.png', 95 + i) });
+      await vi.waitFor(() => expect(reps().map((r) => r.key)).toContain(key));
+    }
+    expect(rendered.map((r) => r.msg.key)).toEqual(expect.arrayContaining(steps));
+    // Three steps over one file: one decode.
+    expect(decodesOf('b2rv.png')).toBe(1);
+    expect((await readBitmaps()).cached).toBe(before + 1);
+    // A shared composite of another file: the earlier file is let go, the new one kept (one file at most).
+    send({ t: 'picture', job: composite('b2rv2|1', 'b2rv2.png', 98) });
+    await vi.waitFor(() => expect(reps().map((r) => r.key)).toContain('b2rv2|1'));
+    expect((await readBitmaps()).cached).toBe(before + 1);
+  });
+
   // B2 deepen (plan §4.3 bar table, live safety): a composite in flight stops within a quarter second of its cancel,
   // on the test's manual clock. An armed composite of a slide past the unit budget makes its units in timed steps (20
   // ms of the clock each) before it is drawn; the cancel comes between two steps: no step after the next one, the
