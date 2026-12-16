@@ -285,3 +285,38 @@ describe.skipIf(!existsSync(DEJAVU))('refcounts of deck-embedded files (B3 deepe
     expect(existsSync(hub.store.abs(file.path))).toBe(false);
   });
 });
+
+describe.skipIf(!existsSync(DEJAVU))('a rollback to 0.13.0 and back (B3 downgrade note)', () => {
+  it('faces of presentations a build before 0.14 deleted are dropped at start, their files released', async () => {
+    const dataDir = tempDir();
+    hub = await startHub({ dataDir, embeddedFonts: embeddedFontsConfig('on') });
+    const kept = hub.lib.savePresentation(song('Kept'), { create: true });
+    const gone = hub.lib.savePresentation(song('Deleted by 0.13.0'), { create: true });
+    const put = (b: Uint8Array) => hub!.store.putBytes(b, { ext: 'ttf', mime: 'font/ttf', dir: 'fonts' });
+    const dejavu = new Uint8Array(readFileSync(DEJAVU));
+    const shared = await put(dejavu);
+    const own = await put(
+      new Uint8Array(readFileSync('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf')),
+    );
+    const row = (scope: string, file: typeof shared, family: string) =>
+      hub!.lib.upsertFont({ family, weight: 400, style: 'normal', file, source: 'upload', scope });
+    const keptRow = row(kept.id, shared, 'Ordo Embedded Test');
+    const goneShared = row(gone.id, shared, 'Ordo Embedded Test');
+    const goneOwn = row(gone.id, own, 'Ordo Embedded Mono');
+    // 0.13.0 deletes a presentation and knows nothing of its faces: the rows stay behind.
+    hub.lib.presentations.delete(gone.id);
+    await hub.cleanup();
+    hub = await startHub({ dataDir, embeddedFonts: embeddedFontsConfig('on') });
+    expect(await hub.fonts.orphansDropped).toBe(2);
+    expect(hub.lib.getFont(goneShared.id)).toBeUndefined();
+    expect(hub.lib.getFont(goneOwn.id)).toBeUndefined();
+    expect(hub.lib.getFont(keptRow.id)).toBeDefined();
+    expect(existsSync(hub.store.abs(shared.path))).toBe(true);
+    expect(existsSync(hub.store.abs(own.path))).toBe(false);
+    // Nothing more at the next start.
+    await hub.cleanup();
+    hub = await startHub({ dataDir, embeddedFonts: embeddedFontsConfig('off') });
+    expect(await hub.fonts.orphansDropped).toBe(0);
+    expect(hub.lib.scopedFonts(kept.id)).toHaveLength(1);
+  });
+});

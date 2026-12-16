@@ -530,6 +530,25 @@ of every script in the presentations' text, so CJK faces ship only with Han, Kan
 also installs Noto Sans CJK (`fonts-noto-cjk`'s Sans collections) for LibreOffice and the hub's measuring of CJK
 table cells (design/27 §10); it is not a library font, and outputs never receive it.
 
+Deck-embedded faces (B3, 0.14.0; design/27 §10 M8): a PowerPoint import decodes the deck's `ppt/fonts` parts (EOT,
+MicroType Express, ODTTF or plain sfnt) on the CPU pool and stores each face as a `Font` row with `scope` (the
+presentation id) and `embed` (OS/2 fsType and the EOT subset flag), on a content-addressed file that two decks embedding
+the same face share. Only that presentation's slides use a scoped face (it comes first in their font chain, the
+library face of the family next, per glyph); the Fonts tab, `DELETE /fonts/:id` (409 `embedded_font`) and every other
+presentation leave it alone. A goLive ships a scoped face only with its presentation. Deleting the presentation drops
+its rows and releases each file nothing else names; a duplicate (`POST /presentations?copyOf=<id>`) gets its own rows
+on the same files, copied before its first keys are made. At every start the library process drops scoped rows whose
+presentation no longer exists (an import cut short by a stop, or a rollback below). An import never changes the faces
+of a presentation in the live session.
+
+Rollback to 0.13.0 (downgrade note): the fields are optional and need no migration, so a 0.13.0 hub starts on a 0.14.0
+data folder. It strips `scope` and `embed` when it reads a row, so every deck-embedded face becomes a library face of its
+family for every presentation (a fidelity change, not data loss: a family such as "Calibri" that a deck embeds can then
+draw another deck's text). 0.13.0 also lets the Fonts tab delete such a face, and deleting a presentation leaves its
+faces behind. Upgrading again restores the scoping of the rows still there, and the start-up sweep drops those of
+presentations deleted meanwhile. To avoid the fidelity change, set `ORDO_EMBEDDED_FONTS=off` before rolling back,
+delete nothing, and roll forward later; with the switch off 0.14.0 itself already behaves as 0.13.0 for fonts.
+
 ## Auth
 
 - PIN hashes with Argon2id. Sessions in SQLite with role, device fingerprint
@@ -734,6 +753,13 @@ make no pictures. Nothing stored is deleted by off: records, picture rows and pi
 1 GiB picture budget and the collection in report mode apply as before. The hub logs one plain sentence at start for off, and the
 warning for a value it does not understand.
 <!-- /store-2:config -->
+`ORDO_EMBEDDED_FONTS` (`auto` by default and when unset; `on`; `off`; the same spellings and warning as `ORDO_PRERENDER`),
+B3, 0.14.0: deck-embedded faces ("Fonts on outputs" above). Read once at start by each hub process. `auto` follows the
+release's constant `EMBEDDED_FONTS_ON` (pptx-scene). Off, an import decodes no face (as 0.13.0), and every list a client, an output or a picture key reads leaves scoped rows out: `GET /fonts`, the
+snapshot and deltas, the goLive fonts, and the keys, which are then 0.13.0's byte for byte. Nothing stored is deleted by
+off: the rows and their files stay, are still dropped with their presentation and copied with a duplicate, and come back
+when the switch is on again.
+
 <!-- import-whole:begin config -->
 With `ORDO_PRERENDER` on, a hub that has LibreOffice still imports a heavy PowerPoint slide as before (the guard's cut, and
 LibreOffice's art and page for what ordo cuts): heavy slides are kept whole only on a hub without LibreOffice. That is the
