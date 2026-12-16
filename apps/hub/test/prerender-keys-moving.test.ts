@@ -11,7 +11,7 @@ import { cpuPool } from '../src/pool.ts';
 import { PrerenderKeys } from '../src/prerenderkeys.ts';
 import { prerenderKeysTask } from '../src/slidetasks.ts';
 import { sleep, startHub, type TestHub } from './helpers.ts';
-import { presentationOf } from './prerender-helpers.ts';
+import { bigSlide, canonicalBytes, fullOf, presentationOf } from './prerender-helpers.ts';
 
 const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, rotation: 0 });
 const rects = (n: number) =>
@@ -106,6 +106,48 @@ describe('prerenderKeysTask and the moving switch', () => {
     const song = { ...m, lyricObjectId: 'r0' } as Slide;
     expect(task([song], { moving: true, kind: 'slides' })).toHaveLength(1);
     expect(task([song], { moving: true, kind: 'song' })).toEqual([]);
+  });
+});
+
+// B2 deepen (plan §4.3 bar table: "a liveSetHolds cap for file-form slides"): a slide kept in a slide file is checked
+// too, on the whole slide its pages hold, in the pool, within the check's bound (FILE_OBJECTS_MAX objects, at most
+// PICTURE_COUNTS.objects live). Its live set is the one `withFullSlide` wrote (`liveSet`, which may demote an
+// anchor); with the switch on a set that leaves an anchor out would picture a moving part frozen, so no key.
+describe('prerenderKeysTask: a file-form slide with a live set', () => {
+  const fileSlide = () => {
+    const slide = bigSlide('f', 1200);
+    slide.objects.push({ ...steps, box: box(1200, 900, 300, 100) } as Slide['objects'][number]);
+    return fullOf(slide);
+  };
+  const input = (f: ReturnType<typeof fileSlide>, standIn: Slide) => ({
+    slideId: standIn.id,
+    standIn,
+    media: {},
+    head: new Uint8Array(canonicalBytes(f.pages.head)),
+    pages: f.pages.pages.map((p) => new Uint8Array(canonicalBytes(p.page))),
+  });
+  it('fresh: keyed, on and off', () => {
+    const f = fileSlide();
+    expect(f.standIn.prerender?.file).toBeDefined();
+    expect(f.standIn.prerender?.live).toContain('steps');
+    for (const moving of [true, false]) {
+      const out = prerenderKeysTask({ slides: [input(f, f.standIn)], fonts: [], moving }).keys;
+      expect(out).toEqual([expect.objectContaining({ slideId: 'f', key: expect.any(String) })]);
+    }
+  });
+  it('a live set that leaves the step box out: no key with the switch on, keyed as before B2 off', () => {
+    const f = fileSlide();
+    const record = f.standIn.prerender!;
+    const short = {
+      ...f.standIn,
+      prerender: { ...record, live: record.live.filter((id) => id !== 'steps') },
+    };
+    expect(short.prerender.live.length).toBeGreaterThan(0);
+    expect(prerenderKeysTask({ slides: [input(f, short)], fonts: [], moving: true }).keys).toEqual([
+      { slideId: 'f', skipped: 'moving' },
+    ]);
+    const off = prerenderKeysTask({ slides: [input(f, short)], fonts: [], moving: false }).keys;
+    expect(off).toEqual([expect.objectContaining({ slideId: 'f', key: expect.any(String) })]);
   });
 });
 

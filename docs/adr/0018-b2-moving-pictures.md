@@ -24,7 +24,10 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
 2. **No stale picture.** Every key site checks `liveSetHolds(full, live, { kind })` before it keys a live-set record:
    every anchor is live, no object that is not live lies above a live one and overlaps it, the counts hold and every id
    is a drawn object of the slide, once. Bounded: a list past 1,000 ids or a slide past `FILE_OBJECTS_MAX` objects is
-   refused unread. The hub's keys job (in its pool) gives such a slide no key (`skipped`, never an error, and the fill
+   refused unread, and so is a list longer than one live draw holds (`PICTURE_COUNTS.objects`), so the walk costs at
+   most `FILE_OBJECTS_MAX` x 200 rect tests. A slide kept in a slide file is checked too, on the whole slide its
+   pages hold, in the hub's pool (its set is `liveSet`'s, which may leave an anchor out). The hub's keys job (in its
+   pool) gives such a slide no key (`skipped`, never an error, and the fill
    counts it as done so the presentation is never left dirty for it); the operator's bake plan says "moving parts
    changed; save to plan again"; the bake job checks once more on the slide it is given and stops `stale`. The
    composite's key on a screen adds the plan's slide key, a digest of the stored live objects and the clip's slot.
@@ -34,8 +37,13 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
    change), takes the picture slot and rank, and runs every B1 rule unchanged: the race with the fallback, the stand-in
    at +150 ms, give-up, admission and the watchdog. A cancel frees the picture slot at once (Q151) and the draw stops at
    its next slice; a late result is dropped, never delivered. A failure goes to the picture's report only. An in-slide
-   clip is composited only when it is in the live set and its media slot is held at plan time; otherwise the slide is
-   drawn live for that showing (applied default).
+   clip is composited only when it is in the live set and its media slot is held; until then the slide is drawn live
+   with its poster. A slot that comes later (or a cue whose picture row comes after its GO) is composited again IN
+   PLACE: the cue is already on screen by the base path, so it is a re-draw (no stand-in, no give-up; the slide stays
+   until the composite is held, then flips with the refresh fade). The composite's live draw (fallback, stand-in)
+   carries the clip's slot, and a held draw of the slide made for another slot or load generation is not counted as
+   held: it is drawn again in place. A picture job of an older key of the cue not held yet (a composite for an older
+   slot generation) is cancelled at the key change.
 4. **Import.** With the switch on, a heavy PowerPoint slide with a clip or step text is kept whole at import (inside
    the 2 MiB share) instead of cut to the screens' counts (applied default), on the hub's parse and the browser's alike
    (`wholeParse(moving)`). The browser's scene says so (`wholeAnchored`) and a hub with the other answer refuses it
@@ -65,7 +73,7 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
 | Id    | Default                                                                                                              |
 | ----- | -------------------------------------------------------------------------------------------------------------------- |
 | OQ1   | Heavy PowerPoint slides with a clip or step text are kept whole at import when B2 is on (inside the 2 MiB share)     |
-| OQ2   | An in-slide video is composited only when its media slot is held at plan time; otherwise drawn live for that showing |
+| OQ2   | An in-slide video is composited only when its media slot is held; a slot that comes later is composited in place   |
 | OQ3   | The off switch is a separate hub env, `ORDO_PRERENDER_MOVING` (auto = on), under `ORDO_PRERENDER`                    |
 | 4.2.4 | The hub re-plans at a save (records and reveal siblings by object ids), only with the switch on                      |
 
@@ -76,5 +84,5 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
   release's close.
 - A composite costs the picture's decode plus a one-turn draw of the live set (the Q142 class, at most 200 objects);
   a 3840 window holds a 3840 composite bitmap per pictured cue. Timings and arm N memory with moving slides are the
-  next round's (deepen), as is the re-composite in place when a clip's slot arrives late.
+  next round's (deepen).
 - `liveSetHolds` costs objects x live rect tests, in the hub's pool and the operator's workers, never on a live path.
