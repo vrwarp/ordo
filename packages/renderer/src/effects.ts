@@ -150,6 +150,12 @@ export function effectWork(): { readonly full: number; readonly reduced: number 
   return { full: work.full, reduced: work.reduced };
 }
 
+/** Counts a layer made outside this module (a picture's reflection or inner shadow, `picture*.ts`), in px. */
+export function countEffectWork(px: number, reduced: boolean): void {
+  if (reduced) work.reduced += px;
+  else work.full += px;
+}
+
 function sprite(w: number, h: number, reduced = false): OffscreenCanvasRenderingContext2D | undefined {
   if (typeof OffscreenCanvas === 'undefined') return undefined;
   const c = new OffscreenCanvas(w, h);

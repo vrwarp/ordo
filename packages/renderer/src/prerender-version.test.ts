@@ -190,7 +190,13 @@ const RECORDED = {
   // B3 WordArt, deepen round 1 fix (same pixels, PRERENDER_VERSION unchanged): frame.ts `frameKey` names a warped under
   // text drawn flat while the warp painter is not registered (text/painterLoaders.ts `glyphPainterRegistered`), so an
   // in-memory frame made flat is never copied after the painter lands; the frame draws the same calls.
-  digest: '75f3e8b448cbaa2a9dd260191c8cfac9b86c9bbf553aeba8e0722cc643cb1ae3',
+  // B5 picture effects, deepen round 2 (performance) on track E (same pixels for every picture a released build stored,
+  // PRERENDER_VERSION unchanged): picture.ts casts an inner shadow whose σ is 2 device px or more on a layer reduced
+  // ⌊σ/2⌋ times, on one grid of rows for every band (the prepared step's bands still give its one-step bitmap byte for
+  // byte) and for the source path (picture-effects.ts), its frame off the layer; effects.ts counts the layers
+  // picture*.ts make (`countEffectWork`). Only a picture with an inner shadow draws otherwise, and no released build
+  // ever stored one. Recorded on the track's branch (dp/E).
+  digest: 'be318e86fae5638e75265174c926293d1a04222746687955d6afd44ef012705b',
 };
 
 /** The source without comments and layout. */

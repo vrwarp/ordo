@@ -13,7 +13,13 @@ import {
 import { CLAMP, clampBox, clampCrop, clampGeom, clampReflection, clampShadow, num } from './clamp.ts';
 import type { Ctx2D } from './ctx.ts';
 import { digest } from './digest.ts';
-import { STACK_BLUR_SIGMA, multiplySoftMask, pictureSoftMask } from './effects.ts';
+import {
+  BLUR_MAX_REDUCTION,
+  STACK_BLUR_SIGMA,
+  countEffectWork,
+  multiplySoftMask,
+  pictureSoftMask,
+} from './effects.ts';
 import { GEOM_CLIP_RULE, geomFillPath2D } from './geom/draw.ts';
 import { geomPending, storedGeometry } from './geom/stored.ts';
 
@@ -556,7 +562,8 @@ function softEdgeBands(
  * A prepared picture's inner shadow (B5 Part B, `ImageObject.innerShadow`, PowerPoint's `a:innerShdw`): the
  * shadow a frame around the picture's silhouette (its mask, else its box) casts inside it, offset by (dx, dy) and
  * blurred by σ = blur/√6 (a Canvas shadow: no `ctx.filter`), painted 'source-atop' over the finished pixels before
- * the soft edge. One band of rows a step for a target prepared in bands, each band on a layer of its own rows.
+ * the soft edge. One band of rows a step for a target prepared in bands, each band on a layer of its own rows (on
+ * the reduced grid `paintInnerShadow` keeps, so the bands give the one-step bitmap byte for byte).
  */
 export const INNER_SHADOW_STEP: PicturePostStep = {
   name: 'innerShadow',
@@ -578,9 +585,9 @@ function innerShadowBands(
   const lh = sh.h > 0 ? sh.h : t.bh;
   const fill = pictureSilhouette(lw, lh, sh.mask);
   if (!fill) return undefined;
-  // Box space on a layer whose row 0 is the target's row `y`: turned about the box's centre, then the flips.
-  const place = (c: Ctx2D, y: number) => {
-    c.translate(0, -y);
+  // Box space on a layer whose row 0 is the target's row `top`: turned about the box's centre, then the flips.
+  const place = (c: Ctx2D, top: number) => {
+    c.translate(0, -top);
     if (t.rotation) {
       const cx = t.bx + t.bw / 2;
       const cy = t.by + t.bh / 2;
@@ -590,22 +597,28 @@ function innerShadowBands(
     }
     placeShape(c, t.bx, t.by, t.bw, t.bh, sh);
   };
-  return (into, y, rows) =>
-    paintInnerShadow(into, t.w, y, rows, (c) => place(c, y), fill, lw, lh, inner, t.bw / lw);
+  return (into, y, rows) => paintInnerShadow(into, t.w, y, rows, place, fill, lw, lh, inner, t.bw / lw);
 }
 
 /**
- * Paints `sh` inside `fill` (box space, `lw` x `lh`) atop what `into` holds, over its device rows y..y+rows of
- * `width` px: on a layer of those rows, a frame around the silhouette casts the shadow, the layer is cut to the
- * silhouette, then copied 'source-atop' (only where the picture has pixels). `place` maps box space onto the
- * layer; `device` is device px per logical px. Nothing without OffscreenCanvas.
+ * Paints `sh` inside `fill` (box space, `lw` x `lh`) atop what `into` holds (the picture alone, cut to its
+ * silhouette), over its device rows y..y+rows of `width` px. `place(c, top)` maps box space onto a layer whose row 0
+ * is `into`'s row `top`; `device` is device px per logical px. Nothing without OffscreenCanvas.
+ *
+ * A frame around the silhouette casts the shadow. Where σ is 2 device px or more, it is cast on a layer reduced
+ * k = ⌊σ/2⌋ times (at most `BLUR_MAX_REDUCTION`, as `effects.ts` blurs a shadow's layer) and enlarged bilinear: its
+ * rows lie on one grid of k-row steps from `into`'s row 0, with two rows past the band each way, so a band draws
+ * the rows the whole would (a 4K full-frame band on a full-resolution layer blurred 3σ of rows past the band each
+ * time: a masked picture's 16 bands took 21-24 ms each). The frame is drawn off the layer and only its shadow
+ * lands on it (shifted back by the shadow's offset), and 'source-atop' keeps it to the picture's pixels. Below
+ * that σ (a hard shadow, no reduction to gain), it is cast at full resolution and cut to the silhouette.
  */
 export function paintInnerShadow(
   into: Ctx2D,
   width: number,
   y: number,
   rows: number,
-  place: (c: Ctx2D) => void,
+  place: (c: Ctx2D, top: number) => void,
   fill: Path2D,
   lw: number,
   lh: number,
@@ -613,17 +626,24 @@ export function paintInnerShadow(
   device: number,
 ): void {
   if (typeof OffscreenCanvas === 'undefined' || !(sh.color.a > 0) || !(width >= 1 && rows >= 1)) return;
-  const layer = new OffscreenCanvas(Math.ceil(width), Math.ceil(rows)).getContext('2d');
-  if (!layer) return;
   const pad = Math.abs(sh.dx) + Math.abs(sh.dy) + 3 * sh.blur + 8;
   const frame = new Path2D();
   frame.rect(-pad, -pad, lw + 2 * pad, lh + 2 * pad);
   frame.addPath(fill);
+  const sigma = sh.blur * STACK_BLUR_SIGMA * device;
+  const k = Math.min(BLUR_MAX_REDUCTION, Math.floor(sigma / 2));
+  if (k >= 2) {
+    paintInnerShadowReduced(into, width, y, rows, place, frame, lw, lh, pad, sh, device, sigma, k);
+    return;
+  }
+  const layer = new OffscreenCanvas(Math.ceil(width), Math.ceil(rows)).getContext('2d');
+  if (!layer) return;
+  countEffectWork(Math.ceil(width) * Math.ceil(rows), false);
   layer.save();
-  place(layer);
+  place(layer, y);
   layer.shadowColor = rgbaCss(sh.color);
   // A Canvas shadow's blur is 2σ, in device px (not transformed).
-  layer.shadowBlur = 2 * sh.blur * STACK_BLUR_SIGMA * device;
+  layer.shadowBlur = 2 * sigma;
   layer.shadowOffsetX = sh.dx * device;
   layer.shadowOffsetY = sh.dy * device;
   layer.fillStyle = '#000';
@@ -636,6 +656,66 @@ export function paintInnerShadow(
   into.setTransform(1, 0, 0, 1, 0, 0);
   into.globalCompositeOperation = 'source-atop';
   into.drawImage(layer.canvas, 0, y);
+  into.restore();
+}
+
+/** `paintInnerShadow` on its reduced grid (k a whole number of device px, 2 or more). */
+function paintInnerShadowReduced(
+  into: Ctx2D,
+  width: number,
+  y: number,
+  rows: number,
+  place: (c: Ctx2D, top: number) => void,
+  frame: Path2D,
+  lw: number,
+  lh: number,
+  pad: number,
+  sh: Shadow,
+  device: number,
+  sigma: number,
+  k: number,
+): void {
+  const r0 = Math.floor(y / k) - 2;
+  const r1 = Math.ceil((y + rows) / k) + 2;
+  const top = r0 * k;
+  const rw = Math.ceil(width / k) + 2;
+  const rh = r1 - r0;
+  const layer = new OffscreenCanvas(rw, rh).getContext('2d');
+  if (!layer) return;
+  countEffectWork(rw * rh, true);
+  layer.save();
+  layer.scale(1 / k, 1 / k);
+  place(layer, top);
+  const m = layer.getTransform();
+  // The frame's right edge on the layer: shifted left past it, the frame lies off the layer.
+  let right = Number.NEGATIVE_INFINITY;
+  for (const [fx, fy] of [
+    [-pad, -pad],
+    [lw + pad, -pad],
+    [-pad, lh + pad],
+    [lw + pad, lh + pad],
+  ] as const)
+    right = Math.max(right, m.a * fx + m.c * fy + m.e);
+  const shift = Math.ceil(Math.max(0, right)) + 1;
+  if (!Number.isFinite(shift)) {
+    layer.restore();
+    return;
+  }
+  layer.setTransform(m.a, m.b, m.c, m.d, m.e - shift, m.f);
+  layer.shadowColor = rgbaCss(sh.color);
+  // A Canvas shadow's blur is 2σ and its offset is in the layer's px (neither transformed).
+  layer.shadowBlur = (2 * sigma) / k;
+  layer.shadowOffsetX = (sh.dx * device) / k + shift;
+  layer.shadowOffsetY = (sh.dy * device) / k;
+  layer.fillStyle = '#000';
+  layer.fill(frame, 'evenodd');
+  layer.restore();
+  into.save();
+  into.setTransform(1, 0, 0, 1, 0, 0);
+  into.globalCompositeOperation = 'source-atop';
+  into.imageSmoothingEnabled = true;
+  into.imageSmoothingQuality = 'low';
+  into.drawImage(layer.canvas, 0, top, rw * k, rh * k);
   into.restore();
 }
 

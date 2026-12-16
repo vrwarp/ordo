@@ -93,12 +93,12 @@ function image(
   };
 }
 
-function draw(objects: SlideObject[], images: ImageLookup): ImageData {
-  const c = new OffscreenCanvas(W, H);
+function draw(objects: SlideObject[], images: ImageLookup, scale = 1): ImageData {
+  const c = new OffscreenCanvas(W * scale, H * scale);
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   const slide: Slide = { id: 's', objects };
-  drawSlide2D(ctx, slide, { scale: 1, images, isSong: false });
-  return ctx.getImageData(0, 0, W, H);
+  drawSlide2D(ctx, slide, { scale, images, isSong: false });
+  return ctx.getImageData(0, 0, W * scale, H * scale);
 }
 
 function px(d: ImageData, x: number, y: number): [number, number, number, number] {
@@ -476,6 +476,13 @@ function fxPreparedVsSource(): CaseResult {
       softEdge: 10,
     }),
     image('refl', [1100, 560, 500, 250], { reflection: { ...REFL, stA: 0.8, endPos: 0.8, blur: 0 } }),
+    // A hard inner shadow (σ under 2 px): cast at full resolution, cut to the silhouette.
+    image('hard', [1000, 620, 400, 300], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      innerShadow: { dx: 8, dy: 8, blur: 2, color: BLACK(0.8) },
+      mask: { preset: 'ellipse' },
+    }),
   ];
   const t = pictureTarget(objs[0]!, 1);
   check(
@@ -655,7 +662,97 @@ function innerSlice(): CaseResult {
   check(checks, `@2 (${steps} steps): the longest step is within the 50 ms slice cap`, best <= 50, {
     ms: Math.round(best * 10) / 10,
   });
+  // The bands' layers lie on the reduced grid (k = 8 at this σ): no full-resolution layer, and their px a small part
+  // of the target's, masked or not (on full-resolution layers they were the whole target again).
+  for (const [name, extra] of [
+    ['box', {}],
+    ['ellipse', { mask: { preset: 'ellipse' } }],
+  ] as const) {
+    const m = image('p', [0, 0, 1920, 1080], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      innerShadow: { dx: 30, dy: 30, blur: 200, color: BLACK(0.8) },
+      ...extra,
+    });
+    const mt = pictureTarget(m, 2)!;
+    const plain = pictureTarget(
+      image('p', [0, 0, 1920, 1080], { mediaId: 'quadrants', fit: 'cover', ...extra }),
+      2,
+    )!;
+    const counted = (target: PictureTarget) => {
+      const w0 = effectWork();
+      const g = preparePictureSteps(src, target);
+      while (!g.next().done);
+      const w1 = effectWork();
+      return { full: w1.full - w0.full, reduced: w1.reduced - w0.reduced };
+    };
+    const base = counted(plain);
+    const w = counted(mt);
+    const layers = { full: w.full - base.full, reduced: w.reduced - base.reduced };
+    check(
+      checks,
+      `@2, ${name}: the inner shadow's band layers are reduced, under a tenth of the target's px`,
+      layers.full === 0 && layers.reduced > 0 && layers.reduced <= (mt.w * mt.h) / 10,
+      { ...layers, target: mt.w * mt.h },
+    );
+  }
   return { name: 'inner shadow slice cap', checks };
+}
+
+/**
+ * The canvases a draw makes at 3840 x 2160 (every OffscreenCanvas, the effect, reflection and inner-shadow layers
+ * included): a reflected picture with a shadow and an inner shadow drawn again makes none (its layers are cached),
+ * prepared or from the source; an inner shadow drawn from the source is cast on a reduced layer (cold: at most a
+ * quarter frame of px past its composite; cast at full resolution it was a whole frame more).
+ */
+function fxWork(): CaseResult {
+  const checks: Check[] = [];
+  const Native = globalThis.OffscreenCanvas;
+  let sizes: number[] = [];
+  globalThis.OffscreenCanvas = class extends Native {
+    constructor(w: number, h: number) {
+      super(w, h);
+      sizes.push(w * h);
+    }
+  } as typeof OffscreenCanvas;
+  const counted = (run: () => void) => {
+    sizes = [];
+    run();
+    // The draw's own canvas (the frame, the first made) is not the effects'.
+    const own = sizes.slice(1);
+    return { px: own.reduce((a, b) => a + b, 0), canvases: own.length };
+  };
+  const frame = 4 * W * H;
+  try {
+    const reflected = image('p', [0, 40, 1920, 640], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      reflection: { ...REFL, endPos: 0.9 },
+      shadow: SHADOW,
+      innerShadow: INNER,
+    });
+    for (const [path, lookup] of [
+      ['prepared', preparedLookup()],
+      ['source', fromSource],
+    ] as const) {
+      clearEffectCache();
+      draw([reflected], lookup, 2);
+      const again = counted(() => draw([reflected], lookup, 2));
+      check(checks, `${path}: a reflected picture drawn again makes no canvas`, again.canvases === 0, again);
+    }
+    const inner = image('p', [0, 0, 1920, 1080], { mediaId: 'quadrants', fit: 'cover', innerShadow: INNER });
+    clearEffectCache();
+    const cold = counted(() => draw([inner], fromSource, 2));
+    check(
+      checks,
+      'a full-frame inner shadow from the source: its layers make at most a quarter frame past its composite',
+      cold.px <= frame * 1.25,
+      cold,
+    );
+  } finally {
+    globalThis.OffscreenCanvas = Native;
+  }
+  return { name: 'canvases of reflected and inner-shadowed pictures at 4K (B5)', checks };
 }
 
 function readBitmap(bmp: ImageBitmap): ImageData {
@@ -683,6 +780,7 @@ export function runCases(): CaseResult[] {
     fxOrder,
     bandedInner,
     innerSlice,
+    fxWork,
   ];
   out.push(
     noFilter(() => {

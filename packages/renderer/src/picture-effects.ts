@@ -7,6 +7,7 @@ import {
   BLUR_MAX_REDUCTION,
   EFFECT_MAX_PIXELS,
   STACK_BLUR_SIGMA,
+  countEffectWork,
   drawEffected,
   type EffectSource,
 } from './effects.ts';
@@ -185,7 +186,10 @@ export function drawPictureEffected(
           cv?.width ?? 0,
           0,
           cv?.height ?? 0,
-          (l) => l.setTransform(k.a, k.b, k.c, k.d, k.e, k.f),
+          (l, top) => {
+            l.translate(0, -top);
+            l.transform(k.a, k.b, k.c, k.d, k.e, k.f);
+          },
           p,
           w,
           h,
@@ -335,6 +339,7 @@ function drawReflection(
     if (rw * rh > BLUR_MAX_PIXELS) return;
     const c = new OffscreenCanvas(rw, rh).getContext('2d');
     if (!c) return;
+    countEffectWork(rw * rh, true);
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = 'low';
     // Layer px = (device - (X, Y)) / k; the box mirrored about y = (h + top) / 2 maps 0..h onto top + h..top.
