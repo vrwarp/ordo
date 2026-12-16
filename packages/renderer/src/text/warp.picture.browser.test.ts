@@ -115,6 +115,8 @@ describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its
     for (const { name, c } of cases) {
       const affine = warpArcs(c.preset, c.box.w, c.box.h)?.mode === 'affine';
       expect(results.get(name)!.made, name).toBe(affine ? 0 : 1);
+      // A canvas moved by whole pixels (a tight sprite, the prepare step's context) finds the same picture.
+      expect(results.get(name)!.shifted, name).toBe(0);
     }
   });
 

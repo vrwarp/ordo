@@ -29,11 +29,14 @@ import type { FontEnv } from './types.ts';
  *   few slice-seam pixels differ (at most 0.05 % of the ink, all 40 warps).
  * - **Where** (`paintedBounds`): the paint run once on a context that draws nothing and bounds what each call would
  *   paint, on the device (glyph ink from `measureText`, grown by its outline and `INK_PAD_EM`; paths' points; clips;
- *   shadows by their offset and three blur radii), cut to the canvas. A call it does not know leaves the object
- *   unpictured (drawn directly).
+ *   shadows by their offset and three blur radii). A call it does not know leaves the object unpictured (drawn
+ *   directly).
  * - **Key**: a digest of what the object draws (its fields but id, origin and lock), the plan's font strings and the
- *   font environment's generation (a face that loads changes them), the device transform, the canvas size and the
- *   picture's rect. Kept in the sprite cache (kind 'warp', within `WARP_PICTURE.share` of it); a picture past
+ *   font environment's generation (a face that loads changes them), the scale it is painted at, the device
+ *   transform's linear part and sub-pixel
+ *   phase, and the picture's rect from the transform's whole-pixel origin: a canvas moved by whole pixels (a tight
+ *   sprite, the prepare step's context) finds the same picture. The picture holds the whole object, wherever the
+ *   canvas ends (the copy is cut by the canvas). Kept in the sprite cache (kind 'warp', within `WARP_PICTURE.share` of it); a picture past
  *   `WARP_PICTURE.pixels` is never made.
  * - **When not**: a context with a shadow, a filter or a blend mode of its own set (the copy would apply it once more
  *   or differently), no offscreen canvas (node), a picture the cache would not keep, or bounds not found: the object is
@@ -51,20 +54,17 @@ const INK_PAD_EM = 0.08;
 /** Device px added around the bounds (anti-aliasing). */
 const AA_PX = 2;
 
-/**
- * Contexts that only make pictures ahead of a draw (`picturesAhead`): an object drawn through its picture has its
- * picture made as for a canvas of the given size, and nothing is drawn on them.
- */
-const ahead = new WeakMap<object, { readonly width: number; readonly height: number }>();
+/** Contexts that only make pictures ahead of a draw (`picturesAhead`): nothing is drawn on them. */
+const ahead = new WeakSet<object>();
 
-/** Mark `ctx` as making pictures ahead for a canvas of `width` x `height`. */
-export function picturesAhead(ctx: Ctx2D, width: number, height: number): void {
-  ahead.set(ctx, { width, height });
+/** Mark `ctx` as making pictures ahead: an object drawn on it through its picture has its picture made, no more. */
+export function picturesAhead(ctx: Ctx2D): void {
+  ahead.add(ctx);
 }
 
-/** The canvas size `ctx` makes pictures ahead for (`picturesAhead`), undefined for a context that draws. */
-export function aheadOf(ctx: Ctx2D): { readonly width: number; readonly height: number } | undefined {
-  return ahead.get(ctx);
+/** Whether `ctx` makes pictures ahead (`picturesAhead`) rather than draws. */
+export function aheadOf(ctx: Ctx2D): boolean {
+  return ahead.has(ctx);
 }
 
 /** The px size in a CSS font string, else 16. */
@@ -113,14 +113,14 @@ const TEXT_STATE = [
 ];
 
 /**
- * Where `paint` would draw on a canvas of `canvas`'s size under the device transform `t`, in device px (whole px,
- * cut to the canvas, grown by `AA_PX`): null when it draws nothing there, undefined when a call is not known (the
+ * Where `paint` would draw on a canvas of `canvas`'s size (none: anywhere) under the device transform `t`, in device
+ * px (whole px, cut to the canvas, grown by `AA_PX`): null when it draws nothing there, undefined when a call is not known (the
  * caller then draws directly). `measure` measures text (its font and text state are set, then restored).
  */
 export function paintedBounds(
   measure: Ctx2D,
   t: { a: number; b: number; c: number; d: number; e: number; f: number },
-  canvas: { width: number; height: number },
+  canvas: { width: number; height: number } | undefined,
   paint: (c: Ctx2D) => void,
 ): Bounds | null | undefined {
   let m = [t.a, t.b, t.c, t.d, t.e, t.f];
@@ -289,7 +289,7 @@ export function paintedBounds(
   };
   // A call it does not know (a picture drawn, a pattern, pixels read) is undefined: calling it throws, and the
   // bounds are not known.
-  const ctx = Object.assign(state, handlers, { canvas }) as unknown as Ctx2D;
+  const ctx = Object.assign(state, handlers, canvas ? { canvas } : {}) as unknown as Ctx2D;
   try {
     paint(ctx);
   } catch {
@@ -301,10 +301,10 @@ export function paintedBounds(
   }
   if (unknown) return undefined;
   if (!(out.x1 > out.x0) || !(out.y1 > out.y0)) return null;
-  const x0 = Math.max(0, Math.floor(out.x0 - AA_PX));
-  const y0 = Math.max(0, Math.floor(out.y0 - AA_PX));
-  const x1 = Math.min(canvas.width, Math.ceil(out.x1 + AA_PX));
-  const y1 = Math.min(canvas.height, Math.ceil(out.y1 + AA_PX));
+  const x0 = Math.max(canvas ? 0 : -Infinity, Math.floor(out.x0 - AA_PX));
+  const y0 = Math.max(canvas ? 0 : -Infinity, Math.floor(out.y0 - AA_PX));
+  const x1 = Math.min(canvas?.width ?? Infinity, Math.ceil(out.x1 + AA_PX));
+  const y1 = Math.min(canvas?.height ?? Infinity, Math.ceil(out.y1 + AA_PX));
   return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
 }
 
@@ -363,18 +363,20 @@ function pictureOf(
   o: TextObject,
   plan: PaintPlan,
   env: FontEnv,
+  scale: number,
   paint: (c: Ctx2D) => void,
 ): boolean {
   const early = aheadOf(ctx);
-  if (typeof OffscreenCanvas !== 'function') return !!early;
+  if (typeof OffscreenCanvas !== 'function') return early;
   if (!early && !copyHolds(ctx)) return false;
   const t = ctx.getTransform();
-  const canvas = early ?? (ctx as { canvas?: { width?: number; height?: number } }).canvas;
-  const cw = canvas?.width;
-  const ch = canvas?.height;
-  if (!(typeof cw === 'number' && cw > 0) || !(typeof ch === 'number' && ch > 0)) return !!early;
-  const base = `${drawnKey(o, plan, env)}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e} ${t.f}|${cw} ${ch}`;
-  // The bounds are the costly part of a key: memoised by what fixes them.
+  // Keyed under the transform's sub-pixel phase and placed from its whole-pixel origin, so a draw on a canvas moved
+  // by whole pixels (an output's tight sprite, the prepare step's frame) finds the same picture.
+  const ox = Math.floor(t.e);
+  const oy = Math.floor(t.f);
+  if (!Number.isFinite(ox) || !Number.isFinite(oy)) return early;
+  const base = `${drawnKey(o, plan, env)}|${scale}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e - ox} ${t.f - oy}`;
+  // The bounds (relative to the whole-pixel origin) are the costly part of a key: memoised by what fixes them.
   let b = boundsMemo.get(base);
   const keyOf = (r: Bounds) => `${base}|${r.x0} ${r.y0} ${r.x1 - r.x0} ${r.y1 - r.y0}`;
   let pic = b ? (spriteCache.get('warp', keyOf(b)) as WarpPicture | undefined) : undefined;
@@ -386,27 +388,29 @@ function pictureOf(
       return false;
     }
     if (b === undefined) {
-      b = paintedBounds(ctx, t, { width: cw, height: ch }, paint) ?? null;
+      b =
+        paintedBounds(ctx, { a: t.a, b: t.b, c: t.c, d: t.d, e: t.e - ox, f: t.f - oy }, undefined, paint) ??
+        null;
       if (boundsMemo.size >= 256) boundsMemo.delete(boundsMemo.keys().next().value!);
       boundsMemo.set(base, b);
     }
-    if (!b) return !!early;
+    if (!b) return early;
     const W = b.x1 - b.x0;
     const H = b.y1 - b.y0;
     const bytes = W * H * 4;
-    if (W * H > WARP_PICTURE.pixels || !spriteCache.room(bytes)) return !!early;
-    if (!spriteCache.fitKind('warp', bytes, WARP_PICTURE.share * spriteCache.budgetBytes)) return !!early;
+    if (W * H > WARP_PICTURE.pixels || !spriteCache.room(bytes)) return early;
+    if (!spriteCache.fitKind('warp', bytes, WARP_PICTURE.share * spriteCache.budgetBytes)) return early;
     const c = new OffscreenCanvas(W, H);
     // Software-backed, as the outputs' surface and the effect sprites: copied by the CPU.
     const s = c.getContext('2d', { willReadFrequently: true });
-    if (!s) return !!early;
-    s.setTransform(t.a, t.b, t.c, t.d, t.e - b.x0, t.f - b.y0);
+    if (!s) return early;
+    s.setTransform(t.a, t.b, t.c, t.d, t.e - ox - b.x0, t.f - oy - b.y0);
     paint(s as unknown as Ctx2D);
     // Kept as a bitmap (no canvas behind it to snapshot at each copy), closed when the cache lets it go.
     const image = c.transferToImageBitmap?.() ?? c;
     pic = { image, bytes, ...('close' in image ? { close: () => image.close() } : {}) };
     picturesMade++;
-    lastRect = b;
+    lastRect = { x0: ox + b.x0, y0: oy + b.y0, x1: ox + b.x1, y1: oy + b.y1 };
     noteHeavyDraw(W, H);
     spriteCache.set('warp', keyOf(b), pic);
   }
@@ -415,7 +419,7 @@ function pictureOf(
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.drawImage(pic.image, b.x0, b.y0);
+  ctx.drawImage(pic.image, ox + b.x0, oy + b.y0);
   ctx.restore();
   return true;
 }
@@ -438,9 +442,9 @@ export function drawPictured(
 ): boolean {
   let done: boolean;
   try {
-    done = pictureOf(ctx, o, plan, env, paint);
+    done = pictureOf(ctx, o, plan, env, scale, paint);
   } catch {
-    done = !!aheadOf(ctx);
+    done = aheadOf(ctx);
   }
   if (!done) {
     // Drawn directly, it costs what making its picture does: health rates the draw so.

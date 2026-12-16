@@ -37,6 +37,8 @@ export type PictureResult = {
   readonly third: number;
   /** Pixels where the second draw differs from the first by more than 64 (premultiplied). */
   readonly moved: number;
+  /** Pictures made by a draw on a canvas moved by whole pixels (37, 11) after the third: 0, the picture is found. */
+  readonly shifted: number;
 };
 
 function textObject(c: PictureCase): TextObject {
@@ -105,6 +107,9 @@ function run(c: PictureCase): PictureResult {
   const third = drawOnce(c);
   const made = warpPicturesMade() - made0;
   const r = made ? lastWarpPicture()! : { x0: 0, y0: 0, x1: c.canvas.w, y1: c.canvas.h };
+  const made3 = warpPicturesMade();
+  drawOnce(c, { x: 37, y: 11, w: c.canvas.w - 37, h: c.canvas.h - 11 });
+  const shifted = warpPicturesMade() - made3;
   spriteCache.clear('warp');
   const own = drawOnce(c, { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 });
   let cut = 0;
@@ -134,7 +139,7 @@ function run(c: PictureCase): PictureResult {
     }
   }
   const round = (v: number) => Math.round(v * 100) / 100;
-  return { made, cut, inked, second: round(worst2), third: round(worst3), moved };
+  return { made, cut, inked, second: round(worst2), third: round(worst3), moved, shifted };
 }
 
 async function pictures(fontBase64: string, cases: PictureCase[]): Promise<PictureResult[]> {

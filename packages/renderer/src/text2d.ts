@@ -585,8 +585,8 @@ let aheadCtx: Ctx2D | undefined;
 
 /**
  * Make, ahead of a draw at `scale`, the pictures of the text objects among `objects` whose painter keeps them
- * (`GlyphPainter.pictured`: WordArt drawn bent, text/pictures.ts), as a draw on a canvas of the frame's size would:
- * what the outputs' prepare step runs, one object a turn, so the slide's draw copies them. Returns how many objects it
+ * (`GlyphPainter.pictured`: WordArt drawn bent, text/pictures.ts), as a draw of the slide at that scale would key
+ * them: what the outputs' prepare step runs, one object a turn, so the slide's draw copies them. Returns how many objects it
  * took.
  */
 export function prepareTextPictures(objects: readonly unknown[], scale: number): number {
@@ -601,7 +601,7 @@ export function prepareTextPictures(objects: readonly unknown[], scale: number):
       aheadCtx = c as Ctx2D;
     }
     const s = num(scale, 0.01, 8, 1);
-    picturesAhead(aheadCtx, Math.ceil(LOGICAL_WIDTH * s - 1e-6), Math.ceil(LOGICAL_HEIGHT * s - 1e-6));
+    picturesAhead(aheadCtx);
     aheadCtx.setTransform(1, 0, 0, 1, 0, 0);
     try {
       drawTextObject(aheadCtx, o, s);
