@@ -310,6 +310,74 @@ describe('liveSetHolds: bounded on file-form sized slides', () => {
   });
 });
 
+// B2 perf round 2 (plan §6 "liveSetHolds cost", tools/b2/moving-bench.ts): the walk tests each object first against the
+// live set's bounding box, so a slide whose other objects lie away from its live objects costs a few rect reads per
+// object, not one rect test per live object (20,000 x 200 before). Counted by the reads of the rects' edges.
+describe('liveSetHolds: cost (counted work)', () => {
+  it('objects away from the live set are each tested once against its bounding box, not against every live object', () => {
+    const live = Array.from({ length: 199 }, (_, i) => rect(`l${i}`, box(0, i * 10, 4, 4)));
+    const away = Array.from({ length: 19_800 }, (_, i) =>
+      rect(`a${i}`, box(1000 + (i % 100) * 8, Math.floor(i / 100) * 8, 4, 4)),
+    );
+    // The step box (an anchor) is drawn first: everything above it is walked.
+    const s = slideOf([steps('st', box(0, 2000, 4, 4)), ...live, ...away]);
+    let reads = 0;
+    const reach = (o: { box: { x: number; y: number; w: number; h: number } }) => {
+      const b = o.box;
+      return {
+        get x() {
+          reads++;
+          return b.x;
+        },
+        get y() {
+          reads++;
+          return b.y;
+        },
+        get w() {
+          reads++;
+          return b.w;
+        },
+        get h() {
+          reads++;
+          return b.h;
+        },
+      };
+    };
+    const ids = ['st', ...live.map((o) => o.id)];
+    expect(liveSetHolds(s, ids, { reach })).toBe(true);
+    // The 200 live reaches are read a few times each (the box); each of the 19,800 others at most four times.
+    expect(reads).toBeLessThanOrEqual(200 * 8 + 19_800 * 4);
+  });
+
+  it('answers as the plain walk (every non-live object above a live one tested against each), boxes of any sign', () => {
+    const plain = (objects: Slide['objects'], live: string[]) => {
+      const set = new Set(live);
+      const below: { x: number; y: number; w: number; h: number }[] = [];
+      for (const o of objects) {
+        const r = o.box;
+        if (set.has(o.id)) below.push(r);
+        else if (below.some((b) => r.x < b.x + b.w && b.x < r.x + r.w && r.y < b.y + b.h && b.y < r.y + r.h))
+          return false;
+      }
+      return true;
+    };
+    const edge = fc.oneof(
+      { weight: 8, arbitrary: fc.integer({ min: -300, max: 300 }) },
+      fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY),
+    );
+    const arbRect = fc.record({ x: edge, y: edge, w: edge, h: edge });
+    fc.assert(
+      fc.property(fc.array(fc.tuple(arbRect, fc.boolean()), { minLength: 1, maxLength: 30 }), (xs) => {
+        const objects = xs.map(([b, _], i) => rect(`o${i}`, { ...b, rotation: 0 }));
+        const live = xs.flatMap(([, l], i) => (l ? [`o${i}`] : []));
+        const reach = (o: { box: { x: number; y: number; w: number; h: number } }) => ({ ...o.box });
+        expect(liveSetHolds(slideOf(objects), live, { reach })).toBe(plain(objects, live));
+      }),
+      { numRuns: 1000 },
+    );
+  });
+});
+
 // B2 deepen (plan §6 "liveSetHolds fuzz"): on any slide of rects, step boxes, clips and a lyric box, with any live
 // list (ids of the slide, junk, duplicates), the check never throws, answers a boolean, walks each object at most
 // once, and a true answer means what the key sites rely on: every anchor live, every live id on the slide, within the
