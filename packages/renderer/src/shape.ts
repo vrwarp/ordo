@@ -328,10 +328,14 @@ function shapeKindsWanted(objects: readonly unknown[]): ShapeDrawKind[] {
  * Load the drawers the objects need (`shapeDrawersWanted`), each module once, and the glyph painters their text
  * needs (`loadGlyphPainters`): resolves true when one was registered by this call (the caller draws again), false
  * when there was nothing to load. A load that fails (offline, a stale chunk) resolves false and is tried again next
- * time; the shapes keep their legacy look, the text its plain one.
+ * time; the shapes keep their legacy look, the text its plain one. `opts.painterWaitMs` bounds the wait for the
+ * glyph painters (`loadGlyphPainters`' `waitMs`: an output's slide job never waits on a stalled chunk).
  */
-export async function loadShapeDrawers(objects: readonly unknown[]): Promise<boolean> {
-  const painted = loadGlyphPainters(objects);
+export async function loadShapeDrawers(
+  objects: readonly unknown[],
+  opts?: { painterWaitMs?: number },
+): Promise<boolean> {
+  const painted = loadGlyphPainters(objects, opts?.painterWaitMs);
   const kinds = shapeKindsWanted(objects);
   if (!kinds.length) return painted;
   const loads = kinds.map((kind) => {

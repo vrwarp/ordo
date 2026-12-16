@@ -115,6 +115,13 @@ export const decorationFiles: PrepareStep = {
 };
 
 /**
+ * The longest a slide job waits for a glyph painter's module (the WordArt painter, B3), from when its load began: a
+ * chunk fetch that stalls draws the text plain after that and never holds the lane (the slides after it, a GO's
+ * jump) back; the load goes on and the next draw bends the text. A units step's wait (`UNIT_WAIT_MS`).
+ */
+export const PAINTER_WAIT_MS = 1_000;
+
+/**
  * The drawers of the M9 object kinds the slides hold (a table's, a decoration's), each module loaded the first
  * time a slide needs it (`loadShapeDrawers`, the renderer's per-kind loaders): before the synchronous draw, so a table is
  * never drawn as its legacy rect for want of its code. Only for a look that draws the slide as authored.
@@ -126,7 +133,7 @@ export const shapeDrawers: PrepareStep = {
     const objects: unknown[] = [];
     for (const s of job.slides) if (Array.isArray(s.objects)) objects.push(...s.objects);
     if (!shapeDrawersWanted(objects).length) return undefined;
-    await loadShapeDrawers(objects);
+    await loadShapeDrawers(objects, { painterWaitMs: PAINTER_WAIT_MS });
     host.check();
     return undefined;
   },
