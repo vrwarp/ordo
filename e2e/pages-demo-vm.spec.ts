@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { portOf } from './ports.ts';
-import { PRERENDER_ON } from '../packages/domain/src/prerender.ts';
+import { PRERENDER_ANCHORED, PRERENDER_ON } from '../packages/domain/src/prerender.ts';
 import { probeMedia, WHOLE, wholeCentre, wholeColor, wholeDeck } from './pptxdecks.ts';
 import { at, capture, settledOn } from './pptxlive.ts';
 
@@ -24,6 +24,9 @@ import { at, capture, settledOn } from './pptxlive.ts';
  * A heavy deck in the demo (Q120, QD2): the VM hub has no LibreOffice and follows the one switch, so with
  * pictures on the import keeps the heavy slides whole with their pre-render record; the demo makes no pictures, so the
  * deck goes live with the W33 line, the output draws the slide itself (the fallback), and nothing writes a picture.
+ * The VM sets no ORDO_PRERENDER_MOVING, so B2's moving switch follows `PRERENDER_ANCHORED` (apps/hub/test/demo-vm-prerender.test.ts):
+ * with it on, the video slide (a looping clip as its motion background, its only anchor) is kept whole too, with the record
+ * `{ why: ['count'], live: [] }` (ADR 0018 Decisions 1 and 4), and W33 names three slides; with it off, two.
  */
 const SITE = resolve('site');
 const PORT = portOf('pages-demo-vm');
@@ -312,7 +315,12 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
       location.hash = '#/library/import';
     });
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
-    type Stored = { id: string; prerender?: { why: string[] } };
+    type Stored = { id: string; backgroundMediaId?: string; prerender?: { why: string[]; live?: string[] } };
+    const caps = await hubCall<{ prerender?: { state?: string; moving?: string } }>(page, 'capabilities');
+    expect(caps.prerender?.moving, 'the VM hub\u2019s moving switch (auto)').toBe(
+      PRERENDER_ANCHORED ? 'on' : 'off',
+    );
+    const moving = caps.prerender?.moving === 'on';
     let deckId = '';
     await expect
       .poll(
@@ -342,6 +350,19 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
     expect(slides[0]!.prerender, 'an ordinary slide has no record').toBeUndefined();
     expect(slides[1]!.prerender?.why, 'the 300-picture slide is kept whole').toContain('count');
     expect(slides[2]!.prerender?.why, 'the long-text slide is kept whole').toContain('bytes');
+    expect(
+      slides[3]!.backgroundMediaId,
+      'the clip stays as the video slide\u2019s motion background',
+    ).toBeTruthy();
+    if (moving)
+      expect(
+        slides[3]!.prerender,
+        'B2: the video slide is kept whole, its own background its own layer',
+      ).toEqual({
+        why: ['count'],
+        live: [],
+      });
+    else expect(slides[3]!.prerender, 'a video keeps a slide out (moving off)').toBeUndefined();
     const pl = await hubCall<{ id: string }>(page, 'playlists', {
       method: 'POST',
       body: { name: 'Heavy deck', items: [{ id: 'deck', kind: 'presentation', presentationId: deckId }] },
@@ -353,13 +374,15 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
     await expect
       .poll(async () => (await hubCall<{ mode: string }>(page, 'health')).mode, { timeout: 180_000 })
       .toBe('live');
-    // W33: the hub's go-live check and the operator's banner say the two slides have no picture yet.
+    // W33: the hub's go-live check and the operator's banner say the slides kept whole have no picture yet (the video slide
+    // too under B2, ADR 0018 Decisions 1 and 4): exactly 3 with moving on, 2 with it off.
+    const n = moving ? 3 : 2;
     const degraded = (
       await hubCall<{ state: { resolved?: { degraded?: { reason: string }[] } } }>(page, 'live')
     ).state.resolved?.degraded?.map((d) => d.reason);
     const w33 = degraded?.find((r) => r.includes(' no picture yet. '));
     expect(w33, `W33 among ${JSON.stringify(degraded)}`).toBeDefined();
-    expect(w33).toMatch(/^2 slides of ".*" have no picture yet\./);
+    expect(w33).toMatch(new RegExp(`^${n} slides of ".*" have no picture yet\\.`));
     await page.evaluate(() => {
       location.hash = '#/live';
     });
@@ -399,7 +422,8 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
       page,
       `presentations/${deckId}/prerenders`,
     );
-    expect(listing.keys.map((k) => k.sizes)).toEqual([[], []]);
+    // One key per slide kept whole (n: the video slide too under B2), none with a picture size.
+    expect(listing.keys.map((k) => k.sizes)).toEqual(Array.from({ length: n }, () => []));
     expect(pictureWrites).toEqual([]);
     expect(outErrors).toEqual([]);
     await page.bringToFront();
