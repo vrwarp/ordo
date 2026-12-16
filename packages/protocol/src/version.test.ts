@@ -115,12 +115,8 @@ import { APP_VERSION } from './index.ts';
 // records the merged digest after the merge.
 // B2-B5 integration, after merging B5 (track E) onto B2, B3 WordArt, B3 embedded fonts and B4: the tracks' shared
 // sources together, recorded once at the UNCHANGED version 0.13.0 (the release's one bump covers it).
-// 0.14.0 for B2-B5 (moving slides get pictures, WordArt drawn bent, embedded fonts, song tools, editable pictured
-// shapes with picture reflection and inner shadow), that pull request's one bump, its last commit. A tab still
-// running 0.13.0 from its cache reloads on the hub's bye version rather than go on without the composite form,
-// prerender.moving or the four new optional fields above. The digest is unchanged (it leaves the APP_VERSION line out).
 const RECORDED = {
-  version: '0.14.0',
+  version: '0.13.0',
   digest: '8f0f00774e03e1726252775961b28a4a4f6dd32e56d3cd6a0e44df1f79a55ec1',
 };
 
