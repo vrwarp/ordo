@@ -51,6 +51,30 @@ export const COMPACT_FORBIDDEN: readonly string[] = [
   'mediabunny',
 ];
 
+/**
+ * What the operator's first load (the entry and its static imports) must never hold on the build, beside
+ * COMPACT_FORBIDDEN (which the compact first load, a superset of it, already checks): the pages B2 moved out
+ * (Q99.a, owner OQ2: the Media tab and its shared parts, the New song dialog, first-run hub setup) and the bake
+ * store and picture UI. test/entry.test.ts checks the same on the sources; tools/bundle-report.mjs checks the
+ * build, where Rollup may merge a small page chunk into the entry (vite.config.ts experimentalMinChunkSize).
+ * Entries as in COMPACT_FORBIDDEN.
+ */
+export const INITIAL_FORBIDDEN: readonly string[] = [
+  'views/library/MediaTab.tsx',
+  'views/library/mediaShared.tsx',
+  'views/library/NewSongDialog.tsx',
+  'views/auth/SetupView.tsx',
+  'services/upload.ts',
+  'state/bake.ts',
+  'services/bake.ts',
+  'services/bakeBoot.ts',
+  'services/bakePlan.ts',
+  'services/bakeGate.ts',
+  'lib/pictureWords.ts',
+  'views/editor/PictureCard.tsx',
+  'components/PictureSlot.tsx',
+];
+
 /** A source map's source without its leading `./` and `../` (and a virtual module's NUL). */
 export function normalizeSource(source: string): string {
   return source
@@ -77,4 +101,9 @@ export function workerName(file: string): string | undefined {
 /** The first COMPACT_FORBIDDEN entry a source falls under, if any. */
 export function forbiddenEntry(source: string): string | undefined {
   return COMPACT_FORBIDDEN.find((e) => sourceMatches(source, e));
+}
+
+/** The first INITIAL_FORBIDDEN entry a source falls under, if any. */
+export function initialForbiddenEntry(source: string): string | undefined {
+  return INITIAL_FORBIDDEN.find((e) => sourceMatches(source, e));
 }

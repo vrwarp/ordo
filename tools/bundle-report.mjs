@@ -29,7 +29,9 @@
  * gzip), `precache` (FILES_COMPACT of dist/sw.js: what a phone's service worker downloads), `chunks` (each
  * COMPACT_START chunk), `headroomGzip` (600,000 B minus the first load's gzip: what is left for the compact shell
  * and P1's views) and `violations` (a file of either set whose source map lists a COMPACT_FORBIDDEN source, or a
- * worker other than COMPACT_WORKERS; apps/operator/src/pageSets.ts). Only file sizes are read: no build, no
+ * worker other than COMPACT_WORKERS; apps/operator/src/pageSets.ts). The operator's `initialViolations` are
+ * its initial chunks whose source map lists an INITIAL_FORBIDDEN source (a page B2 moved out of the first load,
+ * which a merge of small chunks could put back into the entry). Only file sizes are read: no build, no
  * network. Plain Node 22 (it strips the types of pageSets.ts), no dependencies.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -40,6 +42,7 @@ import {
   COMPACT_START,
   COMPACT_WORKERS,
   forbiddenEntry,
+  initialForbiddenEntry,
   normalizeSource,
   workerName,
 } from '../apps/operator/src/pageSets.ts';
@@ -162,6 +165,15 @@ function reportApp(name) {
     raw: pageJs.reduce((n, f) => n + size(f), 0),
     gzip: pageJs.reduce((n, f) => n + gz(f), 0),
   };
+
+  // The first load on the build: no page B2 moved out (pageSets.ts INITIAL_FORBIDDEN), whatever chunks Rollup
+  // merged into the entry.
+  r.initialViolations = [];
+  for (const f of [...initial].sort())
+    for (const s of sourcesOf(assets, f)) {
+      const e = initialForbiddenEntry(s);
+      if (e) r.initialViolations.push(`${f}: ${e} (${s})`);
+    }
 
   // The compact path (design/28 §7). A start module's chunk is the one whose map lists it; a barrel
   // (`<dir>/index.ts` that only re-exports, which leaves no code and so no source in the map) is found by the
@@ -303,6 +315,14 @@ if (args.includes('--check')) {
         failed = true;
       } else console.log(`bundle-report: within budget: ${rline}`);
     }
+  }
+  const initialViolations = report.operator?.initialViolations;
+  if (initialViolations) {
+    if (initialViolations.length) {
+      for (const v of initialViolations)
+        console.error(`bundle-report: first-load violation (the operator entry must never hold it): ${v}`);
+      failed = true;
+    } else console.log('bundle-report: no first-load violation');
   }
   const compact = report.operator?.compact;
   if (base.compact && compact) {

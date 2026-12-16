@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { INITIAL_FORBIDDEN } from '../src/pageSets.ts';
 import { APP, REPO, reach, staticSpecifiers } from './importGraph.ts';
 
 const OP = 'apps/operator/src/';
@@ -56,7 +57,7 @@ const FORBIDDEN: { why: string; test: (m: string) => boolean }[] = [
   { why: 'first-run hub setup (pages.ts hubSetup)', test: (m) => m === `${OP}views/auth/SetupView.tsx` },
   {
     why: 'uploads (mediaShared, reached from lazy chunks only)',
-    test: (m) => m === `${OP}services/upload.ts`,
+    test: (m) => m === `${OP}services/upload.ts` || m === `${OP}views/library/mediaShared.tsx`,
   },
   {
     why: 'the picture UI and the bake store and services (B2 Q99.a: built lazy from birth)',
@@ -85,6 +86,12 @@ export function violations(entry = join(APP, 'src/main.tsx')): string[] {
 describe('the operator entry', () => {
   it('reaches no editor, live, settings, Setup, output or control-surface code statically', () => {
     expect(violations()).toEqual([]);
+  });
+
+  it('forbids every module the bundle report keeps out of the built first load (pageSets.ts INITIAL_FORBIDDEN)', () => {
+    // The report checks the build (a merged small chunk), this test the sources: the two lists must agree.
+    const missing = INITIAL_FORBIDDEN.filter((e) => !FORBIDDEN.some((f) => f.test(OP + e)));
+    expect(missing).toEqual([]);
   });
 
   it('still reaches what the first paint needs (the walk follows real imports)', () => {
