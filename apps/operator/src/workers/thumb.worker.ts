@@ -174,7 +174,8 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
   const scale = job.width / 1920;
   // The slide prepare steps (geometry files the slides draw, `ShapeGeom.ref`), run as their pictures are read.
   await prepareSlides(
-    { slides: jobSlides(job), scale, look: job.look },
+    // B3: in the deck's font scope, as the draw below (the table layouts it measures).
+    { slides: jobSlides(job), scale, look: job.look, ...(job.fontScope ? { fontScope: job.fontScope } : {}) },
     { read: (hash) => fileBlob(hash), slice: async (fn) => fn(), check: () => {} },
   );
   const ids = Object.entries(job.images);

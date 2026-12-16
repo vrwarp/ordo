@@ -51,6 +51,11 @@ export interface PrepareJob {
   readonly look?: Look;
   /** The slide's underlay frame, made before its units (`prepareSlideUnits`): the asset worker's jobs. */
   readonly frame?: FrameUnit;
+  /**
+   * B3 embedded fonts: the presentation whose deck-embedded faces draw the slides (`withFontScope`). A step that
+   * measures text runs its slices in that scope, so what it lays out is what the draw in the scope finds.
+   */
+  readonly fontScope?: string;
 }
 
 export interface PrepareStep {

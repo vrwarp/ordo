@@ -120,7 +120,7 @@ export type BakeJobDeps = {
   failureText: typeof RendererFailureText;
   /** The output app's prepare steps (`prepareSlides`, `jobSlides`) and its geometry-unit switch. */
   prepareSlides: (
-    job: { slides: readonly Slide[]; scale: number },
+    job: { slides: readonly Slide[]; scale: number; fontScope?: string },
     host: {
       read(hash: string): Promise<Blob | undefined>;
       slice<T>(fn: () => T): Promise<T>;
@@ -399,7 +399,12 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
       }
       const split = deps.bakeSlides(slide, { live: job.live });
       const missingFiles = await deps.prepareSlides(
-        { slides: deps.jobSlides({ slide: split.slide }, split.under), scale: SCALE },
+        {
+          slides: deps.jobSlides({ slide: split.slide }, split.under),
+          scale: SCALE,
+          // B3: the table layouts measured in the deck's faces, as the bake below draws them.
+          ...(job.fontScope ? { fontScope: job.fontScope } : {}),
+        },
         { read: (hash) => deps.fileBlob(hash), slice: steps.slice, check: steps.check },
       );
       if (missingFiles.length)

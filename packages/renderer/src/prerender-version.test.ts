@@ -159,7 +159,11 @@ const RECORDED = {
   // given (an output's slide job of a deck with a listed embedded face; the bake passes none, its own turns are scoped
   // already), and `frameKey` names a non-empty scope (an in-memory cache key; none leaves it as it was). bake.ts names
   // its scope in its frame's key, which it forgets before and after making it: the bake draws the same calls.
-  digest: '9564d766ab5f86926b31ca9f7a7b6f259326e29f885597692a13bf476c6510ec',
+  // B3 embedded fonts deepen, PrepareJob.fontScope (same pixels, PRERENDER_VERSION unchanged): bakeJob.ts passes the
+  // job's `fontScope` to the prepare steps, so the table layouts are measured in the deck's scoped view, the
+  // environment the scoped bake draws with. Before, the draw laid those tables out again itself in that same view
+  // (the layout is kept per environment), so the layout, and every pixel, is the one it was. Recorded on dc/F.
+  digest: '6969b561e6f2a1017b1a9ac94a1d86bcc40d11dc880661c86c95570e88186ce8',
 };
 
 /** The source without comments and layout. */

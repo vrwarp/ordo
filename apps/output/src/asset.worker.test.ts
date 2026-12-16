@@ -49,6 +49,7 @@ import { geomFile } from '@ordo/renderer/geom/stored.ts';
 import { OpfsStore } from '@ordo/cache';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
+import { registerPrepareStep } from './prepare/index.ts';
 
 /**
  * The asset worker with fakes (design/27 §7.2, SCENE.md item E): its global scope, OffscreenCanvas,
@@ -2368,6 +2369,65 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
     const after = unitWork();
     await runAs(crowdedJob(s, 'sl|scope-c', { fontScope: 'C' }), 'armed');
     expect(unitWork()).toEqual(after);
+  });
+
+  it("B3: the prepare steps (the table layouts) run with the slide's font scope, on every path", async () => {
+    const seen: (string | undefined)[] = [];
+    const off = registerPrepareStep({
+      name: 'scope probe',
+      async run(job) {
+        seen.push(job.fontScope);
+        return undefined;
+      },
+    });
+    try {
+      // A plain slide job, a crowded one (its frame split), a warm job and a unit warm-up.
+      await runAs(
+        slideJob({
+          slide: textSlide('plain-scope', 3),
+          images: {},
+          video: undefined,
+          key: 'sl|ps',
+          fontScope: 'P',
+        }),
+        'armed',
+      );
+      await runAs(crowdedJob(textSlide('crowd-scope2', 260), 'sl|cs', { fontScope: 'Q' }), 'armed');
+      replies.length = 0;
+      send({
+        t: 'warm',
+        warm: {
+          key: 'wm|scope',
+          slide: textSlide('warm-scope', 3),
+          look: LOOK_MAIN,
+          images: {},
+          fontScope: 'R',
+        },
+      });
+      await vi.waitFor(() => expect(replies.find((r) => r.t === 'warmed')).toBeDefined());
+      replies.length = 0;
+      send({
+        t: 'warmUnits',
+        warm: {
+          key: 'wu|scope2',
+          slides: [{ cueIndex: 1, slide: textSlide('wu-scope', 260), fontScope: 'S' }],
+          look: LOOK_MAIN,
+        },
+      });
+      await vi.waitFor(() =>
+        expect(replies.find((r) => r.t === 'unitsWarmed' && r.stopped === 'done')).toBeDefined(),
+      );
+      // Without a scope: none (the library's faces).
+      await runAs(
+        slideJob({ slide: textSlide('plain-none', 3), images: {}, video: undefined, key: 'sl|pn' }),
+        'armed',
+      );
+      for (const want of ['P', 'Q', 'R', 'S']) expect(seen, want).toContain(want);
+      expect(seen.at(-1)).toBeUndefined();
+      expect(new Set(seen)).toEqual(new Set(['P', 'Q', 'R', 'S', undefined]));
+    } finally {
+      off();
+    }
   });
 });
 

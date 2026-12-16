@@ -115,6 +115,25 @@ describe('thumbnail worker: geometry units only for a fine pointer', () => {
     expect(unitWork()).toEqual(before);
   });
 
+  it("B3: the prepare steps run in the job's font scope (the table layouts the draw then finds)", async () => {
+    const { registerPrepareStep } = await import('../../output/src/prepare/index.ts');
+    const seen: (string | undefined)[] = [];
+    const off = registerPrepareStep({
+      name: 'scope probe',
+      async run(j) {
+        seen.push(j.fontScope);
+        return undefined;
+      },
+    });
+    try {
+      await render({ ...job, fontScope: 'deck-p' });
+      await render(job);
+    } finally {
+      off();
+    }
+    expect(seen).toEqual(['deck-p', undefined]);
+  });
+
   it('a fine pointer makes the units and draws the shapes whole from them', async () => {
     scope.onmessage!({ data: { t: 'init', finePointer: true } });
     const units = unitsOfSlide(slide, 640 / 1920);
