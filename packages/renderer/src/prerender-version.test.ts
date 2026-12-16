@@ -195,7 +195,11 @@ const RECORDED = {
   // memo the draw reads) in a prepare turn ahead of the draw. The draw finds the same geometry; it draws the same calls.
   // Then geom/textwarps.gen.ts is printed lean (tools/geom-gen `printGeom` `lean`): no guide names and no adjust
   // handles, which nothing that builds or draws a warp reads (slots only); every warp builds the same paths.
-  digest: '1c115806819ec0e89fba1f3a7836133dafa8c3616b27aa8f427710f5c43748ca',
+  // Then the slice economy (PRERENDER_VERSION unchanged, as for round 1's warp.ts pixel changes: only a text object
+  // with a `warp` draws differently, and no released build stored one): text/warp.ts cuts each grapheme into the fewest
+  // of 1, 2, 4, ... slices whose affines hold within WARP_AFFINE_TOL_PX (a quarter device px), never more than the
+  // width rule's, and caches the cuts per run and scale. Warped text moves by at most that quarter pixel.
+  digest: 'e530ab07ac4bc7b936f3a1b70ac0f6c94c51fac480624df809bd53a010a775f2',
 };
 
 /** The source without comments and layout. */

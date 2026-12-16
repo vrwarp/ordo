@@ -435,6 +435,105 @@ function slicesFor(map: LineMap, x0: number, x1: number, scale: number): number 
 }
 
 /**
+ * Slice economy: how far (device px) a slice's one affine may miss the warp. A grapheme is cut into as few slices as
+ * keep every slice within it (1, 2, 4, ... up to the width rule's count, `slicesFor`): where the warp is locally
+ * affine one slice draws it, with no clip. Below a quarter of a pixel the drawings are alike to the eye and to the
+ * antialiasing, and neighbouring slices meet within half a pixel (less than their overlap, `SEAM_PX`).
+ */
+export const WARP_AFFINE_TOL_PX = 0.25;
+/** Points per edge at which a slice's affine is checked against the warp (`affineHolds`): its quarters. */
+const AFFINE_SAMPLES = 4;
+
+/** Whether `m` maps the flat strip [x0, x1]'s top and bottom edges, at every quarter, within `tol` of the warp. */
+function affineHolds(map: LineMap, x0: number, x1: number, tol: number, m: Affine): boolean {
+  const { top, bottom } = bandOf(map);
+  for (let i = 0; i <= AFFINE_SAMPLES; i++) {
+    const x = x0 + ((x1 - x0) * i) / AFFINE_SAMPLES;
+    for (const y of [top, bottom]) {
+      const p = map.at(x, y);
+      const ax = m[0] * x + m[2] * y + m[4];
+      const ay = m[1] * x + m[3] * y + m[5];
+      if (!(Math.hypot(ax - p.x, ay - p.y) <= tol)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The slices' affines of the flat strip [x0, x1] at `scale`: the fewest of 1, 2, 4, ... (at most `most`) whose every
+ * affine holds within `WARP_AFFINE_TOL_PX` (`affineHolds`), else `most` of them (what the width rule cuts).
+ */
+function sliceAffines(
+  map: LineMap,
+  x0: number,
+  x1: number,
+  scale: number,
+  most: number,
+): (Affine | undefined)[] {
+  const tol = WARP_AFFINE_TOL_PX / scale;
+  const cut = (n: number) => {
+    const out: (Affine | undefined)[] = [];
+    for (let s = 0; s < n; s++)
+      out.push(stripAffine(map, x0 + ((x1 - x0) * s) / n, x0 + ((x1 - x0) * (s + 1)) / n));
+    return out;
+  };
+  for (let n = 1; n < most; n *= 2) {
+    const ms = cut(n);
+    if (
+      ms.every(
+        (m, s) => !!m && affineHolds(map, x0 + ((x1 - x0) * s) / n, x0 + ((x1 - x0) * (s + 1)) / n, tol, m),
+      )
+    )
+      return ms;
+  }
+  return cut(Math.max(1, most));
+}
+
+/** A grapheme of a run as its passes draw it at one scale (`cutsOf`). */
+type Cut = {
+  text: string;
+  x0: number;
+  x1: number;
+  /** Its one affine (the shadow and glow passes; a single slice). */
+  one: Affine | undefined;
+  /** Its slices' affines (the fill, outline and bullet passes); computed at its first sliced pass. */
+  slices?: (Affine | undefined)[];
+};
+/**
+ * The graphemes of an envelope run cut once per scale and font (the per-layout affine cache): every pass of a draw,
+ * and every later draw of the same layout at the same scale, reuses them. Keyed by the run (memoised with its plan).
+ */
+const cutCache = new WeakMap<PlannedGlyphs, Map<string, Cut[]>>();
+
+/** The run's graphemes, placed as the run draws them (its measured widths stretched to its advance), cut at `scale`. */
+function cutsOf(ctx: Ctx2D, g: PlannedGlyphs, map: LineMap, full: number, scale: number): Cut[] {
+  const key = `${scale} ${ctx.font}`;
+  let byScale = cutCache.get(g);
+  const hit = byScale?.get(key);
+  if (hit) return hit;
+  const parts = graphemes(g.text);
+  const widths = parts.map((p) => ctx.measureText(p).width);
+  const sum = widths.reduce((a, b) => a + b, 0);
+  const k = sum > 0 && Number.isFinite(full) && full > 0 ? full / sum : 1;
+  const out: Cut[] = [];
+  let x = g.x;
+  for (let i = 0; i < parts.length; i++) {
+    const w = (widths[i] ?? 0) * k;
+    const x0 = x;
+    const x1 = x + w;
+    x = x1;
+    const text = parts[i]!;
+    if (!(w > 0) || !text.trim()) continue;
+    out.push({ text, x0, x1, one: map.path ? undefined : stripAffine(map, x0, x1) });
+  }
+  if (!byScale) cutCache.set(g, (byScale = new Map()));
+  // A few scales a run (the outputs' and a thumbnail's): the oldest goes first.
+  if (byScale.size >= 4) byScale.delete(byScale.keys().next().value!);
+  byScale.set(key, out);
+  return out;
+}
+
+/**
  * Whether the flat strip [x0, x1] of a line's band, grown by `pad` above and below, lies wholly outside the context's
  * canvas once warped and transformed (a conservative test: its four mapped corners' box, grown by the mapped pad).
  */
@@ -494,10 +593,6 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
     ctx.restore();
     return true;
   }
-  const parts = graphemes(g.text);
-  const widths = parts.map((p) => ctx.measureText(p).width);
-  const sum = widths.reduce((a, b) => a + b, 0);
-  const k = sum > 0 && Number.isFinite(full) && full > 0 ? full / sum : 1;
   const scale = deviceScale(ctx);
   // Slices only for the passes that show the bend sharply; a blurred shadow or glow takes one affine a grapheme.
   const sliced = !map.path && (pass === 'fill' || pass === 'outline' || pass === 'bullet');
@@ -505,16 +600,10 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const eps = SEAM_PX / scale;
   const { top, bottom } = bandOf(map);
   const pad = (bottom - top) * 0.5 + 2;
-  let x = g.x;
-  for (let i = 0; i < parts.length; i++) {
-    const w = (widths[i] ?? 0) * k;
-    const x0 = x;
-    const x1 = x + w;
-    x = x1;
-    const text = parts[i]!;
-    if (!(w > 0) || !text.trim()) continue;
+  for (const c of cutsOf(ctx, g, map, full, scale)) {
+    const { text, x0, x1 } = c;
     if (map.path) {
-      const m = pathAffine(map, (x0 + x1) / 2, w, g.y);
+      const m = pathAffine(map, (x0 + x1) / 2, x1 - x0, g.y);
       if (!m) continue;
       ctx.save();
       applyAffine(ctx, m);
@@ -524,14 +613,22 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
     }
     // A grapheme wholly off the canvas draws nothing: its slices are not cut (a huge box past the frame).
     if (sliced && offCanvas(ctx, map, x0, x1, pad)) continue;
-    const n = sliced
-      ? Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, slicesFor(map, x0, x1, scale)))
-      : 1;
+    const ms = sliced
+      ? (c.slices ??= sliceAffines(
+          map,
+          x0,
+          x1,
+          scale,
+          Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, slicesFor(map, x0, x1, scale))),
+        ))
+      : [c.one];
+    const n = ms.length;
+    const w = x1 - x0;
     for (let s = 0; s < n; s++) {
+      const m = ms[s];
+      if (!m) continue;
       const sx0 = x0 + (w * s) / n;
       const sx1 = x0 + (w * (s + 1)) / n;
-      const m = stripAffine(map, sx0, sx1);
-      if (!m) continue;
       ctx.save();
       applyAffine(ctx, m);
       if (n > 1) {

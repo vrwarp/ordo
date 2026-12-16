@@ -12,8 +12,10 @@ import {
   envelopePoint,
   registerWarpPainter,
   sliceAffine,
+  WARP_AFFINE_TOL_PX,
   WARP_LIMITS,
   WARP_PAINTER,
+  WARP_SLICE_PX,
 } from './warp.ts';
 
 /*
@@ -395,6 +397,100 @@ describe('right-to-left and joining scripts drawn one affine a word', () => {
 function ctxWidth(text: string): number {
   return [...text].length * 60;
 }
+
+describe('the slice economy (deepen round 2, performance)', () => {
+  const TITLES = ['Amazing Grace', 'How Great Thou Art', 'Alleluia, Alleluia'];
+  const title = (text: string, preset: TextWarpPreset) =>
+    obj(
+      text,
+      preset,
+      { style: { ...DEFAULT_LYRIC_STYLE, fontFamily: 'Golden', fontSizePx: 96, shadow: undefined } },
+      {
+        x: 160,
+        y: 100,
+        w: 1600,
+        h: 300,
+        rotation: 0,
+      },
+    );
+
+  it('three titles on each of the 40 warps cut at most the measured slices at 1920 and 3840 (was 53,216 and 175,344)', () => {
+    // Clips drawn (one a slice of a grapheme cut in more than one), with the recording context's metrics: the draft's
+    // width rule (one slice every WARP_SLICE_PX drawn) cut 53,216 and 175,344; each grapheme now takes the fewest of
+    // 1, 2, 4, ... slices whose affines all hold within WARP_AFFINE_TOL_PX. A change that cuts more fails here.
+    const clips: Record<number, number> = { 1: 0, 2: 0 };
+    for (const scale of [1, 2])
+      for (const preset of TEXT_WARPS)
+        for (const t of TITLES) {
+          const { trace } = paint(title(t, preset), scale);
+          clips[scale]! += trace.filter((e) => e[1] === 'clip').length;
+        }
+    expect(clips[1]).toBeLessThanOrEqual(32_704);
+    expect(clips[2]).toBeLessThanOrEqual(108_066);
+  });
+
+  it.each([
+    ['textWave1', 'Amazing Grace', 96, 2],
+    ['textInflate', 'How Great Thou Art', 96, 1],
+    ['textDeflate', 'HH\nHH', 120, 2],
+  ] as const)(
+    '%s: every slice drawn holds the warp within WARP_AFFINE_TOL_PX, or its grapheme takes the width rule’s slices',
+    (preset, text, px, scale) => {
+      // Each grapheme's slices (grouped by the grapheme's x and y: every slice draws it there) are checked where they
+      // meet, at the top and bottom of the line's ink (the recording context's: 0.8 em above the baseline, 0.2 below; a
+      // glyph 0.5 em wide).
+      const o = obj(text, preset, {
+        style: {
+          ...DEFAULT_LYRIC_STYLE,
+          fontSizePx: px,
+          lineHeight: 1,
+          outline: undefined,
+          shadow: undefined,
+        },
+      });
+      const gw = 0.5 * px;
+      const { hits } = paint(o, scale);
+      const groups = new Map<string, Hit[]>();
+      for (const f of hits.filter((h) => h.kind === 'fillText'))
+        groups.set(`${f.x},${f.y}`, [...(groups.get(`${f.x},${f.y}`) ?? []), f]);
+      let fewer = 0;
+      for (const g of groups.values()) {
+        const n = g.length;
+        // At most the width rule's count: one slice every WARP_SLICE_PX of the glyph as drawn (its top and bottom edges'
+        // chords, from its first slice's left end to its last one's right end; a slice's ends miss by a little, hence
+        // the one slice of slack).
+        const yT = g[0]!.y - 0.8 * px;
+        const yB = g[0]!.y + 0.2 * px;
+        const chord = (y: number) => {
+          const a = apply(g[0]!.m, g[0]!.x, y);
+          const b = apply(g[n - 1]!.m, g[0]!.x + gw, y);
+          return Math.hypot(b.x - a.x, b.y - a.y);
+        };
+        const rule = Math.ceil(Math.max(chord(yT), chord(yB)) / WARP_SLICE_PX);
+        expect(n).toBeLessThanOrEqual(rule + 1);
+        // A grapheme the economy cut (1, 2, 4, ... slices, fewer than the width rule's): neighbouring slices meet within
+        // twice the tolerance (each misses by at most it, in device px). One it could not cut so takes the width rule's
+        // slices, as the draft did (their seams are the draft's).
+        const economised = (n & (n - 1)) === 0 && n < rule - 1;
+        if (!economised) {
+          expect(n).toBeGreaterThanOrEqual(rule - 1);
+          continue;
+        }
+        fewer++;
+        const bound = 2 * WARP_AFFINE_TOL_PX;
+        for (const y of [yT, yB])
+          for (let s = 0; s + 1 < n; s++) {
+            const xb = g[s]!.x + (gw * (s + 1)) / n;
+            const a = apply(g[s]!.m, xb, y);
+            const b = apply(g[s + 1]!.m, xb, y);
+            expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThanOrEqual(bound + 1e-6);
+          }
+      }
+      // The economy cut fewer than the width rule's slices on the wave and Inflate (Deflate's stretched pair keeps them).
+      if (preset !== 'textDeflate') expect(fewer).toBeGreaterThan(0);
+    },
+  );
+});
 
 describe('the warm-up (a prepare step builds the geometry, the draw finds it)', () => {
   it('warm builds the warp of the object as the draw will key it, and never throws', () => {
