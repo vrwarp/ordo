@@ -45,6 +45,9 @@ const LAYER = 1;
 const jobCue = (m: unknown) => (m as { job: { cueIndex?: number } }).job.cueIndex;
 const fb = (cue: number) => `sl|m|sig|${cue}|s${cue}|`;
 const pic = (cue: number) => `pic|${'a'.repeat(60)}${cue}`;
+/** A B2 composite's draw (the live set over the picture), keyed as its picture. */
+const composite = (key: string): NonNullable<PicturedSlide['draw']> =>
+  fallbackJob(key, { layer: LAYER, cue: 1 }) as NonNullable<PicturedSlide['draw']>;
 const slide = (cue: number, o: Partial<PicturedSlide> = {}): PicturedSlide => ({
   cue,
   layer: LAYER,
@@ -91,6 +94,8 @@ type Opts = {
   fallbackFails?: (key: string) => boolean;
   /** Called right after the render side was offered a delivered picture (C1-int R1/R3: an arm that overtakes). */
   afterOffer?: (key: string, offer: (layer: number, key: string, cue: number) => void) => void;
+  /** What LinkCore passes as `live`'s `onScreen` (the cue already shown by the base path); absent: false. */
+  onScreen?: boolean;
 };
 
 /** The companion layer's content of a cue (C1-int R3/R4). */
@@ -235,7 +240,8 @@ function rigOn(o: Opts = {}) {
   };
   const sync = () => {
     // As LinkCore (pictureFor): a cue whose picture failed is no longer pictured, unless the race keeps it (O12).
-    if (live && (!pl.hasFailed(live.pictureKey) || pl.keeps(live.cue, live.pictureKey))) pl.live(live);
+    if (live && (!pl.hasFailed(live.pictureKey) || pl.keeps(live.cue, live.pictureKey)))
+      pl.live(live, o.onScreen ?? false);
     else pl.livePlain();
     pl.arm(armed);
     pump();
@@ -810,6 +816,51 @@ describe.each<Pair>(['fake', 'real'])(
       expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
       slow = true;
       const edited = { fallbackKey: `${fb(1)}e`, pictureKey: `${pic(1)}e` };
+      t.edit(edited);
+      t.run(900);
+      // nothing flipped while the new content is drawn: no stand-in, no give-up record for the re-draw
+      expect(t.flipCues()).toHaveLength(1);
+      expect(t.records('giveup')).toEqual([]);
+      expect(t.sends('standIn')).toHaveLength(1);
+      // A B1 picture (no live set): the older key's picture job is not cancelled, as in 0.13.0 (B2's cancel of a
+      // stale composite is for composites only: off is today's behaviour).
+      const cancels = (t.sends('cancel') as Extract<ToAsset, { t: 'cancel' }>[]).flatMap((c) => c.keys);
+      expect(cancels).not.toContain(pic(1));
+      t.run(300);
+      const f = t.flipCues();
+      expect(f.map((x) => x.layers[0]!.key)).toEqual(
+        [fb(1), edited.fallbackKey, edited.pictureKey].slice(0, f.length),
+      );
+      expect(f[1]).toMatchObject({ cue: 1, fadeMs: REFRESH_FADE_MS });
+    });
+
+    it('B1 (no live set): a cue passed as already on screen runs the race of 0.13.0, the same as one that is not', () => {
+      const runOf = (onScreen: boolean) => {
+        const t = rig({ dur: (k) => (k.startsWith('si:') ? 5 : k.startsWith('pic|') ? 400 : 30), onScreen });
+        t.watch();
+        t.go(1);
+        t.run(1000);
+        return {
+          flips: t.flipCues().map((x) => x.layers[0]!.key),
+          standIns: t.sends('standIn').length,
+          giveups: t.records('giveup').length,
+          cancels: t.sends('cancel').length,
+        };
+      };
+      expect(runOf(true)).toEqual(runOf(false));
+    });
+
+    it('B2: a re-draw of a composite on screen cancels the older composite not held yet, and never gives up', () => {
+      let slow = false;
+      const t = rig({
+        dur: (k) => (k.startsWith('si:') ? 5 : slow ? 1000 : k.startsWith('pic|') ? 5000 : 30),
+      });
+      t.watch();
+      t.go(1, undefined, { draw: composite(pic(1)) });
+      t.run(300);
+      expect(t.flipCues().map((x) => x.layers[0]!.key)).toEqual([fb(1)]);
+      slow = true;
+      const edited = { fallbackKey: `${fb(1)}e`, pictureKey: `${pic(1)}e`, draw: composite(`${pic(1)}e`) };
       t.edit(edited);
       t.run(900);
       // nothing flipped while the new content is drawn: no stand-in, no give-up record for the re-draw

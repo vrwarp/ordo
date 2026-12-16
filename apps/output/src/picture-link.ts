@@ -343,14 +343,15 @@ export class PictureLink implements PictureClient {
   /**
    * The live cue is pictured: run its race. Called on every sync. `onScreen`: the cue is already shown by the base
    * path's draw of its fallback key (B2: its clip's slot or its picture row came after the GO): a re-draw in place,
-   * never a new GO (no stand-in, no give-up; the slide shown stays until the picture is held).
+   * never a new GO (no stand-in, no give-up; the slide shown stays until the picture is held). Only for a composite
+   * (`s.draw`, B2 moving): a B1 picture runs the race of 0.13.0 whatever is on screen, so off is today's behaviour.
    */
   live(s: PicturedSlide, onScreen = false): void {
     this.turn();
     let e = this.e;
     if (!e || e.cue !== s.cue) {
       e = this.newGo(s);
-      if (onScreen && e.shown === 'none') {
+      if (onScreen && s.draw && e.shown === 'none') {
         e.drawn = true;
         e.shown = 'fallback';
         e.flipKey = s.fallbackKey;
@@ -360,8 +361,14 @@ export class PictureLink implements PictureClient {
       }
     } else if (e.s.fallbackKey !== s.fallbackKey || e.s.pictureKey !== s.pictureKey) {
       // A key change of the cue on screen is a re-draw: the old content stays until the new one is held. A picture
-      // job of the older key not held yet is stale (B2: a composite made for another clip slot): cancelled.
-      if (e.picJob && e.s.pictureKey !== s.pictureKey && !this.stack.has(e.s.pictureKey)) {
+      // job of the older key not held yet is stale (B2: a composite made for another clip slot): cancelled. A B1
+      // picture's older job is left to run, as in 0.13.0.
+      if (
+        (e.s.draw || s.draw) &&
+        e.picJob &&
+        e.s.pictureKey !== s.pictureKey &&
+        !this.stack.has(e.s.pictureKey)
+      ) {
         this.d.postAsset({ t: 'cancel', keys: [e.s.pictureKey] });
         this.d.trace.emit({
           kind: 'pcancel',
