@@ -1,5 +1,5 @@
 import type { ImageObject, ShapeObject, Slide, SlideObject } from '@ordo/domain';
-import { clearEffectCache, effectWork } from './effects.ts';
+import { clearEffectCache, EFFECT_CACHE_BYTES, effectCacheBytes, effectWork } from './effects.ts';
 import { clampObject } from './clamp.ts';
 import { legacyCopy } from './geombudget.ts';
 import {
@@ -748,6 +748,46 @@ function fxWork(): CaseResult {
       'a full-frame inner shadow from the source: its layers make at most a quarter frame past its composite',
       cold.px <= frame * 1.25,
       cold,
+    );
+    // A thumbnail strip (240 px wide) of slides with their own reflected pictures, one with a shadow: drawn again it
+    // makes no canvas, and a slide's layers hold a small share of the shared cache (500 slides' fit in it).
+    clearEffectCache();
+    const strip: SlideObject[][] = [];
+    for (let i = 0; i < 40; i++)
+      strip.push([
+        image(`a${i}`, [60, 60, 1200 + i, 500], {
+          mediaId: 'quadrants',
+          fit: 'cover',
+          reflection: { ...REFL, endPos: 0.9 },
+          shadow: SHADOW,
+        }),
+        image(`b${i}`, [1300, 200, 520 + i, 360], { mediaId: 'quadrants', fit: 'cover', reflection: REFL }),
+      ]);
+    const thumb = (objs: SlideObject[]) => {
+      const c = new OffscreenCanvas(240, 135);
+      drawSlide2D(
+        c.getContext('2d')!,
+        { id: 's', objects: objs },
+        { scale: 240 / 1920, images: fromSource, isSong: false },
+      );
+    };
+    for (const objs of strip) thumb(objs);
+    const bytes = effectCacheBytes();
+    const second = counted(() => {
+      new OffscreenCanvas(1, 1);
+      for (const objs of strip) thumb(objs);
+    });
+    check(
+      checks,
+      'a thumbnail strip of reflected pictures drawn again makes only its own canvases',
+      second.canvases === strip.length,
+      second,
+    );
+    check(
+      checks,
+      "a reflected slide's thumbnail layers hold at most 1/500 of the effect cache",
+      bytes / strip.length <= EFFECT_CACHE_BYTES / 500,
+      { perSlide: Math.round(bytes / strip.length), cache: EFFECT_CACHE_BYTES },
     );
   } finally {
     globalThis.OffscreenCanvas = Native;
