@@ -381,7 +381,7 @@ export const SlideSound = z.object({                     // M5: one sound per sl
   }).optional(),
 // Font
   unicodeRange: z.string().max(4000).optional(),         // M3: CSS unicode-range of a subset face (Google Fonts)
-  scope: Id.optional(),                                  // M8: a deck-embedded face: only this presentation
+  scope: Id.optional(),                                  // M8: a deck-embedded face: only this presentation (row in deck_fonts)
   embed: z.object({ fsType: z.number().int().min(0).max(65_535), subset: z.boolean() }).optional(), // M8
 // PropsRule (M4, stage look)
   notes: z.boolean().optional(),                         // stage notes region, drawn in style['notes']
@@ -1490,8 +1490,9 @@ the cells are measured by estimate as before (until integrate-1c repair 1 the Nu
 - Decoded on the pool by a bounded TypeScript MTX/LZCOMP+CTF decoder written from the W3C MTX submission. `eot2ttf` via `tools.run` (timeout, SIGKILL, address-space cap, ≤32 MB in, ≤64 MB out) is the stop-gap.
 - Validated with `fonts/sfnt.ts`.
 - Stored as `Font{source:'upload', scope: presentationId, embed}` under the `p:embeddedFont` typeface and slot, not the font's own name table.
-- Never upserted over a library face (`library.ts:467-480`).
+- Kept in a table of their own, `deck_fonts` (migration 17), never in the library's `fonts`: never upserted over a library face, and a hub rolled back to 0.13.0 (which reads, replaces and deletes faces in `fonts` only, by family, weight, style and unicode-range) neither lists, replaces nor deletes them, nor uses them as library faces (design/12 "Rollback to 0.13.0").
 - goLive ships a scoped face only with its own presentation (the family filter in `resolvePlaylist` checks `scope`). The resolver uses it only for objects of that presentation, so a deck's subset 'Calibri' never reaches another deck.
+- The operator's drawers read a deck's faces only when they draw in that deck (`apps/operator/src/lib/scopedFaces.ts`): the page's resolver when the editor opens it, the thumbnail worker with its first thumbnail, the bake worker for a picture of one of its slides (library faces and that deck's only). Nothing reads every deck's faces at sign-in.
 - fsType preview&print faces and subset faces are view-only: the editor warns before new characters are typed.
 
 ### The bake profile (sub-wave 3)

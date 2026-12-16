@@ -93,12 +93,14 @@ function harness(over: Partial<BakeJobDeps> = {}) {
   const state = {
     gate: undefined as Promise<void> | undefined,
     sync: 0,
+    synced: [] as string[][],
   };
   const deps: BakeJobDeps = {
     env: {
       fonts: {
-        sync: async () => {
+        sync: async (list: readonly { hash: string }[]) => {
           state.sync++;
+          state.synced.push(list.map((f) => f.hash));
           calls.push('sync');
         },
       },
@@ -290,6 +292,30 @@ describe('the order of a job and its success (J1, J2)', () => {
     await h.runner.run(job({ id: 2 }));
     expect(h.calls.filter((c) => c === 'sync')).toHaveLength(1);
     expect(h.calls.filter((c) => c === 'units:true')).toHaveLength(1);
+  });
+
+  it('B3 a picture registers the library faces and its own deck’s only, never every deck’s (counted)', async () => {
+    const h = harness();
+    const deck = (d: number, i: number) => ({
+      ...FONT,
+      family: `Deck ${i}`,
+      hash: `d${d}-${i}`,
+      scope: `p${d}`,
+    });
+    const list = [FONT];
+    for (let d = 0; d < 50; d++) for (let i = 0; i < 4; i++) list.push(deck(d, i));
+    h.runner.setFonts(list);
+    await h.runner.run(job());
+    // before: all 201 faces (every deck's) were synced, and `ready` waited for them, before the first picture
+    expect(h.state.synced).toEqual([[FONT.hash]]);
+    await h.runner.run(job({ id: 2, fontScope: 'p7' }));
+    expect(h.state.synced[1]).toEqual([FONT.hash, 'd7-0', 'd7-1', 'd7-2', 'd7-3']);
+    // the same deck again: no new sync; a deck copy on the same files (another scope) is synced for its own pictures
+    await h.runner.run(job({ id: 3, fontScope: 'p7' }));
+    expect(h.state.sync).toBe(2);
+    h.runner.setFonts([...list, { ...deck(7, 0), scope: 'copy' }]);
+    await h.runner.run(job({ id: 4, fontScope: 'copy' }));
+    expect(h.state.synced[2]).toEqual([FONT.hash, 'd7-0']);
   });
 
   it("B3 the prepare steps run in the job's font scope, as the bake does (the table layouts it measures)", async () => {

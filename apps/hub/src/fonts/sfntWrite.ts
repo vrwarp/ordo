@@ -123,6 +123,10 @@ export function writeSfnt(tables: SfntTableIn[], maxTables: number): Uint8Array 
   dv.setUint16(10, num * 16 - 2 ** es * 16);
   let off = 12 + 16 * num;
   let headOff = -1;
+  // The file's checksum is its directory's words plus every table's checksum: each table starts on a 4-byte boundary
+  // and is padded with zeros, as `checksum` pads a table's last word. One pass over the bytes, not two (the 21 MB face
+  // of the golden decks spent a third of its decode on the second pass).
+  let fileSum = 0;
   tags.forEach((t, i) => {
     let data = keep.get(t)!;
     if (t === 'head') {
@@ -133,11 +137,14 @@ export function writeSfnt(tables: SfntTableIn[], maxTables: number): Uint8Array 
     out.set(data, off);
     const e = 12 + i * 16;
     for (let k = 0; k < 4; k++) out[e + k] = t.charCodeAt(k);
-    dv.setUint32(e + 4, checksum(data));
+    const sum = checksum(data);
+    fileSum = (fileSum + sum) >>> 0;
+    dv.setUint32(e + 4, sum);
     dv.setUint32(e + 8, off);
     dv.setUint32(e + 12, data.length);
     off += (data.length + 3) & ~3;
   });
-  dv.setUint32(headOff + 8, (0xb1b0afba - checksum(out)) >>> 0);
+  fileSum = (fileSum + checksum(out.subarray(0, 12 + 16 * num))) >>> 0;
+  dv.setUint32(headOff + 8, (0xb1b0afba - fileSum) >>> 0);
   return out;
 }

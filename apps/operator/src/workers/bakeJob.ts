@@ -264,10 +264,16 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
     post({ t: 'failed', id, reason, detail, text });
   }
 
-  async function syncFonts(): Promise<void> {
-    if (syncedKey === fontsKey) return;
-    const key = fontsKey;
-    await deps.env.fonts.sync(fonts);
+  /**
+   * Register the library's faces and the job's deck's embedded faces (`scope`), never every deck's (B3 deepen round
+   * 2: the environment's `ready` waited for every face of every imported deck before the first picture). A face of
+   * another deck registered for an earlier job stays loaded; it is only not read again.
+   */
+  async function syncFonts(scope: string | undefined): Promise<void> {
+    const list = fonts.filter((f) => !f.scope || f.scope === scope);
+    const key = `${fontsKey}|${scope ?? ''}`;
+    if (syncedKey === key) return;
+    await deps.env.fonts.sync(list);
     syncedKey = key;
   }
 
@@ -391,7 +397,7 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
       if (job.moving === true && !job.file && job.live.length && !liveSetHolds(slide, job.live))
         throw new Stop('stale', 'the moving parts of this slide changed since it was planned');
       ms.read = deps.now() - t0;
-      await syncFonts();
+      await syncFonts(job.fontScope);
       await deps.env.ready();
       if (!unitsOn) {
         deps.setGeometryUnits(true);
@@ -507,7 +513,7 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
   return {
     setFonts(list) {
       fonts = Array.isArray(list) ? list : [];
-      fontsKey = JSON.stringify(fonts.map((f) => [f.family, f.weight, f.style, f.hash]));
+      fontsKey = JSON.stringify(fonts.map((f) => [f.family, f.weight, f.style, f.hash, f.scope ?? '']));
     },
     cancel(id) {
       cancelled.add(id);

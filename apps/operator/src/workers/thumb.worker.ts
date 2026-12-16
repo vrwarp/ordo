@@ -14,6 +14,7 @@ import { glyphPaintersWanted } from '@ordo/renderer/text/painterLoaders.ts';
 import { jobSlides, prepareSlides } from '../../../output/src/prepare/index.ts';
 import '../../../output/src/prepare/tables.ts';
 import { setGeometryUnits } from '../../../output/src/prepare/units.ts';
+import { createScopedFaces } from '../lib/scopedFaces.ts';
 
 /** Thumbnail worker (design/15): the shared 2D rasterizer on an OffscreenCanvas; the main thread never rasterizes. */
 
@@ -148,6 +149,10 @@ installFontEnv(fonts);
 fonts.onChange((c) => {
   if (c.late) scope.postMessage({ t: 'fonts', families: c.families } satisfies ThumbOut);
 });
+// B3: the library's faces from the list, a deck's embedded faces with its first thumbnail (lib/scopedFaces.ts).
+const faces = createScopedFaces<ThumbFont>((list) => {
+  fontsReady = Promise.allSettled([fontsReady, fonts.sync(list)]);
+});
 
 /**
  * Whether the slides hold a warped text whose painter has a loader but is not registered (B3 WordArt): it is about
@@ -162,6 +167,7 @@ function drewWarpFlat(job: ThumbJob): boolean {
 }
 
 async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
+  faces.want(job.fontScope);
   await fontsReady;
   const canvas = new OffscreenCanvas(job.width, job.height);
   const ctx = canvas.getContext('2d');
@@ -220,7 +226,7 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
   }
   if (m.t === 'fonts') {
     for (const f of m.fonts) fontUrls.set(f.hash, f.url);
-    fontsReady = Promise.allSettled([fontsReady, fonts.sync(m.fonts)]);
+    faces.list(m.fonts);
     return;
   }
   if (m.t === 'decoded') {

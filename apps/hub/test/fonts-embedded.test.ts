@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Font } from '@ordo/domain';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { embeddedFontsConfig } from '../src/config.ts';
 import { openDb } from '../src/db.ts';
 import { Library } from '../src/library.ts';
@@ -63,6 +63,25 @@ describe('the library and deck-embedded faces (B3 fonts)', () => {
       const d = l.changesSince(seq, { withTokens: false })!;
       expect(d.changes.find((c) => c.id === s.id)).toMatchObject(on ? { entity: s } : { deleted: true });
       expect(l.scopedFonts('p1')).toHaveLength(1);
+    }
+  });
+
+  it('a deck’s faces and the library’s are read without reading every deck’s rows (deepen round 2, counted)', () => {
+    const l = lib(false);
+    for (let i = 0; i < 10; i++) l.upsertFont(face(`Lib ${i}`, `l${i}`));
+    for (let d = 0; d < 100; d++)
+      for (let i = 0; i < 4; i++) l.upsertFont(face(`Deck ${i}`, `d${d}x${i}`, { scope: `p${d}` }));
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      // before (one table, filtered after parsing): 410 rows parsed for each of these calls
+      expect(l.scopedFonts('p42')).toHaveLength(4);
+      expect(parse).toHaveBeenCalledTimes(4);
+      parse.mockClear();
+      expect(l.libraryFonts()).toHaveLength(10);
+      expect(l.listFonts()).toHaveLength(10);
+      expect(parse).toHaveBeenCalledTimes(20);
+    } finally {
+      parse.mockRestore();
     }
   });
 

@@ -138,7 +138,11 @@ holding the live tables.
 
 **CPU work** (`src/pool.ts`, `src/cpu.worker.ts`): ProPresenter decode (including its RTF), PPTX text
 extraction and font table parsing run on a worker-thread pool in the library process (`ORDO_CPU_WORKERS`,
-default 1). Each task has a timeout (pro7 15 min, pptx 2 min, font 15 s); a stuck or aborted task
+default 1). The tasks a running service asks of it (`SERVICE_TASKS`: a saved slide's picture keys, the check of a
+slide file a writer PUT) go ahead of every queued import task, in their own order; a running task is never
+interrupted, so an import (a deck's parse, its embedded faces' decodes) holds them up by one task at most (B3,
+deepen round 2; a GO is the live process's and never reaches the pool). Each task has a timeout (pro7 15 min,
+pptx 2 min, font 15 s); a stuck or aborted task
 terminates its worker and the next task gets a fresh one. Each worker has its own small heap (512 MB old
 generation, 64 MB young): a runaway parse fails within seconds inside its worker, with "… needs more
 memory than an import may use (512 MB) …", instead of growing the library process towards the container's
@@ -535,21 +539,24 @@ table cells (design/27 §10); it is not a library font, and outputs never receiv
 Deck-embedded faces (B3, 0.14.0; design/27 §10 M8): a PowerPoint import decodes the deck's `ppt/fonts` parts (EOT,
 MicroType Express, ODTTF or plain sfnt) on the CPU pool and stores each face as a `Font` row with `scope` (the
 presentation id) and `embed` (OS/2 fsType and the EOT subset flag), on a content-addressed file that two decks embedding
-the same face share. Only that presentation's slides use a scoped face (it comes first in their font chain, the
+the same face share. The rows live in their own table, `deck_fonts` (migration 17, `presentation_id` indexed), not in
+the library's `fonts`. Only that presentation's slides use a scoped face (it comes first in their font chain, the
 library face of the family next, per glyph); the Fonts tab, `DELETE /fonts/:id` (409 `embedded_font`) and every other
 presentation leave it alone. A goLive ships a scoped face only with its presentation. Deleting the presentation drops
 its rows and releases each file nothing else names; a duplicate (`POST /presentations?copyOf=<id>`) gets its own rows
 on the same files, copied before its first keys are made. At every start the library process drops scoped rows whose
-presentation no longer exists (an import cut short by a stop, or a rollback below). An import never changes the faces
-of a presentation in the live session.
+presentation no longer exists (an import cut short by a stop, or a rollback below) or whose file is gone. An import
+never changes the faces of a presentation in the live session.
 
-Rollback to 0.13.0 (downgrade note): the fields are optional and need no migration, so a 0.13.0 hub starts on a 0.14.0
-data folder. It strips `scope` and `embed` when it reads a row, so every deck-embedded face becomes a library face of its
-family for every presentation (a fidelity change, not data loss: a family such as "Calibri" that a deck embeds can then
-draw another deck's text). 0.13.0 also lets the Fonts tab delete such a face, and deleting a presentation leaves its
-faces behind. Upgrading again restores the scoping of the rows still there, and the start-up sweep drops those of
-presentations deleted meanwhile. To avoid the fidelity change, set `ORDO_EMBEDDED_FONTS=off` before rolling back,
-delete nothing, and roll forward later; with the switch off 0.14.0 itself already behaves as 0.13.0 for fonts.
+Rollback to 0.13.0 (downgrade note): migration 17 only adds the `deck_fonts` table, so a 0.13.0 hub starts on a 0.14.0
+data folder and never reads it. A deck's embedded faces are therefore invisible to 0.13.0: it does not list them, its
+Fonts tab cannot delete them, its upload or Google download of a family a deck embeds writes a library row and never
+replaces the deck's, and no deck draws with another deck's faces (every deck draws with the library's faces, as 0.13.0
+always did). Deleting a presentation on 0.13.0 leaves its faces behind, and the start-up sweep of 0.14.0 drops them.
+One case loses a face: 0.13.0 releases a file when it deletes a library face and nothing it knows names the file, so a
+library face on the very same bytes as a deck's face, deleted on 0.13.0, takes the deck's file with it; 0.14.0 then
+drops that row at start and the deck draws with the library's faces until it is imported again. Upgrading again
+restores every other row as it was.
 
 ## Auth
 

@@ -94,9 +94,51 @@ describe('deck-embedded faces on the page (B3 embedded fonts)', () => {
       fileUrl: (h) => `/api/v1/files/${h}`,
     });
     sync.sync([font('Calibri', 'lib-calibri'), scoped]);
-    expect(lists[0]!.find((f) => f.hash === 'p-calibri')?.scope).toBe('P');
-    expect(lists[0]!.find((f) => f.hash === 'lib-calibri')).not.toHaveProperty('scope');
+    // not before the editor opens the deck (deepen round 2: no deck's faces at sign-in)
+    expect(lists).toHaveLength(1);
+    expect(lists[0]!.map((f) => f.hash)).toEqual(['lib-calibri']);
+    sync.scope('P');
+    expect(lists[1]!.find((f) => f.hash === 'p-calibri')?.scope).toBe('P');
+    expect(lists[1]!.find((f) => f.hash === 'lib-calibri')).not.toHaveProperty('scope');
     expect(faces).toEqual(['Calibri /api/v1/files/lib-calibri']);
+  });
+
+  it('a deck’s faces reach the resolver when the editor opens it, not at sign-in (B3 perf, counted)', () => {
+    const counts: number[] = [];
+    let layout: Layout = 'regular';
+    const sync = createFontSync({
+      setThumbFonts: () => undefined,
+      resolverSync: (f) => counts.push(f.length),
+      layout: () => layout,
+      fileUrl: (h) => `/api/v1/files/${h}`,
+    });
+    // 10 library faces and 50 decks of 4 embedded faces
+    const list: Font[] = [];
+    for (let i = 0; i < 10; i++) list.push(font(`Lib ${i}`, `l${i}`));
+    for (let d = 0; d < 50; d++)
+      for (let i = 0; i < 4; i++) list.push({ ...font(`Deck ${i}`, `d${d}-${i}`), scope: `p${d}` } as Font);
+    sync.sync(list);
+    // before: 210 faces at sign-in
+    expect(counts).toEqual([10]);
+    sync.scope('p3');
+    sync.scope('p3');
+    sync.scope(undefined);
+    expect(counts).toEqual([10, 14]);
+    // compact: a deck opened there is remembered and added with the switch to regular
+    const c: number[] = [];
+    layout = 'compact';
+    const phone = createFontSync({
+      setThumbFonts: () => undefined,
+      resolverSync: (f) => c.push(f.length),
+      layout: () => layout,
+      fileUrl: (h) => `/api/v1/files/${h}`,
+    });
+    phone.sync(list);
+    phone.scope('p5');
+    expect(c).toEqual([]);
+    layout = 'regular';
+    phone.layoutChanged('regular');
+    expect(c).toEqual([14]);
   });
 
   it('the picker lists library families, plus the open deck’s own (and no other deck’s)', () => {

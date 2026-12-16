@@ -87,6 +87,14 @@ export const TASK_TIMEOUT_MS: Record<CpuTaskKind, number> = {
   'slide-file': 60_000,
   'prerender-keys': 60_000,
 };
+/**
+ * The tasks a running service asks of the library process (B3 embedded fonts f-bar-1, deepen round 2): the picture
+ * keys of a slide saved during a service and the check of a picture's slide file a writer PUT. They go ahead of every
+ * queued task of an import (a deck's parse, its embedded faces' decodes, a ProPresenter library), in their own order,
+ * so an import with large embedded faces never holds them up longer than the one task each worker is running. A GO
+ * itself is the live process's and never reaches this pool.
+ */
+export const SERVICE_TASKS: ReadonlySet<CpuTaskKind> = new Set<CpuTaskKind>(['prerender-keys', 'slide-file']);
 const IDLE_MS = 30_000;
 /**
  * Heap limits per worker: generous for any one task (a ProPresenter import is batched, imports.ts
@@ -193,7 +201,11 @@ export class CpuPool {
         };
       task.resolve = done(task.resolve);
       task.reject = done(task.reject);
-      this.queue.push(task);
+      if (SERVICE_TASKS.has(kind)) {
+        // ahead of the queued import tasks, behind the service's tasks already queued
+        const at = this.queue.findIndex((q) => !SERVICE_TASKS.has(q.kind));
+        this.queue.splice(at < 0 ? this.queue.length : at, 0, task);
+      } else this.queue.push(task);
       this.pump();
     });
   }

@@ -106,9 +106,9 @@ import { APP_VERSION } from './index.ts';
 // capabilities. The release's one bump to 0.14.0, the last commit of its pull request, covers it, and the integrator
 // records the merged digest after each merge.
 // B3 embedded fonts (track F), recorded at the UNCHANGED version 0.13.0: schemas.ts adds the optional Font.scope and
-// Font.embed (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them on a re-save and treats the face as a library
-// face, nothing lost). The release's one bump to 0.14.0, the last commit of its pull request, covers it; the integrator
-// records the merged digest after the merge.
+// Font.embed (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them; the hub keeps scoped rows in `deck_fonts`,
+// which 0.13.0 never reads, deepen round 2). The release's one bump to 0.14.0, the last commit of its pull request,
+// covers it; the integrator records the merged digest after the merge.
 // B5 (track E), recorded at the UNCHANGED version 0.13.0: schemas.ts adds the optional ImageObject.reflection and
 // ImageObject.innerShadow (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them on a re-save and draws the picture
 // plain, nothing else lost). The release's one bump, the last commit of its pull request, covers it; the integrator

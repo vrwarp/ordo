@@ -48,6 +48,23 @@ describe('embedded font parts decode into a sanitised face (B3 embedded fonts)',
     expect(metricTables(once).has('hmtx')).toBe(true);
   });
 
+  it('the file checksum is right: every 32-bit word of the file sums to 0xB1B0AFBA (deepen round 2: one pass)', () => {
+    const whole = (b: Uint8Array) => {
+      let sum = 0;
+      for (let i = 0; i < b.length; i += 4)
+        sum =
+          (sum +
+            (((b[i]! << 24) | ((b[i + 1] ?? 0) << 16) | ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0)) >>> 0)) >>>
+          0;
+      return sum;
+    };
+    for (const src of [ttf(), new Uint8Array(readFileSync(MONO))]) {
+      const out = writeSfnt(readSfntTables(src, 64), 64);
+      expect(out.length % 4).toBe(0);
+      expect(whole(out)).toBe(0xb1b0afba);
+    }
+  });
+
   it('an uncompressed EOT (v1, v2.1, v2.2) gives the sanitised TrueType file', () => {
     const want = writeSfnt(readSfntTables(ttf(), 64), 64);
     for (const version of [0x00010000, 0x00020001, 0x00020002] as const) {
