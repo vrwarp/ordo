@@ -78,3 +78,21 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
   a 3840 window holds a 3840 composite bitmap per pictured cue. Timings and arm N memory with moving slides are the
   next round's (deepen), as is the re-composite in place when a clip's slot arrives late.
 - `liveSetHolds` costs objects x live rect tests, in the hub's pool and the operator's workers, never on a live path.
+
+## As built: the first-load split (B2 item 1, Q99.a)
+
+- Q99.a asked to load the editor's Picture card and the readiness strip's picture slot lazily. Neither exists yet and
+  the picture service already loads lazily, so the owner accepted a substitute (OQ2): the library's Media tab
+  (`views/library/MediaTab.tsx`), the New song dialog (`views/library/NewSongDialog.tsx`) and the first-run hub setup
+  (`views/auth/SetupView.tsx`) are page-registry chunks (`pages.ts` `media`, `newSong`, `hubSetup`; not React.lazy).
+  Both regular profiles preload them at startup, so the venue PC's gate and an iPad open them with no "Loading…", as
+  before; a phone on the regular layout fetches them when first opened. What the editor, Import, the playlist editor
+  and the phone's Media view share with the tab moved, unchanged, to `views/library/mediaShared.tsx`.
+- Guards: `apps/operator/test/entry.test.ts` forbids those three, `services/upload.ts` and the picture UI and bake
+  store and services (`state/bake.ts`, `services/bake*.ts`, `PictureCard.tsx`, `PictureSlot.tsx`) from the entry's
+  static reach; `compactImports.test.ts` forbids the Media tab from the phone's chunk. The service worker precaches
+  the three chunks on every device that is not a phone, as every other built file (e2e split-full (e), (h)).
+- **Off switch.** A code split has no runtime switch that could put bytes back into the first load, and behaviour is
+  unchanged by construction, so there is none: the revert of commit b49102e is the off switch for the split (owner
+  OQ2). No setting, stored field, schema, protocol or version changes.
+- Operator initial 601,062 B (+7.6 % of its baseline) to 569,245 B (+1.9 %); regular total +5.3 kB (chunk overhead).

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { APP, reach, staticSpecifiers } from './importGraph.ts';
+import { APP, REPO, reach, staticSpecifiers } from './importGraph.ts';
 
 const OP = 'apps/operator/src/';
 /** What the entry must never reach (design/28 §3.1, §7). */
@@ -127,5 +127,15 @@ import {
         .replace(/\/\/.*$/gm, '');
       expect(code, f).not.toMatch(/\blazy\(/);
     }
+  });
+
+  it('ADR 0018 records the first-load split (B2 Q99.a, owner OQ2): no runtime switch, the revert is the off switch', () => {
+    const adr = readFileSync(join(REPO, 'docs/adr/0018-b2-moving-pictures.md'), 'utf8').replace(/\s+/g, ' ');
+    const at = adr.indexOf('## As built');
+    expect(at, 'an As built section').toBeGreaterThanOrEqual(0);
+    const built = adr.slice(at);
+    for (const word of ['Q99.a', 'OQ2', 'MediaTab.tsx', 'NewSongDialog.tsx', 'SetupView.tsx', 'entry.test.ts'])
+      expect(built, word).toContain(word);
+    expect(built).toMatch(/the revert (of [^.]*)?is the off switch/i);
   });
 });
