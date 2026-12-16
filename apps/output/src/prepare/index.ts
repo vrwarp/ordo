@@ -173,12 +173,17 @@ export const PAINTER_POLL_MS = 20;
 /**
  * The most device pixels of bent text (WordArt drawn through its picture, the boxes' area at the job's scale) a draw
  * that must be done now (a live job, a GO's hurried or rushed one) paints directly in its one draw turn. A bent text
- * costs about 10 ms a million device px drawn directly (three 96 px titles of 1600 x 280: 13-20 ms at 1920, 42-64 ms
- * at 3840, closing round), so past this the turn would pass design/27 §13's 50 ms task with the rest of the slide:
- * such a slide's bent texts are pictured first, one a turn of the prepare step, and the draw copies them. At or under
- * it they are drawn directly, as before (perf-4: a picture costs a bounds pass and a copy more than the paint).
+ * costs about 10-12 ms a million device px drawn directly (three 96 px titles of 1600 x 280, 1.34 million px at 1920:
+ * 13-20 ms p95; 5.4 million at 3840: 42-64 ms, closing round), so past about two million the turn would pass
+ * design/27 §13's 50 ms task with the rest of the slide: such a slide's bent texts are pictured first, one a turn of
+ * the prepare step, and the draw copies them. At or under it they are drawn directly, as before (perf-4: a picture
+ * costs a bounds pass and a copy more than the paint), so the GO's frame needs no extra turns: the bench slide at 1920
+ * is drawn in one turn (closing review: at the round's first bound of 1,048,576 it took three picture turns and a copy,
+ * about 52 ms to its frame against about 14 ms direct). Pictured at 3840 the GO's frame takes the picture turns and
+ * the copy (bench sum, not an arm run: 46-68 ms of pictures plus a 26 ms first draw, about 94 ms; 44-61 ms direct in
+ * one turn), under the GO hold bound (HOLD_BOUND_MS, 183.3 ms).
  */
-export const LIVE_BENT_DIRECT_PX = 1_048_576;
+export const LIVE_BENT_DIRECT_PX = 2_097_152;
 
 /** The device px of the boxes of the bent texts among `objects` (their painter pictures them) at `scale`. */
 export function bentTextPixels(objects: readonly unknown[], scale: number): number {

@@ -503,6 +503,27 @@ describe('the shape drawers step: WordArt pictured ahead (B3 WordArt, deepen rou
     expect(log).not.toContain('slice');
   });
 
+  it('LIVE_BENT_DIRECT_PX: the bench WordArt slide is drawn directly at 1920 (13-20 ms p95) and pictured at 3840 (42-64 ms direct) (closing review)', async () => {
+    // bench/cases/wordart.ts: three 96 px titles of 1600 x 280. Direct paint costs about 10-12 ms a million device px
+    // (closing round bench), so the bound sits where a direct paint keeps about half of design/27 §13's 50 ms task
+    // for the rest of the slide; under it a GO's frame needs no extra picture turns.
+    const titles = [0, 1, 2].map((i) => ({
+      ...text(`t${i}`, 'textArchUp'),
+      box: { x: 160, y: 60 + i * 330, w: 1600, h: 280, rotation: 0 },
+    }));
+    pictured();
+    // The painter loaded (as by an earlier job): its bent texts are pictured ones.
+    await shapeDrawers.run(
+      { slides: [{ id: 'b', objects: titles } as unknown as Slide], scale: 1 },
+      host({}),
+    );
+    expect(bentTextPixels(titles, 1)).toBe(3 * 1600 * 280);
+    expect(bentTextPixels(titles, 1)).toBeLessThanOrEqual(LIVE_BENT_DIRECT_PX);
+    expect(bentTextPixels(titles, 2)).toBeGreaterThan(LIVE_BENT_DIRECT_PX);
+    // 2560 x 1440 (scale 4/3): about 2.4 million px, pictured.
+    expect(bentTextPixels(titles, 4 / 3)).toBeGreaterThan(LIVE_BENT_DIRECT_PX);
+  });
+
   it('a job that must draw now pictures its bent texts, one a turn, when they pass LIVE_BENT_DIRECT_PX at its scale (closing round)', async () => {
     pictured();
     const big = (id: string, warp: string) => ({
