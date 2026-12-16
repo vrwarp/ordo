@@ -902,8 +902,12 @@ export function slidePlan<T>(
  * under it: its soft edge weighs `preparedSoftEdge`, as a shadow layer does (the 2026-11-13 review: at 8, a
  * ProPresenter slide of two full-frame feathered photos drew the second without its feather, and health
  * rated a feathered photo 'heavy', 46.5 ms estimated at 3840 against 14-19 ms measured).
+ *
+ * A picture's reflection (B5 Part B) weighs `reflection` (2): its layer is reduced only to `BLUR_MAX_PIXELS`, not
+ * by a blur as a shadow's is, so a slide area of it cost about twice a shadow's (bench:picfx, 2026-12-16: a
+ * full-width reflected photo cold 34 against 17 ms a slide area at 1920, 71 against 28 ms at 3840).
  */
-export const EFFECT_COST = { slide: 10, softEdge: 8, preparedSoftEdge: 1 } as const;
+export const EFFECT_COST = { slide: 10, softEdge: 8, preparedSoftEdge: 1, reflection: 2 } as const;
 
 /** The fields of a shape `effectArea` reads. */
 export interface EffectedObject {
@@ -915,7 +919,10 @@ export interface EffectedObject {
   readonly softEdge?: number | undefined;
   /** B5 Part B, pictures: a layer over the box (weight 1). */
   readonly innerShadow?: { readonly blur: number } | undefined;
-  /** B5 Part B, pictures: a layer below the box, `dist` + `endPos` of its height, grown by its blur (weight 1). */
+  /**
+   * B5 Part B, pictures: a layer below the box, `dist` + `endPos` of its height, grown by its blur (weight
+   * `EFFECT_COST.reflection`).
+   */
   readonly reflection?: { readonly dist: number; readonly blur: number; readonly endPos: number } | undefined;
 }
 
@@ -932,7 +939,8 @@ export function effectArea(o: EffectedObject, drawn?: Bounds, prepared = false):
   if ((!weight && !o.reflection) || !o.box) return 0;
   const fin = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   const box = { x: fin(o.box.x), y: fin(o.box.y), w: Math.abs(fin(o.box.w)), h: Math.abs(fin(o.box.h)) };
-  // B5 Part B: the reflection's own layer (`picture-effects.ts` `drawReflection`), below the box, weight 1.
+  // B5 Part B: the reflection's own layer (`picture-effects.ts` `drawReflection`), below the box, weight
+  // `EFFECT_COST.reflection`.
   let mirrored = 0;
   if (o.reflection) {
     const top = box.h + Math.abs(fin(o.reflection.dist));
@@ -946,7 +954,7 @@ export function effectArea(o: EffectedObject, drawn?: Bounds, prepared = false):
       },
       { box: { ...box, rotation: fin(o.box.rotation) }, flipH: false, flipV: false },
     );
-    mirrored = Math.min(MAX_LAYER_AREA, canvasArea(under, reach) / SLIDE_AREA);
+    mirrored = Math.min(MAX_LAYER_AREA, canvasArea(under, reach) / SLIDE_AREA) * EFFECT_COST.reflection;
   }
   if (!weight) return mirrored;
   const b: Bounds = drawn ?? { x0: 0, y0: 0, x1: box.w, y1: box.h };

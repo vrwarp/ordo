@@ -196,7 +196,10 @@ const RECORDED = {
   // byte) and for the source path (picture-effects.ts), its frame off the layer; effects.ts counts the layers
   // picture*.ts make (`countEffectWork`). Only a picture with an inner shadow draws otherwise, and no released build
   // ever stored one. Recorded on the track's branch (dp/E).
-  digest: 'be318e86fae5638e75265174c926293d1a04222746687955d6afd44ef012705b',
+  // The same round: geom/cost.ts weighs a reflection's layer `EFFECT_COST.reflection` (2) in the effect budget. Only
+  // a slide whose reflections reach the budget draws otherwise (later effects dropped sooner); no released build
+  // stored a reflection. Recorded on dp/E.
+  digest: '85b7b2850aef5e993364221fda057092aa502379d184b76b30c62c280e9a0313',
 };
 
 /** The source without comments and layout. */
