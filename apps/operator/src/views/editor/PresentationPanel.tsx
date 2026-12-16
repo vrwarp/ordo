@@ -1,12 +1,4 @@
-import {
-  type Arrangement,
-  canConvertToSong,
-  convertToSlides,
-  convertToSong,
-  newId,
-  type Presentation,
-  SONG_TOOLS_ON,
-} from '@ordo/domain';
+import { type Arrangement, canConvertToSong, newId, type Presentation, SONG_TOOLS_ON } from '@ordo/domain';
 import { useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -18,6 +10,7 @@ import { ReplaceOnAllSlides } from './BackgroundReplace.tsx';
 import { change } from './editorStore.ts';
 import { applyTheme, themeChangeCount } from './ops.ts';
 import { PptxReport } from './PptxReport.tsx';
+import { convertToSlidesAction, convertToSongAction } from './songActions.ts';
 
 /** Presentation metadata, theme, background, transition, loop timing and arrangements. */
 export function PresentationPanel({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
@@ -376,11 +369,7 @@ export function SongKindTools({ p }: { p: Presentation }) {
   if (p.kind === 'slides' && canConvertToSong(p))
     return (
       <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="convert">
-        <button
-          type="button"
-          className="small"
-          onClick={() => change((q) => convertToSong(q, newId), 'kind')}
-        >
+        <button type="button" className="small" onClick={convertToSongAction}>
           Convert to song
         </button>
         <span className="muted">
@@ -391,7 +380,7 @@ export function SongKindTools({ p }: { p: Presentation }) {
   if (p.kind === 'song' && p.source && FROM_DECK.has(p.source.kind))
     return (
       <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="slides">
-        <button type="button" className="small ghost" onClick={() => change(convertToSlides, 'kind')}>
+        <button type="button" className="small ghost" onClick={convertToSlidesAction}>
           Treat as slides
         </button>
       </div>

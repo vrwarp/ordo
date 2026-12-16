@@ -18,7 +18,8 @@ import {
   tryPasteSlidesFromClipboard,
 } from './actions.ts';
 import { buildSectionHeaderContextMenu, buildSlideCardContextMenu } from './editorContextMenu.ts';
-import { canSplitReveal, splitReveal } from './ops/song.ts';
+import { canSplitReveal } from './ops/song.ts';
+import { splitRevealAction } from './songActions.ts';
 import { toast } from '../../state/toasts.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import {
@@ -422,7 +423,7 @@ export function SlidesPanel({
                   onMerge={p.kind === 'song' ? () => edit((q) => mergeWithNext(q, sl.id)) : undefined}
                   onSplitReveal={
                     SONG_TOOLS_ON && canSplitReveal(sl)
-                      ? () => edit((q) => splitReveal(q, sl.id).p)
+                      ? () => !readOnly && splitRevealAction(sl.id)
                       : undefined
                   }
                   onResetToTheme={() =>

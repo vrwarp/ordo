@@ -30,7 +30,8 @@ import { BackgroundPicker } from './BackgroundPicker.tsx';
 import { composing } from './editorKeys.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import { LookPreviews } from './LookPreviews.tsx';
-import { REFLOW_MAX, REFLOW_MIN, reflowSong } from './ops/song.ts';
+import { REFLOW_MAX, REFLOW_MIN } from './ops/song.ts';
+import { reflowAction } from './songActions.ts';
 import { applyTheme, newSlideFor, resetSlideToTheme, type TextPiece, themeOf, updateSlide } from './ops.ts';
 import {
   caretPieces,
@@ -1252,12 +1253,7 @@ function ReflowLines({ p }: { p: Presentation }) {
         onChange={(e) => {
           const n = Number(e.target.value);
           if (!n) return;
-          let skipped = 0;
-          change((q) => {
-            const r = reflowSong(q, n);
-            skipped = r.skipped;
-            return r.p;
-          }, 'reflow');
+          const skipped = reflowAction(n);
           if (skipped)
             toast(
               `${skipped} section${skipped === 1 ? '' : 's'} kept as ${skipped === 1 ? 'it is' : 'they are'}: a slide in it has its own notes, cues, sound or look.`,
