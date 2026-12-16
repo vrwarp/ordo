@@ -69,6 +69,8 @@ describe.skipIf(!existsSync(ELCA))('a GO while an import decodes large embedded 
         ORDO_DEV_PIN: '111111:222222',
         ORDO_LOG_LEVEL: 'warn',
         ORDO_SINGLE_PROCESS: '',
+        // the free-space floor off, as in every test hub (floor-off.test.ts)
+        ORDO_MIN_FREE_GB: '0',
         ORDO_EMBEDDED_FONTS: 'on',
         ORDO_CPU_WORKERS: '1',
       },
