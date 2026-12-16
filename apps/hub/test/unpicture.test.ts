@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ImageObject, ShapeObject, Slide, SlideObject, TextObject } from '@ordo/domain';
 import { importDigest } from '../src/pptx/digest.ts';
+import { unedited } from '../src/pptx/reimport.ts';
 import { spliceUnpicture, unpictureTarget } from '../src/pptx/unpicture.ts';
 
 /**
@@ -97,8 +98,20 @@ describe('spliceUnpicture', () => {
     expect(r.slide.objects.slice(1).every((o) => !o.locked)).toBe(true);
     expect(r.placed).toBe('same');
     expect(r.shapes).toBe(2);
-    // The digest of the import's objects is the new slide's.
+    // The operator's slide was edited (its digest 'old' matches nothing): it stays edited, so a later Re-import
+    // keeps it, and the operator's edits, rather than regenerating it from the deck.
+    expect(r.slide.pptx!.digest).toBe('old');
+    expect(unedited(r.slide)).toBe(false);
+  });
+
+  it('an unedited slide stays unedited: its digest becomes that of the spliced objects', () => {
+    const before = cur();
+    before.pptx = { ...before.pptx!, digest: importDigest(before.objects) };
+    expect(unedited(before)).toBe(true);
+    const r = spliceUnpicture(before, fresh(), put, 'pic', opts);
+    if ('refused' in r) throw new Error(r.refused);
     expect(r.slide.pptx!.digest).toBe(importDigest(r.slide.objects));
+    expect(unedited(r.slide)).toBe(true);
   });
 
   it('a moved picture: its shapes follow the move', () => {

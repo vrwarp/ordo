@@ -15,7 +15,7 @@ import { type EasyOptions, PICTURE_COUNTS, planRecord } from '@ordo/domain/prere
 import type { PptxReimportReq, PptxUnpictured } from '@ordo/protocol';
 import type { PutBackResult } from '@ordo/pptx-scene';
 import { GEOM_COST } from '@ordo/renderer/geom/cost.ts';
-import { importDigest } from './digest.ts';
+import { digestMatches, importDigest } from './digest.ts';
 
 /** Why a picture stays a picture (`PptxReimportResult.unpictured`). */
 export type UnpictureRefusal = Extract<PptxUnpictured, { refused: string }>['refused'];
@@ -96,8 +96,9 @@ function pointsOf(o: SlideObject, geomPoints: (ref: string) => number | undefine
  * The stored slide `cur` with its picture `objectId` replaced by the put-back objects `put.ids` of the fresh slide
  * `fresh` (one deck slide converted again with `EmitOptions.rasterPutBack`), at the picture's z position: every other
  * object of `cur`, and the slide's own settings, as they are. Ids the slide already uses are made new, and the run's
- * group numbers are moved past the slide's own. Then the slide is parsed, its import digest written again, and its
- * pre-render record planned (`opts.record`), as a re-import's `rebuild` does. Refused, nothing changed: `gone` (no
+ * group numbers are moved past the slide's own. Then the slide is parsed, its import digest written again (only for a
+ * slide unedited since its import: an edited one keeps its old digest and stays edited), and its pre-render record
+ * planned (`opts.record`), as a re-import's `rebuild` does. Refused, nothing changed: `gone` (no
  * such picture), `whole` (stored as its picture file), `limit` (Q91), `changed` (no run of the fresh conversion is the
  * picture's, or an object is missing), `objects` or `points` (OQ5).
  */
@@ -176,7 +177,11 @@ export function spliceUnpicture(
   const parsed = Slide.safeParse(next);
   if (!parsed.success) return { refused: 'changed' };
   const out = opts.record ? planRecord(parsed.data, opts.record) : parsed.data;
-  if (out.pptx) out.pptx = { ...out.pptx, digest: importDigest(out.objects) };
+  // A slide unedited since its import stays so (its digest is the spliced objects'). An edited one keeps its old
+  // digest, which matches nothing once the picture is gone: it stays edited, so a later Re-import keeps it and the
+  // operator's edits instead of regenerating it from the deck.
+  if (out.pptx && digestMatches(cur.objects, cur.pptx?.digest))
+    out.pptx = { ...out.pptx, digest: importDigest(out.objects) };
   return { slide: out, shapes: put.shapes, placed };
 }
 
