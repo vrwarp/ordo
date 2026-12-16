@@ -5,6 +5,7 @@ import type { Font } from '@ordo/domain';
 import { FontResolver, installFontEnv } from '@ordo/renderer/text/fonts.ts';
 import { useEffect, useState } from 'react';
 import { currentLayout, type Layout, onLayoutChange } from '../lib/layout.ts';
+import { createScopedFaces } from '../lib/scopedFaces.ts';
 import { thumbs } from './thumbs.ts';
 
 /**
@@ -42,10 +43,14 @@ export type FontSyncDeps = {
 export function createFontSync(deps: FontSyncDeps): {
   sync(fonts: Font[]): void;
   layoutChanged(l: Layout): void;
+  /** The editor opened presentation `id`: its deck-embedded faces join the page's resolver (B3, lib/scopedFaces.ts). */
+  scope(id: string | undefined): void;
 } {
   const added = new Set<string>();
   let last: Font[] | undefined;
-  const onPage = (fonts: Font[]) => {
+  // The page's resolver gets the library's faces and those of the decks the editor has opened (never every deck's
+  // at sign-in); the thumbnail worker gets the whole list and reads a deck's faces with its first thumbnail.
+  const resolverFaces = createScopedFaces<Font>((fonts) =>
     deps.resolverSync?.(
       fonts.map((f) => ({
         family: f.family,
@@ -54,7 +59,10 @@ export function createFontSync(deps: FontSyncDeps): {
         hash: f.file.hash,
         ...(f.scope ? { scope: f.scope } : {}),
       })),
-    );
+    ),
+  );
+  const onPage = (fonts: Font[]) => {
+    resolverFaces.list(fonts);
     if (!deps.addDocumentFace) return;
     for (const f of fonts) {
       // A deck-embedded face never goes into the document under its family (it would draw every deck's CSS text).
@@ -77,6 +85,10 @@ export function createFontSync(deps: FontSyncDeps): {
     },
     layoutChanged(l) {
       if (l === 'regular' && last) onPage(last);
+    },
+    scope(id) {
+      // On the compact layout the page's resolver has no list yet: the deck is remembered for a switch to regular.
+      resolverFaces.want(id);
     },
   };
 }
@@ -112,6 +124,7 @@ export function syncFonts(fonts: Font[]): void {
  * as it renders a deck, before its canvas draws (layouts memoised per environment are laid out again).
  */
 export function setEditorFontScope(id: string | undefined): void {
+  fontSync.scope(id);
   if (resolver) installFontEnv(resolver.scoped(id ?? ''));
 }
 
