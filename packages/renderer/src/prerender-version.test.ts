@@ -210,7 +210,10 @@ const RECORDED = {
   // the ink there). Only a text object with a `warp` is concerned, and no released build stored one. sprite.ts gives
   // such an object a finite reach (`paintedReach`) instead of the whole frame: a tight sprite draws the same calls at
   // a whole-pixel offset (the picture found there is the same one).
-  digest: '248996ad726e006823224b6a0fb5e69a5db42e489d66f0060d30b514fa1e9176',
+  // Then B3 deepen round 2 (track F, same pixels, PRERENDER_VERSION unchanged): the bake registers the library's faces
+  // and only the job's own deck's embedded faces (bakeJob.ts `syncFonts(job.fontScope)`), not every deck's. A face
+  // scoped to another deck never resolved for this slide, so every slide draws the same calls with the same faces.
+  digest: '79e7c5e1de1c9272b6fbd10e591c1941d26878cdb105da5434f93fa956bab8d1',
 };
 
 /** The source without comments and layout. */
