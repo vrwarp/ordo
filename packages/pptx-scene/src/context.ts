@@ -2,6 +2,7 @@
  * What every per-slide reader receives: the package, the deck, the slide's parsed parts, its theme and its
  * colour context. Shared by all work items; change it only by adding fields.
  */
+import { isWordArtPreset } from '@ordo/domain/wordart.ts';
 import { type ColorCtx, colorContext } from './color.ts';
 import { type DeckInfo, type SlideParts, type SlideRef, slideParts } from './deck.ts';
 import type { Frame } from './ir.ts';
@@ -68,6 +69,28 @@ export interface SlideCtx {
   rasters?: 'plan' | 'detect';
   /** The census sweep (`ParseOptions.rasterPoints`): the point count past which a custom-path shape is a candidate. */
   rasterPoints?: number;
+  /**
+   * B3 WordArt: whether the import writes a text's warp (`ParseOptions.m9Writes` has 'warp', which `WORDART_ON`
+   * decides through `version.ts` `heldBack`). Then a known preset is native (`TextObject.warp`, drawn bent); else
+   * a warped body is residual as before (LibreOffice's art, or plain text). Undefined: residual.
+   */
+  warps?: boolean;
+  /**
+   * B5 Part B: whether the import writes a picture's reflection and inner shadow (`ParseOptions.m9Writes` has
+   * 'picReflection' / 'picInnerShadow', which `PICTURE_FX_ON` decides through `version.ts` `heldBack`). Then the walk
+   * reads them onto the picture and the classifier no longer rates them approx; else both stay approx, not drawn.
+   */
+  picReflection?: boolean;
+  picInnerShadow?: boolean;
+}
+
+/**
+ * Whether a warped body of `preset` is drawn natively (B3 WordArt): the import writes warps (`SlideCtx.warps`)
+ * and the preset is one of the 40 (`isWordArtPreset`). Otherwise it is residual, as before: LibreOffice's art, or
+ * plain text without LibreOffice. The walk and the classifier ask the same question.
+ */
+export function nativeWarp(ctx: Pick<SlideCtx, 'warps'>, preset: string | undefined): boolean {
+  return ctx.warps === true && isWordArtPreset(preset);
 }
 
 /** Where an element comes from in the inheritance chain. */
@@ -90,7 +113,17 @@ export function slideContext(
   frame: Frame,
   ref: SlideRef,
   log: Log,
-  extra: Pick<SlideCtx, 'pictureSize' | 'mediaKind' | 'fontFace' | 'rasters' | 'rasterPoints'> = {},
+  extra: Pick<
+    SlideCtx,
+    | 'pictureSize'
+    | 'mediaKind'
+    | 'fontFace'
+    | 'rasters'
+    | 'rasterPoints'
+    | 'warps'
+    | 'picReflection'
+    | 'picInnerShadow'
+  > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
   const theme = readTheme(parts.theme);
@@ -125,5 +158,8 @@ export function slideContext(
     ...(extra.fontFace ? { fontFace: extra.fontFace } : {}),
     ...(extra.rasters ? { rasters: extra.rasters } : {}),
     ...(extra.rasters && extra.rasterPoints !== undefined ? { rasterPoints: extra.rasterPoints } : {}),
+    ...(extra.warps ? { warps: true } : {}),
+    ...(extra.picReflection ? { picReflection: true } : {}),
+    ...(extra.picInnerShadow ? { picInnerShadow: true } : {}),
   };
 }

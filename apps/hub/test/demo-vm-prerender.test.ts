@@ -5,13 +5,13 @@
  * slides kept whole at import, pptx-whole-import.test.ts T4). The service-worker hub (`?hub=legacy`, apps/demo/src/hub.ts)
  * has no picture store or routes and keeps answering off.
  */
-import { PRERENDER_ON } from '@ordo/domain/prerender.ts';
+import { PRERENDER_ANCHORED, PRERENDER_ON } from '@ordo/domain/prerender.ts';
 import type { HubCapabilities } from '@ordo/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { handle } from '../../demo/src/hub.ts';
 import { VM_GUEST } from '../../demo/src/vm-config.ts';
 import { localResolveCaps } from '../../operator/src/core/localResolve.ts';
-import { prerenderConfig } from '../src/config.ts';
+import { prerenderConfig, prerenderMovingConfig } from '../src/config.ts';
 import { EDIT_PIN, login, startHub, type TestHub } from './helpers.ts';
 
 let hub: TestHub | undefined;
@@ -32,10 +32,16 @@ describe('the demo VM hub and the switch (Q120)', () => {
     const env: Record<string, string> = VM_GUEST.env;
     hub = await startHub({
       prerender: prerenderConfig(env.ORDO_PRERENDER),
+      prerenderMoving: prerenderMovingConfig(env.ORDO_PRERENDER_MOVING),
       libreoffice: { mode: 'off', exe: '' },
     } as never);
     const caps = await (await login(hub.url, EDIT_PIN)).json<HubCapabilities>('/capabilities');
-    expect(caps.prerender).toEqual({ state: PRERENDER_ON ? 'on' : 'off', setting: 'auto' });
+    expect(env.ORDO_PRERENDER_MOVING).toBeUndefined();
+    expect(caps.prerender).toEqual({
+      state: PRERENDER_ON ? 'on' : 'off',
+      setting: 'auto',
+      moving: PRERENDER_ON && PRERENDER_ANCHORED ? 'on' : 'off',
+    });
     expect(caps.libreoffice.state).not.toBe('available');
   });
 

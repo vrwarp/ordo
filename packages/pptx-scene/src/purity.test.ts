@@ -18,7 +18,8 @@ import { describe, expect, it } from 'vitest';
  * custGeom means in the converter what it means when drawn, and costs what it costs; those
  * import nothing at run time but each other and the pure domain modules. Since M9 also the renderer's sfnt
  * reader and cmap (`@ordo/renderer/text/sfnt`, moved there from `metrics.ts`), which import nothing at run
- * time but each other.
+ * time but each other. B2-B5's converter switches (`wordart.ts`, `songtools.ts`, `pictureFx.ts`: one constant each,
+ * read by `version.ts` `converterVersion`) are pure domain modules too.
  */
 const PURE_DOMAIN = [
   'bullets.ts',
@@ -28,6 +29,9 @@ const PURE_DOMAIN = [
   'palette.ts',
   'pathdata.ts',
   'readable.ts',
+  'wordart.ts',
+  'songtools.ts',
+  'pictureFx.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',

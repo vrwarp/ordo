@@ -7,7 +7,8 @@
  * The plan's known groups are added by the tracks that decide them:
  * - slides that still fall to the `plain` level of the budget ladder (text-heavy, decision 14; `ladder`);
  * - holo-gradients slide 16, if its cold time is not fixed (decision 8; `decor-render`);
- * - warp presets LibreOffice draws with its own geometry (`warp-paint`, `warp-exceptions.ts`);
+ * - warp presets LibreOffice draws with its own geometry (B3 WordArt, `warp-exceptions.ts`): not listed by deck but
+ *   by rule, `slideExceptionMarks` (`WARP_LO_REASON`), from the slide's warp features;
  * - cache-less SmartArt frames, where LibreOffice's own layout engine is the reference (`dgm-core`).
  *
  * A run (`main.ts`) hashes every deck, writes `sha256` per deck and, on each slide an entry names, `exception`
@@ -93,6 +94,37 @@ export function exceptionMarks(
   const e = exceptionFor(sha256, slide, list);
   if (!e) return {};
   return { exception: e.reason, ...(e.gate === 'all' ? { exceptionGate: 'all' as const } : {}) };
+}
+
+/**
+ * The reason of the WordArt rule (B3; owner OQ6 default): a slide the hub draws native whose only warps are ones
+ * LibreOffice draws with its own geometry, not ECMA-376's (the painter follows ECMA-376, as PowerPoint does), so the
+ * before-hub reference (LibreOffice's art of the warp) is not the one to meet. Recovery: round B3a-c1.
+ */
+export const WARP_LO_REASON =
+  "WordArt warp LibreOffice draws with its own geometry (geom-gen warp-exceptions.ts: Arch Up, Arch Down, Circle, Button, Inflate Top); the painter follows ECMA-376, so LibreOffice's art is not the reference (B3a-c1)";
+
+/** What `slideExceptionMarks` reads of a slide: its classes and the features of its own XML. */
+export type ExceptionSlide = { class?: string; hub?: string; xmlFeatures?: readonly string[] };
+
+/**
+ * The marks of a slide: a named exception (`exceptionMarks`) first; else the WordArt rule: a slide the hub draws
+ * native (`hub`, else `class`) whose warps are all among LibreOffice's five (`textWarp:loDiffers` and neither
+ * `textWarp:loMatches` nor `textWarp:unknown`, features/warp.ts) is excepted against before-hub only ('hub').
+ */
+export function slideExceptionMarks(
+  sha256: string,
+  slide: number,
+  s: ExceptionSlide,
+  list: readonly NamedException[] = EXCEPTIONS,
+): { exception?: string; exceptionGate?: 'all' } {
+  const named = exceptionMarks(sha256, slide, list);
+  if (named.exception !== undefined) return named;
+  const f = new Set(s.xmlFeatures ?? []);
+  const native = (s.hub ?? s.class) === 'native';
+  if (native && f.has('textWarp:loDiffers') && !f.has('textWarp:loMatches') && !f.has('textWarp:unknown'))
+    return { exception: WARP_LO_REASON };
+  return {};
 }
 
 /** The SHA-256 of a file, hex, read as a stream. */

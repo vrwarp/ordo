@@ -460,7 +460,40 @@ export class FontResolver implements FontEnv {
   }
 
   font(req: FaceRequest): string {
-    if (this.#blank) return this.#bakeFont(req);
+    return this.#fontIn(req, '');
+  }
+
+  /** Views of this resolver for one presentation's deck-embedded faces (`scoped`), one per scope. */
+  readonly #scopes = new Map<string, FontEnv>();
+
+  /**
+   * The font environment of one presentation (B3 embedded fonts): its deck-embedded faces (`FontFile.scope`) come
+   * first in every font string, then exactly what `font` builds (live or bake profile), so a character a subset
+   * face lacks falls through to the library's face of the family. One stable object per scope (layouts memoised by
+   * environment stay valid), sharing this resolver's `generation`. `scoped('')` is the resolver itself.
+   */
+  scoped(scope: string): FontEnv {
+    if (!scope) return this;
+    let env = this.#scopes.get(scope);
+    if (!env) {
+      const self = this;
+      env = {
+        font: (req: FaceRequest) => self.#fontIn(req, scope),
+        get generation() {
+          return self.generation;
+        },
+        metricMatch: (family: string, fallbacks: readonly string[]) => {
+          const own = self.#active(family, scope);
+          return own ? !own.substitute : self.metricMatch(family, fallbacks);
+        },
+      };
+      this.#scopes.set(scope, env);
+    }
+    return env;
+  }
+
+  #fontIn(req: FaceRequest, scope: string): string {
+    if (this.#blank) return this.#bakeFont(req, scope);
     const out: string[] = [];
     const seen = new Set<string>();
     const push = (css: string) => {
@@ -473,6 +506,8 @@ export class FontResolver implements FontEnv {
       const name = this.#name(family, '');
       if (name) push(quoteFamily(name));
     };
+    const own = scope && req.family ? this.#name(req.family, scope) : undefined;
+    if (own) push(quoteFamily(own));
     const exact = req.family ? this.#name(req.family, '') : undefined;
     if (exact) push(quoteFamily(exact));
     for (const f of req.fallbacks) pushLoaded(f);
@@ -489,10 +524,16 @@ export class FontResolver implements FontEnv {
    * fallbacks, the loaded default face and the blank face last; never the raw family, never the legacy tail.
    * Records what it looked at (`bakeReport`).
    */
-  #bakeFont(req: FaceRequest): string {
+  #bakeFont(req: FaceRequest, scope: string): string {
     const out: string[] = [];
     const rec = this.#bake;
     let own = 0;
+    // The presentation's embedded face of the family first (B3): it counts as the family's own.
+    const embedded = scope && req.family ? this.#name(req.family, scope) : undefined;
+    if (embedded) {
+      out.push(quoteFamily(embedded));
+      own++;
+    }
     const take = (f: string): boolean => {
       const k = f.trim().toLowerCase();
       if (!k) return false;
@@ -744,5 +785,25 @@ export class FontResolver implements FontEnv {
       },
       Math.max(0, due - this.#now()),
     );
+  }
+}
+
+/**
+ * Run a slide's synchronous measure and draw with the deck-embedded faces of presentation `scope` (B3 embedded fonts):
+ * the installed resolver's `scoped(scope)` view is installed for `fn` only and the previous environment restored
+ * after, even when `fn` throws. No scope, or an environment that is not a resolver (`LEGACY_FONT_ENV`): `fn` runs
+ * as it is. `fn` must be synchronous: a promise would let another job draw with this scope in its await gap.
+ */
+export function withFontScope<T>(scope: string | undefined, fn: () => T): T {
+  const env = installed;
+  const view = scope && env instanceof FontResolver ? env.scoped(scope) : env;
+  installed = view;
+  try {
+    const v = fn();
+    if (v !== null && typeof v === 'object' && typeof (v as { then?: unknown }).then === 'function')
+      throw new Error('withFontScope runs synchronous drawing only');
+    return v;
+  } finally {
+    installed = env;
   }
 }

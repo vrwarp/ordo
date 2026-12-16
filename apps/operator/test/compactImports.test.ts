@@ -27,6 +27,10 @@ const FORBIDDEN: { why: string; test: (m: string) => boolean }[] = [
     test: (m) => ['surfaces', 'outputs', 'programView'].some((s) => m === `${OP}services/${s}.ts`),
   },
   { why: 'Konva', test: (m) => m === 'pkg:konva' || m === 'pkg:react-konva' },
+  {
+    why: 'the library media tab (a phone gets MediaPreview from mediaShared only)',
+    test: (m) => m === `${OP}views/library/MediaTab.tsx`,
+  },
 ];
 
 function compactModules(): string[] {

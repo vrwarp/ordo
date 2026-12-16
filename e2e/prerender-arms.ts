@@ -120,7 +120,53 @@ type OrdoWin = {
   };
 };
 
+/**
+ * B2 perf round 2 (plan §6 "B2 moving (P)": arm J/K-style timings and arm N memory with a moving slide): with
+ * ARMS_MOVING=1 every arm slide also carries a step text box, its live set, so each GO takes a COMPOSITE (the step
+ * box drawn over the picture, ADR 0018) through the same race, and the hub runs with ORDO_PRERENDER_MOVING=on. A
+ * test-only diagnostic switch, OFF by default: unset (CI, the gate), the decks and verdicts are B1's as before.
+ */
+const MOVING = process.env.ARMS_MOVING === '1';
+
+/**
+ * Closing round (before 0.14.0: arm N's O34 memory at 3840 with WordArt and perf-2's kept shared file): with
+ * ARMS_WORDART=1 (needs ARMS_MOVING=1) the step box is bent (Wave 1) and two bent titles (Arch Up, Inflate) join it in
+ * the live set, above the pictured text and clear of it, so every composite draws three bent texts at the window's size
+ * (each one's picture made ahead by an armed composite, kept in the sprite cache's 'warp' share). With ARMS_SHARED=1
+ * each two neighbouring slides are seeded with the same picture file (a split reveal's steps over one still), so a
+ * composite's file is `pictureShared` and the asset worker keeps it decoded for the next one (perf-2). Test-only
+ * diagnostic switches, OFF by default: unset (CI, the gate), the decks and verdicts are as before.
+ */
+const WORDART = process.env.ARMS_WORDART === '1';
+const SHARED = process.env.ARMS_SHARED === '1';
+if (WORDART && !MOVING)
+  throw new Error('ARMS_WORDART=1 needs ARMS_MOVING=1 (the bent texts are the live set)');
+
+/** ARMS_WORDART: a bent title of slide `s` at `y`, live (drawn over the picture by each composite). */
+function bentTitle(s: number, n: number, y: number, preset: string) {
+  return {
+    id: `pw${s}_${n}`,
+    type: 'text',
+    box: { x: 160, y, w: 1600, h: 150, rotation: 0 },
+    text: `Bent title ${n + 1} of slide ${s + 1}`,
+    style: { ...DEFAULT_LYRIC_STYLE, fontSizePx: 72 },
+    opacity: 1,
+    warp: { preset },
+  };
+}
+
 function pictured(s: number) {
+  const steps = {
+    id: `pst${s}`,
+    type: 'text',
+    box: { x: 120, y: 820, w: 1680, h: 200, rotation: 0 },
+    text: `Step one of slide ${s + 1}\nStep two`,
+    paras: [{}, { hidden: true }],
+    style: { ...DEFAULT_LYRIC_STYLE },
+    opacity: 1,
+    ...(WORDART ? { warp: { preset: 'textWave1' } } : {}),
+  };
+  const bent = WORDART ? [bentTitle(s, 0, 20, 'textArchUp'), bentTitle(s, 1, 175, 'textInflate')] : [];
   return {
     id: `ps${s}`,
     objects: [
@@ -132,9 +178,12 @@ function pictured(s: number) {
         style: { ...DEFAULT_LYRIC_STYLE },
         opacity: 1,
       },
+      ...(MOVING ? [steps] : []),
+      ...bent,
     ],
-    // A pre-rendered slide with no live set: the screens show its picture (design/29 §1.6).
-    prerender: { why: ['count'], live: [] },
+    // A pre-rendered slide with no live set: the screens show its picture (design/29 §1.6). ARMS_MOVING: the step box
+    // (ARMS_WORDART: and the bent titles).
+    prerender: { why: ['count'], live: MOVING ? [steps.id, ...bent.map((b) => b.id)] : [] },
   };
 }
 
@@ -257,6 +306,32 @@ function gapCheck(s: Snap, arm: string, faultFree: boolean): void {
   expect(j.fail, `O11 ${arm}`).toEqual([]);
 }
 
+/**
+ * Closing round (3): the picture jobs' runs on the asset thread (the link trace's 'slice' records of `sliceOf` 'run':
+ * one turn each), the longest of the live ones (sent with role 'live') and of all, against design/27 §13's 50 ms task.
+ * A report line (the arms' 3840 timing is report-only, O32). NOT among them: a B2 composite's draw turn. It ends after
+ * its job has left the picture queue (sink, then settled), and picture-decode.ts posts a slice only while the job is
+ * running, so that turn is never traced; the line says so. The composite turn's guards are arm N's O11 warm beat gap
+ * and asset.worker.test.ts's counted composite test (closing.md (3) has its one-off measurement).
+ */
+function pictureTurns(s: Snap, arm: string): string {
+  const live = new Set(
+    s.trace.records
+      .filter((r) => r.kind === 'send' && r.jobKind === 'picture' && r.role === 'live')
+      .map((r) => `${r.key}#${r.job}`),
+  );
+  const runs = s.trace.records.filter(
+    (r) => r.kind === 'slice' && r.sliceOf === 'run' && r.from !== undefined && r.to !== undefined,
+  );
+  const ms = (r: LinkTraceRecord) => r.to! - r.from!;
+  const sorted = runs.map(ms).sort((a, b) => a - b);
+  const q = (f: number) =>
+    sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))]! : 0;
+  const liveRuns = runs.filter((r) => live.has(`${r.key}#${r.job}`)).map(ms);
+  const over = sorted.filter((x) => x > 50).length;
+  return `${arm}: picture job turns ${sorted.length}, p50 ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms, longest ${(sorted.at(-1) ?? 0).toFixed(1)} ms, over 50 ms ${over}; live (${liveRuns.length}) longest ${(liveRuns.length ? Math.max(...liveRuns) : 0).toFixed(1)} ms (composite draw turns not traced)`;
+}
+
 /** Options of one registration of the arms: which hub, its port, the describe's title. */
 export type ArmsOptions = { lo: boolean; port: number; title: string };
 
@@ -300,8 +375,12 @@ export function pictureArms(o: ArmsOptions): void {
       hub = HubProcess.fresh(PORT);
       if (!o.lo) hub.env.ORDO_LIBREOFFICE = 'off';
       hub.env.ORDO_PRERENDER = 'on';
+      if (MOVING) hub.env.ORDO_PRERENDER_MOVING = 'on';
       await hub.start();
       api = await hubApi(PORT);
+      if (MOVING) console.log('ARMS_MOVING: every arm slide is a moving slide (a composite per GO)');
+      if (WORDART) console.log('ARMS_WORDART: three bent texts in every live set');
+      if (SHARED) console.log('ARMS_SHARED: each two neighbouring slides share one picture file');
       const health = await apiJson<{ prerender?: string; libreoffice?: unknown }>(api, 'health');
       if (health.prerender !== 'on') throw new Error(`hub /health prerender is ${health.prerender}, not on`);
       // The hub is the one the arm names: LibreOffice available on the LO hub, absent off it.
@@ -324,12 +403,15 @@ export function pictureArms(o: ArmsOptions): void {
         const r = await seedPicture(seedApi, deck.id, {
           size: 1920,
           slideId: `ps${s}`,
-          rgb: [(s * 53) % 200, 90, 150],
+          // ARMS_SHARED: slides 2k and 2k+1 on one file (the same bytes).
+          rgb: [((SHARED ? s - (s % 2) : s) * 53) % 200, 90, 150],
           noise: 0.35,
         });
         if (!r.ok) throw new Error(`seeding slide ${s}: ${r.status} ${r.message}`);
         seeded[s] = { key: r.key, file: r.file };
       }
+      if (SHARED)
+        console.log(`ARMS_SHARED: ${new Set(seeded.map((x) => x.file)).size} files for ${SLIDES} slides`);
       deckId = deck.id;
       const pl = await apiJson<{ id: string }>(api, 'playlists', {
         post: { name: 'B1 pictured', items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }] },
@@ -2136,6 +2218,7 @@ export function pictureArms(o: ArmsOptions): void {
                 const s = await snap(p, 'N');
                 noVerdict(s, t0);
                 gapCheck(s, 'arm N', true);
+                if (MOVING) console.log(pictureTurns(s, name));
                 c = classify(name, { s, t0, takenAt });
                 assertAllDrawn(c, name);
                 const mem = memBounds(samples, {

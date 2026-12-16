@@ -460,7 +460,9 @@ export function change(fn: (p: Presentation) => Presentation, key?: string): voi
     toast(refusal, 'warn');
     return;
   }
-  history.push(s.draft, key);
+  // A key coalesces on the open slide only: object ids repeat across slides (the steps of a split reveal share
+  // them, plan §4.2 fix 3), so typing on one step and then on the next is two undo steps, not one.
+  history.push(s.draft, key === undefined ? undefined : `${s.slideId ?? ''}\u0000${key}`);
   const dirty = isDraftDirty(s.base, next);
   useEditor.setState({ draft: next, dirty, canUndo: history.canUndo, canRedo: history.canRedo });
   syncActiveToSessions();

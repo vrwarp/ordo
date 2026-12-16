@@ -90,8 +90,9 @@ export interface EffectSource {
    */
   readonly look3d?: Look3dPlan;
   /**
-   * Draw the shadow and glow layers only, not the shape over them (an effect unit's 'layers', units.ts: the
-   * shape itself is drawn live over the unit, `drawGeomShape` 'body'). Only without a soft edge.
+   * Draw the shadow and glow layers only, not the shape over them (a picture's shadow under its reflection,
+   * `picture-effects.ts`: the picture is drawn over both after it). A soft edge shapes the layers (a feathered
+   * shape's shadow is feathered) and is not drawn itself.
    */
   readonly layersOnly?: boolean;
 }
@@ -147,6 +148,21 @@ const work = { full: 0, reduced: 0 };
 /** The effect canvases made so far, device pixels (`work`): take the difference across one draw. */
 export function effectWork(): { readonly full: number; readonly reduced: number } {
   return { full: work.full, reduced: work.reduced };
+}
+
+/**
+ * Device pixels another drawer drew at a cost like an effect canvas made at full resolution (the WordArt painter's
+ * picture made, or a bent text drawn directly: `text/warp.ts`): counted with the effect canvases, so health's estimate
+ * rates such a draw as heavy by its content, as it rates one that makes its effect sprites.
+ */
+export function noteHeavyDraw(w: number, h: number): void {
+  if (w > 0 && h > 0) work.full += w * h;
+}
+
+/** Counts a layer made outside this module (a picture's reflection or inner shadow, `picture*.ts`), in px. */
+export function countEffectWork(px: number, reduced: boolean): void {
+  if (reduced) work.reduced += px;
+  else work.full += px;
 }
 
 function sprite(w: number, h: number, reduced = false): OffscreenCanvasRenderingContext2D | undefined {
@@ -392,7 +408,7 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
       : undefined;
   const bytes = r.W * r.H * 4;
 
-  const layersOnly = src.layersOnly === true && !soft;
+  const layersOnly = src.layersOnly === true;
   const allKey = tagged(layersOnly ? 'layers' : 'all');
   let out = cached(allKey);
   let compose = !!out || bytes <= EFFECT_COMPOSITE_BYTES || opacity < 1;
@@ -455,7 +471,7 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
   // mask, which is cached as the layers are (an eroded, blurred silhouette made each raster cost about a
   // shadow's layer five times over at 4K).
   let softBody: OffscreenCanvasRenderingContext2D | undefined;
-  if (soft || src.isolated) {
+  if (!layersOnly && (soft || src.isolated)) {
     softBody = sprite(r.W, r.H);
     if (!softBody) return false;
     softBody.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);

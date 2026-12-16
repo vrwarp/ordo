@@ -21,6 +21,9 @@ export class RecPath implements PathSink {
   closePath(): void {
     this.ops.push('Z');
   }
+  rect(x: number, y: number, w: number, h: number): void {
+    this.ops.push(`M ${x} ${y}`, `L ${x + w} ${y}`, `L ${x + w} ${y + h}`, `L ${x} ${y + h}`, 'Z');
+  }
   addPath(p: RecPath): void {
     this.ops.push(...p.ops);
   }

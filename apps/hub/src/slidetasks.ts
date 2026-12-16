@@ -11,8 +11,14 @@
  *   key can never depend on drawing code (design/29 §1.2).
  */
 import { canonicalJson } from '@ordo/domain/palette.ts';
-import { type PictureInputs, pictureSource, prerenderKey, standbyId } from '@ordo/domain/prerender.ts';
-import type { Slide } from '@ordo/domain/schemas.ts';
+import {
+  liveSetHolds,
+  type PictureInputs,
+  pictureSource,
+  prerenderKey,
+  standbyId,
+} from '@ordo/domain/prerender.ts';
+import type { PresentationKind, Slide } from '@ordo/domain/schemas.ts';
 import { sha256Text } from '@ordo/domain/sha256.ts';
 import {
   SLIDE_FILE_LIMITS,
@@ -137,17 +143,42 @@ export type PrerenderKeysTaskInput = {
     pages?: Uint8Array[];
     /** The file each drawn picture decodes, by media id; null when the library lacks it. */
     media: Record<string, string | null>;
+    /** B2: the presentation's kind, for the lyric rule of `liveSetHolds` (Q25.a). */
+    kind?: PresentationKind;
+    /** The slide's presentation (B3: its deck-embedded faces count in its key, `PictureInputs.scope`). */
+    scope?: string;
   }[];
-  /** The library's faces, bundled ones included. */
-  fonts: { family: string; hash: string }[];
+  /** The library's faces, bundled ones included, and deck-embedded ones while ORDO_EMBEDDED_FONTS is on. */
+  fonts: { family: string; hash: string; scope?: string }[];
+  /**
+   * B2 (`movingOn`): true keys a slide whose inline record has a live set only while that set still fits it
+   * (`liveSetHolds`), else none (`skipped`). Absent or false: keyed as before B2 (the screens draw such a slide live
+   * whatever its rows: goLive lists none of them with the switch off, and an output before B2 refuses them).
+   */
+  moving?: boolean;
+  /**
+   * B3 WordArt and B5 Part B (plan §4.2 fix 6): false keys the warp drawn flat, or the picture drawn plain, as
+   * `drawnPart` does with the switch off. Absent: the build's switch (`WORDART_ON`, `PICTURE_FX_ON`).
+   */
+  wordart?: false;
+  pictureFx?: false;
 };
 
 export type PrerenderKeysTaskOutput = {
-  keys: ({ slideId: string; key: string; standbyId: string } | { slideId: string; error: string })[];
+  keys: (
+    | { slideId: string; key: string; standbyId: string }
+    | { slideId: string; error: string }
+    /** B2: a live-set record left without a key on purpose (a stale set, switch on): not a failure. */
+    | { slideId: string; skipped: 'moving' }
+  )[];
 };
 
 export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysTaskOutput {
-  const fonts = input.fonts.map((f) => ({ family: f.family, file: { hash: f.hash } }));
+  const fonts = input.fonts.map((f) => ({
+    family: f.family,
+    file: { hash: f.hash },
+    ...(f.scope ? { scope: f.scope } : {}),
+  }));
   const out: PrerenderKeysTaskOutput['keys'] = [];
   for (const s of input.slides) {
     try {
@@ -157,8 +188,23 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         const pages = (s.pages ?? []).map((b) => SlideFilePage.parse(JSON.parse(dec.decode(b))));
         full = slideFromFile(s.standIn, head, pages);
       }
-      const inputs: PictureInputs = { mediaFile: (id) => s.media[id] ?? undefined, fonts };
-      const src = pictureSource(full, s.standIn.prerender?.live ?? [], inputs);
+      const live = s.standIn.prerender?.live ?? [];
+      // B2: with the switch on, a live-set record is keyed only while the set fits the slide (an edit the editor did
+      // not re-plan can leave it stale; a slide file's set is `liveSet`'s, which may leave an anchor out): otherwise
+      // no key, so no row and no picture, never an error. A slide file is checked on the whole slide its pages hold,
+      // here in the pool, within the check's bound (FILE_OBJECTS_MAX objects, at most 200 live).
+      if (live.length && input.moving === true && !liveSetHolds(full, live, { kind: s.kind })) {
+        out.push({ slideId: s.slideId, skipped: 'moving' });
+        continue;
+      }
+      const inputs: PictureInputs = {
+        mediaFile: (id) => s.media[id] ?? undefined,
+        fonts,
+        ...(s.scope ? { scope: s.scope } : {}),
+        ...(input.wordart === false ? { wordart: false } : {}),
+        ...(input.pictureFx === false ? { pictureFx: false } : {}),
+      };
+      const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });
     } catch (e) {
       out.push({ slideId: s.slideId, error: e instanceof Error ? e.message : String(e) });

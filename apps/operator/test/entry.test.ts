@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { APP, reach, staticSpecifiers } from './importGraph.ts';
+import { INITIAL_FORBIDDEN } from '../src/pageSets.ts';
+import { APP, REPO, reach, staticSpecifiers } from './importGraph.ts';
 
 const OP = 'apps/operator/src/';
 /** What the entry must never reach (design/28 §3.1, §7). */
@@ -45,6 +46,33 @@ const FORBIDDEN: { why: string; test: (m: string) => boolean }[] = [
   { why: '@ordo/surfaces', test: (m) => m.startsWith('packages/surfaces/') },
   { why: "the renderer's barrel", test: (m) => m === 'packages/renderer/src/index.ts' },
   { why: "the renderer's preset geometry", test: (m) => m.startsWith('packages/renderer/src/geom/') },
+  {
+    why: 'the library media tab (a page: pages.ts media)',
+    test: (m) => m === `${OP}views/library/MediaTab.tsx`,
+  },
+  {
+    why: 'the new song dialog (pages.ts newSong)',
+    test: (m) => m === `${OP}views/library/NewSongDialog.tsx`,
+  },
+  { why: 'first-run hub setup (pages.ts hubSetup)', test: (m) => m === `${OP}views/auth/SetupView.tsx` },
+  {
+    why: 'uploads (mediaShared, reached from lazy chunks only)',
+    test: (m) => m === `${OP}services/upload.ts` || m === `${OP}views/library/mediaShared.tsx`,
+  },
+  {
+    why: 'the picture UI and the bake store and services (B2 Q99.a: built lazy from birth)',
+    test: (m) =>
+      [
+        'state/bake.ts',
+        'services/bake.ts',
+        'services/bakeBoot.ts',
+        'services/bakePlan.ts',
+        'services/bakeGate.ts',
+        'lib/pictureWords.ts',
+        'views/editor/PictureCard.tsx',
+        'components/PictureSlot.tsx',
+      ].some((p) => m === OP + p),
+  },
 ];
 
 /** The entry's violations, each with its import chain. */
@@ -58,6 +86,12 @@ export function violations(entry = join(APP, 'src/main.tsx')): string[] {
 describe('the operator entry', () => {
   it('reaches no editor, live, settings, Setup, output or control-surface code statically', () => {
     expect(violations()).toEqual([]);
+  });
+
+  it('forbids every module the bundle report keeps out of the built first load (pageSets.ts INITIAL_FORBIDDEN)', () => {
+    // The report checks the build (a merged small chunk), this test the sources: the two lists must agree.
+    const missing = INITIAL_FORBIDDEN.filter((e) => !FORBIDDEN.some((f) => f.test(OP + e)));
+    expect(missing).toEqual([]);
   });
 
   it('still reaches what the first paint needs (the walk follows real imports)', () => {
@@ -100,5 +134,22 @@ import {
         .replace(/\/\/.*$/gm, '');
       expect(code, f).not.toMatch(/\blazy\(/);
     }
+  });
+
+  it('ADR 0018 records the first-load split (B2 Q99.a, owner OQ2): no runtime switch, the revert is the off switch', () => {
+    const adr = readFileSync(join(REPO, 'docs/adr/0018-b2-moving-pictures.md'), 'utf8').replace(/\s+/g, ' ');
+    const at = adr.indexOf('## As built');
+    expect(at, 'an As built section').toBeGreaterThanOrEqual(0);
+    const built = adr.slice(at);
+    for (const word of [
+      'Q99.a',
+      'OQ2',
+      'MediaTab.tsx',
+      'NewSongDialog.tsx',
+      'SetupView.tsx',
+      'entry.test.ts',
+    ])
+      expect(built, word).toContain(word);
+    expect(built).toMatch(/the revert (of [^.]*)?is the off switch/i);
   });
 });

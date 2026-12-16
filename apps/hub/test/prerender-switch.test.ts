@@ -8,7 +8,7 @@ import { degradedKind, newId, type Presentation, type ResolvedPlaylist } from '@
 import { PRERENDER_ON } from '@ordo/domain/prerender.ts';
 import type { HubCapabilities } from '@ordo/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { prerenderConfig } from '../src/config.ts';
+import { prerenderConfig, prerenderMovingConfig } from '../src/config.ts';
 import { prepareGoLive } from '../src/golive-worker.ts';
 import { HEADER_INTERNAL } from '../src/http.ts';
 import { librarySource, LiveService } from '../src/live.ts';
@@ -33,15 +33,34 @@ const health = async (h: TestHub) =>
 describe('what the hub tells about its switch (PR1-PR3)', () => {
   it('PR1: GET /capabilities carries prerender { state, setting } and keeps the tool fields', async () => {
     const want: [string | undefined, unknown][] = [
-      ['on', { state: 'on', setting: 'on' }],
-      ['off', { state: 'off', setting: 'off' }],
-      [undefined, { state: PRERENDER_ON ? 'on' : 'off', setting: 'auto' }],
+      // B2: `moving` is the hub's effective ORDO_PRERENDER_MOVING (pinned off by the test hub), off without pictures.
+      ['on', { state: 'on', setting: 'on', moving: 'off' }],
+      ['off', { state: 'off', setting: 'off', moving: 'off' }],
+      [undefined, { state: PRERENDER_ON ? 'on' : 'off', setting: 'auto', moving: 'off' }],
     ];
     for (const [setting, expected] of want) {
       const h = await start(setting);
       const caps = await (await login(h.url, EDIT_PIN)).json<HubCapabilities>('/capabilities');
       expect(caps.prerender, String(setting)).toEqual(expected);
       expect(caps).toMatchObject({ libreoffice: { state: 'available' }, pdf: true });
+    }
+  });
+
+  it('PR1b (B2): prerender.moving is on only with ORDO_PRERENDER_MOVING on under ORDO_PRERENDER on', async () => {
+    const want: [string, string, string][] = [
+      ['on', 'on', 'on'],
+      ['on', 'off', 'off'],
+      ['off', 'on', 'off'],
+      ['on', 'auto', 'off'],
+    ];
+    for (const [pre, moving, expected] of want) {
+      const h = await startHub({
+        prerender: prerenderConfig(pre),
+        prerenderMoving: prerenderMovingConfig(moving, false),
+      });
+      hubs.push(h);
+      const caps = await (await login(h.url, EDIT_PIN)).json<HubCapabilities>('/capabilities');
+      expect(caps.prerender.moving, `${pre}/${moving}`).toBe(expected);
     }
   });
 

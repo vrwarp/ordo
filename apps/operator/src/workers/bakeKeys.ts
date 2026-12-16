@@ -14,8 +14,9 @@ import { localKey } from '../services/bakePlan.ts';
 export type KeysIn = {
   t: 'keys';
   id: number;
-  slides: { slide: Slide; files: Record<string, string> }[];
-  fonts: { family: string; file: { hash: string } }[];
+  /** `scope`: the slide's presentation (B3: its deck-embedded faces count in its key). */
+  slides: { slide: Slide; files: Record<string, string>; scope?: string }[];
+  fonts: readonly { family: string; file: { hash: string }; scope?: string }[];
 };
 /** One key per slide in the order asked; `null` for a slide whose key could not be worked out (the main thread then does it). */
 export type KeysOut = { t: 'keys'; id: number; keys: (string | null)[] };
@@ -24,8 +25,8 @@ export function keysOf(m: KeysIn): KeysOut {
   const fonts = Array.isArray(m.fonts) ? m.fonts : [];
   const keys = (Array.isArray(m.slides) ? m.slides : []).map((entry) => {
     try {
-      const { slide, files } = entry;
-      return localKey(slide, { mediaFile: (id) => files?.[id], fonts });
+      const { slide, files, scope } = entry;
+      return localKey(slide, { mediaFile: (id) => files?.[id], fonts, ...(scope ? { scope } : {}) });
     } catch {
       return null;
     }

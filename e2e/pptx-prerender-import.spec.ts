@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { type APIRequestContext, type BrowserContext, expect, test } from '@playwright/test';
+import { PRERENDER_ANCHORED } from '../packages/domain/src/prerender.ts';
 import { hubApi } from './linkhelpers.ts';
 import {
   WHOLE,
@@ -33,10 +34,16 @@ import {
  * upload route to hubs of their own, started with `ORDO_PRERENDER=on`:
  * - **without LibreOffice** (port 1 of the 'pptx-prerender-import' row, `ORDO_LIBREOFFICE=off`): the picture
  *   slide keeps all 300 pictures and the text slide all of its text, each with the pre-render record the editor and the go-live
- *   check read; the ordinary slide has none; the video slide is stored as before (a video anchors a slide: no record, the guard's
- *   pictures); the import says how many slides it kept whole; nothing waits for LibreOffice or is listed missing for them; the
- *   go-live check names the two kept-whole slides as slides without a picture yet (W33) and the Audience screen draws the
- *   slide itself meanwhile (through the render clamp: a part of the 300 pictures, no error; the picture, a later track, draws all);
+ *   check read; the ordinary slide has none; the import says how many slides it kept whole; nothing waits for LibreOffice or is
+ *   listed missing for them; the go-live check names the kept-whole slides as slides without a picture yet (W33) and the Audience
+ *   screen draws the slide itself meanwhile (through the render clamp: a part of the 300 pictures, no error; the picture, a later
+ *   track, draws all). The video slide follows the hub's moving switch (B2, `ORDO_PRERENDER_MOVING`, read from its capabilities):
+ *   - moving on (auto while `PRERENDER_ANCHORED` is true; ADR 0018 Decisions 1 and 4, Q24.a, plan.md §5 "keep heavy clip/step
+ *     slides whole at import when on"): it is kept whole too, all 40 pictures, with the record `{ why: ['count'], live: [] }`:
+ *     its only anchor is its own looping clip, the motion background, which is its own layer (never baked, drawn under the
+ *     picture), so the live set is empty; three slides kept whole, and W33 names three;
+ *   - moving off (port 1 again, `ORDO_PRERENDER_MOVING=off`, ADR 0018 Decision 7, "off is today"): the video slide is stored as
+ *     in 0.13.0 (a video anchors a slide: no record, the guard's pictures); two slides kept whole, and W33 names two;
  * - **with LibreOffice** (port 0, the switch on): Q27.b, the default while the owner has not answered, so the same deck stores
  *   what it stored before this release: no record, the guard's pictures, nothing kept whole (Q27.a, the other arm, is held by
  *   the hub's own test, apps/hub/test/pptx-whole-import.test.ts, with a test switch);
@@ -63,6 +70,7 @@ type Obj = {
   mediaId?: string;
   text?: string;
   origin?: { role?: string };
+  play?: unknown;
 };
 type StoredSlide = {
   id: string;
@@ -188,15 +196,25 @@ async function audienceDraws(
   return { degraded, drawn };
 }
 
-/** The go-live check names the two slides kept whole as slides without a picture yet (W33): the screens draw them live until a picture is made. */
-function expectPictureLine(degraded: string[]): void {
+/**
+ * The go-live check names the slides kept whole as slides without a picture yet (W33): the screens draw them live until a picture
+ * is made. `n` is exactly 3 with moving on (the video slide is kept whole too) and 2 with it off.
+ */
+function expectPictureLine(degraded: string[], n: 2 | 3): void {
   const line = degraded.find((r) => r.includes(' no picture yet. '));
   expect(line, `W33 among ${JSON.stringify(degraded)}`).toBeDefined();
-  expect(line).toMatch(/^2 slides of ".*" have no picture yet\./);
+  expect(line).toMatch(new RegExp(`^${n} slides of ".*" have no picture yet\\.`));
 }
 
-/** The four slides of the deck as a hub that keeps heavy slides whole stores them. */
-function expectWhole({ slides, log }: { slides: StoredSlide[]; log: string }, job: Job): void {
+/** How many slides a hub keeps whole: the video slide too when moving is on (B2). */
+const keptWhole = (moving: boolean): 2 | 3 => (moving ? 3 : 2);
+
+/** The four slides of the deck as a hub that keeps heavy slides whole stores them, with B2's moving switch `moving`. */
+function expectWhole(
+  { slides, log }: { slides: StoredSlide[]; log: string },
+  job: Job,
+  moving: boolean,
+): void {
   const [ordinary, pictures, text, video] = slides as [StoredSlide, StoredSlide, StoredSlide, StoredSlide];
   expect(ordinary.prerender, 'an ordinary slide has no record').toBeUndefined();
   // 300 pictures: all of them, with a record that says why.
@@ -214,13 +232,68 @@ function expectWhole({ slides, log }: { slides: StoredSlide[]; log: string }, jo
   );
   expect(text.prerender?.why).toContain('bytes');
   expect(text.pptx?.missing ?? []).toEqual([]);
-  // The video anchors its slide (a looping muted clip over the whole slide is its motion background): today's plan, no record.
-  expect(video.prerender, 'a video keeps a slide out').toBeUndefined();
+  // A looping muted clip over the whole slide is the slide's motion background, never an object that plays.
   expect(video.backgroundMediaId, 'the clip stays as the slide\u2019s motion background').toBeTruthy();
-  expect(distinct(video)).toBeLessThanOrEqual(16);
-  // The import says it: two slides kept whole.
-  expect(job.result?.whole).toBe(2);
-  expect(log).toMatch(/2 slides are very detailed and were kept whole/);
+  expect(
+    video.objects.filter((o) => o.play !== undefined),
+    'no object of the video slide plays',
+  ).toEqual([]);
+  if (moving) {
+    // B2 (ADR 0018 Decisions 1 and 4): kept whole, every picture; its only anchor is its own background, its own layer, so
+    // the live set is empty (the picture goes over the clip, which keeps playing).
+    expect(video.prerender, 'the video slide is kept whole under B2').toEqual({ why: ['count'], live: [] });
+    expect(images(video)).toHaveLength(WHOLE.videoPictures);
+    expect(distinct(video)).toBe(WHOLE.files);
+    expect(video.pptx?.pending, 'nothing waits for LibreOffice').toBeUndefined();
+    expect(video.pptx?.missing ?? [], 'nothing is listed missing').toEqual([]);
+  } else {
+    // The video anchors its slide: today's plan (0.13.0), no record.
+    expect(video.prerender, 'a video keeps a slide out').toBeUndefined();
+    expect(distinct(video)).toBeLessThanOrEqual(16);
+  }
+  // The import says how many slides it kept whole.
+  const n = keptWhole(moving);
+  expect(job.result?.whole).toBe(n);
+  expect(log).toMatch(new RegExp(`${n} slides are very detailed and were kept whole`));
+}
+
+/** The import without LibreOffice with B2's moving switch as `env` sets it; `moving` is what the hub must answer. */
+async function noLibreOffice(
+  context: BrowserContext,
+  env: Record<string, string>,
+  moving: 'on' | 'off',
+  name: string,
+): Promise<void> {
+  const hub = await hubWith(NOLO_PORT, { ORDO_PRERENDER: 'on', ORDO_LIBREOFFICE: 'off', ...env });
+  try {
+    const a = await hubApi(NOLO_PORT);
+    const caps = await apiJson<{
+      libreoffice: { state: string };
+      prerender?: { state?: string; moving?: string };
+    }>(a, 'capabilities');
+    expect(caps.libreoffice.state).toBe('off');
+    expect(caps.prerender?.state).toBe('on');
+    expect(caps.prerender?.moving, 'the hub\u2019s moving switch').toBe(moving);
+    const job = await importPptx(a, deck);
+    const jobs = await settled(a);
+    expect(jobs.filter((j) => j.kind === 'pptx-lo')).toHaveLength(0);
+    const stored = await slidesOfDeck(a, job.result!.presentationId);
+    expectWhole(stored, job as Job, moving === 'on');
+    const { degraded, drawn } = await audienceDraws(
+      a,
+      context,
+      NOLO_PORT,
+      job.result!.presentationId,
+      1,
+      name,
+    );
+    expectPictureLine(degraded, keptWhole(moving === 'on'));
+    test
+      .info()
+      .annotations.push({ type: 'pictures drawn by the Audience (of 300)', description: String(drawn) });
+  } finally {
+    hub.kill();
+  }
 }
 
 test('on a hub with LibreOffice the heavy slides keep today\u2019s plan (Q27.b, the default): the guard\u2019s pictures, no record, nothing kept whole', async () => {
@@ -250,39 +323,18 @@ test('on a hub with LibreOffice the heavy slides keep today\u2019s plan (Q27.b, 
   }
 });
 
-test('on a hub without LibreOffice it is the same: the converter keeps them whole, nothing is listed missing', async ({
+test('on a hub without LibreOffice the converter keeps them whole, nothing is listed missing (moving auto: B2, the video slide too)', async ({
   context,
 }) => {
   test.setTimeout(480_000);
-  const hub = await hubWith(NOLO_PORT, { ORDO_PRERENDER: 'on', ORDO_LIBREOFFICE: 'off' });
-  try {
-    const a = await hubApi(NOLO_PORT);
-    const caps = await apiJson<{ libreoffice: { state: string }; prerender?: { state?: string } }>(
-      a,
-      'capabilities',
-    );
-    expect(caps.libreoffice.state).toBe('off');
-    expect(caps.prerender?.state).toBe('on');
-    const job = await importPptx(a, deck);
-    const jobs = await settled(a);
-    expect(jobs.filter((j) => j.kind === 'pptx-lo')).toHaveLength(0);
-    const stored = await slidesOfDeck(a, job.result!.presentationId);
-    expectWhole(stored, job as Job);
-    const { degraded, drawn } = await audienceDraws(
-      a,
-      context,
-      NOLO_PORT,
-      job.result!.presentationId,
-      1,
-      'nolo',
-    );
-    expectPictureLine(degraded);
-    test
-      .info()
-      .annotations.push({ type: 'pictures drawn by the Audience (of 300)', description: String(drawn) });
-  } finally {
-    hub.kill();
-  }
+  await noLibreOffice(context, { ORDO_PRERENDER_MOVING: 'auto' }, PRERENDER_ANCHORED ? 'on' : 'off', 'nolo');
+});
+
+test('on a hub without LibreOffice with ORDO_PRERENDER_MOVING=off the video slide keeps 0.13.0\u2019s plan: two kept whole', async ({
+  context,
+}) => {
+  test.setTimeout(480_000);
+  await noLibreOffice(context, { ORDO_PRERENDER_MOVING: 'off' }, 'off', 'nolo-still');
 });
 
 test('a hub with ORDO_PRERENDER=off keeps today’s output: no record, the guard’s pictures, nothing kept whole', async () => {

@@ -1,6 +1,7 @@
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PRERENDER_ON } from '@ordo/domain/prerender.ts';
+import { PRERENDER_ANCHORED, PRERENDER_ON } from '@ordo/domain/prerender.ts';
+import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import type { Logger } from 'pino';
 import { minFreeConfig, type StatFsFn } from './diskfloor.ts';
 import type { SystemFaceLookup } from './pptx/systemFaces.ts';
@@ -91,6 +92,26 @@ export type HubConfig = {
    * `store` (the picture PUT, the keys job, the picture rows of a goLive) is closed only by an explicit `off`.
    */
   prerender: PrerenderConfig;
+  /**
+   * ORDO_PRERENDER_MOVING (B2): pictures of heavy slides with something moving in them (the still part pictured, the
+   * moving part drawn live on top), under ORDO_PRERENDER. `auto` follows the domain's `PRERENDER_ANCHORED`. Read
+   * once at start (`prerenderMovingConfig`) and effective only under it: every reader takes `movingOn(cfg)`
+   * (docs/design/12-hub.md, Configuration).
+   */
+  prerenderMoving: SwitchConfig;
+  /**
+   * ORDO_EMBEDDED_FONTS (B3): a deck's own embedded faces decoded at import and used for that deck only. `auto`
+   * follows pptx-scene's `EMBEDDED_FONTS_ON`. Read once at start (`embeddedFontsConfig`): the import decodes a deck's
+   * faces, and the library lists (`Library.embeddedFonts`), goLive and the picture keys see them, only while on;
+   * design/12 "Configuration".
+   */
+  embeddedFonts: SwitchConfig;
+  /**
+   * Tests only: the B4 song tools' switch (default the domain's `SONG_TOOLS_ON`, a build constant with no env
+   * variable), injected so the hub's part (a save that converts a deck to a song remaps per-service section orders)
+   * is tested both ways.
+   */
+  songTools?: boolean;
   /**
    * Tests only: decides each server tool's state instead of looking for it on the PATH and running its version
    * command (`tools.ts` `HubTools`). `libreoffice.mode: 'off'` still wins.
@@ -204,6 +225,68 @@ export function logPrerender(c: PrerenderConfig, log: Pick<Logger, 'info' | 'war
     );
 }
 
+/**
+ * B2 (ADR 0018): whether this hub pictures slides with something moving in them (`ORDO_PRERENDER_MOVING`), only under
+ * ORDO_PRERENDER (`prerender.on`). Read from the configuration, never from `PRERENDER_ANCHORED`, so one hub answers one
+ * way for the import, a re-import, the follow-up, the keys job, a save's re-plan, the capabilities and goLive.
+ */
+export function movingOn(
+  cfg: Pick<HubConfig, 'prerender'> & Partial<Pick<HubConfig, 'prerenderMoving'>>,
+): boolean {
+  return cfg.prerender?.on === true && cfg.prerenderMoving?.on === true;
+}
+
+/** A hub switch of B2-B5 that is only on or off (no store side), read like ORDO_PRERENDER. */
+export type SwitchConfig = {
+  /** What was set (`auto` when unset or not understood). */
+  setting: PrerenderSetting;
+  /** The effective answer: auto follows the constant, on and off say so. */
+  on: boolean;
+  /** Why the value given was not understood (logged once at start; auto applies). */
+  warning?: string;
+};
+
+/**
+ * An auto/on/off switch read like `prerenderConfig` (never throws): unset, empty or `auto` is the constant; `on`,
+ * `1`, `true`, `yes` and `off`, `0`, `false`, `no` (any case, trimmed) say so; anything else is auto with a warning.
+ */
+function switchConfig(name: string, v: string | undefined, constant: boolean): SwitchConfig {
+  const t = (v ?? '').trim();
+  if (!t || /^auto$/i.test(t)) return { setting: 'auto', on: constant };
+  if (/^(1|on|true|yes)$/i.test(t)) return { setting: 'on', on: true };
+  if (/^(0|off|false|no)$/i.test(t)) return { setting: 'off', on: false };
+  return {
+    setting: 'auto',
+    on: constant,
+    warning: `${name} is neither auto, on nor off (${JSON.stringify(t.slice(0, 100))}): auto`,
+  };
+}
+
+/** `ORDO_PRERENDER_MOVING` read (`HubConfig.prerenderMoving`); `constant` is `PRERENDER_ANCHORED`, injected by tests. */
+export function prerenderMovingConfig(
+  v: string | undefined,
+  constant: boolean = PRERENDER_ANCHORED,
+): SwitchConfig {
+  return switchConfig('ORDO_PRERENDER_MOVING', v, constant);
+}
+
+/** `ORDO_EMBEDDED_FONTS` read (`HubConfig.embeddedFonts`); `constant` is `EMBEDDED_FONTS_ON`, injected by tests. */
+export function embeddedFontsConfig(
+  v: string | undefined,
+  constant: boolean = EMBEDDED_FONTS_ON,
+): SwitchConfig {
+  return switchConfig('ORDO_EMBEDDED_FONTS', v, constant);
+}
+
+/**
+ * A switch's start-up lines, once per process (where `logPrerender` says its sentence): the warning for a value that
+ * is not understood, and one line naming a setting other than auto and its effect.
+ */
+export function logSwitch(c: SwitchConfig, name: string, log: Pick<Logger, 'info' | 'warn'>): void {
+  if (c.warning) log.warn({}, c.warning);
+  if (c.setting !== 'auto') log.info({}, `${name}=${c.setting}: ${c.on ? 'on' : 'off'}`);
+}
+
 /** apps/ of this repo: src/ and dist/ both sit two levels below it. */
 export function defaultAppsDir(): string {
   return resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -253,6 +336,8 @@ export function loadConfig(
     liveByRef: liveByRefConfig(env.ORDO_LIVE_BYREF).on,
     liveByRefWarning: liveByRefConfig(env.ORDO_LIVE_BYREF).warning,
     prerender: prerenderConfig(env.ORDO_PRERENDER),
+    prerenderMoving: prerenderMovingConfig(env.ORDO_PRERENDER_MOVING),
+    embeddedFonts: embeddedFontsConfig(env.ORDO_EMBEDDED_FONTS),
     fontsDir: env.ORDO_FONTS_DIR ? resolve(env.ORDO_FONTS_DIR) : undefined,
     fontsWaitMs: fontsWait(env.ORDO_FONTS_WAIT_MS),
     ...overrides,

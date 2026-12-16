@@ -2,6 +2,7 @@ import type { Slide } from '@ordo/domain';
 import { DECOR_BENCH_CASES } from './decor.ts';
 import { TABLE_BENCH_CASES } from './table.ts';
 import { UNITS_BENCH_CASES } from './units.ts';
+import { WORDART_BENCH_CASES } from './wordart.ts';
 
 /*
  * The raster bench cases of M9's areas (design/27 M9 render-seams): each area track writes its slides in
@@ -33,4 +34,5 @@ export const AREA_BENCH_CASES: readonly BenchCase[] = [
   ...TABLE_BENCH_CASES,
   ...UNITS_BENCH_CASES,
   ...DECOR_BENCH_CASES,
+  ...WORDART_BENCH_CASES,
 ];

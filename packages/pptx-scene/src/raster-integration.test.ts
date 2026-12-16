@@ -337,4 +337,26 @@ describe('the converter hooks of the shape pictures', () => {
     ]);
     expect(encodeRefs(Array.from({ length: 33 }, (_, k) => r(3 * k + 1)))).toBeUndefined();
   });
+
+  it('B5 Part A: convertDeck with rasterPutBack writes the matching run as its put-back shapes and says so', () => {
+    const shapes =
+      multi(2, 2, 2_732, IN, IN, 4 * IN, 3 * IN) +
+      Array.from({ length: 10 }, (_, k) => blob(10 + k, 20, IN + k * 100_000, 5 * IN, 90_000, 90_000)).join(
+        '',
+      );
+    const parts = slideOf(shapes);
+    const first = convertDeck(parts, PLAN).slides[0]!;
+    const pic = first.slide.objects.find((o) => o.type === 'image' && o.origin?.role === 'raster')!;
+    const prov = pic.origin!.raster!;
+    const again = convertDeck(parts, {
+      ...PLAN,
+      rasterPutBack: { h: prov.h!, n: prov.n!, from: prov.from!, ...(prov.refs ? { refs: prov.refs } : {}) },
+    }).slides[0]!;
+    expect(again.slide.objects.some((o) => o.origin?.role === 'raster')).toBe(false);
+    expect(again.putBack).toMatchObject({ shapes: prov.n });
+    const ids = (again.putBack as { ids: string[] }).ids;
+    expect(ids.every((id) => again.slide.objects.some((o) => o.id === id && !o.locked))).toBe(true);
+    // Without the option nothing changes.
+    expect(convertDeck(parts, PLAN).slides[0]!.putBack).toBeUndefined();
+  });
 });

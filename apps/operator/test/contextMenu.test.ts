@@ -355,6 +355,22 @@ describe('Editor context menu builders', () => {
     });
     expect(labels(cardMenu)).toContain('Reset to theme');
     expect(labels(cardMenu)).toContain('Hide slide');
+    // B4: 'Split reveal into slides' only when the panel passes it (SONG_TOOLS_ON and steps to make).
+    expect(labels(cardMenu)).not.toContain('Split reveal into slides');
+    const revealMenu = buildSlideCardContextMenu({
+      slide,
+      p,
+      readOnly: false,
+      onCopy: noop,
+      onCut: noop,
+      onPaste: noop,
+      onDuplicate: noop,
+      onNewLike: noop,
+      onToggleHidden: noop,
+      onSplitReveal: noop,
+      onDelete: noop,
+    });
+    expect(labels(revealMenu)).toContain('Split reveal into slides');
 
     const secMenu = buildSectionHeaderContextMenu({
       section: p.sections[0]!,

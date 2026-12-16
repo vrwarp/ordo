@@ -1,4 +1,4 @@
-import { type Arrangement, newId, type Presentation } from '@ordo/domain';
+import { type Arrangement, canConvertToSong, newId, type Presentation, SONG_TOOLS_ON } from '@ordo/domain';
 import { useState } from 'react';
 import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -10,9 +10,19 @@ import { ReplaceOnAllSlides } from './BackgroundReplace.tsx';
 import { change } from './editorStore.ts';
 import { applyTheme, themeChangeCount } from './ops.ts';
 import { PptxReport } from './PptxReport.tsx';
+import { convertToSlidesAction, convertToSongAction } from './songActions.ts';
 
 /** Presentation metadata, theme, background, transition, loop timing and arrangements. */
-export function PresentationPanel({ p, readOnly }: { p: Presentation; readOnly: boolean }) {
+export function PresentationPanel({
+  p,
+  readOnly,
+  songTools = SONG_TOOLS_ON,
+}: {
+  p: Presentation;
+  readOnly: boolean;
+  /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
+  songTools?: boolean;
+}) {
   const themes = useLibrary((s) => s.data.themes);
   const [theme, setTheme] = useState(p.themeId ?? '');
   const set = (fn: (q: Presentation) => Presentation, key?: string) => !readOnly && change(fn, key);
@@ -60,6 +70,7 @@ export function PresentationPanel({ p, readOnly }: { p: Presentation; readOnly: 
           </span>
         </div>
       </div>
+      {songTools && !readOnly && <SongKindTools p={p} />}
       <TextField
         label="Tags (comma separated)"
         value={(meta.tags ?? []).join(', ')}
@@ -353,4 +364,35 @@ function ArrangementsSection({ p, readOnly }: { p: Presentation; readOnly: boole
       )}
     </section>
   );
+}
+
+/** The deck kinds a song can come from and go back to (Treat as slides). */
+const FROM_DECK = new Set(['pptx', 'pdf', 'pro7']);
+
+/**
+ * B4 Convert to song (spec-b4-songs.md §4.1): a slide deck becomes a song, sections at the labels its slides carry
+ * (Verse 1, Chorus...), every slide moved as it is; a song made from a deck goes back with Treat as slides. One
+ * undo step each. Shown only while the panel's `songTools` (default `SONG_TOOLS_ON`) is on.
+ */
+export function SongKindTools({ p }: { p: Presentation }) {
+  if (p.kind === 'slides' && canConvertToSong(p))
+    return (
+      <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="convert">
+        <button type="button" className="small" onClick={convertToSongAction}>
+          Convert to song
+        </button>
+        <span className="muted">
+          Sections from labels such as Verse 1 or Chorus; the slides keep their look.
+        </span>
+      </div>
+    );
+  if (p.kind === 'song' && p.source && FROM_DECK.has(p.source.kind))
+    return (
+      <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="slides">
+        <button type="button" className="small ghost" onClick={convertToSlidesAction}>
+          Treat as slides
+        </button>
+      </div>
+    );
+  return null;
 }

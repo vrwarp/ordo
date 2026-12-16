@@ -103,6 +103,7 @@ import type {
   TextObject,
 } from '@ordo/domain';
 import { missingEntry } from '@ordo/domain/missing.ts';
+import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
 import { drawnBounds } from '@ordo/renderer/geom/bounds.ts';
 import { geometryAt, legacyGeometry } from '@ordo/renderer/geom/built.ts';
 import {
@@ -141,6 +142,7 @@ import {
   ordo,
   shape,
   visibleChars,
+  writes,
 } from './emit-ctx.ts';
 import { emitTableOf } from './emit-table.ts';
 import { textObject } from './emit-text.ts';
@@ -173,6 +175,7 @@ import type {
   PictureElement,
   PictureFill,
   RectEmu,
+  ReflectionIR,
   Shadow,
   ShapeElement,
   SlideScene,
@@ -185,7 +188,9 @@ import {
   type EmittedRaster,
   type EmittedRasterInfo,
   emitRaster,
+  type PutBackResult,
   type RasterGeometry,
+  type RasterPutBack,
   type RasterRegistry,
   rasterRegistry,
   type RegisteredRaster,
@@ -258,6 +263,12 @@ export interface EmitOptions {
   /** 'Import transition sounds' (default false): a slide's transition sound becomes its sound. */
   transitionSounds?: boolean;
   /**
+   * B4 song tools (default `SONG_TOOLS_ON`): the other box of a bilingual slide (`bilingual`) gets origin role
+   * 'translation', which the lyric-only band shows with the lyric (owner OQ4). In the converter version
+   * (`converterVersion`), so a client scene and the hub agree on it.
+   */
+  songTools?: boolean;
+  /**
    * Write large geometries in geometry files (M6 round 2, `ShapeGeom.ref`; default true). With false every
    * geometry's paths stay in the slide (what the importer writes while the schema ships one release ahead
    * of it, §3.2), counted toward `MAX_SLIDE_BYTES` all the same.
@@ -301,6 +312,12 @@ export interface EmitOptions {
   rasterGeometry?: RasterGeometry;
   /** Q53, `convertDeck`'s: the recipes of the whole call (its slides are emitted one by one). */
   rasterRegistry?: RasterRegistry;
+  /**
+   * B5 Part A ("Make shapes editable", Q62, Q91): the stored picture of shapes to write as its put-back objects
+   * (`raster-emit.ts` `RasterPutBack`), with `rasters` 'plan'. The hub's put-back job converts one slide with it;
+   * every other run stays a picture placeholder, which the job never stores. `EmittedSlide.putBack` says what came of it.
+   */
+  rasterPutBack?: RasterPutBack;
   /** Solid backgrounds cover the whole 1920x1080 frame instead of the slide area (default true). */
   extendBackgrounds?: boolean;
   /**
@@ -397,6 +414,8 @@ export interface EmittedSlide {
   rasterInfo?: EmittedRasterInfo;
   /** Q53: the words of the pictured shapes (bottom first, cut at `RASTER_WORDS_MAX`), for the slide's imported text. */
   rasterWords?: string;
+  /** B5 Part A: what became of `EmitOptions.rasterPutBack` on this slide; absent when no run matched it. */
+  putBack?: PutBackResult;
   /**
    * M9 (`decor-conv`, decisions.md "Slow-to-draw elements"): what the client bakes into the slide's
    * decoration plates (`decor.ts` `platePlan`: the static decoration stack and the objects above it with
@@ -548,12 +567,14 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       textBytes: 0,
       clipId,
       transitionSounds: opts.transitionSounds ?? false,
+      songTools: opts.songTools ?? SONG_TOOLS_ON,
       ...(opts.sheets === false ? {} : { sheet, sheets: [] }),
       ...(rasters
         ? {
             raster: (recipe, hash) => rasters.add(recipe, hash),
             rasters: [],
             ...(opts.rasterGeometry ? { rasterGeometry: opts.rasterGeometry } : {}),
+            ...(opts.rasterPutBack ? { putBack: opts.rasterPutBack } : {}),
           }
         : {}),
       mediaPart,
@@ -617,6 +638,7 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       ...(ctx.rasters?.length ? { rasters: ctx.rasters } : {}),
       ...(rasterInfo ? { rasterInfo } : {}),
       ...(rasterWords ? { rasterWords } : {}),
+      ...(ctx.putBackResult ? { putBack: ctx.putBackResult } : {}),
       ...(plate ? { plate } : {}),
     };
   });
@@ -779,8 +801,10 @@ function emitSlide(ctx: EmitCtx, s: SlideScene, spans: [number, number][] = []):
   if (plan.stack.length || plan.effects.length || slow.size)
     ctx.plate = { ...plan, pastBudget: objects.filter((o) => slow.has(o.id)).map((o) => o.id) };
   // A SmartArt node's text is a fragment of a diagram, never the lyric box.
-  const lyric = lyricOf(texts.filter((t) => objects.includes(t.o) && t.e.diagram === undefined));
-  if (lyric) slide.lyricObjectId = lyric.id;
+  const picked = lyricOf(texts.filter((t) => objects.includes(t.o) && t.e.diagram === undefined));
+  if (picked) slide.lyricObjectId = picked.lyric.id;
+  // B4: the other language of a bilingual slide, for the lyric-only band (provenance only: never drawn).
+  if (picked?.translation?.origin && ctx.songTools) picked.translation.origin.role = 'translation';
   return slide;
 }
 
@@ -936,7 +960,8 @@ interface Candidate {
   chars: number;
 }
 
-function lyricOf(texts: Emitted[]): TextObject | undefined {
+/** The lyric box of a slide and, on a bilingual slide, the box of its other language. */
+function lyricOf(texts: Emitted[]): { lyric: TextObject; translation?: TextObject } | undefined {
   const own: Candidate[] = [];
   for (const t of texts) {
     if (t.e.from !== 'slide') continue;
@@ -953,7 +978,7 @@ function lyricOf(texts: Emitted[]): TextObject | undefined {
         topScore = v;
       }
     }
-    return top?.t.o;
+    return top ? { lyric: top.t.o } : undefined;
   };
   const chars = (c: Candidate) => c.chars;
   const body = own.filter((c) => c.t.e.ph && masterClass(c.t.e.ph.type) === 'body');
@@ -981,7 +1006,7 @@ const WIDE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Scr
  * comparable length, the lyric box is the first of them in reading order: the left one of two side by side,
  * else the upper one.
  */
-function bilingual(list: Candidate[]): TextObject | undefined {
+function bilingual(list: Candidate[]): { lyric: TextObject; translation: TextObject } | undefined {
   if (list.length < 2) return undefined;
   const weighed = list.map((c) => ({ c, n: textWeight(c.t.o.text) })).sort((x, y) => y.n - x.n);
   const [a, b] = weighed;
@@ -991,7 +1016,7 @@ function bilingual(list: Candidate[]): TextObject | undefined {
   const overlap = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y);
   const sideBySide = overlap > 0.5 * Math.min(A.h, B.h);
   const aFirst = sideBySide ? A.x <= B.x : A.y <= B.y;
-  return (aFirst ? a : b).c.t.o;
+  return aFirst ? { lyric: a.c.t.o, translation: b.c.t.o } : { lyric: b.c.t.o, translation: a.c.t.o };
 }
 
 /** The length of a text for comparing two languages: visible characters, wide scripts weighed more. */
@@ -1201,6 +1226,12 @@ function emitPicture(ctx: EmitCtx, e: PictureElement, out: SlideObject[]): void 
     // M9 (`three-model`): the picture's 3-D.
     const look3d = look3dOf(ctx, e.look3d, img.box);
     if (look3d) img.look3d = look3d;
+    // B5 Part B: its inner shadow and reflection, each only when the import writes it; the harness's LibreOffice
+    // policy draws neither (`EmitOptions.loCompat`, compat rule `pictureFxLo`).
+    if (e.innerShadow && writes(ctx, 'picInnerShadow') && !ctx.lo)
+      img.innerShadow = shadowPx(ctx, e.innerShadow);
+    if (e.reflection && writes(ctx, 'picReflection') && !ctx.lo)
+      img.reflection = reflectionPx(ctx, e.reflection);
     out.push(img);
   }
   const stroke = e.line ? legacyColor(e.line.fill) : undefined;
@@ -1251,6 +1282,18 @@ function shadowPx(ctx: EmitCtx, shadow: Shadow): NonNullable<ShapeObject['shadow
     dy: bound(dist * Math.sin(dir), -500, 500),
     blur: bound(lenPx(ctx.frame, shadow.blur), 0, 500),
     color: ordo(shadow.color),
+  };
+}
+
+/** A reflection in logical px and shares (B5 Part B, `ImageObject.reflection`). */
+function reflectionPx(ctx: EmitCtx, r: ReflectionIR): NonNullable<ImageObject['reflection']> {
+  return {
+    dist: bound(lenPx(ctx.frame, r.dist), 0, 500),
+    blur: bound(lenPx(ctx.frame, r.blur), 0, 500),
+    stA: bound(r.stA, 0, 1),
+    stPos: bound(r.stPos, 0, 1),
+    endA: bound(r.endA, 0, 1),
+    endPos: bound(r.endPos, 0, 1),
   };
 }
 

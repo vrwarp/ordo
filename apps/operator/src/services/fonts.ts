@@ -5,6 +5,7 @@ import type { Font } from '@ordo/domain';
 import { FontResolver, installFontEnv } from '@ordo/renderer/text/fonts.ts';
 import { useEffect, useState } from 'react';
 import { currentLayout, type Layout, onLayoutChange } from '../lib/layout.ts';
+import { createScopedFaces } from '../lib/scopedFaces.ts';
 import { thumbs } from './thumbs.ts';
 
 /**
@@ -23,7 +24,9 @@ export type FontSyncDeps = {
   /** The thumbnail worker's list (it draws every preview, on every layout). */
   setThumbFonts(fonts: Font[]): void;
   /** The page's resolver (canvas drawing). */
-  resolverSync?(fonts: { family: string; weight: number; style: Font['style']; hash: string }[]): void;
+  resolverSync?(
+    fonts: { family: string; weight: number; style: Font['style']; hash: string; scope?: string }[],
+  ): void;
   /** Add a face to the document under the family's own name and load it (CSS: the font picker, the fonts tab). */
   addDocumentFace?(family: string, url: string, weight: string, style: string): void;
   layout(): Layout;
@@ -40,15 +43,30 @@ export type FontSyncDeps = {
 export function createFontSync(deps: FontSyncDeps): {
   sync(fonts: Font[]): void;
   layoutChanged(l: Layout): void;
+  /** The editor opened presentation `id`: its deck-embedded faces join the page's resolver (B3, lib/scopedFaces.ts). */
+  scope(id: string | undefined): void;
 } {
   const added = new Set<string>();
   let last: Font[] | undefined;
-  const onPage = (fonts: Font[]) => {
+  // The page's resolver gets the library's faces and those of the decks the editor has opened (never every deck's
+  // at sign-in); the thumbnail worker gets the whole list and reads a deck's faces with its first thumbnail.
+  const resolverFaces = createScopedFaces<Font>((fonts) =>
     deps.resolverSync?.(
-      fonts.map((f) => ({ family: f.family, weight: f.weight, style: f.style, hash: f.file.hash })),
-    );
+      fonts.map((f) => ({
+        family: f.family,
+        weight: f.weight,
+        style: f.style,
+        hash: f.file.hash,
+        ...(f.scope ? { scope: f.scope } : {}),
+      })),
+    ),
+  );
+  const onPage = (fonts: Font[]) => {
+    resolverFaces.list(fonts);
     if (!deps.addDocumentFace) return;
     for (const f of fonts) {
+      // A deck-embedded face never goes into the document under its family (it would draw every deck's CSS text).
+      if (f.scope) continue;
       const key = `${f.family}|${f.weight}|${f.style}|${f.file.hash}`;
       if (added.has(key)) continue;
       added.add(key);
@@ -67,6 +85,10 @@ export function createFontSync(deps: FontSyncDeps): {
     },
     layoutChanged(l) {
       if (l === 'regular' && last) onPage(last);
+    },
+    scope(id) {
+      // On the compact layout the page's resolver has no list yet: the deck is remembered for a switch to regular.
+      resolverFaces.want(id);
     },
   };
 }
@@ -96,6 +118,16 @@ export function syncFonts(fonts: Font[]): void {
   fontSync.sync(fonts);
 }
 
+/**
+ * The page's canvas text draws with presentation `id`'s deck-embedded faces while its editor is open (B3): the
+ * page's environment becomes the resolver's scoped view; undefined goes back to the library's. The editor sets it
+ * as it renders a deck, before its canvas draws (layouts memoised per environment are laid out again).
+ */
+export function setEditorFontScope(id: string | undefined): void {
+  fontSync.scope(id);
+  if (resolver) installFontEnv(resolver.scoped(id ?? ''));
+}
+
 /** Run `fn` whenever the faces canvas text resolves to change. Returns the unsubscribe. */
 export function onFontsChanged(fn: () => void): () => void {
   return resolver ? resolver.onChange(() => fn()) : () => undefined;
@@ -108,9 +140,14 @@ export function useFontGeneration(): number {
   return gen;
 }
 
-/** Families available in the font picker: library fonts plus safe system fallbacks. */
-export function fontFamilies(fonts: Font[]): string[] {
-  const set = new Set<string>(fonts.map((f) => f.family));
+/**
+ * Families available in the font picker: library fonts plus safe system fallbacks, and the open presentation's
+ * deck-embedded families (B3; another deck's are never listed).
+ */
+export function fontFamilies(fonts: Font[], presentationId?: string): string[] {
+  const set = new Set<string>(
+    fonts.filter((f) => !f.scope || (presentationId && f.scope === presentationId)).map((f) => f.family),
+  );
   for (const f of ['Inter', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Segoe UI'])
     set.add(f);
   return [...set].sort((a, b) => a.localeCompare(b));

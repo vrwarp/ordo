@@ -695,7 +695,7 @@ the art.
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `residual.ts`    | The decision table: per reason its decision (native, approx, residual, unread), census features, who rates it, its missing kind; `decisionOf`, `missingKindOf`, `rowOf` | each area's rows |
 | `emit-ctx.ts`    | `EmitCtx`, `M9_FIELDS` and `writes` (the `EmitOptions.m9Writes` gate), box, colour and object helpers                                                                   | (frozen)         |
-| `emit-text.ts`   | Text bodies (`textObject`, `richTextObject`, legacy text, `marginOf`); stubs `warpOf`, `writingOf`                                                                      | `text-conv`      |
+| `emit-text.ts`   | Text bodies (`textObject`, `richTextObject`, legacy text, `marginOf`); `warpOf` (B3), stub `writingOf`                                                                  | `text-conv`      |
 | `emit-budget.ts` | `storedSlideBytes`, `fitBytes`, `chargeText`, `slideBudget` (was `overBudget`), `compactRuns`, `MAX_SLIDE_BYTES`, `TEXT_BUDGET_BYTES`                                   | `ladder`         |
 | `emit-table.ts`  | The table object (`emitTableObject`, since `tables-conv`), the M6 table group without 'table'                                                                           | `tables-conv`    |
 | `chart.ts`       | Stubs `readChart`, `emitChart`                                                                                                                                          | `charts-conv`    |
@@ -1391,8 +1391,9 @@ The M2 exit criteria stay met:
   ms at 1920 and 137-144 ms at 3840 on the sermon slides, 73 / 109 ms and 86 / 112 ms on the shards.
 
 Not done: hyperlink colours (PowerPoint draws linked runs in the theme's hlink colour), symbol-font
-characters inside the text itself (`a:sym`), the `role: 'translation'` of the second language box, vertical
-text (residual until M8). `ObjectOrigin` is written since the M4 scaffold (`emit.ts` `originOf`: shape id,
+characters inside the text itself (`a:sym`), vertical text (residual until M8). Since B4 (`SONG_TOOLS_ON`,
+`EmitOptions.songTools`) the second language box of a bilingual slide gets `role: 'translation'` (provenance only;
+the lyric-only band shows it with the lyric). `ObjectOrigin` is written since the M4 scaffold (`emit.ts` `originOf`: shape id,
 placeholder, role, and the group of a flattened group or of a shape and its text), except by the M1
 emission (`richText: false`).
 
@@ -1533,7 +1534,8 @@ with neutral attributes only and whitespace inside the tag does not count; `crop
 **Support** per element (§5): the reader's verdict (walk: presets, fills, custom geometry past the bounds;
 sheared children approx) merged with
 residual (chart, table, SmartArt, OLE, other graphic frames, maths, a bevel with a size or an extrusion,
-a warp other than `textNoShape`, text that is vertical, `numCol` > 1 or `anchorCtr` through the bodyPr
+a warp other than `textNoShape` while WordArt is off or of an unknown preset (B3: with `WORDART_ON` a warp of
+the 40 is native, written as `TextObject.warp` by `warpOf` and drawn bent by the renderer's `text/warp.ts`), text that is vertical, `numCol` > 1 or `anchorCtr` through the bodyPr
 chain when it moves text (not when every paragraph that draws something is centred, `text.ts`),
 `.wdp`/`.hdp` pictures) and approx (reflection, inner shadow, soft edge on a picture, EMF/WMF
 waiting for conversion). The XML of an element is `ShapeElement.node` when the walk keeps it, else found

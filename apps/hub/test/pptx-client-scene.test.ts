@@ -31,6 +31,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { budgetMs } from '@ordo/domain/timing.test-util.ts';
 import { pictureGuardDeck } from '@ordo/importers/pptx-guard.test-util.ts';
 import {
+  ANCHORED_REFUSAL,
   type ClientSceneTaskInput,
   checkClientScene,
   clientSceneTask,
@@ -40,7 +41,12 @@ import {
 import type { JobCtx } from '../src/jobs.ts';
 import type { CpuPool } from '../src/pool.ts';
 import { nativeJob } from '../src/pptx/nativeJob.ts';
-import type { PptxNativePayload, PptxNativeResult, SceneTaskInput } from '../src/pptx/shared.ts';
+import {
+  CONVERTER_VERSION,
+  type PptxNativePayload,
+  type PptxNativeResult,
+  type SceneTaskInput,
+} from '../src/pptx/shared.ts';
 import { startHub } from './helpers.ts';
 import { storeDeck, zipDeck } from './pptx-helpers.ts';
 import { nameGeoms } from '../src/pptx/geoms.ts';
@@ -423,6 +429,89 @@ describe('the whole-slide option of a scene (Q24.b, D7)', () => {
   });
 });
 
+describe('the moving gate of a scene (B2, plan 4.2.2: ANCHORED_REFUSAL)', () => {
+  const REFUSAL = 'parsed with another moving-slide option';
+  const zipped = async (parts: Map<string, Uint8Array>) => {
+    const z = new JSZip();
+    for (const [k, v] of parts) z.file(k, v);
+    return z.generateAsync({ type: 'uint8array' });
+  };
+  let whole: PptxClientScene;
+  let anchored: PptxClientScene;
+  beforeAll(async () => {
+    const parts = buildDeck({
+      slides: [
+        { shapes: sp({ id: 2, x: IN, y: IN, cx: 4 * IN, cy: IN, txBody: body(para(run('Amazing grace'))) }) },
+      ],
+    });
+    whole = (await parsePptxScene(await zipped(parts), { wholeSlides: true })).scene;
+    anchored = (await parsePptxScene(await zipped(parts), { wholeSlides: true, moving: true })).scene;
+  });
+
+  it('is written only by a whole parse asked for it', async () => {
+    expect(ANCHORED_REFUSAL).toBe(REFUSAL);
+    expect(anchored.wholeAnchored).toBe(true);
+    expect(whole).not.toHaveProperty('wholeAnchored');
+    // Without wholeSlides the gate means nothing: not written.
+    const parts = buildDeck({ slides: [{ shapes: sp({ id: 2, x: IN, y: IN, cx: IN, cy: IN }) }] });
+    expect((await parsePptxScene(await zipped(parts), { moving: true })).scene).not.toHaveProperty(
+      'wholeAnchored',
+    );
+  });
+
+  it('a hub takes a scene parsed with its own answer and refuses the other, both ways', () => {
+    expect(
+      'scene' in
+        checkClientScene(structuredClone(anchored), {
+          libreoffice: true,
+          wholeSlides: true,
+          wholeAnchored: true,
+        }),
+    ).toBe(true);
+    expect(
+      'scene' in
+        checkClientScene(structuredClone(whole), {
+          libreoffice: true,
+          wholeSlides: true,
+          wholeAnchored: false,
+        }),
+    ).toBe(true);
+    expect(
+      'scene' in checkClientScene(structuredClone(whole), { libreoffice: true, wholeSlides: true }),
+    ).toBe(true);
+    expect(checkClientScene(structuredClone(anchored), { libreoffice: true, wholeSlides: true })).toEqual({
+      refused: REFUSAL,
+    });
+    expect(
+      checkClientScene(structuredClone(whole), { libreoffice: true, wholeSlides: true, wholeAnchored: true }),
+    ).toEqual({
+      refused: REFUSAL,
+    });
+    // The whole-slide refusal comes first.
+    expect(checkClientScene(structuredClone(anchored), { libreoffice: true, wholeSlides: false })).toEqual({
+      refused: 'parsed with another whole-slide option',
+    });
+  });
+
+  it('takes only true, and the pool task reads it from its input', () => {
+    for (const bad of [false, 1, 'true', null, {}])
+      for (const hub of [true, false])
+        expect(
+          'scene' in
+            checkClientScene(
+              { ...structuredClone(anchored), wholeAnchored: bad },
+              { libreoffice: true, wholeSlides: true, wholeAnchored: hub },
+            ),
+        ).toBe(false);
+    const file = join(dir, 'anchored-scene.json');
+    writeFileSync(file, JSON.stringify(anchored));
+    expect(
+      'scene' in clientSceneTask({ file, libreoffice: true, wholeSlides: true, wholeAnchored: true }),
+    ).toBe(true);
+    expect(clientSceneTask({ file, libreoffice: true, wholeSlides: true })).toEqual({ refused: REFUSAL });
+  });
+});
+
 describe('a dense table slide (M9: every table is the table object, on every hub)', () => {
   it("an older operator's scene with tableGroupBytes is accepted, the field dropped: the table object on a hub with LibreOffice", async () => {
     // An operator of the interim rule's build (M9 tables-conv) sent, with LibreOffice, what the slide's tables
@@ -504,7 +593,8 @@ describe('a dense table slide (M9: every table is the table object, on every hub
       expect(st.table!.rows).toEqual(t.table.rows);
       // The box as the schema rounds it (0.01 px).
       expect(Math.abs(st.box.h - t.box.h)).toBeLessThan(0.01);
-      expect(slide.pptx!.version).toBe(3);
+      // The scene's version: the hub's own (`CONVERTER_VERSION`, `converterVersion()` of the switches that are on).
+      expect(slide.pptx!.version).toBe(CONVERTER_VERSION);
     });
 
   it("an older operator's scene with tableGroupBytes is accepted on a hub without LibreOffice too: the table object", async () => {

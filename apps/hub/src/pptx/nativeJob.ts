@@ -66,7 +66,7 @@
  * saved or the import fails.
  */
 import { open, rm, stat } from 'node:fs/promises';
-import { type Box, drawnShapeFileRefs, newId, type Presentation, type Slide } from '@ordo/domain';
+import { type Box, drawnShapeFileRefs, type Font, newId, type Presentation, type Slide } from '@ordo/domain';
 import {
   bodyBoxes,
   bodyTexts,
@@ -80,7 +80,14 @@ import {
 import { withoutFiles } from '@ordo/importers/pptx-ladder.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import { ImportLog } from '@ordo/importers/pptx-report.ts';
-import { type PictureHeader, pictureSize, type SectionInfo, type SlideRef } from '@ordo/pptx-scene';
+import {
+  type PictureHeader,
+  type PutBackResult,
+  pictureSize,
+  type RasterPutBack,
+  type SectionInfo,
+  type SlideRef,
+} from '@ordo/pptx-scene';
 import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
 import { RASTER_RECIPE_BYTES } from '@ordo/pptx-scene/raster.ts';
 import type { EmittedRasterInfo, RegisteredRaster } from '@ordo/pptx-scene/raster-emit.ts';
@@ -94,6 +101,7 @@ import { type BakeItem, bakeMapKey, storeBakes } from './bakes.ts';
 import type { ClientSceneTaskOutput } from './clientScene.ts';
 import { type ClipFile, ClipImport, spillClips } from './clips.ts';
 import { type DeckXml, readDeckXml, readSlideParts, spillDeckParts, XmlTotalError } from './deckParts.ts';
+import { dropScopedFaces, type StagedFaces, stageEmbeddedFonts } from './embeddedFonts.ts';
 import { sceneFontFiles } from './faces.ts';
 import { SCRIPT_NAMES, type SystemScriptFace, systemOnlyScripts } from './systemFaces.ts';
 import { isShapeFilePlaceholder, nameGeoms, storeGeomFiles } from './geoms.ts';
@@ -108,6 +116,7 @@ import {
   PPTX_JOBS,
   PPTX_LIMITS,
   type PptxDeps,
+  movingOn,
   prerenderOn,
   type PptxImportOptions,
   type PptxLoSlide,
@@ -161,6 +170,13 @@ export type NativeJobEnv = {
    * the job's start by `rastersFor`. Absent: the import's own answer.
    */
   rasters?: 'off';
+  /**
+   * B5 Part A ("Make shapes editable", `reimport.ts`): convert with the picture plan and write the run of this stored picture
+   * of shapes as its shapes (`EmitOptions.rasterPutBack`). No picture is drawn (no browser, no picture step, nothing
+   * deferred for a service beyond the re-import's lock rule); every other run's picture is left out of the built slides,
+   * which the job never stores. `NativeBuild.putBack` says what became of it, per deck slide.
+   */
+  putBack?: RasterPutBack;
 };
 
 /**
@@ -193,6 +209,11 @@ export type NativeBuild = {
   clipsCreated: string[];
   /** Slides made compact pictures for a budget: none since M9's ladder (kept for the result's shape). */
   compact: number;
+  /**
+   * B3: the deck's embedded faces the build measured with, staged (`stageEmbeddedFonts`): the caller commits them
+   * with its save, and discards them when it saves nothing. Absent with ORDO_EMBEDDED_FONTS off.
+   */
+  faces?: StagedFaces;
   /** Slides the budget ladder simplified (formatting or decorations left out, or stored minimal). */
   simplified: number;
   missingFonts: string[];
@@ -200,8 +221,12 @@ export type NativeBuild = {
   whole: number;
   /** Q24.b: whether this build kept heavy slides whole (the job's one decision, `wholeSlidesFor`). */
   keepsWhole: boolean;
+  /** B2: whether this build lifted the anchors of the whole-slide plan (`movingOn`, with `keepsWhole`). */
+  keepsAnchored?: boolean;
   /** Q53: what the picture step of shapes came to; absent when the deck held no shape it looked at. */
   rasters?: RasterCounts;
+  /** B5 Part A: what the put-back conversion (`NativeJobEnv.putBack`) came to, by deck slide (`SlideRef.index`). */
+  putBack?: Map<number, PutBackResult>;
 };
 
 /**
@@ -234,6 +259,7 @@ export async function buildNative(
       env.reserve,
       env.heavyReserve,
       env.rasters,
+      env.putBack,
     );
     const scratch = await deps.store.tmpDir();
     try {
@@ -392,6 +418,13 @@ async function runNative(
     queueStoredClips(deps, done);
     // A deferred job (a service is live, Q53) runs again: its scene is still needed.
     if (!(e instanceof JobDeferred)) await releaseScene(deps, pl.sceneHash);
+    // B3: the embedded faces a failed import stored for a presentation it never saved are its to remove.
+    if (
+      !(e instanceof JobDeferred) &&
+      done.presentationId &&
+      !deps.lib.presentations.get(done.presentationId)
+    )
+      await dropScopedFaces(deps, done.presentationId, new Set());
     throw e;
   }
 }
@@ -430,6 +463,14 @@ class NativeImport {
   private heapMb = 0;
   private jobLines = new Map<string, number>();
   private scratch = '';
+  /** B3 embedded fonts: this deck's decoded faces (`Font.scope` = the presentation), measured with first. */
+  private scopedFaces: Font[] = [];
+  /**
+   * B3 deepen: a build that saves nothing itself (`buildOnly`: a re-import, Reset slide, Make shapes editable) keeps
+   * its decoded faces staged here; its caller commits them with its save or discards them. Undefined: written at once.
+   */
+  private staged: StagedFaces | undefined;
+  private stageFaces = false;
   /** The stored deck the calls' slides are read from. */
   private deck = '';
   /** The slide parts of the deck read slide by slide (`readDeckXml` 'deferred'), with their declared sizes. */
@@ -446,6 +487,10 @@ class NativeImport {
   private makerOff: 'no-maker' | 'libreoffice' | undefined;
   /** Q53: 'off' for a Reset slide (the picture step is skipped on purpose). */
   private readonly rasterRequest: 'off' | undefined;
+  /** B5 Part A: the stored picture of shapes a put-back conversion writes as its shapes (`NativeJobEnv.putBack`). */
+  private readonly putBack: RasterPutBack | undefined;
+  /** B5 Part A: what became of it, by deck slide. */
+  private readonly putBackResults = new Map<number, PutBackResult>();
   /** Q53: the recipes of the pool's calls by their hash (each once, within `RASTER_RECIPE_BYTES.import`), dropped once stored. */
   private readonly rasterRecipes = new Map<string, RegisteredRaster>();
   private rasterRecipeBytes = 0;
@@ -477,8 +522,10 @@ class NativeImport {
     reserve = 0,
     heavyReserve = 0,
     rasters?: 'off',
+    putBack?: RasterPutBack,
   ) {
     this.rasterRequest = rasters;
+    this.putBack = putBack;
     this.deps = deps;
     this.pool = pool;
     this.limits = limits;
@@ -519,12 +566,19 @@ class NativeImport {
     return this.core.whole;
   }
 
+  /** B2: whether this import's whole-slide plan lifts the anchors (the core's, decided with `whole`). */
+  private get anchored(): boolean {
+    return this.core.anchored === true;
+  }
+
   /**
    * Q53: the pool call's options for the pictures of shapes: 'plan' with the maker when this hub draws them, 'detect' on a hub
    * that cannot (it counts the shapes so the report can say so, and changes nothing), none otherwise (today's call).
    */
-  private rasterOptions(): Pick<SceneTaskInput, 'rasters' | 'rasterMaker'> {
+  private rasterOptions(): Pick<SceneTaskInput, 'rasters' | 'rasterMaker' | 'rasterPutBack'> {
     if (this.reconverting) return {};
+    // B5 Part A: the plan runs whatever maker this hub has; nothing is drawn (`putBackOnly`).
+    if (this.putBack) return { rasters: 'plan', rasterMaker: 'page', rasterPutBack: this.putBack };
     if (this.maker !== 'off' && this.maker !== undefined) return { rasters: 'plan', rasterMaker: this.maker };
     return this.makerOff ? { rasters: 'detect' } : {};
   }
@@ -603,9 +657,56 @@ class NativeImport {
     });
   }
 
-  /** Steps 1-5 only (`buildNative`): nothing is saved. */
-  buildOnly(deck: string, scratch: string): Promise<NativeBuild> {
-    return this.guard(() => this.steps(deck, scratch));
+  /** ORDO_EMBEDDED_FONTS (B3): this import decodes and uses the deck's embedded faces. */
+  private get embeddedOn(): boolean {
+    return this.deps.cfg.embeddedFonts?.on === true;
+  }
+
+  /** The deck's embedded faces for this presentation (`embeddedFonts.ts`); a failure never fails the import. */
+  private async embeddedFaces(deck: string, scratch: string): Promise<Font[]> {
+    const t0 = performance.now();
+    const staged = await stageEmbeddedFonts({
+      deck,
+      scratch,
+      presentationId: this.done.presentationId!,
+      lib: this.deps.lib,
+      store: this.deps.store,
+      pool: this.pool,
+      signal: this.ctx.signal,
+      locked: (id) => this.deps.locked(id),
+      log: (level, line) => {
+        this.ctx.log(level === 'warn' ? `[warn] ${line}` : line);
+        if (level === 'warn' || /face\(s\) used/.test(line)) this.log.add(level, line);
+      },
+    });
+    // The first import writes its faces now (a failed run drops them with its presentation); a build that saves
+    // nothing itself leaves them staged for its caller.
+    let faces = staged.faces;
+    if (this.stageFaces) this.staged = staged;
+    else faces = await staged.commit();
+    try {
+      this.checkCancelled();
+    } catch (e) {
+      await staged.discard();
+      throw e;
+    }
+    if (faces.length) this.ctx.log(`embedded fonts read in ${Math.round(performance.now() - t0)} ms`);
+    return faces;
+  }
+
+  /**
+   * Steps 1-5 only (`buildNative`): nothing is saved, and the deck's embedded faces are only staged
+   * (`NativeBuild.faces`): the caller commits them with its save, or discards them. A build that fails discards them.
+   */
+  async buildOnly(deck: string, scratch: string): Promise<NativeBuild> {
+    this.stageFaces = true;
+    try {
+      const b = await this.guard(() => this.steps(deck, scratch));
+      return this.staged ? { ...b, faces: this.staged } : b;
+    } catch (e) {
+      await this.staged?.discard();
+      throw e;
+    }
   }
 
   private async guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -630,6 +731,8 @@ class NativeImport {
     const lo = await this.deps.tools.recheck();
     this.core.lo = lo !== 'absent' && lo !== 'off';
     this.core.whole = wholeSlidesFor({ prerender: prerenderOn(this.deps.cfg), lo: this.lo });
+    // B2: decided with `whole`, once: the pool's parse, a browser scene's check and the import core read it.
+    this.core.anchored = this.core.whole && movingOn(this.deps.cfg);
     // Q53: who draws the pictures of many-point shapes, decided ONCE (an import never mixes two makers): the hub's own Chromium,
     // or none (LibreOffice's art as today, or today's boxes), and never for a Reset slide.
     const makerArgs = {
@@ -641,6 +744,11 @@ class NativeImport {
     };
     this.maker = rastersFor(makerArgs);
     this.makerOff = rasterOffReason(makerArgs);
+    // B5 Part A: a put-back conversion draws no picture, so it never waits for a service (the re-import's lock rule stands).
+    if (this.putBack) {
+      this.maker = 'off';
+      this.makerOff = undefined;
+    }
     // The picture step is DEFERRED while ANY service is live (D4): before any work, the job goes back to the queue.
     if (this.maker !== 'off' && anyServiceLive(this.deps)) deferForService(ctx, this.deps.jobs.pacing);
     if (this.lo && lo !== 'available') {
@@ -654,9 +762,19 @@ class NativeImport {
       this.log.add('info', 'no LibreOffice on this hub: what ordo cannot draw is listed on its slides');
     }
 
+    // B3 embedded fonts (ORDO_EMBEDDED_FONTS): the deck's faces decoded and stored BEFORE the slides are parsed, so
+    // autofit and wrap measure with the faces they will be drawn with.
+    if (this.embeddedOn) this.scopedFaces = await this.embeddedFaces(deck, scratch);
+
     if (ctx.payload.sceneHash) {
-      const fromClient = await this.stepsFromClientScene(deck, scratch, ctx.payload.sceneHash);
-      if (fromClient) return fromClient;
+      // A browser's scene was measured without this deck's embedded faces: the hub parses the deck itself.
+      if (this.scopedFaces.length) {
+        ctx.log('the scene parsed in the browser was not used (embedded fonts): parsed here');
+        this.log.add('info', 'the scene parsed in the browser was not used: the hub parsed the deck');
+      } else {
+        const fromClient = await this.stepsFromClientScene(deck, scratch, ctx.payload.sceneHash);
+        if (fromClient) return fromClient;
+      }
     }
 
     // 1. XML parts in memory; every other part a placeholder.
@@ -713,7 +831,8 @@ class NativeImport {
     // Q53: the pictures of many-point shapes are drawn now, BEFORE the slides are budgeted and stored: a slide whose picture could
     // not be made is converted again without the picture step, so it is exactly the slide an import made before (never a slide
     // that holds a run's hundreds of shapes put back past every budget).
-    await this.rasterStep(deck, scratch, listed, pictureSizes, mediaKinds, converted);
+    if (this.putBack) this.putBackOnly(converted);
+    else await this.rasterStep(deck, scratch, listed, pictureSizes, mediaKinds, converted);
     const texts = new Map([...converted].map(([index, c]) => [index, bodyTexts(c.s)]));
     const textBoxes = new Map([...converted].map(([index, c]) => [index, bodyBoxes(c.s)]));
 
@@ -761,7 +880,7 @@ class NativeImport {
     // Rule H: the scripts this hub measures table cells in with a face only its computer has (the faces it
     // resolved at start, awaited, and the library's list; no deck read): the pool task refuses a scene with a
     // table cell in one of them.
-    const only = systemOnlyScripts((await this.deps.systemFaces?.ready) ?? [], this.deps.lib.listFonts());
+    const only = systemOnlyScripts((await this.deps.systemFaces?.ready) ?? [], this.deps.lib.libraryFonts());
     this.checkCancelled();
     let checked: ClientSceneTaskOutput;
     try {
@@ -771,6 +890,7 @@ class NativeImport {
           file: this.deps.store.abs(sf.path),
           libreoffice: this.lo,
           ...(this.whole ? { wholeSlides: true } : {}),
+          ...(this.whole && this.anchored ? { wholeAnchored: true } : {}),
           ...(this.maker !== 'off' ? { rasters: true } : {}),
           ...(only.length ? { systemOnlyScripts: only } : {}),
         },
@@ -790,7 +910,7 @@ class NativeImport {
 
     for (const path of raw.oversized ?? [])
       this.warn('part', `${logSafe(path)} is over ${PPTX_LIMITS.xmlPartBytes / 1024 ** 2} MB: not read`);
-    if (raw.fonts)
+    if (raw.fonts && !this.embeddedOn)
       this.log.add('info', `${raw.fonts} embedded font part(s) not used (embedded fonts come later)`);
 
     const scan = raw.scan;
@@ -923,7 +1043,7 @@ class NativeImport {
     this.oversized = new Set(xml.oversized);
     for (const path of xml.oversized)
       this.warn('part', `${logSafe(path)} is over ${PPTX_LIMITS.xmlPartBytes / 1024 ** 2} MB: not read`);
-    if (xml.fonts)
+    if (xml.fonts && !this.embeddedOn)
       this.log.add('info', `${xml.fonts} embedded font part(s) not used (embedded fonts come later)`);
     // The steps that read a deck whole (the LibreOffice follow-up's render copy, the slide list of PowerPoint's own PDF, the text
     // repair) refuse a deck past `PPTX_LIMITS.xmlWholeBytes`: a follow-up that cannot run is not waited for.
@@ -1169,7 +1289,10 @@ class NativeImport {
     for (const [k, v] of parts) if (!own.has(k) && !NOTES_PART.test(k)) shared.set(k, v);
     // Table rows grow to their text, measured with the library's faces (read by the worker as needed), and a
     // script the library has no face for with this computer's (rule H).
-    const fonts = sceneFontFiles(this.deps.lib.listFonts(), (p) => this.deps.store.abs(p));
+    // This deck's embedded faces first (B3): a character the subset lacks falls through to the library's face.
+    const fonts = sceneFontFiles([...this.scopedFaces, ...this.deps.lib.libraryFonts()], (p) =>
+      this.deps.store.abs(p),
+    );
     const system = (await this.deps.systemFaces?.ready) ?? [];
     this.checkCancelled();
     const base = {
@@ -1181,6 +1304,7 @@ class NativeImport {
       geomBytes: this.limits.batchGeomBytes,
       ...(this.lo ? {} : { libreoffice: false }),
       ...(this.whole ? { wholeSlides: true } : {}),
+      ...(this.whole && this.anchored ? { wholeAnchored: true } : {}),
       ...this.rasterOptions(),
     };
     return {
@@ -1552,6 +1676,23 @@ class NativeImport {
    * that started, a cap) is converted again with the picture step off: it comes out exactly as an import made it before, within
    * every budget, instead of holding the hundreds of shapes a run drew into its picture.
    */
+  /**
+   * B5 Part A: a put-back conversion keeps what each slide's put-back came to, and leaves out the pictures of every other
+   * run (their placeholders are never resolved: nothing draws them, and the job never stores these slides as they are).
+   */
+  private putBackOnly(converted: Map<number, Converted>): void {
+    for (const [index, c] of converted) {
+      if (c.s.putBack) this.putBackResults.set(index, c.s.putBack);
+      const placeholders = new Set((c.s.rasters ?? []).map((r) => r.id));
+      if (placeholders.size)
+        c.s.slide.objects = c.s.slide.objects.filter(
+          (o) => !(o.type === 'image' && placeholders.has(o.mediaId)),
+        );
+      delete c.s.rasters;
+    }
+    this.rasterRecipes.clear();
+  }
+
   private async rasterStep(
     deck: string,
     scratch: string,
@@ -1719,14 +1860,16 @@ class NativeImport {
       scan,
       hasAlpha: (id) => !!deps.lib.media.get(id)?.hasAlpha,
       clipIds: this.clipIds,
-      libraryFamilies: deps.lib.listFonts().map((f) => f.family),
+      libraryFamilies: [...deps.lib.libraryFonts(), ...this.scopedFaces].map((f) => f.family),
     });
     return {
       ...built,
       clipIds: this.clipIds,
       clipsCreated: this.clipsCreated,
       keepsWhole: this.whole,
+      ...(this.whole && this.anchored ? { keepsAnchored: true } : {}),
       ...(this.rasterCounts ? { rasters: this.rasterCounts } : {}),
+      ...(this.putBack ? { putBack: this.putBackResults } : {}),
     };
   }
 

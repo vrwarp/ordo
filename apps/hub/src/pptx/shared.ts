@@ -13,7 +13,7 @@ import type { EasyOptions } from '@ordo/domain/prerender.ts';
 import { WHOLE_BACKGROUND_ANCHORS } from '@ordo/importers/pptx-core.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import type { Job } from '@ordo/protocol';
-import type { ArtInfo, ConvertResult, SlideClass } from '@ordo/pptx-scene';
+import type { ArtInfo, ConvertResult, RasterPutBack, SlideClass } from '@ordo/pptx-scene';
 import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
 import { PPTX_IMPORT_LIMITS, type SceneScan, type SceneSlideExtra } from '@ordo/importers/pptx-scan.ts';
 import type { RenderCopyPage } from '@ordo/pptx-scene/rendercopy.ts';
@@ -69,8 +69,8 @@ export const PPTX_LIMITS = {
    * and holds no other slide (design/29 B6).
    */
   batchXmlBytes: 64 * 1024 ** 2,
-  /** Font parts extracted per deck. */
-  fonts: 20,
+  /** Font parts extracted per deck: the embedded faces an import decodes (design/29 B12: 64 with B3 embedded fonts). */
+  fonts: 64,
   /** Slides per `pptx-scene` pool task, and that task's timeout. */
   batchSlides: 150,
   batchMs: 2 * 60_000,
@@ -330,6 +330,8 @@ export type PptxReimportPayload = {
   keep?: string[];
   /** Q57.d ('Reset slide'): convert without the picture step (`PptxReimportReq.rasters`); only with `slideIds`. */
   rasters?: 'off';
+  /** B5 Part A ("Make shapes editable", `PptxReimportReq.unpicture`): the picture and its slide; only with one `slideIds`. */
+  unpicture?: { objectId: string; slideId: string };
   /**
    * 'Make editable' on a page (`imports.ts` `makeEditableNative`, `reimport.ts` `madeEditable`): a slide of
    * `slideIds` that shows LibreOffice's page and whose deck slide converts to LibreOffice's page again takes
@@ -427,6 +429,8 @@ export type SceneTaskInput = {
    * picture limit (`ParseOptions.wholeSlides`). Absent: false, the plan of before.
    */
   wholeSlides?: boolean;
+  /** B2: with `wholeSlides`, the anchors lifted (`wholeParse(true)`, `movingOn`). Absent: false. */
+  wholeAnchored?: boolean;
   /**
    * Q53 (`ParseOptions.rasters`): 'plan' writes the pictures of many-point shapes and returns their recipes in
    * `result.rasters` (at most 32 MiB a call); 'detect' only counts the shapes (a hub that cannot draw them). Absent: 'off'.
@@ -434,6 +438,11 @@ export type SceneTaskInput = {
   rasters?: 'plan' | 'detect';
   /** Q53 (`ParseOptions.rasterMaker`): who draws the pictures; words are drawn into a picture only by 'page'. */
   rasterMaker?: 'page' | 'pdf';
+  /**
+   * B5 Part A (`EmitOptions.rasterPutBack`, with `rasters` 'plan'): the stored picture of shapes to write as its shapes
+   * ("Make shapes editable"); checked by the task (`validPutBack`) before use.
+   */
+  rasterPutBack?: RasterPutBack;
   /**
    * M9 `ladder`: the text rescue of slides whose conversion failed (`@ordo/pptx-scene` `rescueDeck`): only their
    * text bodies, no geometry read. Absent: the full conversion.
@@ -586,6 +595,8 @@ export function prerenderOn(cfg: HubConfig): boolean {
   return cfg.prerender.on === true;
 }
 
+export { movingOn } from '../config.ts';
+
 /** Whether a media file moves, as the hub's media row says (a video); undefined for a file it does not know. */
 export function mediaMotion(lib: Pick<Library, 'media'>): (mediaId: string) => boolean | undefined {
   return (id) => {
@@ -604,7 +615,13 @@ export function recordOptions(
   kind: PresentationKind | undefined,
   motion: (mediaId: string) => boolean | undefined,
   clipIds?: ReadonlySet<string>,
+  moving = false,
 ): EasyOptions {
   const isMotion = (id: string) => (clipIds?.has(id) ? true : motion(id));
-  return { ...(kind ? { kind } : {}), ...(WHOLE_BACKGROUND_ANCHORS === 'motion' ? { isMotion } : {}) };
+  return {
+    ...(kind ? { kind } : {}),
+    ...(WHOLE_BACKGROUND_ANCHORS === 'motion' ? { isMotion } : {}),
+    // B2: the hub's answer (`movingOn`), always explicit, so the domain constant never decides for a hub.
+    anchored: moving === true,
+  };
 }

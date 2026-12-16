@@ -591,6 +591,59 @@ export function lyricLoopDeck(dir: string, advanceMs = 4000): string {
   return zip(buildDeck({ slides }), join(dir, 'Amazing Grace.pptx'), true);
 }
 
+// ---- the song tools deck (B4: Split reveal, Convert to song, the bilingual band) ---------------------------
+
+/** The song tools deck's words (public domain: "Amazing Grace", John Newton, 1779; a Spanish line of it). */
+export const SONG_TOOLS = {
+  english: 'Amazing grace how sweet the sound',
+  spanish: 'Sublime gracia del Señor',
+  chorus: ['Amazing grace', 'How sweet the sound', 'That saved a wretch', 'Like me'],
+  verse: ['I once was lost', 'But now am found'],
+} as const;
+
+/**
+ * The song tools deck (B4): slide 1 two language boxes side by side (English left, Spanish right: a bilingual
+ * slide), slide 2 a 'Chorus' title over its four lines, slide 3 a 'Verse 1' title over two lines, slide 4 the
+ * chorus again. Text boxes only (no placeholders), white on dark blue.
+ */
+export function songToolsDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const white = solid('FFFFFF');
+  const box = (
+    id: number,
+    lines: readonly string[],
+    x: number,
+    y: number,
+    cx: number,
+    cy: number,
+    lang = '',
+  ) =>
+    sp({
+      id,
+      x,
+      y,
+      cx,
+      cy,
+      txBox: true,
+      txBody: body(lines.map((l) => para(run(l, `${lang}sz="4000"`, white))).join('')),
+      name: `Text ${id}`,
+    });
+  const title = (t: string) => box(2, [t], IN, 0.4 * IN, 11.33 * IN, 0.9 * IN);
+  const lyric = (lines: readonly string[]) => box(3, lines, IN, 1.6 * IN, 11.33 * IN, 5 * IN);
+  const slides: SlideSpec[] = [
+    {
+      bg: solidBg('102040'),
+      shapes:
+        box(2, [SONG_TOOLS.english], 0.5 * IN, 2.5 * IN, 5.9 * IN, 2 * IN, 'lang="en-US" ') +
+        box(3, [SONG_TOOLS.spanish], 6.9 * IN, 2.5 * IN, 5.9 * IN, 2 * IN, 'lang="es-ES" '),
+    },
+    { bg: solidBg('102040'), shapes: title('Chorus') + lyric(SONG_TOOLS.chorus) },
+    { bg: solidBg('102040'), shapes: title('Verse 1') + lyric(SONG_TOOLS.verse) },
+    { bg: solidBg('102040'), shapes: title('Chorus') + lyric(SONG_TOOLS.chorus) },
+  ];
+  return zip(buildDeck({ slides }), join(dir, 'Song tools.pptx'));
+}
+
 // ---- the line-art deck (raw XML: custom geometry past the slide's drawing budget, M9 geometry units) -------
 
 /** The line art's holes per path (`test-util.ts` `lineArtPath`): 40 x 8, 9,605 points, as the guard deck's. */
@@ -753,6 +806,101 @@ export function continentsDeck(dir: string): string {
       ],
     }),
     join(dir, 'Continents.pptx'),
+  );
+}
+
+/**
+ * B5 Part A ("Make shapes editable"): the continents deck made small enough to come back as shapes. Two outlines of 1,000
+ * and 300 points (each within the converter's 8 x 4,096) and six squares between them: one picture of 8 shapes; the title
+ * text box over the first outline stays live text. In logical px; solid colours, so a screen's pixel says what is drawn.
+ */
+export const SMALL_CONTINENTS = {
+  points: [1_000, 300] as const,
+  small: 6,
+  /** The shapes the picture holds (the two outlines and the squares). */
+  shapes: 8,
+  title: 'Continents',
+  outlineA: { centre: [500, 440] as [number, number], color: [0x33, 0x66, 0xaa] as [number, number, number] },
+} as const;
+
+/** The small continents deck (see `SMALL_CONTINENTS`), zipped into `dir`. */
+export function smallContinentsDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const EMU = 6_350;
+  const outline = (id: number, cost: number, x: number, y: number, w: number, h: number, color: string) =>
+    sp({
+      id,
+      name: `Outline ${id}`,
+      x: x * EMU,
+      y: y * EMU,
+      cx: w * EMU,
+      cy: h * EMU,
+      geom: 'none',
+      fill: custGeom({ paths: ellipsePath(cost, id) }) + solid(color),
+    });
+  let squares = '';
+  for (let k = 0; k < SMALL_CONTINENTS.small; k++)
+    squares += sp({
+      id: 10 + k,
+      name: `Square ${k}`,
+      x: (120 + k * 40) * EMU,
+      y: 700 * EMU,
+      cx: 22 * EMU,
+      cy: 12 * EMU,
+      fill: solid(k % 2 ? 'AA3366' : '33AA66'),
+    });
+  const title = sp({
+    id: 700,
+    name: 'Title',
+    x: 240 * EMU,
+    y: 180 * EMU,
+    cx: 520 * EMU,
+    cy: 80 * EMU,
+    txBox: true,
+    txBody: body(para(run(SMALL_CONTINENTS.title, 'sz="3200"', solid('FFFFFF')))),
+  });
+  const shapes =
+    outline(2, SMALL_CONTINENTS.points[0], 120, 130, 760, 520, '3366AA') +
+    squares +
+    outline(3, SMALL_CONTINENTS.points[1], 1000, 160, 700, 500, 'C07020') +
+    title;
+  return zip(buildDeck({ slides: [{ bg: solidBg('F4EFE6'), shapes }] }), join(dir, 'SmallContinents.pptx'));
+}
+
+// ---- the picture effects deck (B5 Part B) -----------------------------------------------------------------------------
+
+/**
+ * B5 Part B: one slide on white with one solid 0x3366aa picture of 6 x 3 in (900 x 450 logical px at (480, 90)) carrying an
+ * inner shadow (black, alpha 60 %, 6 pt down, blur 8 pt) and a mirror reflection (blur 0.5 pt, stA 50 %, endPos 35 %, dist 0,
+ * sy -100 %, algn bl).
+ */
+export const PICTURE_FX = {
+  box: { x: 480, y: 90, w: 900, h: 450 },
+  color: [0x33, 0x66, 0xaa] as [number, number, number],
+} as const;
+
+/** The picture effects deck (see `PICTURE_FX`), zipped into `dir`. */
+export function pictureFxDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const EMU = 6_350;
+  const b = PICTURE_FX.box;
+  const effects =
+    '<a:effectLst><a:innerShdw blurRad="101600" dist="76200" dir="5400000"><a:srgbClr val="000000"><a:alpha val="60000"/></a:srgbClr></a:innerShdw>' +
+    '<a:reflection blurRad="6350" stA="50000" endPos="35000" dist="0" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/></a:effectLst>';
+  const photo = pic({
+    id: 2,
+    x: b.x * EMU,
+    y: b.y * EMU,
+    cx: b.w * EMU,
+    cy: b.h * EMU,
+    rId: 'rIdFx',
+  }).replace('</a:prstGeom></p:spPr>', `</a:prstGeom>${effects}</p:spPr>`);
+  return zip(
+    buildDeck({
+      slides: [{ bg: solidBg('FFFFFF'), shapes: photo, rels: [imageRel('rIdFx', 'fx.png')] }],
+      media: { 'ppt/media/fx.png': solidPng(64, 32, PICTURE_FX.color) },
+    }),
+    join(dir, 'PictureFx.pptx'),
   );
 }
 
@@ -932,6 +1080,43 @@ export function pictureTextDeck(dir: string): string {
     buildDeck({ slides, media: { 'ppt/media/pattern.png': readFileSync(pattern) } }),
     join(dir, 'Picture text.pptx'),
   );
+}
+
+// ---- the WordArt deck (B3, a warped title) -----------------------------------------------------------------
+
+/**
+ * The WordArt box: 'HHHHHH' at 160 pt in black on white, a 12 x 4.5 in text box at (0.67, 1.5) in on the 13.33 x
+ * 7.5 in slide (EMU), warped to a triangle (`textTriangle`, its default adjust: the top rises from the box's left
+ * and right middles to its top centre; the bottom stays straight).
+ */
+export const WORDART = {
+  text: 'HHHHHH',
+  pt: 160,
+  preset: 'textTriangle',
+  x: 0.67 * IN,
+  y: 1.5 * IN,
+  cx: 12 * IN,
+  cy: 4.5 * IN,
+} as const;
+
+/**
+ * One slide on white: the WordArt box (`WORDART`), `a:prstTxWarp prst="textTriangle"`, no wrap, no autofit. Raw XML
+ * (`test-util.ts`): pptxgenjs writes no text warp. Ordo's own content, not a real deck.
+ */
+export function wordArtDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const t = WORDART;
+  const bodyPr = `<a:bodyPr wrap="none" anchor="t"><a:prstTxWarp prst="${t.preset}"><a:avLst/></a:prstTxWarp><a:noAutofit/></a:bodyPr>`;
+  const txBody = body(
+    para(run(t.text, `sz="${t.pt * 100}"`, `${solid('000000')}<a:latin typeface="Arial"/>`), 'algn="ctr"'),
+  ).replace('<a:bodyPr/>', bodyPr);
+  const slides: SlideSpec[] = [
+    {
+      bg: solidBg('FFFFFF'),
+      shapes: sp({ id: 2, name: 'WordArt', x: t.x, y: t.y, cx: t.cx, cy: t.cy, txBox: true, txBody }),
+    },
+  ];
+  return zip(buildDeck({ slides }), join(dir, 'WordArt.pptx'));
 }
 
 // ---- the table deck (M9, tables-conv) -------------------------------------------------------------------
@@ -1226,7 +1411,8 @@ export function denseDeck(
  * What the whole-slide deck holds (`wholeDeck`): an ordinary slide, a slide of 300 pictures from 24 files, a slide of 12 text boxes of
  * 9,000 characters (about 108 KB of text, past the 64 KiB a slide keeps inline), and a slide with a looping video behind 40 pictures.
  * The second and third are heavy and carry no clip, so a hub that keeps heavy slides whole stores them whole with a record; the fourth is
- * heavy too but a video anchors it, so it keeps today's plan.
+ * heavy too, and its video is its own motion-background layer: with B2's moving switch on it is kept whole as well, with the record
+ * `{ why: ['count'], live: [] }` (ADR 0018 Decisions 1 and 4); with it off a video anchors it, so it keeps 0.13.0's plan.
  */
 export const WHOLE = {
   pictures: 300,
@@ -1329,4 +1515,92 @@ export function wholeDeck(dir: string, m: ProbeMedia): string {
   const file = join(dir, 'Whole slides.pptx');
   writeFileSync(file, zipParts(buildDeck({ slides, media })));
   return file;
+}
+
+// ---- the embedded font deck (B3 embedded fonts) -----------------------------------------------------------
+
+/** The face the deck embeds: DejaVu Sans Mono of the CI image (a family no library has under this name). */
+export const EMBEDDED_FONT = {
+  file: '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
+  family: 'Ordo Embedded Test',
+  /** A family neither the library nor the deck has: its text draws in ordo's default face. */
+  missing: 'Ordo Missing Test',
+  text: 'iiiiiiiiii',
+  pt: 96,
+} as const;
+
+/** An uncompressed EOT (v2.1) around a TrueType file, as PowerPoint stores an embedded face (`.fntdata`). */
+export function eotOf(ttf: Uint8Array, family: string): Buffer {
+  const fixed = Buffer.alloc(82);
+  fixed.writeUInt32LE(0x00020001, 8);
+  fixed[26] = 1;
+  fixed.writeUInt32LE(400, 28);
+  fixed.writeUInt16LE(0x504c, 34);
+  const name = (s: string, padded = true) => {
+    const b = Buffer.from(s, 'utf16le');
+    const h = Buffer.alloc(padded ? 4 : 2);
+    h.writeUInt16LE(b.length, padded ? 2 : 0);
+    return Buffer.concat([h, b]);
+  };
+  const head = Buffer.concat([
+    fixed,
+    name(family, false),
+    name('Regular'),
+    name('1'),
+    name(family),
+    name(''),
+  ]);
+  const out = Buffer.concat([head, Buffer.from(ttf)]);
+  out.writeUInt32LE(out.length, 0);
+  out.writeUInt32LE(ttf.length, 4);
+  return out;
+}
+
+/**
+ * Two slides on white, the same ten i's at 96 pt: slide 1 in the deck's embedded face (`EMBEDDED_FONT.family`,
+ * DejaVu Sans Mono wrapped as EOT in `ppt/fonts/font1.fntdata`, listed in `p:embeddedFontLst`), slide 2 in a family
+ * nobody has. With embedded fonts on, slide 1's i's are monospace (wide); slide 2's are the default face's.
+ */
+export function embeddedFontDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const e = EMBEDDED_FONT;
+  const slide = (family: string): SlideSpec => ({
+    bg: solidBg('FFFFFF'),
+    shapes: sp({
+      id: 2,
+      name: 'Embedded text',
+      x: 0.5 * IN,
+      y: 2 * IN,
+      cx: 12.33 * IN,
+      cy: 3 * IN,
+      txBox: true,
+      txBody: body(
+        para(
+          run(e.text, `sz="${e.pt * 100}"`, `${solid('000000')}<a:latin typeface="${family}"/>`),
+          'algn="ctr"',
+        ),
+      ).replace('<a:bodyPr/>', '<a:bodyPr wrap="none" anchor="ctr"/>'),
+    }),
+  });
+  const parts = buildDeck({ slides: [slide(e.family), slide(e.missing)] });
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const edit = (k: string, f: (s: string) => string) => parts.set(k, enc.encode(f(dec.decode(parts.get(k)))));
+  edit('ppt/presentation.xml', (x) =>
+    x.replace(
+      /(<p:sldSz)/,
+      `<p:embeddedFontLst><p:embeddedFont><p:font typeface="${e.family}"/><p:regular r:id="rId900"/></p:embeddedFont></p:embeddedFontLst>$1`,
+    ),
+  );
+  edit('ppt/_rels/presentation.xml.rels', (x) =>
+    x.replace(
+      '</Relationships>',
+      `<Relationship Id="rId900" Type="${NS_R}/font" Target="fonts/font1.fntdata"/></Relationships>`,
+    ),
+  );
+  edit('[Content_Types].xml', (x) =>
+    x.replace('</Types>', '<Default Extension="fntdata" ContentType="application/x-fontdata"/></Types>'),
+  );
+  parts.set('ppt/fonts/font1.fntdata', eotOf(new Uint8Array(readFileSync(e.file)), e.family));
+  return zip(parts, join(dir, 'Embedded font.pptx'));
 }

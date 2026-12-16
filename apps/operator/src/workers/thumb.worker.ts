@@ -1,11 +1,20 @@
 /// <reference lib="webworker" />
 import type { Look, Rgba, Slide } from '@ordo/domain';
 import { isControl, startHeartbeat } from '@ordo/client';
-import { FontResolver, drawImageFit, drawSlide2D, fillColor, installFontEnv } from '@ordo/renderer';
+import {
+  FontResolver,
+  drawImageFit,
+  drawSlide2D,
+  fillColor,
+  installFontEnv,
+  withFontScope,
+} from '@ordo/renderer';
+import { glyphPaintersWanted } from '@ordo/renderer/text/painterLoaders.ts';
 // The outputs' slide prepare steps (geometry files, and what M9 registers): thumbnails draw what outputs draw.
 import { jobSlides, prepareSlides } from '../../../output/src/prepare/index.ts';
 import '../../../output/src/prepare/tables.ts';
 import { setGeometryUnits } from '../../../output/src/prepare/units.ts';
+import { createScopedFaces } from '../lib/scopedFaces.ts';
 
 /** Thumbnail worker (design/15): the shared 2D rasterizer on an OffscreenCanvas; the main thread never rasterizes. */
 
@@ -24,6 +33,8 @@ export type ThumbJob = {
   clear?: Rgba;
   /** Look previews: the following slide, for a look that shows it (the stage look). */
   nextSlide?: Slide;
+  /** The presentation whose deck-embedded faces draw the slide (B3; set when one of them is listed). */
+  fontScope?: string;
 };
 export type ThumbFont = {
   family: string;
@@ -32,6 +43,8 @@ export type ThumbFont = {
   /** The file's hash: read from the service-file cache when it is there. */
   hash: string;
   url: string;
+  /** `Font.scope`: a deck-embedded face, drawn only for its presentation (B3). */
+  scope?: string;
 };
 export type ThumbIn =
   /**
@@ -44,7 +57,11 @@ export type ThumbIn =
   | { t: 'render'; id: number; job: ThumbJob }
   | { t: 'decoded'; id: number; hash: string; bmp?: ImageBitmap };
 export type ThumbOut =
-  | { t: 'done'; id: number; blob?: Blob; error?: string }
+  /**
+   * `flat`: a warped text was drawn flat because its painter could not be loaded (B3 WordArt, the desktop worker
+   * `thumbBent.worker.ts`): show it, do not keep it, so the next request loads the painter again.
+   */
+  | { t: 'done'; id: number; blob?: Blob; error?: string; flat?: true }
   /** A font failed at first and has loaded since: thumbnails drawn before used a fallback for it. */
   | { t: 'fonts'; families: string[] }
   | { t: 'decode'; id: number; hash: string };
@@ -132,8 +149,25 @@ installFontEnv(fonts);
 fonts.onChange((c) => {
   if (c.late) scope.postMessage({ t: 'fonts', families: c.families } satisfies ThumbOut);
 });
+// B3: the library's faces from the list, a deck's embedded faces with its first thumbnail (lib/scopedFaces.ts).
+const faces = createScopedFaces<ThumbFont>((list) => {
+  fontsReady = Promise.allSettled([fontsReady, fonts.sync(list)]);
+});
 
-async function render(job: ThumbJob): Promise<Blob> {
+/**
+ * Whether the slides hold a warped text whose painter has a loader but is not registered (B3 WordArt): it is about
+ * to be drawn flat for want of the painter (a failed load, or one slower than the prepare step's wait). Never with no loader (this worker on a phone, or WordArt off),
+ * where flat is the look. Only for a look that draws the slides as authored (the shape drawers step's rule).
+ */
+function drewWarpFlat(job: ThumbJob): boolean {
+  if ((job.look?.layers.slide.mode ?? 'authored') !== 'authored') return false;
+  const objects: unknown[] = [];
+  for (const s of jobSlides(job)) if (Array.isArray(s.objects)) objects.push(...s.objects);
+  return glyphPaintersWanted(objects).length > 0;
+}
+
+async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
+  faces.want(job.fontScope);
   await fontsReady;
   const canvas = new OffscreenCanvas(job.width, job.height);
   const ctx = canvas.getContext('2d');
@@ -146,7 +180,8 @@ async function render(job: ThumbJob): Promise<Blob> {
   const scale = job.width / 1920;
   // The slide prepare steps (geometry files the slides draw, `ShapeGeom.ref`), run as their pictures are read.
   await prepareSlides(
-    { slides: jobSlides(job), scale, look: job.look },
+    // B3: in the deck's font scope, as the draw below (the table layouts it measures).
+    { slides: jobSlides(job), scale, look: job.look, ...(job.fontScope ? { fontScope: job.fontScope } : {}) },
     { read: (hash) => fileBlob(hash), slice: async (fn) => fn(), check: () => {} },
   );
   const ids = Object.entries(job.images);
@@ -161,17 +196,23 @@ async function render(job: ThumbJob): Promise<Blob> {
     const b = await bitmap(job.bg);
     if (b) drawImageFit(ctx, b, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, 'cover');
   }
-  drawSlide2D(ctx, job.slide, {
-    scale,
-    look: job.look,
-    images: (id) => bms.get(id),
-    isSong: job.isSong,
-    presentationKind: job.presentationKind,
-    nextSlide: job.nextSlide,
-  });
-  return job.clear && job.clear.a < 1
+  // Read before the (synchronous) draw: a painter load the prepare step stopped waiting for (PAINTER_WAIT_MS) can
+  // land while the picture is encoded, and the answer must say how it was drawn, not how it would be drawn now.
+  const flat = drewWarpFlat(job);
+  withFontScope(job.fontScope, () =>
+    drawSlide2D(ctx, job.slide, {
+      scale,
+      look: job.look,
+      images: (id) => bms.get(id),
+      isSong: job.isSong,
+      presentationKind: job.presentationKind,
+      nextSlide: job.nextSlide,
+    }),
+  );
+  const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
-    : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
+    : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 }));
+  return { blob, flat };
 }
 
 startHeartbeat(scope);
@@ -185,7 +226,7 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
   }
   if (m.t === 'fonts') {
     for (const f of m.fonts) fontUrls.set(f.hash, f.url);
-    fontsReady = Promise.allSettled([fontsReady, fonts.sync(m.fonts)]);
+    faces.list(m.fonts);
     return;
   }
   if (m.t === 'decoded') {
@@ -197,7 +238,10 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
     return;
   }
   render(m.job).then(
-    (blob) => scope.postMessage({ t: 'done', id: m.id, blob } satisfies ThumbOut),
+    ({ blob, flat }) =>
+      scope.postMessage(
+        (flat ? { t: 'done', id: m.id, blob, flat } : { t: 'done', id: m.id, blob }) satisfies ThumbOut,
+      ),
     (e) => scope.postMessage({ t: 'done', id: m.id, error: String(e) } satisfies ThumbOut),
   );
 };

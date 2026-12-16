@@ -26,6 +26,8 @@ import type {
   SlideFileTaskInput,
   SlideFileTaskOutput,
 } from './slidetasks.ts';
+import type { EmbeddedFontRef } from '@ordo/pptx-scene/deck.ts';
+import type { EotTaskOutput } from './fonts/eot.ts';
 import type { FontFace } from './fonts/sfnt.ts';
 import type { ClientSceneTaskInput, ClientSceneTaskOutput } from './pptx/clientScene.ts';
 import type {
@@ -49,6 +51,10 @@ export type CpuTasks = {
   /** A deck's annotation for pptx-preview (`annotatePptx`: run markers, styles, repaired parts). */
   'pptx-annotate': { input: { buf: Uint8Array }; output: Annotation };
   font: { input: { buf: Uint8Array }; output: FontFace };
+  /** The embedded faces a deck lists with their parts (`@ordo/pptx-scene` `readEmbeddedFontRefs`, B3 fonts). */
+  'pptx-font-refs': { input: { parts: Map<string, Uint8Array> }; output: EmbeddedFontRef[] };
+  /** One embedded font part of a deck decoded into a sanitised face (B3 embedded fonts, `fonts/eot.ts`). */
+  eot: { input: { buf: Uint8Array; part: string; contentType?: string }; output: EotTaskOutput };
   /** One batch of a native PowerPoint import: parse and emit (design/27 §2 step 2, `pptx/sceneTask.ts`). */
   'pptx-scene': { input: SceneTaskInput; output: SceneTaskOutput };
   /** The minimal deck LibreOffice prints for the follow-up (design/27 §5, `pptx/renderCopyTask.ts`). */
@@ -71,6 +77,8 @@ export const TASK_TIMEOUT_MS: Record<CpuTaskKind, number> = {
   pptx: 2 * 60_000,
   'pptx-annotate': 2 * 60_000,
   font: 15_000,
+  eot: 20_000,
+  'pptx-font-refs': 60_000,
   'pptx-scene': 2 * 60_000,
   'pptx-render-copy': 2 * 60_000,
   'pptx-art': 60_000,
@@ -79,6 +87,14 @@ export const TASK_TIMEOUT_MS: Record<CpuTaskKind, number> = {
   'slide-file': 60_000,
   'prerender-keys': 60_000,
 };
+/**
+ * The tasks a running service asks of the library process (B3 embedded fonts f-bar-1, deepen round 2): the picture
+ * keys of a slide saved during a service and the check of a picture's slide file a writer PUT. They go ahead of every
+ * queued task of an import (a deck's parse, its embedded faces' decodes, a ProPresenter library), in their own order,
+ * so an import with large embedded faces never holds them up longer than the one task each worker is running. A GO
+ * itself is the live process's and never reaches this pool.
+ */
+export const SERVICE_TASKS: ReadonlySet<CpuTaskKind> = new Set<CpuTaskKind>(['prerender-keys', 'slide-file']);
 const IDLE_MS = 30_000;
 /**
  * Heap limits per worker: generous for any one task (a ProPresenter import is batched, imports.ts
@@ -134,6 +150,12 @@ export class CpuPool {
   private closed = false;
 
   readonly size: number;
+  /**
+   * Whether a service's tasks (`SERVICE_TASKS`) go ahead of the queued import tasks: on with ORDO_EMBEDDED_FONTS (the
+   * library process sets it), whose large face decodes the lane is for. Off: every task in the order it was asked, as
+   * 0.13.0.
+   */
+  serviceFirst = false;
   private url: URL;
   constructor(size = 1, url: URL = cpuWorkerUrl()) {
     this.size = size;
@@ -185,7 +207,11 @@ export class CpuPool {
         };
       task.resolve = done(task.resolve);
       task.reject = done(task.reject);
-      this.queue.push(task);
+      if (this.serviceFirst && SERVICE_TASKS.has(kind)) {
+        // ahead of the queued import tasks, behind the service's tasks already queued
+        const at = this.queue.findIndex((q) => !SERVICE_TASKS.has(q.kind));
+        this.queue.splice(at < 0 ? this.queue.length : at, 0, task);
+      } else this.queue.push(task);
       this.pump();
     });
   }

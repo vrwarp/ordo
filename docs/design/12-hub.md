@@ -138,7 +138,11 @@ holding the live tables.
 
 **CPU work** (`src/pool.ts`, `src/cpu.worker.ts`): ProPresenter decode (including its RTF), PPTX text
 extraction and font table parsing run on a worker-thread pool in the library process (`ORDO_CPU_WORKERS`,
-default 1). Each task has a timeout (pro7 15 min, pptx 2 min, font 15 s); a stuck or aborted task
+default 1). The tasks a running service asks of it (`SERVICE_TASKS`: a saved slide's picture keys, the check of a
+slide file a writer PUT) go ahead of every queued import task, in their own order; a running task is never
+interrupted, so an import (a deck's parse, its embedded faces' decodes) holds them up by one task at most (B3,
+deepen round 2; a GO is the live process's and never reaches the pool). Each task has a timeout (pro7 15 min,
+pptx 2 min, font 15 s); a stuck or aborted task
 terminates its worker and the next task gets a fresh one. Each worker has its own small heap (512 MB old
 generation, 64 MB young): a runaway parse fails within seconds inside its worker, with "… needs more
 memory than an import may use (512 MB) …", instead of growing the library process towards the container's
@@ -200,7 +204,9 @@ _The pre-render switch (r2b sub-wave 3, track `store-2`)._ `GET /capabilities` a
 `'off'`, and `setting` is what `ORDO_PRERENDER` said (`'auto'`, `'on'`, `'off'`: Configuration). An operator reads the
 state, never the domain constant (a tab of another build would disagree); a hub from before the field gives none, which
 reads as off, and the Pages demo answers off. The public `GET /health` carries `prerender: 'on' | 'off'` (a state: no
-tool name, no version); the diagnostics zip's `capabilities.json` carries the field too.
+tool name, no version); the diagnostics zip's `capabilities.json` carries the field too. B2: `prerender.moving` (`'on'` or
+`'off'`) says whether the hub pictures slides with something moving in them (`ORDO_PRERENDER_MOVING`, Configuration);
+absent reads as off.
 <!-- /store-2:capabilities -->
 
 <!-- prerender-store:routes -->
@@ -530,6 +536,28 @@ of every script in the presentations' text, so CJK faces ship only with Han, Kan
 also installs Noto Sans CJK (`fonts-noto-cjk`'s Sans collections) for LibreOffice and the hub's measuring of CJK
 table cells (design/27 §10); it is not a library font, and outputs never receive it.
 
+Deck-embedded faces (B3, 0.14.0; design/27 §10 M8): a PowerPoint import decodes the deck's `ppt/fonts` parts (EOT,
+MicroType Express, ODTTF or plain sfnt) on the CPU pool and stores each face as a `Font` row with `scope` (the
+presentation id) and `embed` (OS/2 fsType and the EOT subset flag), on a content-addressed file that two decks embedding
+the same face share. The rows live in their own table, `deck_fonts` (migration 17, `presentation_id` indexed), not in
+the library's `fonts`. Only that presentation's slides use a scoped face (it comes first in their font chain, the
+library face of the family next, per glyph); the Fonts tab, `DELETE /fonts/:id` (409 `embedded_font`) and every other
+presentation leave it alone. A goLive ships a scoped face only with its presentation. Deleting the presentation drops
+its rows and releases each file nothing else names; a duplicate (`POST /presentations?copyOf=<id>`) gets its own rows
+on the same files, copied before its first keys are made. At every start the library process drops scoped rows whose
+presentation no longer exists (an import cut short by a stop, or a rollback below) or whose file is gone. An import
+never changes the faces of a presentation in the live session.
+
+Rollback to 0.13.0 (downgrade note): migration 17 only adds the `deck_fonts` table, so a 0.13.0 hub starts on a 0.14.0
+data folder and never reads it. A deck's embedded faces are therefore invisible to 0.13.0: it does not list them, its
+Fonts tab cannot delete them, its upload or Google download of a family a deck embeds writes a library row and never
+replaces the deck's, and no deck draws with another deck's faces (every deck draws with the library's faces, as 0.13.0
+always did). Deleting a presentation on 0.13.0 leaves its faces behind, and the start-up sweep of 0.14.0 drops them.
+One case loses a face: 0.13.0 releases a file when it deletes a library face and nothing it knows names the file, so a
+library face on the very same bytes as a deck's face, deleted on 0.13.0, takes the deck's file with it; 0.14.0 then
+drops that row at start and the deck draws with the library's faces until it is imported again. Upgrading again
+restores every other row as it was.
+
 ## Auth
 
 - PIN hashes with Argon2id. Sessions in SQLite with role, device fingerprint
@@ -741,6 +769,33 @@ owner's question Q27 at its default b, which was chosen while the owner has not 
 `WHOLE_WITH_LIBREOFFICE` in `packages/importers/src/pptx-core.ts` is false (the operator's pinned copy is equal, a test holds
 them so) and true would keep them whole on such a hub too (Q27.a). With the switch off nothing of this applies.
 <!-- import-whole:end config -->
+
+<!-- b2b5:switches -->
+`ORDO_PRERENDER_MOVING` (B2, ADR 0018; `auto` by default and when unset; `on`; `off`; the same spellings as
+`ORDO_PRERENDER`; any other value is auto with a start-up warning): pictures of heavy slides with something moving in
+them (a clip in the slide, step text, a song's lyric box, a moving own background): the still part is pictured and the
+moving part (the slide's live set) is drawn live on top on the screens. `auto` follows the domain constant
+`PRERENDER_ANCHORED` (true since B2). It is effective only under `ORDO_PRERENDER` (`movingOn`: with `ORDO_PRERENDER` off it
+is off too), read once at start by each hub process (a change needs a restart), and told to operators as
+`prerender.moving` in `GET /capabilities`, which the operator's import, parse and baker follow. Off is today's
+behaviour: no import keeps a moving slide whole, a save re-plans nothing, a goLive lists no picture row and no 'not
+pre-rendered yet' line for a slide whose record has a live set, so it is drawn live, and the keys job keys every record
+as before; nothing stored is changed or deleted (records with a live set stay, unused). A setting other than auto is
+said in one start-up line.
+
+`ORDO_EMBEDDED_FONTS` (B3; `auto` by default and when unset; `on`; `off`; the same spellings; any other value is auto
+with a start-up warning): a PowerPoint deck's own embedded faces (EOT, MTX, obfuscated) are decoded at import, in the
+CPU pool only and within the import's bounds (64 MiB decoded per face, 256 MiB per import, 20 s per face), stored as
+library `Font` rows scoped to that presentation (`Font.scope`) and used for that deck only: its slides, thumbnails,
+editor, picture keys and the screens ("Fonts on outputs" above). A face whose licence forbids embedding (OpenType `fsType` restricted with neither
+preview nor editable set) is skipped and listed as not used. `auto` follows pptx-scene's constant `EMBEDDED_FONTS_ON`
+(true since B3). It is read once at start by each hub process (a change needs a restart); a setting other than auto is said
+in one start-up line. Off is today's behaviour: an import decodes nothing and logs that the faces were not used, and
+every list a client, an output or a picture key reads leaves scoped rows out (`GET /fonts`, the snapshot and deltas,
+the goLive fonts, and the keys, which are then 0.13.0's byte for byte). Nothing stored is deleted by off: scoped rows
+and their files stay, unused, are still dropped with their presentation and copied with a duplicate, and come back
+when the switch is on again.
+<!-- /b2b5:switches -->
 
 Environment variables: `ORDO_DOMAIN` (`<venue>.synology.me`), `ORDO_DATA=/data`,
 `ORDO_TRUSTED_PROXY` (DSM's address), `ORDO_TZ`, `ORDO_PORT=8080`,

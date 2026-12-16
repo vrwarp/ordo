@@ -1,5 +1,5 @@
 import { drawnMediaIds, type Slide } from '@ordo/domain';
-import { pictureSource, prerenderKey } from '@ordo/domain/prerender.ts';
+import { liveSetHolds, pictureSource, prerenderKey } from '@ordo/domain/prerender.ts';
 import { SLIDE_FILE_LIMITS, SlideFileHead, SlideFilePage, slideFromFile } from '@ordo/domain/slidefile.ts';
 import type { BakeReason } from '@ordo/renderer';
 import type {
@@ -38,6 +38,8 @@ export type BakeFont = {
   hash: string;
   /** Where the file is fetched from when the service-file cache does not have it (absolute). */
   url: string;
+  /** `Font.scope`: a deck-embedded face, drawn only for its presentation's pictures (B3). */
+  scope?: string;
 };
 
 /** One picture to make. */
@@ -52,6 +54,11 @@ export type BakeJobIn = {
   slide: Slide;
   /** The live set above the picture: the record's (H-W1). */
   live: readonly string[];
+  /**
+   * B2: planned with the hub's moving answer: the worker checks once more, on the slide it is given, that the live set
+   * still fits it (`liveSetHolds`) and stops 'stale' otherwise. Absent: as before B2.
+   */
+  moving?: true;
   /** The file each drawn picture decodes, by media id (empty for a file-form slide: the worker asks). */
   images: Record<string, string>;
   /** The time the bake may take, ms (the renderer's bound; Q38.a). */
@@ -60,6 +67,8 @@ export type BakeJobIn = {
   madeBy: string;
   /** A slide kept in a slide file (Q54): its head, the bytes of its parts and the key the hub listed for it. */
   file?: { ref: string; listedKey: string; bytes: number };
+  /** The presentation whose deck-embedded faces draw the picture (B3; set when one of them is listed). */
+  fontScope?: string;
 };
 
 export type BakeIn =
@@ -111,7 +120,7 @@ export type BakeJobDeps = {
   failureText: typeof RendererFailureText;
   /** The output app's prepare steps (`prepareSlides`, `jobSlides`) and its geometry-unit switch. */
   prepareSlides: (
-    job: { slides: readonly Slide[]; scale: number },
+    job: { slides: readonly Slide[]; scale: number; fontScope?: string },
     host: {
       read(hash: string): Promise<Blob | undefined>;
       slice<T>(fn: () => T): Promise<T>;
@@ -255,10 +264,16 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
     post({ t: 'failed', id, reason, detail, text });
   }
 
-  async function syncFonts(): Promise<void> {
-    if (syncedKey === fontsKey) return;
-    const key = fontsKey;
-    await deps.env.fonts.sync(fonts);
+  /**
+   * Register the library's faces and the job's deck's embedded faces (`scope`), never every deck's (B3 deepen round
+   * 2: the environment's `ready` waited for every face of every imported deck before the first picture). A face of
+   * another deck registered for an earlier job stays loaded; it is only not read again.
+   */
+  async function syncFonts(scope: string | undefined): Promise<void> {
+    const list = fonts.filter((f) => !f.scope || f.scope === scope);
+    const key = `${fontsKey}|${scope ?? ''}`;
+    if (syncedKey === key) return;
+    await deps.env.fonts.sync(list);
     syncedKey = key;
   }
 
@@ -368,13 +383,21 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
         const key = prerenderKey(
           pictureSource(full, job.live, {
             mediaFile: (m) => files[m],
-            fonts: fonts.map((f) => ({ family: f.family, file: { hash: f.hash } })),
+            fonts: fonts.map((f) => ({
+              family: f.family,
+              file: { hash: f.hash },
+              ...(f.scope ? { scope: f.scope } : {}),
+            })),
+            scope: job.presentationId,
           }),
         );
         if (key !== job.file.listedKey) throw new Stop('stale', 'the hub key is not the key of this slide');
       }
+      // B2: never a picture of a slide whose moving parts no longer match its live set (bounded, pure).
+      if (job.moving === true && !job.file && job.live.length && !liveSetHolds(slide, job.live))
+        throw new Stop('stale', 'the moving parts of this slide changed since it was planned');
       ms.read = deps.now() - t0;
-      await syncFonts();
+      await syncFonts(job.fontScope);
       await deps.env.ready();
       if (!unitsOn) {
         deps.setGeometryUnits(true);
@@ -382,7 +405,12 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
       }
       const split = deps.bakeSlides(slide, { live: job.live });
       const missingFiles = await deps.prepareSlides(
-        { slides: deps.jobSlides({ slide: split.slide }, split.under), scale: SCALE },
+        {
+          slides: deps.jobSlides({ slide: split.slide }, split.under),
+          scale: SCALE,
+          // B3: the table layouts measured in the deck's faces, as the bake below draws them.
+          ...(job.fontScope ? { fontScope: job.fontScope } : {}),
+        },
         { read: (hash) => deps.fileBlob(hash), slice: steps.slice, check: steps.check },
       );
       if (missingFiles.length)
@@ -433,6 +461,7 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
         deadlineMs: job.deadlineMs,
         cancelled: isCancelled,
         standIns: job.standIns,
+        ...(job.fontScope ? { fontScope: job.fontScope } : {}),
       });
       // the full slide is not needed any more: the encoders hold the canvas only
       slide = undefined;
@@ -484,7 +513,7 @@ export function createBakeRunner(deps: BakeJobDeps): BakeRunner {
   return {
     setFonts(list) {
       fonts = Array.isArray(list) ? list : [];
-      fontsKey = JSON.stringify(fonts.map((f) => [f.family, f.weight, f.style, f.hash]));
+      fontsKey = JSON.stringify(fonts.map((f) => [f.family, f.weight, f.style, f.hash, f.scope ?? '']));
     },
     cancel(id) {
       cancelled.add(id);

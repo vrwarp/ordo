@@ -6,7 +6,18 @@ import {
   type Look,
   type Slide,
 } from '@ordo/domain';
-import { loadShapeDrawers, readDecorFiles, readGeomFiles, shapeDrawersWanted } from '@ordo/renderer';
+import {
+  collectWarpPictures,
+  glyphPaintersWarmable,
+  loadShapeDrawers,
+  prepareTextPictures,
+  readDecorFiles,
+  readGeomFiles,
+  shapeDrawersWanted,
+  textPicturesWanted,
+  warmGlyphPainters,
+  withFontScope,
+} from '@ordo/renderer';
 import type { FrameUnit } from '@ordo/renderer/units.ts';
 
 /*
@@ -36,6 +47,32 @@ export interface PrepareHost {
   check(): void;
   /** The clock a step cuts its work into turns by (tests; `performance.now` when absent). */
   now?(): number;
+  /**
+   * Whether the job must draw with what is ready now (the asset worker's hurried and rushed jobs): a step stops any
+   * bounded wait it is in (the warp painter's, `shapeDrawers`) and the slide draws without it. Absent: never.
+   */
+  hurried?(): boolean;
+  /**
+   * Waits for `p`, but only until the job is cancelled, hurried or rushed (the asset worker wakes it then, from its
+   * cancel, hurry and live-job messages): true when `p` settled, false when the job was woken first. A step waiting
+   * through it needs no timer; absent (the bake, the thumbnail worker), a step looks every `PAINTER_POLL_MS`.
+   */
+  until?(p: Promise<unknown>): Promise<boolean>;
+  /**
+   * Whether the job makes each bent text's picture ahead (`prepareTextPictures`): an output's slide, armed, late and
+   * warm jobs, whose slide is drawn again (a GO's draw copies the picture). Absent: never (a one-shot draw, the
+   * bake's, a thumbnail's, the warm-up of the units of slides further on: the picture would cost a bounds pass, a
+   * raster and a copy more than drawing the text, and sit in the sprite cache for a draw that does not come).
+   */
+  pictures?: boolean;
+  /**
+   * Where a job that must draw now puts the sprite cache keys of the bent texts' pictures it makes only to bound its
+   * draw turn (`LIVE_BENT_DIRECT_PX`): the asset worker lets them go once the slide is drawn, so a GO's pictures never
+   * fill the cache's share. Absent (a B2 composite, the bake, a thumbnail): such a job makes none and draws its bent
+   * texts directly, as before (closing round: a composite is drawn at each GO, and pictures made at each GO of arm N
+   * at 3840 took its memory past O34's ceiling).
+   */
+  transient?: string[];
 }
 
 /** What is about to be drawn: the slides of the job (the slide, and the next one a look shows). */
@@ -51,6 +88,11 @@ export interface PrepareJob {
   readonly look?: Look;
   /** The slide's underlay frame, made before its units (`prepareSlideUnits`): the asset worker's jobs. */
   readonly frame?: FrameUnit;
+  /**
+   * B3 embedded fonts: the presentation whose deck-embedded faces draw the slides (`withFontScope`). A step that
+   * measures text runs its slices in that scope, so what it lays out is what the draw in the scope finds.
+   */
+  readonly fontScope?: string;
 }
 
 export interface PrepareStep {
@@ -115,9 +157,58 @@ export const decorationFiles: PrepareStep = {
 };
 
 /**
+ * The longest a slide job waits for a glyph painter's module (the WordArt painter, B3), from when its load began: a
+ * chunk fetch that stalls draws the text plain after that and never holds the lane (the slides after it, a GO's
+ * jump) back; the load goes on and the next draw bends the text. A units step's wait (`UNIT_WAIT_MS`).
+ */
+export const PAINTER_WAIT_MS = 1_000;
+
+/**
+ * How often a job waiting for a glyph painter looks whether it was cancelled or hurried (`host.check`,
+ * `host.hurried`) when its host cannot wake it (`PrepareHost.until` absent: the bake, the thumbnail worker): a
+ * cancelled picture stops, and a hurried one draws, within this of it, never after the whole wait.
+ */
+export const PAINTER_POLL_MS = 20;
+
+/**
+ * The most device pixels of bent text (WordArt drawn through its picture, the boxes' area at the job's scale) a draw
+ * that must be done now (a live job, a GO's hurried or rushed one) paints directly in its one draw turn. A bent text
+ * costs about 10-12 ms a million device px drawn directly (three 96 px titles of 1600 x 280, 1.34 million px at 1920:
+ * 13-20 ms p95; 5.4 million at 3840: 42-64 ms, closing round), so past about two million the turn would pass
+ * design/27 §13's 50 ms task with the rest of the slide: such a slide's bent texts are pictured first, one a turn of
+ * the prepare step, and the draw copies them. At or under it they are drawn directly, as before (perf-4: a picture
+ * costs a bounds pass and a copy more than the paint), so the GO's frame needs no extra turns: the bench slide at 1920
+ * is drawn in one turn (closing review: at the round's first bound of 1,048,576 it took three picture turns and a copy,
+ * about 52 ms to its frame against about 14 ms direct). Pictured at 3840 the GO's frame takes the picture turns and
+ * the copy (bench sum, not an arm run: 46-68 ms of pictures plus a 26 ms first draw, about 94 ms; 44-61 ms direct in
+ * one turn), under the GO hold bound (HOLD_BOUND_MS, 183.3 ms).
+ */
+export const LIVE_BENT_DIRECT_PX = 2_097_152;
+
+/** The device px of the boxes of the bent texts among `objects` (their painter pictures them) at `scale`. */
+export function bentTextPixels(objects: readonly unknown[], scale: number): number {
+  let px = 0;
+  for (const o of objects) {
+    if (!textPicturesWanted([o])) continue;
+    const b = (o as { box?: { w?: unknown; h?: unknown } }).box;
+    const w = Number(b?.w);
+    const h = Number(b?.h);
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) px += w * h * scale * scale;
+  }
+  return px;
+}
+
+/**
  * The drawers of the M9 object kinds the slides hold (a table's, a decoration's), each module loaded the first
  * time a slide needs it (`loadShapeDrawers`, the renderer's per-kind loaders): before the synchronous draw, so a table is
  * never drawn as its legacy rect for want of its code. Only for a look that draws the slide as authored.
+ *
+ * The warp painter (B3 WordArt) is the one drawer a slide draws without: a job that must draw now (`host.hurried`: a
+ * live job, a GO's hurried or rushed one) starts its load and never waits for it (D2-1: a GO never waits; the text
+ * draws flat); any other job waits for it at most `PAINTER_WAIT_MS`, stopping at once when cancelled or hurried.
+ * Once the painter is there, its per-object work (the warp's geometry) is done here, in a turn of the job, not in the
+ * synchronous draw (`warmGlyphPainters`), and each bent text's picture is made, one a turn (`prepareTextPictures`), so
+ * the draw copies it.
  */
 export const shapeDrawers: PrepareStep = {
   name: 'shape drawers',
@@ -125,12 +216,66 @@ export const shapeDrawers: PrepareStep = {
     if ((job.look?.layers.slide.mode ?? 'authored') !== 'authored') return undefined;
     const objects: unknown[] = [];
     for (const s of job.slides) if (Array.isArray(s.objects)) objects.push(...s.objects);
-    if (!shapeDrawersWanted(objects).length) return undefined;
-    await loadShapeDrawers(objects);
-    host.check();
+    const wanted = shapeDrawersWanted(objects);
+    if (wanted.length) {
+      // Only the warp painter's load may be given up: a drawer the slide cannot be drawn without is waited for. `needed`
+      // settles once those drawers have (the painter's load started beside them, never awaited: a zero wait); `done`
+      // once the painter's has too, or its bound ran out. A job that must draw now waits for `needed` only.
+      const needed = settles(loadShapeDrawers(objects, { painterWaitMs: 0 }));
+      const load = loadShapeDrawers(objects, { painterWaitMs: PAINTER_WAIT_MS });
+      const done = settles(load);
+      for (;;) {
+        host.check();
+        const hurried = host.hurried?.() === true;
+        // A job that must draw now draws the text flat (the frame and unit keys say so); the load goes on.
+        if (hurried && needed.settled) return undefined;
+        const target = hurried ? needed : done;
+        if (host.until) await host.until(target.promise);
+        else {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            target.promise,
+            new Promise<void>((r) => {
+              timer = setTimeout(r, PAINTER_POLL_MS);
+            }),
+          ]);
+          clearTimeout(timer);
+        }
+        if (done.settled) break;
+      }
+      await load;
+      host.check();
+    }
+    if (glyphPaintersWarmable(objects)) await host.slice(() => warmGlyphPainters(objects));
+    // WordArt pictured ahead (deepen round 2): each bent text drawn into its picture in a turn of its own, so the
+    // slide's draw copies it. A job that must draw now makes none (its draw draws the text directly, as before),
+    // unless its bent texts are past what one draw turn paints directly (`LIVE_BENT_DIRECT_PX`, closing round: the
+    // first GO to a slide of heavy WordArt at 3840 that no armed job prepared) and its host lets such pictures go after
+    // the draw (`transient`): then it pictures them too, one a turn, and its draw turn copies them.
+    if (!host.pictures || !textPicturesWanted(objects)) return undefined;
+    const heavy = !!host.transient && bentTextPixels(objects, job.scale) > LIVE_BENT_DIRECT_PX;
+    for (const o of objects) {
+      host.check();
+      if (!heavy && host.hurried?.()) return undefined;
+      if (!textPicturesWanted([o])) continue;
+      const make = () => withFontScope(job.fontScope, () => prepareTextPictures([o], job.scale));
+      await host.slice(() =>
+        host.transient && host.hurried?.() ? collectWarpPictures(host.transient, make) : make(),
+      );
+    }
     return undefined;
   },
 };
+
+/** A promise that never rejects, and whether it has settled. */
+function settles(p: Promise<unknown>): { promise: Promise<void>; settled: boolean } {
+  const out = { promise: Promise.resolve(), settled: false };
+  const end = () => {
+    out.settled = true;
+  };
+  out.promise = p.then(end, end);
+  return out;
+}
 
 const steps: PrepareStep[] = [shapeDrawers, geometryFiles, decorationFiles];
 

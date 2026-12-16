@@ -11,6 +11,7 @@ import {
 } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { capabilities } from '../lib/capabilities.ts';
+import { thisIsPhone } from '../lib/layout.ts';
 import type { ThumbIn, ThumbJob, ThumbOut } from '../workers/thumb.worker.ts';
 
 const MAX_ENTRIES = 800;
@@ -65,7 +66,17 @@ export function svgNote(m: Pick<Media, 'original' | 'delivery'> | undefined): st
   return 'SVG: Audience screens show it as a still picture (an animated one at its first frame); it moves in previews only.';
 }
 
-type Pending = { resolve: (url: string | undefined) => void };
+type Pending = { resolve: (url: string | undefined, keep: boolean) => void };
+
+/**
+ * Which thumbnail worker this page runs (B3 WordArt; owner, 2026-12-15: "bent on desktop now"): 'bent' on a computer
+ * or a tablet (`workers/thumbBent.worker.ts`, a warped text drawn bent), 'flat' on a phone (`workers/thumb.worker.ts`,
+ * the worker its compact precache holds, which never loads the 40-preset table). `thisIsPhone` is decided once for
+ * the page, as the service worker's precache set is.
+ */
+export function thumbWorkerKind(phone: boolean = thisIsPhone()): 'bent' | 'flat' {
+  return phone ? 'flat' : 'bent';
+}
 
 /**
  * Client for the thumbnail worker. Results are JPEG object URLs cached by (slide content, background,
@@ -97,10 +108,23 @@ class Thumbs {
   }
 
   private create(): Worker {
-    return new Worker(new URL('../workers/thumb.worker.ts', import.meta.url), {
-      type: 'module',
-      name: 'ordo-thumbs',
-    });
+    // Two literal URLs: the bundler builds each worker from its own `new Worker(new URL(...))`.
+    return this.kind() === 'bent'
+      ? new Worker(new URL('../workers/thumbBent.worker.ts', import.meta.url), {
+          type: 'module',
+          name: 'ordo-thumbs',
+        })
+      : new Worker(new URL('../workers/thumb.worker.ts', import.meta.url), {
+          type: 'module',
+          name: 'ordo-thumbs',
+        });
+  }
+
+  private workerKind?: 'bent' | 'flat';
+  /** This page's worker kind (`thumbWorkerKind`), read once. */
+  private kind(): 'bent' | 'flat' {
+    this.workerKind ??= thumbWorkerKind();
+    return this.workerKind;
   }
 
   private wire(w: Worker): void {
@@ -134,7 +158,8 @@ class Thumbs {
       this.waiting.delete(ev.data.id);
       this.inWorker.delete(ev.data.id);
       this.busy = Math.max(0, this.busy - 1);
-      p.resolve(ev.data.blob ? URL.createObjectURL(ev.data.blob) : undefined);
+      // A warped text drawn flat for want of its painter (`flat`): shown, not kept, so the next request loads it again.
+      p.resolve(ev.data.blob ? URL.createObjectURL(ev.data.blob) : undefined, ev.data.flat !== true);
       this.pump();
     };
     // Geometry units only with a fine pointer: phones and tablets keep the legacy copies (design/27 §13).
@@ -183,7 +208,9 @@ class Thumbs {
       style: f.style,
       hash: f.file.hash,
       url: fileUrl(f.file.hash),
+      ...(f.scope ? { scope: f.scope } : {}),
     }));
+    this.scoped = new Set(fonts.flatMap((f) => (f.scope ? [f.scope] : [])));
     const key = JSON.stringify(list);
     if (key === this.fontKey) return;
     this.fontKey = key;
@@ -213,13 +240,23 @@ class Thumbs {
 
   version = 0;
 
+  /** Presentations with a deck-embedded face listed (B3): their thumbnails are drawn in their scope. */
+  private scoped = new Set<string>();
+  /** The font scope a thumbnail of presentation `id` is drawn in: its id when it has a listed embedded face. */
+  scopeOf(id: string | undefined): string | undefined {
+    return id && this.scoped.has(id) ? id : undefined;
+  }
+
   keyOf(job: ThumbJob): string {
     const extra =
       job.clear || job.nextSlide || job.presentationKind
         ? // Look previews: the look's content too (an edited look re-renders under the same id).
           `:${job.look ? fnv(JSON.stringify(job.look)) : ''}:${job.clear ? Object.values(job.clear).join(',') : ''}:${job.nextSlide ? slideHash(job.nextSlide) : ''}:${job.presentationKind ?? ''}`
         : '';
-    return `${slideHash(job.slide)}:${job.bg ?? ''}:${job.look?.id ?? 'authored'}:${job.width}:${this.version}${extra}`;
+    // The worker kind (B3 WordArt): a thumbnail drawn bent and one drawn flat never share a key.
+    // A thumbnail drawn with a deck's embedded faces is another picture than the library's (B3).
+    const scoped = job.fontScope ? `:scope=${job.fontScope}` : '';
+    return `${slideHash(job.slide)}:${job.bg ?? ''}:${job.look?.id ?? 'authored'}:${job.width}:${this.version}:${this.kind()}${extra}${scoped}`;
   }
 
   peek(key: string): string | undefined {
@@ -241,9 +278,9 @@ class Thumbs {
     const id = this.nextId++;
     const p = new Promise<string | undefined>((resolve) => {
       this.waiting.set(id, {
-        resolve: (url) => {
+        resolve: (url, keep) => {
           this.inflight.delete(key);
-          if (url) {
+          if (url && keep) {
             this.cache.set(key, url);
             while (this.cache.size > MAX_ENTRIES) {
               const first = this.cache.keys().next().value as string;
@@ -299,10 +336,13 @@ export function useThumb(
     bg?: string;
     media: (id: string) => Media | undefined;
     width?: number;
+    /** The slide's presentation: drawn with its deck-embedded faces when it has some (B3). */
+    presentationId?: string;
   },
   visible: boolean,
 ): string | undefined {
   const width = opts.width ?? 320;
+  const fontScope = thumbs.scopeOf(opts.presentationId);
   const job: ThumbJob | undefined = slide
     ? {
         slide,
@@ -312,6 +352,7 @@ export function useThumb(
         images: slideImages(slide, opts.media),
         width,
         height: Math.round((width * 9) / 16),
+        ...(fontScope ? { fontScope } : {}),
       }
     : undefined;
   const key = job ? thumbs.keyOf(job) : '';

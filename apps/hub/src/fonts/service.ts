@@ -1,3 +1,4 @@
+import { dropScopedFaces } from '../pptx/embeddedFonts.ts';
 import { readFile } from 'node:fs/promises';
 import type { Font } from '@ordo/domain';
 import type { Logger } from 'pino';
@@ -50,6 +51,35 @@ export class FontService {
     this.log = log;
     jobs.register<{ family: string }>('font-google', (ctx) => this.googleJob(ctx));
     this.bundled = cfg.fontsDir ? this.registerBundled(cfg.fontsDir) : Promise.resolve(undefined);
+    this.orphansDropped = this.dropOrphanScoped();
+  }
+
+  /** The start-up sweep of deck-embedded faces whose presentation is gone (`dropOrphanScoped`). Never rejects. */
+  readonly orphansDropped: Promise<number>;
+
+  /**
+   * Drop the deck-embedded faces whose presentation no longer exists, and release their files when nothing else
+   * names them (B3 fonts). Run once at start, before any job: no import is under way then, so a scoped row without
+   * its presentation is left over from a build before 0.14 that deleted the presentation without knowing its faces
+   * (a rollback, then this build again), or from an import cut short by a stop. A scoped row whose file is gone goes
+   * too: a 0.13.0 build does not know `deck_fonts`, so deleting a library face on the very same bytes released the
+   * file (the deck then draws with the library's faces, as on 0.13.0, until it is imported again). The rows go
+   * synchronously; the files are released after. Whatever ORDO_EMBEDDED_FONTS says: the rows are the presentations'.
+   */
+  private async dropOrphanScoped(): Promise<number> {
+    const gone = this.lib
+      .allFonts()
+      .filter((f) => f.scope && (!this.lib.presentations.has(f.scope) || !this.lib.getFile(f.file.hash)));
+    if (!gone.length) return 0;
+    for (const f of gone) this.lib.deleteFont(f.id);
+    this.lib.emit(gone.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
+    this.log.info({ faces: gone.length }, 'deck-embedded faces of deleted presentations dropped');
+    try {
+      for (const h of new Set(gone.map((f) => f.file.hash))) await this.store.release(h);
+    } catch (e) {
+      this.log.warn({ err: (e as Error).message }, 'files of dropped deck-embedded faces not released');
+    }
+    return gone.length;
   }
 
   /**
@@ -122,13 +152,40 @@ export class FontService {
 
   async remove(id: string): Promise<Font | undefined> {
     // Bundled faces come back at the next start and outputs rely on them (design/27 §10): not deletable.
-    if (this.lib.getFont(id)?.source === 'bundled')
+    const row = this.lib.getFont(id);
+    if (row?.source === 'bundled')
       throw new HttpError(409, 'bundled_font', 'This font is bundled with ordo and cannot be deleted');
+    // A deck-embedded face goes with its presentation only (B3 fonts; `dropScoped`).
+    if (row?.scope)
+      throw new HttpError(409, 'embedded_font', 'This font is embedded in a presentation and goes with it');
     const f = this.lib.deleteFont(id);
     if (!f) return undefined;
     this.lib.emit([{ kind: 'font', id, deleted: true }]);
     await this.store.release(f.file.hash);
     return f;
+  }
+
+  /**
+   * Delete a presentation's deck-embedded faces (its deletion, or a re-import's faces it no longer has: those not in
+   * `keep`) and release their files when nothing else names them (a file shared with a library upload or another
+   * deck stays). Whatever ORDO_EMBEDDED_FONTS says: the rows are the presentation's.
+   */
+  async dropScoped(presentationId: string, keep: ReadonlySet<string> = new Set()): Promise<number> {
+    return dropScopedFaces({ lib: this.lib, store: this.store }, presentationId, keep);
+  }
+
+  /**
+   * Give presentation `to` (a duplicate of `from`) its own rows of `from`'s deck-embedded faces, on the same files (no
+   * new bytes; each file stays while any row names it). Keys of the copy then count them as the source's do.
+   */
+  copyScoped(from: string, to: string): number {
+    const made: Font[] = [];
+    for (const f of this.lib.scopedFonts(from)) {
+      const { id: _id, ...rest } = f;
+      made.push(this.lib.upsertFont({ ...rest, scope: to }));
+    }
+    if (made.length) this.lib.emit(made.map((f) => ({ kind: 'font' as const, id: f.id, entity: f })));
+    return made.length;
   }
 
   queueGoogle(family: string) {
@@ -187,7 +244,7 @@ export class FontService {
    */
   private async dropStaleGoogle(family: string, keep: Set<string>): Promise<number> {
     const stale = this.lib
-      .listFonts()
+      .libraryFonts()
       .filter((f) => f.source === 'google' && f.family === family && !keep.has(f.id));
     if (!stale.length) return 0;
     for (const f of stale) this.lib.deleteFont(f.id);

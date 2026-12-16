@@ -178,6 +178,8 @@ export type FontLoad = {
   hash: string;
   /** `Font.unicodeRange`: the CSS unicode-range of a subset or script face, for its FontFace (design/27 §10). */
   unicodeRange?: string;
+  /** `Font.scope`: a deck-embedded face, drawn only for that presentation's slides (B3 embedded fonts). */
+  scope?: string;
 };
 
 export type AssetJob =
@@ -209,6 +211,17 @@ export type AssetJob =
        * plain bitmap, the poster included.
        */
       video?: { objectId: string; slot: number; gen: number; w?: number; h?: number };
+      /**
+       * The presentation whose deck-embedded faces draw this slide (B3 embedded fonts, `withFontScope`): set only
+       * when one of its scoped faces is listed. Absent: the library's faces only.
+       */
+      fontScope?: string;
+      /**
+       * B2 composite (`PictureJob.draw`) only: another slide's picture names the same picture file (the steps of a
+       * split reveal, a song's slides over one still part), so the asset worker keeps the file's decode for the next
+       * composite rather than letting it go once drawn (at most one such file is kept). Absent: let go when drawn.
+       */
+      pictureShared?: boolean;
     }
   | { kind: 'image'; layer: number; key: string; hash: string; fit: 'contain' | 'cover'; cueIndex?: number }
   | { kind: 'lowerThird'; layer: number; key: string; text: string; look: Look }
@@ -261,7 +274,7 @@ export type WarmUnitsJob = {
    * `images`: mediaId -> file hash of the slide's pictures, for a slide that has some: the frame the worker makes of
    * a crowded slide draws them (`frame.ts`); absent for a slide without pictures.
    */
-  slides: { cueIndex: number; slide: Slide; images?: Record<string, string> }[];
+  slides: { cueIndex: number; slide: Slide; images?: Record<string, string>; fontScope?: string }[];
   look: Look;
 };
 
@@ -280,6 +293,8 @@ export type WarmJob = {
   look: Look;
   images: Record<string, string>;
   sources?: string[];
+  /** B3: the slide's deck scope (as its slide job's `fontScope`), so the frame it makes ahead is the one the job asks for. */
+  fontScope?: string;
 };
 
 export type ToAsset =
@@ -538,5 +553,6 @@ export function fontLoads(fonts: Font[]): FontLoad[] {
     style: f.style,
     hash: f.file.hash,
     ...(f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+    ...(f.scope ? { scope: f.scope } : {}),
   }));
 }

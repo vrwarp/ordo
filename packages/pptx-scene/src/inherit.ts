@@ -174,6 +174,27 @@ const MAX_GUIDES = 10;
 const MAX_GUIDE_SCAN = 64;
 
 /**
+ * The guides of an element's `a:avLst` with a plain `val N` formula, as name (cut to 16 characters) and value
+ * (clamped to ±`bound`), in order: at most `max`, from the first `MAX_GUIDE_SCAN` children (a deck can give it any
+ * number of others). A guide of any other formula, without a name or with a value that is not finite is left
+ * out. A shape's preset geometry reads at most `MAX_GUIDES` within ±`MAX_ADJ`; a WordArt warp
+ * (`a:prstTxWarp`, `text.ts`) at most 4 within the schema's ±21,600,000 (`TextWarp`).
+ */
+export function readAvLst(el: XNode | undefined, max: number, bound: number): [string, number][] {
+  const adj: [string, number][] = [];
+  const gds = child(el, 'a:avLst')?.children ?? [];
+  for (let i = 0; i < gds.length && i < MAX_GUIDE_SCAN && adj.length < max; i++) {
+    const gd = gds[i]!;
+    if (gd.name !== 'a:gd') continue;
+    const m = /^val\s+(-?\d+(?:\.\d+)?)$/.exec((gd.attrs.fmla ?? '').slice(0, 40).trim());
+    const v = m ? Number(m[1]) : Number.NaN;
+    if (gd.attrs.name && Number.isFinite(v))
+      adj.push([gd.attrs.name.slice(0, 16), Math.max(-bound, Math.min(bound, v))]);
+  }
+  return adj;
+}
+
+/**
  * A preset name as a deck string that reaches notes and reasons: letters and digits only (every
  * `ST_ShapeType` value is), at most 40 characters; anything else is 'other'.
  */
@@ -188,16 +209,7 @@ export function geometryOf(c: Chain): { geom: string; adj?: [string, number][] }
     const spPr = spPrOf(n);
     const prst = child(spPr, 'a:prstGeom');
     if (prst) {
-      const adj: [string, number][] = [];
-      const gds = child(prst, 'a:avLst')?.children ?? [];
-      for (let i = 0; i < gds.length && i < MAX_GUIDE_SCAN && adj.length < MAX_GUIDES; i++) {
-        const gd = gds[i]!;
-        if (gd.name !== 'a:gd') continue;
-        const m = /^val\s+(-?\d+(?:\.\d+)?)$/.exec((gd.attrs.fmla ?? '').slice(0, 40).trim());
-        const v = m ? Number(m[1]) : Number.NaN;
-        if (gd.attrs.name && Number.isFinite(v))
-          adj.push([gd.attrs.name.slice(0, 16), Math.max(-MAX_ADJ, Math.min(MAX_ADJ, v))]);
-      }
+      const adj = readAvLst(prst, MAX_GUIDES, MAX_ADJ);
       const geom = presetName(prst.attrs.prst);
       return adj.length ? { geom, adj } : { geom };
     }

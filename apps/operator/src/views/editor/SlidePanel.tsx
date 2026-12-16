@@ -1,5 +1,5 @@
 import { api } from '@ordo/client';
-import { type Presentation, type Slide, strapText } from '@ordo/domain';
+import { type Presentation, SONG_TOOLS_ON, type Slide, strapText } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -16,6 +16,8 @@ import {
 } from '../../components/MidiTriggerPicker.tsx';
 import { applyNoteFormatting, handleSpeakerNoteKeyDown } from './noteEditing.ts';
 import { resetSlideToTheme, themeOf, updateSlide } from './ops.ts';
+import { canSplitReveal, revealInfo, translationChoices } from './ops/song.ts';
+import { showAllLinesAction, splitRevealAction, translationAction } from './songActions.ts';
 import { PptxSlideCard } from './PptxSlideCard.tsx';
 import { followReimport, isJob, rebuildsFromPptx } from './pptxJobs.ts';
 
@@ -59,7 +61,18 @@ export async function makeSlideEditable(
  * Slide-level properties: lyric box, background override, the slide's own sound, loop duration, notes, theme
  * overrides, import.
  */
-export function SlidePanel({ slide, p, readOnly }: { slide: Slide; p: Presentation; readOnly: boolean }) {
+export function SlidePanel({
+  slide,
+  p,
+  readOnly,
+  songTools = SONG_TOOLS_ON,
+}: {
+  slide: Slide;
+  p: Presentation;
+  readOnly: boolean;
+  /** B4 song tools (default `SONG_TOOLS_ON`): injected so both ways are tested. */
+  songTools?: boolean;
+}) {
   const themes = useLibrary((s) => s.data.themes);
   const media = useLibrary((s) => s.data.media);
   const dirty = useEditor((s) => s.dirty);
@@ -100,6 +113,7 @@ export function SlidePanel({ slide, p, readOnly }: { slide: Slide; p: Presentati
           </select>
         </label>
       )}
+      {songTools && <SongSlideTools slide={slide} readOnly={readOnly} />}
       {p.kind === 'slides' && (
         <div className="card col small" style={{ gap: 6, padding: 8 }}>
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -295,6 +309,67 @@ export function SlidePanel({ slide, p, readOnly }: { slide: Slide; p: Presentati
             </button>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * B4 song tools on one slide (spec-b4-songs.md §3.1, §5.1): Split reveal into slides, the reveal step it is with
+ * Show all lines, and the translation box of an imported bilingual slide (owner OQ4: imported boxes only). Each
+ * is one change (one undo step). Shown only while the panel's `songTools` (default `SONG_TOOLS_ON`) is on.
+ */
+export function SongSlideTools({ slide, readOnly }: { slide: Slide; readOnly: boolean }) {
+  const step = revealInfo(slide);
+  const choices = translationChoices(slide);
+  const marked = choices.find((o) => o.origin?.role === 'translation');
+  const canSplit = canSplitReveal(slide);
+  if (!step && !choices.length && !canSplit) return null;
+  return (
+    <div className="card col small" style={{ gap: 6, padding: 8 }} data-song-tools="slide">
+      {step ? (
+        <div className="row" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+          <span data-reveal-step>
+            Reveal step: shows {step.shown} of {step.total} lines
+          </span>
+          <button
+            type="button"
+            className="small ghost"
+            disabled={readOnly}
+            onClick={() => showAllLinesAction(slide.id)}
+          >
+            Show all lines
+          </button>
+        </div>
+      ) : (
+        canSplit && (
+          <button
+            type="button"
+            className="small"
+            disabled={readOnly}
+            title="One slide per line or paragraph; each shows one more, in place"
+            onClick={() => splitRevealAction(slide.id)}
+          >
+            Split reveal into slides
+          </button>
+        )
+      )}
+      {choices.length > 0 && (
+        <label className="field">
+          <span>Translation box (shown with the lyric on lower-third and stream looks)</span>
+          <select
+            value={marked?.id ?? ''}
+            disabled={readOnly}
+            onChange={(e) => translationAction(slide.id, e.target.value || undefined)}
+          >
+            <option value="">None</option>
+            {choices.map((t, i) => (
+              <option key={t.id} value={t.id}>
+                {i + 1}: {t.text.slice(0, 30) || '(empty)'}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
     </div>
   );

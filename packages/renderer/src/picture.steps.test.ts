@@ -2,7 +2,9 @@ import type { ImageObject } from '@ordo/domain';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RecPath } from './geom/path2d.test-util.ts';
 import {
+  INNER_SHADOW_STEP,
   isVectorPicture,
+  PREPARE_STEP_PIXELS,
   paintPicture,
   type PictureDraw,
   type PictureFrom,
@@ -15,6 +17,7 @@ import {
   registerPictureSource,
   registerPictureTarget,
   sourceSize,
+  TURNED_STEP_PIXELS,
   type VectorPicture,
 } from './picture.ts';
 import { drawImageFit } from './text2d.ts';
@@ -282,6 +285,47 @@ describe('picture steps (M9 render-seams)', () => {
       expect(prepare(CASES.cover!).digest).toBe(BEFORE.cover);
     } finally {
       off();
+    }
+  });
+  it('B5: the inner shadow (INNER_SHADOW_STEP) keeps the slice cap: one band a step, no layer past a step’s pixels', () => {
+    const inner = { dx: 30, dy: 30, blur: 200, color: { r: 0, g: 0, b: 0, a: 0.8 } };
+    for (const [o, scale, cap] of [
+      [
+        picture({ box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, innerShadow: inner }),
+        2,
+        PREPARE_STEP_PIXELS,
+      ],
+      [
+        picture({ box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, innerShadow: inner }),
+        1,
+        PREPARE_STEP_PIXELS,
+      ],
+      // A turned picture is prepared only in a mask (as before B5), in the bands of before.
+      [
+        picture({
+          box: { x: 300, y: 200, w: 600, h: 400, rotation: 30 },
+          mask: { preset: 'star5' },
+          innerShadow: inner,
+        }),
+        2,
+        TURNED_STEP_PIXELS,
+      ],
+    ] as const) {
+      made.length = 0;
+      const t = pictureTarget(o, scale)!;
+      expect(t, JSON.stringify(o.box)).toBeDefined();
+      expect(INNER_SHADOW_STEP.applies(t)).toBe(true);
+      const g = preparePictureSteps(photo, t);
+      let steps = 1;
+      while (!g.next().done) steps++;
+      const rows = Math.max(1, Math.floor(cap / t.w));
+      const bands = Math.ceil(t.h / rows);
+      // The target's canvas, then one layer a band, each at most a step's pixels.
+      const layers = made.slice(1).map((m) => m.canvas.width * m.canvas.height);
+      expect(layers.length).toBe(bands);
+      expect(Math.max(...layers)).toBeLessThanOrEqual(cap);
+      // The picture's bands, then the shadow's setup step and one step a band (a one-band target: one post step).
+      expect(steps).toBe(bands === 1 ? 2 : 2 * bands + 1);
     }
   });
 });

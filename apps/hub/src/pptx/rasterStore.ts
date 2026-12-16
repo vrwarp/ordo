@@ -135,7 +135,7 @@ export function rasterReasonWords(reason: string): string {
 
 /** The library's faces as the picture page reads them: file URLs of the stored files (uploaded and bundled alike, Q63.b). */
 function libraryFonts(deps: Pick<PptxDeps, 'lib' | 'store'>): RasterFont[] {
-  return deps.lib.listFonts().map((f) => ({
+  return deps.lib.libraryFonts().map((f) => ({
     family: f.family,
     weight: f.weight,
     style: f.style,

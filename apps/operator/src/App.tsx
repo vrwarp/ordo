@@ -17,7 +17,7 @@ import {
   retryOrReload,
   useChunk,
   useChunkStatus,
-  useChunks,
+  useGate,
   VENUE_CRITICAL,
 } from './pages.ts';
 import { controller, startController, testMode } from './services/controller.ts';
@@ -32,7 +32,6 @@ import { capOf, HUB_UNREACHABLE, refreshSession, useSession } from './state/sess
 import { hasAnyPendingWork } from './state/unsaved.ts';
 import { navigate, useRoute } from './useRoute.ts';
 import { LoginView } from './views/auth/LoginView.tsx';
-import { SetupView } from './views/auth/SetupView.tsx';
 import { LibraryView } from './views/library/LibraryView.tsx';
 import { RegularFrame } from './views/RegularFrame.tsx';
 
@@ -66,14 +65,14 @@ export function App() {
   if (updateFailed) return <UpdateFailedScreen />;
   // The waits before the shell: the compact layout in its own words (design/28 §2.12), the regular as before.
   const compact = layout === 'compact';
-  if (session.status === 'loading')
-    return (
-      <div className="center">
-        <span className="muted" data-connecting>
-          {compact ? t('shell.connecting') : 'Connecting to the hub…'}
-        </span>
-      </div>
-    );
+  const connecting = (
+    <div className="center">
+      <span className="muted" data-connecting>
+        {compact ? t('shell.connecting') : 'Connecting to the hub…'}
+      </span>
+    </div>
+  );
+  if (session.status === 'loading') return connecting;
   if (session.status === 'error' && !session.me)
     return (
       <div className="center">
@@ -88,7 +87,9 @@ export function App() {
         </div>
       </div>
     );
-  if (session.me?.setupRequired) return <SetupView />;
+  // The first-run setup comes from the registry (B2 Q99.a); while it loads, the session wait's words stay.
+  if (session.me?.setupRequired)
+    return <PageHost name="hubSetup" chunk={PAGES.hubSetup} props={{}} loading={connecting} />;
   const role = session.me?.role ?? session.offlineRole;
   if (role !== 'operate' && role !== 'edit') {
     // The session ended under a running operator (review item 5): keep the shell, its output windows and
@@ -108,8 +109,8 @@ export function App() {
  * so the keyboard effect after it finds the surfaces. Until then "Connecting to the hub…". Only the live view or
  * the operate services failing holds it (VENUE_CRITICAL): the error card, whose Retry loads them again and
  * reloads the page when that cannot work (Chromium keeps a failed import; no Shell or output window is mounted
- * yet, so a reload is safe). Any other page that failed is its own page's error. Every other session mounts its
- * Shell at once.
+ * yet, so a reload is safe). Any other page that failed is its own page's error. Once open the gate stays open
+ * (`useGate`): a failed page's Try again never unmounts the Shell. Every other session mounts its Shell at once.
  */
 function OperateGate({
   role,
@@ -122,7 +123,7 @@ function OperateGate({
 }) {
   const profile = useProfile(role);
   const operate = role === 'operate' && profile === 'full';
-  const s = useChunks(REGULAR_FULL, operate, VENUE_CRITICAL);
+  const s = useGate(REGULAR_FULL, operate, VENUE_CRITICAL);
   if (operate && s.error !== undefined)
     return (
       <div className="center">

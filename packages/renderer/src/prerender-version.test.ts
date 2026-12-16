@@ -73,6 +73,7 @@ const EXTRA = [
   'packages/domain/src/m9-readers.ts',
   'packages/domain/src/pathdata.ts',
   'packages/domain/src/readable.ts',
+  'packages/domain/src/reveal.ts',
   'packages/domain/src/table.ts',
 ];
 
@@ -123,7 +124,116 @@ const RECORDED = {
   // B1 HubOps 1920 round trip (same pixels, PRERENDER_VERSION unchanged): bake.ts `encodePicture` also decodes the
   // 1920 PNG and compares it with the canvas it was written from (`verify`); the files are written as before
   // (E1, E2, E6 and E6b unchanged), and `encodeRgbPng` is exported for the page helper. Recorded in the same commit.
-  digest: '9dcc86d78f49d039b4fa89d828ca0719192557a82ccb3f5ce20d548905f70e89',
+  // B2 moving slides (same pixels, PRERENDER_VERSION unchanged; ADR 0018), recorded on its track's branch: content.ts adds
+  // `picturedForm` (the live set over a picture file, built only by an output's link for a composite; `slideContent`,
+  // which every drawer reads, is unchanged), bakeJob.ts stops a moving job whose live set no longer fits its slide
+  // ('stale', before any drawing; a bake it lets through is drawn by the same calls), and picture-contract.ts adds the
+  // optional type field `PictureJob.draw` (no code). No stored slide's picture changes: a live-set picture is new.
+  // B3 WordArt track (same pixels, PRERENDER_VERSION unchanged; owner default, B2-B5 plan §2.4): the warp painter
+  // (text/warp.ts, new, loaded lazily), its loader and generation (text/painterLoaders.ts and text/warpLoader.ts, new;
+  // text/paint.ts, shape.ts `loadShapeDrawers`, units.ts, geombudget.ts), the full warp clamp (clamp/warp.ts) and the bake's refusal of a warp whose painter is
+  // missing (bake.ts). Only a text object with a `warp` draws differently, and no stored slide has one: the converter
+  // never wrote it before this track (`warpOf` was a stub), and with WORDART_ON off the painter does not apply and the
+  // picture key leaves the warp out (`@ordo/domain` `drawnPart`). Every other object draws the same calls
+  // (paint.hooks.test.ts pins the plain painter's). Recorded on the track's branch in the same commit.
+  // B3 embedded fonts, track F (same pixels, PRERENDER_VERSION unchanged; plan §2.4): text/fonts.ts adds the
+  // resolver's scoped view (`scoped`, `withFontScope`) whose font strings put a deck-embedded face (`FontFile.scope`)
+  // first; `font()` for scope '' builds exactly the string of before, and no stored slide has a scoped face (none was
+  // ever written), so every picture a bake made keeps its pixels. bake.ts runs a drawing turn inside `withFontScope`
+  // only when `BakeOptions.fontScope` is given (a deck with a listed embedded face). Recorded on the track's branch;
+  // the integrator records the merged digest after the merge.
+  // B4 song tools (same pixels, PRERENDER_VERSION unchanged): text/paint.ts takes `hiddenParas` from the domain
+  // (reveal.ts, now digested: the same rule, moved so the band and the drawing share it), and text2d.ts's
+  // `lyricTextFor`/`bandSource` read the lines revealed and an imported translation box when SONG_TOOLS_ON. A picture
+  // is drawn with no look, so it never reaches a lyric-only band (the authored branch returns first); the paint
+  // tests pass unchanged. Recorded on the track's branch (br/S) in the same commit.
+  // B5 picture effects, track E (same pixels, PRERENDER_VERSION unchanged; plan §2.4): clamp.ts, picture.ts,
+  // picture-effects.ts, geombudget.ts and geom/cost.ts read and draw an image's optional `reflection` and `innerShadow`
+  // (PICTURE_FX_ON) and weigh them in the effect budget. No stored slide carries either field (none was ever written), so
+  // every picture a bake made keeps its pixels; the picture key leaves both out while the switch is off (§4.2 fix 6).
+  // Recorded on the track's branch; the integrator records the merged digest after the merge.
+  // B2-B5 integration, after merging B5 editing and effects onto B2, B3 WordArt, B3 embedded fonts and B4 (same
+  // pixels): the five tracks' sources together, recorded once.
+  // B3 embedded fonts, the underlay frame in the deck's scope (same pixels, PRERENDER_VERSION unchanged; plan §4.2
+  // fix 5): frame.ts `makeFrame` runs its drawing turns inside `withFontScope` when `FrameMakeOptions.fontScope` is
+  // given (an output's slide job of a deck with a listed embedded face; the bake passes none, its own turns are scoped
+  // already), and `frameKey` names a non-empty scope (an in-memory cache key; none leaves it as it was). bake.ts names
+  // its scope in its frame's key, which it forgets before and after making it: the bake draws the same calls.
+  // B3 WordArt, deepen round 1 (PRERENDER_VERSION unchanged; plan §7 rule 2): text/warp.ts continues an arc straight
+  // past its ends (a run's advance past its last ink is no longer squeezed onto the arc's end point), fits each
+  // slice's affine to its four mapped corners, and cuts slices by their drawn width; a right-to-left or joining run
+  // is drawn one affine a word (it was one a run), parted by the painter whatever the layout's runs. Only a text
+  // object with a `warp` draws differently, and no released build stored one (the warp is new in this unreleased B2-B5 release); every
+  // other object draws the same calls. Recorded on the track's branch (dc/T).
+  // B3 WordArt, deepen round 1, the bounded painter wait (same pixels): text/painterLoaders.ts `loadGlyphPainters`
+  // takes an optional `waitMs` (an output's prepare step passes it, so a stalled chunk never holds a slide job) and
+  // shape.ts `loadShapeDrawers` passes it on; without it (the bake, the editor) the load is awaited as before, and a
+  // text whose painter is not loaded draws plain as it did.
+  // B3 WordArt, deepen round 1, closed seams: text/warp.ts fits a line's slices on the line's own ink band (not its
+  // area's), cuts them by their drawn width with up to 512 a glyph (12 left 100 px slices with steps at their seams
+  // on a short word stretched across a wide box), and skips a grapheme wholly off the canvas. Warped text only, as
+  // above.
+  // B3 embedded fonts deepen, PrepareJob.fontScope (same pixels, PRERENDER_VERSION unchanged): bakeJob.ts passes the
+  // job's `fontScope` to the prepare steps, so the table layouts are measured in the deck's scoped view, the
+  // environment the scoped bake draws with. Before, the draw laid those tables out again itself in that same view
+  // (the layout is kept per environment), so the layout, and every pixel, is the one it was. Recorded on dc/F.
+  // Integrator, deepen round 1: the merged digest of dc/T and dc/F (each as described above), recorded after the
+  // merge at the same version.
+  // B5 picture effects, deepen round 1 on track E (same pixels for every picture a released build stored,
+  // PRERENDER_VERSION unchanged): picture-effects.ts draws a reflected picture's shadow, then its reflection, then the
+  // picture (PowerPoint's order; before, the reflection lay under the shadow), and a picture drawn from its source
+  // casts its inner shadow in its reflection from the mirrored side, as its prepared bitmap does. effects.ts honours
+  // `layersOnly` with a soft edge (no caller set it before). Only a picture with a reflection draws otherwise, and no
+  // released build ever stored one. Recorded on the track's branch; the integrator records the merged digest.
+  // Integrator, deepen round 1: the merged digest of dc/E with the rest (each as described above), recorded after the
+  // merge at the same version.
+  // B3 WordArt, deepen round 1 fix (same pixels, PRERENDER_VERSION unchanged): frame.ts `frameKey` names a warped under
+  // text drawn flat while the warp painter is not registered (text/painterLoaders.ts `glyphPainterRegistered`), so an
+  // in-memory frame made flat is never copied after the painter lands; the frame draws the same calls.
+  // B3 WordArt, deepen round 2 (same pixels, PRERENDER_VERSION unchanged): text/paint.ts gains the optional
+  // `GlyphPainter.warm` and `warmGlyphPainters`, and text/warp.ts's `warm` builds a warp's geometry (`warpArcs`, the
+  // memo the draw reads) in a prepare turn ahead of the draw. The draw finds the same geometry; it draws the same calls.
+  // Then geom/textwarps.gen.ts is printed lean (tools/geom-gen `printGeom` `lean`): no guide names and no adjust
+  // handles, which nothing that builds or draws a warp reads (slots only); every warp builds the same paths.
+  // Then the slice economy (PRERENDER_VERSION unchanged, as for round 1's warp.ts pixel changes: only a text object
+  // with a `warp` draws differently, and no released build stored one): text/warp.ts cuts each grapheme into as few
+  // slices as hold within WARP_AFFINE_TOL_PX (a quarter device px; one first, then the count its miss suggests,
+  // doubled), never more than the width rule's, and caches the cuts per run and scale. Warped text moves by at most
+  // that quarter pixel.
+  // Then WordArt pictures (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged): a
+  // warped text is drawn through a picture of the object (text/pictures.ts, `GlyphPainter.pictured`, text/paint.ts
+  // `paintRich` draws through it; text2d.ts `prepareTextPictures` makes it ahead; effects.ts `noteHeavyDraw` counts
+  // its making for health; spritecache.ts gains the kind 'warp'). Its first draw paints directly as before (a bake
+  // draws each slide once); a copy is pixel for pixel the direct draw of the picture's own canvas
+  // (warp.picture.browser.test.ts), which differs from the direct draw at the object's place only where Skia's
+  // anti-aliased clips are not invariant under a whole-pixel translation (a few slice-seam pixels, at most 0.05 % of
+  // the ink there). Only a text object with a `warp` is concerned, and no released build stored one. sprite.ts gives
+  // such an object a finite reach (`paintedReach`) instead of the whole frame: a tight sprite draws the same calls at
+  // a whole-pixel offset (the picture found there is the same one).
+  // Then B3 deepen round 2 (track F, same pixels, PRERENDER_VERSION unchanged): the bake registers the library's faces
+  // and only the job's own deck's embedded faces (bakeJob.ts `syncFonts(job.fontScope)`), not every deck's. A face
+  // scoped to another deck never resolved for this slide, so every slide draws the same calls with the same faces.
+  // B5 picture effects, deepen round 2 (performance) on track E (same pixels for every picture a released build stored,
+  // PRERENDER_VERSION unchanged): picture.ts casts an inner shadow on a layer reduced ⌊σ/2⌋ times (1 for a hard one),
+  // on one grid of rows for every band (the prepared step's bands still give its one-step bitmap byte for byte) and
+  // for the source path (picture-effects.ts), its frame off the layer; effects.ts counts the layers
+  // picture*.ts make (`countEffectWork`). Only a picture with an inner shadow draws otherwise, and no released build
+  // ever stored one. Recorded on the track's branch (dp/E).
+  // The same round: geom/cost.ts weighs a reflection's layer `EFFECT_COST.reflection` (2) in the effect budget. Only
+  // a slide whose reflections reach the budget draws otherwise (later effects dropped sooner); no released build
+  // stored a reflection. Recorded on dp/E.
+  // Merged with track T's WordArt pictures and track F's per-deck faces (deepen round 2 integration): each side's
+  // same-pixel note stands; the merged digest is recorded at version 1.
+  // Deepen round 2 review fixes (perf-3, perf-4; same pixels, PRERENDER_VERSION unchanged): text/pictures.ts adds
+  // `drawWithoutMakingPictures` (re-exported by text2d.ts), which only an output's live, hurried or rushed draw runs
+  // under: it copies a picture it finds and makes none, drawing the object directly instead. A bake never runs under
+  // it, and the bake's prepare step no longer makes WordArt pictures ahead (apps/output prepare `pictures`, outside
+  // these sources), so a bake draws each bent text directly, as the WordArt note above says its first draw does. Only
+  // a text object with a `warp` is concerned, and no released build stored one.
+  // Closing round (same pixels, PRERENDER_VERSION unchanged): text/pictures.ts adds `collectWarpPictures` (re-exported
+  // by text2d.ts), which only lists the keys of the pictures made while it runs (an output's heavy live draw lets them
+  // go after its draw); what is drawn, and how, is unchanged, and a bake never runs under it.
+  digest: '4dfe1735b13f9ac1b580431a17d3b8e6689cd50c1c19388366b071fc2bd6c696',
 };
 
 /** The source without comments and layout. */

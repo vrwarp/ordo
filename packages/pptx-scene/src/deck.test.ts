@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SLIDES, readDeck, slideParts } from './deck.ts';
+import { MAX_EMBEDDED_FONT_PARTS, MAX_SLIDES, readDeck, readEmbeddedFontRefs, slideParts } from './deck.ts';
 import { emitSlides, parseDeck } from './index.ts';
 import { noteList } from './log.ts';
 import { NS } from './markup.ts';
@@ -351,5 +351,76 @@ describe('slideParts', () => {
     ]);
     expect(() => slideParts(pkg, 'ppt/slideLayouts/slideLayout1.xml')).toThrow(/not a slide/);
     expect(() => slideParts(pkg, 'ppt/slides/none.xml')).toThrow(/missing/);
+  });
+});
+
+describe('embeddedFontRefs (B3 embedded fonts)', () => {
+  const FONT_REL = `${NS.r}/font`;
+  /** A deck whose embedded font list is `lst` and whose presentation relates `rels` ([rId, target]). */
+  function deckWith(lst: string, rels: [string, string][]): PartSource {
+    const parts = withPresentation([{}], (x) =>
+      x.replace('</p:presentation>', `<p:embeddedFontLst>${lst}</p:embeddedFontLst></p:presentation>`),
+    );
+    const relsPart = 'ppt/_rels/presentation.xml.rels';
+    const extra = rels
+      .map(([id, t]) => `<Relationship Id="${id}" Type="${FONT_REL}" Target="${t}"/>`)
+      .join('');
+    parts.set(
+      relsPart,
+      enc(dec(parts.get(relsPart)).replace('</Relationships>', `${extra}</Relationships>`)),
+    );
+    for (const [, t] of rels) parts.set(`ppt/${t}`, new Uint8Array([1]));
+    return parts;
+  }
+
+  it('gives each slot its part, resolved through the presentation relationships', () => {
+    const parts = deckWith(
+      '<p:embeddedFont><p:font typeface="Montserrat"/><p:regular r:id="rId90"/><p:bold r:id="rId91"/>' +
+        '<p:italic r:id="rId92"/><p:boldItalic r:id="rId93"/></p:embeddedFont>',
+      [
+        ['rId90', 'fonts/font1.fntdata'],
+        ['rId91', 'fonts/font2.fntdata'],
+        ['rId92', 'fonts/font3.fntdata'],
+        ['rId93', 'fonts/font4.fntdata'],
+      ],
+    );
+    expect(readEmbeddedFontRefs(openPackage(parts))).toEqual([
+      { typeface: 'Montserrat', slot: 'regular', part: 'ppt/fonts/font1.fntdata' },
+      { typeface: 'Montserrat', slot: 'bold', part: 'ppt/fonts/font2.fntdata' },
+      { typeface: 'Montserrat', slot: 'italic', part: 'ppt/fonts/font3.fntdata' },
+      { typeface: 'Montserrat', slot: 'boldItalic', part: 'ppt/fonts/font4.fntdata' },
+    ]);
+  });
+
+  it('drops a target outside ppt/fonts, a missing relationship, a repeated part and a nameless face', () => {
+    const parts = deckWith(
+      '<p:embeddedFont><p:font typeface="A"/><p:regular r:id="rId90"/><p:bold r:id="rId91"/><p:italic r:id="rId99"/></p:embeddedFont>' +
+        '<p:embeddedFont><p:font typeface="B"/><p:regular r:id="rId90"/><p:bold r:id="rId92"/></p:embeddedFont>' +
+        '<p:embeddedFont><p:font typeface=""/><p:regular r:id="rId93"/></p:embeddedFont>',
+      [
+        ['rId90', 'fonts/font1.fntdata'],
+        ['rId91', 'media/image1.png'],
+        ['rId92', 'fonts/font2.fntdata'],
+        ['rId93', 'fonts/font3.fntdata'],
+      ],
+    );
+    expect(readEmbeddedFontRefs(openPackage(parts))).toEqual([
+      { typeface: 'A', slot: 'regular', part: 'ppt/fonts/font1.fntdata' },
+      { typeface: 'B', slot: 'bold', part: 'ppt/fonts/font2.fntdata' },
+    ]);
+  });
+
+  it('reads at most MAX_EMBEDDED_FONT_PARTS slots', () => {
+    const n = MAX_EMBEDDED_FONT_PARTS + 10;
+    const lst = Array.from(
+      { length: n },
+      (_, i) =>
+        `<p:embeddedFont><p:font typeface="F${i}"/><p:regular r:id="rId${1000 + i}"/></p:embeddedFont>`,
+    ).join('');
+    const rels = Array.from(
+      { length: n },
+      (_, i) => [`rId${1000 + i}`, `fonts/font${i}.fntdata`] as [string, string],
+    );
+    expect(readEmbeddedFontRefs(openPackage(deckWith(lst, rels)))).toHaveLength(MAX_EMBEDDED_FONT_PARTS);
   });
 });

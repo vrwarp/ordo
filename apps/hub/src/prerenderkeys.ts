@@ -8,7 +8,8 @@
  *
  * `sig` is the digest of what produced a row: the stand-in (without the notes, timing and cues that never draw),
  * the file each drawn picture decodes and the faces of the slide's font chain (the families its head names, the
- * default face and the script fallbacks). Rows are additive per revision: a font or media change adds the new key
+ * default face and the script fallbacks), and a drawn-part switch (`WORDART_ON`, `PICTURE_FX_ON`) while it is off
+ * (plan §4.2 fix 6). Rows are additive per revision: a font or media change adds the new key
  * beside the old one, so a bake that started before the change still lands. The jobs (a font or picture change, a
  * writer that saved without keys, a library that starts with slides lacking rows) are paced one slide at a time
  * and never run while a service is live.
@@ -18,11 +19,13 @@ import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_FONT,
   drawnMediaIds,
+  PICTURE_FX_ON,
   type Presentation,
   SCRIPT_FALLBACK_FONTS,
   type Slide,
   slideMediaIds,
   stillFile,
+  WORDART_ON,
 } from '@ordo/domain';
 import { slideUses } from '@ordo/domain/prerender.ts';
 import type { Logger } from 'pino';
@@ -60,10 +63,32 @@ export type KeysOptions = {
   open?: () => boolean;
   /** The bytes of pages one pool task may be given (tests lower it; default `KEYS_PAGES_BYTES_MAX`). */
   pagesBytesMax?: number;
+  /**
+   * B2 (`movingOn`: ORDO_PRERENDER_MOVING under ORDO_PRERENDER): whether a slide whose inline record has a live set is
+   * keyed (in the pool, only while the set still fits the slide). Absent: never.
+   */
+  moving?: () => boolean;
+  /**
+   * B3 WordArt and B5 Part B (B2-B5 plan §4.2 fix 6): whether warps are drawn bent and pictures' reflections and inner
+   * shadows drawn (defaults `WORDART_ON`, `PICTURE_FX_ON`). Each is in the sig while off, and passed to the pool's key
+   * task, so a build that turns one off recomputes the rows `drawnPart` now gives instead of reusing those computed
+   * with it on (and back on, again). Injected by tests only.
+   */
+  wordart?: boolean;
+  pictureFx?: boolean;
 };
 
 type Pool = Pick<CpuPool, 'run'>;
-type Work = { slide: Slide; head?: HeadRow; media: Record<string, string | null>; sig: string };
+type Work = {
+  slide: Slide;
+  /** The slide's presentation: its deck-embedded faces count in its key (B3). */
+  scope: string;
+  head?: HeadRow;
+  media: Record<string, string | null>;
+  sig: string;
+  /** B2: the presentation's kind (the lyric rule of the pool's `liveSetHolds`). */
+  kind?: Presentation['kind'];
+};
 
 const lower = (s: string) => s.trim().toLowerCase();
 const FALLBACK_FAMILIES: ReadonlySet<string> = new Set(
@@ -77,7 +102,7 @@ export class PrerenderKeys {
   private store: Store;
   private pool: () => Pool;
   private opts: KeysOptions;
-  private faceCache?: { family: string; hash: string }[];
+  private faceCache?: { family: string; hash: string; scope?: string }[];
   private queue = new Set<string>();
   private running = false;
   private stopped = false;
@@ -140,7 +165,7 @@ export class PrerenderKeys {
     for (const sec of p.sections ?? [])
       for (const slide of sec.slides) {
         if (!slide.prerender) continue;
-        const w = this.plan(slide, files);
+        const w = this.plan(slide, p.id, files, p.kind);
         if (!w) continue;
         prev ??= this.previousRows(p.id);
         const hit = prev.get(slide.id)?.find((r) => r.sig === w.sig);
@@ -149,7 +174,7 @@ export class PrerenderKeys {
       }
     if (todo.length) {
       try {
-        out.push(...(await this.compute(todo)));
+        out.push(...(await this.compute(todo)).rows);
       } catch (e) {
         this.opts.log.warn(
           { err: (e as Error).message },
@@ -178,7 +203,12 @@ export class PrerenderKeys {
   }
 
   /** What one slide's key is made of: its head, the files of its pictures, its font chain, and the sig. */
-  private plan(slide: Slide, files?: Map<string, string | null>): Work | undefined {
+  private plan(
+    slide: Slide,
+    scope: string,
+    files?: Map<string, string | null>,
+    kind?: Presentation['kind'],
+  ): Work | undefined {
     const pre = slide.prerender;
     if (!pre) return undefined;
     let head: HeadRow | undefined;
@@ -201,8 +231,8 @@ export class PrerenderKeys {
     }
     const chain = new Set([...uses.fonts.map(lower), ...FALLBACK_FAMILIES]);
     const faces = this.faces()
-      .filter((f) => chain.has(lower(f.family)))
-      .map((f) => [lower(f.family), f.hash])
+      .filter((f) => chain.has(lower(f.family)) && (!f.scope || f.scope === scope))
+      .map((f) => (f.scope ? [lower(f.family), f.hash, f.scope] : [lower(f.family), f.hash]))
       .sort((a, b) => (a[0]! + a[1]!).localeCompare(b[0]! + b[1]!));
     const stable: Record<string, unknown> = { ...slide };
     for (const k of UNDRAWN) delete stable[k];
@@ -215,34 +245,73 @@ export class PrerenderKeys {
     // save carries, in the order the library keeps it, hashed natively (a stand-in is up to hundreds of KB and
     // every save looks at each one). Equal text is the same inputs; the same inputs in another key order only
     // cost a recompute by the pool, which works the key from canonical bytes, never a wrong key.
+    // B2: a live-set record's row depends on the switch and the kind too (a row kept from a run with the switch on must
+    // not be reused with it off); nothing is added for any other slide, so B1's sigs are unchanged.
+    const moving = !pre.file && pre.live.length > 0 ? { moving: this.movingOn(), kind: kind ?? null } : {};
+    // §4.2 fix 6: a switch of the drawn part that is off joins the sig (on, nothing is added: the sigs stay B1's).
+    const off = this.switchesOff();
     const sig = createHash('sha256')
-      .update(JSON.stringify({ slide: stable, media, faces }))
+      .update(
+        JSON.stringify({
+          slide: stable,
+          media,
+          faces,
+          ...moving,
+          ...(Object.keys(off).length ? { off } : {}),
+        }),
+      )
       .digest('hex');
-    return { slide, head, media, sig };
+    return { slide, scope, head, media, sig, ...(kind ? { kind } : {}) };
   }
 
-  private faces(): { family: string; hash: string }[] {
-    this.faceCache ??= this.lib.listFonts().map((f) => ({ family: f.family, hash: f.file.hash }));
+  private movingOn(): boolean {
+    try {
+      return this.opts.moving?.() === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The drawn-part switches that are off, as the pool's key task takes them (`{}` while both are on). */
+  private switchesOff(): { wordart?: false; pictureFx?: false } {
+    return {
+      ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
+      ...((this.opts.pictureFx ?? PICTURE_FX_ON) ? {} : { pictureFx: false as const }),
+    };
+  }
+
+  private faces(): { family: string; hash: string; scope?: string }[] {
+    // Deck-embedded faces only while ORDO_EMBEDDED_FONTS is on (`listFonts`): off, every key is the library's.
+    this.faceCache ??= this.lib
+      .listFonts()
+      .map((f) => ({ family: f.family, hash: f.file.hash, ...(f.scope ? { scope: f.scope } : {}) }));
     return this.faceCache;
   }
 
   /** The pool's keys for `works`, as rows: the pages of file-form slides go in batches of `pagesBytesMax`. */
-  private async compute(works: Work[]): Promise<PrerenderKeyRow[]> {
+  private async compute(works: Work[]): Promise<{ rows: PrerenderKeyRow[]; skipped: Set<string> }> {
     const max = this.opts.pagesBytesMax ?? KEYS_PAGES_BYTES_MAX;
     const rows: PrerenderKeyRow[] = [];
+    const skipped = new Set<string>();
     let batch: PrerenderKeysTaskInput['slides'] = [];
     let batchWorks: Work[] = [];
     let bytes = 0;
     const flush = async () => {
       if (!batch.length) return;
-      rows.push(...(await this.runKeys(batch, batchWorks)));
+      rows.push(...(await this.runKeys(batch, batchWorks, skipped)));
       batch = [];
       batchWorks = [];
       bytes = 0;
     };
     for (const w of works) {
       if (!w.head) {
-        batch.push({ slideId: w.slide.id, standIn: w.slide, media: w.media });
+        batch.push({
+          slideId: w.slide.id,
+          standIn: w.slide,
+          media: w.media,
+          scope: w.scope,
+          ...(w.kind ? { kind: w.kind } : {}),
+        });
         batchWorks.push(w);
         continue;
       }
@@ -262,22 +331,33 @@ export class PrerenderKeys {
         head: new Uint8Array(head!.buffer, head!.byteOffset, head!.byteLength),
         pages: pages.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength)),
         media: w.media,
+        scope: w.scope,
       });
       batchWorks.push(w);
       bytes += size;
     }
     await flush();
-    return rows;
+    return { rows, skipped };
   }
 
-  private async runKeys(slides: PrerenderKeysTaskInput['slides'], works: Work[]): Promise<PrerenderKeyRow[]> {
+  private async runKeys(
+    slides: PrerenderKeysTaskInput['slides'],
+    works: Work[],
+    skipped: Set<string>,
+  ): Promise<PrerenderKeyRow[]> {
     const out = await this.pool().run('prerender-keys', {
       slides,
       fonts: this.faces(),
+      ...(this.movingOn() ? { moving: true } : {}),
+      ...this.switchesOff(),
     });
     const sigs = new Map(works.map((w) => [w.slide.id, w.sig]));
     const rows: PrerenderKeyRow[] = [];
     for (const k of out.keys) {
+      if ('skipped' in k) {
+        skipped.add(k.slideId);
+        continue;
+      }
       if ('error' in k) {
         this.opts.log.warn(
           { slide: k.slideId, err: k.error },
@@ -500,7 +580,7 @@ export class PrerenderKeys {
           let added = false;
           for (let tries = 0; tries < 2 && !added; tries++) {
             const gen = this.gen;
-            const w = this.plan(slide);
+            const w = this.plan(slide, id, undefined, p.kind);
             if (!w) {
               added = true;
               break;
@@ -511,8 +591,11 @@ export class PrerenderKeys {
               break;
             }
             let rows: PrerenderKeyRow[] = [];
+            let skippedHere = false;
             try {
-              rows = await this.compute([w]);
+              const got = await this.compute([w]);
+              rows = got.rows;
+              skippedHere = got.skipped.has(slide.id);
             } catch (e) {
               this.opts.log.warn({ err: (e as Error).message }, 'the pre-render keys job failed');
               break;
@@ -521,6 +604,9 @@ export class PrerenderKeys {
             if (gen !== this.gen) continue;
             if (rows.length) {
               idx.addKeys(id, p.rev, rows);
+              added = true;
+            } else if (skippedHere) {
+              // B2: no key on purpose (switch off, or a stale live set): drawn live, not a missing row.
               added = true;
             } else break;
           }

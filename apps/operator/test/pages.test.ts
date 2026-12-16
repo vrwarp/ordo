@@ -10,6 +10,7 @@ import {
   COMPACT_PAGES,
   gateState,
   loadIfEnabled,
+  nextGate,
   OPERATE,
   PAGES,
   preloadSet,
@@ -126,6 +127,32 @@ describe('the venue PC’s gate', () => {
     expect(gateState([slow, ops], [ops])).toEqual({ ready: false });
   });
 
+  it('once open, stays open: a failed page loading again (its Try again) never closes it (B2 Q99.a deepen)', async () => {
+    // Before: the gate was computed afresh on every chunk change, so a failed New song, Media or Import chunk going
+    // back to loading on Try again made it not ready: the venue PC's Shell unmounted (its controller stopped, during
+    // a service too) and mounted again, losing the open dialog.
+    const live = loaded();
+    const ops = loaded();
+    let tries = 0;
+    const tab = chunk('./tab.ts', () => {
+      tries++;
+      return tries === 1
+        ? Promise.reject(new Error('connection reset'))
+        : new Promise<number>(() => undefined);
+    });
+    const all = [live, tab, ops];
+    const critical = [live, ops];
+    expect(nextGate(false, all, critical)).toEqual({ ready: false });
+    await Promise.allSettled(all.map((c) => c.load()));
+    expect(nextGate(false, all, critical)).toEqual({ ready: true });
+    void tab.load(); // Try again: loading, and it may take a while
+    expect(tab.state().status).toBe('loading');
+    expect(gateState(all, critical).ready).toBe(false);
+    expect(nextGate(true, all, critical)).toEqual({ ready: true });
+    // Before it opened, the same states keep it shut (nothing changes for the first paint).
+    expect(nextGate(false, all, critical)).toEqual({ ready: false });
+  });
+
   it('Retry loads again; when that fails it reloads the page, only if the hub answers and it is safe', async () => {
     let tries = 0;
     const flaky = chunk('./flaky.ts', async () => {
@@ -184,6 +211,13 @@ describe('preload sets', () => {
         .sort(),
     );
     expect(REGULAR_PAGES.edit).not.toContain('compact');
+    // The library pieces that left the first load (B2 Q99.a) are preloaded on both regular profiles, so the
+    // venue PC's gate and an iPad open them with no "Loading…", as before.
+    for (const k of ['media', 'newSong', 'hubSetup'] as const) {
+      expect(REGULAR_PAGES.full, k).toContain(k);
+      expect(REGULAR_PAGES.edit, k).toContain(k);
+    }
+    expect(VENUE_CRITICAL.map((c) => c.module)).toEqual([PAGES.live.module, OPERATE.module]);
     // An iPad never opens the live view or Setup (allowedForRole on the edit profile).
     expect(REGULAR_PAGES.edit).not.toContain('live');
     expect(REGULAR_PAGES.edit).not.toContain('setup');

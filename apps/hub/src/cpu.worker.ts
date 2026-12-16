@@ -7,6 +7,9 @@
 import { parentPort } from 'node:worker_threads';
 import { extractPptxText, importPro7, type Pro7ImportOptions } from '@ordo/importers';
 import { annotatePptx } from '@ordo/pptx-render/annotate.ts';
+import { readEmbeddedFontRefs } from '@ordo/pptx-scene/deck.ts';
+import { openPackage } from '@ordo/pptx-scene/opc.ts';
+import { eotTask } from './fonts/eot.ts';
 import { readFontFace } from './fonts/sfnt.ts';
 import { artTask } from './pptx/art.ts';
 import { bakeTask } from './pptx/bakeTask.ts';
@@ -36,6 +39,10 @@ async function handle(m: Req): Promise<unknown> {
       return annotatePptx(m.input.buf as Uint8Array);
     case 'font':
       return readFontFace(m.input.buf as Uint8Array);
+    case 'pptx-font-refs':
+      return readEmbeddedFontRefs(openPackage(m.input.parts as Map<string, Uint8Array>));
+    case 'eot':
+      return eotTask(m.input as { buf: Uint8Array; part: string; contentType?: string });
     case 'pptx-scene':
       return sceneTask(m.input as unknown as SceneTaskInput);
     case 'pptx-render-copy':

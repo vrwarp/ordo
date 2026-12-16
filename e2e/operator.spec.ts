@@ -32,6 +32,13 @@ test('a volunteer builds a service in the UI, goes live, launches outputs and ru
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Amazing Test Song').first()).toBeVisible();
 
+    // The Media tab is a registry page (B2 Q99.a): the venue PC preloaded it before its Shell, so it opens at
+    // once, with no "Loading…".
+    await page.locator('.lib-subbar a', { hasText: 'Media' }).click();
+    await expect(page.getByPlaceholder('Search media…')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Upload media' })).toBeVisible();
+    await expect(page.locator('[data-page-loading]')).toHaveCount(0);
+
     // Playlist: create, add the song, go live.
     await page.getByRole('link', { name: 'Playlists' }).click();
     await page.getByPlaceholder('New playlist name').fill('Sunday');

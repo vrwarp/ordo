@@ -61,10 +61,11 @@ describe.skipIf(!executablePath)('picture shadows and soft edges in headless Chr
     } finally {
       await browser.close();
     }
-    expect(results.length).toBeGreaterThan(8);
+    expect(results.length).toBeGreaterThan(13);
     // The agreements and the measured blur, for the record (design/20 "ProPresenter").
     for (const r of results)
-      for (const c of r.checks) if (/agree|σ/.test(c.what)) console.log(`${r.name}: ${c.what} ${c.detail}`);
+      for (const c of r.checks)
+        if (/agree|σ|slice cap/.test(c.what)) console.log(`${r.name}: ${c.what} ${c.detail}`);
     const failed = results.flatMap((r) =>
       r.checks.filter((c) => !c.ok).map((c) => `${r.name}: ${c.what} (${c.detail})`),
     );

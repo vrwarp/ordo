@@ -61,6 +61,9 @@ export class RealAssetSide implements AssetSide {
   readonly delivered: string[] = [];
   /** Decodes the host was asked for, in order. */
   readonly decodes: string[] = [];
+  /** B2: composites drawn and dropped (never sent). */
+  readonly composites: string[] = [];
+  dropped = 0;
 
   constructor(o: RealAssetOptions = {}) {
     this.clock = o.clock ?? new ManualClock();
@@ -172,6 +175,35 @@ export class RealAssetSide implements AssetSide {
               settled({
                 ok: true,
                 bitmap: { width: 1920, height: 1080, close: () => undefined },
+                drawStartAt: at,
+                drawEndAt: this.now(),
+              });
+            },
+          });
+        },
+        // B2: a composite is a sliced draw on the thread, as a fallback; its result is sent or dropped by the queue.
+        composite: (job, run, settled) => {
+          this.composites.push(job.key);
+          this.addDraw({
+            key: job.key,
+            prio: 1,
+            left: durationOf(job.key),
+            sliced: true,
+            run,
+            block: job.key === o.hangKey ? -1 : blockOf(job.key),
+            finish: (cancelled, at) => {
+              if (cancelled) return settled({ ok: false, cancelled: true });
+              const fail = failure(job.key);
+              if (fail) return settled({ ok: false, error: fail.error, cause: fail.cause });
+              settled({
+                ok: true,
+                send: () => {
+                  if (o.noPort) throw new Error('render port not connected');
+                  this.delivered.push(job.key);
+                },
+                drop: () => {
+                  this.dropped++;
+                },
                 drawStartAt: at,
                 drawEndAt: this.now(),
               });

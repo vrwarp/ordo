@@ -6,14 +6,14 @@ import { canonicalJson } from './palette.ts';
 import {
   drawnPart,
   type EasyOptions,
-  easyPlan,
+  easyPlan as easyPlanOf,
   liveSet,
   PRERENDER_ANCHORED,
   PRERENDER_REFUSED_MISSING,
   type PictureInputs,
   pictureSource,
   pictureUnits,
-  planRecord,
+  planRecord as planRecordOf,
   prerenderKey,
   standbyId,
 } from './prerender.ts';
@@ -29,6 +29,14 @@ import {
 } from './schemas.ts';
 import { sha256Text } from './sha256.ts';
 import { jsonBytes, SIZE_BUDGETS } from './size.ts';
+
+/*
+ * B2 (ADR 0018) turned PRERENDER_ANCHORED on. These cases pin the gate's OFF arm (B1's rule, what a hub with
+ * ORDO_PRERENDER_MOVING=off writes), so the gate is injected off here unless a case passes `anchored` itself; the on
+ * arm is prerender.moving.test.ts's and the cases below that pass `anchored: true`.
+ */
+const easyPlan = (s: Slide, o: EasyOptions = {}) => easyPlanOf(s, { anchored: false, ...o });
+const planRecord = (s: Slide, o: EasyOptions = {}) => planRecordOf(s, { anchored: false, ...o });
 
 /*
  * design/29 §1.1, §1.5 (Q24.b, the first pre-render release): which slides get a picture (`easyPlan`) and the
@@ -458,7 +466,7 @@ describe('easyPlan: which slides get a record (design/29 §1.1, Q24.b)', () => {
     expect(seen[0]!.objects.map((o) => o.id)).toEqual(['mine-o', 'added']);
   });
 
-  it('T14 the gate: with it on an anchored slide is eligible, its anchors still listed; off is the default', () => {
+  it('T14 the gate: with it on an anchored slide is eligible, its anchors still listed; on is the default since B2', () => {
     const s = slideOf([...many(250), video(), ...many(49, 250)]);
     expect(easyPlan(s, { anchored: true })).toMatchObject({
       eligible: true,
@@ -466,8 +474,8 @@ describe('easyPlan: which slides get a record (design/29 §1.1, Q24.b)', () => {
       why: ['count'],
       anchors: [{ id: 'video', kind: 'play' }],
     });
-    expect(PRERENDER_ANCHORED).toBe(false);
-    expect(easyPlan(s)).toEqual(easyPlan(s, { anchored: PRERENDER_ANCHORED }));
+    expect(PRERENDER_ANCHORED).toBe(true);
+    expect(easyPlanOf(s)).toEqual(easyPlanOf(s, { anchored: PRERENDER_ANCHORED }));
     expect(easyPlan(s, { anchored: false }).eligible).toBe(false);
   });
 

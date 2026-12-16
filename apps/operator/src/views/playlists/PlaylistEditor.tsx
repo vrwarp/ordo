@@ -45,7 +45,7 @@ import { OfflineControl } from './OfflineControl.tsx';
  * Flush slide preview pane for the selected playlist item (design/30 §5.2).
  * Renders continuous multi-column color-banded SlideThumbs with collapsible Arrange strip.
  */
-function SelectedItemSlidePreview({
+export function SelectedItemSlidePreview({
   item,
   playlistName,
   locked,
@@ -164,6 +164,7 @@ function SelectedItemSlidePreview({
                   <SlideThumb
                     key={c.index}
                     slide={slide}
+                    {...(c.presentationId ? { presentationId: c.presentationId } : {})}
                     isSong={Boolean(isSong)}
                     bgMediaId={c.backgroundMediaId}
                     media={op.media}

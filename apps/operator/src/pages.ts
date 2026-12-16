@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Profile } from './lib/capabilities.ts';
 import type { Layout } from './lib/layout.ts';
 
@@ -132,6 +132,18 @@ export const PAGES = {
   import: chunk('./views/library/ImportTab.tsx', () =>
     import('./views/library/ImportTab.tsx').then((m) => m.ImportTab),
   ),
+  /** The library's Media tab (B2 Q99.a: out of the first load; its shared parts are views/library/mediaShared.tsx). */
+  media: chunk('./views/library/MediaTab.tsx', () =>
+    import('./views/library/MediaTab.tsx').then((m) => m.MediaTab),
+  ),
+  /** The New song dialog, opened from the Presentations tab (B2 Q99.a). */
+  newSong: chunk('./views/library/NewSongDialog.tsx', () =>
+    import('./views/library/NewSongDialog.tsx').then((m) => m.NewSongDialog),
+  ),
+  /** The first-run hub setup (the hub's first account), shown before any sign-in (B2 Q99.a). */
+  hubSetup: chunk('./views/auth/SetupView.tsx', () =>
+    import('./views/auth/SetupView.tsx').then((m) => m.SetupView),
+  ),
   /** The compact layout's frame and P0 views (a phone's shell; never on the venue PC). */
   compact: chunk('./views/compact/index.ts', () => import('./views/compact/index.ts')),
 };
@@ -143,8 +155,32 @@ export const OPERATE = chunk('./services/operateServices.ts', () => import('./se
 
 /** The regular pages a device of this capability profile can open (allowedForRole's widest role, operate). */
 export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
-  full: ['live', 'edit', 'playlists', 'previews', 'settings', 'setup', 'themes', 'fonts', 'import'],
-  edit: ['edit', 'playlists', 'previews', 'settings', 'themes', 'fonts', 'import'],
+  full: [
+    'live',
+    'edit',
+    'playlists',
+    'previews',
+    'settings',
+    'setup',
+    'themes',
+    'fonts',
+    'import',
+    'media',
+    'newSong',
+    'hubSetup',
+  ],
+  edit: [
+    'edit',
+    'playlists',
+    'previews',
+    'settings',
+    'themes',
+    'fonts',
+    'import',
+    'media',
+    'newSong',
+    'hubSetup',
+  ],
 };
 
 /** The compact layout's own pages: the compact chunk (its frame and P0 views). */
@@ -189,6 +225,21 @@ export const VENUE_CRITICAL: readonly Chunk<unknown>[] = [
   PAGES.live as Chunk<unknown>,
   OPERATE as Chunk<unknown>,
 ];
+
+/**
+ * The venue PC's gate over time (App's OperateGate): shut until `gateState` first opens it, then open for good. It
+ * exists only so the Shell's first paint finds every regular page loaded; afterwards a page that failed and is
+ * loaded again (its Try again: failed -> loading) must not shut it, or the Shell would unmount, stopping its
+ * controller and the keys during a service and closing what was open (B2 Q99.a deepen). A critical chunk that has
+ * loaded never goes back, so nothing the open gate stands for can change.
+ */
+export function nextGate(
+  open: boolean,
+  all: readonly Chunk<unknown>[],
+  critical: readonly Chunk<unknown>[],
+): { ready: boolean; error?: unknown } {
+  return open ? { ready: true } : gateState(all, critical);
+}
 
 /** Every chunk a set needs, loaded (true), with the first error if one failed. */
 export function setState(chunks: readonly Chunk<unknown>[]): { ready: boolean; error?: unknown } {
@@ -279,6 +330,22 @@ export function useChunks(
   }, [chunks, enabled]);
   void key;
   return critical === chunks ? setState(chunks) : gateState(chunks, critical);
+}
+
+/**
+ * Hook form of the venue PC's gate (`nextGate`): loads each chunk while `enabled`, and once the gate has opened it
+ * stays open for this component's life.
+ */
+export function useGate(
+  chunks: readonly Chunk<unknown>[],
+  enabled: boolean,
+  critical: readonly Chunk<unknown>[],
+): { ready: boolean; error?: unknown } {
+  const opened = useRef(false);
+  useChunks(chunks, enabled, critical);
+  const g = nextGate(opened.current, chunks, critical);
+  if (g.ready) opened.current = true;
+  return g;
 }
 
 /** Load every failed chunk of a set again (the error card's Retry). */

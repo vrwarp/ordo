@@ -71,6 +71,7 @@ import { digestMatches, importDigest } from './digest.ts';
 import { type JobCtx, JobDeferred, type JobHandler } from '../jobs.ts';
 import type { Library } from '../library.ts';
 import { deferDelay } from './fallback.ts';
+import type { StagedFaces } from './embeddedFonts.ts';
 import { buildNative, type NativeBuild, type NativeJobEnv } from './nativeJob.ts';
 import { logSafe, SOURCE_LOG_CHARS } from './report.ts';
 import {
@@ -87,6 +88,7 @@ import {
   recordOptions,
 } from './shared.ts';
 import { storedPagesOf } from './textRepair.ts';
+import { type UnpictureEnv, unpictureJob } from './unpictureJob.ts';
 
 /** `savedBy` of the revisions a re-import writes. */
 export const REIMPORT_BY = 'pptx-reimport';
@@ -294,6 +296,8 @@ export type FreshDeck = {
   whole?: boolean;
   /** Q24.b: this hub keeps heavy slides whole, so a rebuilt slide gets the pre-render record it is due (`planRecord`). */
   keepsWhole?: boolean;
+  /** B2: this hub pictures moving slides (`movingOn`): the record a rebuilt slide is due carries its live set. */
+  keepsAnchored?: boolean;
   /** The clips the fresh import made (its media ids): a motion for the record's anchors, whatever the media row says. */
   clipIds?: string[];
 };
@@ -326,6 +330,7 @@ export function freshOf(b: NativeBuild, whole: boolean): FreshDeck {
     lo: b.lo,
     whole,
     ...(b.keepsWhole ? { keepsWhole: true, clipIds: [...b.clipIds] } : {}),
+    ...(b.keepsWhole && b.keepsAnchored ? { keepsAnchored: true } : {}),
   };
 }
 
@@ -467,6 +472,18 @@ const KEPT = [
  * with the same type and role, and placeholder when both have one), else the one at the same place among
  * the imported objects of its type. Undefined when nothing matches.
  */
+/**
+ * Whether two origin roles name the same box for matching. B4: the converter marks the second language of a
+ * bilingual slide 'translation' where an earlier one wrote 'body' or 'text', and the editor can re-mark it either
+ * way, so a box keeps its match by shape id across that mark. Every other pair matches only when equal (as before
+ * B4: data made with the song tools off never has the mark).
+ */
+const BODY_ROLES: ReadonlySet<string> = new Set(['body', 'text', 'translation']);
+function sameRole(a: string | undefined, b: string | undefined): boolean {
+  if (a === b) return true;
+  return (a === 'translation' || b === 'translation') && BODY_ROLES.has(a ?? '') && BODY_ROLES.has(b ?? '');
+}
+
 function sameImported(o: SlideObject, cur: Slide, f: Slide): SlideObject | undefined {
   const og = o.origin;
   if (!og) return undefined;
@@ -475,7 +492,7 @@ function sameImported(o: SlideObject, cur: Slide, f: Slide): SlideObject | undef
     const hits = fresh.filter(
       (x) =>
         x.origin!.shapeId === og.shapeId &&
-        x.origin!.role === og.role &&
+        sameRole(x.origin!.role, og.role) &&
         (og.ph === undefined || x.origin!.ph === undefined || x.origin!.ph === og.ph),
     );
     if (hits.length === 1) return hits[0];
@@ -580,7 +597,12 @@ export function mergeReimport(
   // Q24.b: where the hub keeps heavy slides whole, a rebuilt slide gets the record it is due. The clips of the fresh import
   // are motions; any other file answers from the hub's media row (a file it does not know counts as an anchor).
   const record = fresh.keepsWhole
-    ? recordOptions(current.kind, motion ?? (() => undefined), new Set(fresh.clipIds ?? []))
+    ? recordOptions(
+        current.kind,
+        motion ?? (() => undefined),
+        new Set(fresh.clipIds ?? []),
+        fresh.keepsAnchored === true,
+      )
     : undefined;
   const deck = deckOf(current);
   if (!deck) return { p: current, counts, lo: [] };
@@ -805,6 +827,9 @@ export function queueReimport(
     ...(req.reset ? { reset: req.reset } : {}),
     ...(req.keep ? { keep: req.keep } : {}),
     ...(req.rasters === 'off' && req.slideIds?.length ? { rasters: 'off' as const } : {}),
+    ...(req.unpicture && req.slideIds?.length === 1
+      ? { unpicture: { objectId: req.unpicture, slideId: req.slideIds[0]! } }
+      : {}),
     ...(options && Object.keys(options).length ? { options } : {}),
     ...(pageBoxes ? { pageBoxes: true } : {}),
   });
@@ -1022,7 +1047,7 @@ const zero = (presentationId: string, keptEdited = 0): PptxReimportResult => ({
  * LibreOffice follow-up and the clips' media jobs in the same transaction. Nothing is written while the
  * presentation is live-locked (the job defers itself); a re-import that changes nothing saves nothing.
  */
-export function reimportJob(deps: PptxDeps, env: NativeJobEnv = {}): JobHandler<PptxReimportPayload> {
+export function reimportJob(deps: PptxDeps, env: UnpictureEnv = {}): JobHandler<PptxReimportPayload> {
   return async (ctx) => {
     const pl = ctx.payload;
     const p0 = deps.lib.presentations.get(pl.presentationId);
@@ -1039,6 +1064,16 @@ export function reimportJob(deps: PptxDeps, env: NativeJobEnv = {}): JobHandler<
         'The presentation no longer comes from the PowerPoint file this re-import was asked for',
       );
     if (!deps.lib.getFile(pl.hash)) throw new Error('The PowerPoint file is no longer stored');
+    // B5 Part A: "Make shapes editable" of one picture (`unpictureJob.ts`).
+    if (pl.unpicture)
+      return unpictureJob(deps, ctx, env, p0, lo, {
+        deferWhileLocked,
+        deferWhileFollowUp,
+        followUpActive: (id) => followUpActive(deps, id),
+        deckOf,
+        by: REIMPORT_BY,
+        saveTries: SAVE_TRIES,
+      });
     const media = (id: string) => deps.lib.media.get(id);
     const tags: MediaTags = (id) => media(id)?.tags;
     const names: MediaNames = (id) => media(id)?.name;
@@ -1058,6 +1093,8 @@ export function reimportJob(deps: PptxDeps, env: NativeJobEnv = {}): JobHandler<
     }
     let fresh: FreshDeck = { slides: [] };
     let clips: string[] = [];
+    // B3: the deck's embedded faces the build measured with, written only with the revision it saves.
+    let faces: StagedFaces | undefined;
     if (todo.length) {
       ctx.log(`re-importing ${todo.length} slide(s) from the stored PowerPoint file`);
       // Steps 1-5 of the native import, under this presentation's id, its resume points in this payload.
@@ -1100,76 +1137,87 @@ export function reimportJob(deps: PptxDeps, env: NativeJobEnv = {}): JobHandler<
       }
       fresh = freshOf(build, !req.slideIds);
       clips = [...new Set([...build.clipIds, ...build.clipsCreated])];
+      faces = build.faces;
     }
 
     // Merged into the newest copy and saved in the same synchronous step; a save that meets a newer
     // revision (another process) merges again.
-    for (let attempt = 1; ; attempt++) {
-      const cur = deps.lib.presentations.get(p0.id);
-      if (!cur) {
-        for (const id of clips) deps.media.queue(id);
-        throw notFound('The presentation was deleted during the re-import');
+    // Every way out but a saved revision (live now, deleted, another deck, nothing changed, a failed save) leaves the
+    // deck's faces as they were.
+    try {
+      for (let attempt = 1; ; attempt++) {
+        const cur = deps.lib.presentations.get(p0.id);
+        if (!cur) {
+          for (const id of clips) deps.media.queue(id);
+          throw notFound('The presentation was deleted during the re-import');
+        }
+        // Live now, or a follow-up queued meanwhile (a save brought back waiting slides): the conversion runs
+        // again later, its pictures and clips resumed from this payload (the clips' media jobs go now).
+        const locked = deps.locked(cur.id);
+        if (locked || (lo && followUpActive(deps, cur.id))) {
+          for (const id of clips) deps.media.queue(id);
+          if (locked) deferWhileLocked(ctx);
+          deferWhileFollowUp();
+        }
+        if (deckOf(cur) !== pl.hash)
+          throw new Error('The presentation was changed to another PowerPoint file');
+        const again = boxes.length ? pagesAgain(cur, fresh, boxes, tags, names) : new Set<string>();
+        if (again.size)
+          ctx.log(
+            `${again.size} slide(s) stay LibreOffice's page again (too large as objects): their text is laid over the page in boxes`,
+          );
+        const m = boxes.length
+          ? madeEditable(cur, fresh, req, boxes, themeOf(deps.lib, cur), tags, names)
+          : mergeReimport(cur, fresh, req, tags, names, mediaMotion(deps.lib));
+        if (m.p === cur) {
+          for (const id of clips) deps.media.queue(id);
+          ctx.log('nothing changed: every slide is as the PowerPoint file and this converter make it');
+          return { presentationId: cur.id, ...m.counts } satisfies PptxReimportResult;
+        }
+        const parsed = PresentationSchema.parse(m.p);
+        const bytes = presentationBytes(parsed);
+        if (bytes > SIZE_BUDGETS.presentationMax)
+          ctx.log(
+            `[warn] the presentation is ${formatBytes(bytes)} after the re-import, over its ${formatBytes(SIZE_BUDGETS.presentationMax)} budget: going live and snapshots may be slow`,
+          );
+        let loJobId: string | undefined;
+        try {
+          const saved = deps.lib.db.transaction(() => {
+            const s = deps.lib.savePresentation(parsed, { expectedRev: cur.rev, by: REIMPORT_BY });
+            let after: Job | undefined;
+            // Without LibreOffice no slide waits (`buildNative`), so nothing is queued.
+            if (m.lo.length && lo) {
+              after = enqueuePptx(deps.jobs, PPTX_JOBS.lo, {
+                presentationId: s.id,
+                hash: pl.hash,
+                version: CONVERTER_VERSION,
+                slides: m.lo,
+                ...earlierWork(deps, s.id, pl.hash, m.lo),
+              });
+              loJobId = after.id;
+            }
+            // The clips' media jobs, after the follow-up (jobs of a class run in creation order).
+            for (const id of clips) after = deps.media.queue(id, after ? { after } : {}) ?? after;
+            return s;
+          })();
+          deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
+          // The faces its slides were measured with, written with the revision (the presentation is not live: checked
+          // above, synchronously with the save).
+          await faces?.commit();
+          ctx.log(
+            `${summaryLine(m.counts)}; revision ${saved.rev}` +
+              (loJobId ? `; LibreOffice follows for ${m.lo.length} slide(s)` : ''),
+          );
+          ctx.progress(1);
+          return { presentationId: saved.id, rev: saved.rev, ...m.counts } satisfies PptxReimportResult;
+        } catch (e) {
+          if (e instanceof HttpError && e.status === 409 && attempt < SAVE_TRIES) continue;
+          for (const id of clips) deps.media.queue(id);
+          throw e;
+        }
       }
-      // Live now, or a follow-up queued meanwhile (a save brought back waiting slides): the conversion runs
-      // again later, its pictures and clips resumed from this payload (the clips' media jobs go now).
-      const locked = deps.locked(cur.id);
-      if (locked || (lo && followUpActive(deps, cur.id))) {
-        for (const id of clips) deps.media.queue(id);
-        if (locked) deferWhileLocked(ctx);
-        deferWhileFollowUp();
-      }
-      if (deckOf(cur) !== pl.hash) throw new Error('The presentation was changed to another PowerPoint file');
-      const again = boxes.length ? pagesAgain(cur, fresh, boxes, tags, names) : new Set<string>();
-      if (again.size)
-        ctx.log(
-          `${again.size} slide(s) stay LibreOffice's page again (too large as objects): their text is laid over the page in boxes`,
-        );
-      const m = boxes.length
-        ? madeEditable(cur, fresh, req, boxes, themeOf(deps.lib, cur), tags, names)
-        : mergeReimport(cur, fresh, req, tags, names, mediaMotion(deps.lib));
-      if (m.p === cur) {
-        for (const id of clips) deps.media.queue(id);
-        ctx.log('nothing changed: every slide is as the PowerPoint file and this converter make it');
-        return { presentationId: cur.id, ...m.counts } satisfies PptxReimportResult;
-      }
-      const parsed = PresentationSchema.parse(m.p);
-      const bytes = presentationBytes(parsed);
-      if (bytes > SIZE_BUDGETS.presentationMax)
-        ctx.log(
-          `[warn] the presentation is ${formatBytes(bytes)} after the re-import, over its ${formatBytes(SIZE_BUDGETS.presentationMax)} budget: going live and snapshots may be slow`,
-        );
-      let loJobId: string | undefined;
-      try {
-        const saved = deps.lib.db.transaction(() => {
-          const s = deps.lib.savePresentation(parsed, { expectedRev: cur.rev, by: REIMPORT_BY });
-          let after: Job | undefined;
-          // Without LibreOffice no slide waits (`buildNative`), so nothing is queued.
-          if (m.lo.length && lo) {
-            after = enqueuePptx(deps.jobs, PPTX_JOBS.lo, {
-              presentationId: s.id,
-              hash: pl.hash,
-              version: CONVERTER_VERSION,
-              slides: m.lo,
-              ...earlierWork(deps, s.id, pl.hash, m.lo),
-            });
-            loJobId = after.id;
-          }
-          // The clips' media jobs, after the follow-up (jobs of a class run in creation order).
-          for (const id of clips) after = deps.media.queue(id, after ? { after } : {}) ?? after;
-          return s;
-        })();
-        deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
-        ctx.log(
-          `${summaryLine(m.counts)}; revision ${saved.rev}` +
-            (loJobId ? `; LibreOffice follows for ${m.lo.length} slide(s)` : ''),
-        );
-        ctx.progress(1);
-        return { presentationId: saved.id, rev: saved.rev, ...m.counts } satisfies PptxReimportResult;
-      } catch (e) {
-        if (e instanceof HttpError && e.status === 409 && attempt < SAVE_TRIES) continue;
-        for (const id of clips) deps.media.queue(id);
-        throw e;
-      }
+    } finally {
+      await faces?.discard();
     }
   };
 }

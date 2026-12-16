@@ -68,13 +68,13 @@ export const PORT_TABLE = {
     offset: 30,
     count: 2,
     spec: 'pptx-preview.spec.ts',
-    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on',
+    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on (moving auto; then, in a later test, ORDO_PRERENDER_MOVING=off)',
   },
   'pptx-native': {
     offset: 32,
     count: 2,
     spec: 'pptx-native.spec.ts',
-    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on',
+    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on (moving auto; then, in a later test, ORDO_PRERENDER_MOVING=off)',
   },
   'pptx-media': { offset: 34, count: 1, spec: 'pptx-media.spec.ts', what: 'hub' },
   'pptx-import-tab': { offset: 35, count: 1, spec: 'pptx-import-tab.spec.ts', what: 'hub' },
@@ -296,7 +296,7 @@ export const PORT_TABLE = {
     offset: 540,
     count: 2,
     spec: 'pptx-prerender-import.spec.ts',
-    what: '0 hub with LibreOffice and ORDO_PRERENDER=on (then, in a later test, ORDO_PRERENDER=off), 1 hub without LibreOffice and ORDO_PRERENDER=on',
+    what: '0 hub with LibreOffice and ORDO_PRERENDER=on (then, in a later test, ORDO_PRERENDER=off), 1 hub without LibreOffice and ORDO_PRERENDER=on (moving auto; then, in a later test, ORDO_PRERENDER_MOVING=off)',
   },
   // bake-worker (Q24.b, sub-wave 3): the operator page makes, keeps and holds the pictures of heavy slides.
   bake: {
@@ -331,6 +331,20 @@ export const PORT_TABLE = {
     count: 4,
     spec: 'prerender-spare.spec.ts',
     what: 'reserved for a B1 spec not yet named (rename the row and its spec together)',
+  },
+  // B2-B5 (the 0.14.0 release), reserved by its scaffolding so the parallel tracks never add rows: B2's moving slides
+  // (ORDO_PRERENDER_MOVING on, then off) and B4's song tools. Each track writes the spec its row names.
+  'prerender-moving': {
+    offset: 640,
+    count: 2,
+    spec: 'prerender-moving.spec.ts',
+    what: '0 hub without LibreOffice, ORDO_PRERENDER=on and ORDO_PRERENDER_MOVING=on (restarted with ORDO_PRERENDER_MOVING=off in the last test), 1 spare',
+  },
+  'song-tools': {
+    offset: 650,
+    count: 1,
+    spec: 'song-tools.spec.ts',
+    what: 'hub without LibreOffice (Split reveal, Convert to song, the bilingual band)',
   },
   // The Electron shell (apps/shell), project electron-shell.
   'electron-shell': {

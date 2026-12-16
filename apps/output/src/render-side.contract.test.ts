@@ -1,3 +1,4 @@
+import { SRC_SCENE } from '@ordo/renderer/stacks.ts';
 import { expect, it } from 'vitest';
 import { renderSideContract } from './picture-contract.suite.test-util.ts';
 import type { RenderCaps } from './picture-fakes.test-util.ts';
@@ -33,4 +34,32 @@ renderSideContract(
 // set back to false is a failure here.
 it('every render contract cap is built', () => {
   expect(Object.values(CAPS).every(Boolean)).toBe(true);
+});
+
+// B2 deepen (plan §6 "render-side SRC_SCENE picture contract", ADR 0018): a composite of a slide with an in-slide clip
+// reaches the render worker as SRC_SCENE content tagged `what: 'picture'`. The real render side holds it, reports it
+// held as a picture, flips it at the link's flipCue (acked, recorded in the ring as a picture flip) exactly as a
+// bitmap picture, and keeps its scene (the clip's slot and load generation) on the live stack.
+it('B2: a composite (SRC_SCENE, what picture) is held, reported, flipped and recorded as a bitmap picture is, its scene kept', async () => {
+  const r = new RealRenderSide(await startEngine());
+  r.send({ t: 'expectFlip', layers: [{ layer: 1, key: 'P' }], cue: 1, go: 1 }, 0);
+  r.take();
+  r.offerScene(1, 'P', 10, { what: 'picture', job: 9, cue: 1 }, { videoSlot: 2, videoGen: 5 });
+  expect(r.take().filter((m) => m.t === 'pictureHeld')).toEqual([
+    expect.objectContaining({ key: 'P', slot: 'stack', what: 'picture', job: 9, cue: 1, layer: 1 }),
+  ]);
+  expect(r.held(1)).toEqual({ live: '', armed: 'P', queued: '' });
+  r.send({ t: 'flipCue', layers: [{ layer: 1, key: 'P' }], at: 20, fadeMs: 0, cue: 1, seq: 3, go: 1 }, 20);
+  expect(r.take().filter((m) => m.t === 'flipAck')).toEqual([
+    { t: 'flipAck', seq: 3, cue: 1, outcome: 'ok' },
+  ]);
+  r.frame(36, 16);
+  expect(r.held(1).live).toBe('P');
+  expect(r.liveContent(1)).toEqual({ key: 'P', kind: SRC_SCENE, videoSlot: 2, videoGen: 5 });
+  r.take();
+  r.send({ t: 'ring' }, 50);
+  const ring = r.take().find((m) => m.t === 'ring');
+  const flips = ring?.t === 'ring' ? ring.ring.records.filter((x) => x.kind === 'flip') : [];
+  expect(flips.map((x) => [x.what, x.flipSeq, x.go])).toEqual([['picture', 3, 1]]);
+  expect(r.bitmaps()).toEqual({ created: 1, closed: 0 });
 });

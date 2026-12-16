@@ -86,19 +86,21 @@ function harness(over: Partial<BakeJobDeps> = {}) {
   let frameDeps: Parameters<BakeJobDeps['framePictures']>[0] | undefined;
   let bakeOpts: Parameters<BakeJobDeps['bakeSlide']>[1] | undefined;
   let bakedSlide: Slide | undefined;
-  let prepared: { slides: readonly Slide[]; scale: number } | undefined;
+  let prepared: { slides: readonly Slide[]; scale: number; fontScope?: string } | undefined;
   let clock = 0;
   const timers: Timer[] = [];
   let timerSeq = 0;
   const state = {
     gate: undefined as Promise<void> | undefined,
     sync: 0,
+    synced: [] as string[][],
   };
   const deps: BakeJobDeps = {
     env: {
       fonts: {
-        sync: async () => {
+        sync: async (list: readonly { hash: string }[]) => {
           state.sync++;
+          state.synced.push(list.map((f) => f.hash));
           calls.push('sync');
         },
       },
@@ -143,7 +145,7 @@ function harness(over: Partial<BakeJobDeps> = {}) {
     }) as never,
     failureText: ((f: { reason: string; detail: string }) =>
       f.detail ? `${f.reason}: ${f.detail}` : f.reason) as never,
-    prepareSlides: (async (j: { slides: readonly Slide[]; scale: number }) => {
+    prepareSlides: (async (j: { slides: readonly Slide[]; scale: number; fontScope?: string }) => {
       calls.push('prepare');
       prepared = j;
       return [];
@@ -292,6 +294,41 @@ describe('the order of a job and its success (J1, J2)', () => {
     expect(h.calls.filter((c) => c === 'units:true')).toHaveLength(1);
   });
 
+  it('B3 a picture registers the library faces and its own deck’s only, never every deck’s (counted)', async () => {
+    const h = harness();
+    const deck = (d: number, i: number) => ({
+      ...FONT,
+      family: `Deck ${i}`,
+      hash: `d${d}-${i}`,
+      scope: `p${d}`,
+    });
+    const list = [FONT];
+    for (let d = 0; d < 50; d++) for (let i = 0; i < 4; i++) list.push(deck(d, i));
+    h.runner.setFonts(list);
+    await h.runner.run(job());
+    // before: all 201 faces (every deck's) were synced, and `ready` waited for them, before the first picture
+    expect(h.state.synced).toEqual([[FONT.hash]]);
+    await h.runner.run(job({ id: 2, fontScope: 'p7' }));
+    expect(h.state.synced[1]).toEqual([FONT.hash, 'd7-0', 'd7-1', 'd7-2', 'd7-3']);
+    // the same deck again: no new sync; a deck copy on the same files (another scope) is synced for its own pictures
+    await h.runner.run(job({ id: 3, fontScope: 'p7' }));
+    expect(h.state.sync).toBe(2);
+    h.runner.setFonts([...list, { ...deck(7, 0), scope: 'copy' }]);
+    await h.runner.run(job({ id: 4, fontScope: 'copy' }));
+    expect(h.state.synced[2]).toEqual([FONT.hash, 'd7-0']);
+  });
+
+  it("B3 the prepare steps run in the job's font scope, as the bake does (the table layouts it measures)", async () => {
+    const h = harness();
+    h.runner.setFonts([FONT]);
+    await h.runner.run(job({ fontScope: 'deck-p' }));
+    expect(h.prepared?.fontScope).toBe('deck-p');
+    expect(h.bakeOpts).toMatchObject({ fontScope: 'deck-p' });
+    await h.runner.run(job({ id: 2 }));
+    expect(h.prepared).not.toHaveProperty('fontScope');
+    expect(h.bakeOpts).not.toHaveProperty('fontScope');
+  });
+
   it('J2 posts the phases, then one made with the pictures in the encoder order; the canvas and the bitmaps are closed', async () => {
     const h = harness();
     await h.runner.run(job());
@@ -425,6 +462,41 @@ describe('a bad slide never kills the worker (J4)', () => {
       expect(h.runner.busy).toBe(false);
       expect(h.canvas.width === 0 || h.canvas.width === 3840).toBe(true);
     });
+
+  it('B2 a moving job whose live set no longer fits its slide stops "stale" before any drawing; one that fits bakes with it', async () => {
+    const stepped = (extra: object[] = []) =>
+      ({
+        ...heavySlide(),
+        objects: [
+          ...heavySlide().objects,
+          {
+            id: 'steps',
+            type: 'text',
+            box: { x: 100, y: 900, w: 600, h: 100, rotation: 0 },
+            text: 'one\ntwo',
+            paras: [{}, { hidden: true }],
+            style: { fontFamily: 'Inter', fontSizePx: 40 },
+            opacity: 1,
+          },
+          ...extra,
+        ],
+        prerender: { why: ['count'], live: ['steps'] },
+      }) as unknown as Slide;
+    const ok = harness();
+    await ok.runner.run(job({ slide: stepped(), live: ['steps'], moving: true }));
+    expect(ok.failed()).toEqual([]);
+    expect(ok.bakeOpts).toMatchObject({ live: ['steps'] });
+    // a box put over the live one since the plan
+    const cover = { ...rect(9999), id: 'cover', box: { x: 120, y: 920, w: 50, h: 50, rotation: 0 } };
+    const bad = harness();
+    await bad.runner.run(job({ slide: stepped([cover]), live: ['steps'], moving: true }));
+    expect(bad.failed()).toEqual([expect.objectContaining({ reason: 'stale' })]);
+    expect(bad.calls).not.toContain('bakeSlides');
+    // without the moving mark (a plan of before B2) the job is as it was
+    const before = harness();
+    await before.runner.run(job({ slide: stepped([cover]), live: ['steps'] }));
+    expect(before.failed()).toEqual([]);
+  });
 
   it('a file that is not there when the decoder reads it is a failed "files" (the page may have it a moment later)', async () => {
     const h = harness();

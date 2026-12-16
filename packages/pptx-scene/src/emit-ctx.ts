@@ -13,7 +13,7 @@ import type { PlatePlan } from './decor.ts';
 import { boxPx } from './frame.ts';
 import type { Affine, Fill, Frame, Rgba } from './ir.ts';
 import type { EmittedClip } from './media.ts';
-import type { EmittedRaster, RasterGeometry } from './raster-emit.ts';
+import type { EmittedRaster, PutBackResult, RasterGeometry, RasterPutBack } from './raster-emit.ts';
 import type { RasterRecipe } from './raster.ts';
 import type { EmittedSheet } from './sheet.ts';
 
@@ -34,7 +34,9 @@ export const BOX_FACTOR = 2;
  * or left out, an `adjWide` angle clamped, a geometry file within the M6 bounds. Without 'decorFile' a
  * decoration keeps its parts in the slide (`decor.ts` `decorFiles`, `DecorData.ref` never written): what an
  * importer that stores no decoration files needs (the hub and the client name and store them since
- * `decor-render`: both write 'decorFile').
+ * `decor-render`: both write 'decorFile'). `picReflection` and `picInnerShadow` (B5 Part B) are a picture's
+ * reflection and inner shadow: without them the picture is written plain, as today (held back while
+ * `PICTURE_FX_ON` is false, `version.ts` `heldBack`).
  */
 export const M9_FIELDS = [
   'table',
@@ -48,6 +50,8 @@ export const M9_FIELDS = [
   'vectorFonts',
   'adjWide',
   'geomFile64',
+  'picReflection',
+  'picInnerShadow',
 ] as const;
 export type M9Field = (typeof M9_FIELDS)[number];
 
@@ -78,6 +82,8 @@ export interface EmitCtx {
   textBytes: number;
   clipId: (key: string) => string;
   transitionSounds: boolean;
+  /** B4: mark the other box of a bilingual slide as its translation (`EmitOptions.songTools`). */
+  songTools: boolean;
   /** The slide's clips (`media.ts`). */
   clips?: EmittedClip[];
   /** What emitting this slide cut and nothing draws (`Slide.pptx.missing` entries: `element:shapes` at the object cap, W10). */
@@ -113,6 +119,9 @@ export interface EmitCtx {
   pairGroup?: () => number | undefined;
   /** Q53: told why a run could not be written (a short word; the report counts them). */
   rasterFailed?: (reason: string) => void;
+  /** B5 Part A: the run to write as its put-back objects (`EmitOptions.rasterPutBack`), and what became of it. */
+  putBack?: RasterPutBack;
+  putBackResult?: PutBackResult;
 }
 
 /** Visible characters of a string (whitespace not counted). */

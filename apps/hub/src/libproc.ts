@@ -17,7 +17,7 @@ import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
-import { type HubConfig, loadConfig, logPrerender } from './config.ts';
+import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { errorMessage, notFound } from './errors.ts';
@@ -129,9 +129,13 @@ export async function createLibraryProcess(
   const log = createLogger({ level: cfg.logLevel, stdout: cfg.logToStdout, ring, proc: 'library' });
   // The sentence for an explicit off is the library process's; the live process logs the warning only.
   logPrerender(cfg.prerender, log, true);
+  logSwitch(cfg.prerenderMoving, 'ORDO_PRERENDER_MOVING', log);
+  logSwitch(cfg.embeddedFonts, 'ORDO_EMBEDDED_FONTS', log);
 
+  // f-bar-1's lane (a service's pool tasks ahead of an import's) only with the embedded faces it is for: off, 0.13.0's order.
+  cpuPool().serviceFirst = cfg.embeddedFonts.on;
   const db = openDb(join(cfg.dataDir, 'ordo.db'));
-  const lib = new Library(db, { timeZone: cfg.timeZone });
+  const lib = new Library(db, { timeZone: cfg.timeZone, embeddedFonts: cfg.embeddedFonts.on });
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): only this process stores files, so only this process asks it.
@@ -197,6 +201,7 @@ export async function createLibraryProcess(
     live: () => locks.mode,
     log,
     open: () => cfg.prerender.store,
+    moving: () => movingOn(cfg),
   });
   const prerenders = new PrerenderStore(lib, store, liveView, { log, open: () => cfg.prerender.store });
   const backfill = new RefBackfill(lib, { live: () => locks.mode, log });
@@ -287,7 +292,7 @@ export async function createLibraryProcess(
     return {
       settings,
       // What outputs receive through their config: every face but the CJK fallbacks (design/27 §10).
-      fonts: outputFonts(lib.listFonts(), settings.looks, (f) => lib.namesFontFamily(f)),
+      fonts: outputFonts(lib.libraryFonts(), settings.looks, (f) => lib.namesFontFamily(f)),
       logo: logoId ? lib.media.get(logoId) : undefined,
       // Everything up to this library sequence is in this copy (the live proxy's read-your-writes barrier).
       seq: lib.seq(),

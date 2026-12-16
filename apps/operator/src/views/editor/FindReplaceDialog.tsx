@@ -78,6 +78,14 @@ export function matchKey(m: Pick<TextMatch, 'objectId' | 'cell'>): string {
   return m.cell === undefined ? m.objectId : `${m.objectId}\u0000${m.cell}`;
 }
 
+/**
+ * A find row's React key: its slide too, since the steps of a split reveal share object ids (design/27 §9), so
+ * the same box and offset can match on several slides.
+ */
+export function findRowKey(r: Pick<TextMatch, 'slideId' | 'objectId' | 'cell' | 'start'>): string {
+  return `${r.slideId}:${matchKey(r)}:${r.start}`;
+}
+
 /** The dialog's rows for `matches` of `p` (at most `LIST_LIMIT`). */
 export function findRows(p: Presentation, matches: readonly TextMatch[]): FindRow[] {
   const numbers = new Map<
@@ -323,7 +331,7 @@ export function FindReplaceView(props: FindReplaceViewProps) {
           >
             {props.rows.map((r, idx) => (
               <li
-                key={`${matchKey(r)}:${r.start}`}
+                key={findRowKey(r)}
                 className={`row ed-find-row${idx === activeIdx ? ' active' : ''}`}
                 style={{ gap: 8 }}
                 data-find-row

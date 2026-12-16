@@ -1,5 +1,6 @@
 import {
   adaptStageRegions,
+  bandParts,
   type Box,
   formatStageNotesPlain,
   type ImageCrop,
@@ -17,6 +18,7 @@ import {
   readableText,
   strapText,
   rgbaCss,
+  SONG_TOOLS_ON,
   textScripts,
 } from '@ordo/domain';
 
@@ -55,6 +57,9 @@ import { drawShapeObject, placeBox } from './shape.ts';
 import { spriteCache } from './spritecache.ts';
 import { firstStrong, hasStrongRtl } from './text/bidi.ts';
 import { LEGACY_FONT_ENV, currentFontEnv } from './text/fonts.ts';
+import { glyphPainterFor } from './text/paint.ts';
+import { picturesAhead } from './text/pictures.ts';
+export { collectWarpPictures, drawWithoutMakingPictures } from './text/pictures.ts';
 import { metricsInk } from './text/measure.ts';
 import { BAND_MIN_FONT_SCALE, bandObject, drawRichText, isRichText } from './text/rich.ts';
 import type { Ink } from './text/types.ts';
@@ -576,6 +581,50 @@ export function drawTextObject(ctx: Ctx2D, o: TextObject, scale: number): void {
   else drawText(ctx, o.text, o.style, o.box, scale, { opacity: o.opacity });
 }
 
+/** The context `prepareTextPictures` draws on (a 1 x 1 canvas: nothing is drawn on it). */
+let aheadCtx: Ctx2D | undefined;
+
+/**
+ * Make, ahead of a draw at `scale`, the pictures of the text objects among `objects` whose painter keeps them
+ * (`GlyphPainter.pictured`: WordArt drawn bent, text/pictures.ts), as a draw of the slide at that scale would key
+ * them: what the outputs' prepare step runs, one object a turn, so the slide's draw copies them. Returns how many objects it
+ * took.
+ */
+export function prepareTextPictures(objects: readonly unknown[], scale: number): number {
+  let n = 0;
+  for (const raw of objects) {
+    if (!raw || typeof raw !== 'object' || (raw as { type?: unknown }).type !== 'text') continue;
+    const o = raw as TextObject;
+    if (!glyphPainterFor(o).pictured) continue;
+    if (!aheadCtx) {
+      const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1).getContext('2d') : null;
+      if (!c) return n;
+      aheadCtx = c as Ctx2D;
+    }
+    const s = num(scale, 0.01, 8, 1);
+    picturesAhead(aheadCtx);
+    aheadCtx.setTransform(1, 0, 0, 1, 0, 0);
+    try {
+      drawTextObject(aheadCtx, o, s);
+    } catch {
+      // The draw draws it directly, bounded as always.
+    }
+    n++;
+  }
+  return n;
+}
+
+/** Whether a text object among `objects` has a picture its painter makes ahead (`prepareTextPictures`). */
+export function textPicturesWanted(objects: readonly unknown[]): boolean {
+  return objects.some(
+    (o) =>
+      !!o &&
+      typeof o === 'object' &&
+      (o as { type?: unknown }).type === 'text' &&
+      !!glyphPainterFor(o as TextObject).pictured,
+  );
+}
+
 export function drawObject(ctx: Ctx2D, o: SlideObject, scale: number, images?: ImageLookup): void {
   if (o.type === 'text') drawTextObject(ctx, o, scale);
   else if (o.type === 'shape') drawShape(ctx, o, scale);
@@ -662,8 +711,19 @@ export function drawBandText(
   else drawText(ctx, text, style, band, scale, { fit: true });
 }
 
-/** The text object a lyric-only band shows `text` of: the one `firstText` reads, when it holds that text. */
-export function bandSource(slide: Slide, text: string): TextObject | undefined {
+/** B4 song tools as the lyric-only band reads them: `SONG_TOOLS_ON` unless a test injects the other answer. */
+export type BandOptions = { songTools?: boolean };
+
+/**
+ * The text object a lyric-only band shows `text` of: the one `firstText` reads, when it holds that text. With
+ * the song tools (B4) on, a reveal step's or a bilingual slide's band object (`bandParts`: the lines revealed, the
+ * translation joined, runs kept) when `text` is its text.
+ */
+export function bandSource(slide: Slide, text: string, opts: BandOptions = {}): TextObject | undefined {
+  if (opts.songTools ?? SONG_TOOLS_ON) {
+    const b = bandParts(slide);
+    if (b) return b.text === text ? b.object : undefined;
+  }
   let o: SlideObject | undefined;
   if (slide.lyricObjectId) {
     o = slide.objects.find((x) => x.id === slide.lyricObjectId);
@@ -674,11 +734,17 @@ export function bandSource(slide: Slide, text: string): TextObject | undefined {
   return o.text === text || readableText(o) === text ? o : undefined;
 }
 
-/** The text a lyric-only look shows for a slide, or null when the look shows nothing for it. */
+/**
+ * The text a lyric-only look shows for a slide, or null when the look shows nothing for it. With the song tools
+ * (B4, owner OQ3/OQ4) on, the band of a reveal step shows only the lines revealed and a slide with an imported
+ * translation box shows both languages (`bandParts`); cue labels, the stage app and thumbnails read `firstText`
+ * and keep the whole text.
+ */
 export function lyricTextFor(
   slide: Slide,
   look: Look | undefined,
   kindOrIsSong: boolean | 'song' | 'slides' | 'loop',
+  opts: BandOptions = {},
 ): string | null {
   const rule = look?.layers.slide;
   if (rule?.mode !== 'lyricOnly') return null;
@@ -695,6 +761,8 @@ export function lyricTextFor(
     const refStr = `${r.book} ${r.chapter}:${r.verseFrom}${r.verseTo ? `-${r.verseTo}` : ''}`;
     return `${refStr}\n${slide.scripture.text}`;
   }
+  const b = (opts.songTools ?? SONG_TOOLS_ON) ? bandParts(slide) : undefined;
+  if (b) return b.text.trim() ? b.text : null;
   // M9: a table's or a chart's text is never a strap (`strapText`).
   const t = strapText(slide);
   return t.trim() ? t : null;

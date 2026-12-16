@@ -117,8 +117,8 @@ describe('PRERENDER_ON (design/29 §4: the one pre-render switch)', () => {
 });
 
 describe('the Q24.b hooks (design/29 §1.5)', () => {
-  it('PRERENDER_ANCHORED is the one gate Q24.a (anchored slides) flips; it stays off in sub-wave 3', () => {
-    expect(PRERENDER_ANCHORED).toBe(false);
+  it('PRERENDER_ANCHORED is the one gate Q24.a (anchored slides) flips; on since B2 (0.14.0, ADR 0018)', () => {
+    expect(PRERENDER_ANCHORED).toBe(true);
   });
 
   it('PRERENDER_FILES is the one gate of slide files, read by the importer only; off in sub-wave 3 until the switch commit', () => {

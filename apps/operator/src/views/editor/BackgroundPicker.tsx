@@ -7,7 +7,7 @@ import { filesForKinds, kindsText, mediaAccept } from '../../lib/mediaKinds.ts';
 import { svgNote, tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
-import { DropZone, MEDIA_ACCEPT, uploadFiles, UploadProgress } from '../library/MediaTab.tsx';
+import { DropZone, MEDIA_ACCEPT, uploadFiles, UploadProgress } from '../library/mediaShared.tsx';
 
 /**
  * Why a media item cannot be chosen yet in a picker that needs its size (`needsSize`: 'Replace' and the

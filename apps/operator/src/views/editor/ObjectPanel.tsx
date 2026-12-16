@@ -40,6 +40,7 @@ import { getSlide, markOverride, updateObject, updateSlide } from './ops.ts';
 import { groupBox, isLocked } from './ops/group.ts';
 import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
+import { RasterPictureNote } from './RasterPictureNote.tsx';
 import { type AlignTo, alignedBox, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitMessage } from './textFit.ts';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
@@ -162,10 +163,11 @@ function HeadingSection({ o, readOnly, isLyric, slideId, draft }: ObjectSectionC
 }
 
 /** Whether the object is locked, the group it belongs to, and whether the editor draws it as a lighter copy. */
-function NotesSection({ o, liveLocked, slideId }: ObjectSectionContext) {
+function NotesSection({ o, liveLocked, slideId, draft }: ObjectSectionContext) {
   return (
     <>
       <LockedNote o={o} />
+      <RasterPictureNote o={o} draft={draft} slideId={slideId} readOnly={liveLocked} />
       <GroupNote o={o} readOnly={liveLocked} />
       <WholeNote o={o} slideId={slideId} />
     </>

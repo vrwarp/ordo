@@ -1,7 +1,8 @@
 import { HubConnection, joinState, OutputLink } from '@ordo/client';
 import { type LiveState, type Media, expandCues, slideContent } from '@ordo/domain';
 import { CONTENT_CASES } from '@ordo/domain/content.test-util.ts';
-import { EMPTY_TELEMETRY, type FromAsset, type ToAsset, type ToRender } from '@ordo/renderer';
+import { EMPTY_TELEMETRY, type FromAsset, findSlide, type ToAsset, type ToRender } from '@ordo/renderer';
+import { reduce } from '@ordo/live-state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liveState, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { OutputConfigRes } from '@ordo/protocol';
@@ -9,6 +10,20 @@ import type { HostStatus, LinkToMain, SlotStatus } from './host-protocol.ts';
 import { LinkCore } from './link-core.ts';
 import { monoNow } from './picture-contract.ts';
 import { MemoryStreamStore } from './opfs.ts';
+
+// B2 perf round 2 (plan §6 "the liveDigest memo hit rate"): the link digests a composite's live objects with the
+// domain's sha256Text; the spy calls through and counts those digests (their input starts `{"live":`).
+const digests = vi.hoisted(() => ({ n: 0 }));
+vi.mock('@ordo/domain', async (orig) => {
+  const m = await orig<typeof import('@ordo/domain')>();
+  return {
+    ...m,
+    sha256Text: (text: string) => {
+      if (text.startsWith('{"live":')) digests.n++;
+      return m.sha256Text(text);
+    },
+  };
+});
 
 /** A minimal output config: this output is (or is not) the audio master. */
 const config = (audioMaster: boolean, name = 'Audience 1'): OutputConfigRes =>
@@ -2284,7 +2299,10 @@ describe('the saved record of a window (live-by-ref)', () => {
  * B1 (design/29 b1:chain): the fixture service with every slide pre-rendered (no live set) and a 1920 picture row
  * per slide in `resolved.prerenders`; synthetic hashes.
  */
-function pictured(s: LiveState): LiveState {
+function pictured(
+  s: LiveState,
+  o: { live?: (slide: { objects: { id: string }[] }) => string[] } = {},
+): LiveState {
   const r = structuredClone(s.resolved!);
   const rows: NonNullable<typeof r.prerenders> = [];
   let n = 0;
@@ -2302,7 +2320,10 @@ function pictured(s: LiveState): LiveState {
     };
     const sl = find(r.presentations[c.presentationId]);
     if (!sl) continue;
-    (sl as { prerender?: unknown }).prerender = { why: [], live: [] };
+    (sl as { prerender?: unknown }).prerender = {
+      why: [],
+      live: o.live ? o.live(sl as { objects: { id: string }[] }) : [],
+    };
     const h = (n++).toString(16).padStart(64, '0');
     rows.push({ presentationId: c.presentationId, slideId: c.slideId, key: h, size: 1920, file: h });
   }
@@ -2382,6 +2403,177 @@ describe('link worker core: B1 pictures (C1)', () => {
       expect(gos[1]!.schedMs).toBe(0);
       expect(gos.every((r) => typeof r.rttMs === 'number')).toBe(true);
     });
+
+  it('B2: a slide with a live set is pictured as a composite: the picture job draws the live set over the picture file', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const firstId = (sl: { objects: { id: string }[] }) => (sl.objects[0] ? [sl.objects[0].id] : []);
+    const state = pictured(slideLive(0), { live: firstId });
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    t.close();
+    const jobs = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : []));
+    const live = jobs.find((j) => j.role === 'live');
+    expect(live, "the live cue's picture is sent").toBeDefined();
+    const row = state.resolved!.prerenders!.find((r) => r.slideId === state.cues[0]!.slideId)!;
+    // The key is the B1 key plus what the composite draws: never B1's bare `pic|file|size`.
+    expect(live!.key.startsWith(`pic|${row.file}|${row.size}|`)).toBe(true);
+    expect(live!.draw).toBeDefined();
+    const draw = live!.draw!;
+    expect(draw.key).toBe(live!.key);
+    expect(draw.slide.imported?.imageMediaId).toBe(`pic:${row.file}`);
+    expect(draw.images[`pic:${row.file}`]).toBe(row.file);
+    expect(draw.slide.prerender).toBeUndefined();
+    const stored = findSlide(
+      state.resolved!.presentations,
+      state.cues[0]!.presentationId!,
+      state.cues[0]!.slideId!,
+    )!.slide;
+    expect(draw.slide.objects.map((o) => o.id)).toEqual(firstId(stored as never));
+  });
+
+  // perf-2 (deepen round 2 review): slides whose pictures name one file (a split reveal's steps, a song over one
+  // still part) send composites marked `pictureShared`, so the asset worker decodes that file once for all of them;
+  // a composite whose file no other slide's picture names is not marked (its decode is let go once drawn).
+  it('B2: a composite whose picture file another slide shares is marked pictureShared; one of its own file is not', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const firstId = (sl: { objects: { id: string }[] }) => (sl.objects[0] ? [sl.objects[0].id] : []);
+    const state = pictured(slideLive(0), { live: firstId });
+    const rows = state.resolved!.prerenders!;
+    // Cues 0 and 1 share cue 0's file; every other cue keeps its own.
+    rows[1] = { ...rows[1]!, file: rows[0]!.file };
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    // A GO to cue 2, whose file is its own.
+    const st = t.core.state();
+    t.core.injectDelta({
+      t: 'live.delta',
+      v: 1,
+      seq: st.seq + 1,
+      fromSeq: st.seq,
+      event: { k: 'go', cueIndex: 2, at: Date.now() },
+    });
+    await tick(20);
+    t.close();
+    const jobs = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).filter((j) => j.draw);
+    const byCue = (c: number) => jobs.find((j) => j.cue === c);
+    expect(byCue(0)?.draw?.pictureShared).toBe(true);
+    expect(byCue(2)?.draw).toBeDefined();
+    expect(byCue(2)?.draw?.pictureShared).toBeUndefined();
+  });
+
+  // B2 perf round 2 (plan §6 "the liveDigest memo hit rate"): a composite's key digests its live objects once per
+  // stored slide object (live-state replaces a slide only when it changes): GOs back and forth between two composite
+  // cues, by deltas, digest each stored slide once, however often the cue is planned, armed or taken.
+  it('B2: GOs back and forth between two composite cues digest each stored slide once (the liveDigest memo)', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const firstId = (sl: { objects: { id: string }[] }) => (sl.objects[0] ? [sl.objects[0].id] : []);
+    const before = digests.n;
+    t.hub.emit('state', stateMsg(pictured(slideLive(0), { live: firstId })));
+    await tick(20);
+    const gos = 12;
+    for (let k = 1; k <= gos; k++) {
+      const st = t.core.state();
+      t.core.injectDelta({
+        t: 'live.delta',
+        v: 1,
+        seq: st.seq + 1,
+        fromSeq: st.seq,
+        event: { k: 'go', cueIndex: k % 2, at: Date.now() },
+      });
+      await tick(10);
+    }
+    t.close();
+    const pics = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).filter((j) => j.draw);
+    expect(pics.length, 'the cues were composited').toBeGreaterThan(0);
+    // Cues 0 and 1 taken, 1 and 2 armed: three stored slides, three digests for the whole run (12 GOs, two
+    // pictureFor calls per apply, each a memo hit after its slide's first).
+    expect(digests.n - before).toBe(3);
+  });
+
+  // B2 deepen (plan §6 "d.full against the clamp"): the composite is built from the slide the plan drew UNCLAMPED
+  // (`d.full` when the live clamp cut it), so a live object past the live clamp's first 200 is still drawn over the
+  // picture; the pictured form is then clamped as any live slide, and a live list the clamp would cut (a hostile
+  // one of 250 ids: the planner never writes more than 200) is not composited at all (the slide is drawn live), so
+  // no live object is ever in neither the picture nor the live draw.
+  for (const n of [1, 250] as const)
+    it(`B2: a crowded slide's composite ${n === 1 ? 'draws its live object past the first 200' : 'is not made for 250 live objects'} (d.full, then the live clamp)`, async () => {
+      const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      const base = slideLive(0);
+      const r = structuredClone(base.resolved!);
+      const c = base.cues[0]!;
+      const sl = findSlide(r.presentations, c.presentationId!, c.slideId!)!.slide as {
+        objects: { id: string }[];
+      };
+      const proto = sl.objects.find((o) => (o as { type?: string }).type === 'text') ?? sl.objects[0]!;
+      sl.objects = Array.from({ length: 250 }, (_, i) => ({ ...structuredClone(proto), id: `o${i}` }));
+      const ids = sl.objects.map((o) => o.id);
+      const live = n === 1 ? ['o249'] : ids;
+      const state = pictured({ ...base, resolved: r }, { live: () => live });
+      t.hub.emit('state', stateMsg(state));
+      await tick(20);
+      t.close();
+      const job = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).find((j) => j.role === 'live');
+      if (n === 250) {
+        expect(job, 'no composite: the clamp would cut live objects').toBeUndefined();
+        return;
+      }
+      expect(job?.draw, 'the composite is sent').toBeDefined();
+      expect(job!.draw!.slide.objects.map((o) => o.id)).toEqual(['o249']);
+    });
+
+  // B2 deepen: a live object the slide the screen has does not hold (a slide file's stand-in keeps its live objects
+  // only while they fit its cap; a record out of step with its slide) would be in neither the picture nor the live
+  // draw: such a slide is drawn live, never composited with a moving part missing.
+  it('B2: a live set naming an object the slide does not hold is not composited (the slide is drawn live)', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const state = pictured(slideLive(0), {
+      live: (sl) => [...(sl.objects[0] ? [sl.objects[0].id] : []), 'not-on-the-slide'],
+    });
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    t.close();
+    expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 0)).toEqual([]);
+    expect(
+      t.toAsset.some((m) => m.t === 'job' && m.job.kind === 'slide' && m.job.cueIndex === 0),
+      "the slide's live draw",
+    ).toBe(true);
+  });
+
+  it('B2: a slide with no live set keeps the B1 picture exactly (no draw, the same key)', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const state = pictured(slideLive(0));
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    t.close();
+    const live = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).find((j) => j.role === 'live')!;
+    const row = state.resolved!.prerenders!.find((r) => r.slideId === state.cues[0]!.slideId)!;
+    expect(live.key).toBe(`pic|${row.file}|${row.size}`);
+    expect(live).not.toHaveProperty('draw');
+  });
 
   it("GateFix3: a GO that moved the live cue tells the render worker at its receipt (goSeen, before the GO's plan); a GO the state ignored does not", async () => {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
@@ -2717,6 +2909,53 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 1)).toEqual([]);
     expect(toAsset.filter((m) => m.t === 'standIn' && m.meta.cue === 1)).toEqual([]);
     t.close();
+  });
+
+  // B2 deepen (plan §6 "Q152 with a live object"): the picture key covers the still part only, so a live text fix
+  // on an object of the live set leaves the key unchanged. The owner rule stands (any live text fix makes the
+  // slide's rows stale): the slide is drawn live with its fixed words, never composited over a row of that key.
+  it('Q152 x B2: a live text fix on an object of the live set makes the rows stale: the slide is drawn live with the fixed words, no composite', async () => {
+    const textIds = (sl: { objects: { id: string }[] }) =>
+      sl.objects.filter((o) => (o as { type?: string }).type === 'text').map((o) => o.id);
+    let st = pictured(slideLive(0), { live: (sl) => textIds(sl).slice(0, 1) });
+    const c = st.cues[1]!;
+    const stored = findSlide(st.resolved!.presentations, c.presentationId!, c.slideId!)!.slide;
+    const objectId = textIds(stored as never)[0]!;
+    expect(objectId, 'cue 1 has a text object in its live set').toBeDefined();
+    expect((stored as { prerender?: { live: string[] } }).prerender?.live).toEqual([objectId]);
+    st = reduce(st, {
+      k: 'slide.editText',
+      presentationId: c.presentationId!,
+      slideId: c.slideId!,
+      objectId,
+      text: 'Fixed live words',
+    });
+    expect(st.stalePictures?.map((x) => x.slideId)).toEqual([c.slideId]);
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    t.hub.emit('state', stateMsg(st));
+    await tick(30);
+    const a0 = t.toAsset.length;
+    const r0 = t.toRender.length;
+    st = reduce(st, { k: 'go', cueIndex: 1, at: Date.now() });
+    t.hub.emit('state', stateMsg({ ...st, seq: st.seq + 1 }));
+    await tick(30);
+    t.close();
+    expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 1)).toEqual([]);
+    expect(t.toRender.slice(r0).filter((m) => m.t === 'flipCue' && m.cue === 1)).toEqual([]);
+    // Cue 1 was armed (drawn live ahead) and the GO hurried that job: the base path's draw of it.
+    expect(t.toAsset.slice(a0).some((m) => m.t === 'hurry')).toBe(true);
+    const job = t.toAsset.flatMap((m) =>
+      m.t === 'job' && m.job.kind === 'slide' && m.job.cueIndex === 1 && !('fallback' in m && m.fallback)
+        ? [m.job]
+        : [],
+    )[0];
+    expect(job, "cue 1's slide, drawn live by the base path").toBeDefined();
+    const fixed = job!.slide.objects.find((o) => o.id === objectId);
+    expect(fixed?.type === 'text' && fixed.text).toBe('Fixed live words');
   });
 
   it('a plain GO in a pictured service is the base path: no race, no picture message of its own (m13, review test-honesty-2)', async () => {
@@ -3378,6 +3617,140 @@ describe('link worker core: B1 test-mode probes', () => {
     expect(t.posts.filter((p) => p.t === 'probe')).toHaveLength(1);
     r2.port1.close();
     r2.port2.close();
+    t.close();
+  });
+});
+
+describe('deck-embedded faces on an output (B3 embedded fonts)', () => {
+  const face = (id: string, scope?: string) => ({
+    id,
+    family: 'Ordo Embedded Test',
+    weight: 400,
+    style: 'normal' as const,
+    file: { hash: `font-${id}`, bytes: 10, mime: 'font/ttf', path: `fonts/font-${id}.ttf` },
+    source: 'upload' as const,
+    ...(scope ? { scope } : {}),
+  });
+  const slideJobs = (t: ReturnType<typeof setup>) =>
+    t.toAsset.flatMap((m) => (m.t === 'job' && m.job.kind === 'slide' ? [m.job] : []));
+
+  it('a slide of a presentation with a scoped face is drawn in its scope; the face is listed with it', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const s = slideLive(0);
+    const pid = s.cues[0]!.presentationId!;
+    t.hub.emit('state', stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [face('a', pid), face('b')] } }));
+    await tick(40);
+    const msg = t.toAsset.find((m) => m.t === 'fonts');
+    expect(msg?.t === 'fonts' ? msg.fonts.find((f) => f.hash === 'font-a')?.scope : undefined).toBe(pid);
+    const jobs = slideJobs(t);
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const j of jobs) if (j.cueIndex === 0) expect(j.fontScope).toBe(pid);
+    // The warm-up names the scope too, so the frame it makes ahead is the one the slide's job asks for (fix 5).
+    const warm = t.toAsset.flatMap((m) => (m.t === 'warmUnits' ? m.warm.slides : []));
+    expect(warm.length).toBeGreaterThan(0);
+    expect(warm.some((w) => s.cues[w.cueIndex]!.presentationId === pid)).toBe(true);
+    for (const w of warm)
+      if (s.cues[w.cueIndex]!.presentationId === pid) expect(w.fontScope).toBe(pid);
+      else expect(w).not.toHaveProperty('fontScope');
+    t.close();
+  });
+
+  it('no scoped face of the presentation: no fontScope (the library faces only, as before)', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const s = slideLive(0);
+    t.hub.emit(
+      'state',
+      stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [face('a', 'another'), face('b')] } }),
+    );
+    await tick(40);
+    const jobs = slideJobs(t);
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const j of jobs) expect(j).not.toHaveProperty('fontScope');
+    t.close();
+  });
+
+  // Plan §4.2 fix 5 (B2 composite x B3 embedded fonts): the composite job of a moving slide (`PicturedSlide.draw`) draws
+  // its live set over a picture baked in the deck's scope, so it carries the same `fontScope` as the slide's fallback
+  // job; the asset worker runs a composite through the slide path (`compositeOf`), whose draw turn is inside
+  // `withFontScope(job.fontScope)`. Its key names the scope, so a composite drawn with the library faces is never
+  // shown for one drawn with the deck's (no stale picture).
+  it('B2 composite: a moving slide of a presentation with a scoped face draws its live set in the scope', async () => {
+    const run = async (scoped: boolean) => {
+      const t = setup({
+        fetchNetwork: async () => new Blob([new Uint8Array(10)]),
+        fetchHealth: () => Promise.resolve({ prerender: 'on' }),
+      });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      const firstId = (sl: { objects: { id: string }[] }) => (sl.objects[0] ? [sl.objects[0].id] : []);
+      const s = pictured(slideLive(0), { live: firstId });
+      const pid = s.cues[0]!.presentationId!;
+      const fonts = scoped ? [face('a', pid), face('b')] : [face('a', 'another'), face('b')];
+      t.hub.emit('state', stateMsg({ ...s, resolved: { ...s.resolved!, fonts } }));
+      await tick(40);
+      t.close();
+      const live = t.toAsset
+        .flatMap((m) => (m.t === 'picture' ? [m.job] : []))
+        .find((j) => j.role === 'live');
+      return { pid, live };
+    };
+    const on = await run(true);
+    expect(on.live?.draw, "the live cue's composite is sent").toBeDefined();
+    expect(on.live!.draw!.fontScope).toBe(on.pid);
+    expect(on.live!.draw!.key).toBe(on.live!.key);
+    const off = await run(false);
+    expect(off.live?.draw).toBeDefined();
+    expect(off.live!.draw).not.toHaveProperty('fontScope');
+    expect(on.live!.key).not.toBe(off.live!.key);
+  });
+
+  // The job builder the composite and the fallback share.
+  it('B2 composite hook: the shared slide-job builder gives a pictured slide’s fallback job the scope too', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const s = slideLive(0);
+    const pid = s.cues[0]!.presentationId!;
+    t.hub.emit('state', stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [face('a', pid)] } }));
+    await tick(40);
+    const c = t.core as unknown as { slideFontScope(presentationId: string): { fontScope?: string } };
+    expect(c.slideFontScope(pid)).toEqual({ fontScope: pid });
+    expect(c.slideFontScope('other')).toEqual({});
+    t.close();
+  });
+
+  // Two decks that embed the same face (a duplicated deck shares its source's files; one face decodes to one file)
+  // list two rows on one file: each keeps its own scope, and a scope change alone posts the fonts again.
+  it('scoped faces of two presentations on one file: both scopes are kept and posted', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const s = slideLive(0);
+    const pid = s.cues[0]!.presentationId!;
+    const shared = (id: string, scope: string) => ({
+      ...face(id, scope),
+      file: { hash: 'font-shared', bytes: 10, mime: 'font/ttf', path: 'fonts/font-shared.ttf' },
+    });
+    const c = t.core as unknown as { slideFontScope(presentationId: string): { fontScope?: string } };
+    const posted = () =>
+      t.toAsset.flatMap((m) =>
+        m.t === 'fonts' ? [m.fonts.filter((f) => f.hash === 'font-shared').map((f) => f.scope)] : [],
+      );
+    t.hub.emit(
+      'state',
+      stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [shared('a', pid), shared('b', 'copy')] } }),
+    );
+    await tick(40);
+    expect(c.slideFontScope(pid)).toEqual({ fontScope: pid });
+    expect(c.slideFontScope('copy')).toEqual({ fontScope: 'copy' });
+    expect(posted().at(-1)?.sort()).toEqual(['copy', pid].sort());
+    // The same file, now only another deck's: posted again with that scope, and pid's slides lose it.
+    t.hub.emit('state', stateMsg({ ...s, resolved: { ...s.resolved!, fonts: [shared('c', 'third')] } }));
+    await tick(40);
+    expect(posted().at(-1)).toEqual(['third']);
+    expect(c.slideFontScope(pid)).toEqual({});
     t.close();
   });
 });

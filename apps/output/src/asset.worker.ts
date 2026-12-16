@@ -11,6 +11,9 @@ import {
   FALLBACK_FAMILIES,
   type FontLoad,
   FontResolver,
+  glyphPaintersWanted,
+  loadGlyphPainters,
+  withFontScope,
   type FromAsset,
   GlyphCoverage,
   type ImageLookup,
@@ -28,6 +31,7 @@ import {
   contextMetrics,
   coversFrame,
   drawSprite,
+  drawWithoutMakingPictures,
   effectsMade,
   effectWork,
   heavySlide,
@@ -46,6 +50,7 @@ import {
   slideJobCost,
   slidePictures,
   slideReach,
+  spriteCache,
   spriteRect,
 } from '@ordo/renderer';
 import {
@@ -83,15 +88,26 @@ import {
   SLICE_CAP_MS,
   unhandled,
 } from './picture-contract.ts';
-import { type DecodeResult, PictureQueue, type Run, type StandInResult } from './picture-decode.ts';
+import {
+  type CompositeResult,
+  type DecodeResult,
+  type FallbackJob,
+  PictureQueue,
+  type Run,
+  type StandInResult,
+} from './picture-decode.ts';
 import { PICTURE_MAX_BYTES, pictureHead, refusePicture } from './picture-head.ts';
 import { OPAQUE_HEAD_BYTES, OpaqueFiles, opaqueImage } from './opaque.ts';
 import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
 import './prepare/tables.ts';
+import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { framePictures } from './prepare/frame.ts';
 import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } from './prepare/units.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
+
+// B3 WordArt: this worker draws warped text bent, its painter loaded with the slide's drawers (prepare step).
+registerWordArtLoader();
 
 /**
  * Asset worker: OPFS reads, image decoding, font loading and text rasterization at output resolution.
@@ -181,6 +197,24 @@ const store = new OpfsStore();
 // unrotated is kept at its displayed device size (design/27 §7.1); any other is reduced to the output size.
 // What a cue's draw holds is pinned from its preload until the draw is done (pictures.ts).
 const images = new BitmapCache<ImageBitmap>(DEFAULT_BITMAP_BUDGET, 64);
+
+/** The picture file a composite kept decoded for the next one (`letCompositeFileGo`): at most one. */
+let keptCompositeFile: string | undefined;
+
+/**
+ * After a composite of picture file `hash` (drawn or cancelled): its decode is let go, unless `shared` (another
+ * slide's picture names the same file): then it is kept for the next composite, and the file kept before it, if
+ * another, is let go. A file not shared that was kept is let go too.
+ */
+function letCompositeFileGo(hash: string, shared: boolean): void {
+  if (shared) {
+    if (keptCompositeFile !== undefined && keptCompositeFile !== hash) images.dropFile(keptCompositeFile);
+    keptCompositeFile = hash;
+    return;
+  }
+  images.dropFile(hash);
+  if (keptCompositeFile === hash) keptCompositeFile = undefined;
+}
 /**
  * B1 test mode: this worker's bitmap counters, installed by a test-mode `init` (production: none).
  * Its `createImageBitmap` calls look the global up when they run, so the patched one counts them.
@@ -597,6 +631,89 @@ const pictures = new PictureQueue<ImageBitmap>({
       },
     });
   },
+  composite: (job, r, settled) => {
+    // B2 (ADR 0018): the live set over the picture file, drawn by the slide path in the picture chain (beside a
+    // fallback, never behind it), its content sent or dropped by the queue (`compositeOf`), never by `deliver`.
+    // B3 (plan §4.2 fix 5): the draw job's `fontScope` (link-core `pictureFor`) rides along, so the slide path's draw
+    // turn runs the composite inside `withFontScope`, as it runs the slide's fallback.
+    const slideJob: FallbackJob = { ...job.draw!, key: job.key, layer: job.layer, cueIndex: job.cue };
+    let go = false;
+    let told = false;
+    let startAt = 0;
+    const tell = (x: CompositeResult) => {
+      if (told) {
+        if (x.ok) x.drop();
+        return;
+      }
+      told = true;
+      settled(x);
+    };
+    compositeOf.set(slideJob, {
+      gen: job.gen,
+      job: job.job,
+      sink: (msg, list) =>
+        tell({
+          ok: true,
+          drawStartAt: startAt,
+          drawEndAt: monoNow(),
+          send: (role) => {
+            if (!port) throw new UnavailableError('render port not connected');
+            msg.role = role;
+            bitmaps.transferred(list);
+            port.postMessage(msg, list);
+          },
+          drop: () => {
+            for (const b of list) b.close();
+          },
+        }),
+      fail: (err) =>
+        tell({
+          ok: false,
+          // The name of the failure only: never the slide's text.
+          error: (err as Error)?.name || 'Error',
+          cause:
+            err instanceof MissingError
+              ? 'missing'
+              : err instanceof UnavailableError
+                ? 'unavailable'
+                : 'invalid',
+        }),
+    });
+    const push = () =>
+      lanes.push({
+        key: job.key,
+        chain: 'picture',
+        rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
+        gate: fonts$,
+        started: () => {
+          go = r.started();
+          if (go) startAt = monoNow();
+        },
+        // Always settled, also when the lanes dropped it unstarted (GateFix13): it holds no slot for ever.
+        settled: () => tell({ ok: false, cancelled: true }),
+        run: async (steps) => {
+          if (!go) return;
+          try {
+            await run(slideJob, steps, job.role === 'live' ? 'live' : 'armed');
+          } finally {
+            // The picture file is drawn into the composite (the content the screen holds): its decoded bitmap, at the
+            // window's size (33 MB at 3840), is let go rather than kept in the cache beside it (arm N at 3840 held
+            // eight). A composite made again (a late clip slot, a new generation) decodes it again. A file another
+            // slide's picture shares (`pictureShared`: a reveal's steps, a song over one still) is kept for the next
+            // composite instead, one such file at most: N steps decode it once (perf-2).
+            letCompositeFileGo(job.hash, slideJob.pictureShared === true);
+          }
+          // Not drawn (cancelled at a slice boundary): nothing to send.
+          tell({ ok: false, cancelled: true });
+        },
+      });
+    // Test mode's 'decode' delay (the arms' forced window, a slow picture): a composite is pushed that much later, as a
+    // B1 picture's decode is (`chaosDecode`); a cancel meanwhile ends it unstarted. None outside test mode.
+    const d = chaos.pictureDelay;
+    if (d && d.stage === 'decode' && d.ms > 0)
+      setTimeout(() => (r.cancelled ? tell({ ok: false, cancelled: true }) : push()), d.ms);
+    else push();
+  },
   deliverStandIn: (_job, meta, bitmap) => {
     if (!port) throw new UnavailableError('render port not connected');
     const s = pictureScale(bitmap.width, bitmap.height, width, height);
@@ -620,6 +737,20 @@ const pictures = new PictureQueue<ImageBitmap>({
 });
 /** The contract ids of the slide jobs drawn as a picture's fallback, echoed by their 'done' (contract D1). */
 const fallbackIds = new WeakMap<AssetJob, FallbackFields>();
+/**
+ * B2: the slide jobs drawn as a composite picture (`PictureJob.draw`): their picture ids (the content says
+ * `what: 'picture'`), where the drawn content goes (the picture queue sends it, holds it in an admit window or drops
+ * it) and where a failure goes (the picture's report only: no 'error' and no 'done' to the link).
+ */
+const compositeOf = new WeakMap<
+  AssetJob,
+  {
+    gen: number;
+    job: number;
+    sink: (msg: AssetToRender, list: ImageBitmap[]) => void;
+    fail: (err: unknown) => void;
+  }
+>();
 
 /**
  * The font loads sent so far, in order: a job waits for those sent before it (text never draws in a fallback
@@ -872,7 +1003,14 @@ async function preload(
 }
 
 /** What a slide's frame is split from: the slide (live-clamped) or the slide before the cut (`AssetJob.full`), and its video. */
-type FrameJob = { slide?: Slide; full?: Slide; look?: Look; video?: { objectId: string } };
+type FrameJob = {
+  slide?: Slide;
+  full?: Slide;
+  look?: Look;
+  video?: { objectId: string };
+  /** B3: the presentation whose deck-embedded faces draw the slide (`withFontScope`): its frame is made with them. */
+  fontScope?: string;
+};
 
 /**
  * The underlay frame split of a job's slide at `scale` (renderer `frame.ts`), undefined for a slide that fits the
@@ -905,8 +1043,15 @@ function prepareJobOf(
   scale: number,
   steps: Steps,
 ): PrepareJob {
+  // B3: the steps that measure text (the table layouts) run in the deck's font scope, as the draw does.
+  const scope = job.fontScope ? { fontScope: job.fontScope } : {};
   if (!split)
-    return { slides: jobSlides(job as { slide?: Slide; nextSlide?: Slide }), scale, look: job.look };
+    return {
+      slides: jobSlides(job as { slide?: Slide; nextSlide?: Slide }),
+      scale,
+      look: job.look,
+      ...scope,
+    };
   const pictures = framePictures({
     cache: images,
     decoder: jobDecoder(steps),
@@ -923,7 +1068,9 @@ function prepareJobOf(
     slides: jobSlides({ slide: split.direct, nextSlide: job.nextSlide }, underSlides(split)),
     scale,
     look: job.look,
-    frame: frameUnit(split, { pictures, epoch: fontEpoch }),
+    // B3 (plan §4.2 fix 5): the frame's text in the deck's faces, as the direct part above it; the key names the scope.
+    frame: frameUnit(split, { pictures, epoch: fontEpoch, ...scope }),
+    ...scope,
   };
 }
 
@@ -950,9 +1097,9 @@ async function prepare(
   job: FrameJob & { nextSlide?: Slide; images?: Record<string, string> },
   scale: number,
   steps: Steps,
-  how?: { key: string; stop(): boolean; area?: boolean },
-): Promise<{ missing: string[]; units: UnitHold; made?: UnitJob; split?: FrameSplit }> {
-  const host = jobHost(steps);
+  how?: { key: string; stop(): boolean; area?: boolean; live?: boolean; composite?: boolean },
+): Promise<{ missing: string[]; units: UnitHold; made?: UnitJob; split?: FrameSplit; transient: string[] }> {
+  const host = jobHost(steps, how?.key, how?.live, how?.composite);
   // The geometry units it makes or finds stay pinned until the job lets them go (`keepUnits`).
   const units = holdUnits(host);
   // How it waits for units: absent, as long as `UNIT_WAIT_MS` (prepare/units.ts).
@@ -966,20 +1113,112 @@ async function prepare(
     if (pj.frame)
       for (const m of frameMissing(pj.frame.key))
         if (!m.startsWith('media:') && !missing.includes(m)) missing.push(m);
-    return { missing, units, made, ...(split ? { split } : {}) };
+    return { missing, units, made, ...(split ? { split } : {}), transient: host.transient ?? [] };
   } catch (err) {
     units.release();
+    // Pictures of heavy bent text made for this job's draw (`transient`) before it was cancelled or failed: its draw
+    // never comes, so they are let go here (the cache's share stays the armed jobs').
+    for (const k of host.transient ?? []) spriteCache.delete('warp', k);
     throw err;
   }
 }
 
-/** A prepare host on a job's lane turns (`steps`). */
-function jobHost(steps: Steps): PrepareHost {
+/**
+ * A prepare host on a job's lane turns (`steps`). With the job's `key`, a hurried or rushed job (`hurried`, `rushed`)
+ * stops a step's bounded wait at once (`PrepareHost.hurried`: the warp painter's), as it stops its units step, and a
+ * step's wait is woken by the job's cancel, hurry or rush (`PrepareHost.until`, through `turnWaits`: no polling). A
+ * `live` job (D2-1: the cue being taken) never waits at all: it draws with what is ready.
+ */
+function jobHost(steps: Steps, key?: string, live = false, composite = false): PrepareHost {
   return {
     read: async (hash) => (await readFile(hash)).blob,
     slice: (fn) => steps.slice(fn, 'prepare'),
     check: () => steps.check(),
+    ...(key !== undefined
+      ? {
+          hurried: () => live || hurried.has(key) || rushed.has(key),
+          until: (p) => untilWoken(key, p),
+          pictures: true,
+          // Closing round: a slide job that must draw now pictures heavy WordArt in turns of its own and lets the
+          // pictures go after its draw; a B2 composite (drawn at each GO) draws it directly (see PrepareHost).
+          ...(composite ? {} : { transient: [] }),
+        }
+      : {}),
   };
+}
+
+/**
+ * Waits for `p` until the job `key` is cancelled, hurried or rushed (`endTurnWaits`): true when `p` settled first.
+ * Its wake is let go when `p` settles, so a long job leaves nothing behind.
+ */
+function untilWoken(key: string, p: Promise<unknown>): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let set = turnWaits.get(key);
+    if (!set) turnWaits.set(key, (set = new Set()));
+    const waits = set;
+    const finish = (settled: boolean) => {
+      if (!waits.delete(end)) return;
+      if (!waits.size && turnWaits.get(key) === waits) turnWaits.delete(key);
+      resolve(settled);
+    };
+    const end = () => finish(false);
+    waits.add(end);
+    p.then(
+      () => finish(true),
+      () => finish(true),
+    );
+  });
+}
+
+/**
+ * D2-1, a flat WordArt on screen stays flat: the slide keys whose last draw drew a warped text flat (its painter not
+ * loaded yet: a live job never waits for it). A re-draw of such a slide (`AssetJob.refresh`: late units, a picture
+ * that arrived late) draws its warps flat again, even once the painter is there, so the text never turns bent while
+ * it is shown; the slide's next natural draw (shown or armed again) bends it. Bounded: the oldest key goes first.
+ */
+const flatShown = new Set<string>();
+const FLAT_SHOWN_MAX = 64;
+
+/** The objects a slide job draws (the slide, before the live clamp's cut, and the next slide a look shows). */
+function slideJobObjects(job: SlideJob): unknown[] {
+  const out: unknown[] = [];
+  for (const s of [job.slide, job.full, job.nextSlide])
+    if (s && Array.isArray(s.objects)) out.push(...s.objects);
+  return out;
+}
+
+/** A slide with its texts' warps left out (drawn flat), the same slide when it has none. */
+function warpsLeftOut(s: Slide): Slide {
+  if (!Array.isArray(s.objects) || !s.objects.some((o) => o.type === 'text' && o.warp !== undefined))
+    return s;
+  return {
+    ...s,
+    objects: s.objects.map((o) => {
+      if (o.type !== 'text' || o.warp === undefined) return o;
+      const { warp: _warp, ...flat } = o;
+      return flat;
+    }),
+  };
+}
+
+/** A re-draw of a slide shown with its WordArt flat (`flatShown`): the job with every warp left out. */
+function keptFlat(job: SlideJob): SlideJob {
+  if (!job.refresh || !flatShown.has(job.key)) return job;
+  return {
+    ...job,
+    slide: warpsLeftOut(job.slide),
+    ...(job.full ? { full: warpsLeftOut(job.full) } : {}),
+    ...(job.nextSlide ? { nextSlide: warpsLeftOut(job.nextSlide) } : {}),
+  };
+}
+
+/** After a slide job's synchronous draw: whether it drew a warped text flat (`flatShown`). */
+function noteFlat(job: SlideJob): void {
+  if (glyphPaintersWanted(slideJobObjects(job)).length) {
+    flatShown.delete(job.key);
+    flatShown.add(job.key);
+    if (flatShown.size > FLAT_SHOWN_MAX) flatShown.delete(flatShown.values().next().value!);
+  } else if (!job.refresh) flatShown.delete(job.key);
 }
 
 /**
@@ -1102,7 +1341,8 @@ const lateKey = (slideKey: string) => `lu|${slideKey}`;
  * `?late=next`: the slide's next draw copies them.
  */
 async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Steps): Promise<void> {
-  const host = jobHost(steps);
+  // Woken by its cancel (`lateKey`), as its unit turns are; never hurried.
+  const host = jobHost(steps, lateKey(job.key));
   late.host = host;
   const fade = (drawing.late ?? LATE_UNIT) === 'fade';
   const { outstanding } = late;
@@ -1165,7 +1405,7 @@ async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Ste
     const slide = split ? split.direct : job.slide;
     if (!slide) return false;
     const have = (k: string) => unitCache.has('unit', k) || unitUnmade(k);
-    const fk = split ? frameKey(split, fontEpoch) : undefined;
+    const fk = split ? frameKey(split, fontEpoch, job.fontScope) : undefined;
     const want = new Set<string>();
     if (fk && !have(fk)) want.add(fk);
     for (const u of unitsOfSlide(slide, scale, job.look))
@@ -1357,6 +1597,13 @@ let warmQueued = 0;
 let warmSeq = 0;
 
 /** Queue the warm-up (bulk: it starts once nothing interactive is queued or running). */
+/** Start loading the glyph painters the slides' texts need (the WordArt painter), without waiting for it. */
+function warmPainters(slides: readonly { slide: Slide }[]): void {
+  const objects: unknown[] = [];
+  for (const s of slides) if (Array.isArray(s.slide?.objects)) objects.push(...s.slide.objects);
+  if (glyphPaintersWanted(objects).length) void loadGlyphPainters(objects);
+}
+
 function queueWarmUnits(): void {
   const w = warmList;
   if (!w || w.stopped || drawing.warm === false || warmQueued) return;
@@ -1403,11 +1650,17 @@ async function warmUnits(w: NonNullable<typeof warmList>, steps: Steps): Promise
       w.stopped = 'full';
       break;
     }
-    const { cueIndex, slide, images: slideImages } = w.job.slides[w.next]!;
+    const { cueIndex, slide, images: slideImages, fontScope } = w.job.slides[w.next]!;
     const host = jobHost(steps);
     unitJob(host, { stop: full, afterTurn: turnWait(WARM_UNITS_KEY) });
     // A raw slide is its own uncut one: a crowded slide is split here as its jobs split it (one key for every path).
-    const fj = { slide, full: slide, look: w.job.look, images: slideImages };
+    const fj = {
+      slide,
+      full: slide,
+      look: w.job.look,
+      images: slideImages,
+      ...(fontScope ? { fontScope } : {}),
+    };
     const split = frameOf(fj, scale);
     await prepareSlides(prepareJobOf(fj, split, scale, steps), host);
     const ready = await steps.slice(() => {
@@ -1418,7 +1671,7 @@ async function warmUnits(w: NonNullable<typeof warmList>, steps: Steps): Promise
       let units = plan.length;
       if (split) {
         units++;
-        const k = frameKey(split, fontEpoch);
+        const k = frameKey(split, fontEpoch, fontScope);
         if (unitCache.has('unit', k)) {
           made++;
           kept.push(k);
@@ -1594,6 +1847,7 @@ function timed<T>(d: DrawTiming, fn: () => T): T {
  */
 async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   const t0 = performance.now();
+  if (job.kind === 'slide') job = keptFlat(job);
   const w = width;
   const h = height;
   const out = { w, h };
@@ -1603,6 +1857,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   let release: (() => void) | undefined;
   let units: UnitHold | undefined;
   let unitsMade: UnitJob | undefined;
+  /** The bent texts' pictures a job that must draw now made only to bound its draw turn: let go after it. */
+  let transient: readonly string[] = [];
   /** The slide a slide job draws: its direct part when the slide has an underlay frame. */
   let drawn: Slide | undefined;
   /** A draw cut without rule (e): its late job works the whole split out (`lateUnits`). */
@@ -1630,9 +1886,12 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         key: job.key,
         stop: () => !waits || hurried.has(job.key) || rushed.has(job.key),
         area,
+        live: role === 'live',
+        composite: compositeOf.has(job),
       });
       units = prep.units;
       unitsMade = prep.made;
+      transient = prep.transient;
       const geoms = prep.missing;
       // A slide with an underlay frame (`frame.ts`) is drawn as its direct part, the frame copied under it: the
       // frame's pictures are the frame's (one at a time), the preload holds the direct part's.
@@ -1641,9 +1900,9 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         ? { ...job, slide: split.direct, images: directImages(job.images, split.direct, job.nextSlide) }
         : job;
       drawn = sj.slide;
-      const under = split ? underFrame(split, fontEpoch) : undefined;
+      const under = split ? underFrame(split, fontEpoch, job.fontScope) : undefined;
       if (!area && (split || unitsOfSlide(sj.slide, scale, sj.look).length)) {
-        const fk = split ? frameKey(split, fontEpoch) : undefined;
+        const fk = split ? frameKey(split, fontEpoch, job.fontScope) : undefined;
         approx = {
           slide: sj.slide,
           ...(fk ? { frame: fk } : {}),
@@ -1705,7 +1964,16 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
       () =>
         inDrawTurn(() => {
           const before = effectWork();
-          const d = timed(timing, draw);
+          // B3: a slide of a deck with embedded faces measures and draws with them (its synchronous turn only).
+          // perf-4: a draw that must be done now (live, hurried, rushed) copies the WordArt pictures made ahead but
+          // makes none inline: an object without one is drawn directly.
+          const now = role === 'live' || hurried.has(job.key) || rushed.has(job.key);
+          const d = withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
+            timed(timing, now ? () => drawWithoutMakingPictures(draw) : draw),
+          );
+          // D2-1: whether its WordArt was drawn flat, read in the same turn as the draw (a painter can land between
+          // turns): its re-draws keep it so while it is shown (`flatShown`).
+          if (job.kind === 'slide') noteFlat(job);
           // The effect sprites this draw had to make (none when they were cached): content, not the computer.
           made = effectsMade(before, effectWork(), scale);
           release?.();
@@ -1731,9 +1999,12 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     // job, pinned with its own (handed on before the layer's older hold is let go).
     const left = [...(unitsMade?.left ?? [])];
     for (const k of leftOut) if (!left.includes(k)) left.push(k);
-    if (hold && job.kind === 'slide') lateFor(job, left, hold, approx);
-    if (units && job.kind === 'slide') keepUnits(`layer ${job.layer} ${held}`, units);
-    units = undefined;
+    // B2: a composite holds no layer's units and has no late job (its units are let go below once it is drawn).
+    if (!compositeOf.has(job)) {
+      if (hold && job.kind === 'slide') lateFor(job, left, hold, approx);
+      if (units && job.kind === 'slide') keepUnits(`layer ${job.layer} ${held}`, units);
+      units = undefined;
+    }
     // A slide whose content is past the raster budget by its drawing estimate (memoised by the draw, with the
     // effect sprites it made): health reports its time apart from the alarm's.
     const heavy =
@@ -1754,6 +2025,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   } finally {
     release?.();
     units?.release();
+    for (const k of transient) spriteCache.delete('warp', k);
     hurried.delete(job.key);
     rushed.delete(job.key);
   }
@@ -1815,6 +2087,13 @@ function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number
     msg.job = fb.job;
     msg.gen = fb.gen;
   }
+  // B2: a composite picture is the picture's content (its ids); the picture queue sends it (`compositeOf`).
+  const cp = compositeOf.get(job);
+  if (cp) {
+    msg.what = 'picture';
+    msg.job = cp.job;
+    msg.gen = cp.gen;
+  }
   if (main.tight) {
     msg.x = main.x;
     msg.y = main.y;
@@ -1828,6 +2107,10 @@ function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number
     msg.plane = scene.plane;
     msg.videoSlot = scene.videoSlot;
     msg.videoGen = scene.videoGen;
+  }
+  if (cp) {
+    cp.sink(msg, over ? [bitmap, over] : [bitmap]);
+    return performance.now() - t0;
   }
   if (!port) {
     bitmap.close();
@@ -1845,6 +2128,11 @@ function deliver(job: AssetJob, d: Drawn, t0: number, role: ContentRole): number
  * and logs a failed fallback draw; without them it could not tell it from another job of the same key).
  */
 function postError(job: AssetJob, err: unknown): void {
+  const cp = compositeOf.get(job);
+  if (cp) {
+    cp.fail(err);
+    return;
+  }
   const d = err instanceof DecodeError ? err : undefined;
   const ids = fallbackIds.get(job);
   post({
@@ -1872,6 +2160,8 @@ function done(
   heavy: boolean,
   unitsLeft = 0,
 ): void {
+  // B2: a composite reports through its picture report (the queue), never a 'done' of its own.
+  if (compositeOf.has(job)) return;
   const t = steps.timing();
   post({
     t: 'done',
@@ -2044,6 +2334,9 @@ function onJobMessage(m: ToAsset): void {
       return;
     }
     case 'warmUnits':
+      // D2-1 warm-up: a live playlist with WordArt loads its painter now, so its cues are rarely drawn flat for want
+      // of it (a live job never waits for it). Code only; nothing is drawn.
+      warmPainters(m.warm.slides);
       warmList = { job: m.warm, next: 0 };
       stopWarmUnits();
       queueWarmUnits();
@@ -2177,12 +2470,13 @@ scope.onmessage = (ev) => {
         bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
       return;
     case 'bitmapCounts':
-      // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches.
+      // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches (the bent texts'
+      // pictures among them: bitmaps of the sprite cache's 'warp' share, B3 WordArt).
       scope.postMessage({
         t: 'bitmapCounts',
         id: m.id,
         counts: bitmaps.counts(),
-        cached: images.size + unitCache.count('unit'),
+        cached: images.size + unitCache.count('unit') + spriteCache.count('warp'),
       } satisfies AssetToMain);
       return;
     case 'stall':

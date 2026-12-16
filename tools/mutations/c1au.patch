@@ -3,14 +3,15 @@ Run: pnpm mutate c1au -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > a jump GO cancels the older armed cue's slide job before the new live cue's first job
 
 diff --git a/apps/output/src/link-core.ts b/apps/output/src/link-core.ts
+index 777e9b4..d5e0b23 100644
 --- a/apps/output/src/link-core.ts
 +++ b/apps/output/src/link-core.ts
-@@ -1321,7 +1321,7 @@
+@@ -1459,7 +1459,7 @@ export class LinkCore {
      // A GO to a pictured cue cancels the older cue's jobs (its fallback is a slide key: the need-set's cancel)
      // before the new live cue's first job, so the worker never starts one of them first (ADR 0017
      // Decision 6). Only on the race path: a plain cue's stream stays the base path's (C11).
 -    if (livePic) this.cancelSuperseded(false);
 +
      if (on) {
-       if (livePic) this.pictures!.live(livePic);
-       else this.pictures!.livePlain();
+       if (livePic) {
+         // A cue already on screen by the base path (its slot came late, or its row did) is composited again in

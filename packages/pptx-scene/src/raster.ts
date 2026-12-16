@@ -464,6 +464,15 @@ export const RASTER_REFS_MAX = 32;
  * ascend by one from `shapeId` and which share `nth`. Undefined when more than `RASTER_REFS_MAX` runs are needed.
  * The source (`from`) is the run's: a picture's members come from one.
  */
+/** Whether two encoded member references (`encodeRefs`) are the same (B5 Part A: a put-back run matched by its members). */
+export function sameRefs(
+  a: readonly (readonly [number, number, number])[] | undefined,
+  b: readonly (readonly [number, number, number])[] | undefined,
+): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((t, i) => t[0] === b[i]![0] && t[1] === b[i]![1] && t[2] === b[i]![2]);
+}
+
 export function encodeRefs(refs: readonly RasterRef[]): [number, number, number][] | undefined {
   const out: [number, number, number][] = [];
   for (const r of refs) {

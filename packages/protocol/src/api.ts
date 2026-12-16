@@ -237,7 +237,24 @@ export type PptxReimportReq = {
    * `slideIds` (a whole Re-import makes the pictures again, Q67); absent: the import as it is.
    */
   rasters?: 'off';
+  /**
+   * B5 Part A, "Make shapes editable" (Q62, Q91): the id of a picture of shapes (an image of origin role 'raster') on the one
+   * slide of `slideIds`, turned back into its shapes in its place; every other object and edit of the slide stays. Only
+   * with exactly one `slideIds` and without `reset`, `keep` and `rasters`; refused (400 'off') while `RASTER_EDIT_ON` is false.
+   */
+  unpicture?: string;
 };
+
+/**
+ * What became of a "Make shapes editable" (`PptxReimportReq.unpicture`): the shapes the picture is again, or why it stays a
+ * picture: 'limit' (a shape over the converter limits, Q91), 'objects' or 'points' (the slide would pass 200 objects or
+ * 65,536 stored points), 'changed' (the PowerPoint file or the converter no longer makes this picture), 'gone' (no such
+ * picture, or the switch is off). `placed`: 'imported' when the picture was resized or turned and the shapes came back
+ * where they were imported.
+ */
+export type PptxUnpictured =
+  | { shapes: number; placed: 'same' | 'moved' | 'imported' }
+  | { refused: 'limit' | 'objects' | 'points' | 'changed' | 'gone' | 'whole' };
 
 /**
  * How a re-import treats a slide of the presentation (design/27 §11):
@@ -281,6 +298,8 @@ export type PptxReimportResult = {
   replaced: number;
   /** Objects the operator added, kept on top of their slides. */
   userObjects: number;
+  /** B5 Part A: the answer to `PptxReimportReq.unpicture`; absent for any other re-import. */
+  unpictured?: PptxUnpictured;
 };
 
 /** The states of a server tool the hub may use (design/27 M9, the hub's `tools.ts`). */
@@ -297,7 +316,9 @@ export const HUB_TOOL_STATES = ['checking', 'available', 'absent', 'off', 'broke
  * - `prerender`: the hub's EFFECTIVE answer about pictures of heavy slides (store-2): `state` 'on' or 'off' (an
  *   operator never reads the domain constant to decide for the hub: a tab of another build would disagree) and the
  *   hub's `setting` (ORDO_PRERENDER: 'auto', 'on' or 'off'). A hub from before gives no field, which reads as
- *   `{ state: 'off' }`. The picture PUT is closed (503 `prerender_off`) only for `setting` 'off'.
+ *   `{ state: 'off' }`. The picture PUT is closed (503 `prerender_off`) only for `setting` 'off'. `moving` (B2,
+ *   optional): the hub's effective ORDO_PRERENDER_MOVING, whether slides with something moving get pictures (and a browser
+ *   parse keeps them whole, `wholeAnchored`); a hub from before sends none, and a missing field reads as off.
  * - `pptx.pictures`: 'Pictures (LibreOffice)'; `pptx.reference`: 'Show original' drawn by LibreOffice;
  *   `pptx.referencePdf`: reference pictures from PowerPoint's own PDF export (poppler-utils only);
  *   `pptx.art`: LibreOffice draws what ordo cannot (the `pptx-lo` follow-up). Without it the import lists
@@ -332,6 +353,7 @@ export const HubCapabilities = z.object({
     .object({
       state: z.enum(['on', 'off']).catch('off'),
       setting: z.enum(['auto', 'on', 'off']).optional().catch(undefined),
+      moving: z.enum(['on', 'off']).optional().catch(undefined),
     })
     .catch({ state: 'off' }),
 });

@@ -1,5 +1,5 @@
 import type { ImageObject, ShapeObject, Slide, SlideObject } from '@ordo/domain';
-import { clearEffectCache, effectWork } from './effects.ts';
+import { clearEffectCache, EFFECT_CACHE_BYTES, effectCacheBytes, effectWork } from './effects.ts';
 import { clampObject } from './clamp.ts';
 import { legacyCopy } from './geombudget.ts';
 import {
@@ -93,12 +93,12 @@ function image(
   };
 }
 
-function draw(objects: SlideObject[], images: ImageLookup): ImageData {
-  const c = new OffscreenCanvas(W, H);
+function draw(objects: SlideObject[], images: ImageLookup, scale = 1): ImageData {
+  const c = new OffscreenCanvas(W * scale, H * scale);
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   const slide: Slide = { id: 's', objects };
-  drawSlide2D(ctx, slide, { scale: 1, images, isSong: false });
-  return ctx.getImageData(0, 0, W, H);
+  drawSlide2D(ctx, slide, { scale, images, isSong: false });
+  return ctx.getImageData(0, 0, W * scale, H * scale);
 }
 
 function px(d: ImageData, x: number, y: number): [number, number, number, number] {
@@ -451,6 +451,357 @@ function noFilter(run: () => void): CaseResult {
   return { name: 'WebKit-safe blur', checks };
 }
 
+// ── B5 Part B: reflection and inner shadow (`PICTURE_FX_ON`) ──────────────────────────────────────────────
+
+const INNER = { dx: 0, dy: 16, blur: 24, color: BLACK(0.7) };
+const REFL = { dist: 4, blur: 6, stA: 0.5, stPos: 0, endA: 0, endPos: 0.6 };
+
+/** A prepared picture holds its inner shadow (`INNER_SHADOW_STEP`) and looks as the source path draws it. */
+function fxPreparedVsSource(): CaseResult {
+  const checks: Check[] = [];
+  const objs = [
+    image('inner', [200, 150, 700, 400], { mediaId: 'quadrants', fit: 'cover', innerShadow: INNER }),
+    image('both', [1000, 80, 600, 350], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      innerShadow: INNER,
+      reflection: REFL,
+    }),
+    image('masked', [300, 620, 500, 300], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      innerShadow: { dx: 10, dy: -8, blur: 12, color: BLACK(0.8) },
+      mask: { preset: 'ellipse' },
+      flipH: true,
+      softEdge: 10,
+    }),
+    image('refl', [1100, 560, 500, 250], { reflection: { ...REFL, stA: 0.8, endPos: 0.8, blur: 0 } }),
+    // A hard inner shadow (σ under 2 px): cast at full resolution, cut to the silhouette.
+    image('hard', [1000, 620, 400, 300], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      innerShadow: { dx: 8, dy: 8, blur: 2, color: BLACK(0.8) },
+      mask: { preset: 'ellipse' },
+    }),
+  ];
+  const t = pictureTarget(objs[0]!, 1);
+  check(
+    checks,
+    'an inner-shadowed picture is prepared with it',
+    !!t && / i[0-9a-z]+/.test(t.key),
+    t?.key ?? 'none',
+  );
+  for (const o of objs) {
+    clearEffectCache();
+    const a = draw([o], fromSource);
+    const b = draw([o], preparedLookup());
+    const dd = diff(a, b, 12);
+    check(checks, `${o.id}: prepared and source pictures agree`, dd.differing <= 200 && dd.max <= 24, dd);
+  }
+  return { name: 'prepared and source picture effects (B5)', checks };
+}
+
+/** What the two effects look like: the shadow inside the edge it falls from, the reflection fading by `endPos`. */
+function fxLooks(): CaseResult {
+  const checks: Check[] = [];
+  const o = image('p', [400, 100, 800, 400], {
+    innerShadow: { dx: 0, dy: 20, blur: 10, color: BLACK(0.9) },
+    reflection: { dist: 0, blur: 0, stA: 0.6, stPos: 0, endA: 0, endPos: 0.5 },
+  });
+  for (const [path, lookup] of [
+    ['prepared', preparedLookup()],
+    ['source', fromSource],
+  ] as const) {
+    clearEffectCache();
+    const d = draw([o], lookup);
+    const top = px(d, 800, 104);
+    const mid = px(d, 800, 300);
+    const bottom = px(d, 800, 496);
+    check(
+      checks,
+      `${path}: the top edge (the side the shadow falls from) is darker than the centre`,
+      top[0] < mid[0] - 60,
+      { top, mid },
+    );
+    check(checks, `${path}: the bottom edge is the picture`, Math.abs(bottom[0] - mid[0]) <= 8, {
+      bottom,
+      mid,
+    });
+    const out = px(d, 390, 300);
+    check(checks, `${path}: nothing outside the box beside it`, out[3] === 0, out);
+    const near = px(d, 800, 503);
+    check(
+      checks,
+      `${path}: just below the box, the reflection at about 0.6`,
+      Math.abs(near[3] - 153) <= 20 && near[0] > 150,
+      near,
+    );
+    const half = px(d, 800, 600);
+    check(checks, `${path}: a quarter box below, about 0.3`, Math.abs(half[3] - 77) <= 20, half);
+    const past = px(d, 800, 712);
+    check(checks, `${path}: past endPos, nothing`, past[3] <= 4, past);
+  }
+  return { name: 'inner shadow and reflection (B5)', checks };
+}
+
+/** The reflection lies between the picture's shadow and the picture (PowerPoint's order). */
+function fxOrder(): CaseResult {
+  const checks: Check[] = [];
+  const objs = [
+    image('o', [400, 200, 600, 300], {
+      shadow: { dx: 0, dy: 120, blur: 0, color: BLACK(1) },
+      reflection: { dist: 0, blur: 0, stA: 1, stPos: 0, endA: 1, endPos: 0.3 },
+    }),
+    image('s', [1100, 200, 600, 300], {
+      softEdge: 6,
+      shadow: { dx: 0, dy: 120, blur: 0, color: BLACK(1) },
+      reflection: { dist: 0, blur: 0, stA: 1, stPos: 0, endA: 1, endPos: 0.3 },
+    }),
+  ];
+  for (const [path, lookup] of [
+    ['prepared', preparedLookup()],
+    ['source', fromSource],
+  ] as const) {
+    clearEffectCache();
+    const d = draw(objs, lookup);
+    for (const [name, x] of [
+      ['plain', 700],
+      ['soft-edged', 1400],
+    ] as const) {
+      const over = px(d, x, 540);
+      check(
+        checks,
+        `${path}, ${name}: the reflection is drawn over the shadow`,
+        over[0] > 180 && over[1] < 80 && over[3] > 240,
+        over,
+      );
+      const shadow = px(d, x, 604);
+      check(
+        checks,
+        `${path}, ${name}: past the reflection, the shadow`,
+        shadow[0] < 40 && shadow[3] > 220,
+        shadow,
+      );
+      const pic = px(d, x, 350);
+      check(checks, `${path}, ${name}: the picture over both`, pic[0] > 180 && pic[1] < 80, pic);
+    }
+  }
+  // The same picture without its reflection (an edit), drawn from the same caches: its shadow is drawn with it.
+  for (const [path, lookup] of [
+    ['prepared', preparedLookup()],
+    ['source', fromSource],
+  ] as const) {
+    clearEffectCache();
+    draw(objs, lookup);
+    const plain = objs.map((o) => ({ ...o, reflection: undefined }));
+    const d = draw(plain, lookup);
+    for (const [name, x] of [
+      ['plain', 700],
+      ['soft-edged', 1400],
+    ] as const) {
+      const shade = px(d, x, 540);
+      check(
+        checks,
+        `${path}, ${name}, its reflection removed: the shadow is drawn`,
+        shade[0] < 40 && shade[3] > 220,
+        shade,
+      );
+    }
+  }
+  return { name: 'reflection between shadow and picture (B5)', checks };
+}
+
+/** Banded preparation gives the one-step bitmap byte for byte with an inner shadow too. */
+function bandedInner(): CaseResult {
+  const checks: Check[] = [];
+  const o = image('p', [0, 0, 1920, 1080], {
+    mediaId: 'quadrants',
+    fit: 'cover',
+    innerShadow: INNER,
+    softEdge: 20,
+  });
+  for (const scale of [1, 2]) {
+    const t = pictureTarget(o, scale)!;
+    const src = source('quadrants')!;
+    const one = preparePicture(src, t)!;
+    const steps = preparePictureSteps(src, t, undefined, 1 << 18);
+    let r = steps.next();
+    while (!r.done) r = steps.next();
+    const banded = r.value!;
+    const dd = diff(readBitmap(one), readBitmap(banded), 0);
+    check(checks, `@${scale}: banded = one step`, dd.differing === 0, dd);
+  }
+  return { name: 'banded preparation of an inner-shadowed picture', checks };
+}
+
+/** The B1 slice cap (50 ms) holds for every step of a full 4K frame with an inner shadow (best of three runs). */
+function innerSlice(): CaseResult {
+  const checks: Check[] = [];
+  const o = image('p', [0, 0, 1920, 1080], {
+    mediaId: 'quadrants',
+    fit: 'cover',
+    innerShadow: { dx: 30, dy: 30, blur: 200, color: BLACK(0.8) },
+  });
+  const t = pictureTarget(o, 2)!;
+  const src = source('quadrants')!;
+  let best = Number.POSITIVE_INFINITY;
+  let steps = 0;
+  for (let run = 0; run < 3; run++) {
+    const g = preparePictureSteps(src, t);
+    let longest = 0;
+    steps = 0;
+    for (;;) {
+      const t0 = performance.now();
+      const r = g.next();
+      longest = Math.max(longest, performance.now() - t0);
+      steps++;
+      if (r.done) break;
+    }
+    best = Math.min(best, longest);
+  }
+  check(checks, `@2 (${steps} steps): the longest step is within the 50 ms slice cap`, best <= 50, {
+    ms: Math.round(best * 10) / 10,
+  });
+  // The bands' layers lie on the reduced grid (k = 8 at this σ): no full-resolution layer, and their px a small part
+  // of the target's, masked or not (on full-resolution layers they were the whole target again).
+  for (const [name, extra] of [
+    ['box', {}],
+    ['ellipse', { mask: { preset: 'ellipse' } }],
+  ] as const) {
+    const m = image('p', [0, 0, 1920, 1080], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      innerShadow: { dx: 30, dy: 30, blur: 200, color: BLACK(0.8) },
+      ...extra,
+    });
+    const mt = pictureTarget(m, 2)!;
+    const plain = pictureTarget(
+      image('p', [0, 0, 1920, 1080], { mediaId: 'quadrants', fit: 'cover', ...extra }),
+      2,
+    )!;
+    const counted = (target: PictureTarget) => {
+      const w0 = effectWork();
+      const g = preparePictureSteps(src, target);
+      while (!g.next().done);
+      const w1 = effectWork();
+      return { full: w1.full - w0.full, reduced: w1.reduced - w0.reduced };
+    };
+    const base = counted(plain);
+    const w = counted(mt);
+    const layers = { full: w.full - base.full, reduced: w.reduced - base.reduced };
+    check(
+      checks,
+      `@2, ${name}: the inner shadow's band layers are reduced, under a tenth of the target's px`,
+      layers.full === 0 && layers.reduced > 0 && layers.reduced <= (mt.w * mt.h) / 10,
+      { ...layers, target: mt.w * mt.h },
+    );
+  }
+  return { name: 'inner shadow slice cap', checks };
+}
+
+/**
+ * The canvases a draw makes at 3840 x 2160 (every OffscreenCanvas, the effect, reflection and inner-shadow layers
+ * included): a reflected picture with a shadow and an inner shadow drawn again makes none (its layers are cached),
+ * prepared or from the source; an inner shadow drawn from the source is cast on a reduced layer (cold: at most a
+ * quarter frame of px past its composite; cast at full resolution it was a whole frame more).
+ */
+function fxWork(): CaseResult {
+  const checks: Check[] = [];
+  const Native = globalThis.OffscreenCanvas;
+  let sizes: number[] = [];
+  globalThis.OffscreenCanvas = class extends Native {
+    constructor(w: number, h: number) {
+      super(w, h);
+      sizes.push(w * h);
+    }
+  } as typeof OffscreenCanvas;
+  const counted = (run: () => void) => {
+    sizes = [];
+    run();
+    // The draw's own canvas (the frame, the first made) is not the effects'.
+    const own = sizes.slice(1);
+    return { px: own.reduce((a, b) => a + b, 0), canvases: own.length };
+  };
+  const frame = 4 * W * H;
+  try {
+    const reflected = image('p', [0, 40, 1920, 640], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      reflection: { ...REFL, endPos: 0.9 },
+      shadow: SHADOW,
+      innerShadow: INNER,
+    });
+    for (const [path, lookup] of [
+      ['prepared', preparedLookup()],
+      ['source', fromSource],
+    ] as const) {
+      clearEffectCache();
+      draw([reflected], lookup, 2);
+      const again = counted(() => draw([reflected], lookup, 2));
+      check(checks, `${path}: a reflected picture drawn again makes no canvas`, again.canvases === 0, again);
+    }
+    const inner = image('p', [0, 0, 1920, 1080], { mediaId: 'quadrants', fit: 'cover', innerShadow: INNER });
+    clearEffectCache();
+    const cold = counted(() => draw([inner], fromSource, 2));
+    check(
+      checks,
+      'a full-frame inner shadow from the source: its layers make at most a quarter frame past its composite',
+      cold.px <= frame * 1.25,
+      cold,
+    );
+    // A thumbnail strip (240 px wide) of slides with their own reflected pictures, one with a shadow: drawn again it
+    // makes no canvas, and a slide's layers hold a small share of the shared cache (500 slides' fit in it).
+    clearEffectCache();
+    const strip: SlideObject[][] = [];
+    for (let i = 0; i < 40; i++)
+      strip.push([
+        image(`a${i}`, [60, 60, 1200 + i, 500], {
+          mediaId: 'quadrants',
+          fit: 'cover',
+          reflection: { ...REFL, endPos: 0.9 },
+          shadow: SHADOW,
+        }),
+        image(`b${i}`, [1300, 200, 520 + i, 360], { mediaId: 'quadrants', fit: 'cover', reflection: REFL }),
+      ]);
+    const thumb = (objs: SlideObject[]) => {
+      const c = new OffscreenCanvas(240, 135);
+      drawSlide2D(
+        c.getContext('2d')!,
+        { id: 's', objects: objs },
+        { scale: 240 / 1920, images: fromSource, isSong: false },
+      );
+    };
+    for (const objs of strip) thumb(objs);
+    const bytes = effectCacheBytes();
+    const second = counted(() => {
+      new OffscreenCanvas(1, 1);
+      for (const objs of strip) thumb(objs);
+    });
+    check(
+      checks,
+      'a thumbnail strip of reflected pictures drawn again makes only its own canvases',
+      second.canvases === strip.length,
+      second,
+    );
+    check(
+      checks,
+      "a reflected slide's thumbnail layers hold at most 1/500 of the effect cache",
+      bytes / strip.length <= EFFECT_CACHE_BYTES / 500,
+      { perSlide: Math.round(bytes / strip.length), cache: EFFECT_CACHE_BYTES },
+    );
+  } finally {
+    globalThis.OffscreenCanvas = Native;
+  }
+  return { name: 'canvases of reflected and inner-shadowed pictures at 4K (B5)', checks };
+}
+
+function readBitmap(bmp: ImageBitmap): ImageData {
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const x = c.getContext('2d', { willReadFrequently: true })!;
+  x.drawImage(bmp, 0, 0);
+  return x.getImageData(0, 0, bmp.width, bmp.height);
+}
+
 export function runCases(): CaseResult[] {
   const out: CaseResult[] = [];
   const all = [
@@ -464,6 +815,12 @@ export function runCases(): CaseResult[] {
     shadowSigma,
     translucent,
     cached,
+    fxPreparedVsSource,
+    fxLooks,
+    fxOrder,
+    bandedInner,
+    innerSlice,
+    fxWork,
   ];
   out.push(
     noFilter(() => {

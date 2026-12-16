@@ -39,6 +39,8 @@ export function PageHost<P extends object>(host: {
   chunk: Chunk<(props: P) => ReactNode>;
   props: P;
   name: string;
+  /** What shows while it loads, when not "Loading…" (the first-run setup keeps the session wait's words). */
+  loading?: ReactNode;
 }) {
   const s = useChunk(host.chunk);
   const [held, setHeld] = useState(false);
@@ -51,6 +53,7 @@ export function PageHost<P extends object>(host: {
         retry={() => void retryPage(host.chunk as Chunk<unknown>).then(setHeld)}
       />
     );
+  if (host.loading !== undefined) return host.loading;
   return (
     <div className="center muted" data-page-loading>
       Loading…

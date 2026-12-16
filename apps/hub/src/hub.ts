@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
 import { Backups } from './backup.ts';
-import { type HubConfig, loadConfig, logPrerender } from './config.ts';
+import { type HubConfig, loadConfig, logPrerender, logSwitch, movingOn } from './config.ts';
 import { type DB, openDb } from './db.ts';
 import { DISK_MEASURE_MS, DiskFloor } from './diskfloor.ts';
 import { Collector, RefBackfill } from './collect.ts';
@@ -120,7 +120,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   const log = createLogger({ level: cfg.logLevel, stdout: cfg.logToStdout, ring });
 
   const db = openDb(join(cfg.dataDir, 'ordo.db'));
-  const lib = new Library(db, { timeZone: cfg.timeZone });
+  const lib = new Library(db, { timeZone: cfg.timeZone, embeddedFonts: cfg.embeddedFonts.on });
   const store = new Store(cfg.dataDir, lib);
   await store.init();
   // The free-space floor (design/29 A25, W44): the routes that store a file ask it; measured now and every 30 s.
@@ -170,11 +170,13 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     {
       snapshotIntervalMs: cfg.snapshotIntervalMs,
       byRef: cfg.liveByRef,
-      prerender: cfg.prerender,
+      prerender: { ...cfg.prerender, moving: movingOn(cfg) },
     },
   );
   if (cfg.liveByRefWarning) log.warn({}, cfg.liveByRefWarning);
   logPrerender(cfg.prerender, log, true);
+  logSwitch(cfg.prerenderMoving, 'ORDO_PRERENDER_MOVING', log);
+  logSwitch(cfg.embeddedFonts, 'ORDO_EMBEDDED_FONTS', log);
   const timeZone = () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone);
   const backups = new Backups(db, lib, { dataDir: cfg.dataDir, timeZone }, log);
   const revisionTitles = new RevisionTitleBackfill(lib.summaries, { live: () => live.state.mode, log });
@@ -201,6 +203,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     live: () => live.state.mode,
     log,
     open: () => cfg.prerender.store,
+    moving: () => movingOn(cfg),
   });
   keysJob = prerenderKeys;
   // One process: the service's state is always known.
@@ -329,7 +332,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
         audio: s.audio,
         general: s.general,
         logo,
-        fonts: outputFonts(lib.listFonts(), s.looks, (f) => lib.namesFontFamily(f)),
+        fonts: outputFonts(lib.libraryFonts(), s.looks, (f) => lib.namesFontFamily(f)),
       };
     },
   });

@@ -21,6 +21,7 @@ import {
   type TextObject,
 } from '@ordo/domain';
 import { digestOf } from '@ordo/pptx-scene/emit.ts';
+import { splitReveal } from '../../operator/src/views/editor/ops/song.ts';
 import { importDigest } from '@ordo/importers/pptx-core.ts';
 import { quickBytes } from '@ordo/importers/pptx-ladder.ts';
 import { pictureGuardDeck } from '@ordo/importers/pptx-guard.test-util.ts';
@@ -249,6 +250,23 @@ describe('the plan (GET, nothing read but the presentation)', () => {
     // One slide asked for ('Make editable', 'Reset slide'): the others are kept.
     const one = planReimport(p, { slideIds: [legacy.id] }, tagged);
     expect(one.slides.map((s) => s.action)).toEqual(['keep', 'keep', 'keep', 'keep', 'replace', 'keep']);
+  });
+
+  it('keeps every step of a split reveal (B4): none is rebuilt into the whole deck slide', () => {
+    const lyr = text('l', 'One\nTwo\nThree', { origin: PPTX });
+    const sl = native(0, [lyr], { lyricObjectId: 'l' });
+    expect(unedited(sl)).toBe(true);
+    const p = presentation([[sl]]);
+    const steps = slidesIn(splitReveal(p, sl.id).p);
+    expect(steps).toHaveLength(3);
+    // Step 0 hides lines of an imported box (an edit of the import); the later steps are copies (no digest).
+    expect(steps.map(unedited)).toEqual([false, false, false]);
+    const plan = planReimport({ ...p, sections: [{ ...p.sections[0]!, slides: steps }] }, {}, noTags);
+    expect(plan.slides.map((s) => [s.kind, s.action])).toEqual([
+      ['native', 'keep-edited'],
+      ['native', 'keep-edited'],
+      ['native', 'keep-edited'],
+    ]);
   });
 });
 
@@ -556,6 +574,31 @@ describe('the merge', () => {
       ) as SlideObject[],
     };
     expect(unedited(typed)).toBe(false);
+  });
+
+  it('B4: maps a lyric box across the translation role (a deck imported before B4, or re-marked in the editor)', () => {
+    const s0 = native(0, [
+      text('en', 'Amazing grace', { origin: { src: 'pptx', shapeId: 2, role: 'body', ph: 'body:1' } }),
+      text('es', 'Sublime gracia', { origin: { src: 'pptx', shapeId: 3, role: 'body', ph: 'body:2' } }),
+      text('pic', 'x', { origin: { src: 'pptx', shapeId: 4, role: 'shape' } }),
+    ]);
+    // The volunteer chose the second language as the lyric box; the converter now marks it 'translation'.
+    const picked: Slide = { ...s0, lyricObjectId: 'es' };
+    const f = fresh([
+      [
+        0,
+        [
+          text('EN', 'Amazing grace!', { origin: { src: 'pptx', shapeId: 2, role: 'body', ph: 'body:1' } }),
+          text('ES', 'Sublime gracia!', {
+            origin: { src: 'pptx', shapeId: 3, role: 'translation', ph: 'body:2' },
+          }),
+          text('PIC', 'x', { origin: { src: 'pptx', shapeId: 4, role: 'shape' } }),
+          text('NEW', 'A box added to the deck', { origin: { src: 'pptx', shapeId: 5, role: 'text' } }),
+        ],
+      ],
+    ]);
+    const r = mergeReimport(presentation([[picked]]), f, { reset: [picked.id] }, noTags);
+    expect(slidesIn(r.p)[0]!.lyricObjectId).toBe('ES');
   });
 
   it('keeps the lyric box the volunteer chose, mapped to the fresh object of the same shape', () => {
@@ -1621,7 +1664,8 @@ describe('the pre-render record through a re-import, Reset slide and the LibreOf
         ...(record ? { prerender: record } : {}),
       } as Partial<Slide>);
       const spy = motion(['vid'], ['pic']);
-      const patched = patchSlide(slide, lo, work, 'deck', { isMotion: spy });
+      // The gate off (a hub with ORDO_PRERENDER_MOVING=off, B1's rule), injected as the follow-up passes it.
+      const patched = patchSlide(slide, lo, work, 'deck', { isMotion: spy, anchored: false });
       // The same slide through a re-import.
       const cur = native(
         0,
@@ -1648,6 +1692,10 @@ describe('the pre-render record through a re-import, Reset slide and the LibreOf
     const unknown = run('who');
     expect(recordOf(unknown.patched)).toBeUndefined();
     expect(recordOf(unknown.merged)).toBeUndefined();
+    // B2, the gate on: a moving own background is its own layer, so the slide keeps a record with no live set.
+    const { slide, lo, work } = waitingSlide(200, { backgroundMediaId: 'vid' } as Partial<Slide>);
+    const on = patchSlide(slide, lo, work, 'deck', { isMotion: motion(['vid'], []), anchored: true });
+    expect(recordOf(on)).toEqual({ why: ['count'], live: [] });
   });
 
   it('a clip of the fresh import is a motion whatever the hub knows of it (the rebuild has the import core)', () => {

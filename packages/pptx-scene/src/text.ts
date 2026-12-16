@@ -27,6 +27,7 @@ import {
   firstOfAny,
   isTitle,
   paraChainParts,
+  readAvLst,
 } from './inherit.ts';
 import type { Bullet, Fill, Line, Para, Run, RunStyle, Shadow, Spacing, TextBody } from './ir.ts';
 import { langScript, themeFont, typefaceName } from './theme.ts';
@@ -66,6 +67,9 @@ const BULLETS = ['a:buNone', 'a:buChar', 'a:buAutoNum', 'a:buBlip'] as const;
 /** Theme script tags written with the East Asian font (`langScript`); the others use the complex-script one. */
 const EA_SCRIPTS: ReadonlySet<string> = new Set(['Jpan', 'Hang', 'Hans', 'Hant', 'Yiii']);
 const FITS = ['a:normAutofit', 'a:spAutoFit', 'a:noAutofit'] as const;
+/** A WordArt warp's adjust values read (`TextWarp.adj`: at most 4, each within ±21,600,000). */
+const WARP_GUIDES = 4;
+const WARP_ADJ = 21_600_000;
 
 const on = (v: string | undefined) => v === '1' || v === 'true';
 const clamp = (v: number, lo: number, hi: number) =>
@@ -112,8 +116,13 @@ export function readTextBody(ctx: SlideCtx, c: Chain, styled?: XNode): TextBody 
   const numCol = num(firstAttr(body, 'numCol'));
   if (numCol !== undefined && numCol > 1) out.numCol = Math.min(16, Math.floor(numCol));
   if (on(firstAttr(body, 'anchorCtr'))) out.anchorCtr = anchorCtrMoves(out);
-  const warp = firstChildOf(body, 'a:prstTxWarp')?.attrs.prst;
-  if (warp && warp !== 'textNoShape') out.warp = { preset: warp };
+  const warpEl = firstChildOf(body, 'a:prstTxWarp');
+  const warp = warpEl?.attrs.prst;
+  if (warp && warp !== 'textNoShape') {
+    // B3 WordArt: the preset's adjust values too, as the schema bounds them (`TextWarp`: 4 pairs, ±21,600,000).
+    const adj = readAvLst(warpEl, WARP_GUIDES, WARP_ADJ);
+    out.warp = adj.length ? { preset: warp, adj } : { preset: warp };
+  }
   return out;
 }
 

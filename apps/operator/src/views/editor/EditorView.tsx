@@ -49,7 +49,7 @@ import {
 } from './actions.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { treatAsSlides } from '../../lib/pptxImport.ts';
-import { uploadFiles } from '../library/MediaTab.tsx';
+import { uploadFiles } from '../library/mediaShared.tsx';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
 import { buildCanvasContextMenu } from './editorContextMenu.ts';
@@ -95,6 +95,7 @@ import { makeSlideEditable, SlidePanel } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
 import { SongReflowEditor } from './SongReflowEditor.tsx';
 import { TableInsertPicker } from './TableInsertPicker.tsx';
+import { setEditorFontScope } from '../../services/fonts.ts';
 
 /** Nudge steps (px in slide units) offered by the touch toolbar; the keyboard uses 1 and Shift 10. */
 const STEPS = [1, 10, 50] as const;
@@ -139,6 +140,9 @@ const setZoom = (next: 'fit' | 0.5 | 0.75 | 1) => setEditorUi({ zoom: next });
 /** The full slide editor (prd/03, design/15). */
 export function EditorView({ id }: { id: string }) {
   const ed = useEditor();
+  // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
+  useMemo(() => setEditorFontScope(id), [id]);
+  useEffect(() => () => setEditorFontScope(undefined), []);
   const libP = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
   const themes = useLibrary((s) => s.data.themes);
   const allLooks = useLibrary((s) => s.data.settings.looks);

@@ -12,7 +12,11 @@ import {
   type Presentation,
   type ResolvedPlaylist,
   type Slide,
+  canonicalJson,
   drawnMediaIds,
+  PICTURE_MEDIA_PREFIX,
+  picturedForm,
+  sha256Text,
   isHiddenCue,
   manifestFiles,
   playableFile,
@@ -48,6 +52,7 @@ import {
   armStatus,
   buildHealth,
   clampLook,
+  clampSlide,
   fontLoads,
   keepSet,
   lookSignature,
@@ -406,6 +411,8 @@ export class LinkCore {
    * again in place (`refresh`), so its scene never waits on, or shows, another load.
    */
   private sceneVideo = new Map<string, string>();
+  /** B2: held slide keys of a pictured cue drawn for another clip slot or generation (the race draws them again). */
+  private staleScenes = new Set<string>();
   private endedSent = new Set<string>();
   /** Ended reports (replayed by the host) that arrived before the live plan was known. */
   private pendingEnded: { key: string; at: number }[] = [];
@@ -435,6 +442,8 @@ export class LinkCore {
   private configApplied = 0;
   private cacheProgress: { ready: number; total: number } = { ready: 0, total: 0 };
   private fontsSig = '';
+  /** Presentations with a deck-embedded face listed for this output (B3; `slideFontScope`). */
+  private scopedPresentations = new Set<string>();
   /** Manifests filled while live, newest first; their files survive prunes (review item 8). */
   private recentManifests: RecentManifest[] = [];
   private recentLoaded = false;
@@ -721,8 +730,15 @@ export class LinkCore {
         },
         postRender: (m) => this.postRender(m),
         postAsset: (m) => this.postAsset(m),
-        sendFallback: (job, fields) => this.job(job, 'live', fields),
-        held: (k) => this.heldSet.has(k),
+        sendFallback: (job, fields) => {
+          // B2: the scene a slide's live draw is made for (its clip's slot), as the base path records it.
+          if (job.kind === 'slide') {
+            this.sceneVideo.set(job.key, job.video ? sceneSig(job.video) : '');
+            this.staleScenes.delete(job.key);
+          }
+          this.job(job, 'live', fields);
+        },
+        held: (k) => this.heldSet.has(k) && !this.staleScenes.has(k),
         release: (k) => this.releaseJob(k),
         flipped: (layer, key, cue) => {
           this.flips[layer] = { key, at: Number.NaN, fadeMs: Number.NaN, cue };
@@ -775,6 +791,41 @@ export class LinkCore {
     this.postRender({ t: 'ring' });
   }
 
+  /** The rows' files named by more than one slide (`pictureFileShared`), for the row lists last read. */
+  private sharedFiles: { a?: readonly unknown[]; b?: readonly unknown[]; files: Map<string, string | null> } =
+    {
+      files: new Map(),
+    };
+
+  /**
+   * Whether a picture row of another slide than (`presentationId`, `slideId`) names `file` (perf-2: a split reveal's
+   * steps, a song's slides over one still part): its composites then keep the file decoded for one another. Read
+   * from `state.prerendered` and `resolved.prerenders`, indexed once per pair of lists (each file to the one slide
+   * naming it, or null when several do).
+   */
+  private pictureFileShared(
+    state: LiveState,
+    file: string,
+    presentationId: string,
+    slideId: string,
+  ): boolean {
+    const a = state.prerendered;
+    const b = state.resolved?.prerenders;
+    const memo = this.sharedFiles;
+    if (memo.a !== a || memo.b !== b) {
+      const files = new Map<string, string | null>();
+      for (const r of [...(a ?? []), ...(b ?? [])]) {
+        const who = `${r.presentationId}\u0000${r.slideId}`;
+        const had = files.get(r.file);
+        if (had === undefined) files.set(r.file, who);
+        else if (had !== null && had !== who) files.set(r.file, null);
+      }
+      this.sharedFiles = { a, b, files };
+    }
+    const who = this.sharedFiles.files.get(file);
+    return who === null || (who !== undefined && who !== `${presentationId}\u0000${slideId}`);
+  }
+
   /**
    * The slide of `plan` drawn from its picture (design/29 b1:chain item 1), or undefined (the base path): the
    * authored look, a slide whose pre-render has no live set and no clip in place, and a row of the slide
@@ -783,12 +834,17 @@ export class LinkCore {
    */
   private pictureFor(plan: FramePlan | undefined, state: LiveState): PicturedSlide | undefined {
     const d = plan?.slide.desc;
-    if (!plan || !d || d.video || !plan.slide.key) return undefined;
+    if (!plan || !d || !plan.slide.key) return undefined;
     if (clampLook(this.look).layers.slide.mode !== 'authored') return undefined;
     // The stored slide (the plan's copy is clamped for drawing): its pre-render record says whether it has a live set.
     const stored = findSlide(state.resolved?.presentations, d.presentationId, d.slideId)?.slide;
     const pre = (stored as { prerender?: { live?: unknown } } | undefined)?.prerender;
-    if (!pre || !Array.isArray(pre.live) || pre.live.length) return undefined;
+    if (!pre || !Array.isArray(pre.live)) return undefined;
+    // B2 (ADR 0018): a live set is drawn over the picture (a composite); an in-slide clip only when it is in the live
+    // set (else the picture would hold its poster under a playing copy).
+    const live = pre.live.filter((x): x is string => typeof x === 'string');
+    if (live.length !== pre.live.length) return undefined;
+    if (d.video && !live.includes(d.video.objectId)) return undefined;
     // Q152: a row whose key a live text fix made stale never fits (the slide is drawn live with its fixed words).
     const fits = (r: {
       presentationId: string;
@@ -805,7 +861,55 @@ export class LinkCore {
     const row =
       [...(state.prerendered ?? [])].reverse().find(fits) ?? (state.resolved?.prerenders ?? []).find(fits);
     if (!row) return undefined;
-    const pictureKey = `pic|${row.file}|${row.size}`;
+    let pictureKey = `pic|${row.file}|${row.size}`;
+    let draw: PicturedSlide['draw'];
+    // B2: the clip's media slot must be held now (owner default): else today's live draw, until a slot comes (the
+    // cue is then composited again in place: `live(s, onScreen)`).
+    const video = d.video ? this.slideVideo(d, plan) : undefined;
+    if (d.video && !video) return undefined;
+    // The live draw racing the composite (fallback, stand-in) draws the clip's slot as the base path would; a held
+    // draw of the slide made for another slot or generation (its poster while no slot was free) is stale: it is
+    // not counted as held by the race and is drawn again in place (`refresh`).
+    const fallbackStale =
+      !!video && this.has(plan.slide.key) && this.sceneVideo.get(plan.slide.key) !== sceneSig(video);
+    if (fallbackStale) this.staleScenes.add(plan.slide.key);
+    else this.staleScenes.delete(plan.slide.key);
+    if (live.length) {
+      const picId = PICTURE_MEDIA_PREFIX + row.file;
+      // The UNCLAMPED slide the plan drew (`d.full` when the live clamp cut it): a live object past the first 200
+      // would otherwise vanish; the form is then clamped as any live slide (200 objects, 16 pictures, per object).
+      const form = clampSlide(picturedForm(d.full ?? d.slide, live, picId));
+      // Every live object is drawn over the picture, or the slide is drawn live: a live id the slide does not hold
+      // (a slide file's stand-in keeps its live objects only while they fit its cap; a record out of step with its
+      // slide) or one the live clamp cut would be in neither the picture nor the live draw.
+      if (form.objects.length !== live.length) return undefined;
+      // The composite's key: the picture's, the plan's slide key and what the live objects are, and the clip's slot,
+      // so a held composite is never shown for other live content (no stale picture).
+      // B3 (plan §4.2 fix 5): a deck with an embedded face draws its live set in its scope, as its picture was baked
+      // and as its fallback job draws (`slideFontScope`); the key names the scope, so a composite drawn with the
+      // library faces never stands for one drawn with the deck's.
+      const scope = this.slideFontScope(d.presentationId);
+      pictureKey = `pic|${row.file}|${row.size}|${plan.slide.key}|${liveDigest(stored as Slide, live)}${
+        video ? `|${sceneSig(video)}` : ''
+      }${scope.fontScope ? `|scope=${scope.fontScope}` : ''}`;
+      draw = {
+        kind: 'slide',
+        layer: LAYER_INDEX.slide,
+        key: pictureKey,
+        cueIndex: d.cueIndex,
+        slide: form,
+        nextSlide: d.nextSlide,
+        isSong: d.isSong,
+        presentationKind: d.presentationKind,
+        look: this.look,
+        images: { ...this.slideImages(form), [picId]: row.file },
+        ...(video ? { video } : {}),
+        ...scope,
+        ...(this.pictureFileShared(state, row.file, d.presentationId, d.slideId)
+          ? { pictureShared: true }
+          : {}),
+      };
+    }
     // A failed picture's slide takes the live draw from its next showing; the live cue whose picture just failed
     // stays in its race (O12: its stand-in or fallback, never the base path's undrawn slide key over them).
     if (this.pictures?.hasFailed(pictureKey) && !this.pictures.keeps(d.cueIndex, pictureKey))
@@ -831,9 +935,13 @@ export class LinkCore {
         presentationKind: d.presentationKind,
         look: this.look,
         images: this.slideImages(d.full ?? d.slide, d.nextSlide),
+        ...(video ? { video } : {}),
+        ...(fallbackStale ? { refresh: true } : {}),
+        ...this.slideFontScope(d.presentationId),
       },
       fadeMs: this.awaitingCover ? 0 : plan.slide.fadeMs,
       at: plan.slide.at,
+      ...(draw ? { draw } : {}),
     };
   }
 
@@ -932,6 +1040,7 @@ export class LinkCore {
       this.flips = [];
       this.clearSent = '';
       this.sceneVideo.clear();
+      this.staleScenes.clear();
       this.propsKey = '';
       this.clockOffsetSent = Number.NaN;
       this.telBase = {
@@ -1390,8 +1499,12 @@ export class LinkCore {
     // Decision 6). Only on the race path: a plain cue's stream stays the base path's (C11).
     if (livePic) this.cancelSuperseded(false);
     if (on) {
-      if (livePic) this.pictures!.live(livePic);
-      else this.pictures!.livePlain();
+      if (livePic) {
+        // A cue already on screen by the base path (its slot came late, or its row did) is composited again in
+        // place: a re-draw, never a new GO over the slide shown.
+        const f = this.flips[livePic.layer];
+        this.pictures!.live(livePic, !!f && f.cue === livePic.cue && f.key === livePic.fallbackKey);
+      } else this.pictures!.livePlain();
       this.pictures!.arm(armedPic && armedPic.fallbackKey !== live.slide.key ? armedPic : undefined);
     }
     for (const name of PLAN_LAYERS) {
@@ -1454,6 +1567,8 @@ export class LinkCore {
     const cues = state.cues;
     let sig = `${pl.id}|${this.lookSig}|${cues.length}`;
     for (const c of cues) sig = `${sig}|${c.slideId ?? ''}`;
+    // B3: the scopes the slides are drawn in name their frames' keys: a scope listed or gone warms them again.
+    sig = `${sig}|${[...this.scopedPresentations].sort().join(',')}`;
     const key = `wu|${pl.id}|${hashString(sig)}`;
     if (key === this.warmUnitsSent) return;
     const from = state.live ?? -1;
@@ -1476,6 +1591,7 @@ export class LinkCore {
         cueIndex: i,
         slide: found.slide,
         ...(Object.keys(pictures).length ? { images: pictures } : {}),
+        ...this.slideFontScope(c.presentationId),
       });
       if (slides.length >= WARM_UNITS_MAX_SLIDES) break;
     }
@@ -1528,6 +1644,7 @@ export class LinkCore {
       look: this.look,
       images,
       ...(sources.length ? { sources } : {}),
+      ...(d ? this.slideFontScope(d.presentationId) : {}),
     };
   }
 
@@ -1768,6 +1885,7 @@ export class LinkCore {
           refresh: refresh || undefined,
           ...(units && onScreen ? { refreshFadeMs: REFRESH_FADE_MS } : {}),
           video: scene,
+          ...this.slideFontScope(d.presentationId),
         },
         units && !images && !stale ? 'late' : role,
       );
@@ -1848,6 +1966,15 @@ export class LinkCore {
    * A GO to a cue whose armed job of `key` is still running (`ensureContent` skips an in-flight key): the asset
    * worker stops its wait for units at once (`hurry`), so the GO never waits for that job's units.
    */
+  /**
+   * The font scope of a slide job (B3 embedded fonts): the presentation's id when one of its deck-embedded faces is
+   * listed for this output, so the asset worker draws it with them (`withFontScope`); else nothing (the library's
+   * faces, as before). Every slide job is built with it, and a B2 composite draw job must be too (plan §4.2 fix 5).
+   */
+  private slideFontScope(presentationId: string): { fontScope?: string } {
+    return this.scopedPresentations.has(presentationId) ? { fontScope: presentationId } : {};
+  }
+
   private hurry(name: PlanLayer, key: string): void {
     if (name !== 'slide' || (this.inflightRole.get(key) ?? 'armed') !== 'armed') return;
     this.inflightRole.set(key, 'live');
@@ -1873,6 +2000,7 @@ export class LinkCore {
         presentationKind: d.presentationKind,
         look: this.look,
         images: this.slideImages(d.full ?? d.slide, d.nextSlide),
+        ...this.slideFontScope(d.presentationId),
         // The remake draws nothing: the playing image is only the anchor of the frame's split (renderer `frame.ts`),
         // which a slide with its video in place splits below the video.
         ...(d.video ? { video: { objectId: d.video.objectId, slot: 0, gen: 0 } } : {}),
@@ -2402,9 +2530,11 @@ export class LinkCore {
     for (const m of this.preview?.media ?? [])
       for (const f of [playableFile(m), m.poster])
         if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
+    // By file and scope (B3): two decks' embedded rows on one file (a duplicated deck shares its source's files, and one
+    // face decodes to one file) each keep their scope; the library's rows are one per file, as before.
     const fonts = new Map<string, Font>();
     for (const f of [...(this.config?.fonts ?? []), ...(state.resolved?.fonts ?? [])])
-      fonts.set(f.file.hash, f);
+      fonts.set(f.scope ? `${f.file.hash}|${f.scope}` : f.file.hash, f);
     for (const f of fonts.values())
       files.set(f.file.hash, { hash: f.file.hash, bytes: f.file.bytes, mime: f.file.mime });
     const extra = [
@@ -2416,6 +2546,8 @@ export class LinkCore {
       if (f) files.set(f.hash, { hash: f.hash, bytes: f.bytes, mime: f.mime });
     }
     // Fonts go to the asset worker before any text job (its queue is ordered).
+    // B3: the presentations with a deck-embedded face listed: their slides are drawn in their scope (`slideFontScope`).
+    this.scopedPresentations = new Set([...fonts.values()].flatMap((f) => (f.scope ? [f.scope] : [])));
     const fsig = [...fonts.keys()].sort().join(',');
     if (fsig !== this.fontsSig && this.assetPort) {
       this.fontsSig = fsig;
@@ -2435,7 +2567,7 @@ export class LinkCore {
         (f) => f.hash,
       ),
     );
-    for (const h of fonts.keys()) media.add(h);
+    for (const f of fonts.values()) media.add(f.file.hash);
     const ranks = pictureRanks(
       state.cues,
       state.mode === 'live' ? state.live : undefined,
@@ -2443,7 +2575,13 @@ export class LinkCore {
       media,
       PICTURE_MAX_WIDTH,
     );
-    void this.fill(this.manifestFiles, new Set(fonts.keys()), sig, state.mode === 'live', ranks);
+    void this.fill(
+      this.manifestFiles,
+      new Set([...fonts.values()].map((f) => f.file.hash)),
+      sig,
+      state.mode === 'live',
+      ranks,
+    );
   }
 
   /** The body of a service-cache file: from the operator while it is the authority, else the hub. */
@@ -2782,6 +2920,7 @@ export class LinkCore {
         for (const k of this.lateRestarts.keys()) if (!this.has(k)) this.lateRestarts.delete(k);
         for (const k of this.remake) if (!this.has(k)) this.remake.delete(k);
         for (const k of this.sceneVideo.keys()) if (!this.has(k)) this.sceneVideo.delete(k);
+        for (const k of this.staleScenes) if (!this.has(k)) this.staleScenes.delete(k);
         this.requestSync();
         this.queueView();
         return;
@@ -3410,6 +3549,19 @@ function hashString(s: string): string {
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(36);
+}
+
+/** B2: a digest of a stored slide's live objects, once per stored slide object and live set (live-state replaces a changed slide). */
+const liveDigests = new WeakMap<Slide, { live: string; digest: string }>();
+function liveDigest(stored: Slide, live: readonly string[]): string {
+  const ids = live.join('\u0000');
+  const hit = liveDigests.get(stored);
+  if (hit && hit.live === ids) return hit.digest;
+  const set = new Set(live);
+  const objects = (Array.isArray(stored?.objects) ? stored.objects : []).filter((o) => set.has(o?.id));
+  const digest = sha256Text(canonicalJson({ live, objects })).slice(0, 32);
+  liveDigests.set(stored, { live: ids, digest });
+  return digest;
 }
 
 /** The slot and load generation a slide's scene was drawn for. */

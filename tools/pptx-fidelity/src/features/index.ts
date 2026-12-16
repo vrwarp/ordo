@@ -10,15 +10,19 @@
  * since M2) and every other family's `xmlFeatures`.
  */
 import { type FeatureFamily, type FeatureSource, MAX_RELATED } from './family.ts';
+import { pictureFx } from './pictureFx.ts';
 import { text } from './text.ts';
+import { warp } from './warp.ts';
 import { relatedTargets, relsPartOf } from './xml.ts';
 
 export type { FeatureFamily, FeatureSource } from './family.ts';
 export { featureFamily, MAX_RELATED } from './family.ts';
 export { M2_FEATURE_TARGETS, TEXT_FEATURES, type TextFeature, textFeatures } from './text.ts';
+export { PICTURE_FX_FEATURES, type PictureFxFeature, pictureFxFeatures } from './pictureFx.ts';
+export { WARP_FEATURES, WARP_LO_DIFFERS, warpFeatures } from './warp.ts';
 
 /** Every family, in report order. */
-export const FEATURE_FAMILIES: readonly FeatureFamily[] = [text];
+export const FEATURE_FAMILIES: readonly FeatureFamily[] = [text, warp, pictureFx];
 
 /** The features of a slide (or of the deck's presentation part), split as `summary.json` keeps them. */
 export type Features = { textFeatures: string[]; xmlFeatures: string[] };

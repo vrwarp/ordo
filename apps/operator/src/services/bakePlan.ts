@@ -3,6 +3,7 @@ import { drawnMediaIds, stillFile } from '@ordo/domain';
 import {
   easyPlan,
   type EasyOptions,
+  liveSetHolds,
   type PictureInputs,
   pictureSource,
   planRecord,
@@ -83,10 +84,14 @@ export function slideInputs(lib: { media: readonly Media[]; fonts: readonly Font
       files.set(m.id, undefined);
     }
   }
-  const fonts: { family: string; file: { hash: string } }[] = [];
+  const fonts: { family: string; file: { hash: string }; scope?: string }[] = [];
   for (const f of Array.isArray(lib?.fonts) ? lib.fonts : [])
     if (f && typeof f.family === 'string' && typeof f.file?.hash === 'string')
-      fonts.push({ family: f.family, file: { hash: f.file.hash } });
+      fonts.push({
+        family: f.family,
+        file: { hash: f.file.hash },
+        ...(typeof f.scope === 'string' && f.scope ? { scope: f.scope } : {}),
+      });
   return {
     mediaFile: (id) => files.get(id),
     kindOf: (id) => kinds.get(id),
@@ -246,8 +251,10 @@ export type BakeItem = {
   slideId: string;
   /** The key the pictures are uploaded under: the local key, or for a file-form slide the hub's listed key. */
   key: string;
-  /** The live set above the picture: the record's (H-W1). `[]` in this release. */
+  /** The live set above the picture: the record's (H-W1); B2: non-empty for a slide with something moving in it. */
   live: string[];
+  /** B2: planned with the hub's moving answer and a live set (the worker checks the set again). */
+  moving?: true;
   /** The sizes to upload, in order. */
   missingSizes: number[];
   /** The slide as the library holds it (for a file-form slide, its bounded stand-in). */
@@ -265,13 +272,27 @@ export type PlanDeps = {
   record?: typeof planRecord;
   /** A clock in ms for the slices of `planSweepSteps`. */
   now?: () => number;
+  /**
+   * B2 (ADR 0018): the hub's answer `prerender.moving` (ORDO_PRERENDER_MOVING): true makes a slide with something
+   * moving in it eligible (its record's live set is left out of the picture) while that set still fits the slide.
+   * Read at each plan; absent: false. Always passed to `easyPlan` and `planRecord` as `anchored`, never left to the
+   * domain constant, so the baker answers as the hub does.
+   */
+  moving?: () => boolean;
 };
 
-type Computed =
-  | { eligible: false }
+/** What a slide whose live set an edit left stale says (B2): it is drawn live until a save plans it again. */
+export const MOVING_STALE_REASON = 'moving parts changed; save to plan again';
+
+type Computed = (
+  | { eligible: false; stale?: true }
   | { eligible: true; form: 'inline'; key: string; live: string[]; images: Record<string, string> }
   | { eligible: true; form: 'file'; file: { ref: string; bytes: number }; live: string[] }
-  | { error: string };
+  | { error: string }
+) & {
+  /** B2: the moving answer the entry was computed with (a change of the answer computes it again). */
+  moving?: boolean;
+};
 
 export type PlanCacheEntry = {
   presentation: Presentation;
@@ -322,7 +343,21 @@ function cut(text: string, max: number): string {
   return t.length <= max ? t : `${t.slice(0, max - 1)}…`;
 }
 
-function compute(p: Presentation, slide: Slide, inputs: PlanInputs, deps: PlanDeps): Computed {
+function movingOf(deps: PlanDeps): boolean {
+  try {
+    return deps.moving?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+function compute(
+  p: Presentation,
+  slide: Slide,
+  inputs: PlanInputs,
+  deps: PlanDeps,
+  moving: boolean,
+): Computed {
   try {
     const keyOf = deps.keyOf ?? localKey;
     const easy = deps.easy ?? easyPlan;
@@ -334,23 +369,29 @@ function compute(p: Presentation, slide: Slide, inputs: PlanInputs, deps: PlanDe
       const k = inputs.kindOf(id);
       return k === undefined ? undefined : k === 'video';
     };
-    const opts: EasyOptions = { kind: p.kind, isMotion };
-    if (!easy(slide, opts).eligible) return { eligible: false };
-    if (!record(slide, opts).prerender) return { eligible: false };
+    const opts: EasyOptions = { kind: p.kind, isMotion, anchored: moving };
+    if (!easy(slide, opts).eligible) return { eligible: false, moving };
+    if (!record(slide, opts).prerender) return { eligible: false, moving };
     const live = [...(slide.prerender?.live ?? [])];
     const file = slide.prerender?.file;
+    // B2: with the hub's moving answer, a live set an edit left stale (the editor does not re-plan) is never baked:
+    // the hub gives it no key either. Off, as before B2 (the screens draw a live-set slide live whatever is baked).
+    if (moving && live.length && !file && !liveSetHolds(slide, live, { kind: p.kind }))
+      return { eligible: false, stale: true, moving };
     // a slide kept in a slide file is never keyed here
-    if (file) return { eligible: true, form: 'file', file: { ref: file.ref, bytes: file.bytes }, live };
-    const key = keyOf(slide, inputs);
+    if (file)
+      return { eligible: true, form: 'file', file: { ref: file.ref, bytes: file.bytes }, live, moving };
+    // The slide's presentation: its deck-embedded faces count in its key, as the hub counts them (B3).
+    const key = keyOf(slide, { ...inputs, scope: p.id });
     const images: Record<string, string> = {};
     for (const id of drawnMediaIds(slide)) {
       const h = inputs.mediaFile(id);
       if (h) images[id] = h;
     }
-    return { eligible: true, form: 'inline', key, live, images };
+    return { eligible: true, form: 'inline', key, live, images, moving };
   } catch (e) {
     // the name of the fault only: a message may quote the slide's text, which never goes into a log or a reason
-    return { error: cut(`key: ${e instanceof Error ? e.name : 'fault'}`, 150) };
+    return { error: cut(`key: ${e instanceof Error ? e.name : 'fault'}`, 150), moving };
   }
 }
 
@@ -368,18 +409,19 @@ export function* wantedSteps(
   const statuses: SlideBake[] = [];
   const items: BakeItem[] = [];
   const known = ctx.slides ?? new Map<string, Computed>();
+  const moving = movingOf(deps);
   for (const slide of recordSlides(p)) {
     if (ctx.only !== undefined && slide.id !== ctx.only) continue;
     let c = known.get(slide.id);
-    if (!c) {
-      c = compute(p, slide, ctx.inputs, deps);
+    if (!c || (c.moving ?? false) !== moving) {
+      c = compute(p, slide, ctx.inputs, deps, moving);
       known.set(slide.id, c);
     }
     const base = { presentationId: p.id, slideId: slide.id, kind: 'slide' as const };
     if ('error' in c) {
       statuses.push({ ...base, state: 'failed', code: 'unknown', fix: 'ordo', reason: c.error });
     } else if (!c.eligible) {
-      statuses.push({ ...base, state: 'none', reason: 'not-eligible' });
+      statuses.push({ ...base, state: 'none', reason: c.stale ? MOVING_STALE_REASON : 'not-eligible' });
     } else {
       const key = c.form === 'file' ? listedKeyFor(ctx.listing, slide.id) : c.key;
       const r = classify({ slide, key: key ?? '', listing: key === undefined ? undefined : ctx.listing });
@@ -402,6 +444,7 @@ export function* wantedSteps(
           slideId: slide.id,
           key,
           live: c.live,
+          ...(c.moving && c.live.length ? { moving: true as const } : {}),
           missingSizes: r.missingSizes,
           slide,
           images: c.form === 'inline' ? c.images : {},

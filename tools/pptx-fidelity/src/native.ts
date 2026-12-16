@@ -187,7 +187,8 @@ export type WholeInfo = {
 /** What `convertDeck` is asked for besides the slides. */
 export type ConvertOptions = {
   /** Q24.b: read every slide with `ParseOptions.wholeSlides` and report the converter's decision (`NativeSlide.whole`). */
-  whole?: { anchors: 'own' | 'motion' };
+  /** `anchored` (B2): the moving gate of the whole plan (`ParseOptions.wholeAnchored`); absent: the converter's constant. */
+  whole?: { anchors: 'own' | 'motion'; anchored?: boolean };
   /** Keep each slide as LibreOffice draws it as well (`--lo-compat`). */
   loCompat?: boolean;
   /** Emit the deck as a hub without LibreOffice does as well (`--no-libreoffice`, `NativeSlide.noLoSlide`). */
@@ -423,6 +424,7 @@ export async function convertDeck(
             ...rasterOpts,
             wholeSlides: true,
             wholeAnchors: opts.whole.anchors,
+            ...(opts.whole.anchored !== undefined ? { wholeAnchored: opts.whole.anchored } : {}),
             onBudget: (b) => void plans.set(b.index, b),
           }
         : { ...parsing, ...rasterOpts },
@@ -491,7 +493,13 @@ export async function convertDeck(
       scene = parseDeck(zip.files, {
         ...parsing,
         libreoffice: false,
-        ...(opts.whole ? { wholeSlides: true, wholeAnchors: opts.whole.anchors } : {}),
+        ...(opts.whole
+          ? {
+              wholeSlides: true,
+              wholeAnchors: opts.whole.anchors,
+              ...(opts.whole.anchored !== undefined ? { wholeAnchored: opts.whole.anchored } : {}),
+            }
+          : {}),
       });
       for (const s of scene.slides)
         if (lo.get(s.index) !== JSON.stringify(s.classification.reasons))

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { m9Slide } from './m9.test-util.ts';
 import { richSlide, richText } from './rich.test-util.ts';
-import { PlaylistItem, Slide, TextObject } from './schemas.ts';
+import { Font, ImageObject, PlaylistItem, Slide, TextObject } from './schemas.ts';
+import * as prevR from './schemas.prev.test-util.ts';
 import * as prev from './schemas.prev05.test-util.ts';
 
 /**
@@ -106,5 +107,73 @@ describe('the previous release (main 0.5.0) and an M9 slide', () => {
       countdownTimer: { kind: 'countdownTo', timeOfDay: '10:30', label: 'Service starts' },
     });
     expect(prev.PlaylistItem.parse(item)).toEqual(item);
+  });
+});
+
+describe('a deck-embedded face (B3 embedded fonts: Font.scope, Font.embed)', () => {
+  const row = {
+    id: 'f1',
+    family: 'Montserrat',
+    weight: 400,
+    style: 'normal',
+    file: { hash: 'a'.repeat(64), bytes: 1000, mime: 'font/ttf', path: `fonts/${'a'.repeat(64)}.ttf` },
+    source: 'upload',
+  } as const;
+
+  it('a row without the fields still parses, unchanged', () => {
+    expect(Font.parse(row)).toEqual(row);
+  });
+
+  it('keeps scope and embed; a malformed one is dropped, not a failure', () => {
+    const scoped = { ...row, scope: 'pres1', embed: { fsType: 8, subset: true } };
+    expect(Font.parse(scoped)).toEqual(scoped);
+    const bad = Font.parse({ ...row, scope: 42, embed: { fsType: 70_000, subset: 'yes' } });
+    expect(bad).toEqual(row);
+  });
+
+  it('the previous release strips them (a hub keeps scoped rows in deck_fonts, which it never reads)', () => {
+    const scoped = { ...row, scope: 'pres1', embed: { fsType: 8, subset: true } };
+    const old = prevR.Font.parse(scoped);
+    expect(old).not.toHaveProperty('scope');
+    expect(old).not.toHaveProperty('embed');
+    expect(Font.parse(old)).toEqual(row);
+  });
+});
+
+describe('a picture reflection and inner shadow (B5 Part B: ImageObject.reflection, innerShadow)', () => {
+  const image = {
+    id: 'i',
+    type: 'image',
+    box: { x: 0, y: 0, w: 160, h: 90, rotation: 0 },
+    mediaId: 'm',
+    fit: 'stretch',
+    opacity: 1,
+    radius: 0,
+  } as const;
+  const reflection = { dist: 4, blur: 2, stA: 0.5, stPos: 0, endA: 0, endPos: 0.35 };
+  const innerShadow = { dx: 0, dy: 8, blur: 10, color: { r: 0, g: 0, b: 0, a: 0.6 } };
+
+  it('a picture without the fields still parses, unchanged', () => {
+    expect(ImageObject.parse(image)).toEqual(image);
+  });
+
+  it('keeps both; a malformed one is dropped, not a failure', () => {
+    const fx = { ...image, reflection, innerShadow };
+    expect(ImageObject.parse(fx)).toEqual(fx);
+    const bad = ImageObject.parse({
+      ...image,
+      reflection: { ...reflection, stA: 2 },
+      innerShadow: { dx: 0, dy: 0, blur: -1, color: innerShadow.color },
+    });
+    expect(bad).toEqual(image);
+    expect(ImageObject.parse({ ...image, reflection: 'x', innerShadow: null })).toEqual(image);
+  });
+
+  it('the previous release strips them (its build draws the picture plain)', () => {
+    const s = { id: 's', objects: [{ ...image, reflection, innerShadow }] };
+    const old = prevR.Slide.parse(s);
+    expect(old.objects[0]).not.toHaveProperty('reflection');
+    expect(old.objects[0]).not.toHaveProperty('innerShadow');
+    expect(Slide.parse(old)).toEqual({ ...Slide.parse(s), objects: [image] });
   });
 });

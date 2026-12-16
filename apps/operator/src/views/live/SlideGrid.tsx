@@ -436,6 +436,7 @@ function PlaylistItemSection({
                 <SlideThumb
                   key={c.index}
                   slide={slide}
+                  {...(c.presentationId ? { presentationId: c.presentationId } : {})}
                   isSong={isSong}
                   bgMediaId={c.backgroundMediaId}
                   media={op.media}

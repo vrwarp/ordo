@@ -154,3 +154,38 @@ describe("the keys worker works out the plan's own key (K1-K3)", () => {
     expect(keysOf(withNull).keys).toEqual([null, localKey(ok, slideInputs({ media: MEDIA, fonts: FONTS }))]);
   });
 });
+
+describe('deck-embedded faces in an operator key (B3 embedded fonts)', () => {
+  const scoped = [
+    ...FONTS,
+    {
+      id: 'e1',
+      rev: 1,
+      family: 'Inter',
+      weight: 400,
+      style: 'normal',
+      file: file('p-inter', 'font/ttf'),
+      scope: 'P',
+    },
+  ] as unknown as Font[];
+  const slide = { id: 's', objects: [text('t', 'Embedded')], notes: '' } as unknown as Slide;
+
+  it('slideInputs keeps a face’s scope; the worker and the plan agree with the presentation as scope', () => {
+    const inputs = slideInputs({ media: MEDIA, fonts: scoped });
+    expect(inputs.fonts.some((f) => f.scope === 'P')).toBe(true);
+    const msg: KeysIn = {
+      t: 'keys',
+      id: 1,
+      slides: [
+        { slide, files: {}, scope: 'P' },
+        { slide, files: {}, scope: 'Q' },
+      ],
+      fonts: inputs.fonts,
+    };
+    const [p, q] = keysOf(msg).keys;
+    expect(p).toBe(localKey(slide, { ...inputs, scope: 'P' }));
+    // Another presentation, or none: the library's key (another deck's face never counts).
+    expect(q).toBe(localKey(slide, slideInputs({ media: MEDIA, fonts: FONTS })));
+    expect(p).not.toBe(q);
+  });
+});

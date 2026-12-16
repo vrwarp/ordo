@@ -27,6 +27,7 @@ import {
   classify,
   type Listing,
   localKey,
+  MOVING_STALE_REASON,
   missingPictures,
   orderPresentations,
   type PlanDeps,
@@ -394,6 +395,47 @@ describe('eligibility: the baker is a caller of the plan like the writers (P6, P
     const plan = run([moving], deps());
     expect(plan.items).toEqual([]);
     expect(plan.statuses[0]).toMatchObject({ state: 'none', reason: 'not-eligible' });
+  });
+
+  it('B2: with the hub moving answer (deps.moving), a live-set slide that holds is made with its live set; off it is skipped', () => {
+    const stepsBox = {
+      ...text('steps', 'one\ntwo'),
+      box: box(100, 900, 600, 100),
+      paras: [{}, { hidden: true }],
+    } as unknown as Slide['objects'][number];
+    const m = heavy('m');
+    m.objects = [...m.objects, stepsBox];
+    m.prerender = { why: ['count'], live: ['steps'] };
+    const on = run([m], deps({ moving: () => true }));
+    expect(on.items.map((i) => [i.slideId, i.live])).toEqual([['m', ['steps']]]);
+    for (const off of [deps({ moving: () => false }), deps()]) {
+      const plan = run([m], off);
+      expect(plan.items).toEqual([]);
+      expect(plan.statuses[0]).toMatchObject({ state: 'none', reason: 'not-eligible' });
+    }
+    // the gate reaches both functions explicitly, never left to the constant
+    const d = deps({ moving: () => false });
+    run([heavy('a')], d);
+    for (const [, opts] of (d.easy as unknown as ReturnType<typeof vi.fn>).mock.calls)
+      expect(opts.anchored).toBe(false);
+  });
+
+  it('B2: a live set an edit left stale is not made, with words that say why', () => {
+    const stepsBox = {
+      ...text('steps', 'one\ntwo'),
+      box: box(100, 900, 600, 100),
+      paras: [{}, { hidden: true }],
+    } as unknown as Slide['objects'][number];
+    const m = heavy('m');
+    m.objects = [
+      ...m.objects,
+      stepsBox,
+      { ...stepsBox, id: 'steps2', box: box(900, 900, 100, 50) } as Slide['objects'][number],
+    ];
+    m.prerender = { why: ['count'], live: ['steps'] };
+    const plan = run([m], deps({ moving: () => true }));
+    expect(plan.items).toEqual([]);
+    expect(plan.statuses[0]).toMatchObject({ state: 'none', reason: MOVING_STALE_REASON });
   });
 
   it('P6b only a video is a moving background: a picture is made, a video is not, an unknown media is not', () => {

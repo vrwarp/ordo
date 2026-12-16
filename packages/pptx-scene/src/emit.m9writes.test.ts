@@ -174,15 +174,22 @@ describe('the M9 field gate (EmitOptions.m9Writes)', () => {
       'vectorFonts',
       'adjWide',
       'geomFile64',
+      'picReflection',
+      'picInnerShadow',
     ]);
     // The fixtures convert the same way with every field on and with none until the M9 areas write theirs:
-    // only the fields written so far differ (`tables-conv`: the table, one object for its M6 group).
-    const WRITTEN: readonly string[] = ['table'];
+    // only the fields written so far differ (`tables-conv`: the table, one object for its M6 group; B3 WordArt:
+    // the warp of the textArchUp title).
+    const WRITTEN: readonly string[] = ['table', 'warp'];
     const [deck] = fixtures();
     const on = convertDeck(deck!, { m9Writes: new Set(M9_FIELDS.filter((f) => !WRITTEN.includes(f))) });
     const off = convertDeck(deck!, { m9Writes: new Set() });
     expect(on.slides.map((s) => s.slide)).toEqual(off.slides.map((s) => s.slide));
     const all = convertDeck(deck!).slides[1]!.slide.objects;
     expect(all.filter((o) => m9FieldsOf(o).includes('table'))).toHaveLength(1);
+    const arch = convertDeck(deck!).slides[0]!.slide.objects.filter((o) => m9FieldsOf(o).includes('warp'));
+    expect(arch.map((o) => (o.type === 'text' ? o.warp : undefined))).toEqual([
+      { preset: 'textArchUp', adj: [['adj', 10_800_000]] },
+    ]);
   });
 });

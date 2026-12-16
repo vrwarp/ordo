@@ -1,4 +1,4 @@
-import { parseSectionLabel, type Presentation, type Slide } from '@ordo/domain';
+import { parseSectionLabel, type Presentation, SONG_TOOLS_ON, type Slide } from '@ordo/domain';
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -18,6 +18,8 @@ import {
   tryPasteSlidesFromClipboard,
 } from './actions.ts';
 import { buildSectionHeaderContextMenu, buildSlideCardContextMenu } from './editorContextMenu.ts';
+import { canSplitReveal } from './ops/song.ts';
+import { splitRevealAction } from './songActions.ts';
 import { toast } from '../../state/toasts.ts';
 import { change, selectSlide, useEditor } from './editorStore.ts';
 import {
@@ -53,6 +55,7 @@ function SlideItem(props: {
   onToggleHidden: (hidden: boolean) => void;
   onSplit?: () => void;
   onMerge?: () => void;
+  onSplitReveal?: () => void;
   onResetToTheme?: () => void;
   onDelete: () => void;
   sort: {
@@ -68,7 +71,13 @@ function SlideItem(props: {
   const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
   const url = useThumb(
     props.slide,
-    { isSong: props.p.kind === 'song', media, bg: bgId ? stillHash(media(bgId)) : undefined, width: 320 },
+    {
+      isSong: props.p.kind === 'song',
+      presentationId: props.p.id,
+      media,
+      bg: bgId ? stillHash(media(bgId)) : undefined,
+      width: 320,
+    },
     visible,
   );
   const hidden = !!props.slide.hidden;
@@ -109,6 +118,7 @@ function SlideItem(props: {
       {...props.sort.mouseArea}
       tabIndex={0}
       data-slide-id={props.slide.id}
+      data-split-reveal={props.onSplitReveal ? '' : undefined}
       className={`ed-slide-card ${props.selected ? 'sel' : ''} ${hidden ? 'hidden-slide' : ''} ${props.sort.cls}`}
       onClick={() => selectSlide(props.slide.id)}
       onContextMenu={(e) => {
@@ -131,6 +141,7 @@ function SlideItem(props: {
             onMoveDown: props.onMoveDown,
             onSplit: props.onSplit,
             onMerge: props.onMerge,
+            onSplitReveal: props.onSplitReveal,
             onResetToTheme: props.onResetToTheme,
             onDelete: props.onDelete,
           }),
@@ -207,11 +218,14 @@ export function SlidesPanel({
   readOnly,
   onSwitchToReflow,
   onOpenDeckNotes,
+  songTools = SONG_TOOLS_ON,
 }: {
   p: Presentation;
   readOnly: boolean;
   onSwitchToReflow?: () => void;
   onOpenDeckNotes?: () => void;
+  /** B4 song tools (default `SONG_TOOLS_ON`): the Split reveal menu item; injected so both ways are tested. */
+  songTools?: boolean;
 }) {
   const slideId = useEditor((s) => s.slideId);
   const themes = useLibrary((s) => s.data.themes);
@@ -411,6 +425,9 @@ export function SlidesPanel({
                   onToggleHidden={(h) => setSlideHidden(sl.id, h)}
                   onSplit={p.kind === 'song' ? () => edit((q) => splitSlide(q, sl.id)) : undefined}
                   onMerge={p.kind === 'song' ? () => edit((q) => mergeWithNext(q, sl.id)) : undefined}
+                  onSplitReveal={
+                    songTools && canSplitReveal(sl) ? () => !readOnly && splitRevealAction(sl.id) : undefined
+                  }
                   onResetToTheme={() =>
                     edit((q) => updateSlide(q, sl.id, (s) => resetSlideToTheme(s, theme)))
                   }

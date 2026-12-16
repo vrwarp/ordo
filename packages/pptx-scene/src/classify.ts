@@ -40,7 +40,7 @@ import {
   m6TableCap,
   sentToArt,
 } from './budget.ts';
-import { rootOf, type SlideCtx } from './context.ts';
+import { nativeWarp, rootOf, type SlideCtx } from './context.ts';
 import { endsOf, MAX_PATH_CHARS, mergedChars, type ShapePiece, shapePiece } from './geom.ts';
 import { bodyPrChain, chainOf, firstAttr, firstChildOf, nvOf } from './inherit.ts';
 import type {
@@ -549,6 +549,14 @@ function supportReasons(
     residual.push(...marks.residual);
     approx.push(...marks.approx);
     if (marks.softEdge && part !== undefined) rate('softEdge');
+    // B5 Part B: a picture's reflection and inner shadow are drawn when written (`walk.ts` `pictureEffects`).
+    if (e.kind === 'picture' && (e.reflection || e.innerShadow)) {
+      const drawn = new Set([
+        ...(e.reflection ? ['reflection'] : []),
+        ...(e.innerShadow ? ['innerShdw'] : []),
+      ]);
+      for (let i = approx.length - 1; i >= 0; i--) if (drawn.has(approx[i]!)) approx.splice(i, 1);
+    }
     if (e.kind === 'shape' && e.text) {
       const body = bodyPrChain(chainOf(ctx, node, e.from));
       const vert = e.text.vert ?? firstAttr(body, 'vert');
@@ -557,7 +565,7 @@ function supportReasons(
       const ctr = firstAttr(body, 'anchorCtr');
       if (e.text.anchorCtr ?? (ctr === '1' || ctr === 'true')) rate('anchorCtr');
       const warp = e.text.warp?.preset ?? firstChildOf(body, 'a:prstTxWarp')?.attrs.prst;
-      if (warp !== undefined && warp !== 'textNoShape') rate('warp');
+      if (warp !== undefined && warp !== 'textNoShape' && !nativeWarp(ctx, warp)) rate('warp');
       if (e.text.paras.some((p) => p.runs.some((r) => r.style.textFill === 'picture' && r.text.trim())))
         rate('textFill:picture');
     }

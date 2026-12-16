@@ -100,9 +100,28 @@ import { APP_VERSION } from './index.ts';
 // without it, so an operator, output or stage tab still running 0.12.5 from its cache reloads on the hub's bye
 // version rather than go on without the picture chain or the stale-picture rows above. The digest is unchanged
 // (it leaves the APP_VERSION line out).
+// B2 'moving slides get pictures' (ADR 0018), recorded on its track's branch at the UNCHANGED version 0.13.0: content.ts
+// adds `picturedForm` and `PICTURE_MEDIA_PREFIX`, the form an output's link builds for a composite picture (only a B2
+// output calls it; `slideContent` and every reader are unchanged), and the B2 hub sends `prerender.moving` with its
+// capabilities. The release's one bump to 0.14.0, the last commit of its pull request, covers it, and the integrator
+// records the merged digest after each merge.
+// B3 embedded fonts (track F), recorded at the UNCHANGED version 0.13.0: schemas.ts adds the optional Font.scope and
+// Font.embed (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them; the hub keeps scoped rows in `deck_fonts`,
+// which 0.13.0 never reads, deepen round 2). The release's one bump to 0.14.0, the last commit of its pull request,
+// covers it; the integrator records the merged digest after the merge.
+// B5 (track E), recorded at the UNCHANGED version 0.13.0: schemas.ts adds the optional ImageObject.reflection and
+// ImageObject.innerShadow (owner OQ1; `.catch(undefined)`, a 0.13.0 build strips them on a re-save and draws the picture
+// plain, nothing else lost). The release's one bump, the last commit of its pull request, covers it; the integrator
+// records the merged digest after the merge.
+// B2-B5 integration, after merging B5 (track E) onto B2, B3 WordArt, B3 embedded fonts and B4: the tracks' shared
+// sources together, recorded once at the UNCHANGED version 0.13.0 (the release's one bump covers it).
+// 0.14.0 for B2-B5 (moving slides get pictures, WordArt drawn bent, embedded fonts, song tools, editable pictured
+// shapes with picture reflection and inner shadow), that pull request's one bump, its last commit. A tab still
+// running 0.13.0 from its cache reloads on the hub's bye version rather than go on without the composite form,
+// prerender.moving or the four new optional fields above. The digest is unchanged (it leaves the APP_VERSION line out).
 const RECORDED = {
-  version: '0.13.0',
-  digest: '94e01e50a285c6a35f50fa04ea9098fe6e1140c558831a6a8ddee33c37e80e8d',
+  version: '0.14.0',
+  digest: '8f0f00774e03e1726252775961b28a4a4f6dd32e56d3cd6a0e44df1f79a55ec1',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

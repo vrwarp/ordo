@@ -7,11 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clipCues,
   clipLive,
+  clipOf,
   cueOf,
   withClips,
 } from '../../../packages/renderer/src/fixtures.scene.test-util.ts';
 import { liveState, media, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { LinkToMain, MediaCommand } from './host-protocol.ts';
+import { REFRESH_FADE_MS } from './late.ts';
 import { LinkCore, type SlotMirror } from './link-core.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
@@ -40,7 +42,7 @@ const config = (audioMaster: boolean, lookId = 'look-main'): OutputConfigRes =>
     fonts: [],
   }) as unknown as OutputConfigRes;
 
-function setup() {
+function setup(o: { pictures?: boolean } = {}) {
   const hub = new HubConnection({ role: 'output', appVersion: 't', url: 'ws://unused' });
   const sent: unknown[] = [];
   hub.start = () => undefined;
@@ -68,6 +70,7 @@ function setup() {
     testMode: true,
     fetchConfig: () => Promise.reject(new Error('offline')),
     fetchNetwork: () => Promise.reject(new Error('offline')),
+    ...(o.pictures ? { fetchHealth: () => Promise.resolve({ prerender: 'on' }) } : {}),
   });
   const render = new MessageChannel();
   const asset = new MessageChannel();
@@ -96,7 +99,48 @@ function setup() {
     hub.emit('state', { t: 'live.state', v: 1, seq: s.seq, state: s });
     await tick();
   };
-  return { core, hub, link, sent, posts, toRender, toAsset, close, cmds, slideJobs, slots, state };
+  /** B2 composites (picture jobs with a slide draw) posted for cue `cue`. */
+  const pictureJobs = (cue: number) =>
+    toAsset.flatMap((m) => (m.t === 'picture' && m.job.cue === cue ? [m.job] : []));
+  /** Race fallbacks (live draws of a pictured cue) posted for cue `cue`. */
+  const fallbacks = (cue: number) =>
+    toAsset.flatMap((m) =>
+      m.t === 'job' && 'fallback' in m && m.fallback && m.job.kind === 'slide' && m.job.cueIndex === cue
+        ? [m.job as Extract<AssetJob, { kind: 'slide' }>]
+        : [],
+    );
+  return {
+    core,
+    hub,
+    link,
+    sent,
+    posts,
+    toRender,
+    toAsset,
+    render,
+    asset,
+    close,
+    cmds,
+    slideJobs,
+    pictureJobs,
+    fallbacks,
+    slots,
+    state,
+  };
+}
+
+/**
+ * B2 (ADR 0018): clip slide `slideId` pictured with the clip in its live set: its stored record says `live: [clip]`
+ * and the service lists a 1920 picture row of it (synthetic hash).
+ */
+function picturedClip(s: LiveState, slideId: string): LiveState {
+  const r = structuredClone(s.resolved!);
+  const slide = r.presentations.clips!.sections[0]!.slides.find((x) => x.id === slideId)!;
+  const clip = clipOf(slideId)!;
+  (slide as { prerender?: unknown }).prerender = { why: ['count'], live: [clip.objectId] };
+  const h = 'ab'.repeat(32);
+  r.prerenders = [{ presentationId: 'clips', slideId, key: h, size: 1920, file: h }];
+  return { ...s, resolved: r };
 }
 
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
@@ -272,6 +316,139 @@ describe('link worker: a clip playing inside its slide', () => {
     expect(jobs).toHaveLength(2);
     expect(jobs[1]!.refresh).toBe(true);
     expect(jobs[1]!.video).toEqual({ objectId: 'v1', slot: again[1]!.slot, gen: again[1]!.gen });
+    t.close();
+  });
+
+  // B2 deepen (plan §6, ADR 0018): a pictured slide whose clip is in its live set is composited only with a slot.
+  // When none is free at the GO the slide is drawn live with its poster; the slot that comes later is composited
+  // again IN PLACE (a re-draw of the cue on screen: no new GO, no stand-in over the slide), and the live draw that
+  // races the composite carries the slot too (never the poster-only scene again). A clip loaded again under a new
+  // generation makes the older composite stale: it is cancelled and composited again for the new generation.
+  it('B2: a pictured clip slide whose slot comes late is composited again in place, its live draw carries the slot, a new generation replaces the composite', async () => {
+    const t = setup({ pictures: true });
+    await t.core.start();
+    t.core.applyConfig(config(false));
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    for (const s of [t.slots[2]!, t.slots[3]!]) {
+      s.key = `md|x${s.id}`;
+      s.busyUntil = Date.now() + 60_000;
+    }
+    const cue = cueOf('c1');
+    await t.state(picturedClip(clipLive('c1'), 'c1'));
+    await tick(20);
+    expect(t.pictureJobs(cue), 'no slot: no composite (the live draw with its poster)').toEqual([]);
+    const first = t.slideJobs(cue);
+    expect(first).toHaveLength(1);
+    expect(first[0]!.video).toBeUndefined();
+    const slideKey = first[0]!.key;
+    // The poster slide is drawn and on screen.
+    t.asset.port2.postMessage({ t: 'done', layer: 1, key: slideKey, ms: 1 });
+    t.render.port2.postMessage({
+      t: 'held',
+      layers: [0, 1, 2, 3, 4].map((l) => ({ live: l === 1 ? slideKey : '', armed: '', queued: '' })),
+    });
+    await tick(20);
+    const mark = t.toAsset.length;
+    const renderMark = t.toRender.length;
+    t.slots[2]!.busyUntil = 0;
+    t.core.sync();
+    await tick(20);
+    const load = t.cmds('load').find((c) => c.key === key('c1'))!;
+    expect(load.slot).toBe(2);
+    const video = { objectId: 'v1', slot: 2, gen: load.gen };
+    const pics = t.pictureJobs(cue);
+    expect(pics, 'the composite, once the slot is held').toHaveLength(1);
+    expect(pics[0]!.draw?.video).toEqual(video);
+    const later = t.toAsset.slice(mark);
+    expect(
+      later.filter((m) => m.t === 'standIn'),
+      'a re-draw of the cue on screen: no stand-in',
+    ).toEqual([]);
+    const fb = t.fallbacks(cue);
+    expect(fb, 'the live draw racing the composite').toHaveLength(1);
+    expect(fb[0]!.key).toBe(slideKey);
+    expect(fb[0]!.video, 'the live draw carries the slot').toEqual(video);
+    expect(fb[0]!.refresh, 'drawn again in place over the poster scene').toBe(true);
+    // Nothing flips the slide layer away from the slide on screen before the composite is held.
+    const flips = t.toRender
+      .slice(renderMark)
+      .filter((m) => m.t === 'flipCue' || (m.t === 'flip' && m.layer === 1));
+    expect(flips).toEqual([]);
+    // The composite is held: it replaces the slide in place (the refresh fade, the slide layer only).
+    t.render.port2.postMessage({
+      t: 'pictureHeld',
+      layer: 1,
+      key: pics[0]!.key,
+      at: 0,
+      seq: 1,
+      slot: 'stack',
+      cue,
+      job: pics[0]!.job,
+      what: 'picture',
+    });
+    await tick(20);
+    const flip = t.toRender.findLast((m) => m.t === 'flipCue') as Extract<ToRender, { t: 'flipCue' }>;
+    expect(flip.layers).toEqual([{ layer: 1, key: pics[0]!.key }]);
+    expect(flip.fadeMs).toBe(REFRESH_FADE_MS);
+    // A new generation of the clip's slot: the composite drawn for the old one is stale.
+    const gen2 = load.gen + 1;
+    t.slots[2]!.gen = gen2;
+    const mark2 = t.toAsset.length;
+    t.core.sync();
+    await tick(20);
+    const again = t.pictureJobs(cue);
+    expect(again).toHaveLength(2);
+    expect(again[1]!.key).not.toBe(pics[0]!.key);
+    expect(again[1]!.draw?.video).toEqual({ ...video, gen: gen2 });
+    expect(t.toAsset.slice(mark2).some((m) => m.t === 'standIn')).toBe(false);
+    // Another generation before that composite is held: it is stale, so it is cancelled (its slot freed, Q151).
+    t.slots[2]!.gen = gen2 + 1;
+    const mark3 = t.toAsset.length;
+    t.core.sync();
+    await tick(20);
+    const third = t.pictureJobs(cue);
+    expect(third).toHaveLength(3);
+    expect(third[2]!.draw?.video).toEqual({ ...video, gen: gen2 + 1 });
+    expect(
+      t.toAsset.slice(mark3).some((m) => m.t === 'cancel' && m.keys.includes(again[1]!.key)),
+      'the composite made for the older generation is cancelled',
+    ).toBe(true);
+    t.close();
+  });
+
+  // B2 perf round 2 (plan §6 "how often a composite is re-made"): a composite is made once per clip slot generation.
+  // The armed clip slide's composite is drawn for the slot its clip was armed in; the GO keeps that slot and its
+  // generation (the clip is not loaded again), so the GO takes the armed composite: no second composite is made.
+  it('B2: the composite of an armed clip slide is made once: the GO keeps its slot and generation, no composite is made again', async () => {
+    const t = setup({ pictures: true });
+    await t.core.start();
+    t.core.applyConfig(config(false));
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const cue = cueOf('c1');
+    await t.state(picturedClip(clipLive('c3', null, { armed: cue }), 'c1'));
+    await tick(20);
+    const load = t.cmds('load').find((c) => c.key === key('c1'));
+    expect(load, 'the armed clip is loaded in a slot').toBeDefined();
+    t.core.onMediaEvent({ k: 'loaded', slot: load!.slot, key: load!.key });
+    await tick(20);
+    const armed = t.pictureJobs(cue);
+    expect(armed, 'the armed composite').toHaveLength(1);
+    expect(armed[0]!.draw?.video).toEqual({ objectId: 'v1', slot: load!.slot, gen: load!.gen });
+    // GO to the clip slide.
+    await t.state(picturedClip(clipLive('c1', {}, { at: Date.now(), seq: 6 }), 'c1'));
+    await tick(20);
+    t.core.sync();
+    await tick(20);
+    expect(
+      t.cmds('load').filter((c) => c.key === key('c1')),
+      'the clip is not loaded again',
+    ).toHaveLength(1);
+    const after = t.pictureJobs(cue);
+    expect(after, 'no composite is made again at the GO').toHaveLength(1);
     t.close();
   });
 

@@ -1053,6 +1053,8 @@ export function buildSlideCardContextMenu(args: {
   onMoveDown?: () => void;
   onSplit?: () => void;
   onMerge?: () => void;
+  /** B4: 'Split reveal into slides' (given only while SONG_TOOLS_ON and the slide has steps to make). */
+  onSplitReveal?: () => void;
   onResetToTheme?: () => void;
   onDelete: () => void;
 }): ContextMenuEntry[] {
@@ -1080,9 +1082,14 @@ export function buildSlideCardContextMenu(args: {
     { kind: 'separator' },
     args.onMoveUp && { label: 'Move slide up', disabled: readOnly, onSelect: args.onMoveUp },
     args.onMoveDown && { label: 'Move slide down', disabled: readOnly, onSelect: args.onMoveDown },
-    (args.onSplit || args.onMerge) && { kind: 'separator' as const },
+    (args.onSplit || args.onMerge || args.onSplitReveal) && { kind: 'separator' as const },
     args.onSplit && { label: 'Split lyrics', disabled: readOnly, onSelect: args.onSplit },
     args.onMerge && { label: 'Merge with next', disabled: readOnly, onSelect: args.onMerge },
+    args.onSplitReveal && {
+      label: 'Split reveal into slides',
+      disabled: readOnly,
+      onSelect: args.onSplitReveal,
+    },
     { kind: 'separator' },
     { label: 'Delete slide', danger: true, disabled: readOnly, onSelect: args.onDelete },
   ]);

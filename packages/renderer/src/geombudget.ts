@@ -1,4 +1,11 @@
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH, type Look, type SlideObject, type TextObject } from '@ordo/domain';
+import {
+  type ImageObject,
+  LOGICAL_HEIGHT,
+  LOGICAL_WIDTH,
+  type Look,
+  type SlideObject,
+  type TextObject,
+} from '@ordo/domain';
 import { CLAMP, clampLook, isClamped, keepClamped, num } from './clamp.ts';
 import { drawableContent } from './content.ts';
 import { drawnBounds } from './geom/bounds.ts';
@@ -18,6 +25,7 @@ import { geomFilesVersion, storedCost, storedGeometry } from './geom/stored.ts';
 import { hasPictureEffects, keepRoundMask, pictureShape, pictureTarget } from './picture.ts';
 import { decorFilesVersion } from './decor/files.ts';
 import { clampShapeObject, decorHooks, decorHooksGeneration } from './shape.ts';
+import { glyphPaintersGeneration } from './text/painterLoaders.ts';
 
 /*
  * A slide's drawing budget (design/27 §12 "drawing cost", §13), the same for every drawer: the outputs'
@@ -75,6 +83,23 @@ const copies = new WeakMap<SlideObject, { geom?: SlideObject; effects?: SlideObj
 /** Each legacy copy's original and what it leaves out (`legacyOf`). */
 const originals = new WeakMap<SlideObject, { original: SlideObject; part: LegacyPart }>();
 const rated = new WeakMap<SlideObject, { version: number; r: Rated; area: number }>();
+
+/** Whether a picture's reflection or inner shadow is drawn (B5 Part B: only while `PICTURE_FX_ON`, `pictureShape`). */
+function picturePlainFx(o: ImageObject): boolean {
+  const s = pictureShape(o);
+  return !!s && (!!s.reflection || !!s.innerShadow);
+}
+
+/** A picture as its effects weigh: without the reflection and inner shadow while they are not drawn. */
+function pictureFxOf(o: ImageObject): ImageObject {
+  if (!o.reflection && !o.innerShadow) return o;
+  const s = pictureShape(o);
+  const out = { ...o };
+  if (!s?.reflection) delete out.reflection;
+  else out.reflection = s.reflection;
+  if (!s?.innerShadow || !(s.innerShadow.color.a > 0)) delete out.innerShadow;
+  return out;
+}
 
 /**
  * An object as drawn past a budget (`withoutPart`): without its stored geometry and costly outline fields
@@ -139,9 +164,20 @@ export function rateDecorations(on: boolean): void {
   ratingSwitches++;
 }
 
-/** What a rating depends on besides the object: the files read, the decoration drawer, the switch. */
+/** What a rating depends on besides the object: the files read, the decoration drawer, the glyph painters, the switch. */
 function ratings(): number {
-  return geomFilesVersion() + decorFilesVersion() + decorHooksGeneration() + ratingSwitches;
+  return (
+    geomFilesVersion() +
+    decorFilesVersion() +
+    decorHooksGeneration() +
+    glyphPaintersGeneration() +
+    ratingSwitches
+  );
+}
+
+/** The generation the ratings are memoised in (`ratings`), for the tests that pin what raises it. */
+export function ratingsGeneration(): number {
+  return ratings();
 }
 
 /**
@@ -168,8 +204,8 @@ function ratedOf(o: SlideObject): { r: Rated; area: number } {
     // (`picture-effects.ts`), its soft edge paid once where the outputs prepare it (`pictureTarget`).
     if (c.type === 'shape' && g && (c.shadow || c.glow || c.softEdge))
       area = effectArea(c, drawnBounds(g, outlineOf(c)));
-    else if (c.type === 'image' && (c.shadow || c.softEdge))
-      area = effectArea(c, undefined, pictureTarget(c, 1) !== undefined);
+    else if (c.type === 'image' && (c.shadow || c.softEdge || picturePlainFx(c)))
+      area = effectArea(pictureFxOf(c), undefined, pictureTarget(c, 1) !== undefined);
   }
   const out = { version, r, area };
   rated.set(o, out);

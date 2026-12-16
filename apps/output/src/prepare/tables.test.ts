@@ -1,5 +1,5 @@
 import { DEFAULT_LYRIC_STYLE, LOOK_MAIN, type Look, type Slide, type TableCell } from '@ordo/domain';
-import { LEGACY_FONT_ENV, clampSlide } from '@ordo/renderer';
+import { FontResolver, LEGACY_FONT_ENV, clampSlide, installFontEnv } from '@ordo/renderer';
 import { clearTableCache, layoutTable } from '@ordo/renderer/table/index.ts';
 import { testMeasurer } from '@ordo/renderer/text/test-util.ts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -13,6 +13,7 @@ import { budgetMs } from '@ordo/domain/timing.test-util.ts';
  */
 
 afterEach(() => {
+  installFontEnv(LEGACY_FONT_ENV);
   setTableMeasurer(undefined);
   clearTableCache();
 });
@@ -124,5 +125,25 @@ describe('the table prepare step (M9)', () => {
     await expect(
       tableLayouts.run({ slides: [tableSlide(8, () => 'x')], scale: 1 }, cancelled),
     ).rejects.toThrow('cancelled');
+  });
+
+  it("B3: lays the tables out in the job's font scope, so the draw in that scope lays out nothing", async () => {
+    const resolver = new FontResolver();
+    installFontEnv(resolver);
+    const m = testMeasurer();
+    setTableMeasurer(m);
+    const slide = tableSlide(16, (i) => `cell ${i}`);
+    const o = clampSlide(slide).objects[0]!;
+    const log = { slices: 0, checks: 0 };
+    await tableLayouts.run({ slides: [slide], scale: 1, fontScope: 'deck-p' }, host(log));
+    const calls = m.calls;
+    // The draw of a slide of deck P runs in P's view (withFontScope): its layout is the one prepared.
+    expect(layoutTable(m, o as never, resolver.scoped('deck-p'))).toBeDefined();
+    expect(m.calls).toBe(calls);
+    // Without a scope the job lays out with the library's faces, as before.
+    await tableLayouts.run({ slides: [slide], scale: 1 }, host(log));
+    const after = m.calls;
+    expect(layoutTable(m, o as never, resolver)).toBeDefined();
+    expect(m.calls).toBe(after);
   });
 });
