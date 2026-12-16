@@ -130,6 +130,8 @@ function paintChecked(o: TextObject, sc: number): void {
   const runs = plan.glyphs.length + plan.bullets.length;
   paintRich(ctx, o, l, sc, LEGACY_FONT_ENV, { painter: WARP_PAINTER });
   let draws = 0;
+  // Every non-finite number, with its call (one assertion below: an `expect` a number costs more than the drawing).
+  const bad: string[] = [];
   for (const e of ctx.trace) {
     const op = e[1];
     if (op === 'fillText' || op === 'strokeText') draws++;
@@ -142,10 +144,12 @@ function paintChecked(o: TextObject, sc: number): void {
       op === 'moveTo' ||
       op === 'lineTo'
     )
-      for (const v of e.slice(2))
-        if (typeof v === 'number')
-          expect(Number.isFinite(v), `${String(op)} ${JSON.stringify(e)}`).toBe(true);
+      for (let i = 2; i < e.length; i++) {
+        const v = e[i];
+        if (typeof v === 'number' && !Number.isFinite(v)) bad.push(`${String(op)} ${JSON.stringify(e)}`);
+      }
   }
+  expect(bad).toEqual([]);
   expect(draws).toBeLessThanOrEqual(PASSES * perPass(runs));
 }
 
