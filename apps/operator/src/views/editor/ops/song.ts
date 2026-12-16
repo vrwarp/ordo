@@ -190,7 +190,12 @@ function ownSettings(s: Slide): boolean {
     s.prerender ||
     s.pptx ||
     s.imported ||
-    s.overrides?.length
+    s.overrides?.length ||
+    s.durationMs !== undefined ||
+    s.clearBackground !== undefined ||
+    s.draw !== undefined ||
+    s.cut?.length ||
+    s.scripture
   );
 }
 
@@ -202,7 +207,8 @@ function decor(s: Slide, lyric: TextObject): string {
 /**
  * Re-flow lyrics (design/27 §11 item 16): every section of a song joined and cut again every `n` lines (blank lines
  * stay with the lines before them). A section whose later slides carry anything of their own (notes, MIDI, a sound,
- * a strap, a background, a transition, hidden, a record, PowerPoint provenance, overrides) or other objects than the
+ * a strap, a background, a clear, an auto-advance time, a transition, hidden, a record, a draw choice, a kept bound's
+ * cut, a scripture source, PowerPoint provenance, overrides) or other objects than the
  * first slide's is SKIPPED, so nothing is lost; they are counted. So is a section with a slide in `opts.kept`: the
  * slides a service hides of this presentation (`serviceHiddenSlides`), which a re-cut would drop or fill with other
  * lines, showing them in that service. Writes `linesPerSlide`. Song kind only.

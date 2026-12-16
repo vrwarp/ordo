@@ -1,6 +1,7 @@
 import {
   DEFAULT_LYRIC_STYLE,
   firstText,
+  Slide as SlideSchema,
   hiddenParas,
   type Playlist,
   type Presentation,
@@ -284,6 +285,43 @@ describe('Re-flow lyrics', () => {
     expect(reflowSong(slidesP, 2).p).toBe(slidesP);
     expect(reflowSong(p, 0).p).toBe(p);
     expect(reflowSong(p, 13).p).toBe(p);
+  });
+
+  it('skips a section whose later slide has any stored field of its own: every Slide field, auto-advance, clear and draw included (closing review)', () => {
+    // One value per Slide field a later slide can carry; its id, objects and lyric object are what a re-flow re-cuts.
+    const own: Record<string, Partial<Slide>> = {
+      backgroundMediaId: { backgroundMediaId: 'm1' },
+      clearBackground: { clearBackground: true },
+      durationMs: { durationMs: 8000 },
+      notes: { notes: 'keep me' },
+      bottomThirdText: { bottomThirdText: 'strap' },
+      overrides: { overrides: ['x'] },
+      hidden: { hidden: true },
+      transition: { transition: { kind: 'cut' } as Slide['transition'] },
+      pptx: { pptx: {} as Slide['pptx'] },
+      imported: { imported: {} as Slide['imported'] },
+      scripture: {
+        scripture: { ref: {}, text: 't', fetchedAt: 'x', provider: 'p' } as unknown as Slide['scripture'],
+      },
+      audio: { audio: {} as Slide['audio'] },
+      midiCues: { midiCues: [{}] as unknown as Slide['midiCues'] },
+      midi: { midi: {} as Slide['midi'] },
+      prerender: { prerender: {} as Slide['prerender'] },
+      draw: { draw: 'live' },
+      cut: { cut: ['line'] },
+    };
+    const recut = new Set(['id', 'objects', 'lyricObjectId']);
+    expect(
+      Object.keys(SlideSchema.shape)
+        .filter((k) => !recut.has(k))
+        .sort(),
+    ).toEqual(Object.keys(own).sort());
+    for (const [field, extra] of Object.entries(own)) {
+      const p = pres([sl('a', 'One'), sl('b', 'Two'), sl('c', 'Three', extra)]);
+      const { p: out, skipped } = reflowSong(p, 4);
+      expect({ field, skipped }).toEqual({ field, skipped: 1 });
+      expect(out.sections[0]!.slides).toEqual(p.sections[0]!.slides);
+    }
   });
 
   it('keeps as it is a section one of whose slides a service hides (hiddenSlides), first slide included', () => {
