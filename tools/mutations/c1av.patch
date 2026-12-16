@@ -3,15 +3,15 @@ Run: pnpm mutate c1av -- npx vitest run apps/output/src/link-core.test.ts
 Expect: apps/output/src/link-core\.test\.ts > link worker core: B1 pictures \(C1\) > keeps the picture, fallback and stand-in jobs of the live and armed cues across syncs
 
 diff --git a/apps/output/src/picture-link.ts b/apps/output/src/picture-link.ts
-index 0808e33..0d430ea 100644
+index f237bb8..327d315 100644
 --- a/apps/output/src/picture-link.ts
 +++ b/apps/output/src/picture-link.ts
-@@ -358,7 +358,7 @@ export class PictureLink implements PictureClient {
+@@ -359,7 +359,7 @@ export class PictureLink implements PictureClient {
          // The flip of the cue on screen was acked by the base path: the next cue may be armed (D4).
          this.liveAcked = true;
        }
 -    } else if (e.s.fallbackKey !== s.fallbackKey || e.s.pictureKey !== s.pictureKey) {
 +    } else if (e.s !== s) {
        // A key change of the cue on screen is a re-draw: the old content stays until the new one is held. A picture
-       // job of the older key not held yet is stale (B2: a composite made for another clip slot): cancelled.
-       if (e.picJob && e.s.pictureKey !== s.pictureKey && !this.stack.has(e.s.pictureKey)) {
+       // job of the older key not held yet is stale (B2: a composite made for another clip slot): cancelled. A B1
+       // picture's older job is left to run, as in 0.13.0.
