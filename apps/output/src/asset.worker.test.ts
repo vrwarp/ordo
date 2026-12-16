@@ -1093,6 +1093,41 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
     expect(glyphs).toBe(1);
   });
 
+  it("a live draw never makes a bent text's picture inline: it copies one made ahead, or draws the text directly (perf-4)", async () => {
+    let glyphs = 0;
+    const painter = {
+      ...PLAIN_PAINTER,
+      kind: 'warp' as const,
+      pictured: () => true,
+      glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+        if ((a[0] as { canvas?: unknown }).canvas) glyphs++;
+        PLAIN_PAINTER.glyphs(...a);
+      },
+    };
+    offs.push(registerGlyphPainter('warp', (o) => o.warp !== undefined, painter));
+    offs.push(() => spriteCache.clear('warp'));
+    spriteCache.clear('warp');
+    const made = warpPicturesMade();
+    // Two GOs to the slide, never armed: the first draw marks the object, the second finds the mark and no picture.
+    for (const key of ['sl|wa-go1', 'sl|wa-go2']) {
+      const live = await answerOf(
+        slideJob({ slide: warped('wa-go'), images: {}, video: undefined, key }),
+        'live',
+      );
+      expect(live.reply).toMatchObject({ t: 'done' });
+    }
+    // Both drew the text directly (one paint each); neither made a picture (a bounds pass, a raster and a copy more).
+    expect(warpPicturesMade() - made).toBe(0);
+    expect(glyphs).toBe(2);
+    // The armed draw after them makes it (ahead, in its prepare step), as before.
+    const armed = await answerOf(
+      slideJob({ slide: warped('wa-go'), images: {}, video: undefined, key: 'sl|wa-go3' }),
+      'armed',
+    );
+    expect(armed.reply).toMatchObject({ t: 'done' });
+    expect(warpPicturesMade() - made).toBe(1);
+  });
+
   it('a load that never settles (a stalled chunk fetch): the job draws the text flat after PAINTER_WAIT_MS, and the next one does not wait again', async () => {
     offs.push(registerGlyphPainterLoader('warp', () => new Promise<never>(() => undefined)));
     const answer = async (key: string) => {

@@ -54,6 +54,24 @@ const INK_PAD_EM = 0.08;
 /** Device px added around the bounds (anti-aliasing). */
 const AA_PX = 2;
 
+/** False inside `drawWithoutMakingPictures`: a draw copies pictures it finds and makes none. */
+let makeInline = true;
+
+/**
+ * Runs `fn` (a draw that must be done now: an output's live job, a GO's hurried or rushed one) so that it copies the
+ * pictures it finds but makes none: an object without one is drawn directly, never pictured inline (a bounds pass, a
+ * raster and a copy more than its direct paint, on the GO's path). Its mark stays, so a later draw makes it.
+ */
+export function drawWithoutMakingPictures<T>(fn: () => T): T {
+  const was = makeInline;
+  makeInline = false;
+  try {
+    return fn();
+  } finally {
+    makeInline = was;
+  }
+}
+
 /** Contexts that only make pictures ahead of a draw (`picturesAhead`): nothing is drawn on them. */
 const ahead = new WeakSet<object>();
 
@@ -387,6 +405,8 @@ function pictureOf(
       spriteCache.mark('warp', base);
       return false;
     }
+    // A draw that must be done now never makes one (`drawWithoutMakingPictures`).
+    if (!early && !makeInline) return false;
     if (b === undefined) {
       b =
         paintedBounds(ctx, { a: t.a, b: t.b, c: t.c, d: t.d, e: t.e - ox, f: t.f - oy }, undefined, paint) ??

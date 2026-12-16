@@ -224,7 +224,13 @@ const RECORDED = {
   // stored a reflection. Recorded on dp/E.
   // Merged with track T's WordArt pictures and track F's per-deck faces (deepen round 2 integration): each side's
   // same-pixel note stands; the merged digest is recorded at version 1.
-  digest: 'cfd26b4904a618c796f6aba40629c891ad896e7b917e0ad25f84c13649c54c51',
+  // Deepen round 2 review fixes (perf-3, perf-4; same pixels, PRERENDER_VERSION unchanged): text/pictures.ts adds
+  // `drawWithoutMakingPictures` (re-exported by text2d.ts), which only an output's live, hurried or rushed draw runs
+  // under: it copies a picture it finds and makes none, drawing the object directly instead. A bake never runs under
+  // it, and the bake's prepare step no longer makes WordArt pictures ahead (apps/output prepare `pictures`, outside
+  // these sources), so a bake draws each bent text directly, as the WordArt note above says its first draw does. Only
+  // a text object with a `warp` is concerned, and no released build stored one.
+  digest: '1bf813c6fa0910a96690e54df21ce8799ca00cff0e74d3c41fd976cef70ce129',
 };
 
 /** The source without comments and layout. */

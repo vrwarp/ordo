@@ -57,6 +57,13 @@ export interface PrepareHost {
    * through it needs no timer; absent (the bake, the thumbnail worker), a step looks every `PAINTER_POLL_MS`.
    */
   until?(p: Promise<unknown>): Promise<boolean>;
+  /**
+   * Whether the job makes each bent text's picture ahead (`prepareTextPictures`): an output's slide, armed, late and
+   * warm jobs, whose slide is drawn again (a GO's draw copies the picture). Absent: never (a one-shot draw, the
+   * bake's, a thumbnail's, the warm-up of the units of slides further on: the picture would cost a bounds pass, a
+   * raster and a copy more than drawing the text, and sit in the sprite cache for a draw that does not come).
+   */
+  pictures?: boolean;
 }
 
 /** What is about to be drawn: the slides of the job (the slide, and the next one a look shows). */
@@ -205,7 +212,7 @@ export const shapeDrawers: PrepareStep = {
     if (glyphPaintersWarmable(objects)) await host.slice(() => warmGlyphPainters(objects));
     // WordArt pictured ahead (deepen round 2): each bent text drawn into its picture in a turn of its own, so the
     // slide's draw copies it. A job that must draw now makes none (its draw draws the text directly, as before).
-    if (!textPicturesWanted(objects)) return undefined;
+    if (!host.pictures || !textPicturesWanted(objects)) return undefined;
     for (const o of objects) {
       host.check();
       if (host.hurried?.()) return undefined;

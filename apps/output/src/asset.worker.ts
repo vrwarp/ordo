@@ -31,6 +31,7 @@ import {
   contextMetrics,
   coversFrame,
   drawSprite,
+  drawWithoutMakingPictures,
   effectsMade,
   effectWork,
   heavySlide,
@@ -1130,7 +1131,11 @@ function jobHost(steps: Steps, key?: string, live = false): PrepareHost {
     slice: (fn) => steps.slice(fn, 'prepare'),
     check: () => steps.check(),
     ...(key !== undefined
-      ? { hurried: () => live || hurried.has(key) || rushed.has(key), until: (p) => untilWoken(key, p) }
+      ? {
+          hurried: () => live || hurried.has(key) || rushed.has(key),
+          until: (p) => untilWoken(key, p),
+          pictures: true,
+        }
       : {}),
   };
 }
@@ -1949,8 +1954,11 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         inDrawTurn(() => {
           const before = effectWork();
           // B3: a slide of a deck with embedded faces measures and draws with them (its synchronous turn only).
+          // perf-4: a draw that must be done now (live, hurried, rushed) copies the WordArt pictures made ahead but
+          // makes none inline: an object without one is drawn directly.
+          const now = role === 'live' || hurried.has(job.key) || rushed.has(job.key);
           const d = withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
-            timed(timing, draw),
+            timed(timing, now ? () => drawWithoutMakingPictures(draw) : draw),
           );
           // D2-1: whether its WordArt was drawn flat, read in the same turn as the draw (a painter can land between
           // turns): its re-draws keep it so while it is shown (`flatShown`).

@@ -466,7 +466,7 @@ describe('the shape drawers step: WordArt pictured ahead (B3 WordArt, deepen rou
     pictured();
     const made = warpPicturesMade();
     const log: string[] = [];
-    await shapeDrawers.run({ slides: [slide], scale: 2 }, host({}, log));
+    await shapeDrawers.run({ slides: [slide], scale: 2 }, { ...host({}, log), pictures: true });
     expect(warpPicturesMade() - made).toBe(2);
     // On the frame of the job's scale (3840 x 2160): the last one's rect lies on it.
     const r = lastWarpPicture()!;
@@ -477,6 +477,15 @@ describe('the shape drawers step: WordArt pictured ahead (B3 WordArt, deepen rou
     expect(log.filter((e) => e === 'slice').length).toBe(2);
   });
 
+  it('a one-shot draw (the bake, a thumbnail, the units warm-up: a host without `pictures`) makes no picture (perf-3)', async () => {
+    pictured();
+    const made = warpPicturesMade();
+    const log: string[] = [];
+    await shapeDrawers.run({ slides: [slide], scale: 2 }, host({}, log));
+    expect(warpPicturesMade()).toBe(made);
+    expect(log).not.toContain('slice');
+  });
+
   it('a job that must draw now (hurried: a GO) makes no picture: its draw draws the text directly', async () => {
     pictured();
     // The painter is there already (loaded by an earlier job).
@@ -484,7 +493,10 @@ describe('the shape drawers step: WordArt pictured ahead (B3 WordArt, deepen rou
     spriteCache.clear('warp');
     const made = warpPicturesMade();
     const log: string[] = [];
-    await shapeDrawers.run({ slides: [slide], scale: 1 }, { ...host({}, log), hurried: () => true });
+    await shapeDrawers.run(
+      { slides: [slide], scale: 1 },
+      { ...host({}, log), pictures: true, hurried: () => true },
+    );
     expect(warpPicturesMade()).toBe(made);
     expect(log).not.toContain('slice');
   });

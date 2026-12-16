@@ -59,6 +59,7 @@ import { firstStrong, hasStrongRtl } from './text/bidi.ts';
 import { LEGACY_FONT_ENV, currentFontEnv } from './text/fonts.ts';
 import { glyphPainterFor } from './text/paint.ts';
 import { picturesAhead } from './text/pictures.ts';
+export { drawWithoutMakingPictures } from './text/pictures.ts';
 import { metricsInk } from './text/measure.ts';
 import { BAND_MIN_FONT_SCALE, bandObject, drawRichText, isRichText } from './text/rich.ts';
 import type { Ink } from './text/types.ts';
