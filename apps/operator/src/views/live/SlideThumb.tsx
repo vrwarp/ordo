@@ -32,6 +32,8 @@ export type SlideSectionBand = {
 /** A slide thumbnail rendered by the worker, with a text fallback until it arrives. */
 export const SlideThumb = memo(function SlideThumb(props: {
   slide?: Slide;
+  /** The slide's presentation: its deck-embedded faces draw the thumbnail (B3 embedded fonts). */
+  presentationId?: string;
   isSong: boolean;
   bgMediaId?: string;
   media: (id: string) => Media | undefined;
@@ -55,7 +57,14 @@ export const SlideThumb = memo(function SlideThumb(props: {
   const bg = props.bgMediaId ? stillHash(props.media(props.bgMediaId)) : undefined;
   const url = useThumb(
     props.slide,
-    { isSong: props.isSong, bg, media: props.media, look: props.look, width: props.width >= 260 ? 480 : 320 },
+    {
+      isSong: props.isSong,
+      bg,
+      media: props.media,
+      look: props.look,
+      width: props.width >= 260 ? 480 : 320,
+      ...(props.presentationId ? { presentationId: props.presentationId } : {}),
+    },
     visible,
   );
   const isTransparent = !bg && props.isSong;

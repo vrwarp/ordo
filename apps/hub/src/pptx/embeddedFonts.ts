@@ -81,15 +81,49 @@ async function refsOf(a: EmbeddedFontsArgs): Promise<EmbeddedFontRef[]> {
 }
 
 /**
+ * The faces an import decoded, not written yet (`stageEmbeddedFonts`): what its slides are measured with, and what it
+ * writes as the presentation's scoped faces only if its work is kept.
+ */
+export type StagedFaces = {
+  /**
+   * The faces the import measures with: those this run decoded (ids `staged:<n>`, files stored, no row yet), and the
+   * rows an earlier import stored that a passing failure of this run keeps.
+   */
+  readonly faces: Font[];
+  /**
+   * Write the decoded faces as the presentation's scoped faces and drop its other scoped faces (as a re-import of the
+   * deck), and say so in the log: the presentation's scoped faces after it. A presentation in the live session keeps
+   * its faces as they are (nothing written or dropped). The rows are written before the first await.
+   */
+  commit(): Promise<Font[]>;
+  /** The work is not kept (a re-import not saved): no row changes; the files this run stored and no row names go. */
+  discard(): Promise<void>;
+};
+
+/**
  * Import the deck's embedded faces for `presentationId`: the presentation's scoped faces after the import (the rows
  * written, and those an earlier import stored for a face this run could not decode for a passing reason); its other
- * earlier scoped faces are dropped, as a re-import of the deck.
+ * earlier scoped faces are dropped, as a re-import of the deck. `stageEmbeddedFonts` then `commit`.
  */
 export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]> {
+  return (await stageEmbeddedFonts(a)).commit();
+}
+
+/**
+ * Decode the deck's embedded faces for `presentationId` without writing a row (B3 deepen: a re-import, a Reset slide
+ * or a Make shapes editable that is then not saved must leave the deck's faces as they were). The files are stored
+ * (content-addressed); the caller commits the faces with its save or discards them.
+ */
+export async function stageEmbeddedFonts(a: EmbeddedFontsArgs): Promise<StagedFaces> {
+  const unchanged = (faces: Font[]): StagedFaces => ({
+    faces,
+    commit: async () => a.lib.scopedFonts(a.presentationId),
+    discard: async () => {},
+  });
   // A live presentation's faces are on the outputs' manifest: nothing replaces or drops them during the service.
   if (a.locked?.(a.presentationId)) {
     a.log('info', 'embedded faces left as they are: the presentation is in the live session');
-    return a.lib.scopedFonts(a.presentationId);
+    return unchanged(a.lib.scopedFonts(a.presentationId));
   }
   let refs: EmbeddedFontRef[];
   try {
@@ -97,12 +131,9 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
   } catch (e) {
     if (a.signal.aborted) throw e;
     a.log('warn', `embedded fonts not read: ${logSafe(errorMessage(e), 200)}`);
-    return [];
+    return { ...unchanged([]), commit: async () => [] };
   }
-  if (!refs.length) {
-    await dropScopedFaces(a, a.presentationId, new Set());
-    return [];
-  }
+  if (!refs.length) return commitLater(a, [], [], () => undefined);
   if (refs.length > PPTX_LIMITS.fonts) {
     a.log(
       'warn',
@@ -123,9 +154,14 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
   });
   const bound = a.decodedBytes ?? EMBEDDED_FONT_LIMITS.decodedBytes;
   let decoded = 0;
-  const written: Font[] = [];
-  const notUsed = (r: EmbeddedFontRef, why: string) =>
+  const staged: Font[] = [];
+  // Why faces were not used this run, by reason code (the summary line when none is).
+  const reasons = new Map<string, number>();
+  const notUsed = (r: EmbeddedFontRef, why: string) => {
+    const code = why.replace(/ \(.*$/, '');
+    reasons.set(code, (reasons.get(code) ?? 0) + 1);
     a.log('info', `embedded face ${logSafe(r.typeface, 100)} (${r.slot}) not used: ${why}`);
+  };
   // The rows an earlier import stored, and those of them a passing failure of this run keeps.
   const before = a.lib.scopedFonts(a.presentationId);
   const kept: Font[] = [];
@@ -189,7 +225,8 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
       }
       decoded += out.ttf.length;
       const ref = await a.store.putBytes(out.ttf, { ext: 'ttf', mime: 'font/ttf', dir: 'fonts' });
-      const font = a.lib.upsertFont({
+      staged.push({
+        id: `staged:${staged.length}`,
         family: r.typeface,
         ...SLOT_FACE[r.slot],
         file: ref,
@@ -197,20 +234,78 @@ export async function importEmbeddedFonts(a: EmbeddedFontsArgs): Promise<Font[]>
         scope: a.presentationId,
         embed: { fsType: out.fsType, subset: out.subset },
       });
-      a.lib.emit([{ kind: 'font', id: font.id, entity: font }]);
-      written.push(font);
     }
   };
-  await Promise.all(Array.from({ length: EMBEDDED_FONT_LIMITS.concurrent }, work));
-  const keep = new Set(written.map((f) => f.id));
-  const still = kept.filter((f) => !keep.has(f.id));
-  for (const f of still) keep.add(f.id);
-  await dropScopedFaces(a, a.presentationId, keep);
-  a.log(
-    'info',
-    `${written.length} embedded face(s) used${still.length ? `, ${still.length} kept from an earlier import` : ''}`,
-  );
-  return [...written, ...still];
+  try {
+    await Promise.all(Array.from({ length: EMBEDDED_FONT_LIMITS.concurrent }, work));
+  } catch (e) {
+    await releaseUnnamed(a, staged);
+    throw e;
+  }
+  const still = kept.filter((f) => !staged.some((s) => sameFace(s, f)));
+  const why = [...reasons].map(([code, n]) => (n > 1 ? `${code} ×${n}` : code)).join(', ');
+  return commitLater(a, staged, still, (n) => {
+    // Every face failed: said plainly, with the reasons, in the import report (a warning).
+    if (!n && !still.length)
+      return {
+        level: 'warn',
+        line: `the deck's ${refs.length} embedded face(s) could not be used (${logSafe(why, 160)}): its text is drawn with the library's faces`,
+      };
+    const notUsedCount = [...reasons.values()].reduce((x, y) => x + y, 0);
+    return {
+      level: 'info',
+      line:
+        `${n} embedded face(s) used` +
+        (still.length ? `, ${still.length} kept from an earlier import` : '') +
+        (notUsedCount ? `, ${notUsedCount} not used (${logSafe(why, 120)})` : ''),
+    };
+  });
+}
+
+const sameFace = (a: Font, b: Font) =>
+  a.family === b.family && a.weight === b.weight && a.style === b.style && !b.unicodeRange;
+
+/** The files of `faces` that no row names any more, released (a staged face that was never written). */
+async function releaseUnnamed(a: { store: Store }, faces: readonly Font[]): Promise<void> {
+  for (const h of new Set(faces.map((f) => f.file.hash))) await a.store.release(h);
+}
+
+function commitLater(
+  a: EmbeddedFontsArgs,
+  staged: Font[],
+  still: Font[],
+  line: (written: number) => { level: 'info' | 'warn'; line: string } | undefined,
+): StagedFaces {
+  let settled = false;
+  return {
+    faces: [...staged, ...still],
+    async commit() {
+      if (settled) return a.lib.scopedFonts(a.presentationId);
+      settled = true;
+      if (a.locked?.(a.presentationId)) {
+        a.log('info', 'embedded faces left as they are: the presentation is in the live session');
+        await releaseUnnamed(a, staged);
+        return a.lib.scopedFonts(a.presentationId);
+      }
+      const written: Font[] = [];
+      for (const { id: _id, ...face } of staged) {
+        const font = a.lib.upsertFont(face);
+        a.lib.emit([{ kind: 'font', id: font.id, entity: font }]);
+        written.push(font);
+      }
+      const keep = new Set([...written, ...still].map((f) => f.id));
+      const stillThere = still.filter((f) => a.lib.getFont(f.id));
+      await dropScopedFaces(a, a.presentationId, keep);
+      const said = line(written.length);
+      if (said) a.log(said.level, said.line);
+      return [...written, ...stillThere];
+    },
+    async discard() {
+      if (settled) return;
+      settled = true;
+      await releaseUnnamed(a, staged);
+    },
+  };
 }
 
 /**

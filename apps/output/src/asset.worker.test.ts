@@ -50,7 +50,7 @@ import { OpfsStore } from '@ordo/cache';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
-import { PAINTER_WAIT_MS } from './prepare/index.ts';
+import { PAINTER_WAIT_MS, registerPrepareStep } from './prepare/index.ts';
 
 /**
  * The asset worker with fakes (design/27 §7.2, SCENE.md item E): its global scope, OffscreenCanvas,
@@ -932,6 +932,34 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     expect(live.msg?.role, "O84: the live job's content carries its role").toBe('live');
     expect(unitWork()).toEqual(after);
     expect(unitCopies(live.msg!.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
+  });
+
+  it('B3: geometry units draw no text, so one unit serves every font scope (its key names none)', async () => {
+    const s = busy('scope-units', 53.5625);
+    const units = unitsOf(s);
+    expect(units.length).toBeGreaterThan(0);
+    // What a unit draws is a shape: no text field, so no face can change its pixels.
+    for (const u of units) {
+      expect(u.drawn.type).toBe('shape');
+      expect(JSON.stringify(u.drawn)).not.toMatch(/"(text|runs|cells)"/);
+    }
+    const before = unitWork();
+    const a = await runAs(
+      slideJob({ slide: s, images: {}, video: undefined, key: 'sl|scope-units-a', fontScope: 'A' }),
+      'armed',
+    );
+    expect(unitWork().made - before.made).toBe(units.length);
+    const after = unitWork();
+    const b = await runAs(
+      slideJob({ slide: s, images: {}, video: undefined, key: 'sl|scope-units-b', fontScope: 'B' }),
+      'armed',
+    );
+    expect(unitWork()).toEqual(after);
+    for (const r of [a, b]) {
+      const copies = unitCopies(r.msg!.bitmap as unknown as FakeBitmap);
+      expect(copies).toHaveLength(units.length);
+      for (const c of copies) expect(c.ops.filter((o) => o.startsWith('text:'))).toEqual([]);
+    }
   });
 
   it('a warm job makes the next cue’s units, kept pinned: arming it then makes none', async () => {
@@ -2430,6 +2458,65 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
     const after = unitWork();
     await runAs(crowdedJob(s, 'sl|scope-c', { fontScope: 'C' }), 'armed');
     expect(unitWork()).toEqual(after);
+  });
+
+  it("B3: the prepare steps (the table layouts) run with the slide's font scope, on every path", async () => {
+    const seen: (string | undefined)[] = [];
+    const off = registerPrepareStep({
+      name: 'scope probe',
+      async run(job) {
+        seen.push(job.fontScope);
+        return undefined;
+      },
+    });
+    try {
+      // A plain slide job, a crowded one (its frame split), a warm job and a unit warm-up.
+      await runAs(
+        slideJob({
+          slide: textSlide('plain-scope', 3),
+          images: {},
+          video: undefined,
+          key: 'sl|ps',
+          fontScope: 'P',
+        }),
+        'armed',
+      );
+      await runAs(crowdedJob(textSlide('crowd-scope2', 260), 'sl|cs', { fontScope: 'Q' }), 'armed');
+      replies.length = 0;
+      send({
+        t: 'warm',
+        warm: {
+          key: 'wm|scope',
+          slide: textSlide('warm-scope', 3),
+          look: LOOK_MAIN,
+          images: {},
+          fontScope: 'R',
+        },
+      });
+      await vi.waitFor(() => expect(replies.find((r) => r.t === 'warmed')).toBeDefined());
+      replies.length = 0;
+      send({
+        t: 'warmUnits',
+        warm: {
+          key: 'wu|scope2',
+          slides: [{ cueIndex: 1, slide: textSlide('wu-scope', 260), fontScope: 'S' }],
+          look: LOOK_MAIN,
+        },
+      });
+      await vi.waitFor(() =>
+        expect(replies.find((r) => r.t === 'unitsWarmed' && r.stopped === 'done')).toBeDefined(),
+      );
+      // Without a scope: none (the library's faces).
+      await runAs(
+        slideJob({ slide: textSlide('plain-none', 3), images: {}, video: undefined, key: 'sl|pn' }),
+        'armed',
+      );
+      for (const want of ['P', 'Q', 'R', 'S']) expect(seen, want).toContain(want);
+      expect(seen.at(-1)).toBeUndefined();
+      expect(new Set(seen)).toEqual(new Set(['P', 'Q', 'R', 'S', undefined]));
+    } finally {
+      off();
+    }
   });
 });
 

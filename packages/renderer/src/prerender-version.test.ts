@@ -173,7 +173,13 @@ const RECORDED = {
   // area's), cuts them by their drawn width with up to 512 a glyph (12 left 100 px slices with steps at their seams
   // on a short word stretched across a wide box), and skips a grapheme wholly off the canvas. Warped text only, as
   // above.
-  digest: 'fa90f812272701b573e850c8ea1690bf33c5a4e42da9c7414507183c6ba0a682',
+  // B3 embedded fonts deepen, PrepareJob.fontScope (same pixels, PRERENDER_VERSION unchanged): bakeJob.ts passes the
+  // job's `fontScope` to the prepare steps, so the table layouts are measured in the deck's scoped view, the
+  // environment the scoped bake draws with. Before, the draw laid those tables out again itself in that same view
+  // (the layout is kept per environment), so the layout, and every pixel, is the one it was. Recorded on dc/F.
+  // Integrator, deepen round 1: the merged digest of dc/T and dc/F (each as described above), recorded after the
+  // merge at the same version.
+  digest: 'cd787a7fcc4a0df4d8e7cf2f875eeba5280e0d71498c313c4ec54605b12bd8fa',
 };
 
 /** The source without comments and layout. */

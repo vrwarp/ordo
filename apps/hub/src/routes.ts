@@ -749,12 +749,20 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     const p = validate(PresentationBody, { ...body, id: body.id || newId(), rev: 1 });
     if (lib.presentations.get(p.id)) throw conflict(`Presentation ${p.id} already exists`);
     refuseFields(req, () => presentationRefusal(undefined, p));
-    const keys = await hub.prerenderKeys.keysFor(p);
-    const saved = lib.savePresentation(p, { create: true, by: by(req), keys });
-    lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
-    // A duplicate (`?copyOf=<id>`, B3): the source's deck-embedded faces are the copy's too (same files).
+    // A duplicate (`?copyOf=<id>`, B3): the source's deck-embedded faces are the copy's too (same files). They are
+    // copied before the keys are made, so the copy's first keys already count them (never a library-only key that
+    // the keys job would only replace later); a save that then fails takes them away again.
     const copyOf = (req.query as Record<string, unknown>).copyOf;
-    if (typeof copyOf === 'string' && copyOf && copyOf !== saved.id) hub.fonts.copyScoped(copyOf, saved.id);
+    if (typeof copyOf === 'string' && copyOf && copyOf !== p.id) hub.fonts.copyScoped(copyOf, p.id);
+    let saved: Presentation;
+    try {
+      const keys = await hub.prerenderKeys.keysFor(p);
+      saved = lib.savePresentation(p, { create: true, by: by(req), keys });
+    } catch (e) {
+      if (!lib.presentations.get(p.id)) await hub.fonts.dropScoped(p.id);
+      throw e;
+    }
+    lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
     return reply.code(201).send(saved);
   });
   route('PUT', '/presentations/:id', 'edit', 'light', async (req) => {

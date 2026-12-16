@@ -51,6 +51,31 @@ export class FontService {
     this.log = log;
     jobs.register<{ family: string }>('font-google', (ctx) => this.googleJob(ctx));
     this.bundled = cfg.fontsDir ? this.registerBundled(cfg.fontsDir) : Promise.resolve(undefined);
+    this.orphansDropped = this.dropOrphanScoped();
+  }
+
+  /** The start-up sweep of deck-embedded faces whose presentation is gone (`dropOrphanScoped`). Never rejects. */
+  readonly orphansDropped: Promise<number>;
+
+  /**
+   * Drop the deck-embedded faces whose presentation no longer exists, and release their files when nothing else
+   * names them (B3 fonts). Run once at start, before any job: no import is under way then, so a scoped row without
+   * its presentation is left over from a build before 0.14 that deleted the presentation without knowing its faces
+   * (a rollback, then this build again), or from an import cut short by a stop. The rows go synchronously; the
+   * files are released after. Whatever ORDO_EMBEDDED_FONTS says: the rows are the presentations'.
+   */
+  private async dropOrphanScoped(): Promise<number> {
+    const gone = this.lib.allFonts().filter((f) => f.scope && !this.lib.presentations.has(f.scope));
+    if (!gone.length) return 0;
+    for (const f of gone) this.lib.deleteFont(f.id);
+    this.lib.emit(gone.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
+    this.log.info({ faces: gone.length }, 'deck-embedded faces of deleted presentations dropped');
+    try {
+      for (const h of new Set(gone.map((f) => f.file.hash))) await this.store.release(h);
+    } catch (e) {
+      this.log.warn({ err: (e as Error).message }, 'files of dropped deck-embedded faces not released');
+    }
+    return gone.length;
   }
 
   /**

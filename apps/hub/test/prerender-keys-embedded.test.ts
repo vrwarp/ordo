@@ -104,4 +104,39 @@ describe('keys at save with deck-embedded faces (B3)', () => {
     await ed.json<Presentation>(`/presentations/${p.id}`, { method: 'PUT', json: { ...p, title: 'x' } });
     expect(keyRow(p.id)).toBe(libraryOnly(f.full, f.standIn.prerender!.live));
   });
+
+  it('a duplicate (?copyOf) gets its source’s faces and, from its first save, the key with its own scope', async () => {
+    hub = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
+    const ed = await login(hub.url, EDIT_PIN);
+    face(DEFAULT_FONT, 'a'.repeat(64));
+    const f = fullOf();
+    await uploadSlideFile(ed, f.pages);
+    const p = await ed.json<Presentation>('/presentations', {
+      method: 'POST',
+      json: presentationOf([f.standIn]),
+    });
+    face(DEFAULT_FONT, 'd'.repeat(64), p.id);
+    const src = await ed.json<Presentation>(`/presentations/${p.id}`, {
+      method: 'PUT',
+      json: { ...p, title: 'x' },
+    });
+    const live = f.standIn.prerender!.live;
+    expect(keyRow(p.id)).toBe(prerenderKey(pictureSource(f.full, live, inputs(p.id))));
+    const copy = await ed.json<Presentation>(`/presentations?copyOf=${p.id}`, {
+      method: 'POST',
+      json: { ...src, id: 'copy-keys', rev: 1, title: 'Copy' },
+    });
+    // The save itself writes the key with the copy's own scope: the faces are copied before its keys are made, so
+    // no library-only key of the copy exists, not even until the keys job settles.
+    const rows = () =>
+      hub!.db.prepare(`SELECT key FROM prerender_keys WHERE presentation_id = ?`).all(copy.id) as {
+        key: string;
+      }[];
+    const want = prerenderKey(pictureSource(f.full, live, inputs(copy.id)));
+    expect(want).not.toBe(libraryOnly(f.full, live));
+    expect(rows().map((r) => r.key)).toEqual([want]);
+    await hub.prerenderKeys.idle();
+    expect(rows().map((r) => r.key)).toEqual([want]);
+    expect(hub.lib.scopedFonts(copy.id)).toHaveLength(1);
+  });
 });

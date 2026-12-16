@@ -1,5 +1,5 @@
 import type { ShapeObject } from '@ordo/domain';
-import { type Measurer, clampSlide, currentFontEnv, measurerFor } from '@ordo/renderer';
+import { type Measurer, clampSlide, currentFontEnv, measurerFor, withFontScope } from '@ordo/renderer';
 import { type PrepareStep, registerPrepareStep } from './index.ts';
 
 /*
@@ -7,7 +7,7 @@ import { type PrepareStep, registerPrepareStep } from './index.ts';
  * cells laid out in slices of `TABLE_SLICE_MS` in the job's turns, so the synchronous draw that follows lays
  * out nothing, whatever the table holds (the corpus's largest, a 13,782-character chart, takes several slices).
  * The renderer keeps each cell's layout by its content, so the draw, the next slide's job and the editor's
- * thumbnails find it. A slide drawn by a look that does not draw it as authored (lyric-only, hidden) has none
+ * thumbnails find it; each slice runs in the job's font scope (`PrepareJob.fontScope`, B3). A slide drawn by a look that does not draw it as authored (lyric-only, hidden) has none
  * to prepare.
  *
  * Importing this module registers the step (the asset worker and the thumbnail worker import it).
@@ -43,7 +43,11 @@ export const tableLayouts: PrepareStep = {
       let done = false;
       while (!done) {
         host.check();
-        done = await host.slice(() => prepareTableLayout(m, o, currentFontEnv(), TABLE_SLICE_MS));
+        // B3: in the job's font scope, the environment its draw lays the table out in (the layout is kept per
+        // environment, so a layout made with the library's faces would be made again by the draw).
+        done = await host.slice(() =>
+          withFontScope(job.fontScope, () => prepareTableLayout(m, o, currentFontEnv(), TABLE_SLICE_MS)),
+        );
       }
     }
     return undefined;

@@ -1005,8 +1005,15 @@ function prepareJobOf(
   scale: number,
   steps: Steps,
 ): PrepareJob {
+  // B3: the steps that measure text (the table layouts) run in the deck's font scope, as the draw does.
+  const scope = job.fontScope ? { fontScope: job.fontScope } : {};
   if (!split)
-    return { slides: jobSlides(job as { slide?: Slide; nextSlide?: Slide }), scale, look: job.look };
+    return {
+      slides: jobSlides(job as { slide?: Slide; nextSlide?: Slide }),
+      scale,
+      look: job.look,
+      ...scope,
+    };
   const pictures = framePictures({
     cache: images,
     decoder: jobDecoder(steps),
@@ -1024,11 +1031,8 @@ function prepareJobOf(
     scale,
     look: job.look,
     // B3 (plan §4.2 fix 5): the frame's text in the deck's faces, as the direct part above it; the key names the scope.
-    frame: frameUnit(split, {
-      pictures,
-      epoch: fontEpoch,
-      ...(job.fontScope ? { fontScope: job.fontScope } : {}),
-    }),
+    frame: frameUnit(split, { pictures, epoch: fontEpoch, ...scope }),
+    ...scope,
   };
 }
 

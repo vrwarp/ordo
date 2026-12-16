@@ -101,7 +101,7 @@ import { type BakeItem, bakeMapKey, storeBakes } from './bakes.ts';
 import type { ClientSceneTaskOutput } from './clientScene.ts';
 import { type ClipFile, ClipImport, spillClips } from './clips.ts';
 import { type DeckXml, readDeckXml, readSlideParts, spillDeckParts, XmlTotalError } from './deckParts.ts';
-import { dropScopedFaces, importEmbeddedFonts } from './embeddedFonts.ts';
+import { dropScopedFaces, type StagedFaces, stageEmbeddedFonts } from './embeddedFonts.ts';
 import { sceneFontFiles } from './faces.ts';
 import { SCRIPT_NAMES, type SystemScriptFace, systemOnlyScripts } from './systemFaces.ts';
 import { isShapeFilePlaceholder, nameGeoms, storeGeomFiles } from './geoms.ts';
@@ -209,6 +209,11 @@ export type NativeBuild = {
   clipsCreated: string[];
   /** Slides made compact pictures for a budget: none since M9's ladder (kept for the result's shape). */
   compact: number;
+  /**
+   * B3: the deck's embedded faces the build measured with, staged (`stageEmbeddedFonts`): the caller commits them
+   * with its save, and discards them when it saves nothing. Absent with ORDO_EMBEDDED_FONTS off.
+   */
+  faces?: StagedFaces;
   /** Slides the budget ladder simplified (formatting or decorations left out, or stored minimal). */
   simplified: number;
   missingFonts: string[];
@@ -460,6 +465,12 @@ class NativeImport {
   private scratch = '';
   /** B3 embedded fonts: this deck's decoded faces (`Font.scope` = the presentation), measured with first. */
   private scopedFaces: Font[] = [];
+  /**
+   * B3 deepen: a build that saves nothing itself (`buildOnly`: a re-import, Reset slide, Make shapes editable) keeps
+   * its decoded faces staged here; its caller commits them with its save or discards them. Undefined: written at once.
+   */
+  private staged: StagedFaces | undefined;
+  private stageFaces = false;
   /** The stored deck the calls' slides are read from. */
   private deck = '';
   /** The slide parts of the deck read slide by slide (`readDeckXml` 'deferred'), with their declared sizes. */
@@ -654,7 +665,7 @@ class NativeImport {
   /** The deck's embedded faces for this presentation (`embeddedFonts.ts`); a failure never fails the import. */
   private async embeddedFaces(deck: string, scratch: string): Promise<Font[]> {
     const t0 = performance.now();
-    const faces = await importEmbeddedFonts({
+    const staged = await stageEmbeddedFonts({
       deck,
       scratch,
       presentationId: this.done.presentationId!,
@@ -668,14 +679,34 @@ class NativeImport {
         if (level === 'warn' || /face\(s\) used/.test(line)) this.log.add(level, line);
       },
     });
-    this.checkCancelled();
+    // The first import writes its faces now (a failed run drops them with its presentation); a build that saves
+    // nothing itself leaves them staged for its caller.
+    let faces = staged.faces;
+    if (this.stageFaces) this.staged = staged;
+    else faces = await staged.commit();
+    try {
+      this.checkCancelled();
+    } catch (e) {
+      await staged.discard();
+      throw e;
+    }
     if (faces.length) this.ctx.log(`embedded fonts read in ${Math.round(performance.now() - t0)} ms`);
     return faces;
   }
 
-  /** Steps 1-5 only (`buildNative`): nothing is saved. */
-  buildOnly(deck: string, scratch: string): Promise<NativeBuild> {
-    return this.guard(() => this.steps(deck, scratch));
+  /**
+   * Steps 1-5 only (`buildNative`): nothing is saved, and the deck's embedded faces are only staged
+   * (`NativeBuild.faces`): the caller commits them with its save, or discards them. A build that fails discards them.
+   */
+  async buildOnly(deck: string, scratch: string): Promise<NativeBuild> {
+    this.stageFaces = true;
+    try {
+      const b = await this.guard(() => this.steps(deck, scratch));
+      return this.staged ? { ...b, faces: this.staged } : b;
+    } catch (e) {
+      await this.staged?.discard();
+      throw e;
+    }
   }
 
   private async guard<T>(fn: () => Promise<T>): Promise<T> {

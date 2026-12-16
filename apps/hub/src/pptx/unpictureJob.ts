@@ -169,66 +169,73 @@ export async function unpictureJob(
     if (ctx.signal.aborted || e instanceof JobDeferred) throw e;
     throw new Error(`The PowerPoint file could not be converted again: ${logSafe(errorMessage(e), 300)}`);
   }
-  const clips = [...new Set([...build.clipIds, ...build.clipsCreated])];
-  const fresh = build.p.sections.flatMap((s) => s.slides).find((sl) => sl.pptx?.index === t.index);
-  const put = build.putBack?.get(t.index);
-  const geomPoints = geomPointsReader(deps);
-  for (let attempt = 1; ; attempt++) {
-    const cur = deps.lib.presentations.get(p0.id);
-    if (!cur) {
-      for (const id of clips) deps.media.queue(id);
-      throw notFound('The presentation was deleted while its shapes were made editable');
-    }
-    const locked = deps.locked(cur.id);
-    if (locked || (lo && steps.followUpActive(cur.id))) {
-      for (const id of clips) deps.media.queue(id);
-      if (locked) steps.deferWhileLocked(ctx);
-      steps.deferWhileFollowUp();
-    }
-    if (steps.deckOf(cur) !== pl.hash)
-      throw new Error('The presentation was changed to another PowerPoint file');
-    const slide = slideOf(cur);
-    const record = unpictureRecord(cur.kind, mediaMotion(deps.lib), build);
-    const r =
-      slide && fresh
-        ? spliceUnpicture(slide, fresh, put, u.objectId, {
-            deck: pl.hash,
-            geomPoints,
-            ...(record ? { record } : {}),
-          })
-        : ({ refused: slide ? 'changed' : 'gone' } as const);
-    if ('refused' in r) {
-      for (const id of clips) deps.media.queue(id);
-      ctx.log(`the picture stays a picture (${r.refused}): nothing changed`);
-      return answer(cur.id, { refused: r.refused });
-    }
-    const next: Presentation = {
-      ...cur,
-      sections: cur.sections.map((sec) => ({
-        ...sec,
-        slides: sec.slides.map((sl) => (sl.id === u.slideId ? r.slide : sl)),
-      })),
-    };
-    const parsed = PresentationSchema.parse(next);
-    try {
-      const saved = deps.lib.db.transaction(() => {
-        const s = deps.lib.savePresentation(parsed, { expectedRev: cur.rev, by: steps.by });
+  // B3: the deck's embedded faces the build measured with are written only with the revision it saves; every other
+  // way out (refused, live now, deleted, another deck, a failed save) leaves the deck's faces as they were.
+  try {
+    const clips = [...new Set([...build.clipIds, ...build.clipsCreated])];
+    const fresh = build.p.sections.flatMap((s) => s.slides).find((sl) => sl.pptx?.index === t.index);
+    const put = build.putBack?.get(t.index);
+    const geomPoints = geomPointsReader(deps);
+    for (let attempt = 1; ; attempt++) {
+      const cur = deps.lib.presentations.get(p0.id);
+      if (!cur) {
         for (const id of clips) deps.media.queue(id);
-        return s;
-      })();
-      deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
-      ctx.log(
-        `the picture is ${r.shapes} shape(s) again` +
-          (r.placed === 'imported'
-            ? ' (where they were imported: the picture had been resized or turned)'
-            : '') +
-          `; revision ${saved.rev}`,
-      );
-      ctx.progress(1);
-      return answer(saved.id, { shapes: r.shapes, placed: r.placed }, saved.rev);
-    } catch (e) {
-      if (e instanceof HttpError && e.status === 409 && attempt < steps.saveTries) continue;
-      throw e;
+        throw notFound('The presentation was deleted while its shapes were made editable');
+      }
+      const locked = deps.locked(cur.id);
+      if (locked || (lo && steps.followUpActive(cur.id))) {
+        for (const id of clips) deps.media.queue(id);
+        if (locked) steps.deferWhileLocked(ctx);
+        steps.deferWhileFollowUp();
+      }
+      if (steps.deckOf(cur) !== pl.hash)
+        throw new Error('The presentation was changed to another PowerPoint file');
+      const slide = slideOf(cur);
+      const record = unpictureRecord(cur.kind, mediaMotion(deps.lib), build);
+      const r =
+        slide && fresh
+          ? spliceUnpicture(slide, fresh, put, u.objectId, {
+              deck: pl.hash,
+              geomPoints,
+              ...(record ? { record } : {}),
+            })
+          : ({ refused: slide ? 'changed' : 'gone' } as const);
+      if ('refused' in r) {
+        for (const id of clips) deps.media.queue(id);
+        ctx.log(`the picture stays a picture (${r.refused}): nothing changed`);
+        return answer(cur.id, { refused: r.refused });
+      }
+      const next: Presentation = {
+        ...cur,
+        sections: cur.sections.map((sec) => ({
+          ...sec,
+          slides: sec.slides.map((sl) => (sl.id === u.slideId ? r.slide : sl)),
+        })),
+      };
+      const parsed = PresentationSchema.parse(next);
+      try {
+        const saved = deps.lib.db.transaction(() => {
+          const s = deps.lib.savePresentation(parsed, { expectedRev: cur.rev, by: steps.by });
+          for (const id of clips) deps.media.queue(id);
+          return s;
+        })();
+        deps.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
+        await build.faces?.commit();
+        ctx.log(
+          `the picture is ${r.shapes} shape(s) again` +
+            (r.placed === 'imported'
+              ? ' (where they were imported: the picture had been resized or turned)'
+              : '') +
+            `; revision ${saved.rev}`,
+        );
+        ctx.progress(1);
+        return answer(saved.id, { shapes: r.shapes, placed: r.placed }, saved.rev);
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 409 && attempt < steps.saveTries) continue;
+        throw e;
+      }
     }
+  } finally {
+    await build.faces?.discard();
   }
 }

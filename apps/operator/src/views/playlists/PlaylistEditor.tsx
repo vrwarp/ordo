@@ -164,6 +164,7 @@ function SelectedItemSlidePreview({
                   <SlideThumb
                     key={c.index}
                     slide={slide}
+                    {...(c.presentationId ? { presentationId: c.presentationId } : {})}
                     isSong={Boolean(isSong)}
                     bgMediaId={c.backgroundMediaId}
                     media={op.media}

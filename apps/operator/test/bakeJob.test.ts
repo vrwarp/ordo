@@ -86,7 +86,7 @@ function harness(over: Partial<BakeJobDeps> = {}) {
   let frameDeps: Parameters<BakeJobDeps['framePictures']>[0] | undefined;
   let bakeOpts: Parameters<BakeJobDeps['bakeSlide']>[1] | undefined;
   let bakedSlide: Slide | undefined;
-  let prepared: { slides: readonly Slide[]; scale: number } | undefined;
+  let prepared: { slides: readonly Slide[]; scale: number; fontScope?: string } | undefined;
   let clock = 0;
   const timers: Timer[] = [];
   let timerSeq = 0;
@@ -143,7 +143,7 @@ function harness(over: Partial<BakeJobDeps> = {}) {
     }) as never,
     failureText: ((f: { reason: string; detail: string }) =>
       f.detail ? `${f.reason}: ${f.detail}` : f.reason) as never,
-    prepareSlides: (async (j: { slides: readonly Slide[]; scale: number }) => {
+    prepareSlides: (async (j: { slides: readonly Slide[]; scale: number; fontScope?: string }) => {
       calls.push('prepare');
       prepared = j;
       return [];
@@ -290,6 +290,17 @@ describe('the order of a job and its success (J1, J2)', () => {
     await h.runner.run(job({ id: 2 }));
     expect(h.calls.filter((c) => c === 'sync')).toHaveLength(1);
     expect(h.calls.filter((c) => c === 'units:true')).toHaveLength(1);
+  });
+
+  it("B3 the prepare steps run in the job's font scope, as the bake does (the table layouts it measures)", async () => {
+    const h = harness();
+    h.runner.setFonts([FONT]);
+    await h.runner.run(job({ fontScope: 'deck-p' }));
+    expect(h.prepared?.fontScope).toBe('deck-p');
+    expect(h.bakeOpts).toMatchObject({ fontScope: 'deck-p' });
+    await h.runner.run(job({ id: 2 }));
+    expect(h.prepared).not.toHaveProperty('fontScope');
+    expect(h.bakeOpts).not.toHaveProperty('fontScope');
   });
 
   it('J2 posts the phases, then one made with the pictures in the encoder order; the canvas and the bitmaps are closed', async () => {

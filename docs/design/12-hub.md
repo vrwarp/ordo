@@ -532,6 +532,25 @@ of every script in the presentations' text, so CJK faces ship only with Han, Kan
 also installs Noto Sans CJK (`fonts-noto-cjk`'s Sans collections) for LibreOffice and the hub's measuring of CJK
 table cells (design/27 §10); it is not a library font, and outputs never receive it.
 
+Deck-embedded faces (B3, 0.14.0; design/27 §10 M8): a PowerPoint import decodes the deck's `ppt/fonts` parts (EOT,
+MicroType Express, ODTTF or plain sfnt) on the CPU pool and stores each face as a `Font` row with `scope` (the
+presentation id) and `embed` (OS/2 fsType and the EOT subset flag), on a content-addressed file that two decks embedding
+the same face share. Only that presentation's slides use a scoped face (it comes first in their font chain, the
+library face of the family next, per glyph); the Fonts tab, `DELETE /fonts/:id` (409 `embedded_font`) and every other
+presentation leave it alone. A goLive ships a scoped face only with its presentation. Deleting the presentation drops
+its rows and releases each file nothing else names; a duplicate (`POST /presentations?copyOf=<id>`) gets its own rows
+on the same files, copied before its first keys are made. At every start the library process drops scoped rows whose
+presentation no longer exists (an import cut short by a stop, or a rollback below). An import never changes the faces
+of a presentation in the live session.
+
+Rollback to 0.13.0 (downgrade note): the fields are optional and need no migration, so a 0.13.0 hub starts on a 0.14.0
+data folder. It strips `scope` and `embed` when it reads a row, so every deck-embedded face becomes a library face of its
+family for every presentation (a fidelity change, not data loss: a family such as "Calibri" that a deck embeds can then
+draw another deck's text). 0.13.0 also lets the Fonts tab delete such a face, and deleting a presentation leaves its
+faces behind. Upgrading again restores the scoping of the rows still there, and the start-up sweep drops those of
+presentations deleted meanwhile. To avoid the fidelity change, set `ORDO_EMBEDDED_FONTS=off` before rolling back,
+delete nothing, and roll forward later; with the switch off 0.14.0 itself already behaves as 0.13.0 for fonts.
+
 ## Auth
 
 - PIN hashes with Argon2id. Sessions in SQLite with role, device fingerprint
@@ -761,12 +780,14 @@ said in one start-up line.
 with a start-up warning): a PowerPoint deck's own embedded faces (EOT, MTX, obfuscated) are decoded at import, in the
 CPU pool only and within the import's bounds (64 MiB decoded per face, 256 MiB per import, 20 s per face), stored as
 library `Font` rows scoped to that presentation (`Font.scope`) and used for that deck only: its slides, thumbnails,
-editor, picture keys and the screens. A face whose licence forbids embedding (OpenType `fsType` restricted with neither
+editor, picture keys and the screens ("Fonts on outputs" above). A face whose licence forbids embedding (OpenType `fsType` restricted with neither
 preview nor editable set) is skipped and listed as not used. `auto` follows pptx-scene's constant `EMBEDDED_FONTS_ON`
 (true since B3). It is read once at start by each hub process (a change needs a restart); a setting other than auto is said
-in one start-up line. Off is today's behaviour: an import decodes nothing and logs that the faces were not used, the font
-lists, goLive and the picture keys see library faces only, and scoped rows and their files stay stored, unused, until
-the switch is on again or their presentation is deleted.
+in one start-up line. Off is today's behaviour: an import decodes nothing and logs that the faces were not used, and
+every list a client, an output or a picture key reads leaves scoped rows out (`GET /fonts`, the snapshot and deltas,
+the goLive fonts, and the keys, which are then 0.13.0's byte for byte). Nothing stored is deleted by off: scoped rows
+and their files stay, unused, are still dropped with their presentation and copied with a duplicate, and come back
+when the switch is on again.
 <!-- /b2b5:switches -->
 
 Environment variables: `ORDO_DOMAIN` (`<venue>.synology.me`), `ORDO_DATA=/data`,
