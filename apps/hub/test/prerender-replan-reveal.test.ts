@@ -3,8 +3,8 @@
  * reveal (`splitReveal`, whose later steps are `revealCopy`s: a new slide id, the same object ids in the same order, no
  * pre-render record) is a reveal sibling for B2's save re-plan (`replanOnSave`): a slide with no record whose object-id
  * list equals, in order, a recorded slide's. So the save gives every step a record (the one its own content is due, a
- * live set that fits it), and the steps that still hide lines share one still picture (the same key: the stepped
- * text is in the live set).
+ * live set that fits it), and every step shares one still picture (the same key: the stepped text is in the live set;
+ * the last step, every line shown, takes its siblings' live set, deepen round 2).
  */
 import { DEFAULT_LYRIC_STYLE, type Presentation, type Slide } from '@ordo/domain';
 import { liveSetHolds, pictureSource, planRecord, prerenderKey } from '@ordo/domain/prerender.ts';
@@ -62,22 +62,48 @@ describe('B4 Split reveal x B2 save re-plan', () => {
     }
     const saved = slidesOf(replanOnSave(split.p, opts));
     expect(saved.map((s) => s.id)).toEqual(before.map((s) => s.id));
-    // Each step is recognised (it now has a record) and gets exactly the record its own content is due.
+    // Each step is recognised (it now has a record): the reasons its own content is due, and a live set that holds.
     for (const s of saved) {
       expect(s.prerender, `step ${s.id} has a record`).toBeDefined();
-      expect(s.prerender).toEqual(planRecord({ ...s, prerender: undefined }, { anchored: true }).prerender);
+      const own = planRecord({ ...s, prerender: undefined }, { anchored: true }).prerender!;
+      expect(s.prerender!.why).toEqual(own.why);
       expect(liveSetHolds(s, s.prerender!.live)).toBe(true);
     }
-    // The steps that still hide lines share the first step's live set and one still picture; the last step shows every
-    // line, so nothing on it steps: it is pictured whole (its own picture, live set empty).
-    const stepping = saved.slice(0, -1);
+    // The steps that still hide lines get the record their own content is due.
+    for (const s of saved.slice(0, -1))
+      expect(s.prerender).toEqual(planRecord({ ...s, prerender: undefined }, { anchored: true }).prerender);
+    // Deepen round 2 (one still picture per reveal): the last step shows every line, so nothing on it steps and alone
+    // it would be pictured whole, a second picture. It takes its siblings' live set (its text drawn live with every
+    // line), so EVERY step has the same still part: one key, one picture (two before this round).
+    expect(
+      planRecord({ ...saved.at(-1)!, prerender: undefined }, { anchored: true }).prerender!.live,
+    ).toEqual([]);
     const keys = new Set<string>();
-    for (const s of stepping) {
+    for (const s of saved) {
       expect(s.prerender!.live).toEqual(['steps']);
       keys.add(prerenderKey(pictureSource(s, s.prerender!.live, inputs)));
     }
     expect(keys.size).toBe(1);
-    expect(saved.at(-1)!.prerender!.live).toEqual([]);
+  });
+
+  it('one picture per reveal for a song too, any number of steps; and the save is stable', () => {
+    const many = { ...lyric, text: 'a\nb\nc\nd\ne', paras: [{}, {}, {}, {}, {}] };
+    const first = planRecord({ id: 'a', objects: [...rects(300), many], lyricObjectId: 'steps' } as Slide, {
+      anchored: true,
+      kind: 'song',
+    });
+    const split = splitReveal({ ...pres([first]), kind: 'song' }, 'a', 'steps');
+    expect(split.ids).toHaveLength(4);
+    const once = replanOnSave(split.p, opts);
+    const saved = slidesOf(once);
+    expect(saved).toHaveLength(5);
+    const keys = new Set(saved.map((s) => prerenderKey(pictureSource(s, s.prerender!.live, inputs))));
+    expect(keys.size).toBe(1);
+    for (const s of saved) expect(liveSetHolds(s, s.prerender!.live, { kind: 'song' })).toBe(true);
+    // A second save changes nothing.
+    expect(slidesOf(replanOnSave(once, opts))).toEqual(saved);
+    // Off (B2 off): the save is the presentation as sent.
+    expect(replanOnSave(split.p, { ...opts, moving: false })).toBe(split.p);
   });
 
   it('a slide whose object ids differ from every recorded slide (or are in another order) is not a sibling', () => {

@@ -1394,7 +1394,10 @@ same switch (`LoopDeckBanner`), so a volunteer learns it before the service, not
     domain `bandParts`); stage, cue labels and thumbnails read the whole text. Each song tool is one undo step with no
     coalesce key (`songActions.ts`), and the editor's coalescing is per open slide (`editorStore.ts` `change`), since
     the steps share object ids. A re-import keeps every step (each counts as edited: step 0's hidden lines change
-    the import's digest, the copies carry none).
+    the import's digest, the copies carry none). One still picture per reveal (B2 on, deepen round 2): the hub's save
+    re-plan (`prerenderplan.ts` `replanOnSave`) gives the last step (every line shown, so nothing on it steps) its
+    siblings' live set when that set holds for it, so every step has the same still part and key
+    (`prerender-replan-reveal.test.ts`; before, the last step was pictured whole, a second picture).
 - **Slide transitions.** `expandCues` uses `item.transition ?? slide.transition ?? p.transition` (`cues.ts:53`), so a transition the operator sets on the playlist item for this service wins. Push and wipe styles are not in scope.
 - **Hidden slides** (`Slide.hidden`, M3). `expandCues` emits their cues with `hidden: true` (labels unchanged). The reducer (pure, the same on every client) skips flagged cues in:
   - `next` (target = the first non-hidden cue after `live`);
@@ -1594,7 +1597,12 @@ The extensions, in priority order (M4 unless noted):
       own, in authoring order, never folded into an arrangement repeat of the first, because folding would delete
       the duplicate slides; pinned by `songtools.test.ts` 'never merges repeated sections') and 'Treat as slides'
       back; 'Re-flow' n lines per slide in the Lyric
-      Script (`reflowSong`, writes `linesPerSlide`, skips a section whose later slides carry their own settings);
+      Script (`reflowSong`, writes `linesPerSlide`, skips a section whose later slides carry their own settings,
+      and a section one of whose slides a service hides, `PlaylistItem.hiddenSlides`, so that entry keeps naming
+      the lines it hid); a playlist item's own section order (`PlaylistItem.sections`) written on the deck is
+      remapped to the parts at the save that converts it (hub `PUT /presentations/:id`, domain `sectionSplits` and
+      `remapSectionIds` from the stored and the saved presentation, no stored field), so that service shows the
+      same slides in the same order;
       the bilingual band: the converter marks the second language box `role: 'translation'`, the Slide panel's
       'Translation box' re-marks an imported box, and every lyric-only look shows lyric and translation in reading
       order (owner OQ4: no per-look toggle, no pointer for boxes made in ordo).
