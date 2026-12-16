@@ -192,6 +192,31 @@ describe('Re-flow and the hidden slides of a service (deepen round 2, s-1)', () 
   });
 });
 
+describe('Split reveal and the hidden slides of a service (safety-r2-splitreveal-hiddenslides)', () => {
+  afterEach(() => useLibrary.setState({ data: emptyLibrary() }));
+  it('a slide a service hides is not split (its new steps would show in that service); another slide is', () => {
+    useLibrary.setState({
+      data: {
+        ...emptyLibrary(),
+        playlists: [
+          {
+            id: 'pl',
+            rev: 1,
+            name: 'Sunday',
+            items: [{ id: 'i', kind: 'presentation', presentationId: 'p1', hiddenSlides: ['a'] }],
+          },
+        ],
+      } as never,
+    });
+    openPresentation(deck());
+    const before = draft();
+    expect(splitRevealAction('a')).toBe(false);
+    expect(draft()).toBe(before);
+    expect(splitRevealAction('b')).toBe(true);
+    expect(slideIds()).toHaveLength(4);
+  });
+});
+
 describe('the undo history and object ids shared by reveal steps (plan §4.2 fix 3)', () => {
   it('typing on one step and then on the next is two steps, though the object id is the same', () => {
     openPresentation(deck());

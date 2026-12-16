@@ -1,6 +1,7 @@
 import { convertToSlides, convertToSong, newId } from '@ordo/domain';
 import { useLibrary } from '../../state/library.ts';
-import { change } from './editorStore.ts';
+import { toast } from '../../state/toasts.ts';
+import { change, useEditor } from './editorStore.ts';
 import { reflowSong, serviceHiddenSlides, setTranslationBox, showAllLines, splitReveal } from './ops/song.ts';
 
 /*
@@ -11,9 +12,22 @@ import { reflowSong, serviceHiddenSlides, setTranslationBox, showAllLines, split
  * would fold a Show all lines into the Split reveal before it, or a Treat as slides into Convert to song).
  */
 
-/** Split reveal into slides on `slideId` (its lyric object, or `objectId`'s text). */
-export function splitRevealAction(slideId: string, objectId?: string): void {
-  change((q) => splitReveal(q, slideId, objectId).p);
+/**
+ * Split reveal into slides on `slideId` (its lyric object, or `objectId`'s text): false, and nothing changed, when a
+ * service of the library hides that slide (`serviceHiddenSlides`): its new steps would not be hidden there, so that
+ * service would show them (as Re-flow keeps such a section); the operator is told why.
+ */
+export function splitRevealAction(slideId: string, objectId?: string): boolean {
+  const q = useEditor.getState().draft;
+  if (q && serviceHiddenSlides(useLibrary.getState().data.playlists, q.id).has(slideId)) {
+    toast(
+      'Not split: a service hides this slide, and its new steps would show there. Show it in that service first.',
+      'warn',
+    );
+    return false;
+  }
+  change((d) => splitReveal(d, slideId, objectId).p);
+  return true;
 }
 
 /** Show all lines on one slide. */
