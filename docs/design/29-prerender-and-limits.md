@@ -1787,6 +1787,10 @@ differs from the text above:
   differ from LibreOffice's own and are named exceptions with their reasons (OQ-WG1); the probe golden's geometry leg
   (`golden:warps`) is not a CI step (OQ-WG3). Nothing calls the geometry yet (WordArt is drawn straight until part 3
   and the converter step) and the first call of a warp costs more than the brief's bound (open: warp-geom-2).
+  _Follow-up (B3, WordArt drawn bent):_ the geometry is called by `text/warp.ts` (design/27 §15 M9 warps, as built),
+  through the glyph-painter seam of `paint.ts`; the painter is loaded per kind (`text/painterLoaders.ts`, folded into
+  `loadShapeDrawers`) and its generation is in the unit and rating keys; warp-geom-2 (the first call's cost) and the
+  painter's finite reach and slice economy stay open for the B3 performance round.
 - **r2b.14 The editor (leaf-editor).** The desktop editor draws past-budget objects whole in idle time under a
   stricter rule than the brief's first draft (a fine pointer, no service live, `?editor=light` off, within
   `WHOLE_BOUND`, the 8 MP node cache at this density and 32 MP in all), and the guard is for every computer (OQ-LE1: a
