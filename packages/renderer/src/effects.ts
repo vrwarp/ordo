@@ -90,8 +90,9 @@ export interface EffectSource {
    */
   readonly look3d?: Look3dPlan;
   /**
-   * Draw the shadow and glow layers only, not the shape over them (an effect unit's 'layers', units.ts: the
-   * shape itself is drawn live over the unit, `drawGeomShape` 'body'). Only without a soft edge.
+   * Draw the shadow and glow layers only, not the shape over them (a picture's shadow under its reflection,
+   * `picture-effects.ts`: the picture is drawn over both after it). A soft edge shapes the layers (a feathered
+   * shape's shadow is feathered) and is not drawn itself.
    */
   readonly layersOnly?: boolean;
 }
@@ -392,7 +393,7 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
       : undefined;
   const bytes = r.W * r.H * 4;
 
-  const layersOnly = src.layersOnly === true && !soft;
+  const layersOnly = src.layersOnly === true;
   const allKey = tagged(layersOnly ? 'layers' : 'all');
   let out = cached(allKey);
   let compose = !!out || bytes <= EFFECT_COMPOSITE_BYTES || opacity < 1;
@@ -455,7 +456,7 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
   // mask, which is cached as the layers are (an eroded, blurred silhouette made each raster cost about a
   // shadow's layer five times over at 4K).
   let softBody: OffscreenCanvasRenderingContext2D | undefined;
-  if (soft || src.isolated) {
+  if (!layersOnly && (soft || src.isolated)) {
     softBody = sprite(r.W, r.H);
     if (!softBody) return false;
     softBody.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);

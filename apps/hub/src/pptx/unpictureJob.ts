@@ -9,7 +9,7 @@
  * nothing and answers 'gone'. Nothing is written while the presentation is live-locked (the job defers itself, before
  * the conversion and again before the save).
  */
-import { readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import {
   GEOM_FILE_MAX_BYTES,
   GeomFile,
@@ -75,28 +75,47 @@ const answer = (presentationId: string, unpictured: PptxUnpictured, rev?: number
   unpictured,
 });
 
-/** The stored path points of a geometry file (`ShapeGeom.ref`), read bounded by `GEOM_FILE_MAX_BYTES`; 0 when unreadable. */
-function geomPointsReader(deps: PptxDeps): (ref: string) => number {
-  const seen = new Map<string, number>();
+/**
+ * The stored path points of a geometry file (`ShapeGeom.ref`), read bounded by `GEOM_FILE_MAX_BYTES` (the file's size
+ * is taken from the open file, and no more than the bound is ever read); undefined when it is not stored, too large,
+ * or not a geometry, as the screens then draw the paths beside the ref (`spliceUnpicture` counts those). Each file is
+ * read once per reader.
+ */
+export function geomPointsReader(deps: Pick<PptxDeps, 'lib' | 'store'>): (ref: string) => number | undefined {
+  const seen = new Map<string, number | undefined>();
   return (ref) => {
-    let n = seen.get(ref);
-    if (n !== undefined) return n;
-    n = 0;
+    if (seen.has(ref)) return seen.get(ref);
+    let n: number | undefined;
     try {
       const f = deps.lib.getFile(ref);
-      if (f) {
-        const abs = deps.store.abs(f.path);
-        if (statSync(abs).size <= GEOM_FILE_MAX_BYTES) {
-          const g = GeomFile.safeParse(JSON.parse(readFileSync(abs, 'utf8')));
-          if (g.success) for (const p of g.data.paths) n += pathDataPoints(parsePathData(p.d));
-        }
+      const text = f ? readBounded(deps.store.abs(f.path), GEOM_FILE_MAX_BYTES) : undefined;
+      const g = text === undefined ? undefined : GeomFile.safeParse(JSON.parse(text));
+      if (g?.success) {
+        n = 0;
+        for (const p of g.data.paths) n += pathDataPoints(parsePathData(p.d));
       }
     } catch {
-      n = 0;
+      n = undefined;
     }
     seen.set(ref, n);
     return n;
   };
+}
+
+/** A file's text when it holds at most `max` bytes, else undefined (never more than `max` + 1 bytes are read). */
+function readBounded(abs: string, max: number): string | undefined {
+  const fd = openSync(abs, 'r');
+  try {
+    const size = fstatSync(fd).size;
+    if (size > max) return undefined;
+    // One byte more than the size said: a file that grew since is caught, not read on.
+    const buf = Buffer.alloc(size + 1);
+    let got = 0;
+    for (let r = 1; r > 0 && got < buf.length; got += r) r = readSync(fd, buf, got, buf.length - got, null);
+    return got > size ? undefined : buf.toString('utf8', 0, got);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export async function unpictureJob(
@@ -118,9 +137,11 @@ export async function unpictureJob(
   const t = s0 ? unpictureTarget(s0, u.objectId, pl.hash) : ({ refused: 'gone' } as const);
   if ('refused' in t) {
     ctx.log(
-      'the picture is no longer on its slide, or was not drawn from this PowerPoint file: nothing changed',
+      t.refused === 'whole'
+        ? 'the slide is stored whole for its pre-made picture: nothing changed'
+        : 'the picture is no longer on its slide, or was not drawn from this PowerPoint file: nothing changed',
     );
-    return answer(p0.id, { refused: 'gone' });
+    return answer(p0.id, { refused: t.refused });
   }
   const pic = s0!.objects[t.at]!;
   const raster = pic.origin!.raster!;
@@ -224,7 +245,7 @@ export async function unpictureJob(
         ctx.log(
           `the picture is ${r.shapes} shape(s) again` +
             (r.placed === 'imported'
-              ? ' (where they were imported: the picture had been resized or turned)'
+              ? ' (where they were imported: the picture had been resized, turned, flipped or cropped)'
               : '') +
             `; revision ${saved.rev}`,
         );

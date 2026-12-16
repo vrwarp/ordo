@@ -11,7 +11,8 @@ import { body, buildDeck, custGeom, para, run, solid, sp } from '@ordo/pptx-scen
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { findChromium } from '../../../tools/find-chromium.ts';
 import { type JobCtx, JobDeferred } from '../src/jobs.ts';
-import { reimportJob } from '../src/pptx/reimport.ts';
+import { FOLLOW_UP_WAIT_MS, reimportJob } from '../src/pptx/reimport.ts';
+import { PPTX_JOBS } from '../src/pptx/shared.ts';
 import type { PptxNativeResult, PptxReimportPayload } from '../src/pptx/shared.ts';
 import { startHub, type TestHub, tempDir } from './helpers.ts';
 import { slidesOf, storeDeck, waitJob, zipDeck } from './pptx-helpers.ts';
@@ -180,6 +181,139 @@ maybe('"Make shapes editable" on a hub that draws pictures of shapes', () => {
     };
     const deps = { ...hub.imports.pptx.deps, locked: () => true };
     await expect(reimportJob(deps, { rasterEdit: true })(ctx)).rejects.toBeInstanceOf(JobDeferred);
+    expect(hub.lib.presentations.must(p.id).rev).toBe(p.rev);
+  }, 600_000);
+  function ctxOf(
+    presentationId: string,
+    hash: string,
+    slideId: string,
+    objectId: string,
+    onProgress?: () => void,
+  ) {
+    const log: string[] = [];
+    const ctx: JobCtx<PptxReimportPayload> = {
+      id: `test-${Math.random().toString(36).slice(2)}`,
+      payload: { presentationId, hash, slideIds: [slideId], unpicture: { objectId, slideId } },
+      signal: new AbortController().signal,
+      log: (m) => log.push(m),
+      progress: () => onProgress?.(),
+      setPayload: (np) => {
+        ctx.payload = np;
+      },
+    };
+    return { ctx, log };
+  }
+
+  /** A LibreOffice follow-up of `presentationId` in the jobs table (as `queueFollowUp` leaves it), and its removal. */
+  function followUp(presentationId: string) {
+    const id = `lo-${Math.random().toString(36).slice(2)}`;
+    const now = new Date().toISOString();
+    hub.lib.db
+      .prepare(
+        `INSERT INTO jobs (id, kind, class, state, payload, created_at, updated_at) VALUES (?, ?, 'heavy', 'running', ?, ?, ?)`,
+      )
+      .run(id, PPTX_JOBS.lo, JSON.stringify({ presentationId }), now, now);
+    return () => hub.lib.db.prepare('DELETE FROM jobs WHERE id = ?').run(id);
+  }
+
+  const withLo = (deps: typeof hub.imports.pptx.deps) => ({
+    ...deps,
+    // The hub's tools as they are (a class: its methods stay on the prototype), LibreOffice answering 'available'.
+    tools: Object.assign(Object.create(deps.tools) as typeof deps.tools, {
+      recheck: async () => 'available' as const,
+    }),
+  });
+
+  it('OQ5 on a real slide: a moved picture takes its shapes along; a resized one gives them back as imported', async () => {
+    const { hash, p } = await importDeck(deck(1_000));
+    const [s0] = slidesOf(p);
+    const [pic] = rasterOf(s0!);
+    const base = await unpicture(p.id, hash, s0!.id, pic!.id, true);
+    expect(base.r.unpictured).toEqual({ shapes: 8, placed: 'same' });
+    // The run's shapes: the objects the splice added (every other object of the slide is the import's, unmoved).
+    const runOf = (before: Slide, after: Slide) => {
+      const had = new Set(before.objects.map((o) => o.id));
+      return after.objects.filter((o) => !had.has(o.id)).map((o) => [o.box.x, o.box.y]);
+    };
+    const asImported = runOf(s0!, slidesOf(hub.lib.presentations.must(p.id))[0]!);
+    expect(asImported).toHaveLength(8);
+
+    for (const [how, box, placed, dx, dy] of [
+      ['moved', { x: pic!.box.x + 50, y: pic!.box.y + 30 }, 'moved', 50, 30],
+      ['resized', { w: pic!.box.w * 1.5 }, 'imported', 0, 0],
+      ['turned', { rotation: 20 }, 'imported', 0, 0],
+    ] as const) {
+      const again = await importDeck(deck(1_000));
+      const s = slidesOf(again.p)[0]!;
+      const edited = structuredClone(again.p);
+      const target = edited.sections[0]!.slides[0]!.objects.find((o) => o.origin?.role === 'raster')!;
+      target.box = { ...target.box, ...box };
+      hub.lib.savePresentation(edited, { expectedRev: again.p.rev, by: 'test' });
+      const { r } = await unpicture(again.p.id, again.hash, s.id, target.id, true);
+      expect(r.unpictured, how).toEqual({ shapes: 8, placed });
+      const at = runOf(s, slidesOf(hub.lib.presentations.must(again.p.id))[0]!);
+      expect(at, how).toEqual(asImported.map(([x, y]) => [x! + dx, y! + dy]));
+    }
+  }, 600_000);
+
+  it('waits for a LibreOffice follow-up queued before it: nothing converted or written, and not counted as a lock wait', async () => {
+    const { hash, p } = await importDeck(deck(1_000));
+    const [s0] = slidesOf(p);
+    const [pic] = rasterOf(s0!);
+    const drop = followUp(p.id);
+    try {
+      let converted = false;
+      const { ctx } = ctxOf(p.id, hash, s0!.id, pic!.id, () => {
+        converted = true;
+      });
+      const err = await reimportJob(withLo(hub.imports.pptx.deps), { rasterEdit: true })(ctx).catch((e) => e);
+      expect(err).toBeInstanceOf(JobDeferred);
+      expect((err as JobDeferred).delayMs).toBe(FOLLOW_UP_WAIT_MS);
+      expect(ctx.payload.deferrals).toBeUndefined();
+      expect(converted).toBe(false);
+      expect(hub.lib.presentations.must(p.id).rev).toBe(p.rev);
+      // A hub without LibreOffice never waits for it.
+      const { ctx: c2 } = ctxOf(p.id, hash, s0!.id, pic!.id);
+      const r = (await reimportJob(hub.imports.pptx.deps, { rasterEdit: true })(c2)) as PptxReimportResult;
+      expect(r.unpictured).toEqual({ shapes: 8, placed: 'same' });
+    } finally {
+      drop();
+    }
+  }, 600_000);
+
+  it('waits for a LibreOffice follow-up that starts while it converts: the splice is not saved', async () => {
+    const { hash, p } = await importDeck(deck(1_000));
+    const [s0] = slidesOf(p);
+    const [pic] = rasterOf(s0!);
+    let drop: (() => unknown) | undefined;
+    const { ctx } = ctxOf(p.id, hash, s0!.id, pic!.id, () => {
+      drop ??= followUp(p.id);
+    });
+    try {
+      const err = await reimportJob(withLo(hub.imports.pptx.deps), { rasterEdit: true })(ctx).catch((e) => e);
+      expect(drop, String((err as Error)?.message)).toBeDefined();
+      expect(err).toBeInstanceOf(JobDeferred);
+      expect((err as JobDeferred).delayMs).toBe(FOLLOW_UP_WAIT_MS);
+      expect(hub.lib.presentations.must(p.id).rev).toBe(p.rev);
+      expect(rasterOf(slidesOf(hub.lib.presentations.must(p.id))[0]!)).toHaveLength(1);
+    } finally {
+      drop?.();
+    }
+  }, 600_000);
+
+  it('defers when the presentation goes live while it converts: the splice is not saved, and the wait is counted', async () => {
+    const { hash, p } = await importDeck(deck(1_000));
+    const [s0] = slidesOf(p);
+    const [pic] = rasterOf(s0!);
+    let live = false;
+    const { ctx } = ctxOf(p.id, hash, s0!.id, pic!.id, () => {
+      live = true;
+    });
+    const deps = { ...hub.imports.pptx.deps, locked: () => live };
+    const err = await reimportJob(deps, { rasterEdit: true })(ctx).catch((e) => e);
+    expect(live).toBe(true);
+    expect(err).toBeInstanceOf(JobDeferred);
+    expect(ctx.payload.deferrals).toBe(1);
     expect(hub.lib.presentations.must(p.id).rev).toBe(p.rev);
   }, 600_000);
 });

@@ -17,7 +17,7 @@ const warp = (prst: string, extra = '') =>
 
 describe('the warp feature family', () => {
   it('is registered after the text family and lists its features', () => {
-    expect(FEATURE_FAMILIES.map((f) => f.key)).toEqual(['text', 'warp']);
+    expect(FEATURE_FAMILIES.map((f) => f.key)).toEqual(['text', 'warp', 'pictureFx']);
     expect(WARP_FEATURES).toEqual([
       'textWarp:affine',
       'textWarp:envelope',

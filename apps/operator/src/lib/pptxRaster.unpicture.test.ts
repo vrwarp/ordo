@@ -44,7 +44,7 @@ describe('the words', () => {
       RASTER_UNPICTURE_BUTTON,
       RASTER_UNPICTURE_HINT,
       RASTER_PICTURE_CARD,
-      ...(['limit', 'objects', 'points', 'changed', 'gone'] as const).map(
+      ...(['limit', 'objects', 'points', 'changed', 'gone', 'whole'] as const).map(
         (refused) => unpictureMessage({ refused }).text,
       ),
       unpictureMessage({ shapes: 8, placed: 'same' }).text,
@@ -60,6 +60,10 @@ describe('the words', () => {
     });
     expect(unpictureMessage({ refused: 'limit' }).tone).toBe('warn');
     expect(unpictureMessage({ shapes: 1, placed: 'imported' }).text).toMatch(/where it was imported/);
+    // OQ5 as built: a flip or a crop counts as a turn or a resize, and the words say so.
+    expect(unpictureMessage({ shapes: 1, placed: 'imported' }).text).toMatch(
+      /resized, turned, flipped or cropped/,
+    );
   });
 
   it('the editor sends the request with one slide and the picture', () => {

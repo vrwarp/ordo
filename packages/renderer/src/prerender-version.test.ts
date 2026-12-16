@@ -179,7 +179,15 @@ const RECORDED = {
   // (the layout is kept per environment), so the layout, and every pixel, is the one it was. Recorded on dc/F.
   // Integrator, deepen round 1: the merged digest of dc/T and dc/F (each as described above), recorded after the
   // merge at the same version.
-  digest: 'cd787a7fcc4a0df4d8e7cf2f875eeba5280e0d71498c313c4ec54605b12bd8fa',
+  // B5 picture effects, deepen round 1 on track E (same pixels for every picture a released build stored,
+  // PRERENDER_VERSION unchanged): picture-effects.ts draws a reflected picture's shadow, then its reflection, then the
+  // picture (PowerPoint's order; before, the reflection lay under the shadow), and a picture drawn from its source
+  // casts its inner shadow in its reflection from the mirrored side, as its prepared bitmap does. effects.ts honours
+  // `layersOnly` with a soft edge (no caller set it before). Only a picture with a reflection draws otherwise, and no
+  // released build ever stored one. Recorded on the track's branch; the integrator records the merged digest.
+  // Integrator, deepen round 1: the merged digest of dc/E with the rest (each as described above), recorded after the
+  // merge at the same version.
+  digest: 'aba7598b1b3ad5e429179730829106f72531d0fafa6aaffe2ddee32bfb5eff7e',
 };
 
 /** The source without comments and layout. */

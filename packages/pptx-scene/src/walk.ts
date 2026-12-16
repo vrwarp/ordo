@@ -1026,21 +1026,35 @@ function readReflection(n: XNode): { reflection: ReflectionIR; mirror: boolean; 
     endA: shareOf(a.endA, 0),
     endPos: shareOf(a.endPos, 1),
   };
+  return { reflection, mirror: isMirrorReflection(a), rotWithShape: reflectionTurns(a) };
+}
+
+/**
+ * Whether an `a:reflection`'s attributes (OOXML defaults applied) are the mirror the renderer draws: straight down
+ * (`sy` -100 % and `sx` 100 % within 0.5 %, no skew, `dir` and `fadeDir` 90 degrees within 1, aligned to the bottom).
+ * The fidelity harness's `pictureFx` family reads decks by the same rule.
+ */
+export function isMirrorReflection(a: Readonly<Record<string, string | undefined>>): boolean {
   const pct = (v: string | undefined, def: number) => {
     const x = num(v);
     return x === undefined || !Number.isFinite(x) ? def : x / 100_000;
   };
   const algn = a.algn ?? 'b';
-  const mirror =
+  return (
     Math.abs(pct(a.sy, 1) + 1) <= 0.005 &&
     Math.abs(pct(a.sx, 1) - 1) <= 0.005 &&
     angleOf(a.kx, 0) === 0 &&
     angleOf(a.ky, 0) === 0 &&
     near(angleOf(a.dir, 0), 90) &&
     near(angleOf(a.fadeDir, 90), 90) &&
-    (algn === 'b' || algn === 'bl' || algn === 'br');
+    (algn === 'b' || algn === 'bl' || algn === 'br')
+  );
+}
+
+/** Whether an `a:reflection` turns with its shape (`rotWithShape`, default true). */
+export function reflectionTurns(a: Readonly<Record<string, string | undefined>>): boolean {
   const rot = a.rotWithShape;
-  return { reflection, mirror, rotWithShape: rot === undefined || rot === '1' || rot === 'true' };
+  return rot === undefined || rot === '1' || rot === 'true';
 }
 
 /**
