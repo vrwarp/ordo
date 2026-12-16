@@ -21,7 +21,8 @@
     "bench:gpu": "tsx bench/gpu-venue.ts",
     "bench:tables": "tsx bench/tables.ts",
     "bench:frame": "tsx bench/frame.ts",
-    "bench:bake": "tsx bench/bake.ts"
+    "bench:bake": "tsx bench/bake.ts",
+    "bench:picfx": "tsx bench/picfx.ts"
   },
   "dependencies": {
     "@ordo/domain": "workspace:*",

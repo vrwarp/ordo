@@ -84,6 +84,22 @@ describe('the effect budget and the legacy copy', () => {
     expect(EFFECT_COST.slide).toBe(10);
   });
 
+  it('a reflection weighs EFFECT_COST.reflection (2) times its layer: drawn near full resolution', () => {
+    // bench:picfx (2026-12-16, 2 CPUs): per slide area its layer counts, a full-width reflected photo cost about
+    // twice a shadow (cold 34 against 17 ms at 1920; 71 against 28 ms at 3840; warm 45 against 26 ms at 3840): a
+    // shadow's layer is reduced by its blur, a reflection's only by BLUR_MAX_PIXELS.
+    expect(EFFECT_COST.reflection).toBe(2);
+    const reach = 3 * 6 * (1 / Math.sqrt(6)) + 2;
+    const layer = ((600 + 2 * reach) * (0.35 * 300 + 2 * reach)) / (1920 * 1080);
+    expect(effectArea(image({ reflection }))).toBeCloseTo(EFFECT_COST.reflection * layer, 6);
+    // With another effect, the reflection's own weight is added to theirs.
+    const shadow = { dx: 0, dy: 0, blur: 0, color: { r: 0, g: 0, b: 0, a: 1 } };
+    expect(effectArea(image({ reflection, shadow }))).toBeCloseTo(
+      effectArea(image({ shadow })) + EFFECT_COST.reflection * layer,
+      6,
+    );
+  });
+
   it('withoutPart(effects) strips both, and hasPart sees them', () => {
     const o = image({ reflection, innerShadow });
     expect(hasPart(o, 'effects')).toBe(true);

@@ -213,7 +213,18 @@ const RECORDED = {
   // Then B3 deepen round 2 (track F, same pixels, PRERENDER_VERSION unchanged): the bake registers the library's faces
   // and only the job's own deck's embedded faces (bakeJob.ts `syncFonts(job.fontScope)`), not every deck's. A face
   // scoped to another deck never resolved for this slide, so every slide draws the same calls with the same faces.
-  digest: '79e7c5e1de1c9272b6fbd10e591c1941d26878cdb105da5434f93fa956bab8d1',
+  // B5 picture effects, deepen round 2 (performance) on track E (same pixels for every picture a released build stored,
+  // PRERENDER_VERSION unchanged): picture.ts casts an inner shadow on a layer reduced ⌊σ/2⌋ times (1 for a hard one),
+  // on one grid of rows for every band (the prepared step's bands still give its one-step bitmap byte for byte) and
+  // for the source path (picture-effects.ts), its frame off the layer; effects.ts counts the layers
+  // picture*.ts make (`countEffectWork`). Only a picture with an inner shadow draws otherwise, and no released build
+  // ever stored one. Recorded on the track's branch (dp/E).
+  // The same round: geom/cost.ts weighs a reflection's layer `EFFECT_COST.reflection` (2) in the effect budget. Only
+  // a slide whose reflections reach the budget draws otherwise (later effects dropped sooner); no released build
+  // stored a reflection. Recorded on dp/E.
+  // Merged with track T's WordArt pictures and track F's per-deck faces (deepen round 2 integration): each side's
+  // same-pixel note stands; the merged digest is recorded at version 1.
+  digest: 'cfd26b4904a618c796f6aba40629c891ad896e7b917e0ad25f84c13649c54c51',
 };
 
 /** The source without comments and layout. */
