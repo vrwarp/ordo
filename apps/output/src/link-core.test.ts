@@ -2423,10 +2423,11 @@ describe('link worker core: B1 pictures (C1)', () => {
 
   // B2 deepen (plan §6 "d.full against the clamp"): the composite is built from the slide the plan drew UNCLAMPED
   // (`d.full` when the live clamp cut it), so a live object past the live clamp's first 200 is still drawn over the
-  // picture; the pictured form is then clamped as any live slide (a hostile live list of more than 200 ids draws
-  // at most 200).
+  // picture; the pictured form is then clamped as any live slide, and a live list the clamp would cut (a hostile
+  // one of 250 ids: the planner never writes more than 200) is not composited at all (the slide is drawn live), so
+  // no live object is ever in neither the picture nor the live draw.
   for (const n of [1, 250] as const)
-    it(`B2: a crowded slide's composite draws ${n === 1 ? 'its live object past the first 200' : 'at most 200 of 250 live objects'} (d.full, then the live clamp)`, async () => {
+    it(`B2: a crowded slide's composite ${n === 1 ? 'draws its live object past the first 200' : 'is not made for 250 live objects'} (d.full, then the live clamp)`, async () => {
       const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
       await t.core.start();
       t.hub.connected = true;
@@ -2447,11 +2448,35 @@ describe('link worker core: B1 pictures (C1)', () => {
       await tick(20);
       t.close();
       const job = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).find((j) => j.role === 'live');
+      if (n === 250) {
+        expect(job, 'no composite: the clamp would cut live objects').toBeUndefined();
+        return;
+      }
       expect(job?.draw, 'the composite is sent').toBeDefined();
-      const drawn = job!.draw!.slide.objects.map((o) => o.id);
-      if (n === 1) expect(drawn).toEqual(['o249']);
-      else expect(drawn).toEqual(ids.slice(0, 200));
+      expect(job!.draw!.slide.objects.map((o) => o.id)).toEqual(['o249']);
     });
+
+  // B2 deepen: a live object the slide the screen has does not hold (a slide file's stand-in keeps its live objects
+  // only while they fit its cap; a record out of step with its slide) would be in neither the picture nor the live
+  // draw: such a slide is drawn live, never composited with a moving part missing.
+  it('B2: a live set naming an object the slide does not hold is not composited (the slide is drawn live)', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const state = pictured(slideLive(0), {
+      live: (sl) => [...(sl.objects[0] ? [sl.objects[0].id] : []), 'not-on-the-slide'],
+    });
+    t.hub.emit('state', stateMsg(state));
+    await tick(20);
+    t.close();
+    expect(t.toAsset.filter((m) => m.t === 'picture' && m.job.cue === 0)).toEqual([]);
+    expect(
+      t.toAsset.some((m) => m.t === 'job' && m.job.kind === 'slide' && m.job.cueIndex === 0),
+      "the slide's live draw",
+    ).toBe(true);
+  });
 
   it('B2: a slide with no live set keeps the B1 picture exactly (no draw, the same key)', async () => {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });

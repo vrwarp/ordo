@@ -844,6 +844,10 @@ export class LinkCore {
       // The UNCLAMPED slide the plan drew (`d.full` when the live clamp cut it): a live object past the first 200
       // would otherwise vanish; the form is then clamped as any live slide (200 objects, 16 pictures, per object).
       const form = clampSlide(picturedForm(d.full ?? d.slide, live, picId));
+      // Every live object is drawn over the picture, or the slide is drawn live: a live id the slide does not hold
+      // (a slide file's stand-in keeps its live objects only while they fit its cap; a record out of step with its
+      // slide) or one the live clamp cut would be in neither the picture nor the live draw.
+      if (form.objects.length !== live.length) return undefined;
       // The composite's key: the picture's, the plan's slide key and what the live objects are, and the clip's slot,
       // so a held composite is never shown for other live content (no stale picture).
       // B3 (plan §4.2 fix 5): a deck with an embedded face draws its live set in its scope, as its picture was baked
