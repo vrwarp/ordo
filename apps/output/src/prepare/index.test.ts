@@ -8,7 +8,9 @@ import {
   registerShapeDrawerLoader,
   shapeDrawerRegistered,
 } from '@ordo/renderer/shape.ts';
+import { spriteCache } from '@ordo/renderer/spritecache.ts';
 import { glyphPainterFor, PLAIN_PAINTER, registerGlyphPainter } from '@ordo/renderer/text/paint.ts';
+import { lastWarpPicture, warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
 import { registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { drawShape } from '@ordo/renderer/text2d.ts';
 import { traceCtx } from '@ordo/renderer/trace.test-util.ts';
@@ -411,6 +413,80 @@ describe('the shape drawers step: waits without polling, and the painter warm-up
     await shapeDrawers.run({ slides: [flat], scale: 1 }, host({}, log2));
     expect(log2).not.toContain('slice');
     expect(warmed).toEqual(['a']);
+  });
+});
+
+describe('the shape drawers step: WordArt pictured ahead (B3 WordArt, deepen round 2)', () => {
+  const offs2: (() => void)[] = [];
+  afterEach(() => {
+    for (const off of offs2.splice(0)) off();
+  });
+  const text = (id: string, warp?: string) => ({
+    id,
+    type: 'text',
+    box: { x: 0, y: 0, w: 400, h: 200, rotation: 0 },
+    text: id,
+    style: {},
+    opacity: 1,
+    ...(warp ? { warp: { preset: warp } } : {}),
+  });
+  const slide = {
+    id: 'p',
+    objects: [text('a', 'textArchUp'), text('plain'), text('b', 'textWave1')],
+  } as unknown as Slide;
+  /** A warp painter that asks for pictures, as the warp painter does for a bent text. */
+  function pictured() {
+    const painter = { ...PLAIN_PAINTER, kind: 'warp' as const, pictured: () => true };
+    offs2.push(
+      registerGlyphPainterLoader('warp', async () => {
+        offs2.push(registerGlyphPainter('warp', (o) => !!o.warp, painter));
+      }),
+    );
+    // An offscreen canvas as the outputs' worker has one (a recording context in node).
+    const g = globalThis as { OffscreenCanvas?: unknown };
+    const had = g.OffscreenCanvas;
+    g.OffscreenCanvas = class {
+      readonly width: number;
+      readonly height: number;
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+      }
+      getContext() {
+        return traceCtx(this.width, this.height);
+      }
+    };
+    offs2.push(() => {
+      g.OffscreenCanvas = had;
+      spriteCache.clear('warp');
+    });
+  }
+
+  it("makes each warped text's picture ahead, one object a turn, for the job's frame size", async () => {
+    pictured();
+    const made = warpPicturesMade();
+    const log: string[] = [];
+    await shapeDrawers.run({ slides: [slide], scale: 2 }, host({}, log));
+    expect(warpPicturesMade() - made).toBe(2);
+    // On the frame of the job's scale (3840 x 2160): the last one's rect lies on it.
+    const r = lastWarpPicture()!;
+    expect(r.x0).toBeGreaterThanOrEqual(0);
+    expect(r.x1).toBeLessThanOrEqual(3840);
+    expect(r.y1).toBeLessThanOrEqual(2160);
+    // One turn for each warped text (none for the plain one).
+    expect(log.filter((e) => e === 'slice').length).toBe(2);
+  });
+
+  it('a job that must draw now (hurried: a GO) makes no picture: its draw draws the text directly', async () => {
+    pictured();
+    // The painter is there already (loaded by an earlier job).
+    await shapeDrawers.run({ slides: [slide], scale: 1 }, host({}));
+    spriteCache.clear('warp');
+    const made = warpPicturesMade();
+    const log: string[] = [];
+    await shapeDrawers.run({ slides: [slide], scale: 1 }, { ...host({}, log), hurried: () => true });
+    expect(warpPicturesMade()).toBe(made);
+    expect(log).not.toContain('slice');
   });
 });
 

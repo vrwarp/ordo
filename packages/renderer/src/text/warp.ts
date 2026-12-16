@@ -41,9 +41,10 @@ import type { RichLayout } from './types.ts';
  * draws coarser (one affine a grapheme, then one a run). A degenerate or non-finite matrix skips its slice. The
  * painter never throws: a run that fails is drawn plain.
  *
- * Right-to-left and joining scripts are drawn one affine a word, so their shaping holds. Draft limits (named deepen
- * items): the reach is the whole frame (`sprite.ts` `textHooked`); the slices are not economised where the envelope is
- * locally affine.
+ * Right-to-left and joining scripts are drawn one affine a word, so their shaping holds. A bent object is drawn through
+ * a picture of its own (`pictured`, text/pictures.ts), made ahead on the outputs; the picture has a finite reach of its
+ * own (`paintedBounds`). Limit (a named item): the outputs' tight sprites still give a warped text the whole frame
+ * (`sprite.ts` `textHooked`).
  */
 
 /**
@@ -712,6 +713,11 @@ export const WARP_PAINTER: GlyphPainter = {
       }
     }
     if (!done) PLAIN_PAINTER.rect(ctx, r, pass);
+  },
+  pictured(plan) {
+    // Only a bent object: an affine one costs what plain text costs (text/pictures.ts).
+    const wp = plans.get(plan);
+    return !!wp && wp.arcs.mode !== 'affine';
   },
   warm(o) {
     // The warp's geometry (`warpArcs`, memoised by preset, box and adjust values): the draw finds it built. The first

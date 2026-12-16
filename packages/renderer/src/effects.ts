@@ -150,6 +150,15 @@ export function effectWork(): { readonly full: number; readonly reduced: number 
   return { full: work.full, reduced: work.reduced };
 }
 
+/**
+ * Device pixels another drawer drew at a cost like an effect canvas made at full resolution (the WordArt painter's
+ * picture made, or a bent text drawn directly: `text/warp.ts`): counted with the effect canvases, so health's estimate
+ * rates such a draw as heavy by its content, as it rates one that makes its effect sprites.
+ */
+export function noteHeavyDraw(w: number, h: number): void {
+  if (w > 0 && h > 0) work.full += w * h;
+}
+
 function sprite(w: number, h: number, reduced = false): OffscreenCanvasRenderingContext2D | undefined {
   if (typeof OffscreenCanvas === 'undefined') return undefined;
   const c = new OffscreenCanvas(w, h);

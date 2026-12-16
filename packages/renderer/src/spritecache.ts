@@ -42,7 +42,7 @@ export const SPRITE_MARKS = 512;
 export const SPRITE_SPARE_RASTERS = 3;
 
 /** Who made a sprite: its cache key's namespace and the bytes reported per kind. */
-export type SpriteKind = 'effect' | 'geom' | 'decor' | 'look3d' | 'chart' | 'unit';
+export type SpriteKind = 'effect' | 'geom' | 'decor' | 'look3d' | 'chart' | 'unit' | 'warp';
 
 /** What the cache holds: anything that says its size in bytes. */
 export interface CachedSprite {

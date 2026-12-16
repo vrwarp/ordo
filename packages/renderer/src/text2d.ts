@@ -57,6 +57,8 @@ import { drawShapeObject, placeBox } from './shape.ts';
 import { spriteCache } from './spritecache.ts';
 import { firstStrong, hasStrongRtl } from './text/bidi.ts';
 import { LEGACY_FONT_ENV, currentFontEnv } from './text/fonts.ts';
+import { glyphPainterFor } from './text/paint.ts';
+import { picturesAhead } from './text/pictures.ts';
 import { metricsInk } from './text/measure.ts';
 import { BAND_MIN_FONT_SCALE, bandObject, drawRichText, isRichText } from './text/rich.ts';
 import type { Ink } from './text/types.ts';
@@ -576,6 +578,50 @@ export function drawShape(ctx: Ctx2D, o: Extract<SlideObject, { type: 'shape' }>
 export function drawTextObject(ctx: Ctx2D, o: TextObject, scale: number): void {
   if (isRichText(o) || isRichStyle(o.style)) drawRichText(ctx, o, scale);
   else drawText(ctx, o.text, o.style, o.box, scale, { opacity: o.opacity });
+}
+
+/** The context `prepareTextPictures` draws on (a 1 x 1 canvas: nothing is drawn on it). */
+let aheadCtx: Ctx2D | undefined;
+
+/**
+ * Make, ahead of a draw at `scale`, the pictures of the text objects among `objects` whose painter keeps them
+ * (`GlyphPainter.pictured`: WordArt drawn bent, text/pictures.ts), as a draw on a canvas of the frame's size would:
+ * what the outputs' prepare step runs, one object a turn, so the slide's draw copies them. Returns how many objects it
+ * took.
+ */
+export function prepareTextPictures(objects: readonly unknown[], scale: number): number {
+  let n = 0;
+  for (const raw of objects) {
+    if (!raw || typeof raw !== 'object' || (raw as { type?: unknown }).type !== 'text') continue;
+    const o = raw as TextObject;
+    if (!glyphPainterFor(o).pictured) continue;
+    if (!aheadCtx) {
+      const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1).getContext('2d') : null;
+      if (!c) return n;
+      aheadCtx = c as Ctx2D;
+    }
+    const s = num(scale, 0.01, 8, 1);
+    picturesAhead(aheadCtx, Math.ceil(LOGICAL_WIDTH * s - 1e-6), Math.ceil(LOGICAL_HEIGHT * s - 1e-6));
+    aheadCtx.setTransform(1, 0, 0, 1, 0, 0);
+    try {
+      drawTextObject(aheadCtx, o, s);
+    } catch {
+      // The draw draws it directly, bounded as always.
+    }
+    n++;
+  }
+  return n;
+}
+
+/** Whether a text object among `objects` has a picture its painter makes ahead (`prepareTextPictures`). */
+export function textPicturesWanted(objects: readonly unknown[]): boolean {
+  return objects.some(
+    (o) =>
+      !!o &&
+      typeof o === 'object' &&
+      (o as { type?: unknown }).type === 'text' &&
+      !!glyphPainterFor(o as TextObject).pictured,
+  );
 }
 
 export function drawObject(ctx: Ctx2D, o: SlideObject, scale: number, images?: ImageLookup): void {

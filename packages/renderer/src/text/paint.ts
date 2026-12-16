@@ -14,6 +14,7 @@ import { gradientStyle } from '../geom/paint.ts';
 import { resolveRunStyle } from './itemize.ts';
 import { insetsOf } from './lines.ts';
 import { notePainter } from './painterLoaders.ts';
+import { aheadOf, drawPictured } from './pictures.ts';
 import { segText } from './segments.ts';
 import type { FontEnv, RichLayout, RunStyle } from './types.ts';
 
@@ -169,7 +170,14 @@ export interface GlyphPainter {
    * synchronous draw a GO waits for): the warp painter builds the warp's geometry. Never throws.
    */
   warm?(o: TextObject): void;
+  /**
+   * Whether `plan`'s object is drawn through a picture of its own (text/pictures.ts `drawPictured`: made once, copied
+   * 1:1 after): the warp painter's bent objects, whose draw costs many times plain text's.
+   */
+  pictured?(plan: PaintPlan): boolean;
 }
+
+export { aheadOf, picturesAhead } from './pictures.ts';
 
 /** Today's painter: each run at its reference position, `fillText`, `strokeText` and `fillRect`. */
 export const PLAIN_PAINTER: GlyphPainter = {
@@ -351,69 +359,76 @@ export function paintRich(
   o: TextObject,
   l: RichLayout,
   scale: number,
-  _env: FontEnv,
+  env: FontEnv,
   hooks?: PaintHooks,
 ): void {
   const chosen = hooks?.painter ?? glyphPainterFor(o);
   const painter = hooks?.devicePixels && chosen === PLAIN_PAINTER ? DEVICE_PIXEL_PAINTER : chosen;
   const target = hooks?.target ?? faceTargetFor(o);
   const plan = painter.plan?.(o, l) ?? paintPlan(o, l);
-  ctx.save();
-  ctx.globalAlpha = num(o.opacity, 0, 1, 1);
-  ctx.scale(scale, scale);
-  withRotation(ctx, o.box, 1, () => {
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-    const state = new TextState(ctx);
-    // A target's own context (a face sprite) keeps its own record of what was assigned.
-    const states = new Map<Ctx2D, TextState>([[ctx, state]]);
-    const stateOf = (c: Ctx2D): TextState => {
-      let st = states.get(c);
-      if (!st) {
-        c.textBaseline = 'alphabetic';
-        c.textAlign = 'left';
-        st = new TextState(c);
-        states.set(c, st);
+  const paint = (ctx: Ctx2D) => {
+    ctx.save();
+    ctx.globalAlpha = num(o.opacity, 0, 1, 1);
+    ctx.scale(scale, scale);
+    withRotation(ctx, o.box, 1, () => {
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      const state = new TextState(ctx);
+      // A target's own context (a face sprite) keeps its own record of what was assigned.
+      const states = new Map<Ctx2D, TextState>([[ctx, state]]);
+      const stateOf = (c: Ctx2D): TextState => {
+        let st = states.get(c);
+        if (!st) {
+          c.textBaseline = 'alphabetic';
+          c.textAlign = 'left';
+          st = new TextState(c);
+          states.set(c, st);
+        }
+        return st;
+      };
+      // 1. Fill box, line masks and highlights.
+      if (plan.box) {
+        const b = plan.box;
+        state.fill(b.color);
+        roundRect(ctx, b.x, b.y, b.w, b.h, b.radius);
+        ctx.fill();
       }
-      return st;
-    };
-    // 1. Fill box, line masks and highlights.
-    if (plan.box) {
-      const b = plan.box;
-      state.fill(b.color);
-      roundRect(ctx, b.x, b.y, b.w, b.h, b.radius);
-      ctx.fill();
-    }
-    if (plan.lineMask && plan.lineMask.straps.length > 0) {
-      const lm = plan.lineMask;
-      if (lm.gradient) {
-        const b = o.box;
-        const g = gradientStyle(ctx, lm.gradient, b.w, b.h, 0, { x0: b.x, y0: b.y });
-        const grad = typeof g === 'object' && g !== null && 'style' in g ? g.style : g;
-        state.paint(grad as CanvasGradient);
-      } else if (lm.fill) {
-        state.fill(lm.fill);
+      if (plan.lineMask && plan.lineMask.straps.length > 0) {
+        const lm = plan.lineMask;
+        if (lm.gradient) {
+          const b = o.box;
+          const g = gradientStyle(ctx, lm.gradient, b.w, b.h, 0, { x0: b.x, y0: b.y });
+          const grad = typeof g === 'object' && g !== null && 'style' in g ? g.style : g;
+          state.paint(grad as CanvasGradient);
+        } else if (lm.fill) {
+          state.fill(lm.fill);
+        }
+        // Through the painter, as highlights are: an upright or warped painter places them its way.
+        for (const r of lm.straps) painter.rect(ctx, r, 'lineMask');
       }
-      // Through the painter, as highlights are: an upright or warped painter places them its way.
-      for (const r of lm.straps) painter.rect(ctx, r, 'lineMask');
-    }
-    for (const r of plan.highlights) {
-      state.fill(r.color);
-      painter.rect(ctx, r, 'highlight');
-    }
-    const cast = [...plan.glyphs, ...plan.bullets];
-    target.draw(
-      ctx,
-      o,
-      plan,
-      {
-        effects: (c) => paintEffects(c, stateOf(c), plan, cast, scale, painter),
-        face: (c) => paintFace(c, stateOf(c), o, plan, cast, painter),
-      },
-      scale,
-    );
-  });
-  ctx.restore();
+      for (const r of plan.highlights) {
+        state.fill(r.color);
+        painter.rect(ctx, r, 'highlight');
+      }
+      const cast = [...plan.glyphs, ...plan.bullets];
+      target.draw(
+        ctx,
+        o,
+        plan,
+        {
+          effects: (c) => paintEffects(c, stateOf(c), plan, cast, scale, painter),
+          face: (c) => paintFace(c, stateOf(c), o, plan, cast, painter),
+        },
+        scale,
+      );
+    });
+    ctx.restore();
+  };
+  // A painter that keeps pictures (the warp's) draws through them when the face is drawn directly.
+  if (target === DIRECT_TARGET && painter.pictured?.(plan) && drawPictured(ctx, o, plan, env, scale, paint))
+    return;
+  if (aheadOf(ctx)) return;
+  paint(ctx);
 }
 
 /** Passes 2 and 3: shadows of the casting glyphs, bullets and decorations, then the glow. */

@@ -1,5 +1,7 @@
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset, TEXT_WARPS } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
+import { effectWork } from '../effects.ts';
+import { effectsMade, heavySlide } from '../health.ts';
 import { traceCtx } from '../trace.test-util.ts';
 import { arcAt, clearWarpMemo, warpArcs, warpAreaArcs, warpMemoStats } from '../geom/textwarp.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
@@ -546,5 +548,37 @@ describe('the slices of a line meet: no step at a seam', () => {
     }
     expect(groups.size).toBe(4);
     expect(worst).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('health: a bent text drawn directly is heavy by its content (deepen round 2, design/27 §13)', () => {
+  it('the draw that draws three bent titles directly is heavy at 1920 and 3840; the same titles flat are not', () => {
+    const titles = (warp: boolean) =>
+      [0, 1, 2].map((i) =>
+        obj('Amazing grace, how sweet the sound it is', 'textWave1', warp ? {} : { warp: undefined }, {
+          x: 160,
+          y: 60 + i * 330,
+          w: 1600,
+          h: 280,
+          rotation: 0,
+        }),
+      );
+    for (const [w, h] of [
+      [1920, 1080],
+      [3840, 2160],
+    ] as const) {
+      const scale = w / 1920;
+      for (const warp of [true, false]) {
+        const before = effectWork();
+        for (const o of titles(warp)) {
+          const l = layoutRich(testMeasurer(), o, LEGACY_FONT_ENV);
+          // In node there is no offscreen canvas: the painter draws the text directly (as a GO's draw does).
+          paintRich(recorder().ctx, o, l, scale, LEGACY_FONT_ENV, warp ? { painter: WARP_PAINTER } : {});
+        }
+        const made = effectsMade(before, effectWork(), scale);
+        const heavy = heavySlide({ units: 0, chars: 120, effectsMade: made }, w, h);
+        expect(heavy, `${w} ${warp ? 'bent' : 'flat'}`).toBe(warp);
+      }
+    }
   });
 });

@@ -9,10 +9,13 @@ import {
 import {
   glyphPaintersWarmable,
   loadShapeDrawers,
+  prepareTextPictures,
   readDecorFiles,
   readGeomFiles,
   shapeDrawersWanted,
+  textPicturesWanted,
   warmGlyphPainters,
+  withFontScope,
 } from '@ordo/renderer';
 import type { FrameUnit } from '@ordo/renderer/units.ts';
 
@@ -160,7 +163,8 @@ export const PAINTER_POLL_MS = 20;
  * live job, a GO's hurried or rushed one) starts its load and never waits for it (D2-1: a GO never waits; the text
  * draws flat); any other job waits for it at most `PAINTER_WAIT_MS`, stopping at once when cancelled or hurried.
  * Once the painter is there, its per-object work (the warp's geometry) is done here, in a turn of the job, not in the
- * synchronous draw (`warmGlyphPainters`).
+ * synchronous draw (`warmGlyphPainters`), and each bent text's picture is made, one a turn (`prepareTextPictures`), so
+ * the draw copies it.
  */
 export const shapeDrawers: PrepareStep = {
   name: 'shape drawers',
@@ -203,6 +207,15 @@ export const shapeDrawers: PrepareStep = {
       host.check();
     }
     if (glyphPaintersWarmable(objects)) await host.slice(() => warmGlyphPainters(objects));
+    // WordArt pictured ahead (deepen round 2): each bent text drawn into its picture in a turn of its own, so the
+    // slide's draw copies it. A job that must draw now makes none (its draw draws the text directly, as before).
+    if (!textPicturesWanted(objects)) return undefined;
+    for (const o of objects) {
+      host.check();
+      if (host.hurried?.()) return undefined;
+      if (!textPicturesWanted([o])) continue;
+      await host.slice(() => withFontScope(job.fontScope, () => prepareTextPictures([o], job.scale)));
+    }
     return undefined;
   },
 };

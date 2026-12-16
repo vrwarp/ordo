@@ -200,7 +200,15 @@ const RECORDED = {
   // slices as hold within WARP_AFFINE_TOL_PX (a quarter device px; one first, then the count its miss suggests,
   // doubled), never more than the width rule's, and caches the cuts per run and scale. Warped text moves by at most
   // that quarter pixel.
-  digest: '796259860464dd112394bb3a47d4348b978c9167a3f90852940074194d372f81',
+  // Then WordArt pictures (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged): a
+  // warped text is drawn through a picture of the object (text/pictures.ts, `GlyphPainter.pictured`, text/paint.ts
+  // `paintRich` draws through it; text2d.ts `prepareTextPictures` makes it ahead; effects.ts `noteHeavyDraw` counts
+  // its making for health; spritecache.ts gains the kind 'warp'). Its first draw paints directly as before (a bake
+  // draws each slide once); a copy is pixel for pixel the direct draw of the picture's own canvas
+  // (warp.picture.browser.test.ts), which differs from the direct draw at the object's place only where Skia's
+  // anti-aliased clips are not invariant under a whole-pixel translation (a few slice-seam pixels, at most 0.05 % of
+  // the ink there). Only a text object with a `warp` is concerned, and no released build stored one.
+  digest: 'c9613e84720e742392f02a4382127ab371072a86af0389d2b53c91dd46e04c7d',
 };
 
 /** The source without comments and layout. */

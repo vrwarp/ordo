@@ -10,6 +10,8 @@ import { clearEffectCache } from '../src/effects.ts';
 import { spriteCache } from '../src/spritecache.ts';
 import { AREA_BENCH_CASES, type BenchRun } from './cases/index.ts';
 import { rasterSlide } from '../src/raster.ts';
+import { prepareTextPictures, textPicturesWanted } from '../src/text2d.ts';
+import { warpPicturesMade } from '../src/text/pictures.ts';
 import { FontResolver, installFontEnv } from '../src/text/fonts.ts';
 import { WidthCache, canvasMeasurer, measurerFor } from '../src/text/measure.ts';
 import { paintRich } from '../src/text/paint.ts';
@@ -638,7 +640,14 @@ export type BenchReport = {
     layoutWarmCache: Stats;
     raster: Record<
       string,
-      { first: number; steady: Stats; paintOnly: Stats; units?: UnitsMade; alternation?: Alternation }
+      {
+        first: number;
+        steady: Stats;
+        paintOnly: Stats;
+        units?: UnitsMade;
+        pictures?: UnitsMade;
+        alternation?: Alternation;
+      }
     >;
   }[];
 };
@@ -825,6 +834,24 @@ export async function bench(
             }
           : undefined;
       planned = units !== undefined;
+      // B3 WordArt: each bent text's picture made ahead, one object a turn, as the asset worker's prepare step makes
+      // them (`shapeDrawers`): the jobs then copy them.
+      let pictures: UnitsMade | undefined;
+      if (textPicturesWanted(slide.objects)) {
+        spriteCache.clear('warp');
+        const p0 = performance.now();
+        const n0 = turns.length;
+        const made0 = warpPicturesMade();
+        for (const o of slide.objects)
+          if (textPicturesWanted([o])) await prepareRun.slice(() => prepareTextPictures([o], scale));
+        pictures = {
+          count: warpPicturesMade() - made0,
+          bytes: spriteCache.bytes('warp'),
+          makeMs: performance.now() - p0,
+          longestTurnMs: Math.max(0, ...turns.slice(n0)),
+          turns: turns.length - n0,
+        };
+      }
       let first: number;
       const steady: number[] = [];
       let alternation: Alternation | undefined;
@@ -868,6 +895,7 @@ export async function bench(
         first,
         steady: stats(steady),
         paintOnly: stats(paint),
+        ...(pictures ? { pictures } : {}),
         ...(units ? { units } : {}),
         ...(alternation ? { alternation } : {}),
       };
