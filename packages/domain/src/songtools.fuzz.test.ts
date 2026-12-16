@@ -20,7 +20,14 @@ import {
   withRevealStep,
 } from './reveal.ts';
 import type { Presentation, Slide, TextObject, TextPara } from './schemas.ts';
-import { bandParts, convertToSlides, convertToSong, sectionPlan, TRANSLATION_ROLE } from './songops.ts';
+import {
+  BAND_TEXT_MAX,
+  bandParts,
+  convertToSlides,
+  convertToSong,
+  sectionPlan,
+  TRANSLATION_ROLE,
+} from './songops.ts';
 
 const box = (x: number, y: number) => ({ x, y, w: 800, h: 400, rotation: 0 });
 
@@ -174,7 +181,7 @@ const presArb = fc
 const slideIds = (p: Presentation) => p.sections.flatMap((s) => s.slides.map((x) => x.id));
 
 describe('the band (fuzz)', () => {
-  it('never throws; its text holds no hidden line and stays within the bound', () => {
+  it('never throws; its object reads as its text, and firstText is a string', () => {
     fc.assert(
       fc.property(presArb, (p) => {
         for (const s of p.sections.flatMap((x) => x.slides)) {
@@ -187,6 +194,73 @@ describe('the band (fuzz)', () => {
         }
       }),
       { numRuns: 300 },
+    );
+  });
+
+  it('never shows a hidden line: every band line is a shown line of the lyric or its translation, in order', () => {
+    // Each line is unique (L<i> in the lyric, T<i> in the translation), so a hidden one in the band is seen.
+    const marked = (tag: string) =>
+      fc
+        .array(fc.boolean(), { minLength: 1, maxLength: 12 })
+        .map((hidden) => ({ lines: hidden.map((_, i) => `${tag}${i}`), hidden }));
+    fc.assert(
+      fc.property(marked('L'), fc.option(marked('T'), { nil: undefined }), (ly, tr) => {
+        const objects: TextObject[] = [
+          textObj(
+            'l',
+            ly.lines.join('\n'),
+            ly.hidden.map((h) => ({ hidden: h })),
+            { box: box(0, 400) },
+          ),
+        ];
+        if (tr)
+          objects.push(
+            textObj(
+              'r',
+              tr.lines.join('\n'),
+              tr.hidden.map((h) => ({ hidden: h })),
+              { box: box(900, 400), origin: { role: TRANSLATION_ROLE } as never },
+            ),
+          );
+        const b = bandParts({ id: 's', objects } as Slide);
+        const shown = [ly, ...(tr ? [tr] : [])].flatMap((x) => x.lines.filter((_, i) => !x.hidden[i]));
+        if (!b) {
+          // No band of its own: only when nothing is hidden and there is no translation (the lyric is drawn whole).
+          expect(tr === undefined && !ly.hidden.some(Boolean)).toBe(true);
+          return;
+        }
+        expect(b.text.split('\n').filter((l) => l)).toEqual(shown);
+        if (b.object)
+          expect(
+            readableText(b.object)
+              .split('\n')
+              .filter((l) => l),
+          ).toEqual(shown);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it('stays within BAND_TEXT_MAX (a lyric far past it, with a line hidden)', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 3 }), fc.integer({ min: 0, max: 9 }), (k, at) => {
+        const lines = Array.from({ length: 10 }, (_, i) => `${i}`.repeat(Math.ceil((BAND_TEXT_MAX * k) / 9)));
+        const b = bandParts({
+          id: 's',
+          objects: [
+            textObj(
+              'l',
+              lines.join('\n'),
+              lines.map((_, i) => ({ hidden: i === at })),
+              { box: box(0, 0) },
+            ),
+          ],
+        } as Slide);
+        expect(b).toBeDefined();
+        expect(b!.text.length).toBeLessThanOrEqual(BAND_TEXT_MAX);
+        expect(b!.object).toBeUndefined();
+      }),
+      { numRuns: 20 },
     );
   });
 });
