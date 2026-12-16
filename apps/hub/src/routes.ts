@@ -14,6 +14,9 @@ import {
   type Output,
   Playlist,
   Presentation,
+  remapSectionIds,
+  SONG_TOOLS_ON,
+  sectionSplits,
   Theme,
 } from '@ordo/domain';
 import { hasFileForm, staleStandIns } from '@ordo/domain/slidefile.ts';
@@ -654,6 +657,34 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
   };
   const params = (req: FastifyRequest) => req.params as Record<string, string>;
   /**
+   * B4 (deepen round 2, s-1): a save that converts a deck to a song (Convert to song splits its sections) remaps every
+   * playlist item's per-service section order (`sections`) that names a split section to its parts
+   * (`sectionSplits`, read from the stored and the saved presentation: nothing new is stored), so that service shows
+   * the same slides in the same order. Run inside the save's transaction; returns the playlists changed. The live
+   * playlist is never touched (a presentation in it is locked anyway). Off: nothing.
+   */
+  const remapServiceSections = (before: Presentation | undefined, after: Presentation): Playlist[] => {
+    if (!(hub.cfg.songTools ?? SONG_TOOLS_ON) || before?.kind !== 'slides' || after.kind !== 'song')
+      return [];
+    const splits = sectionSplits(before, after);
+    if (!splits.size) return [];
+    const livePlaylist = live.locks().playlistId;
+    const out: Playlist[] = [];
+    for (const pl of lib.playlists.list()) {
+      if (pl.id === livePlaylist) continue;
+      let changed = false;
+      const items = pl.items.map((it) => {
+        if (it.kind !== 'presentation' || it.presentationId !== after.id || !it.sections) return it;
+        const sections = remapSectionIds(it.sections, splits);
+        if (sections === it.sections) return it;
+        changed = true;
+        return { ...it, sections };
+      });
+      if (changed) out.push(lib.playlists.update(pl.id, { ...pl, items }, pl.rev));
+    }
+    return out;
+  };
+  /**
    * The first statement of every route that stores a user's file (design/29 A25, W44): 507 while the data volume
    * has less room than the floor, before anything is streamed to uploads/. The request's Content-Length is the
    * size it declares (0 when unknown).
@@ -782,8 +813,16 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
     // hub's answer, so an edit never leaves a stale live set; off, the body as sent.
     const planned = replanOnSave(p, { moving: movingOn(hub.cfg), isMotion: mediaMotion(lib) });
     const keys = await hub.prerenderKeys.keysFor(planned);
-    const saved = lib.savePresentation(planned, { expectedRev: body.rev, by: by(req), keys });
-    lib.emit([{ kind: 'presentation', id, rev: saved.rev, entity: saved }]);
+    const expectedRev = body.rev;
+    const { saved, playlists } = lib.db.transaction(() => {
+      const before = lib.presentations.get(id);
+      const saved = lib.savePresentation(planned, { expectedRev, by: by(req), keys });
+      return { saved, playlists: remapServiceSections(before, saved) };
+    })();
+    lib.emit([
+      { kind: 'presentation', id, rev: saved.rev, entity: saved },
+      ...playlists.map((pl) => ({ kind: 'playlist' as const, id: pl.id, rev: pl.rev, entity: pl })),
+    ]);
     // Slides of a native PowerPoint import still waiting for LibreOffice get their follow-up back.
     hub.imports.pptx.followUp(saved);
     return saved;
