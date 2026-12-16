@@ -1,6 +1,7 @@
 import type { TextObject } from '@ordo/domain';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import type { Ctx2D } from '../ctx.ts';
+import { clampWarp } from '../clamp/warp.ts';
 import { arcAt, type WarpArc, type WarpArcs, warpAreaArcs, warpArcs } from '../geom/textwarp.ts';
 import {
   type GlyphPainter,
@@ -610,6 +611,13 @@ export const WARP_PAINTER: GlyphPainter = {
       }
     }
     if (!done) PLAIN_PAINTER.rect(ctx, r, pass);
+  },
+  warm(o) {
+    // The warp's geometry (`warpArcs`, memoised by preset, box and adjust values): the draw finds it built. The first
+    // build in a worker also compiles the geometry evaluator (about 2 ms in node), off the GO's path.
+    const w = clampWarp(o.warp);
+    const b = o.box;
+    if (w && b && typeof b.w === 'number' && typeof b.h === 'number') warpArcs(w.preset, b.w, b.h, w.adj);
   },
 };
 

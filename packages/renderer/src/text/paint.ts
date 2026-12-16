@@ -164,6 +164,11 @@ export interface GlyphPainter {
   glyphs(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass): void;
   /** A line mask's strap, a highlight, an underline or a strike, filled. */
   rect(ctx: Ctx2D, r: PlannedRect, pass: RectPass): void;
+  /**
+   * Work for `o` the painter would otherwise do in its first draw, done ahead (a prepare step's turn, never the
+   * synchronous draw a GO waits for): the warp painter builds the warp's geometry. Never throws.
+   */
+  warm?(o: TextObject): void;
 }
 
 /** Today's painter: each run at its reference position, `fillText`, `strokeText` and `fillRect`. */
@@ -290,6 +295,42 @@ export function glyphPainterFor(o: TextObject): GlyphPainter {
     if (p?.applies(o)) return p.hook;
   }
   return PLAIN_PAINTER;
+}
+
+/** The registered painter of each text object among `objects` that has work to do ahead of its draw (`warm`). */
+function warmable(objects: readonly unknown[]): [GlyphPainter, TextObject][] {
+  const out: [GlyphPainter, TextObject][] = [];
+  if (!painters.size) return out;
+  for (const o of objects) {
+    if (!o || typeof o !== 'object' || (o as { type?: unknown }).type !== 'text') continue;
+    try {
+      const p = glyphPainterFor(o as TextObject);
+      if (p.warm) out.push([p, o as TextObject]);
+    } catch {
+      // A damaged object is drawn (and clamped) by the draw, not here.
+    }
+  }
+  return out;
+}
+
+/** Whether a registered painter has work to do ahead of the draw for one of `objects` (`warmGlyphPainters`). */
+export function glyphPaintersWarmable(objects: readonly unknown[]): boolean {
+  return warmable(objects).length > 0;
+}
+
+/**
+ * Do the registered painters' work for `objects` ahead of their draw (`GlyphPainter.warm`): the prepare steps run it
+ * in a turn of the job once the painters are there. Returns how many objects it warmed.
+ */
+export function warmGlyphPainters(objects: readonly unknown[]): number {
+  const list = warmable(objects);
+  for (const [p, o] of list)
+    try {
+      p.warm!(o);
+    } catch {
+      // The draw does the same work again, bounded as always.
+    }
+  return list.length;
 }
 
 /** The face target of an object: the sprite target when it applies, else the direct one. */

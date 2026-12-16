@@ -1,7 +1,7 @@
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset, TEXT_WARPS } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { traceCtx } from '../trace.test-util.ts';
-import { arcAt, warpArcs, warpAreaArcs } from '../geom/textwarp.ts';
+import { arcAt, clearWarpMemo, warpArcs, warpAreaArcs, warpMemoStats } from '../geom/textwarp.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
 import { glyphPainterFor, PLAIN_PAINTER, paintRich } from './paint.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
@@ -395,6 +395,25 @@ describe('right-to-left and joining scripts drawn one affine a word', () => {
 function ctxWidth(text: string): number {
   return [...text].length * 60;
 }
+
+describe('the warm-up (a prepare step builds the geometry, the draw finds it)', () => {
+  it('warm builds the warp of the object as the draw will key it, and never throws', () => {
+    clearWarpMemo();
+    const o = obj('Warm', 'textWave2', { warp: { preset: 'textWave2', adj: [['adj1', 9000]] } });
+    WARP_PAINTER.warm!(o);
+    expect(warpMemoStats().entries).toBe(1);
+    paint(o, 2);
+    // The draw found it built: no second entry.
+    expect(warpMemoStats().entries).toBe(1);
+    for (const bad of [
+      { ...o, warp: { preset: 'nope' } },
+      { ...o, warp: 7 },
+      { ...o, box: undefined },
+      { ...o, box: { x: 0, y: 0, w: Number.NaN, h: 1e12, rotation: 0 } },
+    ])
+      expect(() => WARP_PAINTER.warm!(bad as unknown as TextObject)).not.toThrow();
+  });
+});
 
 describe('the slices of a line meet: no step at a seam', () => {
   it('two lines on Deflate: neighbouring slices of a glyph map their shared edge within a device px, at the line’s top and bottom', () => {

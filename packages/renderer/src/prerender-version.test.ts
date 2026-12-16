@@ -190,7 +190,10 @@ const RECORDED = {
   // B3 WordArt, deepen round 1 fix (same pixels, PRERENDER_VERSION unchanged): frame.ts `frameKey` names a warped under
   // text drawn flat while the warp painter is not registered (text/painterLoaders.ts `glyphPainterRegistered`), so an
   // in-memory frame made flat is never copied after the painter lands; the frame draws the same calls.
-  digest: '75f3e8b448cbaa2a9dd260191c8cfac9b86c9bbf553aeba8e0722cc643cb1ae3',
+  // B3 WordArt, deepen round 2 (same pixels, PRERENDER_VERSION unchanged): text/paint.ts gains the optional
+  // `GlyphPainter.warm` and `warmGlyphPainters`, and text/warp.ts's `warm` builds a warp's geometry (`warpArcs`, the
+  // memo the draw reads) in a prepare turn ahead of the draw. The draw finds the same geometry; it draws the same calls.
+  digest: 'a2a80d0d3dee1dd81338aff20a45a988a298c604aa28c1c87a355d945ab21f83',
 };
 
 /** The source without comments and layout. */
