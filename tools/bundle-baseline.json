@@ -5,20 +5,20 @@
   },
   "apps": {
     "operator": {
-      "initial": 558385,
-      "initialGzip": 177039,
-      "css": 69851,
-      "regularTotal": 2232981,
-      "regularTotalGzip": 732357
+      "initial": 571990,
+      "initialGzip": 181606,
+      "css": 103418,
+      "regularTotal": 2495388,
+      "regularTotalGzip": 827770
     },
     "output": {
-      "initial": 185256,
-      "initialGzip": 55888,
+      "initial": 191893,
+      "initialGzip": 58060,
       "css": 1599
     },
     "stage": {
-      "initial": 401164,
-      "initialGzip": 124466,
+      "initial": 405416,
+      "initialGzip": 125764,
       "css": 8343
     }
   }
