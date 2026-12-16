@@ -7,6 +7,7 @@ import { glyphPainterFor, PLAIN_PAINTER, paintRich } from './paint.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
 import { testMeasurer } from './test-util.ts';
 import {
+  arcAtBeyond,
   dealAreas,
   envelopePoint,
   registerWarpPainter,
@@ -188,13 +189,39 @@ describe('drawing a warp', () => {
     expect(trace.filter((e) => e[1] === 'clip').length).toBe(fills.length);
     const a = warpArcs('textTriangle', BOX.w, BOX.h)!;
     const [top, bottom] = warpAreaArcs(a.arcs, 0);
-    // The first slice of the first glyph: the block's top left goes to the triangle's left end, well below the top.
+    // The first slice of the first glyph is mapped by the affine that fits its four mapped corners: its centre goes
+    // to their mean (exactly), and its top left to the triangle's left end within a quarter of the envelope's turn
+    // across the slice. The recording context has no ink metrics: the block is 0.8 em above the baseline and 0.2
+    // below, the line's ink its advance.
     const first = fills[0]!;
     const unscaled = (m: number[]) => m.map((v) => v / 2);
-    const p = apply(unscaled(first.m), first.x, first.y - 0.8 * 120);
-    const want = envelopePoint(top!, bottom!, 0, 0, BOX.x, BOX.y);
-    expect(p.x).toBeCloseTo(want.x, 3);
-    expect(p.y).toBeCloseTo(want.y, 3);
+    const m = unscaled(first.m);
+    const n = fills.filter((f) => f.x === first.x).length;
+    const ctx = recorder().ctx;
+    ctx.font = '120px Golden';
+    const sw = ctx.measureText('H').width / n;
+    const lineW = ctx.measureText('HHHHHH').width;
+    const yTop = first.y - 0.8 * 120;
+    const corners = [
+      [0, 0],
+      [sw / lineW, 0],
+      [0, 1],
+      [sw / lineW, 1],
+    ].map(([u, v]) => envelopePoint(top!, bottom!, u!, v!, BOX.x, BOX.y));
+    const mean = {
+      x: corners.reduce((s, c) => s + c.x, 0) / 4,
+      y: corners.reduce((s, c) => s + c.y, 0) / 4,
+    };
+    const centre = apply(m, first.x + sw / 2, yTop + 0.5 * 120);
+    expect(centre.x).toBeCloseTo(mean.x, 3);
+    expect(centre.y).toBeCloseTo(mean.y, 3);
+    const want = corners[0]!;
+    const turn = Math.hypot(
+      corners[3]!.x - corners[2]!.x - (corners[1]!.x - want.x),
+      corners[3]!.y - corners[2]!.y - (corners[1]!.y - want.y),
+    );
+    const p = apply(m, first.x, yTop);
+    expect(Math.hypot(p.x - want.x, p.y - want.y)).toBeLessThanOrEqual(turn / 4 + 1e-6);
     expect(want.y - BOX.y).toBeGreaterThan(BOX.h / 4);
   });
 
@@ -258,5 +285,36 @@ describe('hostile values never throw and draw only finite numbers', () => {
             if (e[1] === 'transform' || e[1] === 'fillText' || e[1] === 'lineTo')
               for (const v of e.slice(2)) if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);
         }
+  });
+});
+
+describe('the arc continued past its ends', () => {
+  it('is the arc inside [0, 1], and straight on along its end segments outside', () => {
+    const a = warpArcs('textWave1', 600, 240)!.arcs[0]!;
+    for (const u of [0, 0.3, 0.5, 1]) {
+      const p = arcAtBeyond(a, u);
+      const q = arcAt(a, u);
+      expect(p.x).toBe(q.x);
+      expect(p.y).toBe(q.y);
+    }
+    const n = a.len.length;
+    const end = { x: a.xy[2 * n - 2]!, y: a.xy[2 * n - 1]! };
+    const prev = { x: a.xy[2 * n - 4]!, y: a.xy[2 * n - 3]! };
+    const seg = Math.hypot(end.x - prev.x, end.y - prev.y);
+    const past = arcAtBeyond(a, 1.05);
+    // 5 % of the arc's length beyond its end, along its last segment.
+    expect(past.x).toBeCloseTo(end.x + ((end.x - prev.x) / seg) * 0.05 * a.total, 6);
+    expect(past.y).toBeCloseTo(end.y + ((end.y - prev.y) / seg) * 0.05 * a.total, 6);
+    const start = { x: a.xy[0]!, y: a.xy[1]! };
+    const next = { x: a.xy[2]!, y: a.xy[3]! };
+    const s0 = Math.hypot(next.x - start.x, next.y - start.y);
+    const before = arcAtBeyond(a, -0.1);
+    expect(before.x).toBeCloseTo(start.x - ((next.x - start.x) / s0) * 0.1 * a.total, 6);
+    expect(before.y).toBeCloseTo(start.y - ((next.y - start.y) / s0) * 0.1 * a.total, 6);
+    // Hostile u: what arcAt gives, never NaN from the continuation.
+    for (const u of [Number.NaN, Infinity, -Infinity]) {
+      const p = arcAtBeyond(a, u);
+      expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+    }
   });
 });

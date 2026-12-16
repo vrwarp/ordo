@@ -91,7 +91,32 @@ export function dealAreas(lines: number, areas: number): number[] {
   return out;
 }
 
-/** P(u, v) between a top and a bottom arc (box-local), plus the box origin. */
+/**
+ * The point at the fraction `u` of the way along an arc, as `arcAt`, but continued straight past its ends: below 0
+ * along its first segment, above 1 along its last, at the arc's own scale (a fraction of its length). The ink of a line
+ * runs from its first glyph's ink to its last's, while a run is drawn by its advance, which can reach past the last
+ * ink (the side bearing of a final 'g'); a clamp at the end would squeeze that run's affine onto the arc's last point.
+ */
+export function arcAtBeyond(arc: WarpArc, u: number): Pt {
+  if (u >= 0 && u <= 1) return arcAt(arc, u);
+  const n = arc.len.length;
+  if (!(n >= 2) || !(arc.total > 0) || !Number.isFinite(u)) return arcAt(arc, u);
+  const xy = arc.xy;
+  // The end's own segment (the first or last of non-zero length) gives the way on.
+  let i = u < 0 ? 0 : n - 1;
+  const step = u < 0 ? 1 : -1;
+  let j = i + step;
+  while (j >= 0 && j < n && arc.len[j] === arc.len[i]) j += step;
+  if (j < 0 || j >= n) return arcAt(arc, u);
+  const seg = Math.abs(arc.len[j]! - arc.len[i]!);
+  const dx = (xy[2 * i]! - xy[2 * j]!) / seg;
+  const dy = (xy[2 * i + 1]! - xy[2 * j + 1]!) / seg;
+  const past = (u < 0 ? -u : u - 1) * arc.total;
+  i = u < 0 ? 0 : n - 1;
+  return { x: xy[2 * i]! + dx * past, y: xy[2 * i + 1]! + dy * past };
+}
+
+/** P(u, v) between a top and a bottom arc (box-local), plus the box origin; u past 0 or 1 continues the arcs straight. */
 export function envelopePoint(
   top: WarpArc,
   bottom: WarpArc,
@@ -100,8 +125,8 @@ export function envelopePoint(
   ox: number,
   oy: number,
 ): Pt {
-  const a = arcAt(top, u);
-  const b = arcAt(bottom, u);
+  const a = arcAtBeyond(top, u);
+  const b = arcAtBeyond(bottom, u);
   return { x: (1 - v) * a.x + v * b.x + ox, y: (1 - v) * a.y + v * b.y + oy };
 }
 
@@ -253,9 +278,9 @@ function lineMap(ctx: Ctx2D, wp: WarpPlan, line: number): LineMap | undefined {
       block,
       at(x, y) {
         const u = uOf(x);
-        const p = arcAt(arc, u);
-        const q0 = arcAt(arc, u - d);
-        const q1 = arcAt(arc, u + d);
+        const p = arcAtBeyond(arc, u);
+        const q0 = arcAtBeyond(arc, u - d);
+        const q1 = arcAtBeyond(arc, u + d);
         let tx = q1.x - q0.x;
         let ty = q1.y - q0.y;
         const len = Math.hypot(tx, ty) || 1;
@@ -295,10 +320,33 @@ function put(ctx: Ctx2D, text: string, x: number, y: number, pass: GlyphPass): v
   else ctx.fillText(text, x, y);
 }
 
-/** The affine of the flat strip [x0, x1] of a line's block (envelope and affine modes). */
+/**
+ * The affine of the flat strip [x0, x1] of a line's block (envelope and affine modes): the one that fits the strip's
+ * four mapped corners best, centred on their mean, its sides the means of the opposite sides. An affine envelope (a
+ * parallelogram) is mapped exactly; elsewhere the error is split between the strip's two ends instead of all put on
+ * its far side (a strip mapped by three corners overshoots its fourth by the whole turn of the envelope across it).
+ */
 function stripAffine(map: LineMap, x0: number, x1: number): Affine | undefined {
   const { top, bottom } = map.block;
-  return sliceAffine(x0, x1, top, bottom, map.at(x0, top), map.at(x1, top), map.at(x0, bottom));
+  const p00 = map.at(x0, top);
+  const p10 = map.at(x1, top);
+  const p01 = map.at(x0, bottom);
+  const p11 = map.at(x1, bottom);
+  const ex = { x: (p10.x - p00.x + p11.x - p01.x) / 2, y: (p10.y - p00.y + p11.y - p01.y) / 2 };
+  const ey = { x: (p01.x - p00.x + p11.x - p10.x) / 2, y: (p01.y - p00.y + p11.y - p10.y) / 2 };
+  const t0 = {
+    x: (p00.x + p10.x + p01.x + p11.x) / 4 - ex.x / 2 - ey.x / 2,
+    y: (p00.y + p10.y + p01.y + p11.y) / 4 - ex.y / 2 - ey.y / 2,
+  };
+  return sliceAffine(
+    x0,
+    x1,
+    top,
+    bottom,
+    t0,
+    { x: t0.x + ex.x, y: t0.y + ex.y },
+    { x: t0.x + ey.x, y: t0.y + ey.y },
+  );
 }
 
 /** The affine of a grapheme centred at `xc` and `w` wide on a path: its baseline on the arc, turned with it. */
@@ -321,6 +369,20 @@ function pathAffine(map: LineMap, xc: number, w: number, y: number): Affine | un
 
 function applyAffine(ctx: Ctx2D, m: Affine): void {
   ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
+/**
+ * How wide the flat strip [x0, x1] of a line is once warped (logical px): the longer of its top and bottom edges'
+ * chords. A line stretched across the warp is wider drawn than laid out, and its slices are cut by the drawn width.
+ */
+function mappedWidth(map: LineMap, x0: number, x1: number): number {
+  const { top, bottom } = map.block;
+  const a = map.at(x0, top);
+  const b = map.at(x1, top);
+  const c = map.at(x0, bottom);
+  const d = map.at(x1, bottom);
+  const w = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(d.x - c.x, d.y - c.y));
+  return Number.isFinite(w) ? w : 0;
 }
 
 /** One run drawn warped (see the module comment), or false when it cannot be (the caller draws it plain). */
@@ -371,7 +433,14 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
       continue;
     }
     const n = sliced
-      ? Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, Math.ceil((w * scale) / WARP_SLICE_PX)))
+      ? Math.max(
+          1,
+          Math.min(
+            WARP_SLICES_PER_GLYPH,
+            budget,
+            Math.ceil((mappedWidth(map, x0, x1) * scale) / WARP_SLICE_PX),
+          ),
+        )
       : 1;
     for (let s = 0; s < n; s++) {
       const sx0 = x0 + (w * s) / n;

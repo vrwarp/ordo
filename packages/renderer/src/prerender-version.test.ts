@@ -159,7 +159,12 @@ const RECORDED = {
   // given (an output's slide job of a deck with a listed embedded face; the bake passes none, its own turns are scoped
   // already), and `frameKey` names a non-empty scope (an in-memory cache key; none leaves it as it was). bake.ts names
   // its scope in its frame's key, which it forgets before and after making it: the bake draws the same calls.
-  digest: '9564d766ab5f86926b31ca9f7a7b6f259326e29f885597692a13bf476c6510ec',
+  // B3 WordArt, deepen round 1 (PRERENDER_VERSION unchanged; plan §7 rule 2): text/warp.ts continues an arc straight
+  // past its ends (a run's advance past its last ink is no longer squeezed onto the arc's end point), fits each
+  // slice's affine to its four mapped corners, and cuts slices by their drawn width. Only a text object with a `warp`
+  // draws differently, and no released build stored one (the warp is new in this unreleased B2-B5 release); every
+  // other object draws the same calls. Recorded on the track's branch (dc/T).
+  digest: '6d402098b6371f9608fd173aa98e6369d014b0e19d073c34b3c02dfdb66ef0df',
 };
 
 /** The source without comments and layout. */
