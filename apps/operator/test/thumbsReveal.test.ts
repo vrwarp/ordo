@@ -63,6 +63,25 @@ describe('thumbnails of reveal steps', () => {
     expect(new Set(keys).size).toBe(6);
     expect(steps.map((s) => thumbs.keyOf(job(s)))).toEqual(keys);
   });
+  it('a step slide is hashed once per slide object, however often its key is asked (the memo, counted)', () => {
+    const { p } = splitReveal(deck(6), 'a');
+    const step = p.sections[0]!.slides[3]!;
+    // A copy whose objects are read through a counting getter (the hash serialises them).
+    const counted = { ...step } as Slide;
+    const objects = step.objects;
+    let reads = 0;
+    Object.defineProperty(counted, 'objects', {
+      enumerable: true,
+      get: () => {
+        reads++;
+        return objects;
+      },
+    });
+    const first = thumbs.keyOf(job(counted));
+    expect(reads).toBe(1);
+    for (let i = 0; i < 50; i++) expect(thumbs.keyOf(job(counted))).toBe(first);
+    expect(reads).toBe(1);
+  });
   it('the steps of one slide are bounded by MAX_REVEAL_STEPS', () => {
     const { p } = splitReveal(deck(80), 'a');
     expect(p.sections[0]!.slides).toHaveLength(MAX_REVEAL_STEPS);
