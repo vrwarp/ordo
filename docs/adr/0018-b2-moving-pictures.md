@@ -76,6 +76,11 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
 | OQ2   | An in-slide video is composited only when its media slot is held; a slot that comes later is composited in place |
 | OQ3   | The off switch is a separate hub env, `ORDO_PRERENDER_MOVING` (auto = on), under `ORDO_PRERENDER`                |
 | 4.2.4 | The hub re-plans at a save (records and reveal siblings by object ids), only with the switch on                  |
+| OQ5   | B5 "Make shapes editable": yes to both (see "As built: B5" below)                                                |
+| OQ6   | Q51 for references LibreOffice draws differently: WordArt by named round B3a-c1, B5 B by `--lo-compat` `pictureFxLo` |
+
+OQ5 and OQ6 were not asked; the owner (2026-12-15) said to apply the B2-B5 plan's recommended defaults and record them
+here, in the release's ADR, as orchestrator defaults pending owner review. They cover B3 and B5, not B2.
 
 ## Consequences
 
@@ -115,3 +120,29 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
   Shell 56 to 45. Rollup may fold a small page chunk into the entry (at 8,000 B it took `SetupView.tsx`), so
   `tools/bundle-report.mjs --check` now also fails when the built first load holds a module of `pageSets.ts`
   `INITIAL_FORBIDDEN`; e2e split-full (j) fails on a script under 1,000 B before the Shell.
+
+## As built: B5 editing and effects (0.14.0)
+
+- **Part A, "Make shapes editable"** (Q62, Q91 all or nothing per run). Under a selected picture of shapes the editor
+  shows the button (`views/editor/RasterPictureNote.tsx`); the hub's re-import route takes one slide and one object
+  (`unpicture`), and its job (`unpictureJob.ts`) converts that one deck slide again natively, puts the run's shapes
+  back (`spliceUnpicture`) into the newest copy of the slide and saves one revision. OQ5 (i): a picture that was only
+  moved (same size, no turn) moves its shapes with it; after a resize or a turn the shapes return at their imported
+  place and size, and the operator is told. OQ5 (ii): the run stays a picture when the spliced slide would pass 200
+  objects (`PICTURE_COUNTS.objects`) or 65,536 stored points (`GEOM_COST.slidePoints`, geometry files counted as the
+  screens draw them). Reset slide is unchanged. A slide stored as its picture file is refused.
+- **Part B, picture reflection and inner shadow.** Two optional stored fields (`ImageObject.reflection`,
+  `ImageObject.innerShadow`, owner OQ1, no migration). The renderer draws the reflection as a layer of its own and the
+  inner shadow in bands (`INNER_SHADOW_STEP`, the slice cap held per band); the picture key carries them only while on.
+  OQ6: `--lo-compat` judges them by the rule `pictureFxLo` (LibreOffice 24.2 draws neither; the plain difference is
+  reported as `policy`). They are NOT compared against PowerPoint renders: none exist in this repository (golden-pptx
+  holds only .pptx files).
+- **Off switches.** `RASTER_EDIT_ON` (domain `rasterEdit.ts`: route 400 'off', the job answers 'gone', the button is
+  hidden) and `PICTURE_FX_ON` (domain `pictureFx.ts`: the converter's held-back fields and version, the drawers and the
+  picture key ignore the fields). Both compile-time constants, read as injected defaults and tested both ways. Off
+  returns to 0.13.0's behaviour; nothing stored depends on either.
+- **Named follow-ups.** Round B5-c1: a picture's outer shadow and soft edge from PowerPoint. A comparison of reflection
+  and inner shadow against PowerPoint renders, once references exist. WordArt's drop against LibreOffice's art: round
+  B3a-c1 "outline warp" (the five presets LibreOffice draws differently are named exceptions in
+  `tools/pptx-fidelity/src/exceptions.ts`). The closing round's WordArt and composite follow-ups are in design/27 M9
+  "WordArt warps".
