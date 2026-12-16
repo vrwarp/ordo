@@ -189,40 +189,63 @@ describe('drawing a warp', () => {
     expect(trace.filter((e) => e[1] === 'clip').length).toBe(fills.length);
     const a = warpArcs('textTriangle', BOX.w, BOX.h)!;
     const [top, bottom] = warpAreaArcs(a.arcs, 0);
-    // The first slice of the first glyph is mapped by the affine that fits its four mapped corners: its centre goes
-    // to their mean (exactly), and its top left to the triangle's left end within a quarter of the envelope's turn
-    // across the slice. The recording context has no ink metrics: the block is 0.8 em above the baseline and 0.2
-    // below, the line's ink its advance.
+    // Each slice of the first glyph is mapped by the affine that fits its four mapped corners (least squares): its
+    // centre and the midpoints of its sides go exactly to the means of the mapped corners, and each corner misses its
+    // mapped point by exactly a quarter of the envelope's twist across the slice (p00 - p10 - p01 + p11), signed by
+    // the corner. So neighbouring slices meet exactly at the middle of their shared edge, on the envelope's mid line,
+    // and part at its ends by exactly the sum of their quarter twists, never more. The recording context has no ink
+    // metrics: the block is 0.8 em above the baseline and 0.2 below, the line's ink its advance.
     const first = fills[0]!;
     const unscaled = (m: number[]) => m.map((v) => v / 2);
-    const m = unscaled(first.m);
-    const n = fills.filter((f) => f.x === first.x).length;
+    const slices = fills.filter((f) => f.x === first.x && f.y === first.y);
+    const n = slices.length;
+    expect(n).toBeGreaterThan(1);
     const ctx = recorder().ctx;
     ctx.font = '120px Golden';
-    const sw = ctx.measureText('H').width / n;
+    const gw = ctx.measureText('H').width;
     const lineW = ctx.measureText('HHHHHH').width;
     const yTop = first.y - 0.8 * 120;
-    const corners = [
-      [0, 0],
-      [sw / lineW, 0],
-      [0, 1],
-      [sw / lineW, 1],
-    ].map(([u, v]) => envelopePoint(top!, bottom!, u!, v!, BOX.x, BOX.y));
-    const mean = {
-      x: corners.reduce((s, c) => s + c.x, 0) / 4,
-      y: corners.reduce((s, c) => s + c.y, 0) / 4,
+    const yBottom = first.y + 0.2 * 120;
+    const P = (x: number, v: number) => envelopePoint(top!, bottom!, (x - first.x) / lineW, v, BOX.x, BOX.y);
+    const sub = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+      x: a.x - b.x,
+      y: a.y - b.y,
+    });
+    const expectAt = (got: { x: number; y: number }, want: { x: number; y: number }) => {
+      expect(got.x).toBeCloseTo(want.x, 3);
+      expect(got.y).toBeCloseTo(want.y, 3);
     };
-    const centre = apply(m, first.x + sw / 2, yTop + 0.5 * 120);
-    expect(centre.x).toBeCloseTo(mean.x, 3);
-    expect(centre.y).toBeCloseTo(mean.y, 3);
-    const want = corners[0]!;
-    const turn = Math.hypot(
-      corners[3]!.x - corners[2]!.x - (corners[1]!.x - want.x),
-      corners[3]!.y - corners[2]!.y - (corners[1]!.y - want.y),
-    );
-    const p = apply(m, first.x, yTop);
-    expect(Math.hypot(p.x - want.x, p.y - want.y)).toBeLessThanOrEqual(turn / 4 + 1e-6);
-    expect(want.y - BOX.y).toBeGreaterThan(BOX.h / 4);
+    const edge = (s: number) => first.x + (gw * s) / n;
+    const twist = (s: number) => {
+      const [a, b] = [edge(s), edge(s + 1)];
+      const t = sub(sub(P(a, 0), P(b, 0)), sub(P(a, 1), P(b, 1)));
+      return { x: t.x / 4, y: t.y / 4 };
+    };
+    for (let s = 0; s < n; s++) {
+      const m = unscaled(slices[s]!.m);
+      const [a, b] = [edge(s), edge(s + 1)];
+      const q = twist(s);
+      // Corners: p00 and p11 miss by -q, p10 and p01 by +q.
+      expectAt(sub(apply(m, a, yTop), P(a, 0)), { x: -q.x, y: -q.y });
+      expectAt(sub(apply(m, b, yTop), P(b, 0)), q);
+      expectAt(sub(apply(m, a, yBottom), P(a, 1)), q);
+      expectAt(sub(apply(m, b, yBottom), P(b, 1)), { x: -q.x, y: -q.y });
+      // The centre and the sides' midpoints are exact.
+      const mid = (yTop + yBottom) / 2;
+      expectAt(apply(m, a, mid), P(a, 0.5));
+      expectAt(apply(m, b, mid), P(b, 0.5));
+      expectAt(apply(m, (a + b) / 2, mid), P((a + b) / 2, 0.5));
+      if (s + 1 < n) {
+        // The seam with the next slice: one point at its middle, and a gap at its ends of exactly the two quarter
+        // twists (the slice's +q at its top right, the next one's -q' at its top left).
+        const m2 = unscaled(slices[s + 1]!.m);
+        const q2 = twist(s + 1);
+        expectAt(apply(m, b, mid), apply(m2, b, mid));
+        expectAt(sub(apply(m, b, yTop), apply(m2, b, yTop)), { x: q.x + q2.x, y: q.y + q2.y });
+        expectAt(sub(apply(m, b, yBottom), apply(m2, b, yBottom)), { x: -q.x - q2.x, y: -q.y - q2.y });
+      }
+    }
+    expect(P(first.x, 0).y - BOX.y).toBeGreaterThan(BOX.h / 4);
   });
 
   it('keeps within WARP_LIMITS: a long text draws coarser, never past the slice bound', () => {
