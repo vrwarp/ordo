@@ -1411,7 +1411,8 @@ export function denseDeck(
  * What the whole-slide deck holds (`wholeDeck`): an ordinary slide, a slide of 300 pictures from 24 files, a slide of 12 text boxes of
  * 9,000 characters (about 108 KB of text, past the 64 KiB a slide keeps inline), and a slide with a looping video behind 40 pictures.
  * The second and third are heavy and carry no clip, so a hub that keeps heavy slides whole stores them whole with a record; the fourth is
- * heavy too but a video anchors it, so it keeps today's plan.
+ * heavy too, and its video is its own motion-background layer: with B2's moving switch on it is kept whole as well, with the record
+ * `{ why: ['count'], live: [] }` (ADR 0018 Decisions 1 and 4); with it off a video anchors it, so it keeps 0.13.0's plan.
  */
 export const WHOLE = {
   pictures: 300,

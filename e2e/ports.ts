@@ -68,13 +68,13 @@ export const PORT_TABLE = {
     offset: 30,
     count: 2,
     spec: 'pptx-preview.spec.ts',
-    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on',
+    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on (moving auto; then, in a later test, ORDO_PRERENDER_MOVING=off)',
   },
   'pptx-native': {
     offset: 32,
     count: 2,
     spec: 'pptx-native.spec.ts',
-    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on',
+    what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on (moving auto; then, in a later test, ORDO_PRERENDER_MOVING=off)',
   },
   'pptx-media': { offset: 34, count: 1, spec: 'pptx-media.spec.ts', what: 'hub' },
   'pptx-import-tab': { offset: 35, count: 1, spec: 'pptx-import-tab.spec.ts', what: 'hub' },
@@ -296,7 +296,7 @@ export const PORT_TABLE = {
     offset: 540,
     count: 2,
     spec: 'pptx-prerender-import.spec.ts',
-    what: '0 hub with LibreOffice and ORDO_PRERENDER=on (then, in a later test, ORDO_PRERENDER=off), 1 hub without LibreOffice and ORDO_PRERENDER=on',
+    what: '0 hub with LibreOffice and ORDO_PRERENDER=on (then, in a later test, ORDO_PRERENDER=off), 1 hub without LibreOffice and ORDO_PRERENDER=on (moving auto; then, in a later test, ORDO_PRERENDER_MOVING=off)',
   },
   // bake-worker (Q24.b, sub-wave 3): the operator page makes, keeps and holds the pictures of heavy slides.
   bake: {
