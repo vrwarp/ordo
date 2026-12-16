@@ -283,6 +283,28 @@ END;
 CREATE INDEX IF NOT EXISTS presentation_revisions_saved ON presentation_revisions(presentation_id, saved_at, rev);
 `,
   },
+  {
+    version: 17,
+    name: 'deck-fonts',
+    // A deck's embedded faces (B3 embedded fonts, `Font.scope`) get a table of their own, beside the library's `fonts`
+    // (deepen round 2, D2-2). A hub rolled back to 0.13.0 reads, replaces and deletes faces in `fonts` only, by family,
+    // weight, style and unicode-range: with a deck's faces in `fonts` it listed them as library faces (any deck could
+    // draw with a deck's subset "Calibri"), its Fonts tab offered them for deletion, and its upload of that family
+    // replaced the deck's row. Here 0.13.0 never sees them; the 0.13.0 build opens a folder at 17 and ignores the table.
+    // The row is the same `Font` JSON (`scope` included), with `presentation_id` (the scope) as a column so a deck's
+    // faces are read by index. The rows an unreleased 0.14.0 draft wrote into `fonts` move here (idempotent: a row is
+    // copied once, then removed from `fonts` only when the copy is there).
+    sql: `
+CREATE TABLE IF NOT EXISTS deck_fonts (
+  id TEXT PRIMARY KEY, presentation_id TEXT NOT NULL, family TEXT NOT NULL, weight INTEGER NOT NULL,
+  style TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS deck_fonts_presentation ON deck_fonts(presentation_id);
+INSERT OR IGNORE INTO deck_fonts (id, presentation_id, family, weight, style, json, created_at)
+  SELECT id, json_extract(json, '$.scope'), family, weight, style, json, created_at FROM fonts
+  WHERE json_valid(json) AND json_type(json, '$.scope') = 'text';
+DELETE FROM fonts WHERE json_valid(json) AND json_type(json, '$.scope') = 'text' AND id IN (SELECT id FROM deck_fonts);
+`,
+  },
 ];
 
 /**

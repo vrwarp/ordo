@@ -1292,8 +1292,9 @@ export const Font = z.object({
   unicodeRange: z.string().max(4000).optional(),
   /**
    * A deck-embedded face (B3 embedded fonts, design/27 §10 M8): the presentation whose objects alone use it, written
-   * by the import that decoded it. Absent: a library face. A build before 0.14 strips it and uses the face as a
-   * library face (a fidelity change, nothing lost).
+   * by the import that decoded it. Absent: a library face. The hub keeps a scoped row in its own table (`deck_fonts`,
+   * migration 17), which a build before 0.14 never reads: after a rollback that build neither lists, replaces nor
+   * deletes the face, nor uses it as a library face (design/12 "Rollback to 0.13.0").
    */
   scope: Id.optional().catch(undefined),
   /** The embedded face's OS/2 fsType and EOT subset flag (view-only rules come in a later round). */

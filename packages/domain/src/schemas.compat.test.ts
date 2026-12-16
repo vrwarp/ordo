@@ -131,7 +131,7 @@ describe('a deck-embedded face (B3 embedded fonts: Font.scope, Font.embed)', () 
     expect(bad).toEqual(row);
   });
 
-  it('the previous release strips them (its build treats the face as a library face)', () => {
+  it('the previous release strips them (a hub keeps scoped rows in deck_fonts, which it never reads)', () => {
     const scoped = { ...row, scope: 'pres1', embed: { fsType: 8, subset: true } };
     const old = prevR.Font.parse(scoped);
     expect(old).not.toHaveProperty('scope');

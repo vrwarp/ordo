@@ -666,11 +666,13 @@ export class Library {
   allFiles(): FileRow[] {
     return this.db.prepare(`SELECT hash, bytes, mime, path FROM files ORDER BY hash`).all() as FileRow[];
   }
-  /** Hashes still referenced by any media or font row. */
+  /** Hashes still referenced by any media or font row (a deck's faces included). */
   fileReferenced(hash: string): boolean {
     const like = `%"${hash}"%`;
     const m = this.db.prepare(`SELECT 1 FROM media WHERE json LIKE ? LIMIT 1`).get(like);
-    const f = this.db.prepare(`SELECT 1 FROM fonts WHERE json LIKE ? LIMIT 1`).get(like);
+    const f =
+      this.db.prepare(`SELECT 1 FROM fonts WHERE json LIKE ? LIMIT 1`).get(like) ??
+      this.db.prepare(`SELECT 1 FROM deck_fonts WHERE json LIKE ? LIMIT 1`).get(like);
     const p = this.db.prepare(`SELECT 1 FROM presentations WHERE json LIKE ? LIMIT 1`).get(like);
     // A kept revision or a head a presentation names, a picture row: the references index.
     return !!(m || f || p) || this.refs.referenced(hash);
@@ -678,7 +680,7 @@ export class Library {
   /** Whether anything but a picture row names this file (collection asks it of a picture it is about to drop). */
   namedBesidePictures(hash: string): boolean {
     const like = `%"${hash}"%`;
-    for (const table of ['media', 'fonts', 'presentations'])
+    for (const table of ['media', 'fonts', 'deck_fonts', 'presentations'])
       if (this.db.prepare(`SELECT 1 FROM ${table} WHERE json LIKE ? LIMIT 1`).get(like)) return true;
     return this.refs.referenced(hash, { pictures: false });
   }
@@ -738,55 +740,82 @@ export class Library {
    * The faces clients see: the library's, and the deck-embedded ones (`Font.scope`) while ORDO_EMBEDDED_FONTS is on.
    */
   listFonts(): Font[] {
-    const all = this.allFonts();
-    return this.embeddedFonts ? all : all.filter((f) => !f.scope);
+    return this.embeddedFonts ? this.allFonts() : this.libraryFonts();
   }
-  /** Every font row, deck-embedded ones included whatever the switch (their lifecycle). */
+  /**
+   * Every font row, deck-embedded ones included whatever the switch (their lifecycle). A deck's faces live in
+   * `deck_fonts` (migration 17), out of the reach of a hub rolled back to 0.13.0.
+   */
   allFonts(): Font[] {
     return (
-      this.db.prepare(`SELECT json FROM fonts ORDER BY family, weight, style`).all() as { json: string }[]
+      this.db
+        .prepare(
+          `SELECT json, family, weight, style FROM fonts UNION ALL
+           SELECT json, family, weight, style FROM deck_fonts ORDER BY family, weight, style`,
+        )
+        .all() as { json: string }[]
     ).map((r) => JSON.parse(r.json) as Font);
   }
   /** The library's own faces (no deck-embedded one): bundled sync, Google maintenance, looks, the picture page. */
   libraryFonts(): Font[] {
-    return this.allFonts().filter((f) => !f.scope);
+    return (
+      this.db.prepare(`SELECT json FROM fonts ORDER BY family, weight, style`).all() as { json: string }[]
+    ).map((r) => JSON.parse(r.json) as Font);
   }
-  /** A presentation's deck-embedded faces, whatever the switch. */
+  /** A presentation's deck-embedded faces, whatever the switch (by index: no other deck's row is read). */
   scopedFonts(presentationId: string): Font[] {
-    return this.allFonts().filter((f) => f.scope === presentationId);
+    return (
+      this.db
+        .prepare(`SELECT json FROM deck_fonts WHERE presentation_id = ? ORDER BY family, weight, style`)
+        .all(presentationId) as { json: string }[]
+    ).map((r) => JSON.parse(r.json) as Font);
   }
   getFont(id: string): Font | undefined {
-    const r = this.db.prepare(`SELECT json FROM fonts WHERE id = ?`).get(id) as { json: string } | undefined;
+    const r = (this.db.prepare(`SELECT json FROM fonts WHERE id = ?`).get(id) ??
+      this.db.prepare(`SELECT json FROM deck_fonts WHERE id = ?`).get(id)) as { json: string } | undefined;
     return r ? (JSON.parse(r.json) as Font) : undefined;
   }
   /**
    * Insert or replace the face with the same family/weight/style, unicode-range and scope: the subsets of one
    * Google family, weight and style are separate faces (design/27 §10), and a deck-embedded face (`scope`) never
-   * replaces a library face or another deck's, nor the reverse (B3 fonts).
+   * replaces a library face or another deck's, nor the reverse (B3 fonts): a deck's faces are rows of `deck_fonts`,
+   * the library's of `fonts`.
    */
   upsertFont(f: Omit<Font, 'id'> & { id?: string }): Font {
     const range = f.unicodeRange ?? '';
-    const scope = f.scope ?? '';
     const existing = (
-      this.db
-        .prepare(`SELECT id, json FROM fonts WHERE family = ? AND weight = ? AND style = ?`)
-        .all(f.family, f.weight, f.style) as { id: string; json: string }[]
-    ).find((r) => {
-      const o = JSON.parse(r.json) as Font;
-      return (o.unicodeRange ?? '') === range && (o.scope ?? '') === scope;
-    });
+      f.scope
+        ? this.db
+            .prepare(
+              `SELECT id, json FROM deck_fonts WHERE presentation_id = ? AND family = ? AND weight = ? AND style = ?`,
+            )
+            .all(f.scope, f.family, f.weight, f.style)
+        : this.db
+            .prepare(`SELECT id, json FROM fonts WHERE family = ? AND weight = ? AND style = ?`)
+            .all(f.family, f.weight, f.style)
+    ).find((r) => ((JSON.parse((r as { json: string }).json) as Font).unicodeRange ?? '') === range) as
+      | { id: string }
+      | undefined;
     const font = validate(Font, { ...f, id: existing?.id ?? f.id ?? newId() });
-    this.db
-      .prepare(
-        `INSERT INTO fonts (id, family, weight, style, json, created_at) VALUES (?, ?, ?, ?, ?, ?)
+    if (font.scope)
+      this.db
+        .prepare(
+          `INSERT INTO deck_fonts (id, presentation_id, family, weight, style, json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json`,
+        )
+        .run(font.id, font.scope, font.family, font.weight, font.style, JSON.stringify(font), nowIso());
+    else
+      this.db
+        .prepare(
+          `INSERT INTO fonts (id, family, weight, style, json, created_at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET json = excluded.json`,
-      )
-      .run(font.id, font.family, font.weight, font.style, JSON.stringify(font), nowIso());
+        )
+        .run(font.id, font.family, font.weight, font.style, JSON.stringify(font), nowIso());
     return font;
   }
   deleteFont(id: string): Font | undefined {
     const f = this.getFont(id);
-    if (f) this.db.prepare(`DELETE FROM fonts WHERE id = ?`).run(id);
+    if (f) this.db.prepare(`DELETE FROM ${f.scope ? 'deck_fonts' : 'fonts'} WHERE id = ?`).run(id);
     return f;
   }
 
@@ -870,10 +899,18 @@ export class Library {
   snapshotStats(): { snapshotBytes: number; presentations: number } {
     let bytes = `{"seq":${this.seq()},"settings":{}}`.length;
     let presentations = 0;
-    for (const table of SNAPSHOT_TABLES) {
-      const r = this.db
+    const sum = (table: string) =>
+      this.db
         .prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(CAST(json AS BLOB))), 0) AS b FROM ${table}`)
         .get() as { n: number; b: number };
+    for (const table of SNAPSHOT_TABLES) {
+      const r = sum(table);
+      // the deck-embedded faces are listed with the library's while the switch is on
+      if (table === 'fonts' && this.embeddedFonts) {
+        const d = sum('deck_fonts');
+        r.n += d.n;
+        r.b += d.b;
+      }
       // `,"<table>":[...]` with a comma between entities.
       bytes += r.b + Math.max(0, r.n - 1) + table.length + 6;
       if (table === 'presentations') presentations = r.n;

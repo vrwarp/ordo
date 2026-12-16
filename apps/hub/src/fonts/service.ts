@@ -61,11 +61,15 @@ export class FontService {
    * Drop the deck-embedded faces whose presentation no longer exists, and release their files when nothing else
    * names them (B3 fonts). Run once at start, before any job: no import is under way then, so a scoped row without
    * its presentation is left over from a build before 0.14 that deleted the presentation without knowing its faces
-   * (a rollback, then this build again), or from an import cut short by a stop. The rows go synchronously; the
-   * files are released after. Whatever ORDO_EMBEDDED_FONTS says: the rows are the presentations'.
+   * (a rollback, then this build again), or from an import cut short by a stop. A scoped row whose file is gone goes
+   * too: a 0.13.0 build does not know `deck_fonts`, so deleting a library face on the very same bytes released the
+   * file (the deck then draws with the library's faces, as on 0.13.0, until it is imported again). The rows go
+   * synchronously; the files are released after. Whatever ORDO_EMBEDDED_FONTS says: the rows are the presentations'.
    */
   private async dropOrphanScoped(): Promise<number> {
-    const gone = this.lib.allFonts().filter((f) => f.scope && !this.lib.presentations.has(f.scope));
+    const gone = this.lib
+      .allFonts()
+      .filter((f) => f.scope && (!this.lib.presentations.has(f.scope) || !this.lib.getFile(f.file.hash)));
     if (!gone.length) return 0;
     for (const f of gone) this.lib.deleteFont(f.id);
     this.lib.emit(gone.map((f) => ({ kind: 'font' as const, id: f.id, deleted: true })));
