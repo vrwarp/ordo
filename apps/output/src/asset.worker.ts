@@ -1061,7 +1061,7 @@ async function prepare(
   steps: Steps,
   how?: { key: string; stop(): boolean; area?: boolean },
 ): Promise<{ missing: string[]; units: UnitHold; made?: UnitJob; split?: FrameSplit }> {
-  const host = jobHost(steps);
+  const host = jobHost(steps, how?.key);
   // The geometry units it makes or finds stay pinned until the job lets them go (`keepUnits`).
   const units = holdUnits(host);
   // How it waits for units: absent, as long as `UNIT_WAIT_MS` (prepare/units.ts).
@@ -1082,12 +1082,16 @@ async function prepare(
   }
 }
 
-/** A prepare host on a job's lane turns (`steps`). */
-function jobHost(steps: Steps): PrepareHost {
+/**
+ * A prepare host on a job's lane turns (`steps`). With the job's `key`, a hurried or rushed job (`hurried`, `rushed`)
+ * stops a step's bounded wait at once (`PrepareHost.hurried`: the warp painter's), as it stops its units step.
+ */
+function jobHost(steps: Steps, key?: string): PrepareHost {
   return {
     read: async (hash) => (await readFile(hash)).blob,
     slice: (fn) => steps.slice(fn, 'prepare'),
     check: () => steps.check(),
+    ...(key !== undefined ? { hurried: () => hurried.has(key) || rushed.has(key) } : {}),
   };
 }
 

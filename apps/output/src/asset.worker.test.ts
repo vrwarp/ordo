@@ -802,6 +802,66 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
     expect(calls).toBe(2);
   });
 
+  const send = (m: unknown) => link.onmessage!({ data: m });
+  /** A warp load that stalls until the returned release (a hanging chunk fetch); released by each test's end. */
+  function stalledLoad(): () => void {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    offs.push(registerGlyphPainterLoader('warp', () => gate));
+    return () => release();
+  }
+
+  it('a job cancelled while it waits for the painter stops within 250 ms, and the next job of its lane is not held', async () => {
+    const release = stalledLoad();
+    try {
+      replies.length = 0;
+      send({
+        t: 'job',
+        job: slideJob({ slide: warped('wa-cut'), images: {}, video: undefined, key: 'sl|wa-cut' }),
+        role: 'armed',
+      });
+      await new Promise((r) => setTimeout(r, 60));
+      const t0 = realNow();
+      send({ t: 'cancel', keys: ['sl|wa-cut'] });
+      send({ t: 'job', job: slideJob({ video: undefined, key: 'sl|wa-after' }), role: 'armed' });
+      await vi.waitFor(
+        () => expect(replies.map((r) => (r as { key?: string }).key)).toContain('sl|wa-after'),
+        { timeout: 5_000, interval: 5 },
+      );
+      expect(realNow() - t0).toBeLessThan(250);
+      expect(replies.map((r) => (r as { key?: string }).key)).not.toContain('sl|wa-cut');
+    } finally {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+
+  it('an armed job hurried while it waits for the painter draws within 250 ms (the text flat, the load goes on)', async () => {
+    const release = stalledLoad();
+    try {
+      replies.length = 0;
+      send({
+        t: 'job',
+        job: slideJob({ slide: warped('wa-hurry'), images: {}, video: undefined, key: 'sl|wa-hurry' }),
+        role: 'armed',
+      });
+      await new Promise((r) => setTimeout(r, 60));
+      const t0 = realNow();
+      send({ t: 'hurry', keys: ['sl|wa-hurry'] });
+      await vi.waitFor(
+        () => expect(replies.map((r) => (r as { key?: string }).key)).toContain('sl|wa-hurry'),
+        { timeout: 5_000, interval: 5 },
+      );
+      expect(realNow() - t0).toBeLessThan(250);
+      expect(replies.find((r) => (r as { key?: string }).key === 'sl|wa-hurry')).toMatchObject({ t: 'done' });
+    } finally {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+
   it('a load that never settles (a stalled chunk fetch): the job draws the text flat after PAINTER_WAIT_MS, and the next one does not wait again', async () => {
     offs.push(registerGlyphPainterLoader('warp', () => new Promise<never>(() => undefined)));
     const answer = async (key: string) => {

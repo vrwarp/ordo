@@ -36,6 +36,11 @@ export interface PrepareHost {
   check(): void;
   /** The clock a step cuts its work into turns by (tests; `performance.now` when absent). */
   now?(): number;
+  /**
+   * Whether the job must draw with what is ready now (the asset worker's hurried and rushed jobs): a step stops any
+   * bounded wait it is in (the warp painter's, `shapeDrawers`) and the slide draws without it. Absent: never.
+   */
+  hurried?(): boolean;
 }
 
 /** What is about to be drawn: the slides of the job (the slide, and the next one a look shows). */
@@ -127,6 +132,12 @@ export const decorationFiles: PrepareStep = {
 export const PAINTER_WAIT_MS = 1_000;
 
 /**
+ * How often a job waiting for a glyph painter looks whether it was cancelled or hurried (`host.check`,
+ * `host.hurried`): a cancelled picture stops, and a hurried one draws, within this of it, never after the whole wait.
+ */
+export const PAINTER_POLL_MS = 20;
+
+/**
  * The drawers of the M9 object kinds the slides hold (a table's, a decoration's), each module loaded the first
  * time a slide needs it (`loadShapeDrawers`, the renderer's per-kind loaders): before the synchronous draw, so a table is
  * never drawn as its legacy rect for want of its code. Only for a look that draws the slide as authored.
@@ -138,7 +149,32 @@ export const shapeDrawers: PrepareStep = {
     const objects: unknown[] = [];
     for (const s of job.slides) if (Array.isArray(s.objects)) objects.push(...s.objects);
     if (!shapeDrawersWanted(objects).length) return undefined;
-    await loadShapeDrawers(objects, { painterWaitMs: PAINTER_WAIT_MS });
+    const load = loadShapeDrawers(objects, { painterWaitMs: PAINTER_WAIT_MS });
+    let settled = false;
+    const done = load.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    while (!settled) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        done,
+        new Promise<void>((r) => {
+          timer = setTimeout(r, PAINTER_POLL_MS);
+        }),
+      ]);
+      clearTimeout(timer);
+      if (settled) break;
+      host.check();
+      // A hurried job draws now: only the warp painter's wait is given up (it draws the text flat meanwhile, and the
+      // frame and unit keys say so); a drawer the slide cannot be drawn without is still waited for.
+      if (host.hurried?.() && shapeDrawersWanted(objects).every((k) => k === 'warp')) return undefined;
+    }
+    await load;
     host.check();
     return undefined;
   },

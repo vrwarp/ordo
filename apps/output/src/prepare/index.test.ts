@@ -21,6 +21,7 @@ import {
   type PrepareHost,
   type PrepareStep,
   prepareSlides,
+  PAINTER_WAIT_MS,
   prepareSteps,
   registerPrepareStep,
 } from './index.ts';
@@ -240,6 +241,54 @@ describe('the shape drawers step (M9 drawers loaded per object kind)', () => {
     expect(glyphPainterFor(warped.objects[0] as never)).toBe(PLAIN_PAINTER);
     await shapeDrawers.run({ slides: [warped], scale: 1 }, host({}));
     expect(tries).toBe(2);
+  });
+
+  /** A warp load that stalls until `release` (a chunk fetch that hangs), released at the end of the test. */
+  function stalled(): () => void {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    offs.push(registerGlyphPainterLoader('warp', () => gate));
+    return () => release();
+  }
+
+  it('a cancelled job stops waiting for a stalled warp painter within a poll, not after PAINTER_WAIT_MS', async () => {
+    const release = stalled();
+    try {
+      let cancelled = false;
+      const gone = new Error('Cancelled');
+      const h: PrepareHost = {
+        ...host({}),
+        check: () => {
+          if (cancelled) throw gone;
+        },
+      };
+      setTimeout(() => {
+        cancelled = true;
+      }, 30);
+      const t0 = performance.now();
+      await expect(shapeDrawers.run({ slides: [warped], scale: 1 }, h)).rejects.toBe(gone);
+      expect(performance.now() - t0).toBeLessThan(PAINTER_WAIT_MS / 4);
+    } finally {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+
+  it('a hurried or rushed job does not wait for the warp painter at all (the text draws flat, the load goes on)', async () => {
+    const release = stalled();
+    try {
+      const t0 = performance.now();
+      await expect(
+        shapeDrawers.run({ slides: [warped], scale: 1 }, { ...host({}), hurried: () => true }),
+      ).resolves.toBeUndefined();
+      expect(performance.now() - t0).toBeLessThan(PAINTER_WAIT_MS / 4);
+      expect(glyphPainterFor(warped.objects[0] as never)).toBe(PLAIN_PAINTER);
+    } finally {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    }
   });
 });
 
