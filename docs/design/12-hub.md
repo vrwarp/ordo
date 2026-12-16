@@ -200,7 +200,9 @@ _The pre-render switch (r2b sub-wave 3, track `store-2`)._ `GET /capabilities` a
 `'off'`, and `setting` is what `ORDO_PRERENDER` said (`'auto'`, `'on'`, `'off'`: Configuration). An operator reads the
 state, never the domain constant (a tab of another build would disagree); a hub from before the field gives none, which
 reads as off, and the Pages demo answers off. The public `GET /health` carries `prerender: 'on' | 'off'` (a state: no
-tool name, no version); the diagnostics zip's `capabilities.json` carries the field too.
+tool name, no version); the diagnostics zip's `capabilities.json` carries the field too. B2: `prerender.moving` (`'on'` or
+`'off'`) says whether the hub pictures slides with something moving in them (`ORDO_PRERENDER_MOVING`, Configuration);
+absent reads as off.
 <!-- /store-2:capabilities -->
 
 <!-- prerender-store:routes -->
@@ -734,6 +736,17 @@ make no pictures. Nothing stored is deleted by off: records, picture rows and pi
 1 GiB picture budget and the collection in report mode apply as before. The hub logs one plain sentence at start for off, and the
 warning for a value it does not understand.
 <!-- /store-2:config -->
+<!-- b2-moving:config -->
+`ORDO_PRERENDER_MOVING` (`auto` by default and when unset; `on`; `off`; the same spellings as `ORDO_PRERENDER`, any other
+value is auto with a start-up warning; B2, ADR 0018): pictures of heavy slides with something moving in them (step text,
+a clip playing in the slide, a song's lyric box): the still part is pictured and the moving part drawn live on top. Read
+once at start; effective only while `ORDO_PRERENDER` is on. `auto` follows the domain constant `PRERENDER_ANCHORED` (true
+since B2). `GET /capabilities` carries it as `prerender.moving: 'on' | 'off'`, which the operator's import, parse and
+baker follow. Off returns to the hub before B2: no import keeps such a slide whole, a save does not re-plan its record,
+goLive lists no picture row and no 'not pre-rendered yet' line for a slide whose record has a live set (it is drawn live),
+and the keys job keys every record as before. Nothing stored is changed or deleted by off. The hub logs one line at start
+for a setting other than auto, and the warning for a value it does not understand.
+<!-- /b2-moving:config -->
 <!-- import-whole:begin config -->
 With `ORDO_PRERENDER` on, a hub that has LibreOffice still imports a heavy PowerPoint slide as before (the guard's cut, and
 LibreOffice's art and page for what ordo cuts): heavy slides are kept whole only on a hub without LibreOffice. That is the
