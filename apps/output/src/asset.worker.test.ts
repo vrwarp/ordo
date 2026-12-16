@@ -874,7 +874,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
   });
 
   it('B3: geometry units draw no text, so one unit serves every font scope (its key names none)', async () => {
-    const s = busy('scope-units', 11);
+    const s = busy('scope-units', 53.5625);
     const units = unitsOf(s);
     expect(units.length).toBeGreaterThan(0);
     // What a unit draws is a shape: no text field, so no face can change its pixels.
