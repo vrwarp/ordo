@@ -873,6 +873,34 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     expect(unitCopies(live.msg!.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
   });
 
+  it('B3: geometry units draw no text, so one unit serves every font scope (its key names none)', async () => {
+    const s = busy('scope-units', 11);
+    const units = unitsOf(s);
+    expect(units.length).toBeGreaterThan(0);
+    // What a unit draws is a shape: no text field, so no face can change its pixels.
+    for (const u of units) {
+      expect(u.drawn.type).toBe('shape');
+      expect(JSON.stringify(u.drawn)).not.toMatch(/"(text|runs|cells)"/);
+    }
+    const before = unitWork();
+    const a = await runAs(
+      slideJob({ slide: s, images: {}, video: undefined, key: 'sl|scope-units-a', fontScope: 'A' }),
+      'armed',
+    );
+    expect(unitWork().made - before.made).toBe(units.length);
+    const after = unitWork();
+    const b = await runAs(
+      slideJob({ slide: s, images: {}, video: undefined, key: 'sl|scope-units-b', fontScope: 'B' }),
+      'armed',
+    );
+    expect(unitWork()).toEqual(after);
+    for (const r of [a, b]) {
+      const copies = unitCopies(r.msg!.bitmap as unknown as FakeBitmap);
+      expect(copies).toHaveLength(units.length);
+      for (const c of copies) expect(c.ops.filter((o) => o.startsWith('text:'))).toEqual([]);
+    }
+  });
+
   it('a warm job makes the next cue’s units, kept pinned: arming it then makes none', async () => {
     const s = busy('warm-units', 7);
     const units = unitsOf(s);
