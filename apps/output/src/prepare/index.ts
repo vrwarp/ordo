@@ -174,34 +174,30 @@ export const shapeDrawers: PrepareStep = {
     for (const s of job.slides) if (Array.isArray(s.objects)) objects.push(...s.objects);
     const wanted = shapeDrawersWanted(objects);
     if (wanted.length) {
-      // Only the warp painter's load may be given up: a drawer the slide cannot be drawn without is waited for.
-      const optional = wanted.every((k) => k === 'warp');
+      // Only the warp painter's load may be given up: a drawer the slide cannot be drawn without is waited for. `needed`
+      // settles once those drawers have (the painter's load started beside them, never awaited: a zero wait); `done`
+      // once the painter's has too, or its bound ran out. A job that must draw now waits for `needed` only.
+      const needed = settles(loadShapeDrawers(objects, { painterWaitMs: 0 }));
       const load = loadShapeDrawers(objects, { painterWaitMs: PAINTER_WAIT_MS });
-      let settled = false;
-      const done = load.then(
-        () => {
-          settled = true;
-        },
-        () => {
-          settled = true;
-        },
-      );
+      const done = settles(load);
       for (;;) {
         host.check();
+        const hurried = host.hurried?.() === true;
         // A job that must draw now draws the text flat (the frame and unit keys say so); the load goes on.
-        if (optional && host.hurried?.()) return undefined;
-        if (host.until) await host.until(done);
+        if (hurried && needed.settled) return undefined;
+        const target = hurried ? needed : done;
+        if (host.until) await host.until(target.promise);
         else {
           let timer: ReturnType<typeof setTimeout> | undefined;
           await Promise.race([
-            done,
+            target.promise,
             new Promise<void>((r) => {
               timer = setTimeout(r, PAINTER_POLL_MS);
             }),
           ]);
           clearTimeout(timer);
         }
-        if (settled) break;
+        if (done.settled) break;
       }
       await load;
       host.check();
@@ -219,6 +215,16 @@ export const shapeDrawers: PrepareStep = {
     return undefined;
   },
 };
+
+/** A promise that never rejects, and whether it has settled. */
+function settles(p: Promise<unknown>): { promise: Promise<void>; settled: boolean } {
+  const out = { promise: Promise.resolve(), settled: false };
+  const end = () => {
+    out.settled = true;
+  };
+  out.promise = p.then(end, end);
+  return out;
+}
 
 const steps: PrepareStep[] = [shapeDrawers, geometryFiles, decorationFiles];
 

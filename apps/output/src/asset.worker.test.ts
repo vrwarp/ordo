@@ -50,6 +50,7 @@ import { OpfsStore } from '@ordo/cache';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { glyphPainterRegistered, registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { PLAIN_PAINTER, registerGlyphPainter } from '@ordo/renderer/text/paint.ts';
+import { registerShapeDrawerLoader } from '@ordo/renderer/shape.ts';
 import { warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
 import { spriteCache } from '@ordo/renderer/spritecache.ts';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
@@ -867,16 +868,40 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
     }
   });
 
-  /** A reply of `key` (the job sent with `role`), and how long it took. */
+  /**
+   * A timer set at 90 % of `PAINTER_WAIT_MS`, before a job is sent: a job held by the painter's bound answers only
+   * after it fired (the bound's own timer, set later and longer, fires after it), so `fired()` false at the answer
+   * means the job did not wait for the painter. An order of timers, not a wall-clock bound.
+   */
+  function boundMarker() {
+    let fired = false;
+    const t = setTimeout(() => {
+      fired = true;
+    }, PAINTER_WAIT_MS * 0.9);
+    offs.push(() => clearTimeout(t));
+    return { fired: () => fired };
+  }
+
+  /** A reply of `key` (the job sent with `role`), how long it took, and whether it came before the painter's bound. */
   async function answerOf(job: AssetJob, role?: 'live' | 'armed' | 'late') {
     replies.length = 0;
     const t0 = realNow();
+    const marker = boundMarker();
+    let beforeBound: boolean | undefined;
     send({ t: 'job', job, ...(role ? { role } : {}) });
-    await vi.waitFor(() => expect(replies.some((r) => (r as { key?: string }).key === job.key)).toBe(true), {
-      timeout: 5_000,
-      interval: 2,
-    });
-    return { ms: realNow() - t0, reply: replies.find((r) => (r as { key?: string }).key === job.key)! };
+    await vi.waitFor(
+      () => {
+        const got = replies.some((r) => (r as { key?: string }).key === job.key);
+        if (got && beforeBound === undefined) beforeBound = !marker.fired();
+        expect(got).toBe(true);
+      },
+      { timeout: 5_000, interval: 2 },
+    );
+    return {
+      ms: realNow() - t0,
+      beforeBound,
+      reply: replies.find((r) => (r as { key?: string }).key === job.key)!,
+    };
   }
 
   it('a live job never waits for the warp painter (D2-1): it draws the text flat at once and starts the load', async () => {
@@ -897,10 +922,94 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
         'live',
       );
       expect(live.reply).toMatchObject({ t: 'done' });
-      // No painter wait at all: well inside a quarter second (the wait would be PAINTER_WAIT_MS).
-      expect(live.ms).toBeLessThan(PAINTER_WAIT_MS / 4);
+      // No painter wait at all: answered while the load is still pending and before its bound would have let the job
+      // go (an order, not a clock: the bound's timer fires after the marker set just before the job was sent).
+      expect(live.beforeBound).toBe(true);
       // The load was started, so the slide's next natural draw bends the text.
       expect(calls).toBe(1);
+    } finally {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+
+  /** A slide holding a WordArt title and a shape whose drawer is loaded lazily (a chart's, `chart` here). */
+  const warpedWithChart = (id: string): Slide => ({
+    id,
+    objects: [
+      ...warped(id).objects,
+      {
+        id: `${id}-c`,
+        type: 'shape',
+        box: box(100, 600, 400, 300),
+        shape: 'rect',
+        fill: { r: 0, g: 0, b: 255, a: 1 },
+        opacity: 1,
+        radius: 0,
+        chart: {},
+      } as unknown as SlideObject,
+    ],
+  });
+
+  /** A stalled warp load and a chart drawer's load that lands after a few ms; counts both. */
+  function stalledWarpQuickChart() {
+    const n = { warp: 0, chart: 0 };
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    offs.push(
+      registerGlyphPainterLoader('warp', () => {
+        n.warp++;
+        return gate;
+      }),
+    );
+    offs.push(
+      registerShapeDrawerLoader('chart', async () => {
+        n.chart++;
+        await new Promise((r) => setTimeout(r, 10));
+      }),
+    );
+    return { n, release: () => release() };
+  }
+
+  it('a live job waits for a drawer the slide needs, never for the warp painter beside it (D2-1, live-safety-1)', async () => {
+    const { n, release } = stalledWarpQuickChart();
+    try {
+      const live = await answerOf(
+        slideJob({ slide: warpedWithChart('wa-mix'), images: {}, video: undefined, key: 'sl|wa-mix' }),
+        'live',
+      );
+      expect(live.reply).toMatchObject({ t: 'done' });
+      expect(n).toEqual({ warp: 1, chart: 1 });
+      expect(live.beforeBound).toBe(true);
+    } finally {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+
+  it('an armed job hurried while it waits for the warp painter and another drawer stops waiting for the painter (D2-1)', async () => {
+    const { n, release } = stalledWarpQuickChart();
+    try {
+      replies.length = 0;
+      const marker = boundMarker();
+      send({
+        t: 'job',
+        job: slideJob({ slide: warpedWithChart('wa-mixh'), images: {}, video: undefined, key: 'sl|wa-mixh' }),
+        role: 'armed',
+      });
+      // The chart's drawer lands; the job goes on waiting for the painter (it is not hurried yet).
+      await vi.waitFor(() => expect(n.chart).toBe(1));
+      await new Promise((r) => setTimeout(r, 30));
+      expect(replies.map((r) => (r as { key?: string }).key)).not.toContain('sl|wa-mixh');
+      send({ t: 'hurry', keys: ['sl|wa-mixh'] });
+      await vi.waitFor(
+        () => expect(replies.map((r) => (r as { key?: string }).key)).toContain('sl|wa-mixh'),
+        { timeout: 5_000, interval: 2 },
+      );
+      expect(marker.fired()).toBe(false);
+      expect(n.warp).toBe(1);
     } finally {
       release();
       await new Promise((r) => setTimeout(r, 0));
