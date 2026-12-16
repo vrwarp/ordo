@@ -254,7 +254,7 @@ export type PptxReimportReq = {
  */
 export type PptxUnpictured =
   | { shapes: number; placed: 'same' | 'moved' | 'imported' }
-  | { refused: 'limit' | 'objects' | 'points' | 'changed' | 'gone' };
+  | { refused: 'limit' | 'objects' | 'points' | 'changed' | 'gone' | 'whole' };
 
 /**
  * How a re-import treats a slide of the presentation (design/27 §11):

@@ -44,7 +44,7 @@ describe('the words', () => {
       RASTER_UNPICTURE_BUTTON,
       RASTER_UNPICTURE_HINT,
       RASTER_PICTURE_CARD,
-      ...(['limit', 'objects', 'points', 'changed', 'gone'] as const).map(
+      ...(['limit', 'objects', 'points', 'changed', 'gone', 'whole'] as const).map(
         (refused) => unpictureMessage({ refused }).text,
       ),
       unpictureMessage({ shapes: 8, placed: 'same' }).text,

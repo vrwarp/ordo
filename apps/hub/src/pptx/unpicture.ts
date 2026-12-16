@@ -21,14 +21,17 @@ import { importDigest } from './digest.ts';
 export type UnpictureRefusal = Extract<PptxUnpictured, { refused: string }>['refused'];
 
 /** The picture to turn back into shapes, and its deck slide (`origin.raster.slide`, else the slide's `pptx.index`). */
-export type UnpictureTarget = { index: number; at: number } | { refused: 'gone' };
+export type UnpictureTarget = { index: number; at: number } | { refused: 'gone' | 'whole' };
 
 /**
  * The picture `objectId` of `slide` as a put-back can use it: an image of origin role 'raster' with its provenance,
  * drawn from the deck `deck` (`origin.raster.file`, when written, is the presentation's deck: a picture pasted from
- * another deck is refused), its deck slide known. Else `gone`.
+ * another deck is refused), its deck slide known. Else `gone`; `whole` for a slide stored as its picture file.
  */
 export function unpictureTarget(slide: Slide, objectId: string, deck: string): UnpictureTarget {
+  // A slide stored as its picture file (B1, `withFullSlide`): the stored objects are its stand-in, and the file holds
+  // the slide with the picture, which a splice of the stand-in would leave as it is (the key and the editor read it).
+  if (slide.prerender?.file) return { refused: 'whole' };
   const at = slide.objects.findIndex((o) => o.id === objectId);
   const o = slide.objects[at];
   const raster = o?.type === 'image' && o.origin?.role === 'raster' ? o.origin.raster : undefined;
@@ -95,8 +98,8 @@ function pointsOf(o: SlideObject, geomPoints: (ref: string) => number | undefine
  * object of `cur`, and the slide's own settings, as they are. Ids the slide already uses are made new, and the run's
  * group numbers are moved past the slide's own. Then the slide is parsed, its import digest written again, and its
  * pre-render record planned (`opts.record`), as a re-import's `rebuild` does. Refused, nothing changed: `gone` (no
- * such picture), `limit` (Q91), `changed` (no run of the fresh conversion is the picture's, or an object is missing),
- * `objects` or `points` (OQ5).
+ * such picture), `whole` (stored as its picture file), `limit` (Q91), `changed` (no run of the fresh conversion is the
+ * picture's, or an object is missing), `objects` or `points` (OQ5).
  */
 export function spliceUnpicture(
   cur: Slide,

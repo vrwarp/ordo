@@ -347,3 +347,17 @@ describe('the geometry files of a put-back, read bounded by GEOM_FILE_MAX_BYTES'
     for (const ref of ['big', 'bad', 'junk', 'gone', 'nofile']) expect(read(ref), ref).toBeUndefined();
   });
 });
+
+describe('a slide stored as its picture file (B1 file form)', () => {
+  it('is refused before any conversion: its stand-in is not the slide, and its file would keep the picture', () => {
+    const stored: Slide = {
+      ...cur(),
+      prerender: { why: ['bytes'], file: { ref: 'e'.repeat(64), bytes: 1_000 }, live: [] },
+    };
+    expect(unpictureTarget(stored, 'pic', DECK)).toEqual({ refused: 'whole' });
+    expect(spliceUnpicture(stored, fresh(), put, 'pic', opts)).toEqual({ refused: 'whole' });
+    // An inline record is the slide's own: the splice goes on.
+    const inline: Slide = { ...cur(), prerender: { why: ['count'], live: [] } };
+    expect('slide' in spliceUnpicture(inline, fresh(), put, 'pic', opts)).toBe(true);
+  });
+});

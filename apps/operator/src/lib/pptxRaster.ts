@@ -70,6 +70,7 @@ export function unpictureMessage(u: PptxUnpictured | undefined): { text: string;
     points: 'the slide would hold too many shape points to draw live',
     changed: 'the PowerPoint file no longer makes this picture the same way',
     gone: 'the picture is no longer on the slide, or this hub does not offer it',
+    whole: 'the slide is stored whole for its pre-made picture, so part of it cannot be changed here',
   };
   return { text: `The picture stays a picture: ${why[u.refused] ?? 'ordo could not do it'}.`, tone: 'warn' };
 }

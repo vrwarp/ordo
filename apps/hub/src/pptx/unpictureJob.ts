@@ -137,9 +137,11 @@ export async function unpictureJob(
   const t = s0 ? unpictureTarget(s0, u.objectId, pl.hash) : ({ refused: 'gone' } as const);
   if ('refused' in t) {
     ctx.log(
-      'the picture is no longer on its slide, or was not drawn from this PowerPoint file: nothing changed',
+      t.refused === 'whole'
+        ? 'the slide is stored whole for its pre-made picture: nothing changed'
+        : 'the picture is no longer on its slide, or was not drawn from this PowerPoint file: nothing changed',
     );
-    return answer(p0.id, { refused: 'gone' });
+    return answer(p0.id, { refused: t.refused });
   }
   const pic = s0!.objects[t.at]!;
   const raster = pic.origin!.raster!;
