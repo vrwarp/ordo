@@ -418,6 +418,40 @@ describe('link worker: a clip playing inside its slide', () => {
     t.close();
   });
 
+  // B2 perf round 2 (plan §6 "how often a composite is re-made"): a composite is made once per clip slot generation.
+  // The armed clip slide's composite is drawn for the slot its clip was armed in; the GO keeps that slot and its
+  // generation (the clip is not loaded again), so the GO takes the armed composite: no second composite is made.
+  it('B2: the composite of an armed clip slide is made once: the GO keeps its slot and generation, no composite is made again', async () => {
+    const t = setup({ pictures: true });
+    await t.core.start();
+    t.core.applyConfig(config(false));
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const cue = cueOf('c1');
+    await t.state(picturedClip(clipLive('c3', null, { armed: cue }), 'c1'));
+    await tick(20);
+    const load = t.cmds('load').find((c) => c.key === key('c1'));
+    expect(load, 'the armed clip is loaded in a slot').toBeDefined();
+    t.core.onMediaEvent({ k: 'loaded', slot: load!.slot, key: load!.key });
+    await tick(20);
+    const armed = t.pictureJobs(cue);
+    expect(armed, 'the armed composite').toHaveLength(1);
+    expect(armed[0]!.draw?.video).toEqual({ objectId: 'v1', slot: load!.slot, gen: load!.gen });
+    // GO to the clip slide.
+    await t.state(picturedClip(clipLive('c1', {}, { at: Date.now(), seq: 6 }), 'c1'));
+    await tick(20);
+    t.core.sync();
+    await tick(20);
+    expect(
+      t.cmds('load').filter((c) => c.key === key('c1')),
+      'the clip is not loaded again',
+    ).toHaveLength(1);
+    const after = t.pictureJobs(cue);
+    expect(after, 'no composite is made again at the GO').toHaveLength(1);
+    t.close();
+  });
+
   it('Clear media: the clip pauses after the fade and its picture leaves the renderer; the slide stays', async () => {
     const t = setup();
     await t.core.start();

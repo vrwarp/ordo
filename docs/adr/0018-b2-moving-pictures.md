@@ -83,9 +83,14 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
   sources is recorded at version 1. The protocol digest is recorded on the branch; `APP_VERSION` moves once at the
   release's close.
 - A composite costs the picture's decode plus a one-turn draw of the live set (the Q142 class, at most 200 objects);
-  a 3840 window holds a 3840 composite bitmap per pictured cue. Timings and arm N memory with moving slides are the
-  next round's (deepen).
-- `liveSetHolds` costs objects x live rect tests, in the hub's pool and the operator's workers, never on a live path.
+  a 3840 window holds a 3840 composite bitmap per pictured cue. Once drawn, the composite lets its picture go from the
+  asset worker's decoded-picture cache (a composite made again decodes it again): kept there, arm N at 3840 with
+  moving slides held eight 33 MB pictures and passed O34's 950 MB ceiling (late median 987 MB); let go, 863.5 MB
+  (B1 on the same build: 797 MB). Arms J and K with moving slides (`ARMS_MOVING=1`, a test-only switch) lose no GO.
+- `liveSetHolds` tests each object against the live set's bounding box first, then against each live object: a slide
+  whose other objects lie away from its live set costs objects x 1 tests (20,000 objects: 2.3-2.6 ms), the worst case
+  objects x live (12.9-18.2 ms, an eighth of the pool's key task). It runs in the hub's pool, the operator's bake
+  planner (sliced, inline slides only) and its bake worker, never on a live path (`tools/b2/moving-bench.ts`).
 
 ## As built: the first-load split (B2 item 1, Q99.a)
 

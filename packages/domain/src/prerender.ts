@@ -677,6 +677,14 @@ export function liveSetHolds(
     const lyric = lyricIsAnchor(o);
     const reach: Reach = typeof o.reach === 'function' ? o.reach : objectReach;
     const below: Rect[] = [];
+    // The live objects' bounding box (edges): a rect that misses it misses every live one, so the walk tests each
+    // object once against it and only then against each live rect (B2 perf round 2: a slide whose other objects lie
+    // away from its live set costs objects x 1 tests, not objects x live). A live reach with a NaN edge overlaps
+    // nothing (`overlaps` compares false), so it is left out of the box.
+    let ux0 = Number.POSITIVE_INFINITY;
+    let uy0 = Number.POSITIVE_INFINITY;
+    let ux1 = Number.NEGATIVE_INFINITY;
+    let uy1 = Number.NEGATIVE_INFINITY;
     let seen = 0;
     let anchors = 0;
     let playing = 0;
@@ -696,8 +704,25 @@ export function liveSetHolds(
       const r = isLive || below.length ? reach(x) : undefined;
       if (isLive) {
         seen++;
-        below.push(r as Rect);
-      } else if (r && below.some((b) => overlaps(r, b))) return false;
+        const b = r as Rect;
+        below.push(b);
+        const x1 = b.x + b.w;
+        const y1 = b.y + b.h;
+        if (!Number.isNaN(b.x) && !Number.isNaN(b.y) && !Number.isNaN(x1) && !Number.isNaN(y1)) {
+          ux0 = Math.min(ux0, b.x);
+          uy0 = Math.min(uy0, b.y);
+          ux1 = Math.max(ux1, x1);
+          uy1 = Math.max(uy1, y1);
+        }
+      } else if (
+        r &&
+        r.x < ux1 &&
+        ux0 < r.x + r.w &&
+        r.y < uy1 &&
+        uy0 < r.y + r.h &&
+        below.some((b) => overlaps(r, b))
+      )
+        return false;
     }
     if (seen !== ids.size) return false;
     if (anchors > LIVE_ANCHORS_MAX || playing > LIVE_PLAYING_MAX) return false;

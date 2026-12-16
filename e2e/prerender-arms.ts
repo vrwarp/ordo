@@ -120,7 +120,24 @@ type OrdoWin = {
   };
 };
 
+/**
+ * B2 perf round 2 (plan §6 "B2 moving (P)": arm J/K-style timings and arm N memory with a moving slide): with
+ * ARMS_MOVING=1 every arm slide also carries a step text box, its live set, so each GO takes a COMPOSITE (the step
+ * box drawn over the picture, ADR 0018) through the same race, and the hub runs with ORDO_PRERENDER_MOVING=on. A
+ * test-only diagnostic switch, OFF by default: unset (CI, the gate), the decks and verdicts are B1's as before.
+ */
+const MOVING = process.env.ARMS_MOVING === '1';
+
 function pictured(s: number) {
+  const steps = {
+    id: `pst${s}`,
+    type: 'text',
+    box: { x: 120, y: 820, w: 1680, h: 200, rotation: 0 },
+    text: `Step one of slide ${s + 1}\nStep two`,
+    paras: [{}, { hidden: true }],
+    style: { ...DEFAULT_LYRIC_STYLE },
+    opacity: 1,
+  };
   return {
     id: `ps${s}`,
     objects: [
@@ -132,9 +149,10 @@ function pictured(s: number) {
         style: { ...DEFAULT_LYRIC_STYLE },
         opacity: 1,
       },
+      ...(MOVING ? [steps] : []),
     ],
-    // A pre-rendered slide with no live set: the screens show its picture (design/29 §1.6).
-    prerender: { why: ['count'], live: [] },
+    // A pre-rendered slide with no live set: the screens show its picture (design/29 §1.6). ARMS_MOVING: the step box.
+    prerender: { why: ['count'], live: MOVING ? [steps.id] : [] },
   };
 }
 
@@ -300,8 +318,10 @@ export function pictureArms(o: ArmsOptions): void {
       hub = HubProcess.fresh(PORT);
       if (!o.lo) hub.env.ORDO_LIBREOFFICE = 'off';
       hub.env.ORDO_PRERENDER = 'on';
+      if (MOVING) hub.env.ORDO_PRERENDER_MOVING = 'on';
       await hub.start();
       api = await hubApi(PORT);
+      if (MOVING) console.log('ARMS_MOVING: every arm slide is a moving slide (a composite per GO)');
       const health = await apiJson<{ prerender?: string; libreoffice?: unknown }>(api, 'health');
       if (health.prerender !== 'on') throw new Error(`hub /health prerender is ${health.prerender}, not on`);
       // The hub is the one the arm names: LibreOffice available on the LO hub, absent off it.

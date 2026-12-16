@@ -657,24 +657,38 @@ const pictures = new PictureQueue<ImageBitmap>({
                 : 'invalid',
         }),
     });
-    lanes.push({
-      key: job.key,
-      chain: 'picture',
-      rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
-      gate: fonts$,
-      started: () => {
-        go = r.started();
-        if (go) startAt = monoNow();
-      },
-      // Always settled, also when the lanes dropped it unstarted (GateFix13): it holds no slot for ever.
-      settled: () => tell({ ok: false, cancelled: true }),
-      run: async (steps) => {
-        if (!go) return;
-        await run(slideJob, steps, job.role === 'live' ? 'live' : 'armed');
-        // Not drawn (cancelled at a slice boundary): nothing to send.
-        tell({ ok: false, cancelled: true });
-      },
-    });
+    const push = () =>
+      lanes.push({
+        key: job.key,
+        chain: 'picture',
+        rank: isLiveRank(job.rank) ? RANK.live : RANK.armed,
+        gate: fonts$,
+        started: () => {
+          go = r.started();
+          if (go) startAt = monoNow();
+        },
+        // Always settled, also when the lanes dropped it unstarted (GateFix13): it holds no slot for ever.
+        settled: () => tell({ ok: false, cancelled: true }),
+        run: async (steps) => {
+          if (!go) return;
+          try {
+            await run(slideJob, steps, job.role === 'live' ? 'live' : 'armed');
+          } finally {
+            // The picture file is drawn into the composite (the content the screen holds): its decoded bitmap, at the
+            // window's size (33 MB at 3840), is let go rather than kept in the cache beside it (arm N at 3840 held
+            // eight). A composite made again (a late clip slot, a new generation) decodes it again.
+            images.dropFile(job.hash);
+          }
+          // Not drawn (cancelled at a slice boundary): nothing to send.
+          tell({ ok: false, cancelled: true });
+        },
+      });
+    // Test mode's 'decode' delay (the arms' forced window, a slow picture): a composite is pushed that much later, as a
+    // B1 picture's decode is (`chaosDecode`); a cancel meanwhile ends it unstarted. None outside test mode.
+    const d = chaos.pictureDelay;
+    if (d && d.stage === 'decode' && d.ms > 0)
+      setTimeout(() => (r.cancelled ? tell({ ok: false, cancelled: true }) : push()), d.ms);
+    else push();
   },
   deliverStandIn: (_job, meta, bitmap) => {
     if (!port) throw new UnavailableError('render port not connected');

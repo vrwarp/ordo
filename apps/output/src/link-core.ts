@@ -3513,7 +3513,6 @@ function hashString(s: string): string {
   return (h >>> 0).toString(36);
 }
 
-/** The slot and load generation a slide's scene was drawn for. */
 /** B2: a digest of a stored slide's live objects, once per stored slide object and live set (live-state replaces a changed slide). */
 const liveDigests = new WeakMap<Slide, { live: string; digest: string }>();
 function liveDigest(stored: Slide, live: readonly string[]): string {
@@ -3527,6 +3526,7 @@ function liveDigest(stored: Slide, live: readonly string[]): string {
   return digest;
 }
 
+/** The slot and load generation a slide's scene was drawn for. */
 function sceneSig(v: { slot: number; gen: number }): string {
   return `${v.slot}|${v.gen}`;
 }

@@ -139,6 +139,20 @@ export class BitmapCache<B extends Sized> {
     return n;
   }
 
+  /**
+   * Drop every entry of file `hash` (each size it was prepared at); pinned entries stay (a draw still holds them).
+   * Returns how many were dropped. B2: a composite's picture once the composite is drawn.
+   */
+  dropFile(hash: string): number {
+    let n = 0;
+    for (const [k, b] of [...this.map]) {
+      if (pictureKeyHash(k) !== hash || this.pinned.has(k)) continue;
+      this.evict(k, b);
+      n++;
+    }
+    return n;
+  }
+
   /** Evict least recently used, unpinned entries (never `newest`) while over the limits. */
   private trim(newest?: string): void {
     for (const [k, b] of [...this.map]) {
