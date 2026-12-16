@@ -31,8 +31,8 @@ const charts: FeatureFamily = featureFamily({
 });
 
 describe('the feature registry', () => {
-  it('registers the text family, whose features are those of M2', () => {
-    expect(FEATURE_FAMILIES.map((f) => f.key)).toEqual(['text']);
+  it('registers the text family, whose features are those of M2 (then B5 picture effects)', () => {
+    expect(FEATURE_FAMILIES.map((f) => f.key)).toEqual(['text', 'pictureFx']);
     const xml = shape(body(para(run('16', 'baseline="30000"') + run(' For God'))));
     const got = partFeatures(featureSource('ppt/slides/slide1.xml', parts({ 'ppt/slides/slide1.xml': xml })));
     expect(got).toEqual({ textFeatures: textFeatures(xml), xmlFeatures: [] });
