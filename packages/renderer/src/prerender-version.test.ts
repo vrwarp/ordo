@@ -159,7 +159,13 @@ const RECORDED = {
   // given (an output's slide job of a deck with a listed embedded face; the bake passes none, its own turns are scoped
   // already), and `frameKey` names a non-empty scope (an in-memory cache key; none leaves it as it was). bake.ts names
   // its scope in its frame's key, which it forgets before and after making it: the bake draws the same calls.
-  digest: '9564d766ab5f86926b31ca9f7a7b6f259326e29f885597692a13bf476c6510ec',
+  // B5 picture effects, deepen round 1 on track E (same pixels for every picture a released build stored,
+  // PRERENDER_VERSION unchanged): picture-effects.ts draws a reflected picture's shadow, then its reflection, then the
+  // picture (PowerPoint's order; before, the reflection lay under the shadow), and a picture drawn from its source
+  // casts its inner shadow in its reflection from the mirrored side, as its prepared bitmap does. effects.ts honours
+  // `layersOnly` with a soft edge (no caller set it before). Only a picture with a reflection draws otherwise, and no
+  // released build ever stored one. Recorded on the track's branch; the integrator records the merged digest.
+  digest: '3fdfa39f8c056a3a253f52bcac10d1e2cd0ffc85dda1831a58ee8f485d5c107d',
 };
 
 /** The source without comments and layout. */

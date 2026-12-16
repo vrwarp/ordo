@@ -8,6 +8,7 @@ import {
   EFFECT_MAX_PIXELS,
   STACK_BLUR_SIGMA,
   drawEffected,
+  type EffectSource,
 } from './effects.ts';
 import { geomPending } from './geom/stored.ts';
 import {
@@ -42,7 +43,7 @@ import { spriteCache } from './spritecache.ts';
  *
  * B5 Part B (`PICTURE_FX_ON`): a prepared picture holds its inner shadow too (`INNER_SHADOW_STEP`); one drawn from
  * its source gets it here, cast inside its silhouette after it is cut and before the soft edge. A reflection is a
- * layer of its own drawn first, under the shadow and the picture (`drawReflection`): the picture mirrored about the
+ * layer of its own drawn between the shadow and the picture, PowerPoint's order (`drawReflection`): the picture mirrored about the
  * box's bottom edge, `dist` below it, its alpha a ramp over the box's height, blurred by a reduced resolution, cached
  * in the sprite cache (kind 'effect'). When the picture has no other effect, the caller draws the picture itself
  * over it (`drawPictureEffected` answers false), as it draws one without effects.
@@ -163,9 +164,10 @@ export function drawPictureEffected(
         c.setTransform(d.a, d.b, d.c, d.d, d.e, d.f);
         c.drawImage(img as CanvasImageSource, prepared.x, prepared.y);
       }
-    : (c: Ctx2D) => {
+    : (c: Ctx2D, mirror?: Affine) => {
         // Laid out in the box (a 'cover' picture overflows it), then cut to the silhouette by an anti-aliased
-        // fill: `c` holds nothing else (`isolated`).
+        // fill: `c` holds nothing else (`isolated`). `mirror`: `c` draws the picture mirrored (its reflection),
+        // and maps a device offset of the picture as seen to one of its mirror image.
         paintPicture(c, img, 0, 0, w, h, fit, crop);
         const p = fill();
         if (!p) return;
@@ -187,14 +189,44 @@ export function drawPictureEffected(
           p,
           w,
           h,
-          inner,
+          // A Canvas shadow's offset is in device px, which no transform mirrors: in the reflection the shadow
+          // falls from the mirrored side, as in the mirrored picture as seen (a prepared bitmap holds it so).
+          mirror
+            ? {
+                ...inner,
+                dx: mirror.a * inner.dx + mirror.c * inner.dy,
+                dy: mirror.b * inner.dx + mirror.d * inner.dy,
+              }
+            : inner,
           kd,
         );
       };
   const key = effectKey(img, w, h, fit, crop, shape, prepared, softEdge);
+  const source = (extra: Partial<EffectSource>): EffectSource => ({
+    transform: t,
+    scale: device,
+    bounds: { x0: 0, y0: 0, x1: w, y1: h },
+    draw,
+    get fill() {
+      return fill();
+    },
+    lineWidth: 0,
+    // A prepared bitmap is copied as it is (onto the caller's canvas past the composite size); a source is cut.
+    isolated: !prepared,
+    ...(softEdge > 0 ? { softEdge } : {}),
+    ...(key !== undefined ? { key } : {}),
+    ...extra,
+  });
   if (reflection) {
-    // The reflection first, under everything else: in box space without the flips (it hangs below the box as
-    // seen), the picture drawn mirrored as it is.
+    // PowerPoint's order: the shadow, then the reflection, then the picture. The shadow's layer alone first (its
+    // soft edge kept: `layersOnly`); then the reflection, in box space without the flips (it hangs below the box
+    // as seen), the picture drawn mirrored as it is; then the picture over both. Below full opacity the three are
+    // drawn each at it, not as one group: a shadow under a translucent reflected picture shows through it a little
+    // more than under one without a reflection.
+    if (shadow && !drawEffected(ctx, source({ shadow, layersOnly: true }), opacity)) {
+      ctx.restore();
+      return false;
+    }
     ctx.save();
     ctx.setTransform(outer.a, outer.b, outer.c, outer.d, outer.e, outer.f);
     placeBox(ctx, box, scale, false, false);
@@ -208,6 +240,10 @@ export function drawPictureEffected(
       e: shape.flipH ? w : 0,
       f: shape.flipV ? h : 0,
     };
+    const ul: Affine = { a: u.a, b: u.b, c: u.c, d: u.d, e: 0, f: 0 };
+    const back = inverse(ul);
+    // A device vector of the picture as seen, as its mirror image (about the box's bottom edge) has it.
+    const mirror = back ? times(times(ul, { a: 1, b: 0, c: 0, d: -1, e: 0, f: 0 }), back) : undefined;
     drawReflection(
       ctx,
       { a: u.a, b: u.b, c: u.c, d: u.d, e: u.e, f: u.f },
@@ -217,34 +253,20 @@ export function drawPictureEffected(
       reflection,
       device,
       opacity,
-      draw,
+      (c) => draw(c, mirror),
       key === undefined ? undefined : `${key}|refl${JSON.stringify(reflection)}`,
     );
-    if (!shadow && !(softEdge > 0) && !inner) {
+    if (!(softEdge > 0) && !inner) {
       ctx.restore();
       // The picture itself is the caller's to draw, over its reflection.
       return false;
     }
+    // The picture alone (its soft edge, its inner shadow) under a key of its own: never the composite with its shadow.
+    const drawn = drawEffected(ctx, source(key === undefined ? {} : { key: `${key}|over` }), opacity);
+    ctx.restore();
+    return drawn;
   }
-  const drawn = drawEffected(
-    ctx,
-    {
-      transform: t,
-      scale: device,
-      bounds: { x0: 0, y0: 0, x1: w, y1: h },
-      draw,
-      get fill() {
-        return fill();
-      },
-      lineWidth: 0,
-      // A prepared bitmap is copied as it is (onto the caller's canvas past the composite size); a source is cut.
-      isolated: !prepared,
-      ...(shadow ? { shadow } : {}),
-      ...(softEdge > 0 ? { softEdge } : {}),
-      ...(key !== undefined ? { key } : {}),
-    },
-    opacity,
-  );
+  const drawn = drawEffected(ctx, source(shadow ? { shadow } : {}), opacity);
   ctx.restore();
   return drawn;
 }
