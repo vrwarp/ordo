@@ -11,6 +11,20 @@ import { LinkCore } from './link-core.ts';
 import { monoNow } from './picture-contract.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
+// B2 perf round 2 (plan §6 "the liveDigest memo hit rate"): the link digests a composite's live objects with the
+// domain's sha256Text; the spy calls through and counts those digests (their input starts `{"live":`).
+const digests = vi.hoisted(() => ({ n: 0 }));
+vi.mock('@ordo/domain', async (orig) => {
+  const m = await orig<typeof import('@ordo/domain')>();
+  return {
+    ...m,
+    sha256Text: (text: string) => {
+      if (text.startsWith('{"live":')) digests.n++;
+      return m.sha256Text(text);
+    },
+  };
+});
+
 /** A minimal output config: this output is (or is not) the audio master. */
 const config = (audioMaster: boolean, name = 'Audience 1'): OutputConfigRes =>
   ({
@@ -2419,6 +2433,39 @@ describe('link worker core: B1 pictures (C1)', () => {
       state.cues[0]!.slideId!,
     )!.slide;
     expect(draw.slide.objects.map((o) => o.id)).toEqual(firstId(stored as never));
+  });
+
+  // B2 perf round 2 (plan §6 "the liveDigest memo hit rate"): a composite's key digests its live objects once per
+  // stored slide object (live-state replaces a slide only when it changes): GOs back and forth between two composite
+  // cues, by deltas, digest each stored slide once, however often the cue is planned, armed or taken.
+  it('B2: GOs back and forth between two composite cues digest each stored slide once (the liveDigest memo)', async () => {
+    const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+    await t.core.start();
+    t.hub.connected = true;
+    t.hub.emit('status', { connected: true });
+    await tick(5);
+    const firstId = (sl: { objects: { id: string }[] }) => (sl.objects[0] ? [sl.objects[0].id] : []);
+    const before = digests.n;
+    t.hub.emit('state', stateMsg(pictured(slideLive(0), { live: firstId })));
+    await tick(20);
+    const gos = 12;
+    for (let k = 1; k <= gos; k++) {
+      const st = t.core.state();
+      t.core.injectDelta({
+        t: 'live.delta',
+        v: 1,
+        seq: st.seq + 1,
+        fromSeq: st.seq,
+        event: { k: 'go', cueIndex: k % 2, at: Date.now() },
+      });
+      await tick(10);
+    }
+    t.close();
+    const pics = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).filter((j) => j.draw);
+    expect(pics.length, 'the cues were composited').toBeGreaterThan(0);
+    // Cues 0 and 1 taken, 1 and 2 armed: three stored slides, three digests for the whole run (12 GOs, two
+    // pictureFor calls per apply, each a memo hit after its slide's first).
+    expect(digests.n - before).toBe(3);
   });
 
   // B2 deepen (plan §6 "d.full against the clamp"): the composite is built from the slide the plan drew UNCLAMPED
