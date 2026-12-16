@@ -2921,6 +2921,60 @@ describe('asset worker: B1 picture jobs', () => {
     expect(reps()).toEqual([]);
     expect(liveOpenNow()).toBe(0);
   });
+
+  // B2 deepen (plan §4.3 bar table, live safety): a composite in flight stops within a quarter second of its cancel,
+  // on the test's manual clock. An armed composite of a slide past the unit budget makes its units in timed steps (20
+  // ms of the clock each) before it is drawn; the cancel comes between two steps: no step after the next one, the
+  // span ends cancelled within 250 ms of the cancel, nothing is reported or sent to the renderer.
+  it('B2: a composite in flight stops within 250 ms of its cancel (manual clock): no report, nothing sent', async () => {
+    const art = lineArtSlide().objects.filter((o) => o.type === 'shape' && !('gradient' in o && o.gradient));
+    const slide: Slide = {
+      id: 'b2-cancel',
+      objects: art.map((o) => ({ ...o, box: { ...o.box, x: o.box.x + 77.25 } })),
+    };
+    rendered.length = 0;
+    replies.length = 0;
+    clock.on = true;
+    clock.t = 0;
+    clock.stepMs = 20;
+    let cancelAt = -1;
+    let stepsAtCancel = -1;
+    clock.at = {
+      t: 40,
+      fn: () => {
+        cancelAt = clock.t;
+        stepsAtCancel = unitWork().steps;
+        send({ t: 'cancel', keys: ['b2c'] });
+      },
+    };
+    try {
+      send({
+        t: 'picture',
+        job: pic('b2c', {
+          role: 'armed',
+          rank: 2,
+          job: 81,
+          draw: slideJob({ slide, video: undefined, key: 'b2c', images: {} }) as NonNullable<
+            PictureJob['draw']
+          >,
+        }),
+      });
+      await vi.waitFor(() => expect(spansOf().map((s) => [s.phase, s.key])).toContainEqual(['end', 'b2c']));
+      expect(cancelAt, 'the cancel came while the composite made its units').toBeGreaterThanOrEqual(40);
+      const end = spansOf().find((s) => s.phase === 'end' && s.key === 'b2c')!;
+      expect(end).toMatchObject({ cancelled: true });
+      // Span times are on the contract's monotonic clock (timeOrigin + the test's clock).
+      expect(end.at - performance.timeOrigin - cancelAt).toBeLessThanOrEqual(250);
+      expect(unitWork().steps - stepsAtCancel, 'no unit step after the one running').toBeLessThanOrEqual(1);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(reps().filter((r) => r.key === 'b2c')).toEqual([]);
+      expect(rendered).toEqual([]);
+    } finally {
+      clock.on = false;
+      clock.stepMs = 0;
+      clock.at = undefined;
+    }
+  });
 });
 
 describe('asset worker: B1 stand-in job and picture reads (AB2)', () => {
