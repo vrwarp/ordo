@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
 import { budgetMs } from '../packages/domain/src/timing.test-util.ts';
 import { builtFiles, holds, operatorAssets } from './bundlefiles.ts';
@@ -141,6 +142,38 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
     (window as unknown as { __ordo: { pages(): { name: string; status: string }[] } }).__ordo.pages(),
   );
   expect(now.find((p) => p.name === 'compact')?.status).toBe('idle');
+});
+
+/**
+ * B2 lazy, deepen 2: the build merges chunks under 2,000 B (apps/operator/vite.config.ts), so the venue PC fetches
+ * no tiny script before its Shell. Before, the first-load split's shared chunks (keys 182 B, demo 98 B and five
+ * more under 1,000 B) were each a request; the scripts fetched before the Shell went from 56 to 45. Sizes are of
+ * the built files, so a script the service worker serves counts the same.
+ */
+test('(j) the venue PC fetches no script under 1,000 B before the Shell first paints', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __shellAt?: number };
+    new MutationObserver((_, o) => {
+      if (w.__shellAt === undefined && document.querySelector('.app')) {
+        w.__shellAt = performance.now();
+        o.disconnect();
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await login(page, op);
+  const fetched = await page.evaluate(() => {
+    const at = (window as unknown as { __shellAt?: number }).__shellAt ?? Number.POSITIVE_INFINITY;
+    return performance
+      .getEntriesByType('resource')
+      .filter((e) => e.startTime < at)
+      .map((e) => new URL(e.name).pathname)
+      .filter((p) => /\/assets\/[^/]+\.js$/.test(p))
+      .map((p) => p.slice(p.lastIndexOf('/') + 1));
+  });
+  const sized = fetched.map((f) => ({ f, size: statSync(join(operatorAssets(), f)).size }));
+  test.info().annotations.push({ type: 'scripts before the Shell', description: String(sized.length) });
+  expect(sized.length, 'the scripts the venue PC fetched before its Shell').toBeGreaterThan(10);
+  expect(sized.filter((s) => s.size < 1_000)).toEqual([]);
 });
 
 /** The service worker's precache, as paths under the app (`assets/<file>`, `index.html`), sorted. */

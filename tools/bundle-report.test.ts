@@ -84,6 +84,52 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
 });
 
+/*
+ * The operator's first load on the build (B2 lazy, deepen 2): the build merges small chunks
+ * (vite.config.ts experimentalMinChunkSize), and Rollup may merge a small page chunk into the entry. The
+ * entry test checks the sources; this checks what the build put in the initial chunks.
+ */
+describe('bundle report: the operator first load', () => {
+  it('an initial chunk whose map lists the New song dialog, the Media tab or first-run setup is a violation; --check fails', () => {
+    // The Media tab in a chunk the entry does not import: a lazy chunk, no violation.
+    const files = tree('console.log(1);', {
+      'assets/shared-BBBBBBBB.js.map': map('../../src/views/library/MediaTab.tsx'),
+    });
+    expect(run(fakeRoot(files, BASE), '--check').report.operator.initialViolations).toEqual([]);
+    // Merged into the entry, or into a chunk the entry imports statically: both are the first load.
+    const bad = fakeRoot(
+      {
+        ...files,
+        'assets/index-AAAAAAAA.js': 'import "./shared-BBBBBBBB.js";\nconsole.log(1);',
+        'assets/index-AAAAAAAA.js.map': map(
+          '../../src/main.tsx',
+          '../../src/views/auth/SetupView.tsx',
+          '../../src/views/library/NewSongDialog.tsx',
+        ),
+      },
+      BASE,
+    );
+    const { report, status, stderr } = run(bad, '--check');
+    expect(report.operator.initialViolations).toEqual([
+      'index-AAAAAAAA.js: views/auth/SetupView.tsx (src/views/auth/SetupView.tsx)',
+      'index-AAAAAAAA.js: views/library/NewSongDialog.tsx (src/views/library/NewSongDialog.tsx)',
+      'shared-BBBBBBBB.js: views/library/MediaTab.tsx (src/views/library/MediaTab.tsx)',
+    ]);
+    expect(status).toBe(1);
+    expect(stderr).toContain('first-load violation');
+  });
+
+  it('a lazy chunk that holds them is no violation, and a clean build prints none', () => {
+    const files = tree('console.log(1);', {
+      'assets/PreviewsView-EEEEEEEE.js.map': map('../../src/views/library/MediaTab.tsx'),
+    });
+    const { report, status, stdout } = run(fakeRoot(files, BASE), '--check');
+    expect(report.operator.initialViolations).toEqual([]);
+    expect(status).toBe(0);
+    expect(stdout).toContain('no first-load violation');
+  });
+});
+
 describe('bundle report: the compact first load', () => {
   it('sums the initial chunks, the core worker and the CSS; lists the precache', () => {
     const entry = 'import "./shared-BBBBBBBB.js";\nconsole.log(1);';

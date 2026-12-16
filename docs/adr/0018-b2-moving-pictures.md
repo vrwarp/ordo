@@ -104,3 +104,9 @@ pending owner review). Date: 2026-12-15. Builds on ADR 0017 (the B1 picture chai
   unchanged by construction, so there is none: the revert of commit b49102e is the off switch for the split (owner
   OQ2). No setting, stored field, schema, protocol or version changes.
 - Operator initial 601,062 B (+7.6 % of its baseline) to 569,245 B (+1.9 %); regular total +5.3 kB (chunk overhead).
+- Deepen 2: the operator build merges side-effect-free chunks under 2,000 B (`vite.config.ts`
+  `experimentalMinChunkSize`), which folds the split's tiny shared chunks (keys, demo, time and more) into larger ones.
+  Regular total 2,499,244 B to 2,495,874 B (74 to 62 files), initial +526 B, scripts the venue PC fetches before its
+  Shell 56 to 45. Rollup may fold a small page chunk into the entry (at 8,000 B it took `SetupView.tsx`), so
+  `tools/bundle-report.mjs --check` now also fails when the built first load holds a module of `pageSets.ts`
+  `INITIAL_FORBIDDEN`; e2e split-full (j) fails on a script under 1,000 B before the Shell.

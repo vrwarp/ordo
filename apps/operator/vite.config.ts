@@ -36,7 +36,16 @@ export default defineConfig({
   define: { __ORDO_DEMO__: JSON.stringify(process.env.ORDO_DEMO === '1') },
   plugins: [react(), serviceWorker()],
   worker: { format: 'es' },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 2000 },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    chunkSizeWarningLimit: 2000,
+    // Fold chunks under 2,000 B that have no side effects into one loaded under the same conditions: the
+    // first-load split left tiny shared chunks (keys, demo, time...), each a request before the venue PC's Shell.
+    // Larger values grow the entry; tools/bundle-report.mjs --check fails if a page B2 moved out joins it
+    // (test/viteConfig.test.ts).
+    rollupOptions: { output: { experimentalMinChunkSize: 2000 } },
+  },
   server: {
     proxy: {
       '/api': { target: 'http://localhost:8080', changeOrigin: false },
