@@ -1,7 +1,9 @@
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset, TEXT_WARPS } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
+import { effectWork } from '../effects.ts';
+import { effectsMade, heavySlide } from '../health.ts';
 import { traceCtx } from '../trace.test-util.ts';
-import { arcAt, warpArcs, warpAreaArcs } from '../geom/textwarp.ts';
+import { arcAt, clearWarpMemo, warpArcs, warpAreaArcs, warpMemoStats } from '../geom/textwarp.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
 import { glyphPainterFor, PLAIN_PAINTER, paintRich } from './paint.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
@@ -12,8 +14,10 @@ import {
   envelopePoint,
   registerWarpPainter,
   sliceAffine,
+  WARP_AFFINE_TOL_PX,
   WARP_LIMITS,
   WARP_PAINTER,
+  WARP_SLICE_PX,
 } from './warp.ts';
 
 /*
@@ -189,40 +193,63 @@ describe('drawing a warp', () => {
     expect(trace.filter((e) => e[1] === 'clip').length).toBe(fills.length);
     const a = warpArcs('textTriangle', BOX.w, BOX.h)!;
     const [top, bottom] = warpAreaArcs(a.arcs, 0);
-    // The first slice of the first glyph is mapped by the affine that fits its four mapped corners: its centre goes
-    // to their mean (exactly), and its top left to the triangle's left end within a quarter of the envelope's turn
-    // across the slice. The recording context has no ink metrics: the block is 0.8 em above the baseline and 0.2
-    // below, the line's ink its advance.
+    // Each slice of the first glyph is mapped by the affine that fits its four mapped corners (least squares): its
+    // centre and the midpoints of its sides go exactly to the means of the mapped corners, and each corner misses its
+    // mapped point by exactly a quarter of the envelope's twist across the slice (p00 - p10 - p01 + p11), signed by
+    // the corner. So neighbouring slices meet exactly at the middle of their shared edge, on the envelope's mid line,
+    // and part at its ends by exactly the sum of their quarter twists, never more. The recording context has no ink
+    // metrics: the block is 0.8 em above the baseline and 0.2 below, the line's ink its advance.
     const first = fills[0]!;
     const unscaled = (m: number[]) => m.map((v) => v / 2);
-    const m = unscaled(first.m);
-    const n = fills.filter((f) => f.x === first.x).length;
+    const slices = fills.filter((f) => f.x === first.x && f.y === first.y);
+    const n = slices.length;
+    expect(n).toBeGreaterThan(1);
     const ctx = recorder().ctx;
     ctx.font = '120px Golden';
-    const sw = ctx.measureText('H').width / n;
+    const gw = ctx.measureText('H').width;
     const lineW = ctx.measureText('HHHHHH').width;
     const yTop = first.y - 0.8 * 120;
-    const corners = [
-      [0, 0],
-      [sw / lineW, 0],
-      [0, 1],
-      [sw / lineW, 1],
-    ].map(([u, v]) => envelopePoint(top!, bottom!, u!, v!, BOX.x, BOX.y));
-    const mean = {
-      x: corners.reduce((s, c) => s + c.x, 0) / 4,
-      y: corners.reduce((s, c) => s + c.y, 0) / 4,
+    const yBottom = first.y + 0.2 * 120;
+    const P = (x: number, v: number) => envelopePoint(top!, bottom!, (x - first.x) / lineW, v, BOX.x, BOX.y);
+    const sub = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+      x: a.x - b.x,
+      y: a.y - b.y,
+    });
+    const expectAt = (got: { x: number; y: number }, want: { x: number; y: number }) => {
+      expect(got.x).toBeCloseTo(want.x, 3);
+      expect(got.y).toBeCloseTo(want.y, 3);
     };
-    const centre = apply(m, first.x + sw / 2, yTop + 0.5 * 120);
-    expect(centre.x).toBeCloseTo(mean.x, 3);
-    expect(centre.y).toBeCloseTo(mean.y, 3);
-    const want = corners[0]!;
-    const turn = Math.hypot(
-      corners[3]!.x - corners[2]!.x - (corners[1]!.x - want.x),
-      corners[3]!.y - corners[2]!.y - (corners[1]!.y - want.y),
-    );
-    const p = apply(m, first.x, yTop);
-    expect(Math.hypot(p.x - want.x, p.y - want.y)).toBeLessThanOrEqual(turn / 4 + 1e-6);
-    expect(want.y - BOX.y).toBeGreaterThan(BOX.h / 4);
+    const edge = (s: number) => first.x + (gw * s) / n;
+    const twist = (s: number) => {
+      const [a, b] = [edge(s), edge(s + 1)];
+      const t = sub(sub(P(a, 0), P(b, 0)), sub(P(a, 1), P(b, 1)));
+      return { x: t.x / 4, y: t.y / 4 };
+    };
+    for (let s = 0; s < n; s++) {
+      const m = unscaled(slices[s]!.m);
+      const [a, b] = [edge(s), edge(s + 1)];
+      const q = twist(s);
+      // Corners: p00 and p11 miss by -q, p10 and p01 by +q.
+      expectAt(sub(apply(m, a, yTop), P(a, 0)), { x: -q.x, y: -q.y });
+      expectAt(sub(apply(m, b, yTop), P(b, 0)), q);
+      expectAt(sub(apply(m, a, yBottom), P(a, 1)), q);
+      expectAt(sub(apply(m, b, yBottom), P(b, 1)), { x: -q.x, y: -q.y });
+      // The centre and the sides' midpoints are exact.
+      const mid = (yTop + yBottom) / 2;
+      expectAt(apply(m, a, mid), P(a, 0.5));
+      expectAt(apply(m, b, mid), P(b, 0.5));
+      expectAt(apply(m, (a + b) / 2, mid), P((a + b) / 2, 0.5));
+      if (s + 1 < n) {
+        // The seam with the next slice: one point at its middle, and a gap at its ends of exactly the two quarter
+        // twists (the slice's +q at its top right, the next one's -q' at its top left).
+        const m2 = unscaled(slices[s + 1]!.m);
+        const q2 = twist(s + 1);
+        expectAt(apply(m, b, mid), apply(m2, b, mid));
+        expectAt(sub(apply(m, b, yTop), apply(m2, b, yTop)), { x: q.x + q2.x, y: q.y + q2.y });
+        expectAt(sub(apply(m, b, yBottom), apply(m2, b, yBottom)), { x: -q.x - q2.x, y: -q.y - q2.y });
+      }
+    }
+    expect(P(first.x, 0).y - BOX.y).toBeGreaterThan(BOX.h / 4);
   });
 
   it('keeps within WARP_LIMITS: a long text draws coarser, never past the slice bound', () => {
@@ -373,6 +400,119 @@ function ctxWidth(text: string): number {
   return [...text].length * 60;
 }
 
+describe('the slice economy (deepen round 2, performance)', () => {
+  const TITLES = ['Amazing Grace', 'How Great Thou Art', 'Alleluia, Alleluia'];
+  const title = (text: string, preset: TextWarpPreset) =>
+    obj(
+      text,
+      preset,
+      { style: { ...DEFAULT_LYRIC_STYLE, fontFamily: 'Golden', fontSizePx: 96, shadow: undefined } },
+      {
+        x: 160,
+        y: 100,
+        w: 1600,
+        h: 300,
+        rotation: 0,
+      },
+    );
+
+  it('three titles on each of the 40 warps cut at most the measured slices at 1920 and 3840 (was 53,216 and 175,344)', () => {
+    // Clips drawn (one a slice of a grapheme cut in more than one), with the recording context's metrics: the draft's
+    // width rule (one slice every WARP_SLICE_PX drawn) cut 53,216 and 175,344; each grapheme now takes as few slices as
+    // hold within WARP_AFFINE_TOL_PX (`sliceAffines`). A change that cuts more fails here.
+    const clips: Record<number, number> = { 1: 0, 2: 0 };
+    for (const scale of [1, 2])
+      for (const preset of TEXT_WARPS)
+        for (const t of TITLES) {
+          const { trace } = paint(title(t, preset), scale);
+          clips[scale]! += trace.filter((e) => e[1] === 'clip').length;
+        }
+    expect(clips[1]).toBeLessThanOrEqual(33_056);
+    expect(clips[2]).toBeLessThanOrEqual(107_998);
+  });
+
+  it.each([
+    ['textWave1', 'Amazing Grace', 96, 2],
+    ['textInflate', 'How Great Thou Art', 96, 1],
+    ['textDeflate', 'HH\nHH', 120, 2],
+  ] as const)(
+    '%s: every slice drawn holds the warp within WARP_AFFINE_TOL_PX, or its grapheme takes the width rule’s slices',
+    (preset, text, px, scale) => {
+      // Each grapheme's slices (grouped by the grapheme's x and y: every slice draws it there) are checked where they
+      // meet, at the top and bottom of the line's ink (the recording context's: 0.8 em above the baseline, 0.2 below; a
+      // glyph 0.5 em wide).
+      const o = obj(text, preset, {
+        style: {
+          ...DEFAULT_LYRIC_STYLE,
+          fontSizePx: px,
+          lineHeight: 1,
+          outline: undefined,
+          shadow: undefined,
+        },
+      });
+      const gw = 0.5 * px;
+      const { hits } = paint(o, scale);
+      const groups = new Map<string, Hit[]>();
+      for (const f of hits.filter((h) => h.kind === 'fillText'))
+        groups.set(`${f.x},${f.y}`, [...(groups.get(`${f.x},${f.y}`) ?? []), f]);
+      let fewer = 0;
+      for (const g of groups.values()) {
+        const n = g.length;
+        // At most the width rule's count: one slice every WARP_SLICE_PX of the glyph as drawn (its top and bottom edges'
+        // chords, from its first slice's left end to its last one's right end; a slice's ends miss by a little, hence
+        // the one slice of slack).
+        const yT = g[0]!.y - 0.8 * px;
+        const yB = g[0]!.y + 0.2 * px;
+        const chord = (y: number) => {
+          const a = apply(g[0]!.m, g[0]!.x, y);
+          const b = apply(g[n - 1]!.m, g[0]!.x + gw, y);
+          return Math.hypot(b.x - a.x, b.y - a.y);
+        };
+        const rule = Math.ceil(Math.max(chord(yT), chord(yB)) / WARP_SLICE_PX);
+        expect(n).toBeLessThanOrEqual(rule + 1);
+        // A grapheme the economy cut (fewer slices than the width rule's): neighbouring slices meet within
+        // twice the tolerance (each misses by at most it, in device px). One it could not cut so takes the width rule's
+        // slices, as the draft did (their seams are the draft's).
+        const economised = n < rule - 1;
+        if (!economised) {
+          expect(n).toBeGreaterThanOrEqual(rule - 1);
+          continue;
+        }
+        fewer++;
+        const bound = 2 * WARP_AFFINE_TOL_PX;
+        for (const y of [yT, yB])
+          for (let s = 0; s + 1 < n; s++) {
+            const xb = g[s]!.x + (gw * (s + 1)) / n;
+            const a = apply(g[s]!.m, xb, y);
+            const b = apply(g[s + 1]!.m, xb, y);
+            expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThanOrEqual(bound + 1e-6);
+          }
+      }
+      // The economy cut fewer than the width rule's slices on the wave and Inflate (Deflate's stretched pair keeps them).
+      if (preset !== 'textDeflate') expect(fewer).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe('the warm-up (a prepare step builds the geometry, the draw finds it)', () => {
+  it('warm builds the warp of the object as the draw will key it, and never throws', () => {
+    clearWarpMemo();
+    const o = obj('Warm', 'textWave2', { warp: { preset: 'textWave2', adj: [['adj1', 9000]] } });
+    WARP_PAINTER.warm!(o);
+    expect(warpMemoStats().entries).toBe(1);
+    paint(o, 2);
+    // The draw found it built: no second entry.
+    expect(warpMemoStats().entries).toBe(1);
+    for (const bad of [
+      { ...o, warp: { preset: 'nope' } },
+      { ...o, warp: 7 },
+      { ...o, box: undefined },
+      { ...o, box: { x: 0, y: 0, w: Number.NaN, h: 1e12, rotation: 0 } },
+    ])
+      expect(() => WARP_PAINTER.warm!(bad as unknown as TextObject)).not.toThrow();
+  });
+});
+
 describe('the slices of a line meet: no step at a seam', () => {
   it('two lines on Deflate: neighbouring slices of a glyph map their shared edge within a device px, at the line’s top and bottom', () => {
     const scale = 2;
@@ -408,5 +548,37 @@ describe('the slices of a line meet: no step at a seam', () => {
     }
     expect(groups.size).toBe(4);
     expect(worst).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('health: a bent text drawn directly is heavy by its content (deepen round 2, design/27 §13)', () => {
+  it('the draw that draws three bent titles directly is heavy at 1920 and 3840; the same titles flat are not', () => {
+    const titles = (warp: boolean) =>
+      [0, 1, 2].map((i) =>
+        obj('Amazing grace, how sweet the sound it is', 'textWave1', warp ? {} : { warp: undefined }, {
+          x: 160,
+          y: 60 + i * 330,
+          w: 1600,
+          h: 280,
+          rotation: 0,
+        }),
+      );
+    for (const [w, h] of [
+      [1920, 1080],
+      [3840, 2160],
+    ] as const) {
+      const scale = w / 1920;
+      for (const warp of [true, false]) {
+        const before = effectWork();
+        for (const o of titles(warp)) {
+          const l = layoutRich(testMeasurer(), o, LEGACY_FONT_ENV);
+          // In node there is no offscreen canvas: the painter draws the text directly (as a GO's draw does).
+          paintRich(recorder().ctx, o, l, scale, LEGACY_FONT_ENV, warp ? { painter: WARP_PAINTER } : {});
+        }
+        const made = effectsMade(before, effectWork(), scale);
+        const heavy = heavySlide({ units: 0, chars: 120, effectsMade: made }, w, h);
+        expect(heavy, `${w} ${warp ? 'bent' : 'flat'}`).toBe(warp);
+      }
+    }
   });
 });

@@ -25,10 +25,12 @@ export {
   PLAIN_PAINTER,
   faceTargetFor,
   glyphPainterFor,
+  glyphPaintersWarmable,
   paintPlan,
   paintRich,
   registerFaceTarget,
   registerGlyphPainter,
+  warmGlyphPainters,
 } from './paint.ts';
 export {
   glyphPaintersGeneration,

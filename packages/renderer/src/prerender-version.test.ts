@@ -190,7 +190,27 @@ const RECORDED = {
   // B3 WordArt, deepen round 1 fix (same pixels, PRERENDER_VERSION unchanged): frame.ts `frameKey` names a warped under
   // text drawn flat while the warp painter is not registered (text/painterLoaders.ts `glyphPainterRegistered`), so an
   // in-memory frame made flat is never copied after the painter lands; the frame draws the same calls.
-  digest: '75f3e8b448cbaa2a9dd260191c8cfac9b86c9bbf553aeba8e0722cc643cb1ae3',
+  // B3 WordArt, deepen round 2 (same pixels, PRERENDER_VERSION unchanged): text/paint.ts gains the optional
+  // `GlyphPainter.warm` and `warmGlyphPainters`, and text/warp.ts's `warm` builds a warp's geometry (`warpArcs`, the
+  // memo the draw reads) in a prepare turn ahead of the draw. The draw finds the same geometry; it draws the same calls.
+  // Then geom/textwarps.gen.ts is printed lean (tools/geom-gen `printGeom` `lean`): no guide names and no adjust
+  // handles, which nothing that builds or draws a warp reads (slots only); every warp builds the same paths.
+  // Then the slice economy (PRERENDER_VERSION unchanged, as for round 1's warp.ts pixel changes: only a text object
+  // with a `warp` draws differently, and no released build stored one): text/warp.ts cuts each grapheme into as few
+  // slices as hold within WARP_AFFINE_TOL_PX (a quarter device px; one first, then the count its miss suggests,
+  // doubled), never more than the width rule's, and caches the cuts per run and scale. Warped text moves by at most
+  // that quarter pixel.
+  // Then WordArt pictures (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged): a
+  // warped text is drawn through a picture of the object (text/pictures.ts, `GlyphPainter.pictured`, text/paint.ts
+  // `paintRich` draws through it; text2d.ts `prepareTextPictures` makes it ahead; effects.ts `noteHeavyDraw` counts
+  // its making for health; spritecache.ts gains the kind 'warp'). Its first draw paints directly as before (a bake
+  // draws each slide once); a copy is pixel for pixel the direct draw of the picture's own canvas
+  // (warp.picture.browser.test.ts), which differs from the direct draw at the object's place only where Skia's
+  // anti-aliased clips are not invariant under a whole-pixel translation (a few slice-seam pixels, at most 0.05 % of
+  // the ink there). Only a text object with a `warp` is concerned, and no released build stored one. sprite.ts gives
+  // such an object a finite reach (`paintedReach`) instead of the whole frame: a tight sprite draws the same calls at
+  // a whole-pixel offset (the picture found there is the same one).
+  digest: '248996ad726e006823224b6a0fb5e69a5db42e489d66f0060d30b514fa1e9176',
 };
 
 /** The source without comments and layout. */

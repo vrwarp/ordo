@@ -1,6 +1,7 @@
 import type { TextObject } from '@ordo/domain';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import type { Ctx2D } from '../ctx.ts';
+import { clampWarp } from '../clamp/warp.ts';
 import { arcAt, type WarpArc, type WarpArcs, warpAreaArcs, warpArcs } from '../geom/textwarp.ts';
 import {
   type GlyphPainter,
@@ -40,9 +41,10 @@ import type { RichLayout } from './types.ts';
  * draws coarser (one affine a grapheme, then one a run). A degenerate or non-finite matrix skips its slice. The
  * painter never throws: a run that fails is drawn plain.
  *
- * Right-to-left and joining scripts are drawn one affine a word, so their shaping holds. Draft limits (named deepen
- * items): the reach is the whole frame (`sprite.ts` `textHooked`); the slices are not economised where the envelope is
- * locally affine.
+ * Right-to-left and joining scripts are drawn one affine a word, so their shaping holds. A bent object is drawn through
+ * a picture of its own (`pictured`, text/pictures.ts), made ahead on the outputs; the picture has a finite reach of its
+ * own (`paintedBounds`). Limit (a named item): the outputs' tight sprites still give a warped text the whole frame
+ * (`sprite.ts` `textHooked`).
  */
 
 /**
@@ -434,6 +436,109 @@ function slicesFor(map: LineMap, x0: number, x1: number, scale: number): number 
 }
 
 /**
+ * Slice economy: how far (device px) a slice's one affine may miss the warp. A grapheme is cut into as few slices as
+ * keep every slice within it (`sliceAffines`, up to the width rule's count, `slicesFor`): where the warp is locally
+ * affine one slice draws it, with no clip. Below a quarter of a pixel the drawings are alike to the eye and to the
+ * antialiasing, and neighbouring slices meet within half a pixel (less than their overlap, `SEAM_PX`).
+ */
+export const WARP_AFFINE_TOL_PX = 0.25;
+/** Points per edge at which a slice's affine is checked against the warp (`affineMiss`): its quarters. */
+const AFFINE_SAMPLES = 4;
+
+/** How far `m` maps the flat strip [x0, x1]'s top and bottom edges from the warp, at most, over their quarters. */
+function affineMiss(map: LineMap, x0: number, x1: number, m: Affine): number {
+  const { top, bottom } = bandOf(map);
+  let worst = 0;
+  for (let i = 0; i <= AFFINE_SAMPLES; i++) {
+    const x = x0 + ((x1 - x0) * i) / AFFINE_SAMPLES;
+    for (const y of [top, bottom]) {
+      const p = map.at(x, y);
+      const d = Math.hypot(m[0] * x + m[2] * y + m[4] - p.x, m[1] * x + m[3] * y + m[5] - p.y);
+      if (!(d <= worst)) worst = Number.isFinite(d) ? d : Number.POSITIVE_INFINITY;
+    }
+  }
+  return worst;
+}
+
+/**
+ * The slices' affines of the flat strip [x0, x1] at `scale`: the fewest whose every affine misses the warp by at most
+ * `WARP_AFFINE_TOL_PX` (`affineMiss`), at most `most` (the width rule's count, which it takes when no fewer hold).
+ * One slice is tried first; else the count its miss suggests (a bend's miss falls as the square of the slice count),
+ * doubled until every slice holds.
+ */
+function sliceAffines(
+  map: LineMap,
+  x0: number,
+  x1: number,
+  scale: number,
+  most: number,
+): (Affine | undefined)[] {
+  const tol = WARP_AFFINE_TOL_PX / scale;
+  const at = (n: number, s: number) => x0 + ((x1 - x0) * s) / n;
+  const one = stripAffine(map, x0, x1);
+  const miss1 = one ? affineMiss(map, x0, x1, one) : Number.POSITIVE_INFINITY;
+  if (miss1 <= tol || most <= 1) return [one];
+  let n = Number.isFinite(miss1) ? Math.max(2, Math.ceil(Math.sqrt(miss1 / tol))) : most;
+  for (; n < most; n *= 2) {
+    const ms: (Affine | undefined)[] = [];
+    let holds = true;
+    for (let s = 0; s < n && holds; s++) {
+      const m = stripAffine(map, at(n, s), at(n, s + 1));
+      holds = !!m && affineMiss(map, at(n, s), at(n, s + 1), m) <= tol;
+      ms.push(m);
+    }
+    if (holds) return ms;
+  }
+  const ms: (Affine | undefined)[] = [];
+  for (let s = 0; s < most; s++) ms.push(stripAffine(map, at(most, s), at(most, s + 1)));
+  return ms;
+}
+
+/** A grapheme of a run as its passes draw it at one scale (`cutsOf`). */
+type Cut = {
+  text: string;
+  x0: number;
+  x1: number;
+  /** Its one affine (the shadow and glow passes; a single slice). */
+  one: Affine | undefined;
+  /** Its slices' affines (the fill, outline and bullet passes); computed at its first sliced pass. */
+  slices?: (Affine | undefined)[];
+};
+/**
+ * The graphemes of an envelope run cut once per scale and font (the per-layout affine cache): every pass of a draw,
+ * and every later draw of the same layout at the same scale, reuses them. Keyed by the run (memoised with its plan).
+ */
+const cutCache = new WeakMap<PlannedGlyphs, Map<string, Cut[]>>();
+
+/** The run's graphemes, placed as the run draws them (its measured widths stretched to its advance), cut at `scale`. */
+function cutsOf(ctx: Ctx2D, g: PlannedGlyphs, map: LineMap, full: number, scale: number): Cut[] {
+  const key = `${scale} ${ctx.font}`;
+  let byScale = cutCache.get(g);
+  const hit = byScale?.get(key);
+  if (hit) return hit;
+  const parts = graphemes(g.text);
+  const widths = parts.map((p) => ctx.measureText(p).width);
+  const sum = widths.reduce((a, b) => a + b, 0);
+  const k = sum > 0 && Number.isFinite(full) && full > 0 ? full / sum : 1;
+  const out: Cut[] = [];
+  let x = g.x;
+  for (let i = 0; i < parts.length; i++) {
+    const w = (widths[i] ?? 0) * k;
+    const x0 = x;
+    const x1 = x + w;
+    x = x1;
+    const text = parts[i]!;
+    if (!(w > 0) || !text.trim()) continue;
+    out.push({ text, x0, x1, one: map.path ? undefined : stripAffine(map, x0, x1) });
+  }
+  if (!byScale) cutCache.set(g, (byScale = new Map()));
+  // A few scales a run (the outputs' and a thumbnail's): the oldest goes first.
+  if (byScale.size >= 4) byScale.delete(byScale.keys().next().value!);
+  byScale.set(key, out);
+  return out;
+}
+
+/**
  * Whether the flat strip [x0, x1] of a line's band, grown by `pad` above and below, lies wholly outside the context's
  * canvas once warped and transformed (a conservative test: its four mapped corners' box, grown by the mapped pad).
  */
@@ -493,10 +598,6 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
     ctx.restore();
     return true;
   }
-  const parts = graphemes(g.text);
-  const widths = parts.map((p) => ctx.measureText(p).width);
-  const sum = widths.reduce((a, b) => a + b, 0);
-  const k = sum > 0 && Number.isFinite(full) && full > 0 ? full / sum : 1;
   const scale = deviceScale(ctx);
   // Slices only for the passes that show the bend sharply; a blurred shadow or glow takes one affine a grapheme.
   const sliced = !map.path && (pass === 'fill' || pass === 'outline' || pass === 'bullet');
@@ -504,16 +605,10 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const eps = SEAM_PX / scale;
   const { top, bottom } = bandOf(map);
   const pad = (bottom - top) * 0.5 + 2;
-  let x = g.x;
-  for (let i = 0; i < parts.length; i++) {
-    const w = (widths[i] ?? 0) * k;
-    const x0 = x;
-    const x1 = x + w;
-    x = x1;
-    const text = parts[i]!;
-    if (!(w > 0) || !text.trim()) continue;
+  for (const c of cutsOf(ctx, g, map, full, scale)) {
+    const { text, x0, x1 } = c;
     if (map.path) {
-      const m = pathAffine(map, (x0 + x1) / 2, w, g.y);
+      const m = pathAffine(map, (x0 + x1) / 2, x1 - x0, g.y);
       if (!m) continue;
       ctx.save();
       applyAffine(ctx, m);
@@ -523,14 +618,22 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
     }
     // A grapheme wholly off the canvas draws nothing: its slices are not cut (a huge box past the frame).
     if (sliced && offCanvas(ctx, map, x0, x1, pad)) continue;
-    const n = sliced
-      ? Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, slicesFor(map, x0, x1, scale)))
-      : 1;
+    const ms = sliced
+      ? (c.slices ??= sliceAffines(
+          map,
+          x0,
+          x1,
+          scale,
+          Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, slicesFor(map, x0, x1, scale))),
+        ))
+      : [c.one];
+    const n = ms.length;
+    const w = x1 - x0;
     for (let s = 0; s < n; s++) {
+      const m = ms[s];
+      if (!m) continue;
       const sx0 = x0 + (w * s) / n;
       const sx1 = x0 + (w * (s + 1)) / n;
-      const m = stripAffine(map, sx0, sx1);
-      if (!m) continue;
       ctx.save();
       applyAffine(ctx, m);
       if (n > 1) {
@@ -610,6 +713,18 @@ export const WARP_PAINTER: GlyphPainter = {
       }
     }
     if (!done) PLAIN_PAINTER.rect(ctx, r, pass);
+  },
+  pictured(plan) {
+    // Only a bent object: an affine one costs what plain text costs (text/pictures.ts).
+    const wp = plans.get(plan);
+    return !!wp && wp.arcs.mode !== 'affine';
+  },
+  warm(o) {
+    // The warp's geometry (`warpArcs`, memoised by preset, box and adjust values): the draw finds it built. The first
+    // build in a worker also compiles the geometry evaluator (about 2 ms in node), off the GO's path.
+    const w = clampWarp(o.warp);
+    const b = o.box;
+    if (w && b && typeof b.w === 'number' && typeof b.h === 'number') warpArcs(w.preset, b.w, b.h, w.adj);
   },
 };
 

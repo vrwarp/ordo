@@ -11,6 +11,8 @@ import {
   FALLBACK_FAMILIES,
   type FontLoad,
   FontResolver,
+  glyphPaintersWanted,
+  loadGlyphPainters,
   withFontScope,
   type FromAsset,
   GlyphCoverage,
@@ -1073,9 +1075,9 @@ async function prepare(
   job: FrameJob & { nextSlide?: Slide; images?: Record<string, string> },
   scale: number,
   steps: Steps,
-  how?: { key: string; stop(): boolean; area?: boolean },
+  how?: { key: string; stop(): boolean; area?: boolean; live?: boolean },
 ): Promise<{ missing: string[]; units: UnitHold; made?: UnitJob; split?: FrameSplit }> {
-  const host = jobHost(steps, how?.key);
+  const host = jobHost(steps, how?.key, how?.live);
   // The geometry units it makes or finds stay pinned until the job lets them go (`keepUnits`).
   const units = holdUnits(host);
   // How it waits for units: absent, as long as `UNIT_WAIT_MS` (prepare/units.ts).
@@ -1098,15 +1100,93 @@ async function prepare(
 
 /**
  * A prepare host on a job's lane turns (`steps`). With the job's `key`, a hurried or rushed job (`hurried`, `rushed`)
- * stops a step's bounded wait at once (`PrepareHost.hurried`: the warp painter's), as it stops its units step.
+ * stops a step's bounded wait at once (`PrepareHost.hurried`: the warp painter's), as it stops its units step, and a
+ * step's wait is woken by the job's cancel, hurry or rush (`PrepareHost.until`, through `turnWaits`: no polling). A
+ * `live` job (D2-1: the cue being taken) never waits at all: it draws with what is ready.
  */
-function jobHost(steps: Steps, key?: string): PrepareHost {
+function jobHost(steps: Steps, key?: string, live = false): PrepareHost {
   return {
     read: async (hash) => (await readFile(hash)).blob,
     slice: (fn) => steps.slice(fn, 'prepare'),
     check: () => steps.check(),
-    ...(key !== undefined ? { hurried: () => hurried.has(key) || rushed.has(key) } : {}),
+    ...(key !== undefined
+      ? { hurried: () => live || hurried.has(key) || rushed.has(key), until: (p) => untilWoken(key, p) }
+      : {}),
   };
+}
+
+/**
+ * Waits for `p` until the job `key` is cancelled, hurried or rushed (`endTurnWaits`): true when `p` settled first.
+ * Its wake is let go when `p` settles, so a long job leaves nothing behind.
+ */
+function untilWoken(key: string, p: Promise<unknown>): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let set = turnWaits.get(key);
+    if (!set) turnWaits.set(key, (set = new Set()));
+    const waits = set;
+    const finish = (settled: boolean) => {
+      if (!waits.delete(end)) return;
+      if (!waits.size && turnWaits.get(key) === waits) turnWaits.delete(key);
+      resolve(settled);
+    };
+    const end = () => finish(false);
+    waits.add(end);
+    p.then(
+      () => finish(true),
+      () => finish(true),
+    );
+  });
+}
+
+/**
+ * D2-1, a flat WordArt on screen stays flat: the slide keys whose last draw drew a warped text flat (its painter not
+ * loaded yet: a live job never waits for it). A re-draw of such a slide (`AssetJob.refresh`: late units, a picture
+ * that arrived late) draws its warps flat again, even once the painter is there, so the text never turns bent while
+ * it is shown; the slide's next natural draw (shown or armed again) bends it. Bounded: the oldest key goes first.
+ */
+const flatShown = new Set<string>();
+const FLAT_SHOWN_MAX = 64;
+
+/** The objects a slide job draws (the slide, before the live clamp's cut, and the next slide a look shows). */
+function slideJobObjects(job: SlideJob): unknown[] {
+  const out: unknown[] = [];
+  for (const s of [job.slide, job.full, job.nextSlide])
+    if (s && Array.isArray(s.objects)) out.push(...s.objects);
+  return out;
+}
+
+/** A slide with its texts' warps left out (drawn flat), the same slide when it has none. */
+function warpsLeftOut(s: Slide): Slide {
+  if (!Array.isArray(s.objects) || !s.objects.some((o) => o.type === 'text' && o.warp !== undefined))
+    return s;
+  return {
+    ...s,
+    objects: s.objects.map((o) => {
+      if (o.type !== 'text' || o.warp === undefined) return o;
+      const { warp: _warp, ...flat } = o;
+      return flat;
+    }),
+  };
+}
+
+/** A re-draw of a slide shown with its WordArt flat (`flatShown`): the job with every warp left out. */
+function keptFlat(job: SlideJob): SlideJob {
+  if (!job.refresh || !flatShown.has(job.key)) return job;
+  return {
+    ...job,
+    slide: warpsLeftOut(job.slide),
+    ...(job.full ? { full: warpsLeftOut(job.full) } : {}),
+    ...(job.nextSlide ? { nextSlide: warpsLeftOut(job.nextSlide) } : {}),
+  };
+}
+
+/** After a slide job's synchronous draw: whether it drew a warped text flat (`flatShown`). */
+function noteFlat(job: SlideJob): void {
+  if (glyphPaintersWanted(slideJobObjects(job)).length) {
+    flatShown.delete(job.key);
+    flatShown.add(job.key);
+    if (flatShown.size > FLAT_SHOWN_MAX) flatShown.delete(flatShown.values().next().value!);
+  } else if (!job.refresh) flatShown.delete(job.key);
 }
 
 /**
@@ -1229,7 +1309,8 @@ const lateKey = (slideKey: string) => `lu|${slideKey}`;
  * `?late=next`: the slide's next draw copies them.
  */
 async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Steps): Promise<void> {
-  const host = jobHost(steps);
+  // Woken by its cancel (`lateKey`), as its unit turns are; never hurried.
+  const host = jobHost(steps, lateKey(job.key));
   late.host = host;
   const fade = (drawing.late ?? LATE_UNIT) === 'fade';
   const { outstanding } = late;
@@ -1484,6 +1565,13 @@ let warmQueued = 0;
 let warmSeq = 0;
 
 /** Queue the warm-up (bulk: it starts once nothing interactive is queued or running). */
+/** Start loading the glyph painters the slides' texts need (the WordArt painter), without waiting for it. */
+function warmPainters(slides: readonly { slide: Slide }[]): void {
+  const objects: unknown[] = [];
+  for (const s of slides) if (Array.isArray(s.slide?.objects)) objects.push(...s.slide.objects);
+  if (glyphPaintersWanted(objects).length) void loadGlyphPainters(objects);
+}
+
 function queueWarmUnits(): void {
   const w = warmList;
   if (!w || w.stopped || drawing.warm === false || warmQueued) return;
@@ -1727,6 +1815,7 @@ function timed<T>(d: DrawTiming, fn: () => T): T {
  */
 async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   const t0 = performance.now();
+  if (job.kind === 'slide') job = keptFlat(job);
   const w = width;
   const h = height;
   const out = { w, h };
@@ -1763,6 +1852,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         key: job.key,
         stop: () => !waits || hurried.has(job.key) || rushed.has(job.key),
         area,
+        live: role === 'live',
       });
       units = prep.units;
       unitsMade = prep.made;
@@ -1842,6 +1932,9 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
           const d = withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
             timed(timing, draw),
           );
+          // D2-1: whether its WordArt was drawn flat, read in the same turn as the draw (a painter can land between
+          // turns): its re-draws keep it so while it is shown (`flatShown`).
+          if (job.kind === 'slide') noteFlat(job);
           // The effect sprites this draw had to make (none when they were cached): content, not the computer.
           made = effectsMade(before, effectWork(), scale);
           release?.();
@@ -2201,6 +2294,9 @@ function onJobMessage(m: ToAsset): void {
       return;
     }
     case 'warmUnits':
+      // D2-1 warm-up: a live playlist with WordArt loads its painter now, so its cues are rarely drawn flat for want
+      // of it (a live job never waits for it). Code only; nothing is drawn.
+      warmPainters(m.warm.slides);
       warmList = { job: m.warm, next: 0 };
       stopWarmUnits();
       queueWarmUnits();

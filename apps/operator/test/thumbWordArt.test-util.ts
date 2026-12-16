@@ -7,7 +7,8 @@ import type { ThumbIn, ThumbJob, ThumbOut } from '../src/workers/thumb.worker.ts
 /**
  * A thumbnail worker driven in node (B3 WordArt thumbnails): a fake scope and an OffscreenCanvas whose context
  * records the calls that tell a bent text from a flat one (`transform` and `clip`: the warp painter's envelope
- * slices; the plain painter makes neither for a text that is not rotated) and every `fillText`.
+ * slices; the plain painter makes neither for a text that is not rotated; `image:bent`, a copy of a picture holding
+ * them: the text drawn through its picture, made ahead) and every `fillText`.
  */
 export type ThumbHarness = {
   /** `timeoutMs`: how long to wait for the answer (default vitest's `waitFor`, 1 s). */
@@ -64,7 +65,9 @@ class FakeOffscreenCanvas {
     return this.ctx;
   }
   transferToImageBitmap() {
-    return { tag: 'unit', width: this.width, height: this.height, close() {} };
+    // A picture of a bent text (WordArt drawn through its picture, made ahead) says so when it is copied.
+    const bent = this.ops.some((o) => o === 'transform' || o === 'clip');
+    return { tag: bent ? 'bent' : 'unit', width: this.width, height: this.height, close() {} };
   }
   async convertToBlob(): Promise<{ ops: string[] }> {
     return { ops: this.ops };
@@ -129,4 +132,5 @@ export const job = (slide: Slide): ThumbJob => ({
 });
 
 /** The ops that only a bent text makes. */
-export const bentOps = (ops: string[]) => ops.filter((o) => o === 'transform' || o === 'clip').length;
+export const bentOps = (ops: string[]) =>
+  ops.filter((o) => o === 'transform' || o === 'clip' || o === 'image:bent').length;

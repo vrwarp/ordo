@@ -67,6 +67,14 @@ const UNIT_TURN_MS: Record<string, number> = { '3840': 16 };
  */
 const DECOR_OVER_SHAPES = 0.1;
 /**
+ * B3 WordArt (bench/cases/wordart.ts): three warped titles against the same slide flat, paired by name ('(wordart vs
+ * flat: <pair>' and '(flat vs wordart: <pair>'): --check fails when the warped slide's p50 or p95 at a size passes the
+ * flat one's times this (spec-b3-wordart §10: the warm draw at most 2x the same slide unwarped), and when a turn that
+ * makes a title's picture ahead (`pictures` lines, as the asset worker's prepare step makes them) passes the 50 ms
+ * task.
+ */
+const WORDART_OVER_FLAT = 2;
+/**
  * A '(warm task' case (bench/cases/decor.ts, r2a repair): a slide drawn warm, one raster each job, within
  * design/27 §13's 50 ms task at both sizes, its p95 and its slowest draw (r2a must a4); its sprites pass a 64 MiB
  * cache at 3840.
@@ -218,6 +226,15 @@ async function main(): Promise<number> {
           console.log(`    this slide: ${alt.slide.map((x) => x.toFixed(1)).join(' ')}`);
           console.log(`    the other:  ${alt.other.map((x) => x.toFixed(1)).join(' ')}`);
         }
+        const p = r.pictures;
+        if (p) {
+          // B3 WordArt pictured ahead: each picture made in a turn of its own, a task of the asset worker's lanes.
+          const late = p.longestTurnMs > UNIT_TASK_MS;
+          if (late) over++;
+          console.log(
+            `  pictures ${w}: ${p.count} made, ${(p.bytes / 2 ** 20).toFixed(1)} MiB, in ${ms(p.makeMs)} ms over ${p.turns} turns; longest turn ${ms(p.longestTurnMs)} ms (budget ${UNIT_TASK_MS} ms${late ? ': OVER' : ''})`,
+          );
+        }
         const u = r.units;
         if (u) {
           const turn = unitsCase ? UNIT_TURN_MS[w] : undefined;
@@ -230,6 +247,7 @@ async function main(): Promise<number> {
       }
     }
     over += decorPairs(report);
+    over += wordartPairs(report);
   } finally {
     await browser.close();
   }
@@ -271,6 +289,45 @@ function decorPairs(report: BenchReport): number {
       console.log(
         `decoration vs shapes, ${pair} ${w}: p95 ${ms(r.steady.p95)} ms against ${ms(shapes.steady.p95)} ms (budget ${ms(limit)} ms${bad ? ': OVER' : ''})`,
       );
+    }
+  }
+  return over;
+}
+
+/** The WordArt-against-flat pairs (`WORDART_OVER_FLAT`): prints each pair's p95 per size and counts those over. */
+function wordartPairs(report: BenchReport): number {
+  const pairs = new Map<
+    string,
+    { bent?: BenchReport['slides'][number]; flat?: BenchReport['slides'][number] }
+  >();
+  for (const s of report.slides) {
+    const m = /\((wordart|flat) vs (?:flat|wordart): ([^,)]+)/.exec(s.name);
+    if (!m) continue;
+    const p = pairs.get(m[2]!) ?? {};
+    if (m[1] === 'wordart') p.bent = s;
+    else p.flat = s;
+    pairs.set(m[2]!, p);
+  }
+  let over = 0;
+  for (const [pair, p] of pairs) {
+    if (!p.bent || !p.flat) {
+      if (only) continue;
+      console.log(`wordart vs flat, ${pair}: one of the pair is missing`);
+      over++;
+      continue;
+    }
+    for (const [w, r] of Object.entries(p.bent.raster)) {
+      const flat = p.flat.raster[w];
+      if (!flat) continue;
+      // At the median (the owner's gate, 2026-12-16) and at the p95.
+      for (const q of ['p50', 'p95'] as const) {
+        const limit = flat.steady[q] * WORDART_OVER_FLAT;
+        const bad = r.steady[q] > limit;
+        if (bad) over++;
+        console.log(
+          `wordart vs flat, ${pair} ${w}: ${q} ${ms(r.steady[q])} ms against ${ms(flat.steady[q])} ms (budget ${ms(limit)} ms${bad ? ': OVER' : ''})`,
+        );
+      }
     }
   }
   return over;
