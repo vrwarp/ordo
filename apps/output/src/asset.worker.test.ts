@@ -1201,6 +1201,59 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
     }
   });
 
+  it('a live job cancelled between its bent-text picture turns lets go of the pictures it made (closing review: transient leak)', async () => {
+    let cut = false;
+    const painter = {
+      ...PLAIN_PAINTER,
+      kind: 'warp' as const,
+      pictured: () => true,
+      glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+        PLAIN_PAINTER.glyphs(...a);
+        // The first picture is painted: the operator GOes again before the next picture turn.
+        if ((a[0] as { canvas?: unknown }).canvas && !cut) {
+          cut = true;
+          send({ t: 'cancel', keys: ['sl|wa-cancelled'] });
+        }
+      },
+    };
+    offs.push(registerGlyphPainter('warp', (o) => o.warp !== undefined, painter));
+    offs.push(() => spriteCache.clear('warp'));
+    spriteCache.clear('warp');
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    const fromMain = (m: unknown) => scope.onmessage!({ data: m });
+    fromMain({ ...base, width: 3840, height: 2160 });
+    const slide: Slide = {
+      id: 'wa-cancelled',
+      objects: Array.from(
+        { length: 3 },
+        (_, i) =>
+          ({
+            ...text(`wa-cancelled-w${i}`, `Alleluia ${i}`, box(160, 60 + i * 330, 1600, 300)),
+            warp: { preset: 'textArchUp' },
+          }) as SlideObject,
+      ),
+    };
+    try {
+      const made = warpPicturesMade();
+      replies.length = 0;
+      send({
+        t: 'job',
+        job: slideJob({ slide, images: {}, video: undefined, key: 'sl|wa-cancelled' }),
+        role: 'live',
+      });
+      await vi.waitFor(() => expect(cut).toBe(true), { timeout: 5_000, interval: 2 });
+      // The next GO's job on the lane runs once the cancelled one has unwound.
+      const after = await answerOf(slideJob({ video: undefined, key: 'sl|wa-after-cut' }), 'live');
+      expect(after.reply).toMatchObject({ t: 'done' });
+      expect(replies.map((r) => (r as { key?: string }).key)).not.toContain('sl|wa-cancelled');
+      // It made at least the one picture before it was cancelled, and kept none of them.
+      expect(warpPicturesMade() - made).toBeGreaterThanOrEqual(1);
+      expect(spriteCache.count('warp')).toBe(0);
+    } finally {
+      fromMain(base);
+    }
+  });
+
   it("test mode's bitmap readout counts the bent texts' pictures the sprite cache holds as cached (closing round: arm N balance)", async () => {
     const painter = { ...PLAIN_PAINTER, kind: 'warp' as const, pictured: () => true };
     offs.push(registerGlyphPainter('warp', (o) => o.warp !== undefined, painter));

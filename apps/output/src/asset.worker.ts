@@ -1116,6 +1116,9 @@ async function prepare(
     return { missing, units, made, ...(split ? { split } : {}), transient: host.transient ?? [] };
   } catch (err) {
     units.release();
+    // Pictures of heavy bent text made for this job's draw (`transient`) before it was cancelled or failed: its draw
+    // never comes, so they are let go here (the cache's share stays the armed jobs').
+    for (const k of host.transient ?? []) spriteCache.delete('warp', k);
     throw err;
   }
 }
