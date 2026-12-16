@@ -287,6 +287,140 @@ describe('liveSetHolds: the check before a live-set record is keyed', () => {
   });
 });
 
+// B2 deepen (plan §4.3 bar table, security bounds): the check walks the slide once and tests each object against
+// the live objects below it, so its cost is objects x live. A live list longer than a live draw may draw
+// (`PICTURE_COUNTS.objects`, 200) can never hold, so it is refused before the walk: the worst case is then
+// FILE_OBJECTS_MAX x 200 rect tests, never x 1000 (the schema's live bound).
+describe('liveSetHolds: bounded on file-form sized slides', () => {
+  it('a live list longer than a live draw holds is refused before the slide is walked', () => {
+    const objects = many(20_000);
+    const s = slideOf(objects);
+    let reached = 0;
+    const reach = (o: { box: { x: number; y: number; w: number; h: number } }) => {
+      reached++;
+      return { x: o.box.x, y: o.box.y, w: o.box.w, h: o.box.h };
+    };
+    const live = objects.slice(19_000).map((o) => o.id);
+    expect(liveSetHolds(s, live, { reach })).toBe(false);
+    expect(reached, 'not one object walked').toBe(0);
+    // At 200 live objects it walks (and holds: nothing non-live is above the top 200 of the grid).
+    const top = objects.slice(19_800).map((o) => o.id);
+    expect(liveSetHolds(s, top, { reach })).toBe(true);
+    expect(reached).toBeLessThanOrEqual(objects.length);
+  });
+});
+
+// B2 deepen (plan §6 "liveSetHolds fuzz"): on any slide of rects, step boxes, clips and a lyric box, with any live
+// list (ids of the slide, junk, duplicates), the check never throws, answers a boolean, walks each object at most
+// once, and a true answer means what the key sites rely on: every anchor live, every live id on the slide, within the
+// live counts, and no non-live object above a live one overlapping it. And the planner's own live set always holds.
+describe('liveSetHolds: fuzz', () => {
+  const arbBox = fc.record({
+    x: fc.integer({ min: -200, max: 2000 }),
+    y: fc.integer({ min: -200, max: 1200 }),
+    w: fc.integer({ min: 0, max: 900 }),
+    h: fc.integer({ min: 0, max: 600 }),
+  });
+  const arbObject = fc
+    .tuple(fc.constantFrom('rect', 'steps', 'video', 'lyric', 'pic'), arbBox)
+    .map(([k, b]) => ({ k, b: box(b.x, b.y, b.w, b.h) }));
+  const arbSlide = fc.array(arbObject, { maxLength: 40 }).map((xs) => {
+    const objects = xs.map(({ k, b }, i) =>
+      k === 'steps'
+        ? steps(`o${i}`, b)
+        : k === 'video'
+          ? video(`o${i}`, b)
+          : k === 'lyric'
+            ? text(`o${i}`, 'Grace', b)
+            : k === 'pic'
+              ? picture(`o${i}`, `m${i % 20}`, b)
+              : rect(`o${i}`, b),
+    );
+    const lyric = xs.findIndex((x) => x.k === 'lyric');
+    return slideOf(objects, lyric >= 0 ? { lyricObjectId: `o${lyric}` } : {});
+  });
+  const arbLive = (s: Slide) =>
+    fc.array(fc.oneof(fc.constantFrom(...s.objects.map((o) => o.id), 'nope'), fc.string({ maxLength: 4 })), {
+      maxLength: 50,
+    });
+  const kinds = [undefined, 'song', 'slides'] as const;
+
+  it('never throws, walks each object at most once, and a true answer keeps every promise', () => {
+    fc.assert(
+      fc.property(
+        arbSlide.chain((s) => fc.tuple(fc.constant(s), arbLive(s), fc.constantFrom(...kinds))),
+        ([s, live, kind]) => {
+          let reached = 0;
+          const reach = (o: { box: { x: number; y: number; w: number; h: number } }) => {
+            reached++;
+            return { x: o.box.x, y: o.box.y, w: o.box.w, h: o.box.h };
+          };
+          const opts = kind ? { kind, reach } : { reach };
+          let out: unknown;
+          expect(() => {
+            out = liveSetHolds(s, live, opts as never);
+          }).not.toThrow();
+          expect(typeof out).toBe('boolean');
+          expect(reached).toBeLessThanOrEqual(s.objects.length);
+          if (!out) return;
+          const ids = new Set(s.objects.map((o) => o.id));
+          const set = new Set(live);
+          expect(set.size).toBe(live.length);
+          for (const id of live) expect(ids.has(id)).toBe(true);
+          for (const a of liveAnchors(s, { lyric: kind === 'song' })) expect(set.has(a)).toBe(true);
+          expect(live.length).toBeLessThanOrEqual(200);
+          // no non-live object above a live one overlaps it
+          const hit = (a: Slide['objects'][number]['box'], b: Slide['objects'][number]['box']) =>
+            a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+          s.objects.forEach((o, i) => {
+            if (set.has(o.id)) return;
+            for (let j = 0; j < i; j++) {
+              const l = s.objects[j]!;
+              if (set.has(l.id) && o.box.w > 0 && o.box.h > 0 && l.box.w > 0 && l.box.h > 0)
+                expect(hit(o.box, l.box), `${o.id} above live ${l.id}`).toBe(false);
+            }
+          });
+        },
+      ),
+      { numRuns: 400 },
+    );
+  });
+
+  it("the planner's live set always holds for the slide it was planned on", () => {
+    fc.assert(
+      fc.property(arbSlide, fc.constantFrom(...kinds), (s, kind) => {
+        const planned = planRecord(s, { anchored: true, ...(kind ? { kind } : {}) });
+        const live = planned.prerender?.live;
+        if (!planned.prerender || !live) return;
+        expect(liveSetHolds(planned, live, kind ? { kind } : {})).toBe(true);
+      }),
+      { numRuns: 400 },
+    );
+  });
+
+  it('never throws on junk options and junk objects', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.oneof(
+            fc.anything(),
+            arbObject.map(({ b }) => rect('x', b)),
+          ),
+          { maxLength: 20 },
+        ),
+        fc.array(fc.oneof(fc.string(), fc.anything()), { maxLength: 20 }),
+        fc.anything(),
+        (objects, live, opts) => {
+          expect(() =>
+            liveSetHolds({ id: 's', objects } as Slide, live as string[], opts as never),
+          ).not.toThrow();
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+});
+
 describe('picturedForm: the live set over the picture, for the output composite', () => {
   it('only live objects in z order, the picture as the page, no record, no PowerPoint picture switch', () => {
     const s: Slide = {
