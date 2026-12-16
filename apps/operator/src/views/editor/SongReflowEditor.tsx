@@ -1258,7 +1258,7 @@ function ReflowLines({ p }: { p: Presentation }) {
           const skipped = reflowAction(n);
           if (skipped)
             toast(
-              `${skipped} section${skipped === 1 ? '' : 's'} kept as ${skipped === 1 ? 'it is' : 'they are'}: a slide in it has its own notes, cues, sound or look.`,
+              `${skipped} section${skipped === 1 ? '' : 's'} kept as ${skipped === 1 ? 'it is' : 'they are'}: a slide in it has its own notes, cues, sound or look, or a service hides one.`,
               'warn',
             );
         }}

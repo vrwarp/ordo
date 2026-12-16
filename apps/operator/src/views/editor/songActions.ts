@@ -1,6 +1,7 @@
 import { convertToSlides, convertToSong, newId } from '@ordo/domain';
+import { useLibrary } from '../../state/library.ts';
 import { change } from './editorStore.ts';
-import { reflowSong, setTranslationBox, showAllLines, splitReveal } from './ops/song.ts';
+import { reflowSong, serviceHiddenSlides, setTranslationBox, showAllLines, splitReveal } from './ops/song.ts';
 
 /*
  * The B4 song tools as the editor applies them (spec-b4-songs.md §3.1, §4.1, §5.1): each one `change()` on the
@@ -35,11 +36,12 @@ export function convertToSlidesAction(): void {
   change(convertToSlides);
 }
 
-/** Re-flow the song every `n` lines; the sections kept as they are (their slides have settings of their own). */
+/** Re-flow the song every `n` lines; the sections kept as they are (their slides have settings of their own, or a service hides one). */
 export function reflowAction(n: number): number {
   let skipped = 0;
   change((q) => {
-    const r = reflowSong(q, n);
+    // The sections whose slides a service hides stay as they are (their per-service hiddenSlides keep naming them).
+    const r = reflowSong(q, n, { kept: serviceHiddenSlides(useLibrary.getState().data.playlists, q.id) });
     skipped = r.skipped;
     return r.p;
   });

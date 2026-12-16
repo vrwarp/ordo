@@ -2,6 +2,7 @@ import {
   hiddenParas,
   joinText,
   newId,
+  type Playlist,
   type Presentation,
   revealGroups,
   type Slide,
@@ -202,9 +203,15 @@ function decor(s: Slide, lyric: TextObject): string {
  * Re-flow lyrics (design/27 §11 item 16): every section of a song joined and cut again every `n` lines (blank lines
  * stay with the lines before them). A section whose later slides carry anything of their own (notes, MIDI, a sound,
  * a strap, a background, a transition, hidden, a record, PowerPoint provenance, overrides) or other objects than the
- * first slide's is SKIPPED, so nothing is lost; they are counted. Writes `linesPerSlide`. Song kind only.
+ * first slide's is SKIPPED, so nothing is lost; they are counted. So is a section with a slide in `opts.kept`: the
+ * slides a service hides of this presentation (`serviceHiddenSlides`), which a re-cut would drop or fill with other
+ * lines, showing them in that service. Writes `linesPerSlide`. Song kind only.
  */
-export function reflowSong(p: Presentation, n: number): { p: Presentation; skipped: number } {
+export function reflowSong(
+  p: Presentation,
+  n: number,
+  opts: { kept?: ReadonlySet<string> } = {},
+): { p: Presentation; skipped: number } {
   if (p.kind !== 'song' || !Number.isInteger(n) || n < REFLOW_MIN || n > REFLOW_MAX) return { p, skipped: 0 };
   let out: Presentation = { ...p, linesPerSlide: n };
   let skipped = 0;
@@ -213,6 +220,10 @@ export function reflowSong(p: Presentation, n: number): { p: Presentation; skipp
     const first = sec.slides[0]!;
     const lyric = lyricObject(first);
     if (!lyric) continue;
+    if (opts.kept?.size && sec.slides.some((s) => opts.kept!.has(s.id))) {
+      skipped++;
+      continue;
+    }
     const rest = sec.slides.slice(1);
     const lyrics = rest.map((s) => lyricObject(s));
     if (rest.some((s, i) => ownSettings(s) || !lyrics[i] || decor(s, lyrics[i]!) !== decor(first, lyric))) {
@@ -278,5 +289,18 @@ export function linePieces(text: string, n: number): TextPiece[] {
     at = end + 1;
   }
   out.push([start, text.length]);
+  return out;
+}
+
+/**
+ * The slide ids the services (`PlaylistItem.hiddenSlides`) of `playlists` hide in presentation `id`: Re-flow keeps
+ * their sections as they are (`reflowSong` `kept`).
+ */
+export function serviceHiddenSlides(playlists: readonly Playlist[], id: string): Set<string> {
+  const out = new Set<string>();
+  for (const pl of playlists)
+    for (const it of pl.items)
+      if (it.kind === 'presentation' && it.presentationId === id)
+        for (const s of it.hiddenSlides ?? []) out.add(s);
   return out;
 }

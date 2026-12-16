@@ -2,6 +2,7 @@ import {
   DEFAULT_LYRIC_STYLE,
   firstText,
   hiddenParas,
+  type Playlist,
   type Presentation,
   type Slide,
   type TextObject,
@@ -16,6 +17,7 @@ import {
   linePieces,
   reflowSong,
   revealCopy,
+  serviceHiddenSlides,
   revealInfo,
   setTranslationBox,
   showAllLines,
@@ -282,5 +284,32 @@ describe('Re-flow lyrics', () => {
     expect(reflowSong(slidesP, 2).p).toBe(slidesP);
     expect(reflowSong(p, 0).p).toBe(p);
     expect(reflowSong(p, 13).p).toBe(p);
+  });
+
+  it('keeps as it is a section one of whose slides a service hides (hiddenSlides), first slide included', () => {
+    const p = pres([sl('a', 'One'), sl('b', 'Two')], 'song', [sl('c', 'X'), sl('d', 'Y')]);
+    for (const named of ['b', 'a']) {
+      const { p: out, skipped } = reflowSong(p, 4, { kept: new Set([named]) });
+      expect(skipped).toBe(1);
+      expect(out.sections[0]!.slides).toEqual(p.sections[0]!.slides);
+      expect(out.sections[1]!.slides.map((s) => (s.objects[0] as TextObject).text)).toEqual(['X\nY']);
+    }
+    // Named in another presentation's service: not this one's.
+    expect(reflowSong(p, 4, { kept: new Set(['zz']) }).skipped).toBe(0);
+  });
+
+  it('serviceHiddenSlides: the slide ids the services of the library hide in this presentation', () => {
+    const item = (presentationId: string, hiddenSlides?: string[]) => ({
+      id: `i${presentationId}`,
+      kind: 'presentation' as const,
+      presentationId,
+      ...(hiddenSlides ? { hiddenSlides } : {}),
+    });
+    const playlists = [
+      { id: 'l1', name: 'A', items: [item('p', ['b']), item('q', ['c'])] },
+      { id: 'l2', name: 'B', items: [item('p', ['d', 'b']), item('p'), { id: 'x', kind: 'blank' }] },
+    ] as unknown as Playlist[];
+    expect([...serviceHiddenSlides(playlists, 'p')].sort()).toEqual(['b', 'd']);
+    expect(serviceHiddenSlides([], 'p').size).toBe(0);
   });
 });
