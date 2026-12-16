@@ -2420,6 +2420,38 @@ describe('link worker core: B1 pictures (C1)', () => {
     expect(draw.slide.objects.map((o) => o.id)).toEqual(firstId(stored as never));
   });
 
+  // B2 deepen (plan §6 "d.full against the clamp"): the composite is built from the slide the plan drew UNCLAMPED
+  // (`d.full` when the live clamp cut it), so a live object past the live clamp's first 200 is still drawn over the
+  // picture; the pictured form is then clamped as any live slide (a hostile live list of more than 200 ids draws
+  // at most 200).
+  for (const n of [1, 250] as const)
+    it(`B2: a crowded slide's composite draws ${n === 1 ? 'its live object past the first 200' : 'at most 200 of 250 live objects'} (d.full, then the live clamp)`, async () => {
+      const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
+      await t.core.start();
+      t.hub.connected = true;
+      t.hub.emit('status', { connected: true });
+      await tick(5);
+      const base = slideLive(0);
+      const r = structuredClone(base.resolved!);
+      const c = base.cues[0]!;
+      const sl = findSlide(r.presentations, c.presentationId!, c.slideId!)!.slide as {
+        objects: { id: string }[];
+      };
+      const proto = sl.objects.find((o) => (o as { type?: string }).type === 'text') ?? sl.objects[0]!;
+      sl.objects = Array.from({ length: 250 }, (_, i) => ({ ...structuredClone(proto), id: `o${i}` }));
+      const ids = sl.objects.map((o) => o.id);
+      const live = n === 1 ? ['o249'] : ids;
+      const state = pictured({ ...base, resolved: r }, { live: () => live });
+      t.hub.emit('state', stateMsg(state));
+      await tick(20);
+      t.close();
+      const job = t.toAsset.flatMap((m) => (m.t === 'picture' ? [m.job] : [])).find((j) => j.role === 'live');
+      expect(job?.draw, 'the composite is sent').toBeDefined();
+      const drawn = job!.draw!.slide.objects.map((o) => o.id);
+      if (n === 1) expect(drawn).toEqual(['o249']);
+      else expect(drawn).toEqual(ids.slice(0, 200));
+    });
+
   it('B2: a slide with no live set keeps the B1 picture exactly (no draw, the same key)', async () => {
     const t = setup({ fetchHealth: () => Promise.resolve({ prerender: 'on' }) });
     await t.core.start();
