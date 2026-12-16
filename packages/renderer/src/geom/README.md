@@ -8,8 +8,8 @@ the guide evaluator, the path builder (arcTo with POI's visual-angle rule, path 
 2D drawer are built and tested, and the preset golden compares them with LibreOffice (wave 1). Wave 2 draws real
 slides with them: stored geometries (`ShapeObject.geom`, `ImageObject.mask`), gradients, dashes, line ends, the
 shapes and their effects (`../shape.ts`, `../effects.ts`) and picture masks (`../picture.ts`); `@ordo/renderer`
-re-exports all of it. The 40 WordArt warps are built here too (`textwarp.ts`); nothing draws with them yet (the
-glyph painter that bends text along them is part 3's).
+re-exports all of it. The 40 WordArt warps are built here too (`textwarp.ts`), and `../text/warp.ts` draws text
+bent along them (B3: the glyph painter, loaded lazily; design/27 §15 M9 warps, as built).
 
 ```ts
 const g = presetGeometry('star5', w, h, [['adj', 25000]]); // undefined for an unknown name: draw the rect

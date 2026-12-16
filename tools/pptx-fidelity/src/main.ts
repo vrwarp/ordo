@@ -101,7 +101,7 @@ import {
 import { hubClasses, noLoDraws } from './census.ts';
 import { buildCorpus } from './corpus.ts';
 import { DECK_RE, listDecks } from './decks.ts';
-import { deckHash, exceptionMarks } from './exceptions.ts';
+import { deckHash, slideExceptionMarks } from './exceptions.ts';
 import { hubEntry } from './hub-import.ts';
 import { drawWithLibreOffice } from './libreoffice.ts';
 import { convertDeckIsolated, NativeRenderer, type RenderedDeck, withHubBudget } from './native.ts';
@@ -459,7 +459,7 @@ async function nativeColumn(
       if (s.metafiles?.length) score.metafiles = s.metafiles.length;
       if (s.missing?.length) score.missing = s.missing;
     }
-    if (opts.sha256) Object.assign(score, exceptionMarks(opts.sha256, i + 1));
+    if (opts.sha256) Object.assign(score, slideExceptionMarks(opts.sha256, i + 1, score));
     Object.assign(score, slideTimings(r));
     perSlide.push(score);
   }

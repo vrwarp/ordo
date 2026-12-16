@@ -108,4 +108,47 @@ describe('who registers the warp loader', () => {
     const paint = readFileSync(new URL('./paint.ts', import.meta.url), 'utf8');
     expect(paint).not.toMatch(/import\(/);
   });
+
+  it('a bounded wait: past waitMs from the load’s start it resolves false and the load goes on; a later call waits only what is left', async () => {
+    let release!: () => void;
+    let imports = 0;
+    offs.push(
+      registerGlyphPainterLoader('warp', () => {
+        imports++;
+        return new Promise<void>((r) => {
+          release = () => {
+            offs.push(registerGlyphPainter('warp', (o) => !!o.warp, PAINTER));
+            r();
+          };
+        });
+      }),
+    );
+    const t0 = performance.now();
+    await expect(loadShapeDrawers([warped], { painterWaitMs: 60 })).resolves.toBe(false);
+    expect(performance.now() - t0).toBeGreaterThanOrEqual(50);
+    // The wait is spent: a later call does not wait again for the same load.
+    const t1 = performance.now();
+    await expect(loadGlyphPainters([warped], 60)).resolves.toBe(false);
+    expect(performance.now() - t1).toBeLessThan(40);
+    expect(imports).toBe(1);
+    expect(glyphPainterFor(warped as never)).toBe(PLAIN_PAINTER);
+    // The load lands: the painter is registered, and the next call has nothing to load.
+    const gen = glyphPaintersGeneration();
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(glyphPainterFor(warped as never)).toBe(PAINTER);
+    expect(glyphPaintersGeneration()).toBeGreaterThan(gen);
+    await expect(loadGlyphPainters([warped], 60)).resolves.toBe(false);
+    expect(imports).toBe(1);
+  });
+
+  it('a loader that throws at once resolves false, never throws to the drawer', async () => {
+    offs.push(
+      registerGlyphPainterLoader('warp', () => {
+        throw new Error('no chunk');
+      }),
+    );
+    await expect(loadShapeDrawers([warped])).resolves.toBe(false);
+    await expect(loadShapeDrawers([warped], { painterWaitMs: 10 })).resolves.toBe(false);
+  });
 });

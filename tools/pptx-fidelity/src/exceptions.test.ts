@@ -9,6 +9,8 @@ import {
   exceptionFor,
   exceptionMarks,
   exceptionProblems,
+  slideExceptionMarks,
+  WARP_LO_REASON,
 } from './exceptions.ts';
 
 const ok = { deck: 'a3f09c1d2e4b', slide: 16, reason: 'the cold draw of 349 ms is not fixed yet' };
@@ -65,5 +67,50 @@ describe('named exceptions', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the WordArt warps LibreOffice draws with its own geometry (B3, warp-exceptions.ts)', () => {
+  const native = { class: 'native', xmlFeatures: ['textWarp:path', 'textWarp:loDiffers'] };
+
+  it('excepts a native slide whose only warps are of the five, against before-hub only', () => {
+    expect(slideExceptionMarks('ab'.repeat(32), 3, native, [])).toEqual({ exception: WARP_LO_REASON });
+    expect(WARP_LO_REASON.length).toBeLessThanOrEqual(300);
+    expect(exceptionProblems({ deck: 'a'.repeat(12), slide: 1, reason: WARP_LO_REASON })).toEqual([]);
+  });
+
+  it('does not except a slide with another warp too, an unknown one, or one the hub does not draw native', () => {
+    const h = 'ab'.repeat(32);
+    expect(
+      slideExceptionMarks(
+        h,
+        3,
+        { ...native, xmlFeatures: [...native.xmlFeatures, 'textWarp:loMatches'] },
+        [],
+      ),
+    ).toEqual({});
+    expect(
+      slideExceptionMarks(h, 3, { ...native, xmlFeatures: [...native.xmlFeatures, 'textWarp:unknown'] }, []),
+    ).toEqual({});
+    expect(slideExceptionMarks(h, 3, { ...native, class: 'hybrid' }, [])).toEqual({});
+    expect(slideExceptionMarks(h, 3, { ...native, hub: 'picture' }, [])).toEqual({});
+    expect(
+      slideExceptionMarks(
+        h,
+        3,
+        { class: 'native', xmlFeatures: ['textWarp:envelope', 'textWarp:loMatches'] },
+        [],
+      ),
+    ).toEqual({});
+    expect(slideExceptionMarks(h, 3, { class: 'native' }, [])).toEqual({});
+  });
+
+  it('a named exception for the slide wins over the warp rule', () => {
+    const named = { deck: 'ab'.repeat(6), slide: 3, reason: 'named', gate: 'all' as const };
+    expect(slideExceptionMarks('ab'.repeat(32), 3, native, [named])).toEqual({
+      exception: 'named',
+      exceptionGate: 'all',
+    });
+    expect(slideExceptionMarks('ab'.repeat(32), 4, native, [named])).toEqual({ exception: WARP_LO_REASON });
   });
 });

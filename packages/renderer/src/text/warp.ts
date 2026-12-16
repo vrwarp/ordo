@@ -40,14 +40,17 @@ import type { RichLayout } from './types.ts';
  * draws coarser (one affine a grapheme, then one a run). A degenerate or non-finite matrix skips its slice. The
  * painter never throws: a run that fails is drawn plain.
  *
- * Draft limits (named deepen items): right-to-left and joining scripts are drawn one affine per run (not per word);
- * the reach is the whole frame (`sprite.ts` `textHooked`); the slices are not economised where the envelope is
+ * Right-to-left and joining scripts are drawn one affine a word, so their shaping holds. Draft limits (named deepen
+ * items): the reach is the whole frame (`sprite.ts` `textHooked`); the slices are not economised where the envelope is
  * locally affine.
  */
 
-/** Slice width in device px, and most slices a grapheme. */
+/**
+ * Slice width in device px, and most slices a grapheme (a glyph stretched across a wide warp can be hundreds of px
+ * drawn; the object's slices stay bounded by `WARP_LIMITS.slices` whatever this allows one glyph).
+ */
 export const WARP_SLICE_PX = 6;
-export const WARP_SLICES_PER_GLYPH = 12;
+export const WARP_SLICES_PER_GLYPH = 512;
 
 /** Per object: most graphemes drawn warped one by one, most slices a pass, most runs. */
 export const WARP_LIMITS = { graphemes: 2_000, slices: 8_192, runs: 500 } as const;
@@ -63,7 +66,7 @@ export type Pt = { x: number; y: number };
 export type Affine = [number, number, number, number, number, number];
 
 /** The ink of one visible layout line: its block (an area's) and its own left and width. */
-type LineInk = { area: number; left: number; width: number; baseline: number };
+type LineInk = { area: number; left: number; width: number; baseline: number; top: number; bottom: number };
 /** An area's block: the top of its highest ink and the bottom of its lowest, and its first baseline. */
 type AreaBlock = { top: number; bottom: number; baseline: number };
 
@@ -91,7 +94,32 @@ export function dealAreas(lines: number, areas: number): number[] {
   return out;
 }
 
-/** P(u, v) between a top and a bottom arc (box-local), plus the box origin. */
+/**
+ * The point at the fraction `u` of the way along an arc, as `arcAt`, but continued straight past its ends: below 0
+ * along its first segment, above 1 along its last, at the arc's own scale (a fraction of its length). The ink of a line
+ * runs from its first glyph's ink to its last's, while a run is drawn by its advance, which can reach past the last
+ * ink (the side bearing of a final 'g'); a clamp at the end would squeeze that run's affine onto the arc's last point.
+ */
+export function arcAtBeyond(arc: WarpArc, u: number): Pt {
+  if (u >= 0 && u <= 1) return arcAt(arc, u);
+  const n = arc.len.length;
+  if (!(n >= 2) || !(arc.total > 0) || !Number.isFinite(u)) return arcAt(arc, u);
+  const xy = arc.xy;
+  // The end's own segment (the first or last of non-zero length) gives the way on.
+  let i = u < 0 ? 0 : n - 1;
+  const step = u < 0 ? 1 : -1;
+  let j = i + step;
+  while (j >= 0 && j < n && arc.len[j] === arc.len[i]) j += step;
+  if (j < 0 || j >= n) return arcAt(arc, u);
+  const seg = Math.abs(arc.len[j]! - arc.len[i]!);
+  const dx = (xy[2 * i]! - xy[2 * j]!) / seg;
+  const dy = (xy[2 * i + 1]! - xy[2 * j + 1]!) / seg;
+  const past = (u < 0 ? -u : u - 1) * arc.total;
+  i = u < 0 ? 0 : n - 1;
+  return { x: xy[2 * i]! + dx * past, y: xy[2 * i + 1]! + dy * past };
+}
+
+/** P(u, v) between a top and a bottom arc (box-local), plus the box origin; u past 0 or 1 continues the arcs straight. */
 export function envelopePoint(
   top: WarpArc,
   bottom: WarpArc,
@@ -100,8 +128,8 @@ export function envelopePoint(
   ox: number,
   oy: number,
 ): Pt {
-  const a = arcAt(top, u);
-  const b = arcAt(bottom, u);
+  const a = arcAtBeyond(top, u);
+  const b = arcAtBeyond(bottom, u);
   return { x: (1 - v) * a.x + v * b.x + ox, y: (1 - v) * a.y + v * b.y + oy };
 }
 
@@ -139,7 +167,9 @@ function graphemes(text: string): string[] {
   return Array.from(text);
 }
 
-/** Right-to-left and joining scripts are drawn one affine a run (shaping would break per grapheme). */
+/** Right-to-left and joining scripts are drawn one affine a word (shaping would break per grapheme). */
+/** A word with the spaces after it (a no-break space parts words too: each is turned on its own). */
+const WORD = /[^\s\u00a0]+[\s\u00a0]*|[\s\u00a0]+/gu;
 const JOINING = /[֐-ࣿיִ-﷿ﹰ-﻿܀-ݏ᠀-᢯฀-໿ऀ-෿]/;
 
 /** The px size in a CSS font string, else 16. */
@@ -217,7 +247,14 @@ function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
     const a = acc.get(line);
     if (!a) continue;
     const area = deal[rank] ?? 0;
-    lines.set(line, { area, left: a.left, width: a.right - a.left, baseline: a.baseline });
+    lines.set(line, {
+      area,
+      left: a.left,
+      width: a.right - a.left,
+      baseline: a.baseline,
+      top: a.top,
+      bottom: a.bottom,
+    });
     const b = areas[area];
     if (!b) areas[area] = { top: a.top, bottom: a.bottom, baseline: a.baseline };
     else {
@@ -253,9 +290,9 @@ function lineMap(ctx: Ctx2D, wp: WarpPlan, line: number): LineMap | undefined {
       block,
       at(x, y) {
         const u = uOf(x);
-        const p = arcAt(arc, u);
-        const q0 = arcAt(arc, u - d);
-        const q1 = arcAt(arc, u + d);
+        const p = arcAtBeyond(arc, u);
+        const q0 = arcAtBeyond(arc, u - d);
+        const q1 = arcAtBeyond(arc, u + d);
         let tx = q1.x - q0.x;
         let ty = q1.y - q0.y;
         const len = Math.hypot(tx, ty) || 1;
@@ -295,10 +332,43 @@ function put(ctx: Ctx2D, text: string, x: number, y: number, pass: GlyphPass): v
   else ctx.fillText(text, x, y);
 }
 
-/** The affine of the flat strip [x0, x1] of a line's block (envelope and affine modes). */
+/**
+ * The rows a line's strips are fitted on: the line's own ink (the area's block when it has none). A strip's affine is
+ * exact only along a parallelogram; fitted on the line's band rather than the whole area's, a lower line of a
+ * several-line area keeps its seams closed where the envelope turns.
+ */
+function bandOf(map: LineMap): { top: number; bottom: number } {
+  const { top, bottom } = map.line;
+  return Number.isFinite(top) && Number.isFinite(bottom) && bottom - top > 1e-6 ? { top, bottom } : map.block;
+}
+
+/**
+ * The affine of the flat strip [x0, x1] of a line's band (`bandOf`) (envelope and affine modes): the one that fits the strip's
+ * four mapped corners best, centred on their mean, its sides the means of the opposite sides. An affine envelope (a
+ * parallelogram) is mapped exactly; elsewhere the error is split between the strip's two ends instead of all put on
+ * its far side (a strip mapped by three corners overshoots its fourth by the whole turn of the envelope across it).
+ */
 function stripAffine(map: LineMap, x0: number, x1: number): Affine | undefined {
-  const { top, bottom } = map.block;
-  return sliceAffine(x0, x1, top, bottom, map.at(x0, top), map.at(x1, top), map.at(x0, bottom));
+  const { top, bottom } = bandOf(map);
+  const p00 = map.at(x0, top);
+  const p10 = map.at(x1, top);
+  const p01 = map.at(x0, bottom);
+  const p11 = map.at(x1, bottom);
+  const ex = { x: (p10.x - p00.x + p11.x - p01.x) / 2, y: (p10.y - p00.y + p11.y - p01.y) / 2 };
+  const ey = { x: (p01.x - p00.x + p11.x - p10.x) / 2, y: (p01.y - p00.y + p11.y - p10.y) / 2 };
+  const t0 = {
+    x: (p00.x + p10.x + p01.x + p11.x) / 4 - ex.x / 2 - ey.x / 2,
+    y: (p00.y + p10.y + p01.y + p11.y) / 4 - ex.y / 2 - ey.y / 2,
+  };
+  return sliceAffine(
+    x0,
+    x1,
+    top,
+    bottom,
+    t0,
+    { x: t0.x + ex.x, y: t0.y + ex.y },
+    { x: t0.x + ey.x, y: t0.y + ey.y },
+  );
 }
 
 /** The affine of a grapheme centred at `xc` and `w` wide on a path: its baseline on the arc, turned with it. */
@@ -323,14 +393,95 @@ function applyAffine(ctx: Ctx2D, m: Affine): void {
   ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
 }
 
+/**
+ * A right-to-left or joining run drawn one affine a word (shaping holds inside a word; a grapheme drawn alone would
+ * lose its joins): each word with its following spaces, placed where the whole run puts it (from the run's right end
+ * for a right-to-left run, whose first word is its rightmost), turned with a path or mapped by its strip.
+ */
+function drawWords(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, map: LineMap, full: number): void {
+  const rtl = g.dir === 'rtl';
+  for (const w of g.text.matchAll(WORD)) {
+    const text = w[0];
+    const end = (w.index ?? 0) + text.length;
+    const width = ctx.measureText(text).width;
+    const through = ctx.measureText(g.text.slice(0, end)).width;
+    const x0 = rtl ? g.x + full - through : g.x + through - width;
+    if (!(width > 0) || !text.trim()) continue;
+    const m = map.path ? pathAffine(map, x0 + width / 2, width, g.y) : stripAffine(map, x0, x0 + width);
+    if (!m) continue;
+    ctx.save();
+    applyAffine(ctx, m);
+    put(ctx, text, x0, g.y, pass);
+    ctx.restore();
+  }
+}
+
+/**
+ * How many slices the flat strip [x0, x1] of a line takes at `scale` device px a logical px (before the bounds): one
+ * every `WARP_SLICE_PX` of its drawn width, the longer of its top and bottom edges' chords (a line stretched across
+ * the warp is wider drawn than laid out: a short word in a wide box is stretched many times, and slices cut by its
+ * laid-out width would leave steps at their seams).
+ */
+function slicesFor(map: LineMap, x0: number, x1: number, scale: number): number {
+  const { top, bottom } = bandOf(map);
+  const a = map.at(x0, top);
+  const b = map.at(x1, top);
+  const c = map.at(x0, bottom);
+  const d = map.at(x1, bottom);
+  const wide = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(d.x - c.x, d.y - c.y));
+  const n = Math.ceil((wide * scale) / WARP_SLICE_PX);
+  return Number.isFinite(n) ? n : 1;
+}
+
+/**
+ * Whether the flat strip [x0, x1] of a line's band, grown by `pad` above and below, lies wholly outside the context's
+ * canvas once warped and transformed (a conservative test: its four mapped corners' box, grown by the mapped pad).
+ */
+function offCanvas(ctx: Ctx2D, map: LineMap, x0: number, x1: number, pad: number): boolean {
+  const c = (ctx as { canvas?: { width?: number; height?: number } }).canvas;
+  const cw = c?.width;
+  const ch = c?.height;
+  const t = ctx.getTransform?.();
+  if (!t || !(typeof cw === 'number' && cw > 0) || !(typeof ch === 'number' && ch > 0)) return false;
+  const { top, bottom } = bandOf(map);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of [
+    [x0, top - pad],
+    [x1, top - pad],
+    [x0, bottom + pad],
+    [x1, bottom + pad],
+    [(x0 + x1) / 2, top - pad],
+    [(x0 + x1) / 2, bottom + pad],
+  ] as const) {
+    const p = map.at(x, y);
+    const dx = t.a * p.x + t.c * p.y + t.e;
+    const dy = t.b * p.x + t.d * p.y + t.f;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+    minX = Math.min(minX, dx);
+    maxX = Math.max(maxX, dx);
+    minY = Math.min(minY, dy);
+    maxY = Math.max(maxY, dy);
+  }
+  // A margin of the strip's own size: the bend between its corners never reaches further than that.
+  const m = Math.max(maxX - minX, maxY - minY);
+  return maxX + m < 0 || minX - m > cw || maxY + m < 0 || minY - m > ch;
+}
+
 /** One run drawn warped (see the module comment), or false when it cannot be (the caller draws it plain). */
 function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): boolean {
   const map = lineMap(ctx, wp, g.line);
   if (!map) return false;
   const coarse = wp.graphemes > WARP_LIMITS.graphemes || wp.runs > WARP_LIMITS.runs;
   // An affine area is exact with one matrix a run (and costs what plain text costs).
-  const whole = coarse || wp.arcs.mode === 'affine' || g.dir === 'rtl' || JOINING.test(g.text);
+  const whole = coarse || wp.arcs.mode === 'affine';
   const full = ctx.measureText(g.text).width;
+  if (!whole && (g.dir === 'rtl' || JOINING.test(g.text))) {
+    drawWords(ctx, g, pass, map, full);
+    return true;
+  }
   if (whole) {
     const m = map.path
       ? pathAffine(map, g.x + full / 2, full, g.y)
@@ -351,7 +502,7 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const sliced = !map.path && (pass === 'fill' || pass === 'outline' || pass === 'bullet');
   const budget = Math.max(1, Math.floor(WARP_LIMITS.slices / Math.max(1, wp.graphemes)));
   const eps = SEAM_PX / scale;
-  const { top, bottom } = map.block;
+  const { top, bottom } = bandOf(map);
   const pad = (bottom - top) * 0.5 + 2;
   let x = g.x;
   for (let i = 0; i < parts.length; i++) {
@@ -370,8 +521,10 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
       ctx.restore();
       continue;
     }
+    // A grapheme wholly off the canvas draws nothing: its slices are not cut (a huge box past the frame).
+    if (sliced && offCanvas(ctx, map, x0, x1, pad)) continue;
     const n = sliced
-      ? Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, Math.ceil((w * scale) / WARP_SLICE_PX)))
+      ? Math.max(1, Math.min(WARP_SLICES_PER_GLYPH, budget, slicesFor(map, x0, x1, scale)))
       : 1;
     for (let s = 0; s < n; s++) {
       const sx0 = x0 + (w * s) / n;

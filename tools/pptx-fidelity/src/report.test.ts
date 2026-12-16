@@ -14,6 +14,7 @@ import {
   slideTimings,
   textFeatureRows,
   writeReport,
+  xmlFeatureRows,
 } from './report.ts';
 
 const deck = (name: string, extra: Partial<DeckScore>, perSlide: SlideScore[]): DeckScore => ({
@@ -275,5 +276,59 @@ describe('slide timings in the summary', () => {
     // Nothing measured, nothing written.
     expect(slideTimings(undefined)).toEqual({});
     expect(slideTimings({ rasterMs: r.rasterMs })).toEqual({ rasterMs: r.rasterMs });
+  });
+});
+
+describe('WordArt slides once drawn native (B3)', () => {
+  const T = { tier: 'T1', libreoffice: 'lo.png' } as const;
+  const d = [
+    deck(
+      'w',
+      { xmlFeatures: ['textWarp:path', 'textWarp:loDiffers', 'textWarp:envelope', 'textWarp:loMatches'] },
+      [
+        {
+          n: 1,
+          ...T,
+          class: 'native',
+          reasons: [],
+          xmlFeatures: ['textWarp:path', 'textWarp:loDiffers'],
+          nativeSsim: 0.7,
+        },
+        {
+          n: 2,
+          ...T,
+          class: 'native',
+          reasons: [],
+          xmlFeatures: ['textWarp:envelope', 'textWarp:loMatches'],
+          nativeSsim: 0.9,
+        },
+        // Still residual (WordArt off, or an unknown preset): the art:warp cause group of F.
+        {
+          n: 3,
+          ...T,
+          class: 'hybrid',
+          reasons: ['art:warp'],
+          xmlFeatures: ['textWarp:unknown'],
+          nativeSsim: 0.8,
+        },
+      ],
+    ),
+  ];
+
+  it('leave F, and stay a group of the report by their warp features; a residual one keeps its cause group', () => {
+    expect(d[0]!.perSlide.map(inF)).toEqual([false, false, true]);
+    expect(causeRows(d).map((r) => [r.key, r.count])).toEqual([
+      ['all of F', 1],
+      ['warp', 1],
+    ]);
+    const rows = xmlFeatureRows(d);
+    expect(rows.map((r) => [r.key, r.count])).toEqual([
+      ['textWarp:envelope', 1],
+      ['textWarp:path', 1],
+      ['textWarp:loDiffers', 1],
+      ['textWarp:loMatches', 1],
+      ['textWarp:unknown', 1],
+    ]);
+    expect(rows.find((r) => r.key === 'textWarp:path')!.native).toBeCloseTo(0.7, 9);
   });
 });

@@ -7,6 +7,7 @@ import { glyphPainterFor, PLAIN_PAINTER, paintRich } from './paint.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
 import { testMeasurer } from './test-util.ts';
 import {
+  arcAtBeyond,
   dealAreas,
   envelopePoint,
   registerWarpPainter,
@@ -188,13 +189,39 @@ describe('drawing a warp', () => {
     expect(trace.filter((e) => e[1] === 'clip').length).toBe(fills.length);
     const a = warpArcs('textTriangle', BOX.w, BOX.h)!;
     const [top, bottom] = warpAreaArcs(a.arcs, 0);
-    // The first slice of the first glyph: the block's top left goes to the triangle's left end, well below the top.
+    // The first slice of the first glyph is mapped by the affine that fits its four mapped corners: its centre goes
+    // to their mean (exactly), and its top left to the triangle's left end within a quarter of the envelope's turn
+    // across the slice. The recording context has no ink metrics: the block is 0.8 em above the baseline and 0.2
+    // below, the line's ink its advance.
     const first = fills[0]!;
     const unscaled = (m: number[]) => m.map((v) => v / 2);
-    const p = apply(unscaled(first.m), first.x, first.y - 0.8 * 120);
-    const want = envelopePoint(top!, bottom!, 0, 0, BOX.x, BOX.y);
-    expect(p.x).toBeCloseTo(want.x, 3);
-    expect(p.y).toBeCloseTo(want.y, 3);
+    const m = unscaled(first.m);
+    const n = fills.filter((f) => f.x === first.x).length;
+    const ctx = recorder().ctx;
+    ctx.font = '120px Golden';
+    const sw = ctx.measureText('H').width / n;
+    const lineW = ctx.measureText('HHHHHH').width;
+    const yTop = first.y - 0.8 * 120;
+    const corners = [
+      [0, 0],
+      [sw / lineW, 0],
+      [0, 1],
+      [sw / lineW, 1],
+    ].map(([u, v]) => envelopePoint(top!, bottom!, u!, v!, BOX.x, BOX.y));
+    const mean = {
+      x: corners.reduce((s, c) => s + c.x, 0) / 4,
+      y: corners.reduce((s, c) => s + c.y, 0) / 4,
+    };
+    const centre = apply(m, first.x + sw / 2, yTop + 0.5 * 120);
+    expect(centre.x).toBeCloseTo(mean.x, 3);
+    expect(centre.y).toBeCloseTo(mean.y, 3);
+    const want = corners[0]!;
+    const turn = Math.hypot(
+      corners[3]!.x - corners[2]!.x - (corners[1]!.x - want.x),
+      corners[3]!.y - corners[2]!.y - (corners[1]!.y - want.y),
+    );
+    const p = apply(m, first.x, yTop);
+    expect(Math.hypot(p.x - want.x, p.y - want.y)).toBeLessThanOrEqual(turn / 4 + 1e-6);
     expect(want.y - BOX.y).toBeGreaterThan(BOX.h / 4);
   });
 
@@ -258,5 +285,128 @@ describe('hostile values never throw and draw only finite numbers', () => {
             if (e[1] === 'transform' || e[1] === 'fillText' || e[1] === 'lineTo')
               for (const v of e.slice(2)) if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);
         }
+  });
+});
+
+describe('the arc continued past its ends', () => {
+  it('is the arc inside [0, 1], and straight on along its end segments outside', () => {
+    const a = warpArcs('textWave1', 600, 240)!.arcs[0]!;
+    for (const u of [0, 0.3, 0.5, 1]) {
+      const p = arcAtBeyond(a, u);
+      const q = arcAt(a, u);
+      expect(p.x).toBe(q.x);
+      expect(p.y).toBe(q.y);
+    }
+    const n = a.len.length;
+    const end = { x: a.xy[2 * n - 2]!, y: a.xy[2 * n - 1]! };
+    const prev = { x: a.xy[2 * n - 4]!, y: a.xy[2 * n - 3]! };
+    const seg = Math.hypot(end.x - prev.x, end.y - prev.y);
+    const past = arcAtBeyond(a, 1.05);
+    // 5 % of the arc's length beyond its end, along its last segment.
+    expect(past.x).toBeCloseTo(end.x + ((end.x - prev.x) / seg) * 0.05 * a.total, 6);
+    expect(past.y).toBeCloseTo(end.y + ((end.y - prev.y) / seg) * 0.05 * a.total, 6);
+    const start = { x: a.xy[0]!, y: a.xy[1]! };
+    const next = { x: a.xy[2]!, y: a.xy[3]! };
+    const s0 = Math.hypot(next.x - start.x, next.y - start.y);
+    const before = arcAtBeyond(a, -0.1);
+    expect(before.x).toBeCloseTo(start.x - ((next.x - start.x) / s0) * 0.1 * a.total, 6);
+    expect(before.y).toBeCloseTo(start.y - ((next.y - start.y) / s0) * 0.1 * a.total, 6);
+    // Hostile u: what arcAt gives, never NaN from the continuation.
+    for (const u of [Number.NaN, Infinity, -Infinity]) {
+      const p = arcAtBeyond(a, u);
+      expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+    }
+  });
+});
+
+describe('right-to-left and joining scripts drawn one affine a word', () => {
+  // A no-break space keeps the line one run: the painter, not the layout, must part its words.
+  const ARABIC = 'سلام\u00a0عليكم\u00a0يا\u00a0أصدقاء';
+  const words = ARABIC.split('\u00a0');
+  const WIDE = { ...BOX, x: 40, w: 1840 };
+  const fillsOf = (o: TextObject) => paint(o).hits.filter((h) => h.kind === 'fillText');
+  const trimmed = (fills: Hit[]) => fills.map((f) => f.text.replace(/[\s\u00a0]+$/u, ''));
+
+  it('an Arabic line on a wave: each word whole (never cut into letters), each under its own affine', () => {
+    for (const text of [ARABIC, words.join(' ')]) {
+      const fills = fillsOf(obj(text, 'textWave1', {}, WIDE));
+      expect(trimmed(fills).sort(), text).toEqual([...words].sort());
+      expect(new Set(fills.map((f) => f.m.join(','))).size, text).toBe(words.length);
+    }
+  });
+
+  it('places the words right to left: the first word of a right-to-left run at its right end', () => {
+    for (const preset of ['textWave1', 'textArchUpPour'] as const) {
+      const fills = fillsOf(obj(ARABIC, preset, {}, WIDE));
+      const centre = (w: string) => {
+        const f = fills.find((h) => h.text.startsWith(w))!;
+        return apply(f.m, f.x + ctxWidth(f.text) / 2, f.y).x;
+      };
+      for (let i = 1; i < words.length; i++)
+        expect(centre(words[i - 1]!), `${preset} ${i}`).toBeGreaterThan(centre(words[i]!));
+    }
+  });
+
+  it('a joining script left to right (Devanagari) is drawn by word too, in order', () => {
+    const text = 'नमस्ते\u00a0दुनिया';
+    const fills = fillsOf(obj(text, 'textArchUpPour', {}, WIDE));
+    expect(trimmed(fills)).toEqual(text.split('\u00a0'));
+    const xs = fills.map((f) => apply(f.m, f.x, f.y).x);
+    expect(xs[0]!).toBeLessThan(xs[1]!);
+  });
+
+  it('a path warp turns each word with the arc', () => {
+    const fills = fillsOf(obj(ARABIC, 'textArchUp', {}, WIDE));
+    expect(trimmed(fills).sort()).toEqual([...words].sort());
+    expect(new Set(fills.map((f) => Math.atan2(f.m[1]!, f.m[0]!).toFixed(3))).size).toBe(words.length);
+  });
+
+  it('a Latin run is still cut into graphemes and slices', () => {
+    const fills = fillsOf(obj('Grace\u00a0Amen', 'textWave1', {}, WIDE));
+    expect(fills.length).toBeGreaterThan(9);
+    expect(fills.every((f) => [...f.text].length === 1)).toBe(true);
+  });
+});
+
+/** The recording context's width of a string at the test's 120 px (0.5 em a code point). */
+function ctxWidth(text: string): number {
+  return [...text].length * 60;
+}
+
+describe('the slices of a line meet: no step at a seam', () => {
+  it('two lines on Deflate: neighbouring slices of a glyph map their shared edge within a device px, at the line’s top and bottom', () => {
+    const scale = 2;
+    const o = obj('HH\nHH', 'textDeflate', {
+      style: {
+        ...DEFAULT_LYRIC_STYLE,
+        fontSizePx: 120,
+        lineHeight: 1,
+        outline: undefined,
+        shadow: undefined,
+      },
+    });
+    const { hits } = paint(o, scale);
+    const fills = hits.filter((h) => h.kind === 'fillText');
+    const ctx = recorder().ctx;
+    ctx.font = '120px Golden';
+    const gw = ctx.measureText('H').width;
+    // Group the slices by glyph (each slice of a glyph is drawn at the glyph's own x, y).
+    const groups = new Map<string, Hit[]>();
+    for (const f of fills) groups.set(`${f.x},${f.y}`, [...(groups.get(`${f.x},${f.y}`) ?? []), f]);
+    let worst = 0;
+    for (const g of groups.values()) {
+      const n = g.length;
+      if (n < 2) continue;
+      // The recording context's ink: 0.8 em above the baseline, 0.2 below.
+      for (const y of [g[0]!.y - 0.8 * 120, g[0]!.y + 0.2 * 120])
+        for (let s = 0; s + 1 < n; s++) {
+          const xb = g[s]!.x + (gw * (s + 1)) / n;
+          const a = apply(g[s]!.m, xb, y);
+          const b = apply(g[s + 1]!.m, xb, y);
+          worst = Math.max(worst, Math.hypot(a.x - b.x, a.y - b.y));
+        }
+    }
+    expect(groups.size).toBe(4);
+    expect(worst).toBeLessThanOrEqual(1);
   });
 });

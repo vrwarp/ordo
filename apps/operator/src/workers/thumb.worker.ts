@@ -150,8 +150,8 @@ fonts.onChange((c) => {
 });
 
 /**
- * Whether the slides hold a warped text whose painter has a loader but is not registered (B3 WordArt): it was just
- * drawn flat for want of the painter (a failed load). Never with no loader (this worker on a phone, or WordArt off),
+ * Whether the slides hold a warped text whose painter has a loader but is not registered (B3 WordArt): it is about
+ * to be drawn flat for want of the painter (a failed load, or one slower than the prepare step's wait). Never with no loader (this worker on a phone, or WordArt off),
  * where flat is the look. Only for a look that draws the slides as authored (the shape drawers step's rule).
  */
 function drewWarpFlat(job: ThumbJob): boolean {
@@ -189,6 +189,9 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
     const b = await bitmap(job.bg);
     if (b) drawImageFit(ctx, b, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, 'cover');
   }
+  // Read before the (synchronous) draw: a painter load the prepare step stopped waiting for (PAINTER_WAIT_MS) can
+  // land while the picture is encoded, and the answer must say how it was drawn, not how it would be drawn now.
+  const flat = drewWarpFlat(job);
   withFontScope(job.fontScope, () =>
     drawSlide2D(ctx, job.slide, {
       scale,
@@ -202,7 +205,7 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
   const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
     : canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 }));
-  return { blob, flat: drewWarpFlat(job) };
+  return { blob, flat };
 }
 
 startHeartbeat(scope);

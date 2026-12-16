@@ -10,7 +10,11 @@ import type { ThumbIn, ThumbJob, ThumbOut } from '../src/workers/thumb.worker.ts
  * slices; the plain painter makes neither for a text that is not rotated) and every `fillText`.
  */
 export type ThumbHarness = {
-  render(job: ThumbJob): Promise<{ ops: string[]; out: Extract<ThumbOut, { t: 'done' }>; ms: number }>;
+  /** `timeoutMs`: how long to wait for the answer (default vitest's `waitFor`, 1 s). */
+  render(
+    job: ThumbJob,
+    timeoutMs?: number,
+  ): Promise<{ ops: string[]; out: Extract<ThumbOut, { t: 'done' }>; ms: number }>;
   send(m: ThumbIn): void;
 };
 
@@ -86,13 +90,16 @@ export async function thumbHarness(load: () => Promise<unknown>): Promise<ThumbH
   let nextId = 1;
   return {
     send: (m) => scope.onmessage!({ data: m }),
-    async render(job) {
+    async render(job, timeoutMs) {
       const id = nextId++;
       const t0 = performance.now();
       scope.onmessage!({ data: { t: 'render', id, job } });
-      await vi.waitFor(() => {
-        if (!done.has(id)) throw new Error('not done');
-      });
+      await vi.waitFor(
+        () => {
+          if (!done.has(id)) throw new Error('not done');
+        },
+        timeoutMs === undefined ? undefined : { timeout: timeoutMs },
+      );
       const ms = performance.now() - t0;
       const out = done.get(id)!;
       if (!out.blob) throw new Error(out.error ?? 'no blob');

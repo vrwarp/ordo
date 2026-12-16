@@ -159,7 +159,21 @@ const RECORDED = {
   // given (an output's slide job of a deck with a listed embedded face; the bake passes none, its own turns are scoped
   // already), and `frameKey` names a non-empty scope (an in-memory cache key; none leaves it as it was). bake.ts names
   // its scope in its frame's key, which it forgets before and after making it: the bake draws the same calls.
-  digest: '9564d766ab5f86926b31ca9f7a7b6f259326e29f885597692a13bf476c6510ec',
+  // B3 WordArt, deepen round 1 (PRERENDER_VERSION unchanged; plan §7 rule 2): text/warp.ts continues an arc straight
+  // past its ends (a run's advance past its last ink is no longer squeezed onto the arc's end point), fits each
+  // slice's affine to its four mapped corners, and cuts slices by their drawn width; a right-to-left or joining run
+  // is drawn one affine a word (it was one a run), parted by the painter whatever the layout's runs. Only a text
+  // object with a `warp` draws differently, and no released build stored one (the warp is new in this unreleased B2-B5 release); every
+  // other object draws the same calls. Recorded on the track's branch (dc/T).
+  // B3 WordArt, deepen round 1, the bounded painter wait (same pixels): text/painterLoaders.ts `loadGlyphPainters`
+  // takes an optional `waitMs` (an output's prepare step passes it, so a stalled chunk never holds a slide job) and
+  // shape.ts `loadShapeDrawers` passes it on; without it (the bake, the editor) the load is awaited as before, and a
+  // text whose painter is not loaded draws plain as it did.
+  // B3 WordArt, deepen round 1, closed seams: text/warp.ts fits a line's slices on the line's own ink band (not its
+  // area's), cuts them by their drawn width with up to 512 a glyph (12 left 100 px slices with steps at their seams
+  // on a short word stretched across a wide box), and skips a grapheme wholly off the canvas. Warped text only, as
+  // above.
+  digest: 'fa90f812272701b573e850c8ea1690bf33c5a4e42da9c7414507183c6ba0a682',
 };
 
 /** The source without comments and layout. */

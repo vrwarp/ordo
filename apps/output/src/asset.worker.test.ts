@@ -48,7 +48,9 @@ import { RecPath } from '@ordo/renderer/geom/path2d.test-util.ts';
 import { geomFile } from '@ordo/renderer/geom/stored.ts';
 import { OpfsStore } from '@ordo/cache';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
+import { PAINTER_WAIT_MS } from './prepare/index.ts';
 
 /**
  * The asset worker with fakes (design/27 §7.2, SCENE.md item E): its global scope, OffscreenCanvas,
@@ -761,6 +763,66 @@ describe('asset worker: what health reads from a result (design/27 §13, M7)', (
       expect(reply.uncovered).toBeUndefined();
     }
   });
+});
+
+describe('asset worker: a WordArt painter that does not load never holds a slide back (B3, bar: live safety)', () => {
+  const warped = (id: string): Slide => ({
+    id,
+    objects: [
+      {
+        ...text(`${id}-w`, 'Alleluia', box(200, 200, 800, 300)),
+        warp: { preset: 'textArchUp' },
+      } as SlideObject,
+    ],
+  });
+  const offs: (() => void)[] = [];
+  afterEach(() => {
+    for (const off of offs.splice(0)) off();
+  });
+
+  it('a load that fails: the live job draws the text flat and answers done at once, and the next job tries again', async () => {
+    let calls = 0;
+    offs.push(
+      registerGlyphPainterLoader('warp', async () => {
+        calls++;
+        throw new Error('stale chunk');
+      }),
+    );
+    const t0 = realNow();
+    const { reply } = await run(
+      slideJob({ slide: warped('wa-fail'), images: {}, video: undefined, key: 'sl|wa-fail' }),
+    );
+    expect(reply).toMatchObject({ t: 'done', key: 'sl|wa-fail' });
+    expect(realNow() - t0).toBeLessThan(5_000);
+    expect(calls).toBe(1);
+    const again = await run(
+      slideJob({ slide: warped('wa-fail2'), images: {}, video: undefined, key: 'sl|wa-fail2' }),
+    );
+    expect(again.reply).toMatchObject({ t: 'done', key: 'sl|wa-fail2' });
+    expect(calls).toBe(2);
+  });
+
+  it('a load that never settles (a stalled chunk fetch): the job draws the text flat after PAINTER_WAIT_MS, and the next one does not wait again', async () => {
+    offs.push(registerGlyphPainterLoader('warp', () => new Promise<never>(() => undefined)));
+    const answer = async (key: string) => {
+      replies.length = 0;
+      const t0 = realNow();
+      link.onmessage!({
+        data: { t: 'job', job: slideJob({ slide: warped(key), images: {}, video: undefined, key }) },
+      });
+      await vi.waitFor(() => expect(replies.some((r) => (r as { key?: string }).key === key)).toBe(true), {
+        timeout: 10_000,
+      });
+      return { ms: realNow() - t0, reply: replies.find((r) => (r as { key?: string }).key === key)! };
+    };
+    const first = await answer('sl|wa-stall');
+    expect(first.reply).toMatchObject({ t: 'done' });
+    expect(first.ms).toBeGreaterThanOrEqual(PAINTER_WAIT_MS - 50);
+    const second = await answer('sl|wa-stall2');
+    expect(second.reply).toMatchObject({ t: 'done' });
+    // The stalled load's wait is spent: the lane is not held a second time.
+    expect(second.ms).toBeLessThan(PAINTER_WAIT_MS / 2);
+  }, 30_000);
 });
 
 describe('asset worker: geometry files (ShapeGeom.ref)', () => {
