@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Profile } from './lib/capabilities.ts';
 import type { Layout } from './lib/layout.ts';
 
@@ -226,6 +226,21 @@ export const VENUE_CRITICAL: readonly Chunk<unknown>[] = [
   OPERATE as Chunk<unknown>,
 ];
 
+/**
+ * The venue PC's gate over time (App's OperateGate): shut until `gateState` first opens it, then open for good. It
+ * exists only so the Shell's first paint finds every regular page loaded; afterwards a page that failed and is
+ * loaded again (its Try again: failed -> loading) must not shut it, or the Shell would unmount, stopping its
+ * controller and the keys during a service and closing what was open (B2 Q99.a deepen). A critical chunk that has
+ * loaded never goes back, so nothing the open gate stands for can change.
+ */
+export function nextGate(
+  open: boolean,
+  all: readonly Chunk<unknown>[],
+  critical: readonly Chunk<unknown>[],
+): { ready: boolean; error?: unknown } {
+  return open ? { ready: true } : gateState(all, critical);
+}
+
 /** Every chunk a set needs, loaded (true), with the first error if one failed. */
 export function setState(chunks: readonly Chunk<unknown>[]): { ready: boolean; error?: unknown } {
   let ready = true;
@@ -315,6 +330,22 @@ export function useChunks(
   }, [chunks, enabled]);
   void key;
   return critical === chunks ? setState(chunks) : gateState(chunks, critical);
+}
+
+/**
+ * Hook form of the venue PC's gate (`nextGate`): loads each chunk while `enabled`, and once the gate has opened it
+ * stays open for this component's life.
+ */
+export function useGate(
+  chunks: readonly Chunk<unknown>[],
+  enabled: boolean,
+  critical: readonly Chunk<unknown>[],
+): { ready: boolean; error?: unknown } {
+  const opened = useRef(false);
+  useChunks(chunks, enabled, critical);
+  const g = nextGate(opened.current, chunks, critical);
+  if (g.ready) opened.current = true;
+  return g;
 }
 
 /** Load every failed chunk of a set again (the error card's Retry). */

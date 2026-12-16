@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
 import { budgetMs } from '../packages/domain/src/timing.test-util.ts';
-import { operatorAssets } from './bundlefiles.ts';
+import { builtFiles, holds, operatorAssets } from './bundlefiles.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi, hubLive, liveService, login } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
@@ -143,32 +143,91 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
   expect(now.find((p) => p.name === 'compact')?.status).toBe('idle');
 });
 
-test('(e) the service worker precaches every built file, as before', async ({ page }) => {
-  await login(page, op);
-  const expected = [
+/** The service worker's precache, as paths under the app (`assets/<file>`, `index.html`), sorted. */
+const precached = (page: Page) =>
+  page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    const names = (await caches.keys()).filter((k) => k.startsWith('ordo-shell-'));
+    if (!names.length) return [];
+    const c = await caches.open(names[0]!);
+    return (await c.keys()).map((r) => new URL(r.url).pathname.replace(/^\//, '')).sort();
+  });
+
+/** Every built file (no source maps) and index.html: what the venue PC's service worker precaches. */
+const everyBuiltFile = () =>
+  [
     ...readdirSync(operatorAssets())
       .filter((f) => !f.endsWith('.map'))
       .map((f) => `assets/${f}`),
     'index.html',
   ].sort();
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async () => {
-          await navigator.serviceWorker.ready;
-          const names = (await caches.keys()).filter((k) => k.startsWith('ordo-shell-'));
-          if (!names.length) return [];
-          const c = await caches.open(names[0]!);
-          return (await c.keys()).map((r) => new URL(r.url).pathname.replace(/^\//, '')).sort();
-        }),
-      { timeout: 30_000 },
-    )
-    .toEqual(expected);
+
+/** The pages that left the first load (B2 Q99.a, ADR 0018 "As built"): each built chunk named by its source. */
+const SPLIT_PAGES = [
+  'views/library/MediaTab.tsx',
+  'views/library/NewSongDialog.tsx',
+  'views/auth/SetupView.tsx',
+] as const;
+function chunkOf(source: string): string {
+  const files = [...builtFiles(operatorAssets()).values()].filter(
+    (f) => f.file.endsWith('.js') && holds(f, `src/${source}`),
+  );
+  expect(
+    files.map((f) => f.file),
+    `the built chunk of ${source}`,
+  ).toHaveLength(1);
+  return `assets/${files[0]!.file}`;
+}
+
+test('(e) the service worker precaches every built file, as before', async ({ page }) => {
+  await login(page, op);
+  const expected = everyBuiltFile();
+  await expect.poll(() => precached(page), { timeout: 30_000 }).toEqual(expected);
+  // Named, not only counted: the three pages that left the first load are precached on the venue PC.
+  const cached = await precached(page);
+  for (const source of SPLIT_PAGES) expect(cached, source).toContain(chunkOf(source));
   expect(
     await page.evaluate(
       async () => (await navigator.serviceWorker.getRegistration())?.active?.scriptURL ?? '',
     ),
   ).toMatch(/\/sw\.js$/);
+});
+
+/**
+ * B2 Q99.a deepen: the pages that left the first load open from the precache with the network gone for every built
+ * file. The context aborts every request for a built file that reaches the network (the page's own and the service
+ * worker's), so after a reload the app, the Media tab and the New song dialog can only come from the service
+ * worker's cache. The hub's API stays up (the venue PC's hub is on the same computer; only the files are offline).
+ */
+test('(h) offline from the precache: a reload opens the Media tab and New song with no built file from the network', async ({
+  page,
+  context,
+}) => {
+  await login(page, op);
+  await expect.poll(() => precached(page), { timeout: 30_000 }).toEqual(everyBuiltFile());
+  const fromNetwork: string[] = [];
+  await context.route(/\/assets\/[^/?#]+$/, (route) => {
+    fromNetwork.push(new URL(route.request().url()).pathname);
+    return route.abort('internetdisconnected');
+  });
+  const chunks = new Map<string, boolean>();
+  page.on('response', (r) => {
+    const path = new URL(r.url()).pathname.replace(/^\//, '');
+    if (SPLIT_PAGES.some((s) => chunkOf(s) === path)) chunks.set(path, r.fromServiceWorker());
+  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Launch outputs' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('link', { name: 'Library' }).click();
+  await page.locator('.lib-subbar a', { hasText: 'Media' }).click();
+  await expect(page.getByPlaceholder('Search media…')).toBeVisible();
+  await page.locator('.lib-subbar a', { hasText: 'Presentations' }).click();
+  await page.getByRole('button', { name: 'New song' }).click();
+  await expect(page.locator('textarea')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('[data-page-error]')).toHaveCount(0);
+  expect(fromNetwork, 'built files the reload asked the network for').toEqual([]);
+  // The venue PC preloads all three at startup: the reload fetched each, from the service worker.
+  expect(Object.fromEntries(chunks)).toEqual(Object.fromEntries(SPLIT_PAGES.map((s) => [chunkOf(s), true])));
 });
 
 /**
@@ -278,6 +337,77 @@ test.describe('a chunk that fails once', () => {
     // A browser that keeps the failed import (Chromium 153): by a reload; the Shell had not mounted, so no output
     // window or service was there to lose. A browser that fetches again: Retry's own import, and no reload.
     expect(loads).toBe(refetches ? 1 : 2);
+  });
+
+  /**
+   * B2 Q99.a deepen: the New song dialog left the first load, so its chunk can fail on the venue PC (a first visit,
+   * no service worker). It is not one the live view needs: the live view comes up, and New song shows the page's
+   * error in its dialog (never a silent close). Try again during the service never unmounts the Shell (before, the
+   * gate shut while the chunk loaded again, stopping the controller and closing the dialog); it brings the dialog where
+   * the browser fetches again, and where it keeps the failed import it waits for the service's end, then reloads.
+   */
+  test('(i) the New song chunk fails: the live view comes up; New song shows its error; Try again during the service keeps the Shell', async ({
+    page,
+    browser,
+  }) => {
+    const refetches = await refetchesFailedImport(browser);
+    const dialog = await failOnce(page, 'NewSongDialog');
+    // The Shell's gate words after the Shell first painted: the Shell was unmounted (its controller stopped).
+    await page.addInitScript(() => {
+      const w = window as unknown as { __regated?: number };
+      w.__regated = 0;
+      let shell = false;
+      new MutationObserver(() => {
+        if (document.querySelector('.app')) shell = true;
+        else if (shell && document.body?.textContent?.includes('Connecting to the hub…')) {
+          w.__regated!++;
+          shell = false;
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const regated = () => page.evaluate(() => (window as unknown as { __regated?: number }).__regated ?? 0);
+    let loads = 0;
+    page.on('load', () => {
+      loads++;
+    });
+    await login(page, op);
+    expect(dialog.fetches()).toBe(1);
+    await expect(page.locator('[data-gate-error]')).toHaveCount(0);
+    // The service is live (beforeAll): New song's error, and Try again during the service.
+    await page.getByRole('link', { name: 'Library' }).click();
+    await page.getByRole('button', { name: 'New song' }).click();
+    await expect(page.locator('[data-page-error="newSong"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'Try again' }).click();
+    if (refetches) {
+      // A browser that fetches again: the dialog comes, with no reload and the Shell (and the keys) never unmounted.
+      await expect(page.locator('textarea')).toBeVisible({ timeout: 20_000 });
+      expect(loads).toBe(1);
+    } else {
+      // Chromium 153 keeps the failed import: never a reload during a service; the error says it comes back after.
+      await expect(page.locator('[data-page-held]')).toBeVisible({ timeout: 20_000 });
+      expect(loads).toBe(1);
+      await json(
+        api.post('live/events', { data: { id: 'end-i', event: { k: 'endService', at: Date.now() } } }),
+      );
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect.poll(() => loads).toBe(2);
+      await expect(page.getByRole('link', { name: 'Library' })).toBeVisible({ timeout: 20_000 });
+      await page.getByRole('link', { name: 'Library' }).click();
+      await page.getByRole('button', { name: 'New song' }).click();
+      await expect(page.locator('textarea')).toBeVisible({ timeout: 20_000 });
+    }
+    await expect(page.locator('[data-page-error]')).toHaveCount(0);
+    expect(await regated(), 'the Shell unmounted for a page’s Try again').toBe(0);
+    expect(dialog.fetches()).toBe(2);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    if (!refetches) await liveService(api, 1);
+    // The live keys still work from this window (its controller was never stopped).
+    const before = await hubLive(api);
+    await page.bringToFront();
+    await page.keyboard.press('Space');
+    await expect.poll(() => hubLive(api), { timeout: 15_000 }).not.toBe(before);
   });
 });
 

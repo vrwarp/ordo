@@ -17,7 +17,7 @@ import {
   retryOrReload,
   useChunk,
   useChunkStatus,
-  useChunks,
+  useGate,
   VENUE_CRITICAL,
 } from './pages.ts';
 import { controller, startController, testMode } from './services/controller.ts';
@@ -109,8 +109,8 @@ export function App() {
  * so the keyboard effect after it finds the surfaces. Until then "Connecting to the hub…". Only the live view or
  * the operate services failing holds it (VENUE_CRITICAL): the error card, whose Retry loads them again and
  * reloads the page when that cannot work (Chromium keeps a failed import; no Shell or output window is mounted
- * yet, so a reload is safe). Any other page that failed is its own page's error. Every other session mounts its
- * Shell at once.
+ * yet, so a reload is safe). Any other page that failed is its own page's error. Once open the gate stays open
+ * (`useGate`): a failed page's Try again never unmounts the Shell. Every other session mounts its Shell at once.
  */
 function OperateGate({
   role,
@@ -123,7 +123,7 @@ function OperateGate({
 }) {
   const profile = useProfile(role);
   const operate = role === 'operate' && profile === 'full';
-  const s = useChunks(REGULAR_FULL, operate, VENUE_CRITICAL);
+  const s = useGate(REGULAR_FULL, operate, VENUE_CRITICAL);
   if (operate && s.error !== undefined)
     return (
       <div className="center">
