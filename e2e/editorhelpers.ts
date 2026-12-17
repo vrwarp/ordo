@@ -421,11 +421,14 @@ export async function insertRectangle(page: Page): Promise<void> {
   const shape = island.getByRole('button', { name: 'Shape', exact: true });
   if (await shape.isVisible()) {
     await shape.click();
-    await page.getByRole('dialog', { name: 'Shape' }).getByRole('gridcell', { name: 'Rectangle' }).click();
+    await page
+      .getByRole('dialog', { name: 'Shape' })
+      .getByRole('gridcell', { name: 'Rectangle', exact: true })
+      .click();
     return;
   }
   await island.getByRole('button', { name: 'More…' }).click();
   const panel = page.getByRole('dialog', { name: 'Insert' });
   await panel.locator('[data-insert-tile="shape"]').click();
-  await panel.getByRole('gridcell', { name: 'Rectangle' }).click();
+  await panel.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
 }

@@ -166,8 +166,14 @@ test('crop the church photo numerically and with the handles, mask, flip and rep
     expect((await editorState(page)).objectId).toBe(photo.id);
 
     // ---- Mask and flip.
-    await panel.getByRole('radio', { name: 'Ellipse' }).check();
-    const flip = panel.getByRole('button', { name: 'Flip horizontal' });
+    // Track S (SHAPE_TOOLS_ON): Crop to shape (the Oval tile) beside Crop; the flips are in Arrange.
+    await panel.locator('[data-shape-action="crop-to-shape"]').click();
+    await page
+      .getByRole('dialog', { name: 'Crop to shape' })
+      .getByRole('gridcell', { name: 'Oval', exact: true })
+      .click();
+    await expect(page.getByRole('dialog', { name: 'Crop to shape' })).toHaveCount(0);
+    const flip = page.locator('[data-arrange-flip]').getByRole('button', { name: 'Flip horizontal' });
     await flip.click();
     await expect(flip).toHaveAttribute('aria-pressed', 'true');
     now = await photoNow(page, 3, photo.id);
