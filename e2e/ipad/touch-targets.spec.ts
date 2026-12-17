@@ -75,8 +75,10 @@ test('every control of the editor is a 44 px touch target, apart from the named 
     await shot(page, 'targets-object');
 
     // A rectangle's fill in the paint picker: solid, then a linear gradient.
+    // Add opens the Insert panel (track I): Shape, then Rectangle.
     await page.getByRole('button', { name: /^Add/ }).first().tap();
-    await page.getByRole('menuitem', { name: 'Rect' }).tap();
+    await page.locator('[data-insert-tile="shape"]').tap();
+    await page.getByRole('gridcell', { name: 'Rectangle' }).tap();
     const pill = page.getByRole('button', { name: 'Shape fill' }).first();
     await pill.scrollIntoViewIfNeeded();
     await pill.tap();

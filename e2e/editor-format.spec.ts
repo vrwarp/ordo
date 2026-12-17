@@ -424,8 +424,11 @@ test('canvas-first floating bar, unified PaintPopover gradients, and stage outpu
 
   // 1. Canvas-first starts with the inspector drawer closed; inserting a shape shows the floating context bar.
   await expect(page.getByLabel('Inspector drawer')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Shapes' }).click();
-  await page.getByRole('menuitem', { name: 'Rectangle' }).click();
+  await page
+    .getByRole('group', { name: 'Insert onto slide' })
+    .getByRole('button', { name: 'Shape', exact: true })
+    .click();
+  await page.getByRole('dialog', { name: 'Shape' }).getByRole('gridcell', { name: 'Rectangle' }).click();
 
   const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });
   await expect(fbar).toBeVisible();
