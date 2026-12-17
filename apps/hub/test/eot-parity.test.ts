@@ -4,7 +4,20 @@
  * code). Recorded at 2dfdd8f before the decoder moved to `@ordo/importers/fonts/` (spec-B §6.1): the shared decoder
  * must make the same bytes, so the hub and the browser decode alike by construction.
  */
-import { eotTask } from '../src/fonts/eot.ts';
+import * as shared from '@ordo/importers/fonts/eot.ts';
+import { describe, expect, it } from 'vitest';
+import * as hub from '../src/fonts/eot.ts';
 import { characterise } from './eotCharacter.ts';
 
-characterise('hub fonts/eot.ts', () => eotTask);
+characterise('hub fonts/eot.ts', () => hub.eotTask);
+
+// After the move (D2): the shared decoder makes the same bytes, and the hub's module is it.
+characterise('@ordo/importers fonts/eot.ts', () => shared.eotTask);
+
+describe('the hub decodes with the shared decoder', () => {
+  it('its module re-exports the shared one (same functions, same limits)', () => {
+    expect(hub.decodeEmbeddedFont).toBe(shared.decodeEmbeddedFont);
+    expect(hub.eotTask).toBe(shared.eotTask);
+    expect(hub.EOT_LIMITS).toBe(shared.EOT_LIMITS);
+  });
+});
