@@ -17,7 +17,14 @@ import { change, useEditor } from './editorStore.ts';
 import { geomInfo, shapeName, withDash, withFill, withGradient } from './ObjectShapeFields.tsx';
 import { getSlide, markOverride, updateObject, updateSlide } from './ops.ts';
 import { hasGroup, isLocked } from './ops/group.ts';
-import { type ObjectBar, type ObjectBarContext, OBJECT_BAR_ORDER, objectBarFor } from './objectBars.ts';
+import { useEditorTools } from './editorTools.ts';
+import {
+  barActionsFor,
+  type ObjectBar,
+  type ObjectBarContext,
+  OBJECT_BAR_ORDER,
+  objectBarFor,
+} from './objectBars.ts';
 import { coversSlide } from './ops/slides.ts';
 import type { AlignTo } from './placement.ts';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
@@ -55,6 +62,7 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
   const objectId = useEditor((s) => s.objectId);
   const objectIds = useEditor((s) => s.objectIds);
   const range = useEditor((s) => s.textRange);
+  const tools = useEditorTools();
 
   if (!draft || !slideId || !objectId) return null;
   const slide = getSlide(draft, slideId);
@@ -80,6 +88,8 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
     const paths =
       overridePath === undefined ? [] : typeof overridePath === 'string' ? [overridePath] : overridePath;
     if (readOnly || (locked && !(paths.length === 1 && paths[0] === 'box'))) return;
+    // Track I: the lock as it is when the write runs, not as it was rendered (§4.5).
+    if (tools.insert && useEditor.getState().liveLocked) return;
     change((p) => {
       let q = updateObject(p, slideId, o.id, fn);
       if (themed && paths.length) q = updateSlide(q, slideId, (s) => paths.reduce(markOverride, s));
@@ -151,7 +161,7 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
     </>
   );
 
-  const ctx: ObjectBarContext = {
+  const base: ObjectBarContext = {
     o,
     off,
     readOnly,
@@ -162,6 +172,15 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
     draft,
     count: objectIds.length,
   };
+  const ctx: ObjectBarContext = tools.insert
+    ? {
+        ...base,
+        slotsFor: (kind) => {
+          const acts = barActionsFor(kind);
+          return acts.length ? acts.map((a) => <a.Component key={a.id} {...base} />) : null;
+        },
+      }
+    : base;
   const Bar = objectBarFor(o, multi, BUILTIN_BARS)?.Component ?? NeutralBar;
   return <Bar {...ctx} />;
 }
@@ -185,21 +204,31 @@ function MultiBar({ readOnly, count, tailActions }: ObjectBarContext) {
   );
 }
 
-function TextBar({ o, range, off, setObj, tailActions }: ObjectBarContext) {
+function TextBar({ o, range, off, setObj, tailActions, slotsFor }: ObjectBarContext) {
   if (o.type !== 'text') return null;
+  const slots = slotsFor?.('text');
   return (
     <TextFloatingControls
       o={o}
       range={range}
       off={off}
       setStyle={textObjectStyle(o.id, setObj)}
-      tailActions={tailActions}
+      tailActions={
+        slots ? (
+          <>
+            {slots}
+            {tailActions}
+          </>
+        ) : (
+          tailActions
+        )
+      }
     />
   );
 }
 
 /** A plain shape (no table, chart or decoration, unlocked): its geometry, fill and stroke. */
-function ShapeBar({ o, off, setObj, tailActions }: ObjectBarContext) {
+function ShapeBar({ o, off, setObj, tailActions, slotsFor }: ObjectBarContext) {
   if (o.type !== 'shape') return null;
   const info = geomInfo(o);
   const paintVal: PaintValue = o.gradient
@@ -290,13 +319,14 @@ function ShapeBar({ o, off, setObj, tailActions }: ObjectBarContext) {
           + Stroke
         </button>
       )}
+      {slotsFor?.('shape')}
       {tailActions}
     </div>
   );
 }
 
 /** A picture or a video: crop, replace, use as background, loop. */
-function PictureBar({ o, off, setObj, tailActions, draft }: ObjectBarContext) {
+function PictureBar({ o, off, setObj, tailActions, draft, slotsFor }: ObjectBarContext) {
   const croppingId = useCropMode((s) => s.objectId);
   const [replacingMedia, setReplacingMedia] = useState(false);
   if (o.type !== 'image') return null;
@@ -343,6 +373,7 @@ function PictureBar({ o, off, setObj, tailActions, draft }: ObjectBarContext) {
           {o.play.loop ? '↻ Loop' : '1× Play'}
         </button>
       )}
+      {slotsFor?.('picture')}
       {tailActions}
       {replacingMedia && !off && (
         <MediaPickerDialog

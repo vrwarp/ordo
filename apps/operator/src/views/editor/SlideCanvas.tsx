@@ -958,7 +958,9 @@ export function SlideCanvas(props: {
   const { slide } = props;
   // What the screens draw (design/27 §5): the slide's picture, then its objects (on a slide set to show its
   // PowerPoint picture, only the ones added in ordo, which are all the canvas can select).
-  const drawn = useMemo(() => canvasContent(slide, props.media), [slide, props.media]);
+  // Track I's hover preview (§4.3): drawn in place of the stored object, before the budget; never stored.
+  const preview = useEditor((s) => s.previewOverride);
+  const drawn = useMemo(() => canvasContent(slide, props.media, preview), [slide, props.media, preview]);
   // The selection (design/27 §11 item 5): every selected object the canvas draws, in z order. The
   // Transformer spans them all (one node per member), so a drag or a transform moves the group as one.
   const selected = useMemo(() => {

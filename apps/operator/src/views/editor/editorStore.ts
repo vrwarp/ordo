@@ -96,7 +96,26 @@ export type EditorState = {
   textRange: CanvasTextSelection;
   loadError?: string;
   ui: EditorUiState;
+  /**
+   * Track I (design-editor-tools §4.5): the live lock as it is now, set by the editor from its lock source
+   * (`setLiveLocked`, lockedWrite.ts), so a write that runs later (a throttled slider, a drag, a gallery or
+   * palette callback) reads it when it runs, not when it was rendered.
+   */
+  liveLocked: boolean;
+  /**
+   * Track I (§4.3): what a desktop hover over a style tile shows on the canvas instead of the object, without
+   * changing the draft (`setPreviewOverride`). Cleared by any edit, undo, redo, slide or selection change and the
+   * lock.
+   */
+  previewOverride?: PreviewOverride;
 };
+
+/** A hover preview: object `id` on slide `slideId` drawn as `object` (canvasContent.ts). */
+export interface PreviewOverride {
+  readonly slideId: string;
+  readonly id: string;
+  readonly object: SlideObject;
+}
 
 type PresentationSession = {
   id: string;
@@ -130,6 +149,7 @@ export const useEditor = create<EditorState>(() => ({
   inlineEditingId: undefined,
   textRange: EMPTY_TEXT_RANGE,
   ui: { ...DEFAULT_EDITOR_UI },
+  liveLocked: false,
 }));
 
 /** Active undo/redo stack for the presentation currently mounted in `useEditor`. */
@@ -448,6 +468,13 @@ export async function enterPresentation(id: string, fallback?: Presentation): Pr
   await loadPresentation(id, fallback);
 }
 
+/**
+ * Clears a hover preview (track I) when one is set; with none set (always, with track I off) it adds no key, so
+ * the state written is 0.14.0's.
+ */
+const NO_PREVIEW = (s: EditorState): { previewOverride?: undefined } =>
+  s.previewOverride ? { previewOverride: undefined } : {};
+
 /** Apply an edit to the draft and record undo. `key` coalesces rapid edits (typing, nudges). */
 export function change(fn: (p: Presentation) => Presentation, key?: string): void {
   const s = useEditor.getState();
@@ -464,7 +491,13 @@ export function change(fn: (p: Presentation) => Presentation, key?: string): voi
   // them, plan §4.2 fix 3), so typing on one step and then on the next is two undo steps, not one.
   history.push(s.draft, key === undefined ? undefined : `${s.slideId ?? ''}\u0000${key}`);
   const dirty = isDraftDirty(s.base, next);
-  useEditor.setState({ draft: next, dirty, canUndo: history.canUndo, canRedo: history.canRedo });
+  useEditor.setState({
+    draft: next,
+    dirty,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
+    ...NO_PREVIEW(s),
+  });
   syncActiveToSessions();
 }
 
@@ -474,7 +507,13 @@ export function undo(): void {
   const prev = history.undo(s.draft);
   if (prev) {
     const dirty = isDraftDirty(s.base, prev);
-    useEditor.setState({ draft: prev, dirty, canUndo: history.canUndo, canRedo: history.canRedo });
+    useEditor.setState({
+      draft: prev,
+      dirty,
+      canUndo: history.canUndo,
+      canRedo: history.canRedo,
+      ...NO_PREVIEW(s),
+    });
   }
   fixSelection();
   syncActiveToSessions();
@@ -486,7 +525,13 @@ export function redo(): void {
   const next = history.redo(s.draft);
   if (next) {
     const dirty = isDraftDirty(s.base, next);
-    useEditor.setState({ draft: next, dirty, canUndo: history.canUndo, canRedo: history.canRedo });
+    useEditor.setState({
+      draft: next,
+      dirty,
+      canUndo: history.canUndo,
+      canRedo: history.canRedo,
+      ...NO_PREVIEW(s),
+    });
   }
   fixSelection();
   syncActiveToSessions();
@@ -539,6 +584,7 @@ function fixSelection(): void {
 
 export function selectSlide(slideId: string | undefined): void {
   useEditor.setState({
+    ...NO_PREVIEW(useEditor.getState()),
     slideId,
     objectId: undefined,
     objectIds: [],
@@ -557,6 +603,7 @@ export function selectObject(objectId: string | undefined): void {
     const sameObj = !!objectId && objectId === s.objectId;
     const editing = !!objectId && objectId === s.inlineEditingId;
     return {
+      ...NO_PREVIEW(s),
       objectId,
       objectIds: objectId ? [objectId] : [],
       cell: sameObj ? s.cell : undefined,
@@ -579,6 +626,7 @@ export function selectObjects(ids: readonly string[], primary?: string): void {
   const ordered = slide ? slide.objects.filter((o) => want.has(o.id)).map((o) => o.id) : [];
   const first = primary && ordered.includes(primary) ? primary : ids.find((id) => ordered.includes(id));
   useEditor.setState((s) => ({
+    ...NO_PREVIEW(s),
     objectId: first,
     objectIds: ordered,
     cell: ordered.length === 1 && first === s.objectId ? s.cell : undefined,

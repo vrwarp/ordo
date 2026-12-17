@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useLibrary } from '../src/state/library.ts';
 import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { BUILTIN_SECTIONS, ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import {
   OBJECT_SECTION_ORDER,
@@ -141,8 +142,15 @@ const digest = (s: string) =>
     .digest('hex')
     .slice(0, 16);
 
-function panel(o: SlideObject, readOnly = false): string {
-  return html(createElement(ObjectPanel, { o, readOnly }));
+/**
+ * The panel with the editor-tools switches injected (editorTools.ts): these pins are the 0.14.0 panel, so every
+ * track's switch is off here (track I's section anchors, W's, S's and E's sections), whatever the build says.
+ */
+const TOOLS_OFF = toolsOf({ insert: false, wordart: false, shapes: false, effects: false });
+function panel(o: SlideObject, readOnly = false, tools = TOOLS_OFF): string {
+  return html(
+    createElement(EditorToolsContext.Provider, { value: tools }, createElement(ObjectPanel, { o, readOnly })),
+  );
 }
 
 /** A section a test registers: the object's id, and whether its fields are read-only. */
@@ -208,6 +216,17 @@ describe('the Object panel sections (M9 render-seams)', () => {
       got[`${o.id} locked`] = digest(panel({ ...o, locked: true } as SlideObject));
     }
     expect(got).toEqual(BEFORE);
+  });
+
+  it('with track I on, the same panels with each section wrapped in its anchor (design-editor-tools §2.5)', () => {
+    const on = toolsOf({ insert: true, wordart: false, shapes: false, effects: false });
+    const unwrap = (m: string) =>
+      m.replace(/<div class="ed-section-anchor" data-ed-section="[A-Za-z]+">/g, '').replace(/<\/div>/g, '');
+    for (const o of useEditor.getState().draft!.sections[0]!.slides[0]!.objects) {
+      const m = panel(o, false, on);
+      expect(m).toContain('data-ed-section="heading"');
+      expect(digest(unwrap(m))).toBe(digest(unwrap(panel(o))));
+    }
   });
 
   it('lists the built-in sections in today’s order, each for the objects it served', () => {

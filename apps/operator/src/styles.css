@@ -4009,3 +4009,195 @@ tr.rev-row-selected td {
     user-select: none;
   }
 }
+
+/* ── Track I: the shared Insert surface (design-editor-tools §2, §3; design/30) ───────────────────────── */
+.ed-insert-island > button.small > svg {
+  margin-left: 3px;
+  vertical-align: -1px;
+}
+.ins-pop {
+  position: fixed;
+  z-index: 90;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+  color: var(--fg);
+  max-height: calc(100vh - 20px);
+  overflow: auto;
+}
+.ins-pop.ins-sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: auto;
+  width: auto;
+  max-height: 70vh;
+  border-radius: 14px 14px 0 0;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+.ins-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ins-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.ins-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 96px);
+  gap: 8px;
+}
+.ins-tile {
+  width: 96px;
+  height: 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+.ins-tile:hover,
+.ins-tile:focus-visible {
+  border-color: var(--accent);
+}
+.ins-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ins-gallery-title {
+  font-size: 12px;
+  font-weight: 700;
+}
+.ins-shape-row {
+  display: flex;
+  gap: 8px;
+}
+.ins-shape-tile {
+  min-width: 72px;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11.5px;
+}
+.ins-table-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.ins-table-row {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  gap: 3px;
+  justify-content: start;
+}
+.ins-table-cell {
+  min-width: 0;
+  min-height: 0;
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--bg3);
+}
+.ins-table-cell.active {
+  background: rgba(59, 130, 246, 0.36);
+  border-color: #60a5fa;
+}
+.ins-table-cell:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.preset-tiles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.preset-label {
+  min-width: 72px;
+  font-size: 12px;
+  color: var(--fg2);
+}
+.preset-tile {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+.preset-tile.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.preset-options > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--fg2);
+}
+.ed-section-anchor {
+  display: contents;
+}
+.ed-stage-note {
+  position: fixed;
+  z-index: 80;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  color: var(--fg);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .ins-pop button,
+  .ins-pop .tbl-check-row {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ins-table-row {
+    gap: 6px;
+  }
+  .ins-table-cell {
+    width: 44px;
+    height: 44px;
+  }
+  .ins-shape-tile {
+    min-width: 88px;
+    min-height: 72px;
+  }
+}

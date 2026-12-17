@@ -648,6 +648,30 @@ read-only, so those objects get the neutral bar (`test/objectBars.test.ts`). M9'
 with one line in `OBJECT_BARS` (or `registerObjectBar` at run time), as the panel's sections are added: the
 table's is there (see "Table editing"); a chart and a decoration keep the neutral bar until their tracks add
 theirs.
+Actions of one kind of built-in bar (W's Bend on text, S's Change shape and Crop to shape, E's Effects) register
+with `registerBarAction({ kind, order, Component })` (track I's slot registry): the text, shape and picture bars
+render them by order before the tail actions, with `INSERT_SURFACE_ON`.
+
+### Insert surface (0.15.0, track I)
+
+_One registry of Insert entries (`views/editor/insertKinds.ts`) drives the desktop island, the coarse Insert panel
+and the Command Palette's Insert group (switch `INSERT_SURFACE_ON`, `editorTools.ts`; off is 0.14.0's island and
+flat Add menu, pinned by `test/insertSurfaceOff.test.ts`)._ Entries in order: `+ Text`, `+ Image`, `+ Video`,
+`Shape`, `Table`, then the tracks' (`Line/Arrow`, `WordArt`, `Progress`) when their switches ship. On a laptop the
+island shows them as buttons (galleries with a caret) and folds them from the right into `More…` when the toolbar is
+narrow (priority+: `+ Text` and `+ Image` never fold; measured widths, `data-island-free`). Under a finger `Add` opens
+the Insert panel (96 x 80 tiles; a bottom sheet below 700 px), Table included, so the iPad can insert a table; a
+gallery replaces the panel's content with a Back button. Every gallery sits on `InsertPopover` (portal, outside press
+and Escape close it, focus back to the trigger, the live lock closes it) and closes after one insert. An insert lands
+at the centre of the visible slide (zoom and scroll aware), nudged 24 px off an equal object, as one undo step; on a
+song slide whose lyric box is the fallback the box is pinned first (`lyricObjectId`), and a slide whose stage or
+strap text changes shows a 6 s note. A slide kept as a file disables the entries with its reason. After an insert a
+laptop selects the object (a text box in inline edit, "Your words" selected); a tablet scrolls the docked Object panel
+to the kind's section (`data-ed-section`) with the focus on its first tile. Every write of the new tools reads the
+lock when it runs (`lockedWrite.ts`: `liveLocked` in the store, a frame writer for drags cancelled on lock), and a
+desktop hover can preview a cheap style (`previewOverride`, drawn by the canvas before the budget, never stored).
+Tested by `test/insertSurface.test.ts`, `test/insertLock.test.ts`, `test/insertUi.test.ts`,
+`e2e/editor-insert.spec.ts` and `e2e/ipad/insert.spec.ts` (touch audit with the panel and galleries open).
 
 ### Table editing
 
