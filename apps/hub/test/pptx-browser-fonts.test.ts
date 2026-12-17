@@ -210,3 +210,36 @@ describe.skipIf(!existsSync(MONO))(
     });
   },
 );
+
+describe.skipIf(!existsSync(MONO))('B3 off (ORDO_EMBEDDED_FONTS off), B on: stale tabs (C4 deepen)', () => {
+  let hub: TestHub;
+  const dir = tempDir();
+  beforeAll(async () => {
+    hub = await startHub({
+      embeddedFonts: embeddedFontsConfig('off'),
+      browserFonts: browserFontsConfig('on'),
+    });
+  });
+  afterAll(async () => {
+    await hub?.cleanup();
+  });
+
+  it('a tab that decoded the deck’s faces (its capability was stale) is refused; the hub parses the deck', async () => {
+    const parts = embeddedFontsDeck([monoFace()], { table: FAMILY });
+    const scene = await browserScene(parts);
+    expect(scene.embeddedFaces).toHaveLength(1);
+    const { log, result } = await importWithScene(hub, dir, parts, scene);
+    expect(log).toContain(
+      'the scene parsed in the browser was not used (its embedded faces are not the ones this hub decoded): parsed here',
+    );
+    expect(hub.lib.scopedFonts(result.presentationId)).toEqual([]);
+  });
+
+  it('a tab that measured without the faces is kept, as 0.14.0 with B3 off', async () => {
+    const parts = embeddedFontsDeck([monoFace()], { table: FAMILY });
+    const scene = (await parsePptxScene(await zipped(parts))).scene;
+    const { log } = await importWithScene(hub, dir, parts, scene);
+    expect(log).toMatch(/the hub checked its scene/);
+    expect(log).not.toMatch(/embedded face\(s\) matched|was not used/);
+  });
+});
