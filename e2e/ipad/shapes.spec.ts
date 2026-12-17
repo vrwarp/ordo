@@ -44,8 +44,18 @@ test('Add → Shape, Line/Arrow and Progress are 44 px galleries; a star inserts
     const tiles = await panel
       .locator('[data-insert-tile]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-tile')));
-    // With track W on, WordArt sits between Table and Progress (registry order).
-    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'wordart', 'progress']);
+    // With track W on, WordArt sits between Table and Progress, and with track K Chart comes last (registry order).
+    expect(tiles).toEqual([
+      'text',
+      'image',
+      'video',
+      'shape',
+      'line',
+      'table',
+      'wordart',
+      'progress',
+      'chart',
+    ]);
 
     // Line/Arrow and Progress, audited open, then Back.
     await panel.locator('[data-insert-tile="line"]').tap();

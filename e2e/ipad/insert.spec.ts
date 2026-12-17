@@ -41,8 +41,19 @@ test('Add opens the Insert panel; Table inserts and the Object panel shows it; e
     const tiles = await panel
       .locator('[data-insert-tile]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-tile')));
-    // Track S (SHAPE_TOOLS_ON) adds Line/Arrow and Progress, track W (WORDART_EDIT_ON) WordArt, in registry order.
-    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'wordart', 'progress']);
+    // Track S (SHAPE_TOOLS_ON) adds Line/Arrow and Progress, track W (WORDART_EDIT_ON) WordArt, track K (CHART_ON)
+    // Chart, in registry order.
+    expect(tiles).toEqual([
+      'text',
+      'image',
+      'video',
+      'shape',
+      'line',
+      'table',
+      'wordart',
+      'progress',
+      'chart',
+    ]);
     expect(await auditTargets(page, 'insert panel', '.ins-pop', except)).toEqual([]);
     await shot(page, 'insert-panel');
 

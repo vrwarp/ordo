@@ -9,4 +9,4 @@
  *   (`converterVersion`); off, every chart stays residual (LibreOffice's art) as in 0.14.0;
  * - the editor lists the Chart insert and the chart section; off, neither.
  */
-export const CHART_ON = false;
+export const CHART_ON = true;

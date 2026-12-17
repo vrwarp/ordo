@@ -766,6 +766,25 @@ _As built (M9 wave 1, track `conv-seams`):_
 
 The budgets keep slides inside the render clamps (200 objects, 16 images, 192 MiB, `clamp.ts:22-38`), so nothing is silently dropped.
 
+<!-- k:charts -->
+_Built in 0.15.0 (track K, `CHART_ON`): charts drawn by ordo._
+- **Converter.** `chart.ts` `readChart` reads a chart frame's `c:chartSpace` from its cached values while
+  `ParseOptions.charts` (default `CHART_ON`) and 'chart' is written: one group of `c:barChart` (columns or bars,
+  clustered, stacked or percent, gap and overlap), `c:pieChart`, `c:doughnutChart` or `c:lineChart`; series names,
+  categories and values (<= 32 series, 512 points, 2,048 cells), solid fills or the theme's accents in order, point
+  fills, markers, data labels, the title, the legend, both axes (deleted, min, max, gridlines, number format) and the
+  text from `c:txPr` in the theme's minor font. 3-D, other kinds, combos, uncached series and unreadable parts stay
+  residual (LibreOffice's art) as before; manual layouts and a reversed axis are approx ('chart:layout',
+  'chart:axis'). `emitChart` writes one `ShapeObject.chart` over the legacy rect (the chart space's fill), origin role
+  'chart', not locked. `converterVersion` adds 16 while on; `M9_WRITES` is unchanged ('chart' was in it already).
+- **Drawer.** `@ordo/renderer/chart/` (layout, number formats, drawing, reach), registered by
+  `chart/loader.ts` `registerChartLoader` from the renderer's index and `bake.ts` while `CHART_ON`, loaded the first
+  time a slide holds a chart (`loadShapeDrawers`); kinds it does not draw and charts past `CHART_DRAW_MAX` (4,096
+  points) draw the legacy rect. The picture key marks a chart shape `chartDraw: 1` while on (`drawnPart`), so a
+  picture of the legacy rect never matches; `PRERENDER_VERSION` unchanged (no released build stored a chart).
+- **Rollback.** No schema change: 0.14.0 keeps every chart this release writes and draws its legacy rect.
+<!-- /k:charts -->
+
 <!-- m9:decor-conv -->
 _As built (M9 wave 2, track `decor-conv`; `pptx-scene` `budget.ts`, `decor.ts`, `sheet.ts`, `bake.ts`; decisions.md
 "Slow-to-draw elements"):_ **the budgets never make a slide hybrid or a picture.** Nothing is sent to the art for
