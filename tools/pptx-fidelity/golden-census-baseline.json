@@ -61,7 +61,7 @@
       [3,"hybrid","hybrid",["art:chart","chart"],0]
     ],
     "challenging-features__charts__chart_2d_basic.pptx": [
-      [1,"hybrid","hybrid",["art:chart","chart"],0]
+      [1,"native","native",["chart"],0]
     ],
     "challenging-features__charts__chart_3d_column.pptx": [
       [1,"hybrid","hybrid",["art:chart","chart"],0]
@@ -71,20 +71,20 @@
       [2,"hybrid","hybrid",["art:chart","chart"],0]
     ],
     "challenging-features__charts__chart_datalabels.pptx": [
-      [1,"hybrid","hybrid",["art:chart","chart"],0],
-      [2,"hybrid","hybrid",["art:chart","chart"],0],
-      [3,"hybrid","hybrid",["art:chart","chart"],0],
-      [4,"hybrid","hybrid",["art:chart","chart"],0],
-      [5,"hybrid","hybrid",["art:chart","chart"],0]
+      [1,"native","native",["chart"],0],
+      [2,"native","native",["chart"],0],
+      [3,"native","native",["chart"],0],
+      [4,"native","native",["chart"],0],
+      [5,"native","native",["chart"],0]
     ],
     "challenging-features__charts__chart_funnel_libreoffice.pptx": [
       [1,"native","native",["altcontent"],0]
     ],
     "challenging-features__charts__chart_pie_automatic_layout.pptx": [
-      [1,"hybrid","hybrid",["art:chart","chart"],0]
+      [1,"native","native",["chart"],0]
     ],
     "challenging-features__charts__chart_props_axes.pptx": [
-      [1,"hybrid","hybrid",["art:chart","chart"],0]
+      [1,"native","native",["chart"],0]
     ],
     "challenging-features__custom-geometry__drawingml_effect_container.pptx": [
       [1,"native","native",[],0]
