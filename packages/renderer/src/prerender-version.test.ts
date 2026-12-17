@@ -240,9 +240,10 @@ const RECORDED = {
   // while the switch is on (the off path's calls are pinned equal to 0.14.0's in warp.outline.test.ts);
   // `GlyphPainter.plan` takes the layout's environment and `GlyphPainter.variant` joins a picture's key (text/paint.ts,
   // text/pictures.ts, sprite.ts), '' while off. With the switch on, only a warped text draws differently, and its
-  // drawn part carries `warpDraw: 2` (domain `drawnPart`), so only warped slides' pictures key anew. Recorded on the
+  // drawn part carries `warpDraw: 2` (domain `drawnPart`), so only warped slides' pictures key anew; with it on, a run
+  // drawn wholly from outlines takes its line box's height from its glyphs' own boxes (`outlineInk`). Recorded on the
   // track's branch (c/X); the integrator records the merged digest.
-  digest: '05d24a2185baac69d5f67f7da1601e340fea869e3cb9303f4e54c31709c8834a',
+  digest: 'ead948c25e431b8c029d03141bb8dce4e6832edf79f1824ed8bc7d2e0b66affe',
 };
 
 /** The source without comments and layout. */

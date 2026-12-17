@@ -235,6 +235,32 @@ function warpPlanOf(
   return wp;
 }
 
+/**
+ * C3 X2: the ascent and descent (px above and below the baseline) of a run's glyph outlines, when every grapheme of it
+ * that draws ink has one; undefined otherwise (the canvas's ink is used).
+ */
+function outlineInk(wp: WarpPlan, g: PlannedGlyphs, px: number): { asc: number; desc: number } | undefined {
+  const env = wp.env;
+  if (!env?.outlineFor) return undefined;
+  let top = -Infinity;
+  let bottom = Infinity;
+  for (const t of graphemes(g.text)) {
+    if (!t.trim()) continue;
+    const cps = Array.from(t);
+    if (cps.length !== 1) return undefined;
+    const hit = env.outlineFor(g.font, cps[0]!.codePointAt(0)!);
+    const glyph = hit?.face.outline(hit.gid);
+    if (!hit || !glyph) return undefined;
+    if (!glyph.contours.length) continue;
+    const k = px / hit.face.upm;
+    top = Math.max(top, glyph.bbox[3] * k);
+    bottom = Math.min(bottom, glyph.bbox[1] * k);
+  }
+  return Number.isFinite(top) && Number.isFinite(bottom) && top > bottom
+    ? { asc: top, desc: -bottom }
+    : undefined;
+}
+
 /** The lines' and areas' ink, measured once with the context (fonts in logical px; transforms do not matter). */
 function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
   if (wp.ink) return wp.ink;
@@ -247,8 +273,19 @@ function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
       ctx.font = g.font;
       const m = ctx.measureText(g.text);
       const px = fontPx(g.font);
-      const asc = Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0.8 * px;
-      const desc = Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : 0.2 * px;
+      // C3 X2: with the outline path on, a run drawn wholly from outlines takes its height from the glyphs' own boxes
+      // (the ink the outlines draw), not the canvas's rounded ink.
+      const own = wp.outline ? outlineInk(wp, g, px) : undefined;
+      const asc = own
+        ? own.asc
+        : Number.isFinite(m.actualBoundingBoxAscent)
+          ? m.actualBoundingBoxAscent
+          : 0.8 * px;
+      const desc = own
+        ? own.desc
+        : Number.isFinite(m.actualBoundingBoxDescent)
+          ? m.actualBoundingBoxDescent
+          : 0.2 * px;
       const l = Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0;
       const r = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width;
       const a = acc.get(g.line) ?? {
