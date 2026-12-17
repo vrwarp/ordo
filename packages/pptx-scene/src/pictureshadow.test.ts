@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ALL_M9_FIELDS } from './emit-ctx.ts';
 import { convertDeck, parseDeck } from './index.ts';
 import type { PictureElement } from './ir.ts';
-import { buildDeck, imageRel, pic, PNG_1X1, withPart } from './test-util.ts';
+import { buildDeck, type GroupSpec, grpSp, imageRel, pic, PNG_1X1, withPart } from './test-util.ts';
 import { heldBack } from './version.ts';
 
 /**
@@ -118,5 +118,93 @@ describe('a picture outer shadow and soft edge (C3 X1)', () => {
     const neg = imageOf(`<a:outerShdw blurRad="-5" dist="-9" dir="NaN"/><a:softEdge rad="-1"/>`, true);
     expect(neg.shadow!.blur).toBeGreaterThanOrEqual(0);
     expect(neg).not.toHaveProperty('softEdge');
+  });
+});
+
+/** A deck of one picture with `effects`, shaped by `o` (crop, geometry, size, flips) and wrapped in a group `grp`. */
+function deckOf(
+  effects: string,
+  o: { srcRect?: string; geom?: string; cx?: number; cy?: number; xfrm?: string; grp?: GroupSpec } = {},
+) {
+  let shape = pic({
+    id: 2,
+    x: IN,
+    y: IN,
+    cx: o.cx ?? 6 * IN,
+    cy: o.cy ?? 3 * IN,
+    rId: 'rIdPic',
+    ...(o.srcRect !== undefined ? { srcRect: o.srcRect } : {}),
+    ...(o.geom ? { geom: o.geom } : {}),
+  }).replace(/<\/a:prstGeom><\/p:spPr>/, `</a:prstGeom><a:effectLst>${effects}</a:effectLst></p:spPr>`);
+  if (o.xfrm) shape = shape.replace('<a:xfrm>', `<a:xfrm${o.xfrm}>`);
+  if (o.grp) shape = grpSp(o.grp, shape);
+  const deck = buildDeck({ slides: [{ shapes: shape, rels: [imageRel('rIdPic', 'photo.png')] }] });
+  withPart(deck, 'ppt/media/photo.png', PNG_1X1);
+  return deck;
+}
+const imageIn = (deck: ReturnType<typeof deckOf>) =>
+  convertDeck(deck, { m9Writes: writes(true) }).slides[0]!.slide.objects.find(
+    (o) => o.type === 'image',
+  ) as ImageObject;
+const pictureIn = (deck: ReturnType<typeof deckOf>) =>
+  parseDeck(deck, { m9Writes: writes(true) }).slides[0]!.elements.find(
+    (e) => e.kind === 'picture',
+  ) as PictureElement;
+const angle = (img: ImageObject) => (Math.atan2(img.shadow!.dy, img.shadow!.dx) * 180) / Math.PI;
+
+describe('picture outer shadow and soft edge edge cases (C3 X1 deepen)', () => {
+  const TURNS = SHADOW.replace('rotWithShape="0"', 'rotWithShape="1"');
+  const GROUP = { id: 9, x: 0, y: 0, cx: 10 * IN, cy: 6 * IN };
+
+  it("a turned group turns a turning shadow by the picture's whole rotation (its own and the group's)", () => {
+    expect(angle(imageIn(deckOf(TURNS, { grp: { ...GROUP, rot: 30 } })))).toBeCloseTo(75, 3);
+    expect(angle(imageIn(deckOf(TURNS, { grp: { ...GROUP, rot: 30 }, xfrm: ' rot="600000"' })))).toBeCloseTo(
+      85,
+      3,
+    );
+    // rotWithShape 0: the slide's direction whatever the group does.
+    expect(angle(imageIn(deckOf(SHADOW, { grp: { ...GROUP, rot: 30 } })))).toBeCloseTo(45, 3);
+  });
+
+  it('a flip (its own flipV, both its flips, or a flipped group) with a turning shadow is not written (shadow:perspective)', () => {
+    // Both flips together (the same matrix as a half turn): whether the shadow mirrors twice or stays is as unknown as
+    // for one flip (no PowerPoint reference; LibreOffice 24.2 ignores rotWithShape on pictures, measured), so it is not
+    // written either.
+    for (const d of [
+      deckOf(TURNS, { xfrm: ' flipV="1"' }),
+      deckOf(TURNS, { grp: { ...GROUP, flipH: true } }),
+      deckOf(TURNS, { xfrm: ' flipH="1" flipV="1"' }),
+      deckOf(TURNS, { xfrm: ' rot="1800000" flipH="1" flipV="1"' }),
+    ]) {
+      expect(imageIn(d)).not.toHaveProperty('shadow');
+      expect(pictureIn(d).reasons).toContain('shadow:perspective');
+    }
+    // A half turn without flips turns it by 180°.
+    expect(angle(imageIn(deckOf(TURNS, { xfrm: ' rot="10800000"' })))).toBeCloseTo(-135, 3);
+    // A flipped picture whose shadow keeps the slide's direction is written as is.
+    expect(angle(imageIn(deckOf(SHADOW, { xfrm: ' flipV="1"' })))).toBeCloseTo(45, 3);
+  });
+
+  it('a cropped picture and one cut to a shape keep both effects (the renderer casts them from what is drawn)', () => {
+    for (const d of [
+      deckOf(SHADOW + SOFT, { srcRect: 'l="25000" r="25000"' }),
+      deckOf(SHADOW + SOFT, { srcRect: 'l="-20000" t="-10000"' }),
+      deckOf(SHADOW + SOFT, { geom: 'ellipse' }),
+    ]) {
+      const img = imageIn(d);
+      expect(img.shadow).toBeDefined();
+      expect(img.softEdge).toBeCloseTo((12 / 72) * 144, 3);
+      expect(pictureIn(d).support).toBe('native');
+    }
+  });
+
+  it('a tiny picture keeps its effects, within the bounds', () => {
+    const tiny = imageIn(deckOf(SHADOW + SOFT, { cx: 1, cy: 1 }));
+    expect(tiny.shadow!.blur).toBeCloseTo((6 / 72) * 144, 3);
+    expect(tiny.softEdge).toBeLessThanOrEqual(500);
+    const huge = `<a:outerShdw blurRad="20116800" dist="20116800" dir="2700000" rotWithShape="0"><a:srgbClr val="000000"/></a:outerShdw><a:softEdge rad="20116800"/>`;
+    const img = imageIn(deckOf(huge, { cx: 1, cy: 1 }));
+    for (const v of [img.shadow!.dx, img.shadow!.dy, img.shadow!.blur, img.softEdge!])
+      expect(Math.abs(v)).toBeLessThanOrEqual(500);
   });
 });
