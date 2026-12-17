@@ -5,7 +5,7 @@ import pptxgen from 'pptxgenjs';
 import { opOrigin, type PresentationRec, slidesOf } from './editorhelpers.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import { comparable, diffJson } from '../tools/pptx-fidelity/src/equivalence.ts';
-import { ffmpeg } from './pptxdecks.ts';
+import { EMBEDDED_FONT, embeddedTableDeck, ffmpeg } from './pptxdecks.ts';
 import { apiJson, importPptx, pptxHub } from './pptxlive.ts';
 import { portOf } from './ports.ts';
 
@@ -164,6 +164,79 @@ test('a deck dropped on the Import tab is parsed in the browser and stored as th
       location.hash = '#/settings/diagnostics';
     });
     await expect(page.locator('[data-import-reason="live"]')).toContainText('a playlist was live');
+    await expect(page.locator('[data-import-parsed]')).toHaveText('1');
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * C4 (track B): a deck whose table wraps text in the deck's embedded face, dropped on the Import tab of a hub with
+ * ORDO_EMBEDDED_FONTS and ORDO_BROWSER_FONTS on: the import worker starts the font decode worker (never before the
+ * deck is dropped: the first load is untouched), decodes the face with the hub's decoder, measures the table with it
+ * and names it in the scene; the hub decodes the face itself, finds the same one and keeps the scene. What it stores
+ * equals what it stores when it parses the same deck itself. (With the switch off the hub refuses such a scene as in
+ * 0.14.0: unit-tested, `apps/hub/test/pptx-browser-fonts.test.ts`.)
+ */
+test('a deck with an embedded face is parsed in the browser and the hub keeps its scene (C4)', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(240_000);
+  const dir = join(OUT, 'fonts');
+  rmSync(dir, { recursive: true, force: true });
+  const deck = embeddedTableDeck(dir);
+  const hub = await pptxHub(PORT, { ORDO_EMBEDDED_FONTS: 'on', ORDO_BROWSER_FONTS: 'on' });
+  try {
+    const a = await hubApi(PORT);
+    // Every script the page and its workers load (the service worker's own precache fetches left out: it precaches
+    // every worker of the build, as for every other worker).
+    const loaded: string[] = [];
+    context.on('request', (r) => {
+      if (!r.serviceWorker()) loaded.push(r.url());
+    });
+    const decodeWorker = (urls: string[]) => urls.filter((u) => /fontDecode\.worker/.test(u));
+    await login(page, opOrigin(PORT));
+    await page.evaluate(() => {
+      location.hash = '#/library/import';
+    });
+    await page.locator('input[name="pptx-import-mode"][value="native"]').check();
+    const caps = await apiJson<{ embeddedFonts?: { hub: boolean; browser: boolean } }>(a, 'capabilities');
+    expect(caps.embeddedFonts).toEqual({ hub: true, browser: true });
+    // Lazy: nothing has loaded the decoder before the deck is dropped.
+    expect(decodeWorker(loaded)).toEqual([]);
+    const before = loaded.length;
+    await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
+    const card = page.locator('[data-pptx-import]').first();
+    await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 120_000 });
+    expect(decodeWorker(loaded.slice(before)).length).toBeGreaterThan(0);
+
+    const jobs = (await (await a.get('jobs')).json()) as Job[] | { jobs: Job[] };
+    const job = (Array.isArray(jobs) ? jobs : jobs.jobs).find((j) => j.kind === 'pptx-native')!;
+    const full = await apiJson<Job>(a, `jobs/${job.id}`);
+    const log = full.log.join('\n');
+    expect(log).toMatch(/parsed in the browser: the hub checked its scene/);
+    expect(log).toMatch(/1 embedded face\(s\) matched/);
+    expect(log).not.toMatch(/was not used/);
+    const pid = full.result!.presentationId;
+    const fromBrowser = await apiJson<PresentationRec>(a, `presentations/${pid}`);
+    // The face is the hub's own row, scoped to the presentation.
+    const fonts = await apiJson<{ family: string; scope?: string }[]>(a, 'fonts');
+    expect(fonts.filter((f) => f.family === EMBEDDED_FONT.family).map((f) => f.scope)).toContain(pid);
+
+    // The same deck parsed by the hub itself (no scene): the same presentation.
+    const hubJob = await importPptx(a, deck);
+    expect(hubJob.log.join('\n')).not.toMatch(/the hub checked its scene/);
+    const fromHub = await apiJson<PresentationRec>(a, `presentations/${hubJob.result!.presentationId}`);
+    const same = (p: PresentationRec) => comparable({ ...p, title: '' }, () => undefined);
+    expect(diffJson(same(fromHub), same(fromBrowser))).toEqual([]);
+    expect(
+      slidesOf(fromBrowser)[0]!.objects.filter((o) => o.type === 'shape' && (o as { table?: unknown }).table),
+    ).toHaveLength(1);
+
+    await page.evaluate(() => {
+      location.hash = '#/settings/diagnostics';
+    });
     await expect(page.locator('[data-import-parsed]')).toHaveText('1');
   } finally {
     hub.kill();
