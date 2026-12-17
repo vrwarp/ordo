@@ -23,7 +23,7 @@ import { apiJson, liveEvent } from './pptxlive.ts';
  * - The island's WordArt gallery inserts "Outline + shadow" in one tap: unbent, "Your words" selected for typing,
  *   the gallery closed; typing replaces the words.
  * - Bend ▾ on the bar while the box is in inline edit: Arch up ends the edit, and the canvas draws the words bent
- *   (after a blur, the ink spans far more rows of the box than the flat words did).
+ *   (after a blur: ink in the box's top quarter and none in its middle, where the flat words were).
  * - The Angle slider (Arch up's adjust) moved by keys is one undo step; save and reload keep the warp exactly.
  * - None makes it flat again (the field removed); the live lock disables Bend and the Text look.
  */
@@ -76,22 +76,26 @@ const objects = async (page: Page): Promise<TextRec[]> =>
   slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects as TextRec[];
 const island = (page: Page) => page.getByRole('group', { name: 'Insert onto slide' });
 
-/** Rows of the box (on the canvas, device px) that hold bright ink: the white words. */
-async function inkRows(page: Page, o: Obj): Promise<number> {
+/**
+ * The bright ink (the white words) in two parts of the box on the canvas: its top quarter and its middle (rows
+ * 40-60 %, columns 35-65 %). Flat words centred in the box ink the middle and not the top; Arch up puts them on
+ * the top of the arc, so the top has ink and the middle none.
+ */
+async function ink(page: Page, o: Obj): Promise<{ top: number; middle: number }> {
   const a = await canvasPoint(page, o.box.x, o.box.y);
   const b = await canvasPoint(page, o.box.x + o.box.w, o.box.y + o.box.h);
   const png = await page.screenshot({ clip: { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y } });
   const px = decodePng(png);
-  let rows = 0;
-  for (let y = 0; y < px.height; y++) {
+  const count = (x0: number, y0: number, x1: number, y1: number) => {
     let n = 0;
-    for (let x = 0; x < px.width; x++) {
-      const i = (y * px.width + x) * 4;
-      if (Math.min(px.data[i]!, px.data[i + 1]!, px.data[i + 2]!) > 200) n++;
-    }
-    if (n >= 2) rows++;
-  }
-  return rows / px.height;
+    for (let y = Math.floor(y0 * px.height); y < Math.floor(y1 * px.height); y++)
+      for (let x = Math.floor(x0 * px.width); x < Math.floor(x1 * px.width); x++) {
+        const i = (y * px.width + x) * 4;
+        if (Math.min(px.data[i]!, px.data[i + 1]!, px.data[i + 2]!) > 200) n++;
+      }
+    return n;
+  };
+  return { top: count(0, 0, 1, 0.25), middle: count(0.35, 0.4, 0.65, 0.6) };
 }
 
 /** Click an empty part of the slide (nothing selected, nothing edited). */
@@ -129,8 +133,9 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
 
   // The flat words' ink, measured with nothing selected.
   await blur(page);
-  const flat = await inkRows(page, w);
-  expect(flat).toBeGreaterThan(0.1);
+  const flat = await ink(page, w);
+  expect(flat.middle).toBeGreaterThan(50);
+  expect(flat.top).toBe(0);
 
   // Back into inline edit; Bend ▾ → Arch up ends the edit and bends the words.
   const c = await canvasPoint(page, w.box.x + w.box.w / 2, w.box.y + w.box.h / 2);
@@ -144,7 +149,15 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   await expect.poll(async () => (await objects(page))[1]!.warp?.preset).toBe('textArchUp');
   await expect.poll(async () => (await editorState(page)).inline?.objectId ?? '').toBe('');
   await blur(page);
-  await expect.poll(async () => inkRows(page, w), { timeout: 15_000 }).toBeGreaterThan(flat * 1.5);
+  await expect
+    .poll(
+      async () => {
+        const bent = await ink(page, w);
+        return bent.top > 50 && bent.middle === 0;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   await page.screenshot({ path: `${OUT}/arch-up.png` });
 
   // The Angle slider in the Text look: five key presses are one undo step.
