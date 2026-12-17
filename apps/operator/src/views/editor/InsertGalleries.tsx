@@ -5,6 +5,7 @@ import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import type { InsertKindId } from './insertKinds.ts';
 import { newShape } from './ops.ts';
 import { TableGallery } from './TableInsertPicker.tsx';
+import { WordArtGallery } from './TextLook.tsx';
 
 /*
  * The insert galleries behind the registry's gallery entries (design-editor-tools §2, P3: an insert gallery
@@ -88,6 +89,8 @@ export function galleryFor(id: InsertKindId, props: GalleryProps): ReactNode | u
       return <LegacyShapeGallery {...props} />;
     case 'table':
       return <TableGallery theme={props.theme} onInsert={(t) => props.onInsert([t])} />;
+    case 'wordart':
+      return props.tools.wordart ? <WordArtGallery {...props} /> : undefined;
     default:
       return undefined;
   }

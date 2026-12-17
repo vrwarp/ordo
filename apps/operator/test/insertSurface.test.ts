@@ -49,8 +49,8 @@ describe('switches (editorTools.ts)', () => {
     expect(toolsOf({ insert: true }).insert).toBe(true);
     expect(toolsOf({ insert: false }).insert).toBe(false);
   });
-  it('W, S and E ship off until their tracks flip them', () => {
-    expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([false, false, false]);
+  it('S and E ship off until their tracks flip them; W is on (track W)', () => {
+    expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([true, false, false]);
   });
 });
 
@@ -70,8 +70,10 @@ describe('ops/insert.ts stubs', () => {
         'withWarp',
       ].sort(),
     );
+    // Built by their tracks (W: newWordArt, withWarp; tested in wordartOps.test.ts).
+    const built = new Set(['newWordArt', 'withWarp']);
     for (const [name, fn] of Object.entries(INSERT_OPS))
-      expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
+      if (!built.has(name)) expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
   });
 });
 

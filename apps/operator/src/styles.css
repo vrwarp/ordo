@@ -4201,3 +4201,164 @@ tr.rev-row-selected td {
     min-height: 72px;
   }
 }
+
+/* ---- Track W: WordArt editing (design-editor-tools §3.1): look tiles, Text look, bends ---- */
+.look-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.look-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #3a3f4a;
+  cursor: pointer;
+}
+.look-tiles-gallery .look-tile {
+  width: 120px;
+  height: 64px;
+}
+.look-tiles-row {
+  flex: 1;
+}
+.look-tile.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.look-sample {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.look-label {
+  font-size: 11px;
+  color: #e8eaf0;
+}
+.text-look {
+  gap: 10px;
+}
+.look-heading {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg2);
+}
+.look-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.look-note {
+  width: 100%;
+  color: var(--fg2);
+}
+.look-adjust {
+  width: 100%;
+  gap: 6px;
+}
+.look-slider {
+  display: grid;
+  grid-template-columns: 84px 1fr 52px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.look-slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.look-option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+}
+.look-dir.on {
+  background: var(--accent);
+  color: #fff;
+}
+.contrast-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--warn, #d9a400);
+}
+.all-bends {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.all-bends-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--fg2);
+}
+.all-bends-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 88px);
+  gap: 8px;
+}
+.bend-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #3a3f4a;
+  color: #e8eaf0;
+  font-size: 10.5px;
+}
+.bend-tile.on {
+  outline: 2px solid var(--accent);
+}
+.bend-art {
+  width: 88px;
+  height: 48px;
+  display: block;
+}
+.preset-tile .bend-art {
+  width: 64px;
+  height: 36px;
+}
+.bend-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+.bend-note {
+  font-size: 11.5px;
+  color: var(--fg2);
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .look-tile,
+  .bend-tile,
+  .look-dir,
+  .all-bends-back,
+  .all-bends-open,
+  .contrast-hint button,
+  .look-options summary,
+  .look-slider input {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

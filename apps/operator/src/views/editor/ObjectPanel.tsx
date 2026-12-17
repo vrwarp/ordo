@@ -44,6 +44,7 @@ import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
 import { type AlignTo, alignedBox, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitMessage } from './textFit.ts';
+import { TextLookSection } from './TextLook.tsx';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
 
@@ -452,8 +453,11 @@ function OpacitySection({ o, readOnly, set }: ObjectSectionContext) {
 }
 
 /** A text object's readability and box fine-tuning, with the theme's override marks on a themed lyric box. */
-function TextStyleSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionContext) {
+function TextStyleSection(ctx: ObjectSectionContext) {
+  const { o: obj, readOnly, themed, marks, set } = ctx;
   const o = obj as Extract<SlideObject, { type: 'text' }>;
+  // Track W: the Text look section in place of the contrast cards.
+  const tools = useEditorTools();
   return (
     <fieldset disabled={readOnly} style={SECTION}>
       <h4>Readability &amp; text box</h4>
@@ -470,6 +474,7 @@ function TextStyleSection({ o: obj, readOnly, themed, marks, set }: ObjectSectio
         box
         onRefit={readOnly ? undefined : () => refit(o.id)}
         marks={themed ? (marks as Set<string>) : undefined}
+        look={tools.wordart ? <TextLookSection {...ctx} /> : undefined}
         onChange={(style: TextStyle, key, also) =>
           set(
             (x) => ({ ...x, style }) as SlideObject,
