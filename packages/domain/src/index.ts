@@ -30,3 +30,4 @@ export * from './reveal.ts';
 export * from './songops.ts';
 export * from './rasterEdit.ts';
 export * from './pictureFx.ts';
+export * from './liveBentPictures.ts';

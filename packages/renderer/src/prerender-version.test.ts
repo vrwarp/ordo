@@ -233,7 +233,12 @@ const RECORDED = {
   // Closing round (same pixels, PRERENDER_VERSION unchanged): text/pictures.ts adds `collectWarpPictures` (re-exported
   // by text2d.ts), which only lists the keys of the pictures made while it runs (an output's heavy live draw lets them
   // go after its draw); what is drawn, and how, is unchanged, and a bake never runs under it.
-  digest: '4dfe1735b13f9ac1b580431a17d3b8e6689cd50c1c19388366b071fc2bd6c696',
+  // C2 track M (same pixels, PRERENDER_VERSION unchanged), recorded on its branch (c/M): spritecache.ts counts its
+  // evictions, refused sets and high-water bytes once `countStats` is called (an output's test mode only); text/pictures.ts
+  // counts pictures and adds `TransientPictures` / `withTransientPictures`, a job's own holder of the pictures an output's
+  // heavy live draw makes ahead (looked up before the cache, copied by the same 1:1 `drawImage`). A bake never calls
+  // `countStats` nor runs under a holder; what it draws, and how, is unchanged.
+  digest: '8d65b4fc92889cc0e87f7c57a520656da8302146dc000acf460b3ffcb5f5157d',
 };
 
 /** The source without comments and layout. */
