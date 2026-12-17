@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { commandRegistry } from '../commands/commandRegistry.ts';
 import { createPortal } from 'react-dom';
 import type { Profile } from '../lib/capabilities.ts';
 import { controller } from '../services/controller.ts';
@@ -10,7 +11,7 @@ import { Icon, type IconName } from './Icons.tsx';
 
 type PaletteItem = {
   id: string;
-  group: 'Navigate' | 'Playlists' | 'Library' | 'Settings' | 'Live Controls';
+  group: 'Insert' | 'Navigate' | 'Playlists' | 'Library' | 'Settings' | 'Live Controls';
   title: string;
   subtitle?: string;
   icon: IconName;
@@ -18,6 +19,8 @@ type PaletteItem = {
   danger?: boolean;
   keywords?: string;
   run: () => void;
+  /** A registered command (the editor's Insert group): why it cannot run now, read at call time, or false. */
+  disabled?: () => string | false;
 };
 
 const SETTINGS_ENTRIES: readonly [string, string, IconName][] = [
@@ -58,6 +61,12 @@ export function CommandPalette({
   const presentations = useLibrary((s) => s.data.presentations);
   const isLive = useLive((s) => s.state.mode === 'live');
   const canOperate = role === 'operate' && profile === 'full';
+  // Commands the open page registered (the editor's Insert group, track I): listed first while it is mounted.
+  const registered = useSyncExternalStore(
+    commandRegistry.subscribe,
+    commandRegistry.list,
+    commandRegistry.list,
+  );
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -65,6 +74,18 @@ export function CommandPalette({
 
   const allItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = [
+      ...registered.map(
+        (c): PaletteItem => ({
+          id: `cmd-${c.id}`,
+          group: c.group,
+          title: c.title,
+          subtitle: c.subtitle,
+          icon: 'plus',
+          keywords: c.keywords,
+          run: () => commandRegistry.run(c.id),
+          disabled: c.disabled,
+        }),
+      ),
       {
         id: 'nav-playlists',
         group: 'Navigate',
@@ -230,7 +251,7 @@ export function CommandPalette({
     }
 
     return items;
-  }, [playlists, presentations, canOperate, role, profile, isLive]);
+  }, [registered, playlists, presentations, canOperate, role, profile, isLive]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -252,7 +273,7 @@ export function CommandPalette({
   }, [safeIdx]);
 
   const execute = (item: PaletteItem | undefined) => {
-    if (!item) return;
+    if (!item || item.disabled?.()) return;
     onClose();
     item.run();
   };
@@ -312,6 +333,7 @@ export function CommandPalette({
               const showGroup = item.group !== lastGroup;
               lastGroup = item.group;
               const isActive = idx === safeIdx;
+              const why = item.disabled?.() || undefined;
               return (
                 <div key={item.id}>
                   {showGroup && <div className="cmd-group-label">{item.group}</div>}
@@ -320,13 +342,16 @@ export function CommandPalette({
                     className={`cmd-item${isActive ? ' active' : ''}${item.danger ? ' danger' : ''}`}
                     data-palette-index={idx}
                     data-palette-active={isActive ? 'true' : undefined}
+                    aria-disabled={why ? true : undefined}
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => execute(item)}
                   >
                     <Icon name={item.icon} size={15} />
                     <span className="col grow" style={{ minWidth: 0, gap: 1, textAlign: 'left' }}>
                       <span className="ellipsis cmd-item-title">{item.title}</span>
-                      {item.subtitle && <span className="ellipsis cmd-item-sub">{item.subtitle}</span>}
+                      {(why ?? item.subtitle) && (
+                        <span className="ellipsis cmd-item-sub">{why ?? item.subtitle}</span>
+                      )}
                     </span>
                     {item.badge && (
                       <span className={`tag${item.danger || item.badge === 'ON AIR' ? ' red' : ''}`}>

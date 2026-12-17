@@ -1,4 +1,4 @@
-import type { Slide } from '@ordo/domain';
+import type { Slide, SlideObject } from '@ordo/domain';
 import type { IconName } from '../../components/Icons.tsx';
 import type { EditorTools } from './editorTools.ts';
 
@@ -39,7 +39,7 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     label: '+ Text',
     tile: 'Text',
     paletteTitle: 'Insert: Text',
-    icon: 'name',
+    icon: 'fileText',
     act: 'action',
     title: 'Add text box',
     ships: always,
@@ -162,4 +162,14 @@ export function insertBlocked(at: {
   if (!at.slide) return 'Choose a slide first';
   if (at.slide.prerender?.file) return 'This slide is a file; add a slide to place objects';
   return undefined;
+}
+
+/**
+ * The Object panel section the focus goes to after inserting `o` on a coarse pointer (§2.5): the kind's first
+ * section. W and S point text and shapes at their new sections (Text look, Shape) when they land.
+ */
+export function insertFocusSection(o: SlideObject): string {
+  if (o.type === 'text') return 'textStyle';
+  if (o.type === 'image') return 'picture';
+  return o.type === 'shape' && o.table ? 'table' : 'shape';
 }

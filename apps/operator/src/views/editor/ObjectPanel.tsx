@@ -19,6 +19,7 @@ import {
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { CropControl } from './CropControl.tsx';
 import { change, redo, setTextRange, stopInlineEditing, undo, useEditor } from './editorStore.ts';
+import { useEditorTools } from './editorTools.ts';
 import { composing, historyKey } from './editorKeys.ts';
 import { restoreFieldSelection } from './fieldSelection.ts';
 import { GroupNote, LockedNote, SelectionBox } from './GroupPanel.tsx';
@@ -84,6 +85,7 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
   const readOnly = liveLocked || locked;
   const slideId = useEditor((s) => s.slideId)!;
   const draft = useEditor((s) => s.draft)!;
+  const tools = useEditorTools();
   const slide = getSlide(draft, slideId);
   const isSong = draft?.kind === 'song';
   // A table, a chart or a picture is never the lyric box, whatever `lyricObjectId` names.
@@ -101,6 +103,8 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     const paths =
       overridePath === undefined ? [] : typeof overridePath === 'string' ? [overridePath] : overridePath;
     if (liveLocked || (locked && !(paths.length === 1 && paths[0] === 'box'))) return;
+    // Track I: the lock as it is when the write runs, not as it was rendered (§4.5).
+    if (tools.insert && useEditor.getState().liveLocked) return;
     change((p) => {
       let q = updateObject(p, slideId, o.id, fn);
       if (themed && paths.length) q = updateSlide(q, slideId, (s) => paths.reduce(markOverride, s));
@@ -123,9 +127,16 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
   };
   return (
     <div className="col" style={{ gap: 10 }}>
-      {objectSectionsFor(o, BUILTIN_SECTIONS).map((s) => (
-        <s.Component key={s.id} {...ctx} />
-      ))}
+      {objectSectionsFor(o, BUILTIN_SECTIONS).map((s) =>
+        // Track I: each section findable for the focus after an insert on a coarse pointer (§2.5).
+        tools.insert ? (
+          <div key={s.id} className="ed-section-anchor" data-ed-section={s.id}>
+            <s.Component {...ctx} />
+          </div>
+        ) : (
+          <s.Component key={s.id} {...ctx} />
+        ),
+      )}
     </div>
   );
 }

@@ -119,7 +119,8 @@ import {
   withSlide,
 } from './ops/index.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
-import { addObject, deleteSlide, getSlide, type ZOrder } from './ops.ts';
+import { addObject, deleteSlide, getSlide, updateSlide, type ZOrder } from './ops.ts';
+import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
 import { type AlignTo, alignedBox, placeObjects, placementArea } from './placement.ts';
 import { cellsByPlace, fitTable } from './tableFit.ts';
 // F: the PowerPoint card's slide ops (pure, beside the card's other readers).
@@ -1575,6 +1576,34 @@ export function addToSlide(slideId: string, o: SlideObject): boolean {
   const s = useEditor.getState();
   if (s.draft && s.slideId === slideId) selectObject(o.id);
   return true;
+}
+
+/**
+ * Track I (design-editor-tools §2.5, §4.5): add `objects` on top of slide `slideId` as one `change()` (one undo
+ * step: a callout and its words, a progress bar's three parts) and select the last, unless the live lock is on
+ * now or the slide already holds what the screens can draw (`canAdd`). Inserting text on a song slide whose lyric
+ * box is the fallback first pins that box (`lyricObjectId`), so the new text never becomes the lyric box. Returns
+ * undefined when nothing was added, else whether the slide's stage or strap text changed (the editor's note).
+ */
+export function insertOnSlide(
+  slideId: string,
+  objects: readonly SlideObject[],
+): { stageChanged: boolean } | undefined {
+  const s = useEditor.getState();
+  if (s.liveLocked || !objects.length || refused(objects, slideId)) return undefined;
+  const before = s.draft ? getSlide(s.draft, slideId) : undefined;
+  if (!before) return undefined;
+  const text = objects.some((o) => o.type === 'text');
+  change((p) => {
+    let q = text ? updateSlide(p, slideId, (sl) => pinLyricBox(p, sl)) : p;
+    for (const o of objects) q = addObject(q, slideId, o);
+    return q;
+  });
+  const after = getSlide(useEditor.getState().draft!, slideId);
+  if (!after || after === before) return undefined;
+  const st = useEditor.getState();
+  if (st.slideId === slideId) selectObject(objects[objects.length - 1]!.id);
+  return { stageChanged: text && stageTextChanges(before, after) };
 }
 
 /** Whether `o` can be added to slide `slideId` (`canAdd`), saying why not in a toast. */

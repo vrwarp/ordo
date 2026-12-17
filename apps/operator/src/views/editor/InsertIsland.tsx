@@ -1,0 +1,197 @@
+import type { SlideObject, Theme } from '@ordo/domain';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Icon } from '../../components/Icons.tsx';
+import type { EditorTools } from './editorTools.ts';
+import { InsertPanel } from './InsertPanel.tsx';
+import { InsertPopover } from './InsertPopover.tsx';
+import { type InsertKindId, insertEntries, islandFold } from './insertKinds.ts';
+
+/*
+ * The desktop insert island with track I on (design-editor-tools §2.2): the registry's entries in order, action
+ * entries as one-click buttons (`+ Text`, `+ Image`, `+ Video`), gallery entries with a caret opening their
+ * gallery on the shared InsertPopover, then Background. When the toolbar is too narrow the entries fold into
+ * `More…` from the right, one at a time (priority+); `+ Text` and `+ Image` never fold. The fold is worked out from
+ * measured widths (the toolbar's free width is exposed as `data-island-free` for the e2e's step-0 measurement).
+ */
+
+const GAP = 4;
+const MORE_GUESS = 76;
+
+export interface InsertIslandProps {
+  readonly tools: EditorTools;
+  readonly theme: Theme;
+  /** Why every entry is disabled now (lock, no slide, a slide kept as a file), or undefined. */
+  readonly blocked: string | undefined;
+  /** The fold before the first measurement (tests; server rendering shows every entry). */
+  readonly initialFold?: { shown: number; more: boolean };
+  /** Background stays usable on a slide kept as a file (it is not a shape); off under the lock or with no slide. */
+  readonly backgroundDisabled?: boolean;
+  onAction(id: InsertKindId): void;
+  onInsert(objects: SlideObject[], kind: InsertKindId): void;
+  onBackground(): void;
+}
+
+export function InsertIsland({
+  tools,
+  theme,
+  blocked,
+  initialFold,
+  backgroundDisabled,
+  onAction,
+  onInsert,
+  onBackground,
+}: InsertIslandProps) {
+  const entries = insertEntries(tools);
+  const [fold, setFold] = useState(initialFold ?? { shown: entries.length, more: false });
+  const [open, setOpen] = useState<InsertKindId | 'more' | undefined>();
+  const [free, setFree] = useState<number | undefined>();
+  const root = useRef<HTMLDivElement>(null);
+  const anchors = useRef(new Map<string, HTMLButtonElement>());
+  const widths = useRef(new Map<string, number>());
+  const anchorRef = useRef<HTMLElement | null>(null);
+  const disabled = !!blocked;
+
+  // Measure: each entry's width while shown, and the toolbar's width left for the island.
+  useLayoutEffect(() => {
+    const el = root.current;
+    const bar = el?.parentElement;
+    if (!el || !bar || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      for (const [id, b] of anchors.current) if (b.isConnected) widths.current.set(id, b.offsetWidth);
+      let used = 0;
+      let n = 0;
+      for (const c of Array.from(bar.children)) {
+        if (c === el || c.classList.contains('spacer')) continue;
+        used += (c as HTMLElement).offsetWidth;
+        n++;
+      }
+      const cs = getComputedStyle(bar);
+      const pad = Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
+      const gap = Number.parseFloat(cs.columnGap) || 0;
+      const room = bar.clientWidth - pad - used - gap * (n + 2);
+      setFree(Math.round(room));
+      const bg = widths.current.get('background') ?? 0;
+      const more = widths.current.get('more') ?? MORE_GUESS;
+      const ws = entries.map((k) => widths.current.get(k.id) ?? 0);
+      const next = islandFold(ws, room - bg - GAP, more, GAP);
+      setFold((f) => (f.shown === next.shown && f.more === next.more ? f : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  });
+
+  const shown = entries.slice(0, fold.shown);
+  const folded = fold.more;
+  const setAnchor = (id: string) => (b: HTMLButtonElement | null) => {
+    if (b) anchors.current.set(id, b);
+    else anchors.current.delete(id);
+  };
+  const close = () => setOpen(undefined);
+  const openFrom = (id: InsertKindId | 'more') => {
+    anchorRef.current = anchors.current.get(id) ?? null;
+    setOpen((v) => (v === id ? undefined : id));
+  };
+  const panel = (skip: InsertKindId[] | undefined, initial: InsertKindId | undefined) => (
+    <InsertPanel
+      tools={tools}
+      theme={theme}
+      skip={skip}
+      initial={initial}
+      onAction={(id) => {
+        close();
+        onAction(id);
+      }}
+      onInsert={(objs, kind) => {
+        close();
+        onInsert(objs, kind);
+      }}
+    />
+  );
+
+  return (
+    <div
+      ref={root}
+      className="ed-insert-island"
+      role="group"
+      aria-label="Insert onto slide"
+      data-island-free={free}
+      title={blocked}
+    >
+      {shown.map((k) =>
+        k.act === 'action' ? (
+          <button
+            key={k.id}
+            ref={setAnchor(k.id)}
+            type="button"
+            className="small ghost"
+            data-insert-kind={k.id}
+            disabled={disabled}
+            onClick={() => onAction(k.id)}
+            title={blocked ?? k.title}
+          >
+            {k.label}
+          </button>
+        ) : (
+          <button
+            key={k.id}
+            ref={setAnchor(k.id)}
+            type="button"
+            className={`small ghost${open === k.id ? ' on' : ''}`}
+            data-insert-kind={k.id}
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-expanded={open === k.id}
+            onClick={() => openFrom(k.id)}
+            title={blocked ?? k.title}
+          >
+            {k.label}
+            <Icon name="chevronDown" size={12} />
+          </button>
+        ),
+      )}
+      {folded && (
+        <button
+          ref={setAnchor('more')}
+          type="button"
+          className={`small ghost${open === 'more' ? ' on' : ''}`}
+          data-insert-more=""
+          disabled={disabled}
+          aria-haspopup="dialog"
+          aria-expanded={open === 'more'}
+          onClick={() => openFrom('more')}
+          title={blocked ?? 'More things to insert'}
+        >
+          More…
+        </button>
+      )}
+      <button
+        ref={setAnchor('background')}
+        type="button"
+        className="small ghost"
+        disabled={backgroundDisabled ?? !!blocked}
+        onClick={onBackground}
+        title="Choose slide background media"
+      >
+        Background
+      </button>
+      <InsertPopover
+        anchor={anchorRef}
+        open={!!open && !disabled}
+        onClose={close}
+        label={open === 'more' ? 'Insert' : (entries.find((k) => k.id === open)?.tile ?? 'Insert')}
+        width={open === 'more' ? 432 : 300}
+      >
+        {open === 'more'
+          ? panel(
+              entries.filter((k) => k.id === 'text' || k.id === 'image').map((k) => k.id),
+              undefined,
+            )
+          : open
+            ? panel(undefined, open)
+            : null}
+      </InsertPopover>
+    </div>
+  );
+}
