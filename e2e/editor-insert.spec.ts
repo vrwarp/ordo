@@ -87,15 +87,7 @@ test('step 0: the island keeps + Text and + Image at 1366x768 and 1280x800, draw
   ] as const) {
     await page.setViewportSize({ width: w, height: h });
     for (const drawer of [false, true]) {
-      const slideBtn = page.getByRole('button', { name: /^Slide$/ });
-      const open = (await page.locator('.editor.drawer-open').count()) > 0;
-      if (drawer !== open) {
-        if ((await slideBtn.count()) > 0) await slideBtn.first().click();
-        else {
-          await page.getByRole('button', { name: 'Panels' }).click();
-          await page.getByRole('menuitem', { name: /Slide/ }).click();
-        }
-      }
+      await setDrawer(page, drawer);
       await frames(page);
       await frames(page);
       const isl = island(page);
@@ -175,7 +167,7 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   // Ctrl+K: the Insert group; Insert: Text adds "Your words", typed into at once.
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: 'Command palette' });
-  await expect(palette.getByText('Insert', { exact: true })).toBeVisible();
+  await expect(palette.locator('.cmd-group-label', { hasText: /^Insert$/ })).toBeVisible();
   await palette.locator('input').fill('insert text');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
@@ -218,5 +210,22 @@ test('the island inserts from its galleries, the palette inserts text, and the l
 async function clickRect(page: Page, o: Obj): Promise<void> {
   const box = (await page.locator('.canvasbox canvas').first().boundingBox())!;
   const k = box.width / 1920;
-  await page.mouse.click(box.x + (o.box.x + o.box.w / 2) * k, box.y + (o.box.y + o.box.h / 2) * k);
+  // Its top-left corner: the later inserts (the nudged copy, the table, the text) all cover its middle.
+  await page.mouse.click(box.x + (o.box.x + 8) * k, box.y + (o.box.y + 8) * k);
+}
+
+/** Open or close the Slide drawer (the triggers fold into a Panels menu on narrow windows; open, one Tune ✕). */
+async function setDrawer(page: Page, want: boolean): Promise<void> {
+  const open = (await page.locator('.editor.drawer-open').count()) > 0;
+  if (want === open) return;
+  if (open) await page.getByRole('button', { name: 'Tune', pressed: true }).click();
+  else {
+    const slide = page.locator('.ed-panels-wide').getByRole('button', { name: 'Slide', exact: true });
+    if (await slide.isVisible()) await slide.click();
+    else {
+      await page.getByRole('button', { name: /^Panels/ }).click();
+      await page.getByRole('menuitem', { name: 'Slide' }).click();
+    }
+  }
+  await expect(page.locator('.editor.drawer-open')).toHaveCount(want ? 1 : 0);
 }
