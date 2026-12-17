@@ -18,13 +18,12 @@ export type MainToPrepare = { t: 'port'; port: MessagePort };
 
 export class PrepareHost {
   dead = false;
-  private constructor(
-    private readonly worker: PrepareWorkerLike,
-    private readonly channel: () => {
-      port1: MessagePort;
-      port2: MessagePort;
-    },
-  ) {
+  private readonly worker: PrepareWorkerLike;
+  private readonly channel: () => { port1: MessagePort; port2: MessagePort };
+
+  private constructor(worker: PrepareWorkerLike, channel: () => { port1: MessagePort; port2: MessagePort }) {
+    this.worker = worker;
+    this.channel = channel;
     worker.onerror = () => {
       this.dead = true;
       try {
