@@ -4460,7 +4460,7 @@ tr.rev-row-selected td {
     min-height: 44px;
     font-size: 16px;
   }
-  .shp-adj input[type='range'],
+  .shp-adj input[type="range"],
   .shp-flips button,
   [data-shape-action] {
     min-height: 44px;
