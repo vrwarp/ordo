@@ -177,8 +177,12 @@ export function lzcompEncode(steps: readonly LzStep[]): Uint8Array {
 
 /** Steps writing `head` once, then `unit` `count` times (doubling copies: a few bytes for any count). */
 export function repeated(head: Uint8Array, unit: Uint8Array, count: number): LzStep[] {
-  const steps: LzStep[] = [{ lit: new Uint8Array([...head, ...unit]) }];
-  let have = 1;
+  // A copy is at least 2 bytes: a 1-byte unit is written twice before the first copy.
+  const first = Math.min(count, unit.length < 2 ? 2 : 1);
+  const steps: LzStep[] = [
+    { lit: new Uint8Array([...head, ...Array.from({ length: first }, () => [...unit]).flat()]) },
+  ];
+  let have = first;
   while (have < count) {
     const n = Math.min(have, count - have);
     steps.push({ again: n * unit.length });
@@ -188,7 +192,11 @@ export function repeated(head: Uint8Array, unit: Uint8Array, count: number): LzS
 }
 
 /** An MTX stream (version 3) of three LZCOMP blocks (an empty block is left out, as `mtxToTables` reads it). */
-export function mtxOf(ctf: Uint8Array, push = new Uint8Array(0), code = new Uint8Array(0)): Uint8Array {
+export function mtxOf(
+  ctf: Uint8Array,
+  push: Uint8Array = new Uint8Array(0),
+  code: Uint8Array = new Uint8Array(0),
+): Uint8Array {
   const off2 = 10 + ctf.length;
   const off3 = off2 + push.length;
   const out = new Uint8Array(off3 + code.length);

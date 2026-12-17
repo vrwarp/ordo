@@ -21,6 +21,12 @@ import { ctfToTables, lzcompDecode, mtxToTables } from './mtx.ts';
 import { readBack } from './sfntCheck.ts';
 
 const PART = 'ppt/fonts/font1.fntdata';
+/** Flip one byte of `b` at `at` (a mutation). */
+let flipSeed = 0x51;
+function flip(b: Uint8Array, at: number): void {
+  flipSeed = (Math.imul(flipSeed, 1103515245) + 12345) & 0x7fffffff;
+  b[at] = (b[at] ?? 0) ^ (1 + (flipSeed % 255));
+}
 /** The most one LZCOMP block holds (a 24-bit length). */
 const BLOCK = 2 ** 24 - 1;
 
@@ -175,9 +181,9 @@ describe('hostile embedded font parts (C4 deepen: the browser decoder under the 
     for (let i = 0; i < 300; i++) {
       let b: Uint8Array = bases[i % bases.length]!.slice();
       if (i % 4 === 0) b = b.subarray(0, rnd(b.length));
-      else if (i % 4 === 1) for (let k = 1 + rnd(8); k > 0; k--) b[rnd(b.length)] ^= 1 + rnd(255);
+      else if (i % 4 === 1) for (let k = 1 + rnd(8); k > 0; k--) flip(b, rnd(b.length));
       else if (i % 4 === 2) new DataView(b.buffer).setUint32(rnd(b.length - 4), 0xffffff00 + rnd(255));
-      else for (let k = 1 + rnd(4); k > 0; k--) b[rnd(Math.min(200, b.length))] ^= 1 + rnd(255);
+      else for (let k = 1 + rnd(4); k > 0; k--) flip(b, rnd(Math.min(200, b.length)));
       const t0 = performance.now();
       const out = eotTask({ buf: b, part: PART });
       expect(performance.now() - t0, `mutation ${i}`).toBeLessThan(2000);
