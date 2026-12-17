@@ -116,6 +116,8 @@ type Req = {
   cancelled: boolean;
   /** Dropped by `close()` (its client is gone): answered with nothing. */
   dropped?: boolean;
+  /** Answered already (deepen 1: a cancel arriving after the answer, before the worker moved on, is not answered again). */
+  answered?: boolean;
 };
 
 /** A request's rank as taken: a whole number within RANK, else armed. */
@@ -209,7 +211,14 @@ export class PrepareServer<B extends Closable> {
   /** Runs `r`; one that stops cancelled is answered so (its client then knows the worker is free). */
   private async run(r: Req): Promise<void> {
     await this.prepare(r);
-    if (r.cancelled && !r.dropped) this.deps.post({ t: 'prepared', id: r.id, ok: false, why: 'cancelled' });
+    if (r.cancelled && !r.dropped && !r.answered)
+      this.answer(r, { t: 'prepared', id: r.id, ok: false, why: 'cancelled' });
+  }
+
+  /** Each request is answered once. */
+  private answer(r: Req, m: FromPrepare, transfer?: Transferable[]): void {
+    r.answered = true;
+    this.deps.post(m, transfer);
   }
 
   private async prepare(r: Req): Promise<void> {
@@ -225,12 +234,12 @@ export class PrepareServer<B extends Closable> {
           if (x.done) {
             done = true;
             const bmp = x.value;
-            if (!bmp) return this.deps.post({ t: 'prepared', id: r.id, ok: false, why: 'no canvas' });
+            if (!bmp) return this.answer(r, { t: 'prepared', id: r.id, ok: false, why: 'no canvas' });
             if (r.cancelled) {
               bmp.close();
               return;
             }
-            this.deps.post({ t: 'prepared', id: r.id, ok: true, bitmap: bmp as unknown as ImageBitmap }, [
+            this.answer(r, { t: 'prepared', id: r.id, ok: true, bitmap: bmp as unknown as ImageBitmap }, [
               bmp as unknown as Transferable,
             ]);
             return;
@@ -243,7 +252,7 @@ export class PrepareServer<B extends Closable> {
         if (!done) g.return?.(undefined);
       }
     } catch {
-      if (!r.cancelled) this.deps.post({ t: 'prepared', id: r.id, ok: false, why: 'failed' });
+      if (!r.cancelled) this.answer(r, { t: 'prepared', id: r.id, ok: false, why: 'failed' });
     } finally {
       src?.close();
     }

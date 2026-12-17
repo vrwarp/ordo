@@ -241,6 +241,28 @@ describe('the prepare worker (PrepareServer)', () => {
     ]);
   });
 
+  it('deepen 1: a cancel that lands after the answer, before the worker moves on, is not answered a second time', async () => {
+    for (const fail of [false, true]) {
+      const { s, posted, flush } = server(2);
+      if (fail)
+        s.deps.steps = function* () {
+          yield;
+          throw new Error('band');
+        };
+      const post = s.deps.post;
+      s.deps.post = (m, transfer) => {
+        post(m, transfer);
+        // The asset worker's cancel crosses the answer on the channel.
+        if (m.id === 1 && !(m as { why?: string }).why?.startsWith('cancel'))
+          s.onMessage({ t: 'cancel', id: 1 });
+      };
+      s.onMessage({ t: 'size', w: 3840, h: 2160 });
+      s.onMessage(req(1));
+      await flush();
+      expect(posted.map((p) => [p.m.id, p.m.ok])).toEqual([[1, !fail]]);
+    }
+  });
+
   it('a decode or band that throws answers ok:false (the asset thread prepares it), and the queue goes on', async () => {
     const { s, posted, flush } = server();
     const decode = s.deps.decode;
