@@ -55,7 +55,11 @@ describe.skipIf(!existsSync(MONO))('a browser scene for a deck with embedded fac
   let hub: TestHub;
   const dir = tempDir();
   beforeAll(async () => {
-    hub = await startHub({ embeddedFonts: embeddedFontsConfig('on') });
+    // B off explicitly (whatever BROWSER_FONTS_ON says), B3 on.
+    hub = await startHub({
+      embeddedFonts: embeddedFontsConfig('on'),
+      browserFonts: browserFontsConfig('off'),
+    });
   });
   afterAll(async () => {
     await hub?.cleanup();
@@ -68,6 +72,30 @@ describe.skipIf(!existsSync(MONO))('a browser scene for a deck with embedded fac
     expect(log).toContain('the scene parsed in the browser was not used (embedded fonts): parsed here');
     expect(log).not.toMatch(/the hub checked its scene/);
     expect(hub.lib.scopedFonts(result.presentationId)).toHaveLength(1);
+  });
+
+  it('B off: a stale tab whose scene names faces is refused, never trusted', async () => {
+    const parts = embeddedFontsDeck([monoFace()], { table: FAMILY });
+    const { log } = await importWithScene(hub, dir, parts, await browserScene(parts));
+    expect(log).toContain('the scene parsed in the browser was not used (embedded fonts): parsed here');
+    const none = embeddedFontsDeck([], { table: 'Arial' });
+    const named = {
+      ...(await browserScene(none)),
+      embeddedFaces: [
+        {
+          family: 'X',
+          weight: 400,
+          style: 'normal' as const,
+          hash: 'a'.repeat(64),
+          bytes: 1,
+          fsType: 0,
+          subset: false,
+        },
+      ],
+    };
+    expect((await importWithScene(hub, dir, none, named)).log).toContain(
+      'not used (its embedded faces are not the ones this hub decoded)',
+    );
   });
 
   it('B off: a deck without embedded faces keeps the browser scene (today)', async () => {
