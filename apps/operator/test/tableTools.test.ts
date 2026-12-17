@@ -36,6 +36,7 @@ import {
 import { BUILTIN_BARS, FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
 import { objectBarFor, OBJECT_BARS } from '../src/views/editor/objectBars.ts';
 import { BUILTIN_SECTIONS, ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
+import { toolsOf } from '../src/views/editor/editorTools.ts';
 import { OBJECT_SECTIONS, objectSectionsFor } from '../src/views/editor/objectSections.ts';
 import { nextAlign } from '../src/views/editor/TextControls.tsx';
 
@@ -141,7 +142,11 @@ describe('the table bar', () => {
 
 describe('the Table section of the Object panel', () => {
   it('stands in for the shape section, with the cell text field and the tools', () => {
-    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual(['table']);
+    // Track E's Effects sections are listed too; neither applies to a table.
+    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual(['table', 'picture-effects', 'shape-effects']);
+    expect(
+      objectSectionsFor(TABLE, BUILTIN_SECTIONS, toolsOf({ effects: true })).map((s) => s.id),
+    ).not.toContain('shape-effects');
     expect(objectSectionsFor(TABLE, BUILTIN_SECTIONS).map((s) => s.id)).toEqual([
       'heading',
       'notes',

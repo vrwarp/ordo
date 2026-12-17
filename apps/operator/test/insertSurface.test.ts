@@ -49,8 +49,8 @@ describe('switches (editorTools.ts)', () => {
     expect(toolsOf({ insert: true }).insert).toBe(true);
     expect(toolsOf({ insert: false }).insert).toBe(false);
   });
-  it('W, S and E ship off until their tracks flip them', () => {
-    expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([false, false, false]);
+  it('W and S ship off until their tracks flip them; E is on (track E)', () => {
+    expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([false, false, true]);
   });
 });
 
