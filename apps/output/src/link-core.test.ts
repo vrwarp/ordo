@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liveState, slideLive } from '../../../packages/renderer/src/fixtures.test-util.ts';
 import type { OutputConfigRes } from '@ordo/protocol';
 import type { HostStatus, LinkToMain, SlotStatus } from './host-protocol.ts';
-import { LinkCore } from './link-core.ts';
+import { FLIP_QUIET_MS, LinkCore } from './link-core.ts';
+import { LATE_HOLD_MS } from './late.ts';
 import { monoNow } from './picture-contract.ts';
 import { MemoryStreamStore } from './opfs.ts';
 
@@ -1516,6 +1517,60 @@ describe('link worker core: a GO never waits for drawing (r2b units-live, design
     expect(swap.role).toBe('late');
     expect(swap.job.kind === 'slide' && swap.job.refresh).toBe(true);
     expect(swap.job.kind === 'slide' && swap.job.refreshFadeMs).toBeUndefined();
+    t.close();
+  });
+
+  for (const armStandin of [true, false])
+    it(`track G ${armStandin ? 'on' : 'off (?arm=wait)'}: late parts of the GOed slide reported before its flip time ${armStandin ? 'are drawn in only after its flip time plus FLIP_QUIET_MS' : 'are drawn in at once, as in 0.14.0'}`, async () => {
+      const t = setup(armStandin ? {} : { armStandin: false });
+      await t.core.start();
+      // The GO's flip is 200 ms ahead (hub time: this test's clock offset is none).
+      const at = Date.now() + 200;
+      t.hub.emit('state', stateMsg(slideLive(0, at)));
+      await tick(30);
+      const live = jobOf(t.toAsset, 0)!;
+      done(t, live.job.key, { unitsLeft: 2 });
+      done(t, jobOf(t.toAsset, 1)!.job.key);
+      await tick(20);
+      t.toAsset.length = 0;
+      ready(t, live.job.key);
+      await tick(30);
+      const sent = () => slideJobs(t.toAsset).filter((m) => m.job.key === live.job.key);
+      if (!armStandin) {
+        expect(sent()).toHaveLength(1);
+        expect(Date.now()).toBeLessThan(at);
+      } else {
+        // Nothing of the GOed slide is drawn again inside its flip window (it would take the CPU from the flip).
+        expect(sent()).toHaveLength(0);
+        t.core.sync();
+        expect(sent()).toHaveLength(0);
+        await vi.waitFor(() => expect(sent()).toHaveLength(1), { timeout: 1000, interval: 5 });
+        expect(Date.now()).toBeGreaterThanOrEqual(at + FLIP_QUIET_MS);
+      }
+      expect(sent()[0]!.role).toBe('late');
+      expect(sent()[0]!.job).toMatchObject({ refresh: true, refreshFadeMs: 300 });
+      t.close();
+    });
+
+  it('track G: the FLIP_QUIET_MS hold is bounded: a flip time far ahead holds the late parts at most LATE_HOLD_MS', async () => {
+    const t = setup();
+    await t.core.start();
+    t.hub.emit('state', stateMsg(slideLive(0, Date.now() + 1e12)));
+    await tick(30);
+    const live = jobOf(t.toAsset, 0)!;
+    done(t, live.job.key, { unitsLeft: 1 });
+    done(t, jobOf(t.toAsset, 1)!.job.key);
+    await tick(20);
+    t.toAsset.length = 0;
+    const from = Date.now();
+    ready(t, live.job.key);
+    const sent = () => slideJobs(t.toAsset).filter((m) => m.job.key === live.job.key);
+    await vi.waitFor(() => expect(sent()).toHaveLength(1), { timeout: 2500, interval: 10 });
+    expect(Date.now() - from).toBeGreaterThanOrEqual(LATE_HOLD_MS - 20);
+    expect(Date.now() - from).toBeLessThan(LATE_HOLD_MS + 600);
+    // Sent once: no sync loop after it.
+    await tick(100);
+    expect(sent()).toHaveLength(1);
     t.close();
   });
 

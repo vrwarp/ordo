@@ -107,6 +107,8 @@ export type MainToLink =
       armH?: Partial<Record<'order' | 'nonext' | 'admit' | 'nofill', true>>;
       /** O46 (Q167): the GO counter (`go-counter.ts`), the same buffer for every generation; absent: not isolated. */
       goCounter?: SharedArrayBuffer;
+      /** Track G `?arm=wait` (switches.ts): the GO path of 0.14.0; absent: `GO_ARM_STANDIN`. */
+      arm?: 'wait';
     }
   /** Fresh channel ends to the render and asset workers, after any worker (re)start. */
   | { t: 'ports'; render?: MessagePort; asset?: MessagePort; gens: Record<WorkerName, number> }

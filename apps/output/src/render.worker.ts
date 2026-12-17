@@ -134,6 +134,8 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
       ...(goGuard ? { goGuard } : {}),
     },
   );
+  // Track G `?arm=wait`: the stacks let an armed newcomer go while the GO's content waits for its flip (0.14.0's O84).
+  if (m.arm === 'wait') for (const ls of e.layers) ls.armQueue = false;
   if (m.assetPort) attachAsset(m.assetPort);
   try {
     cueFlips = new CueFlips(e, postLink);

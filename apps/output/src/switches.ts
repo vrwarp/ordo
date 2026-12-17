@@ -13,6 +13,9 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - `?effects=base`: effects and decorations drawn as 62a1c3a drew them (wave r2b's effect units off; C6);
  * - `?frame=off`: a slide past a count (more than 200 shapes, more than 16 pictures) is drawn cut as before the
  *   underlay frame (design/14 "The underlay frame"); `?effects=base` implies it;
+ * - `?arm=wait` (track G, `GO_ARM_STANDIN`): the GO path of 0.14.0: a cold armed slide sends nothing before its
+ *   units, the render stacks let an armed newcomer go while the GO's content waits for its flip, and the link draws
+ *   the GOed slide's late parts in at once; any other value is refused (and named in the console);
  * - test mode only, `?unitTurnMs=N`: each turn of unit making is followed by an N ms wait (1-5000), so the e2e
  *   can make units slow; refused (and said in the console) outside test mode;
  * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
@@ -62,6 +65,8 @@ export type OutputSwitches = {
   prepareAway: boolean;
   /** Switches this window would not take (test-mode ones outside test mode). */
   refused: string[];
+  /** Switches given a value they do not take (`name=value`, the value cut to 32 characters): ignored. */
+  refusedValues: string[];
 };
 
 export function outputSwitches(
@@ -76,6 +81,10 @@ export function outputSwitches(
   if (q.get('effects') === 'base') drawing.effects = 'base';
   if (q.get('frame') === 'off') drawing.frame = 'off';
   const refused: string[] = [];
+  const refusedValues: string[] = [];
+  const arm = q.get('arm');
+  if (arm === 'wait') drawing.arm = 'wait';
+  else if (arm !== null) refusedValues.push(`arm=${arm.slice(0, 32)}`);
   const turn = q.get('unitTurnMs');
   if (turn !== null) {
     if (!testMode) refused.push('unitTurnMs');
@@ -107,6 +116,7 @@ export function outputSwitches(
     ...(armH ? { armH } : {}),
     prepareAway,
     refused,
+    refusedValues,
   };
 }
 

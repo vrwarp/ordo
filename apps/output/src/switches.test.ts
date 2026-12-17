@@ -45,6 +45,23 @@ describe('output URL switches', () => {
     expect(outputSwitches(q('frame=0'), false).drawing).toEqual({});
   });
 
+  it('track G: carries ?arm=wait (the GO path of 0.14.0) in any mode; another value is refused and named', () => {
+    // Absent: the stand-in at the arm (GO_ARM_STANDIN), nothing in the drawing switches.
+    expect(outputSwitches(q(''), false)).toMatchObject({ drawing: {}, refusedValues: [] });
+    for (const testMode of [false, true]) {
+      const on = outputSwitches(q('arm=wait&late=next'), testMode);
+      expect(on.drawing).toEqual({ arm: 'wait', late: 'next' });
+      expect(on.refused).toEqual([]);
+      expect(on.refusedValues).toEqual([]);
+    }
+    for (const bad of ['now', 'WAIT', '', 'wait,now', 'x'.repeat(200)]) {
+      const s = outputSwitches(q(`arm=${encodeURIComponent(bad)}`), true);
+      expect(s.drawing.arm, bad).toBeUndefined();
+      // Named (cut to 32 characters, as `?res=`), so the console says what it would not take.
+      expect(s.refusedValues, bad).toEqual([`arm=${bad.slice(0, 32)}`]);
+    }
+  });
+
   it('takes ?unitTurnMs only in test mode, bounded, and refuses it outside test mode', () => {
     expect(outputSwitches(q('unitTurnMs=40'), true)).toMatchObject({
       drawing: { unitTurnMs: 40 },

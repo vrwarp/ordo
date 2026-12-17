@@ -44,6 +44,8 @@ export type RenderInit = {
    * Absent when the window shares no memory with its workers (not cross-origin isolated).
    */
   goCounter?: SharedArrayBuffer;
+  /** 'wait' (`?arm=wait`, track G): the stacks let an armed newcomer go as in 0.14.0 (`LayerStack.armQueue` false). */
+  arm?: 'wait';
 };
 
 export type ToRender =
@@ -262,6 +264,11 @@ export type DrawingSwitches = {
    * underlay frame, at most 200 objects and 16 pictures (`frame.ts` `setFrames`).
    */
   frame?: 'off';
+  /**
+   * 'wait' (`?arm=wait`, track G): an armed slide job sends nothing before its units are made or a GO hurries it, as
+   * in 0.14.0. Absent: a cold armed slide sends a stand-in first when `GO_ARM_STANDIN` is on (stacks.ts).
+   */
+  arm?: 'wait';
 };
 
 /**

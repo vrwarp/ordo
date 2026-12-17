@@ -146,3 +146,21 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   B3a-c1 "outline warp" (the five presets LibreOffice draws differently are named exceptions in
   `tools/pptx-fidelity/src/exceptions.ts`). The closing round's WordArt and composite follow-ups are in design/27 M9
   "WordArt warps".
+
+## Addendum G (C1, after 0.14.0): the GO path holds its bound under CPU load
+
+- **Context.** e2e units-live :192 ("GO 50 ms after the arm", flip within 17 ms of its time) failed in 3 of 12 clean
+  runs on two CPUs at 0.14.0 (2dfdd8f), more under load. The flip waited on a stand-in the asset worker drew only
+  once the GO's hurry reached it, behind a units slice; and pre-drawing it at the arm alone failed because the render
+  stacks let it go while the previous GO's content waited for its flip (O84), and the link drew the GOed slide again
+  inside its flip window.
+- **Decision.** One switch, `GO_ARM_STANDIN` (packages/renderer `stacks.ts`, a NOT_PIXELS file; on), and a venue URL
+  switch `?arm=wait` that turns all three parts off for one window: (G-a) a cold armed slide sends a stand-in at its
+  arm, then its full copy; a GO or a rush after the stand-in draws nothing more (design/14 "Late units"); (G-b) the
+  stacks queue that stand-in instead of letting it go (`LayerStack.armQueue`), O84's guarantees otherwise unchanged;
+  (G-c) the link holds a re-draw of the GOed slide until its flip time plus `FLIP_QUIET_MS` (50 ms).
+- **Consequences.** Nothing stored changes; neither PRERENDER_VERSION nor the protocol digest moves (stacks.ts and
+  messages.ts are not digested; `DrawingSwitches.arm` and the render and link inits' `arm` are optional, worker-only).
+  A cold arm costs one more legacy-copy draw (none when warm). Off (`?arm=wait` or the constant false), each part
+  takes its 0.14.0 branch. Measurements: scratchpad track-G notes; the residual (flip message latency, frame cadence)
+  is the follow-up "Deepen P1".

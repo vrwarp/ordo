@@ -66,7 +66,13 @@ import {
   underFrame,
   underSlides,
 } from '@ordo/renderer/frame.ts';
-import { pictureAspectOk, pictureDecodeSize, pictureFits, pictureScale } from '@ordo/renderer/stacks.ts';
+import {
+  GO_ARM_STANDIN,
+  pictureAspectOk,
+  pictureDecodeSize,
+  pictureFits,
+  pictureScale,
+} from '@ordo/renderer/stacks.ts';
 import {
   setEffectUnits,
   UNIT_CACHE_BYTES,
@@ -1346,6 +1352,8 @@ type LateJob = {
    * whole split out first, off the GO's path, and its parts are that split's (`replan`).
    */
   approx?: Approx;
+  /** Track G: its parts are (also) those of a stand-in that is its job's content (`run`, `lateFor`). */
+  fromStandIn?: boolean;
 };
 /** What a draw cut without rule (e) was: its direct part, the frame key of its split and whether the draw copied it. */
 type Approx = { slide: Slide; frame?: string; copied: boolean };
@@ -1446,8 +1454,11 @@ async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Ste
     const fk = split ? frameKey(split, fontEpoch, job.fontScope) : undefined;
     const want = new Set<string>();
     if (fk && !have(fk)) want.add(fk);
+    // Track G: the whole split's units already made (a stand-in's parts its job made after it, `fromStandIn`); its
+    // frame is reported below as before.
+    const made = new Set<string>();
     for (const u of unitsOfSlide(slide, scale, job.look))
-      if (u.of !== 'prepared' && !have(u.key)) want.add(u.key);
+      if (u.of !== 'prepared') (have(u.key) ? made : want).add(u.key);
     // Those the cut draw asked for and the whole split does not: the objects below the direct part are the frame's.
     const old = new Set<string>(was.frame ? [was.frame] : []);
     for (const u of unitsOfSlide(was.slide, scale, job.look)) if (u.of !== 'prepared') old.add(u.key);
@@ -1455,6 +1466,9 @@ async function lateUnits(job: SlideJob, late: LateJob, scale: number, steps: Ste
     for (const k of old)
       if (outstanding.has(k) && !want.has(k)) {
         outstanding.delete(k);
+        // Track G: a part the stand-in drew as its legacy copy and its job made since is reported, so the re-draw
+        // copies it (0.14.0's late jobs drop it with the parts the whole split leaves to the frame).
+        if (late.fromStandIn && made.has(k) && !late.fresh.includes(k)) late.fresh.push(k);
         changed = true;
       }
     for (const k of want)
@@ -1533,7 +1547,13 @@ function pushLate(job: SlideJob, late: LateJob, scale: number): void {
  * made by its slide's late job, a new one unless one is running, which they join, its units (those made so far
  * with them) pinned into this draw's hold from now on.
  */
-function lateFor(job: SlideJob, left: readonly string[], hold: UnitHold, approx?: Approx): void {
+function lateFor(
+  job: SlideJob,
+  left: readonly string[],
+  hold: UnitHold,
+  approx?: Approx,
+  fromStandIn = false,
+): void {
   const running = lateJobs.get(job.key);
   // A restart's `units` job not planned yet: this draw does what it would (its parts left go to a late job).
   if (running?.pending) lateJobs.delete(job.key);
@@ -1558,6 +1578,7 @@ function lateFor(job: SlideJob, left: readonly string[], hold: UnitHold, approx?
       running.approx = approx;
       running.grew = true;
     }
+    if (fromStandIn) running.fromStandIn = true;
     return;
   }
   if (!left.length && !approx) return;
@@ -1572,6 +1593,7 @@ function lateFor(job: SlideJob, left: readonly string[], hold: UnitHold, approx?
     owns: false,
     stopped: false,
     ...(approx ? { approx } : {}),
+    ...(fromStandIn ? { fromStandIn: true } : {}),
   };
   lateJobs.set(job.key, late);
   pushLate(job, late, width / LOGICAL_WIDTH);
@@ -1879,9 +1901,151 @@ function timed<T>(d: DrawTiming, fn: () => T): T {
 }
 
 /**
+ * A slide job's work up to its draw: its prepare steps (geometry files; a masked picture prepared with its mask's
+ * paths; the slide's reach and drawing budget worked out with them; then its geometry units, pinned, waiting for them
+ * until `how.stop`), its pictures preloaded, and the draw. `how.area` false: cut by the counts alone (no rule (e): its
+ * late job works the rest out, `lateUnits`); `how.live`: the cue being taken (D2-1: no step waits at all). Shared by
+ * a slide job's one pass and, for a cold armed slide (track G, `armStandIn`), its stand-in's. What it holds (units,
+ * pictures, transient WordArt pictures) is the caller's to let go once it resolves; a pass that fails lets it go.
+ */
+type SlidePass = {
+  draw: () => Drawn;
+  units: UnitHold;
+  made: UnitJob | undefined;
+  /** The bent texts' pictures a job that must draw now made only to bound its draw turn: let go after it. */
+  transient: readonly string[];
+  /** The slide it draws: its direct part when the slide has an underlay frame. */
+  drawn: Slide;
+  /** A draw cut without rule (e): its late job works the whole split out (`lateUnits`). */
+  approx: Approx | undefined;
+  release: () => void;
+  skipped: number;
+  missing: string[];
+  /**
+   * Units the raster left out until they are made (C2b, `SlideDrawOptions.late`: a decoration past DECOR_SPRITE drawn
+   * at once is one task of up to about 115 ms at 3840), filled by the draw: they go to the late job and fade in. With
+   * `?late=next` nothing fades in, so nothing is left out: such a decoration is drawn at once (repair 3).
+   */
+  leftOut: string[];
+};
+
+async function slidePass(
+  job: SlideJob,
+  steps: Steps,
+  out: { w: number; h: number },
+  scale: number,
+  how: { stop(): boolean; area: boolean; live: boolean },
+): Promise<SlidePass> {
+  const leftOut: string[] = [];
+  const late =
+    (drawing.late ?? LATE_UNIT) === 'fade'
+      ? (key: string) => {
+          if (!leftOut.includes(key)) leftOut.push(key);
+        }
+      : undefined;
+  const prep = await prepare(job, scale, steps, {
+    key: job.key,
+    stop: how.stop,
+    area: how.area,
+    live: how.live,
+    composite: compositeOf.has(job),
+  });
+  try {
+    const geoms = prep.missing;
+    // A slide with an underlay frame (`frame.ts`) is drawn as its direct part, the frame copied under it: the
+    // frame's pictures are the frame's (one at a time), the preload holds the direct part's.
+    const split = prep.split;
+    const sj: SlideJob = split
+      ? { ...job, slide: split.direct, images: directImages(job.images, split.direct, job.nextSlide) }
+      : job;
+    const under = split ? underFrame(split, fontEpoch, job.fontScope) : undefined;
+    let approx: Approx | undefined;
+    if (!how.area && (split || unitsOfSlide(sj.slide, scale, sj.look).length)) {
+      const fk = split ? frameKey(split, fontEpoch, job.fontScope) : undefined;
+      approx = {
+        slide: sj.slide,
+        ...(fk ? { frame: fk } : {}),
+        copied: !!fk && !(prep.made?.left ?? []).includes(fk),
+      };
+    }
+    const pre = await preload(sj.images, slidePictures(sj.slide, { scale, look: sj.look }), out, steps);
+    const draw = (): Drawn => {
+      const scene = sceneParts(sj, out, scale, pre.lookup, late, under);
+      if (scene) return { main: scene.base, scene };
+      const opts = {
+        nextSlide: sj.nextSlide,
+        isSong: sj.isSong,
+        presentationKind: sj.presentationKind,
+        ...(late ? { late } : {}),
+        ...(under ? { under } : {}),
+      };
+      const reach = slideReach(measure(), sj.slide, { scale, look: sj.look, ...opts });
+      return {
+        main: sprite(reach, scale, out, (c) => rasterSlide(c, sj.slide, sj.look, scale, pre.lookup, opts)),
+      };
+    };
+    return {
+      draw,
+      units: prep.units,
+      made: prep.made,
+      transient: prep.transient,
+      drawn: sj.slide,
+      approx,
+      release: pre.release,
+      skipped: pre.skipped,
+      missing: geoms.length ? [...pre.missing, ...geoms] : pre.missing,
+      leftOut,
+    };
+  } catch (err) {
+    prep.units.release();
+    for (const k of prep.transient) spriteCache.delete('warp', k);
+    throw err;
+  }
+}
+
+/**
+ * Track G (`GO_ARM_STANDIN`, off with `?arm=wait`): whether an armed slide job draws and sends a stand-in before
+ * its units (`run`). Not a composite (drawn at each GO), a B1 picture's fallback, a re-draw, nor a job a GO or a
+ * rush already took (it draws at once as it is).
+ */
+function armStandIn(job: SlideJob, role: JobRole | undefined): boolean {
+  return (
+    GO_ARM_STANDIN &&
+    drawing.arm !== 'wait' &&
+    (role ?? 'armed') === 'armed' &&
+    !job.refresh &&
+    !compositeOf.has(job) &&
+    !fallbackIds.has(job) &&
+    !hurried.has(job.key) &&
+    !rushed.has(job.key)
+  );
+}
+
+/**
+ * Track G: whether an armed slide's plan copies a unit (or its underlay frame) not in the cache: cold, it sends a
+ * stand-in first; warm (the warm-up or an earlier job made them all), it is drawn once as before. Worked out as the
+ * units step's `left` is, from the slide as authored (a shape whose geometry is not read yet may plan no unit: the
+ * slide is then drawn once, 0.14.0's path).
+ */
+function coldArm(job: SlideJob, scale: number): boolean {
+  const have = (k: string) => unitCache.has('unit', k) || unitUnmade(k);
+  const split = frameOf(job, scale);
+  if (split && !have(frameKey(split, fontEpoch, job.fontScope))) return true;
+  return unitsOfSlide(split ? split.direct : job.slide, scale, job.look).some(
+    (u) => u.of !== 'prepared' && !have(u.key),
+  );
+}
+
+/**
  * Draw a job in its lane (`steps`): pictures are read and decoded off this thread and prepared in turns,
  * then the layer is measured, drawn as a sprite, taken and sent in one turn. Every size is the one the job
  * started with, so a resize arriving meanwhile cannot mix two. A cancelled job (`Cancelled`) sends nothing.
+ *
+ * Track G (design/14 "Late units", `armStandIn`): a cold armed slide first draws and sends a stand-in, as a live job
+ * would (no unit waits, cut by the counts, no WordArt picture made in its draw), then makes its units and sends its
+ * full copy (the same key, role armed: a silent swap in the render stacks). A GO (`hurry`) or a rush after the
+ * stand-in was sent draws nothing more: the stand-in is the job's content, and every unit it drew as a legacy copy
+ * goes to its late job (made since or not), so its parts fade in as a hurried job's do.
  */
 async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   const t0 = performance.now();
@@ -1901,71 +2065,93 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   let drawn: Slide | undefined;
   /** A draw cut without rule (e): its late job works the whole split out (`lateUnits`). */
   let approx: Approx | undefined;
-  // Units the raster left out until they are made (C2b, `SlideDrawOptions.late`: a decoration past
-  // DECOR_SPRITE drawn at once is one task of up to about 115 ms at 3840): they go to the late job and fade in.
-  // With `?late=next` nothing fades in, so nothing is left out: such a decoration is drawn at once (repair 3).
-  const leftOut: string[] = [];
-  const late =
-    (drawing.late ?? LATE_UNIT) === 'fade'
-      ? (key: string) => {
-          if (!leftOut.includes(key)) leftOut.push(key);
-        }
-      : undefined;
+  /** Units the raster left out until they are made (`SlidePass.leftOut`). */
+  let leftOut: string[] = [];
+  /** Track G: the stand-in this job sent (its draw, its units' hold, what it left to a late job). */
+  let standIn:
+    | {
+        ms: number;
+        timing: DrawTiming;
+        made: ReturnType<typeof effectsMade> | undefined;
+        left: string[];
+        approx: Approx | undefined;
+        drawn: Slide;
+        skipped: number;
+        missing: string[];
+      }
+    | undefined;
+  /** The stand-in's units, pinned until a later hold has them (let go in `finally` otherwise). */
+  let standInHold: UnitHold | undefined;
+  /** Track G: a GO or a rush came after the stand-in was sent: it is the job's content, nothing more is drawn. */
+  let standInFinal = false;
   try {
     let draw: () => Drawn;
     if (job.kind === 'slide') {
-      // Prepare steps first (geometry files): a masked picture is prepared with its mask's paths, and the
-      // slide's reach and drawing budget are worked out with them; then its geometry units, pinned. Only an
-      // armed job waits for its units, until its cue goes live (`hurry`); a live job and a re-draw never do.
-      const waits = (role ?? 'armed') === 'armed';
-      // A live job is cut by the counts alone (no rule (e): its late job works the rest out, `lateUnits`).
-      const area = role !== 'live';
-      const prep = await prepare(job, scale, steps, {
-        key: job.key,
-        stop: () => !waits || hurried.has(job.key) || rushed.has(job.key),
-        area,
-        live: role === 'live',
-        composite: compositeOf.has(job),
-      });
-      units = prep.units;
-      unitsMade = prep.made;
-      transient = prep.transient;
-      const geoms = prep.missing;
-      // A slide with an underlay frame (`frame.ts`) is drawn as its direct part, the frame copied under it: the
-      // frame's pictures are the frame's (one at a time), the preload holds the direct part's.
-      const split = prep.split;
-      const sj: SlideJob = split
-        ? { ...job, slide: split.direct, images: directImages(job.images, split.direct, job.nextSlide) }
-        : job;
-      drawn = sj.slide;
-      const under = split ? underFrame(split, fontEpoch, job.fontScope) : undefined;
-      if (!area && (split || unitsOfSlide(sj.slide, scale, sj.look).length)) {
-        const fk = split ? frameKey(split, fontEpoch, job.fontScope) : undefined;
-        approx = {
-          slide: sj.slide,
-          ...(fk ? { frame: fk } : {}),
-          copied: !!fk && !(prep.made?.left ?? []).includes(fk),
+      const sj = job;
+      if (armStandIn(sj, role) && (await steps.slice(() => coldArm(sj, scale), 'arm-check'))) {
+        const p = await slidePass(sj, steps, out, scale, { stop: () => true, area: false, live: true });
+        standInHold = p.units;
+        release = p.release;
+        transient = p.transient;
+        const timing: DrawTiming = { ms: 0, text: null };
+        let made: ReturnType<typeof effectsMade> | undefined;
+        const ms = await steps.slice(
+          () =>
+            inDrawTurn(() => {
+              const before = effectWork();
+              // Drawn as a live job's: the WordArt pictures made ahead copied, none made inline.
+              const d = withFontScope(sj.fontScope, () =>
+                timed(timing, () => drawWithoutMakingPictures(p.draw)),
+              );
+              noteFlat(sj);
+              made = effectsMade(before, effectWork(), scale);
+              release?.();
+              release = undefined;
+              // Armed, unless a GO took the job while its stand-in was prepared (then it is the GO's content).
+              return deliver(sj, d, t0, contentRole(sj, role));
+            }),
+          'draw',
+        );
+        for (const k of transient) spriteCache.delete('warp', k);
+        transient = [];
+        const left = [...(p.made?.left ?? [])];
+        for (const k of p.leftOut) if (!left.includes(k)) left.push(k);
+        standIn = {
+          ms,
+          timing,
+          made,
+          left,
+          approx: p.approx,
+          drawn: p.drawn,
+          skipped: p.skipped,
+          missing: p.missing,
         };
+        standInFinal = hurried.has(sj.key) || rushed.has(sj.key);
       }
-      const pre = await preload(sj.images, slidePictures(sj.slide, { scale, look: sj.look }), out, steps);
-      release = pre.release;
-      skipped = pre.skipped;
-      missing = geoms.length ? [...pre.missing, ...geoms] : pre.missing;
-      draw = () => {
-        const scene = sceneParts(sj, out, scale, pre.lookup, late, under);
-        if (scene) return { main: scene.base, scene };
-        const opts = {
-          nextSlide: sj.nextSlide,
-          isSong: sj.isSong,
-          presentationKind: sj.presentationKind,
-          ...(late ? { late } : {}),
-          ...(under ? { under } : {}),
+      if (standInFinal) {
+        draw = () => {
+          throw new Error('a stand-in that is the content is not drawn again');
         };
-        const reach = slideReach(measure(), sj.slide, { scale, look: sj.look, ...opts });
-        return {
-          main: sprite(reach, scale, out, (c) => rasterSlide(c, sj.slide, sj.look, scale, pre.lookup, opts)),
-        };
-      };
+      } else {
+        // Only an armed job waits for its units, until its cue goes live (`hurry`); a live job and a re-draw never
+        // do. A live job is cut by the counts alone (no rule (e): its late job works the rest out, `lateUnits`).
+        const waits = (role ?? 'armed') === 'armed';
+        const p = await slidePass(sj, steps, out, scale, {
+          stop: () => !waits || hurried.has(sj.key) || rushed.has(sj.key),
+          area: role !== 'live',
+          live: role === 'live',
+        });
+        units = p.units;
+        unitsMade = p.made;
+        transient = p.transient;
+        drawn = p.drawn;
+        approx = p.approx;
+        release = p.release;
+        skipped = p.skipped;
+        missing = p.missing;
+        leftOut = p.leftOut;
+        draw = p.draw;
+      }
     } else if (job.kind === 'image') {
       const img = await sourcePicture(images, jobDecoder(steps), job.hash, out, steps);
       release = img.release;
@@ -1996,32 +2182,60 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
       };
     }
     // Measured, drawn, taken and sent in one turn: nothing can cancel it half-way.
-    const timing: DrawTiming = { ms: 0, text: null };
+    let timing: DrawTiming = { ms: 0, text: null };
     let made: ReturnType<typeof effectsMade> | undefined;
-    const ms = await steps.slice(
-      () =>
-        inDrawTurn(() => {
-          const before = effectWork();
-          // B3: a slide of a deck with embedded faces measures and draws with them (its synchronous turn only).
-          // perf-4: a draw that must be done now (live, hurried, rushed) copies the WordArt pictures made ahead but
-          // makes none inline: an object without one is drawn directly.
-          const now = role === 'live' || hurried.has(job.key) || rushed.has(job.key);
-          const d = withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
-            timed(timing, now ? () => drawWithoutMakingPictures(draw) : draw),
-          );
-          // D2-1: whether its WordArt was drawn flat, read in the same turn as the draw (a painter can land between
-          // turns): its re-draws keep it so while it is shown (`flatShown`).
-          if (job.kind === 'slide') noteFlat(job);
-          // The effect sprites this draw had to make (none when they were cached): content, not the computer.
-          made = effectsMade(before, effectWork(), scale);
-          release?.();
-          release = undefined;
-          return deliver(job, d, t0, contentRole(job, role));
-          // One turn on the shared canvas by design: never split while `canvas` is shared (O1); the
-          // turn checks that it leaves nothing on it (`inDrawTurn`).
-        }),
-      'draw',
-    );
+    const sliceMs = standInFinal
+      ? 0
+      : await steps.slice(
+          () =>
+            inDrawTurn(() => {
+              // Track G: a GO or a rush came after the stand-in was sent (checked in the draw's own turn, so none can
+              // come between): the stand-in is the content, nothing more is drawn.
+              if (standIn && (hurried.has(job.key) || rushed.has(job.key))) {
+                standInFinal = true;
+                release?.();
+                release = undefined;
+                return 0;
+              }
+              const before = effectWork();
+              // B3: a slide of a deck with embedded faces measures and draws with them (its synchronous turn only).
+              // perf-4: a draw that must be done now (live, hurried, rushed) copies the WordArt pictures made ahead but
+              // makes none inline: an object without one is drawn directly.
+              const now = role === 'live' || hurried.has(job.key) || rushed.has(job.key);
+              const d = withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
+                timed(timing, now ? () => drawWithoutMakingPictures(draw) : draw),
+              );
+              // D2-1: whether its WordArt was drawn flat, read in the same turn as the draw (a painter can land between
+              // turns): its re-draws keep it so while it is shown (`flatShown`).
+              if (job.kind === 'slide') noteFlat(job);
+              // The effect sprites this draw had to make (none when they were cached): content, not the computer.
+              made = effectsMade(before, effectWork(), scale);
+              release?.();
+              release = undefined;
+              return deliver(job, d, t0, contentRole(job, role));
+              // One turn on the shared canvas by design: never split while `canvas` is shared (O1); the
+              // turn checks that it leaves nothing on it (`inDrawTurn`).
+            }),
+          'draw',
+        );
+    let ms = sliceMs;
+    // The units it was drawn without (their legacy copies drawn, or left out by the raster): made by its late
+    // job, pinned with its own (handed on before the layer's older hold is let go).
+    let left: string[];
+    if (standIn && standInFinal) {
+      // The stand-in is the content: its draw is the job's, every unit it drew as a legacy copy is a late part (made
+      // since or not), pinned with the units the job found or made after it.
+      ({ ms, timing, made, approx, drawn, skipped, missing } = standIn);
+      left = [...standIn.left];
+      if (units && standInHold) {
+        holdKeys(units, standInHold.keys);
+        standInHold.release();
+      } else units = standInHold;
+      standInHold = undefined;
+    } else {
+      left = [...(unitsMade?.left ?? [])];
+      for (const k of leftOut) if (!left.includes(k)) left.push(k);
+    }
     // Drawn: its units stay pinned while it is its layer's last job of its role (live or armed): a hurried job's
     // cue is live, and a re-draw's is live when it fades in (`refreshFadeMs`), else armed.
     const held =
@@ -2033,16 +2247,15 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
           ? 'live'
           : (role ?? 'armed');
     const hold = units;
-    // The units it was drawn without (their legacy copies drawn, or left out by the raster): made by its late
-    // job, pinned with its own (handed on before the layer's older hold is let go).
-    const left = [...(unitsMade?.left ?? [])];
-    for (const k of leftOut) if (!left.includes(k)) left.push(k);
     // B2: a composite holds no layer's units and has no late job (its units are let go below once it is drawn).
     if (!compositeOf.has(job)) {
-      if (hold && job.kind === 'slide') lateFor(job, left, hold, approx);
+      if (hold && job.kind === 'slide') lateFor(job, left, hold, approx, standInFinal);
       if (units && job.kind === 'slide') keepUnits(`layer ${job.layer} ${held}`, units);
       units = undefined;
     }
+    // The stand-in's units, now that the full copy's hold has them.
+    standInHold?.release();
+    standInHold = undefined;
     // A slide whose content is past the raster budget by its drawing estimate (memoised by the draw, with the
     // effect sprites it made): health reports its time apart from the alarm's.
     const heavy =
@@ -2063,6 +2276,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   } finally {
     release?.();
     units?.release();
+    standInHold?.release();
     for (const k of transient) spriteCache.delete('warp', k);
     hurried.delete(job.key);
     rushed.delete(job.key);
@@ -2478,6 +2692,7 @@ function applyDrawing(d: DrawingSwitches): void {
     ...(d.warm === false ? { warm: false } : {}),
     ...(d.effects === 'base' ? { effects: 'base' as const } : {}),
     ...(d.frame === 'off' ? { frame: 'off' as const } : {}),
+    ...(d.arm === 'wait' ? { arm: 'wait' as const } : {}),
     ...(typeof d.unitTurnMs === 'number' && d.unitTurnMs > 0
       ? { unitTurnMs: Math.min(d.unitTurnMs, 5000) }
       : {}),

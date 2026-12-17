@@ -1,6 +1,14 @@
 import { PLANE_FLOATS } from './scene.ts';
 import { crossfadeWeight, flipDue, isLateFlip } from './timing.ts';
 
+/**
+ * Track G (C1, ADR 0018 addendum G): the GO path holds its bound under CPU load. On, a cold armed slide's stand-in is drawn and
+ * sent at the arm (asset worker), an armed newcomer that comes while the GO's content waits for its flip is queued
+ * instead of let go (`LayerStack.armQueue`), and the link draws nothing of the GOed slide again before its flip time
+ * plus FLIP_QUIET_MS (link-core `unitRefreshDue`). Off, or a window with `?arm=wait`, each part takes 0.14.0's path.
+ */
+export const GO_ARM_STANDIN: boolean = true;
+
 /** Render layers back to front. Indices are used in typed arrays and messages. */
 export const LAYERS = ['background', 'slide', 'lowerThird', 'media', 'props'] as const;
 export type RenderLayer = (typeof LAYERS)[number];
@@ -193,6 +201,11 @@ export class LayerStack<B> {
    * until it says so; false (Canvas 2D, tests) makes all content ready at once. Set by the engine.
    */
   gated = false;
+  /**
+   * Track G (`GO_ARM_STANDIN`; false with `?arm=wait`): an armed-role newcomer offered while the armed stack holds
+   * live-role content no flip has taken yet is queued (latest armed wins) instead of let go (O84).
+   */
+  armQueue = GO_ARM_STANDIN;
 
   private release: (b: B) => void;
   constructor(release: (b: B) => void = () => undefined) {
@@ -383,12 +396,16 @@ export class LayerStack<B> {
     // O84 (Q198): live-role content no flip has taken yet (a GO's content that came before its flip, from the asset
     // port while the flip comes on the link port) is never evicted by an armed-role newcomer, from the armed stack
     // or the queue. The newcomer is let go and reported, as below; the link arms it again (`pruneDelivered`).
+    // Track G (`armQueue`, GO_ARM_STANDIN): the newcomer (the next cue's stand-in, drawn at its arm) is queued instead,
+    // promoted after the pending flip; the queue's own rules below still let it go rather than evict anything.
     const armedNew = c.role === 'armed';
-    if (armedNew && c.key !== armedKey && this.armedStack.liveRole && !this.fading) {
+    const waitsForFlip = armedNew && c.key !== armedKey && this.armedStack.liveRole && !this.fading;
+    if (waitsForFlip && !this.armQueue) {
       this.letGo(c);
       return;
     }
     const armedBusy =
+      waitsForFlip ||
       this.fading ||
       (this.flipPending && armedKey === this.flipKey && c.key !== this.flipKey) ||
       (this.protects(armedKey) && c.key !== armedKey);
@@ -411,6 +428,11 @@ export class LayerStack<B> {
       this.assign(this.queued, c);
       this.hasQueued = true;
     } else {
+      // Track G: an older copy of the same key waiting in the queue is never promoted over this newer one.
+      if (this.armQueue && this.hasQueued && this.queued.key === c.key) {
+        this.clearStack(this.queued);
+        this.hasQueued = false;
+      }
       this.assign(this.armedStack, c);
     }
     this.dirty = true;

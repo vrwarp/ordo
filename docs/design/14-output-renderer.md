@@ -481,6 +481,21 @@ drawn this time, and the parts fade in when they are made (`apps/output/src/late
   of the hurry (a turn is about `SLICE_MS` / 2 plus the step running, design/27 §13). The link finds a warm job
   by the slide key of the plan it warmed (a warm key also holds the background and media keys). A hurry lasts
   as long as its job: once the job ends or is cancelled, the same key sent again waits as any job of its role.
+- **Stand-in at the arm** (track G, C1; `GO_ARM_STANDIN` in packages/renderer `stacks.ts`, off for a window with
+  `?arm=wait`; ADR 0018 addendum G). Under CPU load the hurry above waited behind a units slice (5-25 ms) and the
+  stand-in it drew took 9-60 ms, so a GO 50 ms after its arm missed its frame in about a quarter of runs on two
+  CPUs. Now a cold armed slide (its plan copies a unit or frame not in the cache) first prepares and draws as a live
+  job would (no unit waits, cut by the counts, no WordArt picture made in its draw) and sends that stand-in at once
+  (role armed); then it makes its units and sends its full copy (the same key: a silent swap). A GO or a rush after
+  the stand-in was sent draws nothing more: the stand-in is the content, and every unit it drew as a legacy copy goes
+  to its late job, those its job made since included (reported, so the re-draw copies them). A warm armed slide, a
+  composite, a B1 fallback, a re-draw and a job a GO already took are drawn once as before. Two more parts keep the
+  stand-in on the GO's path: the render stacks queue an armed newcomer that arrives while the GO's live-role content
+  waits for its flip, instead of letting it go (O84; `LayerStack.armQueue`; live-role content, protected targets and
+  a pending flip's target are still never evicted), and the link draws nothing of the GOed slide again before its
+  flip time plus `FLIP_QUIET_MS` (50 ms, bounded by `LATE_HOLD_MS`; `unitRefreshDue`). Before track G an armed job
+  sent nothing until its units were made or a GO hurried it (owner question Q-G1, default taken: the tests of that
+  rule run under `?arm=wait` unchanged, with on-twins).
 - **Rush** (sub-wave 1b's integration). Each layer is one chain, so a jump's live job starts only after the job
   running on its layer. When the cue after the jump's target is the armed cue (click-to-go on a hidden cue just
   before it; a cue selected, then a section button or a remote GO to the one before it), nothing cancels or

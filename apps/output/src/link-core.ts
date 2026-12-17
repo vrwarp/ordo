@@ -63,6 +63,7 @@ import {
   propsModel,
   propsTickDelay,
   findSlide,
+  GO_ARM_STANDIN,
   rememberManifest,
   resolveLook,
 } from '@ordo/renderer';
@@ -118,6 +119,11 @@ const STATE_CACHE_MAX_AGE_MS = 12 * 3600_000;
  * presented a frame following its arrival, and at the latest this long after it arrived.
  */
 const COPY_SAVE_LATEST_MS = 5000;
+/**
+ * Track G (`GO_ARM_STANDIN`): the GOed slide is not drawn again (its late parts) before its flip time plus this long,
+ * so no re-draw competes with the flip for the CPU or replaces the content the flip waits on (`unitRefreshDue`).
+ */
+export const FLIP_QUIET_MS = 50;
 /** The props tick wakes this long before each whole second to rasterize that second's text. */
 const PROPS_LEAD_MS = 150;
 /** Arm failures of one key within a minute before it is quarantined for the rest of the service. */
@@ -207,6 +213,11 @@ export type LinkCoreDeps = {
   goCounter?: SharedArrayBuffer;
   /** Arm H's test-mode toggles (switches.ts `?h=`); absent: the shipping behaviour. */
   armH?: ArmHSwitches;
+  /**
+   * Track G: no re-draw of the live slide before its flip time plus FLIP_QUIET_MS (`unitRefreshDue`). Absent:
+   * `GO_ARM_STANDIN`; false with `?arm=wait` (0.14.0's path).
+   */
+  armStandin?: boolean;
   /** The hub's public health (default: GET /health); its `prerender` field feeds the B1 picture gate. */
   fetchHealth?: () => Promise<{ prerender?: unknown }>;
 };
@@ -495,7 +506,12 @@ export class LinkCore {
   private persistedRead = false;
 
   private deps: LinkCoreDeps;
+  /** Track G on (`GO_ARM_STANDIN`, `deps.armStandin`): the FLIP_QUIET_MS hold of `unitRefreshDue`. */
+  private readonly armStandin: boolean;
+  /** Track G: the GOed slide's quiet window (`unitRefreshDue`), by its key and flip time (local Date ms `until`). */
+  private flipQuiet: { key: string; at: number; until: number } | undefined;
   constructor(deps: LinkCoreDeps) {
+    this.armStandin = deps.armStandin ?? GO_ARM_STANDIN;
     this.trace = new LinkTrace(
       { now: Date.now, mono: monoNow },
       { enabled: deps.testMode, strict: deps.testMode },
@@ -2025,6 +2041,20 @@ export class LinkCore {
     if (waiting && this.livePlan?.slide.key === key && (this.redrawMs.get(key) ?? 0) > LATE_REDRAW_MAX_MS)
       at = Math.max(at, waiting.at + LATE_HOLD_MS);
     for (const r of this.inflightRole.values()) if (r === 'live') return false;
+    // Track G: nothing of the GOed slide is drawn again before its flip time plus FLIP_QUIET_MS (local time): the
+    // re-draw would take the CPU from the flip, and its copy could replace the content the flip is waiting on.
+    // Worked out once per GO, bounded by LATE_HOLD_MS from then: a flip time far ahead (or a wrong one) never holds
+    // the parts longer.
+    if (this.armStandin && this.livePlan?.slide.key === key) {
+      const slideAt = this.livePlan.slide.at;
+      let q = this.flipQuiet;
+      if (q?.key !== key || q.at !== slideAt) {
+        const quiet = slideAt - this.clockOffset() + FLIP_QUIET_MS;
+        q = { key, at: slideAt, until: Number.isFinite(quiet) ? Math.min(quiet, now + LATE_HOLD_MS) : now };
+        this.flipQuiet = q;
+      }
+      at = Math.max(at, q.until);
+    }
     if (at <= now) return true;
     this.syncAt(at);
     return false;
