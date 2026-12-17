@@ -49,10 +49,6 @@ export interface InsertAt {
 /** S's ops, built (ops/shapes.ts). */
 export { newArrow, newCalloutPair, newPresetShape, newProgressBar, withAdj, withMask, withPreset };
 
-const stub = (name: string): never => {
-  throw new Error(`${name}: ${NOT_BUILT}`);
-};
-
 /** W: the size a WordArt insert takes (design §3.1). */
 export const WORDART_BOX = { w: 1200, h: 300 } as const;
 export const WORDART_SIZE_PX = 120;
