@@ -1,6 +1,6 @@
 import { type APIRequestContext, type Page, expect, test } from '@playwright/test';
 import { DEFAULT_LYRIC_STYLE } from '../packages/domain/src/index.ts';
-import { snap } from './armhelpers.ts';
+import { bitmapCounts, snap } from './armhelpers.ts';
 import { presentationBody } from './bakefixtures.ts';
 import { armLaunchArgs } from './chromiumargs.ts';
 import { HubProcess } from './hubproc.ts';
@@ -101,7 +101,7 @@ test.afterAll(async () => {
 });
 
 /** Go live with the deck, open the output, GO to the moving slide; returns the page and the GO's time. */
-async function showMoving(context: import('@playwright/test').BrowserContext, name: string) {
+async function showMoving(context: import('@playwright/test').BrowserContext, name: string, query = Q) {
   const pl = await apiJson<{ id: string }>(api, 'playlists', {
     post: { name, items: [{ id: 'deck', kind: 'presentation', presentationId: deckId }] },
   });
@@ -111,7 +111,7 @@ async function showMoving(context: import('@playwright/test').BrowserContext, na
   await ev({ k: 'goLive', playlistId: pl.id });
   const outs = await apiJson<OutputRec[]>(api, 'settings/outputs');
   const out = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
-  const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, Q);
+  const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, query);
   await cacheReady(p);
   await p.bringToFront();
   await ev({ k: 'go', cueIndex: 1, at: Date.now() });
@@ -153,6 +153,55 @@ test('on: the hub keys the moving slide and the output flips the composite (pict
     const last = s.trace.records.filter((x) => x.kind === 'flip').at(-1)!;
     console.log(`B2 on: last flip ${last.what} ${last.key.slice(0, 40)}`);
     expect(last.what, 'the screen ends on the composite').toBe('picture');
+    const square = await pixel(p, 20, 20);
+    expect(
+      dist(square, PIC),
+      `a square's pixel ${JSON.stringify(square)} is the picture's`,
+    ).toBeLessThanOrEqual(12);
+    const red = await pixel(p, 1150, 900);
+    expect(dist(red, RED), `the live box's pixel ${JSON.stringify(red)} is red`).toBeLessThanOrEqual(12);
+  } finally {
+    await p.close();
+    await end();
+  }
+});
+
+/*
+ * Track H (H2, the happy path): the same composite on a 3840 output with the prepare worker forced on (`?prepare=away`,
+ * test mode; PREPARE_AWAY_ON is off in Draft): the composite's 3840 x 2160 picture target is prepared in the prepare
+ * worker, so the asset worker runs no 'picture-first' or band slice for it, and the screen shows the picture under
+ * the live set as at 1920.
+ */
+test('a composite at 3840 prepares its picture away from the asset worker', async ({ context }) => {
+  test.setTimeout(240_000);
+  expect(deckId, 'the first test seeded the deck').not.toBe('');
+  const { p, end } = await showMoving(context, 'b2-away', 'test=1&renderer=2d&res=3840x2160&prepare=away');
+  try {
+    await expect
+      .poll(
+        async () =>
+          (await snap(p, 'H2 away')).trace.records.some(
+            (x) => x.kind === 'flip' && x.what === 'picture' && x.key.startsWith(`pic|${file}|`),
+          ),
+        { message: 'the composite of the moving slide flips at 3840', timeout: 30_000 },
+      )
+      .toBe(true);
+    await p.waitForTimeout(500);
+    const s = await snap(p, 'H2 away');
+    expect(s.res, 'a 3840 output').toEqual({ width: 3840, height: 2160 });
+    const last = s.trace.records.filter((x) => x.kind === 'flip').at(-1)!;
+    expect(last.what, 'the screen ends on the composite').toBe('picture');
+    const counts = await bitmapCounts(p);
+    const asset = counts.asset as typeof counts.asset & {
+      away?: { sent: number; done: number; fallback: number; late: number; timeouts: number };
+      pictureSlices?: { first: number; band: number };
+    };
+    console.log(
+      `H2 away: ${JSON.stringify(asset.away)}, asset picture slices ${JSON.stringify(asset.pictureSlices)}`,
+    );
+    expect(asset.away?.done ?? 0, 'the composite picture was prepared away').toBeGreaterThanOrEqual(1);
+    expect(asset.away?.fallback, 'no fallback').toBe(0);
+    expect(asset.pictureSlices, 'no picture slice on the asset thread').toEqual({ first: 0, band: 0 });
     const square = await pixel(p, 20, 20);
     expect(
       dist(square, PIC),
