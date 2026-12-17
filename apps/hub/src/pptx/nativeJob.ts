@@ -899,7 +899,9 @@ class NativeImport {
           ...(this.whole && this.anchored ? { wholeAnchored: true } : {}),
           ...(this.maker !== 'off' ? { rasters: true } : {}),
           ...(only.length ? { systemOnlyScripts: only } : {}),
-          ...(embedded ? { embedded } : {}),
+          // None decoded is the same answer as no list (a scene naming any face is refused either way): the task's
+          // input for a deck without embedded faces stays 0.14.0's.
+          ...(embedded?.length ? { embedded } : {}),
         },
         { signal: ctx.signal },
       );

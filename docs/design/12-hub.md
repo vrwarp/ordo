@@ -802,7 +802,8 @@ with a start-up warning): the operator's browser parse decodes a deck's embedded
 face at a time within the hub's bounds), measures its tables with them and names them in its scene; the hub keeps that
 scene only when those are exactly the faces it decoded itself, else it parses the deck itself. The hub still decodes and
 stores only its own bytes: browser-decoded bytes are never uploaded. Effective only under ORDO_EMBEDDED_FONTS (both on:
-`embeddedFonts.browser` in `GET /capabilities`). `auto` follows pptx-scene's constant `BROWSER_FONTS_ON`. It is read
+`embeddedFonts.browser` in `GET /capabilities`). `auto` follows pptx-scene's constant `BROWSER_FONTS_ON` (true since
+C4). It is read
 once at start by each hub process; a setting other than auto is said in one start-up line. Off is 0.14.0's behaviour:
 the operator starts no decode worker and its scene names no face, and the hub refuses a browser scene for a deck with
 embedded faces and parses the deck itself. Nothing is stored by it.

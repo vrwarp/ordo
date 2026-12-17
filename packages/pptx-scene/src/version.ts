@@ -95,6 +95,7 @@ export const EMBEDDED_FONTS_ON = true;
  * (`@ordo/importers/fonts/`), measures its tables with them and names them in its scene (`embeddedFaces`); the hub
  * keeps that scene only when they are exactly the faces it decoded itself. The default of the hub's
  * `ORDO_BROWSER_FONTS=auto` (`apps/hub/src/config.ts` `browserFontsConfig`), effective only under
- * ORDO_EMBEDDED_FONTS. A runtime switch the hub checks in the scene: it never feeds `converterVersion`.
+ * ORDO_EMBEDDED_FONTS. A runtime switch the hub checks in the scene: it never feeds `converterVersion`. On since the
+ * track's switch commit; `ORDO_BROWSER_FONTS=off` returns a hub (and the operators it answers) to 0.14.0's parse.
  */
-export const BROWSER_FONTS_ON = false;
+export const BROWSER_FONTS_ON = true;
