@@ -82,6 +82,13 @@ export interface SlideCtx {
    */
   picReflection?: boolean;
   picInnerShadow?: boolean;
+  /**
+   * C3 X1: whether the import writes a picture's outer shadow and soft edge (`ParseOptions.m9Writes` has 'picShadow'
+   * / 'picSoftEdge', which `PICTURE_SHADOW_ON` decides through `version.ts` `heldBack`). Then the walk reads them onto
+   * the picture (a plain offset shadow only) and the classifier no longer rates a written soft edge approx.
+   */
+  picShadow?: boolean;
+  picSoftEdge?: boolean;
 }
 
 /**
@@ -123,6 +130,8 @@ export function slideContext(
     | 'warps'
     | 'picReflection'
     | 'picInnerShadow'
+    | 'picShadow'
+    | 'picSoftEdge'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -161,5 +170,7 @@ export function slideContext(
     ...(extra.warps ? { warps: true } : {}),
     ...(extra.picReflection ? { picReflection: true } : {}),
     ...(extra.picInnerShadow ? { picInnerShadow: true } : {}),
+    ...(extra.picShadow ? { picShadow: true } : {}),
+    ...(extra.picSoftEdge ? { picSoftEdge: true } : {}),
   };
 }

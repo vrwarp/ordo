@@ -30,6 +30,8 @@ const BASE: Readonly<Record<string, Decision>> = {
   reflection: 'approx',
   innerShdw: 'approx',
   softEdge: 'approx',
+  // C3 X1: a picture's scaled or skewed outer shadow, written by no build (0.14.0 dropped it without a rating).
+  'shadow:perspective': 'approx',
   warp: 'residual',
   vert: 'residual',
   numCol: 'residual',

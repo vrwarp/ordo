@@ -383,6 +383,8 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
         ...((opts.m9Writes ?? ALL_M9_FIELDS).has('warp') ? { warps: true } : {}),
         ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picReflection') ? { picReflection: true } : {}),
         ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picInnerShadow') ? { picInnerShadow: true } : {}),
+        ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picShadow') ? { picShadow: true } : {}),
+        ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picSoftEdge') ? { picSoftEdge: true } : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);
