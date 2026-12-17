@@ -233,7 +233,16 @@ const RECORDED = {
   // Closing round (same pixels, PRERENDER_VERSION unchanged): text/pictures.ts adds `collectWarpPictures` (re-exported
   // by text2d.ts), which only lists the keys of the pictures made while it runs (an output's heavy live draw lets them
   // go after its draw); what is drawn, and how, is unchanged, and a bake never runs under it.
-  digest: '4dfe1735b13f9ac1b580431a17d3b8e6689cd50c1c19388366b071fc2bd6c696',
+  // C3 X2 (B3a-c1; same pixels while WARP_OUTLINE_ON is off, PRERENDER_VERSION unchanged by owner question 2's
+  // default: key, not version): text/sfnt/glyf.ts reads TrueType outlines; text/fonts.ts re-reads a loaded face's
+  // bytes for them only when a warped object asks (`FontEnv.outlines`, `outlineFor`); text/warp-outline.ts maps a
+  // glyph's points through the warp; text/warp.ts (`makeWarpPainter`) draws a grapheme from its mapped outline only
+  // while the switch is on (the off path's calls are pinned equal to 0.14.0's in warp.outline.test.ts);
+  // `GlyphPainter.plan` takes the layout's environment and `GlyphPainter.variant` joins a picture's key (text/paint.ts,
+  // text/pictures.ts, sprite.ts), '' while off. With the switch on, only a warped text draws differently, and its
+  // drawn part carries `warpDraw: 2` (domain `drawnPart`), so only warped slides' pictures key anew. Recorded on the
+  // track's branch (c/X); the integrator records the merged digest.
+  digest: '05d24a2185baac69d5f67f7da1601e340fea869e3cb9303f4e54c31709c8834a',
 };
 
 /** The source without comments and layout. */
