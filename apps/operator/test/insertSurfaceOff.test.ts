@@ -60,7 +60,8 @@ afterEach(() => {
   seed({ id: undefined, draft: undefined, base: undefined, slideId: undefined, objectId: undefined });
 });
 
-async function editorMarkup(props: Record<string, unknown> = {}): Promise<string> {
+/** Track I off, injected: the pins hold whatever the build's switch (editorTools.ts) says. */
+async function editorMarkup(props: Record<string, unknown> = { tools: { insert: false } }): Promise<string> {
   seed({ id: deck.id, draft: deck, base: deck, slideId: 's1', objectId: undefined, objectIds: [] });
   const { EditorView } = await import('../src/views/editor/EditorView.tsx');
   return html(createElement(EditorView, { id: deck.id, ...props } as never));
