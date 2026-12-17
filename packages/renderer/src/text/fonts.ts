@@ -1,6 +1,6 @@
 import { DEFAULT_FONT, SCRIPT_FALLBACK_FONTS } from '@ordo/domain';
 
-import { type OutlineFace, outlineFace } from './sfnt/glyf.ts';
+import type { OutlineFace } from './sfnt/glyf.ts';
 import type { FaceRequest, FontEnv } from './types.ts';
 
 /*
@@ -639,6 +639,8 @@ export class FontResolver implements FontEnv {
         const host = this.#host;
         const data = host ? await this.#timed(host.data(f), 'reading the font') : undefined;
         if (data instanceof ArrayBuffer && data.byteLength <= OUTLINE_BYTES.face) {
+          // The reader is loaded with the first warped object that asks (never on a first load without WordArt).
+          const { outlineFace } = await import('./sfnt/glyf.ts');
           const face = outlineFace(new Uint8Array(data));
           if (face) {
             e.face = face;
