@@ -790,6 +790,25 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   and span). A table is never the lyric box, whatever `lyricObjectId` names, and 'Make lyric box' is not offered
   for it.
 
+### Effects (0.15.0, track E)
+
+_Picture and shape effects as presets first, numbers second (`Effects.tsx`, `effects.ts`; switch `EFFECTS_EDIT_ON`,
+`editorTools.ts`; off is 0.14.0's shape Shadow toggle and no picture effects)._ The Object panel has an Effects section
+after Picture (`picture-effects`) and after Shape (`shape-effects`): a row of plain-word tiles per effect, None first
+(pictures: Shadow None/Subtle/Strong, Soft edges None/Small/Medium/Large, Reflection Off/On; shapes: Shadow, Glow
+None/Small/Medium/Large with its colour, Soft edges), and one Options disclosure with two sliders per effect and the
+number in a readout (shadow softness and distance, four direction chips and a colour; inner shadow on pictures; glow
+size; reflection size and gap; soft edge size as a share of the box's shorter side). Subtle is the old toggle's
+value, so the toggle is gone while the switch is on. A row shows only when its drawer is on too (`PICTURE_SHADOW_ON`
+for a picture's shadow and soft edge, `PICTURE_FX_ON` for its reflection and inner shadow). On a laptop the shape and
+picture bars carry `Effects ▾` (two rows and "More effects…", which opens the section), registered through the bar
+slot registry. Every write is bounded (`CLAMP.maxEffectPx`, finite numbers, colour channels) and goes through
+`lockedWrite`; a tile is one undo step, a slider drag one step under `fx:<id>:<effect>` (one write per frame; a
+picture's soft edge and inner shadow, which re-prepare its pixels, one per 100 ms and no hover preview). Tables,
+charts, decorations and videos take none; picture glow is not in the schema. Tested by `test/effectsOps.test.ts`,
+`test/effectsUi.test.ts`, `e2e/editor-effects.spec.ts` (canvas probes for shadow, reflection and glow) and
+`e2e/ipad/effects.spec.ts` (touch audit with Options open).
+
 ### Canvas-first layout
 
 The desktop editor (a fine pointer; #24) puts the slide first. A touch device keeps the docked panel

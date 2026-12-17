@@ -1,5 +1,8 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import type { ReactNode } from 'react';
+import { EffectsSection } from './Effects.tsx';
+import { effectsTarget } from './effects.ts';
+import type { EditorTools } from './editorTools.ts';
 import { TableSection } from './TableTools.tsx';
 
 /*
@@ -47,6 +50,8 @@ export interface ObjectSection {
   readonly replaces?: readonly string[];
   /** The section, rendered as a component (it may hold state of its own). */
   readonly Component: (c: ObjectSectionContext) => ReactNode;
+  /** Whether the editor-tools switches show it at all (absent: always); the panel leaves it out otherwise. */
+  readonly when?: (t: EditorTools) => boolean;
 }
 
 /** The built-in sections, in the panel's order (ObjectPanel.tsx). */
@@ -75,6 +80,21 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     replaces: ['shape'],
     Component: TableSection,
   },
+  // Track E (design-editor-tools §3.3): Effects after Picture and after Shape, with EFFECTS_EDIT_ON.
+  {
+    id: 'picture-effects',
+    order: 750,
+    applies: (o) => effectsTarget(o) === 'picture',
+    when: (t) => t.effects,
+    Component: EffectsSection,
+  },
+  {
+    id: 'shape-effects',
+    order: 1050,
+    applies: (o) => effectsTarget(o) === 'shape',
+    when: (t) => t.effects,
+    Component: EffectsSection,
+  },
 ];
 
 const registered: ObjectSection[] = [];
@@ -90,10 +110,17 @@ export function registerObjectSection(s: ObjectSection): () => void {
 
 /**
  * The sections the panel renders for `o`: the built-ins, `OBJECT_SECTIONS` and the registered ones that apply
- * to it, without those an applying section replaces, by order (stable).
+ * to it (and that the switches `tools` show, for a section with `when`), without those an applying section
+ * replaces, by order (stable).
  */
-export function objectSectionsFor(o: SlideObject, builtins: readonly ObjectSection[]): ObjectSection[] {
-  const all = [...builtins, ...OBJECT_SECTIONS, ...registered].filter((s) => s.applies(o));
+export function objectSectionsFor(
+  o: SlideObject,
+  builtins: readonly ObjectSection[],
+  tools?: EditorTools,
+): ObjectSection[] {
+  const all = [...builtins, ...OBJECT_SECTIONS, ...registered].filter(
+    (s) => s.applies(o) && (!s.when || (!!tools && s.when(tools))),
+  );
   const replaced = new Set(all.flatMap((s) => s.replaces ?? []));
   return all
     .filter((s) => !replaced.has(s.id))

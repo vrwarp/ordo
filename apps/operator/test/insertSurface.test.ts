@@ -49,8 +49,8 @@ describe('switches (editorTools.ts)', () => {
     expect(toolsOf({ insert: true }).insert).toBe(true);
     expect(toolsOf({ insert: false }).insert).toBe(false);
   });
-  it('E ships off until its track flips it; W (track W) and S (track S) are on', () => {
-    expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([true, true, false]);
+  it('W (track W), S (track S) and E (track E) are on', () => {
+    expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([true, true, true]);
   });
 });
 
@@ -71,7 +71,7 @@ describe('ops/insert.ts stubs', () => {
       ].sort(),
     );
     // Built by their tracks (W: newWordArt, withWarp, tested in wordartOps.test.ts; S: ops/shapes.ts, tested in
-    // test/shapeTools.test.ts); E's stays a stub until its track builds it.
+    // test/shapeTools.test.ts; E: withEffect, tested in effectsOps.test.ts).
     const built = [
       'newWordArt',
       'withWarp',
@@ -82,6 +82,7 @@ describe('ops/insert.ts stubs', () => {
       'withAdj',
       'withMask',
       'withPreset',
+      'withEffect',
     ];
     for (const [name, fn] of Object.entries(INSERT_OPS))
       if (!built.includes(name))

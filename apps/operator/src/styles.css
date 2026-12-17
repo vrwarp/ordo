@@ -4466,3 +4466,78 @@ tr.rev-row-selected td {
     min-height: 44px;
   }
 }
+
+/* Track E: picture and shape Effects (design-editor-tools §3.3): the panel section, its Options and the bar popover. */
+.fx-section {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+  padding: 8px 0 12px;
+  min-width: 0;
+  gap: 8px;
+}
+.fx-row-with-colour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.fx-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fx-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+}
+.fx-slider {
+  display: grid;
+  grid-template-columns: 84px 1fr 52px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.fx-slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fx-dirs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.fx-dir {
+  min-width: 32px;
+  min-height: 28px;
+  font-size: 15px;
+}
+.fx-dir.on {
+  background: var(--accent);
+  color: #fff;
+}
+.fx-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px;
+}
+.fx-more {
+  align-self: flex-start;
+}
+
+@media (pointer: coarse) {
+  .fx-slider input,
+  .fx-dir,
+  .fx-more,
+  .fx-options > summary {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .fx-dirs {
+    gap: 8px;
+  }
+}

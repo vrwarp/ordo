@@ -230,8 +230,9 @@ describe('the Object panel sections (M9 render-seams)', () => {
   });
 
   it('lists the built-in sections in today’s order, each for the objects it served', () => {
-    // The one M9 section registered: a table's (design/15 "Table editing"), which applies to tables only.
-    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual(['table']);
+    // The M9 section registered: a table's (design/15 "Table editing"), which applies to tables only; and track
+    // E's two Effects sections, shown only with EFFECTS_EDIT_ON (`when`: without the switches, never).
+    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual(['table', 'picture-effects', 'shape-effects']);
     const ids = (o: SlideObject) => objectSectionsFor(o, BUILTIN_SECTIONS).map((x) => x.id);
     const [lyric, , photo, , , rect] = OBJECTS;
     expect(ids(lyric!)).toEqual([

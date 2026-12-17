@@ -18,19 +18,14 @@ import {
 } from './actions.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { CropControl } from './CropControl.tsx';
+import { ShapeShadowUnlessEffects } from './Effects.tsx';
 import { change, redo, setTextRange, stopInlineEditing, undo, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { composing, historyKey } from './editorKeys.ts';
 import { restoreFieldSelection } from './fieldSelection.ts';
 import { GroupNote, LockedNote, SelectionBox } from './GroupPanel.tsx';
 import { VideoPanel } from './MediaPanels.tsx';
-import {
-  ShapeFillFields,
-  ShapeGeometryField,
-  ShapeLineFields,
-  ShapeShadowField,
-  shapeName,
-} from './ObjectShapeFields.tsx';
+import { ShapeFillFields, ShapeGeometryField, ShapeLineFields, shapeName } from './ObjectShapeFields.tsx';
 import {
   OBJECT_SECTION_ORDER,
   type ObjectSection,
@@ -129,7 +124,7 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
   };
   return (
     <div className="col" style={{ gap: 10 }}>
-      {objectSectionsFor(o, BUILTIN_SECTIONS).map((s) =>
+      {objectSectionsFor(o, BUILTIN_SECTIONS, tools).map((s) =>
         // Track I: each section findable for the focus after an insert on a coarse pointer (§2.5).
         tools.insert ? (
           <div key={s.id} className="ed-section-anchor" data-ed-section={s.id}>
@@ -623,7 +618,8 @@ function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
         )}
       </div>
       {o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} />}
-      <ShapeShadowField o={o} disabled={readOnly} set={set} />
+      {/* Track E: with EFFECTS_EDIT_ON the Effects section's Shadow row stands in for the toggle (§3.3). */}
+      <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} />
       {o.shape === 'rect' && !o.geom && (
         <div className="row" style={{ alignItems: 'flex-end', gap: 8 }}>
           <input

@@ -31,6 +31,8 @@ import { ShapeBarChangeShape } from './ShapeTools.tsx';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
 // Track W: registers `Bend ▾` on the text bar (bar slot registry).
 import './BendBar.tsx';
+// Track E: registers `Effects ▾` on the shape and picture bars (bar slot registry).
+import './Effects.tsx';
 
 export { type ContrastMode, contrastChoice } from './TextControls.tsx';
 

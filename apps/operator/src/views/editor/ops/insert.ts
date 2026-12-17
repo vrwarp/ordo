@@ -9,6 +9,7 @@ import {
   type TextWarpPreset,
   type Theme,
 } from '@ordo/domain';
+import { applyEffect, type EffectName } from '../effects.ts';
 import { type DeckSwatch, pickDeckColour } from '../pickDeckColour.ts';
 import { applyLook, DEFAULT_LOOK, textLook } from '../textLooks.ts';
 import { clampWarpAdj } from '../warpAdjLabels.ts';
@@ -124,9 +125,12 @@ export function withWarp(o: TextObject, preset: string | undefined): TextObject 
   return warp ? { ...o, warp } : o;
 }
 
-/** E: set (or with `undefined`, remove) one effect of a shape or a picture. */
-export function withEffect<T extends ShapeObject | ImageObject>(_o: T, _effect: string, _value: unknown): T {
-  return stub('withEffect');
+/**
+ * E: set (or with `undefined`, remove) one effect of a shape or a picture, bounded (`effects.ts` `applyEffect`: an
+ * effect the object does not take leaves it as it is).
+ */
+export function withEffect<T extends ShapeObject | ImageObject>(o: T, effect: EffectName, value: unknown): T {
+  return applyEffect(o, effect, value);
 }
 
 /** Every W/S/E op, for the test that pins the ones not built yet throw (S's are built: ops/shapes.ts). */

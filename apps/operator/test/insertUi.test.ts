@@ -233,7 +233,8 @@ describe('bar slot registry', () => {
       }),
     );
     try {
-      expect(barActionsFor('shape').map((a) => a.id)).toEqual(['probe-shape']);
+      // Track E's `Effects ▾` (order 300) is registered on the shape bar too; it renders only with E's switch on.
+      expect(barActionsFor('shape').map((a) => a.id)).toEqual(['probe-shape', 'effects']);
       expect(bar('text', ON)).toContain('data-probe="text"');
       expect(bar('rect', ON)).toContain('data-probe="shape"');
       expect(bar('photo', ON)).toContain('data-probe="picture"');

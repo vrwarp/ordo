@@ -141,6 +141,7 @@ export const PORT_TABLE = {
   'editor-unsaved': { offset: 113, count: 1, spec: 'editor-unsaved.spec.ts', what: 'hub' },
   'editor-insert': { offset: 114, count: 1, spec: 'editor-insert.spec.ts', what: 'hub' },
   'editor-shapes': { offset: 115, count: 1, spec: 'editor-shapes.spec.ts', what: 'hub' },
+  'editor-effects': { offset: 116, count: 1, spec: 'editor-effects.spec.ts', what: 'hub' },
   'editor-wordart': { offset: 118, count: 1, spec: 'editor-wordart.spec.ts', what: 'hub' },
   // The iPad specs run three times (landscape, portrait and the Android tablet projects), one test at a time: a
   // test that runs in each takes one port per project where they would otherwise reuse each other's hub data.
@@ -173,6 +174,12 @@ export const PORT_TABLE = {
     offset: 229,
     count: 3,
     spec: 'ipad/shapes.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
+  },
+  'ipad-effects': {
+    offset: 232,
+    count: 3,
+    spec: 'ipad/effects.spec.ts',
     what: '0 landscape, 1 portrait, 2 chromium-tablet',
   },
   'ipad-wordart': {
