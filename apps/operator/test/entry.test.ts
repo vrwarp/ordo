@@ -47,6 +47,10 @@ const FORBIDDEN: { why: string; test: (m: string) => boolean }[] = [
   { why: "the renderer's barrel", test: (m) => m === 'packages/renderer/src/index.ts' },
   { why: "the renderer's preset geometry", test: (m) => m.startsWith('packages/renderer/src/geom/') },
   {
+    why: 'the embedded-font decoder (C4: the font decode worker only)',
+    test: (m) => m.startsWith('packages/importers/src/fonts/'),
+  },
+  {
     why: 'the library media tab (a page: pages.ts media)',
     test: (m) => m === `${OP}views/library/MediaTab.tsx`,
   },
@@ -90,7 +94,10 @@ describe('the operator entry', () => {
 
   it('forbids every module the bundle report keeps out of the built first load (pageSets.ts INITIAL_FORBIDDEN)', () => {
     // The report checks the build (a merged small chunk), this test the sources: the two lists must agree.
-    const missing = INITIAL_FORBIDDEN.filter((e) => !FORBIDDEN.some((f) => f.test(OP + e)));
+    // An entry is an app path (under src/) or a package path (`packages/...`), as `pageSets.ts` `sourceMatches` reads it.
+    const missing = INITIAL_FORBIDDEN.filter(
+      (e) => !FORBIDDEN.some((f) => f.test(e.startsWith('packages/') ? e : OP + e)),
+    );
     expect(missing).toEqual([]);
   });
 

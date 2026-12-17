@@ -153,8 +153,11 @@ export function deckFaceNeeds(parts: ReadonlyMap<string, Uint8Array>): Set<strin
   return out;
 }
 
-/** A library face the operator can fetch: its family, weight, slant and file URL. */
-export type FaceFile = { family: string; weight: number; italic: boolean; url: string };
+/**
+ * A face the parse measures with: its family, weight, slant and file URL (a library face the operator fetches), or
+ * its `bytes` (C4: a deck's embedded face decoded in the browser, used without a fetch).
+ */
+export type FaceFile = { family: string; weight: number; italic: boolean; url: string; bytes?: Uint8Array };
 
 /**
  * The faces of `library` a deck needs (`needs`, lower-cased compare), at most `FACE_LIMITS.files`, in
@@ -226,12 +229,13 @@ export async function loadDeckFaces(
   const faces: LibraryFace[] = [];
   let bytes = 0;
   for (const f of facesForDeck(needs, library)) {
-    let b: Uint8Array | undefined;
-    try {
-      b = await get(f.url);
-    } catch {
-      b = undefined;
-    }
+    let b: Uint8Array | undefined = f.bytes;
+    if (!b)
+      try {
+        b = await get(f.url);
+      } catch {
+        b = undefined;
+      }
     if (!b || b.length > FACE_LIMITS.fileBytes || bytes + b.length > FACE_LIMITS.bytes) continue;
     bytes += b.length;
     if (!sfntReadable(b))
