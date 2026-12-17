@@ -70,8 +70,10 @@ describe('ops/insert.ts stubs', () => {
         'withWarp',
       ].sort(),
     );
+    // Built by their tracks (E: withEffect; tested in effectsOps.test.ts).
+    const built = new Set(['withEffect']);
     for (const [name, fn] of Object.entries(INSERT_OPS))
-      expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
+      if (!built.has(name)) expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
   });
 });
 

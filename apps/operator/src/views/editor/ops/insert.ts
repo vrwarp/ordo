@@ -1,4 +1,5 @@
 import type { ImageObject, Rgba, ShapeObject, SlideObject, TextObject, Theme } from '@ordo/domain';
+import { applyEffect, type EffectName } from '../effects.ts';
 
 /*
  * The pure insert and restyle ops of tracks W, S and E (design-editor-tools §4.2), landed by track I as typed
@@ -79,9 +80,12 @@ export function withAdj(_o: ShapeObject, _name: string, _value: number): ShapeOb
   return stub('withAdj');
 }
 
-/** E: set (or with `undefined`, remove) one effect of a shape or a picture. */
-export function withEffect<T extends ShapeObject | ImageObject>(_o: T, _effect: string, _value: unknown): T {
-  return stub('withEffect');
+/**
+ * E: set (or with `undefined`, remove) one effect of a shape or a picture, bounded (`effects.ts` `applyEffect`: an
+ * effect the object does not take leaves it as it is).
+ */
+export function withEffect<T extends ShapeObject | ImageObject>(o: T, effect: EffectName, value: unknown): T {
+  return applyEffect(o, effect, value);
 }
 
 /** S: crop a picture to a preset shape (or with `undefined`, remove the mask). */
