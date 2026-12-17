@@ -434,7 +434,7 @@ function BoxSection(ctx: ObjectSectionContext) {
         onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
       />
       {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
-      {shapes && <FlipButtons o={o} disabled={liveLocked || ctx.locked} set={(fn) => set(fn)} />}
+      {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
     </section>
   );
 }

@@ -16,7 +16,7 @@ import { createContext, useContext } from 'react';
  */
 export const INSERT_SURFACE_ON = true;
 export const WORDART_EDIT_ON = false;
-export const SHAPE_TOOLS_ON = false;
+export const SHAPE_TOOLS_ON = true;
 export const EFFECTS_EDIT_ON = false;
 
 /** The four switches as one value, for the components that take them as an injected prop. */

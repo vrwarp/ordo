@@ -23,8 +23,10 @@ import { barActionsFor, registerBarAction } from '../src/views/editor/objectBars
 import { PresetTiles } from '../src/views/editor/PresetTiles.tsx';
 import { TableSizeGrid } from '../src/views/editor/TableInsertPicker.tsx';
 
-const ON = toolsOf({ insert: true });
-const OFF = toolsOf({ insert: false });
+// Track I's surfaces alone: the other tracks' switches injected off (their entries are tested in their own
+// files, e.g. shapeUi.test.ts for S).
+const ON = toolsOf({ insert: true, wordart: false, shapes: false, effects: false });
+const OFF = toolsOf({ insert: false, wordart: false, shapes: false, effects: false });
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const box = { x: 100, y: 100, w: 800, h: 400, rotation: 0 };
 const OBJECTS: SlideObject[] = [

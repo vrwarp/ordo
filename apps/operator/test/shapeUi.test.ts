@@ -10,6 +10,7 @@
  * insertSurfaceOff.test.ts; the off assertions here are the S-specific ones. Red first.
  */
 import {
+  firstText,
   DEFAULT_THEME,
   Presentation,
   type ShapeObject,
@@ -228,6 +229,44 @@ describe('registry galleries (InsertGalleries.tsx)', () => {
   });
 });
 
+describe('stage and strap text (§4.5): callout words and the progress label', () => {
+  it('on a song slide without lyricObjectId the lyric box is pinned before the words go in', () => {
+    const song = Presentation.parse({
+      id: 'song',
+      title: 'Song',
+      kind: 'song',
+      sections: [
+        {
+          id: 'v1',
+          label: 'Verse 1',
+          short: 'V1',
+          slides: [SlideSchema.parse({ id: 's1', objects: [OBJECTS[3]] })],
+        },
+      ],
+      arrangements: [{ id: 'arr', name: 'Default', sectionIds: ['v1'] }],
+    });
+    openPresentation(song);
+    seed({ slideId: 's1' });
+    const { objects } = shapeInsert(DEFAULT_THEME, 'cloudCallout', undefined);
+    const done = insertOnSlide('s1', objects);
+    const sl = useEditor.getState().draft!.sections[0]!.slides[0]!;
+    expect(sl.lyricObjectId).toBe('text');
+    expect(firstText(sl)).toBe('Amazing grace');
+    expect(done?.stageChanged).toBe(false);
+  });
+  it('on a slide with no text the new words become the stage text, and the insert says so', () => {
+    open();
+    const bare = Presentation.parse({
+      ...deck,
+      sections: [{ ...deck.sections[0]!, slides: [SlideSchema.parse({ id: 's1', objects: [OBJECTS[0]] })] }],
+    });
+    openPresentation(bare);
+    seed({ slideId: 's1' });
+    const bar = shapeInsert(DEFAULT_THEME, 'wedgeRectCallout', undefined);
+    expect(insertOnSlide('s1', bar.objects)?.stageChanged).toBe(true);
+  });
+});
+
 describe('the shape bar (FloatingContextBar)', () => {
   const bar = (tools: typeof S_ON, id: string) => {
     open(id);
@@ -282,6 +321,12 @@ describe('the Object panel', () => {
     expect(panel(S_ON, 'text')).not.toContain('data-arrange-flip');
     expect(panel(S_OFF, 'star')).not.toContain('data-arrange-flip');
     expect(panel(S_ON, 'star', true)).toMatch(/aria-pressed="false" disabled="">Flip horizontal/);
+    // A locked object keeps its box only: no flips.
+    open('star');
+    const locked = { ...(obj('star') as ShapeObject), locked: true };
+    expect(html(withTools(S_ON, createElement(ObjectPanel, { o: locked, readOnly: false })))).not.toContain(
+      'data-arrange-flip',
+    );
   });
   it('pictures: Crop to shape replaces the two-mask choice; flips move to Arrange', () => {
     const on = panel(S_ON, 'photo');
