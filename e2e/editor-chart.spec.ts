@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
-import { keyOf, type SeedApi } from './prerender-seed.ts';
+import { pictureSource, prerenderKey } from '../packages/domain/src/prerender.ts';
+import type { Slide } from '../packages/domain/src/schemas.ts';
 import {
   editorHub,
   editorState,
@@ -10,6 +11,7 @@ import {
   save,
   saveAndReload,
   slidesOf,
+  stored as storedPresentation,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -23,8 +25,9 @@ import { apiJson } from './pptxlive.ts';
  * - In the grid: a typed value is stored; a table pasted from a spreadsheet at the corner replaces the grid (header
  *   row = series, first column = categories); + Row adds a row; Done closes it.
  * - The Object panel's Chart section: Bar keeps the data (type switch), Data labels on; one undo step each.
- * - The slide's picture key changes with the chart's data (the picture is made again, never stale), and Save and
- *   reload give the same chart.
+ * - The slide's picture key (domain `prerenderKey`, the hub's function, of the stored slide) changes with the chart's
+ *   data and differs from a charts-off build's key (the picture is made again, never stale); Save and reload give the
+ *   same chart. A plain slide drawn live has no key in the hub's listing, so the key is computed here.
  */
 
 const PORT = portOf('editor-chart');
@@ -117,9 +120,18 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
   await page.setViewportSize({ width: 1600, height: 900 });
   await openEditor(page, PORT, p.id);
   const a = await hubApi(PORT);
-  await save(page);
-  const key0 = await keyOf(a as unknown as SeedApi, p.id, 's1', { timeoutMs: 20_000 }).catch(() => '');
-
+  // The slide's picture key (the hub's own function, design/29 §1.2) as stored: before the chart, and later.
+  const keyNow = async (charts?: boolean) => {
+    const slide = slidesOf(await storedPresentation(a, p.id))[0] as unknown as Slide;
+    return prerenderKey(
+      pictureSource(slide, [], {
+        mediaFile: () => undefined,
+        fonts: [],
+        ...(charts === undefined ? {} : { charts }),
+      }),
+    );
+  };
+  const key0 = await keyNow();
   // Chart → Column: inserted at the centre, selected, the gallery closed, the data grid open.
   const g = await openChartGallery(page);
   for (const name of ['Column', 'Bar', 'Line', 'Pie', 'Progress to goal'])
@@ -137,7 +149,7 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
 
   // Type a value: stored as a number.
   await grid.locator('[data-cell="1:1"]').fill('12');
-  await expect.poll(async () => (await chartNow(page))?.groups[0]!.series[0]!.values[0]).toBe(12);
+  await expect.poll(async () => (await chartNow(page))?.groups[0]?.series[0]?.values[0]).toBe(12);
   // Paste a spreadsheet's rows at the first row's label: they fill from there, a second series added.
   await pasteText(page, '[data-cell="1:0"]', 'Jan\t5\t2\nFeb\t7\t3');
   await expect.poll(async () => (await chartNow(page))?.categories).toEqual(['Jan', 'Feb', 'Third']);
@@ -159,30 +171,32 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
   await expect(section).toBeVisible();
   const before = await chartNow(page);
   await section.locator('[data-chart-type="bar"]').click();
-  await expect.poll(async () => (await chartNow(page))?.groups[0]!.dir).toBe('bar');
+  await expect.poll(async () => (await chartNow(page))?.groups[0]?.dir).toBe('bar');
   const bar = (await chartNow(page))!;
   expect(bar.categories).toEqual(before!.categories);
   expect(bar.groups[0]!.series.map((s) => [s.name, s.values])).toEqual(
     before!.groups[0]!.series.map((s) => [s.name, s.values]),
   );
   await section.locator('[data-chart-element="labels"]').check();
-  await expect.poll(async () => (await chartNow(page))?.groups[0]!.labels?.show).toEqual(['value']);
+  await expect.poll(async () => (await chartNow(page))?.groups[0]?.labels?.show).toEqual(['value']);
   // One undo step takes the labels away again; redo puts them back.
-  await page.keyboard.press('Control+z');
-  await expect.poll(async () => (await chartNow(page))?.groups[0]!.labels).toBeUndefined();
-  await page.keyboard.press('Control+y');
-  await expect.poll(async () => (await chartNow(page))?.groups[0]!.labels?.show).toEqual(['value']);
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await expect.poll(async () => (await chartNow(page))?.groups[0]?.labels).toBeUndefined();
+  await page.getByRole('button', { name: 'Redo', exact: true }).first().click();
+  await expect.poll(async () => (await chartNow(page))?.groups[0]?.labels?.show).toEqual(['value']);
 
-  // Saved: the slide's picture key moved with the chart (a new picture, never the old one).
+  // Saved: the slide's picture key moved with the chart (a new picture is made, never the old one drawn), and it is
+  // not the key a build without charts gives the same slide (whose picture would be the legacy rect).
   await save(page);
-  const key1 = await keyOf(a as unknown as SeedApi, p.id, 's1', { timeoutMs: 20_000, not: key0 });
+  const key1 = await keyNow();
   expect(key1).not.toBe(key0);
+  expect(key1).not.toBe(await keyNow(false));
   // Another edit of the data re-keys it again.
   await page.getByRole('button', { name: 'Edit data' }).click();
   await page.getByRole('dialog', { name: 'Chart data' }).locator('[data-cell="1:1"]').fill('9');
-  await expect.poll(async () => (await chartNow(page))?.groups[0]!.series[0]!.values[0]).toBe(9);
+  await expect.poll(async () => (await chartNow(page))?.groups[0]?.series[0]?.values[0]).toBe(9);
   await save(page);
-  const key2 = await keyOf(a as unknown as SeedApi, p.id, 's1', { timeoutMs: 20_000, not: key1 });
+  const key2 = await keyNow();
   expect(key2).not.toBe(key1);
 
   const saved = await saveAndReload(page, a, p.id);

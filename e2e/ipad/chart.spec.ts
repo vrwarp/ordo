@@ -44,14 +44,14 @@ test('Add → Chart inserts a column chart in one tap; the grid sheet and the Ch
     await shot(page, 'chart-gallery');
     await panel.getByRole('gridcell', { name: 'Column', exact: true }).tap();
     await expect(panel).toHaveCount(0);
-    await expect.poll(async () => (await chartOf(page))?.groups[0]!.kind).toBe('bar');
+    await expect.poll(async () => (await chartOf(page))?.groups[0]?.kind).toBe('bar');
 
     // The data grid, a full sheet on a tablet.
     const grid = page.getByRole('dialog', { name: 'Chart data' });
     await expect(grid).toBeVisible();
     expect(await auditTargets(page, 'chart data', '.chart-data-dock', except)).toEqual([]);
     await grid.locator('[data-cell="1:1"]').fill('21');
-    await expect.poll(async () => (await chartOf(page))?.groups[0]!.series[0]!.values[0]).toBe(21);
+    await expect.poll(async () => (await chartOf(page))?.groups[0]?.series[0]?.values[0]).toBe(21);
     await shot(page, 'chart-data');
     await grid.getByRole('button', { name: 'Done' }).tap();
     await expect(grid).toHaveCount(0);
@@ -62,7 +62,7 @@ test('Add → Chart inserts a column chart in one tap; the grid sheet and the Ch
     expect(await auditTargets(page, 'chart section', '[data-ed-section="chart"]', except)).toEqual([]);
     const before = await chartOf(page);
     await section.locator('[data-chart-type="pie"]').tap();
-    await expect.poll(async () => (await chartOf(page))?.groups[0]!.kind).toBe('pie');
+    await expect.poll(async () => (await chartOf(page))?.groups[0]?.kind).toBe('pie');
     const pie = (await chartOf(page))!;
     expect(pie.categories).toEqual(before!.categories);
     expect(pie.groups[0]!.series[0]!.values).toEqual(before!.groups[0]!.series[0]!.values);
