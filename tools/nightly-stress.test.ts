@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest';
  * (`continue-on-error` on that entry only), while the plain entries keep their decks and their blocking verdicts.
  * Read as text: the repository carries no YAML parser, and the lines are the contract.
  */
+/** GitHub's expression opener, spelled apart so no string here reads as a template placeholder. */
+const EXPR = '$' + '{{';
 const yml = readFileSync(fileURLToPath(new URL('../.github/workflows/nightly.yml', import.meta.url)), 'utf8');
 
 /** The matrix `include` entries, each as its key: value lines. */
@@ -48,14 +50,14 @@ describe('nightly 4K stress entry (C2 track M)', () => {
     for (const t of ['arm N: 222 GOs', 'arm N 1080: 222 GOs', 'arm J: random-order GOs', 'arm E4k: x'])
       expect(re.test(t), t).toBe(false);
     // Report-only on that entry alone; the plain entries keep no grep and no stress (their @nightly set, blocking).
-    expect(yml).toContain("continue-on-error: ${{ matrix.stress == '1' }}");
+    expect(yml).toContain(`continue-on-error: ${EXPR} matrix.stress == '1' }}`);
     for (const e of all.filter((x) => x.hub !== 'no-lo-4k-stress')) {
       expect(e.grep, e.hub).toBeUndefined();
       expect(e.stress, e.hub).toBeUndefined();
     }
     // The arms' switches come from the entry (empty, so off, elsewhere), and both the list and the run use its grep.
     for (const v of ['ARMS_MOVING', 'ARMS_WORDART', 'ARMS_SHARED'])
-      expect(yml).toContain(`${v}: \${{ matrix.stress }}`);
-    expect(yml.split("--grep '${{ matrix.grep || '@nightly(\\s|$)' }}'").length - 1).toBe(2);
+      expect(yml).toContain(`${v}: ${EXPR} matrix.stress }}`);
+    expect(yml.split(`--grep '${EXPR} matrix.grep || '@nightly(\\s|$)' }}'`).length - 1).toBe(2);
   });
 });
