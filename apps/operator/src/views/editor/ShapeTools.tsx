@@ -288,6 +288,8 @@ export function ShapeGallery({ mode, onPick, onPreview, current, row, disabled }
                 n++;
                 const i = n;
                 const name = shapeLabel(id);
+                // A recent tile repeats one below: its own name keeps every tile's name unique.
+                const aria = s.id === 'recent' ? `Recent: ${name}` : name;
                 return (
                   <button
                     key={`${s.id}:${id}`}
@@ -299,7 +301,7 @@ export function ShapeGallery({ mode, onPick, onPreview, current, row, disabled }
                     tabIndex={i === at ? 0 : -1}
                     className={`shp-tile${current === id ? ' on' : ''}`}
                     data-shape-tile={id}
-                    aria-label={name}
+                    aria-label={aria}
                     aria-pressed={mode === 'insert' ? undefined : current === id}
                     title={coarse ? undefined : name}
                     disabled={disabled}
