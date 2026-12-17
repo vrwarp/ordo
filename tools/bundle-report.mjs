@@ -68,6 +68,8 @@ const LABELS = [
   ['packages/importers/src/pptx-client.ts', 'importer'],
   ['packages/renderer/src/table/draw.ts', 'table drawer'],
   ['packages/renderer/src/decor/draw.ts', 'decor drawer'],
+  ['packages/renderer/src/chart/draw.ts', 'chart drawer'],
+  ['packages/renderer/src/chart/layout.ts', 'chart core'],
   ['packages/renderer/src/decor/files.ts', 'decor files'],
   ['src/views/editor/EditorView.tsx', 'editor'],
   ['src/views/live/LiveView.tsx', 'live view'],
@@ -146,6 +148,23 @@ function warpViolations(assets, js) {
   return out;
 }
 
+/**
+ * Track K: the chart core (`chartcore`: packages/renderer/src/chart/format.ts and layout.ts) in more than one file, or
+ * its file importing any chunk (then its bytes depend on the host build and Vite writes one copy per build).
+ */
+const CHART_CORE = ['packages/renderer/src/chart/format.ts', 'packages/renderer/src/chart/layout.ts'];
+function chartViolations(assets, js) {
+  const out = [];
+  const files = js
+    .filter((f) => sourcesOf(assets, f).some((s) => CHART_CORE.some((c) => s.endsWith(c))))
+    .sort();
+  if (files.length > 1) out.push(`the chart core is built ${files.length} times: ${files.join(', ')}`);
+  for (const f of files)
+    for (const i of anyImports(readFileSync(join(assets, f), 'utf8')))
+      out.push(`${f}: the chart core imports ${i}`);
+  return out;
+}
+
 function reportApp(name) {
   const dist = join(root, 'apps', name, 'dist');
   const html = join(dist, 'index.html');
@@ -207,6 +226,7 @@ function reportApp(name) {
   // core chunk `warpcore` (vite.config.ts manualChunks); self-contained, it has the same bytes in every Rollup
   // build and Vite writes it once. 0.14.0 built it three times (79 kB of the regular total).
   r.warpViolations = warpViolations(assets, js);
+  r.chartViolations = chartViolations(assets, js);
 
   // The first load on the build: no page B2 moved out (pageSets.ts INITIAL_FORBIDDEN), whatever chunks Rollup
   // merged into the entry.
@@ -373,6 +393,14 @@ if (args.includes('--check')) {
         console.error(`bundle-report: warp code violation (built once, self-contained): ${v}`);
       failed = true;
     } else console.log('bundle-report: the warp code is built once');
+  }
+  const chart = report.operator?.chartViolations;
+  if (chart) {
+    if (chart.length) {
+      for (const v of chart)
+        console.error(`bundle-report: chart core violation (built once, self-contained): ${v}`);
+      failed = true;
+    } else console.log('bundle-report: the chart core is built once');
   }
   const compact = report.operator?.compact;
   if (base.compact && compact) {

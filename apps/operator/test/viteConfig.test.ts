@@ -76,3 +76,42 @@ describe('the warp core chunk', () => {
     expect(warpcoreMapPath(rel, '/r/apps/operator/assets/notwarpcore-!~{003}~.js.map')).toBe(rel);
   });
 });
+
+/*
+ * Track K: the chart drawer is loaded per kind in the page build and in each worker build that draws (bake, thumbs),
+ * so Rollup built its code once per build (four copies of 13.7 kB in the regular total). Its pure part (number formats
+ * and layout, `chart/format.ts`, `chart/layout.ts`: no runtime import outside the pair) goes in one named chunk
+ * `chartcore` that has the same bytes in every build, so Vite writes it once; the drawing glue stays per build.
+ */
+describe('the chart core chunk', () => {
+  const pageOutput = config.build?.rollupOptions?.output;
+  const page = Array.isArray(pageOutput) ? undefined : pageOutput?.manualChunks;
+  const drawer = '/home/u/ordo/packages/renderer/src/chart/index.ts';
+  const call = (id: string, graph: string[] = [drawer]) =>
+    typeof page === 'function'
+      ? page(id, { getModuleInfo: () => null, getModuleIds: () => graph[Symbol.iterator]() })
+      : 'not a function';
+  const root = '/home/u/ordo/packages/renderer/src';
+
+  it('holds the chart core modules and nothing else', () => {
+    expect(call(`${root}/chart/format.ts`)).toBe('chartcore');
+    expect(call(`${root}/chart/layout.ts`)).toBe('chartcore');
+    expect(call('C:\\ordo\\packages\\renderer\\src\\chart\\layout.ts')).toBe('chartcore');
+    for (const other of [
+      `${root}/chart/draw.ts`,
+      `${root}/chart/index.ts`,
+      `${root}/chart/loader.ts`,
+      `${root}/shape.ts`,
+    ])
+      expect(call(other)).toBeUndefined();
+  });
+
+  it('names no chunk in a build whose graph has no chart drawer', () => {
+    expect(call(`${root}/chart/layout.ts`, [`${root}/index.ts`])).toBeUndefined();
+  });
+
+  it('gives a worker build’s chart core map the page build’s paths', () => {
+    const rel = '../../../packages/renderer/src/chart/layout.ts';
+    expect(warpcoreMapPath(rel, '/r/apps/operator/assets/chartcore-!~{004}~.js.map')).toBe(`../${rel}`);
+  });
+});

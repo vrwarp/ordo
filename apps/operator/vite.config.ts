@@ -38,6 +38,12 @@ const WARP_CORE = [
   'text/warp-outline.ts',
 ];
 
+/**
+ * The chart drawer's core modules (track K: packages/renderer/src/chart, no runtime import outside the set,
+ * `chart/core.test.ts`), named `chartcore` in every build whose graph has the chart drawer.
+ */
+const CHART_CORE = ['chart/format.ts', 'chart/layout.ts'];
+
 /** Whether a module id (any OS) is the renderer module `m` (a path under packages/renderer/src). */
 const isRenderer = (id: string, m: string) => id.replaceAll('\\', '/').endsWith(`packages/renderer/src/${m}`);
 
@@ -53,6 +59,11 @@ export function manualChunks(
   id: string,
   meta?: { getModuleIds(): IterableIterator<string> },
 ): string | undefined {
+  // Track K: the chart drawer's pure core (numbers and layout), the same way: one file for every build.
+  if (CHART_CORE.some((m) => isRenderer(id, m))) {
+    if (meta && ![...meta.getModuleIds()].some((m) => isRenderer(m, 'chart/index.ts'))) return undefined;
+    return 'chartcore';
+  }
   if (!WARP_CORE.some((m) => isRenderer(id, m))) return undefined;
   if (meta && ![...meta.getModuleIds()].some((m) => isRenderer(m, 'text/warp.ts'))) return undefined;
   return 'warpcore';
@@ -65,7 +76,7 @@ export function manualChunks(
  * (Rollup passes the map's path with the hash still a placeholder: `warpcore-!~{002}~.js.map`.)
  */
 export function warpcoreMapPath(relative: string, mapPath: string): string {
-  return /(?:^|[\\/])warpcore-[^\\/]+\.js\.map$/.test(mapPath) ? `../${relative}` : relative;
+  return /(?:^|[\\/])(?:warpcore|chartcore)-[^\\/]+\.js\.map$/.test(mapPath) ? `../${relative}` : relative;
 }
 
 export default defineConfig({
