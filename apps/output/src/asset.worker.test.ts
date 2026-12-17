@@ -1830,6 +1830,9 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     replies.length = 0;
     const key = 'sl|g-rearm';
     const before = unitWork();
+    // Units an earlier case of this file made are cached (a shared geometry): only the others are made here.
+    const unmade = units.filter((u) => !unitReady(u)).length;
+    expect(unmade).toBeGreaterThanOrEqual(1);
     let atCancel = -1;
     clock.at = {
       t: 120,
@@ -1852,7 +1855,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     expect(after.every((r) => r.msg.role === 'armed')).toBe(true);
     expect(unitCopies(after.at(-1)!.msg.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
     // The cancelled job's units are kept for the new one: each unit made once.
-    expect(unitWork().made - before.made).toBe(units.length);
+    expect(unitWork().made - before.made).toBe(unmade);
     // One done (the new job's), nothing left late.
     expect((replies.find((r) => r.t === 'done') as { unitsLeft?: number }).unitsLeft ?? 0).toBe(0);
   });
