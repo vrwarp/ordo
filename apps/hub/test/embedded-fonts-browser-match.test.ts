@@ -13,7 +13,7 @@ import { eotTask } from '@ordo/importers/fonts/eot.ts';
 import { browserEmbeddedFaces } from '@ordo/importers/pptx-embedded.ts';
 import { BoundedZip, zipSource } from '@ordo/importers/zip-bounded.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { embeddedFontDeck } from '../../../e2e/pptxdecks.ts';
+import { embeddedFontDeck, embeddedTableDeck } from '../../../e2e/pptxdecks.ts';
 import { embeddedFontsConfig } from '../src/config.ts';
 import { EOT_LIMITS } from '../src/fonts/eot.ts';
 import { cpuPool } from '../src/pool.ts';
@@ -96,8 +96,12 @@ describe.skipIf(!existsSync(MONO))('the browser decodes the faces the hub decode
     );
   });
 
-  it('the e2e embedded font deck', async () => {
+  it('the e2e embedded font deck (B3)', async () => {
     expect(await match(hub, embeddedFontDeck(join(dir, 'e2e')))).toEqual({ faces: 1, refused: 0 });
+  });
+
+  it('the e2e embedded table deck (C4)', async () => {
+    expect(await match(hub, embeddedTableDeck(join(dir, 'e2e-table')))).toEqual({ faces: 1, refused: 0 });
   });
 
   it('a deck carrying every test variant, one typeface each (refusals included)', async () => {

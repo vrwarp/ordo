@@ -1604,3 +1604,54 @@ export function embeddedFontDeck(dir: string): string {
   parts.set('ppt/fonts/font1.fntdata', eotOf(new Uint8Array(readFileSync(e.file)), e.family));
   return zip(parts, join(dir, 'Embedded font.pptx'));
 }
+
+/**
+ * C4 (track B): one slide on white with a 2×2 table whose cells wrap the same words in the deck's embedded face
+ * (`EMBEDDED_FONT.family`, DejaVu Sans Mono wrapped as EOT in `ppt/fonts/font1.fntdata`, listed in
+ * `p:embeddedFontLst`). Monospace and the default face wrap the cells to different row heights, so a parse that
+ * measured without the face stores another table: the browser's parse must decode the face to match the hub's.
+ */
+export function embeddedTableDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const e = EMBEDDED_FONT;
+  const words = 'iiii mmmm iiii mmmm iiii mmmm iiii mmmm iiii mmmm iiii';
+  const cell = () =>
+    tc(words, { rPr: 'sz="2400"', rPrChildren: `${solid('000000')}<a:latin typeface="${e.family}"/>` });
+  const parts = buildDeck({
+    slides: [
+      {
+        bg: solidBg('FFFFFF'),
+        shapes: tableFrame({
+          id: 4,
+          x: 1 * IN,
+          y: 1 * IN,
+          cols: [5 * IN, 5 * IN],
+          rows: [
+            { h: IN / 2, cells: [cell(), cell()] },
+            { h: IN / 2, cells: [cell(), cell()] },
+          ],
+        }),
+      },
+    ],
+  });
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const edit = (k: string, f: (s: string) => string) => parts.set(k, enc.encode(f(dec.decode(parts.get(k)))));
+  edit('ppt/presentation.xml', (x) =>
+    x.replace(
+      /(<p:sldSz)/,
+      `<p:embeddedFontLst><p:embeddedFont><p:font typeface="${e.family}"/><p:regular r:id="rId900"/></p:embeddedFont></p:embeddedFontLst>$1`,
+    ),
+  );
+  edit('ppt/_rels/presentation.xml.rels', (x) =>
+    x.replace(
+      '</Relationships>',
+      `<Relationship Id="rId900" Type="${NS_R}/font" Target="fonts/font1.fntdata"/></Relationships>`,
+    ),
+  );
+  edit('[Content_Types].xml', (x) =>
+    x.replace('</Types>', '<Default Extension="fntdata" ContentType="application/x-fontdata"/></Types>'),
+  );
+  parts.set('ppt/fonts/font1.fntdata', eotOf(new Uint8Array(readFileSync(e.file)), e.family));
+  return zip(parts, join(dir, 'Embedded table.pptx'));
+}
