@@ -9,6 +9,7 @@ import {
 import {
   type AssetJob,
   type AssetToMain,
+  type AssetLiveRole,
   type AssetToRender,
   type FromAsset,
   type ToAsset,
@@ -281,9 +282,17 @@ const link: {
   },
   close: () => undefined,
 };
+/**
+ * Track G (deepen C2): the render port's messages in order, `content <key>` and `liveRole <key>` (a stand-in a GO took
+ * after it was sent, `AssetLiveRole`); the `liveRole` messages are kept out of `rendered`.
+ */
+const renderOrder: string[] = [];
 const render = {
-  postMessage: (msg: AssetToRender, transfer: unknown[]) =>
-    rendered.push({ msg, transfer, made: unitWork().made, steps: unitWork().steps, paints, at: clock.t }),
+  postMessage: (msg: AssetToRender | AssetLiveRole, transfer: unknown[]) => {
+    renderOrder.push(`${msg.t} ${msg.key}`);
+    if (msg.t === 'liveRole') return;
+    rendered.push({ msg, transfer, made: unitWork().made, steps: unitWork().steps, paints, at: clock.t });
+  },
   close: () => undefined,
 };
 
@@ -1746,6 +1755,48 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
       .flatMap((r) => r.keys);
     expect([...reported].sort()).toEqual(units.map((u) => u.key).sort());
     for (const u of units) expect(unitReady(u)).toBeDefined();
+  });
+
+  it("track G (deepen C2): a GO after the stand-in was sent makes it the live cue's on the render worker (liveRole), before any later content", async () => {
+    const s = busy('g-role', 38.375);
+    timed(60);
+    rendered.length = 0;
+    replies.length = 0;
+    renderOrder.length = 0;
+    const key = 'sl|g-role';
+    const next = slideJob({
+      slide: { id: 'g-role-next', objects: [] },
+      images: {},
+      video: undefined,
+      key: 'sl|g-role-next',
+    });
+    clock.at = {
+      t: 300,
+      fn: () => {
+        expect(renderOrder).toEqual([`content ${key}`]);
+        // The GO: the link hurries the cue's job, then arms the next cue.
+        send({ t: 'hurry', keys: [key] });
+        send({ t: 'job', job: next, role: 'armed' });
+      },
+    };
+    send({ t: 'job', job: slideJob({ slide: s, images: {}, video: undefined, key }), role: 'armed' });
+    await vi.waitFor(() => expect(replies.filter((r) => r.t === 'done')).toHaveLength(2));
+    expect(renderOrder).toEqual([`content ${key}`, `liveRole ${key}`, 'content sl|g-role-next']);
+    // A warm arm sends no stand-in (one content): a GO to it sends no liveRole (its flip takes the armed content).
+    renderOrder.length = 0;
+    rendered.length = 0;
+    replies.length = 0;
+    clock.at = undefined;
+    const w = busy('g-role-warm', 44.125);
+    send({ t: 'warm', warm: { key: 'wm|g-role-warm', slide: w, look: LOOK_MAIN, images: {} } });
+    await vi.waitFor(() => expect(replies.filter((r) => r.t === 'warmed')).toHaveLength(1));
+    const { msg } = await runAs(
+      slideJob({ slide: w, images: {}, video: undefined, key: 'sl|g-role-warm' }),
+      'armed',
+    );
+    send({ t: 'hurry', keys: ['sl|g-role-warm'] });
+    expect(msg?.role).toBe('armed');
+    expect(renderOrder.filter((o) => o.startsWith('liveRole'))).toEqual([]);
   });
 
   it('track G: a cancel after the stand-in sends nothing more for the key (no full copy, no done, no late job)', async () => {

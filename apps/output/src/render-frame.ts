@@ -1,5 +1,5 @@
-import type { AssetToRender } from '@ordo/renderer/messages.ts';
-import { SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
+import type { AssetLiveRole, AssetToRender } from '@ordo/renderer/messages.ts';
+import { type LayerStack, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 
 /**
  * The render worker's frame loop glue (moved out of render.worker.ts for a unit test, O55): every engine frame is
@@ -49,6 +49,23 @@ export function frameLoop(
     engineFrame = cb;
     return rafNative(afterEngineFrame);
   };
+}
+
+/**
+ * Track G (deepen C2): a stand-in a GO took after it was sent (`AssetLiveRole`, the asset port): the layer's armed or
+ * queued content of that key gets the live role (`LayerStack.takeLive`); before the engine runs, an offer of that layer
+ * and key still waiting (`early`, offered in order later) carries it instead.
+ */
+export function assetLiveRole(
+  a: AssetLiveRole,
+  engine: { readonly layers: readonly LayerStack<ImageBitmap>[] } | null,
+  early: readonly { layer: number; c: StackContent<ImageBitmap> }[],
+): void {
+  if (engine) {
+    engine.layers[a.layer]?.takeLive(a.key);
+    return;
+  }
+  for (const o of early) if (o.layer === a.layer && o.c.key === a.key) o.c.role = 'live';
 }
 
 /**

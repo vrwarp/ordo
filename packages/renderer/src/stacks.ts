@@ -438,6 +438,18 @@ export class LayerStack<B> {
     this.dirty = true;
   }
 
+  /**
+   * Track G (deepen C2; `armQueue`): `key`'s content, offered armed (the next cue's stand-in, sent at its arm), was taken
+   * by a GO after it was sent (`AssetLiveRole` from the asset port): held in the armed stack or the queue, it gets the
+   * live role, so no armed newcomer evicts it before its flip, whichever port delivers first (O84). Content not held
+   * (let go, cancelled) or already live is left as it is; a later flip to another key spends the role (`requestFlip`).
+   */
+  takeLive(key: string): void {
+    if (!this.armQueue || key === '') return;
+    if (this.armedStack.key === key) this.armedStack.liveRole = true;
+    else if (this.hasQueued && this.queued.key === key) this.queued.liveRole = true;
+  }
+
   /** Let an offered newcomer go (closed, not held) and mark the layer dirty, so a held report shows it is not held. */
   private letGo(c: StackContent<B>): void {
     if (c.bitmap) this.free(c.bitmap);

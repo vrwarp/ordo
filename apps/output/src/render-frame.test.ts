@@ -5,7 +5,7 @@ import { FlipRing } from '@ordo/renderer/ring.ts';
 import { LAYER_INDEX, SRC_BITMAP } from '@ordo/renderer/stacks.ts';
 import { describe, expect, it } from 'vitest';
 import type { AssetToRender } from '@ordo/renderer/messages.ts';
-import { assetContent, frameLoop } from './render-frame.ts';
+import { assetContent, assetLiveRole, frameLoop } from './render-frame.ts';
 import { NullCanvas, NullCompositor } from './render-side.real.test-util.ts';
 
 /**
@@ -166,5 +166,36 @@ describe('render worker: content carries its role (O84, Q198)', () => {
     expect(r.e.layers[SLIDE]!.lateFlips, 'not late').toBe(late);
     // Kept: armed once the flip took G, so the next GO needs no new draw.
     expect(r.e.heldKeys()[SLIDE]).toEqual({ live: 'G', armed: 'N', queued: '' });
+  });
+
+  it("track G (deepen C2): a stand-in a GO took (liveRole on the asset port) is not evicted by the next cue's content before the GO's flip; before the engine, the waiting offer takes it", async () => {
+    const r = await rig();
+    r.frames(2);
+    r.cf.offer(SLIDE, assetContent(drawn('L', 'live')), r.clock.t);
+    r.e.flip(SLIDE, 'L', r.clock.t, 0);
+    r.frames(2);
+    // The asset port: N's stand-in (armed), N taken by its GO, the next cue's M; the link port's flip comes last.
+    r.cf.offer(SLIDE, assetContent(drawn('N', 'armed')), r.clock.t);
+    assetLiveRole({ t: 'liveRole', layer: SLIDE, key: 'N' }, r.e, []);
+    r.cf.offer(SLIDE, assetContent(drawn('M', 'armed')), r.clock.t);
+    expect(r.e.layers[SLIDE]!.heldKeys()).toEqual({ live: 'L', armed: 'N', queued: 'M' });
+    const late = r.e.layers[SLIDE]!.lateFlips;
+    const at = r.clock.t + FRAME_MS;
+    r.e.flip(SLIDE, 'N', at, 0);
+    r.cf.baseFlip(SLIDE, 'N', at, 8);
+    r.frames();
+    expect(r.e.layers[SLIDE]!.liveStack.key, 'the GO is drawn on its frame').toBe('N');
+    expect(r.e.layers[SLIDE]!.lateFlips).toBe(late);
+    expect(r.e.heldKeys()[SLIDE]).toEqual({ live: 'N', armed: 'M', queued: '' });
+    // No engine yet (offers wait): the waiting offer of that layer and key takes the live role; others keep theirs.
+    const early = [
+      { layer: SLIDE, c: assetContent(drawn('N', 'armed')) },
+      { layer: SLIDE + 1, c: assetContent(drawn('N', 'armed')) },
+      { layer: SLIDE, c: assetContent(drawn('M', 'armed')) },
+    ];
+    assetLiveRole({ t: 'liveRole', layer: SLIDE, key: 'N' }, null, early);
+    expect(early.map((o) => o.c.role)).toEqual(['live', 'armed', 'armed']);
+    // An unknown layer is ignored.
+    assetLiveRole({ t: 'liveRole', layer: 99, key: 'N' }, r.e, []);
   });
 });
