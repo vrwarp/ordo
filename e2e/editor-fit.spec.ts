@@ -15,6 +15,7 @@ import {
   openSlide,
   type PresentationRec,
   slidesOf,
+  insertRectangle,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -132,11 +133,7 @@ test('the paint picker on None leaves the main thread idle; a dragged gradient p
   const p = await importDeck(a, deck);
   await openEditor(page, PORT, p.id);
   await openSlide(page, 2);
-  await page
-    .getByRole('group', { name: 'Insert onto slide' })
-    .getByRole('button', { name: 'Shape', exact: true })
-    .click();
-  await page.getByRole('dialog', { name: 'Shape' }).getByRole('gridcell', { name: 'Rectangle' }).click();
+  await insertRectangle(page);
   const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });
   await fbar.getByRole('button', { name: 'Shape fill' }).click();
   const pop = page.getByRole('dialog', { name: 'Paint picker' });

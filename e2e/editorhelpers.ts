@@ -411,3 +411,21 @@ export async function saveAndReload(page: Page, a: APIRequestContext, id: string
   expect(after, 'after a reload the editor holds the stored presentation exactly').toEqual(saved);
   return saved;
 }
+
+/**
+ * Insert a rectangle from the desktop insert island (track I): its Shape gallery, or, when the island has folded
+ * Shape into More… on a narrow window, the Insert panel's Shape tile.
+ */
+export async function insertRectangle(page: Page): Promise<void> {
+  const island = page.getByRole('group', { name: 'Insert onto slide' });
+  const shape = island.getByRole('button', { name: 'Shape', exact: true });
+  if (await shape.isVisible()) {
+    await shape.click();
+    await page.getByRole('dialog', { name: 'Shape' }).getByRole('gridcell', { name: 'Rectangle' }).click();
+    return;
+  }
+  await island.getByRole('button', { name: 'More…' }).click();
+  const panel = page.getByRole('dialog', { name: 'Insert' });
+  await panel.locator('[data-insert-tile="shape"]').click();
+  await panel.getByRole('gridcell', { name: 'Rectangle' }).click();
+}
