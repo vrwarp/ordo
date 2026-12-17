@@ -57,6 +57,8 @@ import {
   nameShapeFiles,
   storedShapeFileOf,
 } from './pptx-geoms.ts';
+import { type BrowserFace, browserEmbeddedFaces, type FaceDecode } from './pptx-embedded.ts';
+import { deckFaceNeeds, type FaceFile } from './pptx-faces.ts';
 import { withoutFiles } from './pptx-ladder.ts';
 import { clearExifOrientation, pictureHeader } from './pptx-pictures.ts';
 import { ImportLog, logSafe } from './pptx-report.ts';
@@ -130,7 +132,18 @@ export type PptxClientOptions = {
    * families a deck with a table names, `pptx-faces.ts` `loadDeckFaces`); takes the place of `fontFace`. A
    * throw fails the parse (the deck then goes to the hub).
    */
-  loadFaces?: (parts: ReadonlyMap<string, Uint8Array>) => Promise<FaceSource | undefined>;
+  loadFaces?: (
+    parts: ReadonlyMap<string, Uint8Array>,
+    /** C4: the deck's embedded faces a table needs (decoded here), to measure with ahead of the library's. */
+    deckFaces?: readonly FaceFile[],
+  ) => Promise<FaceSource | undefined>;
+  /**
+   * C4 (track B, ORDO_BROWSER_FONTS): decode the deck's embedded faces as the hub does (`pptx-embedded.ts`, `decode` the
+   * operator's font decode worker), measure its tables with them ahead of the library's, and name them in the scene
+   * (`embeddedFaces`). A passing failure fails the parse (`EmbeddedFontsAbandoned`: the deck goes to the hub). Absent:
+   * the parse of before, no `embeddedFaces`.
+   */
+  embeddedFonts?: { decode: FaceDecode; budgetMs?: number };
   /** Stops the parse between its steps (the operator's deadline also terminates the worker). */
   signal?: AbortSignal;
 };
@@ -185,6 +198,12 @@ export type PptxClientScene = {
    * the pictures of such shapes itself does not use the scene (`clientScene.ts`); one that cannot takes it as it is. Never a recipe.
    */
   rasterCandidates?: number;
+  /**
+   * C4 (track B): the deck's embedded faces this parse decoded and measured with (`PptxClientOptions.embeddedFonts`),
+   * each named by its sha256; absent without the option. The hub keeps the scene only when they are exactly the faces
+   * it decoded itself (`clientScene.ts`); their bytes are never uploaded.
+   */
+  embeddedFaces?: Omit<BrowserFace, 'ttf'>[];
 };
 
 /** A client parse: the scene, and what the assembly reads beside it. */
@@ -421,6 +440,26 @@ export async function parsePptxScene(
   checkAborted(signal);
   onProgress?.(0.15);
 
+  // 1b. C4: the deck's embedded faces, decoded as the hub decodes them (before the scan, as the hub's import does).
+  let embedded: BrowserFace[] | undefined;
+  if (options.embeddedFonts) {
+    const needs = deckFaceNeeds(parts);
+    const want = new Set([...(needs ?? [])].map((f) => f.trim().toLowerCase()));
+    embedded = (
+      await browserEmbeddedFaces(zip, parts, options.embeddedFonts.decode, {
+        keepTtf: (family) => want.has(family.trim().toLowerCase()),
+        ...(signal ? { signal } : {}),
+        ...(options.embeddedFonts.budgetMs !== undefined ? { budgetMs: options.embeddedFonts.budgetMs } : {}),
+      })
+    ).faces;
+    checkAborted(signal);
+  }
+  const deckFaces: FaceFile[] = (embedded ?? []).flatMap((f) =>
+    f.ttf
+      ? [{ family: f.family, weight: f.weight, italic: f.style === 'italic', url: '', bytes: f.ttf }]
+      : [],
+  );
+
   // 2a. The deck facts and the scan, as the hub's first pool call.
   const withLo = options.libreoffice !== false;
   // Q24.b: heavy, eligible slides kept whole, as the hub's pool task parses them (`wholeParse`).
@@ -466,7 +505,10 @@ export async function parsePptxScene(
   onProgress?.(0.4);
 
   // 2c. Every slide, with the library's faces.
-  const fontFace = options.loadFaces ? await options.loadFaces(parts) : options.fontFace;
+  const fontFace = options.loadFaces
+    ? await options.loadFaces(parts, ...(options.embeddedFonts ? [deckFaces] : []))
+    : options.fontFace;
+  deckFaces.length = 0;
   checkAborted(signal);
   const result = convertDeck(parts, {
     ...base,
@@ -520,6 +562,7 @@ export async function parsePptxScene(
     ...(whole ? { wholeSlides: true as const } : {}),
     ...(anchored ? { wholeAnchored: true as const } : {}),
     ...(candidates > 0 ? { rasterCandidates: Math.min(100_000, candidates) } : {}),
+    ...(embedded ? { embeddedFaces: embedded.map(({ ttf: _ttf, ...f }) => f) } : {}),
   };
   onProgress?.(1);
   return { scene, zip, sizes, ms: performance.now() - t0 };

@@ -49,6 +49,8 @@ export const COMPACT_FORBIDDEN: readonly string[] = [
   'workers/videoTranscode.worker.ts',
   'services/videoTranscode.ts',
   'mediabunny',
+  // C4: the embedded-font decoder (the font decode worker's only code): a phone never imports PowerPoint.
+  'packages/importers/src/fonts/',
 ];
 
 /**
@@ -73,6 +75,8 @@ export const INITIAL_FORBIDDEN: readonly string[] = [
   'lib/pictureWords.ts',
   'views/editor/PictureCard.tsx',
   'components/PictureSlot.tsx',
+  // C4: the embedded-font decoder belongs to the font decode worker only.
+  'packages/importers/src/fonts/',
 ];
 
 /** A source map's source without its leading `./` and `../` (and a virtual module's NUL). */
