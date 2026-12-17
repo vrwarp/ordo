@@ -77,6 +77,7 @@ import {
   usedPlaceholders,
   wholeSlidesFor,
 } from '@ordo/importers/pptx-core.ts';
+import { embeddedFaceKey } from '@ordo/importers/fonts/keys.ts';
 import { withoutFiles } from '@ordo/importers/pptx-ladder.ts';
 import type { RasterCounts } from '@ordo/importers/pptx-raster.ts';
 import { ImportLog } from '@ordo/importers/pptx-report.ts';
@@ -93,6 +94,7 @@ import { RASTER_RECIPE_BYTES } from '@ordo/pptx-scene/raster.ts';
 import type { EmittedRasterInfo, RegisteredRaster } from '@ordo/pptx-scene/raster-emit.ts';
 import { relsPartOf } from '@ordo/pptx-scene/opc.ts';
 import type { Job } from '@ordo/protocol';
+import { browserFontsOn } from '../config.ts';
 import { errorMessage } from '../errors.ts';
 import { type JobCtx, JobDeferred, type JobHandler } from '../jobs.ts';
 import { baseName } from '../media/service.ts';
@@ -767,12 +769,15 @@ class NativeImport {
     if (this.embeddedOn) this.scopedFaces = await this.embeddedFaces(deck, scratch);
 
     if (ctx.payload.sceneHash) {
+      // C4 (ORDO_BROWSER_FONTS): the keys of the faces this import measures with (those it decoded, and those an
+      // earlier import stored that a passing failure kept): the scene is used only when it names exactly these.
+      const embedded = browserFontsOn(this.deps.cfg) ? embeddedKeys(this.scopedFaces) : undefined;
       // A browser's scene was measured without this deck's embedded faces: the hub parses the deck itself.
-      if (this.scopedFaces.length) {
+      if (this.scopedFaces.length && !embedded) {
         ctx.log('the scene parsed in the browser was not used (embedded fonts): parsed here');
         this.log.add('info', 'the scene parsed in the browser was not used: the hub parsed the deck');
       } else {
-        const fromClient = await this.stepsFromClientScene(deck, scratch, ctx.payload.sceneHash);
+        const fromClient = await this.stepsFromClientScene(deck, scratch, ctx.payload.sceneHash, embedded);
         if (fromClient) return fromClient;
       }
     }
@@ -873,6 +878,7 @@ class NativeImport {
     deck: string,
     scratch: string,
     sceneHash: string,
+    embedded?: string[],
   ): Promise<NativeBuild | undefined> {
     const { ctx } = this;
     const sf = this.deps.lib.getFile(sceneHash);
@@ -893,6 +899,7 @@ class NativeImport {
           ...(this.whole && this.anchored ? { wholeAnchored: true } : {}),
           ...(this.maker !== 'off' ? { rasters: true } : {}),
           ...(only.length ? { systemOnlyScripts: only } : {}),
+          ...(embedded ? { embedded } : {}),
         },
         { signal: ctx.signal },
       );
@@ -907,6 +914,7 @@ class NativeImport {
     }
     const raw = checked.scene;
     ctx.log('the deck was parsed in the browser: the hub checked its scene and builds from it');
+    if (embedded?.length) ctx.log(`${embedded.length} embedded face(s) matched`);
 
     for (const path of raw.oversized ?? [])
       this.warn('part', `${logSafe(path)} is over ${PPTX_LIMITS.xmlPartBytes / 1024 ** 2} MB: not read`);
@@ -1993,4 +2001,26 @@ async function head(file: string, n: number): Promise<Uint8Array> {
   } finally {
     await fh.close();
   }
+}
+
+/**
+ * C4: the keys (`embeddedFaceKey`) of the embedded faces an import measures with, or undefined when one has no
+ * `embed` (not written by the embedded-font import): the scene is then refused as before.
+ */
+function embeddedKeys(faces: readonly Font[]): string[] | undefined {
+  const out: string[] = [];
+  for (const f of faces) {
+    if (!f.embed) return undefined;
+    out.push(
+      embeddedFaceKey({
+        family: f.family,
+        weight: f.weight,
+        style: f.style,
+        hash: f.file.hash,
+        fsType: f.embed.fsType,
+        subset: f.embed.subset,
+      }),
+    );
+  }
+  return out.sort();
 }

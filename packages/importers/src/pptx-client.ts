@@ -58,7 +58,7 @@ import {
   storedShapeFileOf,
 } from './pptx-geoms.ts';
 import { type BrowserFace, browserEmbeddedFaces, type FaceDecode } from './pptx-embedded.ts';
-import { deckFaceNeeds, type FaceFile } from './pptx-faces.ts';
+import { deckFaceNeeds, type FaceFile, loadDeckFaces } from './pptx-faces.ts';
 import { withoutFiles } from './pptx-ladder.ts';
 import { clearExifOrientation, pictureHeader } from './pptx-pictures.ts';
 import { ImportLog, logSafe } from './pptx-report.ts';
@@ -418,6 +418,14 @@ async function clipHead(zip: BoundedZip, part: string): Promise<Uint8Array> {
   return size > head.length ? zip.head(part, size) : head;
 }
 
+/** C4: a face source that answers from the deck's faces first, then from `then` (its script faces are `then`'s). */
+function deckFirst(deck: FaceSource | undefined, then: FaceSource | undefined): FaceSource | undefined {
+  if (!deck || !then) return deck ?? then;
+  const both: FaceSource = (family, bold, italic) => deck(family, bold, italic) ?? then(family, bold, italic);
+  both.script = (code) => then.script?.(code) ?? deck.script?.(code);
+  return both;
+}
+
 /**
  * Parse a deck into the scene the hub builds version 1 from (see the module comment). Throws when the deck
  * cannot be read within the bounds: the caller uploads it without a scene and the hub parses it.
@@ -505,9 +513,13 @@ export async function parsePptxScene(
   onProgress?.(0.4);
 
   // 2c. Every slide, with the library's faces.
+  // C4: the deck's faces ahead of the library's (the import worker's `loadFaces` lists them first; a caller with a
+  // fixed `fontFace`, the harness or a test, gets them tried first, then its faces).
   const fontFace = options.loadFaces
     ? await options.loadFaces(parts, ...(options.embeddedFonts ? [deckFaces] : []))
-    : options.fontFace;
+    : deckFaces.length
+      ? deckFirst(await loadDeckFaces(parts, deckFaces, async () => undefined), options.fontFace)
+      : options.fontFace;
   deckFaces.length = 0;
   checkAborted(signal);
   const result = convertDeck(parts, {

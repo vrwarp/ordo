@@ -5,9 +5,11 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parsePptxScene, type PptxClientScene } from '@ordo/importers';
+import { eotTask } from '@ordo/importers/fonts/eot.ts';
 import JSZip from 'jszip';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { embeddedFontsConfig } from '../src/config.ts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { browserFontsConfig, embeddedFontsConfig } from '../src/config.ts';
+import { cpuPool } from '../src/pool.ts';
 import type { PptxNativeResult } from '../src/pptx/shared.ts';
 import { type DeckFace, embeddedFontsDeck } from './embeddedDecks.ts';
 import { writeEot } from './eotFixture.ts';
@@ -75,3 +77,108 @@ describe.skipIf(!existsSync(MONO))('a browser scene for a deck with embedded fac
     expect(log).toMatch(/the hub checked its scene/);
   });
 });
+
+/** The browser's parse with the deck's faces decoded (the shared decoder in place of the font decode worker). */
+async function browserScene(parts: Map<string, Uint8Array>): Promise<PptxClientScene> {
+  return (
+    await parsePptxScene(await zipped(parts), {
+      embeddedFonts: { decode: async (buf, part) => eotTask({ buf, part }) },
+    })
+  ).scene;
+}
+
+/** A presentation's slides as JSON, without what differs per import (ids, ULIDs such as the lyric object's, the digest). */
+function stored(hub: TestHub, presentationId: string): string {
+  const p = hub.lib.presentations.must(presentationId);
+  return JSON.stringify(
+    p.sections
+      .flatMap((sec) => sec.slides)
+      .map((sl) => ({
+        ...sl,
+        id: 'x',
+        pptx: { ...sl.pptx, digest: 'x' },
+        objects: sl.objects.map((o) => ({ ...o, id: 'x' })),
+      })),
+  ).replace(/"[0-9A-HJKMNP-TV-Z]{26}"/g, '"x"');
+}
+
+describe.skipIf(!existsSync(MONO))(
+  'ORDO_BROWSER_FONTS on: the hub keeps a scene whose faces are its own (C4)',
+  () => {
+    let hub: TestHub;
+    const dir = tempDir();
+    beforeAll(async () => {
+      hub = await startHub({
+        embeddedFonts: embeddedFontsConfig('on'),
+        browserFonts: browserFontsConfig('on'),
+      });
+    });
+    afterAll(async () => {
+      vi.restoreAllMocks();
+      await hub?.cleanup();
+    });
+
+    it('a matching scene is used, and stores what the hub’s own parse stores', async () => {
+      const parts = embeddedFontsDeck([monoFace()], { table: FAMILY });
+      const scene = await browserScene(parts);
+      expect(scene.embeddedFaces).toHaveLength(1);
+      const viaScene = await importWithScene(hub, dir, parts, scene);
+      expect(viaScene.log).toMatch(/the hub checked its scene/);
+      expect(viaScene.log).toMatch(/1 embedded face\(s\) matched/);
+      expect(viaScene.log).not.toMatch(/was not used/);
+      const own = await importWithScene(hub, dir, parts, undefined);
+      expect(own.log).not.toMatch(/the hub checked its scene/);
+      expect(stored(hub, viaScene.result.presentationId)).toBe(stored(hub, own.result.presentationId));
+      // The rows are the hub's own decode, scoped to each presentation.
+      const rows = hub.lib.scopedFonts(viaScene.result.presentationId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.file.hash).toBe(scene.embeddedFaces![0]!.hash);
+    });
+
+    it('the table is measured with the face: without it the browser’s rows differ (the match is not vacuous)', async () => {
+      const parts = embeddedFontsDeck([monoFace()], { table: FAMILY });
+      const withFaces = await browserScene(parts);
+      const plain = (await parsePptxScene(await zipped(parts))).scene;
+      const table = (s: PptxClientScene) =>
+        JSON.stringify(s.slides[0]!.slide.objects.find((o) => o.type === 'shape' && 'table' in o && o.table));
+      expect(table(withFaces)).not.toBe(table(plain));
+    });
+
+    it('an older tab (no faces named) is refused; the hub parses the deck', async () => {
+      const parts = embeddedFontsDeck([monoFace()], { table: FAMILY });
+      const scene = (await parsePptxScene(await zipped(parts))).scene;
+      const { log } = await importWithScene(hub, dir, parts, scene);
+      expect(log).toContain(
+        'the scene parsed in the browser was not used (its embedded faces are not the ones this hub decoded): parsed here',
+      );
+    });
+
+    it('a passing failure on the hub (its decode timed out) refuses the scene', async () => {
+      const parts = embeddedFontsDeck([monoFace()], { table: FAMILY });
+      const scene = await browserScene(parts);
+      const pool = cpuPool();
+      const real = pool.run.bind(pool);
+      const spy = vi
+        .spyOn(pool, 'run')
+        .mockImplementation(((kind: string, ...rest: unknown[]) =>
+          kind === 'eot'
+            ? Promise.reject(new Error('the pool task timed out'))
+            : (real as (...a: unknown[]) => Promise<unknown>)(kind, ...rest)) as typeof pool.run);
+      try {
+        const { log, result } = await importWithScene(hub, dir, parts, scene);
+        expect(log).toMatch(/not used: timeout/);
+        expect(log).toContain('its embedded faces are not the ones this hub decoded');
+        expect(hub.lib.scopedFonts(result.presentationId)).toEqual([]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('a deck without embedded faces keeps its scene (no faces on either side)', async () => {
+      const parts = embeddedFontsDeck([], { table: 'Arial' });
+      const { log } = await importWithScene(hub, dir, parts, await browserScene(parts));
+      expect(log).toMatch(/the hub checked its scene/);
+      expect(log).not.toMatch(/embedded face\(s\) matched/);
+    });
+  },
+);
