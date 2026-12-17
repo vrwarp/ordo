@@ -1,4 +1,4 @@
-import type { Rgba, SlideObject, TextObject, TextStyle } from '@ordo/domain';
+import type { Presentation, Rgba, Slide, SlideObject, TextObject, TextStyle, Theme } from '@ordo/domain';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { fileUrl } from '@ordo/client';
 import { drawTextObject } from '@ordo/renderer';
@@ -7,7 +7,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand';
 import { ColorPill, PaintPill } from '../../components/ColorPicker.tsx';
 import { rgbaCssString } from '../../components/colorMath.ts';
-import { useDeckSwatches } from '../../components/deckSwatches.ts';
+import { deckColorCounts, useDeckSwatches } from '../../components/deckSwatches.ts';
 import { isCoarsePointer } from '../../components/pointer.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -20,7 +20,8 @@ import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { gestureKey } from './history.ts';
 import { createFrameWriter, lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
-import { newWordArt, withWarp } from './ops/insert.ts';
+import { type InsertBackground, newWordArt, withWarp } from './ops/insert.ts';
+import { insertBackground } from './shapeInsert.ts';
 import { HOVER_PREVIEW_MS, PresetTiles } from './PresetTiles.tsx';
 import { textContrast } from './textContrast.ts';
 import {
@@ -212,11 +213,26 @@ export function TextLookTiles({
 
 // ---- the WordArt insert gallery ----------------------------------------------------------------------------
 
+/**
+ * The WordArt a tap on look `lookId` inserts on `slide` of `p`: the slide's background as the shape inserts read it
+ * (`insertBackground`: background media, an imported picture, a covering picture or background shape) and the
+ * colours the deck paints with, counted (`deckColorCounts`).
+ */
+export function wordArtFor(
+  theme: Theme,
+  lookId: TextLookId,
+  p: Presentation | undefined,
+  slide: Slide | undefined,
+): TextObject {
+  const bg: InsertBackground =
+    p && slide ? insertBackground(p, slide) : { kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } };
+  return newWordArt(theme, lookId, { cx: 960, cy: 540 }, bg, deckColorCounts(p));
+}
+
 /** The look gallery behind the registry's WordArt entry: one tap inserts (the host closes the gallery). */
 export function WordArtGallery({ theme, onInsert }: GalleryProps) {
   const draft = useEditor((s) => s.draft);
   const slideId = useEditor((s) => s.slideId);
-  const swatches = useDeckSwatches();
   const slide = draft && slideId ? getSlide(draft, slideId) : undefined;
   return (
     <div className="ins-gallery" data-gallery="wordart">
@@ -225,11 +241,7 @@ export function WordArtGallery({ theme, onInsert }: GalleryProps) {
         label="WordArt styles"
         size="gallery"
         fontFamily={theme?.textBoxDefaults.fontFamily ?? 'inherit'}
-        onPick={(id) => {
-          const bg = insertBackgroundOf(slide, draft);
-          const sw = swatches.map((s, i) => ({ color: s.color, uses: swatches.length - i }));
-          onInsert([newWordArt(theme, id, { cx: 960, cy: 540 }, bg, sw)]);
-        }}
+        onPick={(id) => onInsert([wordArtFor(theme, id, draft, slide)])}
       />
     </div>
   );

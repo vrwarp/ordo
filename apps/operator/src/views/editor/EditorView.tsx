@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { FindReplaceDialog } from './FindReplaceDialog.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { ErrorBoundary, PaneError } from '../../components/ErrorBoundary.tsx';
-import { DeckSwatchesSource, deckColors, type SwatchSource } from '../../components/deckSwatches.ts';
+import { DeckSwatchesSource, deckColorCounts, type SwatchSource } from '../../components/deckSwatches.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { installKeepVisible } from '../../components/keepVisible.ts';
 import { Menu } from '../../components/Menu.tsx';
@@ -104,7 +104,7 @@ import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
 import { type InsertKindId, insertBlocked, insertFocusSection, paletteEntries } from './insertKinds.ts';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
-import { insertBackground, insertColours, swatchUses } from './shapeInsert.ts';
+import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 
@@ -924,7 +924,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             }}
             colours={
               tools.shapes && insertPanel && slide
-                ? insertColours(swatchUses(deckColors(p, theme)), insertBackground(p, slide))
+                ? insertColours(deckColorCounts(p), insertBackground(p, slide))
                 : undefined
             }
             onInsert={(objs, _kind, opts) => {
@@ -1161,7 +1161,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               onAction={insertAction}
               colours={() =>
                 tools.shapes && slide
-                  ? insertColours(swatchUses(deckColors(p, theme)), insertBackground(p, slide))
+                  ? insertColours(deckColorCounts(p), insertBackground(p, slide))
                   : undefined
               }
               onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
