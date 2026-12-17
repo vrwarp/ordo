@@ -53,4 +53,8 @@ function slide(id: string, warped: boolean): Slide {
 export const WORDART_BENCH_CASES: readonly BenchCase[] = [
   ['WordArt (wordart vs flat: three titles)', slide('wordart-bent', true)],
   ['WordArt (flat vs wordart: three titles)', slide('wordart-flat', false)],
+  // C3 X2b: the same titles drawn from their glyph outlines (raster.page.ts injects the outline painter for a case
+  // named ', outlines'), held to the same 2x of the flat slide.
+  ['WordArt, outlines (wordart vs flat: three titles outlined)', slide('wordart-bent-outlines', true)],
+  ['WordArt, outlines (flat vs wordart: three titles outlined)', slide('wordart-flat-outlines', false)],
 ];

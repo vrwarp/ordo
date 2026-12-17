@@ -18,7 +18,7 @@ import { paintRich } from '../src/text/paint.ts';
 import { clampTextObject, layoutRich } from '../src/text/rich.ts';
 import { clearUnits, prepareSlideUnits, unitsOfSlide } from '../src/units.ts';
 // B3 WordArt: the warp painter, registered as the outputs' asset worker registers it once it loads (bench/cases/wordart.ts).
-import '../src/text/warp.ts';
+import { makeWarpPainter, registerWarpPainter } from '../src/text/warp.ts';
 
 /**
  * Browser side of the raster bench (design/27 §13, §14 item 13): runs in a dedicated worker, as the outputs'
@@ -751,6 +751,25 @@ export async function bench(
     // `--only`: the cases whose name holds it (a quick run of a few rows; the gates read what ran).
     if (only && !name.includes(only)) continue;
     const run = AREA_BENCH_CASES.find((c) => c[0] === name)?.[2];
+    // C3 X2b: a ', outlines' case draws its WordArt with the warp painter's outline path (`makeWarpPainter({ outline:
+    // true })`, injected whatever WARP_OUTLINE_ON is), its faces' outlines read before its first job.
+    const offOutline = name.includes(', outlines')
+      ? registerWarpPainter(true, makeWarpPainter({ outline: true }))
+      : undefined;
+    if (offOutline) {
+      const font = resolver.font({
+        family: 'Bench',
+        fallbacks: [],
+        weight: 700,
+        italic: false,
+        smallCaps: false,
+        sizePx: 96,
+        script: '',
+      });
+      await resolver.outlines(font);
+      if (!resolver.outlineFor(font, 'A'.codePointAt(0)!))
+        throw new Error(`${name}: no glyph outlines for ${font}`);
+    }
     const objs = textObjects(slide);
     const chars = objs.reduce((n, o) => n + o.text.length, 0);
     // Layout with an empty width cache (every string measured: the median of 15 runs, the code already
@@ -901,6 +920,11 @@ export async function bench(
       };
     }
     report.slides.push({ name, chars, layoutColdMs, layoutWarmCache: stats(warm), raster });
+    if (offOutline) {
+      // The painter as shipped again for the cases after.
+      offOutline();
+      registerWarpPainter();
+    }
   }
   resolver.dispose();
   return report;
