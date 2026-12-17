@@ -45,6 +45,8 @@ describe('the warp core chunk', () => {
     const root = '/home/u/ordo/packages/renderer/src';
     expect(call(`${root}/geom/textwarps.gen.ts`)).toBe('warpcore');
     expect(call('C:\\ordo\\packages\\renderer\\src\\geom\\textwarps.gen.ts')).toBe('warpcore');
+    expect(call(`${root}/geom/textwarp-core.ts`)).toBe('warpcore');
+    expect(call(`${root}/text/warp-core.ts`)).toBe('warpcore');
     for (const other of [
       `${root}/geom/textwarp.ts`,
       `${root}/text/warp.ts`,

@@ -233,7 +233,11 @@ const RECORDED = {
   // Closing round (same pixels, PRERENDER_VERSION unchanged): text/pictures.ts adds `collectWarpPictures` (re-exported
   // by text2d.ts), which only lists the keys of the pictures made while it runs (an output's heavy live draw lets them
   // go after its draw); what is drawn, and how, is unchanged, and a bake never runs under it.
-  digest: '4dfe1735b13f9ac1b580431a17d3b8e6689cd50c1c19388366b071fc2bd6c696',
+  // H1 (track H, C1 headroom; same pixels, PRERENDER_VERSION unchanged): the warp painter and preset geometry split
+  // into self-contained core modules for one shared chunk (geom/textwarp-core.ts, text/warp-core.ts; geom/textwarp.ts
+  // and text/warp.ts keep their exports as facade and glue); the same calls, the same pixels
+  // (geom/textwarp.snapshot.test.ts and text/warp.calls.test.ts, recorded before the split, are unchanged).
+  digest: 'ede18f3269d07f0f57aa27cb3cd769d7277e1da7a15f67cea3440908942f7c41',
 };
 
 /** The source without comments and layout. */

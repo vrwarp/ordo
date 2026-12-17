@@ -814,9 +814,9 @@ describe('purity', () => {
   // text-conv imports these files): imports only pure sibling geometry modules, no DOM, process or network.
   const IMPORT = /^\s*(import|export)\s+(type\s+)?[^'"]*?from\s+'([^']+)'/gm;
   const IMPURE = /\brequire\(|\bimport\(|\bprocess\.|\bdocument\.|\bwindow\.|\bfetch\(/;
-  const ALLOWED = ['./path.ts', './ops.ts', './eval.ts', './textwarps.gen.ts'];
+  const ALLOWED = ['./path.ts', './ops.ts', './eval.ts', './textwarps.gen.ts', './textwarp-core.ts'];
   const TYPE_ONLY = ['./compile.ts'];
-  for (const file of ['textwarp.ts', 'textwarps.gen.ts'])
+  for (const file of ['textwarp.ts', 'textwarp-core.ts', 'textwarps.gen.ts'])
     it(`${file} imports only pure sibling geometry modules and uses no DOM, process, fetch or dynamic import`, () => {
       const src = readFileSync(join(import.meta.dirname, file), 'utf8');
       let seen = 0;
