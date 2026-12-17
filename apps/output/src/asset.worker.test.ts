@@ -48,10 +48,11 @@ import { RecPath } from '@ordo/renderer/geom/path2d.test-util.ts';
 import { geomFile } from '@ordo/renderer/geom/stored.ts';
 import { OpfsStore } from '@ordo/cache';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 import { glyphPainterRegistered, registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { PLAIN_PAINTER, registerGlyphPainter } from '@ordo/renderer/text/paint.ts';
 import { registerShapeDrawerLoader } from '@ordo/renderer/shape.ts';
-import { warpPictureCounts, warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
+import { LIVE_TRANSIENT_COUNT, warpPictureCounts, warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
 import { liveBentPictures, setLiveBentPictures } from './live-bent.ts';
 import { spriteCache } from '@ordo/renderer/spritecache.ts';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
@@ -4185,6 +4186,296 @@ describe('asset worker: B1 picture jobs', () => {
       clock.at = undefined;
     }
   });
+
+  // Deepen round 1, track M (D1): shared by the cases below. A composite of `n` bent titles of `w` x 300 (ids fixed by
+  // `id`, words by `words`) over picture file `file`, live or armed.
+  const bentComposite = (
+    key: string,
+    o: {
+      file: string;
+      job: number;
+      n: number;
+      w?: number;
+      h?: number;
+      id?: string;
+      words?: string;
+      role?: 'live' | 'armed';
+    },
+  ) => {
+    const id = o.id ?? key;
+    const form: Slide = {
+      id,
+      objects: Array.from(
+        { length: o.n },
+        (_, i) =>
+          ({
+            ...text(
+              `${id}-w${i}`,
+              o.words ? `${o.words}-${i}` : `Alleluia ${i}`,
+              box(160, 40 + i * (o.h ?? 300) * 1.05, o.w ?? 1600, o.h ?? 300),
+            ),
+            warp: { preset: 'textArchUp' },
+          }) as SlideObject,
+      ),
+      imported: { fileId: `pic:${o.file}`, page: 0, imageMediaId: `pic:${o.file}` },
+    };
+    return pic(key, {
+      hash: o.file,
+      job: o.job,
+      ...(o.role === 'armed' ? { role: 'armed' as const, rank: 2 } : {}),
+      draw: slideJob({
+        slide: form,
+        video: undefined,
+        key,
+        images: { [`pic:${o.file}`]: o.file },
+      }) as NonNullable<PictureJob['draw']>,
+    });
+  };
+  /** Every text drawn on a content, through the pictures copied onto it (a picture's own ops), recursively. */
+  const textsOf = (b: FakeBitmap): string[] => [
+    ...(b.ops ?? []).filter((op) => op.startsWith('text:')).map((op) => op.slice(5)),
+    ...(b.drawn ?? []).flatMap(textsOf),
+  ];
+
+  // D1 (spec-M Deepen): a hurried heavy composite whose holder is full (LIVE_TRANSIENT_COUNT pictures) pictures no more:
+  // the texts it could not hold are drawn directly in the draw turn anyway, so a bounds pass for each of them in a
+  // prepare turn of its own only delays the GO's frame (an untrusted deck of many bent texts: one turn each).
+  it('d1-M: a live composite whose holder is full makes no bounds pass for a bent text it cannot hold (LIVE_BENT_PICTURES_ON true)', async () => {
+    const undo = setLiveBentPictures(true);
+    /** Painter calls by where they paint: a picture's canvas, the draw's, or no canvas (a bounds pass). */
+    const calls = { bounds: 0, picture: 0, draw: 0 };
+    const painter = {
+      ...PLAIN_PAINTER,
+      kind: 'warp' as const,
+      pictured: () => true,
+      glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+        const c = (a[0] as { canvas?: { width: number; height: number } }).canvas;
+        if (!c) calls.bounds++;
+        else if (c.width < 3840 && c.height < 1000) calls.picture++;
+        else calls.draw++;
+        PLAIN_PAINTER.glyphs(...a);
+      },
+    };
+    const off = registerGlyphPainter('warp', (o) => o.warp !== undefined, painter);
+    spriteCache.clear('warp');
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    try {
+      scope.onmessage!({ data: { ...base, width: 3840, height: 2160 } });
+      rendered.length = 0;
+      replies.length = 0;
+      // One light title (drawn directly): one text's painter calls.
+      send({
+        t: 'picture',
+        job: bentComposite('d1cap|light', { file: 'd1capl.png', job: 150, n: 1, w: 800 }),
+      });
+      await vi.waitFor(() => expect(reps().map((r) => r.key)).toContain('d1cap|light'));
+      const perText = calls.draw;
+      expect(perText).toBeGreaterThan(0);
+      calls.bounds = calls.picture = calls.draw = 0;
+      // Ten titles of 700 x 100 (1400 x 200 px each at 3840: within the byte cap, past the count cap of 6).
+      const c0 = warpPictureCounts();
+      send({
+        t: 'picture',
+        job: bentComposite('d1cap|ten', { file: 'd1capt.png', job: 151, n: 10, w: 700, h: 100 }),
+      });
+      await vi.waitFor(() => expect(reps().map((r) => r.key)).toContain('d1cap|ten'));
+      const c1 = warpPictureCounts();
+      expect(c1.transientMade - c0.transientMade).toBe(LIVE_TRANSIENT_COUNT);
+      expect(c1.transientClosed - c0.transientClosed).toBe(LIVE_TRANSIENT_COUNT);
+      // Six held (a bounds pass and a paint each), four drawn directly in the draw; no bounds pass for those four.
+      expect(calls.picture).toBe(LIVE_TRANSIENT_COUNT * perText);
+      expect(calls.draw).toBe((10 - LIVE_TRANSIENT_COUNT) * perText);
+      expect(calls.bounds).toBe(LIVE_TRANSIENT_COUNT * perText);
+      expect(spriteCache.count('warp')).toBe(0);
+    } finally {
+      scope.onmessage!({ data: base });
+      off();
+      undo();
+      spriteCache.clear('warp');
+    }
+  });
+
+  // D1 (spec-M Deepen, correctness): composites of the same objects with changing words, live or armed, with the switch
+  // flipped between jobs and in the middle of one (at its first picture), and cancelled after a random picture: a
+  // delivered composite shows exactly its own words (never a picture of another job's), every transient picture is
+  // closed, a live composite leaves the shared cache as it found it, and no picture the cache refused is left open.
+  it('d1-M: across LIVE_BENT_PICTURES_ON flips, cancels and changing words, a composite never draws a stale picture and frees every transient one (fast-check)', async () => {
+    const was = liveBentPictures();
+    let onPaint: (() => void) | undefined;
+    const seen = new WeakSet<object>();
+    const painter = {
+      ...PLAIN_PAINTER,
+      kind: 'warp' as const,
+      pictured: () => true,
+      glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+        PLAIN_PAINTER.glyphs(...a);
+        const c = (a[0] as { canvas?: { width: number; height: number } }).canvas;
+        // A picture's first paint (a text paints in more than one pass).
+        if (c && c.width < 3840 && c.height < 1000 && !seen.has(c)) {
+          seen.add(c);
+          onPaint?.();
+        }
+      },
+    };
+    const off = registerGlyphPainter('warp', (o) => o.warp !== undefined, painter);
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    let serial = 0;
+    try {
+      scope.onmessage!({ data: { ...base, width: 3840, height: 2160 } });
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(
+            fc.record({
+              on: fc.boolean(),
+              flipMid: fc.boolean(),
+              armed: fc.boolean(),
+              words: fc.integer({ min: 0, max: 2 }),
+              cut: fc.integer({ min: 0, max: 3 }),
+            }),
+            { minLength: 1, maxLength: 4 },
+          ),
+          async (steps) => {
+            spriteCache.clear('warp');
+            for (const s of steps) {
+              const n = serial++;
+              const key = `d1f|${n}`;
+              const words = `Step${s.words}`;
+              setLiveBentPictures(s.on);
+              let pictures = 0;
+              let cut = false;
+              onPaint = () => {
+                pictures++;
+                if (pictures === 1 && s.flipMid) setLiveBentPictures(!s.on);
+                if (pictures === s.cut && !cut) {
+                  cut = true;
+                  send({ t: 'cancel', keys: [key] });
+                }
+              };
+              rendered.length = 0;
+              replies.length = 0;
+              const c0 = warpPictureCounts();
+              const warp0 = spriteCache.count('warp');
+              send({
+                t: 'picture',
+                job: bentComposite(key, {
+                  file: `d1f${n}.png`,
+                  job: 200 + n,
+                  n: 3,
+                  id: 'd1f',
+                  words,
+                  role: s.armed ? 'armed' : 'live',
+                }),
+              });
+              await vi.waitFor(
+                () => expect(spansOf().map((x) => [x.phase, x.key])).toContainEqual(['end', key]),
+                {
+                  timeout: 5_000,
+                  interval: 2,
+                },
+              );
+              onPaint = undefined;
+              const c1 = warpPictureCounts();
+              expect(c1.transientClosed - c0.transientClosed).toBe(c1.transientMade - c0.transientMade);
+              expect(c1.refusedOpen).toBe(c0.refusedOpen);
+              if (!s.armed) expect(spriteCache.count('warp')).toBe(warp0);
+              const sent = rendered.filter((r) => r.msg.key === key);
+              if (cut) expect(sent).toEqual([]);
+              for (const r of sent) {
+                const drawn = (r.transfer as FakeBitmap[]).flatMap(textsOf);
+                const own = [0, 1, 2].map((i) => `${words}-${i}`);
+                // Only its own words, each of them.
+                expect(drawn.filter((t) => t.startsWith('Step') && !own.includes(t))).toEqual([]);
+                for (const t of own) expect(drawn).toContain(t);
+              }
+              setLiveBentPictures(was);
+            }
+          },
+        ),
+        { numRuns: 60 },
+      );
+    } finally {
+      onPaint = undefined;
+      setLiveBentPictures(was);
+      scope.onmessage!({ data: base });
+      off();
+      spriteCache.clear('warp');
+    }
+  });
+
+  // D1 (spec-M Deepen): a live composite picturing heavy bent text stops within 250 ms of its cancel, on the test's
+  // manual clock: each picture's paint takes 46 ms of it (the bench's longest picture turn at 3840, closing round), the
+  // cancel comes during the first; no picture turn after the one running, nothing sent, every picture closed.
+  it.each([false, true])(
+    'd1-M: a live composite picturing heavy bent text stops within 250 ms of its cancel (manual clock; LIVE_BENT_PICTURES_ON %s)',
+    async (on) => {
+      const undo = setLiveBentPictures(on);
+      const key = `d1c|${on}`;
+      let pictures = 0;
+      let cancelAt = -1;
+      let picturesAtCancel = -1;
+      const seen = new WeakSet<object>();
+      const painter = {
+        ...PLAIN_PAINTER,
+        kind: 'warp' as const,
+        pictured: () => true,
+        glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+          PLAIN_PAINTER.glyphs(...a);
+          const c = (a[0] as { canvas?: { width: number; height: number } }).canvas;
+          if (!clock.on) return;
+          // Every pass of a bent text's paint (a picture's, the draw's, a bounds pass) takes 23 ms of the clock: about
+          // 46 ms a text.
+          clock.t += 23;
+          if (c && c.width < 3840 && c.height < 1000 && !seen.has(c)) {
+            seen.add(c);
+            pictures++;
+            if (pictures === 1) {
+              cancelAt = clock.t;
+              picturesAtCancel = pictures;
+              send({ t: 'cancel', keys: [key] });
+            }
+          }
+        },
+      };
+      const off = registerGlyphPainter('warp', (o) => o.warp !== undefined, painter);
+      spriteCache.clear('warp');
+      const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+      try {
+        scope.onmessage!({ data: { ...base, width: 3840, height: 2160 } });
+        rendered.length = 0;
+        replies.length = 0;
+        const c0 = warpPictureCounts();
+        clock.on = true;
+        clock.t = 0;
+        send({
+          t: 'picture',
+          job: bentComposite(key, { file: `d1c${on}.png`, job: 160 + Number(on), n: 3 }),
+        });
+        await vi.waitFor(() => expect(spansOf().map((x) => [x.phase, x.key])).toContainEqual(['end', key]), {
+          timeout: 5_000,
+          interval: 2,
+        });
+        const end = spansOf().find((x) => x.phase === 'end' && x.key === key)!;
+        if (on) {
+          // Switch on: it pictures (off, a live composite draws directly and makes no picture: nothing to cancel in).
+          expect(cancelAt).toBeGreaterThanOrEqual(0);
+          expect(end).toMatchObject({ cancelled: true });
+          expect(end.at - performance.timeOrigin - cancelAt).toBeLessThanOrEqual(250);
+          expect(pictures - picturesAtCancel, 'no picture turn after the one running').toBe(0);
+          await new Promise((r) => setTimeout(r, 20));
+          expect(rendered.map((r) => r.msg.key)).not.toContain(key);
+          const c1 = warpPictureCounts();
+          expect(c1.transientClosed - c0.transientClosed).toBe(c1.transientMade - c0.transientMade);
+        } else expect(pictures).toBe(0);
+        expect(spriteCache.count('warp')).toBe(0);
+      } finally {
+        clock.on = false;
+        scope.onmessage!({ data: base });
+        off();
+        undo();
+        spriteCache.clear('warp');
+      }
+    },
+  );
 });
 
 describe('asset worker: B1 stand-in job and picture reads (AB2)', () => {
