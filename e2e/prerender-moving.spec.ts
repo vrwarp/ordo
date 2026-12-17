@@ -192,42 +192,57 @@ test('on: the hub keys the moving slide and the output flips the composite (pict
 
 /*
  * C2 track M (spec-M §6, the happy path): a moving slide whose live set holds three bent titles, on a 3840 output with
- * the job-held pictures on (`?bent=held`, test mode; LIVE_BENT_PICTURES_ON is off in the Draft), GOne to unprepared:
- * the composite flips, its heavy bent texts were pictured in turns into the job's holder and every one let go (made >= 3,
- * closed == made, the sprite cache's warp share untouched by it), the bitmaps balance, and each title's box shows ink
- * over the picture.
+ * the job-held pictures on (`?bent=held`, test mode; LIVE_BENT_PICTURES_ON is off in the Draft), GOne to unprepared
+ * (a jump: neither the armed cue nor the one the warm-up prepares): the composite flips, its heavy bent texts were
+ * pictured in turns into the job's holder and every one let go (made >= 3, closed == made), and each title's box shows
+ * ink over the picture. The deck's first slide has a light bent title, so the WordArt painter has loaded before the
+ * jump (a GO never waits for it).
  */
 test('on: a 3840 composite of heavy bent live text is pictured in turns and lets them go', {
   tag: TAG_3840,
 }, async ({ context }) => {
   test.setTimeout(240_000);
+  const warm = {
+    id: 'mw0',
+    objects: [
+      {
+        id: 'mw0-t',
+        type: 'text',
+        box: { x: 120, y: 340, w: 800, h: 200, rotation: 0 },
+        text: 'Welcome',
+        style: { ...DEFAULT_LYRIC_STYLE },
+        opacity: 1,
+        warp: { preset: 'textArchUp' },
+      },
+    ],
+  };
   const deck = await apiJson<{ id: string }>(api, 'presentations', {
-    post: presentationBody('C2 bent', [bentSlide(), plainSlide()]),
+    post: presentationBody('C2 bent', [warm, plainSlide(), { ...plainSlide(), id: 'p2' }, bentSlide()]),
   });
   const r = await seedPicture(api as unknown as SeedApi, deck.id, { size: 1920, slideId: 'mb0', rgb: PIC });
   if (!r.ok) throw new Error(`seeding the bent moving slide: ${r.status} ${r.message}`);
   const bentFile = r.file;
+  // GOes to cue 1, then cue 0 (the light bent title: the painter loads; cue 1 is armed, cue 2 warmed).
   const { p, ev, end } = await showMoving(context, 'c2-bent', {
     deck: deck.id,
     q: 'test=1&renderer=2d&res=3840x2160&bent=held',
   });
+  type Detail = {
+    warp: { made: number; transientMade: number; transientClosed: number };
+    composites: { n: number };
+  };
+  const detail = async () => (await bitmapCounts(p)).asset.detail as Detail | undefined;
   const flips = async () =>
     (await snap(p, 'C2 bent')).trace.records.filter(
       (x) => x.kind === 'flip' && x.what === 'picture' && x.key.startsWith(`pic|${bentFile}|`),
     ).length;
   try {
-    // The first GO may find the WordArt painter still loading (a GO never waits: the titles draw flat); once the
-    // composite has flipped, the painter is there: GO away and back, unprepared again (no cue after the plain slide).
-    await expect.poll(flips, { message: 'the composite flips at 3840', timeout: 30_000 }).toBeGreaterThan(0);
-    const n = await flips();
-    const before = (await bitmapCounts(p)).asset.detail as
-      | { warp: { transientMade: number; transientClosed: number }; sprites: { bytes: number } }
-      | undefined;
+    await p.waitForTimeout(2500);
+    const before = await detail();
     expect(before, 'test-mode detail').toBeDefined();
-    await ev({ k: 'go', cueIndex: 1, at: Date.now() });
-    await p.waitForTimeout(800);
-    await ev({ k: 'go', cueIndex: 0, at: Date.now() });
-    await expect.poll(flips, { message: 'the composite flips again', timeout: 30_000 }).toBeGreaterThan(n);
+    expect(await flips(), 'no composite of the bent slide before the jump').toBe(0);
+    await ev({ k: 'go', cueIndex: 3, at: Date.now() });
+    await expect.poll(flips, { message: 'the composite flips at 3840', timeout: 30_000 }).toBeGreaterThan(0);
     await p.waitForTimeout(800);
     const s = await snap(p, 'C2 bent');
     expect(s.res, 'a 3840 output').toEqual({ width: 3840, height: 2160 });
@@ -235,14 +250,14 @@ test('on: a 3840 composite of heavy bent live text is pictured in turns and lets
       s.trace.records.filter((x) => x.kind === 'flip').at(-1)!.what,
       'the screen ends on the composite',
     ).toBe('picture');
-    const counts = await bitmapCounts(p);
-    const after = counts.asset.detail as NonNullable<typeof before> & { warp: { made: number } };
+    const after = (await detail())!;
     console.log(`C2 bent: detail before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
+    expect(after.composites.n - before!.composites.n, 'one composite drawn').toBeGreaterThanOrEqual(1);
     const made = after.warp.transientMade - before!.warp.transientMade;
     expect(made, 'its three bent titles pictured into the holder').toBeGreaterThanOrEqual(3);
     expect(after.warp.transientClosed - before!.warp.transientClosed, 'every one closed').toBe(made);
     expect(after.warp.transientMade - after.warp.transientClosed, 'none held after').toBe(0);
-    // The picture's colour between the titles, and ink in each title's box (white text over it).
+    // The picture's colour beside the titles, and ink in each title's box (white text over it).
     const square = await pixel(p, 20, 20);
     expect(
       dist(square, PIC),
