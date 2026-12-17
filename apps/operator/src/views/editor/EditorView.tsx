@@ -99,7 +99,7 @@ import { SongReflowEditor } from './SongReflowEditor.tsx';
 import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
 import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts';
-import { InsertIsland } from './InsertIsland.tsx';
+import { InsertIsland, InsertReason } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
 import { type InsertKindId, insertBlocked, insertFocusSection, paletteEntries } from './insertKinds.ts';
@@ -991,18 +991,21 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             ↷<span className="touch-label">Redo</span>
           </button>
           {tools.insert ? (
-            <button
-              ref={addBtn}
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={!!insertPanel}
-              className={insertPanel ? 'on' : ''}
-              disabled={readOnly || !slide}
-              title={insertWhy}
-              onClick={() => setInsertPanel((v) => (v ? undefined : {}))}
-            >
-              Add ▾
-            </button>
+            <>
+              <button
+                ref={addBtn}
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={!!insertPanel}
+                className={insertPanel ? 'on' : ''}
+                disabled={!!insertWhy}
+                title={insertWhy}
+                onClick={() => setInsertPanel((v) => (v ? undefined : {}))}
+              >
+                Add ▾
+              </button>
+              <InsertReason why={insertWhy} />
+            </>
           ) : (
             <Menu
               label="Add"

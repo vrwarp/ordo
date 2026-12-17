@@ -336,8 +336,9 @@ describe('why an insert is refused before it is tried', () => {
     expect(insertBlocked({ readOnly: true, slide: s })).toMatch(/live/i);
     expect(insertBlocked({ readOnly: false, slide: undefined })).toMatch(/slide/i);
     const file = { ...s, prerender: { file: 'x' } } as never;
+    // The editor's words for such a slide (fileForm.ts, owner E4): a "detailed slide", never "a file".
     expect(insertBlocked({ readOnly: false, slide: file })).toBe(
-      'This slide is a file; add a slide to place objects',
+      'This detailed slide is kept whole: add a slide to place objects.',
     );
     expect(insertBlocked({ readOnly: false, slide: s })).toBeUndefined();
   });

@@ -152,6 +152,12 @@ export function islandFold(
   return { shown: Math.max(pinned, k), more: true };
 }
 
+/**
+ * The one line shown on a slide kept as a file (§2.5), in the editor's words for it (fileForm.ts, owner E4: a
+ * "detailed slide", never "slide file").
+ */
+export const FILE_FORM_INSERT_REASON = 'This detailed slide is kept whole: add a slide to place objects.';
+
 /** Why the insert entries are disabled now (shown as their reason), or undefined. */
 export function insertBlocked(at: {
   readOnly: boolean;
@@ -159,7 +165,7 @@ export function insertBlocked(at: {
 }): string | undefined {
   if (at.readOnly) return 'Editing is locked while this presentation is live';
   if (!at.slide) return 'Choose a slide first';
-  if (at.slide.prerender?.file) return 'This slide is a file; add a slide to place objects';
+  if (at.slide.prerender?.file) return FILE_FORM_INSERT_REASON;
   return undefined;
 }
 
