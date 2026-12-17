@@ -17,7 +17,8 @@ import { stopInlineEditing, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
-import { createFrameWriter, lockedWrite, setPreviewOverride } from './lockedWrite.ts';
+import { gestureKey } from './history.ts';
+import { createFrameWriter, lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import { newWordArt, withWarp } from './ops/insert.ts';
 import { HOVER_PREVIEW_MS, PresetTiles } from './PresetTiles.tsx';
@@ -30,6 +31,8 @@ import {
   insertBackgroundOf,
   LOOK_FIELDS,
   lookActive,
+  type LookControl,
+  lookUndoKey,
   type TextLookId,
   textLook,
 } from './textLooks.ts';
@@ -425,6 +428,8 @@ function useFrameWriter<T>(write: (v: T) => void) {
   return w;
 }
 
+let gestures = 0;
+
 function Slider({
   label,
   value,
@@ -433,6 +438,7 @@ function Slider({
   step = 1,
   unit,
   disabled,
+  undoKey,
   onValue,
 }: {
   label: string;
@@ -442,11 +448,20 @@ function Slider({
   step?: number;
   unit: string;
   disabled?: boolean;
-  onValue(v: number): void;
+  /** The control's undo key (`lookUndoKey`); a pointer drag writes it as one gesture (`gestureKey`). */
+  undoKey: string;
+  onValue(v: number, key: string): void;
 }) {
-  const w = useFrameWriter<number>(onValue);
+  const w = useFrameWriter<{ v: number; key: string }>((x) => onValue(x.v, x.key));
   const [shown, setShown] = useState(value);
+  const gesture = useRef<number | undefined>(undefined);
   useEffect(() => setShown(value), [value]);
+  // The lock engaging mid-drag drops the pending write (the frame writer); the readout goes back to what is stored.
+  useEffect(() => onLockEngage(() => setShown(value)), [value]);
+  const end = () => {
+    w.flush();
+    gesture.current = undefined;
+  };
   return (
     <label className="look-slider">
       <span>{label}</span>
@@ -458,14 +473,22 @@ function Slider({
         value={Math.max(min, Math.min(max, shown))}
         disabled={disabled}
         aria-label={label}
+        onPointerDown={() => {
+          gesture.current = ++gestures;
+        }}
+        onKeyDown={() => {
+          gesture.current = undefined;
+        }}
         onChange={(e) => {
           const v = Number(e.target.value);
           setShown(v);
-          w.push(v);
+          const g = gesture.current;
+          w.push({ v, key: g === undefined ? undoKey : gestureKey(undoKey, g) });
         }}
-        onPointerUp={() => w.flush()}
+        onPointerUp={end}
+        onPointerCancel={end}
         onKeyUp={() => w.flush()}
-        onBlur={() => w.flush()}
+        onBlur={end}
       />
       <output>
         {Math.round(shown * 10) / 10}
@@ -546,6 +569,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
   const samples = useBackgroundSamples(slide?.backgroundMediaId ?? draft?.backgroundMediaId, o);
   const verdict = textContrast(s, bg, samples);
 
+  const key = (c: LookControl) => lookUndoKey(o.id, c);
   const style = (fn: (st: TextStyle) => TextStyle, fields: readonly (keyof TextStyle)[], key?: string) =>
     lockedWrite(() =>
       set(
@@ -621,16 +645,12 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                   return { ...rest, color: next.color } as TextStyle;
                 },
                 ['color', 'paint'],
-                `style:${o.id}:fill`,
+                key('fill'),
               );
             else if (next.kind === 'gradient') {
               const stops = next.gradient.stops;
               const mid = stops[Math.floor(stops.length / 2)]?.color ?? s.color;
-              style(
-                (st) => ({ ...st, paint: next.gradient, color: mid }),
-                ['paint', 'color'],
-                `style:${o.id}:fill`,
-              );
+              style((st) => ({ ...st, paint: next.gradient, color: mid }), ['paint', 'color'], key('fill'));
             }
           }}
         />
@@ -676,7 +696,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               style(
                 (st) => (st.glow ? { ...st, glow: { ...st.glow, color } } : st),
                 ['glow'],
-                `style:${o.id}:glowc`,
+                key('glowColour'),
               )
             }
           />
@@ -726,7 +746,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                   max={displayValue(spec, spec.max)}
                   unit={spec.unit === 'angle' ? '°' : '%'}
                   disabled={readOnly}
-                  onValue={(d) =>
+                  undoKey={key('bendAdjust')}
+                  onValue={(d, k) =>
                     lockedWrite(() =>
                       set(
                         (x) =>
@@ -736,7 +757,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                                 warp: withAdjValue(x.warp, spec.name, fromDisplay(spec, d)) ?? x.warp,
                               } as SlideObject)
                             : x,
-                        `warp:${o.id}:adj`,
+                        k,
                       ),
                     )
                   }
@@ -790,7 +811,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             step={0.5}
             unit=" px"
             disabled={readOnly}
-            onValue={(v) =>
+            undoKey={key('outline')}
+            onValue={(v, k) =>
               style(
                 (st) => {
                   if (v <= 0) {
@@ -803,7 +825,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                   };
                 },
                 ['outline'],
-                `style:${o.id}:outline`,
+                k,
               )
             }
           />
@@ -817,7 +839,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                 style(
                   (st) => (st.outline ? { ...st, outline: { ...st.outline, color } } : st),
                   ['outline'],
-                  `style:${o.id}:outlinec`,
+                  key('outlineColour'),
                 )
               }
             />
@@ -832,7 +854,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             max={60}
             unit=" px"
             disabled={readOnly}
-            onValue={(v) => style((st) => shadowWith(st, { blur: v }), ['shadow'], `style:${o.id}:shadow`)}
+            undoKey={key('shadowBlur')}
+            onValue={(v, k) => style((st) => shadowWith(st, { blur: v }), ['shadow'], k)}
           />
           <Slider
             label="Distance"
@@ -841,7 +864,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             max={60}
             unit=" px"
             disabled={readOnly}
-            onValue={(v) => style((st) => shadowWith(st, { dist: v }), ['shadow'], `style:${o.id}:shadow`)}
+            undoKey={key('shadowDistance')}
+            onValue={(v, k) => style((st) => shadowWith(st, { dist: v }), ['shadow'], k)}
           />
           <div className="row look-dirs" role="group" aria-label="Shadow direction">
             {DIRS.map((d) => (
@@ -869,7 +893,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               style(
                 (st) => ({ ...st, fill: { color, radius: st.fill?.radius ?? 12 } }),
                 ['fill'],
-                `style:${o.id}:boxc`,
+                key('boxColour'),
               )
             }
           />
@@ -881,12 +905,9 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               max={60}
               unit=" px"
               disabled={readOnly}
-              onValue={(v) =>
-                style(
-                  (st) => (st.fill ? { ...st, fill: { ...st.fill, radius: v } } : st),
-                  ['fill'],
-                  `style:${o.id}:box`,
-                )
+              undoKey={key('boxCorners')}
+              onValue={(v, k) =>
+                style((st) => (st.fill ? { ...st, fill: { ...st.fill, radius: v } } : st), ['fill'], k)
               }
             />
           )}
@@ -900,7 +921,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             max={80}
             unit=" px"
             disabled={readOnly}
-            onValue={(v) =>
+            undoKey={key('glowSize')}
+            onValue={(v, k) =>
               style(
                 (st) => {
                   if (v <= 0) {
@@ -910,7 +932,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                   return { ...st, glow: st.glow ? { ...st.glow, radius: v } : glowFor(st, v) };
                 },
                 ['glow'],
-                `style:${o.id}:glow`,
+                k,
               )
             }
           />
