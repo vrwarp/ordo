@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icons.tsx';
 import type { EditorTools } from './editorTools.ts';
 import { galleryFor } from './InsertGalleries.tsx';
 import { type InsertKindId, panelEntries } from './insertKinds.ts';
+import type { InsertColours } from './shapeInsert.ts';
 
 /*
  * The Insert panel (design-editor-tools §2.3): every registry entry as a labelled tile (96 x 80, 44 px at least
@@ -22,16 +23,23 @@ export interface InsertPanelProps {
   readonly initial?: InsertKindId;
   /** An action entry was chosen (text, image, video). */
   onAction(id: InsertKindId): void;
-  /** A gallery inserted these objects. */
-  onInsert(objects: SlideObject[], kind: InsertKindId): void;
+  /** Track S: new shape colours on this slide. */
+  readonly colours?: InsertColours;
+  /** A gallery inserted these objects (`edit`: type into the last, a text box). */
+  onInsert(objects: SlideObject[], kind: InsertKindId, opts?: { edit?: boolean }): void;
 }
 
-export function InsertPanel({ tools, theme, skip, initial, onAction, onInsert }: InsertPanelProps) {
+export function InsertPanel({ tools, theme, skip, initial, colours, onAction, onInsert }: InsertPanelProps) {
   const [view, setView] = useState<InsertKindId | undefined>(initial);
   const entries = panelEntries(tools).filter((k) => !skip?.includes(k.id));
   const open = view ? entries.find((k) => k.id === view) : undefined;
   if (open) {
-    const gallery = galleryFor(open.id, { theme, tools, onInsert: (objs) => onInsert(objs, open.id) });
+    const gallery = galleryFor(open.id, {
+      theme,
+      tools,
+      colours,
+      onInsert: (objs, opts) => onInsert(objs, open.id, opts),
+    });
     return (
       <div className="ins-panel" data-insert-view={open.id}>
         <div className="ins-panel-head">

@@ -41,14 +41,14 @@ test('Add opens the Insert panel; Table inserts and the Object panel shows it; e
     const tiles = await panel
       .locator('[data-insert-tile]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-tile')));
-    // Track W adds WordArt after Table.
-    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'table', 'wordart']);
+    // Track S (SHAPE_TOOLS_ON) adds Line/Arrow and Progress, track W (WORDART_EDIT_ON) WordArt, in registry order.
+    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'wordart', 'progress']);
     expect(await auditTargets(page, 'insert panel', '.ins-pop', except)).toEqual([]);
     await shot(page, 'insert-panel');
 
     // The shape gallery, audited, then Back.
     await panel.locator('[data-insert-tile="shape"]').tap();
-    await expect(panel.getByRole('gridcell', { name: 'Rectangle' })).toBeVisible();
+    await expect(panel.getByRole('gridcell', { name: 'Rectangle', exact: true })).toBeVisible();
     expect(await auditTargets(page, 'shape gallery', '.ins-pop', except)).toEqual([]);
     await panel.getByRole('button', { name: 'Back' }).tap();
 

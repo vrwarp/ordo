@@ -673,6 +673,33 @@ desktop hover can preview a cheap style (`previewOverride`, drawn by the canvas 
 Tested by `test/insertSurface.test.ts`, `test/insertLock.test.ts`, `test/insertUi.test.ts`,
 `e2e/editor-insert.spec.ts` and `e2e/ipad/insert.spec.ts` (touch audit with the panel and galleries open).
 
+### Shapes, lines and the progress bar (0.15.0, track S)
+
+_`Shape`, `Line/Arrow` and `Progress` open galleries of the Insert surface; a shape's geometry is edited in place
+(switch `SHAPE_TOOLS_ON`, `editorTools.ts`; off is 0.14.0's three shapes, legacy select and read-only geometry,
+pinned by `test/objectBars.test.ts` and `test/editorShapes.test.ts` with the switches injected off)._ The shape
+gallery (`ShapeTools.tsx`, `shapeCatalog.ts`) shows about 60 curated presets in rows with visible headings (Lines &
+arrows, Basic, Arrows, Callouts with text, Stars & banners, Symbols), a Recent row (`localStorage`
+`ordo-shape-recents`, eight, try/catch), Search (names and aliases: "cross", "speech") and `All shapes (187)` in
+PowerPoint's nine categories (Back returns). Tiles are 44 px icons drawn from `PRESET_GEOMS`; a caption strip names
+the focused or pressed tile, and a long press names a tile without inserting. On a laptop the first tile takes the
+focus and typing searches; under a finger nothing takes the focus. A tile inserts at the visible centre in a deck
+colour with 3:1 contrast (`pickDeckColour`; lines white or black, white over pictures): a preset stores its nearest
+legacy kind beside `geom.preset`; Rectangle, Oval, Line, Arrow and Double arrow store legacy objects. Callouts and
+word banners come with a text box in the preset's text rectangle, readable on the fill, typed into at once (one
+undo step for both; the panel's "Words are a separate text box" selects it). `Progress` asks for Goal, Raised and a
+prefix and inserts a track, a fill as wide as the share and a label, three plain objects in one undo step. Editing:
+the shape bar's one `Change shape v` (replacing the legacy select and the name pill) and the Shape section's name,
+`Change shape` and Adjust sliders named by `shapeAdjLabels.ts` (only adjust values a handle moves; presets outside
+the table show none); yellow canvas adjust handles on one selected unlocked preset shape (`AdjustHandles.tsx`; 44 px
+hit area under a finger, hidden under 120 px boxes or over a resize anchor; solved by `shapeHandles.ts` from the
+renderer's guides). Slider and handle drags are one undo step (`geom:<id>:adj`) and one write per frame, read
+against the live lock. Arrange (Position and size) gains Flip horizontal and vertical for shapes and pictures; a
+picture's Crop to shape (any closed preset, None first) replaces the two-mask choice, in the Picture section and
+the picture bar; the context menu's Change shape and Flip use the same writes. Tested by `test/shapeTools.test.ts`
+(handle property test over all 120 handle presets), `test/shapeUi.test.ts`, `e2e/editor-shapes.spec.ts` and
+`e2e/ipad/shapes.spec.ts` (touch audit with each gallery and the Shape section open).
+
 ### Table editing
 
 _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanvas.tsx`, `actions.ts`,

@@ -12,6 +12,15 @@ import {
 import { type DeckSwatch, pickDeckColour } from '../pickDeckColour.ts';
 import { applyLook, DEFAULT_LOOK, textLook } from '../textLooks.ts';
 import { clampWarpAdj } from '../warpAdjLabels.ts';
+import {
+  newArrow,
+  newCalloutPair,
+  newPresetShape,
+  newProgressBar,
+  withAdj,
+  withMask,
+  withPreset,
+} from './shapes.ts';
 
 /*
  * The pure insert and restyle ops of tracks W, S and E (design-editor-tools §4.2), landed by track I as typed
@@ -35,6 +44,9 @@ export interface InsertAt {
   readonly cx: number;
   readonly cy: number;
 }
+
+/** S's ops, built (ops/shapes.ts). */
+export { newArrow, newCalloutPair, newPresetShape, newProgressBar, withAdj, withMask, withPreset };
 
 const stub = (name: string): never => {
   throw new Error(`${name}: ${NOT_BUILT}`);
@@ -93,38 +105,6 @@ export function newWordArt(
   };
 }
 
-/** S: a preset shape `preset` at the visible centre, deck-coloured. */
-export function newPresetShape(_preset: string, _at: InsertAt, _fill: Rgba): ShapeObject {
-  return stub('newPresetShape');
-}
-
-/** S: a line with an arrow head (Lines & arrows row). */
-export function newArrow(_kind: 'arrow' | 'double', _at: InsertAt, _color: Rgba): ShapeObject {
-  return stub('newArrow');
-}
-
-/** S: a callout or banner plus its text box in the preset's text rectangle (one `change()`). */
-export function newCalloutPair(
-  _theme: Theme,
-  _preset: string,
-  _at: InsertAt,
-  _fill: Rgba,
-): [ShapeObject, TextObject] {
-  return stub('newCalloutPair');
-}
-
-/** S: a progress bar as three plain objects: track, fill and label (one `change()`). */
-export function newProgressBar(
-  _theme: Theme,
-  _goal: number,
-  _raised: number,
-  _prefix: string,
-  _at: InsertAt,
-  _fill: Rgba,
-): [ShapeObject, ShapeObject, TextObject] {
-  return stub('newProgressBar');
-}
-
 /**
  * W: set (or with `undefined`, remove) a text object's bend. A new preset starts at its default adjust values
  * (the old preset's values belong to its own handles); the same preset keeps them. A name that is not one of the
@@ -144,27 +124,12 @@ export function withWarp(o: TextObject, preset: string | undefined): TextObject 
   return warp ? { ...o, warp } : o;
 }
 
-/** S: change a shape's geometry to `preset`, keeping its paint (design §3.2). */
-export function withPreset(_o: ShapeObject, _preset: string): ShapeObject {
-  return stub('withPreset');
-}
-
-/** S: set a preset shape's adjust value (clamped to the preset's bounds). */
-export function withAdj(_o: ShapeObject, _name: string, _value: number): ShapeObject {
-  return stub('withAdj');
-}
-
 /** E: set (or with `undefined`, remove) one effect of a shape or a picture. */
 export function withEffect<T extends ShapeObject | ImageObject>(_o: T, _effect: string, _value: unknown): T {
   return stub('withEffect');
 }
 
-/** S: crop a picture to a preset shape (or with `undefined`, remove the mask). */
-export function withMask(_o: ImageObject, _preset: string | undefined): ImageObject {
-  return stub('withMask');
-}
-
-/** Every stub above, for the test that pins they throw until built. */
+/** Every W/S/E op, for the test that pins the ones not built yet throw (S's are built: ops/shapes.ts). */
 export const INSERT_OPS: Readonly<Record<string, (...a: never[]) => SlideObject | SlideObject[]>> = {
   newWordArt,
   newPresetShape,

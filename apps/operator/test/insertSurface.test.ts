@@ -49,13 +49,13 @@ describe('switches (editorTools.ts)', () => {
     expect(toolsOf({ insert: true }).insert).toBe(true);
     expect(toolsOf({ insert: false }).insert).toBe(false);
   });
-  it('S and E ship off until their tracks flip them; W is on (track W)', () => {
-    expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([true, false, false]);
+  it('E ships off until its track flips it; W (track W) and S (track S) are on', () => {
+    expect([WORDART_EDIT_ON, SHAPE_TOOLS_ON, EFFECTS_EDIT_ON]).toEqual([true, true, false]);
   });
 });
 
 describe('ops/insert.ts stubs', () => {
-  it('every W/S/E op throws "not built" until its track builds it', () => {
+  it('every W/S/E op throws "not built" until its track builds it (S: built)', () => {
     expect(Object.keys(INSERT_OPS).sort()).toEqual(
       [
         'newArrow',
@@ -70,10 +70,22 @@ describe('ops/insert.ts stubs', () => {
         'withWarp',
       ].sort(),
     );
-    // Built by their tracks (W: newWordArt, withWarp; tested in wordartOps.test.ts).
-    const built = new Set(['newWordArt', 'withWarp']);
+    // Built by their tracks (W: newWordArt, withWarp, tested in wordartOps.test.ts; S: ops/shapes.ts, tested in
+    // test/shapeTools.test.ts); E's stays a stub until its track builds it.
+    const built = [
+      'newWordArt',
+      'withWarp',
+      'newArrow',
+      'newCalloutPair',
+      'newPresetShape',
+      'newProgressBar',
+      'withAdj',
+      'withMask',
+      'withPreset',
+    ];
     for (const [name, fn] of Object.entries(INSERT_OPS))
-      if (!built.has(name)) expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
+      if (!built.includes(name))
+        expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
   });
 });
 

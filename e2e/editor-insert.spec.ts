@@ -127,7 +127,7 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   await isl.getByRole('button', { name: 'Shape', exact: true }).click();
   const gallery = page.getByRole('dialog', { name: 'Shape' });
   await expect(gallery).toBeVisible();
-  await gallery.getByRole('gridcell', { name: 'Rectangle' }).click();
+  await gallery.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
   await expect(gallery).toHaveCount(0);
   await expect.poll(async () => (await objects(page)).length).toBe(2);
   const rect = (await objects(page))[1]!;
@@ -137,7 +137,10 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   expect((await editorState(page)).objectId).toBe(rect.id);
   // A second one is nudged off the first.
   await isl.getByRole('button', { name: 'Shape', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Shape' }).getByRole('gridcell', { name: 'Rectangle' }).click();
+  await page
+    .getByRole('dialog', { name: 'Shape' })
+    .getByRole('gridcell', { name: 'Rectangle', exact: true })
+    .click();
   await expect.poll(async () => (await objects(page)).length).toBe(3);
   const second = (await objects(page))[2]!;
   expect([second.box.x - rect.box.x, second.box.y - rect.box.y]).toEqual([24, 24]);

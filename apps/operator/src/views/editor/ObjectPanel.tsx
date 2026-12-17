@@ -42,6 +42,7 @@ import { groupBox, isLocked } from './ops/group.ts';
 import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
+import { FlipButtons, ShapeGeometryEditor } from './ShapeTools.tsx';
 import { type AlignTo, alignedBox, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitMessage } from './textFit.ts';
 import { TextLookSection } from './TextLook.tsx';
@@ -406,6 +407,7 @@ const ALIGNS: readonly [AlignTo, string, string][] = [
  */
 function BoxSection(ctx: ObjectSectionContext) {
   const { o, liveLocked, marks, set } = ctx;
+  const shapes = useEditorTools().shapes;
   const { area, place } = useSelectionPlacement(ctx);
   return (
     <section>
@@ -432,6 +434,8 @@ function BoxSection(ctx: ObjectSectionContext) {
         readOnly={liveLocked}
         onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
       />
+      {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
+      {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
     </section>
   );
 }
@@ -556,10 +560,16 @@ function SlideOpsSection({ o, readOnly }: ObjectSectionContext) {
 /** A shape: its geometry, fill, outline, line style, shadow and corner radius (ObjectShapeFields.tsx). */
 function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'shape' }>;
+  // Track S: the geometry is editable (Change shape, Adjust) instead of read-only (§3.2).
+  const shapes = useEditorTools().shapes;
   return (
     <fieldset className="col" disabled={readOnly} style={{ ...SECTION, gap: 10 }}>
       <h4>Shape</h4>
-      <ShapeGeometryField o={o} disabled={readOnly} set={set} />
+      {shapes ? (
+        <ShapeGeometryEditor o={o} disabled={readOnly} set={set} />
+      ) : (
+        <ShapeGeometryField o={o} disabled={readOnly} set={set} />
+      )}
       {o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} />}
       <div className="prop-line" data-has-stroke={!!o.stroke}>
         <span className="prop-line-label">Stroke</span>

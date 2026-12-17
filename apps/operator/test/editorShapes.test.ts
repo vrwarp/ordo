@@ -14,6 +14,7 @@ import { ColorField } from '../src/components/ColorField.tsx';
 import { Check, NumberField, Select } from '../src/components/fields.tsx';
 import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import {
   addStop,
   arrowSize,
@@ -614,7 +615,15 @@ describe('the Object panel', () => {
   const panel = (o: ShapeObject, readOnly = false) => {
     openPresentation(deck(o));
     seed(useEditor, { draft: useEditor.getState().draft, slideId: 'sl', objectId: o.id });
-    return html(createElement(ObjectPanel, { o, readOnly }));
+    // The 0.14.0 Shape section (characterisation pins): every editor-tools switch injected off; track S's
+    // editable geometry is tested in shapeUi.test.ts.
+    return html(
+      createElement(
+        EditorToolsContext.Provider,
+        { value: toolsOf({ insert: false, wordart: false, shapes: false, effects: false }) },
+        createElement(ObjectPanel, { o, readOnly }),
+      ),
+    );
   };
   beforeEach(() => seed(useEditor, { draft: undefined, slideId: undefined, objectId: undefined }));
 
