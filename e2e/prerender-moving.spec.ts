@@ -9,6 +9,7 @@ import { PNG } from './png.ts';
 import { portOf } from './ports.ts';
 import { apiJson, cacheReady, type OutputRec, roleWindow } from './pptxlive.ts';
 import { type SeedApi, seedPicture } from './prerender-seed.ts';
+import { TAG_3840 } from './wide.ts';
 
 /**
  * B2 "moving slides get pictures" (ADR 0018), the one happy path (row `prerender-moving`): a heavy slide with step text
@@ -172,7 +173,9 @@ test('on: the hub keys the moving slide and the output flips the composite (pict
  * worker, so the asset worker runs no 'picture-first' or band slice for it, and the screen shows the picture under
  * the live set as at 1920.
  */
-test('a composite at 3840 prepares its picture away from the asset worker', async ({ context }) => {
+test('a composite at 3840 prepares its picture away from the asset worker', { tag: TAG_3840 }, async ({
+  context,
+}) => {
   test.setTimeout(240_000);
   expect(deckId, 'the first test seeded the deck').not.toBe('');
   const { p, end } = await showMoving(context, 'b2-away', 'test=1&renderer=2d&res=3840x2160&prepare=away');
