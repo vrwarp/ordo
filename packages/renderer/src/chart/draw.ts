@@ -1,0 +1,124 @@
+import { type ChartData, rgbaCss, type ShapeObject } from '@ordo/domain';
+import { num } from '../clamp.ts';
+import type { Ctx2D } from '../ctx.ts';
+import { DASH_PATTERNS } from '../geom/outline.ts';
+import { currentFontEnv } from '../text/fonts.ts';
+import type { FontEnv } from '../text/types.ts';
+import { chartDrawable, layoutChart, type Mark } from './layout.ts';
+
+/*
+ * The chart drawer (track K, `ShapeObject.chart`): the marks of `layout.ts` drawn under the shape's box and
+ * rotation, at `scale` device px per logical px, in the chart's own palettes (`fills`: a gradient draws its first
+ * stop; `lines` with their dash; `texts` through the installed font environment, so the faces goLive ships for a
+ * chart's families, `extraFontFamilies`, are the ones drawn). A chart it does not draw (`chartDrawable`) returns
+ * false and the shape draws its legacy rect, as 0.14.0 drew every chart.
+ */
+
+function fontOf(d: ChartData, style: number, env: FontEnv): string {
+  const t = d.texts[style] ?? d.texts[0]!;
+  const size = Math.min(400, Math.max(4, t.fontSizePx));
+  return env.font({
+    family: t.fontFamily,
+    fallbacks: t.fallbackFonts ?? [],
+    weight: num(t.fontWeight, 1, 1000, 400),
+    italic: t.fontStyle === 'italic',
+    smallCaps: false,
+    sizePx: size,
+    script: '',
+  });
+}
+
+function setLine(ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
+  const l = i === undefined ? undefined : d.lines[i];
+  if (!l || !(l.color.a > 0)) return false;
+  const w = Math.max(0.5, num(l.width, 0, 200, 1));
+  ctx.lineWidth = w;
+  ctx.strokeStyle = rgbaCss(l.color);
+  ctx.lineCap = l.cap === 'round' ? 'round' : l.cap === 'square' ? 'square' : 'butt';
+  ctx.lineJoin = l.join === 'bevel' ? 'bevel' : l.join === 'miter' ? 'miter' : 'round';
+  ctx.setLineDash((DASH_PATTERNS[l.dash ?? 'solid'] ?? []).map((v) => v * w));
+  return true;
+}
+
+function setFill(ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
+  const f = i === undefined ? undefined : d.fills[i];
+  if (!f || !(f.color.a > 0)) return false;
+  ctx.fillStyle = rgbaCss(f.color);
+  return true;
+}
+
+function paint(ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>): void {
+  ctx.beginPath();
+  if (m.k === 'rect') ctx.rect(m.x, m.y, m.w, m.h);
+  else if (m.k === 'path') {
+    const [first, ...rest] = m.pts;
+    if (!first) return;
+    ctx.moveTo(first[0], first[1]);
+    for (const [x, y] of rest) ctx.lineTo(x, y);
+    if (m.closed) ctx.closePath();
+  } else {
+    if (m.r0 > 0) {
+      ctx.arc(m.cx, m.cy, m.r, m.a0, m.a1, false);
+      ctx.arc(m.cx, m.cy, m.r0, m.a1, m.a0, true);
+    } else {
+      ctx.moveTo(m.cx, m.cy);
+      ctx.arc(m.cx, m.cy, m.r, m.a0, m.a1, false);
+    }
+    ctx.closePath();
+  }
+  if (setFill(ctx, d, m.fill)) ctx.fill();
+  if (setLine(ctx, d, m.line)) ctx.stroke();
+}
+
+/**
+ * Draws a clamped chart shape; false (nothing drawn) when ordo does not draw this chart, and the shape draws its
+ * legacy rect.
+ */
+export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = currentFontEnv()): boolean {
+  const d = o.chart;
+  if (!d || !chartDrawable(d)) return false;
+  const box = o.box;
+  const fonts = new Map<number, string>();
+  const font = (style: number) => {
+    let f = fonts.get(style);
+    if (f === undefined) {
+      f = fontOf(d, style, env);
+      fonts.set(style, f);
+    }
+    return f;
+  };
+  const marks = layoutChart(d, box.w, box.h, (text, style) => {
+    ctx.font = font(style);
+    return ctx.measureText(text).width;
+  });
+  if (!marks) return false;
+  const opacity = num(o.opacity, 0, 1, 1);
+  if (opacity <= 0) return true;
+  const s = num(scale, 0.01, 8, 1);
+  ctx.save();
+  if (box.rotation) {
+    const cx = (box.x + box.w / 2) * s;
+    const cy = (box.y + box.h / 2) * s;
+    ctx.translate(cx, cy);
+    ctx.rotate((box.rotation * Math.PI) / 180);
+    ctx.translate(-cx, -cy);
+  }
+  ctx.translate(box.x * s, box.y * s);
+  ctx.scale(s, s);
+  ctx.globalAlpha *= opacity;
+  for (const m of marks) {
+    if (m.k !== 'text') {
+      paint(ctx, d, m);
+      continue;
+    }
+    const t = d.texts[m.style] ?? d.texts[0]!;
+    if (!(t.color.a > 0) || !m.text) continue;
+    ctx.font = font(m.style);
+    ctx.fillStyle = rgbaCss(t.color);
+    ctx.textAlign = m.align;
+    ctx.textBaseline = m.base;
+    ctx.fillText(m.text, m.x, m.y);
+  }
+  ctx.restore();
+  return true;
+}

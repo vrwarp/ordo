@@ -264,7 +264,14 @@ const RECORDED = {
   // (fonts.ts `outlineAsks`, `outlinesRead`) and bake.ts draws a second time when a draw asked. Only the outline painter
   // asks (WARP_OUTLINE_ON, off): off, the bake draws once, as before, and no pixel moves. On, a picture under the
   // outline key (warpDraw 2) is now the outline-drawn one, the picture that key promised.
-  digest: '742526aa46b8ca6ce29a42dff7f8feea6409fc1195a9e238fbd096e50bab9bcd',
+  // Track K charts (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged; spec-K D3),
+  // recorded on its branch (c/K): chart/ (new: layout, numbers, drawer, reach) and chart/loader.ts, which the index and
+  // bake.ts call to register the chart drawer's loader while CHART_ON. Only a shape holding `chart` draws differently,
+  // and no released build stored one (the converter's `readChart` was a stub and no editor wrote one); with the switch
+  // on such a shape's drawn part carries `chartDraw: 1` (domain `drawnPart`), so a picture of its legacy rect never
+  // matches; off, nothing is registered and every shape draws the calls of before. The integrator records the merged
+  // digest.
+  digest: '3aa4ae89d5528313d33590d525817e76cba8827eb8f4a668a3e11f671a9b8996',
 };
 
 /** The source without comments and layout. */
