@@ -118,7 +118,9 @@ type Req = {
 
 /** A request's rank as taken: a whole number within RANK, else armed. */
 const rankOf = (v: unknown): number =>
-  Number.isInteger(v) && (v as number) >= RANK.props && (v as number) <= RANK.bulk ? (v as number) : RANK.armed;
+  Number.isInteger(v) && (v as number) >= RANK.props && (v as number) <= RANK.bulk
+    ? (v as number)
+    : RANK.armed;
 
 /** The prepare worker's requests (see above): validated, queued, one at a time, cancelled between bands. */
 export class PrepareServer<B extends Closable> {
