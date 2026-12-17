@@ -6,7 +6,7 @@ import { TEXT_WARPS, type TextWarpPreset } from '@ordo/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { findChromium } from '../../../../tools/find-chromium.ts';
 import { warpArcs } from '../geom/textwarp.ts';
-import type { PictureCase, PictureResult } from './warp.picture.page.test-util.ts';
+import type { PictureCase, PictureResult, VariantResult } from './warp.picture.page.test-util.ts';
 
 /*
  * WordArt pictures (deepen round 2, `text/warp.ts` "Pictures"): every one of the 40 warps, plain and with an outline,
@@ -74,6 +74,17 @@ for (const preset of ['textWave1', 'textArchUp', 'textInflate'] as TextWarpPrese
   });
 
 let results: Map<string, PictureResult>;
+/** C3 X2b (spec-X test 9): a picture drawn in slices never serves a draw from outlines. */
+const variantCase: PictureCase = {
+  preset: 'textWave1',
+  text: 'WordArt Agy',
+  sizePx: 64,
+  box: { x: 60, y: 50, w: 560, h: 220 },
+  scale: 1,
+  canvas: { w: 700, h: 340 },
+  effects: true,
+};
+let variantResult: VariantResult;
 
 describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its picture', () => {
   beforeAll(async () => {
@@ -103,6 +114,13 @@ describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its
             }
           ).__warpPictures(font, cs),
         [readFileSync(FONT).toString('base64'), cases.map((x) => x.c)] as const,
+      );
+      variantResult = await page.evaluate(
+        ([font, c]) =>
+          (
+            window as unknown as { __warpVariant: (f: string, c: PictureCase) => Promise<VariantResult> }
+          ).__warpVariant(font, c),
+        [readFileSync(FONT).toString('base64'), variantCase] as const,
       );
       expect(errors).toEqual([]);
       results = new Map(cases.map((x, i) => [x.name, out[i]!]));
@@ -141,5 +159,16 @@ describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its
       expect(r.moved / r.inked, name).toBeLessThanOrEqual(SEAM_SHARE);
     }
     console.log(`warp pictures: largest share of seam pixels moved ${share.toFixed(5)}`);
+  });
+
+  it('C3 X2b: a picture drawn in slices is never copied for a draw from outlines (the painter variant in the key)', () => {
+    const r = variantResult;
+    console.log(`C3 X2b picture variant: ${JSON.stringify(r)}`);
+    // The two ways of drawing do differ (else this proves nothing).
+    expect(r.slicedVsOutlined).toBeGreaterThan(100);
+    expect(r.madeSliced).toBe(1);
+    // Once the outlines settle, the object has a picture of its own, and what is drawn is the outline draw.
+    expect(r.madeOutlined).toBe(1);
+    expect(r.lastVsOutlined / r.inked).toBeLessThanOrEqual(SEAM_SHARE);
   });
 });
