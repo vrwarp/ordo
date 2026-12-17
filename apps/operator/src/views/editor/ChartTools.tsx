@@ -1,0 +1,431 @@
+import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
+import { type ClipboardEvent, type ReactNode, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { create } from 'zustand';
+import { change } from './editorStore.ts';
+import type { GalleryProps } from './InsertGalleries.tsx';
+import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
+import { lockedWrite } from './lockedWrite.ts';
+import type { ObjectSectionContext } from './objectSections.ts';
+import { updateObject } from './ops.ts';
+import {
+  addCategory,
+  addSeries,
+  CHART_GRID,
+  CHART_KIND_LABELS,
+  CHART_KINDS,
+  type ChartColours,
+  type ChartGrid,
+  type ChartKind,
+  chartElements,
+  chartKindOf,
+  gridOf,
+  newChart,
+  numberOf,
+  parsePaste,
+  pasteGrid,
+  removeCategory,
+  withElements,
+  withGrid,
+  withKind,
+  withoutSeries,
+} from './ops/chart.ts';
+
+/*
+ * Track K (design-editor-tools §3.6, spec-K D6): the chart gallery behind the Chart insert entry (Column, Bar, Line,
+ * Pie, Progress to goal: a tile inserts a chart with sample data and opens its data grid), the Object panel's Chart
+ * section (type tiles that keep the data, the elements' checkboxes, the title, Edit data) and the data grid (a dock at
+ * the bottom of the editor on a laptop, a full sheet on a phone-sized or coarse screen: type or paste from a
+ * spreadsheet, add or remove rows and series, within `CHART_GRID`). Every write is one step of the editor's history,
+ * read against the live lock at the moment it runs (`lockedWrite`), merged per cell while typing.
+ */
+
+/** Which chart's data grid is open (one at a time), by object id. */
+export const useChartGrid = create<{ openFor: string | undefined }>(() => ({ openFor: undefined }));
+export function openChartGrid(id: string | undefined): void {
+  useChartGrid.setState({ openFor: id });
+}
+
+const DEFAULT_COLOURS: ChartColours = {
+  fill: { r: 40, g: 90, b: 200, a: 1 },
+  ink: { r: 255, g: 255, b: 255, a: 1 },
+};
+
+/** A small picture of each kind for its tile. */
+function KindIcon({ kind }: { kind: ChartKind }) {
+  const c = 'currentColor';
+  return (
+    <svg width="32" height="28" viewBox="0 0 32 28" aria-hidden="true">
+      {kind === 'column' && (
+        <>
+          <rect x="4" y="14" width="6" height="12" fill={c} />
+          <rect x="13" y="6" width="6" height="20" fill={c} />
+          <rect x="22" y="10" width="6" height="16" fill={c} />
+        </>
+      )}
+      {kind === 'bar' && (
+        <>
+          <rect x="3" y="3" width="16" height="6" fill={c} />
+          <rect x="3" y="11" width="26" height="6" fill={c} />
+          <rect x="3" y="19" width="20" height="6" fill={c} />
+        </>
+      )}
+      {kind === 'line' && <polyline points="3,22 11,12 19,16 29,5" fill="none" stroke={c} strokeWidth="3" />}
+      {kind === 'pie' && (
+        <>
+          <circle cx="16" cy="14" r="11" fill="none" stroke={c} strokeWidth="2" />
+          <path d="M16 14 L16 3 A11 11 0 0 1 26.5 17 Z" fill={c} />
+        </>
+      )}
+      {kind === 'progress' && (
+        <>
+          <rect x="2" y="10" width="28" height="9" rx="4" fill="none" stroke={c} strokeWidth="2" />
+          <rect x="2" y="10" width="12" height="9" rx="4" fill={c} />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** The Chart insert gallery: one tile a kind; a tap or Enter inserts (closes after one insert, P3). */
+export function ChartGallery({ theme, colours, onInsert }: GalleryProps) {
+  const [at, setAt] = useState(0);
+  const tiles = useRef<(HTMLButtonElement | null)[]>([]);
+  const done = useRef(false);
+  const insert = (kind: ChartKind) => {
+    if (done.current) return;
+    done.current = true;
+    const c = colours ? { fill: colours.fill, ink: colours.ink } : DEFAULT_COLOURS;
+    onInsert([newChart(kind, c, theme.textBoxDefaults.fontFamily || theme.text.fontFamily)]);
+  };
+  return (
+    <div className="ins-gallery" data-gallery="chart">
+      <div className="ins-gallery-title">Charts</div>
+      <div
+        className="ins-shape-grid chart-kinds"
+        role="grid"
+        aria-label="Charts"
+        onKeyDown={(e) => {
+          if (!GRID_KEYS.has(e.key)) return;
+          e.preventDefault();
+          const next = gridMove(at, e.key, CHART_KINDS.length, CHART_KINDS.length);
+          setAt(next);
+          tiles.current[next]?.focus();
+        }}
+      >
+        <div role="row" className="ins-shape-row">
+          {CHART_KINDS.map((kind, i) => (
+            <button
+              key={kind}
+              ref={(el) => {
+                tiles.current[i] = el;
+              }}
+              type="button"
+              role="gridcell"
+              tabIndex={i === at ? 0 : -1}
+              className="ins-shape-tile"
+              data-chart={kind}
+              aria-label={CHART_KIND_LABELS[kind]}
+              onFocus={() => setAt(i)}
+              onClick={() => insert(kind)}
+            >
+              <KindIcon kind={kind} />
+              <span>{CHART_KIND_LABELS[kind]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const chartOf = (o: SlideObject): ChartData | undefined => (o.type === 'shape' ? o.chart : undefined);
+const withChart =
+  (fn: (d: ChartData) => ChartData) =>
+  (x: SlideObject): SlideObject =>
+    x.type === 'shape' && x.chart ? { ...x, chart: fn(x.chart) } : x;
+
+/** The colours a type switch gives a chart it did not have enough of: its own first fill and text colour. */
+function coloursOf(d: ChartData): ChartColours {
+  return {
+    fill: d.fills[d.groups[0]?.series[0]?.fill ?? 0]?.color ?? DEFAULT_COLOURS.fill,
+    ink: d.texts[0]?.color ?? DEFAULT_COLOURS.ink,
+  };
+}
+
+/** The Object panel's Chart section (in place of the shape fields, for a chart shape, with `CHART_ON`). */
+export function ChartSection(c: ObjectSectionContext) {
+  const d = chartOf(c.o);
+  if (!d) return null;
+  const id = c.o.id;
+  const kind = chartKindOf(d);
+  const el = chartElements(d);
+  const set = (fn: (d: ChartData) => ChartData, key?: string) => c.set(withChart(fn), key);
+  return (
+    <fieldset
+      className="chart-section"
+      disabled={c.readOnly}
+      style={{ border: 0, margin: 0, padding: '8px 0 12px' }}
+    >
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <strong className="small">Chart</strong>
+        <button
+          type="button"
+          className="small primary"
+          data-chart-action="data"
+          onClick={() => openChartGrid(id)}
+        >
+          Edit data
+        </button>
+      </div>
+      <div className="chart-type-row" role="group" aria-label="Chart type">
+        {CHART_KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className={`chart-type${kind === k ? ' on' : ''}`}
+            aria-pressed={kind === k}
+            data-chart-type={k}
+            title={CHART_KIND_LABELS[k]}
+            onClick={() => set((x) => withKind(x, k, coloursOf(x)))}
+          >
+            <KindIcon kind={k} />
+            <span>{CHART_KIND_LABELS[k]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="chart-elements" role="group" aria-label="Chart elements">
+        {(
+          [
+            ['title', 'Title'],
+            ['legend', 'Legend'],
+            ['labels', 'Data labels'],
+          ] as const
+        ).map(([k, label]) => (
+          <label key={k} className="chart-check">
+            <input
+              type="checkbox"
+              checked={el[k]}
+              data-chart-element={k}
+              onChange={(e) => set((x) => withElements(x, { [k]: e.target.checked }))}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      {d.title && (
+        <label className="chart-title-field">
+          <span className="small muted">Title</span>
+          <input
+            value={d.title.text}
+            maxLength={200}
+            onChange={(e) => {
+              const text = e.target.value;
+              set(
+                (x) =>
+                  x.title ? { ...x, title: { ...x.title, text, runs: undefined, paras: undefined } } : x,
+                `chart:${id}:title`,
+              );
+            }}
+          />
+        </label>
+      )}
+    </fieldset>
+  );
+}
+
+type Cell = { row: number; col: number };
+
+/**
+ * The data grid of chart `o`: first column the categories, header row the series. Type or paste (a spreadsheet's copy:
+ * tab- or comma-separated) at any cell; + Row, + Series and the × buttons add and remove, within `CHART_GRID`.
+ */
+export function ChartDataGrid({
+  slideId,
+  o,
+  readOnly,
+  onClose,
+}: {
+  slideId: string;
+  o: ShapeObject;
+  readOnly: boolean;
+  onClose(): void;
+}) {
+  const d = o.chart!;
+  const grid = gridOf(d);
+  const [text, setText] = useState<Record<string, string>>({});
+  const [note, setNote] = useState('');
+  const focused = useRef<Cell>({ row: 1, col: 1 });
+  const write = (fn: (d: ChartData) => ChartData, key?: string) =>
+    lockedWrite(() => change((p) => updateObject(p, slideId, o.id, withChart(fn)), key));
+  const setGrid = (g: ChartGrid, key?: string) => write((x) => withGrid(x, g), key);
+  const cellKey = (r: number, c: number) => `${r}:${c}`;
+  const shown = (r: number, c: number, v: string) => text[cellKey(r, c)] ?? v;
+  const edit = (r: number, c: number, value: string) => {
+    setText((t) => ({ ...t, [cellKey(r, c)]: value }));
+    const g: ChartGrid = {
+      categories: [...grid.categories],
+      series: grid.series.map((s) => ({ ...s, values: [...s.values] })),
+    };
+    if (r === 0) g.series[c - 1]!.name = value;
+    else if (c === 0) g.categories[r - 1] = value;
+    else g.series[c - 1]!.values[r - 1] = numberOf(value);
+    setGrid(g, `chart:${o.id}:cell:${r}:${c}`);
+  };
+  const blur = (r: number, c: number) =>
+    setText((t) => {
+      const { [cellKey(r, c)]: _gone, ...rest } = t;
+      return rest;
+    });
+  const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    const raw = e.clipboardData.getData('text/plain');
+    if (readOnly || (!raw.includes('\t') && !raw.includes('\n'))) return;
+    e.preventDefault();
+    const r = pasteGrid(grid, focused.current, parsePaste(raw));
+    setText({});
+    setGrid(r.grid);
+    setNote(
+      r.cut
+        ? `Only ${CHART_GRID.categories} rows and ${CHART_GRID.series} series fit a chart: the rest was left out.`
+        : 'Pasted.',
+    );
+  };
+  const input = (r: number, c: number, value: string, label: string, numeric: boolean): ReactNode => (
+    <input
+      value={shown(r, c, value)}
+      aria-label={label}
+      data-cell={`${r}:${c}`}
+      inputMode={numeric ? 'decimal' : undefined}
+      maxLength={CHART_GRID.label}
+      disabled={readOnly}
+      className={numeric ? 'num' : undefined}
+      onFocus={() => {
+        focused.current = { row: r, col: c };
+      }}
+      onBlur={() => blur(r, c)}
+      onChange={(e) => edit(r, c, e.target.value)}
+    />
+  );
+  return (
+    <div
+      className="chart-data-dock"
+      role="dialog"
+      aria-label="Chart data"
+      data-chart-data={o.id}
+      onPaste={onPaste}
+    >
+      <div className="row chart-data-head">
+        <strong>Chart data</strong>
+        <span className="small muted" role="status">
+          {note || 'Type, or paste from a spreadsheet.'}
+        </span>
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="small"
+          disabled={readOnly || grid.categories.length >= CHART_GRID.categories}
+          onClick={() => setGrid(addCategory(grid))}
+        >
+          + Row
+        </button>
+        <button
+          type="button"
+          className="small"
+          disabled={readOnly || grid.series.length >= CHART_GRID.series}
+          onClick={() => setGrid(addSeries(grid))}
+        >
+          + Series
+        </button>
+        <button type="button" className="small primary" onClick={onClose}>
+          Done
+        </button>
+      </div>
+      <div className="chart-data-scroll">
+        <table className="chart-data">
+          <thead>
+            <tr>
+              <th />
+              {grid.series.map((s, j) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a grid column is its position
+                <th key={j}>
+                  <div className="chart-data-cellrow">
+                    {input(0, j + 1, s.name, `Series ${j + 1} name`, false)}
+                    <button
+                      type="button"
+                      className="small ghost"
+                      aria-label={`Remove series ${j + 1}`}
+                      disabled={readOnly || grid.series.length <= 1}
+                      onClick={() => write((x) => withoutSeries(x, j))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {grid.categories.map((cat, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a grid row is its position
+              <tr key={i}>
+                <th>
+                  <div className="chart-data-cellrow">
+                    <button
+                      type="button"
+                      className="small ghost"
+                      aria-label={`Remove row ${i + 1}`}
+                      disabled={readOnly || grid.categories.length <= 1}
+                      onClick={() => setGrid(removeCategory(grid, i))}
+                    >
+                      ×
+                    </button>
+                    {input(i + 1, 0, cat, `Row ${i + 1} label`, false)}
+                  </div>
+                </th>
+                {grid.series.map((s, j) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a grid cell is its position
+                  <td key={j}>
+                    {input(
+                      i + 1,
+                      j + 1,
+                      s.values[i] === null || s.values[i] === undefined ? '' : String(s.values[i]),
+                      `${s.name || `Series ${j + 1}`}, row ${i + 1}`,
+                      true,
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The editor's host of the data grid: the chart whose grid is open, while it is on the slide shown; closes itself
+ * when that chart is gone (another slide, deleted).
+ */
+export function ChartDataHost({
+  slideId,
+  objects,
+  readOnly,
+}: {
+  slideId: string | undefined;
+  objects: readonly SlideObject[];
+  readOnly: boolean;
+}) {
+  const openFor = useChartGrid((s) => s.openFor);
+  const o = openFor ? objects.find((x) => x.id === openFor) : undefined;
+  if (!slideId || !o || o.type !== 'shape' || !o.chart || typeof document === 'undefined') return null;
+  return createPortal(
+    <ChartDataGrid
+      slideId={slideId}
+      o={o}
+      readOnly={readOnly || !!o.locked}
+      onClose={() => openChartGrid(undefined)}
+    />,
+    document.body,
+  );
+}

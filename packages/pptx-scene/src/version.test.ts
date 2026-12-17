@@ -52,10 +52,9 @@ describe('converterVersion', () => {
   it('requires the picture shadow and chart switches (no default)', () => {
     // @ts-expect-error pictureShadow is required
     expect(converterVersion({ wordart: false, songTools: false, pictureFx: false, charts: false })).toBe(3);
+    const noCharts = { wordart: false, songTools: false, pictureFx: false, pictureShadow: false };
     // @ts-expect-error charts is required
-    expect(
-      converterVersion({ wordart: false, songTools: false, pictureFx: false, pictureShadow: false }),
-    ).toBe(3);
+    expect(converterVersion(noCharts)).toBe(3);
   });
 
   it('CONVERTER_VERSION is the version of the switches as they are', () => {

@@ -6,6 +6,9 @@ import pptxgen from 'pptxgenjs';
 import {
   body,
   buildDeck,
+  CHART_CONTENT_TYPE,
+  chartFrame,
+  chartXml,
   CLRMAP_OVR,
   clipRels,
   custGeom,
@@ -29,6 +32,7 @@ import {
   tc,
   timingXml,
   type MediaTimingSpec,
+  withPart,
   xfrm,
 } from '../packages/pptx-scene/src/test-util.ts';
 import { zipDeclared } from '../packages/importers/src/zip-declared.test-util.ts';
@@ -1691,4 +1695,46 @@ export function embeddedTableDeck(dir: string): string {
   );
   parts.set('ppt/fonts/font1.fntdata', eotOf(new Uint8Array(readFileSync(e.file)), e.family));
   return zip(parts, join(dir, 'Embedded table.pptx'));
+}
+
+// ---- the chart deck (track K, 0.15.0) --------------------------------------------------------------------------
+
+/**
+ * Track K: one slide on white with one column chart of three red (0xC00000) bars, values 3, 5 and 2, both axes
+ * deleted, no title or legend, cached values only (`chartXml` of the converter's tests), in a 960 x 720 logical px
+ * frame at (480, 180). Drawn by ordo, the middle bar (the tallest, 5 of a 0..5 axis) covers the slide's centre
+ * (960, 540); without charts the frame is LibreOffice's art (or left out on a hub without LibreOffice).
+ */
+export const CHART_DECK = {
+  box: { x: 480, y: 180, w: 960, h: 720 },
+  values: [3, 5, 2],
+  color: [0xc0, 0x00, 0x00] as [number, number, number],
+  /** A point inside the middle bar (the slide's centre), and one beside the bars (white). */
+  inBar: { x: 960, y: 540 },
+  beside: { x: 300, y: 540 },
+} as const;
+
+/** The chart deck (see `CHART_DECK`), zipped into `dir`. */
+export function chartDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const EMU = 6_350;
+  const b = CHART_DECK.box;
+  const parts = buildDeck({
+    slides: [
+      {
+        bg: solidBg('FFFFFF'),
+        rels: [{ id: 'rIdChart', type: 'chart', target: '../charts/chart1.xml' }],
+        shapes: chartFrame({
+          id: 4,
+          x: b.x * EMU,
+          y: b.y * EMU,
+          cx: b.w * EMU,
+          cy: b.h * EMU,
+          rId: 'rIdChart',
+        }),
+      },
+    ],
+  });
+  withPart(parts, 'ppt/charts/chart1.xml', chartXml([...CHART_DECK.values], 'C00000'), CHART_CONTENT_TYPE);
+  return zip(parts, join(dir, 'Chart.pptx'));
 }
