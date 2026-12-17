@@ -231,6 +231,8 @@ export type EditorInspect = {
    */
   whole?: EditorWhole;
   draft?: PresentationRec;
+  /** The hover preview the canvas draws (absent in a build before deepen IW). */
+  preview?: { slideId: string; id: string };
 };
 
 /** `window.__ordo.editor().whole`: the canvas's whole drawing (wholeState.ts `WholeStatus`). */

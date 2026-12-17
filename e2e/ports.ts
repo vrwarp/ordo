@@ -143,6 +143,8 @@ export const PORT_TABLE = {
   'editor-shapes': { offset: 115, count: 1, spec: 'editor-shapes.spec.ts', what: 'hub' },
   'editor-effects': { offset: 116, count: 1, spec: 'editor-effects.spec.ts', what: 'hub' },
   'editor-wordart': { offset: 118, count: 1, spec: 'editor-wordart.spec.ts', what: 'hub' },
+  // 119-120: track K's chart specs (c/K).
+  'editor-iw': { offset: 121, count: 1, spec: 'editor-iw.spec.ts', what: 'hub' },
   // The iPad specs run three times (landscape, portrait and the Android tablet projects), one test at a time: a
   // test that runs in each takes one port per project where they would otherwise reuse each other's hub data.
   'ipad-edit': { offset: 200, count: 4, spec: 'ipad/edit.spec.ts', what: 'one hub per test' },
@@ -186,6 +188,13 @@ export const PORT_TABLE = {
     offset: 235,
     count: 3,
     spec: 'ipad/wordart.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
+  },
+  // 238-240: track K's iPad chart spec (c/K).
+  'ipad-tools-timing': {
+    offset: 241,
+    count: 3,
+    spec: 'ipad/tools-timing.spec.ts',
     what: '0 landscape, 1 portrait, 2 chromium-tablet',
   },
   // Phones P0 (design/28 §8), the code split: a spec both phone projects run takes one port per project.
