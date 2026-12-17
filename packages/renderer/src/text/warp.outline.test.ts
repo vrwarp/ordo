@@ -96,6 +96,14 @@ describe('the warp outline path on (C3 X2b, injected)', () => {
     expect(names(ctx, 'stroke')).toHaveLength(0);
   });
 
+  it('a letter-spaced run is outlined: the spacing the canvas adds after a grapheme is not taken for a ligature (deepen)', () => {
+    for (const spacing of [12, -6]) {
+      const ctx = draw(obj('HH', 'textWave1', { ...OUTLINED, letterSpacing: spacing }), outlineEnv(), ON);
+      expect(texts(ctx), `${spacing}`).not.toContain('H');
+      expect(names(ctx, 'stroke'), `${spacing}`).toHaveLength(2);
+    }
+  });
+
   it('without outlines in the environment, or on a path warp, the slices are drawn as with the switch off', () => {
     for (const [o, env] of [
       [obj('Agq', 'textStop'), LEGACY_FONT_ENV],

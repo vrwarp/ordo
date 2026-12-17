@@ -728,7 +728,8 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
  * C3 X2b: one grapheme drawn from its glyph's outline, every point mapped through the warp (`mappedContours`), filled
  * (nonzero) or, in the 'outline' pass, stroked in the box's own space at the run's line width. True when drawn; false
  * (the caller draws its slices) when it is not a single code point, the environment has no outline for it, the glyph's
- * advance differs from the canvas's by more than `WARP_OUTLINE.advanceTol` (a ligature or shaping the canvas did), or
+ * advance differs from the canvas's (less its letter spacing) by more than `WARP_OUTLINE.advanceTol` (a ligature or
+ * shaping the canvas did), or
  * its points pass the run's budget (`budget`, spent as drawn).
  */
 function drawOutline(
@@ -747,7 +748,8 @@ function drawOutline(
   if (!hit) return false;
   const k = fontPx(g.font) / hit.face.upm;
   const adv = hit.face.advance(hit.gid);
-  const w = ctx.measureText(c.text).width;
+  // The canvas adds its letter spacing after the grapheme (text/measure.ts): the glyph's own advance is the rest.
+  const w = ctx.measureText(c.text).width - spacingOf(ctx);
   if (adv === undefined || !(w > 0) || !(Math.abs(adv * k - w) <= WARP_OUTLINE.advanceTol * w)) return false;
   const glyph = hit.face.outline(hit.gid);
   if (!glyph) return false;
@@ -764,6 +766,13 @@ function drawOutline(
   if (pass === 'outline') ctx.stroke();
   else ctx.fill();
   return true;
+}
+
+/** The letter spacing (px) the context measures and draws with (`setLetterSpacing`), 0 where it has none. */
+function spacingOf(ctx: Ctx2D): number {
+  const s = (ctx as Ctx2D & { letterSpacing?: unknown }).letterSpacing;
+  const v = typeof s === 'string' ? Number.parseFloat(s) : 0;
+  return Number.isFinite(v) ? v : 0;
 }
 
 /** A rectangle of a line as the polygon of its top and bottom edges mapped through the warp. */
