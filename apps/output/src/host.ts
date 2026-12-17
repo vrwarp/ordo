@@ -54,6 +54,7 @@ import {
 import { linkInit } from './link-init.ts';
 import { shouldRestart } from './picture-gate.ts';
 import { onGaveUp, planWire } from './wire-plan.ts';
+import { PrepareHost, type PrepareWorkerLike } from './prepare-host.ts';
 import type { ArmHSwitches } from './switches.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent';
@@ -74,6 +75,8 @@ export type HostOptions = {
   picture?: PictureSwitch;
   /** Arm H's test-mode toggles (switches.ts `?h=`): carried to the link worker's init. */
   armH?: ArmHSwitches;
+  /** Track H (H2): start the prepare worker (switches.ts `prepareAway`: `PREPARE_AWAY_ON`, `?prepare=` in test mode). */
+  prepareAway?: boolean;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -137,6 +140,8 @@ function stallTolerantClock(): SupervisorClock {
  * workers. All decisions are the link worker's; this class executes its commands.
  */
 export class OutputHost {
+  /** Track H (H2): the prepare worker while the switch is on. */
+  private prepare: PrepareHost | undefined;
   readonly diag: Diagnostics;
   readonly sup: Supervisor;
   private program: ProgramSender;
@@ -264,6 +269,15 @@ export class OutputHost {
   // ---------------------------------------------------------------- startup
 
   start(): void {
+    // Track H (H2): the prepare worker, only while the switch is on (off: nothing is constructed).
+    this.prepare = PrepareHost.start(
+      this.opts.prepareAway === true,
+      () =>
+        new Worker(new URL('./prepare.worker.ts', import.meta.url), {
+          type: 'module',
+          name: 'ordo-prepare',
+        }) as unknown as PrepareWorkerLike,
+    );
     this.sup.add({
       name: 'link',
       deadAfterMs: 4000,
@@ -444,7 +458,10 @@ export class OutputHost {
       ...(this.opts.drawing ? { drawing: this.opts.drawing } : {}),
       ...(this.opts.testMode ? { testMode: true } : {}),
     };
-    w.postMessage(init);
+    // Track H (H2): a fresh channel to the prepare worker for each start (none while the switch is off).
+    const prepare = this.prepare?.portForAsset();
+    if (prepare) init.prepare = prepare;
+    w.postMessage(init, prepare ? [prepare] : []);
     if (gen > 0) this.scheduleWire('asset');
   }
 
@@ -1228,11 +1245,24 @@ export class OutputHost {
    */
   async bitmapCounts(): Promise<{
     render: BitmapCountsMsg & { held: number };
-    asset: BitmapCountsMsg & { cached: number };
+    asset: BitmapCountsMsg & {
+      cached: number;
+      /** Track H (H2): the prepare worker's requests, and the picture slices the asset thread ran. */
+      away?: Extract<AssetToMain, { t: 'bitmapCounts' }>['away'];
+      pictureSlices?: { first: number; band: number };
+    };
   }> {
     const [r, a] = await Promise.all([this.askBitmaps('render'), this.askBitmaps('asset')]);
     if (!('held' in r) || !('cached' in a)) throw new Error('bitmapCounts: answers crossed');
-    return { render: { ...r.counts, held: r.held }, asset: { ...a.counts, cached: a.cached } };
+    return {
+      render: { ...r.counts, held: r.held },
+      asset: {
+        ...a.counts,
+        cached: a.cached,
+        ...(a.away ? { away: a.away } : {}),
+        ...(a.pictureSlices ? { pictureSlices: a.pictureSlices } : {}),
+      },
+    };
   }
 
   private onBitmapCounts(m: BitmapAnswer): void {

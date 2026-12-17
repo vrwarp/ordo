@@ -62,6 +62,7 @@ describe('O61: the tests that open a 3840 window carry @w3840, and no other test
       'live-frame.spec.ts :: (E) an ordinary slide is drawn as it always was, with the frame on or off, and makes no frame',
       'pptx-lineart.spec.ts :: line art past the slide budget is drawn whole on the Audience screens, as the harness draws it',
       'pptx-native.spec.ts :: an imported PowerPoint deck draws like the harness, shows its text everywhere and skips its hidden slide',
+      'prerender-moving.spec.ts :: a composite at 3840 prepares its picture away from the asset worker',
       ...ARMS_3840.map((t) => `prerender.spec.ts :: ${t}`),
       ...ARMS_3840.map((t) => `prerender-lo.spec.ts :: ${t}`),
     ];

@@ -21,6 +21,7 @@ import {
   type JobRole,
   SRC_BITMAP,
   SRC_SCENE,
+  type PictureTarget,
   type SlidePicture,
   type Reach,
   type UnderFrame,
@@ -99,6 +100,7 @@ import {
 import { PICTURE_MAX_BYTES, pictureHead, refusePicture } from './picture-head.ts';
 import { OPAQUE_HEAD_BYTES, OpaqueFiles, opaqueImage } from './opaque.ts';
 import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
+import { AwayClient, type FromPrepare } from './prepare-away.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
 import './prepare/tables.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
@@ -271,6 +273,8 @@ const lanes = new Lanes({
   // a slice over SLICE_CAP_MS is counted by its label in the job's timing (`done.overCap`, `longestLabel`).
   // Each run of a picture job goes to the link's trace too (`JobSlice`: the causal check per slice).
   onProgress: (kind, ms, info) => {
+    if (info.label === 'picture-first') pictureSlices.first++;
+    else if (info.label === 'picture-band') pictureSlices.band++;
     pictures.progress(info.key);
     pictures.slice(info.key, kind === 'slice' ? 'run' : 'decode', ms);
   },
@@ -902,7 +906,41 @@ function onSvgRaster(m: { id: number; bitmap?: ImageBitmap; error?: string }): v
 
 /** The decoder as a job uses it: each whole-file decode within the lanes' bound on decodes at once. */
 function jobDecoder(steps: Steps): typeof decoder {
-  return { ...decoder, decode: (hash, want) => steps.decode(() => decoder.decode(hash, want)) };
+  return {
+    ...decoder,
+    decode: (hash, want) => steps.decode(() => decoder.decode(hash, want)),
+    // Track H (H2): a large target prepared in the prepare worker while the window gave this worker a channel to it
+    // (the switch on) and it answers; the file is read here (OPFS or the hub, its opacity noted, as for a decode).
+    ...(away?.usable
+      ? {
+          prepareAway: (hash: string, t: PictureTarget) =>
+            away?.usable
+              ? away.request(
+                  readFile(hash, { maxBytes: PICTURE_MAX_BYTES }).then(async (r) => {
+                    await opaqueFiles.note(hash, r.blob);
+                    return r.blob;
+                  }),
+                  t,
+                )
+              : undefined,
+        }
+      : {}),
+  };
+}
+
+/**
+ * Track H (H2): the prepare worker's client, while the window started one (`init.prepare`); absent: every target is
+ * prepared here, as 0.14.0. Bitmaps it hands over are counted as received (test mode's balance).
+ */
+let away: AwayClient | undefined;
+/** Track H (H2): the picture slices this thread ran ('picture-first', 'picture-band'), for test mode's readout. */
+const pictureSlices = { first: 0, band: 0 };
+
+function usePreparePort(p: MessagePort): void {
+  const client = new AwayClient(p, { onBitmap: (b) => bitmaps.received(b) });
+  p.onmessage = (e: MessageEvent<FromPrepare>) => client.onMessage(e.data);
+  away = client;
+  client.size(width, height);
 }
 
 async function loadFonts(list: FontLoad[]): Promise<void> {
@@ -2468,6 +2506,9 @@ scope.onmessage = (ev) => {
       testMode = m.testMode === true;
       if (testMode && bitmaps === noCount)
         bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
+      // Track H (H2): a channel to the prepare worker only while the window's switch is on; without one, none.
+      if (m.prepare) usePreparePort(m.prepare);
+      else away = undefined;
       return;
     case 'bitmapCounts':
       // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches (the bent texts'
@@ -2477,6 +2518,8 @@ scope.onmessage = (ev) => {
         id: m.id,
         counts: bitmaps.counts(),
         cached: images.size + unitCache.count('unit') + spriteCache.count('warp'),
+        ...(away ? { away: { ...away.stats } } : {}),
+        pictureSlices: { ...pictureSlices },
       } satisfies AssetToMain);
       return;
     case 'stall':
@@ -2510,6 +2553,7 @@ scope.onmessage = (ev) => {
     case 'resize':
       width = m.width;
       height = m.height;
+      away?.size(width, height);
       return;
     case 'svgRaster':
       onSvgRaster(m);

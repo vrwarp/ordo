@@ -355,3 +355,83 @@ describe('bundle report: the compact first load', () => {
     expect(run(old, '--check').status).toBe(0);
   });
 });
+
+/*
+ * Track H (C1 headroom, H1): the WordArt warp code built once. The 0.14.0 build had three warp chunks (the editor
+ * page's, the bake worker's and the desktop thumbnail worker's), each with the 12 kB preset table, all counted in
+ * the regular total. The check: exactly one file's map lists the preset table (or none, a build without WordArt),
+ * that file imports no other chunk (statically or dynamically: the same bytes in every Rollup build), and no other
+ * file's map lists a warp core module.
+ */
+describe('bundle report: the warp code built once', () => {
+  const TABLE = '../../../packages/renderer/src/geom/textwarps.gen.ts';
+  const CORE_G = '../../../packages/renderer/src/geom/textwarp-core.ts';
+  const CORE_T = '../../../packages/renderer/src/text/warp-core.ts';
+  const copy = (host: string) => ({
+    [`assets/warp-${host}.js`]: `import{a as b}from"./${host}.js";const h1=new Map([]);export{h1};`,
+    [`assets/warp-${host}.js.map`]: map(TABLE, '../../../packages/renderer/src/text/warp.ts'),
+  });
+
+  it('three warp copies (one per page and worker build, as 0.14.0) are a violation; --check fails', () => {
+    const root = fakeRoot(
+      tree('console.log(1);', { ...copy('AAAAAAAA'), ...copy('BBBBBBBB'), ...copy('CCCCCCCC') }),
+      BASE,
+    );
+    const { report, status, stderr } = run(root, '--check');
+    expect(report.operator.warpViolations).toEqual([
+      'the warp preset table is built 3 times: warp-AAAAAAAA.js, warp-BBBBBBBB.js, warp-CCCCCCCC.js',
+      'warp-AAAAAAAA.js: the warp core imports ./AAAAAAAA.js',
+      'warp-BBBBBBBB.js: the warp core imports ./BBBBBBBB.js',
+      'warp-CCCCCCCC.js: the warp core imports ./CCCCCCCC.js',
+    ]);
+    expect(status).toBe(1);
+    expect(stderr).toContain('warp code violation');
+  });
+
+  it('one self-contained warpcore chunk and three glue chunks pass', () => {
+    const glue = (host: string) => ({
+      [`assets/warp-${host}.js`]: `import{a}from"./${host}.js";import{m}from"./warpcore-WWWWWWWW.js";`,
+      [`assets/warp-${host}.js.map`]: map('../../../packages/renderer/src/text/warp.ts'),
+    });
+    const root = fakeRoot(
+      tree('console.log(1);', {
+        'assets/warpcore-WWWWWWWW.js': 'const h1=new Map([]);function m(){}export{h1,m};',
+        'assets/warpcore-WWWWWWWW.js.map': map(TABLE, CORE_G, CORE_T),
+        ...glue('AAAAAAAA'),
+        ...glue('BBBBBBBB'),
+      }),
+      BASE,
+    );
+    const { report, status, stdout } = run(root, '--check');
+    expect(report.operator.warpViolations).toEqual([]);
+    expect(status).toBe(0);
+    expect(stdout).toContain('bundle-report: the warp code is built once');
+  });
+
+  it('a core chunk with a dynamic import, or a core module in a second file, is a violation', () => {
+    const root = fakeRoot(
+      tree('console.log(1);', {
+        'assets/warpcore-WWWWWWWW.js':
+          'const h1=new Map([]);const l=()=>import("./x-XXXXXXXX.js");export{h1,l};',
+        'assets/warpcore-WWWWWWWW.js.map': map(TABLE, CORE_G),
+        'assets/warp-AAAAAAAA.js': 'export const w = 1;',
+        'assets/warp-AAAAAAAA.js.map': map(CORE_T),
+        'assets/warp-BBBBBBBB.js': 'export const w = 1;',
+        'assets/warp-BBBBBBBB.js.map': map(CORE_T),
+      }),
+      BASE,
+    );
+    const { report, status } = run(root, '--check');
+    expect(report.operator.warpViolations).toEqual([
+      'warpcore-WWWWWWWW.js: the warp core imports ./x-XXXXXXXX.js',
+      'the warp core module packages/renderer/src/text/warp-core.ts is built outside the preset table’s file: warp-AAAAAAAA.js, warp-BBBBBBBB.js',
+    ]);
+    expect(status).toBe(1);
+  });
+
+  it('a build with no warp code (no preset table) has no violation', () => {
+    const { report, status } = run(fakeRoot(tree('console.log(1);'), BASE), '--check');
+    expect(report.operator.warpViolations).toEqual([]);
+    expect(status).toBe(0);
+  });
+});

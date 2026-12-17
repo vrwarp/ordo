@@ -459,6 +459,28 @@ describe('asset worker: test-mode bitmap counters', () => {
   });
 });
 
+describe('asset worker: the prepare worker’s channel (track H, H2-7)', () => {
+  it('an init without a prepare port (the switch off) makes no client: nothing is offered away', async () => {
+    scope.onmessage!({ data: { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } });
+    const r = await readBitmaps();
+    expect(r.away).toBeUndefined();
+    expect(r.pictureSlices).toEqual({ first: expect.any(Number), band: expect.any(Number) });
+  });
+
+  it('an init with one (the switch on) makes the client, which tells the worker the output size', async () => {
+    const sent: unknown[] = [];
+    const port = { postMessage: (m: unknown) => sent.push(m), onmessage: null } as unknown as MessagePort;
+    scope.onmessage!({
+      data: { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1', prepare: port },
+    });
+    expect(sent).toEqual([{ t: 'size', w: W, h: H }]);
+    expect((await readBitmaps()).away).toEqual({ sent: 0, done: 0, fallback: 0, late: 0, timeouts: 0 });
+    // A later init without it (the window's switch off) drops it again.
+    scope.onmessage!({ data: { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } });
+    expect((await readBitmaps()).away).toBeUndefined();
+  });
+});
+
 describe('asset worker: slide jobs whose video plays in its box', () => {
   it('answers SRC_SCENE under the unchanged key: base, over, plane, slot and generation', async () => {
     const { msg, transfer, reply } = await run(slideJob({ refresh: true }));

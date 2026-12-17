@@ -10,7 +10,8 @@
  *                                                   grew more than the baseline's budget (8 %) over
  *                                                   tools/bundle-baseline.json, or the operator's compact first
  *                                                   load is over its budget (600 KB gzip) or holds code a phone
- *                                                   must never load
+ *                                                   must never load, or the WordArt warp code is built more
+ *                                                   than once or its core chunk imports another chunk
  *   node tools/bundle-report.mjs --write            record the current sizes as the baseline (a PR whose
  *                                                   growth was accepted re-records it, and says why)
  *   --root <dir>                                    read <dir>/apps/<name>/dist and <dir>/tools/ (tests)
@@ -109,6 +110,38 @@ function labelOf(dir, file) {
   return file.replace(/-[\w-]{8}\.js$/, '');
 }
 
+/** The preset table and the warp core modules (packages/renderer/src), which one self-contained file holds. */
+const WARP_TABLE = 'packages/renderer/src/geom/textwarps.gen.ts';
+const WARP_CORE = ['packages/renderer/src/geom/textwarp-core.ts', 'packages/renderer/src/text/warp-core.ts'];
+
+/** Every chunk a built file names: static, bare and dynamic imports and re-exports of a relative path. */
+function anyImports(code) {
+  return [...code.matchAll(/(?:\bimport|\bfrom)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)].map((m) => m[1]);
+}
+
+/**
+ * The warp code's violations: the preset table in more than one file, its file importing any chunk (then its
+ * bytes depend on the host build and Vite writes one copy per build), or a core module in another file.
+ */
+function warpViolations(assets, js) {
+  const out = [];
+  const lists = (f, src) => sourcesOf(assets, f).some((s) => s.endsWith(src));
+  const tables = js.filter((f) => lists(f, WARP_TABLE)).sort();
+  if (tables.length > 1)
+    out.push(`the warp preset table is built ${tables.length} times: ${tables.join(', ')}`);
+  for (const f of tables)
+    for (const i of anyImports(readFileSync(join(assets, f), 'utf8')))
+      out.push(`${f}: the warp core imports ${i}`);
+  for (const src of WARP_CORE) {
+    const elsewhere = js.filter((f) => !tables.includes(f) && lists(f, src)).sort();
+    if (elsewhere.length)
+      out.push(
+        `the warp core module ${src} is built outside the preset table’s file: ${elsewhere.join(', ')}`,
+      );
+  }
+  return out;
+}
+
 function reportApp(name) {
   const dist = join(root, 'apps', name, 'dist');
   const html = join(dist, 'index.html');
@@ -165,6 +198,11 @@ function reportApp(name) {
     raw: pageJs.reduce((n, f) => n + size(f), 0),
     gzip: pageJs.reduce((n, f) => n + gz(f), 0),
   };
+
+  // The WordArt warp code built once (track H, C1 headroom): the page build and each worker build name the warp
+  // core chunk `warpcore` (vite.config.ts manualChunks); self-contained, it has the same bytes in every Rollup
+  // build and Vite writes it once. 0.14.0 built it three times (79 kB of the regular total).
+  r.warpViolations = warpViolations(assets, js);
 
   // The first load on the build: no page B2 moved out (pageSets.ts INITIAL_FORBIDDEN), whatever chunks Rollup
   // merged into the entry.
@@ -323,6 +361,14 @@ if (args.includes('--check')) {
         console.error(`bundle-report: first-load violation (the operator entry must never hold it): ${v}`);
       failed = true;
     } else console.log('bundle-report: no first-load violation');
+  }
+  const warp = report.operator?.warpViolations;
+  if (warp) {
+    if (warp.length) {
+      for (const v of warp)
+        console.error(`bundle-report: warp code violation (built once, self-contained): ${v}`);
+      failed = true;
+    } else console.log('bundle-report: the warp code is built once');
   }
   const compact = report.operator?.compact;
   if (base.compact && compact) {

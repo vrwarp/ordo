@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import config from '../vite.config.ts';
+import config, { warpcoreMapPath } from '../vite.config.ts';
 
 /*
  * The operator build merges small shared chunks (B2 lazy, deepen 2). The first-load split (T0) left ten tiny
@@ -15,5 +15,64 @@ describe('the operator build', () => {
   it('merges chunks under 2,000 B', () => {
     const output = config.build?.rollupOptions?.output;
     expect(Array.isArray(output) ? undefined : output?.experimentalMinChunkSize).toBe(2_000);
+  });
+});
+
+/*
+ * Track H (C1 headroom, H1): the WordArt warp code was built three times into the operator (the editor page, the
+ * bake worker and the desktop thumbnail worker each had a ~26 kB warp chunk, 79 kB of the regular total). Vite
+ * builds each worker in its own Rollup build; a chunk with the same name and the same bytes in all of them is
+ * written once. One manualChunks function, used by the page build and the worker builds, puts the self-contained
+ * warp core in the chunk `warpcore` (tools/bundle-report.mjs --check: "warp code built once").
+ */
+describe('the warp core chunk', () => {
+  const pageOutput = config.build?.rollupOptions?.output;
+  const workerOutput = config.worker?.rollupOptions?.output;
+  const page = Array.isArray(pageOutput) ? undefined : pageOutput?.manualChunks;
+  const worker = Array.isArray(workerOutput) ? undefined : workerOutput?.manualChunks;
+  const painter = '/home/u/ordo/packages/renderer/src/text/warp.ts';
+  const call = (id: string, graph: string[] = [painter]) =>
+    typeof page === 'function'
+      ? page(id, { getModuleInfo: () => null, getModuleIds: () => graph[Symbol.iterator]() })
+      : 'not a function';
+
+  it('is named by the same manualChunks function in the page build and in the worker builds', () => {
+    expect(typeof page).toBe('function');
+    expect(worker).toBe(page);
+  });
+
+  it('holds the warp core modules and nothing else', () => {
+    const root = '/home/u/ordo/packages/renderer/src';
+    expect(call(`${root}/geom/textwarps.gen.ts`)).toBe('warpcore');
+    expect(call('C:\\ordo\\packages\\renderer\\src\\geom\\textwarps.gen.ts')).toBe('warpcore');
+    expect(call(`${root}/geom/textwarp-core.ts`)).toBe('warpcore');
+    expect(call(`${root}/text/warp-core.ts`)).toBe('warpcore');
+    for (const other of [
+      `${root}/geom/textwarp.ts`,
+      `${root}/text/warp.ts`,
+      `${root}/text/warpLoader.ts`,
+      `${root}/geom/path.ts`,
+      `${root}/clamp/warp.ts`,
+      '/home/u/ordo/apps/operator/src/main.tsx',
+      '/home/u/ordo/node_modules/react/index.js',
+      '\0vite/preload-helper.js',
+    ])
+      expect(call(other)).toBeUndefined();
+  });
+
+  it('names no chunk in a build whose graph has no warp painter (the table there is tree-shaken: no empty file)', () => {
+    const table = '/home/u/ordo/packages/renderer/src/geom/textwarps.gen.ts';
+    expect(call(table, [table, '/home/u/ordo/packages/renderer/src/geom/index.ts'])).toBeUndefined();
+    expect(call(table, [table, painter])).toBe('warpcore');
+  });
+
+  it('gives the worker builds’ warp core map the page build’s paths (else Vite warns it overwrites the page’s)', () => {
+    const worker = config.worker?.rollupOptions?.output;
+    expect(Array.isArray(worker) ? undefined : worker?.sourcemapPathTransform).toBe(warpcoreMapPath);
+    const rel = '../../../packages/renderer/src/geom/textwarps.gen.ts';
+    expect(warpcoreMapPath(rel, '/r/apps/operator/assets/warpcore-!~{002}~.js.map')).toBe(`../${rel}`);
+    expect(warpcoreMapPath(rel, 'C:\\r\\assets\\warpcore-Ab_c-12.js.map')).toBe(`../${rel}`);
+    expect(warpcoreMapPath(rel, '/r/apps/operator/assets/bake.worker-!~{001}~.js.map')).toBe(rel);
+    expect(warpcoreMapPath(rel, '/r/apps/operator/assets/notwarpcore-!~{003}~.js.map')).toBe(rel);
   });
 });
