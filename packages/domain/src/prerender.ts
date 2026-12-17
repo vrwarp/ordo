@@ -17,6 +17,7 @@ import {
   type TextObject,
 } from './schemas.ts';
 import { sha256Text } from './sha256.ts';
+import { CHART_ON } from './charts.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
 import { WORDART_ON } from './wordart.ts';
 import { jsonBytes, minimalSlide, SIZE_BUDGETS } from './size.ts';
@@ -890,11 +891,13 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * them then (B2-B5 plan §4.2 fix 6). So a picture baked bent or with effects while a switch was on never matches
  * the key, nor stands in, once it is off; a slide without them has the same drawn part either way. With the warp
  * outline switch on too (`opts.warpOutline`, default `WARP_OUTLINE_ON`, C3 X2) a warped text carries `warpDraw: 2`.
+ * With charts on (`opts.charts`, default `CHART_ON`, track K) a shape holding `chart` carries `chartDraw: 1`: the chart
+ * drawer draws it, so a picture of its legacy rect (0.14.0, or the switch off) never matches; off, the part is 0.14.0's.
  */
 export function drawnPart(
   full: Slide,
   live: readonly string[] = full.prerender?.live ?? [],
-  opts: { wordart?: boolean; pictureFx?: boolean; warpOutline?: boolean } = {},
+  opts: { wordart?: boolean; pictureFx?: boolean; warpOutline?: boolean; charts?: boolean } = {},
 ): DrawnPart {
   const c = slideContent(full);
   const liveIds = new Set(live);
@@ -903,6 +906,7 @@ export function drawnPart(
   // box keys anew, so only warped slides' pictures are made again; every other picture keeps its key.
   const outlined = !flatWarps && (opts.warpOutline ?? WARP_OUTLINE_ON);
   const plainPictures = !(opts.pictureFx ?? PICTURE_FX_ON);
+  const charts = opts.charts ?? CHART_ON;
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -915,6 +919,7 @@ export function drawnPart(
       )
         out[k] = v;
     if (outlined && o.type === 'text' && o.warp !== undefined) out.warpDraw = 2;
+    if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
     objects.push(out);
   }
   return { ...(c.pictureMediaId ? { picture: c.pictureMediaId } : {}), objects };
@@ -943,6 +948,8 @@ export type PictureInputs = {
   pictureFx?: boolean;
   /** C3 X2: whether warped text is drawn from mapped outlines (default `WARP_OUTLINE_ON`; `drawnPart`). Tests only. */
   warpOutline?: boolean;
+  /** Track K: whether charts are drawn by the chart drawer (default `CHART_ON`; `drawnPart`). Tests only. */
+  charts?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1008,6 +1015,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.wordart === undefined ? {} : { wordart: inputs.wordart }),
     ...(inputs.pictureFx === undefined ? {} : { pictureFx: inputs.pictureFx }),
     ...(inputs.warpOutline === undefined ? {} : { warpOutline: inputs.warpOutline }),
+    ...(inputs.charts === undefined ? {} : { charts: inputs.charts }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {
