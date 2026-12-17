@@ -240,7 +240,9 @@ describe('bar slot registry', () => {
     } finally {
       for (const off of offs) off();
     }
-    expect(barActionsFor('text')).toEqual([]);
+    // Unregistered: the probes are gone (the tracks' own actions, W's Bend, stay registered).
+    for (const kind of ['text', 'shape', 'picture'] as const)
+      expect(barActionsFor(kind).map((a) => a.id)).not.toContain(`probe-${kind}`);
   });
 });
 

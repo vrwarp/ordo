@@ -28,6 +28,8 @@ import {
 import { coversSlide } from './ops/slides.ts';
 import type { AlignTo } from './placement.ts';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
+// Track W: registers `Bend ▾` on the text bar (bar slot registry).
+import './BendBar.tsx';
 
 export { type ContrastMode, contrastChoice } from './TextControls.tsx';
 

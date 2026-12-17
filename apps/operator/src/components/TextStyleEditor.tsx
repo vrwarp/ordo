@@ -76,6 +76,11 @@ export function TextStyleEditor(props: {
   onRefit?: () => void;
   /** When `'fineTune'`, omits Font/Size/Style/Align/Color rows that already live in the Scope-Aware Typography header & Floating Bar. */
   mode?: 'full' | 'fineTune';
+  /**
+   * Track W (WORDART_EDIT_ON): the Text look section, drawn in place of the contrast cards. Absent: the cards
+   * exactly as 0.14.0.
+   */
+  look?: ReactNode;
 }) {
   const s = props.value;
   const fineTuneOnly = props.mode === 'fineTune';
@@ -274,189 +279,198 @@ export function TextStyleEditor(props: {
         </>
       )}
 
-      {/* 6. Projection Contrast & Legibility Cards */}
-      <div className="col" style={{ gap: 8 }}>
-        <div className="col" style={{ gap: 2 }}>
-          <span
-            className="small bold"
-            style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
-          >
-            Projection Contrast & Readability{mark('outline')}
-            {mark('shadow')}
-          </span>
-          <span className="muted" style={{ fontSize: 11 }}>
-            Optimized for auditorium screens and motion video backgrounds.
-          </span>
-        </div>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-            gap: 8,
-            width: '100%',
-            boxSizing: 'border-box',
-          }}
-        >
-          <button
-            type="button"
-            className={`contrast-card-btn ${activeContrastMode === 'clean' ? 'active' : ''}`}
-            onClick={() =>
-              props.onChange({ ...s, outline: undefined, shadow: undefined }, 'outline', ['shadow'])
-            }
-          >
+      {/* 6. Projection Contrast & Legibility Cards (track W: the Text look section instead) */}
+      {props.look}
+      {!props.look && (
+        <div className="col" style={{ gap: 8 }}>
+          <div className="col" style={{ gap: 2 }}>
             <span
-              style={{ fontSize: 13.5, fontWeight: 700, color: '#fff', textAlign: 'center', lineHeight: 1.2 }}
+              className="small bold"
+              style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
             >
-              Clean Text
+              Projection Contrast & Readability{mark('outline')}
+              {mark('shadow')}
             </span>
-            <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-              No stroke or shadow
+            <span className="muted" style={{ fontSize: 11 }}>
+              Optimized for auditorium screens and motion video backgrounds.
             </span>
-          </button>
-
-          <button
-            type="button"
-            className={`contrast-card-btn ${activeContrastMode === 'shadow' ? 'active' : ''}`}
-            onClick={() =>
-              props.onChange(
-                {
-                  ...s,
-                  outline: undefined,
-                  shadow: { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } },
-                },
-                'shadow',
-                ['outline'],
-              )
-            }
-          >
-            <span
-              style={{
-                fontSize: 13.5,
-                fontWeight: 700,
-                color: '#fff',
-                textAlign: 'center',
-                lineHeight: 1.2,
-                textShadow: '0 4px 10px rgba(0,0,0,0.8)',
-              }}
-            >
-              Soft Shadow
-            </span>
-            <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-              Natural depth
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`contrast-card-btn ${activeContrastMode === 'outline' ? 'active' : ''}`}
-            onClick={() =>
-              props.onChange(
-                {
-                  ...s,
-                  outline: { width: 4, color: { r: 0, g: 0, b: 0, a: 1 } },
-                  shadow: undefined,
-                },
-                'outline',
-                ['shadow'],
-              )
-            }
-          >
-            <span
-              style={{
-                fontSize: 13.5,
-                fontWeight: 700,
-                color: '#fff',
-                textAlign: 'center',
-                lineHeight: 1.2,
-              }}
-            >
-              Outline (Church)
-            </span>
-            <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-              Sharp on bright screens
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`contrast-card-btn ${activeContrastMode === 'outline-shadow' ? 'active' : ''}`}
-            onClick={() =>
-              props.onChange(
-                {
-                  ...s,
-                  outline: { width: 4, color: { r: 0, g: 0, b: 0, a: 1 } },
-                  shadow: { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } },
-                },
-                'outline',
-                ['shadow'],
-              )
-            }
-          >
-            <span
-              style={{
-                fontSize: 13.5,
-                fontWeight: 700,
-                color: '#fff',
-                textAlign: 'center',
-                lineHeight: 1.2,
-                textShadow: '0 4px 10px rgba(0,0,0,0.8)',
-              }}
-            >
-              Outline + Shadow
-            </span>
-            <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
-              Maximum contrast
-            </span>
-          </button>
-        </div>
-
-        {/* Outline Fine-Tuning when Outline is active */}
-        {s.outline && (
+          </div>
           <div
-            className="col"
             style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
               gap: 8,
-              background: 'var(--bg3)',
-              padding: '10px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--line)',
+              width: '100%',
+              boxSizing: 'border-box',
             }}
           >
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="small bold">Outline Thickness ({s.outline.width} px)</span>
-              <div className="row" style={{ gap: 4 }}>
-                {[2, 4, 6, 8].map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    className={`small ${s.outline?.width === w ? 'active' : ''}`}
-                    style={{
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                      fontSize: 11,
-                      background: s.outline?.width === w ? 'var(--accent)' : 'transparent',
-                      color: s.outline?.width === w ? '#fff' : 'var(--fg)',
-                      border: '1px solid var(--line)',
-                      cursor: 'pointer',
-                    }}
-                    onClick={() => set('outline', { ...s.outline!, width: w })}
-                  >
-                    {w}px
-                  </button>
-                ))}
-              </div>
-            </div>
-            <input
-              type="range"
-              min={1}
-              max={16}
-              step={0.5}
-              value={s.outline.width}
-              onChange={(e) => set('outline', { ...s.outline!, width: Number(e.target.value) })}
-            />
+            <button
+              type="button"
+              className={`contrast-card-btn ${activeContrastMode === 'clean' ? 'active' : ''}`}
+              onClick={() =>
+                props.onChange({ ...s, outline: undefined, shadow: undefined }, 'outline', ['shadow'])
+              }
+            >
+              <span
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  color: '#fff',
+                  textAlign: 'center',
+                  lineHeight: 1.2,
+                }}
+              >
+                Clean Text
+              </span>
+              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
+                No stroke or shadow
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`contrast-card-btn ${activeContrastMode === 'shadow' ? 'active' : ''}`}
+              onClick={() =>
+                props.onChange(
+                  {
+                    ...s,
+                    outline: undefined,
+                    shadow: { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } },
+                  },
+                  'shadow',
+                  ['outline'],
+                )
+              }
+            >
+              <span
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  color: '#fff',
+                  textAlign: 'center',
+                  lineHeight: 1.2,
+                  textShadow: '0 4px 10px rgba(0,0,0,0.8)',
+                }}
+              >
+                Soft Shadow
+              </span>
+              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
+                Natural depth
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`contrast-card-btn ${activeContrastMode === 'outline' ? 'active' : ''}`}
+              onClick={() =>
+                props.onChange(
+                  {
+                    ...s,
+                    outline: { width: 4, color: { r: 0, g: 0, b: 0, a: 1 } },
+                    shadow: undefined,
+                  },
+                  'outline',
+                  ['shadow'],
+                )
+              }
+            >
+              <span
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  color: '#fff',
+                  textAlign: 'center',
+                  lineHeight: 1.2,
+                }}
+              >
+                Outline (Church)
+              </span>
+              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
+                Sharp on bright screens
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`contrast-card-btn ${activeContrastMode === 'outline-shadow' ? 'active' : ''}`}
+              onClick={() =>
+                props.onChange(
+                  {
+                    ...s,
+                    outline: { width: 4, color: { r: 0, g: 0, b: 0, a: 1 } },
+                    shadow: { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.7 } },
+                  },
+                  'outline',
+                  ['shadow'],
+                )
+              }
+            >
+              <span
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  color: '#fff',
+                  textAlign: 'center',
+                  lineHeight: 1.2,
+                  textShadow: '0 4px 10px rgba(0,0,0,0.8)',
+                }}
+              >
+                Outline + Shadow
+              </span>
+              <span className="muted small" style={{ fontSize: 10.5, textAlign: 'center' }}>
+                Maximum contrast
+              </span>
+            </button>
           </div>
-        )}
-      </div>
+
+          {/* Outline Fine-Tuning when Outline is active */}
+          {s.outline && (
+            <div
+              className="col"
+              style={{
+                gap: 8,
+                background: 'var(--bg3)',
+                padding: '10px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--line)',
+              }}
+            >
+              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="small bold">Outline Thickness ({s.outline.width} px)</span>
+                <div className="row" style={{ gap: 4 }}>
+                  {[2, 4, 6, 8].map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      className={`small ${s.outline?.width === w ? 'active' : ''}`}
+                      style={{
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                        fontSize: 11,
+                        background: s.outline?.width === w ? 'var(--accent)' : 'transparent',
+                        color: s.outline?.width === w ? '#fff' : 'var(--fg)',
+                        border: '1px solid var(--line)',
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => set('outline', { ...s.outline!, width: w })}
+                    >
+                      {w}px
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={16}
+                step={0.5}
+                value={s.outline.width}
+                onChange={(e) => set('outline', { ...s.outline!, width: Number(e.target.value) })}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 7. Advanced Typography, Insets & Text Box Properties */}
       <div
