@@ -5,7 +5,14 @@ import type { ShapeObject } from '../packages/domain/src/index.ts';
 import { convertDeck, NativeRenderer } from '../tools/pptx-fidelity/src/native.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng, type Pixels } from './png.ts';
-import { LONE_CHAIN_BOX, loneLineArtDeck, PICTURE_FX, pictureFxDeck } from './pptxdecks.ts';
+import {
+  LONE_CHAIN_BOX,
+  loneLineArtDeck,
+  PICTURE_FX,
+  PICTURE_SHADOW,
+  pictureFxDeck,
+  pictureShadowDeck,
+} from './pptxdecks.ts';
 import { portOf } from './ports.ts';
 import {
   apiJson,
@@ -302,6 +309,75 @@ test('a picture reflection and inner shadow from PowerPoint are drawn on the Aud
         `far: ${seen}`,
       ).toBe(true);
       expect(sum(v.top!) + 30, `top: ${seen}`).toBeLessThan(sum(v.centre!));
+      expect((await telemetryOf(w)).error ?? '').toBe('');
+    } finally {
+      await w.close();
+    }
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a picture outer shadow and soft edge from PowerPoint are drawn on the Audience screen (C3 X1)', async ({
+  context,
+}) => {
+  test.setTimeout(300_000);
+  const port = portOf('effect-units', 1);
+  const out = join(OUT, 'picture-shadow');
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const hub = await liteHub(port, 'on');
+  try {
+    const a = await hubApi(port);
+    const job = await importPptx(a, pictureShadowDeck(join(out, 'deck')));
+    type Img = { type: string; shadow?: { dx: number; dy: number; blur: number }; softEdge?: number };
+    type Presentation = { id: string; sections: { slides: { objects: Img[] }[] }[] };
+    const p = await apiJson<Presentation>(a, `presentations/${job.result!.presentationId}`);
+    const img = p.sections[0]!.slides[0]!.objects.find((o) => o.type === 'image')!;
+    // Stored as the converter writes it (PICTURE_SHADOW_ON): 12 pt at 45 degrees is 24 logical px, 17 down and right.
+    expect(img.shadow?.dx).toBeCloseTo(24 * Math.SQRT1_2, 1);
+    expect(img.shadow?.dy).toBeCloseTo(24 * Math.SQRT1_2, 1);
+    expect(img.softEdge).toBeCloseTo(24, 1);
+    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+      post: { name: 'Picture shadow', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
+    });
+    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
+    const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
+    const w = await roleWindow(context, port, audience, { width: 1920, height: 1080 }, 'renderer=2d');
+    try {
+      await cacheReady(w);
+      await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
+      await settledOn(w, 0);
+      const b = PICTURE_SHADOW.box;
+      const sum = (c: [number, number, number]) => c[0] + c[1] + c[2];
+      let seen = '';
+      await expect
+        .poll(
+          async () => {
+            const shot = await capture(w, join(out, 'audience.png'));
+            // Just below and just right of the box (the soft edge stays inside it), inside the shadow's 17 px offset:
+            // darker than the white slide (without the shadow both are white).
+            const shade = at(shot, b.x + b.w / 2, b.y + b.h + 5);
+            const side = at(shot, b.x + b.w + 5, b.y + b.h / 2);
+            const white = at(shot, b.x - 60, b.y + b.h / 2);
+            // The soft edge: the picture's top-left corner is fainter (lighter) than its centre.
+            const corner = at(shot, b.x + 3, b.y + 3);
+            const centre = at(shot, b.x + b.w / 2, b.y + b.h / 2);
+            seen = JSON.stringify({ shade, side, white, corner, centre });
+            return (
+              sum(shade) + 30 < sum(white) && sum(side) + 15 < sum(white) && sum(corner) > sum(centre) + 60
+            );
+          },
+          { timeout: 60_000, message: 'the shadow and soft edge on Audience 1' },
+        )
+        .toBe(true)
+        .catch(() => undefined);
+      expect(seen).not.toBe('');
+      const v = JSON.parse(seen) as Record<string, [number, number, number]>;
+      expect(sum(v.shade!) + 30, `shade: ${seen}`).toBeLessThan(sum(v.white!));
+      expect(sum(v.side!) + 15, `side: ${seen}`).toBeLessThan(sum(v.white!));
+      expect(sum(v.corner!), `corner: ${seen}`).toBeGreaterThan(sum(v.centre!) + 60);
       expect((await telemetryOf(w)).error ?? '').toBe('');
     } finally {
       await w.close();

@@ -6,4 +6,4 @@
  * outer shadow is not written (and rates nothing) and its soft edge stays approx. A compile-time constant like
  * `PICTURE_FX_ON`; readers take it as an injected default and are tested both ways; a test never edits it.
  */
-export const PICTURE_SHADOW_ON = false;
+export const PICTURE_SHADOW_ON = true;
