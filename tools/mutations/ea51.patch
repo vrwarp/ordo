@@ -3,15 +3,15 @@ Run: pnpm mutate ea51 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: test-mode bitmap counters > init without testMode leaves createImageBitmap unpatched and the counters at zero
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index d609028..835f912 100644
+index 83bb502..7029a06 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -2136,7 +2136,7 @@ scope.onmessage = (ev) => {
+@@ -2541,7 +2541,7 @@ scope.onmessage = (ev) => {
        apiPrefix = m.apiPrefix;
        applyDrawing(m.drawing ?? {});
        testMode = m.testMode === true;
 -      if (testMode && bitmaps === noCount)
 +      if (bitmaps === noCount)
          bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
-       return;
-     case 'bitmapCounts':
+       // C2 track M: test mode counts the sprite cache's evictions too (production counts nothing), and takes
+       // `?bent=` (`drawing.liveBent`) over LIVE_BENT_PICTURES_ON.
