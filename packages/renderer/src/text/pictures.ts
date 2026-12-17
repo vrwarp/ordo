@@ -89,6 +89,97 @@ export function collectWarpPictures<T>(into: string[], fn: () => T): T {
   }
 }
 
+/** Pictures one job holds at most (C2 track M, `TransientPictures`): past it the rest is drawn directly. */
+export const LIVE_TRANSIENT_COUNT = 6;
+/** Bytes of pictures one job holds at most (32 MiB; each picture also within `WARP_PICTURE.pixels`). */
+export const LIVE_TRANSIENT_BYTES = 32 * 1024 * 1024;
+
+/**
+ * C2 track M (spec-M §3.2): the bent texts' pictures a job that must draw now makes only to bound its draw turn
+ * (an output's live B2 composite or slide job of heavy WordArt at 3840), held by the job, never by the shared sprite
+ * cache: a GO's pictures never push an armed slide's sprites out of the cache (whose canvas sprites have no `close`
+ * and wait for the garbage collector once evicted). Made inside `withTransientPictures` on a context of
+ * `picturesAhead` (the prepare step's turns), copied by a draw inside it, and closed, every one, by `close` (after the
+ * draw turn, or on the job's cancel, failure or stale end). At most `LIVE_TRANSIENT_COUNT` pictures and
+ * `LIVE_TRANSIENT_BYTES` (an untrusted deck's other bent texts are drawn directly, as before). A closed holder takes
+ * nothing more.
+ */
+export class TransientPictures {
+  private readonly held = new Map<string, WarpPicture>();
+  private total = 0;
+  private shut = false;
+
+  private readonly caps: { count: number; bytes: number };
+
+  constructor(
+    caps: { count: number; bytes: number } = { count: LIVE_TRANSIENT_COUNT, bytes: LIVE_TRANSIENT_BYTES },
+  ) {
+    this.caps = caps;
+  }
+
+  /** Pictures held. */
+  get count(): number {
+    return this.held.size;
+  }
+
+  /** Bytes held. */
+  get bytes(): number {
+    return this.total;
+  }
+
+  /** Whether it is closed (`close`). */
+  get closed(): boolean {
+    return this.shut;
+  }
+
+  get(key: string): WarpPicture | undefined {
+    return this.held.get(key);
+  }
+
+  /** Whether a picture of `bytes` would be kept (open, within both caps). */
+  room(bytes: number): boolean {
+    const b = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+    return !this.shut && this.held.size < this.caps.count && this.total + b <= this.caps.bytes;
+  }
+
+  /** Keep `pic` under `key`: false (the caller closes it) when closed, past a cap or the key is held already. */
+  put(key: string, pic: WarpPicture): boolean {
+    if (this.held.has(key) || !this.room(pic.bytes)) return false;
+    this.held.set(key, pic);
+    this.total += Math.max(0, pic.bytes);
+    transientCounts.made++;
+    return true;
+  }
+
+  /** Close every picture held and take none after. */
+  close(): void {
+    this.shut = true;
+    for (const p of this.held.values()) {
+      p.close?.();
+      transientCounts.closed++;
+    }
+    this.held.clear();
+    this.total = 0;
+  }
+}
+
+/** The job's holder while `withTransientPictures` runs. */
+let transientHolder: TransientPictures | undefined;
+
+/**
+ * Runs `fn` with `holder` as the job's transient pictures: a draw looks a picture up there before the shared cache,
+ * and a picture made ahead (`picturesAhead`) goes there only, never into the shared cache.
+ */
+export function withTransientPictures<T>(holder: TransientPictures, fn: () => T): T {
+  const was = transientHolder;
+  transientHolder = holder;
+  try {
+    return fn();
+  } finally {
+    transientHolder = was;
+  }
+}
+
 /** Contexts that only make pictures ahead of a draw (`picturesAhead`): nothing is drawn on them. */
 const ahead = new WeakSet<object>();
 
@@ -385,6 +476,35 @@ function noteRuns(ctx: Ctx2D, plan: PaintPlan): void {
 
 /** Pictures made by `drawPictured` so far on this thread, and the last one's rect on its canvas (tests). */
 let picturesMade = 0;
+/** Pictures made that the sprite cache would not keep and that were left open (test mode's counters, C2 track M). */
+let refusedOpen = 0;
+/** Transient pictures (`TransientPictures`) made and closed on this thread (test mode's counters, C2 track M). */
+const transientCounts = { made: 0, closed: 0 };
+
+/**
+ * C2 track M (spec-M §3.3b, `LIVE_BENT_PICTURES_ON`): a picture the sprite cache does not keep (`set` refused during a
+ * raster) is closed right after its one copy instead of waiting for the garbage collector. Set by the output's asset
+ * worker from its switch; off everywhere else (as 0.14.0).
+ */
+let closeRefused = false;
+export function setCloseRefusedPictures(on: boolean): void {
+  closeRefused = on;
+}
+
+/** Test mode's counters (C2 track M, `AssetDetail.warp`). */
+export function warpPictureCounts(): {
+  made: number;
+  refusedOpen: number;
+  transientMade: number;
+  transientClosed: number;
+} {
+  return {
+    made: picturesMade,
+    refusedOpen,
+    transientMade: transientCounts.made,
+    transientClosed: transientCounts.closed,
+  };
+}
 let lastRect: Bounds | undefined;
 export function warpPicturesMade(): number {
   return picturesMade;
@@ -414,7 +534,12 @@ function pictureOf(
   // The bounds (relative to the whole-pixel origin) are the costly part of a key: memoised by what fixes them.
   let b = boundsMemo.get(base);
   const keyOf = (r: Bounds) => `${base}|${r.x0} ${r.y0} ${r.x1 - r.x0} ${r.y1 - r.y0}`;
-  let pic = b ? (spriteCache.get('warp', keyOf(b)) as WarpPicture | undefined) : undefined;
+  const holder = transientHolder;
+  let pic = b
+    ? (holder?.get(keyOf(b)) ?? (spriteCache.get('warp', keyOf(b)) as WarpPicture | undefined))
+    : undefined;
+  /** A picture made here that nothing keeps: closed after its copy (`closeRefused`). */
+  let once: WarpPicture | undefined;
   if (!pic) {
     // A draw that finds no picture draws directly (what it cost before, the GO's draw included) and marks the
     // object; the picture is made ahead (`picturesAhead`) or by the object's next draw.
@@ -435,8 +560,15 @@ function pictureOf(
     const W = b.x1 - b.x0;
     const H = b.y1 - b.y0;
     const bytes = W * H * 4;
-    if (W * H > WARP_PICTURE.pixels || !spriteCache.room(bytes)) return early;
-    if (!spriteCache.fitKind('warp', bytes, WARP_PICTURE.share * spriteCache.budgetBytes)) return early;
+    if (W * H > WARP_PICTURE.pixels) return early;
+    // Made ahead for a job's holder: within the holder's caps, the shared cache untouched (C2 track M).
+    const toHolder = early && holder !== undefined;
+    if (toHolder) {
+      if (!holder.room(bytes)) return early;
+    } else {
+      if (!spriteCache.room(bytes)) return early;
+      if (!spriteCache.fitKind('warp', bytes, WARP_PICTURE.share * spriteCache.budgetBytes)) return early;
+    }
     const c = new OffscreenCanvas(W, H);
     // Software-backed, as the outputs' surface and the effect sprites: copied by the CPU.
     const s = c.getContext('2d', { willReadFrequently: true });
@@ -449,15 +581,27 @@ function pictureOf(
     picturesMade++;
     lastRect = { x0: ox + b.x0, y0: oy + b.y0, x1: ox + b.x1, y1: oy + b.y1 };
     noteHeavyDraw(W, H);
-    if (spriteCache.set('warp', keyOf(b), pic)) collected?.push(keyOf(b));
+    if (toHolder) {
+      // Not kept (a closed holder): closed at once (nothing is drawn on an ahead context).
+      if (!holder.put(keyOf(b), pic)) pic.close?.();
+    } else if (spriteCache.set('warp', keyOf(b), pic)) collected?.push(keyOf(b));
+    else if (closeRefused) once = pic;
+    else refusedOpen++;
   }
-  if (early || !b) return true;
-  noteRuns(ctx, plan);
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.drawImage(pic.image, ox + b.x0, oy + b.y0);
-  ctx.restore();
+  if (early || !b) {
+    once?.close?.();
+    return true;
+  }
+  try {
+    noteRuns(ctx, plan);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(pic.image, ox + b.x0, oy + b.y0);
+    ctx.restore();
+  } finally {
+    once?.close?.();
+  }
   return true;
 }
 

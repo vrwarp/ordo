@@ -51,7 +51,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { glyphPainterRegistered, registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { PLAIN_PAINTER, registerGlyphPainter } from '@ordo/renderer/text/paint.ts';
 import { registerShapeDrawerLoader } from '@ordo/renderer/shape.ts';
-import { warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
+import { warpPictureCounts, warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
+import { liveBentPictures, setLiveBentPictures } from './live-bent.ts';
 import { spriteCache } from '@ordo/renderer/spritecache.ts';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
 import {
@@ -1155,126 +1156,146 @@ describe('asset worker: a WordArt painter that does not load never holds a slide
     expect(warpPicturesMade() - made).toBe(1);
   });
 
-  it('a live draw of heavy bent text (past LIVE_BENT_DIRECT_PX at its scale) pictures each one in a prepare turn and copies them: its draw turn paints none (closing round)', async () => {
-    let glyphs = 0;
-    const painter = {
-      ...PLAIN_PAINTER,
-      kind: 'warp' as const,
-      pictured: () => true,
-      glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
-        if ((a[0] as { canvas?: unknown }).canvas) glyphs++;
-        PLAIN_PAINTER.glyphs(...a);
-      },
-    };
-    offs.push(registerGlyphPainter('warp', (o) => o.warp !== undefined, painter));
-    offs.push(() => spriteCache.clear('warp'));
-    spriteCache.clear('warp');
-    // A 3840 output: three titles of 1600 x 300 one under another (the bench's WordArt slide) are past the bound; one
-    // title of 800 x 300 is not.
-    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
-    const fromMain = (m: unknown) => scope.onmessage!({ data: m });
-    fromMain({ ...base, width: 3840, height: 2160 });
-    const titles = (id: string, n: number, w = 1600): Slide => ({
-      id,
-      objects: Array.from(
-        { length: n },
-        (_, i) =>
-          ({
-            ...text(`${id}-w${i}`, `Alleluia ${i}`, box(160, 60 + i * 330, w, 300)),
-            warp: { preset: 'textArchUp' },
-          }) as SlideObject,
-      ),
-    });
-    try {
-      expect(bentTextPixels(titles('x', 3).objects, 2)).toBeGreaterThan(LIVE_BENT_DIRECT_PX);
-      expect(bentTextPixels(titles('x', 1, 800).objects, 2)).toBeLessThanOrEqual(LIVE_BENT_DIRECT_PX);
-      // A light slide (one title, within the bound) is drawn directly by the live draw, as before (perf-4): what one
-      // bent text's paint costs in painter calls.
-      const before = warpPicturesMade();
-      const light = await answerOf(
-        slideJob({ slide: titles('wa-light', 1, 800), images: {}, video: undefined, key: 'sl|wa-light' }),
-        'live',
-      );
-      expect(light.reply).toMatchObject({ t: 'done' });
-      expect(warpPicturesMade()).toBe(before);
-      const perText = glyphs;
-      expect(perText).toBeGreaterThan(0);
-      const made = warpPicturesMade();
-      const live = await answerOf(
-        slideJob({ slide: titles('wa-heavy', 3), images: {}, video: undefined, key: 'sl|wa-heavy' }),
-        'live',
-      );
-      expect(live.reply).toMatchObject({ t: 'done' });
-      // Made ahead, one a prepare turn (each one paint of its text), and copied by the draw: three paints in all, none
-      // of them in the draw turn (the old live path made no picture and painted the three in its draw turn).
-      expect(warpPicturesMade() - made).toBe(3);
-      expect(glyphs - perText).toBe(3 * perText);
-      // Made only to bound the GO's draw turn: let go once it is drawn (the cache's share is the armed jobs').
-      expect(spriteCache.count('warp')).toBe(0);
-      // An armed job keeps the pictures it makes ahead (its GO copies them).
-      const armed = await answerOf(
-        slideJob({ slide: titles('wa-armed', 3), images: {}, video: undefined, key: 'sl|wa-armed' }),
-        'armed',
-      );
-      expect(armed.reply).toMatchObject({ t: 'done' });
-      expect(spriteCache.count('warp')).toBe(3);
-    } finally {
-      fromMain(base);
-    }
-  });
-
-  it('a live job cancelled between its bent-text picture turns lets go of the pictures it made (closing review: transient leak)', async () => {
-    let cut = false;
-    const painter = {
-      ...PLAIN_PAINTER,
-      kind: 'warp' as const,
-      pictured: () => true,
-      glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
-        PLAIN_PAINTER.glyphs(...a);
-        // The first picture is painted: the operator GOes again before the next picture turn.
-        if ((a[0] as { canvas?: unknown }).canvas && !cut) {
-          cut = true;
-          send({ t: 'cancel', keys: ['sl|wa-cancelled'] });
-        }
-      },
-    };
-    offs.push(registerGlyphPainter('warp', (o) => o.warp !== undefined, painter));
-    offs.push(() => spriteCache.clear('warp'));
-    spriteCache.clear('warp');
-    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
-    const fromMain = (m: unknown) => scope.onmessage!({ data: m });
-    fromMain({ ...base, width: 3840, height: 2160 });
-    const slide: Slide = {
-      id: 'wa-cancelled',
-      objects: Array.from(
-        { length: 3 },
-        (_, i) =>
-          ({
-            ...text(`wa-cancelled-w${i}`, `Alleluia ${i}`, box(160, 60 + i * 330, 1600, 300)),
-            warp: { preset: 'textArchUp' },
-          }) as SlideObject,
-      ),
-    };
-    try {
-      const made = warpPicturesMade();
-      replies.length = 0;
-      send({
-        t: 'job',
-        job: slideJob({ slide, images: {}, video: undefined, key: 'sl|wa-cancelled' }),
-        role: 'live',
+  it.each([false, true])(
+    'a live draw of heavy bent text (past LIVE_BENT_DIRECT_PX at its scale) pictures each one in a prepare turn and copies them: its draw turn paints none (closing round; LIVE_BENT_PICTURES_ON %s)',
+    async (on) => {
+      offs.push(setLiveBentPictures(on));
+      const counts0 = warpPictureCounts();
+      let glyphs = 0;
+      const painter = {
+        ...PLAIN_PAINTER,
+        kind: 'warp' as const,
+        pictured: () => true,
+        glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+          if ((a[0] as { canvas?: unknown }).canvas) glyphs++;
+          PLAIN_PAINTER.glyphs(...a);
+        },
+      };
+      offs.push(registerGlyphPainter('warp', (o) => o.warp !== undefined, painter));
+      offs.push(() => spriteCache.clear('warp'));
+      spriteCache.clear('warp');
+      // A 3840 output: three titles of 1600 x 300 one under another (the bench's WordArt slide) are past the bound; one
+      // title of 800 x 300 is not.
+      const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+      const fromMain = (m: unknown) => scope.onmessage!({ data: m });
+      fromMain({ ...base, width: 3840, height: 2160 });
+      const titles = (id: string, n: number, w = 1600): Slide => ({
+        id,
+        objects: Array.from(
+          { length: n },
+          (_, i) =>
+            ({
+              ...text(`${id}-w${i}`, `Alleluia ${i}`, box(160, 60 + i * 330, w, 300)),
+              warp: { preset: 'textArchUp' },
+            }) as SlideObject,
+        ),
       });
-      await vi.waitFor(() => expect(cut).toBe(true), { timeout: 5_000, interval: 2 });
-      // The next GO's job on the lane runs once the cancelled one has unwound.
-      const after = await answerOf(slideJob({ video: undefined, key: 'sl|wa-after-cut' }), 'live');
-      expect(after.reply).toMatchObject({ t: 'done' });
-      expect(replies.map((r) => (r as { key?: string }).key)).not.toContain('sl|wa-cancelled');
-      // It made at least the one picture before it was cancelled, and kept none of them.
-      expect(warpPicturesMade() - made).toBeGreaterThanOrEqual(1);
-      expect(spriteCache.count('warp')).toBe(0);
-    } finally {
-      fromMain(base);
-    }
-  });
+      try {
+        expect(bentTextPixels(titles('x', 3).objects, 2)).toBeGreaterThan(LIVE_BENT_DIRECT_PX);
+        expect(bentTextPixels(titles('x', 1, 800).objects, 2)).toBeLessThanOrEqual(LIVE_BENT_DIRECT_PX);
+        // A light slide (one title, within the bound) is drawn directly by the live draw, as before (perf-4): what one
+        // bent text's paint costs in painter calls.
+        const before = warpPicturesMade();
+        const light = await answerOf(
+          slideJob({ slide: titles('wa-light', 1, 800), images: {}, video: undefined, key: 'sl|wa-light' }),
+          'live',
+        );
+        expect(light.reply).toMatchObject({ t: 'done' });
+        expect(warpPicturesMade()).toBe(before);
+        const perText = glyphs;
+        expect(perText).toBeGreaterThan(0);
+        const made = warpPicturesMade();
+        const live = await answerOf(
+          slideJob({ slide: titles('wa-heavy', 3), images: {}, video: undefined, key: 'sl|wa-heavy' }),
+          'live',
+        );
+        expect(live.reply).toMatchObject({ t: 'done' });
+        // Made ahead, one a prepare turn (each one paint of its text), and copied by the draw: three paints in all, none
+        // of them in the draw turn (the old live path made no picture and painted the three in its draw turn).
+        expect(warpPicturesMade() - made).toBe(3);
+        expect(glyphs - perText).toBe(3 * perText);
+        // Made only to bound the GO's draw turn: let go once it is drawn (the cache's share is the armed jobs').
+        expect(spriteCache.count('warp')).toBe(0);
+        // C2 track M: on, the job held them itself (never the cache) and closed every one; off, none held so.
+        const counts1 = warpPictureCounts();
+        expect(counts1.transientMade - counts0.transientMade).toBe(on ? 3 : 0);
+        expect(counts1.transientClosed - counts0.transientClosed).toBe(on ? 3 : 0);
+        // An armed job keeps the pictures it makes ahead (its GO copies them).
+        const armed = await answerOf(
+          slideJob({ slide: titles('wa-armed', 3), images: {}, video: undefined, key: 'sl|wa-armed' }),
+          'armed',
+        );
+        expect(armed.reply).toMatchObject({ t: 'done' });
+        expect(spriteCache.count('warp')).toBe(3);
+      } finally {
+        fromMain(base);
+      }
+    },
+  );
+
+  it.each([false, true])(
+    'a live job cancelled between its bent-text picture turns lets go of the pictures it made (closing review: transient leak; LIVE_BENT_PICTURES_ON %s)',
+    async (on) => {
+      offs.push(setLiveBentPictures(on));
+      const counts0 = warpPictureCounts();
+      let cut = false;
+      const painter = {
+        ...PLAIN_PAINTER,
+        kind: 'warp' as const,
+        pictured: () => true,
+        glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+          PLAIN_PAINTER.glyphs(...a);
+          // The first picture is painted: the operator GOes again before the next picture turn.
+          if ((a[0] as { canvas?: unknown }).canvas && !cut) {
+            cut = true;
+            send({ t: 'cancel', keys: ['sl|wa-cancelled'] });
+          }
+        },
+      };
+      offs.push(registerGlyphPainter('warp', (o) => o.warp !== undefined, painter));
+      offs.push(() => spriteCache.clear('warp'));
+      spriteCache.clear('warp');
+      const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+      const fromMain = (m: unknown) => scope.onmessage!({ data: m });
+      fromMain({ ...base, width: 3840, height: 2160 });
+      const slide: Slide = {
+        id: 'wa-cancelled',
+        objects: Array.from(
+          { length: 3 },
+          (_, i) =>
+            ({
+              ...text(`wa-cancelled-w${i}`, `Alleluia ${i}`, box(160, 60 + i * 330, 1600, 300)),
+              warp: { preset: 'textArchUp' },
+            }) as SlideObject,
+        ),
+      };
+      try {
+        const made = warpPicturesMade();
+        replies.length = 0;
+        send({
+          t: 'job',
+          job: slideJob({ slide, images: {}, video: undefined, key: 'sl|wa-cancelled' }),
+          role: 'live',
+        });
+        await vi.waitFor(() => expect(cut).toBe(true), { timeout: 5_000, interval: 2 });
+        // The next GO's job on the lane runs once the cancelled one has unwound.
+        const after = await answerOf(slideJob({ video: undefined, key: 'sl|wa-after-cut' }), 'live');
+        expect(after.reply).toMatchObject({ t: 'done' });
+        expect(replies.map((r) => (r as { key?: string }).key)).not.toContain('sl|wa-cancelled');
+        // It made at least the one picture before it was cancelled, and kept none of them.
+        expect(warpPicturesMade() - made).toBeGreaterThanOrEqual(1);
+        expect(spriteCache.count('warp')).toBe(0);
+        // C2 track M: on, every picture its holder took was closed.
+        const counts1 = warpPictureCounts();
+        expect(counts1.transientClosed - counts0.transientClosed).toBe(
+          counts1.transientMade - counts0.transientMade,
+        );
+        expect(counts1.transientMade - counts0.transientMade).toBe(on ? warpPicturesMade() - made : 0);
+      } finally {
+        fromMain(base);
+      }
+    },
+  );
 
   it("test mode's bitmap readout counts the bent texts' pictures the sprite cache holds as cached (closing round: arm N balance)", async () => {
     const painter = { ...PLAIN_PAINTER, kind: 'warp' as const, pictured: () => true };
@@ -3513,6 +3534,45 @@ describe('asset worker: B1 picture jobs', () => {
     expect(reads() - r0).toBe(0);
   });
 
+  it('C2 track M: a test-mode init with drawing.liveBent sets the switch for its jobs; outside test mode it is ignored', () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    const undo = setLiveBentPictures(false);
+    try {
+      fromMain({ ...base, drawing: { liveBent: true } });
+      expect(liveBentPictures()).toBe(false);
+      fromMain({ ...base, testMode: true, drawing: { liveBent: true } });
+      expect(liveBentPictures()).toBe(true);
+      fromMain({ ...base, testMode: true, drawing: { liveBent: false } });
+      expect(liveBentPictures()).toBe(false);
+    } finally {
+      fromMain(base);
+      undo();
+    }
+  });
+
+  it('C2 M-11: the bitmapCounts readout carries test-mode detail (sprite evictions, warp pictures, composite draws) only in test mode', async () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    fromMain(base);
+    expect((await readBitmaps()).detail).toBeUndefined();
+    fromMain({ ...base, testMode: true });
+    try {
+      const d = (await readBitmaps()).detail;
+      expect(d).toBeDefined();
+      expect(d!.sprites).toMatchObject({ refused: expect.any(Number), highWater: expect.any(Number) });
+      expect(typeof d!.sprites.evicted).toBe('object');
+      expect(d!.warp).toMatchObject({ made: expect.any(Number), refusedOpen: expect.any(Number) });
+      expect(d!.composites).toMatchObject({
+        n: expect.any(Number),
+        p95: expect.any(Number),
+        max: expect.any(Number),
+      });
+    } finally {
+      fromMain(base);
+    }
+  });
+
   it('the chaos hooks (C1-int) act only in test mode and only from the main thread', async () => {
     const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
     const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
@@ -3833,7 +3893,8 @@ describe('asset worker: B1 picture jobs', () => {
   // Closing round (3): a B2 composite is drawn at each GO; making its bent texts' pictures at each GO took arm N's
   // memory at 3840 past O34's ceiling (ARMS_WORDART), so a live composite draws them directly, heavy or not, and
   // makes no picture (counted: none made, none kept; each text painted once in the draw).
-  it('B2: a live composite of heavy bent text at 3840 draws it directly and makes no picture at the GO', async () => {
+  it('B2: a live composite of heavy bent text at 3840 draws it directly and makes no picture at the GO (LIVE_BENT_PICTURES_ON false, M-9)', async () => {
+    const undo = setLiveBentPictures(false);
     let glyphs = 0;
     const painter = {
       ...PLAIN_PAINTER,
@@ -3891,9 +3952,185 @@ describe('asset worker: B1 picture jobs', () => {
     } finally {
       scope.onmessage!({ data: base });
       off();
+      undo();
       spriteCache.clear('warp');
     }
   });
+
+  // C2 track M (spec-M §3.2, M-1, M-2, M-9 on): with LIVE_BENT_PICTURES_ON a live composite of heavy bent text at 3840
+  // pictures each in a prepare turn of its own, into the job's holder (never the shared cache), copies them in its draw
+  // turn and closes every one; light (one 800 x 300 title at 3840, or the heavy set at 1920) is drawn directly, as before.
+  it('M-1: a live composite of heavy bent text at 3840 pictures each in a prepare turn and copies them; none kept after (LIVE_BENT_PICTURES_ON true)', async () => {
+    const undo = setLiveBentPictures(true);
+    let glyphs = 0;
+    const painter = {
+      ...PLAIN_PAINTER,
+      kind: 'warp' as const,
+      pictured: () => true,
+      glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+        if ((a[0] as { canvas?: unknown }).canvas) glyphs++;
+        PLAIN_PAINTER.glyphs(...a);
+      },
+    };
+    const off = registerGlyphPainter('warp', (o) => o.warp !== undefined, painter);
+    spriteCache.clear('warp');
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    const composite = (key: string, file: string, job: number, n: number, w: number) => {
+      const form: Slide = {
+        id: key,
+        objects: Array.from(
+          { length: n },
+          (_, i) =>
+            ({
+              ...text(`${key}-w${i}`, `Alleluia ${i}`, box(160, 60 + i * 330, w, 300)),
+              warp: { preset: 'textArchUp' },
+            }) as SlideObject,
+        ),
+        imported: { fileId: `pic:${file}`, page: 0, imageMediaId: `pic:${file}` },
+      };
+      return pic(key, {
+        hash: file,
+        job,
+        draw: slideJob({
+          slide: form,
+          video: undefined,
+          key,
+          images: { [`pic:${file}`]: file },
+        }) as NonNullable<PictureJob['draw']>,
+      });
+    };
+    /** The bitmaps drawn on the content a composite sent. */
+    const copiedOf = (key: string) =>
+      rendered
+        .filter((r) => r.msg.key === key)
+        .flatMap((r) => r.transfer as FakeBitmap[])
+        .flatMap((b) => (b && typeof b === 'object' && 'drawn' in b ? b.drawn : []));
+    try {
+      rendered.length = 0;
+      replies.length = 0;
+      scope.onmessage!({ data: { ...base, width: 3840, height: 2160 } });
+      // M-2, light at 3840: one title of 800 x 300 (within the bound) drawn directly: no picture.
+      const c0 = warpPictureCounts();
+      send({ t: 'picture', job: composite('m1|light', 'm1l.png', 130, 1, 800) });
+      await vi.waitFor(() => expect(reps().map((r) => r.key)).toContain('m1|light'));
+      const perText = glyphs;
+      expect(perText).toBeGreaterThan(0);
+      expect(warpPictureCounts().made).toBe(c0.made);
+      const cacheBytes = spriteCache.bytes();
+      const cacheWarp = spriteCache.count('warp');
+      const c1 = warpPictureCounts();
+      send({ t: 'picture', job: composite('m1|heavy', 'm1h.png', 131, 3, 1600) });
+      await vi.waitFor(() => expect(reps().map((r) => r.key)).toContain('m1|heavy'));
+      expect(rendered.map((r) => r.msg.key)).toContain('m1|heavy');
+      const c2 = warpPictureCounts();
+      // Three made, one a prepare turn, into the holder; each text painted once (into its picture), none in the draw.
+      expect(c2.made - c1.made).toBe(3);
+      expect(c2.transientMade - c1.transientMade).toBe(3);
+      expect(glyphs - perText).toBe(3 * perText);
+      // Copied by the draw: three picture bitmaps on the content (beside the 3840 picture target), every one closed
+      // after it.
+      const copied = copiedOf('m1|heavy').filter((b) => b.width < 3840 && b.height < 2160);
+      expect(copied).toHaveLength(3);
+      expect(copied.every((b) => b.closed)).toBe(true);
+      expect(c2.transientClosed - c1.transientClosed).toBe(3);
+      // The shared cache untouched by the job.
+      expect(spriteCache.count('warp')).toBe(cacheWarp);
+      expect(spriteCache.bytes()).toBe(cacheBytes);
+      // M-2, the heavy set at 1920 (0.82 x 2 M px... within the bound at its scale): drawn directly, no picture.
+      scope.onmessage!({ data: { ...base, width: 1920, height: 1080 } });
+      const c3 = warpPictureCounts();
+      send({ t: 'picture', job: composite('m1|1920', 'm1n.png', 132, 3, 1600) });
+      await vi.waitFor(() => expect(reps().map((r) => r.key)).toContain('m1|1920'));
+      expect(warpPictureCounts().made).toBe(c3.made);
+    } finally {
+      scope.onmessage!({ data: base });
+      off();
+      undo();
+      spriteCache.clear('warp');
+    }
+  });
+
+  // C2 track M (M-4): a live composite holding its transient pictures is cancelled at each point between its picture
+  // turns (after the 1st, 2nd and 3rd picture is painted: the last one before its draw turn): nothing is sent, every
+  // picture its holder took is closed, nothing reaches the shared cache.
+  it.each([1, 2, 3])(
+    'M-4: a live composite cancelled after its picture %i closes every transient picture, sends nothing',
+    async (k) => {
+      const undo = setLiveBentPictures(true);
+      const key = `m4|${k}`;
+      /** transientMade before the job. */
+      let painted = Number.POSITIVE_INFINITY;
+      let cut = false;
+      const painter = {
+        ...PLAIN_PAINTER,
+        kind: 'warp' as const,
+        pictured: () => true,
+        glyphs: (...a: Parameters<typeof PLAIN_PAINTER.glyphs>) => {
+          PLAIN_PAINTER.glyphs(...a);
+          const c = (a[0] as { canvas?: { width: number } }).canvas;
+          // Painting the k-th picture (k - 1 held already): the operator GOes elsewhere before its next turn.
+          if (c && c.width < 3840 && !cut && warpPictureCounts().transientMade - painted === k - 1) {
+            cut = true;
+            send({ t: 'cancel', keys: [key] });
+          }
+        },
+      };
+      const off = registerGlyphPainter('warp', (o) => o.warp !== undefined, painter);
+      spriteCache.clear('warp');
+      const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+      const form: Slide = {
+        id: key,
+        objects: Array.from(
+          { length: 3 },
+          (_, i) =>
+            ({
+              ...text(`${key}-w${i}`, `Alleluia ${i}`, box(160, 60 + i * 330, 1600, 300)),
+              warp: { preset: 'textArchUp' },
+            }) as SlideObject,
+        ),
+        imported: { fileId: 'pic:m4.png', page: 0, imageMediaId: 'pic:m4.png' },
+      };
+      try {
+        scope.onmessage!({ data: { ...base, width: 3840, height: 2160 } });
+        rendered.length = 0;
+        replies.length = 0;
+        const c0 = warpPictureCounts();
+        painted = c0.transientMade;
+        send({
+          t: 'picture',
+          job: pic(key, {
+            hash: 'm4.png',
+            job: 140 + k,
+            draw: slideJob({
+              slide: form,
+              video: undefined,
+              key,
+              images: { 'pic:m4.png': 'm4.png' },
+            }) as NonNullable<PictureJob['draw']>,
+          }),
+        });
+        await vi.waitFor(() => expect(spansOf().map((x) => [x.phase, x.key])).toContainEqual(['end', key]), {
+          timeout: 5_000,
+          interval: 2,
+        });
+        expect(cut).toBe(true);
+        expect(spansOf().find((x) => x.phase === 'end' && x.key === key)).toMatchObject({ cancelled: true });
+        await new Promise((r) => setTimeout(r, 20));
+        expect(reps().filter((r) => r.key === key)).toEqual([]);
+        expect(rendered.map((r) => r.msg.key)).not.toContain(key);
+        const c1 = warpPictureCounts();
+        // The picture being painted at the cancel is finished in its turn: k made, no turn after.
+        expect(c1.transientMade - c0.transientMade).toBe(k);
+        expect(c1.transientClosed - c0.transientClosed).toBe(c1.transientMade - c0.transientMade);
+        expect(spriteCache.count('warp')).toBe(0);
+      } finally {
+        scope.onmessage!({ data: base });
+        off();
+        undo();
+        spriteCache.clear('warp');
+      }
+    },
+  );
 
   // B2 deepen (plan §4.3 bar table, live safety): a composite in flight stops within a quarter second of its cancel,
   // on the test's manual clock. An armed composite of a slide past the unit budget makes its units in timed steps (20

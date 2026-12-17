@@ -269,6 +269,11 @@ export type DrawingSwitches = {
    * in 0.14.0. Absent: a cold armed slide sends a stand-in first when `GO_ARM_STANDIN` is on (stacks.ts).
    */
   arm?: 'wait';
+  /**
+   * Test mode only (`?bent=held|direct`, C2 track M): whether the asset worker's live jobs hold their heavy bent texts'
+   * pictures themselves (`LIVE_BENT_PICTURES_ON` otherwise); ignored outside test mode.
+   */
+  liveBent?: boolean;
 };
 
 /**
@@ -406,7 +411,22 @@ export type AssetToMain =
       /** Track H (H2): the prepare worker's requests (absent: none started), and the picture slices run here. */
       away?: { sent: number; done: number; fallback: number; late: number; timeouts: number };
       pictureSlices?: { first: number; band: number };
+      /** C2 track M: the memory hunt's detail (test mode). */
+      detail?: AssetDetail;
     };
+
+/**
+ * C2 track M, test mode only (never parsed by the hub): what the asset worker's memory hunt reads beside the bitmap
+ * counters. `sprites`: the sprite cache's evictions by `kind:how` ('closed', or 'gc': no close, left to the garbage
+ * collector), sets refused during a raster, its high-water and current bytes. `warp`: bent texts' pictures made, made
+ * and refused by the cache yet left open (`refusedOpen`), and the pictures a job held only for its draw (`transient*`).
+ * `composites`: the B2 composites' draw turns (ms; the last 1024).
+ */
+export type AssetDetail = {
+  sprites: { evicted: Record<string, number>; refused: number; highWater: number; bytes: number };
+  warp: { made: number; refusedOpen: number; transientMade: number; transientClosed: number };
+  composites: { n: number; p50: number; p95: number; max: number };
+};
 
 /** B1 test mode (apps/output/src/bitmap-count.ts): one worker's ImageBitmap counters. */
 export type BitmapCountsMsg = { created: number; received: number; closed: number; transferred: number };

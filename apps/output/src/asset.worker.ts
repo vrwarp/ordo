@@ -2,6 +2,7 @@ import { OpfsStore } from '@ordo/cache';
 import { isControl, startHeartbeat } from '@ordo/client';
 import {
   type AssetJob,
+  type AssetDetail,
   type AssetToMain,
   type AssetToRender,
   BitmapCache,
@@ -110,6 +111,13 @@ import { AwayClient, type FromPrepare } from './prepare-away.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
 import './prepare/tables.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
+import {
+  setCloseRefusedPictures,
+  TransientPictures,
+  warpPictureCounts,
+  withTransientPictures,
+} from '@ordo/renderer/text/pictures.ts';
+import { liveBentPictures, setLiveBentPictures } from './live-bent.ts';
 import { framePictures } from './prepare/frame.ts';
 import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } from './prepare/units.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
@@ -1141,9 +1149,26 @@ async function prepare(
   job: FrameJob & { nextSlide?: Slide; images?: Record<string, string> },
   scale: number,
   steps: Steps,
-  how?: { key: string; stop(): boolean; area?: boolean; live?: boolean; composite?: boolean },
-): Promise<{ missing: string[]; units: UnitHold; made?: UnitJob; split?: FrameSplit; transient: string[] }> {
-  const host = jobHost(steps, how?.key, how?.live, how?.composite);
+  how?: {
+    key: string;
+    stop(): boolean;
+    area?: boolean;
+    live?: boolean;
+    composite?: boolean;
+    /** The job draws after it (`run`): with `LIVE_BENT_PICTURES_ON`, it holds its transient pictures itself. */
+    draws?: boolean;
+  },
+): Promise<{
+  missing: string[];
+  units: UnitHold;
+  made?: UnitJob;
+  split?: FrameSplit;
+  transient: string[];
+  holder?: TransientPictures;
+}> {
+  // C2 track M: a job that draws holds the pictures it makes only for its draw (closed by `run` after it).
+  const holder = how?.draws && liveBentPictures() ? new TransientPictures() : undefined;
+  const host = jobHost(steps, how?.key, how?.live, how?.composite, holder);
   // The geometry units it makes or finds stay pinned until the job lets them go (`keepUnits`).
   const units = holdUnits(host);
   // How it waits for units: absent, as long as `UNIT_WAIT_MS` (prepare/units.ts).
@@ -1157,9 +1182,17 @@ async function prepare(
     if (pj.frame)
       for (const m of frameMissing(pj.frame.key))
         if (!m.startsWith('media:') && !missing.includes(m)) missing.push(m);
-    return { missing, units, made, ...(split ? { split } : {}), transient: host.transient ?? [] };
+    return {
+      missing,
+      units,
+      made,
+      ...(split ? { split } : {}),
+      transient: host.transient ?? [],
+      ...(holder ? { holder } : {}),
+    };
   } catch (err) {
     units.release();
+    holder?.close();
     // Pictures of heavy bent text made for this job's draw (`transient`) before it was cancelled or failed: its draw
     // never comes, so they are let go here (the cache's share stays the armed jobs').
     for (const k of host.transient ?? []) spriteCache.delete('warp', k);
@@ -1173,7 +1206,13 @@ async function prepare(
  * step's wait is woken by the job's cancel, hurry or rush (`PrepareHost.until`, through `turnWaits`: no polling). A
  * `live` job (D2-1: the cue being taken) never waits at all: it draws with what is ready.
  */
-function jobHost(steps: Steps, key?: string, live = false, composite = false): PrepareHost {
+function jobHost(
+  steps: Steps,
+  key?: string,
+  live = false,
+  composite = false,
+  holder?: TransientPictures,
+): PrepareHost {
   return {
     read: async (hash) => (await readFile(hash)).blob,
     slice: (fn) => steps.slice(fn, 'prepare'),
@@ -1185,7 +1224,8 @@ function jobHost(steps: Steps, key?: string, live = false, composite = false): P
           pictures: true,
           // Closing round: a slide job that must draw now pictures heavy WordArt in turns of its own and lets the
           // pictures go after its draw; a B2 composite (drawn at each GO) draws it directly (see PrepareHost).
-          ...(composite ? {} : { transient: [] }),
+          // C2 track M (`LIVE_BENT_PICTURES_ON`): both hold them in the job's own holder instead (PrepareHost.holder).
+          ...(holder ? { holder } : composite ? {} : { transient: [] }),
         }
       : {}),
   };
@@ -1914,6 +1954,8 @@ type SlidePass = {
   made: UnitJob | undefined;
   /** The bent texts' pictures a job that must draw now made only to bound its draw turn: let go after it. */
   transient: readonly string[];
+  /** C2 track M: the same, held by the job itself (`LIVE_BENT_PICTURES_ON`): closed after the draw turn. */
+  holder: TransientPictures | undefined;
   /** The slide it draws: its direct part when the slide has an underlay frame. */
   drawn: Slide;
   /** A draw cut without rule (e): its late job works the whole split out (`lateUnits`). */
@@ -1949,6 +1991,7 @@ async function slidePass(
     area: how.area,
     live: how.live,
     composite: compositeOf.has(job),
+    draws: true,
   });
   try {
     const geoms = prep.missing;
@@ -1989,6 +2032,7 @@ async function slidePass(
       units: prep.units,
       made: prep.made,
       transient: prep.transient,
+      holder: prep.holder,
       drawn: sj.slide,
       approx,
       release: pre.release,
@@ -1999,6 +2043,7 @@ async function slidePass(
   } catch (err) {
     prep.units.release();
     for (const k of prep.transient) spriteCache.delete('warp', k);
+    prep.holder?.close();
     throw err;
   }
 }
@@ -2049,6 +2094,8 @@ function coldArm(job: SlideJob, scale: number): boolean {
  */
 async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   const t0 = performance.now();
+  // C2 track M (spec-M §3.3b): with the switch, a WordArt picture the sprite cache refuses is closed after its copy.
+  setCloseRefusedPictures(liveBentPictures());
   if (job.kind === 'slide') job = keptFlat(job);
   const w = width;
   const h = height;
@@ -2061,6 +2108,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   let unitsMade: UnitJob | undefined;
   /** The bent texts' pictures a job that must draw now made only to bound its draw turn: let go after it. */
   let transient: readonly string[] = [];
+  /** C2 track M: the same, held by the job itself (`LIVE_BENT_PICTURES_ON`): closed after the draw turn. */
+  let holder: TransientPictures | undefined;
   /** The slide a slide job draws: its direct part when the slide has an underlay frame. */
   let drawn: Slide | undefined;
   /** A draw cut without rule (e): its late job works the whole split out (`lateUnits`). */
@@ -2093,6 +2142,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         standInHold = p.units;
         release = p.release;
         transient = p.transient;
+        holder = p.holder;
         const timing: DrawTiming = { ms: 0, text: null };
         let made: ReturnType<typeof effectsMade> | undefined;
         const ms = await steps.slice(
@@ -2100,20 +2150,25 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
             inDrawTurn(() => {
               const before = effectWork();
               // Drawn as a live job's: the WordArt pictures made ahead copied, none made inline.
-              const d = withFontScope(sj.fontScope, () =>
-                timed(timing, () => drawWithoutMakingPictures(p.draw)),
-              );
+              const paint = () =>
+                withFontScope(sj.fontScope, () => timed(timing, () => drawWithoutMakingPictures(p.draw)));
+              // C2 track M: the draw copies the pictures its job holds; they are closed once it is taken (below).
+              const d = holder ? withTransientPictures(holder, paint) : paint();
               noteFlat(sj);
               made = effectsMade(before, effectWork(), scale);
               release?.();
               release = undefined;
               // Armed, unless a GO took the job while its stand-in was prepared (then it is the GO's content).
-              return deliver(sj, d, t0, contentRole(sj, role));
+              const sent = deliver(sj, d, t0, contentRole(sj, role));
+              holder?.close();
+              return sent;
             }),
           'draw',
         );
         for (const k of transient) spriteCache.delete('warp', k);
         transient = [];
+        holder?.close();
+        holder = undefined;
         const left = [...(p.made?.left ?? [])];
         for (const k of p.leftOut) if (!left.includes(k)) left.push(k);
         standIn = {
@@ -2144,6 +2199,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         units = p.units;
         unitsMade = p.made;
         transient = p.transient;
+        holder = p.holder;
         drawn = p.drawn;
         approx = p.approx;
         release = p.release;
@@ -2184,6 +2240,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     // Measured, drawn, taken and sent in one turn: nothing can cancel it half-way.
     let timing: DrawTiming = { ms: 0, text: null };
     let made: ReturnType<typeof effectsMade> | undefined;
+    const composite = compositeOf.has(job);
     const sliceMs = standInFinal
       ? 0
       : await steps.slice(
@@ -2197,14 +2254,18 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
                 release = undefined;
                 return 0;
               }
+              const turnAt = testMode && composite ? performance.now() : 0;
               const before = effectWork();
               // B3: a slide of a deck with embedded faces measures and draws with them (its synchronous turn only).
               // perf-4: a draw that must be done now (live, hurried, rushed) copies the WordArt pictures made ahead but
               // makes none inline: an object without one is drawn directly.
               const now = role === 'live' || hurried.has(job.key) || rushed.has(job.key);
-              const d = withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
-                timed(timing, now ? () => drawWithoutMakingPictures(draw) : draw),
-              );
+              const paint = () =>
+                withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
+                  timed(timing, now ? () => drawWithoutMakingPictures(draw) : draw),
+                );
+              // C2 track M: the draw copies the pictures its job holds; they are closed once it is taken (below).
+              const d = holder ? withTransientPictures(holder, paint) : paint();
               // D2-1: whether its WordArt was drawn flat, read in the same turn as the draw (a painter can land between
               // turns): its re-draws keep it so while it is shown (`flatShown`).
               if (job.kind === 'slide') noteFlat(job);
@@ -2212,7 +2273,14 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
               made = effectsMade(before, effectWork(), scale);
               release?.();
               release = undefined;
-              return deliver(job, d, t0, contentRole(job, role));
+              const sent = deliver(job, d, t0, contentRole(job, role));
+              // Taken (the content's bitmap holds its pixels): the job's transient pictures are let go in this turn.
+              holder?.close();
+              if (turnAt) {
+                if (compositeDraws.length >= COMPOSITE_DRAWS_KEPT) compositeDraws.shift();
+                compositeDraws.push(performance.now() - turnAt);
+              }
+              return sent;
               // One turn on the shared canvas by design: never split while `canvas` is shared (O1); the
               // turn checks that it leaves nothing on it (`inDrawTurn`).
             }),
@@ -2278,6 +2346,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     units?.release();
     standInHold?.release();
     for (const k of transient) spriteCache.delete('warp', k);
+    holder?.close();
     hurried.delete(job.key);
     rushed.delete(job.key);
   }
@@ -2707,6 +2776,22 @@ function applyDrawing(d: DrawingSwitches): void {
 /** The page's test mode (`init`): gates the `stall` chaos hook. */
 let testMode = false;
 
+/** C2 track M, test mode: the B2 composites' draw turns (ms), the last `COMPOSITE_DRAWS_KEPT`. */
+const compositeDraws: number[] = [];
+const COMPOSITE_DRAWS_KEPT = 1024;
+
+/** Test mode's detail beside the bitmap counters (`AssetDetail`, C2 track M). */
+function assetDetail(): AssetDetail {
+  const s = spriteCache.stats() ?? { evicted: {}, refused: 0, highWater: 0 };
+  const d = [...compositeDraws].sort((a, b) => a - b);
+  const q = (f: number) => (d.length ? d[Math.min(d.length - 1, Math.floor(f * d.length))]! : 0);
+  return {
+    sprites: { ...s, bytes: spriteCache.bytes() },
+    warp: warpPictureCounts(),
+    composites: { n: d.length, p50: q(0.5), p95: q(0.95), max: d.at(-1) ?? 0 },
+  };
+}
+
 scope.onmessage = (ev) => {
   const m = ev.data;
   if (isControl(m)) return;
@@ -2724,6 +2809,10 @@ scope.onmessage = (ev) => {
       // Track H (H2): a channel to the prepare worker only while the window's switch is on; without one, none.
       if (m.prepare) usePreparePort(m.prepare);
       else away = undefined;
+      // C2 track M: test mode counts the sprite cache's evictions too (production counts nothing), and takes
+      // `?bent=` (`drawing.liveBent`) over LIVE_BENT_PICTURES_ON.
+      if (testMode) spriteCache.countStats();
+      if (testMode && typeof m.drawing?.liveBent === 'boolean') setLiveBentPictures(m.drawing.liveBent);
       return;
     case 'bitmapCounts':
       // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches (the bent texts'
@@ -2735,6 +2824,7 @@ scope.onmessage = (ev) => {
         cached: images.size + unitCache.count('unit') + spriteCache.count('warp'),
         ...(away ? { away: { ...away.stats } } : {}),
         pictureSlices: { ...pictureSlices },
+        ...(testMode ? { detail: assetDetail() } : {}),
       } satisfies AssetToMain);
       return;
     case 'stall':

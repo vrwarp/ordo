@@ -3,10 +3,10 @@ Run: pnpm mutate ea51 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: test-mode bitmap counters > init without testMode leaves createImageBitmap unpatched and the counters at zero
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index c4d79e5..2bf61ec 100644
+index 28c18ea..f17a6a0 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -2504,7 +2504,7 @@ scope.onmessage = (ev) => {
+@@ -2804,7 +2804,7 @@
        apiPrefix = m.apiPrefix;
        applyDrawing(m.drawing ?? {});
        testMode = m.testMode === true;

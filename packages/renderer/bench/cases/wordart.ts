@@ -53,4 +53,8 @@ function slide(id: string, warped: boolean): Slide {
 export const WORDART_BENCH_CASES: readonly BenchCase[] = [
   ['WordArt (wordart vs flat: three titles)', slide('wordart-bent', true)],
   ['WordArt (flat vs wordart: three titles)', slide('wordart-flat', false)],
+  // C2 track M (M-13): the three titles as a B2 composite's live set over a full-window picture target, GOne to
+  // unprepared: bench/raster.ts --check holds the GO's longest task (a picture turn or the copying draw turn) to the
+  // 50 ms task at its p95 at both sizes (0.14.0 drew them directly in one turn: 52-61 ms p95 at 3840).
+  ['WordArt composite (composite go: three titles over a picture)', slide('wordart-go', true), { go: true }],
 ];

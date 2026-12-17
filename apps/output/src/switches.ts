@@ -23,6 +23,9 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`;
  * - test mode only, `?prepare=away` / `?prepare=in` (track H, H2): large picture targets prepared in the prepare
  *   worker, or on the asset thread, whatever `PREPARE_AWAY_ON` says; refused outside test mode.
+ * - test mode only, `?bent=held|direct` (C2 track M): the asset worker's live jobs hold their heavy bent texts'
+ *   pictures themselves, or not, whatever `LIVE_BENT_PICTURES_ON` says (the e2e of the switch's on path while the
+ *   Draft keeps it off); refused outside test mode.
  */
 
 /**
@@ -92,6 +95,11 @@ export function outputSwitches(
       const ms = Number(turn);
       if (Number.isFinite(ms) && ms > 0) drawing.unitTurnMs = Math.min(5000, Math.round(ms));
     }
+  }
+  const bent = q.get('bent');
+  if (bent === 'held' || bent === 'direct') {
+    if (testMode) drawing.liveBent = bent === 'held';
+    else refused.push('bent');
   }
   let picture: PictureSwitch = 'on';
   if (pictureSwitch(q.get(PICTURE_SWITCH_PARAM)) === 'off') {

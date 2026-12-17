@@ -240,7 +240,16 @@ const RECORDED = {
   // H2 (track H, C1 headroom; same pixels, PRERENDER_VERSION unchanged): apps/output pictures.ts sends a large
   // target to the prepare worker when its decoder offers `prepareAway` (the asset worker's, while PREPARE_AWAY_ON;
   // never the bake's), which runs the same decode.ts and `preparePictureSteps`; every fallback is the old path.
-  digest: '5480867b1c2141a31c2ac6b481cdbf56cfd1b76b53dcc87beb5971a8cf688331',
+  // C2 track M (same pixels, PRERENDER_VERSION unchanged), recorded on its branch (c/M): spritecache.ts counts its
+  // evictions, refused sets and high-water bytes once `countStats` is called (an output's test mode only); text/pictures.ts
+  // counts pictures and adds `TransientPictures` / `withTransientPictures`, a job's own holder of the pictures an output's
+  // heavy live draw makes ahead (looked up before the cache, copied by the same 1:1 `drawImage`). A bake never calls
+  // `countStats` nor runs under a holder; what it draws, and how, is unchanged. Then text/pictures.ts
+  // `setCloseRefusedPictures` (set only by an output's asset worker, from its switch): a picture the cache refuses is
+  // closed after its one copy instead of left to the garbage collector; the same copy is drawn.
+  // Integration c/integrate (same pixels, PRERENDER_VERSION unchanged): tracks H and M merged; the branches' own
+  // recorded values yield to this merged record.
+  digest: 'ceedb2e903a96b136ad8454da887f40f249673e21b597e14e4058eda9a32a871',
 };
 
 /** The source without comments and layout. */

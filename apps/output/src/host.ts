@@ -13,6 +13,7 @@ import {
 } from '@ordo/client';
 import { API_PREFIX } from '@ordo/protocol';
 import type {
+  AssetDetail,
   AssetToMain,
   BitmapCountsMsg,
   DrawingSwitches,
@@ -1252,6 +1253,8 @@ export class OutputHost {
       /** Track H (H2): the prepare worker's requests, and the picture slices the asset thread ran. */
       away?: Extract<AssetToMain, { t: 'bitmapCounts' }>['away'];
       pictureSlices?: { first: number; band: number };
+      /** C2 track M: the memory hunt's detail (test mode). */
+      detail?: AssetDetail;
     };
   }> {
     const [r, a] = await Promise.all([this.askBitmaps('render'), this.askBitmaps('asset')]);
@@ -1263,6 +1266,7 @@ export class OutputHost {
         cached: a.cached,
         ...(a.away ? { away: a.away } : {}),
         ...(a.pictureSlices ? { pictureSlices: a.pictureSlices } : {}),
+        ...(a.detail ? { detail: a.detail } : {}),
       },
     };
   }

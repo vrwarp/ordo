@@ -19,6 +19,7 @@ import {
   withFontScope,
 } from '@ordo/renderer';
 import type { FrameUnit } from '@ordo/renderer/units.ts';
+import { type TransientPictures, withTransientPictures } from '@ordo/renderer/text/pictures.ts';
 
 /*
  * The slide prepare steps (design/27 M9 render-seams): what a worker reads, decodes or lays out before it
@@ -73,6 +74,13 @@ export interface PrepareHost {
    * at 3840 took its memory past O34's ceiling).
    */
   transient?: string[];
+  /**
+   * C2 track M (switch `LIVE_BENT_PICTURES_ON`, spec-M §3.2): the job's own holder of such pictures, in place of
+   * `transient`, for a slide job and a B2 composite alike: a job that must draw now pictures its heavy bent texts
+   * into it, one a turn, never into the shared sprite cache, and the asset worker closes it after the draw (or on the
+   * job's cancel, failure or stale end). Absent: as `transient` says.
+   */
+  holder?: TransientPictures;
 }
 
 /** What is about to be drawn: the slides of the job (the slide, and the next one a look shows). */
@@ -253,15 +261,18 @@ export const shapeDrawers: PrepareStep = {
     // first GO to a slide of heavy WordArt at 3840 that no armed job prepared) and its host lets such pictures go after
     // the draw (`transient`): then it pictures them too, one a turn, and its draw turn copies them.
     if (!host.pictures || !textPicturesWanted(objects)) return undefined;
-    const heavy = !!host.transient && bentTextPixels(objects, job.scale) > LIVE_BENT_DIRECT_PX;
+    const heavy =
+      (!!host.holder || !!host.transient) && bentTextPixels(objects, job.scale) > LIVE_BENT_DIRECT_PX;
     for (const o of objects) {
       host.check();
       if (!heavy && host.hurried?.()) return undefined;
       if (!textPicturesWanted([o])) continue;
       const make = () => withFontScope(job.fontScope, () => prepareTextPictures([o], job.scale));
-      await host.slice(() =>
-        host.transient && host.hurried?.() ? collectWarpPictures(host.transient, make) : make(),
-      );
+      await host.slice(() => {
+        if (!host.hurried?.()) return make();
+        if (host.holder) return withTransientPictures(host.holder, make);
+        return host.transient ? collectWarpPictures(host.transient, make) : make();
+      });
     }
     return undefined;
   },
