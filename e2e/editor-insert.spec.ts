@@ -106,8 +106,8 @@ test('step 0: the island keeps + Text and + Image at 1366x768 and 1280x800, draw
         more: more > 0,
       });
       // Every entry is reachable: shown, or in More….
-      // Track W adds WordArt: six entries.
-      if (shown.length < 6) expect(more).toBe(1);
+      // Tracks W (WordArt) and S (Line/Arrow, Progress) on: eight entries.
+      if (shown.length < 8) expect(more).toBe(1);
     }
   }
   writeFileSync(`${OUT}/measure.json`, `${JSON.stringify(rows, null, 2)}\n`);
