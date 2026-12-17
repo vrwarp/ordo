@@ -1,0 +1,165 @@
+import type { Slide } from '@ordo/domain';
+import type { IconName } from '../../components/Icons.tsx';
+import type { EditorTools } from './editorTools.ts';
+
+/*
+ * Every Insert entry, once (design-editor-tools §2.1). The desktop island, the coarse Insert panel and the
+ * Command Palette's Insert group are all generated from this list, so a laptop and an iPad show the same
+ * entries in the same order. An entry either acts at once (`action`) or opens its gallery (`gallery`, the
+ * components in InsertGalleries.tsx). A kind that does not ship (its track's switch off) is not listed: no entry
+ * is ever shown disabled for that reason. W and S add their gallery in InsertGalleries.tsx; the chart entry
+ * (track K, owner question Q1) is one line here when it is decided:
+ *   { id: 'chart', label: 'Chart', tile: 'Chart', icon: 'activity', act: 'gallery', ships: (t) => t.charts },
+ */
+
+export type InsertKindId = 'text' | 'image' | 'video' | 'shape' | 'line' | 'table' | 'wordart' | 'progress';
+
+export interface InsertKind {
+  readonly id: InsertKindId;
+  /** The island's label (`+ Text`; a gallery's label is followed by its caret). */
+  readonly label: string;
+  /** The Insert panel's tile label. */
+  readonly tile: string;
+  /** The palette's title ("Insert: Text", "Insert: Shape…"). */
+  readonly paletteTitle: string;
+  readonly icon: IconName;
+  readonly act: 'action' | 'gallery';
+  /** The island's tooltip. */
+  readonly title: string;
+  /** Whether it ships with these switches. */
+  ships(t: EditorTools): boolean;
+}
+
+const always = () => true;
+
+/** In volunteer frequency order: text, pictures, video first [C §3]; WordArt after Table [C §4]. */
+export const INSERT_KINDS: readonly InsertKind[] = [
+  {
+    id: 'text',
+    label: '+ Text',
+    tile: 'Text',
+    paletteTitle: 'Insert: Text',
+    icon: 'name',
+    act: 'action',
+    title: 'Add text box',
+    ships: always,
+  },
+  {
+    id: 'image',
+    label: '+ Image',
+    tile: 'Image',
+    paletteTitle: 'Insert: Image…',
+    icon: 'image',
+    act: 'action',
+    title: 'Add a picture',
+    ships: always,
+  },
+  {
+    id: 'video',
+    label: '+ Video',
+    tile: 'Video',
+    paletteTitle: 'Insert: Video…',
+    icon: 'video',
+    act: 'action',
+    title: 'Add a video that plays in the slide',
+    ships: always,
+  },
+  {
+    id: 'shape',
+    label: 'Shape',
+    tile: 'Shape',
+    paletteTitle: 'Insert: Shape…',
+    icon: 'star',
+    act: 'gallery',
+    title: 'Insert a shape',
+    ships: always,
+  },
+  {
+    id: 'line',
+    label: 'Line/Arrow',
+    tile: 'Line/Arrow',
+    paletteTitle: 'Insert: Line or arrow…',
+    icon: 'arrowDown',
+    act: 'gallery',
+    title: 'Insert a line or an arrow',
+    ships: (t) => t.shapes,
+  },
+  {
+    id: 'table',
+    label: 'Table',
+    tile: 'Table',
+    paletteTitle: 'Insert: Table…',
+    icon: 'grid',
+    act: 'gallery',
+    title: 'Insert a table',
+    ships: always,
+  },
+  {
+    id: 'wordart',
+    label: 'WordArt',
+    tile: 'WordArt',
+    paletteTitle: 'Insert: WordArt…',
+    icon: 'font',
+    act: 'gallery',
+    title: 'Insert WordArt',
+    ships: (t) => t.wordart,
+  },
+  {
+    id: 'progress',
+    label: 'Progress',
+    tile: 'Progress',
+    paletteTitle: 'Insert: Progress bar…',
+    icon: 'activity',
+    act: 'gallery',
+    title: 'Insert a progress bar',
+    ships: (t) => t.shapes,
+  },
+];
+
+/** The entries that ship with `t`, in order: what every surface lists. */
+export function insertEntries(t: EditorTools): InsertKind[] {
+  return INSERT_KINDS.filter((k) => k.ships(t));
+}
+/** The coarse Insert panel's tiles. */
+export const panelEntries = insertEntries;
+/** The palette's Insert group. */
+export const paletteEntries = insertEntries;
+
+/** How many leading island entries never fold into More (`+ Text`, `+ Image`). */
+export const ISLAND_PINNED = 2;
+
+/**
+ * The island's priority+ fold: given each entry's width (px), the width available, More's width and the gap
+ * between buttons, how many leading entries show and whether More shows. Everything fits: no More. Else the
+ * entries fold from the right, one at a time, into More; the first `ISLAND_PINNED` never fold.
+ */
+export function islandFold(
+  widths: readonly number[],
+  available: number,
+  moreWidth: number,
+  gap: number,
+): { shown: number; more: boolean } {
+  const n = Math.min(widths.length, 64);
+  if (n === 0) return { shown: 0, more: false };
+  const w = widths.slice(0, n).map((x) => (Number.isFinite(x) && x > 0 ? x : 0));
+  const avail = Number.isFinite(available) ? available : 0;
+  const g = Number.isFinite(gap) && gap > 0 ? gap : 0;
+  const span = (k: number) => w.slice(0, k).reduce((a, b) => a + b, 0) + g * Math.max(0, k - 1);
+  if (span(n) <= avail) return { shown: n, more: false };
+  const pinned = Math.min(ISLAND_PINNED, n);
+  const m = Number.isFinite(moreWidth) && moreWidth > 0 ? moreWidth : 0;
+  let k = n - 1;
+  while (k > pinned && span(k) + g + m > avail) k--;
+  return { shown: Math.max(pinned, k), more: true };
+}
+
+/** Why the insert entries are disabled now (shown as their reason), or undefined. */
+export function insertBlocked(at: {
+  readOnly: boolean;
+  slide: Pick<Slide, 'prerender'> | undefined;
+}): string | undefined {
+  if (at.readOnly) return 'Editing is locked while this presentation is live';
+  if (!at.slide) return 'Choose a slide first';
+  if (at.slide.prerender?.file) return 'This slide is a file; add a slide to place objects';
+  return undefined;
+}
