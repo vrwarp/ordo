@@ -44,6 +44,19 @@ describe('output URL switches', () => {
     expect(outputSwitches(q('frame=0'), false).drawing).toEqual({});
   });
 
+  it('C2 track M: takes ?bent=held|direct only in test mode (LIVE_BENT_PICTURES_ON either way) and refuses it outside', () => {
+    expect(outputSwitches(q('bent=held'), true)).toMatchObject({ drawing: { liveBent: true }, refused: [] });
+    expect(outputSwitches(q('bent=direct'), true)).toMatchObject({
+      drawing: { liveBent: false },
+      refused: [],
+    });
+    expect(outputSwitches(q('bent=other'), true).drawing.liveBent).toBeUndefined();
+    expect(outputSwitches(q(''), true).drawing.liveBent).toBeUndefined();
+    const prod = outputSwitches(q('bent=held'), false);
+    expect(prod.drawing.liveBent).toBeUndefined();
+    expect(prod.refused).toContain('bent');
+  });
+
   it('takes ?unitTurnMs only in test mode, bounded, and refuses it outside test mode', () => {
     expect(outputSwitches(q('unitTurnMs=40'), true)).toMatchObject({
       drawing: { unitTurnMs: 40 },

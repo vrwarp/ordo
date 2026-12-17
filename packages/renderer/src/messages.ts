@@ -262,6 +262,11 @@ export type DrawingSwitches = {
    * underlay frame, at most 200 objects and 16 pictures (`frame.ts` `setFrames`).
    */
   frame?: 'off';
+  /**
+   * Test mode only (`?bent=held|direct`, C2 track M): whether the asset worker's live jobs hold their heavy bent texts'
+   * pictures themselves (`LIVE_BENT_PICTURES_ON` otherwise); ignored outside test mode.
+   */
+  liveBent?: boolean;
 };
 
 /**

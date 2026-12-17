@@ -109,7 +109,7 @@ import {
   warpPictureCounts,
   withTransientPictures,
 } from '@ordo/renderer/text/pictures.ts';
-import { liveBentPictures } from './live-bent.ts';
+import { liveBentPictures, setLiveBentPictures } from './live-bent.ts';
 import { framePictures } from './prepare/frame.ts';
 import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } from './prepare/units.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
@@ -2542,8 +2542,10 @@ scope.onmessage = (ev) => {
       testMode = m.testMode === true;
       if (testMode && bitmaps === noCount)
         bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
-      // C2 track M: test mode counts the sprite cache's evictions too (production counts nothing).
+      // C2 track M: test mode counts the sprite cache's evictions too (production counts nothing), and takes
+      // `?bent=` (`drawing.liveBent`) over LIVE_BENT_PICTURES_ON.
       if (testMode) spriteCache.countStats();
+      if (testMode && typeof m.drawing?.liveBent === 'boolean') setLiveBentPictures(m.drawing.liveBent);
       return;
     case 'bitmapCounts':
       // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches (the bent texts'

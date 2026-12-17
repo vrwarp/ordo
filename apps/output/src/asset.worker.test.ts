@@ -52,7 +52,7 @@ import { glyphPainterRegistered, registerGlyphPainterLoader } from '@ordo/render
 import { PLAIN_PAINTER, registerGlyphPainter } from '@ordo/renderer/text/paint.ts';
 import { registerShapeDrawerLoader } from '@ordo/renderer/shape.ts';
 import { warpPictureCounts, warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
-import { setLiveBentPictures } from './live-bent.ts';
+import { liveBentPictures, setLiveBentPictures } from './live-bent.ts';
 import { spriteCache } from '@ordo/renderer/spritecache.ts';
 import { type PictureJob, SLICE_CAP_MS } from './picture-contract.ts';
 import {
@@ -3332,6 +3332,23 @@ describe('asset worker: B1 picture jobs', () => {
     r0 = reads();
     fromMain({ t: 'stall', ms: 200 });
     expect(reads() - r0).toBe(0);
+  });
+
+  it('C2 track M: a test-mode init with drawing.liveBent sets the switch for its jobs; outside test mode it is ignored', () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    const undo = setLiveBentPictures(false);
+    try {
+      fromMain({ ...base, drawing: { liveBent: true } });
+      expect(liveBentPictures()).toBe(false);
+      fromMain({ ...base, testMode: true, drawing: { liveBent: true } });
+      expect(liveBentPictures()).toBe(true);
+      fromMain({ ...base, testMode: true, drawing: { liveBent: false } });
+      expect(liveBentPictures()).toBe(false);
+    } finally {
+      fromMain(base);
+      undo();
+    }
   });
 
   it('C2 M-11: the bitmapCounts readout carries test-mode detail (sprite evictions, warp pictures, composite draws) only in test mode', async () => {
