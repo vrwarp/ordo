@@ -1,3 +1,4 @@
+import { PREPARE_AWAY_ON } from '@ordo/domain/prepareAway.ts';
 import type { DrawingSwitches } from '@ordo/renderer';
 import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './picture-contract.ts';
 
@@ -16,7 +17,9 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  *   can make units slow; refused (and said in the console) outside test mode;
  * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
  *   with no slide picture, probe, fallback job or give-up timer (the base path); only the value `off` is the
- *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`.
+ *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`;
+ * - test mode only, `?prepare=away` / `?prepare=in` (track H, H2): large picture targets prepared in the prepare
+ *   worker, or on the asset thread, whatever `PREPARE_AWAY_ON` says; refused outside test mode.
  */
 
 /**
@@ -55,11 +58,17 @@ export type OutputSwitches = {
   picture: PictureSwitch;
   /** `?h=` in test mode (arm H's toggles); absent: the shipping behaviour. */
   armH?: ArmHSwitches;
+  /** Track H (H2): large picture targets prepared in the prepare worker (`PREPARE_AWAY_ON`, `?prepare=` in test mode). */
+  prepareAway: boolean;
   /** Switches this window would not take (test-mode ones outside test mode). */
   refused: string[];
 };
 
-export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwitches {
+export function outputSwitches(
+  q: URLSearchParams,
+  testMode: boolean,
+  prepareAwayOn: boolean = PREPARE_AWAY_ON,
+): OutputSwitches {
   const drawing: DrawingSwitches = {};
   const late = q.get('late');
   if (late === 'next' || late === 'fade') drawing.late = late;
@@ -84,12 +93,19 @@ export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwi
   let armH: ArmHSwitches | undefined;
   if (h.bad || (h.armH && !testMode)) refused.push('h');
   else armH = h.armH;
+  let prepareAway = prepareAwayOn;
+  const prep = q.get('prepare');
+  if (prep !== null) {
+    if (testMode && (prep === 'away' || prep === 'in')) prepareAway = prep === 'away';
+    else refused.push('prepare');
+  }
   return {
     forceCanvas2d: q.get('renderer') === '2d',
     allowFallbackAdapter: q.get('renderer') === 'webgpu',
     drawing,
     picture,
     ...(armH ? { armH } : {}),
+    prepareAway,
     refused,
   };
 }

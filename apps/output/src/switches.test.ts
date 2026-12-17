@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PREPARE_AWAY_ON } from '@ordo/domain/prepareAway.ts';
 import { OUTPUT_DEFAULT_HEIGHT, OUTPUT_DEFAULT_WIDTH, outputResolution, outputSwitches } from './switches.ts';
 
 /*
@@ -200,5 +201,31 @@ describe('output resolution (Q105.a)', () => {
     expect(r(null, 1920, 1080, 0.5)).toEqual({ width: 960, height: 540 });
     expect(r(null, 1920, 1080, Number.NaN)).toEqual(HD);
     expect(r(null, 1920, 1080, -2)).toEqual(HD);
+  });
+});
+
+/*
+ * Track H (C1 headroom, H2): a large picture target prepared off the asset thread, in the prepare worker
+ * (prepare-away.ts), while `PREPARE_AWAY_ON` (@ordo/domain/prepareAway.ts; false in Draft). The switch is an injected
+ * default; test mode may force it either way (`?prepare=away`, `?prepare=in`), refused outside test mode.
+ */
+describe('the prepare-away switch', () => {
+  it('follows PREPARE_AWAY_ON, injected both ways; the shipped default is off in Draft', () => {
+    expect(PREPARE_AWAY_ON).toBe(false);
+    expect(outputSwitches(q(''), false).prepareAway).toBe(false);
+    expect(outputSwitches(q(''), false, true).prepareAway).toBe(true);
+    expect(outputSwitches(q(''), true, false).prepareAway).toBe(false);
+  });
+
+  it('test mode forces it with ?prepare=away or ?prepare=in; outside test mode both are refused', () => {
+    expect(outputSwitches(q('prepare=away'), true, false).prepareAway).toBe(true);
+    expect(outputSwitches(q('prepare=in'), true, true).prepareAway).toBe(false);
+    const off = outputSwitches(q('prepare=away'), false, false);
+    expect(off.prepareAway).toBe(false);
+    expect(off.refused).toContain('prepare');
+    const on = outputSwitches(q('prepare=in'), false, true);
+    expect(on.prepareAway).toBe(true);
+    expect(on.refused).toContain('prepare');
+    expect(outputSwitches(q('prepare=sideways'), true, false).refused).toContain('prepare');
   });
 });
