@@ -183,6 +183,8 @@ describe('previewOverride: the hover preview seam', () => {
       key: JSON.stringify(drawnPart(getSlide(s.draft!, 's1')!)),
     };
   };
+  // A preview is of the selected object (the panel's or the bar's): select it first.
+  beforeEach(() => selectObject('a'));
   it('the canvas draws the preview; nothing stored changes', () => {
     const before = snapshot();
     setPreviewOverride({ slideId: 's1', id: 'a', object: big }, true);
@@ -211,11 +213,25 @@ describe('previewOverride: the hover preview seam', () => {
       () => setLiveLocked(true),
     ]) {
       setLiveLocked(false);
+      selectSlide('s1');
+      selectObject('a');
       setPreviewOverride(p, true);
       expect(useEditor.getState().previewOverride).toBeDefined();
       clear();
       expect(useEditor.getState().previewOverride).toBeUndefined();
     }
+  });
+  it('is refused for an object that is not selected (a hover timer firing after the selection moved)', () => {
+    selectObject('b');
+    setPreviewOverride({ slideId: 's1', id: 'a', object: big }, true);
+    expect(useEditor.getState().previewOverride).toBeUndefined();
+    selectObject(undefined);
+    setPreviewOverride({ slideId: 's1', id: 'a', object: big }, true);
+    expect(useEditor.getState().previewOverride).toBeUndefined();
+    selectObject('a');
+    selectSlide('s2');
+    setPreviewOverride({ slideId: 's1', id: 'a', object: big }, true);
+    expect(useEditor.getState().previewOverride).toBeUndefined();
   });
   it('is refused while locked, and with track I off', () => {
     setPreviewOverride({ slideId: 's1', id: 'a', object: big }, false);

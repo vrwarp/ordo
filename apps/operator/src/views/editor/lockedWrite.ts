@@ -46,6 +46,9 @@ export function setPreviewOverride(p: PreviewOverride | undefined, on: boolean =
     return;
   }
   if (!on || s.liveLocked) return;
+  // A preview is of the selected object on the open slide (the panel's or the bar's). A hover timer that fires
+  // after the selection or the slide moved on would otherwise leave a preview nothing clears (deepen IW).
+  if (p.slideId !== s.slideId || !(s.objectId === p.id || s.objectIds?.includes(p.id))) return;
   useEditor.setState({ previewOverride: p });
 }
 

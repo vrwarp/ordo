@@ -20,7 +20,7 @@ import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { createFrameWriter, lockedWrite, setPreviewOverride } from './lockedWrite.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import { newWordArt, withWarp } from './ops/insert.ts';
-import { PresetTiles } from './PresetTiles.tsx';
+import { HOVER_PREVIEW_MS, PresetTiles } from './PresetTiles.tsx';
 import { textContrast } from './textContrast.ts';
 import {
   applyLook,
@@ -142,6 +142,13 @@ export function TextLookTiles({
     timer.current = undefined;
     onPreview?.(undefined);
   };
+  // A hover timer never outlives the row (an unmount mid-hover would preview after the row is gone).
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
   const cols = 4;
   return (
     <div
@@ -180,7 +187,7 @@ export function TextLookTiles({
                 ? () => {
                     if (disabled || isCoarsePointer()) return;
                     if (timer.current) clearTimeout(timer.current);
-                    timer.current = setTimeout(() => onPreview(id), 80);
+                    timer.current = setTimeout(() => onPreview(id), HOVER_PREVIEW_MS);
                   }
                 : undefined
             }
@@ -346,6 +353,30 @@ export function AllBends({
   onBack(): void;
   onPreview?(p: string | undefined): void;
 }) {
+  // Hover previews start after the same 80 ms rest as every other tile row (§4.3); leaving, unmounting (Back) or
+  // picking ends them.
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const previewing = useRef(false);
+  const latest = useRef(onPreview);
+  latest.current = onPreview;
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = undefined;
+    if (previewing.current) {
+      previewing.current = false;
+      latest.current?.(undefined);
+    }
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: end a preview on unmount only
+  useEffect(() => stop, []);
+  const hover = (p: string) => {
+    if (!onPreview || disabled || isCoarsePointer()) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      previewing.current = true;
+      latest.current?.(p);
+    }, HOVER_PREVIEW_MS);
+  };
   const group = (title: string, list: readonly string[]) => (
     <div className="all-bends-group">
       <div className="all-bends-title">{title}</div>
@@ -359,9 +390,12 @@ export function AllBends({
             aria-pressed={o.warp?.preset === p}
             disabled={disabled}
             title={bendName(p)}
-            onMouseEnter={onPreview && !isCoarsePointer() ? () => onPreview(p) : undefined}
-            onMouseLeave={onPreview ? () => onPreview(undefined) : undefined}
-            onClick={() => onPick(p)}
+            onMouseEnter={onPreview ? () => hover(p) : undefined}
+            onMouseLeave={onPreview ? stop : undefined}
+            onClick={() => {
+              stop();
+              onPick(p);
+            }}
           >
             <BendTile o={o} preset={p} />
             <span>{bendName(p)}</span>
