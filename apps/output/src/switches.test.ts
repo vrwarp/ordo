@@ -236,13 +236,14 @@ describe('output resolution (Q105.a)', () => {
 
 /*
  * Track H (C1 headroom, H2): a large picture target prepared off the asset thread, in the prepare worker
- * (prepare-away.ts), while `PREPARE_AWAY_ON` (@ordo/domain/prepareAway.ts; false in Draft). The switch is an injected
- * default; test mode may force it either way (`?prepare=away`, `?prepare=in`), refused outside test mode.
+ * (prepare-away.ts), while `PREPARE_AWAY_ON` (@ordo/domain/prepareAway.ts; false in Draft, on since deepen 1). The
+ * switch is an injected default; test mode may force it either way (`?prepare=away`, `?prepare=in`), refused outside
+ * test mode.
  */
 describe('the prepare-away switch', () => {
-  it('follows PREPARE_AWAY_ON, injected both ways; the shipped default is off in Draft', () => {
-    expect(PREPARE_AWAY_ON).toBe(false);
-    expect(outputSwitches(q(''), false).prepareAway).toBe(false);
+  it('follows PREPARE_AWAY_ON, injected both ways; the shipped default is on (deepen 1 SWITCH)', () => {
+    expect(PREPARE_AWAY_ON).toBe(true);
+    expect(outputSwitches(q(''), false).prepareAway).toBe(true);
     expect(outputSwitches(q(''), false, true).prepareAway).toBe(true);
     expect(outputSwitches(q(''), true, false).prepareAway).toBe(false);
   });
