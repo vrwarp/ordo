@@ -40,6 +40,8 @@ import { mappedContours, WARP_OUTLINE } from './warp-outline.ts';
  *   fraction of the block's height. An affine area (two parallel, equal lines) is exact with one matrix per run.
  * - Path mode (Arch Up, Arch Down, Circle, Button: one arc an area): each grapheme's baseline sits on the arc at its
  *   u, turned by the arc's tangent; the font size is kept; a later line of the area sits below by its line advance.
+ *   With the outline path (C3 X2, `opts.outline`) every point of a glyph's outline is mapped along the arc instead
+ *   (its x to the arc's u, its height above the baseline along the arc's normal there), so a glyph bends with it.
  *
  * Bounds (untrusted decks, §6): `WARP_LIMITS` per object (graphemes, slices a pass, runs). Past them the painter
  * draws coarser (one affine a grapheme, then one a run). A degenerate or non-finite matrix skips its slice. The
@@ -671,12 +673,15 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const pad = (bottom - top) * 0.5 + 2;
   // C3 X2b: the run's share of the object's mapped outline points (`WARP_OUTLINE.pointsPerObject`).
   const outlines =
-    wp.outline && wp.env?.outlineFor && !map.path && pass !== 'bullet'
+    wp.outline && wp.env?.outlineFor && pass !== 'bullet'
       ? { left: Math.floor(WARP_OUTLINE.pointsPerObject / Math.max(1, wp.runs)) }
       : undefined;
   for (const c of cutsOf(ctx, g, map, full, scale)) {
     const { text, x0, x1 } = c;
     if (map.path) {
+      // C3 X2 deepen: on a path (Arch, Circle, Button) every outline point is mapped along it, so a glyph bends with
+      // the path as LibreOffice draws it, instead of standing on it as one turned piece.
+      if (outlines && drawOutline(ctx, c, g, map, pass, scale, wp, outlines)) continue;
       const m = pathAffine(map, (x0 + x1) / 2, x1 - x0, g.y);
       if (!m) continue;
       ctx.save();

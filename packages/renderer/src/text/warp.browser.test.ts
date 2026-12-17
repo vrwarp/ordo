@@ -327,6 +327,35 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
       }
     });
 
+    it('C3 X2 deepen: with outlines, a path warp’s glyphs bend along the path, standing on it as the turned glyphs do', () => {
+      for (const b of WARP_BOXES) {
+        for (const n of ['textArchUp', 'textButton', 'textCircle']) {
+          const ink = outlined.get(`${b.key} ${n}`)!.ink!;
+          const top = areaHull(n, b.w, b.h, 0)[1];
+          expect(ink[1], `${n} ${b.key} top`).toBeGreaterThanOrEqual(top - ASC_PX - TOL);
+          expect(ink[1], `${n} ${b.key} top`).toBeLessThanOrEqual(top - XH_PX + TOL);
+        }
+        const down = outlined.get(`${b.key} textArchDown`)!.ink!;
+        const hull = hullAt('textArchDown', b.w, b.h);
+        expect(down[3], `textArchDown ${b.key} bottom`).toBeGreaterThanOrEqual(hull[3] - TOL);
+        expect(down[3], `textArchDown ${b.key} bottom`).toBeLessThanOrEqual(hull[3] + DESC_PX);
+        // One line in the first area: Button's ink is Arch Up's.
+        expect(
+          delta(outlined.get(`${b.key} textButton`)!.ink!, outlined.get(`${b.key} textArchUp`)!.ink!),
+          b.key,
+        ).toBeLessThanOrEqual(1);
+        // Bent, a glyph reaches at most a line's height (ascent and descent) from its path: no point runs away where
+        // the path turns steeply (the ends of an arch, where a glyph's top spreads outward along the path's normal).
+        for (const n of ['textArchUp', 'textArchDown', 'textCircle', 'textButton']) {
+          const ink = outlined.get(`${b.key} ${n}`)!.ink!;
+          const h = hullAt(n, b.w, b.h);
+          const reach = ASC_PX + DESC_PX + TOL;
+          const out = Math.max(h[0] - ink[0], h[1] - ink[1], ink[2] - h[2], ink[3] - h[3]);
+          expect(out, `${n} ${b.key}: ink ${ink} hull ${h.map(Math.round)}`).toBeLessThanOrEqual(reach);
+        }
+      }
+    });
+
     it("C3 X2: the outline stroke follows the warp at its width: a stretched 'H' stem's stroke is as wide at its top as at its bottom", () => {
       // The first ink run of a row: the stroke along the left stem's left edge.
       const firstRun = (r: ProbeResult, y: number): number => {

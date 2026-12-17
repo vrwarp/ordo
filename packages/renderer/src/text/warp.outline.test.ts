@@ -104,10 +104,20 @@ describe('the warp outline path on (C3 X2b, injected)', () => {
     }
   });
 
-  it('without outlines in the environment, or on a path warp, the slices are drawn as with the switch off', () => {
+  it('a path warp (Arch, Circle, Button) maps every outline point along its path: no glyph drawn as text, no affine', () => {
+    for (const preset of ['textArchUp', 'textArchDown', 'textCircle', 'textButton'] as const) {
+      const ctx = draw(obj('Rejoice', preset, OUTLINED), outlineEnv(), ON);
+      expect(texts(ctx), preset).toHaveLength(0);
+      expect(names(ctx, 'transform'), preset).toHaveLength(0);
+      expect(names(ctx, 'stroke'), preset).toHaveLength(7);
+      for (const p of names(ctx, 'lineTo')) expect(Number.isFinite(p[2]) && Number.isFinite(p[3])).toBe(true);
+    }
+  });
+
+  it('without outlines in the environment the slices are drawn as with the switch off', () => {
     for (const [o, env] of [
       [obj('Agq', 'textStop'), LEGACY_FONT_ENV],
-      [obj('Rejoice', 'textArchUp', OUTLINED), outlineEnv()],
+      [obj('Rejoice', 'textArchUp', OUTLINED), LEGACY_FONT_ENV],
     ] as const) {
       const off = draw(o, env);
       const on = draw(o, env, ON);

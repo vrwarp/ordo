@@ -264,7 +264,11 @@ const RECORDED = {
   // (fonts.ts `outlineAsks`, `outlinesRead`) and bake.ts draws a second time when a draw asked. Only the outline painter
   // asks (WARP_OUTLINE_ON, off): off, the bake draws once, as before, and no pixel moves. On, a picture under the
   // outline key (warpDraw 2) is now the outline-drawn one, the picture that key promised.
-  digest: '742526aa46b8ca6ce29a42dff7f8feea6409fc1195a9e238fbd096e50bab9bcd',
+  // C3 X2 deepen round 1 (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts draws a letter-spaced run and a
+  // path warp's (Arch, Circle, Button) glyphs from their mapped outlines. Both only on the outline path (WARP_OUTLINE_ON,
+  // off): off, the calls are pinned equal to 0.14.0's (warp.outline.test.ts) and no pixel moves; on, only a warped
+  // text's pictures change, under the outline key (warpDraw 2). Recorded on the track's branch (c/d1-X).
+  digest: 'bfa3212413d77d3510bcb74f7f3b716d11c5f249e7d92464b097b6d0f9dc7426',
 };
 
 /** The source without comments and layout. */
