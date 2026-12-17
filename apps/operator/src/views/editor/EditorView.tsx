@@ -183,9 +183,10 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   const tw = injectedTools?.wordart;
   const ts = injectedTools?.shapes;
   const te = injectedTools?.effects;
+  const tc = injectedTools?.charts;
   const tools = useMemo(
-    () => toolsOf({ insert: ti, wordart: tw, shapes: ts, effects: te }),
-    [ti, tw, ts, te],
+    () => toolsOf({ insert: ti, wordart: tw, shapes: ts, effects: te, charts: tc }),
+    [ti, tw, ts, te, tc],
   );
   const ed = useEditor();
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).

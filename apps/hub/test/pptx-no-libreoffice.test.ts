@@ -26,7 +26,7 @@ import {
   buildDeck,
   CHART_CONTENT_TYPE,
   chartFrame,
-  chartXml,
+  chart3dXml,
   custGeom,
   imageRel,
   para,
@@ -131,7 +131,12 @@ function serviceDeck(title = 'Welcome'): Map<string, Uint8Array> {
     ],
     media: { 'ppt/media/logo.emf': emf() },
   });
-  return withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE) as Map<string, Uint8Array>;
+  return withPart(
+    parts,
+    'ppt/charts/chart1.xml',
+    /* a 3-D chart: residual whatever CHART_ON (track K) */ chart3dXml(),
+    CHART_CONTENT_TYPE,
+  ) as Map<string, Uint8Array>;
 }
 
 /** A deck's zip; `store` names parts written uncompressed (STORE). */

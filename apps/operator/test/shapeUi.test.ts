@@ -44,8 +44,8 @@ import {
 } from '../src/views/editor/ShapeTools.tsx';
 
 // Track S's surfaces alone: W's and E's switches injected off (their entries are pinned in their own files).
-const S_ON = toolsOf({ insert: true, wordart: false, shapes: true, effects: false });
-const S_OFF = toolsOf({ insert: true, wordart: false, shapes: false, effects: false });
+const S_ON = toolsOf({ insert: true, wordart: false, shapes: true, effects: false, charts: false });
+const S_OFF = toolsOf({ insert: true, wordart: false, shapes: false, effects: false, charts: false });
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const blue = { r: 40, g: 90, b: 200, a: 1 };
 const box = { x: 100, y: 100, w: 800, h: 400, rotation: 0 };

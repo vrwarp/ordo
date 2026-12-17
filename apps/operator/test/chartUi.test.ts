@@ -85,6 +85,22 @@ describe('the Chart insert entry (track K)', () => {
     expect(m).toContain('class="ins-shape-tile"');
   });
 
+  it('the editor passes an injected chart switch to its island (on: a Chart entry; off: none)', async () => {
+    const deck = seedDeck([]);
+    const state = { id: deck.id, draft: deck, base: deck, slideId: 's1', objectId: undefined, objectIds: [] };
+    Object.assign(useEditor.getInitialState(), state);
+    useEditor.setState(state);
+    const { EditorView } = await import('../src/views/editor/EditorView.tsx');
+    const kinds = (tools: typeof ON) =>
+      [
+        ...html(createElement(EditorView, { id: 'chartdeck', tools })).matchAll(
+          /data-insert-kind="([a-z]+)"/g,
+        ),
+      ].map((x) => x[1]);
+    expect(kinds(ON)).toContain('chart');
+    expect(kinds(OFF)).not.toContain('chart');
+  });
+
   it('after an insert the focus goes to the Chart section (coarse)', () => {
     expect(insertFocusSection(chart)).toBe('chart');
   });
