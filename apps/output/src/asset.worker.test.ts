@@ -1705,6 +1705,29 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     for (const u of units) expect(unitReady(u)).toBeDefined();
   });
 
+  it('track G: a cancel after the stand-in sends nothing more for the key (no full copy, no done, no late job)', async () => {
+    const s = busy('g-cancel', 62.375);
+    timed(60);
+    rendered.length = 0;
+    replies.length = 0;
+    const key = 'sl|g-cancel';
+    let cancelled = false;
+    clock.at = {
+      t: 120,
+      fn: () => {
+        expect(rendered.filter((r) => r.msg.key === key)).toHaveLength(1);
+        send({ t: 'cancel', keys: [key] });
+        cancelled = true;
+      },
+    };
+    send({ t: 'job', job: slideJob({ slide: s, images: {}, video: undefined, key }), role: 'armed' });
+    await vi.waitFor(() => expect(cancelled).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(rendered.filter((r) => r.msg.key === key)).toHaveLength(1);
+    expect(replies.filter((r) => (r as { key?: string }).key === key)).toEqual([]);
+    expect(ready().filter((r) => r.slideKey === key)).toEqual([]);
+  });
+
   it('track G: a warm armed slide (every unit cached) sends exactly one content, as before', async () => {
     const s = busy('g-warm', 43.875);
     const units = unitsOf(s);
