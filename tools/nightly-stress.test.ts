@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * C2 track M (spec-M §7): nightly.yml's 4K stress entry. Pins what it runs (arm N 3840 with moving slides, WordArt
- * live sets and shared picture files, arms J and K 3840 moving, on two CPUs) and that it is report-only in the Draft
- * (`continue-on-error` on that entry only), while the plain entries keep their decks and their blocking verdicts.
+ * live sets and shared picture files, arms J and K 3840 moving, on two CPUs) and that it is a gate since C2's deepen
+ * round 1 (Deepen G1: no `continue-on-error` anywhere in the workflow, so its failure fails the run as the plain
+ * entries' do), while the plain entries keep their decks and their blocking verdicts.
  * Read as text: the repository carries no YAML parser, and the lines are the contract.
  */
 /** GitHub's expression opener, spelled apart so no string here reads as a template placeholder. */
@@ -28,7 +29,7 @@ function entries(): Record<string, string>[] {
 }
 
 describe('nightly 4K stress entry (C2 track M)', () => {
-  it('runs arms N, J and K at 3840 with ARMS_MOVING, ARMS_WORDART and ARMS_SHARED on two CPUs, report-only', () => {
+  it('runs arms N, J and K at 3840 with ARMS_MOVING, ARMS_WORDART and ARMS_SHARED on two CPUs, as a gate', () => {
     const all = entries();
     expect(all.map((e) => e.hub)).toEqual(['lo', 'no-lo', 'no-lo-4k-stress']);
     const stress = all.find((e) => e.hub === 'no-lo-4k-stress')!;
@@ -49,8 +50,9 @@ describe('nightly 4K stress entry (C2 track M)', () => {
       expect(re.test(t), t).toBe(true);
     for (const t of ['arm N: 222 GOs', 'arm N 1080: 222 GOs', 'arm J: random-order GOs', 'arm E4k: x'])
       expect(re.test(t), t).toBe(false);
-    // Report-only on that entry alone; the plain entries keep no grep and no stress (their @nightly set, blocking).
-    expect(yml).toContain(`continue-on-error: ${EXPR} matrix.stress == '1' }}`);
+    // A gate (G1): nothing in the workflow lets a job fail without failing the run. The plain entries keep no grep and
+    // no stress (their @nightly set, blocking).
+    expect(yml).not.toMatch(/continue-on-error/);
     for (const e of all.filter((x) => x.hub !== 'no-lo-4k-stress')) {
       expect(e.grep, e.hub).toBeUndefined();
       expect(e.stress, e.hub).toBeUndefined();

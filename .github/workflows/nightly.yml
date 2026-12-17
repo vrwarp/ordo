@@ -96,9 +96,8 @@ jobs:
     # runner's plain headless shell would keep it and draw every 2D frame in SwiftShader's GPU process. The set-up
     # takes 3 to 34 minutes (ci.yml).
     timeout-minutes: 120
-    # C2 track M: the 4K stress entry (`stress`) is report-only in the Draft (its failure does not fail the run); C2's
-    # close removes this line's effect (Deepen G1) after three green local runs and the PR's nightly run.
-    continue-on-error: ${{ matrix.stress == '1' }}
+    # C2 track M: the 4K stress entry (`stress`) is a gate since C2's deepen round 1 (Deepen G1, after three green local
+    # arm N 3840 runs with LIVE_BENT_PICTURES_ON): its failure fails the run, as the plain entries' do.
     strategy:
       fail-fast: false
       matrix:
@@ -112,8 +111,8 @@ jobs:
             spec: e2e/prerender.spec.ts
             cpus: ""
           # C2 track M (spec-M §7): the 4K stress set, arm N 3840 with moving slides, WordArt live sets and shared
-          # picture files, and arms J and K 3840 moving (their timing report-only, O32), on two CPUs. Report-only while
-          # C2 is a Draft (continue-on-error above); arm N's memory is judged at O34's 950 MB as in the plain set.
+          # picture files, and arms J and K 3840 moving (their timing report-only, O32), on two CPUs. A gate (see
+          # above); arm N's memory is judged at O34's 950 MB as in the plain set.
           - hub: no-lo-4k-stress
             spec: e2e/prerender.spec.ts
             cpus: "0,1"
