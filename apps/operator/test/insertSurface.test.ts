@@ -70,8 +70,10 @@ describe('ops/insert.ts stubs', () => {
         'withWarp',
       ].sort(),
     );
+    // Built by their tracks (W: newWordArt, withWarp; tested in wordartOps.test.ts).
+    const built = new Set(['newWordArt', 'withWarp']);
     for (const [name, fn] of Object.entries(INSERT_OPS))
-      expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
+      if (!built.has(name)) expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
   });
 });
 
