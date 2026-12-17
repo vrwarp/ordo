@@ -23,13 +23,12 @@ import type { ObjectSectionContext } from './objectSections.ts';
 import { type InsertBackground, newWordArt, withWarp } from './ops/insert.ts';
 import { insertBackground } from './shapeInsert.ts';
 import { HOVER_PREVIEW_MS, PresetTiles } from './PresetTiles.tsx';
-import { textContrast } from './textContrast.ts';
+import { contrastBackground, type MediaUnder, textContrast } from './textContrast.ts';
 import {
   applyLook,
   GLOW_SIZES,
   glowFor,
   INSERT_LOOK_ORDER,
-  insertBackgroundOf,
   LOOK_FIELDS,
   lookActive,
   type LookControl,
@@ -512,14 +511,17 @@ function Slider({
 
 // ---- background samples for the contrast hint (picture or video under the box) -------------------------------
 
-function useBackgroundSamples(mediaId: string | undefined, o: TextObject): Rgba[] | undefined {
+function useBackgroundSamples(m: MediaUnder | undefined, o: TextObject): Rgba[] | undefined {
   const media = useLibrary((s) => s.data.media);
-  const hash = mediaId ? stillHash(media.find((m) => m.id === mediaId)) : undefined;
+  const hash = m ? stillHash(media.find((x) => x.id === m.id)) : undefined;
   const [samples, setSamples] = useState<Rgba[] | undefined>(undefined);
   const { x, y, w, h } = o.box;
+  const fit = m?.fit;
+  const mb = m ? `${m.box.x},${m.box.y},${m.box.w},${m.box.h}` : '';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `mb` and `fit` stand for the media's placement
   useEffect(() => {
     setSamples(undefined);
-    if (!hash || typeof Image !== 'function' || typeof document === 'undefined') return;
+    if (!hash || !m || typeof Image !== 'function' || typeof document === 'undefined') return;
     let dead = false;
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -531,14 +533,28 @@ function useBackgroundSamples(mediaId: string | undefined, o: TextObject): Rgba[
         c.height = 8;
         const ctx = c.getContext('2d', { willReadFrequently: true });
         if (!ctx) return;
-        // The picture as the slide draws a background ('cover' over 1920 x 1080), cut to the text box.
-        const k = Math.max(1920 / img.naturalWidth, 1080 / img.naturalHeight);
-        const ox = (1920 - img.naturalWidth * k) / 2;
-        const oy = (1080 - img.naturalHeight * k) / 2;
-        ctx.drawImage(img, (x - ox) / k, (y - oy) / k, w / k, h / k, 0, 0, 16, 8);
+        // The picture as the slide draws it (in its box, by its fit), cut to the text box; where the picture does
+        // not reach (a contained picture's bars) the canvas stays clear and those samples are skipped.
+        const iw = img.naturalWidth;
+        const ih = img.naturalHeight;
+        const kx = m.fit === 'stretch' ? m.box.w / iw : 0;
+        const ky = m.fit === 'stretch' ? m.box.h / ih : 0;
+        const k =
+          m.fit === 'cover' ? Math.max(m.box.w / iw, m.box.h / ih) : Math.min(m.box.w / iw, m.box.h / ih);
+        const sx = m.fit === 'stretch' ? kx : k;
+        const sy = m.fit === 'stretch' ? ky : k;
+        const ox = m.box.x + (m.box.w - iw * sx) / 2;
+        const oy = m.box.y + (m.box.h - ih * sy) / 2;
+        // Slide px -> sample px: the text box onto 16 x 8.
+        ctx.setTransform(16 / w, 0, 0, 8 / h, (-x * 16) / w, (-y * 8) / h);
+        ctx.beginPath();
+        ctx.rect(m.box.x, m.box.y, m.box.w, m.box.h);
+        ctx.clip();
+        ctx.drawImage(img, ox, oy, iw * sx, ih * sy);
         const d = ctx.getImageData(0, 0, 16, 8).data;
         const out: Rgba[] = [];
-        for (let i = 0; i < d.length; i += 4) out.push({ r: d[i]!, g: d[i + 1]!, b: d[i + 2]!, a: 1 });
+        for (let i = 0; i < d.length; i += 4)
+          if (d[i + 3]! > 0) out.push({ r: d[i]!, g: d[i + 1]!, b: d[i + 2]!, a: 1 });
         setSamples(out);
       } catch {
         // A tainted or unreadable picture: no hint.
@@ -548,7 +564,7 @@ function useBackgroundSamples(mediaId: string | undefined, o: TextObject): Rgba[
     return () => {
       dead = true;
     };
-  }, [hash, x, y, w, h]);
+  }, [hash, fit, mb, x, y, w, h]);
   return samples;
 }
 
@@ -577,9 +593,15 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
   const allFor = useBendUi((u) => u.allFor);
   const editing = useEditor((st) => st.inlineEditingId === o.id);
   const slide = props.slide ?? getSlide(draft, slideId);
-  const bg = insertBackgroundOf(slide, draft);
-  const samples = useBackgroundSamples(slide?.backgroundMediaId ?? draft?.backgroundMediaId, o);
-  const verdict = textContrast(s, bg, samples);
+  const under = draft && slide ? contrastBackground(draft, slide) : undefined;
+  const bg: InsertBackground = under?.bg ?? { kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } };
+  const samples = useBackgroundSamples(under?.media, o);
+  const verdict = textContrast(
+    s,
+    bg,
+    samples,
+    Array.isArray(o.runs) ? o.runs.map((r) => r.color) : undefined,
+  );
 
   const key = (c: LookControl) => lookUndoKey(o.id, c);
   const style = (fn: (st: TextStyle) => TextStyle, fields: readonly (keyof TextStyle)[], key?: string) =>
