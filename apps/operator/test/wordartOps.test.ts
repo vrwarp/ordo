@@ -6,7 +6,15 @@
  * the contrast hint's thresholds and effective background (outline, box, glow and shadow counted; picture and
  * video backgrounds sampled). Red first.
  */
-import { DEFAULT_THEME, Presentation, Slide as SlideSchema, TextObject, TextStyle } from '@ordo/domain';
+import {
+  DEFAULT_THEME,
+  Presentation,
+  Slide as SlideSchema,
+  TEXT_WARPS,
+  TextObject,
+  TextStyle,
+} from '@ordo/domain';
+import { drawnPart } from '@ordo/domain/prerender.ts';
 import { describe, expect, it } from 'vitest';
 import { NOT_BUILT, newWordArt, withWarp } from '../src/views/editor/ops/insert.ts';
 import {
@@ -23,6 +31,7 @@ import {
   textLook,
 } from '../src/views/editor/textLooks.ts';
 import { contrastNeeded, textContrast } from '../src/views/editor/textContrast.ts';
+import { clampWarpAdj, withAdjValue } from '../src/views/editor/warpAdjLabels.ts';
 
 const black = { r: 0, g: 0, b: 0, a: 1 };
 const white = { r: 255, g: 255, b: 255, a: 1 };
@@ -202,5 +211,43 @@ describe('textContrast.ts: the contrast hint (track W, Q6)', () => {
     expect(textContrast(t, { kind: 'media' }, fewBright).ok).toBe(true);
     // Hostile samples are skipped.
     expect(textContrast(t, { kind: 'media' }, [null, { r: Number.NaN }] as never).ok).toBe(true);
+  });
+});
+
+describe('fuzz and stale pictures (track W)', () => {
+  it('random looks, glows, bends and adjust values always give a text object that parses', () => {
+    let seed = 7;
+    const rnd = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    const presets = [...TEXT_WARPS, 'nope', undefined];
+    const values = [Number.NaN, Number.POSITIVE_INFINITY, -1e12, 1e12, 0, 50_000, 21_599_999, -5];
+    let o = newWordArt(DEFAULT_THEME, 'both', at, dark);
+    for (let i = 0; i < 2000; i++) {
+      const r = rnd();
+      if (r < 0.25) o = { ...o, style: applyLook(o.style, TEXT_LOOKS[Math.floor(rnd() * 8)]!.id) };
+      else if (r < 0.5) o = withWarp(o, presets[Math.floor(rnd() * presets.length)]);
+      else if (r < 0.75 && o.warp) {
+        const name = ['adj', 'adj1', 'adj2', 'zz'][Math.floor(rnd() * 4)]!;
+        o = { ...o, warp: withAdjValue(o.warp, name, values[Math.floor(rnd() * values.length)]!) ?? o.warp };
+      } else
+        o = { ...o, style: { ...o.style, glow: glowFor(o.style, [10, 18, 28, 80][Math.floor(rnd() * 4)]!) } };
+      const parsed = TextObject.safeParse(o);
+      expect(parsed.success, `step ${i}`).toBe(true);
+      if (o.warp) expect(clampWarpAdj(o.warp)).toEqual(o.warp);
+    }
+  });
+
+  it("every committed bend or look changes the slide's drawn part (its picture is made again)", () => {
+    const o = newWordArt(DEFAULT_THEME, 'both', at, dark);
+    const slide = (x: TextObject) => SlideSchema.parse({ id: 's', objects: [x] });
+    const key = (x: TextObject) => JSON.stringify(drawnPart(slide(x), [], { wordart: true }));
+    const bent = withWarp(o, 'textArchUp');
+    const adjusted = { ...bent, warp: withAdjValue(bent.warp!, 'adj', 9_000_000)! };
+    const keys = [o, bent, adjusted, { ...o, style: applyLook(o.style, 'gold') }].map(key);
+    expect(new Set(keys).size).toBe(4);
+    // None returns to the flat key exactly.
+    expect(key(withWarp(adjusted, undefined))).toBe(key(o));
   });
 });
