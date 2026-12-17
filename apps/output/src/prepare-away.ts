@@ -1,4 +1,5 @@
 import { CLAMP, clampCrop, type PictureTarget } from '@ordo/renderer';
+import { RANK } from './lanes.ts';
 import { PICTURE_MAX_BYTES } from './picture-head.ts';
 
 /**
@@ -14,12 +15,21 @@ import { PICTURE_MAX_BYTES } from './picture-head.ts';
  *   with no mask or flips (`shape`), rotation or effects (`ext`): those keep today's path byte for byte.
  * - Bounds: the worker takes only a whole safe id, a Blob of 1 B to PICTURE_MAX_BYTES and a target re-checked here
  *   (`checkTarget`: finite whole sizes from 1 to the output's size, `w * h * 4` within the cue's bitmap budget); one
- *   request runs at a time and at most PREPARE_QUEUE_MAX wait (one more is answered busy). Anything else is
- *   answered `ok: false`, and the asset thread prepares it as before, under its own clamps.
+ *   request runs at a time and at most PREPARE_QUEUE_MAX wait (one more is answered busy), in the rank of the job
+ *   that sent them (`RANK` of lanes.ts: live, then armed, then late, as the asset thread's lanes order them), then in
+ *   arrival order. Anything else is answered `ok: false`, and the asset thread prepares it as before, under its own
+ *   clamps. Every request is answered exactly once, a cancelled one too (`why: 'cancelled'`, once the worker is done
+ *   with it), so the client knows when the worker is idle.
+ * - A GO's picture never waits behind other jobs' (review live-1): a running decode cannot be stopped and a band
+ *   only between turns, so a request of a live job (`RANK.live` or more urgent) is sent only while the worker has
+ *   no request of this client unanswered; otherwise it is prepared on the asset thread at the job's own rank, as
+ *   0.14.0 did.
  * - The client (`AwayClient`, asset side) matches replies by id and checks the bitmap is exactly the target's size;
  *   anything else is closed and ignored. A request with no answer within PREPARE_AWAY_TIMEOUT_MS falls back, and the
  *   worker is then taken as dead (no more requests: never a second 2 s wait). A cancel posts `cancel`; a bitmap that
- *   arrives for a request no longer waited for is closed.
+ *   arrives for a request no longer waited for is closed. A prepare worker that errors is reported by the window
+ *   (prepare-host.ts `onDead`, host.ts, `ToAsset` 'prepareGone'): `gone()` then falls back every waiting request at
+ *   once and sends nothing more (review live-1: no 2 s wait for a worker known dead).
  */
 
 /** Targets of at least this many pixels go away (4 Mi px: 3840 x 2160 does, 1920 x 1080 does not). */
@@ -34,7 +44,8 @@ export const PREPARE_AWAY_POLL_MS = 8;
 /** asset → prepare worker (its port). */
 export type ToPrepare =
   | { t: 'size'; w: number; h: number }
-  | { t: 'prepare'; id: number; blob: Blob; target: PictureTarget }
+  /** `rank`: the sending job's `RANK` (absent: armed). */
+  | { t: 'prepare'; id: number; blob: Blob; target: PictureTarget; rank?: number }
   | { t: 'cancel'; id: number };
 
 /** prepare worker → asset. */
@@ -95,7 +106,19 @@ export type PrepareServerDeps<B extends Closable> = {
   post(m: FromPrepare, transfer?: Transferable[]): void;
 };
 
-type Req = { id: number; blob: Blob; target: PictureTarget; cancelled: boolean };
+type Req = {
+  id: number;
+  blob: Blob;
+  target: PictureTarget;
+  rank: number;
+  cancelled: boolean;
+  /** Dropped by `close()` (its client is gone): answered with nothing. */
+  dropped?: boolean;
+};
+
+/** A request's rank as taken: a whole number within RANK, else armed. */
+const rankOf = (v: unknown): number =>
+  Number.isInteger(v) && (v as number) >= RANK.props && (v as number) <= RANK.bulk ? (v as number) : RANK.armed;
 
 /** The prepare worker's requests (see above): validated, queued, one at a time, cancelled between bands. */
 export class PrepareServer<B extends Closable> {
@@ -116,7 +139,11 @@ export class PrepareServer<B extends Closable> {
       return;
     }
     if (m.t === 'cancel') {
-      this.queue = this.queue.filter((r) => r.id !== m.id);
+      const left = this.queue.filter((r) => r.id !== m.id);
+      if (left.length !== this.queue.length) {
+        this.queue = left;
+        this.deps.post({ t: 'prepared', id: m.id, ok: false, why: 'cancelled' });
+      }
       if (this.running?.id === m.id) this.running.cancelled = true;
       return;
     }
@@ -127,14 +154,21 @@ export class PrepareServer<B extends Closable> {
       this.deps.post({ t: 'prepared', id, ok: false, why: target });
       return;
     }
-    this.queue.push({ id, blob: m.blob, target, cancelled: false });
+    const r: Req = { id, blob: m.blob, target, rank: rankOf(m.rank), cancelled: false };
+    // In rank, then arrival order.
+    let i = this.queue.length;
+    while (i > 0 && this.queue[i - 1]!.rank > r.rank) i--;
+    this.queue.splice(i, 0, r);
     void this.pump();
   }
 
   /** Drops every request (the asset worker this server answered restarted): queued ones never run, a running one stops. */
   close(): void {
     this.queue = [];
-    if (this.running) this.running.cancelled = true;
+    if (this.running) {
+      this.running.cancelled = true;
+      this.running.dropped = true;
+    }
   }
 
   /** The request's target checked, or why it is refused. */
@@ -168,7 +202,13 @@ export class PrepareServer<B extends Closable> {
     }
   }
 
+  /** Runs `r`; one that stops cancelled is answered so (its client then knows the worker is free). */
   private async run(r: Req): Promise<void> {
+    await this.prepare(r);
+    if (r.cancelled && !r.dropped) this.deps.post({ t: 'prepared', id: r.id, ok: false, why: 'cancelled' });
+  }
+
+  private async prepare(r: Req): Promise<void> {
     let src: B | undefined;
     try {
       src = await this.deps.decode(r.blob, r.target);
@@ -217,6 +257,8 @@ export class AwayClient<B extends Closable = ImageBitmap> {
   /** False once a request went unanswered: the worker is taken as dead and nothing more is sent. */
   usable = true;
   private seq = 0;
+  /** Requests this client made that the worker has not answered (cancelled ones included), or whose blob is read. */
+  private readonly outstanding = new Set<number>();
   private pending = new Map<
     number,
     { t: PictureTarget; finish: (b: B | undefined, fallback: boolean) => void }
@@ -239,10 +281,15 @@ export class AwayClient<B extends Closable = ImageBitmap> {
     this.post({ t: 'size', w, h });
   }
 
-  /** Prepare `t` from the file `blob` resolves to; undefined when the worker is not usable. */
-  request(blob: Promise<Blob>, t: PictureTarget): AwayJob<B> | undefined {
+  /**
+   * Prepare `t` from the file `blob` resolves to, for a job of `rank` (`RANK`); undefined when the worker is not
+   * usable, or for a live job while the worker has a request of this client unanswered (see above).
+   */
+  request(blob: Promise<Blob>, t: PictureTarget, rank: number = RANK.armed): AwayJob<B> | undefined {
     if (!this.usable) return undefined;
+    if (rank <= RANK.live && this.outstanding.size > 0) return undefined;
     const id = ++this.seq;
+    this.outstanding.add(id);
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let resolve!: (b: B | undefined) => void;
@@ -263,7 +310,11 @@ export class AwayClient<B extends Closable = ImageBitmap> {
     };
     blob.then(
       (data) => {
-        if (settled) return;
+        if (settled || !this.usable) {
+          this.outstanding.delete(id);
+          if (!settled) finish(undefined, true);
+          return;
+        }
         this.pending.set(id, { t, finish });
         timer = setTimeout(() => {
           this.post({ t: 'cancel', id });
@@ -271,24 +322,39 @@ export class AwayClient<B extends Closable = ImageBitmap> {
           this.usable = false;
           finish(undefined, true);
         }, this.timeoutMs);
-        if (!this.post({ t: 'prepare', id, blob: data, target: t })) finish(undefined, true);
-        else this.stats.sent++;
+        if (!this.post({ t: 'prepare', id, blob: data, target: t, rank })) {
+          this.outstanding.delete(id);
+          finish(undefined, true);
+        } else this.stats.sent++;
       },
-      () => finish(undefined, true),
+      () => {
+        this.outstanding.delete(id);
+        finish(undefined, true);
+      },
     );
     return {
       done,
       cancel: () => {
         if (settled) return;
         if (this.pending.has(id)) this.post({ t: 'cancel', id });
+        // Still outstanding while sent: the worker answers it once it stops (a blob still read is dropped then).
+        else this.outstanding.delete(id);
         finish(undefined, false);
       },
     };
   }
 
+  /** The prepare worker died (the window says so): every waiting request falls back now, and none is sent again. */
+  gone(): void {
+    this.usable = false;
+    this.outstanding.clear();
+    for (const p of [...this.pending.values()]) p.finish(undefined, true);
+  }
+
   /** A message from the prepare worker. */
   onMessage(m: FromPrepare): void {
     if (!m || typeof m !== 'object' || m.t !== 'prepared' || typeof m.id !== 'number') return;
+    this.outstanding.delete(m.id);
     const bmp = m.ok ? (m.bitmap as unknown as Partial<B> | undefined) : undefined;
     const closable = !!bmp && typeof bmp === 'object' && typeof bmp.close === 'function';
     if (closable) this.onBitmap?.(bmp as B);

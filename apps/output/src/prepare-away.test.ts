@@ -12,6 +12,7 @@ import {
   type PrepareServerDeps,
   type ToPrepare,
 } from './prepare-away.ts';
+import { RANK } from './lanes.ts';
 
 /*
  * Track H (H2-2, H2-5, H2-6): the prepare worker's request handling (PrepareServer: validation, a queue of at most
@@ -122,11 +123,12 @@ function server(bands = 3) {
   };
   return { s, posted, made, srcs, flush, order };
 }
-const req = (id: number, t: PictureTarget = BIG, b: Blob = blob()): ToPrepare => ({
+const req = (id: number, t: PictureTarget = BIG, b: Blob = blob(), rank?: number): ToPrepare => ({
   t: 'prepare',
   id,
   blob: b,
   target: t,
+  ...(rank === undefined ? {} : { rank }),
 });
 
 describe('the prepare worker (PrepareServer)', () => {
@@ -206,6 +208,37 @@ describe('the prepare worker (PrepareServer)', () => {
     expect(made).toHaveLength(0);
     expect(srcs.every((x) => x.closed)).toBe(true);
     expect(posted.filter((p) => p.m.ok)).toEqual([]);
+  });
+
+  it('live-1: queued requests run in rank order (live, then armed, then late), then in arrival order', async () => {
+    const { s, posted, flush } = server(2);
+    s.onMessage({ t: 'size', w: 3840, h: 2160 });
+    s.onMessage(req(1, T(3840, 2160, { key: 'run' }), blob(), RANK.late));
+    s.onMessage(req(2, T(3840, 2160, { key: 'late' }), blob(), RANK.late));
+    s.onMessage(req(3, T(3840, 2160, { key: 'armed' }), blob(), RANK.armed));
+    s.onMessage(req(4, T(3840, 2160, { key: 'live' }), blob(), RANK.live));
+    s.onMessage(req(5, T(3840, 2160, { key: 'armed2' }), blob(), RANK.armed));
+    await flush();
+    expect(posted.filter((p) => p.m.ok).map((p) => p.m.id)).toEqual([1, 4, 3, 5, 2]);
+  });
+
+  it('live-1: every cancelled request is answered (ok:false, cancelled) once the worker is done with it', async () => {
+    const { s, posted, flush } = server(4);
+    s.onMessage({ t: 'size', w: 3840, h: 2160 });
+    s.onMessage(req(1, T(3840, 2160, { key: 'a' })));
+    s.onMessage(req(2, T(3840, 2160, { key: 'b' })));
+    s.onMessage({ t: 'cancel', id: 2 });
+    expect(posted.map((p) => p.m)).toEqual([{ t: 'prepared', id: 2, ok: false, why: 'cancelled' }]);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    s.onMessage({ t: 'cancel', id: 1 });
+    expect(posted).toHaveLength(1);
+    await flush();
+    expect(posted.map((p) => p.m)).toEqual([
+      { t: 'prepared', id: 2, ok: false, why: 'cancelled' },
+      { t: 'prepared', id: 1, ok: false, why: 'cancelled' },
+    ]);
   });
 
   it('a decode or band that throws answers ok:false (the asset thread prepares it), and the queue goes on', async () => {
@@ -338,6 +371,69 @@ describe('the asset worker’s client (AwayClient)', () => {
     expect(await job.done).toBeUndefined();
     expect(sent.map((s) => s.m.t)).toEqual(['size']);
     expect(c.stats.fallback).toBe(1);
+  });
+});
+
+describe('live-1: a GO never waits behind other jobs’ pictures, nor for a dead worker', () => {
+  const sentId = (sent: { m: ToPrepare }[], n = 1) =>
+    (sent.filter((s) => s.m.t === 'prepare')[n - 1]!.m as { id: number }).id;
+
+  it('the rank goes on the wire (armed when none is given)', async () => {
+    const { c, sent } = client();
+    c.request(Promise.resolve(blob()), BIG, RANK.late);
+    c.request(Promise.resolve(blob()), BIG);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent.filter((s) => s.m.t === 'prepare').map((s) => (s.m as { rank: number }).rank)).toEqual([
+      RANK.late,
+      RANK.armed,
+    ]);
+  });
+
+  it('a live request is not sent while the worker has any request of its own (a cancelled one included) unanswered', async () => {
+    const { c, sent } = client();
+    const armed = c.request(Promise.resolve(blob()), BIG, RANK.armed)!;
+    await Promise.resolve();
+    await Promise.resolve();
+    // The worker runs the armed picture: a GO's picture is prepared on the asset thread at its own rank instead.
+    expect(c.request(Promise.resolve(blob()), BIG, RANK.live)).toBeUndefined();
+    expect(c.request(Promise.resolve(blob()), BIG, RANK.props)).toBeUndefined();
+    // Cancelled, but its decode still runs in the worker until the worker answers it.
+    armed.cancel();
+    expect(c.request(Promise.resolve(blob()), BIG, RANK.live)).toBeUndefined();
+    c.onMessage({ t: 'prepared', id: sentId(sent), ok: false, why: 'cancelled' });
+    expect(c.stats.fallback).toBe(0);
+    // Idle again: the live request goes away and runs at once.
+    const live = c.request(Promise.resolve(blob()), BIG, RANK.live);
+    expect(live).toBeDefined();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent.filter((s) => s.m.t === 'prepare')).toHaveLength(2);
+    // A blob still being read counts as outstanding too.
+    expect(c.request(Promise.resolve(blob()), BIG, RANK.live)).toBeUndefined();
+  });
+
+  it('gone(): the worker died; every waiting request falls back at once and nothing more is sent', async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, sent } = client();
+      const job = c.request(Promise.resolve(blob()), BIG)!;
+      await vi.advanceTimersByTimeAsync(0);
+      let settled = false;
+      void job.done.then(() => (settled = true));
+      c.gone();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(true);
+      expect(await job.done).toBeUndefined();
+      expect(c.usable).toBe(false);
+      expect(c.stats.fallback).toBe(1);
+      expect(c.request(Promise.resolve(blob()), BIG, RANK.live)).toBeUndefined();
+      const n = sent.length;
+      await vi.advanceTimersByTimeAsync(PREPARE_AWAY_TIMEOUT_MS * 2);
+      expect(sent.length).toBe(n);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

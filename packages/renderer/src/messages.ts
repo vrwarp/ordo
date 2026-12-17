@@ -358,6 +358,11 @@ export type ToAsset =
    */
   | { t: 'cancel'; keys: string[] }
   | { t: 'resize'; width: number; height: number }
+  /**
+   * (main → asset) Track H (review live-1): the prepare worker died; requests waiting on it fall back to the asset
+   * thread at once (apps/output/src/prepare-away.ts `AwayClient.gone`) and none is sent again.
+   */
+  | { t: 'prepareGone' }
   /** Drop cached image bitmaps not in `keep` (manifest changed). */
   | { t: 'prune'; keep: string[] }
   /**

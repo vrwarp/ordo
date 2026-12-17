@@ -136,6 +136,19 @@ describe('raster lanes: order', () => {
   });
 });
 
+describe('raster lanes: a job’s rank in its steps (review live-1)', () => {
+  it('steps.rank is the job’s rank, so work it sends elsewhere (the prepare worker) keeps it', async () => {
+    const h = harness();
+    const live = h.job('live', { rank: RANK.live });
+    const late = h.job('late', { rank: RANK.late });
+    h.lanes.push(live);
+    h.lanes.push(late);
+    await h.drain();
+    expect(live.steps?.rank).toBe(RANK.live);
+    expect(late.steps?.rank).toBe(RANK.late);
+  });
+});
+
 describe('raster lanes: preemption', () => {
   it('a props job that arrives during a heavy slide runs before the slide’s next slice', async () => {
     const h = harness();

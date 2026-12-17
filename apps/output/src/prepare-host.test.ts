@@ -71,4 +71,16 @@ describe('the prepare worker’s start (host)', () => {
     );
     expect(host).toBeUndefined();
   });
+
+  it('live-1: a worker that errors is reported (the host tells the asset worker, whose waiting requests fall back)', () => {
+    const w = new FakeWorker();
+    const onDead = vi.fn();
+    const host = PrepareHost.start(true, () => w, channel, onDead)!;
+    expect(onDead).not.toHaveBeenCalled();
+    w.onerror?.(new Event('error'));
+    expect(onDead).toHaveBeenCalledOnce();
+    w.onerror?.(new Event('error'));
+    expect(onDead).toHaveBeenCalledOnce();
+    expect(host.dead).toBe(true);
+  });
 });

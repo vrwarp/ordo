@@ -278,6 +278,9 @@ export class OutputHost {
           type: 'module',
           name: 'ordo-prepare',
         }) as unknown as PrepareWorkerLike,
+      undefined,
+      // Review live-1: the asset worker is told, so what waits on the dead worker falls back at once.
+      () => this.sup.worker<Worker>('asset')?.postMessage({ t: 'prepareGone' } satisfies ToAsset),
     );
     this.sup.add({
       name: 'link',

@@ -925,6 +925,8 @@ function jobDecoder(steps: Steps): typeof decoder {
     decode: (hash, want) => steps.decode(() => decoder.decode(hash, want)),
     // Track H (H2): a large target prepared in the prepare worker while the window gave this worker a channel to it
     // (the switch on) and it answers; the file is read here (OPFS or the hub, its opacity noted, as for a decode).
+    // Sent with the job's rank: the worker runs requests in rank order, and a live job's goes only to an idle worker
+    // (else it is prepared here, at its own rank in the lanes, as 0.14.0: review live-1).
     ...(away?.usable
       ? {
           prepareAway: (hash: string, t: PictureTarget) =>
@@ -935,6 +937,7 @@ function jobDecoder(steps: Steps): typeof decoder {
                     return r.blob;
                   }),
                   t,
+                  steps.rank,
                 )
               : undefined,
         }
@@ -2747,6 +2750,7 @@ function onJobMessage(m: ToAsset): void {
     case 'ports':
     case 'resize':
     case 'svgRaster':
+    case 'prepareGone':
       return;
     default:
       unhandled(m);
@@ -2859,6 +2863,10 @@ scope.onmessage = (ev) => {
       width = m.width;
       height = m.height;
       away?.size(width, height);
+      return;
+    case 'prepareGone':
+      // Review live-1: the window saw the prepare worker die; what waits on it falls back now, not after 2 s.
+      away?.gone();
       return;
     case 'svgRaster':
       onSvgRaster(m);
