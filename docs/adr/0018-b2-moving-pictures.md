@@ -164,3 +164,9 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   A cold arm costs one more legacy-copy draw (none when warm). Off (`?arm=wait` or the constant false), each part
   takes its 0.14.0 branch. Measurements: scratchpad track-G notes; the residual (flip message latency, frame cadence)
   is the follow-up "Deepen P1".
+- **Deepen (round 1).** (C1) WebGPU: queued content a pending flip targets is uploaded into the layer's fade texture
+  while it waits (only a layer that already has one; none while an in-place fade uses it), and its promotion keeps its
+  version, so the stack takes it with one GPU copy instead of strips on the GO's due frame. (C2) A GO after the stand-in
+  was sent: the asset worker sends `liveRole` for its key on the asset port (`AssetLiveRole`), and the render stacks give
+  that armed or queued content the live role (`LayerStack.takeLive`), so the next cue's content cannot evict it before
+  the link port's flip, whatever order the two ports deliver in (O84). Both are off with `?arm=wait`.
