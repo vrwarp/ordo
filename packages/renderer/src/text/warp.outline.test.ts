@@ -6,8 +6,9 @@ import { paintRich } from './paint.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
 import { testMeasurer } from './test-util.ts';
 import type { FontEnv } from './types.ts';
-import { WARP_PAINTER } from './warp.ts';
-import { outlineEnv } from './warp-outline.test-util.ts';
+import { LEGACY_FONT_ENV } from './fonts.ts';
+import { makeWarpPainter, WARP_PAINTER } from './warp.ts';
+import { fakeOutlineFace, outlineEnv } from './warp-outline.test-util.ts';
 
 /*
  * C3 X2 (B3a-c1) in node with a recording context: with `WARP_OUTLINE_ON` false (as shipped until the gate) the warp
@@ -55,4 +56,68 @@ describe('the warp outline switch off (C3 X2)', () => {
       const ctx = draw(o, outlineEnv());
       expect(`${traceDigest(ctx.trace)}:${ctx.trace.length}`).toBe(digest);
     });
+});
+
+const ON = makeWarpPainter({ outline: true });
+const names = (ctx: { trace: readonly (readonly unknown[])[] }, kind: string) =>
+  ctx.trace.filter((e) => e[0] === 'call' && e[1] === kind);
+const texts = (ctx: { trace: readonly (readonly unknown[])[] }) =>
+  ctx.trace.filter((e) => e[0] === 'call' && (e[1] === 'fillText' || e[1] === 'strokeText')).map((e) => e[2]);
+
+describe('the warp outline path on (C3 X2b, injected)', () => {
+  it("draws each grapheme's mapped outline: one stroke a grapheme in the outline pass, no slice clip, no transform", () => {
+    const ctx = draw(obj('HHHH', 'textWave1', { ...OUTLINED, shadow: undefined }), outlineEnv(), ON);
+    expect(names(ctx, 'stroke')).toHaveLength(4);
+    expect(names(ctx, 'fill').length).toBeGreaterThanOrEqual(4);
+    expect(names(ctx, 'clip')).toHaveLength(0);
+    expect(names(ctx, 'transform')).toHaveLength(0);
+    expect(texts(ctx).filter((t) => t === 'H')).toHaveLength(0);
+    // Every mapped point is finite and many: the bend is followed point by point.
+    const pts = names(ctx, 'lineTo');
+    expect(pts.length).toBeGreaterThan(4 * 8);
+    for (const p of pts) expect(Number.isFinite(p[2]) && Number.isFinite(p[3])).toBe(true);
+  });
+
+  it('a shadow and a glow pass fill the same path', () => {
+    const ctx = draw(obj('HH', 'textWave1', { ...SHADOWED, outline: undefined }), outlineEnv(), ON);
+    expect(texts(ctx).filter((t) => t === 'H')).toHaveLength(0);
+    expect(names(ctx, 'fill').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('a grapheme with no outline keeps its slices; the others are outlined', () => {
+    const ctx = draw(obj('HqH', 'textWave1', OUTLINED), outlineEnv(fakeOutlineFace({ missing: 'q' })), ON);
+    expect(texts(ctx)).toContain('q');
+    expect(texts(ctx)).not.toContain('H');
+  });
+
+  it('a glyph whose advance differs from the canvas advance by more than 2 % keeps its slices (ligatures, shaping)', () => {
+    const ctx = draw(obj('HH', 'textWave1', OUTLINED), outlineEnv(fakeOutlineFace({ advance: 520 })), ON);
+    expect(texts(ctx)).toContain('H');
+    expect(names(ctx, 'stroke')).toHaveLength(0);
+  });
+
+  it('without outlines in the environment, or on a path warp, the slices are drawn as with the switch off', () => {
+    for (const [o, env] of [
+      [obj('Agq', 'textStop'), LEGACY_FONT_ENV],
+      [obj('Rejoice', 'textArchUp', OUTLINED), outlineEnv()],
+    ] as const) {
+      const off = draw(o, env);
+      const on = draw(o, env, ON);
+      expect(traceDigest(on.trace)).toBe(traceDigest(off.trace));
+    }
+  });
+
+  it('keys its pictures by which fonts had outlines settled (a sliced picture never serves an outline draw)', () => {
+    const o = obj('HH', 'textWave1', OUTLINED);
+    let settled = false;
+    const env = { ...outlineEnv(), outlinesSettled: () => settled } as FontEnv;
+    const l = layoutRich(testMeasurer(), o, env);
+    const plan = ON.plan!(o, l, env);
+    const before = ON.variant!(plan);
+    settled = true;
+    const after = ON.variant!(plan);
+    expect(before).not.toBe(after);
+    expect(after).toBe('|o1');
+    expect(WARP_PAINTER.variant?.(WARP_PAINTER.plan!(o, l, env)) ?? '').toBe('');
+  });
 });
