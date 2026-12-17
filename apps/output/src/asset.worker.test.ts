@@ -1822,6 +1822,41 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     expect(ready().filter((r) => r.slideKey === key)).toEqual([]);
   });
 
+  it('track G (deepen C4): the same cue armed again after a cancel between its stand-in and its full copy: no copy of the cancelled job comes after the cancel, each unit is made once', async () => {
+    const s = busy('g-rearm', 51.625);
+    const units = unitsOf(s);
+    timed(60);
+    rendered.length = 0;
+    replies.length = 0;
+    const key = 'sl|g-rearm';
+    const before = unitWork();
+    let atCancel = -1;
+    clock.at = {
+      t: 120,
+      fn: () => {
+        // The stand-in is out, some units are made: the operator moves the next cue away and back.
+        expect(rendered.filter((r) => r.msg.key === key)).toHaveLength(1);
+        atCancel = rendered.length;
+        send({ t: 'cancel', keys: [key] });
+        send({ t: 'job', job: slideJob({ slide: s, images: {}, video: undefined, key }), role: 'armed' });
+      },
+    };
+    send({ t: 'job', job: slideJob({ slide: s, images: {}, video: undefined, key }), role: 'armed' });
+    await vi.waitFor(() => expect(replies.filter((r) => r.t === 'done')).toHaveLength(1));
+    expect(atCancel).toBe(1);
+    // After the cancel: only the new job's content, its last one the full copy (every unit copied), armed.
+    const after = rendered.slice(atCancel).filter((r) => r.msg.key === key);
+    expect(after.length).toBeGreaterThanOrEqual(1);
+    expect(after.length).toBeLessThanOrEqual(2);
+    expect(after.every((r) => r.at >= 120)).toBe(true);
+    expect(after.every((r) => r.msg.role === 'armed')).toBe(true);
+    expect(unitCopies(after.at(-1)!.msg.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
+    // The cancelled job's units are kept for the new one: each unit made once.
+    expect(unitWork().made - before.made).toBe(units.length);
+    // One done (the new job's), nothing left late.
+    expect((replies.find((r) => r.t === 'done') as { unitsLeft?: number }).unitsLeft ?? 0).toBe(0);
+  });
+
   it('track G: a warm armed slide (every unit cached) sends exactly one content, as before', async () => {
     const s = busy('g-warm', 43.875);
     const units = unitsOf(s);
@@ -2588,6 +2623,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     init({ unitTurnMs: 150, frame: 'off' });
     rendered.length = 0;
     replies.length = 0;
+    renderOrder.length = 0;
     try {
       // The operator armed cue 10 (its arm waits for its units) and, 150 ms later, jumps to cue 9: the cue after
       // the jump's target is still cue 10, so nothing cancels or hurries its arm.
@@ -2615,6 +2651,14 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
       // The arm drew at once with what was ready, its parts left to its late job.
       const armed = doneOf('sl|jump-armed');
       expect(armed).toHaveLength(1);
+      // Track G (deepen C5): its stand-in, sent at the arm, is its content; the rush draws nothing more for it.
+      const armedSent = rendered.filter((r) => r.msg.key === 'sl|jump-armed');
+      expect(armedSent).toHaveLength(1);
+      expect(armedSent[0]!.msg.role, 'a rush leaves its cue armed').toBe('armed');
+      expect(
+        renderOrder.filter((o) => o === 'liveRole sl|jump-armed'),
+        'a rush is no GO',
+      ).toEqual([]);
       expect((armed[0] as { unitsLeft?: number }).unitsLeft).toBeGreaterThan(0);
       // Its cue is not live: the jump's slide holds the layer's live units, the arm keeps the armed chain's, so
       // its late job is not stopped and makes every part, each once.
