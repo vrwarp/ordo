@@ -1381,19 +1381,25 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     }));
     return { id, objects };
   };
-  /** Send a job with its role and wait for its answer. */
+  /**
+   * Send a job with its role and wait for its answer. `msg`: the job's content, its last for its key (track G: a cold
+   * armed slide sends a stand-in first, then its full copy, the content it is done with; the tests of that rule read
+   * `rendered` themselves).
+   */
   async function runAs(job: AssetJob, role: 'live' | 'armed' | 'late') {
     rendered.length = 0;
     replies.length = 0;
     send({ t: 'job', job, role });
     await vi.waitFor(() => expect(replies.length).toBeGreaterThan(0));
-    return { msg: rendered[0]?.msg, reply: replies[0]! };
+    return { msg: rendered.filter((r) => r.msg.key === job.key).at(-1)?.msg, reply: replies[0]! };
   }
   /** The unit pictures a drawn bitmap copied (a unit's picture holds the frame scratch it was copied from). */
   const unitCopies = (b: FakeBitmap) =>
     b.drawn.filter((d) => d.width < W || d.height < H || d.drawn.length > 0);
 
   it('arming a cue past the budget makes its units; its GO (a live job of the slide) does no unit work', async () => {
+    // Track G off (`?arm=wait`, Q-G1): the armed job sends nothing before its units (its on-twin: 'track G ...').
+    init({ arm: 'wait' });
     const s = busy('arm-then-go', 0);
     const units = unitsOf(s);
     expect(units.length).toBeGreaterThanOrEqual(2);
@@ -1564,6 +1570,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
   });
 
   it('a harness or arm path still waits: an armed job makes every unit before it is sent', async () => {
+    init({ arm: 'wait' }); // track G off (Q-G1); the on-twin is 'track G: a cold armed slide sends a stand-in ...'
     const s = busy('arm-waits', 17.25);
     timed(40);
     const before = unitWork();
@@ -1577,6 +1584,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
   });
 
   it('a GO 20 ms after the arm hurries the armed job: it is sent within the lead, its units made late', async () => {
+    init({ arm: 'wait' }); // track G off (Q-G1); the on-twin is 'track G: a GO after the stand-in ...'
     const s = busy('hurry', 23.75);
     const units = unitsOf(s);
     // 60 ms a step: more than 300 ms of unit turns for the slide.
@@ -1609,6 +1617,118 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     expect((replies.find((r) => r.t === 'done') as { unitsLeft?: number }).unitsLeft).toBeGreaterThan(0);
     await vi.waitFor(() => expect(ready().at(-1)?.left).toBe(0));
     for (const u of units) expect(unitReady(u)).toBeDefined();
+  });
+
+  it('track G: a cold armed slide sends a stand-in before any unit is made, then its full copy (same key, every unit copied)', async () => {
+    const s = busy('g-standin', 60.25);
+    const units = unitsOf(s);
+    expect(units.length).toBeGreaterThanOrEqual(2);
+    timed(40);
+    rendered.length = 0;
+    replies.length = 0;
+    const before = unitWork();
+    send({
+      t: 'job',
+      job: slideJob({ slide: s, images: {}, video: undefined, key: 'sl|g-standin' }),
+      role: 'armed',
+    });
+    await vi.waitFor(() => expect(replies.find((r) => r.t === 'done')).toBeDefined());
+    const mine = rendered.filter((r) => r.msg.key === 'sl|g-standin');
+    expect(mine).toHaveLength(2);
+    const [standIn, full] = mine as [(typeof mine)[0], (typeof mine)[0]];
+    // The stand-in: within the plan's turn, before the first unit step moved the clock; legacy copies only.
+    expect(standIn.at).toBeLessThan(40);
+    expect(standIn.msg.role).toBe('armed');
+    expect(unitCopies(standIn.msg.bitmap as unknown as FakeBitmap)).toEqual([]);
+    // The full copy: every unit made and copied, armed, the same key (a silent swap in the render stacks).
+    expect(unitWork().made - before.made).toBe(units.length);
+    expect(full.msg.role).toBe('armed');
+    expect(full.at).toBeGreaterThanOrEqual(40);
+    expect(unitCopies(full.msg.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
+    expect(
+      (standIn.msg.bitmap as unknown as FakeBitmap).closed,
+      'the stand-in went to the render worker',
+    ).toBe(false);
+    // One done, nothing left late, no late job.
+    expect(replies.filter((r) => r.t === 'done')).toHaveLength(1);
+    expect((replies.find((r) => r.t === 'done') as { unitsLeft?: number }).unitsLeft ?? 0).toBe(0);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(ready().filter((r) => r.slideKey === 'sl|g-standin')).toEqual([]);
+  });
+
+  it('track G: a GO after the stand-in draws nothing more; its late job makes and reports every unit the stand-in drew as a legacy copy', async () => {
+    const s = busy('g-hurry', 37.625);
+    const units = unitsOf(s);
+    timed(60);
+    rendered.length = 0;
+    replies.length = 0;
+    let goAt = -1;
+    let madeAtGo = -1;
+    const before = unitWork();
+    clock.at = {
+      t: 600,
+      fn: () => {
+        goAt = clock.t;
+        madeAtGo = unitWork().made - before.made;
+        // The stand-in is on the render worker already: the GO's content is there before the GO.
+        expect(rendered.filter((r) => r.msg.key === 'sl|g-hurry')).toHaveLength(1);
+        send({ t: 'hurry', keys: ['sl|g-hurry'] });
+      },
+    };
+    send({
+      t: 'job',
+      job: slideJob({ slide: s, images: {}, video: undefined, key: 'sl|g-hurry' }),
+      role: 'armed',
+    });
+    await vi.waitFor(() => expect(replies.find((r) => r.t === 'done')).toBeDefined());
+    expect(goAt).toBeGreaterThanOrEqual(600);
+    expect(madeAtGo, 'some units were made after the stand-in, before the GO').toBeGreaterThan(0);
+    expect(madeAtGo).toBeLessThan(units.length);
+    // No second content for the key: the stand-in is the GO's content.
+    const mine = rendered.filter((r) => r.msg.key === 'sl|g-hurry');
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.at).toBeLessThan(60);
+    expect(unitCopies(mine[0]!.msg.bitmap as unknown as FakeBitmap)).toEqual([]);
+    // Every unit the stand-in drew as its legacy copy is a late part, those made meanwhile too.
+    expect((replies.find((r) => r.t === 'done') as { unitsLeft?: number }).unitsLeft).toBe(units.length);
+    await vi.waitFor(() =>
+      expect(
+        ready()
+          .filter((r) => r.slideKey === 'sl|g-hurry')
+          .at(-1)?.left,
+      ).toBe(0),
+    );
+    const reported = ready()
+      .filter((r) => r.slideKey === 'sl|g-hurry')
+      .flatMap((r) => r.keys);
+    expect([...reported].sort()).toEqual(units.map((u) => u.key).sort());
+    for (const u of units) expect(unitReady(u)).toBeDefined();
+  });
+
+  it('track G: a warm armed slide (every unit cached) sends exactly one content, as before', async () => {
+    const s = busy('g-warm', 43.875);
+    const units = unitsOf(s);
+    replies.length = 0;
+    send({ t: 'warm', warm: { key: 'wm|g-warm', slide: s, look: LOOK_MAIN, images: {} } });
+    await vi.waitFor(() => expect(replies.filter((r) => r.t === 'warmed')).toHaveLength(1));
+    for (const u of units) expect(unitReady(u)).toBeDefined();
+    const { msg } = await runAs(
+      slideJob({ slide: s, images: {}, video: undefined, key: 'sl|g-warm' }),
+      'armed',
+    );
+    expect(rendered.filter((r) => r.msg.key === 'sl|g-warm')).toHaveLength(1);
+    expect(msg?.role).toBe('armed');
+    expect(unitCopies(msg!.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
+  });
+
+  it('track G off (?arm=wait): a cold armed slide sends one content, after its units', async () => {
+    init({ arm: 'wait' });
+    const s = busy('g-off', 60.75);
+    timed(40);
+    await runAs(slideJob({ slide: s, images: {}, video: undefined, key: 'sl|g-off' }), 'armed');
+    const mine = rendered.filter((r) => r.msg.key === 'sl|g-off');
+    expect(mine).toHaveLength(1);
+    expect(unitCopies(mine[0]!.msg.bitmap as unknown as FakeBitmap)).toHaveLength(unitsOf(s).length);
   });
 
   it('a hurried job cancelled before it ends is not hurried when its key is sent again', async () => {
@@ -2614,12 +2734,13 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
       key,
       ...extra,
     });
+  /** Send a job and wait for its answer; `msg`: its last content for its key (track G: see the units' `runAs`). */
   async function runAs(job: AssetJob, role: 'live' | 'armed' | 'late') {
     rendered.length = 0;
     replies.length = 0;
     send({ t: 'job', job, role });
     await vi.waitFor(() => expect(replies.length).toBeGreaterThan(0));
-    return { msg: rendered[0]?.msg, reply: replies[0]! };
+    return { msg: rendered.filter((r) => r.msg.key === job.key).at(-1)?.msg, reply: replies[0]! };
   }
   const textsOf = (b: FakeBitmap) => b.ops.filter((o) => o.startsWith('text:')).length;
   const copiesOf = (b: FakeBitmap, w = W, h = H) => b.drawn.filter((d) => d.width === w && d.height === h);
@@ -2670,6 +2791,7 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
   });
 
   it('a GO that hurries a half-made frame loses no step: a later job finishes it, each step made once', async () => {
+    init({ arm: 'wait' }); // track G off (Q-G1): the armed job sends nothing before the GO; the on-twin follows
     const s = squareSlide('crowd-hurry', 340, 77);
     // One fill is a millisecond of the clock: the frame's 140 squares are a few dozen turns of 5 ms.
     timed(1, 1);
@@ -2698,6 +2820,39 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
     expect(ready().flatMap((r) => r.keys)).toHaveLength(1);
     // The armed raster's 200 direct squares and the frame's 140: no step was drawn twice.
     expect(paints - p0).toBe(340);
+  });
+
+  it('track G: a GO after the stand-in hurries a half-made frame and loses no step: the stand-in is the content, a later job finishes the frame, each step made once', async () => {
+    const s = squareSlide('crowd-hurry-g', 340, 79);
+    // One fill is a millisecond of the clock: the frame's 140 squares are a few dozen turns of 5 ms.
+    timed(1, 1);
+    const key = 'sl|crowd-hurry-g';
+    let progress = 0;
+    // The stand-in's 200 direct squares take 200 ms of this clock first: the GO comes 40 ms into the frame's making.
+    clock.at = {
+      t: 240,
+      fn: () => {
+        const k = frameWorkKeys()[0];
+        progress = (k && frameProgress(k)?.done) || 0;
+        send({ t: 'hurry', keys: [key] });
+      },
+    };
+    rendered.length = 0;
+    replies.length = 0;
+    const p0 = paints;
+    send({ t: 'job', job: crowdedJob(s, key), role: 'armed' });
+    await vi.waitFor(() => expect(rendered.length).toBeGreaterThan(0));
+    // Hurried part-way: some steps done and kept in the work state, the frame not in the cache.
+    expect(progress).toBeGreaterThan(5);
+    expect(progress).toBeLessThan(140);
+    // Its late job goes on from the step it stopped at, and reports the frame.
+    await vi.waitFor(() => expect(ready().find((r) => r.slideKey === key && r.left === 0)).toBeDefined());
+    expect(frameStats().resumed).toBeGreaterThanOrEqual(1);
+    expect(framesInProgress()).toBe(0);
+    expect(ready().flatMap((r) => r.keys)).toHaveLength(1);
+    // The stand-in's 200 direct squares and the frame's 140: no step was drawn twice, nothing drawn after the GO.
+    expect(paints - p0).toBe(340);
+    expect(rendered.filter((r) => r.msg.key === key)).toHaveLength(1);
   });
 
   it('?frame=off draws a crowded slide cut as before: 200 objects, no frame', async () => {
