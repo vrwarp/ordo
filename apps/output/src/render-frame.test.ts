@@ -125,6 +125,8 @@ describe('render worker: content carries its role (O84, Q198)', () => {
 
   it("the armed cue's content delivered before the GO's flip (the inverted order) still lets the GO draw on its frame", async () => {
     const r = await rig();
+    // Track G off (`?arm=wait`, the render init): 0.14.0's O84, the newcomer let go (the on-twin follows).
+    for (const ls of r.e.layers) ls.armQueue = false;
     r.frames(2);
     // The previous GO: L is live.
     r.cf.offer(SLIDE, assetContent(drawn('L', 'live')), r.clock.t);
@@ -144,5 +146,25 @@ describe('render worker: content carries its role (O84, Q198)', () => {
     expect(r.e.layers[SLIDE]!.lateFlips, 'not late').toBe(late);
     // The newcomer was let go: held keys no longer name it, so the link arms it again (pruneDelivered).
     expect(r.e.heldKeys()[SLIDE]).toEqual({ live: 'G', armed: 'L', queued: '' });
+  });
+
+  it("track G: the next cue's stand-in delivered before the GO's flip waits in the queue; the GO draws on its frame, the stand-in is armed after", async () => {
+    const r = await rig();
+    r.frames(2);
+    r.cf.offer(SLIDE, assetContent(drawn('L', 'live')), r.clock.t);
+    r.e.flip(SLIDE, 'L', r.clock.t, 0);
+    r.frames(2);
+    r.cf.offer(SLIDE, assetContent(drawn('G', 'live')), r.clock.t);
+    r.cf.offer(SLIDE, assetContent(drawn('N', 'armed')), r.clock.t);
+    expect(r.e.layers[SLIDE]!.heldKeys()).toEqual({ live: 'L', armed: 'G', queued: 'N' });
+    const late = r.e.layers[SLIDE]!.lateFlips;
+    const at = r.clock.t + FRAME_MS;
+    r.e.flip(SLIDE, 'G', at, 0);
+    r.cf.baseFlip(SLIDE, 'G', at, 7);
+    r.frames();
+    expect(r.e.layers[SLIDE]!.liveStack.key, 'the GO is drawn on its frame').toBe('G');
+    expect(r.e.layers[SLIDE]!.lateFlips, 'not late').toBe(late);
+    // Kept: armed once the flip took G, so the next GO needs no new draw.
+    expect(r.e.heldKeys()[SLIDE]).toEqual({ live: 'G', armed: 'N', queued: '' });
   });
 });
