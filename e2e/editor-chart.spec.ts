@@ -195,11 +195,10 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
   await page.getByRole('button', { name: 'Edit data' }).click();
   await page.getByRole('dialog', { name: 'Chart data' }).locator('[data-cell="1:1"]').fill('9');
   await expect.poll(async () => (await chartNow(page))?.groups[0]?.series[0]?.values[0]).toBe(9);
-  await save(page);
+  // Saved and reloaded (the editor holds what is stored), re-keyed again.
+  const saved = await saveAndReload(page, a, p.id);
   const key2 = await keyNow();
   expect(key2).not.toBe(key1);
-
-  const saved = await saveAndReload(page, a, p.id);
   const stored = slidesOf(saved)[0]!.objects.find((x) => (x as ChartObj).chart) as ChartObj;
   expect(stored.chart!.groups[0]!.series[0]!.values[0]).toBe(9);
 });
