@@ -729,12 +729,16 @@ export class LayerStack<B> {
 
   private promoteQueued(): void {
     /* @hot */
-    this.move(this.armedStack, this.queued);
+    this.move(this.armedStack, this.queued, this.armQueue);
     this.hasQueued = false;
   }
 
-  /** Move `q`'s content into `a` (releasing `a`'s own), leaving `q` empty: one owner of every bitmap. */
-  private move(a: Stack<B>, q: Stack<B>): void {
+  /**
+   * Move `q`'s content into `a` (releasing `a`'s own), leaving `q` empty: one owner of every bitmap. `keep`: `a` keeps
+   * `q`'s version (track G, deepen C1: a queued copy the compositor uploaded ahead into its layer's fade texture is
+   * then copied on the GPU, `GpuCompositor.ensureUploaded`); otherwise `a` is a new version (uploaded whole).
+   */
+  private move(a: Stack<B>, q: Stack<B>, keep = false): void {
     /* @hot */
     if (a.bitmap && a.bitmap !== q.bitmap) this.free(a.bitmap);
     if (a.over && a.over !== q.over) this.free(a.over);
@@ -754,8 +758,9 @@ export class LayerStack<B> {
     a.plane.set(q.plane);
     a.videoGen = q.videoGen;
     a.liveRole = q.liveRole;
-    a.version = nextVersion();
+    a.version = keep ? q.version : nextVersion();
     a.ready = !this.gated || !holdsBitmaps(a);
+    if (keep) q.version = nextVersion();
     q.liveRole = false;
     q.bitmap = null;
     q.over = null;
