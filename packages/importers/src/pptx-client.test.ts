@@ -10,6 +10,7 @@ import {
   solid,
   sp,
 } from '@ordo/pptx-scene/test-util.ts';
+import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -75,10 +76,17 @@ describe('importPptxClient', () => {
         songTools: SONG_TOOLS_ON,
         pictureFx: PICTURE_FX_ON,
         pictureShadow: PICTURE_SHADOW_ON,
+        charts: CHART_ON,
       }),
     );
     expect(
-      converterVersion({ wordart: false, songTools: false, pictureFx: false, pictureShadow: false }),
+      converterVersion({
+        wordart: false,
+        songTools: false,
+        pictureFx: false,
+        pictureShadow: false,
+        charts: false,
+      }),
     ).toBe(3);
     expect(result.clientScene.libreoffice).toBeUndefined();
     expect(result.clientScene.slides.length).toBe(1);

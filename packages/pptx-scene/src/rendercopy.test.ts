@@ -67,7 +67,8 @@ function chartDeck(): PartSource {
 describe('buildRenderCopy: art pages', () => {
   it('prints only the art, twice, over forced white and black backgrounds', () => {
     const parts = chartDeck();
-    const art = convertDeck(parts).slides[1]!.art!;
+    // The chart stands for a residual element (charts off, track K).
+    const art = convertDeck(parts, { charts: false }).slides[1]!.art!;
     const pages: RenderCopyPage[] = [
       { index: 1, mode: 'art', background: 'white', keep: art.elements },
       { index: 1, mode: 'art', background: 'black', keep: art.elements },

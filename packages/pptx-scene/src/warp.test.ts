@@ -118,10 +118,22 @@ describe('the switch in the version and the held-back fields', () => {
     expect(heldBack({ wordart: true, pictureFx: false, pictureShadow: false }).has('warp')).toBe(false);
     expect(heldBack({ wordart: true, pictureFx: true, pictureShadow: false }).has('warp')).toBe(false);
     expect(
-      converterVersion({ wordart: true, songTools: false, pictureFx: false, pictureShadow: false }),
+      converterVersion({
+        wordart: true,
+        songTools: false,
+        pictureFx: false,
+        pictureShadow: false,
+        charts: false,
+      }),
     ).toBe(4);
     expect(
-      converterVersion({ wordart: false, songTools: false, pictureFx: false, pictureShadow: false }),
+      converterVersion({
+        wordart: false,
+        songTools: false,
+        pictureFx: false,
+        pictureShadow: false,
+        charts: false,
+      }),
     ).toBe(3);
   });
 });

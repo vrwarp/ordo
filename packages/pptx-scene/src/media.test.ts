@@ -458,7 +458,8 @@ describe('motion backgrounds (design/27 §4: a full-slide, looping, muted video 
       rels: [{ id: 'rIdC', type: 'chart', target: '../charts/chart1.xml' }],
     });
     withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
-    const s = convert(parts);
+    // The chart stands for a residual element (charts off, track K; on, it is drawn natively).
+    const s = convert(parts, { charts: false });
     expect(s.classification.class).toBe('hybrid');
     // The icon (off the slide) is left out; the art still goes just under the text above the chart.
     expect(images(s)).toHaveLength(0);

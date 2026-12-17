@@ -4,6 +4,7 @@
  * combination; all off is 3, the version 0.13.0 stores; B5's picture effects are held back while their switch is
  * off. The switches are injected, never edited.
  */
+import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -15,34 +16,46 @@ import { CONVERTER_VERSION, converterVersion, heldBack, M9_HELD_BACK, M9_WRITES 
 const BOOLS = [false, true] as const;
 
 describe('converterVersion', () => {
-  it('gives each of the sixteen switch combinations its own version; all off is 3', () => {
+  it('gives each of the thirty-two switch combinations its own version; all off is 3', () => {
     const seen = new Map<number, string>();
     for (const wordart of BOOLS)
       for (const songTools of BOOLS)
         for (const pictureFx of BOOLS)
-          for (const pictureShadow of BOOLS) {
-            const v = converterVersion({ wordart, songTools, pictureFx, pictureShadow });
-            const name = JSON.stringify({ wordart, songTools, pictureFx, pictureShadow });
-            expect(seen.get(v), `${name} has the version of ${seen.get(v)}`).toBeUndefined();
-            seen.set(v, name);
-            expect(v).toBeGreaterThanOrEqual(3);
-          }
-    expect(seen.size).toBe(16);
+          for (const pictureShadow of BOOLS)
+            for (const charts of BOOLS) {
+              const v = converterVersion({ wordart, songTools, pictureFx, pictureShadow, charts });
+              const name = JSON.stringify({ wordart, songTools, pictureFx, pictureShadow, charts });
+              expect(seen.get(v), `${name} has the version of ${seen.get(v)}`).toBeUndefined();
+              seen.set(v, name);
+              expect(v).toBeGreaterThanOrEqual(3);
+            }
+    expect(seen.size).toBe(32);
+    const off = { wordart: false, songTools: false, pictureFx: false, pictureShadow: false, charts: false };
+    expect(converterVersion(off)).toBe(3);
+    // 0.14.0's version (WordArt, song tools and picture effects on) while the picture shadow switch is off.
+    expect(converterVersion({ ...off, wordart: true, songTools: true, pictureFx: true })).toBe(10);
+    expect(
+      converterVersion({ ...off, wordart: true, songTools: true, pictureFx: true, pictureShadow: true }),
+    ).toBe(18);
+    // Track K: charts add 16 (off is the version of before, byte for byte).
+    expect(
+      converterVersion({
+        wordart: true,
+        songTools: true,
+        pictureFx: true,
+        pictureShadow: true,
+        charts: true,
+      }),
+    ).toBe(34);
+  });
+
+  it('requires the picture shadow and chart switches (no default)', () => {
+    // @ts-expect-error pictureShadow is required
+    expect(converterVersion({ wordart: false, songTools: false, pictureFx: false, charts: false })).toBe(3);
+    // @ts-expect-error charts is required
     expect(
       converterVersion({ wordart: false, songTools: false, pictureFx: false, pictureShadow: false }),
     ).toBe(3);
-    // 0.14.0's version (WordArt, song tools and picture effects on) while the picture shadow switch is off.
-    expect(converterVersion({ wordart: true, songTools: true, pictureFx: true, pictureShadow: false })).toBe(
-      10,
-    );
-    expect(converterVersion({ wordart: true, songTools: true, pictureFx: true, pictureShadow: true })).toBe(
-      18,
-    );
-  });
-
-  it('requires the picture shadow switch (no default)', () => {
-    // @ts-expect-error pictureShadow is required
-    expect(converterVersion({ wordart: false, songTools: false, pictureFx: false })).toBe(3);
   });
 
   it('CONVERTER_VERSION is the version of the switches as they are', () => {
@@ -52,6 +65,7 @@ describe('converterVersion', () => {
         songTools: SONG_TOOLS_ON,
         pictureFx: PICTURE_FX_ON,
         pictureShadow: PICTURE_SHADOW_ON,
+        charts: CHART_ON,
       }),
     );
   });
@@ -87,6 +101,14 @@ describe('held-back M9 fields', () => {
       expect(heldBack({ wordart: true, pictureFx, pictureShadow: true }).has('warp')).toBe(false);
     }
     expect([...heldBack({ wordart: true, pictureFx: true, pictureShadow: true })]).toEqual([]);
+  });
+
+  it("never holds back 'chart': off, the chart switch gates the read, not the field list (0.14.0's list)", () => {
+    for (const wordart of BOOLS)
+      for (const pictureFx of BOOLS)
+        for (const pictureShadow of BOOLS)
+          expect(heldBack({ wordart, pictureFx, pictureShadow }).has('chart')).toBe(false);
+    expect(M9_WRITES.has('chart')).toBe(true);
   });
 
   it('M9_WRITES is every field but the held-back ones, as the switch is', () => {

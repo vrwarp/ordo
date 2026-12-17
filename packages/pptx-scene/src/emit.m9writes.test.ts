@@ -181,8 +181,8 @@ describe('the M9 field gate (EmitOptions.m9Writes)', () => {
     ]);
     // The fixtures convert the same way with every field on and with none until the M9 areas write theirs:
     // only the fields written so far differ (`tables-conv`: the table, one object for its M6 group; B3 WordArt:
-    // the warp of the textArchUp title).
-    const WRITTEN: readonly string[] = ['table', 'warp'];
+    // the warp of the textArchUp title; track K: the chart, written while charts are on, residual without them).
+    const WRITTEN: readonly string[] = ['table', 'warp', 'chart'];
     const [deck] = fixtures();
     const on = convertDeck(deck!, { m9Writes: new Set(M9_FIELDS.filter((f) => !WRITTEN.includes(f))) });
     const off = convertDeck(deck!, { m9Writes: new Set() });
@@ -193,5 +193,12 @@ describe('the M9 field gate (EmitOptions.m9Writes)', () => {
     expect(arch.map((o) => (o.type === 'text' ? o.warp : undefined))).toEqual([
       { preset: 'textArchUp', adj: [['adj', 10_800_000]] },
     ]);
+    // Track K, both ways: one chart object with charts on; none off (the frame stays residual, as 0.14.0).
+    const charts = (on: boolean) =>
+      convertDeck(deck!, { charts: on })
+        .slides.flatMap((s) => s.slide.objects)
+        .filter((o) => m9FieldsOf(o).includes('chart'));
+    expect(charts(true)).toHaveLength(1);
+    expect(charts(false)).toHaveLength(0);
   });
 });

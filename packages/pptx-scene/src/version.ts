@@ -4,6 +4,7 @@
  * in the operator and the Pages demo, the fidelity harness), so a scene parsed in a browser and the hub that
  * stores it can only agree or tell that they do not.
  */
+import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -19,17 +20,26 @@ export type ConverterSwitches = {
   songTools: boolean;
   pictureFx: boolean;
   pictureShadow: boolean;
+  /** Track K (0.15.0): chart frames read into `ShapeObject.chart` (`chart.ts` `readChart`). */
+  charts: boolean;
 };
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
- * picture effects 4, picture shadow 8), so every combination has its own number and Re-import's version compare (`reimport.ts`)
+ * picture effects 4, picture shadow 8, charts 16), so every combination has its own number and Re-import's version compare (`reimport.ts`)
  * rebuilds a slide whenever any switch differs from the one it was stored by. All off is 3, the version of 0.13.0.
  * The hub's runtime switches (B2 `ORDO_PRERENDER_MOVING`, B3 `ORDO_EMBEDDED_FONTS`) are not in it: they are agreed
  * in the client scene's head or refused there. Never write a literal version: use this or `CONVERTER_VERSION`.
  */
 export function converterVersion(f: ConverterSwitches): number {
-  return 3 + (f.wordart ? 1 : 0) + (f.songTools ? 2 : 0) + (f.pictureFx ? 4 : 0) + (f.pictureShadow ? 8 : 0);
+  return (
+    3 +
+    (f.wordart ? 1 : 0) +
+    (f.songTools ? 2 : 0) +
+    (f.pictureFx ? 4 : 0) +
+    (f.pictureShadow ? 8 : 0) +
+    (f.charts ? 16 : 0)
+  );
 }
 
 /**
@@ -46,6 +56,7 @@ export const CONVERTER_VERSION = converterVersion({
   songTools: SONG_TOOLS_ON,
   pictureFx: PICTURE_FX_ON,
   pictureShadow: PICTURE_SHADOW_ON,
+  charts: CHART_ON,
 });
 
 /**
