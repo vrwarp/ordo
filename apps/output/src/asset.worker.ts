@@ -2020,9 +2020,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
             withFontScope(job.kind === 'slide' ? job.fontScope : undefined, () =>
               timed(timing, now ? () => drawWithoutMakingPictures(draw) : draw),
             );
-          // C2 track M: the draw copies the pictures its job holds; they are closed right after it.
+          // C2 track M: the draw copies the pictures its job holds; they are closed once it is taken (below).
           const d = holder ? withTransientPictures(holder, paint) : paint();
-          holder?.close();
           // D2-1: whether its WordArt was drawn flat, read in the same turn as the draw (a painter can land between
           // turns): its re-draws keep it so while it is shown (`flatShown`).
           if (job.kind === 'slide') noteFlat(job);
@@ -2031,6 +2030,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
           release?.();
           release = undefined;
           const sent = deliver(job, d, t0, contentRole(job, role));
+          // Taken (the content's bitmap holds its pixels): the job's transient pictures are let go in this turn.
+          holder?.close();
           if (turnAt) {
             if (compositeDraws.length >= COMPOSITE_DRAWS_KEPT) compositeDraws.shift();
             compositeDraws.push(performance.now() - turnAt);
