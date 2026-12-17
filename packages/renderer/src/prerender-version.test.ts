@@ -264,7 +264,14 @@ const RECORDED = {
   // (fonts.ts `outlineAsks`, `outlinesRead`) and bake.ts draws a second time when a draw asked. Only the outline painter
   // asks (WARP_OUTLINE_ON, off): off, the bake draws once, as before, and no pixel moves. On, a picture under the
   // outline key (warpDraw 2) is now the outline-drawn one, the picture that key promised.
-  digest: '742526aa46b8ca6ce29a42dff7f8feea6409fc1195a9e238fbd096e50bab9bcd',
+  // Deepen round 1 on track S (PRERENDER_VERSION unchanged; plan §7 rule 2, as for the WordArt and reflection notes
+  // above): geom/built.ts `geometryAt` draws a preset with M9's `adjWide` pairs winning by name over `adj` (`geomAdj`),
+  // as the schema says a reading build does; before, an angle past ±1e7 (arc, pie, chord, blockArc, circularArrow past
+  // 166.7°) was drawn at the clamped value beside it. Only a shape with `adjWide` draws differently, and no released
+  // build stored one: the converter never writes it (`emit.m9writes.test.ts`, WRITTEN = table and warp) and the 0.15.0
+  // editor's handle solver is the first writer. Every other shape builds the same paths. Recorded on c/d1-S; the
+  // integrator records the merged digest.
+  digest: 'bbd1e1936dd6cc946d40fdd728f90f55e6b401f9ce7820afc452b761f1ced153',
 };
 
 /** The source without comments and layout. */

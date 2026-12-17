@@ -1,4 +1,4 @@
-import { GEOM_FILE_MAX_BYTES } from '@ordo/domain';
+import { GEOM_FILE_MAX_BYTES, type ShapeGeom } from '@ordo/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { traceUnionPath, UNION_NESTING_LIMIT, UNION_NESTING_WORK } from './draw.ts';
 import { CMD_CLOSE, CMD_CUBIC, CMD_LINE, CMD_MOVE } from './ops.ts';
@@ -28,6 +28,38 @@ describe('storedGeometry', () => {
   it('evaluates a preset at the box with the stored adjust pairs', () => {
     const g = storedGeometry({ preset: 'roundRect', adj: [['adj', 50_000]] }, 200, 100)!;
     expect(g).toEqual(presetGeometry('roundRect', 200, 100, [['adj', 50_000]]));
+  });
+
+  it('draws an angle past ±1e7 from adjWide (M9: a pair there wins by name over the clamped one in adj)', () => {
+    // A 270° pie, as the editor's handle solver stores it: adj holds the value an older build draws (166.7°).
+    const wide = {
+      preset: 'pie',
+      adj: [
+        ['adj1', 0],
+        ['adj2', 10_000_000],
+      ],
+      adjWide: [['adj2', 16_200_000]],
+    };
+    const g = storedGeometry(wide as ShapeGeom, 300, 300)!;
+    const want = presetGeometry('pie', 300, 300, [
+      ['adj1', 0],
+      ['adj2', 16_200_000],
+    ]);
+    expect(g).toEqual(want);
+    expect(g).not.toEqual(presetGeometry('pie', 300, 300, wide.adj as [string, number][]));
+    // Every wide arc preset: blockArc and arc read their angles the same way.
+    for (const preset of ['arc', 'blockArc', 'chord', 'circularArrow']) {
+      const name = preset === 'circularArrow' ? 'adj4' : 'adj2';
+      const o = { preset, adj: [[name, 10_000_000]], adjWide: [[name, 18_000_000]] } as ShapeGeom;
+      expect(storedGeometry(o, 240, 200), preset).toEqual(
+        presetGeometry(preset, 240, 200, [[name, 18_000_000]]),
+      );
+    }
+    // A wide pair without a pair of its name in adj is read too; adj alone draws as before.
+    const only = { preset: 'pie', adjWide: [['adj2', 16_200_000]] } as ShapeGeom;
+    expect(storedGeometry(only, 300, 300)).toEqual(presetGeometry('pie', 300, 300, [['adj2', 16_200_000]]));
+    const plain = { preset: 'pie', adj: [['adj2', 5_400_000]] } as ShapeGeom;
+    expect(storedGeometry(plain, 300, 300)).toEqual(presetGeometry('pie', 300, 300, [['adj2', 5_400_000]]));
   });
 
   it('scales stored paths from their own space and keeps their fill mode and stroke flag', () => {

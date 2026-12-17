@@ -103,7 +103,7 @@ export {
   type Placement,
   placedBounds,
 } from './bounds.ts';
-export { boxSide, geometryAt, pathsGeometry, type PathsGeometry } from './built.ts';
+export { boxSide, geomAdj, geometryAt, pathsGeometry, type PathsGeometry } from './built.ts';
 export {
   cappedDash,
   DASH_PATTERNS,

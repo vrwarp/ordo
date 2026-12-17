@@ -3,6 +3,7 @@ import {
   BUILTIN_COUNT,
   CLOSED_TOLERANCE,
   evalGuides,
+  geomAdj,
   geomPathOpen,
   PRESET_GEOMS,
   presetGeometry,
@@ -261,7 +262,7 @@ export function hasOpenOutline(o: ShapeObject): boolean {
   const g = resolvedGeom(o.geom);
   if (!g) return o.shape === 'line';
   if (g.preset !== undefined && PRESET_GEOMS.has(g.preset)) {
-    const built = presetGeometry(g.preset, Math.abs(o.box.w), Math.abs(o.box.h), g.adj);
+    const built = presetGeometry(g.preset, Math.abs(o.box.w), Math.abs(o.box.h), geomAdj(g));
     const tol = CLOSED_TOLERANCE * Math.max(built?.w ?? 0, built?.h ?? 0);
     return !!built?.paths.some((p) => p.stroke && geomPathOpen(p, tol));
   }
@@ -327,7 +328,7 @@ export function geomInfo(o: ShapeObject): GeomInfo | undefined {
   if (!g) return undefined;
   const compiled = g.preset !== undefined ? PRESET_GEOMS.get(g.preset) : undefined;
   if (g.preset !== undefined && compiled) {
-    const adj = g.adj ?? [];
+    const adj = geomAdj(g) ?? [];
     const vals = evalGuides(compiled, { w: Math.abs(o.box.w), h: Math.abs(o.box.h) }, adj);
     const base = BUILTIN_COUNT + compiled.k.length;
     const names = compiled.a;
