@@ -28,6 +28,8 @@ import {
 import { coversSlide } from './ops/slides.ts';
 import type { AlignTo } from './placement.ts';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
+// Track E: registers `Effects ▾` on the shape and picture bars (bar slot registry).
+import './Effects.tsx';
 
 export { type ContrastMode, contrastChoice } from './TextControls.tsx';
 
