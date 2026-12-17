@@ -58,7 +58,7 @@ function draw(o: TextObject, scale: number): string {
   const l = layoutRich(testMeasurer(), o, LEGACY_FONT_ENV);
   WARP_PAINTER.warm?.(o);
   paintRich(ctx, o, l, scale, LEGACY_FONT_ENV, { painter: WARP_PAINTER });
-  const pictured = WARP_PAINTER.pictured?.(WARP_PAINTER.plan(o, l));
+  const pictured = WARP_PAINTER.pictured?.(WARP_PAINTER.plan!(o, l));
   return `${traceDigest(ctx.trace)}:${ctx.trace.length}:${pictured}`;
 }
 
