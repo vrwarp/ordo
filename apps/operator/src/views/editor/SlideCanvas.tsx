@@ -48,6 +48,7 @@ import { onFontsChanged } from '../../services/fonts.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
+import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
   type CanvasTextSelection,
@@ -1428,6 +1429,8 @@ export function SlideCanvas(props: {
               borderStroke="#3b82f6"
               anchorStroke="#3b82f6"
             />
+            {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
+            <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
           </Layer>
           <TextEditingOverlay
             objects={drawn.objects}

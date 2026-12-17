@@ -84,7 +84,9 @@ import {
   normalizeRange,
   type TableRange,
 } from './ops/index.ts';
+import { withFlip, withPreset } from './ops/shapes.ts';
 import { coversSlide, slideBackground } from './ops/slides.ts';
+import { writeObject } from './objectWrite.ts';
 import { type AlignTo, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitTable } from './tableFit.ts';
 import { type ContrastMode, contrastChoice } from './TextControls.tsx';
@@ -138,6 +140,8 @@ export type CanvasContextMenuArgs = {
   onReplaceVideo: (objectId: string) => void;
   onAddObject: (o: SlideObject) => void;
   onToast?: (msg: string, tone?: 'ok' | 'warn' | 'error') => void;
+  /** Track S (SHAPE_TOOLS_ON): Change shape on every plain shape through `withPreset`, and shape flips. */
+  shapes?: boolean;
 };
 
 function alignSubmenu(disabled: boolean): ContextMenuEntry {
@@ -274,18 +278,52 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
       onSelect: () => duplicateSelection(),
     },
     { kind: 'separator' },
-    !o.geom && {
-      kind: 'submenu',
-      label: 'Change shape',
-      disabled: readOnly,
-      items: SHAPE_CHOICES.map(([shape, label]) => ({
-        label,
-        checked: o.shape === shape,
+    !o.geom &&
+      !args.shapes && {
+        kind: 'submenu',
+        label: 'Change shape',
         disabled: readOnly,
-        onSelect: () =>
-          change((q) => updateObject(q, slide.id, o.id, (x) => (x.type === 'shape' ? { ...x, shape } : x))),
-      })),
-    },
+        items: SHAPE_CHOICES.map(([shape, label]) => ({
+          label,
+          checked: o.shape === shape,
+          disabled: readOnly,
+          onSelect: () =>
+            change((q) => updateObject(q, slide.id, o.id, (x) => (x.type === 'shape' ? { ...x, shape } : x))),
+        })),
+      },
+    // Track S: the same writes as the bar's Change shape and Arrange's flips (§3.2).
+    args.shapes &&
+      !o.locked && {
+        kind: 'submenu',
+        label: 'Change shape',
+        disabled: readOnly,
+        items: SHAPE_CHOICES.map(([shape, label]) => ({
+          label,
+          checked: !o.geom && o.shape === shape,
+          disabled: readOnly,
+          onSelect: () => writeObject(slide.id, o.id, (x) => (x.type === 'shape' ? withPreset(x, shape) : x)),
+        })),
+      },
+    args.shapes &&
+      !o.locked && {
+        kind: 'submenu',
+        label: 'Flip',
+        disabled: readOnly,
+        items: [
+          {
+            label: 'Flip horizontal',
+            checked: !!o.flipH,
+            disabled: readOnly,
+            onSelect: () => writeObject(slide.id, o.id, (x) => withFlip(x, 'h')),
+          },
+          {
+            label: 'Flip vertical',
+            checked: !!o.flipV,
+            disabled: readOnly,
+            onSelect: () => writeObject(slide.id, o.id, (x) => withFlip(x, 'v')),
+          },
+        ],
+      },
     alignSubmenu(readOnly),
     arrangeSubmenu(readOnly),
     { label: 'Open style inspector', onSelect: () => args.onOpenInspector('object') },

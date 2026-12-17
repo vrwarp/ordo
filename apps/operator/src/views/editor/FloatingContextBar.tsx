@@ -27,6 +27,7 @@ import {
 } from './objectBars.ts';
 import { coversSlide } from './ops/slides.ts';
 import type { AlignTo } from './placement.ts';
+import { ShapeBarChangeShape } from './ShapeTools.tsx';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
 
 export { type ContrastMode, contrastChoice } from './TextControls.tsx';
@@ -228,7 +229,10 @@ function TextBar({ o, range, off, setObj, tailActions, slotsFor }: ObjectBarCont
 }
 
 /** A plain shape (no table, chart or decoration, unlocked): its geometry, fill and stroke. */
-function ShapeBar({ o, off, setObj, tailActions, slotsFor }: ObjectBarContext) {
+function ShapeBar(ctx: ObjectBarContext) {
+  const { o, off, setObj, tailActions, slotsFor } = ctx;
+  // Track S: one Change shape v for every plain shape, replacing the legacy select and the name pill (§3.2).
+  const shapes = useEditorTools().shapes;
   if (o.type !== 'shape') return null;
   const info = geomInfo(o);
   const paintVal: PaintValue = o.gradient
@@ -241,7 +245,9 @@ function ShapeBar({ o, off, setObj, tailActions, slotsFor }: ObjectBarContext) {
 
   return (
     <div className="ed-floating-inner">
-      {!info ? (
+      {shapes ? (
+        <ShapeBarChangeShape {...ctx} />
+      ) : !info ? (
         <select
           aria-label="Shape geometry"
           value={o.shape}

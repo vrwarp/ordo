@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import type { EditorTools } from './editorTools.ts';
 import { InsertPanel } from './InsertPanel.tsx';
+import type { InsertColours } from './shapeInsert.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { type InsertKindId, insertEntries, islandFold } from './insertKinds.ts';
 
@@ -27,7 +28,9 @@ export interface InsertIslandProps {
   /** Background stays usable on a slide kept as a file (it is not a shape); off under the lock or with no slide. */
   readonly backgroundDisabled?: boolean;
   onAction(id: InsertKindId): void;
-  onInsert(objects: SlideObject[], kind: InsertKindId): void;
+  /** Track S: new shape colours on this slide, read when a gallery opens. */
+  readonly colours?: () => InsertColours | undefined;
+  onInsert(objects: SlideObject[], kind: InsertKindId, opts?: { edit?: boolean }): void;
   onBackground(): void;
 }
 
@@ -38,6 +41,7 @@ export function InsertIsland({
   initialFold,
   backgroundDisabled,
   onAction,
+  colours,
   onInsert,
   onBackground,
 }: InsertIslandProps) {
@@ -99,13 +103,14 @@ export function InsertIsland({
       theme={theme}
       skip={skip}
       initial={initial}
+      colours={open ? colours?.() : undefined}
       onAction={(id) => {
         close();
         onAction(id);
       }}
-      onInsert={(objs, kind) => {
+      onInsert={(objs, kind, opts) => {
         close();
-        onInsert(objs, kind);
+        onInsert(objs, kind, opts);
       }}
     />
   );

@@ -4,20 +4,27 @@ import type { EditorTools } from './editorTools.ts';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import type { InsertKindId } from './insertKinds.ts';
 import { newShape } from './ops.ts';
+import { ProgressGallery, ShapeInsertGallery } from './ShapeTools.tsx';
+import type { InsertColours } from './shapeInsert.ts';
 import { TableGallery } from './TableInsertPicker.tsx';
 
 /*
  * The insert galleries behind the registry's gallery entries (design-editor-tools §2, P3: an insert gallery
  * closes after one insert, so `onInsert` is called once and the host closes it). Track I's: the shape gallery
  * of 0.14.0's three shapes (S replaces it with the preset gallery under SHAPE_TOOLS_ON) and the table gallery.
- * W adds 'wordart', S 'line' and 'progress', one line each in `galleryFor`.
+ * W adds 'wordart'; S adds 'line' (the shape gallery at its Lines & arrows row) and 'progress' (ShapeTools.tsx).
  */
 
 export interface GalleryProps {
   readonly theme: Theme;
   readonly tools: EditorTools;
-  /** Insert these objects (one `change()`, one undo step); the host then closes the gallery. */
-  onInsert(objects: SlideObject[]): void;
+  /** Track S: the colours a new shape, line or progress bar takes on this slide (shapeInsert.ts). */
+  readonly colours?: InsertColours;
+  /**
+   * Insert these objects (one `change()`, one undo step); the host then closes the gallery. `edit`: the last
+   * one is a text box to type into at once (S's callouts).
+   */
+  onInsert(objects: SlideObject[], opts?: { edit?: boolean }): void;
 }
 
 const LEGACY_SHAPES = [
@@ -85,7 +92,11 @@ export function LegacyShapeGallery({ onInsert }: GalleryProps) {
 export function galleryFor(id: InsertKindId, props: GalleryProps): ReactNode | undefined {
   switch (id) {
     case 'shape':
-      return <LegacyShapeGallery {...props} />;
+      return props.tools.shapes ? <ShapeInsertGallery {...props} /> : <LegacyShapeGallery {...props} />;
+    case 'line':
+      return props.tools.shapes ? <ShapeInsertGallery {...props} row="lines" /> : undefined;
+    case 'progress':
+      return props.tools.shapes ? <ProgressGallery {...props} /> : undefined;
     case 'table':
       return <TableGallery theme={props.theme} onInsert={(t) => props.onInsert([t])} />;
     default:

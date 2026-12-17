@@ -1,0 +1,741 @@
+import type { ImageObject, ShapeObject, SlideObject, Theme } from '@ordo/domain';
+import { PRESET_GEOMS, pathData, presetGeometry } from '@ordo/renderer/geom/index.ts';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '../../components/Icons.tsx';
+import { isCoarsePointer, useCoarsePointer } from '../../components/pointer.ts';
+import { selectObject, useEditor } from './editorStore.ts';
+import { useEditorTools } from './editorTools.ts';
+import { GRID_KEYS, gridMove, InsertPopover } from './InsertPopover.tsx';
+import { createFrameWriter, setPreviewOverride } from './lockedWrite.ts';
+import { type ObjectBarContext, registerBarAction } from './objectBars.ts';
+import {
+  canMaskWith,
+  newArrow,
+  newCalloutPair,
+  newPresetShape,
+  newProgressBar,
+  PREFIX_MAX,
+  PROGRESS_MAX,
+  withAdj,
+  withAdjPairs,
+  withFlip,
+  withMask,
+  withPreset,
+} from './ops/shapes.ts';
+import { adjLabel } from './shapeAdjLabels.ts';
+import {
+  allShapes,
+  allShapesCount,
+  isLinePreset,
+  LINE_TILES,
+  SHAPE_ROWS,
+  type ShapeTileId,
+  searchShapes,
+  shapeLabel,
+  WITH_TEXT,
+} from './shapeCatalog.ts';
+import { adjValue, effectiveAdj, shapeHandles } from './shapeHandles.ts';
+import { type InsertColours, pushRecent, readRecents, SHAPE_FALLBACK } from './shapeInsert.ts';
+
+/*
+ * Track S's views (design-editor-tools §3.2, §3.5): the shape gallery (curated rows, All shapes, search,
+ * recents, a caption strip naming the focused or pressed tile, long-press names without inserting), its three
+ * uses (insert, Change shape, Crop to shape), the progress bar's two-number gallery, the Object panel's
+ * Shape name + Change shape + Adjust sliders, the Arrange flips, and the shape bar's Change shape action.
+ * Every write goes through the lock read at call time (`lockedWrite`, frame writers for sliders), slider drags
+ * coalesce on `geom:${id}:adj`, and hover previews (desktop, Change shape only) go through the editor's
+ * previewOverride seam, never the draft.
+ */
+
+const WHITE = { r: 255, g: 255, b: 255, a: 1 };
+/** A press at least this long names a tile without inserting it (§3.2). */
+export const LONG_PRESS_MS = 450;
+/** Tiles per row of the gallery's grid (arrow keys move by row). */
+const COLS = 8;
+const HOVER_MS = 80;
+
+// ---- tile icons ------------------------------------------------------------------------------------------
+
+const iconMemo = new Map<string, { fill: string; stroke: string }>();
+
+/** A preset's outline as SVG path data, at a 36 x 36 (or 36 x 24) box, memoised. */
+function presetIcon(id: string): { fill: string; stroke: string } {
+  const hit = iconMemo.get(id);
+  if (hit) return hit;
+  const tall = PRESET_GEOMS.has(id) && !isLinePreset(id);
+  const w = 32;
+  const h = tall ? 32 : 22;
+  const built = presetGeometry(id, w, h);
+  const fill: string[] = [];
+  const stroke: string[] = [];
+  for (const p of built?.paths ?? []) {
+    const d = pathData(p, 2);
+    if (p.fill !== 'none') fill.push(d);
+    if (p.stroke) stroke.push(d);
+  }
+  const out = { fill: fill.join(' '), stroke: stroke.join(' ') };
+  if (iconMemo.size > 400) iconMemo.clear();
+  iconMemo.set(id, out);
+  return out;
+}
+
+/** A gallery tile's picture: the preset's outline, or a line with its heads. */
+export function ShapeIcon({ id, size = 28 }: { id: ShapeTileId; size?: number }) {
+  if ((LINE_TILES as readonly string[]).includes(id)) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden="true">
+        <line x1="5" y1="30" x2="31" y2="6" stroke="currentColor" strokeWidth="2.5" />
+        {id !== 'line' && <path d="M31 6 L22 9 L28 15 Z" fill="currentColor" />}
+        {id === 'doubleArrow' && <path d="M5 30 L14 27 L8 21 Z" fill="currentColor" />}
+      </svg>
+    );
+  }
+  const { fill, stroke } = presetIcon(id);
+  const line = isLinePreset(id);
+  const tall = !line;
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden="true">
+      <g transform={`translate(2 ${tall ? 2 : 7})`}>
+        {fill && <path d={fill} fill="currentColor" fillOpacity={0.55} fillRule="evenodd" />}
+        {stroke && <path d={stroke} fill="none" stroke="currentColor" strokeWidth={line ? 2.2 : 1.4} />}
+      </g>
+    </svg>
+  );
+}
+
+/**
+ * A tile press on a touch screen: a press shorter than LONG_PRESS_MS is a tap (it picks the tile); a longer
+ * one only names it in the caption (§3.2). A mouse click never calls `down`, so it is always a tap.
+ */
+export function longPress(ms: number = LONG_PRESS_MS, clock: () => number = () => Date.now()) {
+  let start: number | undefined;
+  return {
+    down() {
+      start = clock();
+    },
+    cancel() {
+      start = undefined;
+    },
+    /** At the click: whether it was a tap (pick) rather than a long press (name only). */
+    tap(): boolean {
+      const s = start;
+      start = undefined;
+      return s === undefined || clock() - s < ms;
+    },
+  };
+}
+
+// ---- the gallery -----------------------------------------------------------------------------------------
+
+export type ShapeGalleryMode = 'insert' | 'change' | 'mask';
+
+export interface ShapeGalleryProps {
+  readonly mode: ShapeGalleryMode;
+  /** A tile was chosen (mask: undefined = None). */
+  onPick(id: ShapeTileId | undefined): void;
+  /** Hover preview on a fine pointer (change); undefined ends it. */
+  onPreview?(id: ShapeTileId | undefined): void;
+  /** The current shape (pressed tile). */
+  readonly current?: ShapeTileId;
+  /** Open scrolled to this row (Line/Arrow → 'lines'). */
+  readonly row?: 'lines';
+  readonly disabled?: boolean;
+}
+
+type Section = { id: string; label: string; tiles: readonly ShapeTileId[] };
+
+const allowed = (mode: ShapeGalleryMode) => (id: ShapeTileId) =>
+  mode !== 'mask' || ((LINE_TILES as readonly string[]).includes(id) ? false : canMaskWith(id));
+
+/**
+ * The shape gallery (§3.2): headings always visible, tiles 44 px at least, arrow keys move through every tile
+ * shown, Enter or a click picks; on a fine pointer the first tile takes focus on open and typing a letter
+ * moves to Search; on a coarse pointer nothing takes focus (the keyboard would cover the gallery) and a long
+ * press names a tile without picking it. `All shapes (187) >` replaces the content with every preset in
+ * PowerPoint's nine categories (Back returns).
+ */
+export function ShapeGallery({ mode, onPick, onPreview, current, row, disabled }: ShapeGalleryProps) {
+  const coarse = useCoarsePointer();
+  const [query, setQuery] = useState('');
+  const [all, setAll] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [at, setAt] = useState(0);
+  const [recents] = useState(() => (mode === 'insert' ? readRecents() : []));
+  const tiles = useRef<(HTMLButtonElement | null)[]>([]);
+  const search = useRef<HTMLInputElement>(null);
+  const press = useRef(longPress());
+  const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const rowRefs = useRef(new Map<string, HTMLElement>());
+  const sections: Section[] = useMemo(() => {
+    const ok = allowed(mode);
+    if (query.trim()) return [{ id: 'results', label: 'Results', tiles: searchShapes(query).filter(ok) }];
+    if (all) return allShapes().map((c) => ({ id: c.id, label: c.label, tiles: c.tiles.filter(ok) }));
+    const rows: Section[] = SHAPE_ROWS.filter((r) => mode !== 'mask' || r.id !== 'lines').map((r) => ({
+      id: r.id,
+      label: r.label,
+      tiles: r.tiles.filter(ok),
+    }));
+    return recents.length ? [{ id: 'recent', label: 'Recent', tiles: recents.filter(ok) }, ...rows] : rows;
+  }, [query, all, mode, recents]);
+  const flat = sections.flatMap((s) => s.tiles);
+
+  // Open: the first tile (or Line/Arrow's row) takes focus on a fine pointer; scrolled to the row either way.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on open and view change only
+  useEffect(() => {
+    if (row) rowRefs.current.get(row)?.scrollIntoView?.({ block: 'start' });
+    if (isCoarsePointer()) return;
+    const first = row ? flat.indexOf(SHAPE_ROWS.find((r) => r.id === row)?.tiles[0] ?? '') : 0;
+    const i = Math.max(0, first);
+    setAt(i);
+    tiles.current[i]?.focus();
+  }, [all]);
+  useEffect(
+    () => () => {
+      if (hover.current) clearTimeout(hover.current);
+    },
+    [],
+  );
+
+  const endPreview = () => {
+    if (hover.current) clearTimeout(hover.current);
+    hover.current = undefined;
+    onPreview?.(undefined);
+  };
+  const pick = (id: ShapeTileId | undefined) => {
+    endPreview();
+    if (!disabled) onPick(id);
+  };
+  let n = -1;
+  return (
+    <div className="ins-gallery shp-gallery" data-gallery={mode === 'insert' ? 'shape' : `shape-${mode}`}>
+      <div className="shp-head">
+        {all && !query && (
+          <button type="button" className="small ghost ins-back" onClick={() => setAll(false)}>
+            <Icon name="chevronLeft" size={14} />
+            Back
+          </button>
+        )}
+        <input
+          ref={search}
+          type="search"
+          className="shp-search"
+          placeholder="Search shapes"
+          aria-label="Search shapes"
+          value={query}
+          maxLength={40}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setAt(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' && flat.length) {
+              e.preventDefault();
+              tiles.current[0]?.focus();
+            }
+          }}
+        />
+      </div>
+      <div
+        className="shp-body"
+        role="grid"
+        aria-label={mode === 'mask' ? 'Crop to shape' : mode === 'change' ? 'Change shape' : 'Shapes'}
+        onMouseLeave={endPreview}
+        onKeyDown={(e) => {
+          if (GRID_KEYS.has(e.key)) {
+            e.preventDefault();
+            const next = gridMove(at, e.key, COLS, flat.length);
+            setAt(next);
+            tiles.current[next]?.focus();
+            return;
+          }
+          // Typing a letter searches (desktop: the first tile has the focus).
+          if (e.key.length === 1 && /[a-z0-9]/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            setQuery(query + e.key);
+            search.current?.focus();
+          }
+        }}
+      >
+        {mode === 'mask' && (
+          <div className="shp-row" role="row">
+            <button
+              type="button"
+              role="gridcell"
+              className={`shp-tile shp-none${current === undefined ? ' on' : ''}`}
+              data-shape-tile="none"
+              aria-label="No shape (uncropped)"
+              aria-pressed={current === undefined}
+              disabled={disabled}
+              onClick={() => pick(undefined)}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        )}
+        {sections.map((s) => (
+          <div
+            key={s.id}
+            className="shp-section"
+            ref={(el) => {
+              if (el) rowRefs.current.set(s.id, el);
+              else rowRefs.current.delete(s.id);
+            }}
+          >
+            <div className="shp-row-label">{s.label}</div>
+            <div className="shp-row" role="row">
+              {s.tiles.length === 0 && <span className="muted small">No shapes match.</span>}
+              {s.tiles.map((id) => {
+                n++;
+                const i = n;
+                const name = shapeLabel(id);
+                return (
+                  <button
+                    key={`${s.id}:${id}`}
+                    ref={(el) => {
+                      tiles.current[i] = el;
+                    }}
+                    type="button"
+                    role="gridcell"
+                    tabIndex={i === at ? 0 : -1}
+                    className={`shp-tile${current === id ? ' on' : ''}`}
+                    data-shape-tile={id}
+                    aria-label={name}
+                    aria-pressed={mode === 'insert' ? undefined : current === id}
+                    title={coarse ? undefined : name}
+                    disabled={disabled}
+                    onFocus={() => {
+                      setAt(i);
+                      setCaption(name);
+                    }}
+                    onMouseEnter={() => {
+                      if (!onPreview || coarse || disabled) return;
+                      if (hover.current) clearTimeout(hover.current);
+                      hover.current = setTimeout(() => onPreview(id), HOVER_MS);
+                    }}
+                    onPointerDown={(e) => {
+                      if (e.pointerType === 'mouse') return;
+                      setCaption(name);
+                      press.current.down();
+                    }}
+                    onPointerCancel={() => press.current.cancel()}
+                    onContextMenu={(e) => {
+                      // A long press on a touch screen opens the context menu: it names, never inserts.
+                      if (coarse) e.preventDefault();
+                    }}
+                    onClick={() => {
+                      if (press.current.tap()) pick(id);
+                    }}
+                  >
+                    <ShapeIcon id={id} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="shp-foot">
+        <span className="shp-caption" aria-live="polite" data-shape-caption>
+          {caption || (coarse ? 'Tap a shape; hold to see its name' : '')}
+        </span>
+        {!all && !query && (
+          <button type="button" className="small ghost shp-all" onClick={() => setAll(true)}>
+            All shapes ({allShapesCount()})
+            <Icon name="chevronRight" size={14} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---- insert galleries ------------------------------------------------------------------------------------
+
+export interface ShapeInsertProps {
+  readonly theme: Theme;
+  readonly colours?: InsertColours;
+  /** Insert these (one `change()`); `edit`: the last is a text box to type into (callouts). */
+  onInsert(objects: SlideObject[], opts?: { edit?: boolean }): void;
+  readonly row?: 'lines';
+}
+
+const AT = { cx: 960, cy: 540 };
+
+/** The objects a shape tile inserts: a callout or banner with its words, a line, or a filled shape. */
+export function shapeInsert(
+  theme: Theme,
+  id: ShapeTileId,
+  colours: InsertColours | undefined,
+): { objects: SlideObject[]; edit: boolean } {
+  const fill = colours?.fill ?? SHAPE_FALLBACK;
+  const line = colours?.line ?? WHITE;
+  if (WITH_TEXT.has(id)) return { objects: newCalloutPair(theme, id, AT, fill), edit: true };
+  if (id === 'line' || id === 'arrow' || id === 'doubleArrow')
+    return { objects: [newArrow(id === 'doubleArrow' ? 'double' : id, AT, line)], edit: false };
+  return { objects: [newPresetShape(id, AT, isLinePreset(id) ? line : fill)], edit: false };
+}
+
+/** Shape v and Line/Arrow v: the gallery; a tile inserts once and the host closes the gallery (P3). */
+export function ShapeInsertGallery({ theme, colours, onInsert, row }: ShapeInsertProps) {
+  const done = useRef(false);
+  return (
+    <ShapeGallery
+      mode="insert"
+      row={row}
+      onPick={(id) => {
+        if (!id || done.current) return;
+        done.current = true;
+        pushRecent(id);
+        const { objects, edit } = shapeInsert(theme, id, colours);
+        onInsert(objects, { edit });
+      }}
+    />
+  );
+}
+
+/** A number typed in a field: finite, 0 to PROGRESS_MAX, else undefined. */
+export function amountOf(s: string): number | undefined {
+  const v = Number(String(s).replace(/[,\s]/g, '').slice(0, 20));
+  return Number.isFinite(v) && v >= 0 && v <= PROGRESS_MAX ? v : undefined;
+}
+
+/** Progress v (§3.5): Goal and Raised (and a prefix such as "$"), then Insert. */
+export function ProgressGallery({ theme, colours, onInsert }: ShapeInsertProps) {
+  const [goal, setGoal] = useState('100000');
+  const [raised, setRaised] = useState('40000');
+  const [prefix, setPrefix] = useState('$');
+  const done = useRef(false);
+  const g = amountOf(goal);
+  const r = amountOf(raised);
+  const why =
+    g === undefined || g <= 0 ? 'Enter a goal above 0' : r === undefined ? 'Enter the amount raised' : '';
+  const insert = () => {
+    if (why || done.current || g === undefined || r === undefined) return;
+    done.current = true;
+    onInsert(newProgressBar(theme, g, r, prefix, AT, colours?.fill ?? SHAPE_FALLBACK, colours?.ink ?? WHITE));
+  };
+  return (
+    <form
+      className="ins-gallery prog-gallery"
+      data-gallery="progress"
+      onSubmit={(e) => {
+        e.preventDefault();
+        insert();
+      }}
+    >
+      <label className="prog-field">
+        <span>Goal</span>
+        <input inputMode="decimal" value={goal} maxLength={20} onChange={(e) => setGoal(e.target.value)} />
+      </label>
+      <label className="prog-field">
+        <span>Raised</span>
+        <input
+          inputMode="decimal"
+          value={raised}
+          maxLength={20}
+          onChange={(e) => setRaised(e.target.value)}
+        />
+      </label>
+      <label className="prog-field">
+        <span>Before numbers</span>
+        <input value={prefix} maxLength={PREFIX_MAX} onChange={(e) => setPrefix(e.target.value)} />
+      </label>
+      <span className="muted small" role="status">
+        {why || 'A bar, its fill and a label: edit the label and drag the fill to update it later.'}
+      </span>
+      <button type="submit" className="small primary" disabled={!!why}>
+        Insert progress bar
+      </button>
+    </form>
+  );
+}
+
+// ---- Change shape and Crop to shape ----------------------------------------------------------------------
+
+/** The current tile of a shape: its preset, else its legacy kind (a legacy line with heads: Arrow). */
+export function currentTile(o: ShapeObject): ShapeTileId | undefined {
+  if (o.geom?.preset) return o.geom.preset;
+  if (o.geom?.paths?.length || o.geom?.ref) return undefined;
+  if (o.shape === 'line')
+    return o.ends?.head && o.ends.tail ? 'doubleArrow' : o.ends?.tail ? 'arrow' : 'line';
+  return o.shape;
+}
+
+/** A button that opens a style gallery (stays open on touch, closes on a desktop click, §P3). */
+function GalleryButton(props: {
+  label: string;
+  className?: string;
+  disabled?: boolean;
+  dataAttr: string;
+  children: (close: () => void) => ReactNode;
+  onClose?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    props.onClose?.();
+  };
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className={props.className ?? 'small'}
+        disabled={props.disabled}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-shape-action={props.dataAttr}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        {props.label}
+        <Icon name="chevronDown" size={12} />
+      </button>
+      <InsertPopover
+        anchor={btn}
+        open={open && !props.disabled}
+        onClose={close}
+        label={props.label}
+        width={420}
+      >
+        {props.children(close)}
+      </InsertPopover>
+    </>
+  );
+}
+
+/**
+ * Change shape v (bar and panel): the shape gallery over a shape; a tile writes `withPreset` (one undo step);
+ * on a fine pointer, resting on a tile previews it on the canvas (never the draft).
+ */
+export function ChangeShapeButton(props: {
+  o: ShapeObject;
+  slideId: string;
+  disabled: boolean;
+  write: (fn: (x: SlideObject) => SlideObject) => void;
+  className?: string;
+}) {
+  const { o, slideId } = props;
+  const tools = useEditorTools();
+  const preview = (id: ShapeTileId | undefined) =>
+    setPreviewOverride(id ? { slideId, id: o.id, object: withPreset(o, id) } : undefined, tools.insert);
+  return (
+    <GalleryButton
+      label="Change shape"
+      className={props.className}
+      disabled={props.disabled}
+      dataAttr="change-shape"
+      onClose={() => preview(undefined)}
+    >
+      {(close) => (
+        <ShapeGallery
+          mode="change"
+          current={currentTile(o)}
+          disabled={props.disabled}
+          onPreview={preview}
+          onPick={(id) => {
+            if (!id) return;
+            props.write((x) => (x.type === 'shape' ? withPreset(x, id) : x));
+            if (!isCoarsePointer()) close();
+          }}
+        />
+      )}
+    </GalleryButton>
+  );
+}
+
+/** Crop to shape v (picture section and bar): the closed shapes, None first; no hover preview (pixels). */
+export function CropToShapeButton(props: {
+  o: ImageObject;
+  disabled: boolean;
+  write: (fn: (x: SlideObject) => SlideObject) => void;
+  className?: string;
+}) {
+  const { o } = props;
+  return (
+    <GalleryButton
+      label="Crop to shape"
+      className={props.className}
+      disabled={props.disabled}
+      dataAttr="crop-to-shape"
+    >
+      {(close) => (
+        <ShapeGallery
+          mode="mask"
+          current={o.mask?.preset}
+          disabled={props.disabled}
+          onPick={(id) => {
+            props.write((x) => (x.type === 'image' ? withMask(x, id) : x));
+            if (!isCoarsePointer()) close();
+          }}
+        />
+      )}
+    </GalleryButton>
+  );
+}
+
+// ---- panel: shape name, Change shape, Adjust -------------------------------------------------------------
+
+/** An adjust slider's readout: an angle in degrees, else a share of the shape (1/100,000 → %). */
+function readout(axis: string, v: number): string {
+  return axis === 'ang' ? `${Math.round(v / 60_000)}°` : `${Math.round(v / 1000)}%`;
+}
+
+/** The text box placed on a callout (its centre inside the shape's box), topmost first. */
+export function calloutWords(objects: readonly SlideObject[], shape: ShapeObject): SlideObject | undefined {
+  const b = shape.box;
+  return [...objects]
+    .reverse()
+    .find(
+      (o) =>
+        o.type === 'text' &&
+        o.box.x + o.box.w / 2 >= b.x &&
+        o.box.x + o.box.w / 2 <= b.x + b.w &&
+        o.box.y + o.box.h / 2 >= b.y &&
+        o.box.y + o.box.h / 2 <= b.y + b.h,
+    );
+}
+
+/**
+ * The Shape section's geometry with track S on (§3.2): the shape's name with `Change shape`, then Adjust: one
+ * slider per adjust value a handle moves and the label table names (others are never shown). A slider drag is
+ * one undo step (`geom:${id}:adj`) and one write per frame, read against the lock when it runs.
+ */
+export function ShapeGeometryEditor(props: {
+  o: ShapeObject;
+  disabled: boolean;
+  set: (fn: (x: SlideObject) => SlideObject, key?: string) => void;
+}) {
+  const { o, disabled, set } = props;
+  const slideId = useEditor((s) => s.slideId) ?? '';
+  const objects = useEditor((s) => {
+    const sl = s.draft?.sections.flatMap((x) => x.slides).find((x) => x.id === s.slideId);
+    return sl?.objects;
+  });
+  const preset = o.geom?.preset;
+  const pairs = effectiveAdj(o.geom);
+  const handles = preset ? shapeHandles(preset, o.box.w, o.box.h, pairs) : [];
+  const refs = handles
+    .flatMap((h) => h.refs)
+    .filter((r, i, all) => all.findIndex((x) => x.name === r.name) === i && !!adjLabel(preset, r.name));
+  // The panel's setter as it is now (it reads the lock when it runs); one writer per object.
+  const setNow = useRef(set);
+  setNow.current = set;
+  const writer = useMemo(
+    () =>
+      createFrameWriter<{ name: string; v: number; id: string }>(({ name, v, id }) =>
+        setNow.current((x) => (x.type === 'shape' ? withAdj(x, name, v) : x), `geom:${id}:adj`),
+      ),
+    [],
+  );
+  useEffect(() => () => writer.dispose(), [writer]);
+  const custom = !preset && (o.geom?.paths?.length || o.geom?.ref);
+  const name = custom ? 'Freeform' : shapeLabel(currentTile(o) ?? o.shape);
+  const words = preset && WITH_TEXT.has(preset) && objects ? calloutWords(objects, o) : undefined;
+  return (
+    <div className="col shp-geom" style={{ gap: 6 }} data-shape-geom-edit>
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <span className="grow" data-shape-name>
+          {name}
+        </span>
+        <ChangeShapeButton o={o} slideId={slideId} disabled={disabled} write={(fn) => set(fn)} />
+      </div>
+      {refs.length > 0 && (
+        <div className="col" style={{ gap: 4 }} role="group" aria-label="Adjust" data-shape-adjust>
+          <span className="small muted">Adjust</span>
+          {refs.map((r) => {
+            const v = adjValue(preset!, o.box.w, o.box.h, pairs, r.name);
+            const label = adjLabel(preset, r.name)!;
+            return (
+              <label key={r.name} className="shp-adj" data-adj-slider={r.name}>
+                <span className="small">{label}</span>
+                <input
+                  type="range"
+                  aria-label={label}
+                  min={Math.ceil(r.lo)}
+                  max={Math.floor(r.hi)}
+                  step={1}
+                  value={Math.round(Math.min(r.hi, Math.max(r.lo, v)))}
+                  disabled={disabled}
+                  onChange={(e) => writer.push({ name: r.name, v: Number(e.target.value), id: o.id })}
+                  onPointerUp={() => writer.flush()}
+                  onKeyUp={() => writer.flush()}
+                  onBlur={() => writer.flush()}
+                />
+                <span className="small mono shp-readout">{readout(r.axis, v)}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+      {words && (
+        <div className="row small" style={{ gap: 8, alignItems: 'center' }} data-callout-words>
+          <span className="grow muted">Words are a separate text box</span>
+          <button type="button" className="small" onClick={() => selectObject(words.id)}>
+            Select
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Arrange: Flip horizontal and Flip vertical for shapes and pictures (§3.2: orientation, not an effect). */
+export function FlipButtons(props: {
+  o: SlideObject;
+  disabled: boolean;
+  set: (fn: (x: SlideObject) => SlideObject) => void;
+}) {
+  const { o } = props;
+  if (o.type !== 'shape' && o.type !== 'image') return null;
+  return (
+    <div className="row wrap shp-flips" role="group" aria-label="Flip" data-arrange-flip>
+      <button
+        type="button"
+        className={o.flipH ? 'small on' : 'small'}
+        aria-pressed={!!o.flipH}
+        disabled={props.disabled}
+        onClick={() => props.set((x) => withFlip(x, 'h'))}
+      >
+        Flip horizontal
+      </button>
+      <button
+        type="button"
+        className={o.flipV ? 'small on' : 'small'}
+        aria-pressed={!!o.flipV}
+        disabled={props.disabled}
+        onClick={() => props.set((x) => withFlip(x, 'v'))}
+      >
+        Flip vertical
+      </button>
+    </div>
+  );
+}
+
+// ---- floating bar ----------------------------------------------------------------------------------------
+
+/** The shape bar's first action with S on: Change shape v (replaces the legacy select and the name pill). */
+export function ShapeBarChangeShape({ o, off, setObj, slideId }: ObjectBarContext) {
+  if (o.type !== 'shape') return null;
+  return (
+    <ChangeShapeButton
+      o={o}
+      slideId={slideId}
+      disabled={off}
+      className="small ghost"
+      write={(fn) => setObj(fn)}
+    />
+  );
+}
+
+/** The picture bar's Crop to shape v (a bar slot after Crop; pictures, not videos). */
+function PictureBarCropToShape({ o, off, setObj }: ObjectBarContext) {
+  const tools = useEditorTools();
+  if (!tools.shapes || o.type !== 'image' || o.play) return null;
+  return <CropToShapeButton o={o} disabled={off} className="small ghost" write={(fn) => setObj(fn)} />;
+}
+
+registerBarAction({ id: 'crop-to-shape', kind: 'picture', order: 100, Component: PictureBarCropToShape });
+
+/** Adjust pairs from a canvas handle drag, written through `withAdjPairs` (exported for SlideCanvas). */
+export { withAdjPairs };

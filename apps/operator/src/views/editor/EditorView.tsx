@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { FindReplaceDialog } from './FindReplaceDialog.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { ErrorBoundary, PaneError } from '../../components/ErrorBoundary.tsx';
-import { DeckSwatchesSource, type SwatchSource } from '../../components/deckSwatches.ts';
+import { DeckSwatchesSource, deckColors, type SwatchSource } from '../../components/deckSwatches.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { installKeepVisible } from '../../components/keepVisible.ts';
 import { Menu } from '../../components/Menu.tsx';
@@ -104,6 +104,7 @@ import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
 import { type InsertKindId, insertBlocked, insertFocusSection, paletteEntries } from './insertKinds.ts';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
+import { insertBackground, insertColours, swatchUses } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 
@@ -788,7 +789,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       readOnly: readOnlyNow.current || useEditor.getState().liveLocked,
       slide: currentSlide(),
     });
-  const insertObjects = (objs: SlideObject[]) => {
+  const insertObjects = (objs: SlideObject[], opts?: { edit?: boolean }) => {
     const sl = currentSlide();
     const first = objs[0];
     if (!sl || !first || insertWhyNow()) return;
@@ -805,7 +806,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     if (done.stageChanged) setStageNote(Date.now());
     const last = placed[placed.length - 1]!;
     if (coarse) focusSectionSoon(insertFocusSection(last));
-    else if (last.type === 'text' && placed.length === 1)
+    else if (last.type === 'text' && (placed.length === 1 || opts?.edit))
       startInlineEditing(last.id, { start: 0, end: last.text.length });
   };
   const insertAction = (kind: InsertKindId) => {
@@ -921,9 +922,14 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               setInsertPanel(undefined);
               insertAction(k);
             }}
-            onInsert={(objs) => {
+            colours={
+              tools.shapes && insertPanel && slide
+                ? insertColours(swatchUses(deckColors(p, theme)), insertBackground(p, slide))
+                : undefined
+            }
+            onInsert={(objs, _kind, opts) => {
               setInsertPanel(undefined);
-              insertObjects(objs);
+              insertObjects(objs, opts);
             }}
           />
         </InsertPopover>
@@ -1153,7 +1159,12 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               blocked={insertWhy}
               backgroundDisabled={readOnly || !slide}
               onAction={insertAction}
-              onInsert={(objs) => insertObjects(objs)}
+              colours={() =>
+                tools.shapes && slide
+                  ? insertColours(swatchUses(deckColors(p, theme)), insertBackground(p, slide))
+                  : undefined
+              }
+              onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
               onBackground={() => setBgPick(true)}
             />
           )}
@@ -1540,6 +1551,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                       openContextMenu(
                         e,
                         buildCanvasContextMenu({
+                          shapes: tools.shapes,
                           p,
                           slide,
                           theme,
