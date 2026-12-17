@@ -55,7 +55,7 @@ describe('switches (editorTools.ts)', () => {
 });
 
 describe('ops/insert.ts stubs', () => {
-  it('every W/S/E op throws "not built" until its track builds it', () => {
+  it('every W/S/E op throws "not built" until its track builds it (S: built)', () => {
     expect(Object.keys(INSERT_OPS).sort()).toEqual(
       [
         'newArrow',
@@ -70,8 +70,19 @@ describe('ops/insert.ts stubs', () => {
         'withWarp',
       ].sort(),
     );
+    // Track S built its ops (ops/shapes.ts, test/shapeTools.test.ts); W's and E's stay stubs until theirs.
+    const built = [
+      'newArrow',
+      'newCalloutPair',
+      'newPresetShape',
+      'newProgressBar',
+      'withAdj',
+      'withMask',
+      'withPreset',
+    ];
     for (const [name, fn] of Object.entries(INSERT_OPS))
-      expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
+      if (!built.includes(name))
+        expect(() => (fn as (...a: unknown[]) => unknown)(), name).toThrow(NOT_BUILT);
   });
 });
 
