@@ -110,9 +110,11 @@ interface RowProps {
   disabled: boolean;
   set: Setter;
   bg: InsertBackground;
+  /** After a tile is picked (the bar's popover closes on a click, as menus do on desktop, P3). */
+  picked?: () => void;
 }
 
-function ShadowRow({ o, slideId, disabled, set }: RowProps) {
+function ShadowRow({ o, slideId, disabled, set, picked }: RowProps) {
   const tools = useEditorTools();
   const preview = previewer(o, slideId, 'shadow', tools.insert);
   return (
@@ -127,13 +129,14 @@ function ShadowRow({ o, slideId, disabled, set }: RowProps) {
       onPick={(t) => {
         setPreviewOverride(undefined);
         writeFx(set, 'shadow', t ? SHADOW_TILES[t] : undefined);
+        picked?.();
       }}
       onPreview={preview && ((t) => preview(t ? SHADOW_TILES[t] : undefined))}
     />
   );
 }
 
-function GlowRow({ o, slideId, disabled, set, bg }: RowProps) {
+function GlowRow({ o, slideId, disabled, set, bg, picked }: RowProps) {
   const tools = useEditorTools();
   if (o.type !== 'shape') return null;
   const preview = previewer(o, slideId, 'glow', tools.insert);
@@ -152,6 +155,7 @@ function GlowRow({ o, slideId, disabled, set, bg }: RowProps) {
         onPick={(t) => {
           setPreviewOverride(undefined);
           writeFx(set, 'glow', t ? glowAt(t) : undefined);
+          picked?.();
         }}
         onPreview={preview && ((t) => preview(t ? glowAt(t) : undefined))}
       />
@@ -169,7 +173,7 @@ function GlowRow({ o, slideId, disabled, set, bg }: RowProps) {
   );
 }
 
-function SoftEdgeRow({ o, slideId, disabled, set }: RowProps) {
+function SoftEdgeRow({ o, slideId, disabled, set, picked }: RowProps) {
   const tools = useEditorTools();
   const preview = previewer(o, slideId, 'softEdge', tools.insert);
   const px = (t: keyof typeof SOFT_EDGE_TILES) => softEdgePx(o.box as Box, SOFT_EDGE_TILES[t]);
@@ -186,13 +190,14 @@ function SoftEdgeRow({ o, slideId, disabled, set }: RowProps) {
       onPick={(t) => {
         setPreviewOverride(undefined);
         writeFx(set, 'softEdge', t ? px(t) : undefined);
+        picked?.();
       }}
       onPreview={preview && ((t) => preview(t ? px(t) : undefined))}
     />
   );
 }
 
-function ReflectionRow({ o, slideId, disabled, set }: RowProps) {
+function ReflectionRow({ o, slideId, disabled, set, picked }: RowProps) {
   const tools = useEditorTools();
   if (o.type !== 'image') return null;
   const preview = previewer(o, slideId, 'reflection', tools.insert);
@@ -206,6 +211,7 @@ function ReflectionRow({ o, slideId, disabled, set }: RowProps) {
       onPick={(t) => {
         setPreviewOverride(undefined);
         writeFx(set, 'reflection', t ? REFLECTION_ON : undefined);
+        picked?.();
       }}
       onPreview={preview && ((t) => preview(t ? REFLECTION_ON : undefined))}
     />
@@ -563,7 +569,14 @@ export function EffectsBarAction(props: ObjectBarContext & { drawn?: DrawSwitche
   );
   if (!rows.length) return null;
   const o = obj as FxObject;
-  const p: RowProps = { o, slideId, disabled: off, set: setObj, bg: backgroundOf({ slide, draft }) };
+  const p: RowProps = {
+    o,
+    slideId,
+    disabled: off,
+    set: setObj,
+    bg: backgroundOf({ slide, draft }),
+    picked: () => setOpen(false),
+  };
   return (
     <>
       <button
