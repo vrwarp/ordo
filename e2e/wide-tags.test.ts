@@ -64,6 +64,7 @@ describe('O61: the tests that open a 3840 window carry @w3840, and no other test
       'pptx-native.spec.ts :: an imported PowerPoint deck draws like the harness, shows its text everywhere and skips its hidden slide',
       'prerender-moving.spec.ts :: a composite at 3840 prepares its picture away from the asset worker',
       'prerender-moving.spec.ts :: on: a 3840 composite of heavy bent live text is pictured in turns and lets them go',
+      'prerender-moving.spec.ts :: off (?bent=direct): a 3840 composite of heavy bent live text draws it directly, as 0.14.0',
       ...ARMS_3840.map((t) => `prerender.spec.ts :: ${t}`),
       ...ARMS_3840.map((t) => `prerender-lo.spec.ts :: ${t}`),
     ];
