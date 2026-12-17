@@ -23,7 +23,8 @@ import { barActionsFor, registerBarAction } from '../src/views/editor/objectBars
 import { PresetTiles } from '../src/views/editor/PresetTiles.tsx';
 import { TableSizeGrid } from '../src/views/editor/TableInsertPicker.tsx';
 
-const ON = toolsOf({ insert: true });
+// Track I's surfaces alone: W's WordArt entry is pinned in wordartUi.test.ts.
+const ON = toolsOf({ insert: true, wordart: false });
 const OFF = toolsOf({ insert: false });
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const box = { x: 100, y: 100, w: 800, h: 400, rotation: 0 };

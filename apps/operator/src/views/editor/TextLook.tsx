@@ -839,21 +839,23 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               )
             }
           />
-          <Slider
-            label="Corners"
-            value={s.fill?.radius ?? 0}
-            min={0}
-            max={60}
-            unit=" px"
-            disabled={readOnly || !s.fill}
-            onValue={(v) =>
-              style(
-                (st) => (st.fill ? { ...st, fill: { ...st.fill, radius: v } } : st),
-                ['fill'],
-                `style:${o.id}:box`,
-              )
-            }
-          />
+          {s.fill && (
+            <Slider
+              label="Corners"
+              value={s.fill?.radius ?? 0}
+              min={0}
+              max={60}
+              unit=" px"
+              disabled={readOnly}
+              onValue={(v) =>
+                style(
+                  (st) => (st.fill ? { ...st, fill: { ...st.fill, radius: v } } : st),
+                  ['fill'],
+                  `style:${o.id}:box`,
+                )
+              }
+            />
+          )}
         </div>
         <div className="look-option-group">
           <span className="small bold">Glow</span>

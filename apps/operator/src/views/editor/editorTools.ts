@@ -15,7 +15,7 @@ import { createContext, useContext } from 'react';
  * | `EFFECTS_EDIT_ON`   | E     | 0.14.0 shape shadow toggle; no picture or shape effects                    |
  */
 export const INSERT_SURFACE_ON = true;
-export const WORDART_EDIT_ON = false;
+export const WORDART_EDIT_ON = true;
 export const SHAPE_TOOLS_ON = false;
 export const EFFECTS_EDIT_ON = false;
 
