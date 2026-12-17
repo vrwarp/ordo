@@ -27,7 +27,14 @@ const features = (xml: string) =>
 describe('the pictureFx feature family (B5 Part B)', () => {
   it('is registered after the text family, with its features in report order', () => {
     expect(FEATURE_FAMILIES.map((f) => f.key)).toContain('pictureFx');
-    expect(PICTURE_FX_FEATURES).toEqual(['pic:reflection', 'pic:reflection:other', 'pic:innerShdw']);
+    expect(PICTURE_FX_FEATURES).toEqual([
+      'pic:reflection',
+      'pic:reflection:other',
+      'pic:innerShdw',
+      'pic:outerShdw',
+      'pic:outerShdw:other',
+      'pic:softEdge',
+    ]);
     expect(pictureFx.features).toEqual(PICTURE_FX_FEATURES);
   });
 
@@ -52,6 +59,20 @@ describe('the pictureFx feature family (B5 Part B)', () => {
     expect(features(slide(picWith(MIRROR.replace('rotWithShape="0"', 'rotWithShape="1"'), 20)))).toEqual([
       'pic:reflection',
     ]);
+  });
+
+  it('C3 X1: reads the outer shadow (plain or other) and the soft edge of a picture', () => {
+    const SH = '<a:outerShdw blurRad="76200" dist="152400" dir="2700000" rotWithShape="0"/>';
+    expect(features(slide(picWith(SH + '<a:softEdge rad="152400"/>')))).toEqual([
+      'pic:outerShdw',
+      'pic:softEdge',
+    ]);
+    for (const s of [SH.replace('/>', ' sx="90000"/>'), SH.replace('/>', ' ky="600000"/>')])
+      expect(features(slide(picWith(s))), s).toEqual(['pic:outerShdw:other']);
+    // Turned: plain either way (the converter turns the direction); a flipped picture's turning shadow is other.
+    expect(features(slide(picWith(SH, 20)))).toEqual(['pic:outerShdw']);
+    const flipped = picWith(SH.replace(' rotWithShape="0"', '')).replace('<a:xfrm>', '<a:xfrm flipH="1">');
+    expect(features(slide(flipped))).toEqual(['pic:outerShdw:other']);
   });
 
   it("reads pictures only: a shape's reflection or inner shadow is not this family's", () => {
