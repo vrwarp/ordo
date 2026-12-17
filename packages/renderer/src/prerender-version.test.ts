@@ -247,9 +247,20 @@ const RECORDED = {
   // `countStats` nor runs under a holder; what it draws, and how, is unchanged. Then text/pictures.ts
   // `setCloseRefusedPictures` (set only by an output's asset worker, from its switch): a picture the cache refuses is
   // closed after its one copy instead of left to the garbage collector; the same copy is drawn.
-  // Integration c/integrate (same pixels, PRERENDER_VERSION unchanged): tracks H and M merged; the branches' own
-  // recorded values yield to this merged record.
-  digest: 'ceedb2e903a96b136ad8454da887f40f249673e21b597e14e4058eda9a32a871',
+  // C3 X2 (B3a-c1; same pixels while WARP_OUTLINE_ON is off, PRERENDER_VERSION unchanged by owner question 2's
+  // default: key, not version): text/sfnt/glyf.ts reads TrueType outlines; text/fonts.ts re-reads a loaded face's
+  // bytes for them only when a warped object asks (`FontEnv.outlines`, `outlineFor`); text/warp-outline.ts maps a
+  // glyph's points through the warp; text/warp.ts (`makeWarpPainter`) draws a grapheme from its mapped outline only
+  // while the switch is on (the off path's calls are pinned equal to 0.14.0's in warp.outline.test.ts);
+  // `GlyphPainter.plan` takes the layout's environment and `GlyphPainter.variant` joins a picture's key (text/paint.ts,
+  // text/pictures.ts, sprite.ts), '' while off. With the switch on, only a warped text draws differently, and its
+  // drawn part carries `warpDraw: 2` (domain `drawnPart`), so only warped slides' pictures key anew; with it on, a run
+  // drawn wholly from outlines takes its line box's height from its glyphs' own boxes (`outlineInk`); fonts.ts loads
+  // the glyf reader with its first outline read (a dynamic import). Recorded on the track's branch (c/X); the
+  // integrator records the merged digest.
+  // Integration c/integrate (same pixels, PRERENDER_VERSION unchanged): tracks H, M and X merged (X's warp.ts
+  // changes ported onto H's text/warp-core.ts); the branches' own recorded values yield to this merged record.
+  digest: '70cbd22e7251e9b27cbebbbad2d86b088e08502123ff66e6682e0fd5c7513262',
 };
 
 /** The source without comments and layout. */

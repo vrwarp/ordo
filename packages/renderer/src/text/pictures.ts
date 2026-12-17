@@ -520,6 +520,7 @@ function pictureOf(
   env: FontEnv,
   scale: number,
   paint: (c: Ctx2D) => void,
+  variant: string,
 ): boolean {
   const early = aheadOf(ctx);
   if (typeof OffscreenCanvas !== 'function') return early;
@@ -530,7 +531,7 @@ function pictureOf(
   const ox = Math.floor(t.e);
   const oy = Math.floor(t.f);
   if (!Number.isFinite(ox) || !Number.isFinite(oy)) return early;
-  const base = `${drawnKey(o, plan, env)}|${scale}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e - ox} ${t.f - oy}`;
+  const base = `${drawnKey(o, plan, env)}${variant}|${scale}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e - ox} ${t.f - oy}`;
   // The bounds (relative to the whole-pixel origin) are the costly part of a key: memoised by what fixes them.
   let b = boundsMemo.get(base);
   const keyOf = (r: Bounds) => `${base}|${r.x0} ${r.y0} ${r.x1 - r.x0} ${r.y1 - r.y0}`;
@@ -611,7 +612,9 @@ const boundsMemo = new Map<string, Bounds | null>();
 /**
  * Draws `o` (laid out as `plan`, painted by `paint` onto the context it is given) through its picture (see the header),
  * true when done: copied, or on a context of `picturesAhead`, made. False: the caller paints it directly, and the draw
- * is counted as heavy (`noteHeavyDraw`, at `scale` device px a logical px within the context). Never throws.
+ * is counted as heavy (`noteHeavyDraw`, at `scale` device px a logical px within the context). `variant` (the painter's
+ * `GlyphPainter.variant`, C3 X2b) joins the picture's key: a picture drawn in slices never serves an outline draw.
+ * Never throws.
  */
 export function drawPictured(
   ctx: Ctx2D,
@@ -620,10 +623,11 @@ export function drawPictured(
   env: FontEnv,
   scale: number,
   paint: (c: Ctx2D) => void,
+  variant = '',
 ): boolean {
   let done: boolean;
   try {
-    done = pictureOf(ctx, o, plan, env, scale, paint);
+    done = pictureOf(ctx, o, plan, env, scale, paint, variant);
   } catch {
     done = aheadOf(ctx);
   }

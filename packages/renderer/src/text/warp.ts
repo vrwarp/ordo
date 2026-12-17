@@ -1,9 +1,10 @@
+import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { clampWarp } from '../clamp/warp.ts';
 import { buildGeom } from '../geom/path.ts';
 import { useGeomBuilder } from '../geom/textwarp-core.ts';
 import { type GlyphPainter, PLAIN_PAINTER, paintPlan, registerGlyphPainter } from './paint.ts';
-import { makeWarpPainter } from './warp-core.ts';
+import { makeWarpPainter as makeCorePainter } from './warp-core.ts';
 
 /*
  * The WordArt warp painter's glue (B3, spec-b3-wordart §2; track H, C1 headroom): the painter's body is
@@ -28,15 +29,31 @@ export {
 
 useGeomBuilder(buildGeom);
 
-/** The warp glyph painter (kind 'warp'). */
-export const WARP_PAINTER: GlyphPainter = makeWarpPainter({ paintPlan, PLAIN_PAINTER, clampWarp });
+/**
+ * A warp glyph painter (kind 'warp') on this chunk's plain painter, plan and clamp. `outline` (C3 X2, default
+ * `WARP_OUTLINE_ON`; tests inject both ways): glyphs drawn from their mapped outlines where the font environment has
+ * them. Off: exactly 0.14.0's sliced painter.
+ */
+export function makeWarpPainter(opts: { outline?: boolean } = {}): GlyphPainter {
+  return makeCorePainter(
+    { paintPlan, PLAIN_PAINTER, clampWarp },
+    { outline: opts.outline ?? WARP_OUTLINE_ON },
+  );
+}
+
+/** The warp glyph painter (kind 'warp'), outlines as `WARP_OUTLINE_ON`. */
+export const WARP_PAINTER: GlyphPainter = makeWarpPainter();
 
 /**
  * Register the warp painter for the text objects with a warp, while `on` (default `WORDART_ON`): with it off a warp
- * draws flat. Returns its unregistration. Called once when this module is imported; tests pass `on` both ways.
+ * draws flat. Returns its unregistration. Called once when this module is imported; tests pass `on` both ways, and
+ * `painter` (C3 X2: `makeWarpPainter({ outline })`) to inject the outline switch.
  */
-export function registerWarpPainter(on: boolean = WORDART_ON): () => void {
-  return registerGlyphPainter('warp', (o) => on && o.warp !== undefined, WARP_PAINTER);
+export function registerWarpPainter(
+  on: boolean = WORDART_ON,
+  painter: GlyphPainter = WARP_PAINTER,
+): () => void {
+  return registerGlyphPainter('warp', (o) => on && o.warp !== undefined, painter);
 }
 
 registerWarpPainter();

@@ -904,6 +904,43 @@ export function pictureFxDeck(dir: string): string {
   );
 }
 
+// ---- the picture shadow deck (C3 X1) ---------------------------------------------------------------------
+
+/**
+ * C3 X1 (B5-c1): one slide on white with one solid 0x3366aa picture of 6 x 3 in (900 x 450 logical px at (480, 90))
+ * carrying a plain outer shadow (black, alpha 50 %, 12 pt at 45 degrees, blur 6 pt, not turned with the shape) and a
+ * soft edge of 12 pt.
+ */
+export const PICTURE_SHADOW = {
+  box: { x: 480, y: 90, w: 900, h: 450 },
+  color: [0x33, 0x66, 0xaa] as [number, number, number],
+} as const;
+
+/** The picture shadow deck (see `PICTURE_SHADOW`), zipped into `dir`. */
+export function pictureShadowDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const EMU = 6_350;
+  const b = PICTURE_SHADOW.box;
+  const effects =
+    '<a:effectLst><a:outerShdw blurRad="76200" dist="152400" dir="2700000" algn="tl" rotWithShape="0">' +
+    '<a:srgbClr val="000000"><a:alpha val="50000"/></a:srgbClr></a:outerShdw><a:softEdge rad="152400"/></a:effectLst>';
+  const photo = pic({
+    id: 2,
+    x: b.x * EMU,
+    y: b.y * EMU,
+    cx: b.w * EMU,
+    cy: b.h * EMU,
+    rId: 'rIdSh',
+  }).replace('</a:prstGeom></p:spPr>', `</a:prstGeom>${effects}</p:spPr>`);
+  return zip(
+    buildDeck({
+      slides: [{ bg: solidBg('FFFFFF'), shapes: photo, rels: [imageRel('rIdSh', 'sh.png')] }],
+      media: { 'ppt/media/sh.png': solidPng(64, 32, PICTURE_SHADOW.color) },
+    }),
+    join(dir, 'PictureShadow.pptx'),
+  );
+}
+
 // ---- the crowded deck (M9 decorations, decor-render) ----------------------------------------------------
 
 /** The crowded deck's grid: 230 squares in 10 rows of 23 under a title band, in logical px (1920 x 1080). */

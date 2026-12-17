@@ -31,7 +31,12 @@ function serviceWorker(): Plugin {
 }
 
 /** The warp core modules (packages/renderer/src): no runtime import outside the set (track H, C1 headroom). */
-const WARP_CORE = ['geom/textwarps.gen.ts', 'geom/textwarp-core.ts', 'text/warp-core.ts'];
+const WARP_CORE = [
+  'geom/textwarps.gen.ts',
+  'geom/textwarp-core.ts',
+  'text/warp-core.ts',
+  'text/warp-outline.ts',
+];
 
 /** Whether a module id (any OS) is the renderer module `m` (a path under packages/renderer/src). */
 const isRenderer = (id: string, m: string) => id.replaceAll('\\', '/').endsWith(`packages/renderer/src/${m}`);

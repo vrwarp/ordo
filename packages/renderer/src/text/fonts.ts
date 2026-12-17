@@ -1,5 +1,6 @@
 import { DEFAULT_FONT, SCRIPT_FALLBACK_FONTS } from '@ordo/domain';
 
+import type { OutlineFace } from './sfnt/glyf.ts';
 import type { FaceRequest, FontEnv } from './types.ts';
 
 /*
@@ -311,6 +312,49 @@ function report(families: Iterable<Family>): { loaded: number; failed: string[] 
 }
 
 /**
+ * C3 X2b: the bytes of faces kept for their glyph outlines (`FontResolver.outlines`): a face larger than `face` is not
+ * kept (its text draws in slices), and the faces kept stay within `total`, the least recently asked for let go first.
+ */
+export const OUTLINE_BYTES = { face: 16 * 2 ** 20, total: 48 * 2 ** 20 } as const;
+
+/** A face's outlines: being read, read (`face`, `bytes` kept), or none (not TrueType, too large, unavailable). */
+type OutlineEntry = {
+  state: 'loading' | 'ready' | 'none';
+  face?: OutlineFace;
+  bytes: number;
+  promise?: Promise<void>;
+};
+
+/** The parts of a CSS font string (`cssFont`): italic, small caps, weight and the quoted families in order. */
+function fontParts(
+  font: string,
+): { italic: boolean; smallCaps: boolean; weight: number; families: string[] } | undefined {
+  const m = /^(italic )?(small-caps )?(\d+) [\d.]+px (.*)$/.exec(typeof font === 'string' ? font : '');
+  if (!m) return undefined;
+  const families: string[] = [];
+  for (const part of m[4]!.split(',')) {
+    const t = part.trim();
+    families.push(t.startsWith('"') && t.endsWith('"') && t.length >= 2 ? t.slice(1, -1) : t);
+    if (families.length >= 64) break;
+  }
+  return { italic: !!m[1], smallCaps: !!m[2], weight: Number(m[3]), families };
+}
+
+/** Whether a CSS unicode-range ('U+0000-00FF, U+0131, U+4??') covers `cp`; no range covers everything. */
+function inRange(range: string | undefined, cp: number): boolean {
+  if (!range) return true;
+  for (const part of range.split(',').slice(0, 256)) {
+    const t = part.trim().toUpperCase();
+    const m = /^U\+([0-9A-F?]{1,6})(?:-([0-9A-F]{1,6}))?$/.exec(t);
+    if (!m) continue;
+    const lo = Number.parseInt(m[1]!.replace(/\?/g, '0'), 16);
+    const hi = m[2] ? Number.parseInt(m[2], 16) : Number.parseInt(m[1]!.replace(/\?/g, 'F'), 16);
+    if (cp >= lo && cp <= hi) return true;
+  }
+  return false;
+}
+
+/**
  * The drawers' font resolver: registers faces under internal names, retries failed ones and builds font
  * strings from what has loaded. `new FontResolver()` without a host only resolves families announced with
  * `loaded()` (tests, and drawers that register faces themselves).
@@ -327,6 +371,9 @@ export class FontResolver implements FontEnv {
   readonly #blank: string = '';
   /** What the bake profile's `font` looked at since `bakeReset`. */
   #bake: BakeFontReport = bakeState();
+  /** C3 X2b: faces' outlines by face key, least recently asked for first (`OUTLINE_BYTES`). */
+  readonly #outlines = new Map<string, OutlineEntry>();
+  #outlineBytes = 0;
 
   constructor(host?: FontHost, options: FontResolverOptions = {}) {
     this.#host = host;
@@ -486,10 +533,136 @@ export class FontResolver implements FontEnv {
           const own = self.#active(family, scope);
           return own ? !own.substitute : self.metricMatch(family, fallbacks);
         },
+        // Internal names are unique across scopes: the resolver answers for the scope's faces too.
+        outlines: (font: string) => self.outlines(font),
+        outlinesSettled: (font: string) => self.outlinesSettled(font),
+        outlineFor: (font: string, cp: number) => self.outlineFor(font, cp),
       };
       this.#scopes.set(scope, env);
     }
     return env;
+  }
+
+  /** The loaded families a font string names, in its order; undefined at the first name that is none of ours. */
+  #outlineFamilies(
+    font: string,
+  ): { parts: NonNullable<ReturnType<typeof fontParts>>; actives: (Active | undefined)[] } | undefined {
+    const parts = fontParts(font);
+    if (!parts) return undefined;
+    const byName = new Map<string, Active>();
+    for (const fam of this.#families.values())
+      if (fam.active?.files.length) byName.set(fam.active.name, fam.active);
+    return { parts, actives: parts.families.map((n) => byName.get(n)) };
+  }
+
+  /**
+   * C3 X2b: read the TrueType outlines of every face of the loaded families `font` names (each face's bytes read again
+   * through the host, kept within `OUTLINE_BYTES`). Resolves when they are read or known unreadable; never rejects.
+   * Nothing draws waiting for it: a draw before draws slices (`outlineFor` is undefined meanwhile).
+   */
+  async outlines(font: string): Promise<void> {
+    try {
+      const fams = this.#outlineFamilies(font);
+      if (!fams) return;
+      const waits: Promise<void>[] = [];
+      for (const a of fams.actives) for (const f of a?.files ?? []) waits.push(this.#outlineOf(f));
+      await Promise.all(waits);
+    } catch {
+      /* never rejects */
+    }
+  }
+
+  /** Whether every face of the loaded families `font` names has its outlines read or known unreadable. */
+  outlinesSettled(font: string): boolean {
+    const fams = this.#outlineFamilies(font);
+    if (!fams) return true;
+    for (const a of fams.actives)
+      for (const f of a?.files ?? []) {
+        const e = this.#outlines.get(faceKey(f));
+        if (!e || e.state === 'loading') return false;
+      }
+    return true;
+  }
+
+  /**
+   * C3 X2b: the outline glyph drawing `cp` in `font`, synchronously (`FontEnv.outlineFor`): the families are tried in
+   * the string's order as the browser does; the first of ours whose faces of exactly the asked weight and style cover
+   * `cp` (unicode-range and cmap) answers, with outlines read. Undefined when a family that may draw it is not ours (a
+   * system face), would draw it from another weight or style (synthesised), is not settled, or with small caps.
+   */
+  outlineFor(font: string, cp: number): { face: OutlineFace; gid: number } | undefined {
+    try {
+      const fams = this.#outlineFamilies(font);
+      if (!fams || fams.parts.smallCaps || !Number.isInteger(cp)) return undefined;
+      const style = fams.parts.italic ? 'italic' : 'normal';
+      for (const a of fams.actives) {
+        if (!a) return undefined;
+        let other = false;
+        for (const f of a.files) {
+          if (!inRange(f.unicodeRange, cp)) continue;
+          const e = this.#outlines.get(faceKey(f));
+          if (!e || e.state === 'loading') return undefined;
+          const gid = e.face?.glyphId(cp) ?? 0;
+          const exact = f.weight === fams.parts.weight && f.style === style;
+          if (exact && e.face && gid) {
+            // Most recently asked for: last to be let go.
+            this.#outlines.delete(faceKey(f));
+            this.#outlines.set(faceKey(f), e);
+            return { face: e.face, gid };
+          }
+          // A face of the family that may draw it but is not read, or of another weight or style: not ours to draw.
+          if (exact && e.state === 'none') return undefined;
+          if (!exact) other ||= e.state === 'none' || gid > 0;
+        }
+        if (a.files.some((f) => f.weight === fams.parts.weight && f.style === style)) continue;
+        if (other) return undefined;
+      }
+      return undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Bytes of faces kept for outlines (tests). */
+  outlineBytes(): number {
+    return this.#outlineBytes;
+  }
+
+  #outlineOf(f: FontFile): Promise<void> {
+    const key = faceKey(f);
+    const hit = this.#outlines.get(key);
+    if (hit) return hit.promise ?? Promise.resolve();
+    const e: OutlineEntry = { state: 'loading', bytes: 0 };
+    this.#outlines.set(key, e);
+    e.promise = (async () => {
+      try {
+        const host = this.#host;
+        const data = host ? await this.#timed(host.data(f), 'reading the font') : undefined;
+        if (data instanceof ArrayBuffer && data.byteLength <= OUTLINE_BYTES.face) {
+          // The reader is loaded with the first warped object that asks (never on a first load without WordArt).
+          const { outlineFace } = await import('./sfnt/glyf.ts');
+          const face = outlineFace(new Uint8Array(data));
+          if (face) {
+            e.face = face;
+            e.bytes = data.byteLength;
+          }
+        }
+      } catch {
+        /* none */
+      }
+      e.state = e.face ? 'ready' : 'none';
+      delete e.promise;
+      if (this.#outlines.get(key) !== e) return;
+      this.#outlineBytes += e.bytes;
+      // Let the least recently asked for go until the kept bytes are within the total.
+      for (const [k, x] of this.#outlines) {
+        if (this.#outlineBytes <= OUTLINE_BYTES.total) break;
+        if (k === key || x.state === 'loading') continue;
+        this.#outlines.delete(k);
+        this.#outlineBytes -= x.bytes;
+      }
+    })();
+    return e.promise;
   }
 
   #fontIn(req: FaceRequest, scope: string): string {

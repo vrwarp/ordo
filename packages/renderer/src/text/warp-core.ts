@@ -12,7 +12,8 @@ import type {
   paintPlan,
   RectPass,
 } from './paint.ts';
-import type { RichLayout } from './types.ts';
+import type { FontEnv, RichLayout } from './types.ts';
+import { mappedContours, WARP_OUTLINE } from './warp-outline.ts';
 
 /*
  * The self-contained core of the WordArt warp painter (track H, C1 headroom): its body has no runtime import outside
@@ -85,10 +86,17 @@ type WarpPlan = {
   graphemes: number;
   runs: number;
   ink?: { lines: Map<number, LineInk>; areas: AreaBlock[] };
+  /** C3 X2 (`WARP_OUTLINE_ON`, the painter's): glyph outlines where the font environment has them, and the line-box rule. */
+  outline: boolean;
+  /** The font environment the layout was made in (its glyph outlines), when the caller gave it. */
+  env?: FontEnv;
 };
 
-const plans = new WeakMap<PaintPlan, WarpPlan | null>();
-const owners = new WeakMap<PlannedGlyphs | PlannedRect, WarpPlan>();
+/** A painter's plans and the plan of each run and rectangle it draws (one pair per painter: `makeWarpPainter`). */
+type PlanMaps = {
+  plans: WeakMap<PaintPlan, WarpPlan | null>;
+  owners: WeakMap<PlannedGlyphs | PlannedRect, WarpPlan>;
+};
 
 /** The area of each of `lines` visible lines, given `areas` text areas (spec §2.2 "Area dealing"). */
 export function dealAreas(lines: number, areas: number): number[] {
@@ -185,8 +193,15 @@ function fontPx(font: string): number {
 }
 
 /** The warp plan of a paint plan (memoised by the plan, which `paintPlan` memoises by layout and object). */
-function warpPlanOf(o: TextObject, plan: PaintPlan): WarpPlan | null {
+function warpPlanOf(
+  o: TextObject,
+  plan: PaintPlan,
+  { plans, owners }: PlanMaps,
+  outline: boolean,
+  env: FontEnv | undefined,
+): WarpPlan | null {
   const hit = plans.get(plan);
+  if (hit && env) hit.env = env;
   if (hit !== undefined) return hit;
   const w = o.warp;
   const arcs = w ? warpArcs(w.preset, o.box.w, o.box.h, w.adj) : undefined;
@@ -203,7 +218,16 @@ function warpPlanOf(o: TextObject, plan: PaintPlan): WarpPlan | null {
   const order = [...visible].sort((a, b) => a - b);
   const ranks = new Map<number, number>();
   for (const [i, line] of order.entries()) ranks.set(line, i);
-  const wp: WarpPlan = { o, plan, arcs, ranks, graphemes: n, runs: plan.glyphs.length + plan.bullets.length };
+  const wp: WarpPlan = {
+    o,
+    plan,
+    arcs,
+    ranks,
+    graphemes: n,
+    runs: plan.glyphs.length + plan.bullets.length,
+    outline,
+    ...(env ? { env } : {}),
+  };
   for (const g of plan.glyphs) owners.set(g, wp);
   for (const g of plan.bullets) owners.set(g, wp);
   for (const r of plan.highlights) owners.set(r, wp);
@@ -211,6 +235,32 @@ function warpPlanOf(o: TextObject, plan: PaintPlan): WarpPlan | null {
   for (const r of plan.lineMask?.straps ?? []) owners.set(r, wp);
   plans.set(plan, wp);
   return wp;
+}
+
+/**
+ * C3 X2: the ascent and descent (px above and below the baseline) of a run's glyph outlines, when every grapheme of it
+ * that draws ink has one; undefined otherwise (the canvas's ink is used).
+ */
+function outlineInk(wp: WarpPlan, g: PlannedGlyphs, px: number): { asc: number; desc: number } | undefined {
+  const env = wp.env;
+  if (!env?.outlineFor) return undefined;
+  let top = -Infinity;
+  let bottom = Infinity;
+  for (const t of graphemes(g.text)) {
+    if (!t.trim()) continue;
+    const cps = Array.from(t);
+    if (cps.length !== 1) return undefined;
+    const hit = env.outlineFor(g.font, cps[0]!.codePointAt(0)!);
+    const glyph = hit?.face.outline(hit.gid);
+    if (!hit || !glyph) return undefined;
+    if (!glyph.contours.length) continue;
+    const k = px / hit.face.upm;
+    top = Math.max(top, glyph.bbox[3] * k);
+    bottom = Math.min(bottom, glyph.bbox[1] * k);
+  }
+  return Number.isFinite(top) && Number.isFinite(bottom) && top > bottom
+    ? { asc: top, desc: -bottom }
+    : undefined;
 }
 
 /** The lines' and areas' ink, measured once with the context (fonts in logical px; transforms do not matter). */
@@ -225,8 +275,19 @@ function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
       ctx.font = g.font;
       const m = ctx.measureText(g.text);
       const px = fontPx(g.font);
-      const asc = Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0.8 * px;
-      const desc = Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : 0.2 * px;
+      // C3 X2: with the outline path on, a run drawn wholly from outlines takes its height from the glyphs' own boxes
+      // (the ink the outlines draw), not the canvas's rounded ink.
+      const own = wp.outline ? outlineInk(wp, g, px) : undefined;
+      const asc = own
+        ? own.asc
+        : Number.isFinite(m.actualBoundingBoxAscent)
+          ? m.actualBoundingBoxAscent
+          : 0.8 * px;
+      const desc = own
+        ? own.desc
+        : Number.isFinite(m.actualBoundingBoxDescent)
+          ? m.actualBoundingBoxDescent
+          : 0.2 * px;
       const l = Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0;
       const r = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width;
       const a = acc.get(g.line) ?? {
@@ -608,6 +669,11 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const eps = SEAM_PX / scale;
   const { top, bottom } = bandOf(map);
   const pad = (bottom - top) * 0.5 + 2;
+  // C3 X2b: the run's share of the object's mapped outline points (`WARP_OUTLINE.pointsPerObject`).
+  const outlines =
+    wp.outline && wp.env?.outlineFor && !map.path && pass !== 'bullet'
+      ? { left: Math.floor(WARP_OUTLINE.pointsPerObject / Math.max(1, wp.runs)) }
+      : undefined;
   for (const c of cutsOf(ctx, g, map, full, scale)) {
     const { text, x0, x1 } = c;
     if (map.path) {
@@ -621,6 +687,8 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
     }
     // A grapheme wholly off the canvas draws nothing: its slices are not cut (a huge box past the frame).
     if (sliced && offCanvas(ctx, map, x0, x1, pad)) continue;
+    // C3 X2b: its glyph's outline mapped point by point, where the font environment has it; else its slices.
+    if (outlines && drawOutline(ctx, c, g, map, pass, scale, wp, outlines)) continue;
     const ms = sliced
       ? (c.slices ??= sliceAffines(
           map,
@@ -656,6 +724,48 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   return true;
 }
 
+/**
+ * C3 X2b: one grapheme drawn from its glyph's outline, every point mapped through the warp (`mappedContours`), filled
+ * (nonzero) or, in the 'outline' pass, stroked in the box's own space at the run's line width. True when drawn; false
+ * (the caller draws its slices) when it is not a single code point, the environment has no outline for it, the glyph's
+ * advance differs from the canvas's by more than `WARP_OUTLINE.advanceTol` (a ligature or shaping the canvas did), or
+ * its points pass the run's budget (`budget`, spent as drawn).
+ */
+function drawOutline(
+  ctx: Ctx2D,
+  c: Cut,
+  g: PlannedGlyphs,
+  map: LineMap,
+  pass: GlyphPass,
+  scale: number,
+  wp: WarpPlan,
+  budget: { left: number },
+): boolean {
+  const cps = Array.from(c.text);
+  if (cps.length !== 1) return false;
+  const hit = wp.env?.outlineFor?.(g.font, cps[0]!.codePointAt(0)!);
+  if (!hit) return false;
+  const k = fontPx(g.font) / hit.face.upm;
+  const adv = hit.face.advance(hit.gid);
+  const w = ctx.measureText(c.text).width;
+  if (adv === undefined || !(w > 0) || !(Math.abs(adv * k - w) <= WARP_OUTLINE.advanceTol * w)) return false;
+  const glyph = hit.face.outline(hit.gid);
+  if (!glyph) return false;
+  const cs = mappedContours(glyph, k, c.x0, g.y, (x, y) => map.at(x, y), scale, budget.left);
+  if (!cs) return false;
+  ctx.beginPath();
+  for (const pts of cs) {
+    if (pts.length < 4) continue;
+    budget.left -= pts.length / 2;
+    ctx.moveTo(pts[0]!, pts[1]!);
+    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
+    ctx.closePath();
+  }
+  if (pass === 'outline') ctx.stroke();
+  else ctx.fill();
+  return true;
+}
+
 /** A rectangle of a line as the polygon of its top and bottom edges mapped through the warp. */
 function drawRect(ctx: Ctx2D, r: PlannedRect, wp: WarpPlan): boolean {
   const map = lineMap(ctx, wp, r.line);
@@ -685,22 +795,35 @@ export type WarpHost = {
   readonly clampWarp: typeof clampWarp;
 };
 
-/** The warp glyph painter (kind 'warp') on its host's plain painter, plan and clamp. */
-export function makeWarpPainter(host: WarpHost): GlyphPainter {
+/**
+ * A warp glyph painter (kind 'warp') on its host's plain painter, plan and clamp. `opts.outline` (C3 X2; the glue
+ * passes `WARP_OUTLINE_ON`, tests inject both ways): glyphs are drawn from their mapped outlines where the font
+ * environment has them (`drawOutline`), and their fonts' outlines are read once a warped object is planned (never
+ * waited for). Off: exactly 0.14.0's sliced painter.
+ */
+export function makeWarpPainter(host: WarpHost, opts: { outline?: boolean } = {}): GlyphPainter {
   const { paintPlan, PLAIN_PAINTER, clampWarp } = host;
+  const outline = opts.outline ?? false;
+  const maps: PlanMaps = { plans: new WeakMap(), owners: new WeakMap() };
+  const fontsOf = (plan: PaintPlan) =>
+    [...new Set([...plan.glyphs, ...plan.bullets].map((g) => g.font))].sort();
   return {
     kind: 'warp',
-    plan(o: TextObject, l: RichLayout): PaintPlan {
+    plan(o: TextObject, l: RichLayout, env?: FontEnv): PaintPlan {
       const plan = paintPlan(o, l);
       try {
-        warpPlanOf(o, plan);
+        const wp = warpPlanOf(o, plan, maps, outline, env);
+        // C3 X2b: the fonts' outlines are read in the background; a draw before they are in draws slices.
+        if (wp && outline && env?.outlines && wp.arcs.mode !== 'affine')
+          for (const f of fontsOf(plan))
+            if (!env.outlinesSettled?.(f)) void env.outlines(f).catch(() => undefined);
       } catch {
-        plans.set(plan, null);
+        maps.plans.set(plan, null);
       }
       return plan;
     },
     glyphs(ctx, g, pass) {
-      const wp = owners.get(g);
+      const wp = maps.owners.get(g);
       let done = false;
       if (wp) {
         ctx.save();
@@ -715,7 +838,7 @@ export function makeWarpPainter(host: WarpHost): GlyphPainter {
       if (!done) PLAIN_PAINTER.glyphs(ctx, g, pass);
     },
     rect(ctx, r, pass: RectPass) {
-      const wp = owners.get(r);
+      const wp = maps.owners.get(r);
       let done = false;
       if (wp) {
         ctx.save();
@@ -731,9 +854,23 @@ export function makeWarpPainter(host: WarpHost): GlyphPainter {
     },
     pictured(plan) {
       // Only a bent object: an affine one costs what plain text costs (text/pictures.ts).
-      const wp = plans.get(plan);
+      const wp = maps.plans.get(plan);
       return !!wp && wp.arcs.mode !== 'affine';
     },
+    ...(outline
+      ? {
+          variant(plan: PaintPlan): string {
+            // Which of the object's fonts had their outlines settled: a picture made before one settled (drawn in
+            // slices for it) is never copied for a draw after (drawn from outlines).
+            const wp = maps.plans.get(plan);
+            const env = wp?.env;
+            if (!wp || !env?.outlinesSettled) return '';
+            return `|o${fontsOf(plan)
+              .map((f) => (env.outlinesSettled!(f) ? '1' : '0'))
+              .join('')}`;
+          },
+        }
+      : {}),
     warm(o) {
       // The warp's geometry (`warpArcs`, memoised by preset, box and adjust values): the draw finds it built. The first
       // build in a worker also compiles the geometry evaluator (about 2 ms in node), off the GO's path.

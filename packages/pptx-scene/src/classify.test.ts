@@ -506,12 +506,19 @@ describe('element support (design/27 §5)', () => {
     expect(scene.slides[0]!.elements.map((e) => e.support)).toEqual(['residual']);
   });
 
-  it('approximates reflections, inner shadows, soft edges on pictures and metafiles', () => {
+  it('approximates reflections, inner shadows, soft edges on pictures and metafiles (picture effects held back)', () => {
     const rels = {
       rels: [imageRel('rId2', 'image1.png'), imageRel('rId3', 'image2.emf'), imageRel('rId4', 'image3.wdp')],
     };
     const picture = (id: number, rId: string, effects = '') =>
       pic({ id, x: 0, y: 0, cx: IN, cy: IN, rId }).replace('</p:spPr>', `${effects}</p:spPr>`);
+    // As an import that holds back the picture effects (C3 X1 `picShadow`/`picSoftEdge`, B5 `picReflection`/
+    // `picInnerShadow`): a written picture soft edge is native (`pictureshadow.test.ts`).
+    const heldBack = new Set([...ALL_M9_FIELDS].filter((f) => !f.startsWith('pic')));
+    const support = (shapes: string, more: Partial<SlideSpec> = {}) =>
+      parseDeck(buildDeck({ slides: [{ shapes, ...more }] }), { m9Writes: heldBack }).slides[0]!.elements.map(
+        (e) => [e.support, e.reasons ?? []],
+      );
     expect(
       support(
         picture(2, 'rId2', '<a:effectLst><a:softEdge rad="63500"/></a:effectLst>') +

@@ -11,6 +11,7 @@ import {
   sp,
 } from '@ordo/pptx-scene/test-util.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
+import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { converterVersion } from '@ordo/pptx-scene/version.ts';
@@ -69,9 +70,16 @@ describe('importPptxClient', () => {
     // 3 since Q24.b (the converter keeps a heavy slide whole and the import writes its pre-render record), plus
     // one bit per converter switch since B2-B5 (`converterVersion`: WordArt 1, song tools 2, picture effects 4).
     expect(CONVERTER_VERSION).toBe(
-      converterVersion({ wordart: WORDART_ON, songTools: SONG_TOOLS_ON, pictureFx: PICTURE_FX_ON }),
+      converterVersion({
+        wordart: WORDART_ON,
+        songTools: SONG_TOOLS_ON,
+        pictureFx: PICTURE_FX_ON,
+        pictureShadow: PICTURE_SHADOW_ON,
+      }),
     );
-    expect(converterVersion({ wordart: false, songTools: false, pictureFx: false })).toBe(3);
+    expect(
+      converterVersion({ wordart: false, songTools: false, pictureFx: false, pictureShadow: false }),
+    ).toBe(3);
     expect(result.clientScene.libreoffice).toBeUndefined();
     expect(result.clientScene.slides.length).toBe(1);
   });

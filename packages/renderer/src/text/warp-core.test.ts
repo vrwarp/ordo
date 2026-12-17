@@ -10,7 +10,12 @@ import { describe, expect, it } from 'vitest';
  */
 
 const SRC = join(import.meta.dirname, '..');
-export const WARP_CORE_FILES = ['geom/textwarps.gen.ts', 'geom/textwarp-core.ts', 'text/warp-core.ts'];
+export const WARP_CORE_FILES = [
+  'geom/textwarps.gen.ts',
+  'geom/textwarp-core.ts',
+  'text/warp-core.ts',
+  'text/warp-outline.ts',
+];
 
 /** The runtime imports of a source (static, bare, dynamic, re-exports), as paths under src/ or package names. */
 export function runtimeImports(file: string, src: string): string[] {

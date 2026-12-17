@@ -181,7 +181,14 @@ export const RESIDUAL_ROWS: readonly ResidualRow[] = [
     features: ['softEdge'],
     decision: 'approx',
     by: 'classify',
-    note: "a picture's soft edge (a shape's is drawn)",
+    note: "a picture's soft edge while not written (a shape's is drawn; C3 X1 writes a picture's)",
+  },
+  {
+    reason: 'shadow:perspective',
+    features: [],
+    decision: 'approx',
+    by: 'reader',
+    note: "a picture's scaled or skewed outer shadow is not drawn",
   },
   // ── Text bodies ──
   {

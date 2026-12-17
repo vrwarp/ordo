@@ -460,10 +460,17 @@ export function walkTree(
             // M9 (`three-model`): the picture's 3-D.
             const look3d = read3d(ctx, chain);
             if (look3d) pic.look3d = look3d;
-            // B5 Part B: its inner shadow and reflection, when the import writes them.
-            const fx = pictureEffects(ctx, chain, Math.abs(decompose(base.xf).rot) > 1e-6);
+            // B5 Part B: its inner shadow and reflection, when the import writes them; C3 X1: its outer shadow and
+            // soft edge, likewise.
+            const fx = pictureEffects(ctx, chain, decompose(base.xf));
             if (fx.innerShadow) pic.innerShadow = fx.innerShadow;
             if (fx.reflection) pic.reflection = fx.reflection;
+            if (fx.shadow) pic.shadow = fx.shadow;
+            if (fx.softEdge) pic.softEdge = fx.softEdge;
+            if (fx.perspective) {
+              pic.support = pic.support === 'residual' ? 'residual' : 'approx';
+              pic.reasons = [...(pic.reasons ?? []), 'shadow:perspective'];
+            }
             const line = readLine(ctx, chain);
             if (line) pic.line = line;
             const custNode = pic.geom === 'custom' ? firstChildOf(spPrChain(chain), 'a:custGeom') : undefined;
@@ -1051,30 +1058,36 @@ export function isMirrorReflection(a: Readonly<Record<string, string | undefined
   );
 }
 
-/** Whether an `a:reflection` turns with its shape (`rotWithShape`, default true). */
+/** Whether an `a:reflection` or `a:outerShdw` turns with its shape (`rotWithShape`, default true). */
 export function reflectionTurns(a: Readonly<Record<string, string | undefined>>): boolean {
   const rot = a.rotWithShape;
   return rot === undefined || rot === '1' || rot === 'true';
 }
 
 /**
- * A picture's inner shadow and reflection (B5 Part B) from the nearest `a:effectLst` of its chain, each only when
- * the import writes it (`SlideCtx.picInnerShadow`, `picReflection`); the reflection only when it is a downward
- * mirror that turns with the picture, or the picture is not turned.
+ * A picture's inner shadow and reflection (B5 Part B) and its outer shadow and soft edge (C3 X1) from the nearest
+ * `a:effectLst` of its chain (one rule for every picture effect; a style's `a:effectRef` is not read for a picture),
+ * each only when the import writes it (`SlideCtx.picInnerShadow`, `picReflection`, `picShadow`, `picSoftEdge`); the
+ * reflection only when it is a downward mirror that turns with the picture, or the picture is not turned. The outer
+ * shadow only when it is a plain offset one (`isPlainShadow`); turned with the picture when `rotWithShape` (default
+ * true: `dir + rot`, exact since the renderer offsets in slide space), and not on a flipped picture whose shadow turns
+ * with it. Else `perspective` is set: the picture rates `shadow:perspective` (approx, not drawn).
  */
 export function pictureEffects(
   ctx: SlideCtx,
   c: Chain,
-  turned: boolean,
-): Pick<Effects, 'innerShadow' | 'reflection'> {
-  if (!ctx.picInnerShadow && !ctx.picReflection) return {};
+  placed: { rot: number; flipH: boolean },
+): Pick<Effects, 'innerShadow' | 'reflection' | 'shadow' | 'softEdge'> & { perspective?: true } {
+  if (!ctx.picInnerShadow && !ctx.picReflection && !ctx.picShadow && !ctx.picSoftEdge) return {};
+  const turned = Math.abs(placed.rot) > 1e-6;
   let lst: XNode | undefined;
   for (const n of nodes(c)) {
     lst = child(spPrOf(n), 'a:effectLst');
     if (lst) break;
   }
   if (!lst) return {};
-  const out: Pick<Effects, 'innerShadow' | 'reflection'> = {};
+  const out: Pick<Effects, 'innerShadow' | 'reflection' | 'shadow' | 'softEdge'> & { perspective?: true } =
+    {};
   if (ctx.picInnerShadow) {
     const inner = readShadow(child(lst, 'a:innerShdw'), ctx.color);
     if (inner)
@@ -1089,7 +1102,41 @@ export function pictureEffects(
     const r = readReflection(refl);
     if (r.mirror && (!turned || r.rotWithShape)) out.reflection = r.reflection;
   }
+  const outer = ctx.picShadow ? child(lst, 'a:outerShdw') : undefined;
+  const shadow = outer ? readShadow(outer, ctx.color) : undefined;
+  if (outer && shadow) {
+    const turns = reflectionTurns(outer.attrs);
+    if (!isPlainShadow(outer.attrs) || (turns && placed.flipH)) out.perspective = true;
+    else
+      out.shadow = {
+        ...shadow,
+        dir: turns && turned ? shadow.dir + placed.rot : shadow.dir,
+        dist: Math.min(MAX_EFFECT_EMU, shadow.dist),
+        blur: Math.min(MAX_EFFECT_EMU, shadow.blur),
+      };
+  }
+  if (ctx.picSoftEdge) {
+    const soft = Math.max(0, Math.min(MAX_EFFECT_EMU, finite(num(child(lst, 'a:softEdge')?.attrs.rad), 0)));
+    if (soft > 0) out.softEdge = soft;
+  }
   return out;
+}
+
+/**
+ * Whether an `a:outerShdw`'s attributes (OOXML defaults applied) are a plain offset shadow, the one the renderer
+ * draws: `sx`, `sy` 100 % within 0.5 % and no skew. A scaled or skewed ("perspective") one is not.
+ */
+export function isPlainShadow(a: Readonly<Record<string, string | undefined>>): boolean {
+  const pct = (v: string | undefined) => {
+    const x = num(v);
+    return x === undefined || !Number.isFinite(x) ? 1 : x / 100_000;
+  };
+  return (
+    Math.abs(pct(a.sx) - 1) <= 0.005 &&
+    Math.abs(pct(a.sy) - 1) <= 0.005 &&
+    angleOf(a.kx, 0) === 0 &&
+    angleOf(a.ky, 0) === 0
+  );
 }
 
 /** Effect radii in EMU are bounded (design/27 §12). */

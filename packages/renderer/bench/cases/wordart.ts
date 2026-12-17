@@ -57,4 +57,8 @@ export const WORDART_BENCH_CASES: readonly BenchCase[] = [
   // unprepared: bench/raster.ts --check holds the GO's longest task (a picture turn or the copying draw turn) to the
   // 50 ms task at its p95 at both sizes (0.14.0 drew them directly in one turn: 52-61 ms p95 at 3840).
   ['WordArt composite (composite go: three titles over a picture)', slide('wordart-go', true), { go: true }],
+  // C3 X2b: the same titles drawn from their glyph outlines (raster.page.ts injects the outline painter for a case
+  // named ', outlines'), held to the same 2x of the flat slide.
+  ['WordArt, outlines (wordart vs flat: three titles outlined)', slide('wordart-bent-outlines', true)],
+  ['WordArt, outlines (flat vs wordart: three titles outlined)', slide('wordart-flat-outlines', false)],
 ];

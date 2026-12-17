@@ -569,6 +569,10 @@ export interface PictureElement extends ElementBase {
   innerShadow?: Shadow;
   /** B5 Part B: its reflection, a downward mirror only, read when the import writes it (`SlideCtx.picReflection`). */
   reflection?: ReflectionIR;
+  /** C3 X1: its outer shadow (`a:outerShdw`), a plain offset one, read when the import writes it (`SlideCtx.picShadow`). */
+  shadow?: Shadow;
+  /** C3 X1: its soft edge radius in EMU (`a:softEdge`), read when the import writes it (`SlideCtx.picSoftEdge`). */
+  softEdge?: number;
 }
 
 /**

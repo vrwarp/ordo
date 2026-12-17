@@ -36,7 +36,8 @@ export const BOX_FACTOR = 2;
  * importer that stores no decoration files needs (the hub and the client name and store them since
  * `decor-render`: both write 'decorFile'). `picReflection` and `picInnerShadow` (B5 Part B) are a picture's
  * reflection and inner shadow: without them the picture is written plain, as today (held back while
- * `PICTURE_FX_ON` is false, `version.ts` `heldBack`).
+ * `PICTURE_FX_ON` is false, `version.ts` `heldBack`). `picShadow` and `picSoftEdge` (C3 X1) are a picture's outer
+ * shadow and soft edge: without them the picture is written as 0.14.0 (held back while `PICTURE_SHADOW_ON` is false).
  */
 export const M9_FIELDS = [
   'table',
@@ -52,6 +53,8 @@ export const M9_FIELDS = [
   'geomFile64',
   'picReflection',
   'picInnerShadow',
+  'picShadow',
+  'picSoftEdge',
 ] as const;
 export type M9Field = (typeof M9_FIELDS)[number];
 

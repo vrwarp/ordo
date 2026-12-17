@@ -112,7 +112,11 @@ function labelOf(dir, file) {
 
 /** The preset table and the warp core modules (packages/renderer/src), which one self-contained file holds. */
 const WARP_TABLE = 'packages/renderer/src/geom/textwarps.gen.ts';
-const WARP_CORE = ['packages/renderer/src/geom/textwarp-core.ts', 'packages/renderer/src/text/warp-core.ts'];
+const WARP_CORE = [
+  'packages/renderer/src/geom/textwarp-core.ts',
+  'packages/renderer/src/text/warp-core.ts',
+  'packages/renderer/src/text/warp-outline.ts',
+];
 
 /** Every chunk a built file names: static, bare and dynamic imports and re-exports of a relative path. */
 function anyImports(code) {

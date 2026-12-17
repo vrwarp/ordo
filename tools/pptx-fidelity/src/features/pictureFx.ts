@@ -4,13 +4,23 @@
  * the converter writes and the renderer draws (`@ordo/pptx-scene` `isMirrorReflection`, the same rule, and on a turned
  * picture only one that turns with it); `pic:reflection:other` is any other (skewed, scaled, upward, sideways), still
  * rated approx and not drawn; `pic:innerShdw` the inner shadow. Under `--lo-compat` both are judged by the compat rule
- * `pictureFxLo` (owner OQ6 default): LibreOffice 24.2 draws neither.
+ * `pictureFxLo` (owner OQ6 default): LibreOffice 24.2 draws neither. C3 X1 (report only): `pic:outerShdw` is the
+ * plain offset shadow the converter writes (`isPlainShadow`, the same rule; not on a flipped picture whose shadow turns
+ * with it), `pic:outerShdw:other` a scaled or skewed one (rated `shadow:perspective`, not drawn), `pic:softEdge` the
+ * soft edge. LibreOffice draws both, so no compat rule judges them.
  */
-import { isMirrorReflection, reflectionTurns } from '@ordo/pptx-scene/walk.ts';
+import { isMirrorReflection, isPlainShadow, reflectionTurns } from '@ordo/pptx-scene/walk.ts';
 import { featureFamily } from './family.ts';
 import { attributes, startTags } from './xml.ts';
 
-export const PICTURE_FX_FEATURES = ['pic:reflection', 'pic:reflection:other', 'pic:innerShdw'] as const;
+export const PICTURE_FX_FEATURES = [
+  'pic:reflection',
+  'pic:reflection:other',
+  'pic:innerShdw',
+  'pic:outerShdw',
+  'pic:outerShdw:other',
+  'pic:softEdge',
+] as const;
 export type PictureFxFeature = (typeof PICTURE_FX_FEATURES)[number];
 
 /** Pictures read in one part at most (a slide holds a few dozen). */
@@ -44,6 +54,18 @@ export function pictureFxFeatures(xml: string): PictureFxFeature[] {
     const lst = element(spPr, 'a:effectLst', 0, spPr.length);
     if (!lst) continue;
     if (lst.includes('<a:innerShdw')) found.add('pic:innerShdw');
+    if (lst.includes('<a:softEdge')) found.add('pic:softEdge');
+    for (const o of startTags(lst, 'a:outerShdw')) {
+      const a = Object.fromEntries(attributes(o.attrs));
+      const xf = [...startTags(spPr, 'a:xfrm')][0];
+      const xa = xf ? attributes(xf.attrs) : new Map<string, string>();
+      const on = (v: string | undefined) => v === '1' || v === 'true';
+      const flipped = on(xa.get('flipH')) !== on(xa.get('flipV'));
+      found.add(
+        isPlainShadow(a) && !(flipped && reflectionTurns(a)) ? 'pic:outerShdw' : 'pic:outerShdw:other',
+      );
+      break;
+    }
     for (const r of startTags(lst, 'a:reflection')) {
       const a = Object.fromEntries(attributes(r.attrs));
       const xf = [...startTags(spPr, 'a:xfrm')][0];
