@@ -3313,6 +3313,28 @@ describe('asset worker: B1 picture jobs', () => {
     expect(reads() - r0).toBe(0);
   });
 
+  it('C2 M-11: the bitmapCounts readout carries test-mode detail (sprite evictions, warp pictures, composite draws) only in test mode', async () => {
+    const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
+    const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;
+    fromMain(base);
+    expect((await readBitmaps()).detail).toBeUndefined();
+    fromMain({ ...base, testMode: true });
+    try {
+      const d = (await readBitmaps()).detail;
+      expect(d).toBeDefined();
+      expect(d!.sprites).toMatchObject({ refused: expect.any(Number), highWater: expect.any(Number) });
+      expect(typeof d!.sprites.evicted).toBe('object');
+      expect(d!.warp).toMatchObject({ made: expect.any(Number), refusedOpen: expect.any(Number) });
+      expect(d!.composites).toMatchObject({
+        n: expect.any(Number),
+        p95: expect.any(Number),
+        max: expect.any(Number),
+      });
+    } finally {
+      fromMain(base);
+    }
+  });
+
   it('the chaos hooks (C1-int) act only in test mode and only from the main thread', async () => {
     const fromMain = (m: ToAsset) => scope.onmessage!({ data: m });
     const base = { t: 'init', width: W, height: H, token: '', apiPrefix: '/api/v1' } as const;

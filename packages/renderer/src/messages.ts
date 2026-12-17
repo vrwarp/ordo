@@ -386,7 +386,20 @@ export type AssetToMain =
    * B1 test mode: this worker's bitmap counters (all zero outside test mode) and `cached`, the
    * bitmaps its caches hold (decoded images and geometry units), counted from the caches themselves.
    */
-  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; cached: number };
+  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; cached: number; detail?: AssetDetail };
+
+/**
+ * C2 track M, test mode only (never parsed by the hub): what the asset worker's memory hunt reads beside the bitmap
+ * counters. `sprites`: the sprite cache's evictions by `kind:how` ('closed', or 'gc': no close, left to the garbage
+ * collector), sets refused during a raster, its high-water and current bytes. `warp`: bent texts' pictures made, made
+ * and refused by the cache yet left open (`refusedOpen`), and the pictures a job held only for its draw (`transient*`).
+ * `composites`: the B2 composites' draw turns (ms; the last 1024).
+ */
+export type AssetDetail = {
+  sprites: { evicted: Record<string, number>; refused: number; highWater: number; bytes: number };
+  warp: { made: number; refusedOpen: number; transientMade: number; transientClosed: number };
+  composites: { n: number; p50: number; p95: number; max: number };
+};
 
 /** B1 test mode (apps/output/src/bitmap-count.ts): one worker's ImageBitmap counters. */
 export type BitmapCountsMsg = { created: number; received: number; closed: number; transferred: number };

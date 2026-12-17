@@ -2,6 +2,7 @@ import { OpfsStore } from '@ordo/cache';
 import { isControl, startHeartbeat } from '@ordo/client';
 import {
   type AssetJob,
+  type AssetDetail,
   type AssetToMain,
   type AssetToRender,
   BitmapCache,
@@ -102,6 +103,7 @@ import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
 import './prepare/tables.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
+import { warpPictureCounts } from '@ordo/renderer/text/pictures.ts';
 import { framePictures } from './prepare/frame.ts';
 import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } from './prepare/units.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
@@ -1960,9 +1962,11 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     // Measured, drawn, taken and sent in one turn: nothing can cancel it half-way.
     const timing: DrawTiming = { ms: 0, text: null };
     let made: ReturnType<typeof effectsMade> | undefined;
+    const composite = compositeOf.has(job);
     const ms = await steps.slice(
       () =>
         inDrawTurn(() => {
+          const turnAt = testMode && composite ? performance.now() : 0;
           const before = effectWork();
           // B3: a slide of a deck with embedded faces measures and draws with them (its synchronous turn only).
           // perf-4: a draw that must be done now (live, hurried, rushed) copies the WordArt pictures made ahead but
@@ -1978,7 +1982,12 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
           made = effectsMade(before, effectWork(), scale);
           release?.();
           release = undefined;
-          return deliver(job, d, t0, contentRole(job, role));
+          const sent = deliver(job, d, t0, contentRole(job, role));
+          if (turnAt) {
+            if (compositeDraws.length >= COMPOSITE_DRAWS_KEPT) compositeDraws.shift();
+            compositeDraws.push(performance.now() - turnAt);
+          }
+          return sent;
           // One turn on the shared canvas by design: never split while `canvas` is shared (O1); the
           // turn checks that it leaves nothing on it (`inDrawTurn`).
         }),
@@ -2454,6 +2463,22 @@ function applyDrawing(d: DrawingSwitches): void {
 /** The page's test mode (`init`): gates the `stall` chaos hook. */
 let testMode = false;
 
+/** C2 track M, test mode: the B2 composites' draw turns (ms), the last `COMPOSITE_DRAWS_KEPT`. */
+const compositeDraws: number[] = [];
+const COMPOSITE_DRAWS_KEPT = 1024;
+
+/** Test mode's detail beside the bitmap counters (`AssetDetail`, C2 track M). */
+function assetDetail(): AssetDetail {
+  const s = spriteCache.stats() ?? { evicted: {}, refused: 0, highWater: 0 };
+  const d = [...compositeDraws].sort((a, b) => a - b);
+  const q = (f: number) => (d.length ? d[Math.min(d.length - 1, Math.floor(f * d.length))]! : 0);
+  return {
+    sprites: { ...s, bytes: spriteCache.bytes() },
+    warp: warpPictureCounts(),
+    composites: { n: d.length, p50: q(0.5), p95: q(0.95), max: d.at(-1) ?? 0 },
+  };
+}
+
 scope.onmessage = (ev) => {
   const m = ev.data;
   if (isControl(m)) return;
@@ -2468,6 +2493,8 @@ scope.onmessage = (ev) => {
       testMode = m.testMode === true;
       if (testMode && bitmaps === noCount)
         bitmaps = installBitmapCounter(globalThis as unknown as CounterGlobals);
+      // C2 track M: test mode counts the sprite cache's evictions too (production counts nothing).
+      if (testMode) spriteCache.countStats();
       return;
     case 'bitmapCounts':
       // Test mode's readout: the counters and the bitmaps the caches hold, counted from the caches (the bent texts'
@@ -2477,6 +2504,7 @@ scope.onmessage = (ev) => {
         id: m.id,
         counts: bitmaps.counts(),
         cached: images.size + unitCache.count('unit') + spriteCache.count('warp'),
+        ...(testMode ? { detail: assetDetail() } : {}),
       } satisfies AssetToMain);
       return;
     case 'stall':

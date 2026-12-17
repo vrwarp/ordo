@@ -321,3 +321,36 @@ describe('sprites of slides drawn in turn (r2a land review)', () => {
     expect(cache.has('decor', 'a')).toBe(false);
   });
 });
+
+describe('test-mode counters (C2 track M, M-11)', () => {
+  it('none until asked: then evictions by kind and how, refused sets and the high-water bytes', () => {
+    const c = new SpriteCache(16 * MB);
+    expect(c.stats()).toBeUndefined();
+    c.countStats();
+    expect(c.stats()).toEqual({ evicted: {}, refused: 0, highWater: 0 });
+    // A canvas sprite (no close: left to the garbage collector) and a closable one, then two more to push them out.
+    c.set('effect', 'canvas', { bytes: 6 * MB });
+    c.set('warp', 'bitmap', sprite(6));
+    c.set('decor', 'd1', sprite(6));
+    c.set('decor', 'd2', sprite(6));
+    const s = c.stats()!;
+    expect(s.evicted).toEqual({ 'effect:gc': 1, 'warp:closed': 1 });
+    expect(s.highWater).toBe(12 * MB);
+    // A set refused during a raster with no room is counted; deletes and replacements are not evictions.
+    c.raster(() => {
+      c.get('decor', 'd1');
+      c.get('decor', 'd2');
+      expect(c.set('effect', 'late', { bytes: 6 * MB })).toBe(false);
+    });
+    c.delete('decor', 'd1');
+    c.set('decor', 'd2', sprite(6));
+    expect(c.stats()).toEqual({
+      evicted: { 'effect:gc': 1, 'warp:closed': 1 },
+      refused: 1,
+      highWater: 12 * MB,
+    });
+    // A fresh read is a copy.
+    c.stats()!.evicted.x = 9;
+    expect(c.stats()!.evicted.x).toBeUndefined();
+  });
+});

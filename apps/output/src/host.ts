@@ -13,6 +13,7 @@ import {
 } from '@ordo/client';
 import { API_PREFIX } from '@ordo/protocol';
 import type {
+  AssetDetail,
   AssetToMain,
   BitmapCountsMsg,
   DrawingSwitches,
@@ -1228,11 +1229,14 @@ export class OutputHost {
    */
   async bitmapCounts(): Promise<{
     render: BitmapCountsMsg & { held: number };
-    asset: BitmapCountsMsg & { cached: number };
+    asset: BitmapCountsMsg & { cached: number; detail?: AssetDetail };
   }> {
     const [r, a] = await Promise.all([this.askBitmaps('render'), this.askBitmaps('asset')]);
     if (!('held' in r) || !('cached' in a)) throw new Error('bitmapCounts: answers crossed');
-    return { render: { ...r.counts, held: r.held }, asset: { ...a.counts, cached: a.cached } };
+    return {
+      render: { ...r.counts, held: r.held },
+      asset: { ...a.counts, cached: a.cached, ...(a.detail ? { detail: a.detail } : {}) },
+    };
   }
 
   private onBitmapCounts(m: BitmapAnswer): void {

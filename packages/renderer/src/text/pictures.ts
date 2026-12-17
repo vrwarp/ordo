@@ -385,6 +385,25 @@ function noteRuns(ctx: Ctx2D, plan: PaintPlan): void {
 
 /** Pictures made by `drawPictured` so far on this thread, and the last one's rect on its canvas (tests). */
 let picturesMade = 0;
+/** Pictures made that the sprite cache would not keep and that were left open (test mode's counters, C2 track M). */
+let refusedOpen = 0;
+/** Transient pictures (`TransientPictures`) made and closed on this thread (test mode's counters, C2 track M). */
+const transientCounts = { made: 0, closed: 0 };
+
+/** Test mode's counters (C2 track M, `AssetDetail.warp`). */
+export function warpPictureCounts(): {
+  made: number;
+  refusedOpen: number;
+  transientMade: number;
+  transientClosed: number;
+} {
+  return {
+    made: picturesMade,
+    refusedOpen,
+    transientMade: transientCounts.made,
+    transientClosed: transientCounts.closed,
+  };
+}
 let lastRect: Bounds | undefined;
 export function warpPicturesMade(): number {
   return picturesMade;
@@ -450,6 +469,7 @@ function pictureOf(
     lastRect = { x0: ox + b.x0, y0: oy + b.y0, x1: ox + b.x1, y1: oy + b.y1 };
     noteHeavyDraw(W, H);
     if (spriteCache.set('warp', keyOf(b), pic)) collected?.push(keyOf(b));
+    else refusedOpen++;
   }
   if (early || !b) return true;
   noteRuns(ctx, plan);

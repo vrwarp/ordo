@@ -227,7 +227,7 @@ export type WorkerCounts = { created: number; received: number; closed: number; 
  * `minReceived` arrivals (counters never installed read all zeros and would pass the rest).
  */
 export function bitmapBalance(
-  c: { render: WorkerCounts & { held: number }; asset: WorkerCounts & { cached: number } },
+  c: { render: WorkerCounts & { held: number }; asset: WorkerCounts & { cached: number; detail?: unknown } },
   opts: { arm: string; layers: number; perLayer?: number; minReceived: number },
 ): { ok: boolean; reasons: string[]; line: string } {
   const reasons: string[] = [];
