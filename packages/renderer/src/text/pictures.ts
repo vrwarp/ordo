@@ -481,6 +481,16 @@ let refusedOpen = 0;
 /** Transient pictures (`TransientPictures`) made and closed on this thread (test mode's counters, C2 track M). */
 const transientCounts = { made: 0, closed: 0 };
 
+/**
+ * C2 track M (spec-M §3.3b, `LIVE_BENT_PICTURES_ON`): a picture the sprite cache does not keep (`set` refused during a
+ * raster) is closed right after its one copy instead of waiting for the garbage collector. Set by the output's asset
+ * worker from its switch; off everywhere else (as 0.14.0).
+ */
+let closeRefused = false;
+export function setCloseRefusedPictures(on: boolean): void {
+  closeRefused = on;
+}
+
 /** Test mode's counters (C2 track M, `AssetDetail.warp`). */
 export function warpPictureCounts(): {
   made: number;
@@ -528,6 +538,8 @@ function pictureOf(
   let pic = b
     ? (holder?.get(keyOf(b)) ?? (spriteCache.get('warp', keyOf(b)) as WarpPicture | undefined))
     : undefined;
+  /** A picture made here that nothing keeps: closed after its copy (`closeRefused`). */
+  let once: WarpPicture | undefined;
   if (!pic) {
     // A draw that finds no picture draws directly (what it cost before, the GO's draw included) and marks the
     // object; the picture is made ahead (`picturesAhead`) or by the object's next draw.
@@ -573,15 +585,23 @@ function pictureOf(
       // Not kept (a closed holder): closed at once (nothing is drawn on an ahead context).
       if (!holder.put(keyOf(b), pic)) pic.close?.();
     } else if (spriteCache.set('warp', keyOf(b), pic)) collected?.push(keyOf(b));
+    else if (closeRefused) once = pic;
     else refusedOpen++;
   }
-  if (early || !b) return true;
-  noteRuns(ctx, plan);
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.drawImage(pic.image, ox + b.x0, oy + b.y0);
-  ctx.restore();
+  if (early || !b) {
+    once?.close?.();
+    return true;
+  }
+  try {
+    noteRuns(ctx, plan);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(pic.image, ox + b.x0, oy + b.y0);
+    ctx.restore();
+  } finally {
+    once?.close?.();
+  }
   return true;
 }
 

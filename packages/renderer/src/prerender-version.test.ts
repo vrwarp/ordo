@@ -237,8 +237,10 @@ const RECORDED = {
   // evictions, refused sets and high-water bytes once `countStats` is called (an output's test mode only); text/pictures.ts
   // counts pictures and adds `TransientPictures` / `withTransientPictures`, a job's own holder of the pictures an output's
   // heavy live draw makes ahead (looked up before the cache, copied by the same 1:1 `drawImage`). A bake never calls
-  // `countStats` nor runs under a holder; what it draws, and how, is unchanged.
-  digest: '8d65b4fc92889cc0e87f7c57a520656da8302146dc000acf460b3ffcb5f5157d',
+  // `countStats` nor runs under a holder; what it draws, and how, is unchanged. Then text/pictures.ts
+  // `setCloseRefusedPictures` (set only by an output's asset worker, from its switch): a picture the cache refuses is
+  // closed after its one copy instead of left to the garbage collector; the same copy is drawn.
+  digest: 'a684fdc2e1d13bb1c53e8a072273c767349a5109926b6343dfe77f8515fc3487',
 };
 
 /** The source without comments and layout. */

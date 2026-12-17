@@ -81,6 +81,12 @@ const WORDART_OVER_FLAT = 2;
  */
 const WARM_TASK: Record<string, number> = { '1920': 50, '3840': 50 };
 /**
+ * C2 track M (M-13, bench/cases/wordart.ts '(composite go'): a B2 composite's GO to heavy WordArt, unprepared, as the
+ * output's asset worker runs it with `LIVE_BENT_PICTURES_ON`: --check fails when the p95 of the GO's longest task (a
+ * picture turn or the copying draw turn) passes design/27 §13's 50 ms task.
+ */
+const GO_TASK: Record<string, number> = { '1920': 50, '3840': 50 };
+/**
  * An '(alternation' case (bench/cases/decor.ts, r2b effect units): two decorated slides drawn in turn, rounds 3
  * on: --check fails when a draw passes the task or a slide's mean draw passes `ALTERNATION_MEAN` (r2a land
  * review at 62a1c3a: worst 93.5 ms, the capped slide's mean 27.5 ms at 3840).
@@ -172,6 +178,7 @@ async function main(): Promise<number> {
       const effects = s.name.includes('(bounded effects');
       const warmTask = s.name.includes('(warm task');
       const second = s.name.includes('(second draw');
+      const go = s.name.includes('(composite go');
       if (rich)
         console.log(
           `  layout: empty width cache ${ms(s.layoutColdMs)} ms (median); warm width cache ${fmt(s.layoutWarmCache)}`,
@@ -181,15 +188,17 @@ async function main(): Promise<number> {
         const budget = (
           warmTask
             ? WARM_TASK
-            : geometry
-              ? BOUNDED_GEOMETRY
-              : effects
-                ? BOUNDED_EFFECTS
-                : bounded
-                  ? BOUNDED
-                  : BUDGET
+            : go
+              ? GO_TASK
+              : geometry
+                ? BOUNDED_GEOMETRY
+                : effects
+                  ? BOUNDED_EFFECTS
+                  : bounded
+                    ? BOUNDED
+                    : BUDGET
         )[w]!;
-        const checked = rich || bounded || warmTask;
+        const checked = rich || bounded || warmTask || go;
         // A '(warm task' row holds its slowest draw to the task too (r2a must a4), beside its p95: printed as a
         // budget of its own after the p95's, so a reader of '(budget p95 N ms)' reads the row as before.
         const p95Bad = checked && r.steady.p95 > budget;

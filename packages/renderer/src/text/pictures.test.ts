@@ -10,6 +10,7 @@ import {
   LIVE_TRANSIENT_BYTES,
   LIVE_TRANSIENT_COUNT,
   picturesAhead,
+  setCloseRefusedPictures,
   TransientPictures,
   WARP_PICTURE,
   warpPictureCounts,
@@ -247,5 +248,54 @@ describe('TransientPictures (C2 track M, spec-M §3.2)', () => {
     expect(spriteCache.count('warp')).toBe(0);
     // None made, or made and closed at once: nothing left open.
     expect(bitmaps.slice(from).filter((b) => !b.closed)).toEqual([]);
+  });
+});
+
+describe('a picture the sprite cache refuses (C2 track M, spec-M §3.3b, M-6)', () => {
+  /** A draw inside a raster whose paint fills the cache's room meanwhile (its own sprites): the set is refused. */
+  function refusedDraw(): { done: boolean; pic: Bitmap | undefined; drawn: unknown[] } {
+    spriteCache.clear();
+    const budget = spriteCache.budgetBytes;
+    const t = bent(600, 200);
+    const d = fakeCtx({ width: 3840, height: 2160 });
+    const paint = (c: Ctx2D) => {
+      t.paint(c);
+      // The text's own sprites, made by its paint onto the picture (a shadow's; not by the bounds pass, which has no
+      // canvas): the raster's, never evicted for its later sets.
+      if (!(c as unknown as { canvas?: unknown }).canvas) return;
+      spriteCache.set('effect', `fx${serial++}`, { bytes: Math.floor(budget / 2) });
+      spriteCache.set('effect', `fx${serial++}`, { bytes: Math.floor(budget / 2) - 1024 });
+    };
+    // The first draw marks it; the second makes it (inline, a draw that may make pictures).
+    drawPictured(d as unknown as Ctx2D, t.o, t.plan, env(), 1, paint);
+    const from = bitmaps.length;
+    const done = spriteCache.raster(() => drawPictured(d as unknown as Ctx2D, t.o, t.plan, env(), 1, paint));
+    return { done, pic: bitmaps[from], drawn: d.drawn };
+  }
+
+  it('off (0.14.0): copied once, then left open to the garbage collector (counted)', () => {
+    setCloseRefusedPictures(false);
+    const before = warpPictureCounts().refusedOpen;
+    const r = refusedDraw();
+    expect(r.done).toBe(true);
+    expect(r.drawn).toEqual([r.pic]);
+    expect(r.pic!.closed).toBe(false);
+    expect(spriteCache.count('warp')).toBe(0);
+    expect(warpPictureCounts().refusedOpen - before).toBe(1);
+  });
+
+  it('on: copied once, then closed at once', () => {
+    setCloseRefusedPictures(true);
+    try {
+      const before = warpPictureCounts().refusedOpen;
+      const r = refusedDraw();
+      expect(r.done).toBe(true);
+      expect(r.drawn).toEqual([r.pic]);
+      expect(r.pic!.closed).toBe(true);
+      expect(spriteCache.count('warp')).toBe(0);
+      expect(warpPictureCounts().refusedOpen - before).toBe(0);
+    } finally {
+      setCloseRefusedPictures(false);
+    }
   });
 });

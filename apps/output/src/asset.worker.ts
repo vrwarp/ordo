@@ -103,7 +103,12 @@ import { PICTURE_LIMITS, preloadPictures, sourcePicture } from './pictures.ts';
 import { jobSlides, type PrepareHost, type PrepareJob, prepareSlides } from './prepare/index.ts';
 import './prepare/tables.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
-import { TransientPictures, warpPictureCounts, withTransientPictures } from '@ordo/renderer/text/pictures.ts';
+import {
+  setCloseRefusedPictures,
+  TransientPictures,
+  warpPictureCounts,
+  withTransientPictures,
+} from '@ordo/renderer/text/pictures.ts';
 import { liveBentPictures } from './live-bent.ts';
 import { framePictures } from './prepare/frame.ts';
 import { holdInto, holdKeys, holdUnits, type UnitHold, type UnitJob, unitJob } from './prepare/units.ts';
@@ -1882,6 +1887,8 @@ function timed<T>(d: DrawTiming, fn: () => T): T {
  */
 async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   const t0 = performance.now();
+  // C2 track M (spec-M §3.3b): with the switch, a WordArt picture the sprite cache refuses is closed after its copy.
+  setCloseRefusedPictures(liveBentPictures());
   if (job.kind === 'slide') job = keptFlat(job);
   const w = width;
   const h = height;
