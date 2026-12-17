@@ -41,7 +41,8 @@ test('Add opens the Insert panel; Table inserts and the Object panel shows it; e
     const tiles = await panel
       .locator('[data-insert-tile]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-tile')));
-    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'table']);
+    // Track W adds WordArt after Table.
+    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'table', 'wordart']);
     expect(await auditTargets(page, 'insert panel', '.ins-pop', except)).toEqual([]);
     await shot(page, 'insert-panel');
 
