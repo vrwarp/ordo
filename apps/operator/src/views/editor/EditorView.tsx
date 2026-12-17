@@ -342,7 +342,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         id: `insert-${k.id}`,
         group: 'Insert' as const,
         title: k.paletteTitle,
-        keywords: `add new ${k.tile.toLowerCase()}`,
+        keywords: `add new ${k.tile.toLowerCase()}${k.keywords ? ` ${k.keywords}` : ''}`,
         run: () => insertRef.current?.act(k.id),
         disabled: () => {
           const r = insertRef.current;
