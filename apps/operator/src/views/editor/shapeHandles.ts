@@ -1,4 +1,4 @@
-import type { ShapeGeom } from '@ordo/domain';
+import type { ShapeGeom, ShapeObject } from '@ordo/domain';
 import {
   BUILTIN_COUNT,
   type CompiledGeom,
@@ -330,4 +330,58 @@ export function shownHandles(
   return handles.filter((hd) =>
     anchors.every(([x, y]) => Math.max(Math.abs(hd.x * s - x), Math.abs(hd.y * s - y)) >= reach),
   );
+}
+
+/** Handle sizes on screen (§3.2): drawn 14 px; hit 44 px under a finger, 20 px with a mouse. */
+export const HANDLE_DRAWN_PX = 14;
+export const HANDLE_HIT_FINE_PX = 20;
+export const HANDLE_HIT_COARSE_PX = 44;
+/** The Transformer's anchors: about 10 px with a mouse, 30 px under a finger (SlideCanvas `touchAnchor`). */
+export const ANCHOR_FINE_PX = 10;
+export const ANCHOR_COARSE_PX = 30;
+
+/**
+ * The handles a preset shape shows on the canvas at `scale` (screen px per logical px): placed from the pairs
+ * it is drawn with (`adjWide` winning), at the box the renderer draws (`clampBox`: a zero, negative or
+ * non-finite side draws nothing, so it shows no handle), hidden as `shownHandles` says for the pointer.
+ */
+export function canvasHandles(o: ShapeObject, scale: number, coarse: boolean): ShapeHandle[] {
+  const preset = o.geom?.preset;
+  const w = o.box?.w;
+  const h = o.box?.h;
+  if (typeof preset !== 'string' || !(Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0)) return [];
+  return shownHandles(
+    shapeHandles(preset, w, h, effectiveAdj(o.geom)),
+    w,
+    h,
+    scale,
+    coarse ? HANDLE_HIT_COARSE_PX : HANDLE_HIT_FINE_PX,
+    coarse ? ANCHOR_COARSE_PX : ANCHOR_FINE_PX,
+  );
+}
+
+/**
+ * The Konva Group props of a shape's handle frame: box-local px mapped as the renderer places a box
+ * (`placeBox`: flipped about the box's centre, rotated about it). Konva applies translate(x, y), rotate,
+ * scale, translate(-offset), the same order.
+ */
+export function handleFrame(o: Pick<ShapeObject, 'box' | 'flipH' | 'flipV'>): {
+  x: number;
+  y: number;
+  offsetX: number;
+  offsetY: number;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+} {
+  const b = o.box;
+  return {
+    x: b.x + b.w / 2,
+    y: b.y + b.h / 2,
+    offsetX: b.w / 2,
+    offsetY: b.h / 2,
+    rotation: b.rotation ?? 0,
+    scaleX: o.flipH ? -1 : 1,
+    scaleY: o.flipV ? -1 : 1,
+  };
 }
