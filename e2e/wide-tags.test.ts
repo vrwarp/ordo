@@ -63,6 +63,7 @@ describe('O61: the tests that open a 3840 window carry @w3840, and no other test
       'pptx-lineart.spec.ts :: line art past the slide budget is drawn whole on the Audience screens, as the harness draws it',
       'pptx-native.spec.ts :: an imported PowerPoint deck draws like the harness, shows its text everywhere and skips its hidden slide',
       'prerender-moving.spec.ts :: a composite at 3840 prepares its picture away from the asset worker',
+      'prerender-moving.spec.ts :: a composite at 3840 with ?prepare=in prepares its picture on the asset worker, as 0.14.0',
       'prerender-moving.spec.ts :: on: a 3840 composite of heavy bent live text is pictured in turns and lets them go',
       ...ARMS_3840.map((t) => `prerender.spec.ts :: ${t}`),
       ...ARMS_3840.map((t) => `prerender-lo.spec.ts :: ${t}`),

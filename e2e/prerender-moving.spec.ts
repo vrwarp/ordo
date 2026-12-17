@@ -192,56 +192,66 @@ test('on: the hub keys the moving slide and the output flips the composite (pict
 
 /*
  * Track H (H2, the happy path): the same composite on a 3840 output with the prepare worker forced on (`?prepare=away`,
- * test mode; PREPARE_AWAY_ON is off in Draft): the composite's 3840 x 2160 picture target is prepared in the prepare
- * worker, so the asset worker runs no 'picture-first' or band slice for it, and the screen shows the picture under
- * the live set as at 1920.
+ * test mode; PREPARE_AWAY_ON is on since deepen 1): the composite's 3840 x 2160 picture target is prepared in the
+ * prepare worker, so the asset worker runs no 'picture-first' or band slice for it, and the screen shows the picture
+ * under the live set as at 1920. Deepen 1 (the SWITCH): forced off (`?prepare=in`) the same composite is prepared on
+ * the asset thread, as 0.14.0: no prepare worker, its picture slices there, the same screen.
  */
-test('a composite at 3840 prepares its picture away from the asset worker', { tag: TAG_3840 }, async ({
-  context,
-}) => {
-  test.setTimeout(240_000);
-  expect(deckId, 'the first test seeded the deck').not.toBe('');
-  const { p, end } = await showMoving(context, 'b2-away', {
-    q: 'test=1&renderer=2d&res=3840x2160&prepare=away',
+for (const mode of ['away', 'in'] as const)
+  test(mode === 'away'
+    ? 'a composite at 3840 prepares its picture away from the asset worker'
+    : 'a composite at 3840 with ?prepare=in prepares its picture on the asset worker, as 0.14.0', {
+    tag: TAG_3840,
+  }, async ({ context }) => {
+    test.setTimeout(240_000);
+    expect(deckId, 'the first test seeded the deck').not.toBe('');
+    const { p, end } = await showMoving(context, `b2-${mode}`, {
+      q: `test=1&renderer=2d&res=3840x2160&prepare=${mode}`,
+    });
+    try {
+      await expect
+        .poll(
+          async () =>
+            (await snap(p, `H2 ${mode}`)).trace.records.some(
+              (x) => x.kind === 'flip' && x.what === 'picture' && x.key.startsWith(`pic|${file}|`),
+            ),
+          { message: 'the composite of the moving slide flips at 3840', timeout: 30_000 },
+        )
+        .toBe(true);
+      await p.waitForTimeout(500);
+      const s = await snap(p, `H2 ${mode}`);
+      expect(s.res, 'a 3840 output').toEqual({ width: 3840, height: 2160 });
+      const last = s.trace.records.filter((x) => x.kind === 'flip').at(-1)!;
+      expect(last.what, 'the screen ends on the composite').toBe('picture');
+      const counts = await bitmapCounts(p);
+      const asset = counts.asset as typeof counts.asset & {
+        away?: { sent: number; done: number; fallback: number; late: number; timeouts: number };
+        pictureSlices?: { first: number; band: number };
+      };
+      console.log(
+        `H2 ${mode}: ${JSON.stringify(asset.away)}, asset picture slices ${JSON.stringify(asset.pictureSlices)}`,
+      );
+      if (mode === 'away') {
+        expect(asset.away?.done ?? 0, 'the composite picture was prepared away').toBeGreaterThanOrEqual(1);
+        expect(asset.away?.fallback, 'no fallback').toBe(0);
+        expect(asset.pictureSlices, 'no picture slice on the asset thread').toEqual({ first: 0, band: 0 });
+      } else {
+        expect(asset.away, 'no prepare worker').toBeUndefined();
+        expect(asset.pictureSlices?.first ?? 0, 'prepared on the asset thread').toBeGreaterThanOrEqual(1);
+        expect(asset.pictureSlices?.band ?? 0, 'in bands').toBeGreaterThanOrEqual(1);
+      }
+      const square = await pixel(p, 20, 20);
+      expect(
+        dist(square, PIC),
+        `a square's pixel ${JSON.stringify(square)} is the picture's`,
+      ).toBeLessThanOrEqual(12);
+      const red = await pixel(p, 1150, 900);
+      expect(dist(red, RED), `the live box's pixel ${JSON.stringify(red)} is red`).toBeLessThanOrEqual(12);
+    } finally {
+      await p.close();
+      await end();
+    }
   });
-  try {
-    await expect
-      .poll(
-        async () =>
-          (await snap(p, 'H2 away')).trace.records.some(
-            (x) => x.kind === 'flip' && x.what === 'picture' && x.key.startsWith(`pic|${file}|`),
-          ),
-        { message: 'the composite of the moving slide flips at 3840', timeout: 30_000 },
-      )
-      .toBe(true);
-    await p.waitForTimeout(500);
-    const s = await snap(p, 'H2 away');
-    expect(s.res, 'a 3840 output').toEqual({ width: 3840, height: 2160 });
-    const last = s.trace.records.filter((x) => x.kind === 'flip').at(-1)!;
-    expect(last.what, 'the screen ends on the composite').toBe('picture');
-    const counts = await bitmapCounts(p);
-    const asset = counts.asset as typeof counts.asset & {
-      away?: { sent: number; done: number; fallback: number; late: number; timeouts: number };
-      pictureSlices?: { first: number; band: number };
-    };
-    console.log(
-      `H2 away: ${JSON.stringify(asset.away)}, asset picture slices ${JSON.stringify(asset.pictureSlices)}`,
-    );
-    expect(asset.away?.done ?? 0, 'the composite picture was prepared away').toBeGreaterThanOrEqual(1);
-    expect(asset.away?.fallback, 'no fallback').toBe(0);
-    expect(asset.pictureSlices, 'no picture slice on the asset thread').toEqual({ first: 0, band: 0 });
-    const square = await pixel(p, 20, 20);
-    expect(
-      dist(square, PIC),
-      `a square's pixel ${JSON.stringify(square)} is the picture's`,
-    ).toBeLessThanOrEqual(12);
-    const red = await pixel(p, 1150, 900);
-    expect(dist(red, RED), `the live box's pixel ${JSON.stringify(red)} is red`).toBeLessThanOrEqual(12);
-  } finally {
-    await p.close();
-    await end();
-  }
-});
 
 /*
  * C2 track M (spec-M §6, the happy path): a moving slide whose live set holds three bent titles, on a 3840 output with
