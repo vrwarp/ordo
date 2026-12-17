@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPACT_FORBIDDEN, forbiddenEntry } from '../src/pageSets.ts';
+import { COMPACT_FORBIDDEN, forbiddenEntry, WARP_CODE } from '../src/pageSets.ts';
 
 /*
  * What a phone must never download (apps/operator/src/pageSets.ts, design/28 §3.1): the compact list names the
@@ -28,5 +28,35 @@ describe('the compact path’s forbidden list', () => {
     expect(forbiddenEntry('packages/renderer/src/geom/textwarps.gen.tsx.map')).toBeUndefined();
     expect(forbiddenEntry('other/textwarps.gen.ts')).toBeUndefined();
     expect(forbiddenEntry('packages/renderer/src/geom/textwarp.ts')).toBeUndefined();
+  });
+});
+
+/*
+ * Deepen 1 (H): a phone never draws WordArt bent (its thumbnail worker never registers the warp painter), so none of
+ * the warp code may reach it: not only the preset table but the painter's glue and core (the `warpcore` chunk) and
+ * X's TrueType outline reader, which the font resolver loaded lazily from every build that had a resolver, the
+ * phone's thumbnail worker included (the compact precache listed assets/glyf-*.js).
+ */
+describe('the warp code on the compact path', () => {
+  const CODE = [
+    'packages/renderer/src/geom/textwarps.gen.ts',
+    'packages/renderer/src/geom/textwarp-core.ts',
+    'packages/renderer/src/text/warp-core.ts',
+    'packages/renderer/src/text/warp-outline.ts',
+    'packages/renderer/src/text/warp.ts',
+    'packages/renderer/src/text/sfnt/glyf.ts',
+  ];
+
+  it('names the painter, its core, the preset table and the glyph outline reader', () => {
+    expect([...WARP_CODE].sort()).toEqual([...CODE].sort());
+    for (const m of CODE) {
+      expect(COMPACT_FORBIDDEN).toContain(m);
+      expect(forbiddenEntry(`../../../../${m}`)).toBe(m);
+    }
+  });
+
+  it('leaves the geometry facade, the loader and the sfnt reader the resolver uses for metrics', () => {
+    for (const m of ['geom/textwarp.ts', 'text/warpLoader.ts', 'text/sfnt/reader.ts', 'text/sfnt/cmap.ts'])
+      expect(forbiddenEntry(`packages/renderer/src/${m}`)).toBeUndefined();
   });
 });

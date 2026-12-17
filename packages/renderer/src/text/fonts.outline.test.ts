@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { type FaceLike, type FontFile, FontResolver, OUTLINE_BYTES } from './fonts.ts';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { type FaceLike, type FontFile, FontResolver, OUTLINE_BYTES, useOutlineReader } from './fonts.ts';
 import type { FaceRequest } from './types.ts';
 
 /*
@@ -51,6 +51,9 @@ const req = (family: string, over: Partial<FaceRequest> = {}): FaceRequest => ({
 const H = 'H'.codePointAt(0)!;
 
 describe('the resolver’s glyph outlines (C3 X2b)', () => {
+  // As the warp painter's glue installs it where the painter is loaded (deepen 1, H; fonts.outlineReader.test.ts).
+  beforeAll(() => useOutlineReader(() => import('./sfnt/glyf.ts')));
+
   it('reads nothing until asked; then answers synchronously for an exact face, and is settled', async () => {
     const h = host({ sans: SANS, bold: BOLD });
     const r = new FontResolver(h.host);

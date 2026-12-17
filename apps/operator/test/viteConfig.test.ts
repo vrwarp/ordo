@@ -66,6 +66,16 @@ describe('the warp core chunk', () => {
     expect(call(table, [table, painter])).toBe('warpcore');
   });
 
+  it('puts the glyph outline reader in its own `glyf` chunk where the painter is, and nowhere else (deepen 1, H)', () => {
+    const glyf = '/home/u/ordo/packages/renderer/src/text/sfnt/glyf.ts';
+    // The page build inlined it into its warp glue (both page and workers then held it: 5.6 kB twice).
+    expect(call(glyf)).toBe('glyf');
+    expect(call('C:\\ordo\\packages\\renderer\\src\\text\\sfnt\\glyf.ts')).toBe('glyf');
+    // The sfnt reader is the importer's metrics code too (pptx-scene): it follows glyf only as its dependency.
+    expect(call('/home/u/ordo/packages/renderer/src/text/sfnt/reader.ts')).toBeUndefined();
+    expect(call(glyf, [glyf, '/home/u/ordo/packages/renderer/src/text/fonts.ts'])).toBeUndefined();
+  });
+
   it('gives every worker build’s maps the page build’s paths (else a chunk built in both has two different maps)', () => {
     const worker = config.worker?.rollupOptions?.output;
     expect(Array.isArray(worker) ? undefined : worker?.sourcemapPathTransform).toBe(workerMapPath);

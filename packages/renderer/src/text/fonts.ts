@@ -317,6 +317,21 @@ function report(families: Iterable<Family>): { loaded: number; failed: string[] 
  */
 export const OUTLINE_BYTES = { face: 16 * 2 ** 20, total: 48 * 2 ** 20 } as const;
 
+/** The TrueType outline reader's module (`sfnt/glyf.ts`), loaded on demand. */
+export type OutlineReader = () => Promise<{ outlineFace(bytes: Uint8Array): OutlineFace | undefined }>;
+
+let outlineReader: OutlineReader | undefined;
+
+/**
+ * Install the outline reader (deepen 1, H): only the warp painter asks for outlines, so its glue (`warp.ts`) installs
+ * `() => import('./sfnt/glyf.ts')` when it loads, and the reader's chunk is built only where the painter is (never
+ * the phone's thumbnail worker or the page's first load). None installed: no face has outlines (a warp draws in
+ * slices, 0.14.0's painter) and no file is read for them. Undefined uninstalls (tests).
+ */
+export function useOutlineReader(read: OutlineReader | undefined): void {
+  outlineReader = read;
+}
+
 /** A face's outlines: being read, read (`face`, `bytes` kept), or none (not TrueType, too large, unavailable). */
 type OutlineEntry = {
   state: 'loading' | 'ready' | 'none';
@@ -658,10 +673,11 @@ export class FontResolver implements FontEnv {
     e.promise = (async () => {
       try {
         const host = this.#host;
-        const data = host ? await this.#timed(host.data(f), 'reading the font') : undefined;
-        if (data instanceof ArrayBuffer && data.byteLength <= OUTLINE_BYTES.face) {
+        const read = outlineReader;
+        const data = host && read ? await this.#timed(host.data(f), 'reading the font') : undefined;
+        if (read && data instanceof ArrayBuffer && data.byteLength <= OUTLINE_BYTES.face) {
           // The reader is loaded with the first warped object that asks (never on a first load without WordArt).
-          const { outlineFace } = await import('./sfnt/glyf.ts');
+          const { outlineFace } = await read();
           const face = outlineFace(new Uint8Array(data));
           if (face) {
             e.face = face;

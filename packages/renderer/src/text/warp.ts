@@ -3,6 +3,7 @@ import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { clampWarp } from '../clamp/warp.ts';
 import { buildGeom } from '../geom/path.ts';
 import { useGeomBuilder } from '../geom/textwarp-core.ts';
+import { useOutlineReader } from './fonts.ts';
 import { type GlyphPainter, PLAIN_PAINTER, paintPlan, registerGlyphPainter } from './paint.ts';
 import { makeWarpPainter as makeCorePainter } from './warp-core.ts';
 
@@ -28,6 +29,9 @@ export {
 } from './warp-core.ts';
 
 useGeomBuilder(buildGeom);
+// The glyph outline reader (C3 X2b) is the warp painter's alone: installed with it, so a build without the painter
+// (the phone's thumbnail worker) never holds it (deepen 1, H; pageSets.ts WARP_CODE).
+useOutlineReader(() => import('./sfnt/glyf.ts'));
 
 /**
  * A warp glyph painter (kind 'warp') on this chunk's plain painter, plan and clamp. `outline` (C3 X2, default

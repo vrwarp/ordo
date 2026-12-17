@@ -38,6 +38,13 @@ const WARP_CORE = [
   'text/warp-outline.ts',
 ];
 
+/**
+ * The TrueType glyph outline reader (C3 X2b), loaded only by the warp painter's glue (deepen 1, H): its own `glyf`
+ * chunk in every build with the painter (the page build had inlined it into its warp glue, so page and workers each
+ * held a copy). Its sfnt reader and cmap follow it as its dependencies.
+ */
+const GLYF_READER = 'text/sfnt/glyf.ts';
+
 /** Whether a module id (any OS) is the renderer module `m` (a path under packages/renderer/src). */
 const isRenderer = (id: string, m: string) => id.replaceAll('\\', '/').endsWith(`packages/renderer/src/${m}`);
 
@@ -46,6 +53,7 @@ const isRenderer = (id: string, m: string) => id.replaceAll('\\', '/').endsWith(
  * its own Rollup build). Self-contained, the chunk has the same bytes in each, so Vite writes it once and sw.js
  * precaches it once: 0.14.0 built the warp code three times (editor page, bake worker, desktop thumbnails).
  * tools/bundle-report.mjs --check fails if the warp code is built twice or the core imports another chunk.
+ * The glyph outline reader gets the chunk `glyf` the same way (GLYF_READER).
  * A build whose graph has no warp painter (text/warp.ts) names no chunk: there the preset table is only reached
  * through a barrel and tree-shaken, and a named chunk would be an empty file in the precache.
  */
@@ -53,9 +61,11 @@ export function manualChunks(
   id: string,
   meta?: { getModuleIds(): IterableIterator<string> },
 ): string | undefined {
-  if (!WARP_CORE.some((m) => isRenderer(id, m))) return undefined;
+  const core = WARP_CORE.some((m) => isRenderer(id, m));
+  const reader = isRenderer(id, GLYF_READER);
+  if (!core && !reader) return undefined;
   if (meta && ![...meta.getModuleIds()].some((m) => isRenderer(m, 'text/warp.ts'))) return undefined;
-  return 'warpcore';
+  return core ? 'warpcore' : 'glyf';
 }
 
 /**
