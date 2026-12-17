@@ -237,7 +237,10 @@ const RECORDED = {
   // into self-contained core modules for one shared chunk (geom/textwarp-core.ts, text/warp-core.ts; geom/textwarp.ts
   // and text/warp.ts keep their exports as facade and glue); the same calls, the same pixels
   // (geom/textwarp.snapshot.test.ts and text/warp.calls.test.ts, recorded before the split, are unchanged).
-  digest: 'ede18f3269d07f0f57aa27cb3cd769d7277e1da7a15f67cea3440908942f7c41',
+  // H2 (track H, C1 headroom; same pixels, PRERENDER_VERSION unchanged): apps/output pictures.ts sends a large
+  // target to the prepare worker when its decoder offers `prepareAway` (the asset worker's, while PREPARE_AWAY_ON;
+  // never the bake's), which runs the same decode.ts and `preparePictureSteps`; every fallback is the old path.
+  digest: '5480867b1c2141a31c2ac6b481cdbf56cfd1b76b53dcc87beb5971a8cf688331',
 };
 
 /** The source without comments and layout. */

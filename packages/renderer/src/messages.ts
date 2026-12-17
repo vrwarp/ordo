@@ -309,6 +309,11 @@ export type ToAsset =
       drawing?: DrawingSwitches;
       /** B1: test mode; only then does the worker honour `stall`, and only from the main thread. */
       testMode?: boolean;
+      /**
+       * Track H (H2): a channel to the prepare worker (apps/output/src/prepare-away.ts), sent only while the switch is
+       * on: large picture targets are prepared there. Absent: every target is prepared on the asset thread.
+       */
+      prepare?: MessagePort;
     }
   /** (main → asset) New channel ends after a (re)start: bitmaps go to `render`, jobs arrive on `link`. */
   | { t: 'ports'; render?: MessagePort; link?: MessagePort }
@@ -386,7 +391,15 @@ export type AssetToMain =
    * B1 test mode: this worker's bitmap counters (all zero outside test mode) and `cached`, the
    * bitmaps its caches hold (decoded images and geometry units), counted from the caches themselves.
    */
-  | { t: 'bitmapCounts'; id: number; counts: BitmapCountsMsg; cached: number };
+  | {
+      t: 'bitmapCounts';
+      id: number;
+      counts: BitmapCountsMsg;
+      cached: number;
+      /** Track H (H2): the prepare worker's requests (absent: none started), and the picture slices run here. */
+      away?: { sent: number; done: number; fallback: number; late: number; timeouts: number };
+      pictureSlices?: { first: number; band: number };
+    };
 
 /** B1 test mode (apps/output/src/bitmap-count.ts): one worker's ImageBitmap counters. */
 export type BitmapCountsMsg = { created: number; received: number; closed: number; transferred: number };
