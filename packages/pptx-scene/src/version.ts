@@ -89,3 +89,12 @@ export const PPTX_SHEETS = false;
  * import, lists and keys of before (scoped rows and files stay, unseen).
  */
 export const EMBEDDED_FONTS_ON = true;
+
+/**
+ * C4 (track B): the browser's parse decodes a deck's embedded faces with the hub's decoder
+ * (`@ordo/importers/fonts/`), measures its tables with them and names them in its scene (`embeddedFaces`); the hub
+ * keeps that scene only when they are exactly the faces it decoded itself. The default of the hub's
+ * `ORDO_BROWSER_FONTS=auto` (`apps/hub/src/config.ts` `browserFontsConfig`), effective only under
+ * ORDO_EMBEDDED_FONTS. A runtime switch the hub checks in the scene: it never feeds `converterVersion`.
+ */
+export const BROWSER_FONTS_ON = false;

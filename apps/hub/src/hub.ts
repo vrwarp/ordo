@@ -177,6 +177,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   logPrerender(cfg.prerender, log, true);
   logSwitch(cfg.prerenderMoving, 'ORDO_PRERENDER_MOVING', log);
   logSwitch(cfg.embeddedFonts, 'ORDO_EMBEDDED_FONTS', log);
+  logSwitch(cfg.browserFonts, 'ORDO_BROWSER_FONTS', log);
   const timeZone = () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone);
   const backups = new Backups(db, lib, { dataDir: cfg.dataDir, timeZone }, log);
   const revisionTitles = new RevisionTitleBackfill(lib.summaries, { live: () => live.state.mode, log });
