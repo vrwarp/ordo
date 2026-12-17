@@ -207,6 +207,11 @@ export type LinkCoreDeps = {
   goCounter?: SharedArrayBuffer;
   /** Arm H's test-mode toggles (switches.ts `?h=`); absent: the shipping behaviour. */
   armH?: ArmHSwitches;
+  /**
+   * Track G: no re-draw of the live slide before its flip time plus FLIP_QUIET_MS (`unitRefreshDue`). Absent:
+   * `GO_ARM_STANDIN`; false with `?arm=wait` (0.14.0's path).
+   */
+  armStandin?: boolean;
   /** The hub's public health (default: GET /health); its `prerender` field feeds the B1 picture gate. */
   fetchHealth?: () => Promise<{ prerender?: unknown }>;
 };

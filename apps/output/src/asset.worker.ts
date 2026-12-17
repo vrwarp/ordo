@@ -2440,6 +2440,7 @@ function applyDrawing(d: DrawingSwitches): void {
     ...(d.warm === false ? { warm: false } : {}),
     ...(d.effects === 'base' ? { effects: 'base' as const } : {}),
     ...(d.frame === 'off' ? { frame: 'off' as const } : {}),
+    ...(d.arm === 'wait' ? { arm: 'wait' as const } : {}),
     ...(typeof d.unitTurnMs === 'number' && d.unitTurnMs > 0
       ? { unitTurnMs: Math.min(d.unitTurnMs, 5000) }
       : {}),

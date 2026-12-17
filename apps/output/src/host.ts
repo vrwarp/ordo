@@ -350,6 +350,7 @@ export class OutputHost {
       picture: this.opts.picture,
       armH: this.opts.armH,
       goCounter: this.goCounter,
+      arm: this.opts.drawing?.arm,
     });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
@@ -417,6 +418,7 @@ export class OutputHost {
       clear: { r: 0, g: 0, b: 0, a: 1 },
       clockOffset: this.hubOffset,
       ...(this.goCounter ? { goCounter: this.goCounter } : {}),
+      ...(this.opts.drawing?.arm === 'wait' ? { arm: 'wait' as const } : {}),
     };
     w.postMessage(init, [offscreen]);
     if (gen > 0) this.scheduleWire('render');

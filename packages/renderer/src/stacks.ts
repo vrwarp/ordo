@@ -1,6 +1,14 @@
 import { PLANE_FLOATS } from './scene.ts';
 import { crossfadeWeight, flipDue, isLateFlip } from './timing.ts';
 
+/**
+ * Track G (C1, ADR 0018 addendum G): the GO path holds its bound under CPU load. On, a cold armed slide's stand-in is drawn and
+ * sent at the arm (asset worker), an armed newcomer that comes while the GO's content waits for its flip is queued
+ * instead of let go (`LayerStack.armQueue`), and the link draws nothing of the GOed slide again before its flip time
+ * plus FLIP_QUIET_MS (link-core `unitRefreshDue`). Off, or a window with `?arm=wait`, each part takes 0.14.0's path.
+ */
+export const GO_ARM_STANDIN: boolean = true;
+
 /** Render layers back to front. Indices are used in typed arrays and messages. */
 export const LAYERS = ['background', 'slide', 'lowerThird', 'media', 'props'] as const;
 export type RenderLayer = (typeof LAYERS)[number];
@@ -193,6 +201,11 @@ export class LayerStack<B> {
    * until it says so; false (Canvas 2D, tests) makes all content ready at once. Set by the engine.
    */
   gated = false;
+  /**
+   * Track G (`GO_ARM_STANDIN`; false with `?arm=wait`): an armed-role newcomer offered while the armed stack holds
+   * live-role content no flip has taken yet is queued (latest armed wins) instead of let go (O84).
+   */
+  armQueue = GO_ARM_STANDIN;
 
   private release: (b: B) => void;
   constructor(release: (b: B) => void = () => undefined) {
