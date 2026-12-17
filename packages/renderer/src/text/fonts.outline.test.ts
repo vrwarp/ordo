@@ -145,4 +145,28 @@ describe('the resolver’s glyph outlines (C3 X2b)', () => {
     await env.outlines!(font);
     expect(env.outlineFor!(font, H)).toBeDefined();
   });
+
+  it('stale-1: counts the asks made before a font’s outlines were read, and lets the bake await every read in flight', async () => {
+    const h = host({ sans: SANS, mono: MONO });
+    const r = new FontResolver(h.host);
+    await r.sync([file('Golden', 'sans'), file('Mono', 'mono')]);
+    const font = r.font(req('Golden'));
+    const mono = r.font(req('Mono'));
+    expect(r.outlineAsks).toBe(0);
+    await r.outlinesRead();
+    // Fire and forget, as the warp painter asks: each ask of an unsettled font is counted.
+    void r.outlines(font);
+    void r.outlines(font);
+    void r.outlines(mono);
+    expect(r.outlineAsks).toBe(3);
+    expect(r.outlinesSettled(font) && r.outlinesSettled(mono)).toBe(false);
+    await r.outlinesRead();
+    expect(r.outlinesSettled(font) && r.outlinesSettled(mono)).toBe(true);
+    // Settled: an ask changes nothing.
+    await r.outlines(font);
+    expect(r.outlineAsks).toBe(3);
+    // A scoped view counts on its resolver.
+    void r.scoped('deck').outlines?.(r.font(req('Golden', { weight: 700 })));
+    expect(r.outlineAsks).toBe(3);
+  });
 });

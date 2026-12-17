@@ -373,6 +373,7 @@ export class FontResolver implements FontEnv {
   #bake: BakeFontReport = bakeState();
   /** C3 X2b: faces' outlines by face key, least recently asked for first (`OUTLINE_BYTES`). */
   readonly #outlines = new Map<string, OutlineEntry>();
+  #outlineAsks = 0;
   #outlineBytes = 0;
 
   constructor(host?: FontHost, options: FontResolverOptions = {}) {
@@ -564,11 +565,31 @@ export class FontResolver implements FontEnv {
     try {
       const fams = this.#outlineFamilies(font);
       if (!fams) return;
+      if (!this.outlinesSettled(font)) this.#outlineAsks++;
       const waits: Promise<void>[] = [];
       for (const a of fams.actives) for (const f of a?.files ?? []) waits.push(this.#outlineOf(f));
       await Promise.all(waits);
     } catch {
       /* never rejects */
+    }
+  }
+
+  /**
+   * Review stale-1: how many times `outlines` was asked for a font whose outlines were not all read yet. The warp
+   * painter asks only then, and a draw right after such an ask draws slices; the bake compares this before and after
+   * its draw and, when it moved, awaits `outlinesRead` and draws again, so a picture stored under the outline key is
+   * drawn from outlines.
+   */
+  get outlineAsks(): number {
+    return this.#outlineAsks;
+  }
+
+  /** Resolves once every outline read in flight has settled (read or known unreadable); never rejects. */
+  async outlinesRead(): Promise<void> {
+    for (;;) {
+      const waits = [...this.#outlines.values()].flatMap((e) => (e.promise ? [e.promise] : []));
+      if (!waits.length) return;
+      await Promise.all(waits.map((p) => p.catch(() => undefined)));
     }
   }
 
