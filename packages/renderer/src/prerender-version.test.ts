@@ -260,7 +260,11 @@ const RECORDED = {
   // integrator records the merged digest.
   // Integration c/integrate (same pixels, PRERENDER_VERSION unchanged): tracks H, M and X merged (X's warp.ts
   // changes ported onto H's text/warp-core.ts); the branches' own recorded values yield to this merged record.
-  digest: '70cbd22e7251e9b27cbebbbad2d86b088e08502123ff66e6682e0fd5c7513262',
+  // Review stale-1 (same pixels, PRERENDER_VERSION unchanged): the bake resolver counts outline asks
+  // (fonts.ts `outlineAsks`, `outlinesRead`) and bake.ts draws a second time when a draw asked. Only the outline painter
+  // asks (WARP_OUTLINE_ON, off): off, the bake draws once, as before, and no pixel moves. On, a picture under the
+  // outline key (warpDraw 2) is now the outline-drawn one, the picture that key promised.
+  digest: '742526aa46b8ca6ce29a42dff7f8feea6409fc1195a9e238fbd096e50bab9bcd',
 };
 
 /** The source without comments and layout. */
