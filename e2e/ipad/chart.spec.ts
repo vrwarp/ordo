@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { portOf } from '../ports.ts';
-import { auditTargets, TABLET_EXCEPTIONS } from '../touchaudit.ts';
+import { auditGaps, auditTargets, TABLET_EXCEPTIONS } from '../touchaudit.ts';
 import { json, SONG, shot, signInByTapping, startHub, tabletSlot } from './ipadhelpers.ts';
 
 /**
@@ -50,6 +50,8 @@ test('Add → Chart inserts a column chart in one tap; the grid sheet and the Ch
     const grid = page.getByRole('dialog', { name: 'Chart data' });
     await expect(grid).toBeVisible();
     expect(await auditTargets(page, 'chart data', '.chart-data-dock', except)).toEqual([]);
+    // ux-8 (P6): 8 px between adjacent targets of the grid (cells, × buttons, + Row, + Series, Done).
+    expect(await auditGaps(page, 'chart data', '.chart-data-dock', except)).toEqual([]);
     await grid.locator('[data-cell="1:1"]').fill('21');
     await expect.poll(async () => (await chartOf(page))?.groups[0]?.series[0]?.values[0]).toBe(21);
     await shot(page, 'chart-data');
@@ -60,6 +62,7 @@ test('Add → Chart inserts a column chart in one tap; the grid sheet and the Ch
     const section = page.locator('[data-ed-section="chart"]');
     await expect(section).toBeVisible();
     expect(await auditTargets(page, 'chart section', '[data-ed-section="chart"]', except)).toEqual([]);
+    expect(await auditGaps(page, 'chart section', '[data-ed-section="chart"]', except)).toEqual([]);
     const before = await chartOf(page);
     await section.locator('[data-chart-type="pie"]').tap();
     await expect.poll(async () => (await chartOf(page))?.groups[0]?.kind).toBe('pie');
