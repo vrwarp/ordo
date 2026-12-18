@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextStyle } from '@ordo/domain';
 import { layoutText } from '../text2d.ts';
 import { visualOrder } from './bidi.ts';
@@ -8,7 +8,34 @@ import { WidthCache, canvasMeasurer } from './measure.ts';
 import { officeLine } from './office.ts';
 import { clampTextObject, drawRichText, isRichText, layoutRich, storedFitHolds } from './rich.ts';
 import { recordingCtx, testMeasurer } from './test-util.ts';
-import type { ParaStyle, RichLayout } from './types.ts';
+import type { ParaStyle, PreparedPara, RichLayout } from './types.ts';
+
+/**
+ * Counts every element read of a prepared paragraph's `glued.at` (the slash rule's breaks, lines.ts `slashBreak`)
+ * while `on`: indexing, iteration, `indexOf`, `find` and the like all read through the proxy. Off, `prepare` is the
+ * real one, untouched.
+ */
+const gluedReads = vi.hoisted(() => ({ on: false, reads: 0, breaks: 0 }));
+vi.mock('./segments.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./segments.ts')>();
+  const prepare: typeof real.prepare = (it) => {
+    const out = real.prepare(it);
+    if (gluedReads.on)
+      for (const p of out as PreparedPara[]) {
+        if (!p.glued) continue;
+        gluedReads.breaks += p.glued.at.length;
+        const at = new Proxy(p.glued.at, {
+          get(t, k, r) {
+            if (typeof k === 'string' && /^\d+$/.test(k)) gluedReads.reads++;
+            return Reflect.get(t, k, r);
+          },
+        });
+        (p as { glued: PreparedPara['glued'] }).glued = { ...p.glued, at };
+      }
+    return out;
+  };
+  return { ...real, prepare };
+});
 
 /** A rich text object (`lang` set, so it goes through the rich engine) in a 200x100 box at the origin. */
 function obj(text: string, style: Partial<TextStyle> = {}, extra: Partial<TextObject> = {}): TextObject {
@@ -334,17 +361,35 @@ describe("PowerPoint's stored autofit scale and the face drawing the box", () =>
 });
 
 describe("the office slash rule's cost (LibreOffice's i#17155, lines.ts `slashBreak`)", () => {
-  it('lays a paragraph of slashes out about as fast as one without: linear in its length', () => {
-    // One office paragraph at the render clamp's 10,000 characters, one 'a/b' word a line: every line end asks
-    // the slash rule for a glued break inside the next word. Looking through the paragraph's every glued break
-    // there made it quadratic (review 1b: 39-44 ms against 4-5 ms without slashes, x3.4-3.7 a doubling), on
-    // the GO path (a jump behind an arm preparing such a table was 200-300 ms late at 3840).
+  // One office paragraph at the render clamp's 10,000 characters, one 'a/b' word a line: every line end asks the
+  // slash rule for a glued break inside the next word. Looking through the paragraph's every glued break there made
+  // it quadratic (review 1b: 39-44 ms against 4-5 ms without slashes, x3.4-3.7 a doubling), on the GO path (a jump
+  // behind an arm preparing such a table was 200-300 ms late at 3840).
+  const slashes = (n: number, c = '/') =>
+    obj(`a${c}b `.repeat(n), { lineModel: 'office' }, { box: { x: 0, y: 0, w: 45, h: 100, rotation: 0 } });
+
+  it('reads a binary search and the few glued breaks of the word at each line end: linear in its length', () => {
+    // Counted, not timed: the reads of the glued breaks the rule makes cannot be slowed by the machine's load.
+    // A scan of the paragraph's every glued break costs about n/2 reads a line end (1,250 at 2,500 lines).
+    for (const n of [100, 625, 2500]) {
+      gluedReads.on = true;
+      gluedReads.reads = 0;
+      gluedReads.breaks = 0;
+      try {
+        expect(layoutRich(m(), slashes(n), LEGACY_FONT_ENV).lines).toHaveLength(n);
+      } finally {
+        gluedReads.on = false;
+      }
+      expect(gluedReads.breaks).toBe(n - 1); // the last word has no line end after its slash
+      const perLine = Math.ceil(Math.log2(gluedReads.breaks + 1)) + 3;
+      expect(gluedReads.reads).toBeGreaterThan(0);
+      expect(gluedReads.reads).toBeLessThanOrEqual(n * perLine);
+    }
+  });
+
+  it('lays a paragraph of slashes out about as fast as one without', () => {
     const time = (c: string) => {
-      const o = obj(
-        `a${c}b `.repeat(2500),
-        { lineModel: 'office' },
-        { box: { x: 0, y: 0, w: 45, h: 100, rotation: 0 } },
-      );
+      const o = slashes(2500, c);
       const t = performance.now();
       const l = layoutRich(m(), o, LEGACY_FONT_ENV);
       const ms = performance.now() - t;
@@ -353,14 +398,16 @@ describe("the office slash rule's cost (LibreOffice's i#17155, lines.ts `slashBr
     };
     time('/');
     time('x');
-    let slash = Number.POSITIVE_INFINITY;
-    let plain = Number.POSITIVE_INFINITY;
-    // Interleaved, the fastest of five each: what the work costs, not the machine's load.
-    for (let k = 0; k < 5; k++) {
-      slash = Math.min(slash, time('/'));
-      plain = Math.min(plain, time('x'));
+    const slash: number[] = [];
+    const plain: number[] = [];
+    // Interleaved, the median of 21 each: what the work costs, not a stretch of the machine's load or a
+    // collection that lands in one of them.
+    for (let k = 0; k < 21; k++) {
+      slash.push(time('/'));
+      plain.push(time('x'));
     }
-    expect(slash).toBeLessThan(3 * plain + 1);
+    const median = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1]!;
+    expect(median(slash)).toBeLessThan(3 * median(plain) + 1);
   });
 });
 
