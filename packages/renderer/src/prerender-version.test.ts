@@ -267,7 +267,13 @@ const RECORDED = {
   // Deepen 1 H (same pixels, PRERENDER_VERSION unchanged): the glyf reader is installed by the warp painter's glue
   // (text/warp.ts `useOutlineReader`) instead of imported by fonts.ts, so only builds with the painter hold it. Only the
   // painter asks for outlines, after its glue is loaded; the same reader reads the same faces.
-  digest: '613b0fe670cee1afd16c3f05f6b7fab88ad7e80713f70d48578626501ccdea43',
+  // C3 X2 deepen round 1 (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts draws a letter-spaced run and a
+  // path warp's (Arch, Circle, Button) glyphs from their mapped outlines. Both only on the outline path (WARP_OUTLINE_ON,
+  // off): off, the calls are pinned equal to 0.14.0's (warp.outline.test.ts) and no pixel moves; on, only a warped
+  // text's pictures change, under the outline key (warpDraw 2). Recorded on the track's branch (c/d1-X).
+  // Integrator, deepen round 1 of 0.15.0: the merged digest of c/d1-H and c/d1-X (each as described above), recorded
+  // after the merge at the same version.
+  digest: 'd83a4aba6abecb1ef5f4957e04b519c839c4f972f0b985a23779463a4d724ac6',
 };
 
 /** The source without comments and layout. */

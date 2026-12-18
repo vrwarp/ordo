@@ -1,5 +1,11 @@
 import type { ImageObject, ShapeObject, Slide, SlideObject } from '@ordo/domain';
-import { clearEffectCache, EFFECT_CACHE_BYTES, effectCacheBytes, effectWork } from './effects.ts';
+import {
+  clearEffectCache,
+  EFFECT_CACHE_BYTES,
+  EFFECT_MAX_PIXELS,
+  effectCacheBytes,
+  effectWork,
+} from './effects.ts';
 import { clampObject } from './clamp.ts';
 import { legacyCopy } from './geombudget.ts';
 import {
@@ -795,6 +801,116 @@ function fxWork(): CaseResult {
   return { name: 'canvases of reflected and inner-shadowed pictures at 4K (B5)', checks };
 }
 
+/**
+ * C3 X1 deepen: the edge cases a pptx picture's outer shadow and soft edge meet (the converter writes them since C3):
+ * a turned picture (the shadow's offset is in slide space: the converter turns its direction, `pictureEffects`), a
+ * cropped one, one cut to a mask, a tiny one with the largest effects, and a full-frame one with the largest shadow at
+ * 4K. Each on both paths (prepared on the outputs, from the source elsewhere).
+ */
+function pptxEdges(): CaseResult {
+  const checks: Check[] = [];
+  const Native = globalThis.OffscreenCanvas;
+  let largest = 0;
+  globalThis.OffscreenCanvas = class extends Native {
+    constructor(w: number, h: number) {
+      super(w, h);
+      largest = Math.max(largest, w * h);
+    }
+  } as typeof OffscreenCanvas;
+  try {
+    const hard = (dx: number, dy: number) => ({ dx, dy, blur: 0, color: BLACK(1) });
+    // A turned square: its shadow is the square moved 80 px right on the slide, not along the turned box.
+    const turned = image('t', [600, 300, 300, 300], { shadow: hard(80, 0) });
+    turned.box.rotation = 45;
+    // A cropped picture with both effects (the quadrants' middle half).
+    const cropped = image('c', [1100, 100, 600, 300], {
+      mediaId: 'quadrants',
+      fit: 'stretch',
+      crop: { l: 0.25, t: 0, r: 0.25, b: 0 },
+      shadow: SHADOW,
+      softEdge: 24,
+    });
+    // An ellipse: its shadow is the ellipse's, not the box's.
+    const masked = image('m', [300, 650, 400, 300], { mask: { preset: 'ellipse' }, shadow: hard(40, 40) });
+    for (const [path, lookup] of [
+      ['prepared', preparedLookup()],
+      ['source', fromSource],
+    ] as const) {
+      clearEffectCache();
+      const d = draw([turned, cropped, masked], lookup);
+      const far = px(d, 1000, 450);
+      check(
+        checks,
+        `${path}, turned: the shadow is the square moved right on the slide`,
+        far[3] > 200 && far[0] < 30,
+        far,
+      );
+      const along = px(d, 806, 690);
+      check(checks, `${path}, turned: not moved along the turned box`, along[3] < 20, along);
+      // Below the cropped picture's bottom edge (its soft edge fades the shadow's too): darker than without a shadow.
+      const bare = draw([{ ...cropped, shadow: undefined }], lookup);
+      const under = px(d, 1400, 100 + 300 + 10);
+      const none = px(bare, 1400, 100 + 300 + 10);
+      check(checks, `${path}, cropped: its shadow shows below it`, under[3] > none[3] + 40 && under[0] < 30, {
+        under,
+        none,
+      });
+      const corner = px(d, 300 + 400 + 30, 650 + 300 + 30);
+      check(checks, `${path}, masked: no shadow at the box's corner`, corner[3] < 10, corner);
+      const side = px(d, 300 + 400 + 20, 650 + 150 + 40);
+      check(checks, `${path}, masked: the ellipse's shadow beside it`, side[3] > 200 && side[0] < 30, side);
+    }
+    const a = draw([turned, cropped, masked], fromSource);
+    clearEffectCache();
+    const b = draw([turned, cropped, masked], preparedLookup());
+    const dd = diff(a, b, 12);
+    check(
+      checks,
+      'turned, cropped, masked: prepared and source pictures agree',
+      dd.differing <= 400 && dd.max <= 32,
+      dd,
+    );
+    // A tiny picture with the largest effects, and a full-frame one with the largest shadow, at 1x and 2x (4K).
+    const big = { dx: 500, dy: -500, blur: 500, color: BLACK(0.8) };
+    const tiny = image('x', [100, 100, 2, 2], { shadow: big, softEdge: 500 });
+    const full = image('f', [0, 0, 1920, 1080], {
+      mediaId: 'quadrants',
+      fit: 'cover',
+      shadow: big,
+      softEdge: 500,
+    });
+    for (const scale of [1, 2])
+      for (const [path, lookup] of [
+        ['prepared', preparedLookup()],
+        ['source', fromSource],
+      ] as const) {
+        clearEffectCache();
+        largest = 0;
+        let error = '';
+        try {
+          draw([tiny, full], lookup, scale);
+        } catch (e) {
+          error = String(e);
+        }
+        check(
+          checks,
+          `@${scale} ${path}: tiny and full-frame pictures with the largest effects draw`,
+          !error,
+          error,
+        );
+        check(
+          checks,
+          `@${scale} ${path}: no canvas past the frame or EFFECT_MAX_PIXELS`,
+          largest <= Math.max(W * H * scale * scale, EFFECT_MAX_PIXELS),
+          { largest, frame: W * H * scale * scale },
+        );
+      }
+  } finally {
+    globalThis.OffscreenCanvas = Native;
+  }
+  return { name: 'pptx picture shadow and soft edge edge cases (C3 X1 deepen)', checks };
+}
+
 function readBitmap(bmp: ImageBitmap): ImageData {
   const c = new OffscreenCanvas(bmp.width, bmp.height);
   const x = c.getContext('2d', { willReadFrequently: true })!;
@@ -821,6 +937,7 @@ export function runCases(): CaseResult[] {
     bandedInner,
     innerSlice,
     fxWork,
+    pptxEdges,
   ];
   out.push(
     noFilter(() => {

@@ -462,7 +462,12 @@ export function walkTree(
             if (look3d) pic.look3d = look3d;
             // B5 Part B: its inner shadow and reflection, when the import writes them; C3 X1: its outer shadow and
             // soft edge, likewise.
-            const fx = pictureEffects(ctx, chain, decompose(base.xf));
+            // A picture flipped both ways has a half turn's matrix: its own flips mark it flipped too (C3 X1 deepen).
+            const placed = decompose(base.xf);
+            const fx = pictureEffects(ctx, chain, {
+              rot: placed.rot,
+              flipH: placed.flipH || place.flipH || place.flipV,
+            });
             if (fx.innerShadow) pic.innerShadow = fx.innerShadow;
             if (fx.reflection) pic.reflection = fx.reflection;
             if (fx.shadow) pic.shadow = fx.shadow;
@@ -1071,7 +1076,8 @@ export function reflectionTurns(a: Readonly<Record<string, string | undefined>>)
  * reflection only when it is a downward mirror that turns with the picture, or the picture is not turned. The outer
  * shadow only when it is a plain offset one (`isPlainShadow`); turned with the picture when `rotWithShape` (default
  * true: `dir + rot`, exact since the renderer offsets in slide space), and not on a flipped picture whose shadow turns
- * with it. Else `perspective` is set: the picture rates `shadow:perspective` (approx, not drawn).
+ * with it (`placed.flipH`: mirrored, or flipped both ways by its own flips). Else `perspective` is set: the picture
+ * rates `shadow:perspective` (approx, not drawn).
  */
 export function pictureEffects(
   ctx: SlideCtx,
