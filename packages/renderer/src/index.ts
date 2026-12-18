@@ -23,6 +23,7 @@ export * from './text/index.ts';
 export * from './geom/index.ts';
 export * from './shape.ts';
 export * from './effects.ts';
+export * from './effect-warm.ts';
 export * from './spritecache.ts';
 export * from './geombudget.ts';
 // Geometry units (units.ts) are made only on the asset and thumbnail workers: they import

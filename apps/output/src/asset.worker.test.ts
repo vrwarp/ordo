@@ -18,6 +18,7 @@ import {
   PLANE_HAS_OVER,
   PLANE_UV,
   clampSlide,
+  clearEffectCache,
   SRC_BITMAP,
   SRC_SCENE,
   planeSample,
@@ -138,6 +139,9 @@ function fakeCtx(rec: { ops: string[]; drawn: FakeBitmap[] }, canvas?: { width: 
   return new Proxy(state, {
     get(t, k) {
       if (k === 'measureText') return (s: string) => ({ width: s.length * 10 });
+      // A gradient takes its stops (a picture's reflection ramps its alpha with one).
+      if (k === 'createLinearGradient' || k === 'createRadialGradient')
+        return () => ({ addColorStop: () => undefined });
       // Nothing drawn reaches a pixel of these fakes: a tight sprite's edge ring reads transparent.
       if (k === 'getImageData')
         return (_x: number, _y: number, w: number, h: number) => {
@@ -185,6 +189,8 @@ class FakeOffscreenCanvas {
   static sizes: [number, number][] = [];
   /** While true, a canvas made has no 2D context (an allocation refused under memory pressure). */
   static refuse2d = false;
+  /** Called at every size a canvas is set to (d2-MEM: what the caches hold when the surface is sized for a draw). */
+  static onSize: ((w: number, h: number) => void) | undefined;
   private readonly refused: boolean;
   constructor(width: number, height: number) {
     this.w = width;
@@ -210,6 +216,7 @@ class FakeOffscreenCanvas {
     this.rec.ops.length = 0;
     this.rec.drawn.length = 0;
     FakeOffscreenCanvas.sizes.push([this.w, this.h]);
+    FakeOffscreenCanvas.onSize?.(this.w, this.h);
   }
   getContext() {
     return this.refused ? null : this.ctx;
@@ -788,6 +795,58 @@ describe('asset worker: raster lanes (design/27 §7.5)', () => {
     expect(decoded).toEqual([]);
     await run({ kind: 'image', layer: 0, key: 'im|bg', hash: 'warm-bg.jpg', fit: 'cover' });
     expect(decoded).toEqual([]);
+  });
+});
+
+describe('asset worker: picture effects made ahead of the draw turn (d2-MEM item 3, EFFECTS_AHEAD_ON)', () => {
+  it('a slide job makes each picture’s effect layers in a turn of its own: its draw turn makes none', async () => {
+    const BLACK = { r: 0, g: 0, b: 0, a: 0.6 };
+    const fx = (id: string, b: ReturnType<typeof box>, extra: Partial<SlideObject>): SlideObject =>
+      ({
+        id,
+        type: 'image',
+        box: b,
+        mediaId: 'fxph',
+        fit: 'cover',
+        opacity: 1,
+        radius: 0,
+        ...extra,
+      }) as SlideObject;
+    const s: Slide = {
+      id: 'fx',
+      objects: [
+        fx('p1', box(100, 80, 800, 420), { shadow: { dx: 12, dy: 12, blur: 24, color: BLACK } } as never),
+        fx('p2', box(1000, 80, 800, 420), {
+          shadow: { dx: 8, dy: 8, blur: 16, color: BLACK },
+          reflection: { dist: 0, blur: 0.67, stA: 0.5, stPos: 0, endA: 0.003, endPos: 0.9 },
+        } as never),
+        text('t', 'Welcome', box(300, 700, 1200, 200)),
+      ],
+    };
+    clearEffectCache();
+    // The effect sprites held each time the surface is sized for a draw (both sides past 1: the draw turn's surface;
+    // a measure shrinks it to 1 x 1 one side at a time).
+    const atDraw: number[] = [];
+    const sizes: string[] = [];
+    FakeOffscreenCanvas.onSize = (w, h) => {
+      sizes.push(`${w}x${h}:${spriteCache.count('effect')}`);
+      if (w > 1 && h > 1) atDraw.push(spriteCache.count('effect'));
+    };
+    try {
+      const { msg, reply } = await run(
+        slideJob({ slide: s, images: { fxph: 'fx-photo.jpg' }, video: undefined, key: 'sl|fx' }),
+      );
+      expect(reply, JSON.stringify(reply)).toMatchObject({ t: 'done' });
+      expect(msg?.kind).toBe(SRC_BITMAP);
+      const made = spriteCache.count('effect');
+      // The two pictures' layers (a shadow; a shadow and a reflection) were made, and all of them before the draw.
+      expect(made).toBeGreaterThanOrEqual(2);
+      expect(atDraw.length).toBeGreaterThan(0);
+      expect(atDraw[0], sizes.join(' ')).toBe(made);
+    } finally {
+      FakeOffscreenCanvas.onSize = undefined;
+      clearEffectCache();
+    }
   });
 });
 

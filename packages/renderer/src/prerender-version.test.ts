@@ -300,7 +300,11 @@ const RECORDED = {
   // slide's charts to `CHART_SLIDE_COST` together; a chart past either draws its legacy rect, as every chart did in
   // 0.14.0. Only a shape holding `chart` can draw differently, and no released build drew one (see the track K note).
   // Same fix, re-recorded after chartCost.ts took its ChartData type from schemas.ts (a type import, no pixel).
-  digest: 'ad9ab622b757dbc80c2baaf75d19dff599e62da980fc4253dd1b375d7b348203',
+  // Deepen round 2, d2-MEM item 3 (same pixels, PRERENDER_VERSION unchanged): effect-warm.ts `pictureEffectWarmers`
+  // makes a picture's effect layers into the sprite cache ahead of the draw that copies them (the outputs' asset worker,
+  // one picture a turn, `EFFECTS_AHEAD_ON`); the draw then finds them cached and draws the very pixels it drew when it
+  // made them itself (effect-warm.browser.test.ts compares them byte for byte). The bake never calls it.
+  digest: 'e195160ffcf15d61effde6c16ff787c33e92391d5eaa189f37a5614b16d4cb1d',
 };
 
 /** The source without comments and layout. */
