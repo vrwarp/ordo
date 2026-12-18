@@ -17,7 +17,7 @@ import {
   type OutputRec,
   roleWindow,
   settledOn,
-  telemetryOf,
+  webgpuOrGpuProcessGone,
 } from './pptxlive.ts';
 
 /**
@@ -155,7 +155,9 @@ test('picture-filled text imported in the browser and by the hub draws its lette
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, PORT, audience, { width: 1920, height: 1080 }, 'renderer=webgpu');
     await cacheReady(w);
-    await expect.poll(async () => (await telemetryOf(w)).compositor).toBe('webgpu');
+    // WebGPU; or, when SwiftShader's GPU process went away three times in a minute, the documented fallback: the
+    // same pictures composited by Canvas 2D for the session, which must still show the letters filled.
+    await webgpuOrGpuProcessGone(w);
     for (const [cue, name] of [
       [0, 'browser'],
       [1, 'hub'],
