@@ -184,8 +184,9 @@ describe('RenderEngine compositor selection', () => {
   });
 
   it('a device lost three times in a minute: rebuilt twice, then Canvas 2D for the session on a fresh canvas, its picture kept and flipping', async () => {
-    // ADR 0013: the documented fallback the e2e suite meets when SwiftShader's GPU process goes away under load
-    // (e2e/pptx-text.spec.ts, "A valid external Instance reference no longer exists").
+    // ADR 0013's fallback, which an e2e WebGPU window meets when the GPU process cannot make its canvas's swap buffer
+    // (SwiftShader without the GL switches, chromiumargs.ts `webgpuLaunch`): every device is lost at its first present,
+    // as "A valid external Instance reference no longer exists." or "Device was destroyed.".
     // A rebuilt compositor is copied for the main thread (the snapshot that uncovers the screen).
     vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
     const gpus = [new FakeGpu(), new FakeGpu(), new FakeGpu(), new FakeGpu()];
