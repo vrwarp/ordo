@@ -439,8 +439,22 @@ export function withMask(o: ImageObject, preset: string | undefined): ImageObjec
 }
 
 /** Flip a shape or a picture about its box's centre (Arrange, §3.2): `axis` toggled. */
+/**
+ * Whether flips draw on `o` (review finding ux-3): a picture or a shape, but not a table or a chart, whose drawers
+ * ignore `flipH`/`flipV` (a flip there would be an invisible write, an unsaved draft and an undo step that seems to
+ * do nothing).
+ */
+export function canFlip(o: SlideObject): boolean {
+  return o.type === 'image' || (o.type === 'shape' && !o.table && !o.chart);
+}
+
+/** Whether Change shape changes `o`: a shape that is not a table, a chart or a decoration (`withPreset` keeps those). */
+export function canChangeShape(o: SlideObject): boolean {
+  return o.type === 'shape' && !o.table && !o.chart && !o.decor;
+}
+
 export function withFlip<T extends SlideObject>(o: T, axis: 'h' | 'v'): T {
-  if (o.locked || (o.type !== 'shape' && o.type !== 'image')) return o;
+  if (o.locked || !canFlip(o)) return o;
   const k = axis === 'h' ? 'flipH' : 'flipV';
   if (o.type === 'image') return setFlip(o, { [k]: !o[k] }) as T;
   const { [k]: on, ...rest } = o as ShapeObject;

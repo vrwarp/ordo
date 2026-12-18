@@ -9,6 +9,7 @@ import { GRID_KEYS, gridMove, InsertPopover } from './InsertPopover.tsx';
 import { createFrameWriter, setPreviewOverride } from './lockedWrite.ts';
 import { type ObjectBarContext, registerBarAction } from './objectBars.ts';
 import {
+  canFlip,
   canMaskWith,
   newArrow,
   newCalloutPair,
@@ -712,7 +713,7 @@ export function FlipButtons(props: {
   set: (fn: (x: SlideObject) => SlideObject) => void;
 }) {
   const { o } = props;
-  if (o.type !== 'shape' && o.type !== 'image') return null;
+  if (!canFlip(o)) return null;
   return (
     <div className="row wrap shp-flips" role="group" aria-label="Flip" data-arrange-flip>
       <button

@@ -35,9 +35,13 @@ import {
   progressShare,
   readableOn,
   textRect,
+  canChangeShape,
+  canFlip,
   withAdjPairs,
   withFlip,
 } from '../src/views/editor/ops/shapes.ts';
+import { newChart } from '../src/views/editor/ops/chart.ts';
+import { newTable } from '../src/views/editor/ops/index.ts';
 import { adjLabel, handleTitle, SHAPE_ADJ_LABELS } from '../src/views/editor/shapeAdjLabels.ts';
 import {
   allShapes,
@@ -82,6 +86,7 @@ const parses = (o: unknown) => {
   if (!r.success) throw new Error(JSON.stringify(r.error.issues.slice(0, 3)));
   return r.data;
 };
+const COLOURS = { fill: { r: 230, g: 160, b: 0, a: 1 }, ink: { r: 255, g: 255, b: 255, a: 1 } };
 const shape = (p: Partial<ShapeObject> = {}): ShapeObject =>
   ShapeObject.parse({
     id: 's1',
@@ -456,6 +461,21 @@ describe('ops (ops/shapes.ts through ops/insert.ts)', () => {
     expect(withFlip(p, 'v').flipV).toBe(true);
     const locked = shape({ locked: true });
     expect(withFlip(locked, 'h')).toBe(locked);
+  });
+  it('flips and Change shape only what draws them: never a table or a chart (review finding ux-3)', () => {
+    const chart = shape({ chart: newChart('column', COLOURS, 'Inter').chart });
+    const table = newTable(DEFAULT_THEME, { rows: 2, cols: 2 });
+    // The table and chart drawers ignore flipH/flipV: a flip would be an invisible write and undo step.
+    expect(withFlip(chart, 'h')).toBe(chart);
+    expect(withFlip(table, 'v')).toBe(table);
+    expect(canFlip(chart)).toBe(false);
+    expect(canFlip(table)).toBe(false);
+    expect(canFlip(shape())).toBe(true);
+    expect(canFlip(picture())).toBe(true);
+    expect(canChangeShape(chart)).toBe(false);
+    expect(canChangeShape(table)).toBe(false);
+    expect(canChangeShape({ ...shape(), decor: {} as never })).toBe(false);
+    expect(canChangeShape(shape())).toBe(true);
   });
 });
 

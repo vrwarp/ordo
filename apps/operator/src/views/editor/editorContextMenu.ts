@@ -85,7 +85,7 @@ import {
   normalizeRange,
   type TableRange,
 } from './ops/index.ts';
-import { withFlip, withPreset } from './ops/shapes.ts';
+import { canChangeShape, canFlip, withFlip, withPreset } from './ops/shapes.ts';
 import { coversSlide, slideBackground } from './ops/slides.ts';
 import { writeObject } from './objectWrite.ts';
 import { type AlignTo, nearBox, placementArea, presetIn } from './placement.ts';
@@ -298,9 +298,10 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
             change((q) => updateObject(q, slide.id, o.id, (x) => (x.type === 'shape' ? { ...x, shape } : x))),
         })),
       },
-    // Track S: the same writes as the bar's Change shape and Arrange's flips (§3.2).
+    // Track S: the same writes as the bar's Change shape and Arrange's flips (§3.2), only where they draw (ux-3).
     args.shapes &&
-      !o.locked && {
+      !o.locked &&
+      canChangeShape(o) && {
         kind: 'submenu',
         label: 'Change shape',
         disabled: readOnly,
@@ -312,7 +313,8 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
         })),
       },
     args.shapes &&
-      !o.locked && {
+      !o.locked &&
+      canFlip(o) && {
         kind: 'submenu',
         label: 'Flip',
         disabled: readOnly,

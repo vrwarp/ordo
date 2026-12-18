@@ -12,6 +12,7 @@ import {
 } from '../src/components/ContextMenu.tsx';
 import { toolsOf } from '../src/views/editor/editorTools.ts';
 import { insertEntries } from '../src/views/editor/insertKinds.ts';
+import { newChart } from '../src/views/editor/ops/chart.ts';
 import {
   buildCanvasContextMenu,
   buildSectionHeaderContextMenu,
@@ -329,6 +330,30 @@ describe('Editor context menu builders', () => {
     expect(l).toContain('Fit >');
     expect(l).toContain('Flip >');
     expect(l).not.toContain('Playback >');
+  });
+
+  it('offers Flip and Change shape on a plain shape, never on a chart (review finding ux-3)', () => {
+    const plain = labels(
+      buildCanvasContextMenu(makeCanvasArgs({ objectIds: ['shp-1'], primaryId: 'shp-1', shapes: true })),
+    );
+    expect(plain).toContain('Flip >');
+    expect(plain).toContain('Change shape >');
+    const base = makeCanvasArgs({ shapes: true });
+    const chart = {
+      ...newChart(
+        'column',
+        { fill: { r: 230, g: 160, b: 0, a: 1 }, ink: { r: 255, g: 255, b: 255, a: 1 } },
+        'Inter',
+      ),
+      id: 'chart-1',
+    };
+    const slide = { ...base.slide, objects: [...base.slide.objects, chart] };
+    const l = labels(
+      buildCanvasContextMenu({ ...base, slide, objectIds: ['chart-1'], primaryId: 'chart-1' }),
+    );
+    expect(l).not.toContain('Flip >');
+    expect(l).not.toContain('Change shape >');
+    expect(l).toContain('Arrange >');
   });
 
   it('builds video menu with Replace video, Use poster only, and Playback submenu', () => {
