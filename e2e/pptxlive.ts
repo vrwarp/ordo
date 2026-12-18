@@ -124,7 +124,13 @@ export async function roleWindow(
   return page;
 }
 
-type Telemetry = { cache?: { ready: number; total: number }; compositor?: string; error?: string };
+type Telemetry = {
+  cache?: { ready: number; total: number };
+  compositor?: string;
+  error?: string;
+  /** WebGPU devices lost so far (every render-worker generation). */
+  gpuLost?: number;
+};
 
 export const telemetryOf = (p: Page) =>
   p.evaluate(() =>

@@ -63,3 +63,19 @@ describe('Q202: the picture arms launch without the SwiftShader GL switch', () =
     expect(arms).toMatch(/renderer=2d/);
   });
 });
+
+describe('a WebGPU spec launches with the GL switches kept (deepen2-FLK)', () => {
+  it('webgpuLaunch() is the config list, the wrapper told to keep its GL switches, the rest of the environment kept', () => {
+    const l = args.webgpuLaunch();
+    expect(l.args).toEqual(args.CHROMIUM_ARGS);
+    expect(l.args).toContain('--use-angle=swiftshader');
+    expect(l.env.CHROMIUM_KEEP_GL_SWITCHES).toBe('1');
+    expect(l.env.PATH).toBe(process.env.PATH);
+  });
+
+  it('pptx-text.spec.ts, whose Audience asserts WebGPU, launches with it', () => {
+    const s = src('pptx-text.spec.ts');
+    expect(s).toMatch(/^test\.use\(\{ launchOptions: webgpuLaunch\(\) \}\);$/m);
+    expect(s.match(/test\.use\(/g)).toHaveLength(1);
+  });
+});
