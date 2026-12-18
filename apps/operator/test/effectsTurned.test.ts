@@ -4,7 +4,8 @@
  * whatever the turn). `inNodeFrame` turns the shadow back by the box's rotation, so the canvas's turn puts it where
  * the screens do (e2e/editor-effects-deep.spec.ts probes the pixels; the editor cast it down left at 90°), and only
  * where the node draws into its cache: a node drawn live is drawn on a turned context (`turnedContext`). Nothing
- * else changes: the same object for an unturned object, one without a shadow or a text; equal objects by identity
+ * else changes (a picture's inner shadow is turned back too: also cast in device px): the same object for an
+ * unturned object, one without a shadow or a text; equal objects by identity
  * (memoised), so a node's cache is not made again.
  */
 import type { SlideObject } from '@ordo/domain';
@@ -57,7 +58,7 @@ describe('inNodeFrame: a turned object casts its shadow on the slide axes', () =
     } as SlideObject;
     expect((inNodeFrame(s) as typeof s & { shadow: typeof shadow }).shadow.dy).toBe(-8);
   });
-  it('the same object when unturned, without a shadow, or a text; inner shadow, glow and reflection untouched', () => {
+  it('the same object when unturned, without a shadow, or a text; reflection and soft edge untouched, the inner shadow turned too', () => {
     for (const o of [pic(0), pic(360), pic(-720), pic(90, { shadow: undefined })])
       expect(inNodeFrame(o)).toBe(o);
     const t = {
@@ -74,7 +75,8 @@ describe('inNodeFrame: a turned object casts its shadow on the slide axes', () =
       reflection: unknown;
       softEdge: number;
     };
-    expect(o.innerShadow).toBe(inner);
+    // The inner shadow is cast in device px too: turned back as the shadow (90°: (4, 4) -> (4, -4)).
+    expect(o.innerShadow).toEqual({ ...inner, dx: 4, dy: -4 });
     expect(o.reflection).toBe(reflection);
     expect(o.softEdge).toBe(12);
   });

@@ -30,6 +30,7 @@ import {
   toLocalBoxPoint,
   wordRangeAt,
 } from '@ordo/renderer';
+import { STACK_BLUR_SIGMA } from '@ordo/renderer/effects.ts';
 import type * as TableKit from '@ordo/renderer/table/index.ts';
 import type Konva from 'konva';
 import {
@@ -49,7 +50,7 @@ import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
 import { inNodeFrame } from './effects.ts';
-import { useEditorTools } from './editorTools.ts';
+import { EFFECTS_EDIT_ON, useEditorTools } from './editorTools.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -489,6 +490,38 @@ export function turnedContext(ctx: { getTransform?: () => DOMMatrix }, deg: numb
   return Math.abs(off) < 1;
 }
 
+/**
+ * A picture without its inner shadow and reflection, for `objectReach` (which does not know these two B5 fields and
+ * answers "unknown" for them): the inner shadow lies inside the box, and the reflection is added by `withReflection`
+ * (deepen E: such a picture is cached, and drawn whole when the slide's budget draws its copy).
+ */
+function withoutPictureFx(o: SlideObject): SlideObject {
+  if (o.type !== 'image' || (!('innerShadow' in o) && !('reflection' in o))) return o;
+  const { innerShadow: _i, reflection: _r, ...rest } = o;
+  return rest as SlideObject;
+}
+
+/**
+ * `r` (box space, unturned) united with what a picture's reflection draws: the box mirrored about its bottom edge
+ * (its top edge when flipped upside down), `dist` past it, `endPos` of its height, grown by the blur's reach, as
+ * geom/cost.ts `effectArea` sizes the reflection's layer.
+ */
+function withReflection<R extends { x: number; y: number; w: number; h: number }>(r: R, o: SlideObject): R {
+  if (o.type !== 'image' || !o.reflection) return r;
+  const f = (v: unknown, hi: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.abs(v)) : 0;
+  const w = Math.abs(o.box.w);
+  const h = Math.abs(o.box.h);
+  const reach = 3 * f(o.reflection.blur, 500) * STACK_BLUR_SIGMA + 4;
+  const len = f(o.reflection.dist, 500) + f(o.reflection.endPos, 1) * h + reach;
+  const [y0, y1] = o.flipV ? [-len, 0] : [h, h + len];
+  const x0 = Math.min(r.x, -reach);
+  const x1 = Math.max(r.x + r.w, w + reach);
+  const top = Math.min(r.y, y0);
+  const bottom = Math.max(r.y + r.h, y1);
+  return { ...r, x: x0, y: top, w: x1 - x0, h: bottom - top };
+}
+
 /** The ▶ badge of an object that plays a video in its box (design/27 §7.4), in its bottom-left corner. */
 export function drawPlayBadge(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const r = Math.max(8, Math.min(40, Math.min(w, h) * 0.12));
@@ -564,18 +597,21 @@ export function nodeCacheRect(
   density: number,
   ctx?: Parameters<typeof objectReach>[0],
   hitHeight: number = o.box.h,
+  effects: boolean = EFFECTS_EDIT_ON,
 ): { x: number; y: number; width: number; height: number } | undefined {
   if (o.type === 'text' || !(density > 0)) return undefined;
   const measure = ctx ?? (typeof document === 'undefined' ? undefined : getMeasureCtx());
   if (!measure) return undefined;
   const d = drawAs ?? o;
+  const local = { ...d, box: { ...d.box, x: 0, y: 0, rotation: 0 } } as SlideObject;
   let r: ReturnType<typeof objectReach>;
   try {
-    r = objectReach(measure, { ...d, box: { ...d.box, x: 0, y: 0, rotation: 0 } } as SlideObject, density);
+    r = objectReach(measure, effects ? withoutPictureFx(local) : local, density);
   } catch {
     return undefined;
   }
   if (!r) return undefined;
+  if (effects) r = withReflection(r, local);
   const w = o.box.w;
   const h = Math.max(hitHeight, 12);
   const x0 = Math.floor(Math.min(r.x, 0) - 2);
@@ -640,7 +676,7 @@ function ObjectNode(props: {
   useLayoutEffect(() => {
     const n = node.current;
     if (!n) return;
-    const rect = nodeCacheRect(fo, fd, props.cacheDensity, undefined, props.height);
+    const rect = nodeCacheRect(fo, fd, props.cacheDensity, undefined, props.height, fx);
     if (!rect) {
       if (n.isCached()) n.clearCache();
       return;

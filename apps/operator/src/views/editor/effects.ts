@@ -375,22 +375,29 @@ function unturn(s: Shadow, deg: number): Shadow {
  * origin and the canvas turns the drawing (Konva `rotation`), while the drawers offset an outer shadow in device px,
  * after the turn (`effects.ts` `effectLayout`): on the screens a shadow falls down right on the slide whatever the
  * turn, and in the editor it turned with the object (a picture turned 90° cast it down left). So the node draws the
- * shadow turned back by the box's rotation, and the canvas's turn puts it where the screens do. Only for a node drawn
- * into its cache (SlideCanvas `turnedContext`): a node drawn live (no cache rect, e.g. an inner shadow or a
- * reflection, whose reach the renderer does not bound) is drawn on a turned context, where the drawers already cast
- * it on the slide's axes. Unchanged: the inner shadow (live, on the slide's axes), the reflection and the soft edge
- * (in the box's own frame on both) and the glow (round). The same object (by identity) for an unturned object
+ * shadow and a picture's inner shadow (also cast in device px, `picture.ts` `paintInnerShadow`) turned back by the
+ * box's rotation, and the canvas's turn puts them where the screens do. Only for a node drawn into its cache
+ * (SlideCanvas `turnedContext`): a node drawn live (no cache rect) is drawn on a turned context, where the drawers
+ * already cast them on the slide's axes. Unchanged: the reflection and the soft edge (in the box's own frame on
+ * both) and the glow (round). The same object (by identity) for an unturned object
  * or one with no shadow, and memoised per object, so a node's cache is not made again for an equal drawing.
  */
 export function inNodeFrame<T extends SlideObject>(o: T): T {
   const deg = o.box?.rotation;
   if (!fin(deg) || deg % 360 === 0) return o;
   if (o.type !== 'shape' && o.type !== 'image') return o;
+  const offset = (s: Shadow | undefined): s is Shadow =>
+    !!s && fin(s.dx) && fin(s.dy) && !(s.dx === 0 && s.dy === 0);
   const sh = (o as { shadow?: Shadow }).shadow;
-  if (!sh || !fin(sh.dx) || !fin(sh.dy) || (sh.dx === 0 && sh.dy === 0)) return o;
+  const inner = o.type === 'image' ? o.innerShadow : undefined;
+  if (!offset(sh) && !offset(inner)) return o;
   const hit = framed.get(o);
   if (hit) return hit as T;
-  const out = { ...o, shadow: unturn(sh, deg) } as T;
+  const out = {
+    ...o,
+    ...(offset(sh) ? { shadow: unturn(sh, deg) } : {}),
+    ...(offset(inner) ? { innerShadow: unturn(inner, deg) } : {}),
+  } as T;
   framed.set(o, out);
   return out;
 }
