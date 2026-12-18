@@ -103,6 +103,14 @@ export function snapshotSize(width: number, height: number): { width: number; he
   const h = Math.max(360, Math.round((w * height) / Math.max(1, width)) & ~1);
   return { width: w, height: h };
 }
+/**
+ * The hold canvas's own size (deepen round 2, d2-MEM): the size of the copy it shows (`snapshotSize`, half the
+ * output's), stretched to the screen by its CSS as it was by the copy's draw. At 3840 a hold canvas of the output's
+ * size held 33 MB for a 1920 x 1080 copy; at the copy's size it holds 8 MB, and the copy is drawn 1:1.
+ */
+export function holdSize(width: number, height: number): { width: number; height: number } {
+  return snapshotSize(width, height);
+}
 /** A rebuilt device must draw this long without another loss before the hold comes down. */
 const RESTORE_PROBATION_MS = 750;
 /** Media events kept for replay to a restarted link worker (unacknowledged by the current one). */
@@ -1041,9 +1049,10 @@ export class OutputHost {
   /** An opaque black hold (a device lost before any frame was copied). */
   private paintHoldBlack(): void {
     const c = this.opts.hold;
-    if (c.width !== this.opts.width || c.height !== this.opts.height) {
-      c.width = this.opts.width;
-      c.height = this.opts.height;
+    const size = holdSize(this.opts.width, this.opts.height);
+    if (c.width !== size.width || c.height !== size.height) {
+      c.width = size.width;
+      c.height = size.height;
       this.holdCtx = undefined;
     }
     this.holdCtx ??= c.getContext('2d', { alpha: false });
@@ -1054,12 +1063,13 @@ export class OutputHost {
     this.holdPainted = true;
   }
 
-  /** Copy a frame onto the hold canvas (main thread; at most a few times a second, 640x360 scaled). */
+  /** Copy a frame onto the hold canvas (main thread; at most a few times a second, at its size: `holdSize`). */
   private paintHold(b: ImageBitmap, cue: number): void {
     const c = this.opts.hold;
-    if (c.width !== this.opts.width || c.height !== this.opts.height) {
-      c.width = this.opts.width;
-      c.height = this.opts.height;
+    const size = holdSize(this.opts.width, this.opts.height);
+    if (c.width !== size.width || c.height !== size.height) {
+      c.width = size.width;
+      c.height = size.height;
       this.holdCtx = undefined;
     }
     this.holdCtx ??= c.getContext('2d', { alpha: false });
