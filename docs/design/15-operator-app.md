@@ -809,6 +809,25 @@ charts, decorations and videos take none; picture glow is not in the schema. Tes
 `test/effectsUi.test.ts`, `e2e/editor-effects.spec.ts` (canvas probes for shadow, reflection and glow) and
 `e2e/ipad/effects.spec.ts` (touch audit with Options open).
 
+### Charts (0.15.0, track K)
+
+_Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
+read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the
+Insert registry's last entry (island, coarse Insert panel, Ctrl/Cmd+K "Insert: Chart…"): its gallery's tiles Column,
+Bar, Line, Pie and Progress to goal insert a chart with sample data (3 categories x 1 series; progress: Goal 100,000 and
+Raised 40,000 as one horizontal bar over another with a 72 px value label) at the visible centre, one undo step, and
+open its data grid at once. The grid is a dock at the bottom of the editor on a laptop and a full sheet on a coarse
+or narrow (< 700 px) screen: the first column is the categories, the header row the series; type, or paste a
+spreadsheet's copy (tab- or comma-separated) at any cell; + Row, + Series and × add and remove, within `CHART_GRID`
+(24 categories, 8 series, 64 characters a label, |value| <= 1e12; a paste past them keeps what fits and says so).
+The Object panel's Chart section stands in for the shape fields: type tiles (switching keeps the grid), Title,
+Legend and Data labels checkboxes, the title's words, Edit data. Every write goes through `lockedWrite` and is one
+history step (typing merges per cell). The chart is the stored `ShapeObject.chart` (no new field); its text is
+projection-sized (axes and legend 36 px, labels 44 px, title 64 px) in the theme's font, its colours the deck colour
+rule's first and a fixed palette after it, its ink white or black by the slide's background. A chart keeps the
+neutral floating bar. Tested by `test/chartOps.test.ts`, `test/chartUi.test.ts`, `e2e/editor-chart.spec.ts` and
+`e2e/ipad/chart.spec.ts` (touch audit with the gallery, the grid and the section open).
+
 ### Canvas-first layout
 
 The desktop editor (a fine pointer; #24) puts the slide first. A touch device keeps the docked panel

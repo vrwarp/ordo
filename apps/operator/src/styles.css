@@ -4549,3 +4549,120 @@ tr.rev-row-selected td {
   line-height: 1.25;
   white-space: normal;
 }
+
+/* ---- Track K: charts (design-editor-tools §3.6): the gallery, the Chart section and the data grid ---- */
+.chart-type-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.chart-type {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+.chart-type.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.chart-elements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 8px;
+}
+.chart-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.chart-title-field {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.chart-data-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(920px, calc(100vw - 32px));
+  max-height: 42vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--panel, var(--bg));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.chart-data-head {
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.chart-data-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+.chart-data {
+  border-collapse: collapse;
+}
+.chart-data th,
+.chart-data td {
+  padding: 2px;
+}
+.chart-data input {
+  width: 110px;
+}
+.chart-data input.num {
+  width: 90px;
+  text-align: right;
+}
+.chart-data-cellrow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .chart-data-dock {
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    max-height: none;
+    border-radius: 0;
+  }
+}
+@media (pointer: coarse) {
+  .chart-type,
+  .chart-check,
+  .chart-data-dock button,
+  .chart-section button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .chart-check input {
+    width: 24px;
+    height: 24px;
+  }
+  .chart-data input,
+  .chart-title-field input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,476 @@
+import { type ChartData, newId, type Rgba, type ShapeObject } from '@ordo/domain';
+
+/*
+ * Track K (design-editor-tools §3.6, spec-K D6): the editor's chart ops, pure. A chart made here is the stored
+ * `ShapeObject.chart` (no new field): one group, categories x series, its palettes indexed. The data grid is the
+ * chart's categories (first column) and series (header row and values), bounded by `CHART_GRID`; switching the type
+ * keeps the grid (every series is stored even where a pie draws only the first); the elements are the title, the
+ * legend and the data labels. "Progress to goal" is a horizontal bar chart of two series, Goal and Raised, one over
+ * the other (overlap 100), recognised by that shape (`chartKindOf`).
+ */
+
+/** The data grid's hard bounds (a paste past them keeps what fits and says so). */
+export const CHART_GRID = { categories: 24, series: 8, label: 64, value: 1e12 } as const;
+/** Lines and cells a paste reads at most before cutting. */
+const PASTE = { lines: 200, cells: 32, chars: 200_000 } as const;
+
+export const CHART_KINDS = ['column', 'bar', 'line', 'pie', 'progress'] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+
+export const CHART_KIND_LABELS: Record<ChartKind, string> = {
+  column: 'Column',
+  bar: 'Bar',
+  line: 'Line',
+  pie: 'Pie',
+  progress: 'Progress to goal',
+};
+
+export interface ChartGrid {
+  categories: string[];
+  series: { name: string; values: (number | null)[] }[];
+}
+
+export interface ChartColours {
+  /** The first series' colour (the deck colour rule, `insertColours`). */
+  fill: Rgba;
+  /** Text and lines: white or black by the slide's background. */
+  ink: Rgba;
+}
+
+/** The series colours after the first: projection-legible, distinct on dark and light backgrounds. */
+const SERIES_PALETTE: readonly Rgba[] = [
+  { r: 230, g: 160, b: 0, a: 1 },
+  { r: 44, g: 165, b: 141, a: 1 },
+  { r: 228, g: 87, b: 46, a: 1 },
+  { r: 126, g: 87, b: 194, a: 1 },
+  { r: 41, g: 182, b: 246, a: 1 },
+  { r: 156, g: 204, b: 101, a: 1 },
+  { r: 236, g: 64, b: 122, a: 1 },
+  { r: 120, g: 144, b: 156, a: 1 },
+];
+
+/** Text styles: [0] axes and legend, [1] data labels, [2] title, [3] the progress value. Logical px (1920 canvas). */
+const SIZES = { axis: 36, label: 44, title: 64, progress: 72 } as const;
+
+const DEFAULT_TITLE = 'Chart title';
+
+const sameColour = (a: Rgba, b: Rgba) => a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
+
+/** The fills: the deck colour first, then the palette without it (at least 8, so a pie's slices vary). */
+function fillsFor(c: ChartColours): ChartData['fills'] {
+  return [c.fill, ...SERIES_PALETTE.filter((p) => !sameColour(p, c.fill))].map((color) => ({ color }));
+}
+
+/** A number as people type it ("1,234.5", "$40,000", "12%", "(5)"); null for anything else. */
+export function numberOf(s: string): number | null {
+  let t = String(s).trim().slice(0, 64);
+  if (!t) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(t)) {
+    neg = true;
+    t = t.slice(1, -1);
+  }
+  t = t.replace(/[\s,$€£¥%]/g, '');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return null;
+  const v = Number(t);
+  if (!Number.isFinite(v)) return null;
+  return neg ? -v : v;
+}
+
+const cutLabel = (s: string) => String(s).slice(0, CHART_GRID.label);
+const boundValue = (v: number | null | undefined) =>
+  v === null || v === undefined || !Number.isFinite(v)
+    ? null
+    : Math.max(-CHART_GRID.value, Math.min(CHART_GRID.value, v));
+
+/** The chart's data grid: its categories and the first group's series, padded to the categories. */
+export function gridOf(d: ChartData): ChartGrid {
+  const series = d.groups[0]?.series ?? [];
+  const n = Math.max(d.categories?.length ?? 0, ...series.map((s) => s.values.length), 1);
+  const categories = Array.from({ length: Math.min(n, CHART_GRID.categories) }, (_, i) =>
+    cutLabel(d.categories?.[i] ?? ''),
+  );
+  return {
+    categories,
+    series: series.slice(0, CHART_GRID.series).map((s, i) => ({
+      name: cutLabel(s.name ?? `Series ${i + 1}`),
+      values: categories.map((_, j) => boundValue(s.values[j])),
+    })),
+  };
+}
+
+/** The grid within its bounds (at least one category and one series). */
+function bounded(g: ChartGrid): ChartGrid {
+  const categories = (g.categories.length ? g.categories : [''])
+    .slice(0, CHART_GRID.categories)
+    .map(cutLabel);
+  const series = (g.series.length ? g.series : [{ name: 'Series 1', values: [] }])
+    .slice(0, CHART_GRID.series)
+    .map((s) => ({ name: cutLabel(s.name), values: categories.map((_, j) => boundValue(s.values[j])) }));
+  return { categories, series };
+}
+
+/** The value axis of a progress chart follows its goal (the first series' first value). */
+function progressAxes(d: ChartData, goal: number | null): ChartData['axes'] {
+  const max = goal !== null && goal > 0 ? goal : 1;
+  return [
+    { dim: 'x', kind: 'cat', pos: 'l', hidden: true },
+    { dim: 'y', kind: 'val', pos: 'b', hidden: true, min: 0, max },
+  ].map((a, i) => ({ ...(d.axes?.[i] ?? {}), ...a })) as ChartData['axes'];
+}
+
+/** `d` with the grid's data: each series keeps its look (fill, line, labels); a new one takes the next colour. */
+export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
+  const g = bounded(grid);
+  const group = d.groups[0]!;
+  const fills = Math.max(1, d.fills.length);
+  const series = g.series.map((s, i) => {
+    const old = group.series[i];
+    const base: ChartData['groups'][number]['series'][number] = old
+      ? { ...old }
+      : { values: [], fill: i % fills, ...(group.kind === 'line' ? { line: lineFor(d, i) } : {}) };
+    if (base.points) base.points = base.points.filter(([j]) => j < g.categories.length);
+    return { ...base, name: s.name, values: s.values };
+  });
+  const out: ChartData = {
+    ...d,
+    categories: g.categories,
+    groups: [{ ...group, series }, ...d.groups.slice(1)],
+  };
+  if (chartKindOf(d) === 'progress') out.axes = progressAxes(d, g.series[0]?.values[0] ?? null);
+  return out;
+}
+
+/** The line style of series `i` of a line chart: its fill's colour, 8 px (index into `d.lines`, added by withKind). */
+function lineFor(d: ChartData, i: number): number {
+  const n = d.lines.length;
+  return n > 1 ? 1 + ((i % (n - 1)) as number) : 0;
+}
+
+/** The gallery kind a chart is, or undefined for one this editor did not make and cannot name. */
+export function chartKindOf(d: ChartData): ChartKind | undefined {
+  const g = d.groups[0];
+  if (!g || d.groups.length !== 1) return undefined;
+  if (g.kind === 'pie') return 'pie';
+  if (g.kind === 'line') return 'line';
+  if (g.kind !== 'bar') return undefined;
+  if (g.dir === 'bar' && g.overlap === 100 && g.series.length === 2 && (d.categories?.length ?? 0) <= 1)
+    return 'progress';
+  return g.dir === 'bar' ? 'bar' : 'column';
+}
+
+function textStyles(family: string, ink: Rgba): ChartData['texts'] {
+  const t = (fontSizePx: number, bold = false) => ({
+    fontFamily: family.slice(0, 300) || 'Inter',
+    fontSizePx,
+    ...(bold ? { fontWeight: 700 } : {}),
+    color: ink,
+  });
+  return [t(SIZES.axis), t(SIZES.label, true), t(SIZES.title, true), t(SIZES.progress, true)];
+}
+
+/** `d` as a chart of `kind`, keeping its grid (series, categories, values), title and colours. */
+export function withKind(d: ChartData, kind: ChartKind, colours: ChartColours): ChartData {
+  const grid = gridOf(d);
+  const old = d.groups[0]!;
+  const labels = old.labels ?? old.series.find((s) => s.labels)?.labels;
+  const ink = d.texts[0]?.color ?? colours.ink;
+  const fills = d.fills.length >= 8 ? d.fills : fillsFor(colours);
+  const lineColours = fills.slice(0, CHART_GRID.series).map((f) => f.color);
+  const lines: ChartData['lines'] = [
+    { width: 2, color: { ...ink, a: 0.35 } },
+    ...lineColours.map((color) => ({ width: 8, color, cap: 'round' as const, join: 'round' as const })),
+  ];
+  const keep = { ...d, fills, lines };
+  const series = grid.series.map((s, i) => ({
+    name: s.name,
+    values: s.values,
+    fill: old.series[i]?.fill ?? i % fills.length,
+    ...(kind === 'line'
+      ? {
+          line: 1 + (i % lineColours.length),
+          marker: { symbol: 'circle' as const, size: 6, fill: i % fills.length },
+        }
+      : {}),
+  }));
+  const valAxis = {
+    dim: 'y' as const,
+    kind: 'val' as const,
+    pos: (kind === 'bar' ? 'b' : 'l') as 'b' | 'l',
+    grid: 0,
+  };
+  const catAxis = { dim: 'x' as const, kind: 'cat' as const, pos: (kind === 'bar' ? 'l' : 'b') as 'b' | 'l' };
+  const { axes: _axes, plot: _plot, ...rest } = keep;
+  switch (kind) {
+    case 'pie':
+      return {
+        ...rest,
+        categories: grid.categories,
+        groups: [
+          { kind: 'pie', vary: true, series, ...(labels ? { labels: { ...labels, pos: 'ctr' } } : {}) },
+        ],
+        ...(d.legend ? {} : { legend: { pos: 'r', text: 0 } }),
+      };
+    case 'line':
+      return {
+        ...rest,
+        categories: grid.categories,
+        groups: [{ kind: 'line', series, ...(labels ? { labels: { ...labels, pos: 't' } } : {}) }],
+        axes: [catAxis, valAxis],
+      };
+    case 'progress': {
+      const goal = grid.series[0]?.values[0] ?? 100_000;
+      const raised = grid.series[1]?.values[0] ?? grid.series[0]?.values[1] ?? 0;
+      const muted = { ...ink, a: 0.25 };
+      const fillsP = [{ color: muted }, ...fills.filter((f) => !sameColour(f.color, muted))].slice(0, 128);
+      const out: ChartData = {
+        ...rest,
+        fills: fillsP,
+        texts: d.texts.length >= 4 ? d.texts : textStyles(d.texts[0]?.fontFamily ?? 'Inter', ink),
+        categories: [grid.categories[0] ?? ''],
+        groups: [
+          {
+            kind: 'bar',
+            dir: 'bar',
+            grouping: 'clustered',
+            overlap: 100,
+            gap: 30,
+            series: [
+              { name: 'Goal', values: [goal], fill: 0 },
+              {
+                name: 'Raised',
+                values: [raised],
+                fill: 1,
+                labels: { show: ['value'], pos: 'inEnd', text: 3, ...(d.fmts?.length ? { fmt: 0 } : {}) },
+              },
+            ],
+          },
+        ],
+        axes: [],
+        fmts: d.fmts?.length ? d.fmts : ['#,##0'],
+      };
+      out.axes = progressAxes(out, goal);
+      const { legend: _legend, ...noLegend } = out;
+      return noLegend;
+    }
+    default: {
+      const out: ChartData = {
+        ...rest,
+        categories: grid.categories,
+        groups: [
+          {
+            kind: 'bar',
+            dir: kind === 'bar' ? 'bar' : 'col',
+            grouping: 'clustered',
+            gap: 80,
+            series,
+            ...(labels ? { labels: { ...labels, pos: 'outEnd' } } : {}),
+          },
+        ],
+        axes: [catAxis, valAxis],
+      };
+      if (chartKindOf(d) === 'progress' && !out.legend) out.legend = { pos: 'b', text: 0 };
+      return out;
+    }
+  }
+}
+
+/** Which of the elements the chart shows. */
+export function chartElements(d: ChartData): { title: boolean; legend: boolean; labels: boolean } {
+  const g = d.groups[0];
+  return {
+    title: !!d.title?.text,
+    legend: !!d.legend,
+    labels: !!g && (!!g.labels?.show.length || g.series.some((s) => !!s.labels?.show.length)),
+  };
+}
+
+/** `d` with the elements set as asked (those not named are left as they are). */
+export function withElements(
+  d: ChartData,
+  on: { title?: boolean; legend?: boolean; labels?: boolean },
+): ChartData {
+  let out: ChartData = { ...d };
+  const titleStyle = d.texts.length > 2 ? 2 : 0;
+  if (on.title === true && !d.title) out.title = { text: DEFAULT_TITLE, style: titleStyle };
+  if (on.title === false) {
+    const { title: _t, ...rest } = out;
+    out = rest;
+  }
+  if (on.legend === true && !d.legend) out.legend = { pos: d.groups[0]?.kind === 'pie' ? 'r' : 'b', text: 0 };
+  if (on.legend === false) {
+    const { legend: _l, ...rest } = out;
+    out = rest;
+  }
+  if (on.labels !== undefined && out.groups[0]) {
+    const g = out.groups[0];
+    const style = d.texts.length > 1 ? 1 : 0;
+    const pos = g.kind === 'pie' ? 'ctr' : g.kind === 'line' ? 't' : 'outEnd';
+    const series = g.series.map((s) => {
+      const { labels: _x, ...rest } = s;
+      return rest;
+    });
+    const { labels: _g, ...group } = g;
+    out = {
+      ...out,
+      groups: [
+        on.labels
+          ? { ...group, series, labels: { show: ['value'], pos, text: style } }
+          : { ...group, series },
+        ...out.groups.slice(1),
+      ],
+    };
+  }
+  return out;
+}
+
+/** The sample grid a new chart of `kind` starts from. */
+function sample(kind: ChartKind): ChartGrid {
+  if (kind === 'progress')
+    return {
+      categories: [''],
+      series: [
+        { name: 'Goal', values: [100_000] },
+        { name: 'Raised', values: [40_000] },
+      ],
+    };
+  return {
+    categories: ['First', 'Second', 'Third'],
+    series: [
+      { name: kind === 'pie' ? 'Share' : 'Series 1', values: kind === 'pie' ? [50, 30, 20] : [4, 7, 5] },
+    ],
+  };
+}
+
+/** A new chart of `kind` with sample data, 1200 x 700 at the slide centre, over a legacy rect without a fill. */
+export function newChart(kind: ChartKind, colours: ChartColours, fontFamily: string): ShapeObject {
+  const base: ChartData = {
+    unit: 2,
+    groups: [{ kind: 'bar', dir: 'col', series: [{ values: [1], fill: 0 }] }],
+    fills: fillsFor(colours),
+    lines: [{ width: 2, color: { ...colours.ink, a: 0.35 } }],
+    texts: textStyles(fontFamily, colours.ink),
+    fmts: ['#,##0'],
+  };
+  let chart = withKind(withGrid(base, sample(kind)), kind, colours);
+  if (kind === 'progress') chart = { ...chart, title: { text: 'Building fund', style: 2 } };
+  else if (kind === 'pie') chart = withElements(chart, { labels: true });
+  return {
+    id: newId(),
+    type: 'shape',
+    box: { x: 360, y: 190, w: 1200, h: 700, rotation: 0 },
+    shape: 'rect',
+    opacity: 1,
+    radius: 0,
+    chart,
+  };
+}
+
+/** Tab- or comma-separated text (a spreadsheet's copy) as rows of cells; quotes as spreadsheets write them. */
+export function parsePaste(text: string): string[][] {
+  const src = String(text).slice(0, PASTE.chars).replace(/\r\n?/g, '\n');
+  const lines = src.split('\n');
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  const sep = lines.some((l) => l.includes('\t')) ? '\t' : ',';
+  const rows: string[][] = [];
+  for (const line of lines.slice(0, PASTE.lines)) {
+    const cells: string[] = [];
+    let cur = '';
+    let quoted = false;
+    for (let i = 0; i < line.length && cells.length < PASTE.cells; i++) {
+      const ch = line[i]!;
+      if (quoted) {
+        if (ch === '"' && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else if (ch === '"') quoted = false;
+        else cur += ch;
+      } else if (ch === '"' && cur === '') quoted = true;
+      else if (ch === sep) {
+        cells.push(cur);
+        cur = '';
+      } else cur += ch;
+    }
+    if (cells.length < PASTE.cells) cells.push(cur);
+    rows.push(cells.map((c) => c.trim()));
+  }
+  return rows;
+}
+
+/**
+ * The grid with `cells` pasted from cell (`row`, `col`): row 0 is the header (series names), column 0 the categories,
+ * so a whole table pasted at (0, 0) replaces the grid. The grid grows to hold what is pasted, up to its bounds; `cut`
+ * says something past them was left out.
+ */
+export function pasteGrid(
+  grid: ChartGrid,
+  at: { row: number; col: number },
+  cells: readonly (readonly string[])[],
+): { grid: ChartGrid; cut: boolean } {
+  const row0 = Math.max(0, Math.floor(at.row));
+  const col0 = Math.max(0, Math.floor(at.col));
+  const whole = row0 === 0 && col0 === 0;
+  let categories = whole ? [] : [...grid.categories];
+  let series = whole ? [] : grid.series.map((s) => ({ name: s.name, values: [...s.values] }));
+  let cut = false;
+  for (const [i, line] of cells.entries()) {
+    const r = row0 + i;
+    if (r > CHART_GRID.categories) {
+      cut = true;
+      break;
+    }
+    for (const [j, cell] of line.entries()) {
+      const c = col0 + j;
+      if (c > CHART_GRID.series) {
+        cut = true;
+        continue;
+      }
+      if (r === 0 && c === 0) continue;
+      while (r > 0 && categories.length < r) categories.push('');
+      while (c > 0 && series.length < c) series.push({ name: `Series ${series.length + 1}`, values: [] });
+      if (r === 0) series[c - 1]!.name = cutLabel(cell);
+      else if (c === 0) categories[r - 1] = cutLabel(cell);
+      else series[c - 1]!.values[r - 1] = boundValue(numberOf(cell));
+    }
+  }
+  if (!categories.length) categories = [...grid.categories];
+  if (!series.length) series = grid.series.map((s) => ({ name: s.name, values: [...s.values] }));
+  return { grid: bounded({ categories, series }), cut };
+}
+
+export function addCategory(g: ChartGrid): ChartGrid {
+  if (g.categories.length >= CHART_GRID.categories) return g;
+  return bounded({ categories: [...g.categories, ''], series: g.series });
+}
+
+export function addSeries(g: ChartGrid): ChartGrid {
+  if (g.series.length >= CHART_GRID.series) return g;
+  return bounded({
+    categories: g.categories,
+    series: [...g.series, { name: `Series ${g.series.length + 1}`, values: [] }],
+  });
+}
+
+export function removeCategory(g: ChartGrid, i: number): ChartGrid {
+  if (g.categories.length <= 1 || i < 0 || i >= g.categories.length) return g;
+  return {
+    categories: g.categories.filter((_, j) => j !== i),
+    series: g.series.map((s) => ({ ...s, values: s.values.filter((_, j) => j !== i) })),
+  };
+}
+
+export function removeSeries(g: ChartGrid, i: number): ChartGrid {
+  if (g.series.length <= 1 || i < 0 || i >= g.series.length) return g;
+  return { categories: g.categories, series: g.series.filter((_, j) => j !== i) };
+}
+
+/**
+ * `withGrid` for a series removed at `i`: the remaining series keep their own looks (withGrid matches by index, so
+ * the removed one's look is dropped first).
+ */
+export function withoutSeries(d: ChartData, i: number): ChartData {
+  const g = d.groups[0];
+  if (!g || g.series.length <= 1) return d;
+  const kept = { ...d, groups: [{ ...g, series: g.series.filter((_, j) => j !== i) }, ...d.groups.slice(1)] };
+  return withGrid(kept, removeSeries(gridOf(d), i));
+}

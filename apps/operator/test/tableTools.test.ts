@@ -143,7 +143,7 @@ describe('the table bar', () => {
 describe('the Table section of the Object panel', () => {
   it('stands in for the shape section, with the cell text field and the tools', () => {
     // Track E's Effects sections are listed too; neither applies to a table.
-    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual(['table', 'picture-effects', 'shape-effects']);
+    expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual(['table', 'chart', 'picture-effects', 'shape-effects']);
     expect(
       objectSectionsFor(TABLE, BUILTIN_SECTIONS, toolsOf({ effects: true })).map((s) => s.id),
     ).not.toContain('shape-effects');

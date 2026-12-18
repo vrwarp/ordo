@@ -103,6 +103,7 @@ import { InsertIsland, InsertReason } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
 import { type InsertKindId, insertBlocked, insertFocusSection, paletteEntries } from './insertKinds.ts';
+import { ChartDataHost, openChartGrid } from './ChartTools.tsx';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
 import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
@@ -182,9 +183,10 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   const tw = injectedTools?.wordart;
   const ts = injectedTools?.shapes;
   const te = injectedTools?.effects;
+  const tc = injectedTools?.charts;
   const tools = useMemo(
-    () => toolsOf({ insert: ti, wordart: tw, shapes: ts, effects: te }),
-    [ti, tw, ts, te],
+    () => toolsOf({ insert: ti, wordart: tw, shapes: ts, effects: te, charts: tc }),
+    [ti, tw, ts, te, tc],
   );
   const ed = useEditor();
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
@@ -805,6 +807,8 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     if (!done) return;
     if (done.stageChanged) setStageNote(Date.now());
     const last = placed[placed.length - 1]!;
+    // Track K: a new chart opens its data grid at once (§3.6).
+    if (tools.charts && last.type === 'shape' && last.chart) openChartGrid(last.id);
     if (coarse) focusSectionSoon(insertFocusSection(last));
     else if (last.type === 'text' && (placed.length === 1 || opts?.edit))
       startInlineEditing(last.id, { start: 0, end: last.text.length });
@@ -923,7 +927,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               insertAction(k);
             }}
             colours={
-              tools.shapes && insertPanel && slide
+              (tools.shapes || tools.charts) && insertPanel && slide
                 ? insertColours(deckColorCounts(p), insertBackground(p, slide))
                 : undefined
             }
@@ -933,6 +937,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
             }}
           />
         </InsertPopover>
+      )}
+      {tools.charts && (
+        <ChartDataHost slideId={slide?.id} objects={slide?.objects ?? []} readOnly={readOnly} />
       )}
       {tools.insert && stageNote > 0 && (
         <div className="ed-stage-note" role="status">
@@ -1163,7 +1170,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               backgroundDisabled={readOnly || !slide}
               onAction={insertAction}
               colours={() =>
-                tools.shapes && slide
+                (tools.shapes || tools.charts) && slide
                   ? insertColours(deckColorCounts(p), insertBackground(p, slide))
                   : undefined
               }

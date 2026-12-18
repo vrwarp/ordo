@@ -6,6 +6,7 @@
  * colour rule (`pickDeckColour`); why an insert is refused before it is tried (lock, no slide, a slide kept as
  * a file); the stage/strap rule for text inserts (§4.5). Red first: written before the modules.
  */
+import { CHART_ON } from '@ordo/domain/charts.ts';
 import { firstText, Presentation, Slide as SlideSchema, type SlideObject, strapText } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { commandRegistry, type RegisteredCommand } from '../src/commands/commandRegistry.ts';
@@ -33,8 +34,8 @@ import {
 import { INSERT_OPS, NOT_BUILT } from '../src/views/editor/ops/insert.ts';
 import { contrastRatio, pickDeckColour } from '../src/views/editor/pickDeckColour.ts';
 
-const ALL_ON = { insert: true, wordart: true, shapes: true, effects: true };
-const ALL_OFF = { insert: false, wordart: false, shapes: false, effects: false };
+const ALL_ON = { insert: true, wordart: true, shapes: true, effects: true, charts: true };
+const ALL_OFF = { insert: false, wordart: false, shapes: false, effects: false, charts: false };
 
 describe('switches (editorTools.ts)', () => {
   it('are build constants read as injected defaults', () => {
@@ -43,6 +44,7 @@ describe('switches (editorTools.ts)', () => {
       wordart: WORDART_EDIT_ON,
       shapes: SHAPE_TOOLS_ON,
       effects: EFFECTS_EDIT_ON,
+      charts: CHART_ON,
     });
     expect(toolsOf(ALL_ON)).toEqual(ALL_ON);
     expect(toolsOf(ALL_OFF)).toEqual(ALL_OFF);
@@ -91,7 +93,7 @@ describe('ops/insert.ts stubs', () => {
 });
 
 describe('one registry for every surface (insertKinds.ts)', () => {
-  it('lists the design order; chart is not in this release', () => {
+  it('lists the design order; chart last (track K)', () => {
     expect(INSERT_KINDS.map((k) => k.id)).toEqual([
       'text',
       'image',
@@ -101,6 +103,7 @@ describe('one registry for every surface (insertKinds.ts)', () => {
       'table',
       'wordart',
       'progress',
+      'chart',
     ]);
   });
   it('desktop, coarse and palette list identical entries in the same order', () => {

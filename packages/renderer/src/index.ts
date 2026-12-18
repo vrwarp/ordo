@@ -1,3 +1,4 @@
+import { registerChartLoader } from './chart/loader.ts';
 import { registerShapeDrawerLoader } from './shape.ts';
 
 export * from './text2d.ts';
@@ -65,3 +66,5 @@ export {
 // at once (the fidelity harness, goldens and benches), stay out of every initial bundle.
 registerShapeDrawerLoader('table', () => import('./table/index.ts'));
 registerShapeDrawerLoader('decor', () => import('./decor/index.ts'));
+// Track K: the chart drawer (`@ordo/renderer/chart/index.ts`), loaded the same way while CHART_ON.
+registerChartLoader();

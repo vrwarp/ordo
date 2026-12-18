@@ -45,6 +45,12 @@ const WARP_CORE = [
  */
 const GLYF_READER = 'text/sfnt/glyf.ts';
 
+/**
+ * The chart drawer's core modules (track K: packages/renderer/src/chart, no runtime import outside the set,
+ * `chart/core.test.ts`), named `chartcore` in every build whose graph has the chart drawer.
+ */
+const CHART_CORE = ['chart/format.ts', 'chart/layout.ts'];
+
 /** Whether a module id (any OS) is the renderer module `m` (a path under packages/renderer/src). */
 const isRenderer = (id: string, m: string) => id.replaceAll('\\', '/').endsWith(`packages/renderer/src/${m}`);
 
@@ -61,6 +67,11 @@ export function manualChunks(
   id: string,
   meta?: { getModuleIds(): IterableIterator<string> },
 ): string | undefined {
+  // Track K: the chart drawer's pure core (numbers and layout), the same way: one file for every build.
+  if (CHART_CORE.some((m) => isRenderer(id, m))) {
+    if (meta && ![...meta.getModuleIds()].some((m) => isRenderer(m, 'chart/index.ts'))) return undefined;
+    return 'chartcore';
+  }
   const core = WARP_CORE.some((m) => isRenderer(id, m));
   const reader = isRenderer(id, GLYF_READER);
   if (!core && !reader) return undefined;

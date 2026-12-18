@@ -7,12 +7,20 @@ import type { EditorTools } from './editorTools.ts';
  * Command Palette's Insert group are all generated from this list, so a laptop and an iPad show the same
  * entries in the same order. An entry either acts at once (`action`) or opens its gallery (`gallery`, the
  * components in InsertGalleries.tsx). A kind that does not ship (its track's switch off) is not listed: no entry
- * is ever shown disabled for that reason. W and S add their gallery in InsertGalleries.tsx; the chart entry
- * (track K, owner question Q1) is one line here when it is decided:
- *   { id: 'chart', label: 'Chart', tile: 'Chart', icon: 'activity', act: 'gallery', ships: (t) => t.charts },
+ * is ever shown disabled for that reason. W and S add their gallery in InsertGalleries.tsx; K adds 'chart'
+ * (ChartTools.tsx), last, with `CHART_ON`.
  */
 
-export type InsertKindId = 'text' | 'image' | 'video' | 'shape' | 'line' | 'table' | 'wordart' | 'progress';
+export type InsertKindId =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'shape'
+  | 'line'
+  | 'table'
+  | 'wordart'
+  | 'progress'
+  | 'chart';
 
 export interface InsertKind {
   readonly id: InsertKindId;
@@ -113,6 +121,14 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     keywords: 'progress bar goal thermometer',
     ships: (t) => t.shapes,
   }),
+  kind({
+    id: 'chart',
+    tile: 'Chart',
+    icon: 'sliders',
+    act: 'gallery',
+    title: 'Insert a chart',
+    ships: (t) => t.charts,
+  }),
 ];
 
 /** The entries that ship with `t`, in order: what every surface lists. */
@@ -176,5 +192,6 @@ export function insertBlocked(at: {
 export function insertFocusSection(o: SlideObject): string {
   if (o.type === 'text') return 'textStyle';
   if (o.type === 'image') return 'picture';
+  if (o.type === 'shape' && o.chart) return 'chart';
   return o.type === 'shape' && o.table ? 'table' : 'shape';
 }

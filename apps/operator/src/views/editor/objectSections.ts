@@ -1,5 +1,6 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import type { ReactNode } from 'react';
+import { ChartSection } from './ChartTools.tsx';
 import { EffectsSection } from './Effects.tsx';
 import { effectsTarget } from './effects.ts';
 import type { EditorTools } from './editorTools.ts';
@@ -79,6 +80,15 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     applies: (o) => o.type === 'shape' && !!o.table,
     replaces: ['shape'],
     Component: TableSection,
+  },
+  // Track K (design-editor-tools §3.6): a chart's type, elements, title and data in place of the shape fields.
+  {
+    id: 'chart',
+    order: OBJECT_SECTION_ORDER.shape,
+    applies: (o) => o.type === 'shape' && !!o.chart && !o.table,
+    replaces: ['shape'],
+    when: (t) => t.charts,
+    Component: ChartSection,
   },
   // Track E (design-editor-tools §3.3): Effects after Picture and after Shape, with EFFECTS_EDIT_ON.
   {

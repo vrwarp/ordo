@@ -13,6 +13,7 @@ import {
   type WholeOptions,
   wholeSplit,
 } from './frame.ts';
+import { registerChartLoader } from './chart/loader.ts';
 import { loadShapeDrawers, registerShapeDrawerLoader, shapeDrawersWanted } from './shape.ts';
 import { registerWordArtLoader } from './text/warpLoader.ts';
 import { drawSlide2D } from './text2d.ts';
@@ -215,6 +216,8 @@ function noteTextCalls(coverage: GlyphCoverage): () => void {
 // by subpath, without the barrel, still draws tables and decorations (the barrel registers the same two loaders).
 registerShapeDrawerLoader('table', () => import('./table/index.ts'));
 registerShapeDrawerLoader('decor', () => import('./decor/index.ts'));
+// Track K: the chart drawer while CHART_ON (`chart/loader.ts`; the barrel registers the same loader).
+registerChartLoader();
 // B3 WordArt: the warp painter, while the switch is on. A slide with a warp whose painter cannot be loaded is refused
 // (the 'profile' check below: `shapeDrawersWanted` names it), never baked flat under its key.
 registerWordArtLoader();

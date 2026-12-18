@@ -143,7 +143,8 @@ export const PORT_TABLE = {
   'editor-shapes': { offset: 115, count: 1, spec: 'editor-shapes.spec.ts', what: 'hub' },
   'editor-effects': { offset: 116, count: 1, spec: 'editor-effects.spec.ts', what: 'hub' },
   'editor-wordart': { offset: 118, count: 1, spec: 'editor-wordart.spec.ts', what: 'hub' },
-  // 119-120: track K's chart specs (c/K).
+  'editor-chart': { offset: 119, count: 1, spec: 'editor-chart.spec.ts', what: 'hub' },
+  'pptx-chart': { offset: 120, count: 1, spec: 'pptx-chart.spec.ts', what: 'hub without LibreOffice' },
   'editor-iw': { offset: 121, count: 1, spec: 'editor-iw.spec.ts', what: 'hub' },
   'editor-effects-deep': { offset: 125, count: 1, spec: 'editor-effects-deep.spec.ts', what: 'hub' },
   // The iPad specs run three times (landscape, portrait and the Android tablet projects), one test at a time: a
@@ -191,7 +192,12 @@ export const PORT_TABLE = {
     spec: 'ipad/wordart.spec.ts',
     what: '0 landscape, 1 portrait, 2 chromium-tablet',
   },
-  // 238-240: track K's iPad chart spec (c/K).
+  'ipad-chart': {
+    offset: 238,
+    count: 3,
+    spec: 'ipad/chart.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
+  },
   'ipad-tools-timing': {
     offset: 241,
     count: 3,

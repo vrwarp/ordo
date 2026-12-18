@@ -89,6 +89,11 @@ export interface SlideCtx {
    */
   picShadow?: boolean;
   picSoftEdge?: boolean;
+  /**
+   * Track K: whether the walk reads a chart frame (`chart.ts` `readChart`): charts are on (`ParseOptions.charts`,
+   * default `CHART_ON`) and the import writes 'chart'. Undefined: every chart stays residual, as in 0.14.0.
+   */
+  charts?: boolean;
 }
 
 /**
@@ -132,6 +137,7 @@ export function slideContext(
     | 'picInnerShadow'
     | 'picShadow'
     | 'picSoftEdge'
+    | 'charts'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -172,5 +178,6 @@ export function slideContext(
     ...(extra.picInnerShadow ? { picInnerShadow: true } : {}),
     ...(extra.picShadow ? { picShadow: true } : {}),
     ...(extra.picSoftEdge ? { picSoftEdge: true } : {}),
+    ...(extra.charts ? { charts: true } : {}),
   };
 }

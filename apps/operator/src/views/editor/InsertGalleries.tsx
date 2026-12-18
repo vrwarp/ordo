@@ -1,5 +1,6 @@
 import type { SlideObject, Theme } from '@ordo/domain';
 import { type ReactNode, useRef, useState } from 'react';
+import { ChartGallery } from './ChartTools.tsx';
 import type { EditorTools } from './editorTools.ts';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import type { InsertKindId } from './insertKinds.ts';
@@ -102,6 +103,8 @@ export function galleryFor(id: InsertKindId, props: GalleryProps): ReactNode | u
       return <TableGallery theme={props.theme} onInsert={(t) => props.onInsert([t])} />;
     case 'wordart':
       return props.tools.wordart ? <WordArtGallery {...props} /> : undefined;
+    case 'chart':
+      return props.tools.charts ? <ChartGallery {...props} /> : undefined;
     default:
       return undefined;
   }

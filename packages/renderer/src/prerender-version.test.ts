@@ -278,9 +278,16 @@ const RECORDED = {
   // build stored one: the converter never writes it (`emit.m9writes.test.ts`, WRITTEN = table and warp) and the 0.15.0
   // editor's handle solver is the first writer. Every other shape builds the same paths. Recorded on c/d1-S; the
   // integrator records the merged digest.
-  // Integrator, deepen round 1 of 0.15.0: the merged digest of c/d1-H, c/d1-X, c/d1-S (each as described above),
+  // Track K charts (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged; spec-K D3),
+  // recorded on its branch (c/K): chart/ (new: layout, numbers, drawer, reach) and chart/loader.ts, which the index and
+  // bake.ts call to register the chart drawer's loader while CHART_ON. Only a shape holding `chart` draws differently,
+  // and no released build stored one (the converter's `readChart` was a stub and no editor wrote one); with the switch
+  // on such a shape's drawn part carries `chartDraw: 1` (domain `drawnPart`), so a picture of its legacy rect never
+  // matches; off, nothing is registered and every shape draws the calls of before. The integrator records the merged
+  // digest.
+  // Integrator, deepen round 1 of 0.15.0: the merged digest of c/d1-H, c/d1-X, c/d1-S, c/K (each as described above),
   // recorded after the merge at the same version.
-  digest: '47e75c636d1e38d6470e82955cdbe98a21689fa65a33e60a89012b3b35fd0929',
+  digest: '51d191e9a0af731e45a33c2286cc8880816da73400fc6c819246676049d7d834',
 };
 
 /** The source without comments and layout. */

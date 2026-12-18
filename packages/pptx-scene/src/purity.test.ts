@@ -33,6 +33,7 @@ const PURE_DOMAIN = [
   'songtools.ts',
   'pictureFx.ts',
   'pictureShadow.ts',
+  'charts.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',
