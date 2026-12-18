@@ -328,8 +328,26 @@ export function pixelHeavy(target: 'picture' | 'shape', effect: EffectName): boo
   return target === 'picture' && (effect === 'softEdge' || effect === 'innerShadow');
 }
 
-/** The undo key of an effect's Options slider: a drag is one undo step and one journal write (§3). */
-export const fxKey = (id: string, effect: EffectName): string => `fx:${id}:${effect}`;
+/** The Options controls that write continuously (sliders and colour pills), each with its own undo key. */
+export const FX_CONTROLS = [
+  ['shadow', 'softness'],
+  ['shadow', 'distance'],
+  ['shadow', 'colour'],
+  ['glow', 'size'],
+  ['glow', 'colour'],
+  ['reflection', 'size'],
+  ['reflection', 'gap'],
+  ['softEdge', 'size'],
+] as const satisfies readonly (readonly [EffectName, string])[];
+export type FxControl = (typeof FX_CONTROLS)[number][1];
+
+/**
+ * The undo key of an effect's Options control (§3): `fx:<id>:<effect>`, then the control, so two controls of one
+ * effect never merge into one step (deepen E). A pointer drag adds its gesture (`history.ts` `gestureKey`): one
+ * undo step however long the pointer rests, and the next drag its own step.
+ */
+export const fxKey = (id: string, effect: EffectName, control?: FxControl): string =>
+  control ? `fx:${id}:${effect}:${control}` : `fx:${id}:${effect}`;
 
 /** Plain-word labels, the same in the bar, the panel, the palette and the tests (P8). */
 export const EFFECT_LABEL: Record<EffectName, string> = {
