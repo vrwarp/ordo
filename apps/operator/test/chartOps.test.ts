@@ -5,6 +5,7 @@
  * progress-to-goal preset recognised by shape. Every result is a valid stored chart. Red first.
  */
 import { ChartData, ShapeObject } from '@ordo/domain';
+import { CHART_DRAW_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
 import { describe, expect, it } from 'vitest';
 import {
   addCategory,
@@ -261,5 +262,44 @@ describe('a chart larger than the grid (an imported one): nothing stored is lost
     expect(r.grid.series).toHaveLength(10);
     expect(r.grid.series[2]!.values[5]).toBe(5e12);
     expect(gridOf(withGrid(d, r.grid)).series[9]).toEqual(gridOf(d).series[9]);
+  });
+});
+
+/**
+ * Review finding ux-7 (design-editor-tools P9 and §3.6): a new chart's text is projection-legible. Every text style a
+ * new chart (and a type switch) holds is at least 32 pt, 64 px on the 1920 canvas (P9, the editor's pt for callouts
+ * and the progress bar's label), so its data labels are past §3.6's 48 px default; the title stays the largest
+ * but for the progress value. The cost caps are untouched: text size is no draw unit (domain chartCost.ts), and the
+ * largest grid an editor chart can hold stays 384 units with labels on. Red first: axes 36 px, labels 44 px.
+ */
+describe('chart text defaults (ux-7)', () => {
+  const MIN_PX = 64;
+  it('every kind and every type switch: all text at least 32 pt (64 px), labels past 48 px', () => {
+    for (const kind of CHART_KINDS) {
+      const d = newChart(kind, colours, 'Inter').chart!;
+      for (const t of d.texts) expect(t.fontSizePx, kind).toBeGreaterThanOrEqual(MIN_PX);
+      for (const to of CHART_KINDS)
+        for (const t of withKind(d, to, colours).texts)
+          expect(t.fontSizePx, `${kind}->${to}`).toBeGreaterThanOrEqual(MIN_PX);
+      const labelled = withElements(d, { labels: true });
+      const g = labelled.groups[0]!;
+      const style = g.labels?.text ?? g.series.find((s) => s.labels)?.labels?.text ?? 1;
+      expect(labelled.texts[style]!.fontSizePx, kind).toBeGreaterThanOrEqual(48);
+    }
+    const col = newChart('column', colours, 'Inter').chart!;
+    expect(col.texts[2]!.fontSizePx).toBeGreaterThan(col.texts[0]!.fontSizePx);
+  });
+  it('keeps the cost caps: the largest editor grid with labels on stays within 384 units', () => {
+    let d = newChart('column', colours, 'Inter').chart!;
+    const grid = {
+      categories: Array.from({ length: CHART_GRID.categories }, (_, i) => `C${i}`),
+      series: Array.from({ length: CHART_GRID.series }, (_, j) => ({
+        name: `S${j}`,
+        values: Array.from({ length: CHART_GRID.categories }, (_, i) => i + j),
+      })),
+    };
+    d = withElements(withGrid(d, grid), { labels: true });
+    expect(chartDrawCost(d)).toBe(384);
+    expect(chartDrawCost(d)).toBeLessThanOrEqual(CHART_DRAW_COST);
   });
 });

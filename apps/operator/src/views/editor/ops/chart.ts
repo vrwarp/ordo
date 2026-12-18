@@ -51,8 +51,13 @@ const SERIES_PALETTE: readonly Rgba[] = [
   { r: 120, g: 144, b: 156, a: 1 },
 ];
 
-/** Text styles: [0] axes and legend, [1] data labels, [2] title, [3] the progress value. Logical px (1920 canvas). */
-const SIZES = { axis: 36, label: 44, title: 64, progress: 72 } as const;
+/**
+ * Text styles: [0] axes and legend, [1] data labels, [2] title, [3] the progress value. Logical px (1920 canvas).
+ * Projection-legible (design-editor-tools P9, §3.6; review finding ux-7): every one at least 32 pt, 64 px on the 1920
+ * canvas (the editor's pt, as the callout words and the progress bar's label), so data labels are past §3.6's 48 px.
+ * Text size is no draw unit: the cost caps (domain chartCost.ts) are unchanged.
+ */
+const SIZES = { axis: 64, label: 64, title: 80, progress: 96 } as const;
 
 const DEFAULT_TITLE = 'Chart title';
 
