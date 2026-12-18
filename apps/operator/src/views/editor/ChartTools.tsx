@@ -19,6 +19,7 @@ import {
   type ChartKind,
   chartElements,
   chartKindOf,
+  gridLimits,
   gridOf,
   newChart,
   numberOf,
@@ -284,9 +285,10 @@ export function ChartDataGrid({
     const r = pasteGrid(grid, focused.current, parsePaste(raw));
     setText({});
     setGrid(r.grid);
+    const fit = gridLimits(grid);
     setNote(
       r.cut
-        ? `Only ${CHART_GRID.categories} rows and ${CHART_GRID.series} series fit a chart: the rest was left out.`
+        ? `Only ${fit.categories} rows and ${fit.series} series fit a chart: the rest was left out.`
         : 'Pasted.',
     );
   };
@@ -296,7 +298,7 @@ export function ChartDataGrid({
       aria-label={label}
       data-cell={`${r}:${c}`}
       inputMode={numeric ? 'decimal' : undefined}
-      maxLength={CHART_GRID.label}
+      maxLength={Math.max(CHART_GRID.label, value.length)}
       disabled={readOnly}
       className={numeric ? 'num' : undefined}
       onFocus={() => {

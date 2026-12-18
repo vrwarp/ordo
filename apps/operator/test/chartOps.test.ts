@@ -185,3 +185,81 @@ describe('type switch and elements', () => {
     expect(withElements(none, { title: true }).title?.text).toBe('Chart title');
   });
 });
+
+describe('a chart larger than the grid (an imported one): nothing stored is lost', () => {
+  /** As the converter may store it: 30 categories x 10 series, long names, a value past the grid's typing bound. */
+  const imported = (): ChartData => {
+    const base = newChart('column', colours, 'Inter').chart!;
+    const categories = Array.from({ length: 30 }, (_, i) =>
+      i === 3 ? `c${'x'.repeat(99)}` : `Cat ${i + 1}`,
+    );
+    const series = Array.from({ length: 10 }, (_, s) => ({
+      name: s === 1 ? `n${'y'.repeat(99)}` : `S${s + 1}`,
+      values: categories.map((_, j) => (s === 2 && j === 5 ? 5e12 : s * 100 + j)),
+      fill: s % base.fills.length,
+    }));
+    const d: ChartData = { ...base, categories, groups: [{ ...base.groups[0]!, series }] };
+    valid(d);
+    return d;
+  };
+
+  it('the grid shows every category, series, label and value as stored', () => {
+    const d = imported();
+    const g = gridOf(d);
+    expect(g.categories).toEqual(d.categories);
+    expect(g.series.map((s) => s.name)).toEqual(d.groups[0]!.series.map((s) => s.name));
+    expect(g.series.map((s) => s.values)).toEqual(d.groups[0]!.series.map((s) => s.values));
+  });
+
+  it('one cell edited keeps every other category, series, long label and large value', () => {
+    const d = imported();
+    const g = gridOf(d);
+    g.series[0]!.values[0] = 42;
+    const e = withGrid(d, g);
+    valid(e);
+    expect(e.categories).toEqual(d.categories);
+    expect(e.groups[0]!.series).toHaveLength(10);
+    expect(e.groups[0]!.series.map((s) => s.name)).toEqual(d.groups[0]!.series.map((s) => s.name));
+    expect(e.groups[0]!.series[2]!.values[5]).toBe(5e12);
+    expect(e.groups[0]!.series[0]!.values[0]).toBe(42);
+    expect(e.groups[0]!.series.slice(1).map((s) => s.values)).toEqual(
+      d.groups[0]!.series.slice(1).map((s) => s.values),
+    );
+    // A row removed keeps the long label and the large value that move up with the rows after it.
+    const r = withGrid(d, removeCategory(gridOf(d), 0));
+    expect(r.categories).toEqual(d.categories!.slice(1));
+    expect(r.groups[0]!.series[2]!.values[4]).toBe(5e12);
+    // What is typed is still bounded: a new long label and a new huge value.
+    const t = gridOf(d);
+    t.categories[0] = 'z'.repeat(500);
+    t.series[0]!.values[1] = 1e300;
+    const te = withGrid(d, t);
+    expect(te.categories![0]!.length).toBeLessThanOrEqual(100);
+    expect(Math.abs(te.groups[0]!.series[0]!.values[1]!)).toBeLessThanOrEqual(CHART_GRID.value);
+    expect(te.categories!.slice(1)).toEqual(d.categories!.slice(1));
+  });
+
+  it('a type switch keeps every category, series, label and value', () => {
+    const d = imported();
+    for (const kind of ['bar', 'line', 'pie', 'column'] as const) {
+      const e = withKind(d, kind, colours);
+      valid(e);
+      expect(e.categories, kind).toEqual(d.categories);
+      expect(
+        e.groups[0]!.series.map((s) => [s.name, s.values]),
+        kind,
+      ).toEqual(d.groups[0]!.series.map((s) => [s.name, s.values]));
+      expect(gridOf(e), kind).toEqual(gridOf(d));
+    }
+  });
+
+  it('a paste at a cell keeps the rows and series past the grid', () => {
+    const d = imported();
+    const r = pasteGrid(gridOf(d), { row: 1, col: 1 }, parsePaste('1\t2\n3\t4'));
+    expect(r.cut).toBe(false);
+    expect(r.grid.categories).toEqual(d.categories);
+    expect(r.grid.series).toHaveLength(10);
+    expect(r.grid.series[2]!.values[5]).toBe(5e12);
+    expect(gridOf(withGrid(d, r.grid)).series[9]).toEqual(gridOf(d).series[9]);
+  });
+});

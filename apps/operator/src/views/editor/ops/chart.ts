@@ -1,4 +1,4 @@
-import { type ChartData, newId, type Rgba, type ShapeObject } from '@ordo/domain';
+import { CHART_LIMITS, type ChartData, newId, type Rgba, type ShapeObject } from '@ordo/domain';
 
 /*
  * Track K (design-editor-tools §3.6, spec-K D6): the editor's chart ops, pure. A chart made here is the stored
@@ -77,36 +77,77 @@ export function numberOf(s: string): number | null {
   return neg ? -v : v;
 }
 
-const cutLabel = (s: string) => String(s).slice(0, CHART_GRID.label);
+const cutLabel = (s: string, max: number = CHART_GRID.label) => String(s).slice(0, max);
 const boundValue = (v: number | null | undefined) =>
   v === null || v === undefined || !Number.isFinite(v)
     ? null
     : Math.max(-CHART_GRID.value, Math.min(CHART_GRID.value, v));
 
-/** The chart's data grid: its categories and the first group's series, padded to the categories. */
+/**
+ * How far the grid of `g` may grow: `CHART_GRID`, or the grid's own size when it is larger (a chart imported with more
+ * categories or series than the grid makes keeps them all: nothing stored is lost).
+ */
+export function gridLimits(g: ChartGrid): { categories: number; series: number } {
+  return {
+    categories: Math.min(CHART_LIMITS.points, Math.max(CHART_GRID.categories, g.categories.length)),
+    series: Math.min(CHART_LIMITS.series, Math.max(CHART_GRID.series, g.series.length)),
+  };
+}
+
+/**
+ * The chart's data grid: its categories and the first group's series, padded to the categories, exactly as stored
+ * (no cut: the grid's bounds limit what is typed, pasted or added, never what a chart already holds).
+ */
 export function gridOf(d: ChartData): ChartGrid {
   const series = d.groups[0]?.series ?? [];
-  const n = Math.max(d.categories?.length ?? 0, ...series.map((s) => s.values.length), 1);
-  const categories = Array.from({ length: Math.min(n, CHART_GRID.categories) }, (_, i) =>
-    cutLabel(d.categories?.[i] ?? ''),
+  const n = Math.min(
+    CHART_LIMITS.points,
+    Math.max(d.categories?.length ?? 0, ...series.map((s) => s.values.length), 1),
   );
+  const categories = Array.from({ length: n }, (_, i) => String(d.categories?.[i] ?? ''));
   return {
     categories,
-    series: series.slice(0, CHART_GRID.series).map((s, i) => ({
-      name: cutLabel(s.name ?? `Series ${i + 1}`),
-      values: categories.map((_, j) => boundValue(s.values[j])),
+    series: series.map((s, i) => ({
+      name: String(s.name ?? `Series ${i + 1}`),
+      values: categories.map((_, j) => {
+        const v = s.values[j];
+        return v === null || v === undefined || !Number.isFinite(v) ? null : v;
+      }),
     })),
   };
 }
 
-/** The grid within its bounds (at least one category and one series). */
-function bounded(g: ChartGrid): ChartGrid {
-  const categories = (g.categories.length ? g.categories : [''])
-    .slice(0, CHART_GRID.categories)
-    .map(cutLabel);
+/** What a chart already stores, so that the grid's bounds cut only what is new (typed or pasted). */
+interface Stored {
+  labels: ReadonlySet<string>;
+  values: ReadonlySet<number>;
+  /** A new label is cut at the grid's 64 characters, or at the longest one stored (an imported chart's own). */
+  label: number;
+}
+
+function storedOf(g: ChartGrid = { categories: [], series: [] }): Stored {
+  const labels = new Set([...g.categories, ...g.series.map((s) => s.name)]);
+  const values = new Set<number>();
+  for (const s of g.series) for (const v of s.values) if (v !== null) values.add(v);
+  let label: number = CHART_GRID.label;
+  for (const l of labels) label = Math.max(label, Math.min(CHART_LIMITS.label, l.length));
+  return { labels, values, label };
+}
+
+/**
+ * The grid within its bounds (at least one category and one series). What `was` already holds is kept as it is (its
+ * labels and values, and as many categories and series as it has); only what is new is cut.
+ */
+function bounded(g: ChartGrid, was?: ChartGrid): ChartGrid {
+  const st = storedOf(was);
+  const limits = gridLimits(was ?? { categories: [], series: [] });
+  const label = (s: string) => (st.labels.has(s) ? s : cutLabel(s, st.label));
+  const value = (v: number | null | undefined) =>
+    v !== null && v !== undefined && st.values.has(v) ? v : boundValue(v);
+  const categories = (g.categories.length ? g.categories : ['']).slice(0, limits.categories).map(label);
   const series = (g.series.length ? g.series : [{ name: 'Series 1', values: [] }])
-    .slice(0, CHART_GRID.series)
-    .map((s) => ({ name: cutLabel(s.name), values: categories.map((_, j) => boundValue(s.values[j])) }));
+    .slice(0, limits.series)
+    .map((s) => ({ name: label(s.name), values: categories.map((_, j) => value(s.values[j])) }));
   return { categories, series };
 }
 
@@ -121,7 +162,7 @@ function progressAxes(d: ChartData, goal: number | null): ChartData['axes'] {
 
 /** `d` with the grid's data: each series keeps its look (fill, line, labels); a new one takes the next colour. */
 export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
-  const g = bounded(grid);
+  const g = bounded(grid, gridOf(d));
   const group = d.groups[0]!;
   const fills = Math.max(1, d.fills.length);
   const series = g.series.map((s, i) => {
@@ -410,18 +451,19 @@ export function pasteGrid(
   const row0 = Math.max(0, Math.floor(at.row));
   const col0 = Math.max(0, Math.floor(at.col));
   const whole = row0 === 0 && col0 === 0;
+  const limits = gridLimits(grid);
   let categories = whole ? [] : [...grid.categories];
   let series = whole ? [] : grid.series.map((s) => ({ name: s.name, values: [...s.values] }));
   let cut = false;
   for (const [i, line] of cells.entries()) {
     const r = row0 + i;
-    if (r > CHART_GRID.categories) {
+    if (r > limits.categories) {
       cut = true;
       break;
     }
     for (const [j, cell] of line.entries()) {
       const c = col0 + j;
-      if (c > CHART_GRID.series) {
+      if (c > limits.series) {
         cut = true;
         continue;
       }
@@ -435,20 +477,23 @@ export function pasteGrid(
   }
   if (!categories.length) categories = [...grid.categories];
   if (!series.length) series = grid.series.map((s) => ({ name: s.name, values: [...s.values] }));
-  return { grid: bounded({ categories, series }), cut };
+  return { grid: bounded({ categories, series }, grid), cut };
 }
 
 export function addCategory(g: ChartGrid): ChartGrid {
   if (g.categories.length >= CHART_GRID.categories) return g;
-  return bounded({ categories: [...g.categories, ''], series: g.series });
+  return bounded({ categories: [...g.categories, ''], series: g.series }, g);
 }
 
 export function addSeries(g: ChartGrid): ChartGrid {
   if (g.series.length >= CHART_GRID.series) return g;
-  return bounded({
-    categories: g.categories,
-    series: [...g.series, { name: `Series ${g.series.length + 1}`, values: [] }],
-  });
+  return bounded(
+    {
+      categories: g.categories,
+      series: [...g.series, { name: `Series ${g.series.length + 1}`, values: [] }],
+    },
+    g,
+  );
 }
 
 export function removeCategory(g: ChartGrid, i: number): ChartGrid {
