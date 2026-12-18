@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
  * reader and cmap (`@ordo/renderer/text/sfnt`, moved there from `metrics.ts`), which import nothing at run
  * time but each other. B2-B5's converter switches (`wordart.ts`, `songtools.ts`, `pictureFx.ts`: one constant each,
  * read by `version.ts` `converterVersion`) are pure domain modules too, and so is 0.15.0's `adjWide.ts` (one constant,
- * read by the geometry's `built.ts`).
+ * read by the geometry's `built.ts`), and `chartCost.ts` (what a chart costs to draw in one turn, read by `readChart`).
  */
 const PURE_DOMAIN = [
   'bullets.ts',
@@ -36,6 +36,7 @@ const PURE_DOMAIN = [
   'pictureShadow.ts',
   'charts.ts',
   'adjWide.ts',
+  'chartCost.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',

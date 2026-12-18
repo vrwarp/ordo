@@ -67,6 +67,7 @@ const EXTRA = [
   'apps/operator/src/workers/bakeJob.ts',
   'packages/domain/src/bullets.ts',
   'packages/domain/src/cellstyle.ts',
+  'packages/domain/src/chartCost.ts',
   'packages/domain/src/color.ts',
   'packages/domain/src/content.ts',
   'packages/domain/src/defaults.ts',
@@ -293,7 +294,12 @@ const RECORDED = {
   // not hold the key safe on its own: 0.15.0's handle solver stores adjWide, and 0.14.0 draws such a shape clamped, so
   // with the switch on `drawnPart` now marks a shape's geom or a picture's mask that holds adjWide (`adjDraw: 1`), as
   // track K marks charts: a picture drawn clamped never matches the wide key, either way round.
-  digest: '8ce516699ff9a33864dd6ea88118beaf45f396f6a666231d4a972ec0bf60905d',
+  // Integrator fix of review finding K-chart-draw-unbudgeted-on-GO-turn (PRERENDER_VERSION unchanged; same pixels for
+  // every picture a released build stored): chart/live.ts `chartLive` holds a chart to one draw turn's cost (points
+  // and data labels, `CHART_DRAW_COST`, domain chartCost.ts, now digested) and geombudget.ts `withinDrawBudget` holds a
+  // slide's charts to `CHART_SLIDE_COST` together; a chart past either draws its legacy rect, as every chart did in
+  // 0.14.0. Only a shape holding `chart` can draw differently, and no released build drew one (see the track K note).
+  digest: '557d139d30fa053ccab4f07cc9dfcc6dd83eba8358e9847501e34cd89d60ca80',
 };
 
 /** The source without comments and layout. */

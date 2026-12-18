@@ -1,6 +1,8 @@
 import type { ChartData } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
+import { CHART_DRAW_COST } from '@ordo/domain/chartCost.ts';
 import { CHART_DRAW_MAX, chartDrawable, layoutChart, type Mark } from './layout.ts';
+import { chartLive } from './live.ts';
 
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const fills = [
@@ -155,6 +157,32 @@ describe('chart layout (track K)', () => {
     ]);
     expect(chartDrawable(many)).toBe(false);
     expect(layoutChart(many, 800, 600, measure)).toBeUndefined();
+  });
+
+  it('refuses a chart past its one-turn drawing cost: points and data labels (CHART_DRAW_COST)', () => {
+    // At the converter's caps: 2,048 cells with labels took 35-40 ms alone at 3840 on 2 CPUs.
+    const capped = base([
+      {
+        kind: 'bar',
+        labels: { show: ['value', 'category'] },
+        series: Array.from({ length: 32 }, () => ({ values: Array(64).fill(1) })),
+      },
+    ]);
+    expect(chartDrawable(capped)).toBe(true);
+    expect(chartLive(capped)).toBe(false);
+    const at = base([
+      { kind: 'bar', series: [{ values: Array(CHART_DRAW_COST / 2).fill(1) }], labels: { show: ['value'] } },
+    ]);
+    expect(chartLive(at)).toBe(true);
+    const past = base([
+      {
+        kind: 'bar',
+        series: [{ values: Array(CHART_DRAW_COST / 2 + 1).fill(1) }],
+        labels: { show: ['value'] },
+      },
+    ]);
+    expect(chartLive(past)).toBe(false);
+    expect(chartLive(base([{ kind: 'scatter', series: [{ values: [1] }] }]))).toBe(false);
   });
 
   it('never throws and keeps every mark finite on odd data', () => {

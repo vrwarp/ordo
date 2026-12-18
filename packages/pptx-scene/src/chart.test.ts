@@ -209,3 +209,46 @@ describe('readChart (track K)', () => {
     expect(wild.data.texts[0]!.fontSizePx).toBeLessThanOrEqual(1000);
   });
 });
+
+describe('readChart within one draw turn (review finding K-chart-draw-unbudgeted-on-GO-turn)', () => {
+  const bars = (series: number, points: number, labels = false) =>
+    space(
+      `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>${Array.from(
+        { length: series },
+        (_, i) => ser({ idx: i, vals: Array.from({ length: points }, (_, j) => j + 1) }),
+      ).join('')}${labels ? '<c:dLbls><c:showVal val="1"/></c:dLbls>' : ''}</c:barChart>${axes}`,
+    );
+
+  it('leaves a chart past CHART_DRAW_COST to the art (one picture), as 0.14.0 drew every chart', () => {
+    // 16 series x 64 points with value labels: 2,048 units, inside the read caps (1,024 cells).
+    expect(element(bars(16, 64, true)).kind).toBe('residual');
+    expect(element(bars(4, 512)).kind).toBe('residual');
+    // Within it: read natively.
+    expect(element(bars(8, 64, true)).kind).toBe('chart');
+  });
+
+  it("keeps a slide's charts within CHART_SLIDE_COST together, in z-order; the rest stay the art", () => {
+    const n = 4;
+    const parts = buildDeck({
+      slides: [
+        {
+          rels: Array.from({ length: n }, (_, i) => ({
+            id: `rId${i + 3}`,
+            type: 'chart',
+            target: `../charts/chart${i + 1}.xml`,
+          })),
+          shapes: Array.from({ length: n }, (_, i) =>
+            chartFrame({ id: 4 + i, x: i * EMU, y: EMU, cx: EMU, cy: EMU, rId: `rId${i + 3}` }),
+          ).join(''),
+        },
+      ],
+    });
+    // Each 8 x 64 with labels: 1,024 units; two fit the slide's 2,048, the third and fourth do not.
+    for (let i = 0; i < n; i++)
+      withPart(parts, `ppt/charts/chart${i + 1}.xml`, bars(8, 64, true), CHART_CONTENT_TYPE);
+    const kinds = parseDeck(parts, { charts: true }).slides[0]!.elements.map((e) => e.kind);
+    expect(kinds).toEqual(['chart', 'chart', 'residual', 'residual']);
+    // Read again: the budget is the slide's, not the package's.
+    expect(parseDeck(parts, { charts: true }).slides[0]!.elements.map((e) => e.kind)).toEqual(kinds);
+  });
+});

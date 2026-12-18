@@ -17,6 +17,7 @@
  * Pure.
  */
 import type { ChartData, Rgba, ShapeObject, SlideObject } from '@ordo/domain';
+import { CHART_DRAW_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
 import { type ColorCtx, colorIn, readColor } from './color.ts';
 import { partOf, type SlideCtx, type Source } from './context.ts';
 import { boxOf, type EmitCtx, ordo, writes } from './emit-ctx.ts';
@@ -492,6 +493,15 @@ export function readChart(
   data.lines = r.lines.items;
   data.texts = r.texts.items.length ? r.texts.items : [base0];
   if (r.fmts.items.length) data.fmts = r.fmts.items;
+  // Review finding K-chart-draw-unbudgeted-on-GO-turn: a chart the drawer would not draw in one turn (past
+  // `CHART_DRAW_COST`), or one past what the slide's charts may cost together (`SlideCtx.chartBudget`), stays
+  // LibreOffice's picture, one drawImage, as 0.14.0 drew every chart.
+  const cost = chartDrawCost(data);
+  if (cost > CHART_DRAW_COST || (ctx.chartBudget && cost > ctx.chartBudget.left)) {
+    ctx.log('a chart with too much to draw at once is drawn by LibreOffice');
+    return undefined;
+  }
+  if (ctx.chartBudget) ctx.chartBudget.left -= cost;
   const approx = [...r.approx];
   return {
     ...base,

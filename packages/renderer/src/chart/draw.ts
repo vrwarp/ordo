@@ -4,13 +4,15 @@ import type { Ctx2D } from '../ctx.ts';
 import { DASH_PATTERNS } from '../geom/outline.ts';
 import { currentFontEnv } from '../text/fonts.ts';
 import type { FontEnv } from '../text/types.ts';
-import { chartDrawable, layoutChart, type Mark } from './layout.ts';
+import { layoutChart, type Mark } from './layout.ts';
+import { chartLive } from './live.ts';
 
 /*
  * The chart drawer (track K, `ShapeObject.chart`): the marks of `layout.ts` drawn under the shape's box and
  * rotation, at `scale` device px per logical px, in the chart's own palettes (`fills`: a gradient draws its first
  * stop; `lines` with their dash; `texts` through the installed font environment, so the faces goLive ships for a
- * chart's families, `extraFontFamilies`, are the ones drawn). A chart it does not draw (`chartDrawable`) returns
+ * chart's families, `extraFontFamilies`, are the ones drawn). A chart it does not draw (`chartLive`: a kind it lays
+ * out, within one draw turn's `CHART_DRAW_COST`) returns
  * false and the shape draws its legacy rect, as 0.14.0 drew every chart.
  */
 
@@ -76,7 +78,7 @@ function paint(ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>): void 
  */
 export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = currentFontEnv()): boolean {
   const d = o.chart;
-  if (!d || !chartDrawable(d)) return false;
+  if (!d || !chartLive(d)) return false;
   const box = o.box;
   const fonts = new Map<number, string>();
   const font = (style: number) => {

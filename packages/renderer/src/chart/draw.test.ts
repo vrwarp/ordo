@@ -83,8 +83,21 @@ describe('the chart drawer (track K)', () => {
     const scatter: ChartData = { ...data, groups: [{ kind: 'scatter', series: [{ values: [1] }] }] };
     expect(drawChart(ctx, shape(scatter), 1)).toBe(false);
     expect(drawChart(ctx, shape(undefined), 1)).toBe(false);
+    // Past one draw turn's cost (review finding K-chart-draw-unbudgeted-on-GO-turn): 2,048 points with labels.
+    const dense: ChartData = {
+      ...data,
+      groups: [
+        {
+          kind: 'bar',
+          labels: { show: ['value'] },
+          series: Array.from({ length: 32 }, () => ({ values: Array(64).fill(1), fill: 0 })),
+        },
+      ],
+    };
+    expect(drawChart(ctx, shape(dense), 1)).toBe(false);
     expect(ctx.trace.filter((e) => e[0] === 'call')).toEqual([]);
     expect(shapeDrawerReach(ctx, shape(scatter))).toBeUndefined();
+    expect(shapeDrawerReach(ctx, shape(dense))).toBeUndefined();
   });
 
   it('draws nothing at opacity 0, and never throws on hostile sizes', () => {

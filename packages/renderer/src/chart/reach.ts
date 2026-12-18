@@ -1,6 +1,6 @@
 import type { ShapeObject } from '@ordo/domain';
 import type { Ctx2D } from '../ctx.ts';
-import { chartDrawable } from './layout.ts';
+import { chartLive } from './live.ts';
 
 /**
  * Where a chart draws (logical px, slide space): its box turned by its rotation, grown by a tenth of its shorter side
@@ -11,7 +11,7 @@ export function chartReach(
   _ctx: Ctx2D,
   o: ShapeObject,
 ): { x: number; y: number; w: number; h: number } | undefined {
-  if (!o.chart || !chartDrawable(o.chart)) return undefined;
+  if (!o.chart || !chartLive(o.chart)) return undefined;
   const b = o.box;
   const grow = Math.min(b.w, b.h) * 0.1 + 8;
   const a = (b.rotation * Math.PI) / 180;

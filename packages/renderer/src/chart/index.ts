@@ -12,6 +12,7 @@ import { chartReach } from './reach.ts';
 export { drawChart } from './draw.ts';
 export { formatValue, niceScale } from './format.ts';
 export { CHART_DRAW_MAX, chartDrawable, layoutChart, type Mark } from './layout.ts';
+export { chartLive } from './live.ts';
 export { chartReach } from './reach.ts';
 
 registerShapeDrawer('chart', (ctx, o, scale) => drawChart(ctx, o, scale), chartReach);
