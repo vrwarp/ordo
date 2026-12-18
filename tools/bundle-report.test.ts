@@ -522,6 +522,7 @@ describe('bundle report: the chart core built once', () => {
   const FORMAT = '../../../packages/renderer/src/chart/format.ts';
   const LAYOUT = '../../../packages/renderer/src/chart/layout.ts';
   const DRAW = '../../../packages/renderer/src/chart/draw.ts';
+  const INDEX = '../../../packages/renderer/src/chart/index.ts';
   const copy = (host: string) => ({
     [`assets/index-${host}.js`]: `import{a}from"./${host}.worker-${host}.js";function layoutChart(){}export{layoutChart};`,
     [`assets/index-${host}.js.map`]: map(FORMAT, LAYOUT, DRAW),
@@ -552,11 +553,11 @@ describe('bundle report: the chart core built once', () => {
   it('one self-contained chartcore chunk and a glue chunk per worker build pass, in the operator and the output app', () => {
     const shared = {
       'assets/chartcore-KKKKKKKK.js': 'function layoutChart(){}export{layoutChart};',
-      'assets/chartcore-KKKKKKKK.js.map': map(FORMAT, LAYOUT),
+      'assets/chartcore-KKKKKKKK.js.map': map(FORMAT, LAYOUT, DRAW),
     };
     const glue = (host: string) => ({
       [`assets/index-${host}.js`]: `import{a}from"./${host}.js";import{layoutChart}from"./chartcore-KKKKKKKK.js";`,
-      [`assets/index-${host}.js.map`]: map(DRAW),
+      [`assets/index-${host}.js.map`]: map(INDEX),
     });
     const root = fakeRoot(tree('console.log(1);', { ...shared, ...glue('AAAAAAAA') }), BASE, {
       output: outputTree({ ...shared, ...glue('BBBBBBBB'), ...glue('CCCCCCCC') }),

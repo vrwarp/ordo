@@ -1,5 +1,11 @@
+import { rgbaCss, type ShapeObject } from '@ordo/domain';
+import { num } from '../clamp.ts';
+import type { Ctx2D } from '../ctx.ts';
+import { DASH_PATTERNS } from '../geom/outline.ts';
 import { registerShapeDrawer } from '../shape.ts';
-import { drawChart } from './draw.ts';
+import { currentFontEnv } from '../text/fonts.ts';
+import { type ChartHost, drawChartWith } from './draw.ts';
+import { chartLive } from './live.ts';
 import { chartReach } from './reach.ts';
 
 /*
@@ -9,10 +15,21 @@ import { chartReach } from './reach.ts';
  * time a slide holds a chart (`loadShapeDrawers`), and until then a chart draws its legacy rect, as 0.14.0 does.
  */
 
-export { drawChart } from './draw.ts';
 export { formatValue, niceScale } from './format.ts';
 export { CHART_DRAW_MAX, chartDrawable, layoutChart, type Mark } from './layout.ts';
 export { chartLive } from './live.ts';
 export { chartReach } from './reach.ts';
+
+/** The drawer's host (`draw.ts` `ChartHost`): this chunk's readers, dash patterns and `chartLive`. */
+const HOST: ChartHost = { rgbaCss, num, dash: DASH_PATTERNS, live: chartLive };
+
+/**
+ * Draws a clamped chart shape; false (nothing drawn) when ordo does not draw this chart, and the shape draws its
+ * legacy rect. The drawer is in the chart core (`draw.ts`, one copy shared by the page and worker builds); this glue
+ * gives it the renderer's readers and the installed font environment.
+ */
+export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = currentFontEnv()): boolean {
+  return drawChartWith(HOST, ctx, o, scale, env);
+}
 
 registerShapeDrawer('chart', (ctx, o, scale) => drawChart(ctx, o, scale), chartReach);

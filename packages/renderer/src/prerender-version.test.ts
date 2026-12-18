@@ -300,7 +300,11 @@ const RECORDED = {
   // slide's charts to `CHART_SLIDE_COST` together; a chart past either draws its legacy rect, as every chart did in
   // 0.14.0. Only a shape holding `chart` can draw differently, and no released build drew one (see the track K note).
   // Same fix, re-recorded after chartCost.ts took its ChartData type from schemas.ts (a type import, no pixel).
-  digest: 'ad9ab622b757dbc80c2baaf75d19dff599e62da980fc4253dd1b375d7b348203',
+  // Deepen 2, BND (same pixels, PRERENDER_VERSION unchanged): chart/draw.ts takes the colour and number readers, the
+  // dash patterns and `chartLive` from its host (`ChartHost`) instead of importing them, and chart/index.ts passes
+  // the renderer's own, so the drawer joins the chart core every build shares (one copy, not one per worker). The
+  // same functions run in the same order on the same values (chart/draw.test.ts traces unchanged).
+  digest: 'd391e0d8461e37dd37110338b9e151f91e176e914069129c2072be7c0c2ecfe9',
 };
 
 /** The source without comments and layout. */

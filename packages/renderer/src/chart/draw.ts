@@ -1,11 +1,7 @@
-import { type ChartData, rgbaCss, type ShapeObject } from '@ordo/domain';
-import { num } from '../clamp.ts';
+import type { ChartData, LineDash, Rgba, ShapeObject } from '@ordo/domain';
 import type { Ctx2D } from '../ctx.ts';
-import { DASH_PATTERNS } from '../geom/outline.ts';
-import { currentFontEnv } from '../text/fonts.ts';
 import type { FontEnv } from '../text/types.ts';
 import { layoutChart, type Mark } from './layout.ts';
-import { chartLive } from './live.ts';
 
 /*
  * The chart drawer (track K, `ShapeObject.chart`): the marks of `layout.ts` drawn under the shape's box and
@@ -14,15 +10,28 @@ import { chartLive } from './live.ts';
  * chart's families, `extraFontFamilies`, are the ones drawn). A chart it does not draw (`chartLive`: a kind it lays
  * out, within one draw turn's `CHART_DRAW_COST`) returns
  * false and the shape draws its legacy rect, as 0.14.0 drew every chart.
+ *
+ * Part of the chart core (deepen 2, BND): it imports nothing at run time outside the core set (`core.test.ts`), and
+ * takes what it needs of its host chunk (`ChartHost`: the colour and number readers, the dash patterns and
+ * `chartLive`) from the glue (`index.ts`), so the page and every worker build share one copy (the `chartcore` chunk).
  */
 
-function fontOf(d: ChartData, style: number, env: FontEnv): string {
+/** What the drawer takes from the chunk that loads it (`index.ts` passes the renderer's own). */
+export interface ChartHost {
+  readonly rgbaCss: (c: Rgba | undefined) => string;
+  readonly num: (v: unknown, lo: number, hi: number, dflt: number) => number;
+  readonly dash: Readonly<Record<LineDash, readonly number[]>>;
+  /** `chartLive` (live.ts): whether the drawer draws this chart. */
+  readonly live: (d: ChartData) => boolean;
+}
+
+function fontOf(h: ChartHost, d: ChartData, style: number, env: FontEnv): string {
   const t = d.texts[style] ?? d.texts[0]!;
   const size = Math.min(400, Math.max(4, t.fontSizePx));
   return env.font({
     family: t.fontFamily,
     fallbacks: t.fallbackFonts ?? [],
-    weight: num(t.fontWeight, 1, 1000, 400),
+    weight: h.num(t.fontWeight, 1, 1000, 400),
     italic: t.fontStyle === 'italic',
     smallCaps: false,
     sizePx: size,
@@ -30,26 +39,26 @@ function fontOf(d: ChartData, style: number, env: FontEnv): string {
   });
 }
 
-function setLine(ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
+function setLine(h: ChartHost, ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
   const l = i === undefined ? undefined : d.lines[i];
   if (!l || !(l.color.a > 0)) return false;
-  const w = Math.max(0.5, num(l.width, 0, 200, 1));
+  const w = Math.max(0.5, h.num(l.width, 0, 200, 1));
   ctx.lineWidth = w;
-  ctx.strokeStyle = rgbaCss(l.color);
+  ctx.strokeStyle = h.rgbaCss(l.color);
   ctx.lineCap = l.cap === 'round' ? 'round' : l.cap === 'square' ? 'square' : 'butt';
   ctx.lineJoin = l.join === 'bevel' ? 'bevel' : l.join === 'miter' ? 'miter' : 'round';
-  ctx.setLineDash((DASH_PATTERNS[l.dash ?? 'solid'] ?? []).map((v) => v * w));
+  ctx.setLineDash((h.dash[l.dash ?? 'solid'] ?? []).map((v) => v * w));
   return true;
 }
 
-function setFill(ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
+function setFill(h: ChartHost, ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
   const f = i === undefined ? undefined : d.fills[i];
   if (!f || !(f.color.a > 0)) return false;
-  ctx.fillStyle = rgbaCss(f.color);
+  ctx.fillStyle = h.rgbaCss(f.color);
   return true;
 }
 
-function paint(ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>): void {
+function paint(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>): void {
   ctx.beginPath();
   if (m.k === 'rect') ctx.rect(m.x, m.y, m.w, m.h);
   else if (m.k === 'path') {
@@ -68,23 +77,29 @@ function paint(ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>): void 
     }
     ctx.closePath();
   }
-  if (setFill(ctx, d, m.fill)) ctx.fill();
-  if (setLine(ctx, d, m.line)) ctx.stroke();
+  if (setFill(h, ctx, d, m.fill)) ctx.fill();
+  if (setLine(h, ctx, d, m.line)) ctx.stroke();
 }
 
 /**
- * Draws a clamped chart shape; false (nothing drawn) when ordo does not draw this chart, and the shape draws its
- * legacy rect.
+ * Draws a clamped chart shape with host `h`'s readers; false (nothing drawn) when ordo does not draw this chart, and
+ * the shape draws its legacy rect (`index.ts` `drawChart`: the renderer's host and font environment).
  */
-export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = currentFontEnv()): boolean {
+export function drawChartWith(
+  h: ChartHost,
+  ctx: Ctx2D,
+  o: ShapeObject,
+  scale: number,
+  env: FontEnv,
+): boolean {
   const d = o.chart;
-  if (!d || !chartLive(d)) return false;
+  if (!d || !h.live(d)) return false;
   const box = o.box;
   const fonts = new Map<number, string>();
   const font = (style: number) => {
     let f = fonts.get(style);
     if (f === undefined) {
-      f = fontOf(d, style, env);
+      f = fontOf(h, d, style, env);
       fonts.set(style, f);
     }
     return f;
@@ -94,9 +109,9 @@ export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = curre
     return ctx.measureText(text).width;
   });
   if (!marks) return false;
-  const opacity = num(o.opacity, 0, 1, 1);
+  const opacity = h.num(o.opacity, 0, 1, 1);
   if (opacity <= 0) return true;
-  const s = num(scale, 0.01, 8, 1);
+  const s = h.num(scale, 0.01, 8, 1);
   ctx.save();
   if (box.rotation) {
     const cx = (box.x + box.w / 2) * s;
@@ -110,13 +125,13 @@ export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = curre
   ctx.globalAlpha *= opacity;
   for (const m of marks) {
     if (m.k !== 'text') {
-      paint(ctx, d, m);
+      paint(h, ctx, d, m);
       continue;
     }
     const t = d.texts[m.style] ?? d.texts[0]!;
     if (!(t.color.a > 0) || !m.text) continue;
     ctx.font = font(m.style);
-    ctx.fillStyle = rgbaCss(t.color);
+    ctx.fillStyle = h.rgbaCss(t.color);
     ctx.textAlign = m.align;
     ctx.textBaseline = m.base;
     ctx.fillText(m.text, m.x, m.y);

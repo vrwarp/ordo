@@ -72,8 +72,8 @@ const LABELS = [
   ['packages/importers/src/pptx-client.ts', 'importer'],
   ['packages/renderer/src/table/draw.ts', 'table drawer'],
   ['packages/renderer/src/decor/draw.ts', 'decor drawer'],
-  ['packages/renderer/src/chart/draw.ts', 'chart drawer'],
   ['packages/renderer/src/chart/layout.ts', 'chart core'],
+  ['packages/renderer/src/chart/index.ts', 'chart drawer'],
   ['packages/renderer/src/decor/files.ts', 'decor files'],
   ['src/views/editor/EditorView.tsx', 'editor'],
   ['src/views/live/LiveView.tsx', 'live view'],
@@ -164,10 +164,15 @@ function warpViolations(assets, js) {
 }
 
 /**
- * Track K: the chart core (`chartcore`: packages/renderer/src/chart/format.ts and layout.ts) in more than one file, or
+ * Track K: the chart core (`chartcore`: packages/renderer/src/chart/format.ts, layout.ts and, since deepen 2 BND, the
+ * drawer draw.ts) in more than one file, or
  * its file importing any chunk (then its bytes depend on the host build and Vite writes one copy per build).
  */
-const CHART_CORE = ['packages/renderer/src/chart/format.ts', 'packages/renderer/src/chart/layout.ts'];
+const CHART_CORE = [
+  'packages/renderer/src/chart/format.ts',
+  'packages/renderer/src/chart/layout.ts',
+  'packages/renderer/src/chart/draw.ts',
+];
 function chartViolations(assets, js) {
   const out = [];
   const files = js

@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The chart core set (track K): `format.ts` and `layout.ts` import nothing at run time outside the set (types only),
+ * The chart core set (track K): `format.ts`, `layout.ts` and the drawer `draw.ts` (deepen 2, BND: its host's readers come
+ * from the glue, `index.ts`) import nothing at run time outside the set (types only),
  * so the chunk the operator's builds name `chartcore` (apps/operator/vite.config.ts) has the same bytes in the page
  * build and every worker build, and Vite writes it once.
  */
-export const CHART_CORE_FILES = ['format.ts', 'layout.ts'];
+export const CHART_CORE_FILES = ['format.ts', 'layout.ts', 'draw.ts'];
 
 describe('the chart core set', () => {
   for (const file of CHART_CORE_FILES)
