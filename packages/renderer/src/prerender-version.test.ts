@@ -310,7 +310,7 @@ const RECORDED = {
   // Same round, item 3: picture-effects.ts `withPictureEffectPart` lets effect-warm.ts make a reflected picture's
   // shadow and its reflection in steps of their own (a draw outside it draws as before; same pixels:
   // effect-warm.browser.test.ts compares the draw after the steps byte for byte).
-  digest: '40f1490ff30e63b7e092be136a5ff083129740856be1595ffdb4b490c0248d61',
+  digest: 'f2d1cb28ae49bab01a120f530c11fefcd3823b12ce77e9be7c2fd1ddb139d16b',
 };
 
 /** The source without comments and layout. */
