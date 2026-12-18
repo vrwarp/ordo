@@ -266,6 +266,10 @@ export const shapeDrawers: PrepareStep = {
     for (const o of objects) {
       host.check();
       if (!heavy && host.hurried?.()) return undefined;
+      // C2 track M (deepen 1): a job that must draw now whose holder takes no more pictures (its count cap reached, or
+      // closed) stops here: the texts left are drawn directly in its draw turn anyway, and a bounds pass for each, a
+      // turn apiece, would only delay its frame (an untrusted deck of many bent texts).
+      if (host.holder && host.hurried?.() && !host.holder.room(0)) return undefined;
       if (!textPicturesWanted([o])) continue;
       const make = () => withFontScope(job.fontScope, () => prepareTextPictures([o], job.scale));
       await host.slice(() => {
