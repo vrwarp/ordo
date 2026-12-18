@@ -123,13 +123,18 @@ class AHuff {
     weight[b] = w;
     up[a] = upa;
     up[b] = upb;
-    for (const x of [a, b]) {
-      const c = code[x]!;
-      if (c < 0) {
-        up[left[x]!] = x;
-        up[right[x]!] = x;
-      } else index[c] = x;
-    }
+    // The children (or the symbol) of each node now point back at it (no array per swap: this runs for most
+    // symbols an LZCOMP block decodes).
+    const ca = code[a]!;
+    if (ca < 0) {
+      up[left[a]!] = a;
+      up[right[a]!] = a;
+    } else index[ca] = a;
+    const cb = code[b]!;
+    if (cb < 0) {
+      up[left[b]!] = b;
+      up[right[b]!] = b;
+    } else index[cb] = b;
   }
 
   private update(start: number): void {
@@ -350,6 +355,10 @@ class Cur {
 class W {
   b = new Uint8Array(1024);
   n = 0;
+  /** Empties it to be written again (its buffer kept: a glyph's scratch writers, not one each). */
+  reset(): void {
+    this.n = 0;
+  }
   private room(k: number): void {
     if (this.n + k <= this.b.length) return;
     const next = new Uint8Array(Math.max(this.b.length * 2, this.n + k));
@@ -417,21 +426,23 @@ function withSign(flag: number, v: number): number {
 
 type Streams = { glyf: Cur; push: Cur; code: Cur };
 
+/** Writers a decode reuses glyph after glyph: the instructions and the x and y coordinates of the one being made. */
+type Scratch = { ins: W; xs: W; ys: W };
+
 /** One glyph's instructions: its push values (block 2) as push instructions, then its code (block 3). */
-function instructions(s: Streams, pushCount: number, codeSize: number): Uint8Array {
-  const w = new W();
+function instructions(s: Streams, pushCount: number, codeSize: number, w: W): Uint8Array {
+  w.reset();
   pushProgram(readPush(s.push, pushCount), w);
   w.bytes(s.code.bytes(codeSize));
   if (w.n > 0xffff) throw new MtxError('ctf', 'glyph instructions too long');
   return w.out();
 }
 
-/** One CTF glyph record turned into a TrueType glyph (empty for an empty glyph). */
-function glyph(s: Streams, lim: MtxLimits, maxInstr: { v: number }): Uint8Array {
+/** One CTF glyph record turned into a TrueType glyph, written at the end of `w` (nothing for an empty glyph). */
+function glyph(s: Streams, lim: MtxLimits, maxInstr: { v: number }, w: W, sc: Scratch): void {
   const g = s.glyf;
   let nc = g.i16();
-  const w = new W();
-  if (nc === 0) return w.out();
+  if (nc === 0) return;
   if (nc < 0) {
     // Composite: the box, the components as in TrueType, then the instruction counts when it has instructions.
     if (nc !== -1) throw new MtxError('ctf', 'composite glyph contour count is not -1');
@@ -453,12 +464,12 @@ function glyph(s: Streams, lim: MtxLimits, maxInstr: { v: number }): Uint8Array 
     if (flags & 0x100) {
       const pushCount = g.u255();
       const codeSize = g.u255();
-      const ins = instructions(s, pushCount, codeSize);
+      const ins = instructions(s, pushCount, codeSize, sc.ins);
       maxInstr.v = Math.max(maxInstr.v, ins.length);
       w.u16(ins.length);
       w.bytes(ins);
     }
-    return w.out();
+    return;
   }
   let box: number[] | undefined;
   if (nc === 0x7fff) {
@@ -523,7 +534,7 @@ function glyph(s: Streams, lim: MtxLimits, maxInstr: { v: number }): Uint8Array 
   }
   const pushCount = g.u255();
   const codeSize = g.u255();
-  const ins = instructions(s, pushCount, codeSize);
+  const ins = instructions(s, pushCount, codeSize, sc.ins);
   maxInstr.v = Math.max(maxInstr.v, ins.length);
   if (!box) {
     let x0 = Infinity;
@@ -546,8 +557,10 @@ function glyph(s: Streams, lim: MtxLimits, maxInstr: { v: number }): Uint8Array 
   // Flags then coordinates, TrueType's compact form: a short vector when |d| < 256, "same" for a zero delta, a
   // repeat byte for runs of equal flags.
   const flags = new Uint8Array(total);
-  const xw = new W();
-  const yw = new W();
+  const xw = sc.xs;
+  const yw = sc.ys;
+  xw.reset();
+  yw.reset();
   let px = 0;
   let py = 0;
   for (let i = 0; i < total; i++) {
@@ -579,7 +592,6 @@ function glyph(s: Streams, lim: MtxLimits, maxInstr: { v: number }): Uint8Array 
   }
   w.bytes(xw.out());
   w.bytes(yw.out());
-  return w.out();
 }
 
 /** The CTF `cvt ` table (spec §5.2) as TrueType FWORDs. */
@@ -660,10 +672,11 @@ export function ctfToTables(
   if (glyfIn) {
     // TrueType outlines: rebuilt glyph by glyph. A CFF-flavoured face (no glyf) keeps its tables as they are.
     const s: Streams = { glyf: new Cur(glyfIn), push: new Cur(push), code: new Cur(code) };
+    const sc: Scratch = { ins: new W(), xs: new W(), ys: new W() };
     const offs: number[] = [];
     for (let i = 0; i < numGlyphs; i++) {
       offs.push(glyf.n);
-      glyf.bytes(glyph(s, lim, maxInstr));
+      glyph(s, lim, maxInstr, glyf, sc);
       glyf.pad4();
     }
     offs.push(glyf.n);

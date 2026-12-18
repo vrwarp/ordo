@@ -63,11 +63,20 @@ export function readSfntTables(buf: Uint8Array, maxTables: number): SfntTableIn[
   return out;
 }
 
-function checksum(b: Uint8Array): number {
+/**
+ * The sfnt checksum of `b`: the sum of its big-endian 32-bit words, the last one padded with zeros. The whole words
+ * are read without a bounds fallback, the last partial word on its own (a 21 MB face: a fifth of its decode was this
+ * loop's per-byte `?? 0`).
+ */
+export function sfntChecksum(b: Uint8Array): number {
   let sum = 0;
   const n = b.length;
-  for (let i = 0; i < n; i += 4) {
-    const v = ((b[i] ?? 0) << 24) | ((b[i + 1] ?? 0) << 16) | ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0);
+  const whole = n & ~3;
+  for (let i = 0; i < whole; i += 4)
+    sum = (sum + (((b[i]! << 24) | (b[i + 1]! << 16) | (b[i + 2]! << 8) | b[i + 3]!) >>> 0)) >>> 0;
+  if (whole < n) {
+    let v = 0;
+    for (let k = 0; k < 4; k++) v = (v << 8) | (whole + k < n ? b[whole + k]! : 0);
     sum = (sum + (v >>> 0)) >>> 0;
   }
   return sum;
@@ -124,7 +133,7 @@ export function writeSfnt(tables: SfntTableIn[], maxTables: number): Uint8Array 
   let off = 12 + 16 * num;
   let headOff = -1;
   // The file's checksum is its directory's words plus every table's checksum: each table starts on a 4-byte boundary
-  // and is padded with zeros, as `checksum` pads a table's last word. One pass over the bytes, not two (the 21 MB face
+  // and is padded with zeros, as `sfntChecksum` pads a table's last word. One pass over the bytes, not two (the 21 MB face
   // of the golden decks spent a third of its decode on the second pass).
   let fileSum = 0;
   tags.forEach((t, i) => {
@@ -137,14 +146,14 @@ export function writeSfnt(tables: SfntTableIn[], maxTables: number): Uint8Array 
     out.set(data, off);
     const e = 12 + i * 16;
     for (let k = 0; k < 4; k++) out[e + k] = t.charCodeAt(k);
-    const sum = checksum(data);
+    const sum = sfntChecksum(data);
     fileSum = (fileSum + sum) >>> 0;
     dv.setUint32(e + 4, sum);
     dv.setUint32(e + 8, off);
     dv.setUint32(e + 12, data.length);
     off += (data.length + 3) & ~3;
   });
-  fileSum = (fileSum + checksum(out.subarray(0, 12 + 16 * num))) >>> 0;
+  fileSum = (fileSum + sfntChecksum(out.subarray(0, 12 + 16 * num))) >>> 0;
   dv.setUint32(headOff + 8, (0xb1b0afba - fileSum) >>> 0);
   return out;
 }
