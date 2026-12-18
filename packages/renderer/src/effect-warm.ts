@@ -4,6 +4,7 @@ import { drawableContent } from './content.ts';
 import type { Ctx2D } from './ctx.ts';
 import { withinDrawBudget } from './geombudget.ts';
 import { hasPictureEffects, pictureShape } from './picture.ts';
+import { type PictureEffectPart, withPictureEffectPart } from './picture-effects.ts';
 import { spriteCache } from './spritecache.ts';
 import { drawObject, frameBytes, type ImageLookup, registeredSlideObjectsDrawer } from './text2d.ts';
 
@@ -64,7 +65,8 @@ export function picturesWithEffects(rawSlide: Slide, look: Look | undefined, sca
 }
 
 /**
- * One step a picture with effects of `rawSlide` (`picturesWithEffects`): each makes that picture's effect layers
+ * The steps making the effect layers of `rawSlide`'s pictures with effects (`picturesWithEffects`): one a picture, a
+ * reflected one's shadow and reflection each in a step of their own before it. Together they make each picture's layers
  * into the sprite cache as the draw onto `target` at `scale` with `images` will ask for them. Run each in a turn of
  * its own before the draw; `images` must give the bitmaps the draw will be given (the job's preload). `target`: where
  * the draw draws, or a function giving it (asked by the first step). Off (`on`, default `EFFECTS_AHEAD_ON`): none.
@@ -79,14 +81,27 @@ export function pictureEffectWarmers(
 ): (() => void)[] {
   if (!on || typeof OffscreenCanvas === 'undefined') return [];
   const s = num(scale, 0.01, 8, 1);
-  return picturesWithEffects(rawSlide, look, s).map((o) => () => {
+  // A reflected picture's shadow and its reflection each in a step of their own, then the rest (its cached parts
+  // copied, what is left made): a full-width reflected picture at 3840 made at once took up to 72 ms (bench/goturn.ts).
+  const steps: [SlideObject, PictureEffectPart | undefined][] = [];
+  for (const o of picturesWithEffects(rawSlide, look, s)) {
+    const sh = o.type === 'image' ? pictureShape(o) : undefined;
+    if (sh?.reflection) {
+      if (sh.shadow) steps.push([o, 'shadow']);
+      steps.push([o, 'reflection']);
+    }
+    steps.push([o, undefined]);
+  }
+  return steps.map(([o, part]) => () => {
     if (scratch === undefined)
       scratch = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
     if (!scratch) return;
     const t = typeof target === 'function' ? target() : target;
     scratch.setTransform(1, 0, 0, 1, -(t.x ?? 0), -(t.y ?? 0));
     const c = sized(scratch, t.w, t.h);
-    spriteCache.raster(() => drawObject(c, o, s, images), frameBytes(s));
+    const draw = () => spriteCache.raster(() => drawObject(c, o, s, images), frameBytes(s));
+    if (part) withPictureEffectPart(part, draw);
+    else draw();
     scratch.setTransform(1, 0, 0, 1, 0, 0);
     // The recorded copies run now (Chromium draws a canvas's recorded calls when it is read), with the layers they read.
     scratch.getImageData(0, 0, 1, 1);

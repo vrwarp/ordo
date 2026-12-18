@@ -307,7 +307,10 @@ const RECORDED = {
   // Deepen round 2, d2-MEM item 1 (same pixels, PRERENDER_VERSION unchanged): picture.ts `preparePictureSteps` and
   // text/pictures.ts set their canvas to 0 x 0 once its bitmap is taken (the canvas kept its backing until the
   // worker's heap collected it); the bitmap keeps its pixels (picture.steps.test.ts: the same calls, the same bitmap).
-  digest: '7383a2eebedb4de3d442150905c29164d233c1c19877dc4411b247eda72e9ab2',
+  // Same round, item 3: picture-effects.ts `withPictureEffectPart` lets effect-warm.ts make a reflected picture's
+  // shadow and its reflection in steps of their own (a draw outside it draws as before; same pixels:
+  // effect-warm.browser.test.ts compares the draw after the steps byte for byte).
+  digest: '40f1490ff30e63b7e092be136a5ff083129740856be1595ffdb4b490c0248d61',
 };
 
 /** The source without comments and layout. */

@@ -133,16 +133,37 @@ export function run(): CaseResult[] {
       // Off: no step.
       const off = pictureEffectWarmers(slide, undefined, scale, lookup, rect, false);
       checks.push({ what: 'off: no step', ok: off.length === 0, detail: `${off.length}` });
-      // On: one step a picture with effects, then a draw that makes nothing and draws the same pixels.
+      // On: one step a picture with effects (a reflected one's shadow and reflection each in a step of their own
+      // before it), then a draw that makes nothing and draws the same pixels.
       clearEffectCache();
       const steps = pictureEffectWarmers(slide, undefined, scale, lookup, () => rect);
-      const pictures = slide.objects.length;
-      checks.push({
-        what: 'one step a picture',
-        ok: steps.length === pictures,
-        detail: `${steps.length} of ${pictures}`,
-      });
-      for (const s of steps) s();
+      const want = slide.objects.reduce((n, o) => {
+        const i = o as ImageObject;
+        return n + 1 + (i.reflection ? (i.shadow ? 2 : 1) : 0);
+      }, 0);
+      checks.push({ what: 'its steps', ok: steps.length === want, detail: `${steps.length} of ${want}` });
+      // Each step's layer px: a reflected picture with a shadow makes its shadow, then its reflection, then (prepared,
+      // its soft edge and inner shadow in its bitmap) nothing more: no step makes both.
+      const made: number[] = [];
+      for (const st of steps) {
+        const w0 = effectWork();
+        st();
+        const w1 = effectWork();
+        made.push(w1.full - w0.full + (w1.reduced - w0.reduced));
+      }
+      let i = 0;
+      for (const o of slide.objects) {
+        const im = o as ImageObject;
+        if (im.reflection && im.shadow) {
+          const [a, b, c] = made.slice(i, i + 3);
+          checks.push({
+            what: `${o.id}: shadow, reflection, rest in steps of their own`,
+            ok: a! > 0 && b! > 0 && c === 0,
+            detail: `${a} / ${b} / ${c} px`,
+          });
+          i += 3;
+        } else i += 1 + (im.reflection ? 1 : 0);
+      }
       const after = draw(slide, scale, lookup, rect);
       checks.push({
         what: 'the draw after the steps makes no layer',

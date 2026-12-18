@@ -50,6 +50,25 @@ import { spriteCache } from './spritecache.ts';
  * over it (`drawPictureEffected` answers false), as it draws one without effects.
  */
 
+/**
+ * Which part of a reflected picture's layers a draw makes (deepen round 2, d2-MEM: `effect-warm.ts` makes a picture's
+ * layers ahead, a part a turn): 'shadow' its shadow's layer alone, 'reflection' its reflection alone, undefined all
+ * of it (every draw but a warmer's). A part drawn is cached as the whole draw caches it, and nothing else is drawn.
+ */
+export type PictureEffectPart = 'shadow' | 'reflection';
+let effectPart: PictureEffectPart | undefined;
+
+/** Run `fn` (a warmer's draw of one picture) making only `part` of a reflected picture's layers. */
+export function withPictureEffectPart<T>(part: PictureEffectPart, fn: () => T): T {
+  const was = effectPart;
+  effectPart = part;
+  try {
+    return fn();
+  } finally {
+    effectPart = was;
+  }
+}
+
 /** Ids of the pictures drawn with effects (each decoded bitmap or source object), for the cache keys. */
 const sources = new WeakMap<object, number>();
 let nextSource = 1;
@@ -227,9 +246,17 @@ export function drawPictureEffected(
     // as seen), the picture drawn mirrored as it is; then the picture over both. Below full opacity the three are
     // drawn each at it, not as one group: a shadow under a translucent reflected picture shows through it a little
     // more than under one without a reflection.
-    if (shadow && !drawEffected(ctx, source({ shadow, layersOnly: true }), opacity)) {
+    if (
+      effectPart !== 'reflection' &&
+      shadow &&
+      !drawEffected(ctx, source({ shadow, layersOnly: true }), opacity)
+    ) {
       ctx.restore();
       return false;
+    }
+    if (effectPart === 'shadow') {
+      ctx.restore();
+      return true;
     }
     ctx.save();
     ctx.setTransform(outer.a, outer.b, outer.c, outer.d, outer.e, outer.f);
@@ -260,6 +287,10 @@ export function drawPictureEffected(
       (c) => draw(c, mirror),
       key === undefined ? undefined : `${key}|refl${JSON.stringify(reflection)}`,
     );
+    if (effectPart === 'reflection') {
+      ctx.restore();
+      return true;
+    }
     if (!(softEdge > 0) && !inner) {
       ctx.restore();
       // The picture itself is the caller's to draw, over its reflection.
