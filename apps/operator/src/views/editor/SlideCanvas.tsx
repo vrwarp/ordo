@@ -30,6 +30,7 @@ import {
   toLocalBoxPoint,
   wordRangeAt,
 } from '@ordo/renderer';
+import { STACK_BLUR_SIGMA } from '@ordo/renderer/effects.ts';
 import type * as TableKit from '@ordo/renderer/table/index.ts';
 import type Konva from 'konva';
 import {
@@ -48,6 +49,8 @@ import { onFontsChanged } from '../../services/fonts.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
+import { inNodeFrame } from './effects.ts';
+import { EFFECTS_EDIT_ON, useEditorTools } from './editorTools.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -475,6 +478,50 @@ function local(box: Box): Box {
   return { x: 0, y: 0, w: box.w, h: box.h, rotation: 0 };
 }
 
+/**
+ * Whether `ctx` draws turned by `deg` (a node drawn live on the layer) rather than unturned (into its cache), read
+ * from its transform's angle; false where it cannot tell (no `getTransform`).
+ */
+export function turnedContext(ctx: { getTransform?: () => DOMMatrix }, deg: number): boolean {
+  if (!(Math.abs(deg % 360) > 0.01) || typeof ctx.getTransform !== 'function') return false;
+  const m = ctx.getTransform();
+  const at = (Math.atan2(m.b, m.a) * 180) / Math.PI;
+  const off = ((((at - deg) % 360) + 540) % 360) - 180;
+  return Math.abs(off) < 1;
+}
+
+/**
+ * A picture without its inner shadow and reflection, for `objectReach` (which does not know these two B5 fields and
+ * answers "unknown" for them): the inner shadow lies inside the box, and the reflection is added by `withReflection`
+ * (deepen E: such a picture is cached, and drawn whole when the slide's budget draws its copy).
+ */
+function withoutPictureFx(o: SlideObject): SlideObject {
+  if (o.type !== 'image' || (!('innerShadow' in o) && !('reflection' in o))) return o;
+  const { innerShadow: _i, reflection: _r, ...rest } = o;
+  return rest as SlideObject;
+}
+
+/**
+ * `r` (box space, unturned) united with what a picture's reflection draws: the box mirrored about its bottom edge
+ * (its top edge when flipped upside down), `dist` past it, `endPos` of its height, grown by the blur's reach, as
+ * geom/cost.ts `effectArea` sizes the reflection's layer.
+ */
+function withReflection<R extends { x: number; y: number; w: number; h: number }>(r: R, o: SlideObject): R {
+  if (o.type !== 'image' || !o.reflection) return r;
+  const f = (v: unknown, hi: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.abs(v)) : 0;
+  const w = Math.abs(o.box.w);
+  const h = Math.abs(o.box.h);
+  const reach = 3 * f(o.reflection.blur, 500) * STACK_BLUR_SIGMA + 4;
+  const len = f(o.reflection.dist, 500) + f(o.reflection.endPos, 1) * h + reach;
+  const [y0, y1] = o.flipV ? [-len, 0] : [h, h + len];
+  const x0 = Math.min(r.x, -reach);
+  const x1 = Math.max(r.x + r.w, w + reach);
+  const top = Math.min(r.y, y0);
+  const bottom = Math.max(r.y + r.h, y1);
+  return { ...r, x: x0, y: top, w: x1 - x0, h: bottom - top };
+}
+
 /** The ▶ badge of an object that plays a video in its box (design/27 §7.4), in its bottom-left corner. */
 export function drawPlayBadge(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const r = Math.max(8, Math.min(40, Math.min(w, h) * 0.12));
@@ -550,18 +597,21 @@ export function nodeCacheRect(
   density: number,
   ctx?: Parameters<typeof objectReach>[0],
   hitHeight: number = o.box.h,
+  effects: boolean = EFFECTS_EDIT_ON,
 ): { x: number; y: number; width: number; height: number } | undefined {
   if (o.type === 'text' || !(density > 0)) return undefined;
   const measure = ctx ?? (typeof document === 'undefined' ? undefined : getMeasureCtx());
   if (!measure) return undefined;
   const d = drawAs ?? o;
+  const local = { ...d, box: { ...d.box, x: 0, y: 0, rotation: 0 } } as SlideObject;
   let r: ReturnType<typeof objectReach>;
   try {
-    r = objectReach(measure, { ...d, box: { ...d.box, x: 0, y: 0, rotation: 0 } } as SlideObject, density);
+    r = objectReach(measure, effects ? withoutPictureFx(local) : local, density);
   } catch {
     return undefined;
   }
   if (!r) return undefined;
+  if (effects) r = withReflection(r, local);
   const w = o.box.w;
   const h = Math.max(hitHeight, 12);
   const x0 = Math.floor(Math.min(r.x, 0) - 2);
@@ -613,6 +663,10 @@ function ObjectNode(props: {
   const { o, tick, on } = props;
   const b = o.box;
   const node = useRef<Konva.Shape | null>(null);
+  // A turned object's shadow as its node's cache draws it (`inNodeFrame`; with E's switch off, 0.14.0's drawing).
+  const fx = useEditorTools().effects;
+  const fo = fx ? inNodeFrame(o) : o;
+  const fd = fx && props.drawAs ? inNodeFrame(props.drawAs) : props.drawAs;
   // A non-text object is drawn once into a cached bitmap at the canvas's density, so a redraw of the objects
   // layer (a keystroke in a text box, a drag) copies it instead of drawing it again (a gradient, a blurred
   // shadow, a table, a decoration); it is drawn again only when it, its picture or geometry file, the fonts
@@ -622,7 +676,7 @@ function ObjectNode(props: {
   useLayoutEffect(() => {
     const n = node.current;
     if (!n) return;
-    const rect = nodeCacheRect(o, props.drawAs, props.cacheDensity, undefined, props.height);
+    const rect = nodeCacheRect(fo, fd, props.cacheDensity, undefined, props.height, fx);
     if (!rect) {
       if (n.isCached()) n.clearCache();
       return;
@@ -635,7 +689,7 @@ function ObjectNode(props: {
       hitCanvasPixelRatio: Math.min(1, props.scale),
     });
     if (props.whole) noteWholeDraw(o.id, performance.now() - from);
-  }, [o, props.drawAs, props.cacheDensity, props.media, props.height, tick]);
+  }, [fo, fd, props.cacheDensity, props.media, props.height, tick]);
   return (
     <Shape
       ref={(n) => {
@@ -657,7 +711,12 @@ function ObjectNode(props: {
         const ctx = context._context as CanvasRenderingContext2D;
         readGeomOf(o);
         loadDrawerOf(o);
-        const d = props.drawAs ?? o;
+        // Into the node's cache (unturned: the canvas turns the bitmap) the shadow is turned back; drawn live (no
+        // cache rect: an effect whose reach the renderer does not bound) the context is turned already and the
+        // drawers cast it on the slide's axes themselves.
+        const cached = !turnedContext(ctx, b.rotation ?? 0);
+        const so = cached ? fo : o;
+        const d = (cached ? fd : props.drawAs) ?? so;
         if (o.type === 'text') {
           // B3 WordArt: a warped text is drawn flat while its words are edited (the caret follows the flat layout).
           const t = textCanvas(flatWhileEditing(o, !!props.isEditingInline), tick, props.density);
@@ -677,7 +736,7 @@ function ObjectNode(props: {
               o.radius,
               o.crop,
               undefined,
-              d.type === 'image' ? d : o,
+              d.type === 'image' ? d : so.type === 'image' ? so : o,
             );
           else {
             ctx.fillStyle = '#333';

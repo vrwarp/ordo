@@ -145,6 +145,7 @@ export const PORT_TABLE = {
   'editor-wordart': { offset: 118, count: 1, spec: 'editor-wordart.spec.ts', what: 'hub' },
   // 119-120: track K's chart specs (c/K).
   'editor-iw': { offset: 121, count: 1, spec: 'editor-iw.spec.ts', what: 'hub' },
+  'editor-effects-deep': { offset: 125, count: 1, spec: 'editor-effects-deep.spec.ts', what: 'hub' },
   // The iPad specs run three times (landscape, portrait and the Android tablet projects), one test at a time: a
   // test that runs in each takes one port per project where they would otherwise reuse each other's hub data.
   'ipad-edit': { offset: 200, count: 4, spec: 'ipad/edit.spec.ts', what: 'one hub per test' },

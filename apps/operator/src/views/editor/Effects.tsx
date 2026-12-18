@@ -35,7 +35,8 @@ import { setEditorUi, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { ShapeShadowField } from './ObjectShapeFields.tsx';
-import { createFrameWriter, everyMs, lockedWrite, setPreviewOverride } from './lockedWrite.ts';
+import { gestureKey } from './history.ts';
+import { createFrameWriter, everyMs, lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
 import { type ObjectBarContext, registerBarAction } from './objectBars.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import type { InsertBackground } from './ops/insert.ts';
@@ -165,7 +166,9 @@ function GlowRow({ o, slideId, disabled, set, bg, picked }: RowProps) {
             value={o.glow.color}
             disabled={disabled}
             ariaLabel="Glow colour"
-            onChange={(color) => writeFx(set, 'glow', { ...(o.glow as Glow), color }, fxKey(o.id, 'glow'))}
+            onChange={(color) =>
+              writeFx(set, 'glow', { ...(o.glow as Glow), color }, fxKey(o.id, 'glow', 'colour'))
+            }
           />
         </span>
       )}
@@ -236,43 +239,66 @@ function InnerShadowRow({ o, disabled, set }: RowProps) {
 
 // ---- level 2: sliders through the frame writer -----------------------------------------------------------------
 
+/** Pointer drags of every Options slider, numbered: a drag's writes share one undo key (`gestureKey`). */
+let gestures = 0;
+
 /**
  * A slider's writer: one write per frame (or per 100 ms for pixel-heavy edits, `heavy`) plus one on release
  * (`flush`), each through `lockedWrite`; the lock engaging drops a pending value. A value pushed for one object is
  * never written to another: it carries the object's id and is dropped unless `currentId()` is still that id when it
- * is written.
+ * is written. `write` gets the undo key: `undoKey` for keys pressed (they merge within 800 ms), and between `begin`
+ * (pointer down) and `end` (pointer up, cancel or blur) the drag's own `gestureKey(undoKey, n)`, so a drag is one
+ * undo step however long it rests and the next drag is its own (deepen E).
  */
 export function createFxWriter(
   currentId: () => string,
-  write: (v: number) => void,
-  opts: { heavy?: boolean; schedule?: (fn: () => void) => () => void } = {},
+  write: (v: number, key: string | undefined) => void,
+  opts: { heavy?: boolean; schedule?: (fn: () => void) => () => void; undoKey?: string } = {},
 ) {
-  const w = createFrameWriter<{ id: string; v: number }>(
+  const w = createFrameWriter<{ id: string; v: number; key: string | undefined }>(
     (p) => {
-      if (p.id === currentId()) write(p.v);
+      if (p.id === currentId()) write(p.v, p.key);
     },
     { schedule: opts.schedule ?? (opts.heavy ? everyMs(100) : undefined) },
   );
+  let gesture: number | undefined;
+  const keyNow = () =>
+    opts.undoKey === undefined || gesture === undefined ? opts.undoKey : gestureKey(opts.undoKey, gesture);
   return {
-    push: (v: number) => w.push({ id: currentId(), v }),
+    /** A pointer drag starts: its writes are one undo step. */
+    begin: () => {
+      gesture = ++gestures;
+    },
+    push: (v: number) => w.push({ id: currentId(), v, key: keyNow() }),
     flush: () => w.flush(),
+    /** The drag ends: what is pending is written (under the drag's key), and later keys pressed merge as keys. */
+    end: () => {
+      w.flush();
+      gesture = undefined;
+    },
     cancel: () => w.cancel(),
     dispose: () => w.dispose(),
   };
 }
 
 /** `createFxWriter` for a slider of `o`; the pending value is also dropped when the object or slide changes. */
-function useFxWriter(o: FxObject, slideId: string, heavy: boolean, write: (v: number) => void) {
+function useFxWriter(
+  o: FxObject,
+  slideId: string,
+  heavy: boolean,
+  undoKey: string | undefined,
+  write: (v: number, key: string | undefined) => void,
+) {
   const latest = useRef({ id: o.id, write });
   latest.current = { id: o.id, write };
   const w = useMemo(
     () =>
       createFxWriter(
         () => latest.current.id,
-        (v) => latest.current.write(v),
-        { heavy },
+        (v, k) => latest.current.write(v, k),
+        { heavy, undoKey },
       ),
-    [heavy],
+    [heavy, undoKey],
   );
   useEffect(() => () => w.dispose(), [w]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: drop a pending value when the object or slide changes
@@ -291,6 +317,7 @@ function FxSlider({
   shown: show = (v) => `${Math.round(v)} px`,
   heavy = false,
   disabled,
+  undoKey,
   onValue,
 }: {
   o: FxObject;
@@ -304,11 +331,15 @@ function FxSlider({
   shown?: (v: number) => string;
   heavy?: boolean;
   disabled: boolean;
-  onValue(v: number): void;
+  /** The control's undo key (`fxKey(id, effect, control)`); a pointer drag writes it as one gesture. */
+  undoKey: string;
+  onValue(v: number, key: string | undefined): void;
 }) {
-  const w = useFxWriter(o, slideId, heavy, onValue);
+  const w = useFxWriter(o, slideId, heavy, undoKey, onValue);
   const [shown, setShown] = useState(value);
   useEffect(() => setShown(value), [value]);
+  // The lock engaging mid-drag drops the pending write (the frame writer); the readout goes back to what is stored.
+  useEffect(() => onLockEngage(() => setShown(value)), [value]);
   const [lo, hi] = range;
   return (
     <label className="fx-slider">
@@ -322,14 +353,17 @@ function FxSlider({
         value={within(shown, lo, hi, lo)}
         disabled={disabled}
         aria-label={name}
+        onPointerDown={() => w.begin()}
+        onKeyDown={() => w.end()}
         onChange={(e) => {
           const v = within(Number(e.target.value), lo, hi, lo);
           setShown(v);
           w.push(v);
         }}
-        onPointerUp={() => w.flush()}
+        onPointerUp={() => w.end()}
+        onPointerCancel={() => w.end()}
         onKeyUp={() => w.flush()}
-        onBlur={() => w.flush()}
+        onBlur={() => w.end()}
       />
       <output>{show(shown)}</output>
     </label>
@@ -340,7 +374,6 @@ const pct = (v: number) => `${Math.round(v * 100)} %`;
 
 function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
   const s: Shadow = o.shadow ?? SHADOW_TILES.subtle;
-  const key = fxKey(o.id, 'shadow');
   // A slider on an object with no shadow starts from Subtle's.
   const base = () => o.shadow ?? SHADOW_TILES.subtle;
   const dir = shadowDirection(s);
@@ -354,7 +387,8 @@ function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
         value={s.blur}
         range={RANGES.shadowSoftness}
         disabled={disabled}
-        onValue={(v) => writeFx(set, 'shadow', withShadowSoftness(base(), v), key)}
+        undoKey={fxKey(o.id, 'shadow', 'softness')}
+        onValue={(v, k) => writeFx(set, 'shadow', withShadowSoftness(base(), v), k)}
       />
       <FxSlider
         o={o}
@@ -363,7 +397,8 @@ function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
         value={shadowDistance(s)}
         range={RANGES.shadowDistance}
         disabled={disabled}
-        onValue={(v) => writeFx(set, 'shadow', withShadowDistance(base(), v), key)}
+        undoKey={fxKey(o.id, 'shadow', 'distance')}
+        onValue={(v, k) => writeFx(set, 'shadow', withShadowDistance(base(), v), k)}
       />
       <div className="fx-dirs" role="group" aria-label="Shadow direction">
         <span className="preset-label">Direction</span>
@@ -387,7 +422,9 @@ function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
             value={s.color}
             disabled={disabled}
             ariaLabel="Shadow colour"
-            onChange={(color) => writeFx(set, 'shadow', { ...base(), color }, key)}
+            onChange={(color) =>
+              writeFx(set, 'shadow', { ...base(), color }, fxKey(o.id, 'shadow', 'colour'))
+            }
           />
         </span>
       </div>
@@ -408,9 +445,8 @@ function GlowOptions({ o, slideId, disabled, set, bg }: RowProps) {
         value={o.glow?.radius ?? 0}
         range={RANGES.glowSize}
         disabled={disabled}
-        onValue={(v) =>
-          writeFx(set, 'glow', v > 0 ? glowOf(v, o.glow?.color, bg) : undefined, fxKey(o.id, 'glow'))
-        }
+        undoKey={fxKey(o.id, 'glow', 'size')}
+        onValue={(v, k) => writeFx(set, 'glow', v > 0 ? glowOf(v, o.glow?.color, bg) : undefined, k)}
       />
     </div>
   );
@@ -419,7 +455,6 @@ function GlowOptions({ o, slideId, disabled, set, bg }: RowProps) {
 function ReflectionOptions({ o, slideId, disabled, set }: RowProps) {
   if (o.type !== 'image') return null;
   const r: Reflection = o.reflection ?? REFLECTION_ON;
-  const key = fxKey(o.id, 'reflection');
   const base = () => o.reflection ?? REFLECTION_ON;
   return (
     <div className="fx-group" data-fx-options="reflection">
@@ -434,7 +469,8 @@ function ReflectionOptions({ o, slideId, disabled, set }: RowProps) {
         step={0.05}
         shown={pct}
         disabled={disabled}
-        onValue={(v) => writeFx(set, 'reflection', { ...base(), endPos: v }, key)}
+        undoKey={fxKey(o.id, 'reflection', 'size')}
+        onValue={(v, k) => writeFx(set, 'reflection', { ...base(), endPos: v }, k)}
       />
       <FxSlider
         o={o}
@@ -444,7 +480,8 @@ function ReflectionOptions({ o, slideId, disabled, set }: RowProps) {
         value={r.dist}
         range={RANGES.reflectionGap}
         disabled={disabled}
-        onValue={(v) => writeFx(set, 'reflection', { ...base(), dist: v }, key)}
+        undoKey={fxKey(o.id, 'reflection', 'gap')}
+        onValue={(v, k) => writeFx(set, 'reflection', { ...base(), dist: v }, k)}
       />
     </div>
   );
@@ -467,9 +504,8 @@ function SoftEdgeOptions({ o, slideId, disabled, set }: RowProps) {
         shown={pct}
         heavy={!!target && pixelHeavy(target, 'softEdge')}
         disabled={disabled}
-        onValue={(v) =>
-          writeFx(set, 'softEdge', v > 0 ? softEdgePx(box, v) : undefined, fxKey(o.id, 'softEdge'))
-        }
+        undoKey={fxKey(o.id, 'softEdge', 'size')}
+        onValue={(v, k) => writeFx(set, 'softEdge', v > 0 ? softEdgePx(box, v) : undefined, k)}
       />
     </div>
   );
