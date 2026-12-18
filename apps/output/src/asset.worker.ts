@@ -53,6 +53,8 @@ import {
   slideJobCost,
   slidePictures,
   slideReach,
+  pictureEffectWarmers,
+  type WarmTarget,
   spriteCache,
   spriteRect,
 } from '@ordo/renderer';
@@ -2003,6 +2005,8 @@ async function slidePass(
     composite: compositeOf.has(job),
     draws: true,
   });
+  // The preload, once made: released here if a turn after it is cancelled (its pins are the draw's to release).
+  let pres: { release(): void } | undefined;
   try {
     const geoms = prep.missing;
     // A slide with an underlay frame (`frame.ts`) is drawn as its direct part, the frame copied under it: the
@@ -2022,16 +2026,35 @@ async function slidePass(
       };
     }
     const pre = await preload(sj.images, slidePictures(sj.slide, { scale, look: sj.look }), out, steps);
+    pres = pre;
+    const opts = {
+      nextSlide: sj.nextSlide,
+      isSong: sj.isSong,
+      presentationKind: sj.presentationKind,
+      ...(late ? { late } : {}),
+      ...(under ? { under } : {}),
+    };
+    // Deepen round 2 (d2-MEM item 3, `EFFECTS_AHEAD_ON`): each picture's effect layers made in a turn of its own,
+    // where the draw below will ask for them (its sprite's rect), so the draw turn (a hurried GO's) copies them.
+    // A scene (a playing video) draws other sprites: not made ahead.
+    if (!sj.video) {
+      let at: WarmTarget | undefined;
+      const target = (): WarmTarget =>
+        (at ??= inDrawTurn(() => {
+          const r = spriteRect(
+            slideReach(measure(), sj.slide, { scale, look: sj.look, ...opts }),
+            scale,
+            out.w,
+            out.h,
+          );
+          return r ? { w: r.w, h: r.h, x: r.x, y: r.y } : { w: out.w, h: out.h };
+        }));
+      for (const warm of pictureEffectWarmers(sj.slide, sj.look, scale, pre.lookup, target))
+        await steps.slice(warm, 'picture-effects');
+    }
     const draw = (): Drawn => {
       const scene = sceneParts(sj, out, scale, pre.lookup, late, under);
       if (scene) return { main: scene.base, scene };
-      const opts = {
-        nextSlide: sj.nextSlide,
-        isSong: sj.isSong,
-        presentationKind: sj.presentationKind,
-        ...(late ? { late } : {}),
-        ...(under ? { under } : {}),
-      };
       const reach = slideReach(measure(), sj.slide, { scale, look: sj.look, ...opts });
       return {
         main: sprite(reach, scale, out, (c) => rasterSlide(c, sj.slide, sj.look, scale, pre.lookup, opts)),
@@ -2051,6 +2074,7 @@ async function slidePass(
       leftOut,
     };
   } catch (err) {
+    pres?.release();
     prep.units.release();
     for (const k of prep.transient) spriteCache.delete('warp', k);
     prep.holder?.close();

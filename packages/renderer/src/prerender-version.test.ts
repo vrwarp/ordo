@@ -304,7 +304,19 @@ const RECORDED = {
   // dash patterns and `chartLive` from its host (`ChartHost`) instead of importing them, and chart/index.ts passes
   // the renderer's own, so the drawer joins the chart core every build shares (one copy, not one per worker). The
   // same functions run in the same order on the same values (chart/draw.test.ts traces unchanged).
-  digest: 'd391e0d8461e37dd37110338b9e151f91e176e914069129c2072be7c0c2ecfe9',
+  // Deepen round 2, d2-MEM item 3 (same pixels, PRERENDER_VERSION unchanged): effect-warm.ts `pictureEffectWarmers`
+  // makes a picture's effect layers into the sprite cache ahead of the draw that copies them (the outputs' asset worker,
+  // one picture a turn, `EFFECTS_AHEAD_ON`); the draw then finds them cached and draws the very pixels it drew when it
+  // made them itself (effect-warm.browser.test.ts compares them byte for byte). The bake never calls it.
+  // Deepen round 2, d2-MEM item 1 (same pixels, PRERENDER_VERSION unchanged): picture.ts `preparePictureSteps` and
+  // text/pictures.ts set their canvas to 0 x 0 once its bitmap is taken (the canvas kept its backing until the
+  // worker's heap collected it); the bitmap keeps its pixels (picture.steps.test.ts: the same calls, the same bitmap).
+  // Same round, item 3: picture-effects.ts `withPictureEffectPart` lets effect-warm.ts make a reflected picture's
+  // shadow and its reflection in steps of their own (a draw outside it draws as before; same pixels:
+  // effect-warm.browser.test.ts compares the draw after the steps byte for byte).
+  // Integration round 3 (c/integrate): BND's and d2-MEM's notes above, both same pixels; the digest of the merged
+  // sources, PRERENDER_VERSION unchanged.
+  digest: '764f57d9558a67cedc2266cf57be7bd09a1d3586889cdae3ecfa638e2a61edfa',
 };
 
 /** The source without comments and layout. */

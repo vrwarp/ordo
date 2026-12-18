@@ -247,6 +247,18 @@ for (const mode of ['away', 'in'] as const)
       ).toBeLessThanOrEqual(12);
       const red = await pixel(p, 1150, 900);
       expect(dist(red, RED), `the live box's pixel ${JSON.stringify(red)} is red`).toBeLessThanOrEqual(12);
+      // Deepen round 2 (d2-MEM): the hold canvas is the size of the copy it shows (half the output's, 8 MB at
+      // 3840), not the output's (33 MB): host.ts `holdSize`.
+      await expect
+        .poll(
+          () =>
+            p.evaluate(() => {
+              const h = document.getElementById('hold') as HTMLCanvasElement;
+              return `${h.width}x${h.height}`;
+            }),
+          { message: 'the hold canvas holds a 1920 x 1080 copy', timeout: 10_000 },
+        )
+        .toBe('1920x1080');
     } finally {
       await p.close();
       await end();

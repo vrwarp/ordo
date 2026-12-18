@@ -1,4 +1,5 @@
-import { CLAMP, clampCrop, type PictureTarget } from '@ordo/renderer';
+import { CLAMP, clampCrop } from '@ordo/renderer/clamp.ts';
+import type { PictureTarget } from '@ordo/renderer/picture.ts';
 import { RANK } from './lanes.ts';
 import { PICTURE_MAX_BYTES } from './picture-head.ts';
 

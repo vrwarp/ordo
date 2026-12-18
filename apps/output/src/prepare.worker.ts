@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { preparePictureSteps } from '@ordo/renderer';
+import { preparePictureSteps } from '@ordo/renderer/picture.ts';
 import { createDecoder, type Decoder } from './decode.ts';
 import { PrepareServer, type ToPrepare } from './prepare-away.ts';
 import type { MainToPrepare } from './prepare-host.ts';
