@@ -299,7 +299,8 @@ const RECORDED = {
   // and data labels, `CHART_DRAW_COST`, domain chartCost.ts, now digested) and geombudget.ts `withinDrawBudget` holds a
   // slide's charts to `CHART_SLIDE_COST` together; a chart past either draws its legacy rect, as every chart did in
   // 0.14.0. Only a shape holding `chart` can draw differently, and no released build drew one (see the track K note).
-  digest: '557d139d30fa053ccab4f07cc9dfcc6dd83eba8358e9847501e34cd89d60ca80',
+  // Same fix, re-recorded after chartCost.ts took its ChartData type from schemas.ts (a type import, no pixel).
+  digest: 'ad9ab622b757dbc80c2baaf75d19dff599e62da980fc4253dd1b375d7b348203',
 };
 
 /** The source without comments and layout. */
