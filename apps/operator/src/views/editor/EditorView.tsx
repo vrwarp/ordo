@@ -109,7 +109,7 @@ import {
   insertFocusSection,
   paletteEntries,
 } from './insertKinds.ts';
-import { ChartDataHost, openChartGrid, useChartGrid } from './ChartTools.tsx';
+import { ChartDataHost, openChartGrid, useChartGrid } from './chartGrid.tsx';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
 import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';

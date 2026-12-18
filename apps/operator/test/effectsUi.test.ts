@@ -13,7 +13,7 @@ import { Presentation, Slide as SlideSchema, type SlideObject } from '@ordo/doma
 import { m9Table } from '@ordo/domain/m9.test-util.ts';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createFxWriter, EffectsSection, writeFx } from '../src/views/editor/Effects.tsx';
 import { fxKey, INNER_SHADOW_TILES, REFLECTION_ON, SHADOW_TILES } from '../src/views/editor/effects.ts';
 import {
@@ -30,6 +30,7 @@ import { setLiveLocked } from '../src/views/editor/lockedWrite.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import type { ObjectSectionContext } from '../src/views/editor/objectSections.ts';
 import { getSlide, updateObject } from '../src/views/editor/ops.ts';
+import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 
 const ON = toolsOf({ insert: true, effects: true });
 const OFF = toolsOf({ insert: true, effects: false });
@@ -112,6 +113,10 @@ afterEach(() => {
     objectIds: [],
   });
 });
+
+// The editor-tools galleries, sections and bar actions load on first use (editorParts.tsx, deepen 2 BND); a server
+// render shows a part once its module has loaded, as the editor does a moment after the first render.
+beforeAll(() => preloadEditorParts());
 
 describe('switch off: the 0.14.0 editor for this track', () => {
   it('no Effects section on a picture or a shape; the shape keeps its Shadow toggle', () => {

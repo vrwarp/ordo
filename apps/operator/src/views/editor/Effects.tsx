@@ -34,10 +34,9 @@ import {
 import { setEditorUi, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { InsertPopover } from './InsertPopover.tsx';
-import { ShapeShadowField } from './ObjectShapeFields.tsx';
 import { gestureKey } from './history.ts';
 import { createFrameWriter, everyMs, lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
-import { type ObjectBarContext, registerBarAction } from './objectBars.ts';
+import type { ObjectBarContext } from './objectBars.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import type { InsertBackground } from './ops/insert.ts';
 import { withEffect } from './ops/insert.ts';
@@ -576,14 +575,6 @@ function openEffectsSection(o: SlideObject): void {
   );
 }
 
-/**
- * The shape section's 0.14.0 Shadow toggle, shown only with E's switch off: with it on, the Effects section's Shadow
- * row stands in for it (its "on" value, `DEFAULT_SHAPE_SHADOW`, is the Subtle tile, so the behaviour is continuous).
- */
-export function ShapeShadowUnlessEffects(props: Parameters<typeof ShapeShadowField>[0]) {
-  return useEditorTools().effects ? null : <ShapeShadowField {...props} />;
-}
-
 // ---- the bar action (desktop, fine pointer) ----------------------------------------------------------------------
 
 /** The bar popover's two rows: pictures Shadow and Soft edges, shapes Shadow and Glow. */
@@ -662,17 +653,3 @@ export function EffectsBarAction(props: ObjectBarContext & { drawn?: DrawSwitche
     </>
   );
 }
-
-// Track E: `Effects ▾` on the shape and picture bars (bar slot registry; nothing with E's switch off).
-registerBarAction({
-  id: 'effects',
-  kind: 'shape',
-  order: 300,
-  Component: (c) => <EffectsBarAction {...c} />,
-});
-registerBarAction({
-  id: 'effects',
-  kind: 'picture',
-  order: 300,
-  Component: (c) => <EffectsBarAction {...c} />,
-});

@@ -19,7 +19,7 @@ import {
 } from '@ordo/domain';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { insertOnSlide } from '../src/views/editor/actions.ts';
 import { CropControlView } from '../src/views/editor/CropControl.tsx';
 import { buildCanvasContextMenu } from '../src/views/editor/editorContextMenu.ts';
@@ -42,6 +42,7 @@ import {
   ShapeGallery,
   shapeInsert,
 } from '../src/views/editor/ShapeTools.tsx';
+import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 
 // Track S's surfaces alone: W's and E's switches injected off (their entries are pinned in their own files).
 const S_ON = toolsOf({ insert: true, wordart: false, shapes: true, effects: false, charts: false });
@@ -128,6 +129,10 @@ afterEach(() => {
     previewOverride: undefined,
   });
 });
+
+// The editor-tools galleries, sections and bar actions load on first use (editorParts.tsx, deepen 2 BND); a server
+// render shows a part once its module has loaded, as the editor does a moment after the first render.
+beforeAll(() => preloadEditorParts());
 
 describe('the shape gallery', () => {
   it('insert: rows with visible headings, about 60 tiles named, All shapes (187), a caption strip', () => {

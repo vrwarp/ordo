@@ -6,7 +6,7 @@ import { setEditorUi, stopInlineEditing, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { lockedWrite, setPreviewOverride } from './lockedWrite.ts';
-import { type ObjectBarContext, registerBarAction } from './objectBars.ts';
+import type { ObjectBarContext } from './objectBars.ts';
 import { getSlide } from './ops.ts';
 import { withWarp } from './ops/insert.ts';
 import { PresetTiles } from './PresetTiles.tsx';
@@ -106,5 +106,3 @@ export function BendBarAction({
     </>
   );
 }
-
-registerBarAction({ id: 'bend', kind: 'text', order: 100, Component: (c) => <BendBarAction {...c} /> });

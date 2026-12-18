@@ -1,14 +1,12 @@
 import type { SlideObject, Theme } from '@ordo/domain';
 import { type ReactNode, useRef, useState } from 'react';
-import { ChartGallery } from './ChartTools.tsx';
 import type { EditorTools } from './editorTools.ts';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import type { InsertKindId } from './insertKinds.ts';
 import { newShape } from './ops.ts';
-import { ProgressGallery, ShapeInsertGallery } from './ShapeTools.tsx';
+import { ChartGallery, ProgressGallery, ShapeInsertGallery, WordArtGallery } from './editorParts.tsx';
 import type { InsertColours } from './shapeInsert.ts';
 import { TableGallery } from './TableInsertPicker.tsx';
-import { WordArtGallery } from './TextLook.tsx';
 
 /*
  * The insert galleries behind the registry's gallery entries (design-editor-tools §2, P3: an insert gallery

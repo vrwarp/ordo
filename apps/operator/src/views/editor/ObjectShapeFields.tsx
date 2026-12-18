@@ -11,6 +11,7 @@ import {
 } from '@ordo/renderer/geom/index.ts';
 import { ColorPill, PaintPill, type PaintValue } from '../../components/ColorPicker.tsx';
 import { Select } from '../../components/fields.tsx';
+import { useEditorTools } from './editorTools.ts';
 
 /*
  * The Object panel's shape fields for PowerPoint shapes (design/27 §3.1 ShapeObject M6 fields, §11 "Mapping":
@@ -603,4 +604,13 @@ export function ShapeShadowField({ o, disabled, set }: Props) {
       )}
     </div>
   );
+}
+
+/**
+ * The shape section's 0.14.0 Shadow toggle, shown only with E's switch off: with it on, the Effects section's Shadow
+ * row stands in for it (its "on" value, `DEFAULT_SHAPE_SHADOW`, is the Subtle tile, so the behaviour is continuous).
+ * Here, not in Effects.tsx, which loads on first use (deepen 2, BND).
+ */
+export function ShapeShadowUnlessEffects(props: Props) {
+  return useEditorTools().effects ? null : <ShapeShadowField {...props} />;
 }

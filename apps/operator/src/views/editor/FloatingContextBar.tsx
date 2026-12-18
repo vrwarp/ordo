@@ -27,12 +27,10 @@ import {
 } from './objectBars.ts';
 import { coversSlide } from './ops/slides.ts';
 import type { AlignTo } from './placement.ts';
-import { ShapeBarChangeShape } from './ShapeTools.tsx';
+import { ShapeBarChangeShape } from './editorParts.tsx';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
-// Track W: registers `Bend ▾` on the text bar (bar slot registry).
-import './BendBar.tsx';
-// Track E: registers `Effects ▾` on the shape and picture bars (bar slot registry).
-import './Effects.tsx';
+// Tracks S, W and E register `Crop to shape ▾`, `Bend ▾` and `Effects ▾` on the bars (bar slot registry) in
+// editorParts.tsx, imported above; each action's module loads on first use.
 
 export { type ContrastMode, contrastChoice } from './TextControls.tsx';
 

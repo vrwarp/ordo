@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { DEFAULT_THEME, Presentation, Slide as SlideSchema, type SlideObject } from '@ordo/domain';
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { bendName, COMMON_BENDS, FOLLOW_PATH, previewWord, WARP_GROUP } from '../src/views/editor/bends.ts';
 import { openPresentation, selectObject, useEditor } from '../src/views/editor/editorStore.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
@@ -24,6 +24,7 @@ import { newWordArt } from '../src/views/editor/ops/insert.ts';
 import { AllBends, TextLookSection, WordArtGallery } from '../src/views/editor/TextLook.tsx';
 import { TextStyleEditor } from '../src/components/TextStyleEditor.tsx';
 import { applyLook, INSERT_LOOK_ORDER, TEXT_LOOKS } from '../src/views/editor/textLooks.ts';
+import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 
 const ON = toolsOf({ insert: true, wordart: true });
 const OFF = toolsOf({ insert: true, wordart: false });
@@ -85,6 +86,10 @@ afterEach(() => {
 });
 void openPresentation;
 void selectObject;
+
+// The editor-tools galleries, sections and bar actions load on first use (editorParts.tsx, deepen 2 BND); a server
+// render shows a part once its module has loaded, as the editor does a moment after the first render.
+beforeAll(() => preloadEditorParts());
 
 describe('WORDART_EDIT_ON off: the 0.14.0 editor for this track', () => {
   it('the panel shows the four contrast cards and no Text look; the registry has no WordArt', () => {

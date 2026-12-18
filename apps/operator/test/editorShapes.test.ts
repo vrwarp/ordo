@@ -8,7 +8,7 @@ import { type Gradient, Presentation, type Rgba, ShapeObject, type SlideObject }
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { clearGeomFiles, putGeomFile } from '@ordo/renderer/geom/index.ts';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ColorPill, PaintPill, PaintPopover } from '../src/components/ColorPicker.tsx';
 import { ColorField } from '../src/components/ColorField.tsx';
 import { Check, NumberField, Select } from '../src/components/fields.tsx';
@@ -43,6 +43,7 @@ import {
   withShadow,
   withStop,
 } from '../src/views/editor/ObjectShapeFields.tsx';
+import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 
 // ---- fixtures ------------------------------------------------------------------------------------------
 
@@ -132,6 +133,10 @@ const html = (el: ReactElement) => renderToStaticMarkup(el);
 const noop: SetObject = () => undefined;
 
 // ---- fill --------------------------------------------------------------------------------------------------
+
+// The editor-tools galleries, sections and bar actions load on first use (editorParts.tsx, deepen 2 BND); a server
+// render shows a part once its module has loaded, as the editor does a moment after the first render.
+beforeAll(() => preloadEditorParts());
 
 describe('fill: none, solid or a gradient, the legacy fill kept as the first stop', () => {
   it('the Fill toggle adds the default colour, keeps a fill there is, and drops the colour and gradient', () => {

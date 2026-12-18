@@ -27,7 +27,7 @@ import {
 import { useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { writeObject } from './objectWrite.ts';
-import { CropToShapeButton } from './ShapeTools.tsx';
+import { CropToShapeButton } from './editorParts.tsx';
 import { coverCrop, type PictureFlip, type PictureMask, ROUND_ADJ_MAX, roundCorner } from './ops/pictures.ts';
 
 /**
