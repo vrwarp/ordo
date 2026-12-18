@@ -128,6 +128,7 @@ type Telemetry = {
   cache?: { ready: number; total: number };
   compositor?: string;
   error?: string;
+  /** WebGPU devices lost so far (every render-worker generation). */
   gpuLost?: number;
 };
 
@@ -135,45 +136,6 @@ export const telemetryOf = (p: Page) =>
   p.evaluate(() =>
     (window as unknown as { __ordo: { telemetry(): unknown } }).__ordo.telemetry(),
   ) as Promise<Telemetry>;
-
-/**
- * The device-lost reason Chromium gives every WebGPU device of a page when the page's connection to the GPU process
- * goes (Dawn's wire client drops its instance: the GPU process exited or was restarted). SwiftShader's GPU process on
- * a 2-CPU machine under the suite's load does this now and then; nothing the page does to its device causes it.
- */
-export const GPU_PROCESS_GONE = 'A valid external Instance reference no longer exists.';
-
-/**
- * Wait until an output asked for WebGPU (`renderer=webgpu`) composites with it, and return 'webgpu'; or, when the
- * browser lost its WebGPU device three times in a minute for the reason above, until it has taken ADR 0013's
- * documented fallback (Canvas 2D for the session, the losses named in its telemetry), and return '2d' with that
- * note, annotated on the test. Any other fallback, or any other reason for it, fails as before.
- */
-export async function webgpuOrGpuProcessGone(
-  p: Page,
-): Promise<{ compositor: 'webgpu' | '2d'; note?: string }> {
-  // engine.ts `deviceLost`: the note of the third loss in a minute, with that loss's reason.
-  const tail = ` times in a minute (${GPU_PROCESS_GONE}); using Canvas 2D`;
-  const lossesIn = (error = ''): number => {
-    const m = /^WebGPU device lost (\d+)(.*)$/s.exec(error);
-    return m && m[2] === tail ? Number(m[1]) : 0;
-  };
-  let t: Telemetry = {};
-  await expect
-    .poll(async () => {
-      t = await telemetryOf(p);
-      if (t.compositor === 'webgpu' || (t.compositor === '2d' && lossesIn(t.error))) return 'settled';
-      return `${t.compositor}: ${t.error ?? ''}`;
-    })
-    .toBe('settled');
-  if (t.compositor === 'webgpu') return { compositor: 'webgpu' };
-  const losses = lossesIn(t.error);
-  expect(losses).toBeGreaterThanOrEqual(3);
-  expect(t.gpuLost ?? 0).toBeGreaterThanOrEqual(losses);
-  test.info().annotations.push({ type: 'webgpu-abandoned', description: t.error });
-  console.log(`WebGPU abandoned for Canvas 2D (ADR 0013): ${t.error}`);
-  return { compositor: '2d', note: t.error };
-}
 
 /** Wait until an output is live with every file of the service cached. */
 export async function cacheReady(p: Page): Promise<void> {
