@@ -19,7 +19,8 @@ import { describe, expect, it } from 'vitest';
  * import nothing at run time but each other and the pure domain modules. Since M9 also the renderer's sfnt
  * reader and cmap (`@ordo/renderer/text/sfnt`, moved there from `metrics.ts`), which import nothing at run
  * time but each other. B2-B5's converter switches (`wordart.ts`, `songtools.ts`, `pictureFx.ts`: one constant each,
- * read by `version.ts` `converterVersion`) are pure domain modules too.
+ * read by `version.ts` `converterVersion`) are pure domain modules too, and so is 0.15.0's `adjWide.ts` (one constant,
+ * read by the geometry's `built.ts`).
  */
 const PURE_DOMAIN = [
   'bullets.ts',
@@ -34,6 +35,7 @@ const PURE_DOMAIN = [
   'pictureFx.ts',
   'pictureShadow.ts',
   'charts.ts',
+  'adjWide.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',
