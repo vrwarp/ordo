@@ -102,7 +102,13 @@ import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts'
 import { InsertIsland, InsertReason } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
-import { type InsertKindId, insertBlocked, insertFocusSection, paletteEntries } from './insertKinds.ts';
+import {
+  type InsertKindId,
+  insertBlocked,
+  insertEntries,
+  insertFocusSection,
+  paletteEntries,
+} from './insertKinds.ts';
 import { ChartDataHost, openChartGrid, useChartGrid } from './ChartTools.tsx';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
 import { insertBackground, insertColours } from './shapeInsert.ts';
@@ -1589,6 +1595,14 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                           onReplacePicture: (objectId) => setReplacePicId(objectId),
                           onReplaceVideo: (objectId) => setReplaceVidId(objectId),
                           onAddObject: add,
+                          ...(tools.insert
+                            ? {
+                                insert: {
+                                  entries: insertEntries(tools),
+                                  act: (k) => insertRef.current?.act(k),
+                                },
+                              }
+                            : {}),
                           onToast: (msg, tone) => toast(msg, tone),
                         }),
                         { ariaLabel: 'Canvas actions' },

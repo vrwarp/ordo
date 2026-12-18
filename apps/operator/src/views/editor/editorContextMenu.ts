@@ -18,6 +18,7 @@ import {
   fmtShortcut,
   normalizeContextMenuEntries,
 } from '../../components/ContextMenu.tsx';
+import type { InsertKind, InsertKindId } from './insertKinds.ts';
 import {
   alignSelection,
   applyToSimilar,
@@ -142,6 +143,12 @@ export type CanvasContextMenuArgs = {
   onToast?: (msg: string, tone?: 'ok' | 'warn' | 'error') => void;
   /** Track S (SHAPE_TOOLS_ON): Change shape on every plain shape through `withPreset`, and shape flips. */
   shapes?: boolean;
+  /**
+   * Track I (INSERT_SURFACE_ON): the empty canvas's Insert submenu is the registry's entries (`insertEntries`), each
+   * through the editor's shared insert (`act`: visible centre, the lyric and stage-text rules, the lock read when it
+   * runs), as the island and the palette are (P1, P8, §2.5; review finding ux-2). Absent: 0.14.0's submenu.
+   */
+  insert?: { entries: readonly InsertKind[]; act: (kind: InsertKindId) => void };
 };
 
 function alignSubmenu(disabled: boolean): ContextMenuEntry {
@@ -759,21 +766,27 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
         kind: 'submenu',
         label: 'Insert',
         disabled: readOnly,
-        items: [
-          { label: 'Text box', disabled: readOnly, onSelect: () => args.onAddObject(newText(theme)) },
-          { label: 'Image…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
-          { label: 'Video…', disabled: readOnly, onSelect: () => args.onOpenVideoPicker() },
-          { kind: 'separator' },
-          { label: 'Rectangle', disabled: readOnly, onSelect: () => args.onAddObject(newShape('rect')) },
-          { label: 'Ellipse', disabled: readOnly, onSelect: () => args.onAddObject(newShape('ellipse')) },
-          { label: 'Line', disabled: readOnly, onSelect: () => args.onAddObject(newShape('line')) },
-          { kind: 'separator' },
-          {
-            label: 'Table (3×3)',
-            disabled: readOnly,
-            onSelect: () => args.onAddObject(newTable(theme, { rows: 3, cols: 3 })),
-          },
-        ],
+        items: args.insert
+          ? args.insert.entries.map((k) => ({
+              label: k.paletteTitle.replace(/^Insert: /, ''),
+              disabled: readOnly,
+              onSelect: () => args.insert!.act(k.id),
+            }))
+          : [
+              { label: 'Text box', disabled: readOnly, onSelect: () => args.onAddObject(newText(theme)) },
+              { label: 'Image…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
+              { label: 'Video…', disabled: readOnly, onSelect: () => args.onOpenVideoPicker() },
+              { kind: 'separator' },
+              { label: 'Rectangle', disabled: readOnly, onSelect: () => args.onAddObject(newShape('rect')) },
+              { label: 'Ellipse', disabled: readOnly, onSelect: () => args.onAddObject(newShape('ellipse')) },
+              { label: 'Line', disabled: readOnly, onSelect: () => args.onAddObject(newShape('line')) },
+              { kind: 'separator' },
+              {
+                label: 'Table (3×3)',
+                disabled: readOnly,
+                onSelect: () => args.onAddObject(newTable(theme, { rows: 3, cols: 3 })),
+              },
+            ],
       },
       { kind: 'separator' },
       {
