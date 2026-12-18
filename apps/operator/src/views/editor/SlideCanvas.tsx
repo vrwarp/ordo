@@ -48,6 +48,8 @@ import { onFontsChanged } from '../../services/fonts.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
+import { inNodeFrame } from './effects.ts';
+import { useEditorTools } from './editorTools.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -613,6 +615,10 @@ function ObjectNode(props: {
   const { o, tick, on } = props;
   const b = o.box;
   const node = useRef<Konva.Shape | null>(null);
+  // A turned object's shadows as its node draws them (`inNodeFrame`; with E's switch off, 0.14.0's drawing).
+  const fx = useEditorTools().effects;
+  const fo = fx ? inNodeFrame(o) : o;
+  const fd = fx && props.drawAs ? inNodeFrame(props.drawAs) : props.drawAs;
   // A non-text object is drawn once into a cached bitmap at the canvas's density, so a redraw of the objects
   // layer (a keystroke in a text box, a drag) copies it instead of drawing it again (a gradient, a blurred
   // shadow, a table, a decoration); it is drawn again only when it, its picture or geometry file, the fonts
@@ -622,7 +628,7 @@ function ObjectNode(props: {
   useLayoutEffect(() => {
     const n = node.current;
     if (!n) return;
-    const rect = nodeCacheRect(o, props.drawAs, props.cacheDensity, undefined, props.height);
+    const rect = nodeCacheRect(fo, fd, props.cacheDensity, undefined, props.height);
     if (!rect) {
       if (n.isCached()) n.clearCache();
       return;
@@ -635,7 +641,7 @@ function ObjectNode(props: {
       hitCanvasPixelRatio: Math.min(1, props.scale),
     });
     if (props.whole) noteWholeDraw(o.id, performance.now() - from);
-  }, [o, props.drawAs, props.cacheDensity, props.media, props.height, tick]);
+  }, [fo, fd, props.cacheDensity, props.media, props.height, tick]);
   return (
     <Shape
       ref={(n) => {
@@ -657,7 +663,7 @@ function ObjectNode(props: {
         const ctx = context._context as CanvasRenderingContext2D;
         readGeomOf(o);
         loadDrawerOf(o);
-        const d = props.drawAs ?? o;
+        const d = fd ?? fo;
         if (o.type === 'text') {
           // B3 WordArt: a warped text is drawn flat while its words are edited (the caret follows the flat layout).
           const t = textCanvas(flatWhileEditing(o, !!props.isEditingInline), tick, props.density);
@@ -677,7 +683,7 @@ function ObjectNode(props: {
               o.radius,
               o.crop,
               undefined,
-              d.type === 'image' ? d : o,
+              d.type === 'image' ? d : fo.type === 'image' ? fo : o,
             );
           else {
             ctx.fillStyle = '#333';

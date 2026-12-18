@@ -357,3 +357,38 @@ export const EFFECT_LABEL: Record<EffectName, string> = {
   reflection: 'Reflection',
   innerShadow: 'Inner shadow',
 };
+
+// ---- the editor canvas: a turned object's shadows in its node's frame ------------------------------------------
+
+const framed = new WeakMap<object, unknown>();
+
+/** `s` turned by `-deg` (degrees clockwise, y down), rounded to 1/1000 px. */
+function unturn(s: Shadow, deg: number): Shadow {
+  const t = (deg * Math.PI) / 180;
+  const c = Math.cos(t);
+  const n = Math.sin(t);
+  return { ...s, dx: round3(s.dx * c + s.dy * n), dy: round3(-s.dx * n + s.dy * c) };
+}
+
+/**
+ * What the editor canvas draws in a turned object's node (deepen E). The node draws the object unturned at the
+ * origin and the canvas turns the drawing (Konva `rotation`), while the drawers offset an outer shadow in device px,
+ * after the turn (`effects.ts` `effectLayout`): on the screens a shadow falls down right on the slide whatever the
+ * turn, and in the editor it turned with the object (a picture turned 90° cast it down left). So the node draws the
+ * shadow turned back by the box's rotation, and the canvas's turn puts it where the screens do. Measured unchanged:
+ * the inner shadow (already cast on the slide's axes in the editor, as on the screens), the reflection and the soft
+ * edge (in the box's own frame on both) and the glow (round). The same object (by identity) for an unturned object
+ * or one with no shadow, and memoised per object, so a node's cache is not made again for an equal drawing.
+ */
+export function inNodeFrame<T extends SlideObject>(o: T): T {
+  const deg = o.box?.rotation;
+  if (!fin(deg) || deg % 360 === 0) return o;
+  if (o.type !== 'shape' && o.type !== 'image') return o;
+  const sh = (o as { shadow?: Shadow }).shadow;
+  if (!sh || !fin(sh.dx) || !fin(sh.dy) || (sh.dx === 0 && sh.dy === 0)) return o;
+  const hit = framed.get(o);
+  if (hit) return hit as T;
+  const out = { ...o, shadow: unturn(sh, deg) } as T;
+  framed.set(o, out);
+  return out;
+}
