@@ -1,4 +1,4 @@
-import { registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
+import { glyphPainterRegistered, registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bentOps, job, type ThumbHarness, thumbHarness, wordArtSlide } from './thumbWordArt.test-util.ts';
 
@@ -25,9 +25,14 @@ describe('desktop thumbnail worker: a painter that lands after the draw', () => 
     const gate = new Promise<void>((r) => {
       release = r;
     });
+    let landed!: () => void;
+    const registered = new Promise<void>((r) => {
+      landed = r;
+    });
     registerGlyphPainterLoader('warp', async () => {
       await gate;
       await import('@ordo/renderer/text/warp.ts');
+      landed();
     });
     // The painter lands while the flat drawing is encoded (after the draw, before the answer).
     const Canvas = globalThis.OffscreenCanvas as unknown as new (
@@ -39,7 +44,9 @@ describe('desktop thumbnail worker: a painter that lands after the draw', () => 
     class Late extends Canvas {
       override async convertToBlob(): Promise<unknown> {
         release();
-        await new Promise((r) => setTimeout(r, 20));
+        // The painter registers before the answer, whatever its import costs (a module's first transform under a
+        // busy suite took longer than a fixed pause, and the next request, past the wait, then drew flat).
+        await registered;
         return super.convertToBlob();
       }
     }
@@ -47,6 +54,7 @@ describe('desktop thumbnail worker: a painter that lands after the draw', () => 
     const { ops, out } = await h.render(job(wordArtSlide()), 5_000);
     expect(bentOps(ops)).toBe(0);
     expect(out.flat).toBe(true);
+    expect(glyphPainterRegistered('warp')).toBe(true);
     // The next request draws it bent, and that one is kept.
     const again = await h.render(job(wordArtSlide()), 5_000);
     expect(bentOps(again.ops)).toBeGreaterThan(0);
