@@ -42,6 +42,11 @@ export const PROGRESS_GAP = 16;
 export const PROGRESS_FONT_PX = 64;
 /** The largest goal or amount a progress bar takes, and the longest prefix. */
 export const PROGRESS_MAX = 1e12;
+/**
+ * The numbers a new progress-to-goal starts from, one value set for its two Insert paths (P8, review finding ux-6):
+ * the Progress entry's bar and the Chart gallery's Progress chart.
+ */
+export const PROGRESS_DEFAULTS = { goal: 100_000, raised: 40_000 } as const;
 export const PREFIX_MAX = 8;
 
 const fin = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);

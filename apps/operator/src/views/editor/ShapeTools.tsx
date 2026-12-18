@@ -16,6 +16,7 @@ import {
   newPresetShape,
   newProgressBar,
   PREFIX_MAX,
+  PROGRESS_DEFAULTS,
   PROGRESS_MAX,
   withAdj,
   withAdjPairs,
@@ -419,8 +420,8 @@ export function amountOf(s: string): number | undefined {
 
 /** Progress v (§3.5): Goal and Raised (and a prefix such as "$"), then Insert. */
 export function ProgressGallery({ theme, colours, onInsert }: ShapeInsertProps) {
-  const [goal, setGoal] = useState('100000');
-  const [raised, setRaised] = useState('40000');
+  const [goal, setGoal] = useState(String(PROGRESS_DEFAULTS.goal));
+  const [raised, setRaised] = useState(String(PROGRESS_DEFAULTS.raised));
   const [prefix, setPrefix] = useState('$');
   const done = useRef(false);
   const g = amountOf(goal);

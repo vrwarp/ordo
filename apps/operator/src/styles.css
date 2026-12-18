@@ -4665,4 +4665,20 @@ tr.rev-row-selected td {
     min-height: 44px;
     font-size: 16px;
   }
+  /* P6 (review finding ux-8): 8 px between adjacent targets of the data grid (cells, × buttons); the head row's
+     buttons already sit 8 px apart. */
+  .chart-data th,
+  .chart-data td {
+    padding: 4px;
+  }
+  .chart-data-cellrow {
+    gap: 8px;
+  }
+  /* The Chart section's type tiles and element checkboxes, 8 px apart as well. */
+  .chart-type-row {
+    gap: 8px;
+  }
+  .chart-elements {
+    gap: 8px 12px;
+  }
 }

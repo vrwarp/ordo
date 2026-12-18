@@ -11,7 +11,15 @@ import { deckColorCounts, useDeckSwatches } from '../../components/deckSwatches.
 import { isCoarsePointer } from '../../components/pointer.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
-import { bendName, COMMON_BENDS, FOLLOW_PATH, isHeavyBend, previewWord, WARP_GROUP } from './bends.ts';
+import {
+  BEND_LYRIC_REASON,
+  bendName,
+  COMMON_BENDS,
+  FOLLOW_PATH,
+  isHeavyBend,
+  previewWord,
+  WARP_GROUP,
+} from './bends.ts';
 import { getSlide } from './ops.ts';
 import { stopInlineEditing, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
@@ -577,7 +585,7 @@ const DIRS = [
   { id: 'nw', label: '↖', sx: -1, sy: -1 },
 ] as const;
 
-const LYRIC_REASON = "Bends aren't shown on stage or lower thirds, so they're off for the lyrics box.";
+const LYRIC_REASON = BEND_LYRIC_REASON;
 
 /**
  * The Object panel's Text look (switch on: in place of the contrast cards). `drawn`: WORDART_ON (the canvas draws

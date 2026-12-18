@@ -1,7 +1,7 @@
 import type { TextObject } from '@ordo/domain';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { useRef, useState } from 'react';
-import { bendName, COMMON_BENDS } from './bends.ts';
+import { BEND_LYRIC_NOTE, BEND_LYRIC_REASON, bendName, COMMON_BENDS } from './bends.ts';
 import { setEditorUi, stopInlineEditing, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { InsertPopover } from './InsertPopover.tsx';
@@ -57,12 +57,18 @@ export function BendBarAction({
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={disabled}
-        title={isLyric ? "Bends aren't shown on stage or lower thirds" : 'Bend the text'}
+        title={isLyric ? BEND_LYRIC_REASON : 'Bend the text'}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((v) => !v)}
       >
         Bend ▾
       </button>
+      {isLyric && (
+        // ux-9: the reason in words beside the disabled control (a tooltip is not seen on touch nor before a click).
+        <span className="bend-note small" role="note" data-bend-reason="">
+          {BEND_LYRIC_NOTE}
+        </span>
+      )}
       {editing && t.warp && (
         <span className="bend-note small" role="status">
           The bend shows when you finish typing

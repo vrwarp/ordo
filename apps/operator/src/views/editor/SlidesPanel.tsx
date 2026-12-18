@@ -41,6 +41,11 @@ import {
 
 /** How a hidden slide's number and picture are dimmed in the slide list (design/27 §11 item 9). */
 export const HIDDEN_DIM = { opacity: 0.4 } as const;
+/**
+ * The editor slide list redraws a slide's thumbnail once its edits rest this long (§4.10, d2-UX): a slider dragged
+ * or a chart grid typed in asked the thumbnail worker for a new picture every frame.
+ */
+export const SLIDE_THUMB_SETTLE_MS = 300;
 
 function SlideItem(props: {
   slide: Slide;
@@ -77,6 +82,7 @@ function SlideItem(props: {
       media,
       bg: bgId ? stillHash(media(bgId)) : undefined,
       width: 320,
+      settleMs: SLIDE_THUMB_SETTLE_MS,
     },
     visible,
   );

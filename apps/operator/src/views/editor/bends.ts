@@ -96,3 +96,12 @@ export function previewWord(text: string): string {
     .split(/\s+/)[0];
   return w && [...w].length <= 10 ? w : 'Abc';
 }
+
+/**
+ * Why the lyric box has no bend (stage and lower thirds draw it flat): the Object panel's full sentence, and the
+ * floating bar's short visible note beside its disabled Bend (review finding ux-9: a tooltip alone is not seen on
+ * touch nor read before a click).
+ */
+export const BEND_LYRIC_REASON =
+  "Bends aren't shown on stage or lower thirds, so they're off for the lyrics box.";
+export const BEND_LYRIC_NOTE = 'Off for the lyrics box: not shown on stage';

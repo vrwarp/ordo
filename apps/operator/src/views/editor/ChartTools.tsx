@@ -1,7 +1,6 @@
 import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
-import { type ClipboardEvent, type ReactNode, useRef, useState } from 'react';
-import { openChartGrid } from './chartGrid.tsx';
-import { change } from './editorStore.ts';
+import { type ClipboardEvent, memo, type ReactNode, useRef, useState } from 'react';
+import { change, openChartGrid } from './editorStore.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { lockedWrite } from './lockedWrite.ts';
@@ -33,15 +32,18 @@ import {
 
 /*
  * Track K (design-editor-tools §3.6, spec-K D6): the chart gallery behind the Chart insert entry (Column, Bar, Line,
- * Pie, Progress to goal: a tile inserts a chart with sample data and opens its data grid), the Object panel's Chart
+ * Pie, Progress: a tile inserts a chart with sample data and opens its data grid), the Object panel's Chart
  * section (type tiles that keep the data, the elements' checkboxes, the title, Edit data) and the data grid (a dock at
  * the bottom of the editor on a laptop, a full sheet on a phone-sized or coarse screen: type or paste from a
  * spreadsheet, add or remove rows and series, within `CHART_GRID`). Every write is one step of the editor's history,
  * read against the live lock at the moment it runs (`lockedWrite`), merged per cell while typing.
  */
 
-// The grid's open state and its host are in the editor chunk (chartGrid.tsx); this module loads on first use.
-export { ChartDataHost, openChartGrid, useChartGrid } from './chartGrid.tsx';
+// Which chart's data grid is open is editor session state (editorStore `chartGrid`, review finding ux-5): closed on
+// a slide change, when its chart leaves the slide, when the editor is left; never reopened by a redo or a return.
+// Its host is in the editor chunk (chartGrid.tsx); this module loads on first use (deepen 2, BND).
+export { ChartDataHost } from './chartGrid.tsx';
+export { chartGridOpen, closeChartGrid, openChartGrid } from './editorStore.ts';
 
 const DEFAULT_COLOURS: ChartColours = {
   fill: { r: 40, g: 90, b: 200, a: 1 },
@@ -233,6 +235,44 @@ export function ChartSection(c: ObjectSectionContext) {
 
 type Cell = { row: number; col: number };
 
+/** What a grid cell calls back (one stable object a grid, reading the grid as it is now). */
+interface CellHandlers {
+  focus(r: number, c: number): void;
+  blur(r: number, c: number): void;
+  edit(r: number, c: number, value: string): void;
+}
+
+/**
+ * One field of the data grid. Memoised with stable handlers (§4.10, d2-UX): typing in a cell re-renders that cell,
+ * not the grid's other fields (24 x 8 and their headers re-rendered on every keystroke before).
+ */
+const GridInput = memo(function GridInput(props: {
+  r: number;
+  c: number;
+  value: string;
+  label: string;
+  numeric: boolean;
+  maxLength: number;
+  disabled: boolean;
+  h: CellHandlers;
+}) {
+  const { r, c, h } = props;
+  return (
+    <input
+      value={props.value}
+      aria-label={props.label}
+      data-cell={`${r}:${c}`}
+      inputMode={props.numeric ? 'decimal' : undefined}
+      maxLength={props.maxLength}
+      disabled={props.disabled}
+      className={props.numeric ? 'num' : undefined}
+      onFocus={() => h.focus(r, c)}
+      onBlur={() => h.blur(r, c)}
+      onChange={(e) => h.edit(r, c, e.target.value)}
+    />
+  );
+});
+
 /**
  * The data grid of chart `o`: first column the categories, header row the series. Type or paste (a spreadsheet's copy:
  * tab- or comma-separated) at any cell; + Row, + Series and the × buttons add and remove, within `CHART_GRID`.
@@ -288,20 +328,26 @@ export function ChartDataGrid({
         : 'Pasted.',
     );
   };
+  // The cells' handlers: one object for the grid's life, calling this render's functions (the grid as it is now).
+  const now = useRef({ edit, blur });
+  now.current = { edit, blur };
+  const handlers = useRef<CellHandlers>({
+    focus: (r, c) => {
+      focused.current = { row: r, col: c };
+    },
+    blur: (r, c) => now.current.blur(r, c),
+    edit: (r, c, value) => now.current.edit(r, c, value),
+  }).current;
   const input = (r: number, c: number, value: string, label: string, numeric: boolean): ReactNode => (
-    <input
+    <GridInput
+      r={r}
+      c={c}
       value={shown(r, c, value)}
-      aria-label={label}
-      data-cell={`${r}:${c}`}
-      inputMode={numeric ? 'decimal' : undefined}
+      label={label}
+      numeric={numeric}
       maxLength={Math.max(CHART_GRID.label, value.length)}
       disabled={readOnly}
-      className={numeric ? 'num' : undefined}
-      onFocus={() => {
-        focused.current = { row: r, col: c };
-      }}
-      onBlur={() => blur(r, c)}
-      onChange={(e) => edit(r, c, e.target.value)}
+      h={handlers}
     />
   );
   return (

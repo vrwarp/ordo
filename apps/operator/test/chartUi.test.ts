@@ -69,7 +69,7 @@ describe('the Chart insert entry (track K)', () => {
     );
   });
 
-  it('the gallery offers Column, Bar, Line, Pie and Progress to goal as 44 px-capable tiles in a grid', () => {
+  it('the gallery offers Column, Bar, Line, Pie and Progress as 44 px-capable tiles in a grid', () => {
     const m = html(
       createElement(ChartGallery, {
         theme: DEFAULT_THEME,
@@ -85,7 +85,7 @@ describe('the Chart insert entry (track K)', () => {
       'pie',
       'progress',
     ]);
-    expect(m).toContain('Progress to goal');
+    expect(m).toContain('aria-label="Progress"');
     expect(m).toContain('role="grid"');
     expect(m).toContain('class="ins-shape-tile"');
   });

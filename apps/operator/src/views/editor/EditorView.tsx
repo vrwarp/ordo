@@ -108,8 +108,9 @@ import {
   insertEntries,
   insertFocusSection,
   paletteEntries,
+  paletteKeywords,
 } from './insertKinds.ts';
-import { ChartDataHost, openChartGrid, useChartGrid } from './chartGrid.tsx';
+import { ChartDataHost, chartGridOpen, closeChartGrid, openChartGrid } from './chartGrid.tsx';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
 import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
@@ -350,7 +351,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         id: `insert-${k.id}`,
         group: 'Insert' as const,
         title: k.paletteTitle,
-        keywords: `add new ${k.tile.toLowerCase()}${k.keywords ? ` ${k.keywords}` : ''}`,
+        keywords: paletteKeywords(k),
         run: () => insertRef.current?.act(k.id),
         disabled: () => {
           const r = insertRef.current;
@@ -496,9 +497,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         return;
       }
       // The same for the chart data dock (non-modal, ux-1): Escape on the canvas closes it before anything else.
-      if (e.key === 'Escape' && !ctrl && useChartGrid.getState().openFor) {
+      if (e.key === 'Escape' && !ctrl && chartGridOpen()) {
         e.preventDefault();
-        openChartGrid(undefined);
+        closeChartGrid();
         return;
       }
       if (ctrl && e.key.toLowerCase() === 'f') {

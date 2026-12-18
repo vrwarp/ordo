@@ -814,16 +814,21 @@ charts, decorations and videos take none; picture glow is not in the schema. Tes
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the
 Insert registry's last entry (island, coarse Insert panel, Ctrl/Cmd+K "Insert: Chart…"): its gallery's tiles Column,
-Bar, Line, Pie and Progress to goal insert a chart with sample data (3 categories x 1 series; progress: Goal 100,000 and
-Raised 40,000 as one horizontal bar over another with a 72 px value label) at the visible centre, one undo step, and
+Bar, Line, Pie and Progress (progress to goal: the same word as the Progress entry's bar, and Ctrl/Cmd+K "goal" or
+"progress" finds both paths, one value set for both; P8, review finding ux-6) insert a chart with sample data (3 categories x 1 series; progress: Goal 100,000 and
+Raised 40,000 as one horizontal bar over another with a 96 px value label) at the visible centre, one undo step, and
 open its data grid at once. The grid is a dock at the bottom of the editor on a laptop and a full sheet on a coarse
 or narrow (< 700 px) screen: the first column is the categories, the header row the series; type, or paste a
 spreadsheet's copy (tab- or comma-separated) at any cell; + Row, + Series and × add and remove, within `CHART_GRID`
 (24 categories, 8 series, 64 characters a label, |value| <= 1e12; a paste past them keeps what fits and says so).
+Which chart's grid is open is editor session state (`useEditor` `chartGrid`, review finding ux-5): it closes on a
+slide change, when its chart leaves the slide (undo of the insert, delete) and when the editor is left or another
+presentation opened; a redo, a return to the slide or re-entering the editor never reopens it.
 The Object panel's Chart section stands in for the shape fields: type tiles (switching keeps the grid), Title,
 Legend and Data labels checkboxes, the title's words, Edit data. Every write goes through `lockedWrite` and is one
 history step (typing merges per cell). The chart is the stored `ShapeObject.chart` (no new field); its text is
-projection-sized (axes and legend 36 px, labels 44 px, title 64 px) in the theme's font, its colours the deck colour
+projection-sized (at least 32 pt, 64 px, P9: axes, legend and data labels 64 px, title 80 px, the progress
+value 96 px; review finding ux-7) in the theme's font, its colours the deck colour
 rule's first and a fixed palette after it, its ink white or black by the slide's background. A chart keeps the
 neutral floating bar. Tested by `test/chartOps.test.ts`, `test/chartUi.test.ts`, `e2e/editor-chart.spec.ts` and
 `e2e/ipad/chart.spec.ts` (touch audit with the gallery, the grid and the section open).

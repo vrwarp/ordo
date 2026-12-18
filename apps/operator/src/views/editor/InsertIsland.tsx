@@ -68,7 +68,10 @@ export function InsertIsland({
   const anchorRef = useRef<HTMLElement | null>(null);
   const disabled = !!blocked;
 
-  // Measure: each entry's width while shown, and the toolbar's width left for the island.
+  // Measure: each entry's width while shown, and the toolbar's width left for the island. Again when the toolbar or
+  // any of its items changes size, an item comes or goes, or the entries shown change; not on every render of the
+  // editor (each keystroke or slider step measured the toolbar, a forced layout per frame; §4.10, d2-UX).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the entries follow `tools`; the shown ones the fold
   useLayoutEffect(() => {
     const el = root.current;
     const bar = el?.parentElement;
@@ -95,9 +98,26 @@ export function InsertIsland({
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(bar);
-    return () => ro.disconnect();
-  });
+    const observe = () => {
+      ro.disconnect();
+      ro.observe(bar);
+      for (const c of Array.from(bar.children)) ro.observe(c);
+      for (const b of anchors.current.values()) if (b.isConnected) ro.observe(b);
+    };
+    observe();
+    const mo =
+      typeof MutationObserver === 'undefined'
+        ? undefined
+        : new MutationObserver(() => {
+            observe();
+            measure();
+          });
+    mo?.observe(bar, { childList: true });
+    return () => {
+      ro.disconnect();
+      mo?.disconnect();
+    };
+  }, [tools, fold.shown, fold.more, disabled]);
 
   const shown = entries.slice(0, fold.shown);
   const folded = fold.more;

@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import { pictureSource, prerenderKey } from '../packages/domain/src/prerender.ts';
 import type { Slide } from '../packages/domain/src/schemas.ts';
@@ -7,6 +8,7 @@ import {
   frames,
   type Obj,
   openEditor,
+  openSlide,
   type PresentationRec,
   save,
   saveAndReload,
@@ -50,7 +52,7 @@ type Chart = {
 };
 type ChartObj = Obj & { chart?: Chart };
 
-async function deck(title: string): Promise<{ id: string }> {
+async function deck(title: string, more: { id: string; objects: unknown[] }[] = []): Promise<{ id: string }> {
   const a = await hubApi(PORT);
   return apiJson<{ id: string }>(a, 'presentations', {
     post: {
@@ -75,6 +77,7 @@ async function deck(title: string): Promise<{ id: string }> {
                 },
               ],
             },
+            ...more,
           ],
         },
       ],
@@ -134,7 +137,7 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
   const key0 = await keyNow();
   // Chart → Column: inserted at the centre, selected, the gallery closed, the data grid open.
   const g = await openChartGallery(page);
-  for (const name of ['Column', 'Bar', 'Line', 'Pie', 'Progress to goal'])
+  for (const name of ['Column', 'Bar', 'Line', 'Pie', 'Progress'])
     await expect(g.getByRole('gridcell', { name, exact: true })).toBeVisible();
   await g.getByRole('gridcell', { name: 'Column', exact: true }).click();
   await expect(g).toHaveCount(0);
@@ -251,4 +254,187 @@ test('charts: with the data dock open the canvas keeps its shortcuts, and Escape
   await focusCanvas();
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await objects(page)).length).toBe(1);
+});
+
+test('charts: the data dock is per editor session: never reopened by a return to the slide, a redo or re-entering', async ({
+  page,
+}) => {
+  // Review finding ux-5: the dock's open state was a module-level store; it came back on returning to the slide,
+  // after an undo/redo of the insert and on re-entering the editor.
+  test.setTimeout(180_000);
+  const p = await deck('Chart session', [{ id: 's2', objects: [] }]);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openEditor(page, PORT, p.id);
+  const grid = page.getByRole('dialog', { name: 'Chart data' });
+  const insertColumn = async () => {
+    const g = await openChartGallery(page);
+    await g.getByRole('gridcell', { name: 'Column', exact: true }).click();
+    await expect(grid).toBeVisible();
+  };
+  // Another slide closes it; going back does not reopen it.
+  await insertColumn();
+  await openSlide(page, 2);
+  await expect(grid).toHaveCount(0);
+  await openSlide(page, 1);
+  await frames(page);
+  await expect(grid).toHaveCount(0);
+  // Undo of the insert closes it; redo brings the chart back, not the dock.
+  await insertColumn();
+  const n = (await objects(page)).length;
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await expect.poll(async () => (await objects(page)).length).toBe(n - 1);
+  await expect(grid).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo', exact: true }).first().click();
+  await expect.poll(async () => (await objects(page)).length).toBe(n);
+  await frames(page);
+  await expect(grid).toHaveCount(0);
+  // Left open, then the editor is left and entered again: closed.
+  await insertColumn();
+  await page.evaluate(() => {
+    location.hash = '#/live';
+  });
+  await expect(page.locator('.editor')).toHaveCount(0);
+  await page.evaluate((pid) => {
+    location.hash = `#/edit/${encodeURIComponent(pid)}`;
+  }, p.id);
+  await expect(page.locator('.canvasbox canvas').first()).toBeVisible({ timeout: 20_000 });
+  await frames(page);
+  await expect(grid).toHaveCount(0);
+});
+
+// ---- §4.10 measurements for track K (report only; test-results/editor-chart/timing.json) -------------------------
+
+const OUT = 'test-results/editor-chart';
+const pct = (xs: number[], q: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))]! : Number.NaN;
+};
+const summary = (xs: number[]) => ({
+  n: xs.length,
+  p50: Math.round(pct(xs, 0.5) * 10) / 10,
+  p95: Math.round(pct(xs, 0.95) * 10) / 10,
+  max: Math.round(Math.max(...xs) * 10) / 10,
+});
+
+/** Click `trigger` and time until `count` matches of `ready` exist, plus one frame (as editor-iw's `openTime`). */
+function openTime(page: Page, trigger: string, ready: string, count: number): Promise<number> {
+  return page.evaluate(
+    async ([trigger, ready, count]) => {
+      const btn = document.querySelector<HTMLElement>(trigger as string);
+      if (!btn) throw new Error(`no ${trigger}`);
+      const t0 = performance.now();
+      btn.click();
+      for (;;) {
+        await new Promise((r) => requestAnimationFrame(r));
+        if (document.querySelectorAll(ready as string).length >= (count as number)) break;
+        if (performance.now() - t0 > 10_000) throw new Error(`timeout ${ready}`);
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+      return performance.now() - t0;
+    },
+    [trigger, ready, count] as const,
+  );
+}
+
+/**
+ * Frame time while typing in the data grid: one keystroke's value per frame for `n` frames, into the grid's value
+ * cells in turn (the native input event React listens to, as a key press sets it). Busy = from the frame's start to a
+ * task posted from it (after style, layout and paint): the cell write, the history step, the canvas redraw.
+ */
+function typingFrames(page: Page, n: number): Promise<{ busy: number[]; gaps: number[] }> {
+  return page.evaluate(async (n) => {
+    const cells = [...document.querySelectorAll<HTMLInputElement>('.chart-data-dock input.num')];
+    if (!cells.length) throw new Error('no grid cells');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    const busy: number[] = [];
+    const gaps: number[] = [];
+    const ch = new MessageChannel();
+    let last = 0;
+    for (let i = 0; i < n; i++) {
+      const el = cells[Math.floor(i / 4) % cells.length]!;
+      if (i % 4 === 0) el.focus();
+      await new Promise<void>((done) => {
+        requestAnimationFrame((t) => {
+          if (last) gaps.push(t - last);
+          last = t;
+          const start = performance.now();
+          setter.call(el, String(100 + (i % 4) * 7 + Math.floor(i / 4)));
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          ch.port1.onmessage = () => {
+            busy.push(performance.now() - start);
+            done();
+          };
+          ch.port2.postMessage(0);
+        });
+      });
+    }
+    return { busy, gaps };
+  }, n);
+}
+
+/** Click the Chart section's type `kind` and time until it is the chart's type, plus two frames (the canvas drew). */
+function switchTime(page: Page, kind: string): Promise<number> {
+  return page.evaluate(async (kind) => {
+    const btn = document.querySelector<HTMLElement>(`[data-ed-section="chart"] [data-chart-type="${kind}"]`);
+    if (!btn) throw new Error(`no type ${kind}`);
+    const t0 = performance.now();
+    btn.click();
+    for (;;) {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (btn.getAttribute('aria-pressed') === 'true') break;
+      if (performance.now() - t0 > 10_000) throw new Error(`timeout ${kind}`);
+    }
+    await new Promise((r) => requestAnimationFrame(r));
+    return performance.now() - t0;
+  }, kind);
+}
+
+test('§4.10 timings (K): chart gallery open, typing in a 24 x 8 grid, type switch', async ({ page }) => {
+  test.setTimeout(600_000);
+  mkdirSync(OUT, { recursive: true });
+  const p = await deck('Chart timing');
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await openEditor(page, PORT, p.id);
+  const out: Record<string, unknown> = { viewport: '1920x1000', grid: '24 categories x 8 series' };
+  const chartBtn = '[data-insert-kind="chart"]';
+  await expect(page.locator(chartBtn)).toBeVisible();
+
+  // Gallery open to first tiles (all five), 20 times.
+  const open: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    open.push(await openTime(page, chartBtn, '.ins-pop [data-chart]', 5));
+    await page.keyboard.press('Escape');
+    await frames(page);
+  }
+  out.galleryOpenMs = summary(open);
+
+  // A column chart filled to the grid's bounds by one paste at the first row's label (24 rows x 8 values).
+  await page.locator(chartBtn).click();
+  await page.locator('.ins-pop [data-chart="column"]').click();
+  const grid = page.getByRole('dialog', { name: 'Chart data' });
+  await expect(grid).toBeVisible();
+  const rows = Array.from({ length: 24 }, (_, i) =>
+    [`C${i + 1}`, ...Array.from({ length: 8 }, (_, j) => String(10 + i + j))].join('\t'),
+  ).join('\n');
+  await pasteText(page, '[data-cell="1:0"]', rows);
+  await expect.poll(async () => (await chartNow(page))?.categories?.length).toBe(24);
+  expect((await chartNow(page))!.groups[0]!.series.length).toBe(8);
+  await frames(page);
+  const typing = await typingFrames(page, 120);
+  out.gridTyping = { busyMs: summary(typing.busy), frameGapMs: summary(typing.gaps) };
+  await grid.getByRole('button', { name: 'Done' }).click();
+  await expect(grid).toHaveCount(0);
+
+  // Type switch in the Chart section (keeps the 24 x 8 data), 20 switches.
+  if ((await page.locator('.editor.drawer-open').count()) === 0)
+    await page.getByRole('button', { name: 'More object options' }).click();
+  await expect(page.locator('[data-ed-section="chart"]')).toBeVisible();
+  const kinds = ['bar', 'line', 'pie', 'column'];
+  const sw: number[] = [];
+  for (let i = 0; i < 20; i++) sw.push(await switchTime(page, kinds[i % kinds.length]!));
+  out.typeSwitchMs = summary(sw);
+  expect((await chartNow(page))!.categories?.length).toBe(24);
+
+  writeFileSync(`${OUT}/timing.json`, `${JSON.stringify(out, null, 2)}\n`);
+  test.info().annotations.push({ type: 'timing', description: JSON.stringify(out) });
 });

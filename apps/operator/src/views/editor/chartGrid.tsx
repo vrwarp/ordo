@@ -1,18 +1,16 @@
 import type { SlideObject } from '@ordo/domain';
 import { createPortal } from 'react-dom';
-import { create } from 'zustand';
+import { chartGridOpen, closeChartGrid, useEditor } from './editorStore.ts';
 import { ChartDataGrid } from './editorParts.tsx';
 
 /*
- * Track K's data grid host and its open state (spec-K D6), in the editor chunk: the grid itself (ChartTools.tsx) loads
- * the first time a chart's grid opens (editorParts.tsx; deepen 2, BND).
+ * Track K's data grid host (spec-K D6), in the editor chunk: the grid itself (ChartTools.tsx) loads the first time a
+ * chart's grid opens (editorParts.tsx; deepen 2, BND). Which chart's grid is open is editor session state (editorStore
+ * `chartGrid`, review finding ux-5): closed on a slide change, when its chart leaves the slide, when the editor is
+ * left; never reopened by a redo or a return.
  */
 
-/** Which chart's data grid is open (one at a time), by object id. */
-export const useChartGrid = create<{ openFor: string | undefined }>(() => ({ openFor: undefined }));
-export function openChartGrid(id: string | undefined): void {
-  useChartGrid.setState({ openFor: id });
-}
+export { chartGridOpen, closeChartGrid, openChartGrid } from './editorStore.ts';
 
 /**
  * The editor's host of the data grid: the chart whose grid is open, while it is on the slide shown; closes itself
@@ -27,16 +25,11 @@ export function ChartDataHost({
   objects: readonly SlideObject[];
   readOnly: boolean;
 }) {
-  const openFor = useChartGrid((s) => s.openFor);
+  const openFor = useEditor(chartGridOpen);
   const o = openFor ? objects.find((x) => x.id === openFor) : undefined;
   if (!slideId || !o || o.type !== 'shape' || !o.chart || typeof document === 'undefined') return null;
   return createPortal(
-    <ChartDataGrid
-      slideId={slideId}
-      o={o}
-      readOnly={readOnly || !!o.locked}
-      onClose={() => openChartGrid(undefined)}
-    />,
+    <ChartDataGrid slideId={slideId} o={o} readOnly={readOnly || !!o.locked} onClose={closeChartGrid} />,
     document.body,
   );
 }
