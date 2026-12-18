@@ -4,6 +4,8 @@ import { traceUnionPath, UNION_NESTING_LIMIT, UNION_NESTING_WORK } from './draw.
 import { CMD_CLOSE, CMD_CUBIC, CMD_LINE, CMD_MOVE } from './ops.ts';
 import { presetGeometry } from './path.ts';
 import { RecPath } from './path2d.test-util.ts';
+import { geomAdj, geometryAt } from './built.ts';
+import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import {
   clearGeomFiles,
   GEOM_FILE_RETRY_MS,
@@ -60,6 +62,27 @@ describe('storedGeometry', () => {
     expect(storedGeometry(only, 300, 300)).toEqual(presetGeometry('pie', 300, 300, [['adj2', 16_200_000]]));
     const plain = { preset: 'pie', adj: [['adj2', 5_400_000]] } as ShapeGeom;
     expect(storedGeometry(plain, 300, 300)).toEqual(presetGeometry('pie', 300, 300, [['adj2', 5_400_000]]));
+  });
+
+  it('with adjWide off (ADJ_WIDE_ON false) draws the clamped adj, exactly as 0.14.0; on by default', () => {
+    const g = {
+      preset: 'pie',
+      adj: [
+        ['adj1', 0],
+        ['adj2', 10_000_000],
+      ],
+      adjWide: [['adj2', 18_000_000]],
+    } as ShapeGeom;
+    expect(geomAdj(g, false)).toEqual(g.adj);
+    expect(geometryAt(g, 300, 300, false)?.built).toEqual(presetGeometry('pie', 300, 300, g.adj));
+    expect(geomAdj({ adjWide: [['adj2', 18_000_000]] } as ShapeGeom, false)).toBeUndefined();
+    expect(geomAdj(g)).toEqual(geomAdj(g, ADJ_WIDE_ON));
+    expect(geometryAt(g, 300, 300, true)?.built).toEqual(
+      presetGeometry('pie', 300, 300, [
+        ['adj1', 0],
+        ['adj2', 18_000_000],
+      ]),
+    );
   });
 
   it('scales stored paths from their own space and keeps their fill mode and stroke flag', () => {

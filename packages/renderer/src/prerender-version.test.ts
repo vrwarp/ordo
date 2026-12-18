@@ -287,7 +287,13 @@ const RECORDED = {
   // digest.
   // Integrator, deepen round 1 of 0.15.0: the merged digest of c/d1-H, c/d1-X, c/d1-S, c/K (each as described above),
   // recorded after the merge at the same version.
-  digest: '51d191e9a0af731e45a33c2286cc8880816da73400fc6c819246676049d7d834',
+  // Integrator fix of review finding S-adjWide-same-key-stale-picture (same pixels, PRERENDER_VERSION unchanged):
+  // geom/built.ts `geomAdj`/`geometryAt` read `adjWide` only while ADJ_WIDE_ON (`@ordo/domain/adjWide.ts`, on), which
+  // is what they drew before; off, `adj` alone, 0.14.0's drawing. The note above ("no released build stored one") did
+  // not hold the key safe on its own: 0.15.0's handle solver stores adjWide, and 0.14.0 draws such a shape clamped, so
+  // with the switch on `drawnPart` now marks a shape's geom or a picture's mask that holds adjWide (`adjDraw: 1`), as
+  // track K marks charts: a picture drawn clamped never matches the wide key, either way round.
+  digest: '8ce516699ff9a33864dd6ea88118beaf45f396f6a666231d4a972ec0bf60905d',
 };
 
 /** The source without comments and layout. */
