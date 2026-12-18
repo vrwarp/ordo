@@ -713,7 +713,7 @@ export function FlipButtons(props: {
   set: (fn: (x: SlideObject) => SlideObject) => void;
 }) {
   const { o } = props;
-  if (!canFlip(o)) return null;
+  if ((o.type !== 'shape' && o.type !== 'image') || !canFlip(o)) return null;
   return (
     <div className="row wrap shp-flips" role="group" aria-label="Flip" data-arrange-flip>
       <button

@@ -1,4 +1,4 @@
-import type { ChartData } from './chart.ts';
+import type { ChartData } from './schemas.ts';
 
 /*
  * Track K (review finding K-chart-draw-unbudgeted-on-GO-turn): what a chart costs to draw in one synchronous turn. A

@@ -5,7 +5,7 @@
  * Chromium (warm canvas): about 10-12 ms per 1,024 units (a bar or a slice, or a data label, is one unit).
  */
 import { describe, expect, it } from 'vitest';
-import type { ChartData } from './chart.ts';
+import type { ChartData } from './schemas.ts';
 import { CHART_DRAW_COST, CHART_SLIDE_COST, chartDrawCost } from './chartCost.ts';
 
 const chart = (series: number, points: number, labels: boolean, perPoint = false): ChartData =>
