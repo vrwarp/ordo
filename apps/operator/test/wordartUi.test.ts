@@ -13,7 +13,14 @@ import { DEFAULT_THEME, Presentation, Slide as SlideSchema, type SlideObject } f
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import { bendName, COMMON_BENDS, FOLLOW_PATH, previewWord, WARP_GROUP } from '../src/views/editor/bends.ts';
+import {
+  BEND_LYRIC_NOTE,
+  bendName,
+  COMMON_BENDS,
+  FOLLOW_PATH,
+  previewWord,
+  WARP_GROUP,
+} from '../src/views/editor/bends.ts';
 import { openPresentation, selectObject, useEditor } from '../src/views/editor/editorStore.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
@@ -298,6 +305,34 @@ describe('WORDART_EDIT_ON on', () => {
     expect(previewWord('Amazing grace')).toBe('Amazing');
     expect(previewWord('Hallelujahhh')).toBe('Abc');
     expect(previewWord('')).toBe('Abc');
+  });
+
+  it('the lyric box: the bar’s disabled Bend says why in visible text, not only in a tooltip (ux-9)', () => {
+    const o = text('t');
+    open([o], 'song', 'theme-default');
+    const m = html(
+      withTools(
+        ON,
+        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+      ),
+    ).replace(/&#x27;/g, "'");
+    expect(m).toMatch(
+      /<button[^>]*data-bar-action="bend"[^>]*disabled|<button[^>]*disabled[^>]*data-bar-action="bend"/,
+    );
+    // The words between the tags (what a person reads), without any attribute (a title is a hover tooltip only).
+    const visible = m.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    expect(visible).toContain(BEND_LYRIC_NOTE);
+    expect(m).toMatch(/data-bend-reason=""[^>]*>[^<]*Off for the lyrics box/);
+    // A plain text box has no such note.
+    const t2 = text('t2');
+    open([t2]);
+    const plain = html(
+      withTools(
+        ON,
+        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+      ),
+    );
+    expect(plain).not.toContain('data-bend-reason');
   });
 
   it('the text bar carries Bend ▾', () => {
