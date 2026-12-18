@@ -4541,3 +4541,11 @@ tr.rev-row-selected td {
     gap: 8px;
   }
 }
+
+/* Deepen IW: the one-line reason the insert entries are off on a detailed slide kept whole (§2.5). */
+.ed-insert-reason {
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+}

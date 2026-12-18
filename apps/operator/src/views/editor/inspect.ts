@@ -27,6 +27,8 @@ export type EditorInspect = {
   whole: WholeStatus;
   /** The draft as the editor holds it (what Save would send, with the base rev). */
   draft?: Presentation;
+  /** The hover preview the canvas draws (editor tools, design-editor-tools §4.3): its slide and object. */
+  preview?: { slideId: string; id: string };
 };
 
 /**
@@ -53,6 +55,7 @@ export function inspectEditor(): EditorInspect {
     tableKit: tableKitLoaded(),
     whole: wholeStatus(),
     draft: s.draft ? structuredClone(s.draft) : undefined,
+    preview: s.previewOverride ? { slideId: s.previewOverride.slideId, id: s.previewOverride.id } : undefined,
   };
 }
 

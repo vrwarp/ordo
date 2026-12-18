@@ -174,6 +174,30 @@ export function lookActive(s: TextStyle, id: string): boolean {
   );
 }
 
+/** The Text look's continuous controls (sliders and colour pills), each with its own undo key. */
+export const LOOK_CONTROLS = [
+  'fill',
+  'glowColour',
+  'glowSize',
+  'outline',
+  'outlineColour',
+  'shadowBlur',
+  'shadowDistance',
+  'boxColour',
+  'boxCorners',
+  'bendAdjust',
+] as const;
+export type LookControl = (typeof LOOK_CONTROLS)[number];
+
+/**
+ * A control's undo key on object `id` (design §3 "Coalescing keys"): changes of one control within 800 ms, or
+ * within one drag (`gestureKey`), are one undo step; two controls never merge. The bend adjust keeps the
+ * design's `warp:${id}:adj`.
+ */
+export function lookUndoKey(id: string, c: LookControl): string {
+  return c === 'bendAdjust' ? `warp:${id}:adj` : `style:${id}:${c}`;
+}
+
 /** The fields a look choice sets (a themed lyric box marks each as its own). */
 export const LOOK_FIELDS: readonly (keyof TextStyle)[] = [
   'outline',

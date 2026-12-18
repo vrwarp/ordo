@@ -5,7 +5,7 @@ import type { EditorTools } from './editorTools.ts';
 import { InsertPanel } from './InsertPanel.tsx';
 import type { InsertColours } from './shapeInsert.ts';
 import { InsertPopover } from './InsertPopover.tsx';
-import { type InsertKindId, insertEntries, islandFold } from './insertKinds.ts';
+import { FILE_FORM_INSERT_REASON, type InsertKindId, insertEntries, islandFold } from './insertKinds.ts';
 
 /*
  * The desktop insert island with track I on (design-editor-tools §2.2): the registry's entries in order, action
@@ -17,6 +17,19 @@ import { type InsertKindId, insertEntries, islandFold } from './insertKinds.ts';
 
 const GAP = 4;
 const MORE_GUESS = 76;
+
+/**
+ * The visible one-line reason the insert entries are off on a slide kept as a file (§2.5; a tooltip never shows on
+ * touch). Nothing for the lock (its banner says it) or for no slide.
+ */
+export function InsertReason({ why }: { why: string | undefined }) {
+  if (why !== FILE_FORM_INSERT_REASON) return null;
+  return (
+    <span className="ed-insert-reason small muted" role="note" data-insert-reason="">
+      {why}
+    </span>
+  );
+}
 
 export interface InsertIslandProps {
   readonly tools: EditorTools;
@@ -171,6 +184,7 @@ export function InsertIsland({
           More…
         </button>
       )}
+      <InsertReason why={blocked} />
       <button
         ref={setAnchor('background')}
         type="button"

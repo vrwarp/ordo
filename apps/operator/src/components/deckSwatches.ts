@@ -40,14 +40,8 @@ const list = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : []);
 const rec = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
 
-/**
- * Live presentation & theme swatches: the applied theme's text colour first, then the deck's most-used
- * colours (at most `DECK_SWATCHES`), followed by standard colours. The deck's colours are what its objects
- * paint with: text and run colours, solid fills and gradient stops of shapes and gradient text, and the
- * palettes of M9's objects (a table's text, run and fill colours, a decoration's fills, gradients and
- * outlines, a chart's fills), so an imported PowerPoint deck offers its own colours.
- */
-export function deckColors(p: Presentation | undefined, theme?: Theme): ColorSwatch[] {
+/** Every colour the deck paints with (see `deckColors`), counted; bounded by `DECK_COLOR_READS`. */
+function scanColors(p: Presentation | undefined): { color: Rgba; n: number; first: number }[] {
   const counts = new Map<string, { color: Rgba; n: number; first: number }>();
   let order = 0;
   let reads = 0;
@@ -96,7 +90,32 @@ export function deckColors(p: Presentation | undefined, theme?: Theme): ColorSwa
           addFills(rec(o.chart).fills);
         }
       }
-  const used = [...counts.values()].sort((a, b) => b.n - a.n || a.first - b.first).map((x) => x.color);
+  return [...counts.values()].sort((a, b) => b.n - a.n || a.first - b.first);
+}
+
+/** At most this many colours are handed to the deck colour rule (pickDeckColour's own bound). */
+export const DECK_COUNT_COLORS = 64;
+
+/**
+ * What the deck paints with and how often (design-editor-tools §3 "Deck colour rule"): every colour `deckColors`
+ * reads, counted per use, most used first (ties: first seen), at most `DECK_COUNT_COLORS`. Unlike the picker's
+ * list, no theme colour is put first and no curated colour is added: a new object takes a colour the deck uses.
+ */
+export function deckColorCounts(p: Presentation | undefined): { color: Rgba; uses: number }[] {
+  return scanColors(p)
+    .slice(0, DECK_COUNT_COLORS)
+    .map((x) => ({ color: x.color, uses: x.n }));
+}
+
+/**
+ * Live presentation & theme swatches: the applied theme's text colour first, then the deck's most-used
+ * colours (at most `DECK_SWATCHES`), followed by standard colours. The deck's colours are what its objects
+ * paint with: text and run colours, solid fills and gradient stops of shapes and gradient text, and the
+ * palettes of M9's objects (a table's text, run and fill colours, a decoration's fills, gradients and
+ * outlines, a chart's fills), so an imported PowerPoint deck offers its own colours.
+ */
+export function deckColors(p: Presentation | undefined, theme?: Theme): ColorSwatch[] {
+  const used = scanColors(p).map((x) => x.color);
   const deck: Rgba[] = [];
   if (theme && isRgba(theme.text?.color)) deck.push(theme.text.color);
   for (const c of used) {

@@ -26,94 +26,93 @@ export interface InsertKind {
   readonly act: 'action' | 'gallery';
   /** The island's tooltip. */
   readonly title: string;
+  /** More words the palette's search finds it by. */
+  readonly keywords?: string;
   /** Whether it ships with these switches. */
   ships(t: EditorTools): boolean;
 }
 
 const always = () => true;
 
+type KindSpec = Omit<InsertKind, 'label' | 'paletteTitle'>;
+/**
+ * One word per entry on every surface (P8): the island's label is the tile's word (`+ Text` for an action), the
+ * palette's title is "Insert: <word>", with an ellipsis when something opens first (a gallery or a file picker).
+ */
+const kind = (k: KindSpec): InsertKind => ({
+  ...k,
+  label: k.act === 'action' ? `+ ${k.tile}` : k.tile,
+  paletteTitle: `Insert: ${k.tile}${k.id === 'text' ? '' : '…'}`,
+});
+
 /** In volunteer frequency order: text, pictures, video first [C §3]; WordArt after Table [C §4]. */
 export const INSERT_KINDS: readonly InsertKind[] = [
-  {
+  kind({
     id: 'text',
-    label: '+ Text',
     tile: 'Text',
-    paletteTitle: 'Insert: Text',
     icon: 'fileText',
     act: 'action',
     title: 'Add text box',
     ships: always,
-  },
-  {
+  }),
+  kind({
     id: 'image',
-    label: '+ Image',
     tile: 'Image',
-    paletteTitle: 'Insert: Image…',
     icon: 'image',
     act: 'action',
     title: 'Add a picture',
     ships: always,
-  },
-  {
+  }),
+  kind({
     id: 'video',
-    label: '+ Video',
     tile: 'Video',
-    paletteTitle: 'Insert: Video…',
     icon: 'video',
     act: 'action',
     title: 'Add a video that plays in the slide',
     ships: always,
-  },
-  {
+  }),
+  kind({
     id: 'shape',
-    label: 'Shape',
     tile: 'Shape',
-    paletteTitle: 'Insert: Shape…',
     icon: 'star',
     act: 'gallery',
     title: 'Insert a shape',
     ships: always,
-  },
-  {
+  }),
+  kind({
     id: 'line',
-    label: 'Line/Arrow',
     tile: 'Line/Arrow',
-    paletteTitle: 'Insert: Line or arrow…',
     icon: 'arrowDown',
     act: 'gallery',
     title: 'Insert a line or an arrow',
+    keywords: 'line or arrow',
     ships: (t) => t.shapes,
-  },
-  {
+  }),
+  kind({
     id: 'table',
-    label: 'Table',
     tile: 'Table',
-    paletteTitle: 'Insert: Table…',
     icon: 'grid',
     act: 'gallery',
     title: 'Insert a table',
     ships: always,
-  },
-  {
+  }),
+  kind({
     id: 'wordart',
-    label: 'WordArt',
     tile: 'WordArt',
-    paletteTitle: 'Insert: WordArt…',
     icon: 'font',
     act: 'gallery',
     title: 'Insert WordArt',
     ships: (t) => t.wordart,
-  },
-  {
+  }),
+  kind({
     id: 'progress',
-    label: 'Progress',
     tile: 'Progress',
-    paletteTitle: 'Insert: Progress bar…',
     icon: 'activity',
     act: 'gallery',
     title: 'Insert a progress bar',
+    keywords: 'progress bar goal thermometer',
     ships: (t) => t.shapes,
-  },
+  }),
 ];
 
 /** The entries that ship with `t`, in order: what every surface lists. */
@@ -153,6 +152,12 @@ export function islandFold(
   return { shown: Math.max(pinned, k), more: true };
 }
 
+/**
+ * The one line shown on a slide kept as a file (§2.5), in the editor's words for it (fileForm.ts, owner E4: a
+ * "detailed slide", never "slide file").
+ */
+export const FILE_FORM_INSERT_REASON = 'This detailed slide is kept whole: add a slide to place objects.';
+
 /** Why the insert entries are disabled now (shown as their reason), or undefined. */
 export function insertBlocked(at: {
   readOnly: boolean;
@@ -160,7 +165,7 @@ export function insertBlocked(at: {
 }): string | undefined {
   if (at.readOnly) return 'Editing is locked while this presentation is live';
   if (!at.slide) return 'Choose a slide first';
-  if (at.slide.prerender?.file) return 'This slide is a file; add a slide to place objects';
+  if (at.slide.prerender?.file) return FILE_FORM_INSERT_REASON;
   return undefined;
 }
 
