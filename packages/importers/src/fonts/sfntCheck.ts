@@ -73,7 +73,15 @@ function decodeName(raw: Uint8Array, platform: number): string {
   return latin1(raw, 0, raw.length);
 }
 
-/** name table: id → best string (Windows English first, then Windows, Unicode, Mac English), as the hub reads it. */
+/** The name ids the read-back looks at: the typographic family (16), else the family (1). */
+const FAMILY_IDS: ReadonlySet<number> = new Set([1, 16]);
+
+/**
+ * name table: id → best string (Windows English first, then Windows, Unicode, Mac English), as the hub reads it, for
+ * the family ids only. Every record's fields are read (a record past the table throws as the hub's reader throws), but
+ * only a family record's string is decoded: a hostile table of thousands of records at one 64 KiB string would
+ * otherwise be decoded thousands of times (C4 deepen: 5,000 records took 1.4 s and 10,000 took 6.4 s and 1 GB).
+ */
 function readNames(name: Uint8Array): Map<number, string> {
   const count = u16(name, 2);
   if (count > FONT_LIMITS.maxNameRecords) throw new Error(`font name table has ${count} records`);
@@ -86,6 +94,7 @@ function readNames(name: Uint8Array): Map<number, string> {
     const id = u16(name, r + 6);
     const len = u16(name, r + 8);
     const off = u16(name, r + 10);
+    if (!FAMILY_IDS.has(id)) continue;
     const score =
       platform === 3 && lang === 0x409
         ? 4

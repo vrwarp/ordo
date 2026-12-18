@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { readZip } from '@ordo/importers/zip.ts';
 import { FONT_LIMITS as SHARED_LIMITS, readBack } from '@ordo/importers/fonts/sfntCheck.ts';
+import { nameBomb, sfntOf, withNameTable } from '@ordo/importers/fonts/hostile.test-util.ts';
 import { describe, expect, it } from 'vitest';
 import { eotTask } from '../src/fonts/eot.ts';
 import { FONT_LIMITS, metricTables, readFontFace } from '../src/fonts/sfnt.ts';
@@ -172,6 +173,26 @@ describe('readBack: the pure read-back check equals the Node reader (C4)', () =>
       expect(throws).toBeGreaterThan(1_000);
     },
     300_000,
+  );
+
+  it.skipIf(!existsSync(MONO))(
+    'name-table bombs (C4 deepen: only the family records are decoded): the same family, the same throws',
+    () => {
+      const mono = new Uint8Array(readFileSync(MONO));
+      const cases: [string, Uint8Array][] = [
+        ['alone', sfntOf([{ tag: 'name', data: nameBomb(40, 60_000) }])],
+        ['in a face', withNameTable(mono, nameBomb(40, 60_000))],
+        ['records past the table', sfntOf([{ tag: 'name', data: nameBomb(40, 60_000).subarray(0, 300) }])],
+        [
+          'strings past the table',
+          sfntOf([{ tag: 'name', data: nameBomb(40, 60_000).subarray(0, 6 + 40 * 12 + 9) }]),
+        ],
+      ];
+      for (const [what, ttf] of cases) expect(shared(ttf), what).toBe(node(ttf));
+      expect(shared(cases[0]![1])).toMatch(/^ok:ABCD/);
+      expect(shared(cases[2]![1])).toBe('throws');
+      mutate(cases[1]![1], 50, 4242, (m, what) => expect(shared(m), `bomb ${what}`).toBe(node(m)));
+    },
   );
 
   it('a hand-made name table: Mac latin1 bytes 0x80-0x9F decode per byte (not windows-1252)', () => {
