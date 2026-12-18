@@ -2,13 +2,15 @@
  * Deepen round 1, track E: the editor canvas draws a turned object in its node unturned and turns the drawing, while
  * every drawer casts an outer shadow in device px after the turn (on the screens it falls down right on the slide
  * whatever the turn). `inNodeFrame` turns the shadow back by the box's rotation, so the canvas's turn puts it where
- * the screens do (e2e/editor-effects-deep.spec.ts probes the pixels; the editor cast it down left at 90°). Nothing
+ * the screens do (e2e/editor-effects-deep.spec.ts probes the pixels; the editor cast it down left at 90°), and only
+ * where the node draws into its cache: a node drawn live is drawn on a turned context (`turnedContext`). Nothing
  * else changes: the same object for an unturned object, one without a shadow or a text; equal objects by identity
  * (memoised), so a node's cache is not made again.
  */
 import type { SlideObject } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { inNodeFrame } from '../src/views/editor/effects.ts';
+import { turnedContext } from '../src/views/editor/SlideCanvas.tsx';
 
 const shadow = { dx: 8, dy: 8, blur: 18, color: { r: 0, g: 0, b: 0, a: 0.7 } };
 const pic = (rotation: number, over: object = {}) =>
@@ -80,5 +82,31 @@ describe('inNodeFrame: a turned object casts its shadow on the slide axes', () =
     const o = pic(90);
     expect(inNodeFrame(o)).toBe(inNodeFrame(o));
     expect(inNodeFrame(o)).not.toBe(o);
+  });
+});
+
+describe('turnedContext: a node drawn live is drawn turned; one drawn into its cache is not', () => {
+  const ctx = (deg: number, k = 1.5) => {
+    const t = (deg * Math.PI) / 180;
+    const m = {
+      a: k * Math.cos(t),
+      b: k * Math.sin(t),
+      c: -k * Math.sin(t),
+      d: k * Math.cos(t),
+      e: 40,
+      f: 7,
+    };
+    return { getTransform: () => m as unknown as DOMMatrix };
+  };
+  it('live: the context carries the turn (any scale and offset)', () => {
+    for (const deg of [90, 30, -45, 270, 405]) expect(turnedContext(ctx(deg), deg)).toBe(true);
+  });
+  it('cache: the context is unturned', () => {
+    for (const deg of [90, 30, -45, 270]) expect(turnedContext(ctx(0), deg)).toBe(false);
+  });
+  it('an unturned object, or a context that cannot tell, is not turned', () => {
+    expect(turnedContext(ctx(0), 0)).toBe(false);
+    expect(turnedContext(ctx(360), 360)).toBe(false);
+    expect(turnedContext({}, 90)).toBe(false);
   });
 });

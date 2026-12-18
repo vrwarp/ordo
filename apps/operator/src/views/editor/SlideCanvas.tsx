@@ -477,6 +477,18 @@ function local(box: Box): Box {
   return { x: 0, y: 0, w: box.w, h: box.h, rotation: 0 };
 }
 
+/**
+ * Whether `ctx` draws turned by `deg` (a node drawn live on the layer) rather than unturned (into its cache), read
+ * from its transform's angle; false where it cannot tell (no `getTransform`).
+ */
+export function turnedContext(ctx: { getTransform?: () => DOMMatrix }, deg: number): boolean {
+  if (!(Math.abs(deg % 360) > 0.01) || typeof ctx.getTransform !== 'function') return false;
+  const m = ctx.getTransform();
+  const at = (Math.atan2(m.b, m.a) * 180) / Math.PI;
+  const off = ((((at - deg) % 360) + 540) % 360) - 180;
+  return Math.abs(off) < 1;
+}
+
 /** The ▶ badge of an object that plays a video in its box (design/27 §7.4), in its bottom-left corner. */
 export function drawPlayBadge(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const r = Math.max(8, Math.min(40, Math.min(w, h) * 0.12));
@@ -615,7 +627,7 @@ function ObjectNode(props: {
   const { o, tick, on } = props;
   const b = o.box;
   const node = useRef<Konva.Shape | null>(null);
-  // A turned object's shadows as its node draws them (`inNodeFrame`; with E's switch off, 0.14.0's drawing).
+  // A turned object's shadow as its node's cache draws it (`inNodeFrame`; with E's switch off, 0.14.0's drawing).
   const fx = useEditorTools().effects;
   const fo = fx ? inNodeFrame(o) : o;
   const fd = fx && props.drawAs ? inNodeFrame(props.drawAs) : props.drawAs;
@@ -663,7 +675,12 @@ function ObjectNode(props: {
         const ctx = context._context as CanvasRenderingContext2D;
         readGeomOf(o);
         loadDrawerOf(o);
-        const d = fd ?? fo;
+        // Into the node's cache (unturned: the canvas turns the bitmap) the shadow is turned back; drawn live (no
+        // cache rect: an effect whose reach the renderer does not bound) the context is turned already and the
+        // drawers cast it on the slide's axes themselves.
+        const cached = !turnedContext(ctx, b.rotation ?? 0);
+        const so = cached ? fo : o;
+        const d = (cached ? fd : props.drawAs) ?? so;
         if (o.type === 'text') {
           // B3 WordArt: a warped text is drawn flat while its words are edited (the caret follows the flat layout).
           const t = textCanvas(flatWhileEditing(o, !!props.isEditingInline), tick, props.density);
@@ -683,7 +700,7 @@ function ObjectNode(props: {
               o.radius,
               o.crop,
               undefined,
-              d.type === 'image' ? d : fo.type === 'image' ? fo : o,
+              d.type === 'image' ? d : so.type === 'image' ? so : o,
             );
           else {
             ctx.fillStyle = '#333';

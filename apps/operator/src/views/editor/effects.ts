@@ -375,9 +375,11 @@ function unturn(s: Shadow, deg: number): Shadow {
  * origin and the canvas turns the drawing (Konva `rotation`), while the drawers offset an outer shadow in device px,
  * after the turn (`effects.ts` `effectLayout`): on the screens a shadow falls down right on the slide whatever the
  * turn, and in the editor it turned with the object (a picture turned 90° cast it down left). So the node draws the
- * shadow turned back by the box's rotation, and the canvas's turn puts it where the screens do. Measured unchanged:
- * the inner shadow (already cast on the slide's axes in the editor, as on the screens), the reflection and the soft
- * edge (in the box's own frame on both) and the glow (round). The same object (by identity) for an unturned object
+ * shadow turned back by the box's rotation, and the canvas's turn puts it where the screens do. Only for a node drawn
+ * into its cache (SlideCanvas `turnedContext`): a node drawn live (no cache rect, e.g. an inner shadow or a
+ * reflection, whose reach the renderer does not bound) is drawn on a turned context, where the drawers already cast
+ * it on the slide's axes. Unchanged: the inner shadow (live, on the slide's axes), the reflection and the soft edge
+ * (in the box's own frame on both) and the glow (round). The same object (by identity) for an unturned object
  * or one with no shadow, and memoised per object, so a node's cache is not made again for an equal drawing.
  */
 export function inNodeFrame<T extends SlideObject>(o: T): T {

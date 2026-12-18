@@ -450,3 +450,149 @@ test('§4.10 timings: picture soft edge and inner shadow updates, flat slider an
   expect(pct([...soft1, ...soft2], 0.95)).toBeLessThanOrEqual(100);
   expect(pct(innerMs, 0.95)).toBeLessThanOrEqual(100);
 });
+
+/** The slide's thumbnail (the renderer's drawing, with the turns) as RGBA at its own size. */
+async function thumbPixels(page: Page): Promise<{ width: number; height: number; data: number[] }> {
+  return page.evaluate(() => {
+    const img = document.querySelector<HTMLImageElement>('.ed-slide-thumb-wrap img');
+    if (!img?.complete || !img.naturalWidth) throw new Error('no thumbnail');
+    const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+    const x = c.getContext('2d')!;
+    x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height);
+    return { width: d.width, height: d.height, data: [...d.data] };
+  });
+}
+
+/** The editor canvas's slide area scaled to `w` x `h` (area average), as RGBA. */
+async function canvasPixels(page: Page, w: number, h: number) {
+  const a = await canvasPoint(page, 0, 0);
+  const b = await canvasPoint(page, 1920, 1080);
+  const shot = decodePng(
+    await page.screenshot({ clip: { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y } }),
+  );
+  const out = new Float64Array(w * h * 3);
+  const n = new Float64Array(w * h);
+  for (let y = 0; y < shot.height; y++)
+    for (let x = 0; x < shot.width; x++) {
+      const i =
+        Math.min(h - 1, Math.floor((y * h) / shot.height)) * w +
+        Math.min(w - 1, Math.floor((x * w) / shot.width));
+      const k = (y * shot.width + x) * 4;
+      for (let c = 0; c < 3; c++) out[i * 3 + c] = out[i * 3 + c]! + shot.data[k + c]!;
+      n[i] = n[i]! + 1;
+    }
+  return (i: number, c: number) => out[i * 3 + c]! / Math.max(1, n[i]!);
+}
+
+test('cropped, masked and turned pictures with effects: the editor draws them as the renderer does', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const a = await hubApi(PORT);
+  const png = join(OUT, 'pattern.png');
+  ffmpeg(['-y', '-f', 'lavfi', '-i', 'testsrc2=s=800x600', '-frames:v', '1', png]);
+  const m = await uploadMedia(a, png, 'image/png');
+  const shadow = { dx: 30, dy: 30, blur: 8, color: { r: 255, g: 255, b: 255, a: 0.9 } };
+  const reflection = { stA: 0.6, stPos: 0, endA: 0, endPos: 0.6, blur: 1, dist: 10 };
+  const p = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Cropped and masked',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            {
+              id: 's1',
+              objects: [
+                {
+                  id: 'cropped',
+                  type: 'image',
+                  box: { x: 120, y: 120, w: 480, h: 360, rotation: 20 },
+                  mediaId: m.id,
+                  fit: 'cover',
+                  crop: { l: 0.2, t: 0.1, r: 0.1, b: 0.2 },
+                  shadow,
+                  softEdge: 20,
+                  reflection,
+                },
+                {
+                  id: 'masked',
+                  type: 'image',
+                  box: { x: 760, y: 160, w: 420, h: 420, rotation: -30 },
+                  mediaId: m.id,
+                  fit: 'cover',
+                  mask: { preset: 'ellipse' },
+                  shadow,
+                  softEdge: 16,
+                  innerShadow: { dx: 20, dy: 20, blur: 10, color: { r: 0, g: 0, b: 0, a: 0.9 } },
+                },
+                {
+                  id: 'both',
+                  type: 'image',
+                  box: { x: 1320, y: 140, w: 480, h: 320, rotation: 90 },
+                  mediaId: m.id,
+                  fit: 'cover',
+                  crop: { l: 0, t: 0.25, r: 0.25, b: 0 },
+                  mask: { preset: 'roundRect', adj: [['adj', 30_000]] },
+                  shadow,
+                  reflection,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openEditor(page, PORT, p.id);
+  await frames(page);
+  await blur(page);
+  await expect
+    .poll(async () => (await thumbPixels(page).catch(() => undefined))?.width ?? 0)
+    .toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/cropped-masked.png` });
+  const t = await thumbPixels(page);
+  const ed = await canvasPixels(page, t.width, t.height);
+  // The renderer's picture beside the editor's, for a reader of a failure.
+  const thumbPng = await page.evaluate(async () => {
+    const img = document.querySelector<HTMLImageElement>('.ed-slide-thumb-wrap img')!;
+    const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+    c.getContext('2d')!.drawImage(img, 0, 0);
+    const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+    return [...b];
+  });
+  writeFileSync(`${OUT}/cropped-masked-thumb.png`, Buffer.from(thumbPng));
+  // Cells of 16 x 16 thumbnail px: each cell's mean of the three channels, editor against renderer.
+  const cell = 16;
+  let worst = 0;
+  let sum = 0;
+  let cells = 0;
+  for (let cy = 0; cy + cell <= t.height; cy += cell)
+    for (let cx = 0; cx + cell <= t.width; cx += cell) {
+      let d = 0;
+      for (let y = cy; y < cy + cell; y++)
+        for (let x = cx; x < cx + cell; x++) {
+          const i = y * t.width + x;
+          for (let c = 0; c < 3; c++) d += ed(i, c) - t.data[i * 4 + c]!;
+        }
+      const md = Math.abs(d / (cell * cell * 3));
+      worst = Math.max(worst, md);
+      sum += md;
+      cells++;
+    }
+  const result = {
+    cells,
+    meanDiff: Math.round((sum / cells) * 10) / 10,
+    worstCell: Math.round(worst * 10) / 10,
+  };
+  test.info().annotations.push({ type: 'editor vs renderer', description: JSON.stringify(result) });
+  writeFileSync(`${OUT}/cropped-masked.json`, `${JSON.stringify(result)}\n`);
+  expect(result.meanDiff).toBeLessThan(4);
+  expect(result.worstCell).toBeLessThan(20);
+});
