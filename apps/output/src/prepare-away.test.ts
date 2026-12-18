@@ -241,6 +241,28 @@ describe('the prepare worker (PrepareServer)', () => {
     ]);
   });
 
+  it('deepen 1: a cancel that lands after the answer, before the worker moves on, is not answered a second time', async () => {
+    for (const fail of [false, true]) {
+      const { s, posted, flush } = server(2);
+      if (fail)
+        s.deps.steps = function* () {
+          yield;
+          throw new Error('band');
+        };
+      const post = s.deps.post;
+      s.deps.post = (m, transfer) => {
+        post(m, transfer);
+        // The asset worker's cancel crosses the answer on the channel.
+        if (m.id === 1 && !(m as { why?: string }).why?.startsWith('cancel'))
+          s.onMessage({ t: 'cancel', id: 1 });
+      };
+      s.onMessage({ t: 'size', w: 3840, h: 2160 });
+      s.onMessage(req(1));
+      await flush();
+      expect(posted.map((p) => [p.m.id, p.m.ok])).toEqual([[1, !fail]]);
+    }
+  });
+
   it('a decode or band that throws answers ok:false (the asset thread prepares it), and the queue goes on', async () => {
     const { s, posted, flush } = server();
     const decode = s.deps.decode;
@@ -315,6 +337,59 @@ describe('the asset worker’s client (AwayClient)', () => {
       expect(c.stats).toMatchObject({ fallback: 1, timeouts: 1 });
       expect(c.usable).toBe(false);
       expect(c.request(Promise.resolve(blob()), BIG)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('deepen 1: a busy worker is not taken as dead: while it answers requests in turn, those queued behind wait on', async () => {
+    // Three 3840 requests at once: the worker runs one at a time, each 1.5 s on a loaded 2-CPU machine. The third is
+    // answered 4.5 s after it was sent; the worker answered every 1.5 s meanwhile, so it was never silent for 2 s.
+    vi.useFakeTimers();
+    try {
+      const { c, sent } = client();
+      const jobs = [0, 1, 2].map(() => c.request(Promise.resolve(blob()), BIG)!);
+      await vi.advanceTimersByTimeAsync(0);
+      const ids = sent.filter((s) => s.m.t === 'prepare').map((s) => (s.m as { id: number }).id);
+      expect(ids).toHaveLength(3);
+      const made: Bmp[] = [];
+      for (const id of ids) {
+        await vi.advanceTimersByTimeAsync(1_500);
+        const b = new Bmp(3840, 2160);
+        made.push(b);
+        c.onMessage({ t: 'prepared', id, ok: true, bitmap: b as unknown as ImageBitmap });
+      }
+      for (const [i, j] of jobs.entries()) expect(await j.done).toBe(made[i]);
+      expect(c.stats).toMatchObject({ sent: 3, done: 3, fallback: 0, timeouts: 0 });
+      expect(c.usable).toBe(true);
+      expect(made.some((b) => b.closed)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('deepen 1: silence is still death: 2 s with no answer to any request falls every waiting one back', async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, sent } = client();
+      const jobs = [0, 1].map(() => c.request(Promise.resolve(blob()), BIG)!);
+      await vi.advanceTimersByTimeAsync(0);
+      const ids = sent.filter((s) => s.m.t === 'prepare').map((s) => (s.m as { id: number }).id);
+      await vi.advanceTimersByTimeAsync(1_000);
+      c.onMessage({
+        t: 'prepared',
+        id: ids[0]!,
+        ok: true,
+        bitmap: new Bmp(3840, 2160) as unknown as ImageBitmap,
+      });
+      // An unknown id is no sign of life for this client's requests.
+      await vi.advanceTimersByTimeAsync(1_999);
+      c.onMessage({ t: 'prepared', id: 999, ok: false, why: 'x' });
+      expect(c.usable).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await jobs[1]!.done).toBeUndefined();
+      expect(c.stats).toMatchObject({ done: 1, fallback: 1, timeouts: 1 });
+      expect(c.usable).toBe(false);
     } finally {
       vi.useRealTimers();
     }

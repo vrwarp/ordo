@@ -264,7 +264,10 @@ const RECORDED = {
   // (fonts.ts `outlineAsks`, `outlinesRead`) and bake.ts draws a second time when a draw asked. Only the outline painter
   // asks (WARP_OUTLINE_ON, off): off, the bake draws once, as before, and no pixel moves. On, a picture under the
   // outline key (warpDraw 2) is now the outline-drawn one, the picture that key promised.
-  digest: '742526aa46b8ca6ce29a42dff7f8feea6409fc1195a9e238fbd096e50bab9bcd',
+  // Deepen 1 H (same pixels, PRERENDER_VERSION unchanged): the glyf reader is installed by the warp painter's glue
+  // (text/warp.ts `useOutlineReader`) instead of imported by fonts.ts, so only builds with the painter hold it. Only the
+  // painter asks for outlines, after its glue is loaded; the same reader reads the same faces.
+  digest: '613b0fe670cee1afd16c3f05f6b7fab88ad7e80713f70d48578626501ccdea43',
 };
 
 /** The source without comments and layout. */

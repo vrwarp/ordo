@@ -217,6 +217,43 @@ describe('bundle report: the compact first load', () => {
     ]);
   });
 
+  it('a precached lazy chunk that holds the glyph outline reader (warp code) is a violation (deepen 1, H)', () => {
+    const files = tree('console.log(1);', {
+      'sw.js': sw(['assets/index-AAAAAAAA.js', 'assets/glyf-IIIIIIII.js', 'index.html']),
+      'assets/glyf-IIIIIIII.js': 'export const g = 1;',
+      'assets/glyf-IIIIIIII.js.map': map(
+        '../../../../packages/renderer/src/text/sfnt/reader.ts',
+        '../../../../packages/renderer/src/text/sfnt/glyf.ts',
+      ),
+    });
+    const { report, status } = run(fakeRoot(files, BASE), '--check');
+    expect(report.operator.compact.violations).toEqual([
+      'glyf-IIIIIIII.js: packages/renderer/src/text/sfnt/glyf.ts (packages/renderer/src/text/sfnt/glyf.ts)',
+    ]);
+    expect(status).toBe(1);
+  });
+
+  it('a compact worker whose own file holds warp code is a violation; the geometry it may hold is not', () => {
+    const files = tree('console.log(1);', {
+      'sw.js': sw(['assets/thumb.worker-JJJJJJJJ.js', 'index.html']),
+      'assets/thumb.worker-JJJJJJJJ.js': 'x',
+      'assets/thumb.worker-JJJJJJJJ.js.map': map(
+        '../../../../packages/renderer/src/geom/presets.gen.ts',
+        '../../../../packages/renderer/src/text/warp-core.ts',
+      ),
+    });
+    const { report } = run(fakeRoot(files, BASE));
+    expect(report.operator.compact.violations).toEqual([
+      'thumb.worker-JJJJJJJJ.js: the worker holds warp code packages/renderer/src/text/warp-core.ts',
+    ]);
+    const clean = tree('console.log(1);', {
+      'sw.js': sw(['assets/thumb.worker-JJJJJJJJ.js', 'index.html']),
+      'assets/thumb.worker-JJJJJJJJ.js': 'x',
+      'assets/thumb.worker-JJJJJJJJ.js.map': map('../../../../packages/renderer/src/geom/presets.gen.ts'),
+    });
+    expect(run(fakeRoot(clean, BASE)).report.operator.compact.violations).toEqual([]);
+  });
+
   it('--check fails over 600,000 B gzip and passes under it', () => {
     const big = fakeRoot(tree(randomBytes(610_000)), BASE);
     const over = run(big, '--check');
@@ -427,6 +464,45 @@ describe('bundle report: the warp code built once', () => {
       'the warp core module packages/renderer/src/text/warp-core.ts is built outside the preset table’s file: warp-AAAAAAAA.js, warp-BBBBBBBB.js',
     ]);
     expect(status).toBe(1);
+  });
+
+  it('the glyph outline reader (warp code, C3 X2b) in two files is a violation; in one self-contained file, none (deepen 1, H)', () => {
+    const GLYF = '../../../../packages/renderer/src/text/sfnt/glyf.ts';
+    const two = fakeRoot(
+      tree('console.log(1);', {
+        'assets/glyf-GGGGGGGG.js': 'export function outlineFace(){}',
+        'assets/glyf-GGGGGGGG.js.map': map(GLYF),
+        'assets/warp-AAAAAAAA.js': 'import{a}from"./AAAAAAAA.js";function outlineFace(){}',
+        'assets/warp-AAAAAAAA.js.map': map('../../../../packages/renderer/src/text/warp.ts', GLYF),
+      }),
+      BASE,
+    );
+    const r = run(two, '--check');
+    expect(r.report.operator.warpViolations).toEqual([
+      'the glyph outline reader is built 2 times: glyf-GGGGGGGG.js, warp-AAAAAAAA.js',
+      'warp-AAAAAAAA.js: the glyph outline reader imports ./AAAAAAAA.js',
+    ]);
+    expect(r.status).toBe(1);
+    const once = fakeRoot(
+      tree('console.log(1);', {
+        'assets/glyf-GGGGGGGG.js': 'export function outlineFace(){}',
+        'assets/glyf-GGGGGGGG.js.map': map(GLYF),
+        'assets/warp-AAAAAAAA.js': 'import{a}from"./AAAAAAAA.js";const l=()=>import("./glyf-GGGGGGGG.js");',
+        'assets/warp-AAAAAAAA.js.map': map('../../../../packages/renderer/src/text/warp.ts'),
+      }),
+      BASE,
+    );
+    expect(run(once, '--check').report.operator.warpViolations).toEqual([]);
+    const importing = fakeRoot(
+      tree('console.log(1);', {
+        'assets/glyf-GGGGGGGG.js': 'import{a}from"./index-AAAAAAAA.js";export function outlineFace(){}',
+        'assets/glyf-GGGGGGGG.js.map': map(GLYF),
+      }),
+      BASE,
+    );
+    expect(run(importing, '--check').report.operator.warpViolations).toEqual([
+      'glyf-GGGGGGGG.js: the glyph outline reader imports ./index-AAAAAAAA.js',
+    ]);
   });
 
   it('a build with no warp code (no preset table) has no violation', () => {

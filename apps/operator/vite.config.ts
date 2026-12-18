@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { createLogger, defineConfig, type Logger, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { allFiles, compactFiles, type SetBundle } from './src/sw/sets.ts';
 import { swSource } from './src/sw/template.ts';
@@ -38,6 +38,13 @@ const WARP_CORE = [
   'text/warp-outline.ts',
 ];
 
+/**
+ * The TrueType glyph outline reader (C3 X2b), loaded only by the warp painter's glue (deepen 1, H): its own `glyf`
+ * chunk in every build with the painter (the page build had inlined it into its warp glue, so page and workers each
+ * held a copy). Its sfnt reader and cmap follow it as its dependencies.
+ */
+const GLYF_READER = 'text/sfnt/glyf.ts';
+
 /** Whether a module id (any OS) is the renderer module `m` (a path under packages/renderer/src). */
 const isRenderer = (id: string, m: string) => id.replaceAll('\\', '/').endsWith(`packages/renderer/src/${m}`);
 
@@ -46,6 +53,7 @@ const isRenderer = (id: string, m: string) => id.replaceAll('\\', '/').endsWith(
  * its own Rollup build). Self-contained, the chunk has the same bytes in each, so Vite writes it once and sw.js
  * precaches it once: 0.14.0 built the warp code three times (editor page, bake worker, desktop thumbnails).
  * tools/bundle-report.mjs --check fails if the warp code is built twice or the core imports another chunk.
+ * The glyph outline reader gets the chunk `glyf` the same way (GLYF_READER).
  * A build whose graph has no warp painter (text/warp.ts) names no chunk: there the preset table is only reached
  * through a barrel and tree-shaken, and a named chunk would be an empty file in the precache.
  */
@@ -53,29 +61,62 @@ export function manualChunks(
   id: string,
   meta?: { getModuleIds(): IterableIterator<string> },
 ): string | undefined {
-  if (!WARP_CORE.some((m) => isRenderer(id, m))) return undefined;
+  const core = WARP_CORE.some((m) => isRenderer(id, m));
+  const reader = isRenderer(id, GLYF_READER);
+  if (!core && !reader) return undefined;
   if (meta && ![...meta.getModuleIds()].some((m) => isRenderer(m, 'text/warp.ts'))) return undefined;
-  return 'warpcore';
+  return core ? 'warpcore' : 'glyf';
 }
 
 /**
  * A worker build writes its source maps' paths one `../` short (its maps are placed as if in dist/, its chunks are
- * in dist/assets). Harmless for a worker's own files, but the warp core's map must equal the page build's, or Vite
- * warns that the worker's map "overwrites a previously emitted file": the warp core's map gets the page's paths.
+ * in dist/assets, as the page build's are). A chunk built by the page and by a worker (the warp core, track H; X's
+ * glyf reader) then had two maps under one name, and Vite warned that the worker's map "overwrites a previously
+ * emitted file". Every worker map gets the page's paths (deepen 1: before, only the warp core's did, and every other
+ * worker map pointed one folder above the sources).
  * (Rollup passes the map's path with the hash still a placeholder: `warpcore-!~{002}~.js.map`.)
  */
-export function warpcoreMapPath(relative: string, mapPath: string): string {
-  return /(?:^|[\\/])warpcore-[^\\/]+\.js\.map$/.test(mapPath) ? `../${relative}` : relative;
+export function workerMapPath(relative: string, _mapPath: string): string {
+  return `../${relative}`;
+}
+
+/** Vite's warning that two builds wrote different bytes under one file name (vite worker.ts `saveAsset`). */
+const OVERWRITES = /The emitted file "([^"]+)" overwrites a previously emitted file/;
+
+/**
+ * The build's logger (deepen 1, H D5): Vite's "overwrites a previously emitted file" fails the build instead of
+ * scrolling by (the copies differ, so the file the app loads is whichever build came last). Everything else is
+ * logged as before.
+ */
+export function strictLogger(base: Logger = createLogger()): Logger {
+  return {
+    ...base,
+    get hasWarned() {
+      return base.hasWarned;
+    },
+    set hasWarned(v: boolean) {
+      base.hasWarned = v;
+    },
+    warn: function strictWarn(msg, opts) {
+      const m = OVERWRITES.exec(msg);
+      if (m)
+        throw new Error(
+          `build: two Rollup builds emitted ${m[1]} with different contents (a chunk shared by the page and worker builds must be identical in each)`,
+        );
+      base.warn(msg, opts);
+    },
+  };
 }
 
 export default defineConfig({
   base: './',
   // The GitHub Pages demo build (apps/demo) sets ORDO_DEMO=1: no hub socket, a service worker hub.
   define: { __ORDO_DEMO__: JSON.stringify(process.env.ORDO_DEMO === '1') },
+  customLogger: strictLogger(),
   plugins: [react(), serviceWorker()],
   worker: {
     format: 'es',
-    rollupOptions: { output: { manualChunks, sourcemapPathTransform: warpcoreMapPath } },
+    rollupOptions: { output: { manualChunks, sourcemapPathTransform: workerMapPath } },
   },
   build: {
     target: 'es2022',

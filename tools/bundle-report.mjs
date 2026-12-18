@@ -30,7 +30,8 @@
  * gzip), `precache` (FILES_COMPACT of dist/sw.js: what a phone's service worker downloads), `chunks` (each
  * COMPACT_START chunk), `headroomGzip` (600,000 B minus the first load's gzip: what is left for the compact shell
  * and P1's views) and `violations` (a file of either set whose source map lists a COMPACT_FORBIDDEN source, or a
- * worker other than COMPACT_WORKERS; apps/operator/src/pageSets.ts). The operator's `initialViolations` are
+ * worker other than COMPACT_WORKERS, or one of those whose own file holds WARP_CODE; apps/operator/src/pageSets.ts).
+ * The operator's `initialViolations` are
  * its initial chunks whose source map lists an INITIAL_FORBIDDEN source (a page B2 moved out of the first load,
  * which a merge of small chunks could put back into the entry). Only file sizes are read: no build, no
  * network. Plain Node 22 (it strips the types of pageSets.ts), no dependencies.
@@ -45,6 +46,7 @@ import {
   forbiddenEntry,
   initialForbiddenEntry,
   normalizeSource,
+  WARP_CODE,
   workerName,
 } from '../apps/operator/src/pageSets.ts';
 
@@ -118,6 +120,9 @@ const WARP_CORE = [
   'packages/renderer/src/text/warp-outline.ts',
 ];
 
+/** The TrueType glyph outline reader only the warp painter loads (C3 X2b). */
+const GLYF_READER = 'packages/renderer/src/text/sfnt/glyf.ts';
+
 /** Every chunk a built file names: static, bare and dynamic imports and re-exports of a relative path. */
 function anyImports(code) {
   return [...code.matchAll(/(?:\bimport|\bfrom)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)].map((m) => m[1]);
@@ -136,6 +141,14 @@ function warpViolations(assets, js) {
   for (const f of tables)
     for (const i of anyImports(readFileSync(join(assets, f), 'utf8')))
       out.push(`${f}: the warp core imports ${i}`);
+  // The glyph outline reader (C3 X2b; deepen 1, H): built once and self-contained too, one `glyf` chunk in the page
+  // and in each worker build with the painter (vite.config.ts manualChunks), the same bytes in each.
+  const readers = js.filter((f) => lists(f, GLYF_READER)).sort();
+  if (readers.length > 1)
+    out.push(`the glyph outline reader is built ${readers.length} times: ${readers.join(', ')}`);
+  for (const f of readers)
+    for (const i of new Set(anyImports(readFileSync(join(assets, f), 'utf8'))))
+      out.push(`${f}: the glyph outline reader imports ${i}`);
   for (const src of WARP_CORE) {
     const elsewhere = js.filter((f) => !tables.includes(f) && lists(f, src)).sort();
     if (elsewhere.length)
@@ -241,6 +254,12 @@ function reportApp(name) {
     const w = workerName(f);
     if (w) {
       if (!COMPACT_WORKERS.includes(w)) violations.push(`${f}: the worker ${w}`);
+      // A phone's worker may hold the preset geometry (it draws shapes), never the warp code (deepen 1, H).
+      else
+        for (const s of sourcesOf(assets, f)) {
+          const n = normalizeSource(s);
+          if (WARP_CODE.includes(n)) violations.push(`${f}: the worker holds warp code ${n}`);
+        }
       return;
     }
     for (const s of sourcesOf(assets, f)) {

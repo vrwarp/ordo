@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import config, { warpcoreMapPath } from '../vite.config.ts';
+import config, { strictLogger, workerMapPath } from '../vite.config.ts';
 
 /*
  * The operator build merges small shared chunks (B2 lazy, deepen 2). The first-load split (T0) left ten tiny
@@ -66,13 +66,71 @@ describe('the warp core chunk', () => {
     expect(call(table, [table, painter])).toBe('warpcore');
   });
 
-  it('gives the worker builds’ warp core map the page build’s paths (else Vite warns it overwrites the page’s)', () => {
+  it('puts the glyph outline reader in its own `glyf` chunk where the painter is, and nowhere else (deepen 1, H)', () => {
+    const glyf = '/home/u/ordo/packages/renderer/src/text/sfnt/glyf.ts';
+    // The page build inlined it into its warp glue (both page and workers then held it: 5.6 kB twice).
+    expect(call(glyf)).toBe('glyf');
+    expect(call('C:\\ordo\\packages\\renderer\\src\\text\\sfnt\\glyf.ts')).toBe('glyf');
+    // The sfnt reader is the importer's metrics code too (pptx-scene): it follows glyf only as its dependency.
+    expect(call('/home/u/ordo/packages/renderer/src/text/sfnt/reader.ts')).toBeUndefined();
+    expect(call(glyf, [glyf, '/home/u/ordo/packages/renderer/src/text/fonts.ts'])).toBeUndefined();
+  });
+
+  it('gives every worker build’s maps the page build’s paths (else a chunk built in both has two different maps)', () => {
     const worker = config.worker?.rollupOptions?.output;
-    expect(Array.isArray(worker) ? undefined : worker?.sourcemapPathTransform).toBe(warpcoreMapPath);
+    expect(Array.isArray(worker) ? undefined : worker?.sourcemapPathTransform).toBe(workerMapPath);
     const rel = '../../../packages/renderer/src/geom/textwarps.gen.ts';
-    expect(warpcoreMapPath(rel, '/r/apps/operator/assets/warpcore-!~{002}~.js.map')).toBe(`../${rel}`);
-    expect(warpcoreMapPath(rel, 'C:\\r\\assets\\warpcore-Ab_c-12.js.map')).toBe(`../${rel}`);
-    expect(warpcoreMapPath(rel, '/r/apps/operator/assets/bake.worker-!~{001}~.js.map')).toBe(rel);
-    expect(warpcoreMapPath(rel, '/r/apps/operator/assets/notwarpcore-!~{003}~.js.map')).toBe(rel);
+    expect(workerMapPath(rel, '/r/apps/operator/assets/warpcore-!~{002}~.js.map')).toBe(`../${rel}`);
+    expect(workerMapPath(rel, 'C:\\r\\assets\\warpcore-Ab_c-12.js.map')).toBe(`../${rel}`);
+    // Deepen 1 (H): X's glyf reader is a chunk of the page build and of three worker builds; its worker maps were
+    // one `../` short of the page's, and Vite warned "assets/glyf-*.js.map overwrites a previously emitted file".
+    // Every worker map lies in dist/assets, as the page's do: all get the page's paths.
+    const glyf = '../../../packages/renderer/src/text/sfnt/glyf.ts';
+    expect(workerMapPath(glyf, '/r/apps/operator/assets/glyf-!~{004}~.js.map')).toBe(`../${glyf}`);
+    expect(workerMapPath(rel, '/r/apps/operator/assets/bake.worker-!~{001}~.js.map')).toBe(`../${rel}`);
+  });
+});
+
+/*
+ * Deepen 1 (H, D5): a chunk two Rollup builds write under one name with different bytes (a map whose paths differ, a
+ * core that imports its host) is no longer a warning lost in the log: the build fails on it.
+ */
+describe('the build log', () => {
+  const sink = () => {
+    const seen: string[] = [];
+    const base = {
+      hasWarned: false,
+      info: (m: string) => void seen.push(`info ${m}`),
+      warn: (m: string) => void seen.push(`warn ${m}`),
+      warnOnce: (m: string) => void seen.push(`warnOnce ${m}`),
+      error: (m: string) => void seen.push(`error ${m}`),
+      clearScreen: () => undefined,
+      hasErrorLogged: () => false,
+    };
+    return { seen, base };
+  };
+
+  it('is the operator build’s logger', () => {
+    expect(config.customLogger?.warn.name).toBe('strictWarn');
+  });
+
+  it('fails the build when Vite says an emitted file overwrites another', () => {
+    const { seen, base } = sink();
+    const l = strictLogger(base);
+    expect(() =>
+      l.warn(
+        '\nThe emitted file "assets/glyf-CCmsxXOf.js.map" overwrites a previously emitted file of the same name.',
+      ),
+    ).toThrow(/glyf-CCmsxXOf\.js\.map/);
+    expect(seen).toEqual([]);
+  });
+
+  it('passes every other warning and message through', () => {
+    const { seen, base } = sink();
+    const l = strictLogger(base);
+    l.warn('chunk larger than 500 kB');
+    l.info('built in 20 s');
+    l.warnOnce('once');
+    expect(seen).toEqual(['warn chunk larger than 500 kB', 'info built in 20 s', 'warnOnce once']);
   });
 });
