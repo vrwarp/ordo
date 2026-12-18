@@ -18,14 +18,19 @@ import {
 } from './actions.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { CropControl } from './CropControl.tsx';
-import { ShapeShadowUnlessEffects } from './Effects.tsx';
 import { change, redo, setTextRange, stopInlineEditing, undo, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { composing, historyKey } from './editorKeys.ts';
 import { restoreFieldSelection } from './fieldSelection.ts';
 import { GroupNote, LockedNote, SelectionBox } from './GroupPanel.tsx';
 import { VideoPanel } from './MediaPanels.tsx';
-import { ShapeFillFields, ShapeGeometryField, ShapeLineFields, shapeName } from './ObjectShapeFields.tsx';
+import {
+  ShapeFillFields,
+  ShapeGeometryField,
+  ShapeLineFields,
+  ShapeShadowUnlessEffects,
+  shapeName,
+} from './ObjectShapeFields.tsx';
 import {
   OBJECT_SECTION_ORDER,
   type ObjectSection,
@@ -37,10 +42,9 @@ import { groupBox, isLocked } from './ops/group.ts';
 import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
-import { FlipButtons, ShapeGeometryEditor } from './ShapeTools.tsx';
 import { type AlignTo, alignedBox, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitMessage } from './textFit.ts';
-import { TextLookSection } from './TextLook.tsx';
+import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts.tsx';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
 

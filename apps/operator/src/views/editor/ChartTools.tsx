@@ -1,7 +1,6 @@
 import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
 import { type ClipboardEvent, type ReactNode, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { create } from 'zustand';
+import { openChartGrid } from './chartGrid.tsx';
 import { change } from './editorStore.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
@@ -41,11 +40,8 @@ import {
  * read against the live lock at the moment it runs (`lockedWrite`), merged per cell while typing.
  */
 
-/** Which chart's data grid is open (one at a time), by object id. */
-export const useChartGrid = create<{ openFor: string | undefined }>(() => ({ openFor: undefined }));
-export function openChartGrid(id: string | undefined): void {
-  useChartGrid.setState({ openFor: id });
-}
+// The grid's open state and its host are in the editor chunk (chartGrid.tsx); this module loads on first use.
+export { ChartDataHost, openChartGrid, useChartGrid } from './chartGrid.tsx';
 
 const DEFAULT_COLOURS: ChartColours = {
   fill: { r: 40, g: 90, b: 200, a: 1 },
@@ -413,32 +409,5 @@ export function ChartDataGrid({
         </table>
       </div>
     </div>
-  );
-}
-
-/**
- * The editor's host of the data grid: the chart whose grid is open, while it is on the slide shown; closes itself
- * when that chart is gone (another slide, deleted).
- */
-export function ChartDataHost({
-  slideId,
-  objects,
-  readOnly,
-}: {
-  slideId: string | undefined;
-  objects: readonly SlideObject[];
-  readOnly: boolean;
-}) {
-  const openFor = useChartGrid((s) => s.openFor);
-  const o = openFor ? objects.find((x) => x.id === openFor) : undefined;
-  if (!slideId || !o || o.type !== 'shape' || !o.chart || typeof document === 'undefined') return null;
-  return createPortal(
-    <ChartDataGrid
-      slideId={slideId}
-      o={o}
-      readOnly={readOnly || !!o.locked}
-      onClose={() => openChartGrid(undefined)}
-    />,
-    document.body,
   );
 }

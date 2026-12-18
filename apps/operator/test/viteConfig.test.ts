@@ -138,8 +138,9 @@ describe('the build log', () => {
 /*
  * Track K: the chart drawer is loaded per kind in the page build and in each worker build that draws (bake, thumbs),
  * so Rollup built its code once per build (four copies of 13.7 kB in the regular total). Its pure part (number formats
- * and layout, `chart/format.ts`, `chart/layout.ts`: no runtime import outside the pair) goes in one named chunk
- * `chartcore` that has the same bytes in every build, so Vite writes it once; the drawing glue stays per build.
+ * and layout, `chart/format.ts`, `chart/layout.ts`, and since deepen 2 (BND) the drawer `chart/draw.ts`, whose host
+ * readers come from the glue: no runtime import outside the set) goes in one named chunk `chartcore` that has the same
+ * bytes in every build, so Vite writes it once; only the glue (`chart/index.ts`, live and reach) stays per build.
  */
 describe('the chart core chunk', () => {
   const pageOutput = config.build?.rollupOptions?.output;
@@ -155,12 +156,9 @@ describe('the chart core chunk', () => {
     expect(call(`${root}/chart/format.ts`)).toBe('chartcore');
     expect(call(`${root}/chart/layout.ts`)).toBe('chartcore');
     expect(call('C:\\ordo\\packages\\renderer\\src\\chart\\layout.ts')).toBe('chartcore');
-    for (const other of [
-      `${root}/chart/draw.ts`,
-      `${root}/chart/index.ts`,
-      `${root}/chart/loader.ts`,
-      `${root}/shape.ts`,
-    ])
+    // The drawer too since deepen 2 (BND): its host's readers come from the glue (chart/index.ts).
+    expect(call(`${root}/chart/draw.ts`)).toBe('chartcore');
+    for (const other of [`${root}/chart/index.ts`, `${root}/chart/loader.ts`, `${root}/shape.ts`])
       expect(call(other)).toBeUndefined();
   });
 

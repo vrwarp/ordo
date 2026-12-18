@@ -7,7 +7,7 @@ import { selectObject, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { GRID_KEYS, gridMove, InsertPopover } from './InsertPopover.tsx';
 import { createFrameWriter, setPreviewOverride } from './lockedWrite.ts';
-import { type ObjectBarContext, registerBarAction } from './objectBars.ts';
+import type { ObjectBarContext } from './objectBars.ts';
 import {
   canFlip,
   canMaskWith,
@@ -755,13 +755,11 @@ export function ShapeBarChangeShape({ o, off, setObj, slideId }: ObjectBarContex
 }
 
 /** The picture bar's Crop to shape v (a bar slot after Crop; pictures, not videos). */
-function PictureBarCropToShape({ o, off, setObj }: ObjectBarContext) {
+export function PictureBarCropToShape({ o, off, setObj }: ObjectBarContext) {
   const tools = useEditorTools();
   if (!tools.shapes || o.type !== 'image' || o.play) return null;
   return <CropToShapeButton o={o} disabled={off} className="small ghost" write={(fn) => setObj(fn)} />;
 }
-
-registerBarAction({ id: 'crop-to-shape', kind: 'picture', order: 100, Component: PictureBarCropToShape });
 
 /** Adjust pairs from a canvas handle drag, written through `withAdjPairs` (exported for SlideCanvas). */
 export { withAdjPairs };

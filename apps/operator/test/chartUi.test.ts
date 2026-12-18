@@ -8,13 +8,14 @@
 import { DEFAULT_THEME, Presentation, Slide as SlideSchema, type SlideObject } from '@ordo/domain';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ChartDataGrid, ChartGallery } from '../src/views/editor/ChartTools.tsx';
 import { openPresentation, selectObject, useEditor } from '../src/views/editor/editorStore.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { insertEntries, insertFocusSection, paletteEntries } from '../src/views/editor/insertKinds.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { newChart } from '../src/views/editor/ops/chart.ts';
+import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 
 const ALL = { insert: true, wordart: true, shapes: true, effects: true };
 const ON = toolsOf({ ...ALL, charts: true });
@@ -47,6 +48,10 @@ afterEach(() => {
     objectIds: [],
   });
 });
+
+// The editor-tools galleries, sections and bar actions load on first use (editorParts.tsx, deepen 2 BND); a server
+// render shows a part once its module has loaded, as the editor does a moment after the first render.
+beforeAll(() => preloadEditorParts());
 
 describe('the Chart insert entry (track K)', () => {
   it('is listed last on every surface with charts on, and nowhere with them off', () => {

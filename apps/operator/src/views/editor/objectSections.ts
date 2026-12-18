@@ -1,7 +1,6 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import type { ReactNode } from 'react';
-import { ChartSection } from './ChartTools.tsx';
-import { EffectsSection } from './Effects.tsx';
+import { ChartSection, EffectsSection } from './editorParts.tsx';
 import { effectsTarget } from './effects.ts';
 import type { EditorTools } from './editorTools.ts';
 import { TableSection } from './TableTools.tsx';
