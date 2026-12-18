@@ -86,6 +86,15 @@ async function main(): Promise<number> {
           `[draw turn p95 ${f(row.steppedDraw.p95)}, ${row.turns} picture-effect turns, longest p95 ${f(row.steppedTurn.p95)} max ${f(row.steppedTurn.max)} ms]; ` +
           `in one turn (0.15.0 draft) p50 ${f(row.steady.p50)} p95 ${f(row.steady.p95)} max ${f(row.steady.max)} ms; effects warm p50 ${f(row.warm.p50)} p95 ${f(row.warm.p95)} ms`,
       );
+      // From the GO to the picture sent (warm turns, draw turn and the lane yields between them), before vs after.
+      console.log(
+        `    GO to picture sent: stepped p50 ${f(row.steppedSent.p50)} p95 ${f(row.steppedSent.p95)} max ${f(row.steppedSent.max)} ms; ` +
+          `in one turn (0.15.0 draft) p50 ${f(row.steadySent.p50)} p95 ${f(row.steadySent.p95)} max ${f(row.steadySent.max)} ms; ` +
+          `stepped draw turn: effect-layer px made max ${row.drawFxPx}` +
+          (row.slowDraws.length
+            ? `; draw turns over ${GO_TASK_MS} ms: ${row.slowDraws.map((d) => `${f(d.ms)} ms/${d.px} px`).join(', ')}`
+            : ''),
+      );
     }
     return check && over ? 1 : 0;
   } finally {

@@ -2,11 +2,12 @@ import type { ChartData, ImageObject, ShapeObject, Slide, SlideObject } from '@o
 import { CHART_DRAW_COST, CHART_SLIDE_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
 import { registerChartLoader } from '../src/chart/loader.ts';
 import { pictureEffectWarmers } from '../src/effect-warm.ts';
-import { clearEffectCache } from '../src/effects.ts';
+import { clearEffectCache, effectWork } from '../src/effects.ts';
 import { type PictureTarget, preparePicture } from '../src/picture.ts';
 import { loadShapeDrawers, shapeDrawerRegistered } from '../src/shape.ts';
 import { spriteCache } from '../src/spritecache.ts';
 import { drawSlide2D, type ImageLookup } from '../src/text2d.ts';
+import { messagePost, runGo } from './goturn.timing.ts';
 
 /**
  * Browser side of the GO draw-turn bench (deepen round 2, d2-MEM item 3; runner: goturn.ts). A hurried GO to a cold
@@ -32,6 +33,16 @@ export type GoRow = {
   /** Its draw turn alone, and the longest of its picture turns. */
   steppedDraw: Stats;
   steppedTurn: Stats;
+  /**
+   * From the GO to the picture sent (the draw turn's end), every yield to the lane scheduler between the turns
+   * included (goturn.timing.ts `runGo`): the draft's one-turn GO and the stepped GO, measured the same way.
+   */
+  steadySent: Stats;
+  steppedSent: Stats;
+  /** Effect-layer px the stepped GO's draw turn still made (0: the warm turns made every layer it drew), max. */
+  drawFxPx: number;
+  /** The stepped GOs whose draw turn passed 50 ms: its ms and the effect-layer px it made. */
+  slowDraws: { ms: number; px: number }[];
   turns: number;
   chartCost: number;
 };
@@ -164,7 +175,13 @@ function stats(xs: number[]): Stats {
   return { p50: at(0.5), p95: at(0.95), max: s[s.length - 1]!, n: s.length };
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 0));
+const post = messagePost();
+const tick = () => new Promise<void>((r) => post(r));
+const now = () => performance.now();
+const fxPx = () => {
+  const w = effectWork();
+  return w.full + w.reduced;
+};
 
 export async function goTurn(iterations: number, only?: string): Promise<GoReport> {
   registerChartLoader(true);
@@ -197,52 +214,66 @@ export async function goTurn(iterations: number, only?: string): Promise<GoRepor
         }
         return b ?? src;
       };
-      const go = async (cold = true) => {
-        if (cold) {
-          clearEffectCache();
-          spriteCache.clear('effect');
-        }
-        await tick();
-        const s = structuredClone(slide);
-        const t0 = performance.now();
+      const cool = () => {
+        clearEffectCache();
+        spriteCache.clear('effect');
+      };
+      // The draw turn: the target copied, the slide drawn over it, the canvas's bitmap taken (and sent).
+      let drawPx = 0;
+      // The slide a GO draws: a fresh copy each GO, made before its timing (as before this bench measured the GO).
+      let s: Slide = slide;
+      const draw = () => {
+        const px0 = fxPx();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(target, 0, 0);
         drawSlide2D(ctx, s, { scale, images: lookup, isSong: false });
         canvas.transferToImageBitmap().close();
-        return performance.now() - t0;
+        drawPx = fxPx() - px0;
+      };
+      // The draft's GO: the draw turn alone, after one lane yield (cold: the effect layers made in it).
+      const go = async (cold = true) => {
+        if (cold) cool();
+        await tick();
+        s = structuredClone(slide);
+        return runGo({ turns: [], draw, post, now });
       };
       // The prepared bitmaps are made before the timing (the job's prepare steps).
       await go();
-      const first = await go();
+      const first = (await go()).draw;
       for (let i = 0; i < 3; i++) await go();
       const steady: number[] = [];
-      for (let i = 0; i < iterations; i++) steady.push(await go());
+      const steadySent: number[] = [];
+      for (let i = 0; i < iterations; i++) {
+        const g = await go();
+        steady.push(g.draw);
+        steadySent.push(g.sent);
+      }
       // The same GO with the effect layers already made (an armed draw made them): what moving them out leaves.
       const warm: number[] = [];
-      for (let i = 0; i < iterations; i++) warm.push(await go(false));
+      for (let i = 0; i < iterations; i++) warm.push((await go(false)).draw);
       // The GO as the asset worker runs it (d2-MEM): each picture's layers made in a turn of its own, then the draw.
       const stepped: number[] = [];
       const steppedDraw: number[] = [];
       const steppedTurn: number[] = [];
+      const steppedSent: number[] = [];
+      const slowDraws: { ms: number; px: number }[] = [];
+      let drawFxPx = 0;
       let turns = 0;
       for (let i = 0; i < iterations + 3; i++) {
-        clearEffectCache();
-        spriteCache.clear('effect');
+        cool();
         const warmers = pictureEffectWarmers(slide, undefined, scale, lookup, { w: width, h: height });
         turns = warmers.length;
-        let longest = 0;
-        for (const w of warmers) {
-          await tick();
-          const t0 = performance.now();
-          w();
-          longest = Math.max(longest, performance.now() - t0);
-        }
-        const d = await go(false);
+        await tick();
+        s = structuredClone(slide);
+        const g = await runGo({ turns: warmers, draw, post, now });
         if (i < 3) continue;
-        stepped.push(Math.max(longest, d));
-        steppedDraw.push(d);
-        steppedTurn.push(longest);
+        stepped.push(g.longest);
+        steppedDraw.push(g.draw);
+        steppedTurn.push(g.longestTurn);
+        steppedSent.push(g.sent);
+        drawFxPx = Math.max(drawFxPx, drawPx);
+        if (g.draw > 50) slowDraws.push({ ms: g.draw, px: drawPx });
       }
       rows.push({
         name,
@@ -253,6 +284,10 @@ export async function goTurn(iterations: number, only?: string): Promise<GoRepor
         stepped: stats(stepped),
         steppedDraw: stats(steppedDraw),
         steppedTurn: stats(steppedTurn),
+        steadySent: stats(steadySent),
+        steppedSent: stats(steppedSent),
+        drawFxPx,
+        slowDraws,
         turns,
         chartCost,
       });
