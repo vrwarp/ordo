@@ -73,9 +73,12 @@ describe('a WebGPU spec launches with the GL switches kept (deepen2-FLK)', () =>
     expect(l.env.PATH).toBe(process.env.PATH);
   });
 
-  it('pptx-text.spec.ts, whose Audience asserts WebGPU, launches with it', () => {
-    const s = src('pptx-text.spec.ts');
-    expect(s).toMatch(/^test\.use\(\{ launchOptions: webgpuLaunch\(\) \}\);$/m);
-    expect(s.match(/test\.use\(/g)).toHaveLength(1);
-  });
+  it.each(['pptx-text.spec.ts', 'effect-units.spec.ts'])(
+    '%s, whose Audience asserts WebGPU, launches with it',
+    (file) => {
+      const s = src(file);
+      expect(s).toMatch(/^test\.use\(\{ launchOptions: webgpuLaunch\(\) \}\);$/m);
+      expect(s.match(/test\.use\(/g)).toHaveLength(1);
+    },
+  );
 });

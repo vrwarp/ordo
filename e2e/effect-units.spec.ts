@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
 import type { ShapeObject } from '../packages/domain/src/index.ts';
 import { convertDeck, NativeRenderer } from '../tools/pptx-fidelity/src/native.ts';
+import { webgpuLaunch } from './chromiumargs.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng, type Pixels } from './png.ts';
 import {
@@ -40,6 +41,10 @@ import { TAG_3840 } from './wide.ts';
  *   real upload route to a hub without LibreOffice: the Audience screens ink the chain's box as the fidelity
  *   harness's page does, within 0.05 (62a1c3a drew its legacy line: nothing, and so did the harness).
  */
+// Audience 1 composites with WebGPU through SwiftShader (rows 0 and 1 assert no renderer error): the browser keeps
+// the GL switches the WebGPU canvas needs (chromiumargs.ts `webgpuLaunch`, deepen2-FLK), as CI's does. Without them,
+// under the sandbox's headless-shell wrapper, the device is lost three times and the window falls back to Canvas 2D.
+test.use({ launchOptions: webgpuLaunch() });
 const OUT = 'test-results/effect-units';
 /** The soft-edged frame's colour, and how much darker a shadow makes it at least (levels, every channel). */
 const FRAME = { r: 250, g: 236, b: 200 } as const;
