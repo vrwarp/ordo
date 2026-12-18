@@ -156,6 +156,8 @@ describe('the data grid', () => {
     expect(m).toContain('Remove row 1');
     expect(m).toContain('data-cell="1:1"');
     expect(m).toContain('inputMode="decimal"');
+    // A non-modal tool card (review finding ux-1): the canvas keeps its shortcuts while it is open (editorKeys.ts).
+    expect(m).toMatch(/<div[^>]*role="dialog"[^>]*data-nonmodal=""/);
   });
 
   it('is read-only under the lock (every input and button but Done disabled)', () => {

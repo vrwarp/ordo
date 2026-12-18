@@ -312,9 +312,20 @@ export function ChartDataGrid({
     <div
       className="chart-data-dock"
       role="dialog"
+      // Non-modal (review finding ux-1): the canvas keeps undo, save, delete and its other shortcuts while the dock
+      // is open (editorKeys.ts), as with Find & replace; Escape closes it (P7).
+      data-nonmodal=""
+      aria-modal="false"
       aria-label="Chart data"
       data-chart-data={o.id}
       onPaste={onPaste}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
     >
       <div className="row chart-data-head">
         <strong>Chart data</strong>

@@ -103,7 +103,7 @@ import { InsertIsland, InsertReason } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
 import { type InsertKindId, insertBlocked, insertFocusSection, paletteEntries } from './insertKinds.ts';
-import { ChartDataHost, openChartGrid } from './ChartTools.tsx';
+import { ChartDataHost, openChartGrid, useChartGrid } from './ChartTools.tsx';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
 import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
@@ -487,6 +487,12 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       if (e.key === 'Escape' && !ctrl && findingRef.current) {
         e.preventDefault();
         setFinding(false);
+        return;
+      }
+      // The same for the chart data dock (non-modal, ux-1): Escape on the canvas closes it before anything else.
+      if (e.key === 'Escape' && !ctrl && useChartGrid.getState().openFor) {
+        e.preventDefault();
+        openChartGrid(undefined);
         return;
       }
       if (ctrl && e.key.toLowerCase() === 'f') {

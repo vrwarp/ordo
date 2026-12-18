@@ -202,3 +202,53 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
   const stored = slidesOf(saved)[0]!.objects.find((x) => (x as ChartObj).chart) as ChartObj;
   expect(stored.chart!.groups[0]!.series[0]!.values[0]).toBe(9);
 });
+
+test('charts: with the data dock open the canvas keeps its shortcuts, and Escape closes the dock', async ({
+  page,
+}) => {
+  // Review finding ux-1: the dock is a non-modal tool card (as Find & replace): undo, save and delete reach the canvas.
+  test.setTimeout(180_000);
+  const p = await deck('Chart keys');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openEditor(page, PORT, p.id);
+  const grid = page.getByRole('dialog', { name: 'Chart data' });
+  const insertColumn = async () => {
+    const g = await openChartGallery(page);
+    await g.getByRole('gridcell', { name: 'Column', exact: true }).click();
+    await expect.poll(async () => (await objects(page)).length).toBe(2);
+    await expect(grid).toBeVisible();
+  };
+  const editData = async () => {
+    if ((await page.locator('.editor.drawer-open').count()) === 0)
+      await page.getByRole('button', { name: 'More object options' }).click();
+    await page.locator('[data-ed-section="chart"]').getByRole('button', { name: 'Edit data' }).click();
+    await expect(grid).toBeVisible();
+  };
+  // The canvas takes no focus when clicked: the focus is on the page itself.
+  const focusCanvas = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  // Ctrl+Z from the canvas takes the inserted chart back (the dock closes with its chart).
+  await insertColumn();
+  await focusCanvas();
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await objects(page)).length).toBe(1);
+  await expect(grid).toHaveCount(0);
+
+  // Escape in a grid cell closes the dock; the chart stays.
+  await insertColumn();
+  await grid.locator('[data-cell="1:1"]').focus();
+  await page.keyboard.press('Escape');
+  await expect(grid).toHaveCount(0);
+  expect((await objects(page)).length).toBe(2);
+
+  // Escape with the focus on the canvas closes the dock first (one Escape, one thing); Delete then deletes the chart.
+  await editData();
+  await focusCanvas();
+  await page.keyboard.press('Escape');
+  await expect(grid).toHaveCount(0);
+  expect((await editorState(page)).objectId).toBeTruthy();
+  await editData();
+  await focusCanvas();
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await objects(page)).length).toBe(1);
+});
