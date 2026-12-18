@@ -307,7 +307,7 @@ const RECORDED = {
   // Deepen round 2, d2-MEM item 1 (same pixels, PRERENDER_VERSION unchanged): picture.ts `preparePictureSteps` and
   // text/pictures.ts set their canvas to 0 x 0 once its bitmap is taken (the canvas kept its backing until the
   // worker's heap collected it); the bitmap keeps its pixels (picture.steps.test.ts: the same calls, the same bitmap).
-  digest: '5f14cc796b2b23fc4a12c9490421abd60a7fc90d9ed5cfaf65f41ddb2a2f8f14',
+  digest: '7383a2eebedb4de3d442150905c29164d233c1c19877dc4411b247eda72e9ab2',
 };
 
 /** The source without comments and layout. */

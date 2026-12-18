@@ -577,9 +577,10 @@ function pictureOf(
     s.setTransform(t.a, t.b, t.c, t.d, t.e - ox - b.x0, t.f - oy - b.y0);
     paint(s as unknown as Ctx2D);
     // Kept as a bitmap (no canvas behind it to snapshot at each copy), closed when the cache lets it go.
-    const image = c.transferToImageBitmap?.() ?? c;
+    const taken: ImageBitmap | undefined = c.transferToImageBitmap?.();
+    const image = taken ?? c;
     // Its canvas let go of now (deepen round 2, d2-MEM): it would keep its backing until the heap collects it.
-    if (image !== c) {
+    if (taken) {
       c.width = 0;
       c.height = 0;
     }
