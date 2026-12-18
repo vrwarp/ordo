@@ -108,6 +108,12 @@ export type EditorState = {
    * lock.
    */
   previewOverride?: PreviewOverride;
+  /**
+   * Track K, review finding ux-5: the chart whose data grid (the dock) is open, on the slide it was opened on. Editor
+   * session state only (never parked, stored or journalled): closed on a slide change, when the chart leaves the
+   * slide (undo, delete), when the editor is left and when a presentation is opened (`openChartGrid`).
+   */
+  chartGrid?: { readonly slideId: string; readonly id: string };
 };
 
 /** A hover preview: object `id` on slide `slideId` drawn as `object` (canvasContent.ts). */
@@ -259,6 +265,7 @@ function syncActiveToSessions(): void {
 
 /** Park the currently active presentation in `sessions` (if dirty) before switching to another presentation. */
 export function parkActivePresentation(): void {
+  closeChartGrid();
   syncActiveToSessions();
 }
 
@@ -284,6 +291,7 @@ function activateSession(sess: PresentationSession): void {
     inlineEditingCell: undefined,
     textRange: EMPTY_TEXT_RANGE,
     loadError: undefined,
+    chartGrid: undefined,
     ui: { ...sess.ui },
   });
   fixSelection();
@@ -430,6 +438,7 @@ export function openPresentation(p: Presentation): void {
     inlineEditingCell: undefined,
     textRange: EMPTY_TEXT_RANGE,
     loadError: undefined,
+    chartGrid: undefined,
     ui: nextUi,
   });
 }
@@ -475,6 +484,45 @@ export async function enterPresentation(id: string, fallback?: Presentation): Pr
 const NO_PREVIEW = (s: EditorState): { previewOverride?: undefined } =>
   s.previewOverride ? { previewOverride: undefined } : {};
 
+/** Is `id` a chart on slide `slideId` of `p`? */
+function chartOn(p: Presentation | undefined, slideId: string | undefined, id: string): boolean {
+  const o = p ? getSlide(p, slideId)?.objects.find((x) => x.id === id) : undefined;
+  return o?.type === 'shape' && !!o.chart;
+}
+
+/**
+ * ux-5: closes the chart data grid when its chart is no longer on the slide shown (a slide change, an undo of the
+ * insert, a delete). Closed for good: a redo or going back to the slide does not reopen it. With none open (always,
+ * with charts off) it writes nothing.
+ */
+function closeStaleChartGrid(): void {
+  const s = useEditor.getState();
+  const g = s.chartGrid;
+  if (g && (g.slideId !== s.slideId || !chartOn(s.draft, s.slideId, g.id)))
+    useEditor.setState({ chartGrid: undefined });
+}
+
+/** ux-5: open the data grid of chart `id` on the slide shown (one at a time); nothing when it is not a chart there. */
+export function openChartGrid(id: string | undefined): void {
+  const s = useEditor.getState();
+  if (id === undefined || !s.slideId || !chartOn(s.draft, s.slideId, id)) {
+    if (s.chartGrid) useEditor.setState({ chartGrid: undefined });
+    return;
+  }
+  useEditor.setState({ chartGrid: { slideId: s.slideId, id } });
+}
+
+/** ux-5: close the chart data grid (Done, Escape, leaving the editor). */
+export function closeChartGrid(): void {
+  if (useEditor.getState().chartGrid) useEditor.setState({ chartGrid: undefined });
+}
+
+/** ux-5: the id of the chart whose data grid is open on the slide shown, if any. */
+export function chartGridOpen(s: EditorState = useEditor.getState()): string | undefined {
+  const g = s.chartGrid;
+  return g && g.slideId === s.slideId && chartOn(s.draft, s.slideId, g.id) ? g.id : undefined;
+}
+
 /** Apply an edit to the draft and record undo. `key` coalesces rapid edits (typing, nudges). */
 export function change(fn: (p: Presentation) => Presentation, key?: string): void {
   const s = useEditor.getState();
@@ -498,6 +546,7 @@ export function change(fn: (p: Presentation) => Presentation, key?: string): voi
     canRedo: history.canRedo,
     ...NO_PREVIEW(s),
   });
+  closeStaleChartGrid();
   syncActiveToSessions();
 }
 
@@ -516,6 +565,7 @@ export function undo(): void {
     });
   }
   fixSelection();
+  closeStaleChartGrid();
   syncActiveToSessions();
 }
 
@@ -534,6 +584,7 @@ export function redo(): void {
     });
   }
   fixSelection();
+  closeStaleChartGrid();
   syncActiveToSessions();
 }
 
@@ -594,6 +645,7 @@ export function selectSlide(slideId: string | undefined): void {
     inlineEditingCell: undefined,
     textRange: EMPTY_TEXT_RANGE,
   });
+  closeStaleChartGrid();
   syncActiveToSessions();
 }
 
@@ -1097,6 +1149,7 @@ export function resetEditorSessionsForTests(): void {
     guides: EMPTY_GUIDES,
     canUndo: false,
     canRedo: false,
+    chartGrid: undefined,
     cell: undefined,
     cellRange: undefined,
     inlineEditingId: undefined,

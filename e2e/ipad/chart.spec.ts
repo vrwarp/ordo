@@ -39,7 +39,7 @@ test('Add → Chart inserts a column chart in one tap; the grid sheet and the Ch
     await page.getByRole('button', { name: /^Add/ }).tap();
     const panel = page.getByRole('dialog', { name: 'Insert' });
     await panel.locator('[data-insert-tile="chart"]').tap();
-    await expect(panel.getByRole('gridcell', { name: 'Progress to goal' })).toBeVisible();
+    await expect(panel.getByRole('gridcell', { name: 'Progress', exact: true })).toBeVisible();
     expect(await auditTargets(page, 'chart gallery', '.ins-pop', except)).toEqual([]);
     await shot(page, 'chart-gallery');
     await panel.getByRole('gridcell', { name: 'Column', exact: true }).tap();

@@ -1,11 +1,12 @@
 import { CHART_LIMITS, type ChartData, newId, type Rgba, type ShapeObject } from '@ordo/domain';
+import { PROGRESS_DEFAULTS } from './shapes.ts';
 
 /*
  * Track K (design-editor-tools §3.6, spec-K D6): the editor's chart ops, pure. A chart made here is the stored
  * `ShapeObject.chart` (no new field): one group, categories x series, its palettes indexed. The data grid is the
  * chart's categories (first column) and series (header row and values), bounded by `CHART_GRID`; switching the type
  * keeps the grid (every series is stored even where a pie draws only the first); the elements are the title, the
- * legend and the data labels. "Progress to goal" is a horizontal bar chart of two series, Goal and Raised, one over
+ * legend and the data labels. "Progress" (progress to goal) is a horizontal bar chart of two series, Goal and Raised, one over
  * the other (overlap 100), recognised by that shape (`chartKindOf`).
  */
 
@@ -22,7 +23,8 @@ export const CHART_KIND_LABELS: Record<ChartKind, string> = {
   bar: 'Bar',
   line: 'Line',
   pie: 'Pie',
-  progress: 'Progress to goal',
+  // One word for the concept on its two Insert paths (P8, ux-6): the Progress entry's tile says the same.
+  progress: 'Progress',
 };
 
 export interface ChartGrid {
@@ -371,8 +373,8 @@ function sample(kind: ChartKind): ChartGrid {
     return {
       categories: [''],
       series: [
-        { name: 'Goal', values: [100_000] },
-        { name: 'Raised', values: [40_000] },
+        { name: 'Goal', values: [PROGRESS_DEFAULTS.goal] },
+        { name: 'Raised', values: [PROGRESS_DEFAULTS.raised] },
       ],
     };
   return {

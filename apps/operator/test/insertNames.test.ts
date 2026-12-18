@@ -13,7 +13,14 @@ import { describe, expect, it } from 'vitest';
 import { toolsOf } from '../src/views/editor/editorTools.ts';
 import { InsertIsland } from '../src/views/editor/InsertIsland.tsx';
 import { InsertPanel } from '../src/views/editor/InsertPanel.tsx';
-import { insertEntries, paletteEntries, panelEntries } from '../src/views/editor/insertKinds.ts';
+import {
+  insertEntries,
+  paletteEntries,
+  paletteKeywords,
+  panelEntries,
+} from '../src/views/editor/insertKinds.ts';
+import { CHART_KIND_LABELS, newChart } from '../src/views/editor/ops/chart.ts';
+import { PROGRESS_DEFAULTS } from '../src/views/editor/ops/shapes.ts';
 
 const ON = toolsOf({ insert: true, wordart: true, shapes: true, effects: true });
 const word = (label: string) => label.replace(/^\+ /, '');
@@ -60,5 +67,46 @@ describe('one name per entry on every surface', () => {
     ]);
     expect(islandWords).toEqual(want);
     expect(panelWords).toEqual(want);
+  });
+});
+
+/**
+ * Review finding ux-6 (P8, one word, one place, one value set per concept): "progress to goal" had two Insert paths
+ * with two names, the Progress entry (a bar, its fill and a label) and the Chart gallery's "Progress to goal" tile.
+ * One word now, "Progress", on both (the entry's tile and the chart kind's tile and type button), one value set
+ * (Goal 100,000 and Raised 40,000 in both), and the Ctrl/Cmd+K palette finds both paths by "goal" and by "progress".
+ */
+describe('progress to goal is one concept (ux-6)', () => {
+  const ALL = toolsOf({ insert: true, wordart: true, shapes: true, effects: true, charts: true });
+  const finds = (q: string) =>
+    paletteEntries(ALL)
+      .filter((k) => {
+        const hay = `${k.paletteTitle} Insert ${paletteKeywords(k)}`.toLowerCase();
+        return q
+          .toLowerCase()
+          .split(/\s+/)
+          .every((t) => hay.includes(t));
+      })
+      .map((k) => k.id);
+  it('has one name: the Progress entry and the chart kind say the same word', () => {
+    const entry = insertEntries(ALL).find((k) => k.id === 'progress')!;
+    expect(CHART_KIND_LABELS.progress).toBe(entry.tile);
+  });
+  it('the palette finds both paths by "goal" and by "progress"', () => {
+    for (const q of ['goal', 'progress', 'Progress']) expect(finds(q)).toEqual(['progress', 'chart']);
+  });
+  it('both start from the same numbers', () => {
+    const c = newChart(
+      'progress',
+      { fill: { r: 0, g: 0, b: 0, a: 1 }, ink: { r: 255, g: 255, b: 255, a: 1 } },
+      'Inter',
+    );
+    const s = c.chart!.groups.flatMap((g) => g.series.map((x) => [x.name, x.values[0]]));
+    expect(s).toEqual(
+      expect.arrayContaining([
+        ['Goal', PROGRESS_DEFAULTS.goal],
+        ['Raised', PROGRESS_DEFAULTS.raised],
+      ]),
+    );
   });
 });

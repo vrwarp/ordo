@@ -7,6 +7,7 @@ import {
   frames,
   type Obj,
   openEditor,
+  openSlide,
   type PresentationRec,
   save,
   saveAndReload,
@@ -50,7 +51,7 @@ type Chart = {
 };
 type ChartObj = Obj & { chart?: Chart };
 
-async function deck(title: string): Promise<{ id: string }> {
+async function deck(title: string, more: { id: string; objects: unknown[] }[] = []): Promise<{ id: string }> {
   const a = await hubApi(PORT);
   return apiJson<{ id: string }>(a, 'presentations', {
     post: {
@@ -75,6 +76,7 @@ async function deck(title: string): Promise<{ id: string }> {
                 },
               ],
             },
+            ...more,
           ],
         },
       ],
@@ -134,7 +136,7 @@ test('charts: insert a column chart, edit and paste its data, switch to bar, lab
   const key0 = await keyNow();
   // Chart → Column: inserted at the centre, selected, the gallery closed, the data grid open.
   const g = await openChartGallery(page);
-  for (const name of ['Column', 'Bar', 'Line', 'Pie', 'Progress to goal'])
+  for (const name of ['Column', 'Bar', 'Line', 'Pie', 'Progress'])
     await expect(g.getByRole('gridcell', { name, exact: true })).toBeVisible();
   await g.getByRole('gridcell', { name: 'Column', exact: true }).click();
   await expect(g).toHaveCount(0);
@@ -251,4 +253,50 @@ test('charts: with the data dock open the canvas keeps its shortcuts, and Escape
   await focusCanvas();
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await objects(page)).length).toBe(1);
+});
+
+test('charts: the data dock is per editor session: never reopened by a return to the slide, a redo or re-entering', async ({
+  page,
+}) => {
+  // Review finding ux-5: the dock's open state was a module-level store; it came back on returning to the slide,
+  // after an undo/redo of the insert and on re-entering the editor.
+  test.setTimeout(180_000);
+  const p = await deck('Chart session', [{ id: 's2', objects: [] }]);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openEditor(page, PORT, p.id);
+  const grid = page.getByRole('dialog', { name: 'Chart data' });
+  const insertColumn = async () => {
+    const g = await openChartGallery(page);
+    await g.getByRole('gridcell', { name: 'Column', exact: true }).click();
+    await expect(grid).toBeVisible();
+  };
+  // Another slide closes it; going back does not reopen it.
+  await insertColumn();
+  await openSlide(page, 2);
+  await expect(grid).toHaveCount(0);
+  await openSlide(page, 1);
+  await frames(page);
+  await expect(grid).toHaveCount(0);
+  // Undo of the insert closes it; redo brings the chart back, not the dock.
+  await insertColumn();
+  const n = (await objects(page)).length;
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await expect.poll(async () => (await objects(page)).length).toBe(n - 1);
+  await expect(grid).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo', exact: true }).first().click();
+  await expect.poll(async () => (await objects(page)).length).toBe(n);
+  await frames(page);
+  await expect(grid).toHaveCount(0);
+  // Left open, then the editor is left and entered again: closed.
+  await insertColumn();
+  await page.evaluate(() => {
+    location.hash = '#/live';
+  });
+  await expect(page.locator('.editor')).toHaveCount(0);
+  await page.evaluate((pid) => {
+    location.hash = `#/edit/${encodeURIComponent(pid)}`;
+  }, p.id);
+  await expect(page.locator('.canvasbox canvas').first()).toBeVisible({ timeout: 20_000 });
+  await frames(page);
+  await expect(grid).toHaveCount(0);
 });

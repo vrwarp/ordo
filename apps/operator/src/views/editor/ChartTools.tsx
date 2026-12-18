@@ -1,8 +1,7 @@
 import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
 import { type ClipboardEvent, type ReactNode, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { create } from 'zustand';
-import { change } from './editorStore.ts';
+import { change, chartGridOpen, closeChartGrid, openChartGrid, useEditor } from './editorStore.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { lockedWrite } from './lockedWrite.ts';
@@ -34,18 +33,16 @@ import {
 
 /*
  * Track K (design-editor-tools §3.6, spec-K D6): the chart gallery behind the Chart insert entry (Column, Bar, Line,
- * Pie, Progress to goal: a tile inserts a chart with sample data and opens its data grid), the Object panel's Chart
+ * Pie, Progress: a tile inserts a chart with sample data and opens its data grid), the Object panel's Chart
  * section (type tiles that keep the data, the elements' checkboxes, the title, Edit data) and the data grid (a dock at
  * the bottom of the editor on a laptop, a full sheet on a phone-sized or coarse screen: type or paste from a
  * spreadsheet, add or remove rows and series, within `CHART_GRID`). Every write is one step of the editor's history,
  * read against the live lock at the moment it runs (`lockedWrite`), merged per cell while typing.
  */
 
-/** Which chart's data grid is open (one at a time), by object id. */
-export const useChartGrid = create<{ openFor: string | undefined }>(() => ({ openFor: undefined }));
-export function openChartGrid(id: string | undefined): void {
-  useChartGrid.setState({ openFor: id });
-}
+// Which chart's data grid is open is editor session state (editorStore `chartGrid`, review finding ux-5): closed on
+// a slide change, when its chart leaves the slide, when the editor is left; never reopened by a redo or a return.
+export { chartGridOpen, closeChartGrid, openChartGrid };
 
 const DEFAULT_COLOURS: ChartColours = {
   fill: { r: 40, g: 90, b: 200, a: 1 },
@@ -429,16 +426,11 @@ export function ChartDataHost({
   objects: readonly SlideObject[];
   readOnly: boolean;
 }) {
-  const openFor = useChartGrid((s) => s.openFor);
+  const openFor = useEditor(chartGridOpen);
   const o = openFor ? objects.find((x) => x.id === openFor) : undefined;
   if (!slideId || !o || o.type !== 'shape' || !o.chart || typeof document === 'undefined') return null;
   return createPortal(
-    <ChartDataGrid
-      slideId={slideId}
-      o={o}
-      readOnly={readOnly || !!o.locked}
-      onClose={() => openChartGrid(undefined)}
-    />,
+    <ChartDataGrid slideId={slideId} o={o} readOnly={readOnly || !!o.locked} onClose={closeChartGrid} />,
     document.body,
   );
 }

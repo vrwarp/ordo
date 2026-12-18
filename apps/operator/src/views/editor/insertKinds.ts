@@ -127,9 +127,16 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     icon: 'sliders',
     act: 'gallery',
     title: 'Insert a chart',
+    // Its Progress tile is the progress-to-goal concept's second path (ux-6): "goal" and "progress" find both.
+    keywords: 'progress goal',
     ships: (t) => t.charts,
   }),
 ];
+
+/** The words the Ctrl/Cmd+K palette finds entry `k` by, besides its title. */
+export function paletteKeywords(k: InsertKind): string {
+  return `add new ${k.tile.toLowerCase()}${k.keywords ? ` ${k.keywords}` : ''}`;
+}
 
 /** The entries that ship with `t`, in order: what every surface lists. */
 export function insertEntries(t: EditorTools): InsertKind[] {
