@@ -578,6 +578,11 @@ function pictureOf(
     paint(s as unknown as Ctx2D);
     // Kept as a bitmap (no canvas behind it to snapshot at each copy), closed when the cache lets it go.
     const image = c.transferToImageBitmap?.() ?? c;
+    // Its canvas let go of now (deepen round 2, d2-MEM): it would keep its backing until the heap collects it.
+    if (image !== c) {
+      c.width = 0;
+      c.height = 0;
+    }
     pic = { image, bytes, ...('close' in image ? { close: () => image.close() } : {}) };
     picturesMade++;
     lastRect = { x0: ox + b.x0, y0: oy + b.y0, x1: ox + b.x1, y1: oy + b.y1 };

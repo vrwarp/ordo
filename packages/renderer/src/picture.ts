@@ -905,6 +905,10 @@ export function* preparePictureSteps(
     }
   }
   const bmp = canvas.transferToImageBitmap();
+  // The canvas let go of now (deepen round 2, d2-MEM): a transferred canvas keeps its backing until the worker's heap
+  // collects it, 33 MB at 3840 (the prepare worker, whose heap rarely collects, held several). The bitmap keeps its pixels.
+  canvas.width = 0;
+  canvas.height = 0;
   const [w, h] = from ? [from.iw, from.ih] : ownSize(src);
 
   /**

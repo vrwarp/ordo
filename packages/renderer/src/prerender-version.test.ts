@@ -304,7 +304,10 @@ const RECORDED = {
   // makes a picture's effect layers into the sprite cache ahead of the draw that copies them (the outputs' asset worker,
   // one picture a turn, `EFFECTS_AHEAD_ON`); the draw then finds them cached and draws the very pixels it drew when it
   // made them itself (effect-warm.browser.test.ts compares them byte for byte). The bake never calls it.
-  digest: 'e195160ffcf15d61effde6c16ff787c33e92391d5eaa189f37a5614b16d4cb1d',
+  // Deepen round 2, d2-MEM item 1 (same pixels, PRERENDER_VERSION unchanged): picture.ts `preparePictureSteps` and
+  // text/pictures.ts set their canvas to 0 x 0 once its bitmap is taken (the canvas kept its backing until the
+  // worker's heap collected it); the bitmap keeps its pixels (picture.steps.test.ts: the same calls, the same bitmap).
+  digest: '5f14cc796b2b23fc4a12c9490421abd60a7fc90d9ed5cfaf65f41ddb2a2f8f14',
 };
 
 /** The source without comments and layout. */

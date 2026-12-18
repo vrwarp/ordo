@@ -32,7 +32,7 @@ import { type TraceCtx, traceCtx, traceDigest } from './trace.test-util.ts';
  */
 
 /** Canvases the preparations made, newest last; each one's context logs what is drawn on it. */
-const made: { canvas: FakeCanvas; ctx: TraceCtx }[] = [];
+const made: { canvas: FakeCanvas; ctx: TraceCtx; w: number; h: number }[] = [];
 
 class FakeCanvas {
   ctx: TraceCtx;
@@ -42,7 +42,8 @@ class FakeCanvas {
     this.width = width;
     this.height = height;
     this.ctx = traceCtx(width, height);
-    made.push({ canvas: this, ctx: this.ctx });
+    // Its size as made (deepen round 2: a preparation lets go of its canvas, width and height 0, after the take).
+    made.push({ canvas: this, ctx: this.ctx, w: width, h: height });
   }
   getContext(_kind: string, opts?: unknown) {
     this.ctx.trace.push(['call', 'getContext', JSON.stringify(opts ?? null)]);
@@ -124,14 +125,21 @@ function prepare(c: (typeof CASES)[string]): { digest: string; key?: string } {
             if (r.done) return r.value;
           }
         })();
-  const trace = made.flatMap((m) => [
-    ['call', 'canvas', m.canvas.width, m.canvas.height] as const,
-    ...m.ctx.trace,
-  ]);
+  const trace = made.flatMap((m) => [['call', 'canvas', m.w, m.h] as const, ...m.ctx.trace]);
   return { digest: `${t.key} ${traceDigest(trace)}`, key: bmp ? preparedKey(bmp) : undefined };
 }
 
 describe('picture steps (M9 render-seams)', () => {
+  it('lets go of its canvas once the bitmap is taken (deepen round 2: a canvas kept its backing until the heap collected it)', () => {
+    made.length = 0;
+    const t = pictureTarget(picture({ box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 } }), 2)!;
+    const bmp = preparePicture(photo, t);
+    expect(bmp).toMatchObject({ width: 3840, height: 2160 });
+    expect(made).toHaveLength(1);
+    expect(made[0]!.ctx.trace.some((e) => e[1] === 'transferToImageBitmap')).toBe(true);
+    expect([made[0]!.canvas.width, made[0]!.canvas.height]).toEqual([0, 0]);
+  });
+
   it('no steps registered = today’s prepared bitmap', () => {
     const got: Record<string, string> = {};
     for (const [name, c] of Object.entries(CASES)) {
