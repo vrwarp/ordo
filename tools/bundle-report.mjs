@@ -11,7 +11,9 @@
  *                                                   tools/bundle-baseline.json, or the operator's compact first
  *                                                   load is over its budget (600 KB gzip) or holds code a phone
  *                                                   must never load, or the WordArt warp code is built more
- *                                                   than once or its core chunk imports another chunk
+ *                                                   than once or its core chunk imports another chunk,
+ *                                                   or any app builds the chart core more than once (or
+ *                                                   its chunk imports another chunk)
  *   node tools/bundle-report.mjs --write            record the current sizes as the baseline (a PR whose
  *                                                   growth was accepted re-records it, and says why)
  *   --root <dir>                                    read <dir>/apps/<name>/dist and <dir>/tools/ (tests)
@@ -225,6 +227,9 @@ function reportApp(name) {
     workers,
     lazy,
   };
+  // Track K: the chart core built once and self-contained, in every app (deepen 2, BND: the output app had built the
+  // whole drawer once per worker that draws slides).
+  r.chartViolations = chartViolations(assets, js);
   if (name !== 'operator') return r;
 
   // The regular total: every script but the workers (what the venue PC's full profile loads, preloaded).
@@ -239,7 +244,6 @@ function reportApp(name) {
   // core chunk `warpcore` (vite.config.ts manualChunks); self-contained, it has the same bytes in every Rollup
   // build and Vite writes it once. 0.14.0 built it three times (79 kB of the regular total).
   r.warpViolations = warpViolations(assets, js);
-  r.chartViolations = chartViolations(assets, js);
 
   // The first load on the build: no page B2 moved out (pageSets.ts INITIAL_FORBIDDEN), whatever chunks Rollup
   // merged into the entry.
@@ -413,13 +417,14 @@ if (args.includes('--check')) {
       failed = true;
     } else console.log('bundle-report: the warp code is built once');
   }
-  const chart = report.operator?.chartViolations;
-  if (chart) {
+  const chartApps = Object.keys(report).filter((app) => report[app].chartViolations);
+  const chart = chartApps.flatMap((app) => report[app].chartViolations.map((v) => `${app}: ${v}`));
+  if (chartApps.length) {
     if (chart.length) {
       for (const v of chart)
         console.error(`bundle-report: chart core violation (built once, self-contained): ${v}`);
       failed = true;
-    } else console.log('bundle-report: the chart core is built once');
+    } else console.log(`bundle-report: the chart core is built once (${chartApps.join(', ')})`);
   }
   const compact = report.operator?.compact;
   if (base.compact && compact) {
