@@ -3,6 +3,7 @@ import {
   LOGICAL_WIDTH,
   type Presentation,
   type Rgba,
+  type Shadow,
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
@@ -66,14 +67,22 @@ export interface InsertColours {
   readonly line: Rgba;
   /** Text and outlines that must read on the background (the progress bar's label and track). */
   readonly ink: Rgba;
+  /**
+   * Over a picture or video only: the dark shadow that keeps a white line, arrow or progress bar readable on
+   * any part of the picture (§3.2); undefined on a plain background.
+   */
+  readonly shadow?: Shadow;
 }
+
+/** The dark shadow under white lines and the progress bar on a picture or video background. */
+export const MEDIA_SHADOW: Shadow = { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.6 } };
 
 /** New shape and line colours (`pickDeckColour(swatches, bg, 3)`; fallbacks: today's blue, then white/black). */
 export function insertColours(swatches: readonly DeckSwatch[], bg: InsertBackground): InsertColours {
   const ink = inkOn(bg);
   const fill = pickDeckColour(swatches, bg, 3, SHAPE_FALLBACK).color;
   const line = pickDeckColour(swatches, bg, 3, ink).color;
-  return { fill, line, ink };
+  return bg.kind === 'media' ? { fill, line, ink, shadow: MEDIA_SHADOW } : { fill, line, ink };
 }
 
 // ---- recents ---------------------------------------------------------------------------------------------

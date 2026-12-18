@@ -271,9 +271,16 @@ const RECORDED = {
   // path warp's (Arch, Circle, Button) glyphs from their mapped outlines. Both only on the outline path (WARP_OUTLINE_ON,
   // off): off, the calls are pinned equal to 0.14.0's (warp.outline.test.ts) and no pixel moves; on, only a warped
   // text's pictures change, under the outline key (warpDraw 2). Recorded on the track's branch (c/d1-X).
-  // Integrator, deepen round 1 of 0.15.0: the merged digest of c/d1-H and c/d1-X (each as described above), recorded
-  // after the merge at the same version.
-  digest: 'd83a4aba6abecb1ef5f4957e04b519c839c4f972f0b985a23779463a4d724ac6',
+  // Deepen round 1 on track S (PRERENDER_VERSION unchanged; plan §7 rule 2, as for the WordArt and reflection notes
+  // above): geom/built.ts `geometryAt` draws a preset with M9's `adjWide` pairs winning by name over `adj` (`geomAdj`),
+  // as the schema says a reading build does; before, an angle past ±1e7 (arc, pie, chord, blockArc, circularArrow past
+  // 166.7°) was drawn at the clamped value beside it. Only a shape with `adjWide` draws differently, and no released
+  // build stored one: the converter never writes it (`emit.m9writes.test.ts`, WRITTEN = table and warp) and the 0.15.0
+  // editor's handle solver is the first writer. Every other shape builds the same paths. Recorded on c/d1-S; the
+  // integrator records the merged digest.
+  // Integrator, deepen round 1 of 0.15.0: the merged digest of c/d1-H, c/d1-X, c/d1-S (each as described above),
+  // recorded after the merge at the same version.
+  digest: '47e75c636d1e38d6470e82955cdbe98a21689fa65a33e60a89012b3b35fd0929',
 };
 
 /** The source without comments and layout. */

@@ -20,6 +20,7 @@ import {
   withAdjPairs,
   withFlip,
   withMask,
+  tileOf,
   withPreset,
 } from './ops/shapes.ts';
 import { adjLabel } from './shapeAdjLabels.ts';
@@ -144,6 +145,19 @@ export interface ShapeGalleryProps {
 
 type Section = { id: string; label: string; tiles: readonly ShapeTileId[] };
 
+/**
+ * The tile that takes focus when a gallery opens: the first of `row` (Line/Arrow opens on Lines & arrows, never
+ * on a Recent copy of its first tile, which comes earlier), else the first tile.
+ */
+export function openTileIndex(sections: readonly Section[], row: string | undefined): number {
+  let n = 0;
+  for (const s of sections) {
+    if (row && s.id === row) return s.tiles.length ? n : 0;
+    n += s.tiles.length;
+  }
+  return 0;
+}
+
 const allowed = (mode: ShapeGalleryMode) => (id: ShapeTileId) =>
   mode !== 'mask' || ((LINE_TILES as readonly string[]).includes(id) ? false : canMaskWith(id));
 
@@ -184,8 +198,7 @@ export function ShapeGallery({ mode, onPick, onPreview, current, row, disabled }
   useEffect(() => {
     if (row) rowRefs.current.get(row)?.scrollIntoView?.({ block: 'start' });
     if (isCoarsePointer()) return;
-    const first = row ? flat.indexOf(SHAPE_ROWS.find((r) => r.id === row)?.tiles[0] ?? '') : 0;
-    const i = Math.max(0, first);
+    const i = openTileIndex(sections, row);
     setAt(i);
     tiles.current[i]?.focus();
   }, [all]);
@@ -372,9 +385,11 @@ export function shapeInsert(
   const fill = colours?.fill ?? SHAPE_FALLBACK;
   const line = colours?.line ?? WHITE;
   if (WITH_TEXT.has(id)) return { objects: newCalloutPair(theme, id, AT, fill), edit: true };
+  // Over a picture or video, lines and connectors are white with a dark shadow (§3.2).
+  const shadow = colours?.shadow;
   if (id === 'line' || id === 'arrow' || id === 'doubleArrow')
-    return { objects: [newArrow(id === 'doubleArrow' ? 'double' : id, AT, line)], edit: false };
-  return { objects: [newPresetShape(id, AT, isLinePreset(id) ? line : fill)], edit: false };
+    return { objects: [newArrow(id === 'doubleArrow' ? 'double' : id, AT, line, shadow)], edit: false };
+  return { objects: [newPresetShape(id, AT, isLinePreset(id) ? line : fill, shadow)], edit: false };
 }
 
 /** Shape v and Line/Arrow v: the gallery; a tile inserts once and the host closes the gallery (P3). */
@@ -414,7 +429,19 @@ export function ProgressGallery({ theme, colours, onInsert }: ShapeInsertProps) 
   const insert = () => {
     if (why || done.current || g === undefined || r === undefined) return;
     done.current = true;
-    onInsert(newProgressBar(theme, g, r, prefix, AT, colours?.fill ?? SHAPE_FALLBACK, colours?.ink ?? WHITE));
+    onInsert(
+      newProgressBar(
+        theme,
+        g,
+        r,
+        prefix,
+        AT,
+        colours?.fill ?? SHAPE_FALLBACK,
+        colours?.ink ?? WHITE,
+        undefined,
+        colours?.shadow,
+      ),
+    );
   };
   return (
     <form
@@ -454,13 +481,9 @@ export function ProgressGallery({ theme, colours, onInsert }: ShapeInsertProps) 
 
 // ---- Change shape and Crop to shape ----------------------------------------------------------------------
 
-/** The current tile of a shape: its preset, else its legacy kind (a legacy line with heads: Arrow). */
+/** The current tile of a shape (`tileOf`): its preset, else its legacy kind (rounded: Rounded rectangle; heads: Arrow). */
 export function currentTile(o: ShapeObject): ShapeTileId | undefined {
-  if (o.geom?.preset) return o.geom.preset;
-  if (o.geom?.paths?.length || o.geom?.ref) return undefined;
-  if (o.shape === 'line')
-    return o.ends?.head && o.ends.tail ? 'doubleArrow' : o.ends?.tail ? 'arrow' : 'line';
-  return o.shape;
+  return tileOf(o);
 }
 
 /** A button that opens a style gallery (stays open on touch, closes on a desktop click, §P3). */

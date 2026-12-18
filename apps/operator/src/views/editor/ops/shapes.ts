@@ -4,6 +4,7 @@ import {
   LOGICAL_WIDTH,
   newId,
   type Rgba,
+  type Shadow,
   type ShapeObject,
   type SlideObject,
   type TextObject,
@@ -69,8 +70,24 @@ export function readableOn(c: Rgba): Rgba {
   return contrastRatio(WHITE, bg) >= contrastRatio(BLACK, bg) ? WHITE : BLACK;
 }
 
-/** A legacy line (no `geom`) at `at`: plain, with an arrow head at its end, or at both ends. */
-export function newArrow(kind: 'line' | 'arrow' | 'double', at: InsertAt, color: Rgba): ShapeObject {
+const okShadow = (s: Shadow | undefined): { shadow?: Shadow } =>
+  s &&
+  typeof s === 'object' &&
+  [s.dx, s.dy, s.blur].every((v) => Number.isFinite(v) && Math.abs(v) <= 500) &&
+  s.blur >= 0
+    ? { shadow: { dx: s.dx, dy: s.dy, blur: s.blur, color: okColour(s.color, BLACK) } }
+    : {};
+
+/**
+ * A legacy line (no `geom`) at `at`: plain, with an arrow head at its end, or at both ends; with `shadow` (over
+ * a picture or video, `InsertColours.shadow`) a dark shadow under it.
+ */
+export function newArrow(
+  kind: 'line' | 'arrow' | 'double',
+  at: InsertAt,
+  color: Rgba,
+  shadow?: Shadow,
+): ShapeObject {
   const head = { type: 'triangle', w: 'med', len: 'med' } as const;
   return {
     id: newId(),
@@ -80,6 +97,7 @@ export function newArrow(kind: 'line' | 'arrow' | 'double', at: InsertAt, color:
     stroke: { width: LINE_WIDTH, color: okColour(color, WHITE) },
     opacity: 1,
     radius: 0,
+    ...okShadow(shadow),
     ...(kind === 'arrow'
       ? { ends: { tail: head } }
       : kind === 'double'
@@ -91,13 +109,14 @@ export function newArrow(kind: 'line' | 'arrow' | 'double', at: InsertAt, color:
 /**
  * A shape from the gallery at `at`: a preset (`{ shape: nearestLegacy, geom: { preset }, fill }`, 400 x 400 or
  * 600 x 400), or the plain legacy Rectangle and Oval (0.14.0's objects, 600 x 400). Line presets (connectors)
- * are stroked in `color`, not filled. Unknown names: a plain rectangle.
+ * are stroked in `color`, not filled, with `lineShadow` under them (over a picture or video). Unknown names: a
+ * plain rectangle.
  */
-export function newPresetShape(preset: string, at: InsertAt, color: Rgba): ShapeObject {
+export function newPresetShape(preset: string, at: InsertAt, color: Rgba, lineShadow?: Shadow): ShapeObject {
   const c = okColour(color, { r: 40, g: 90, b: 200, a: 1 });
-  if (preset === 'line') return newArrow('line', at, c);
-  if (preset === 'arrow') return newArrow('arrow', at, c);
-  if (preset === 'doubleArrow') return newArrow('double', at, c);
+  if (preset === 'line') return newArrow('line', at, c, lineShadow);
+  if (preset === 'arrow') return newArrow('arrow', at, c, lineShadow);
+  if (preset === 'doubleArrow') return newArrow('double', at, c, lineShadow);
   const known =
     typeof preset === 'string' && preset !== 'rect' && preset !== 'ellipse' && PRESET_GEOMS.has(preset);
   const legacy = preset === 'ellipse' ? 'ellipse' : 'rect';
@@ -108,7 +127,7 @@ export function newPresetShape(preset: string, at: InsertAt, color: Rgba): Shape
     type: 'shape',
     box: centredBox(at, w, h),
     shape: known ? nearestLegacy(preset) : legacy,
-    ...(line ? { stroke: { width: LINE_WIDTH, color: c } } : { fill: c }),
+    ...(line ? { stroke: { width: LINE_WIDTH, color: c }, ...okShadow(lineShadow) } : { fill: c }),
     opacity: 1,
     radius: 0,
     ...(known ? { geom: { preset } } : {}),
@@ -200,7 +219,9 @@ export function progressShare(goal: number, raised: number): number {
  * The progress bar (§3.5): three plain objects in one `change()`: the track (a rounded rectangle outlined in
  * `ink`, no fill, 1400 x 90), the fill (a rounded rectangle in `fill`, as wide as the share raised, 0-100 %;
  * at least 1 px so it can be selected and dragged wider) and the label ("$40,000 of $100,000", 64 px bold, in
- * `ink`, above the track). No new field: to update, edit the label and drag the fill's right edge.
+ * `ink`, above the track, one line shrunk to fit). Over a picture or video (`shadow`, `InsertColours.shadow`) all
+ * three cast a dark shadow so the white parts read on any picture. No new field: to update, edit the label and
+ * drag the fill's right edge.
  */
 export function newProgressBar(
   theme: Theme,
@@ -211,7 +232,9 @@ export function newProgressBar(
   fill: Rgba,
   ink: Rgba = WHITE,
   locale?: string,
+  shadow?: Shadow,
 ): [ShapeObject, ShapeObject, TextObject] {
+  const shade = okShadow(shadow);
   const share = progressShare(goal, raised);
   const pre = cleanPrefix(prefix);
   const track: ShapeObject = {
@@ -223,6 +246,7 @@ export function newProgressBar(
     stroke: { width: 6, color: okColour(ink, WHITE) },
     opacity: 1,
     radius: 0,
+    ...shade,
   };
   const bar: ShapeObject = {
     id: newId(),
@@ -233,6 +257,7 @@ export function newProgressBar(
     fill: okColour(fill, { r: 40, g: 90, b: 200, a: 1 }),
     opacity: 1,
     radius: 0,
+    ...shade,
   };
   const {
     outline: _o,
@@ -261,6 +286,10 @@ export function newProgressBar(
       align: 'center',
       valign: 'middle',
       color: okColour(ink, WHITE),
+      // Shrunk to its box (one line at 64 px fits its 90 px; two do not): the largest amounts shrink to one
+      // line instead of wrapping down onto the track.
+      autofit: 'shrink',
+      ...shade,
     },
     opacity: 1,
   };
@@ -281,6 +310,8 @@ const openTarget = (preset: string) =>
  */
 export function withPreset(o: ShapeObject, preset: string): ShapeObject {
   if (o.locked || o.table || o.chart || o.decor || typeof preset !== 'string') return o;
+  // The shape it already is: nothing changes (no undo step; a preset keeps its adjust values).
+  if (tileOf(o) === preset) return o;
   const legacy =
     preset === 'rect' ||
     preset === 'ellipse' ||
@@ -310,7 +341,51 @@ export function withPreset(o: ShapeObject, preset: string): ShapeObject {
   else if (open && ends && (ends.head || ends.tail)) out = { ...out, ends };
   if (openTarget(preset) && !out.stroke)
     out = { ...out, stroke: { width: LINE_WIDTH, color: o.fill ?? WHITE } };
+  // A line becoming a shape: a line's box is a thin strip (1000 x 20), so the shape gets its insert size about
+  // the line's centre (rotation kept), and a closed shape the line's colour as fill (a line has none).
+  if (isLineObject(o) && !openTarget(preset)) {
+    const b = o.box;
+    if (!(Math.min(Math.abs(b.w), Math.abs(b.h)) >= MIN_SHAPE_SIDE)) {
+      const size = legacy ? { w: 600, h: 400 } : insertSize(preset);
+      const cx = fin(b.x, 0) + fin(b.w, 0) / 2;
+      const cy = fin(b.y, 0) + fin(b.h, 0) / 2;
+      out = {
+        ...out,
+        box: { ...b, x: Math.round(cx - size.w / 2), y: Math.round(cy - size.h / 2), w: size.w, h: size.h },
+      };
+    }
+    if (!out.fill && !out.gradient && o.stroke?.color && !hasOpenOutline(out))
+      out = { ...out, fill: o.stroke.color };
+  }
   return out;
+}
+
+/** A shape side below which a line's box is too thin to show a shape changed from it. */
+const MIN_SHAPE_SIDE = 40;
+
+/** Whether `o` is a line: a legacy line, or a line preset (connectors). */
+function isLineObject(o: ShapeObject): boolean {
+  const p = o.geom?.preset;
+  return p !== undefined
+    ? PRESET_GEOMS.has(p) && isLinePreset(p)
+    : !o.geom?.paths?.length && o.shape === 'line';
+}
+
+/**
+ * The gallery tile a shape is (Change shape's pressed tile): its preset; Rectangle, Rounded rectangle (a
+ * legacy rectangle with a corner radius, drawn as one), Oval; Line, Arrow or Double arrow for a legacy line by
+ * its heads (a head at the start only is none of them); none for stored paths or a geometry file.
+ */
+export function tileOf(o: ShapeObject): string | undefined {
+  if (o.geom?.preset) return o.geom.preset;
+  if (o.geom?.paths?.length || o.geom?.ref) return undefined;
+  if (o.shape === 'line') {
+    if (o.ends?.head && o.ends.tail) return 'doubleArrow';
+    if (o.ends?.tail) return 'arrow';
+    return o.ends?.head ? undefined : 'line';
+  }
+  if (o.shape === 'rect' && (o.radius ?? 0) > 0) return 'roundRect';
+  return o.shape;
 }
 
 /**

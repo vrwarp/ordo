@@ -10,7 +10,16 @@ import { updateObject } from './ops.ts';
 import { isLocked } from './ops/group.ts';
 import { withAdjPairs } from './ops/shapes.ts';
 import { handleTitle } from './shapeAdjLabels.ts';
-import { dragHandle, effectiveAdj, type ShapeHandle, shapeHandles, shownHandles } from './shapeHandles.ts';
+import {
+  canvasHandles,
+  dragHandle,
+  effectiveAdj,
+  HANDLE_DRAWN_PX,
+  HANDLE_HIT_COARSE_PX,
+  HANDLE_HIT_FINE_PX,
+  handleFrame,
+  type ShapeHandle,
+} from './shapeHandles.ts';
 
 /*
  * Track S (design-editor-tools §3.2 "Canvas adjust handles"): yellow diamonds on a single selected, unlocked
@@ -21,13 +30,6 @@ import { dragHandle, effectiveAdj, type ShapeHandle, shapeHandles, shownHandles 
  * Inside the canvas's scaled object layer, in the shape's own frame (its rotation and flips), so a handle's
  * position is box-local.
  */
-
-const DRAWN_PX = 14;
-const HIT_FINE_PX = 20;
-const HIT_COARSE_PX = 44;
-/** The Transformer's anchors: about 10 px with a mouse, 30 px under a finger (SlideCanvas `touchAnchor`). */
-const ANCHOR_FINE_PX = 10;
-const ANCHOR_COARSE_PX = 30;
 
 export function AdjustHandles(props: { objects: readonly SlideObject[]; scale: number; readOnly: boolean }) {
   const tools = useEditorTools();
@@ -53,20 +55,12 @@ function HandleFrame({ o, scale }: { o: ShapeObject; scale: number }) {
   const coarse = useCoarsePointer();
   const slideId = useEditor((s) => s.slideId) ?? '';
   const group = useRef<Konva.Group>(null);
-  const b = o.box;
-  const w = Math.abs(b.w);
-  const h = Math.abs(b.h);
+  const w = Math.abs(o.box.w);
+  const h = Math.abs(o.box.h);
   const preset = o.geom!.preset!;
   const pairs = effectiveAdj(o.geom);
-  const hit = coarse ? HIT_COARSE_PX : HIT_FINE_PX;
-  const shown = shownHandles(
-    shapeHandles(preset, w, h, pairs),
-    w,
-    h,
-    scale,
-    hit,
-    coarse ? ANCHOR_COARSE_PX : ANCHOR_FINE_PX,
-  );
+  const hit = coarse ? HANDLE_HIT_COARSE_PX : HANDLE_HIT_FINE_PX;
+  const shown = canvasHandles(o, scale, coarse);
   // The pairs a drag starts from (a drag's writes do not move its start).
   const latest = useRef(pairs);
   latest.current = pairs;
@@ -98,20 +92,10 @@ function HandleFrame({ o, scale }: { o: ShapeObject; scale: number }) {
     const c = group.current?.getStage()?.container();
     if (c) c.title = t;
   };
-  const d = DRAWN_PX / 2 / scale;
+  const d = HANDLE_DRAWN_PX / 2 / scale;
   const hr = hit / 2 / scale;
   return (
-    <Group
-      ref={group}
-      name="adjust-handles"
-      x={b.x + b.w / 2}
-      y={b.y + b.h / 2}
-      offsetX={b.w / 2}
-      offsetY={b.h / 2}
-      rotation={b.rotation ?? 0}
-      scaleX={o.flipH ? -1 : 1}
-      scaleY={o.flipV ? -1 : 1}
-    >
+    <Group ref={group} name="adjust-handles" {...handleFrame(o)}>
       {shown.map((hd) => (
         <Shape
           key={hd.index}

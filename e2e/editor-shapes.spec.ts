@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { shapeHandles } from '../apps/operator/src/views/editor/shapeHandles.ts';
 import {
@@ -7,13 +9,16 @@ import {
   frames,
   type Obj,
   openEditor,
+  openSlide,
   type PresentationRec,
   saveAndReload,
   slidesOf,
 } from './editorhelpers.ts';
+import { uploadMedia } from './helpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
+import { ffmpeg } from './pptxdecks.ts';
 import { apiJson } from './pptxlive.ts';
 
 /**
@@ -25,6 +30,9 @@ import { apiJson } from './pptxlive.ts';
  * - A callout (Speech bubble) inserts the bubble and its words, the words selected for typing (inline edit);
  *   typing replaces "Your words" (one undo step for the pair: shapeUi.test.ts).
  * - Progress → Insert adds a track, a fill at 40 % and the label, one undo step.
+ * - Measurements (report only, §4.10; test-results/editor-shapes/timing.json): gallery open to first tiles
+ *   (Shape, All shapes, Progress, Change shape), Adjust slider, handle drag and Change shape hover frame time on a
+ *   slide with a 12 MP photo and on a 240-slide deck.
  */
 
 const PORT = portOf('editor-shapes');
@@ -175,6 +183,15 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   await page.keyboard.type('Hello');
   await expect.poll(async () => (await objects(page))[4]!.text).toBe('Hello');
   await page.keyboard.press('Escape');
+  // Undo: the typing (one step), then the bubble and its words together (one step); redo gives both back.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await objects(page))[4]?.text).toBe('Your words');
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await objects(page)).length).toBe(3);
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => (await objects(page)).length).toBe(5);
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => (await objects(page))[4]!.text).toBe('Hello');
 
   // Progress: Goal and Raised, Insert: track, fill (40 %) and the label.
   g = await openGallery(page, 'Progress', 'progress');
@@ -192,4 +209,234 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   await expect.poll(async () => (await objects(page)).length).toBe(5);
 
   await saveAndReload(page, a, p.id);
+});
+
+// ---- §4.10 measurements (report only; test-results/editor-shapes/timing.json) -------------------------------
+
+const OUT = 'test-results/editor-shapes';
+const pct = (xs: number[], q: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))]! : Number.NaN;
+};
+const summary = (xs: number[]) => ({
+  n: xs.length,
+  p50: Math.round(pct(xs, 0.5) * 10) / 10,
+  p95: Math.round(pct(xs, 0.95) * 10) / 10,
+  max: Math.round(Math.max(...xs) * 10) / 10,
+});
+
+/** Click `trigger` and time until `count` of `ready` are in the page, plus one frame (painted). */
+function openTime(page: Page, trigger: string, ready: string, count: number): Promise<number> {
+  return page.evaluate(
+    async ([trigger, ready, count]) => {
+      const btn = document.querySelector<HTMLElement>(trigger as string);
+      if (!btn) throw new Error(`no ${trigger}`);
+      const t0 = performance.now();
+      btn.click();
+      for (;;) {
+        await new Promise((r) => requestAnimationFrame(r));
+        if (document.querySelectorAll(ready as string).length >= (count as number)) break;
+        if (performance.now() - t0 > 10_000) throw new Error(`timeout ${ready}`);
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+      return performance.now() - t0;
+    },
+    [trigger, ready, count] as const,
+  );
+}
+
+/** Start recording each frame's busy time: from its animation-frame callbacks to a task posted from them. */
+async function busyStart(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __sBusy: number[]; __sOn: boolean };
+    w.__sBusy = [];
+    w.__sOn = true;
+    const ch = new MessageChannel();
+    const tick = () => {
+      if (!w.__sOn) return;
+      requestAnimationFrame(() => {
+        const start = performance.now();
+        ch.port1.onmessage = () => {
+          w.__sBusy.push(performance.now() - start);
+          tick();
+        };
+        ch.port2.postMessage(0);
+      });
+    };
+    tick();
+  });
+}
+const busyStop = (page: Page): Promise<number[]> =>
+  page.evaluate(() => {
+    const w = window as unknown as { __sBusy: number[]; __sOn: boolean };
+    w.__sOn = false;
+    return w.__sBusy;
+  });
+
+/** A slider set once a frame for `n` frames, as a drag sets it; each frame's busy time (as busyStart). */
+function sliderFrames(page: Page, label: string, n: number): Promise<number[]> {
+  return page.evaluate(
+    async ([label, n]) => {
+      const el = document.querySelector<HTMLInputElement>(`input[type=range][aria-label="${label}"]`);
+      if (!el) throw new Error(`no slider ${label}`);
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      const min = Number(el.min);
+      const max = Number(el.max);
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      const busy: number[] = [];
+      const ch = new MessageChannel();
+      for (let i = 0; i < (n as number); i++) {
+        await new Promise<void>((done) => {
+          requestAnimationFrame(() => {
+            const start = performance.now();
+            setter.call(el, String(min + ((max - min) * ((i % 40) + 1)) / 42));
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            ch.port1.onmessage = () => {
+              busy.push(performance.now() - start);
+              done();
+            };
+            ch.port2.postMessage(0);
+          });
+        });
+      }
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      return busy;
+    },
+    [label, n] as const,
+  );
+}
+
+test('§4.10 timings: shape galleries, Adjust slider, handle drag and Change shape hover on a 12 MP slide and a 240-slide deck', async ({
+  page,
+}) => {
+  test.setTimeout(900_000);
+  mkdirSync(OUT, { recursive: true });
+  const a = await hubApi(PORT);
+  const photo = join(OUT, 'photo-12mp.jpg');
+  ffmpeg(['-y', '-f', 'lavfi', '-i', 'testsrc2=s=4000x3000', '-frames:v', '1', '-q:v', '3', photo]);
+  const media = await uploadMedia(a, photo, 'image/jpeg');
+  const picture = {
+    id: 'photo',
+    type: 'image',
+    mediaId: media.id,
+    box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+    fit: 'cover',
+    opacity: 1,
+  };
+  const text = (id: string, y: number, h: number, t: string, px: number) => ({
+    id,
+    type: 'text',
+    box: { x: 160, y, w: 1600, h, rotation: 0 },
+    text: t,
+    style: { fontFamily: 'Inter', fontSizePx: px, color: white },
+    opacity: 1,
+  });
+  const big = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Big shapes',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            { id: 's0', objects: [picture, text('t0', 40, 160, 'Photo', 96)] },
+            ...Array.from({ length: 239 }, (_, k) => ({
+              id: `s${k + 1}`,
+              objects: [
+                text(`t${k + 1}`, 40, 160, `Slide ${k + 1}`, 96),
+                text(`b${k}`, 260, 700, `Verse ${k}\nGrace that taught my heart to fear.`, 64),
+              ],
+            })),
+          ],
+        },
+      ],
+    },
+  });
+  // Wide enough for every entry on the island (none folded into More…).
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await openEditor(page, PORT, big.id);
+  const out: Record<string, unknown> = { deckSlides: 240, photo: '4000x3000 JPEG covering slide 1' };
+
+  // Gallery open to first tiles (20 each): Shape (island), All shapes (187), Progress.
+  const shapes: number[] = [];
+  const all: number[] = [];
+  const prog: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    shapes.push(await openTime(page, '[data-insert-kind="shape"]', '.ins-pop [data-shape-tile]', 8));
+    all.push(await openTime(page, '.ins-pop .shp-all', '.ins-pop [data-shape-tile]', 187));
+    await page.keyboard.press('Escape');
+    await frames(page);
+    prog.push(
+      await openTime(page, '[data-insert-kind="progress"]', '.ins-pop [data-gallery="progress"] input', 2),
+    );
+    await page.keyboard.press('Escape');
+    await frames(page);
+  }
+  out.galleryOpenShapesMs = summary(shapes);
+  out.allShapesOpenMs = summary(all);
+  out.galleryOpenProgressMs = summary(prog);
+
+  /** A star on the open slide, its Change shape gallery, Adjust slider, handle drag and hover frames. */
+  const measure = async (n: number, tag: string) => {
+    await island(page).getByRole('button', { name: 'Shape', exact: true }).click();
+    await page.locator('.ins-pop [data-shape-tile="star5"]').first().click();
+    await expect
+      .poll(async () => slidesOf((await editorState(page)).draft as PresentationRec)[n]!.objects.length)
+      .toBe(3);
+    const star = slidesOf((await editorState(page)).draft as PresentationRec)[n]!.objects[2] as Shape;
+    expect(star.geom?.preset).toBe('star5');
+    const change: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      change.push(
+        await openTime(page, '[data-shape-action="change-shape"]', '.ins-pop [data-shape-tile]', 8),
+      );
+      await page.keyboard.press('Escape');
+      await frames(page);
+    }
+    out[`${tag}ChangeShapeOpenMs`] = summary(change);
+    // Hover over the Basic row's tiles (the 80 ms preview on the canvas), three passes.
+    await page.locator('[data-shape-action="change-shape"]').first().click();
+    const tiles = page.locator('.ins-pop [data-shape-tile]');
+    await busyStart(page);
+    for (let k = 0; k < 3; k++)
+      for (let i = 5; i < 23; i++) {
+        await tiles.nth(i).hover();
+        await page.waitForTimeout(160);
+      }
+    await page.mouse.move(5, 5);
+    out[`${tag}HoverChangeShape`] = { busyMs: summary(await busyStop(page)) };
+    await page.keyboard.press('Escape');
+    await frames(page);
+    // The canvas handle dragged over 60 moves.
+    const [h] = shapeHandles('star5', star.box.w, star.box.h);
+    const from = await canvasPoint(page, star.box.x + h!.x, star.box.y + h!.y);
+    const to = await canvasPoint(page, star.box.x + h!.x, star.box.y + star.box.h * 0.45);
+    await frames(page);
+    await busyStart(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 60 });
+    await page.mouse.up();
+    out[`${tag}HandleDrag`] = { busyMs: summary(await busyStop(page)) };
+    await expect
+      .poll(async () => {
+        const s = slidesOf((await editorState(page)).draft as PresentationRec)[n]!.objects[2] as Shape;
+        return s.geom?.adj?.length ?? 0;
+      })
+      .toBe(1);
+    // The Adjust slider (Point depth) in the Object panel.
+    if ((await page.locator('.editor.drawer-open').count()) === 0)
+      await page.getByRole('button', { name: 'More object options' }).click();
+    await expect(page.locator('input[type=range][aria-label="Point depth"]')).toBeVisible();
+    out[`${tag}AdjustSlider`] = { busyMs: summary(await sliderFrames(page, 'Point depth', 120)) };
+  };
+  await measure(0, 'photoSlide');
+  await page.keyboard.press('Escape');
+  await openSlide(page, 121);
+  await measure(120, 'deck');
+
+  writeFileSync(`${OUT}/timing.json`, `${JSON.stringify(out, null, 2)}\n`);
+  test.info().annotations.push({ type: 'timing', description: JSON.stringify(out) });
 });
