@@ -4,7 +4,7 @@ import {
   decodePlan,
   preparePicture,
   preparePictureSteps,
-} from '@ordo/renderer';
+} from '@ordo/renderer/picture.ts';
 import { looksLikeSvg } from '@ordo/domain';
 import type { DecodeWant, PictureDecoder } from './pictures.ts';
 
