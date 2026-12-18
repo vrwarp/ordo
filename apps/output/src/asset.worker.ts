@@ -4,6 +4,7 @@ import {
   type AssetJob,
   type AssetDetail,
   type AssetToMain,
+  type AssetLiveRole,
   type AssetToRender,
   BitmapCache,
   type DrawingSwitches,
@@ -1323,6 +1324,12 @@ const hurried = new Set<string>();
  * late job goes on. Forgotten when the job ends or is cancelled.
  */
 const rushed = new Set<string>();
+/**
+ * Track G (deepen C2): armed slide jobs whose stand-in went to the render worker as armed content, by key: their
+ * layer. A GO (`hurry`) to one while it runs sends `liveRole` for it on the render port, so its content there is the
+ * live cue's before any later content of this port (`LayerStack.takeLive`). Forgotten when the job ends or is cancelled.
+ */
+const standInsSent = new Map<string, number>();
 /** Armed slide jobs sent, by key: their layer (looked up only while lanes still hold the key). */
 const armedSlides = new Map<string, number>();
 /** Waits of unit turns (`turnWait`) by job key, ended at once by a hurry, a rush or a cancel. */
@@ -2162,7 +2169,9 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
               release?.();
               release = undefined;
               // Armed, unless a GO took the job while its stand-in was prepared (then it is the GO's content).
-              const sent = deliver(sj, d, t0, contentRole(sj, role));
+              const as = contentRole(sj, role);
+              const sent = deliver(sj, d, t0, as);
+              if (as === 'armed') standInsSent.set(sj.key, sj.layer);
               holder?.close();
               return sent;
             }),
@@ -2352,6 +2361,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
     holder?.close();
     hurried.delete(job.key);
     rushed.delete(job.key);
+    standInsSent.delete(job.key);
   }
 }
 
@@ -2702,7 +2712,15 @@ function onJobMessage(m: ToAsset): void {
       // Only jobs still queued or running: a hurry that arrives after its job is forgotten.
       const pending = new Set(Object.values(lanes.keys()).flat());
       const keys = m.keys.filter((k) => pending.has(k));
-      for (const k of keys) hurried.add(k);
+      for (const k of keys) {
+        hurried.add(k);
+        // Track G (deepen C2): its stand-in, already on the render worker as armed content, is the GO's now.
+        const layer = standInsSent.get(k);
+        if (layer !== undefined && port) {
+          standInsSent.delete(k);
+          port.postMessage({ t: 'liveRole', layer, key: k } satisfies AssetLiveRole);
+        }
+      }
       endTurnWaits(keys);
       return;
     }
@@ -2713,6 +2731,7 @@ function onJobMessage(m: ToAsset): void {
       for (const k of m.keys) {
         hurried.delete(k);
         rushed.delete(k);
+        standInsSent.delete(k);
       }
       return;
     case 'prune':

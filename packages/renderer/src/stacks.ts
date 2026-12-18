@@ -438,6 +438,18 @@ export class LayerStack<B> {
     this.dirty = true;
   }
 
+  /**
+   * Track G (deepen C2; `armQueue`): `key`'s content, offered armed (the next cue's stand-in, sent at its arm), was taken
+   * by a GO after it was sent (`AssetLiveRole` from the asset port): held in the armed stack or the queue, it gets the
+   * live role, so no armed newcomer evicts it before its flip, whichever port delivers first (O84). Content not held
+   * (let go, cancelled) or already live is left as it is; a later flip to another key spends the role (`requestFlip`).
+   */
+  takeLive(key: string): void {
+    if (!this.armQueue || key === '') return;
+    if (this.armedStack.key === key) this.armedStack.liveRole = true;
+    else if (this.hasQueued && this.queued.key === key) this.queued.liveRole = true;
+  }
+
   /** Let an offered newcomer go (closed, not held) and mark the layer dirty, so a held report shows it is not held. */
   private letGo(c: StackContent<B>): void {
     if (c.bitmap) this.free(c.bitmap);
@@ -729,12 +741,16 @@ export class LayerStack<B> {
 
   private promoteQueued(): void {
     /* @hot */
-    this.move(this.armedStack, this.queued);
+    this.move(this.armedStack, this.queued, this.armQueue);
     this.hasQueued = false;
   }
 
-  /** Move `q`'s content into `a` (releasing `a`'s own), leaving `q` empty: one owner of every bitmap. */
-  private move(a: Stack<B>, q: Stack<B>): void {
+  /**
+   * Move `q`'s content into `a` (releasing `a`'s own), leaving `q` empty: one owner of every bitmap. `keep`: `a` keeps
+   * `q`'s version (track G, deepen C1: a queued copy the compositor uploaded ahead into its layer's fade texture is
+   * then copied on the GPU, `GpuCompositor.ensureUploaded`); otherwise `a` is a new version (uploaded whole).
+   */
+  private move(a: Stack<B>, q: Stack<B>, keep = false): void {
     /* @hot */
     if (a.bitmap && a.bitmap !== q.bitmap) this.free(a.bitmap);
     if (a.over && a.over !== q.over) this.free(a.over);
@@ -754,8 +770,9 @@ export class LayerStack<B> {
     a.plane.set(q.plane);
     a.videoGen = q.videoGen;
     a.liveRole = q.liveRole;
-    a.version = nextVersion();
+    a.version = keep ? q.version : nextVersion();
     a.ready = !this.gated || !holdsBitmaps(a);
+    if (keep) q.version = nextVersion();
     q.liveRole = false;
     q.bitmap = null;
     q.over = null;

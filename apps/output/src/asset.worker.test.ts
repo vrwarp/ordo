@@ -9,6 +9,7 @@ import {
 import {
   type AssetJob,
   type AssetToMain,
+  type AssetLiveRole,
   type AssetToRender,
   type FromAsset,
   type ToAsset,
@@ -281,9 +282,17 @@ const link: {
   },
   close: () => undefined,
 };
+/**
+ * Track G (deepen C2): the render port's messages in order, `content <key>` and `liveRole <key>` (a stand-in a GO took
+ * after it was sent, `AssetLiveRole`); the `liveRole` messages are kept out of `rendered`.
+ */
+const renderOrder: string[] = [];
 const render = {
-  postMessage: (msg: AssetToRender, transfer: unknown[]) =>
-    rendered.push({ msg, transfer, made: unitWork().made, steps: unitWork().steps, paints, at: clock.t }),
+  postMessage: (msg: AssetToRender | AssetLiveRole, transfer: unknown[]) => {
+    renderOrder.push(`${msg.t} ${msg.key}`);
+    if (msg.t === 'liveRole') return;
+    rendered.push({ msg, transfer, made: unitWork().made, steps: unitWork().steps, paints, at: clock.t });
+  },
   close: () => undefined,
 };
 
@@ -1748,6 +1757,48 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     for (const u of units) expect(unitReady(u)).toBeDefined();
   });
 
+  it("track G (deepen C2): a GO after the stand-in was sent makes it the live cue's on the render worker (liveRole), before any later content", async () => {
+    const s = busy('g-role', 38.375);
+    timed(60);
+    rendered.length = 0;
+    replies.length = 0;
+    renderOrder.length = 0;
+    const key = 'sl|g-role';
+    const next = slideJob({
+      slide: { id: 'g-role-next', objects: [] },
+      images: {},
+      video: undefined,
+      key: 'sl|g-role-next',
+    });
+    clock.at = {
+      t: 300,
+      fn: () => {
+        expect(renderOrder).toEqual([`content ${key}`]);
+        // The GO: the link hurries the cue's job, then arms the next cue.
+        send({ t: 'hurry', keys: [key] });
+        send({ t: 'job', job: next, role: 'armed' });
+      },
+    };
+    send({ t: 'job', job: slideJob({ slide: s, images: {}, video: undefined, key }), role: 'armed' });
+    await vi.waitFor(() => expect(replies.filter((r) => r.t === 'done')).toHaveLength(2));
+    expect(renderOrder).toEqual([`content ${key}`, `liveRole ${key}`, 'content sl|g-role-next']);
+    // A warm arm sends no stand-in (one content): a GO to it sends no liveRole (its flip takes the armed content).
+    renderOrder.length = 0;
+    rendered.length = 0;
+    replies.length = 0;
+    clock.at = undefined;
+    const w = busy('g-role-warm', 44.125);
+    send({ t: 'warm', warm: { key: 'wm|g-role-warm', slide: w, look: LOOK_MAIN, images: {} } });
+    await vi.waitFor(() => expect(replies.filter((r) => r.t === 'warmed')).toHaveLength(1));
+    const { msg } = await runAs(
+      slideJob({ slide: w, images: {}, video: undefined, key: 'sl|g-role-warm' }),
+      'armed',
+    );
+    send({ t: 'hurry', keys: ['sl|g-role-warm'] });
+    expect(msg?.role).toBe('armed');
+    expect(renderOrder.filter((o) => o.startsWith('liveRole'))).toEqual([]);
+  });
+
   it('track G: a cancel after the stand-in sends nothing more for the key (no full copy, no done, no late job)', async () => {
     const s = busy('g-cancel', 62.375);
     timed(60);
@@ -1769,6 +1820,44 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     expect(rendered.filter((r) => r.msg.key === key)).toHaveLength(1);
     expect(replies.filter((r) => (r as { key?: string }).key === key)).toEqual([]);
     expect(ready().filter((r) => r.slideKey === key)).toEqual([]);
+  });
+
+  it('track G (deepen C4): the same cue armed again after a cancel between its stand-in and its full copy: no copy of the cancelled job comes after the cancel, each unit is made once', async () => {
+    const s = busy('g-rearm', 51.625);
+    const units = unitsOf(s);
+    timed(60);
+    rendered.length = 0;
+    replies.length = 0;
+    const key = 'sl|g-rearm';
+    const before = unitWork();
+    // Units an earlier case of this file made are cached (a shared geometry): only the others are made here.
+    const unmade = units.filter((u) => !unitReady(u)).length;
+    expect(unmade).toBeGreaterThanOrEqual(1);
+    let atCancel = -1;
+    clock.at = {
+      t: 120,
+      fn: () => {
+        // The stand-in is out, some units are made: the operator moves the next cue away and back.
+        expect(rendered.filter((r) => r.msg.key === key)).toHaveLength(1);
+        atCancel = rendered.length;
+        send({ t: 'cancel', keys: [key] });
+        send({ t: 'job', job: slideJob({ slide: s, images: {}, video: undefined, key }), role: 'armed' });
+      },
+    };
+    send({ t: 'job', job: slideJob({ slide: s, images: {}, video: undefined, key }), role: 'armed' });
+    await vi.waitFor(() => expect(replies.filter((r) => r.t === 'done')).toHaveLength(1));
+    expect(atCancel).toBe(1);
+    // After the cancel: only the new job's content, its last one the full copy (every unit copied), armed.
+    const after = rendered.slice(atCancel).filter((r) => r.msg.key === key);
+    expect(after.length).toBeGreaterThanOrEqual(1);
+    expect(after.length).toBeLessThanOrEqual(2);
+    expect(after.every((r) => r.at >= 120)).toBe(true);
+    expect(after.every((r) => r.msg.role === 'armed')).toBe(true);
+    expect(unitCopies(after.at(-1)!.msg.bitmap as unknown as FakeBitmap)).toHaveLength(units.length);
+    // The cancelled job's units are kept for the new one: each unit made once.
+    expect(unitWork().made - before.made).toBe(unmade);
+    // One done (the new job's), nothing left late.
+    expect((replies.find((r) => r.t === 'done') as { unitsLeft?: number }).unitsLeft ?? 0).toBe(0);
   });
 
   it('track G: a warm armed slide (every unit cached) sends exactly one content, as before', async () => {
@@ -2537,6 +2626,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
     init({ unitTurnMs: 150, frame: 'off' });
     rendered.length = 0;
     replies.length = 0;
+    renderOrder.length = 0;
     try {
       // The operator armed cue 10 (its arm waits for its units) and, 150 ms later, jumps to cue 9: the cue after
       // the jump's target is still cue 10, so nothing cancels or hurries its arm.
@@ -2564,6 +2654,14 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
       // The arm drew at once with what was ready, its parts left to its late job.
       const armed = doneOf('sl|jump-armed');
       expect(armed).toHaveLength(1);
+      // Track G (deepen C5): its stand-in, sent at the arm, is its content; the rush draws nothing more for it.
+      const armedSent = rendered.filter((r) => r.msg.key === 'sl|jump-armed');
+      expect(armedSent).toHaveLength(1);
+      expect(armedSent[0]!.msg.role, 'a rush leaves its cue armed').toBe('armed');
+      expect(
+        renderOrder.filter((o) => o === 'liveRole sl|jump-armed'),
+        'a rush is no GO',
+      ).toEqual([]);
       expect((armed[0] as { unitsLeft?: number }).unitsLeft).toBeGreaterThan(0);
       // Its cue is not live: the jump's slide holds the layer's live units, the arm keeps the armed chain's, so
       // its late job is not stopped and makes every part, each once.

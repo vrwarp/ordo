@@ -654,6 +654,55 @@ describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; ADR 0017 Decisio
       expect(d.ls.heldKeys()).toEqual({ live: '', armed: 'K', queued: '' });
     });
 
+    it("deepen C2: a stand-in a GO took after it was sent (`takeLive`) is never evicted by the next cue's content, whichever port is first", () => {
+      // The asset port: N's stand-in (armed, sent at its arm), then N taken by its GO (`liveRole`), then the next cue's
+      // content M; the link port's flip to N comes after both (the inverted order O84 guards against).
+      const { ls, released, offer } = roles();
+      offer('L', 'live');
+      ls.requestFlip('L', 0, 0, 0);
+      ls.tick(0, F);
+      offer('N', 'armed');
+      ls.takeLive('N');
+      expect(ls.armedStack.liveRole).toBe(true);
+      offer('M', 'armed');
+      expect(ls.heldKeys(), 'M waits in the queue; N stays armed').toEqual({
+        live: 'L',
+        armed: 'N',
+        queued: 'M',
+      });
+      expect(released).toEqual([]);
+      ls.requestFlip('N', 100, 0, 98);
+      expect(ls.tick(100, F), 'the GO is drawn on its frame').toBe(true);
+      expect(ls.heldKeys()).toEqual({ live: 'N', armed: 'M', queued: '' });
+      expect(ls.lateFlips).toBe(0);
+      // Queued behind live-role content (the stand-in came while the previous GO waited for its flip): taken there too.
+      const t = roles();
+      t.offer('L', 'live');
+      t.ls.requestFlip('L', 0, 0, 0);
+      t.ls.tick(0, F);
+      t.offer('G', 'live');
+      t.offer('N', 'armed');
+      t.ls.takeLive('N');
+      expect(t.ls.queued.liveRole).toBe(true);
+      t.offer('M', 'armed');
+      expect(t.ls.heldKeys(), 'M is let go (reported), never N').toEqual({
+        live: 'L',
+        armed: 'G',
+        queued: 'N',
+      });
+      expect(t.released).toEqual(['M']);
+      // Not held (cancelled, or already let go) or already live: nothing changes.
+      t.ls.takeLive('X');
+      t.ls.takeLive('L');
+      expect(t.ls.liveStack.liveRole).toBe(false);
+      // Off (`?arm=wait`): 0.14.0, no stand-in is ever sent, so nothing is taken; the call changes nothing.
+      const o = roles();
+      o.ls.armQueue = false;
+      o.offer('N', 'armed');
+      o.ls.takeLive('N');
+      expect(o.ls.armedStack.liveRole).toBe(false);
+    });
+
     it('a frame taken back (O46 restore) puts the queued stand-in back', () => {
       const { ls, released, offer } = roles();
       offer('L', 'live');

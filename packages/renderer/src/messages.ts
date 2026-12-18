@@ -146,6 +146,13 @@ export type AssetToRender = {
 /** O84: whose content it is on the render worker's stacks: the live cue's (a GO's) or the armed cue's. */
 export type ContentRole = 'live' | 'armed';
 
+/**
+ * Track G (deepen C2), asset -> render on the asset port: a GO took an armed slide job after its stand-in was sent (a
+ * `hurry` after it, `GO_ARM_STANDIN`): the stand-in is the GO's content, so it gets the live role on the stacks
+ * (`LayerStack.takeLive`) before any later content of the asset port, whatever the link port's flip order (O84).
+ */
+export type AssetLiveRole = { t: 'liveRole'; layer: number; key: string };
+
 // ---- render -> main and render -> link (port) ----
 export type HeldKeys = { live: string; armed: string; queued: string };
 export type FromRender =
