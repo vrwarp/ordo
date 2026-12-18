@@ -1,5 +1,5 @@
 import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
-import { type ClipboardEvent, type ReactNode, useRef, useState } from 'react';
+import { type ClipboardEvent, memo, type ReactNode, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { change, chartGridOpen, closeChartGrid, openChartGrid, useEditor } from './editorStore.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
@@ -234,6 +234,44 @@ export function ChartSection(c: ObjectSectionContext) {
 
 type Cell = { row: number; col: number };
 
+/** What a grid cell calls back (one stable object a grid, reading the grid as it is now). */
+interface CellHandlers {
+  focus(r: number, c: number): void;
+  blur(r: number, c: number): void;
+  edit(r: number, c: number, value: string): void;
+}
+
+/**
+ * One field of the data grid. Memoised with stable handlers (§4.10, d2-UX): typing in a cell re-renders that cell,
+ * not the grid's other fields (24 x 8 and their headers re-rendered on every keystroke before).
+ */
+const GridInput = memo(function GridInput(props: {
+  r: number;
+  c: number;
+  value: string;
+  label: string;
+  numeric: boolean;
+  maxLength: number;
+  disabled: boolean;
+  h: CellHandlers;
+}) {
+  const { r, c, h } = props;
+  return (
+    <input
+      value={props.value}
+      aria-label={props.label}
+      data-cell={`${r}:${c}`}
+      inputMode={props.numeric ? 'decimal' : undefined}
+      maxLength={props.maxLength}
+      disabled={props.disabled}
+      className={props.numeric ? 'num' : undefined}
+      onFocus={() => h.focus(r, c)}
+      onBlur={() => h.blur(r, c)}
+      onChange={(e) => h.edit(r, c, e.target.value)}
+    />
+  );
+});
+
 /**
  * The data grid of chart `o`: first column the categories, header row the series. Type or paste (a spreadsheet's copy:
  * tab- or comma-separated) at any cell; + Row, + Series and the × buttons add and remove, within `CHART_GRID`.
@@ -289,20 +327,26 @@ export function ChartDataGrid({
         : 'Pasted.',
     );
   };
+  // The cells' handlers: one object for the grid's life, calling this render's functions (the grid as it is now).
+  const now = useRef({ edit, blur });
+  now.current = { edit, blur };
+  const handlers = useRef<CellHandlers>({
+    focus: (r, c) => {
+      focused.current = { row: r, col: c };
+    },
+    blur: (r, c) => now.current.blur(r, c),
+    edit: (r, c, value) => now.current.edit(r, c, value),
+  }).current;
   const input = (r: number, c: number, value: string, label: string, numeric: boolean): ReactNode => (
-    <input
+    <GridInput
+      r={r}
+      c={c}
       value={shown(r, c, value)}
-      aria-label={label}
-      data-cell={`${r}:${c}`}
-      inputMode={numeric ? 'decimal' : undefined}
+      label={label}
+      numeric={numeric}
       maxLength={Math.max(CHART_GRID.label, value.length)}
       disabled={readOnly}
-      className={numeric ? 'num' : undefined}
-      onFocus={() => {
-        focused.current = { row: r, col: c };
-      }}
-      onBlur={() => blur(r, c)}
-      onChange={(e) => edit(r, c, e.target.value)}
+      h={handlers}
     />
   );
   return (

@@ -625,6 +625,17 @@ export function nodeCacheRect(
   return { x: x0, y: y0, width, height };
 }
 
+/** How long a node rests after its last change before it is cached again (a burst of changes draws it live). */
+export const CACHE_SETTLE_MS = 250;
+
+/**
+ * Whether a node changed at `now` is in a burst of changes (the one before less than `CACHE_SETTLE_MS` ago): it is then
+ * drawn live instead of cached again (ObjectNode). The first change after a rest caches it as before.
+ */
+export function nodeInBurst(lastChange: number, now: number): boolean {
+  return lastChange > 0 && now - lastChange < CACHE_SETTLE_MS;
+}
+
 function ObjectNode(props: {
   o: SlideObject;
   media: (id: string) => Media | undefined;
@@ -672,7 +683,12 @@ function ObjectNode(props: {
   // shadow, a table, a decoration); it is drawn again only when it, its picture or geometry file, the fonts
   // or the density change (design/15 "Canvas drawing"). The density is `cacheDensity` (the scale and the badge's
   // size are read when it is drawn: both follow the density, so one dependency stands for the three).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and media change what sceneFunc draws
+  // While the object changes frame after frame (typing in a chart's grid, a slider dragged), each new cache
+  // allocated its canvases again and drew its hit canvas again (§4.10, d2-UX: about 4 ms a frame for a chart): in such
+  // a burst the node is drawn live, and cached again once it has rested `CACHE_SETTLE_MS` (the `settled` turn).
+  const changedAt = useRef(0);
+  const [settled, setSettled] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and media change what sceneFunc draws; `settled` caches after a burst
   useLayoutEffect(() => {
     const n = node.current;
     if (!n) return;
@@ -680,6 +696,14 @@ function ObjectNode(props: {
     if (!rect) {
       if (n.isCached()) n.clearCache();
       return;
+    }
+    const now = performance.now();
+    const hot = !props.whole && nodeInBurst(changedAt.current, now);
+    changedAt.current = now;
+    if (hot) {
+      if (n.isCached()) n.clearCache();
+      const t = setTimeout(() => setSettled((k) => k + 1), CACHE_SETTLE_MS);
+      return () => clearTimeout(t);
     }
     const from = props.whole ? performance.now() : 0;
     // Over the rectangle with its corner on the device pixel grid, so the copy onto the layer is not resampled.
@@ -689,7 +713,7 @@ function ObjectNode(props: {
       hitCanvasPixelRatio: Math.min(1, props.scale),
     });
     if (props.whole) noteWholeDraw(o.id, performance.now() - from);
-  }, [fo, fd, props.cacheDensity, props.media, props.height, tick]);
+  }, [fo, fd, props.cacheDensity, props.media, props.height, tick, settled]);
   return (
     <Shape
       ref={(n) => {
@@ -1265,6 +1289,20 @@ export function SlideCanvas(props: {
       : undefined;
   const bg = imageFor(stillHash(props.backgroundMediaId ? props.media(props.backgroundMediaId) : undefined));
   const picture = imageFor(drawn.pictureHash);
+  // The background layer's drawing, the same function while its pictures are (§4.10, d2-UX): a new function each
+  // render made react-konva redraw that layer on every edit (a slider step, a keystroke), a whole canvas of work
+  // whose pixels had not changed.
+  const drawBackground = useCallback(
+    (context: Konva.Context) => {
+      const ctx = context._context as CanvasRenderingContext2D;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      const full = { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT, rotation: 0 };
+      if (bg) drawImageFit(ctx, bg, full, 1, 'cover');
+      if (picture) drawImageFit(ctx, picture, full, 1, 'contain');
+    },
+    [bg, picture],
+  );
   const inlineEditingId = useEditor((s) => s.inlineEditingId);
   const selectedId = useEditor((s) => s.objectId);
   const selectedCount = useEditor((s) => s.objectIds.length);
@@ -1376,17 +1414,7 @@ export function SlideCanvas(props: {
           }}
         >
           <Layer scaleX={scale} scaleY={scale} listening={false}>
-            <Shape
-              name="bg"
-              sceneFunc={(context) => {
-                const ctx = context._context as CanvasRenderingContext2D;
-                ctx.fillStyle = '#000';
-                ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-                const full = { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT, rotation: 0 };
-                if (bg) drawImageFit(ctx, bg, full, 1, 'cover');
-                if (picture) drawImageFit(ctx, picture, full, 1, 'contain');
-              }}
-            />
+            <Shape name="bg" sceneFunc={drawBackground} />
           </Layer>
           <Layer scaleX={scale} scaleY={scale}>
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
