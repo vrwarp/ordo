@@ -82,6 +82,10 @@ export type Pro7ImportOptions = {
   refs?: Pro7PresRef[];
   phase?: 'all' | 'documents' | 'playlists';
   exportCompat?: boolean;
+  /** 0.16.0 SO-3: keep slide labels, hot keys and group colours. Absent: `PRO7_KEEP_ON`. */
+  keep?: boolean;
+  /** 0.16.0 SO-1/SO-3: a playlist header becomes a header item (with `keep`). Absent: `PLAYLIST_HEADERS_ON`. */
+  headers?: boolean;
 };
 
 /** Prefix of placeholder media ids inside imported entities; see `remapMediaIds`. */
