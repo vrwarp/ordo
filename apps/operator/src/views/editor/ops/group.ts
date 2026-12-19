@@ -1,6 +1,7 @@
 import { type Box, newId, type Presentation, type Slide, type SlideObject } from '@ordo/domain';
 import type { ZOrder } from '../ops.ts';
 import { fitTable } from '../tableFit.ts';
+import { scaleContent, uniformScale } from './groupScale.ts';
 import { withSlide } from './common.ts';
 
 /*
@@ -395,6 +396,7 @@ export function transformGroup(
   ids: readonly string[],
   from: Box,
   to: Box,
+  opts: { scaleContent?: boolean } = {},
 ): Presentation {
   const finite = [
     from.x,
@@ -409,9 +411,15 @@ export function transformGroup(
     to.rotation ?? 0,
   ];
   if (!finite.every(Number.isFinite) || sameBox(from, to)) return p;
+  // 0.18 ES4: a uniform corner scale of a whole group scales its members' content too (groupScale.ts).
+  const k = opts.scaleContent ? uniformScale(from, to) : undefined;
   return withSlide(p, slideId, (s) =>
     mapMembers(s, ids, (o) => {
       const box = transformMember(o, from, to);
+      if (k !== undefined && k !== 1) {
+        const scaled = { ...scaleContent(o, k), box } as SlideObject;
+        return fitTable(o, scaled);
+      }
       // A fixed-row table grows the rows the change left its text short of by more than before (narrower
       // columns, a shorter box; tableFit.ts).
       return sameBox(box, o.box) ? o : fitTable(o, { ...o, box });

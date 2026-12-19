@@ -1069,8 +1069,8 @@ export function dragSelection(dx: number, dy: number): void {
 }
 
 /** The Transformer over the selection: its box went from `from` to `to`. */
-export function transformSelection(from: Box, to: Box): void {
-  onSelection((p, slideId, ids) => transformGroup(p, slideId, ids, from, to));
+export function transformSelection(from: Box, to: Box, opts: { scaleContent?: boolean } = {}): void {
+  onSelection((p, slideId, ids) => transformGroup(p, slideId, ids, from, to, opts));
 }
 
 /**

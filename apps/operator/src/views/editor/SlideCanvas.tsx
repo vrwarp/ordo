@@ -1104,8 +1104,17 @@ export function SlideCanvas(props: {
   useEffect(() => {
     if (drawn.objects.some(isTable)) void loadTableKit();
   }, [drawn.objects]);
+  // 0.18 ES4 (`GROUP_SCALE_ON`): a whole group (2+ members of one group) resizes from its corners only, keeping
+  // its aspect, and its content scales with it; a temporary multi-selection keeps 0.15.0's free resize.
+  const groupScale = useEditorTools().groupScale;
+  const wholeGroup =
+    groupScale &&
+    selected.length > 1 &&
+    selected[0]!.origin?.group !== undefined &&
+    selected.every((o) => o.origin?.group === selected[0]!.origin?.group) &&
+    groupMembers({ objects: drawn.objects }, selected[0]!.id).length === selected.length;
   // A locked art picture alone keeps its aspect: corner anchors only.
-  const aspect = selected.length === 1 && keepsAspect(selected[0]!);
+  const aspect = (selected.length === 1 && keepsAspect(selected[0]!)) || wholeGroup;
   // Past the slide's drawing budget, stored geometries draw as their legacy shapes and effects are left out,
   // as on the outputs (worked out again when a geometry file arrives: `tick`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick changes when a geometry file is read
@@ -1659,7 +1668,7 @@ export function SlideCanvas(props: {
                   });
                 }
                 t.nodes(t.nodes());
-                transformSelection(from, to);
+                transformSelection(from, to, { scaleContent: wholeGroup });
               }}
               onTransform={overlayFollow}
               rotationSnaps={[0, 90, 180, 270]}
