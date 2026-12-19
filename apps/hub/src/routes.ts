@@ -176,6 +176,11 @@ const PptxReimportBody = z
  * the stored `PptxRenderer` is not widened, and native imports record `source.native` instead.
  */
 export const DocumentImportRenderer = z.enum(['native', 'libreoffice', 'pptx-preview']);
+/**
+ * 0.16.0 HD-6 (design/27 M8 exit): a 'pptx-preview' request imports natively. Off until the retirement gate is met
+ * (native >= pptx-preview on every worship feature row and >= 95% native class); off = 0.15.0.
+ */
+export const PPTX_PREVIEW_RETIRED = false;
 export type DocumentImportForm = {
   renderer: z.infer<typeof DocumentImportRenderer>;
   /** The native import's options; only the fields that were sent. */
