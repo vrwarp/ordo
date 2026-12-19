@@ -705,21 +705,21 @@ build change (edit the constant and rebuild); the hub's key rows follow the draw
 `ADJ_WIDE_ON`, `WARP_OUTLINE_ON`, as `WORDART_ON` and `PICTURE_FX_ON` before them), so no picture keyed with a
 switch on is served by a build with it off.
 
-| switch | where | track | value | off (0.14.0) |
-|---|---|---|---|---|
-| `INSERT_SURFACE_ON` | operator `views/editor/editorTools.ts` | I | on | 0.14.0 island, Add menu and table picker |
-| `WORDART_EDIT_ON` | operator `views/editor/editorTools.ts` | W | on | contrast cards; no WordArt insert, Text look or Bend |
-| `SHAPE_TOOLS_ON` | operator `views/editor/editorTools.ts` | S | on | three-item Shapes menu, legacy select, read-only pill |
-| `EFFECTS_EDIT_ON` | operator `views/editor/editorTools.ts` | E | on | shape shadow toggle only; no picture or shape effects |
-| `CHART_ON` | domain `charts.ts` | K | on | charts are LibreOffice art; no chart drawer, Chart entry or section |
-| `ADJ_WIDE_ON` | domain `adjWide.ts` | S | on | `adjWide` not drawn: arcs at the clamped angle in `adj` |
-| `GO_ARM_STANDIN` | renderer `stacks.ts` | G | on | the GO path as 0.14.0 (also per window: `?arm=wait`) |
-| `PREPARE_AWAY_ON` | domain `prepareAway.ts` | H | on | no prepare worker; 3840 picture targets prepared on the asset thread |
-| `LIVE_BENT_PICTURES_ON` | domain `liveBentPictures.ts` | M | on | a composite draws its bent texts directly in its draw turn |
-| `EFFECTS_AHEAD_ON` | renderer `effect-warm.ts` | E/MEM | on | a GO's draw turn makes its pictures' effect layers itself |
-| `PICTURE_SHADOW_ON` | domain `pictureShadow.ts` | X | on | the converter writes no picture outer shadow; soft edge approx |
-| `WARP_OUTLINE_ON` | domain `warpOutline.ts` | X | **off** | (off is the shipped value) sliced warp drawing as 0.14.0 |
-| `BROWSER_FONTS_ON` | pptx-scene `version.ts` | B | on | embedded faces decoded by the hub only; such a deck parses on the hub |
+| switch                  | where                                  | track | value   | off (0.14.0)                                                          |
+| ----------------------- | -------------------------------------- | ----- | ------- | --------------------------------------------------------------------- |
+| `INSERT_SURFACE_ON`     | operator `views/editor/editorTools.ts` | I     | on      | 0.14.0 island, Add menu and table picker                              |
+| `WORDART_EDIT_ON`       | operator `views/editor/editorTools.ts` | W     | on      | contrast cards; no WordArt insert, Text look or Bend                  |
+| `SHAPE_TOOLS_ON`        | operator `views/editor/editorTools.ts` | S     | on      | three-item Shapes menu, legacy select, read-only pill                 |
+| `EFFECTS_EDIT_ON`       | operator `views/editor/editorTools.ts` | E     | on      | shape shadow toggle only; no picture or shape effects                 |
+| `CHART_ON`              | domain `charts.ts`                     | K     | on      | charts are LibreOffice art; no chart drawer, Chart entry or section   |
+| `ADJ_WIDE_ON`           | domain `adjWide.ts`                    | S     | on      | `adjWide` not drawn: arcs at the clamped angle in `adj`               |
+| `GO_ARM_STANDIN`        | renderer `stacks.ts`                   | G     | on      | the GO path as 0.14.0 (also per window: `?arm=wait`)                  |
+| `PREPARE_AWAY_ON`       | domain `prepareAway.ts`                | H     | on      | no prepare worker; 3840 picture targets prepared on the asset thread  |
+| `LIVE_BENT_PICTURES_ON` | domain `liveBentPictures.ts`           | M     | on      | a composite draws its bent texts directly in its draw turn            |
+| `EFFECTS_AHEAD_ON`      | renderer `effect-warm.ts`              | E/MEM | on      | a GO's draw turn makes its pictures' effect layers itself             |
+| `PICTURE_SHADOW_ON`     | domain `pictureShadow.ts`              | X     | on      | the converter writes no picture outer shadow; soft edge approx        |
+| `WARP_OUTLINE_ON`       | domain `warpOutline.ts`                | X     | **off** | (off is the shipped value) sliced warp drawing as 0.14.0              |
+| `BROWSER_FONTS_ON`      | pptx-scene `version.ts`                | B     | on      | embedded faces decoded by the hub only; such a deck parses on the hub |
 
 `WARP_OUTLINE_ON` stays off in 0.15.0 by owner decision (2026-12-18): turning it on moves two measured text bounds by
 1 px (`textInflate` 12 vs 11, `textStop` 31 vs 30). It is a named follow-up (B3a-c2: recover them by a real line-box or
