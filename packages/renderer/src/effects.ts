@@ -1,4 +1,5 @@
 import { type Glow, type Shadow, rgbaCss } from '@ordo/domain';
+import { SHADOW_SKIP_OPAQUE_ON, SOFT_EDGE_FAST_ON } from '@ordo/domain/fx016.ts';
 
 import type { Ctx2D } from './ctx.ts';
 import type { Bounds } from './geom/bounds.ts';
@@ -95,6 +96,102 @@ export interface EffectSource {
    * shape's shadow is feathered) and is not drawn itself.
    */
   readonly layersOnly?: boolean;
+  /**
+   * 0.16.0 FX1 (`SHADOW_SKIP_OPAQUE_ON`): a device rect (the canvas's px, before the whole-px offset is taken out) the
+   * shape covers with fully opaque pixels and draws over its layers at full opacity: its shadow and glow layers are not
+   * drawn there (clipped to the layer less this rect inset by `OPAQUE_INSET_PX`), which changes no pixel. Set by
+   * `picture-effects.ts` only while the switch is on.
+   */
+  readonly opaque?: Bounds;
+  /**
+   * 0.16.0 FX3 (`SOFT_EDGE_FAST_ON`): the cache key of what `draw` draws (an isolated picture cut to its mask) without
+   * its soft edge or layers, so a soft edge of another size reuses the cut body (`body`) and only its mask is made
+   * again. Set by `picture-effects.ts` only while the switch is on.
+   */
+  readonly bodyKey?: string;
+}
+
+let softFast = SOFT_EDGE_FAST_ON;
+let bodyDraws = 0;
+
+/** FX3: whether a soft-edged isolated draw reuses its cut body across soft edge sizes (default `SOFT_EDGE_FAST_ON`). */
+export function softEdgeFastOn(): boolean {
+  return softFast;
+}
+
+/** FX3: inject the switch (tests and benches); returns the undo. */
+export function useSoftEdgeFast(on: boolean): () => void {
+  const prev = softFast;
+  softFast = on;
+  return () => {
+    softFast = prev;
+  };
+}
+
+/** FX3: how many times a soft-edged isolated shape (a picture) was drawn and cut so far (tests). */
+export function softBodyDraws(): number {
+  return bodyDraws;
+}
+
+/** FX1: device px the opaque rect is inset by before the layers are clipped out of it (its anti-aliased edge). */
+export const OPAQUE_INSET_PX = 1;
+
+let skipOpaque = SHADOW_SKIP_OPAQUE_ON;
+let opaqueSkips = 0;
+const opaqueImages = new WeakSet<object>();
+
+/** FX1: whether a picture's layers skip its opaque pixels (default `SHADOW_SKIP_OPAQUE_ON`). */
+export function shadowSkipOn(): boolean {
+  return skipOpaque;
+}
+
+/** FX1: inject the switch (tests and benches); returns the undo. */
+export function useShadowSkip(on: boolean): () => void {
+  const prev = skipOpaque;
+  skipOpaque = on;
+  return () => {
+    skipOpaque = prev;
+  };
+}
+
+/** FX1: layer draws clipped out of an opaque rect so far (tests). */
+export function opaqueSkipCount(): number {
+  return opaqueSkips;
+}
+
+/** FX1: an image every pixel of which is fully opaque (a prepared bitmap scanned once when it was made). */
+export function markOpaque(img: object): void {
+  opaqueImages.add(img);
+}
+
+/** FX1: whether `img` was marked fully opaque (`markOpaque`). */
+export function isOpaque(img: unknown): boolean {
+  return !!img && typeof img === 'object' && opaqueImages.has(img);
+}
+
+/** FX1: clip `c` (identity-like: px of its own, `ox`, `oy` the device origin of its px) to `layer` less the opaque rect. */
+function clipOpaque(
+  c: {
+    beginPath(): void;
+    rect(x: number, y: number, w: number, h: number): void;
+    clip(r: CanvasFillRule): void;
+  },
+  layer: { x: number; y: number; w: number; h: number },
+  opaque: Bounds,
+  ox: number,
+  oy: number,
+): boolean {
+  const x0 = opaque.x0 + OPAQUE_INSET_PX - ox;
+  const y0 = opaque.y0 + OPAQUE_INSET_PX - oy;
+  const x1 = opaque.x1 - OPAQUE_INSET_PX - ox;
+  const y1 = opaque.y1 - OPAQUE_INSET_PX - oy;
+  if (!(x1 > x0 && y1 > y0)) return false;
+  c.beginPath();
+  c.rect(layer.x, layer.y, layer.w, layer.h);
+  c.rect(x0, y0, x1 - x0, y1 - y0);
+  c.clip('evenodd');
+  opaqueSkips++;
+  return true;
 }
 
 /**
@@ -431,7 +528,15 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
       f.imageSmoothingEnabled = true;
       f.imageSmoothingQuality = 'low';
       const place = (layer: Sprite) => {
-        f.drawImage(layer.canvas, layer.x - r.X, layer.y - r.Y, layer.w, layer.h);
+        // FX1: not under the shape's opaque pixels, which the sprite holds over the layers (never for `layersOnly`:
+        // the caller draws the shape later, maybe at another alpha).
+        const cut = src.opaque !== undefined && !layersOnly;
+        if (cut) f.save();
+        const dx = layer.x - r.X;
+        const dy = layer.y - r.Y;
+        if (cut) clipOpaque(f, { x: dx, y: dy, w: layer.w, h: layer.h }, src.opaque!, ox + r.X, oy + r.Y);
+        f.drawImage(layer.canvas, dx, dy, layer.w, layer.h);
+        if (cut) f.restore();
       };
       if (sh) {
         const layer = shadowOf();
@@ -484,7 +589,23 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
   // Bilinear: the layers are blurs, and 'low' enlarges them a third faster than 'medium' at 4K.
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'low';
-  for (const l of [shadowLayer, glowLayer]) if (l) ctx.drawImage(l.canvas, l.x + ox, l.y + oy, l.w, l.h);
+  // FX1: the enlarged layers (about 8 MP at 3840) not under the shape's opaque pixels, which are drawn over them, only
+  // where those cover them wholly: the shape drawn here at full alpha, source over (a fading slide's alpha shows the
+  // layer through it).
+  const skip =
+    src.opaque !== undefined &&
+    !layersOnly &&
+    ctx.globalAlpha === 1 &&
+    (ctx.globalCompositeOperation ?? 'source-over') === 'source-over';
+  for (const l of [shadowLayer, glowLayer]) {
+    if (!l) continue;
+    if (skip) {
+      ctx.save();
+      clipOpaque(ctx, { x: l.x + ox, y: l.y + oy, w: l.w, h: l.h }, src.opaque!, 0, 0);
+    }
+    ctx.drawImage(l.canvas, l.x + ox, l.y + oy, l.w, l.h);
+    if (skip) ctx.restore();
+  }
   if (softBody) ctx.drawImage(softBody.canvas, r.X + ox, r.Y + oy);
   else if (!layersOnly) {
     ctx.setTransform(t.a, t.b, t.c, t.d, t.e, t.f);
@@ -509,12 +630,41 @@ function body(
   maskKey?: string,
   pad = 0,
 ): boolean {
+  // FX3: a soft-edged isolated draw (a picture) keeps its cut body under `bodyKey`, the transform and the rect, and copies
+  // it 1:1 into an empty sprite: the same pixels as drawing it there, without drawing and cutting the picture again
+  // when only its soft edge's size changed.
+  const kept =
+    soft && src.isolated && src.bodyKey !== undefined
+      ? `${src.bodyKey}|${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f}|${r.X} ${r.Y} ${r.W} ${r.H}|body`
+      : undefined;
+  const drawBody = (into: OffscreenCanvasRenderingContext2D): boolean => {
+    if (kept !== undefined) {
+      let hit = cached(kept);
+      if (!hit) {
+        const a = sprite(r.W, r.H);
+        if (!a) return false;
+        a.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
+        src.draw(a);
+        bodyDraws++;
+        hit = { canvas: a.canvas, x: 0, y: 0, w: r.W, h: r.H, bytes: r.W * r.H * 4 };
+        remember(kept, hit);
+      }
+      into.save();
+      into.setTransform(1, 0, 0, 1, 0, 0);
+      into.drawImage(hit.canvas, 0, 0);
+      into.restore();
+      return true;
+    }
+    into.save();
+    into.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
+    src.draw(into);
+    into.restore();
+    if (soft && src.isolated) bodyDraws++;
+    return true;
+  };
   if ((!soft && !src.isolated) || !layered) {
     // Alone in the sprite: drawn and, soft-edged, cut in place (a copy of a 4K sprite costs about 17 ms cold).
-    c.save();
-    c.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
-    src.draw(c);
-    c.restore();
+    if (!drawBody(c)) return false;
     if (soft) {
       c.save();
       c.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
@@ -526,9 +676,8 @@ function body(
   // The soft edge multiplies what the sprite holds (and an isolated draw cuts it): drawn alone first, as the
   // sprite has layers in it.
   const alone = sprite(r.W, r.H);
-  if (!alone) return false;
+  if (!alone || !drawBody(alone)) return false;
   alone.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
-  src.draw(alone);
   if (soft) softened(alone, src, m, s, r, maskKey, pad);
   c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);

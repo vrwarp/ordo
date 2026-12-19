@@ -184,6 +184,12 @@ export interface GlyphPainter {
    * draw the other way. '' when the painter draws one way only.
    */
   variant?(plan: PaintPlan): string;
+  /**
+   * 0.16.0 BT2 (`WARP_BOX_ON`, the warp painter's while on): the fill box (the Boxed look) of `plan`'s object as this
+   * painter draws it, measured with `ctx` (logical px, the object's space): the warp painter's is the rectangle bounding
+   * the warped ink grown by the insets `l`'s flat box was grown by. Undefined: `plan.box` (the flat ink's).
+   */
+  box?(ctx: Ctx2D, o: TextObject, plan: PaintPlan, l: RichLayout): PaintPlan['box'] | undefined;
 }
 
 export { aheadOf, picturesAhead } from './pictures.ts';
@@ -401,9 +407,10 @@ export function paintRich(
         }
         return st;
       };
-      // 1. Fill box, line masks and highlights.
-      if (plan.box) {
-        const b = plan.box;
+      // 1. Fill box, line masks and highlights. A painter that bends the text may place the box its way (BT2).
+      const box = plan.box && painter.box ? (painter.box(ctx, o, plan, l) ?? plan.box) : plan.box;
+      if (box) {
+        const b = box;
         state.fill(b.color);
         roundRect(ctx, b.x, b.y, b.w, b.h, b.radius);
         ctx.fill();

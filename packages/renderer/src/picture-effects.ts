@@ -10,6 +10,9 @@ import {
   countEffectWork,
   drawEffected,
   type EffectSource,
+  isOpaque,
+  shadowSkipOn,
+  softEdgeFastOn,
 } from './effects.ts';
 import { geomPending } from './geom/stored.ts';
 import {
@@ -225,6 +228,12 @@ export function drawPictureEffected(
         );
       };
   const key = effectKey(img, w, h, fit, crop, shape, prepared, softEdge);
+  // FX3 (`SOFT_EDGE_FAST_ON`): what `draw` draws from the source (the cut picture, its inner shadow) without the soft
+  // edge or the shadow, so a soft edge of another size reuses it (`effects.ts` `body`).
+  const bodyKey =
+    !prepared && softEdge > 0 && softEdgeFastOn()
+      ? effectKey(img, w, h, fit, crop, { ...shape, shadow: undefined }, undefined, 0)
+      : undefined;
   const source = (extra: Partial<EffectSource>): EffectSource => ({
     transform: t,
     scale: device,
@@ -238,6 +247,7 @@ export function drawPictureEffected(
     isolated: !prepared,
     ...(softEdge > 0 ? { softEdge } : {}),
     ...(key !== undefined ? { key } : {}),
+    ...(bodyKey !== undefined ? { bodyKey: `${bodyKey}|cut` } : {}),
     ...extra,
   });
   if (reflection) {
@@ -301,9 +311,30 @@ export function drawPictureEffected(
     ctx.restore();
     return drawn;
   }
-  const drawn = drawEffected(ctx, source(shadow ? { shadow } : {}), opacity);
+  const drawn = drawEffected(ctx, source(shadow ? { shadow, ...opaqueOf() } : {}), opacity);
   ctx.restore();
   return drawn;
+
+  /**
+   * FX1 (`SHADOW_SKIP_OPAQUE_ON`): the device rect a prepared bitmap scanned fully opaque covers (`markOpaque`), drawn
+   * at full opacity under an axis-aligned transform with positive scales; nothing otherwise (a source picture, a
+   * turned or mirrored copy, a translucent one), so its shadow is drawn whole as before.
+   */
+  function opaqueOf(): { opaque?: EffectSource['opaque'] } {
+    if (!prepared || !shadowSkipOn() || opacity !== 1 || !isOpaque(img)) return {};
+    if (outer.b !== 0 || outer.c !== 0 || !(outer.a > 0) || !(outer.d > 0)) return {};
+    const iw = (img as { width?: number }).width ?? 0;
+    const ih = (img as { height?: number }).height ?? 0;
+    if (!(iw > 0 && ih > 0)) return {};
+    return {
+      opaque: {
+        x0: outer.a * prepared.x + outer.e,
+        y0: outer.d * prepared.y + outer.f,
+        x1: outer.a * (prepared.x + iw) + outer.e,
+        y1: outer.d * (prepared.y + ih) + outer.f,
+      },
+    };
+  }
 }
 
 type ReflectionSprite = {

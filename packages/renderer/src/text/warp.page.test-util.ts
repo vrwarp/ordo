@@ -135,9 +135,14 @@ function draw(c: ProbeCase, env: FontEnv = LEGACY_FONT_ENV): ProbeResult {
 /**
  * The probe: `outline` (C3 X2) draws with the warp painter's outline path on (`makeWarpPainter({ outline: true })`),
  * the glyph outlines read from the same bytes (every font string draws Liberation Sans here); else the painter as
- * shipped (`WARP_OUTLINE_ON`).
+ * shipped (`WARP_OUTLINE_ON`). `lineBox` (0.16.0 BT3 experiments): the outline path's line-box rule, injected.
  */
-async function probe(fontBase64: string, cases: ProbeCase[], outline = false): Promise<ProbeResult[]> {
+async function probe(
+  fontBase64: string,
+  cases: ProbeCase[],
+  outline = false,
+  lineBox?: 'exact' | 'raster' | 'half' | 'inner',
+): Promise<ProbeResult[]> {
   const bytes = Uint8Array.from(atob(fontBase64), (ch) => ch.charCodeAt(0));
   const face = new FontFace('Liberation Sans', bytes.buffer);
   await face.load();
@@ -160,7 +165,7 @@ async function probe(fontBase64: string, cases: ProbeCase[], outline = false): P
       return gid ? { face: glyphs, gid } : undefined;
     },
   };
-  const off = registerWarpPainter(true, makeWarpPainter({ outline: true }));
+  const off = registerWarpPainter(true, makeWarpPainter({ outline: true, ...(lineBox ? { lineBox } : {}) }));
   try {
     return cases.map((c) => draw(c, env));
   } finally {

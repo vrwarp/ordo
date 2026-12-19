@@ -1,0 +1,74 @@
+/**
+ * 0.16.0 F0 (tracks BT1, BT2): the picture key of bent text with letter spacing and with the Boxed look. Owner
+ * precedent (C3 X2 question 2, "key, not version"): only the affected slides' pictures are made again, every other
+ * picture keeps its key. The switches are injected (`drawnPart` opts, `PictureInputs`), never edited.
+ */
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_LYRIC_STYLE } from './defaults.ts';
+import { drawnPart, type PictureInputs, pictureSource, prerenderKey } from './prerender.ts';
+import type { Slide, TextObject } from './schemas.ts';
+
+const box = { x: 100, y: 100, w: 1200, h: 400, rotation: 0 };
+const text = (extra: Partial<TextObject> = {}, style: Partial<TextObject['style']> = {}): TextObject => ({
+  id: 't',
+  type: 'text',
+  box,
+  text: 'Rejoice',
+  style: { ...DEFAULT_LYRIC_STYLE, ...style },
+  opacity: 1,
+  ...extra,
+});
+const slide = (o: TextObject): Slide => ({ id: 's', objects: [o] });
+const warp = { warp: { preset: 'textArchUp' as const } };
+type Sw = { warpSpacing?: boolean; warpBox?: boolean };
+const key = (s: Slide, sw: Sw) => {
+  const inputs: PictureInputs = { mediaFile: () => undefined, fonts: [], wordart: true, ...sw };
+  return prerenderKey(pictureSource(s, [], inputs));
+};
+const part = (s: Slide, sw: Sw) => drawnPart(s, [], { wordart: true, ...sw }).objects[0];
+
+describe('the picture key and WARP_SPACING_ON (BT1)', () => {
+  const spaced = slide(text(warp, { letterSpacing: 12 }));
+  const runSpaced = slide(text({ ...warp, runs: [{ start: 0, end: 3, letterSpacing: -6 }] }));
+  const flatSpaced = slide(text({}, { letterSpacing: 12 }));
+  const unspaced = slide(text(warp));
+
+  it('a warped spaced text keys anew with the switch on (style or run spacing)', () => {
+    expect(key(spaced, { warpSpacing: true })).not.toBe(key(spaced, { warpSpacing: false }));
+    expect(key(runSpaced, { warpSpacing: true })).not.toBe(key(runSpaced, { warpSpacing: false }));
+    expect(part(spaced, { warpSpacing: true })).toMatchObject({ warpSpacing: 1 });
+    expect(part(spaced, { warpSpacing: false })).not.toHaveProperty('warpSpacing');
+  });
+
+  it('a flat spaced text and a warped unspaced text keep their key', () => {
+    expect(key(flatSpaced, { warpSpacing: true })).toBe(key(flatSpaced, { warpSpacing: false }));
+    expect(key(unspaced, { warpSpacing: true })).toBe(key(unspaced, { warpSpacing: false }));
+    const zeroRun = slide(text({ ...warp, runs: [{ start: 0, end: 3, letterSpacing: 0 }] }));
+    expect(key(zeroRun, { warpSpacing: true })).toBe(key(zeroRun, { warpSpacing: false }));
+  });
+
+  it('with WordArt off the bit is never added (the text is drawn flat)', () => {
+    expect(drawnPart(spaced, [], { wordart: false, warpSpacing: true }).objects[0]).not.toHaveProperty(
+      'warpSpacing',
+    );
+  });
+});
+
+describe('the picture key and WARP_BOX_ON (BT2)', () => {
+  const fill = { fill: { color: { r: 0, g: 0, b: 0, a: 1 }, radius: 0 } };
+  const boxed = slide(text(warp, fill));
+  const flatBoxed = slide(text({}, fill));
+  const unboxed = slide(text(warp));
+  const blank = slide(text({ ...warp, text: '  \n ' }, fill));
+
+  it('a warped boxed text keys anew with the switch on', () => {
+    expect(key(boxed, { warpBox: true })).not.toBe(key(boxed, { warpBox: false }));
+    expect(part(boxed, { warpBox: true })).toMatchObject({ warpBox: 1 });
+  });
+
+  it('a flat boxed text, a warped unboxed text and a blank boxed one keep their key', () => {
+    expect(key(flatBoxed, { warpBox: true })).toBe(key(flatBoxed, { warpBox: false }));
+    expect(key(unboxed, { warpBox: true })).toBe(key(unboxed, { warpBox: false }));
+    expect(key(blank, { warpBox: true })).toBe(key(blank, { warpBox: false }));
+  });
+});

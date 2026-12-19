@@ -334,7 +334,34 @@ const RECORDED = {
   // that chart/warm.ts's warmers fill ahead of the draw turn; the marks are `layoutChart`'s own, measured with the same
   // font strings in the same realm, and painted by the same calls (chart/warm.test.ts compares every painting call).
   // Off, every draw lays out as before. index.ts registers the warmer; warm.ts is new (no drawing of its own).
-  digest: 'e780470e219f418ff8ec710565ae5f1e584885b9f35a10c88dfd95f26868ec94',
+  // 0.16.0 BT1 letter spacing on bent text (same PRERENDER_VERSION, keyed by warpSpacing): text/warp-core.ts measures
+  // each run's ink at that run's own letter spacing and keys a run's cuts by its spacing, and text/warp.ts passes
+  // WARP_SPACING_ON (off) to the painter. With the switch off the painter's calls are 0.15.0's (warp.calls.test.ts
+  // unchanged); with it on only a warped text with a non-zero spacing draws differently, and its picture key carries
+  // warpSpacing: 1 (@ordo/domain drawnPart), so no stored picture is reused for it. Recorded on d/fx.
+  // 0.16.0 BT2 the Boxed look on bent text (same PRERENDER_VERSION, keyed by warpBox): text/paint.ts paintRich takes the
+  // fill box from the painter's optional box hook when it has one (GlyphPainter.box); the warp painter has one only
+  // while WARP_BOX_ON (off) is on (text/warp-core.ts warpedBox: the rectangle bounding the warped glyphs' ink, from a
+  // mask of the fill pass where a canvas can be made, grown by the flat box's insets). Off, no painter has the hook and
+  // every object draws 0.15.0's calls; on, only a warped Boxed text draws differently and its picture key carries
+  // warpBox: 1. Recorded on d/fx.
+  // 0.16.0 BT3 B3a-c2 experiments (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts gains rasterLineBox
+  // (pure) and an injected line-box rule for the outline path (makeWarpPainter lineBox: 'raster', 'half' or 'inner';
+  // default and glue: the exact box of C3 X2), read only by the probe; WARP_OUTLINE_ON stays off (every candidate moved
+  // warp x box ink boxes the wrong way; numbers in the track notes). With no rule injected the painter draws the same
+  // calls. Recorded on d/fx.
+  // 0.16.0 FX1 picture shadow skipped under opaque pixels (same pixels, PRERENDER_VERSION unchanged): effects.ts clips a
+  // shape's shadow and glow layers out of EffectSource.opaque (a device rect inset by 1 px) where the shape is drawn
+  // over them at full alpha, source over; picture-effects.ts sets it for a prepared bitmap marked fully opaque, drawn at
+  // opacity 1 under an axis-aligned transform; picture.ts reads a prepared target's pixels once for that mark. All only
+  // while SHADOW_SKIP_OPAQUE_ON (off; useShadowSkip injects it). The skipped pixels are covered by opaque ones: frames
+  // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
+  // 0.16.0 FX3 soft edge resized reuses the cut picture (same pixels, PRERENDER_VERSION unchanged): effects.ts body
+  // keeps a soft-edged isolated draw's cut body under EffectSource.bodyKey (the transform and rect added) and copies it
+  // 1:1 into the empty sprite, and picture-effects.ts sets bodyKey for a picture drawn from its source; only while
+  // SOFT_EDGE_FAST_ON (off; useSoftEdgeFast injects it). A 1:1 copy onto an empty sprite is the drawn pixels: frames
+  // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
+  digest: 'RECOMPUTE',
 };
 
 /** The source without comments and layout. */

@@ -1,0 +1,145 @@
+import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset } from '@ordo/domain';
+import { LEGACY_FONT_ENV } from './fonts.ts';
+import { drawRichText } from './rich.ts';
+import { makeWarpPainter, registerWarpPainter } from './warp.ts';
+
+/**
+ * Browser side of warp.fx016.browser.test.ts (0.16.0 BT1 letter spacing and BT2 Boxed look on bent text): each case
+ * drawn through the renderer's rich-text path with a warp painter made with the injected switches
+ * (`makeWarpPainter({ spacing, box })`), in Liberation Sans on an OffscreenCanvas with `MARGIN` px around the box. It
+ * reports the ink box, the count of empty columns inside the ink's span (the gaps between letters), a digest of the
+ * pixels, and for a boxed case the masks the test compares: the text alone (no box), the box alone (text transparent)
+ * and the colour at each text pixel of the whole drawing.
+ */
+
+export type Fx016Case = {
+  readonly preset: TextWarpPreset;
+  readonly w: number;
+  readonly h: number;
+  readonly text: string;
+  readonly sizePx: number;
+  readonly spacing?: number;
+  /** A run [start, end) with its own spacing. */
+  readonly run?: [number, number, number];
+  /** The Boxed look: a box of this radius (blue) behind red text. */
+  readonly boxed?: number;
+  readonly sw: { spacing?: boolean; box?: boolean };
+  /** No warp: flat text. */
+  readonly flat?: boolean;
+};
+
+export type Fx016Result = {
+  readonly ink: [number, number, number, number] | null;
+  /** Columns without ink between the ink's left and right edge. */
+  readonly gaps: number;
+  /** FNV-1a of the RGBA bytes. */
+  readonly digest: string;
+  /** Boxed cases: text pixels (alpha > 128 drawn without the box) outside the box's pixels (alpha > 0). */
+  readonly textOutsideBox?: number;
+  /** Boxed cases: the box's pixel extent, relative to the box. */
+  readonly boxInk?: [number, number, number, number] | null;
+  /** Boxed cases: opaque text pixels whose colour in the whole drawing is not the text's (red over blue). */
+  readonly textNotOnTop?: number;
+};
+
+export const MARGIN = 120;
+
+function textObject(c: Fx016Case, part: 'all' | 'text' | 'box'): TextObject {
+  const color = { r: 255, g: 0, b: 0, a: part === 'box' ? 0 : 1 };
+  return {
+    id: 'fx016',
+    type: 'text',
+    box: { x: MARGIN, y: MARGIN, w: c.w, h: c.h, rotation: 0 },
+    text: c.text,
+    style: {
+      ...DEFAULT_LYRIC_STYLE,
+      fontFamily: 'Liberation Sans',
+      fontWeight: 400,
+      fontSizePx: c.sizePx,
+      color,
+      align: 'center',
+      valign: 'middle',
+      lineHeight: 1,
+      padding: 0,
+      insets: { l: 10, t: 10, r: 10, b: 10 },
+      wrap: false,
+      letterSpacing: c.spacing ?? 0,
+      outline: undefined,
+      shadow: undefined,
+      ...(c.boxed !== undefined && part !== 'text'
+        ? { fill: { color: { r: 0, g: 0, b: 255, a: 1 }, radius: c.boxed } }
+        : {}),
+    },
+    opacity: 1,
+    ...(c.run ? { runs: [{ start: c.run[0], end: c.run[1], letterSpacing: c.run[2] }] } : {}),
+    ...(c.flat ? {} : { warp: { preset: c.preset } }),
+  } as TextObject;
+}
+
+function pixels(c: Fx016Case, part: 'all' | 'text' | 'box') {
+  const W = c.w + 2 * MARGIN;
+  const H = c.h + 2 * MARGIN;
+  const canvas = new OffscreenCanvas(W, H);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  drawRichText(ctx, textObject(c, part), 1, LEGACY_FONT_ENV);
+  return { W, H, px: ctx.getImageData(0, 0, W, H).data };
+}
+
+function inkOf(W: number, H: number, px: Uint8ClampedArray, min: number) {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const cols = new Uint8Array(W);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (px[(y * W + x) * 4 + 3]! > min) {
+        cols[x] = 1;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x + 1);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y + 1);
+      }
+  const ink: [number, number, number, number] | null =
+    x1 < x0 ? null : [x0 - MARGIN, y0 - MARGIN, x1 - MARGIN, y1 - MARGIN];
+  let gaps = 0;
+  for (let x = x0; x < x1; x++) if (!cols[x]) gaps++;
+  return { ink, gaps };
+}
+
+function draw(c: Fx016Case): Fx016Result {
+  const off = registerWarpPainter(true, makeWarpPainter({ ...c.sw }));
+  try {
+    const all = pixels(c, 'all');
+    let h = 0x811c9dc5;
+    for (let i = 0; i < all.px.length; i++) h = Math.imul(h ^ all.px[i]!, 0x01000193) >>> 0;
+    if (c.boxed === undefined) return { ...inkOf(all.W, all.H, all.px, 5), digest: h.toString(16) };
+    const text = pixels(c, 'text');
+    const box = pixels(c, 'box');
+    let outside = 0;
+    let notOnTop = 0;
+    for (let i = 0; i < text.px.length; i += 4) {
+      if (text.px[i + 3]! > 128 && box.px[i + 3]! === 0) outside++;
+      if (text.px[i + 3]! === 255 && !(all.px[i]! > 200 && all.px[i + 2]! < 60)) notOnTop++;
+    }
+    return {
+      ...inkOf(text.W, text.H, text.px, 5),
+      digest: h.toString(16),
+      textOutsideBox: outside,
+      boxInk: inkOf(box.W, box.H, box.px, 0).ink,
+      textNotOnTop: notOnTop,
+    };
+  } finally {
+    off();
+  }
+}
+
+async function run(fontBase64: string, cases: Fx016Case[]): Promise<Fx016Result[]> {
+  const bytes = Uint8Array.from(atob(fontBase64), (ch) => ch.charCodeAt(0));
+  const face = new FontFace('Liberation Sans', bytes.buffer);
+  await face.load();
+  document.fonts.add(face);
+  return cases.map(draw);
+}
+
+(window as unknown as { __fx016: typeof run }).__fx016 = run;

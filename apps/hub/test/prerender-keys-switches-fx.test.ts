@@ -1,0 +1,119 @@
+/**
+ * 0.16.0 F0 (tracks BT1, BT2): WARP_SPACING_ON (`warpSpacing: 1`) and WARP_BOX_ON (`warpBox: 1`) join the key row's
+ * sig and the pool's key task as WARP_OUTLINE_ON does (both default off, so each joins while on): a build that turns
+ * one on computes the key `drawnPart` now gives instead of reusing the row computed with it off, and a slide whose
+ * drawn part they mark carries the mark in its sig. Rows: on/off x spaced/unspaced x boxed/unboxed x warped/flat. The
+ * switches are injected (`KeysOptions`), never edited.
+ */
+import type { Presentation, Slide } from '@ordo/domain';
+import { pictureSource, prerenderKey } from '@ordo/domain/prerender.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cpuPool } from '../src/pool.ts';
+import { PrerenderKeys, sigMarks } from '../src/prerenderkeys.ts';
+import { prerenderKeysTask } from '../src/slidetasks.ts';
+import { startHub, type TestHub } from './helpers.ts';
+import { bigSlide, presentationOf, textObject } from './prerender-helpers.ts';
+
+let hub: TestHub | undefined;
+afterEach(async () => {
+  await hub?.cleanup();
+  hub = undefined;
+});
+
+const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, rotation: 0 });
+const withObject = (id: string, o: unknown): Slide => {
+  const s = bigSlide(id, 4, id);
+  return {
+    ...s,
+    objects: [...s.objects, o as never],
+    prerender: { why: ['chosen'], live: ['lyric'] },
+    draw: 'picture',
+  };
+};
+const art = (id: string, warp: boolean, style: Record<string, unknown>) => {
+  const o = textObject(
+    'art',
+    'Bent',
+    box(600, 300, 600, 200),
+    warp ? ({ warp: { preset: 'textArchUp' } } as never) : {},
+  );
+  return withObject(id, { ...o, style: { ...o.style, ...style } });
+};
+const fill = { fill: { color: { r: 0, g: 0, b: 0, a: 1 }, radius: 0 } };
+const spaced = () => art('sp', true, { letterSpacing: 12 });
+const flatSpaced = () => art('fs', false, { letterSpacing: 12 });
+const boxed = () => art('bx', true, fill);
+const flatBoxed = () => art('fb', false, fill);
+const bare = () => art('ba', true, {});
+
+type Sw = { warpSpacing?: boolean; warpBox?: boolean };
+const keyOf = (s: Slide, o: Sw = {}) => {
+  const stored = hub?.lib.presentations
+    .list()
+    .flatMap((p) => (p.sections ?? []).flatMap((sec) => sec.slides))
+    .find((x) => x.id === s.id);
+  const fonts = (hub?.lib.listFonts() ?? []).map((f) => ({ family: f.family, file: { hash: f.file.hash } }));
+  return prerenderKey(pictureSource(stored ?? s, ['lyric'], { mediaFile: () => undefined, fonts, ...o }));
+};
+const keys = (pk: PrerenderKeys, p: Presentation) =>
+  pk.keysFor(p).then((rs) => Object.fromEntries(rs.map((r) => [r.slideId, r.key])));
+const make = (o: Sw) =>
+  new PrerenderKeys(hub!.lib, hub!.store, () => cpuPool(), {
+    live: () => 'idle',
+    log: hub!.log,
+    startDelayMs: 60_000,
+    ...o,
+  });
+
+describe('the keys task and the 0.16.0 bent-text switches', () => {
+  it('computes the key of the switches it is given, changing only the slides they mark', () => {
+    const run = (s: Slide, o: { warpSpacing?: true; warpBox?: true }) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
+    expect(run(spaced(), { warpSpacing: true })).toMatchObject({
+      key: keyOf(spaced(), { warpSpacing: true }),
+    });
+    expect(run(boxed(), { warpBox: true })).toMatchObject({ key: keyOf(boxed(), { warpBox: true }) });
+    expect(keyOf(spaced(), { warpSpacing: true })).not.toBe(keyOf(spaced()));
+    expect(keyOf(boxed(), { warpBox: true })).not.toBe(keyOf(boxed()));
+    for (const s of [flatSpaced(), flatBoxed(), bare()]) {
+      expect(keyOf(s, { warpSpacing: true, warpBox: true })).toBe(keyOf(s));
+    }
+  });
+});
+
+describe('PrerenderKeys: letter-spaced and boxed bent text in the sig', () => {
+  it('a save after a switch is turned on does not reuse the rows computed before', async () => {
+    hub = await startHub();
+    const p = hub.lib.savePresentation(
+      { ...presentationOf([spaced(), boxed(), flatSpaced(), bare()]), rev: 1 },
+      { create: true },
+    );
+    const off = await keys(make({}), p);
+    expect(off).toEqual({
+      sp: keyOf(spaced()),
+      bx: keyOf(boxed()),
+      fs: keyOf(flatSpaced()),
+      ba: keyOf(bare()),
+    });
+    hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
+    expect(await keys(make({ warpSpacing: true }), p)).toEqual({
+      ...off,
+      sp: keyOf(spaced(), { warpSpacing: true }),
+    });
+    expect(await keys(make({ warpBox: true }), p)).toEqual({ ...off, bx: keyOf(boxed(), { warpBox: true }) });
+  });
+
+  it('sig marks: only while on, only for the slides drawn differently', () => {
+    expect(sigMarks(spaced(), { charts: false, adjWide: false })).toEqual({});
+    expect(sigMarks(spaced(), { charts: false, adjWide: false, warpSpacing: true })).toEqual({
+      drawn: ['warpSpacing'],
+    });
+    expect(sigMarks(boxed(), { charts: false, adjWide: false, warpBox: true })).toEqual({
+      drawn: ['warpBox'],
+    });
+    expect(
+      sigMarks(flatSpaced(), { charts: false, adjWide: false, warpSpacing: true, warpBox: true }),
+    ).toEqual({});
+    expect(sigMarks(bare(), { charts: false, adjWide: false, warpSpacing: true, warpBox: true })).toEqual({});
+  });
+});

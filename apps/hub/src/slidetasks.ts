@@ -169,6 +169,9 @@ export type PrerenderKeysTaskInput = {
   charts?: false;
   adjWide?: false;
   warpOutline?: true;
+  /** 0.16.0 BT1/BT2: true keys bent text's letter spacing / Boxed look (`WARP_SPACING_ON`, `WARP_BOX_ON` on). */
+  warpSpacing?: true;
+  warpBox?: true;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -213,6 +216,8 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.charts === false ? { charts: false } : {}),
         ...(input.adjWide === false ? { adjWide: false } : {}),
         ...(input.warpOutline === true ? { warpOutline: true } : {}),
+        ...(input.warpSpacing === true ? { warpSpacing: true } : {}),
+        ...(input.warpBox === true ? { warpBox: true } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });

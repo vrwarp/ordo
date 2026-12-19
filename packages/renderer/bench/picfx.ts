@@ -10,7 +10,8 @@ import type { PicFxReport, Stats, Work } from './picfx.page.ts';
  * source (thumbnails, editor), cold and warm, with the canvas px each draw makes; a thumbnail strip of reflected
  * pictures drawn twice; the inner shadow's prepare steps against the 50 ms slice cap.
  *
- *   pnpm --filter @ordo/renderer bench:picfx [--iterations 15] [--parts draw,strip,step]
+ *   pnpm --filter @ordo/renderer bench:picfx [--iterations 15] [--parts draw,strip,step] [--only <name part>]
+ *     [--shadow-skip on|off]
  *
  * Run it inside the bench lock: its numbers are milliseconds and depend on the machine and its load.
  */
@@ -23,6 +24,10 @@ const arg = (name: string) => {
 };
 const iterations = Math.max(3, Number(arg('--iterations') ?? 15));
 const parts = arg('--parts') ?? 'draw,strip,step';
+/** Only the draw rows whose name holds this; and 0.16.0 FX1's switch injected on or off (default: the build's). */
+const only = arg('--only');
+const skip = arg('--shadow-skip');
+const shadowSkip = skip === 'on' ? true : skip === 'off' ? false : undefined;
 
 async function loadEsbuild(): Promise<typeof import('esbuild')> {
   try {
@@ -62,12 +67,17 @@ async function main(): Promise<number> {
     await page.setContent('<!doctype html><html><body></body></html>');
     await page.addScriptTag({ content: script });
     const r: PicFxReport = await page.evaluate(
-      ([n, p]) =>
-        (window as unknown as { __picfx(n: number, p: string): PicFxReport }).__picfx(
-          n as number,
-          p as string,
-        ),
-      [iterations, parts] as const,
+      ([n, p, o]) =>
+        (
+          window as unknown as {
+            __picfx(n: number, p: string, o: { only?: string; shadowSkip?: boolean }): PicFxReport;
+          }
+        ).__picfx(n as number, p as string, o as { only?: string; shadowSkip?: boolean }),
+      [
+        iterations,
+        parts,
+        { ...(only ? { only } : {}), ...(shadowSkip === undefined ? {} : { shadowSkip }) },
+      ] as const,
     );
     console.log(`bench:picfx: ${await browser.version()}, ${iterations} iterations, CPU canvas`);
     for (const d of r.draws)
