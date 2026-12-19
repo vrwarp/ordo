@@ -211,3 +211,47 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
     16: 0.15.0 mean 3,548 ms, 0.14.0 3,600 ms (test time, deck build included), so no 0.15.0 slowdown is seen. Bound
     unchanged; a deterministic form (counting the drawing reads) stays open for B.
   - WebKit projects were not run (WebKit is not installed on the release box); chromium and chromium-tablet ran.
+  - Picture reflection, inner shadow and the new outer shadow and soft edge were not compared with PowerPoint: no
+    PowerPoint reference pictures are available. They are checked against LibreOffice's pictures and ordo's own
+    goldens only; the PowerPoint comparison stays a named follow-up.
+  - `WARP_OUTLINE_ON` ships off (above): warped text keys and draws as in 0.14.0, so the six warps LibreOffice draws
+    differently keep their fidelity exceptions until B3a-c2.
+  - Local runs only (the release box's headless wrapper drops Chrome's GL switches, deepen 2 FLK): e2e windows opened
+    with `?renderer=webgpu` (pptx-native :75, pptx-lineart :65, pptx-media :133, live-frame A/B/E, slide-media :262)
+    lose the WebGPU device three times and fall back to Canvas 2D, at 0.14.0's code too; CI's headless shell keeps the
+    switches. pptx-media :565 (no video frames in the clip's second second) also fails at 0.14.0 here; not diagnosed.
+  - Not run for the release: the Pages VM spec (needs Node 24; `build:pages` was checked with `ORDO_VM=off`), the
+    Electron shell specs, the nightly 4K stress arms beyond arm N, and WebKit (iPad, iPhone).
+
+## As built: 0.15.0 (release close)
+
+What the release adds, by track (each behind its switch in design/15 "0.15.0 switches"):
+
+- **H (C1, `PREPARE_AWAY_ON`).** The WordArt warp code is built once (the editor, the bake worker and the thumbnail
+  worker share one chunk; 0.14.0 built it three times), and a fresh 3840 picture target is prepared on a prepare
+  worker, so the asset thread's longest gap while one is prepared is 0.4-0.6 ms p50 (18 ms in-thread in 0.14.0).
+- **G (C1, `GO_ARM_STANDIN`).** Addendum G: a cold armed slide's stand-in is sent at the arm and kept, so a GO 50 ms
+  after the arm flips on time under load (soon path 0 of 57 GOs over 17 ms at release close, 0.14.0 16 of 58).
+- **M (C2, `LIVE_BENT_PICTURES_ON`).** A B2 composite pictures its heavy bent text in turns of its own at 3840 (the
+  0.14.0 exception above is closed): per-job longest task p95 22.6-32.8 ms; arm N 3840 peaks at 891 MB (judged), 904 MB
+  raw, under the 950 MB ceiling.
+- **X (C3, `PICTURE_SHADOW_ON`).** pptx pictures keep their outer shadow and soft edge (B5-c1); the outline warp is
+  built, off (`WARP_OUTLINE_ON`).
+- **B (C4, `BROWSER_FONTS_ON`).** A deck's embedded faces (EOT, MTX, ODTTF) are decoded in the browser, so such a deck
+  keeps the client-side parse.
+- **Editor tools: I (`INSERT_SURFACE_ON`), W (`WORDART_EDIT_ON`), S (`SHAPE_TOOLS_ON`, `ADJ_WIDE_ON`), E
+  (`EFFECTS_EDIT_ON`, `EFFECTS_AHEAD_ON`).** One Insert surface; WordArt add, preset, bend and remove; the preset shape
+  library, lines, callouts, change shape, adjust handles, flips, crop to shape and the progress bar; picture and shape
+  effects. The editor tools load on first selection or insert, off the first load.
+- **K (`CHART_ON`).** Charts are drawn natively in every renderer host: pptx bar, column, line, pie and doughnut charts
+  are read (`readChart`; 3-D and other kinds stay LibreOffice art) and written back, with an Insert gallery (bar,
+  column, pie, progress to goal), a small data grid, a type switch that keeps the data and
+  element checkboxes; a cut chart cache is approx ('chart:cut'); slides from an earlier converter keep LibreOffice's
+  picture until a Re-import (K-Q2).
+- **Size.** Operator regular total 2,597,666 B: +139,290 B against abeb024 (2,458,376), inside the owner's +200 kB
+  editor-tools quota; first load 576,196 B (+0.7 % on 0.14.0). The bundle baseline was re-recorded once at release
+  close (R3-Q4): operator initial 571,990 -> 576,196, css 103,418 -> 112,337, regular total 2,495,388 -> 2,597,666;
+  output initial 191,893 -> 193,500; stage initial 405,416 -> 405,480 (bytes, raw). The budget (8 %) and the compact
+  cap (600,000 B gzip) are unchanged.
+- **Stored data.** New stored fields are optional; with every switch off the app behaves as 0.14.0, and the hub's key
+  rows never serve a 0.15.0 picture to a 0.14.0 build after a rollback (Addendum H, K-Q1).
