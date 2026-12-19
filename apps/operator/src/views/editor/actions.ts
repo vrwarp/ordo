@@ -120,6 +120,7 @@ import {
   withSlide,
 } from './ops/index.ts';
 import { groupObjects, selectAllIds } from './ops/group.ts';
+import { TABLE_TAB_ROW_ON } from './editorTools018.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
 import { addObject, deleteSlide, getSlide, updateSlide, type ZOrder } from './ops.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
@@ -375,7 +376,12 @@ export function cellBeside(
  * table; Delete and Backspace empty the selected cell's text (the table stays: Delete with the whole table
  * selected deletes it, as for any object). Whether the key was one.
  */
-export function tableKey(e: { key: string; shiftKey: boolean }, o: SlideObject, readOnly: boolean): boolean {
+export function tableKey(
+  e: { key: string; shiftKey: boolean },
+  o: SlideObject,
+  readOnly: boolean,
+  opts: { tabRow?: boolean } = {},
+): boolean {
   if (o.type !== 'shape' || !o.table) return false;
   const st = useEditor.getState();
   const cell = st.objectId === o.id ? st.cell : undefined;
@@ -428,7 +434,10 @@ export function tableKey(e: { key: string; shiftKey: boolean }, o: SlideObject, 
     }
     case 'Tab': {
       if (cell === undefined) return false;
-      const next = nextCell(o.table, cell, e.shiftKey);
+      // 0.18 ET3 (`TABLE_TAB_ROW_ON`): Tab in the last cell adds a row (one undo step) and selects its first cell,
+      // as it does while typing; Shift+Tab, a range, a locked or read-only table keep 0.15.0 (focus moves on).
+      const grow = (opts.tabRow ?? TABLE_TAB_ROW_ON) && !e.shiftKey && !cellRange && !readOnly && !o.locked;
+      const next = grow ? tabCell(o.id, cell, false, true) : nextCell(o.table, cell, e.shiftKey);
       if (next === undefined) return false;
       selectCell(o.id, next);
       return true;

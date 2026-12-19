@@ -603,7 +603,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       }
       if (place !== 'canvas' || ctrl || e.altKey) return;
       // A selected table's cells: Enter, Tab, Escape and Delete (design/15 "Table editing").
-      if (tableKey(e, o, readOnly)) {
+      if (tableKey(e, o, readOnly, { tabRow: tools.tableTabRow })) {
         e.preventDefault();
         return;
       }

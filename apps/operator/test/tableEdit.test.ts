@@ -212,8 +212,10 @@ describe('the cell selection and the inline target', () => {
 });
 
 describe("the canvas's keys on a selected table (tableKey)", () => {
+  // 0.15.0's keys: Tab in the last selected cell adds no row (TABLE_TAB_ROW_ON off; the on path is in
+  // tableTabRow.test.ts).
   const key = (k: string, shiftKey = false, readOnly = false) =>
-    tableKey({ key: k, shiftKey }, table(), readOnly);
+    tableKey({ key: k, shiftKey }, table(), readOnly, { tabRow: false });
 
   it('Enter edits the selected cell (the first with none), its caret at the end of its text', () => {
     selectObject('table');
