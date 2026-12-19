@@ -127,9 +127,20 @@ import { APP_VERSION } from './index.ts';
 // unitsMade/unitsLate): protocol index.ts adds OutputHealth's optional framesOver and framesOverCue, which a 0.15.0
 // output never sends and a 0.15.0 hub's parse strips; a 0.15.0 operator ignores them. The release's one bump to 0.16.0,
 // the last commit of its pull request, covers it; the integrator records the merged digest after each merge.
+// d/imp (SO-1 playlist headers, SO-2 item media, SO-3 ProPresenter hot keys), recorded by the 0.16.0 integrator at the
+// UNCHANGED version 0.15.0 (the track left the record to the merge): schemas.ts adds the PlaylistItem kind 'header'
+// (a 0.15.0 build's validatePlaylist skips such an item with one line), the optional PlaylistItem.showMedia,
+// Slide.label and hotKey, Section.color and hotKey, and Look.layers.media.itemMedia (`.catch(undefined)` or optional:
+// a 0.15.0 build strips them on a re-save); cues.ts makes no cue of a header and copies hotKey, sectionHotKey and
+// showMedia onto Cue (live.ts); live-state steps over headers in skipNextItem, item.skip and goTo's unskip, counts
+// goToItem's n over the items that are not headers (the same index when there is none), and adds hotKeyAction (read
+// only under HOTKEYS_ON); plan.ts shows an item's media on a look that hides the layer but allows it (`mediaShown`,
+// only under ITEM_MEDIA_ON). A playlist with no header and no new field computes as 0.15.0 does. The digest is
+// d/svc's and d/imp's changes together (d/fx, d/ed1 and d/ed2 change no shared source); the release's one bump to
+// 0.16.0, the last commit of its pull request, covers both.
 const RECORDED = {
   version: '0.15.0',
-  digest: '60dcfb87fd4f62693c80665d01c3a7d8dbf5d49ee20d7b3830771dce1b5d7862',
+  digest: 'bfc24319d540f4881dd79e5ee0bec7fe63a9c169f612133a3b7279026934d7e4',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
