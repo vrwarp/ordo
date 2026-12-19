@@ -1404,8 +1404,10 @@ export function SlideCanvas(props: {
   const inlineEditingCell = useEditor((s) => s.inlineEditingCell);
   const selectedCell = useEditor((s) => s.cell);
   const selectedCellRange = useEditor((s) => s.cellRange);
+  const tableHandles = useEditorTools().tableHandles;
   const selectedTable =
-    !coarse &&
+    // 0.18 ET2 (`TABLE_HANDLES_ON`): the handles show under a finger too.
+    (!coarse || tableHandles) &&
     !props.readOnly &&
     !inlineEditingId &&
     selected.length === 1 &&
@@ -1757,6 +1759,8 @@ export function SlideCanvas(props: {
             scale={scale}
             cellRange={selectedCellRange}
             liveBox={liveBox ?? undefined}
+            handles={tableHandles}
+            coarse={coarse}
           />
         )}
         {!props.hasExternalTextEditor && backing && (

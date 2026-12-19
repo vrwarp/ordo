@@ -111,3 +111,104 @@ export function runTableDelete(o: { id: string }, d: TableDelete): void {
   }
   if (d.lines) deleteTableLines(o.id, d.kind, d.lines[0], d.lines[1]);
 }
+
+// ---- row and column handles (0.18 ET2, `TABLE_HANDLES_ON`) ------------------------------------------------
+
+/** A column's letter: A..Z, then AA, AB, ... (spreadsheet style). */
+export function columnLetter(i: number): string {
+  let n = Math.max(0, Math.floor(i)) + 1;
+  let out = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+export type HandleEntry =
+  | { kind: 'insert'; op: TableInsert['op']; label: string; cell: number; enabled: boolean }
+  | { kind: 'delete'; entry: TableDelete }
+  | { kind: 'distribute'; axis: 'row' | 'col'; range: TableRange; label: string };
+
+/**
+ * The menu of a row's (or column's) handle over the rows (columns) `from..to`: insert before / after, delete,
+ * and distribute when 2+ are selected. The insert anchors are the first and last row's (column's) cells.
+ */
+export function handleCommands(
+  t: Pick<TableData, 'rows' | 'cols' | 'cells'>,
+  axis: 'row' | 'col',
+  from: number,
+  to: number,
+): HandleEntry[] {
+  const p = placeCells(t);
+  const a = Math.min(from, to);
+  const b = Math.max(from, to);
+  const range =
+    axis === 'row'
+      ? normalizeRange(t, { r0: a, c0: 0, r1: b, c1: p.C - 1 })
+      : normalizeRange(t, { r0: 0, c0: a, r1: p.R - 1, c1: b });
+  const slot = (r: number, c: number) => Math.max(0, p.slots[r * p.C + c] ?? 0);
+  const first = axis === 'row' ? slot(range.r0, 0) : slot(0, range.c0);
+  const last = axis === 'row' ? slot(range.r1, 0) : slot(0, range.c1);
+  const n = axis === 'row' ? range.r1 - range.r0 + 1 : range.c1 - range.c0 + 1;
+  const total = axis === 'row' ? p.R : p.C;
+  const out: HandleEntry[] =
+    axis === 'row'
+      ? [
+          {
+            kind: 'insert',
+            op: 'rowAbove',
+            label: 'Insert above',
+            cell: first,
+            enabled: canRowCol(t, 'rowAbove', first),
+          },
+          {
+            kind: 'insert',
+            op: 'rowBelow',
+            label: 'Insert below',
+            cell: last,
+            enabled: canRowCol(t, 'rowBelow', last),
+          },
+        ]
+      : [
+          {
+            kind: 'insert',
+            op: 'colLeft',
+            label: 'Insert left',
+            cell: first,
+            enabled: canRowCol(t, 'colLeft', first),
+          },
+          {
+            kind: 'insert',
+            op: 'colRight',
+            label: 'Insert right',
+            cell: last,
+            enabled: canRowCol(t, 'colRight', last),
+          },
+        ];
+  out.push({
+    kind: 'delete',
+    entry: {
+      kind: axis,
+      label:
+        axis === 'row'
+          ? n > 1
+            ? `Delete ${n} rows`
+            : 'Delete row'
+          : n > 1
+            ? `Delete ${n} columns`
+            : 'Delete column',
+      enabled: total - n >= 1,
+      lines: axis === 'row' ? [range.r0, range.r1] : [range.c0, range.c1],
+    },
+  });
+  if (n >= 2)
+    out.push({
+      kind: 'distribute',
+      axis,
+      range,
+      label: axis === 'row' ? 'Distribute rows' : 'Distribute columns',
+    });
+  return out;
+}

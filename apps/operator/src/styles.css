@@ -3991,6 +3991,41 @@ tr.rev-row-selected td {
   height: 20px;
 }
 
+/* 0.18 ET2 (TABLE_HANDLES_ON): lettered column and numbered row handles; 44 px under a finger, outside the box. */
+.tbl-grip-rail.tbl-handle {
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+}
+.tbl-grip-col.tbl-handle {
+  top: -20px;
+  height: 16px;
+}
+.tbl-grip-row.tbl-handle {
+  left: -24px;
+  width: 20px;
+}
+.tbl-grip-col.tbl-handle.coarse {
+  top: -48px;
+  height: 44px;
+  font-size: 14px;
+}
+.tbl-grip-row.tbl-handle.coarse {
+  left: -48px;
+  width: 44px;
+  font-size: 14px;
+}
+.tbl-append-col.coarse {
+  right: -52px;
+  width: 44px;
+  font-size: 20px;
+}
+.tbl-append-row.coarse {
+  bottom: -52px;
+  height: 44px;
+  font-size: 14px;
+}
+
 @media (pointer: coarse) {
   .paint-pill-summary,
   .stepper-box.compact button,
