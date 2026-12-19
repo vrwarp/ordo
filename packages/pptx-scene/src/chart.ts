@@ -13,6 +13,8 @@
  * read and the frame stays residual: 3-D (`c:view3D`, `c:bar3DChart`, ...), other kinds, combos, a secondary or date
  * axis, a series without a cache, an external or missing part, a part that does not parse. Manual layouts and a
  * reversed axis are not honoured (the drawer places the parts by its rules): approx, 'chart:layout', 'chart:axis'.
+ * A cache cut at `CHART_READ_LIMITS` (more series, points or cells than read) is approx too, 'chart:cut': what the
+ * file holds past the caps is not drawn, and the import says so (review finding correct-K-readChart-silent-truncation).
  *
  * Pure.
  */
@@ -107,20 +109,27 @@ class Pal<T> {
 function cachePoints(
   cache: XNode | undefined,
   max: number,
-): { n: number; at: Map<number, string> } | undefined {
+): { n: number; at: Map<number, string>; cut: boolean } | undefined {
   if (!cache) return undefined;
-  const n = clamp(Math.floor(fin(num(val(child(cache, 'c:ptCount'))), 0)), 0, max);
+  const count = Math.floor(fin(num(val(child(cache, 'c:ptCount'))), 0));
+  const n = clamp(count, 0, max);
+  // More points than `max` (a count past it, or a point at or past it): the cache is cut, and the read says so.
+  let cut = count > max;
   const at = new Map<number, string>();
   let seen = 0;
   let top = 0;
   for (const p of children(cache, 'c:pt')) {
-    if (++seen > max * 2) break;
+    if (++seen > max * 2) {
+      cut = true;
+      break;
+    }
     const i = num(p.attrs.idx);
+    if (i !== undefined && Number.isInteger(i) && i >= max) cut = true;
     if (i === undefined || !Number.isInteger(i) || i < 0 || i >= max) continue;
     at.set(i, textOf(child(p, 'c:v')));
     top = Math.max(top, i + 1);
   }
-  return { n: Math.max(n, top), at };
+  return { n: Math.max(n, top), at, cut };
 }
 
 /** The cache under a `c:cat`, `c:val` or `c:tx`: a reference's cache, or a literal. */
@@ -235,6 +244,7 @@ function readSeries(
   if (!values?.n) return undefined;
   const count = Math.min(values.n, CHART_READ_LIMITS.cells - cells.n);
   if (count <= 0) return undefined;
+  if (values.cut || count < values.n) r.approx.add('chart:cut');
   cells.n += count;
   const vals: (number | null)[] = [];
   for (let i = 0; i < count; i++) {
@@ -244,6 +254,7 @@ function readSeries(
   }
   if (!cats.value) {
     const c = cachePoints(cacheOf(child(ser, 'c:cat')), CHART_READ_LIMITS.points);
+    if (c?.cut) r.approx.add('chart:cut');
     if (c?.n) {
       const out: string[] = [];
       for (let i = 0; i < c.n; i++) out.push((c.at.get(i) ?? '').slice(0, CHART_READ_LIMITS.label));
@@ -406,7 +417,11 @@ export function readChart(
   const cells = { n: 0 };
   const series: Series[] = [];
   for (const [i, ser] of serNodes.entries()) {
-    if (series.length >= CHART_READ_LIMITS.series || cells.n >= CHART_READ_LIMITS.cells) break;
+    if (series.length >= CHART_READ_LIMITS.series || cells.n >= CHART_READ_LIMITS.cells) {
+      // Series left unread: the chart is drawn without them, and the read says so.
+      r.approx.add('chart:cut');
+      break;
+    }
     const s = readSeries(r, ser, kind, i, vary, cats, cells);
     if (!s) return undefined; // a series without a cache: LibreOffice draws it from its workbook
     series.push(s);
