@@ -389,7 +389,7 @@ interface Ctx {
  * key the operator's default keymap or the editor already uses is kept (round trip) and said once.
  */
 function keptHotKey(ctx: Ctx, hk: Msg | undefined, where: string): string | undefined {
-  if (!hk || !hk.code || hk.code === 'KEY_CODE_UNKNOWN') return undefined;
+  if (!hk?.code || hk.code === 'KEY_CODE_UNKNOWN') return undefined;
   const combo = pro7KeyCombo(hk.code);
   if (!combo) {
     skip(ctx, 'hot keys (unsupported key)');
