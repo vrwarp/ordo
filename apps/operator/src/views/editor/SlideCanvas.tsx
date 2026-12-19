@@ -52,7 +52,7 @@ import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
 import { inNodeFrame } from './effects.ts';
 import { EFFECTS_EDIT_ON, useEditorOptions, useEditorTools } from './editorTools.ts';
-import { BurstTracker, splitEditLayer } from './editLayer.ts';
+import { BurstTracker, type EditLayerOf, splitEditLayer } from './editLayer.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -1135,19 +1135,23 @@ export function SlideCanvas(props: {
   }
   // Review editor-2: a node dragged or transformed keeps its layer (a move between layers remounts it and ends the
   // drag), at a burst's start and at its settle alike.
-  const lastEdit = useRef<ReadonlySet<string>>(new Set());
+  const lastLayer = useRef<EditLayerOf>(new Map());
   const dragging = new Set<string>();
-  if (editLayerOn && (hot.size || lastEdit.current.size)) {
+  if (editLayerOn && (hot.size || lastLayer.current.size)) {
     const transforming = tr.current?.isTransforming() === true;
     for (const [id, n] of nodes.current)
       if (n.isDragging() || (transforming && objectIds.includes(id))) dragging.add(id);
   }
   const layers = editLayerOn
-    ? splitEditLayer(drawn.objects, hot, objectIds, dragging, lastEdit.current)
-    : { base: drawn.objects, edit: [] as SlideObject[] };
-  lastEdit.current = new Set(layers.edit.map((o) => o.id));
-  // The objects on the edit layer: the transformer re-attaches when they move between layers (a settle remounts them).
-  const editKey = layers.edit.map((o) => o.id).join('\u0001');
+    ? splitEditLayer(drawn.objects, hot, objectIds, dragging, lastLayer.current)
+    : { base: drawn.objects, edit: [] as SlideObject[], above: [] as SlideObject[] };
+  lastLayer.current = new Map([
+    ...layers.edit.map((o) => [o.id, 'edit'] as const),
+    ...layers.above.map((o) => [o.id, 'above'] as const),
+  ]);
+  // The objects off the objects layer: the transformer re-attaches when they move between layers (a settle remounts
+  // them).
+  const editKey = `${layers.edit.map((o) => o.id).join('\u0001')}|${layers.above.map((o) => o.id).join('\u0001')}`;
   const settleAt = bursts.current?.settleAt();
   useEffect(() => {
     if (settleAt === undefined) return;
@@ -1646,6 +1650,101 @@ export function SlideCanvas(props: {
     groupInside && !liveBox && !props.readOnly
       ? groupOutline({ objects: drawn.objects }, objectIds, drawnBox)
       : undefined;
+  // The guides, crop and adjust handles, the Transformer, the group outline and the marquee: in the objects layer
+  // (0.15.0), or with EDIT_LAYER_ON a layer of their own over the edit layers, so handles stay above every object.
+  const handles = (
+    <>
+      {guides.x.map((x) => (
+        <Line
+          key={`gx${x}`}
+          points={[x, 0, x, LOGICAL_HEIGHT]}
+          stroke="#f0f"
+          strokeWidth={2 / scale}
+          listening={false}
+        />
+      ))}
+      {guides.y.map((y) => (
+        <Line
+          key={`gy${y}`}
+          points={[0, y, LOGICAL_WIDTH, y]}
+          stroke="#f0f"
+          strokeWidth={2 / scale}
+          listening={false}
+        />
+      ))}
+      <CanvasGuides objects={drawn.objects} slideRect={props.slideRect} scale={scale} />
+      <CropHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+      <Transformer
+        ref={tr}
+        rotateEnabled={!lockedSel && !tableSel}
+        keepRatio={aspect}
+        enabledAnchors={aspect ? CORNER_ANCHORS : ALL_ANCHORS}
+        onTransformStart={() => {
+          const t = tr.current;
+          transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;
+        }}
+        onTransformEnd={() => {
+          const t = tr.current;
+          const from = transformFrom.current;
+          transformFrom.current = undefined;
+          if (!t || !from || t.nodes().length < 2) return;
+          const to = trBox(t);
+          // The nodes back as the store has them (Konva scaled and turned them as a preview); the members'
+          // new boxes come with the next render. Re-attaching resets the Transformer's own rotation.
+          for (const o of selected) {
+            const b = o.box;
+            nodes.current.get(o.id)?.setAttrs({
+              x: b.x + b.w / 2,
+              y: b.y + b.h / 2,
+              rotation: b.rotation ?? 0,
+              scaleX: 1,
+              scaleY: 1,
+              skewX: 0,
+              skewY: 0,
+            });
+          }
+          t.nodes(t.nodes());
+          transformSelection(from, to, { scaleContent: wholeGroup });
+        }}
+        onTransform={overlayFollow}
+        rotationSnaps={[0, 90, 180, 270]}
+        boundBoxFunc={(oldB, newB) => (newB.width < 8 || newB.height < 8 ? oldB : newB)}
+        anchorSize={coarse ? TOUCH_ANCHOR : 10}
+        rotateAnchorOffset={coarse ? TOUCH_ROTATE_OFFSET : 50}
+        rotateAnchorAngle={rotAngle}
+        anchorCornerRadius={coarse ? TOUCH_ANCHOR / 2 : 0}
+        anchorStyleFunc={coarse ? touchAnchor : undefined}
+        borderStroke="#3b82f6"
+        anchorStroke="#3b82f6"
+      />
+      {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
+      <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+      {outline && (
+        <Rect
+          name="group-outline"
+          x={outline.x}
+          y={outline.y}
+          width={outline.w}
+          height={outline.h}
+          stroke="#3b82f6"
+          strokeWidth={1 / scale}
+          dash={[6 / scale, 4 / scale]}
+          listening={false}
+        />
+      )}
+      {marqueeShown && (
+        <Rect
+          name="marquee"
+          {...marqueeRectAttrs(marqueeShown)}
+          stroke="#3b82f6"
+          strokeWidth={1 / scale}
+          dash={[6 / scale, 4 / scale]}
+          fill="rgba(59,130,246,0.08)"
+          listening={false}
+        />
+      )}
+    </>
+  );
   return (
     <div
       ref={box}
@@ -1671,99 +1770,22 @@ export function SlideCanvas(props: {
           <Layer scaleX={scale} scaleY={scale}>
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
             {(measured ? layers.base : []).map(renderNode)}
-            {guides.x.map((x) => (
-              <Line
-                key={`gx${x}`}
-                points={[x, 0, x, LOGICAL_HEIGHT]}
-                stroke="#f0f"
-                strokeWidth={2 / scale}
-                listening={false}
-              />
-            ))}
-            {guides.y.map((y) => (
-              <Line
-                key={`gy${y}`}
-                points={[0, y, LOGICAL_WIDTH, y]}
-                stroke="#f0f"
-                strokeWidth={2 / scale}
-                listening={false}
-              />
-            ))}
-            <CanvasGuides objects={drawn.objects} slideRect={props.slideRect} scale={scale} />
-            <CropHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
-            <Transformer
-              ref={tr}
-              rotateEnabled={!lockedSel && !tableSel}
-              keepRatio={aspect}
-              enabledAnchors={aspect ? CORNER_ANCHORS : ALL_ANCHORS}
-              onTransformStart={() => {
-                const t = tr.current;
-                transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;
-              }}
-              onTransformEnd={() => {
-                const t = tr.current;
-                const from = transformFrom.current;
-                transformFrom.current = undefined;
-                if (!t || !from || t.nodes().length < 2) return;
-                const to = trBox(t);
-                // The nodes back as the store has them (Konva scaled and turned them as a preview); the members'
-                // new boxes come with the next render. Re-attaching resets the Transformer's own rotation.
-                for (const o of selected) {
-                  const b = o.box;
-                  nodes.current.get(o.id)?.setAttrs({
-                    x: b.x + b.w / 2,
-                    y: b.y + b.h / 2,
-                    rotation: b.rotation ?? 0,
-                    scaleX: 1,
-                    scaleY: 1,
-                    skewX: 0,
-                    skewY: 0,
-                  });
-                }
-                t.nodes(t.nodes());
-                transformSelection(from, to, { scaleContent: wholeGroup });
-              }}
-              onTransform={overlayFollow}
-              rotationSnaps={[0, 90, 180, 270]}
-              boundBoxFunc={(oldB, newB) => (newB.width < 8 || newB.height < 8 ? oldB : newB)}
-              anchorSize={coarse ? TOUCH_ANCHOR : 10}
-              rotateAnchorOffset={coarse ? TOUCH_ROTATE_OFFSET : 50}
-              rotateAnchorAngle={rotAngle}
-              anchorCornerRadius={coarse ? TOUCH_ANCHOR / 2 : 0}
-              anchorStyleFunc={coarse ? touchAnchor : undefined}
-              borderStroke="#3b82f6"
-              anchorStroke="#3b82f6"
-            />
-            {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
-            <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
-            {outline && (
-              <Rect
-                name="group-outline"
-                x={outline.x}
-                y={outline.y}
-                width={outline.w}
-                height={outline.h}
-                stroke="#3b82f6"
-                strokeWidth={1 / scale}
-                dash={[6 / scale, 4 / scale]}
-                listening={false}
-              />
-            )}
-            {marqueeShown && (
-              <Rect
-                name="marquee"
-                {...marqueeRectAttrs(marqueeShown)}
-                stroke="#3b82f6"
-                strokeWidth={1 / scale}
-                dash={[6 / scale, 4 / scale]}
-                fill="rgba(59,130,246,0.08)"
-                listening={false}
-              />
-            )}
+            {!editLayerOn && handles}
           </Layer>
           {measured && layers.edit.length > 0 && (
             <Layer scaleX={scale} scaleY={scale} name="edit-layer">
               {layers.edit.map(renderNode)}
+            </Layer>
+          )}
+          {/* Review editor-3: the objects above a burst over its layer, then the handles over everything. */}
+          {measured && layers.above.length > 0 && (
+            <Layer scaleX={scale} scaleY={scale} name="edit-above">
+              {layers.above.map(renderNode)}
+            </Layer>
+          )}
+          {editLayerOn && (
+            <Layer scaleX={scale} scaleY={scale} name="edit-handles">
+              {handles}
             </Layer>
           )}
           <TextEditingOverlay

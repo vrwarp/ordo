@@ -10,30 +10,50 @@ import type { SlideObject } from '@ordo/domain';
 /** Must equal SlideCanvas.tsx `CACHE_SETTLE_MS` (test/editLayer.test.ts reads that one). */
 const SETTLE_MS = 250;
 
+/** The layer an object was drawn on by the last split (`base` when absent). */
+export type EditLayerOf = ReadonlyMap<string, 'edit' | 'above'>;
+
 /**
- * Which objects go to the edit layer: those in burst (and, when one of the selection is, the whole selection), less
- * any object being dragged or transformed on the canvas (`moving`: its Konva drag must not lose its node), which
- * stays in the layer it was on (`wasEdit`: the last split's edit layer), also when its burst settles (review
- * editor-2). In z order; `base` is `objects` itself when nothing moves.
+ * Which objects go to the edit layer: those in burst (and, when one of the selection is, the whole selection), and
+ * every object between the lowest and the highest of them in z order; the objects above them go to a layer of their
+ * own over the edit layer (`above`), so the drawn order stays the z order (EP-1; review editor-3). An object being
+ * dragged or transformed on the canvas (`moving`: its Konva drag must not lose its node) stays in the layer it was on
+ * (`was`: the last split), also when its burst settles (review editor-2). `base` is `objects` itself when nothing
+ * moves.
  */
 export function splitEditLayer(
   objects: readonly SlideObject[],
   hot: ReadonlySet<string>,
   selectedIds: readonly string[],
   moving: ReadonlySet<string> = new Set(),
-  wasEdit: ReadonlySet<string> = new Set(),
-): { base: readonly SlideObject[]; edit: SlideObject[] } {
-  const stay = [...moving].filter((id) => wasEdit.has(id));
-  if (!hot.size && !stay.length) return { base: objects, edit: [] };
+  was: EditLayerOf = new Map(),
+): { base: readonly SlideObject[]; edit: SlideObject[]; above: SlideObject[] } {
+  const none = { base: objects, edit: [] as SlideObject[], above: [] as SlideObject[] };
+  const stays = [...moving].some((id) => was.has(id));
+  if (!hot.size && !stays) return none;
   const want = new Set([...hot].filter((id) => !moving.has(id)));
   if (selectedIds.length > 1 && selectedIds.some((id) => want.has(id)))
     for (const id of selectedIds) if (!moving.has(id)) want.add(id);
-  for (const id of stay) want.add(id);
-  if (!want.size) return { base: objects, edit: [] };
-  const edit: SlideObject[] = [];
+  for (const id of moving) if (was.get(id) === 'edit') want.add(id);
+  let lo = -1;
+  let hi = -1;
+  objects.forEach((o, i) => {
+    if (!want.has(o.id)) return;
+    if (lo < 0) lo = i;
+    hi = i;
+  });
   const base: SlideObject[] = [];
-  for (const o of objects) (want.has(o.id) ? edit : base).push(o);
-  return edit.length ? { base, edit } : { base: objects, edit: [] };
+  const edit: SlideObject[] = [];
+  const above: SlideObject[] = [];
+  objects.forEach((o, i) => {
+    if (moving.has(o.id)) {
+      const w = was.get(o.id);
+      (w === 'edit' ? edit : w === 'above' ? above : base).push(o);
+    } else if (lo >= 0 && i >= lo && i <= hi) edit.push(o);
+    else if (lo >= 0 && i > hi) above.push(o);
+    else base.push(o);
+  });
+  return edit.length || above.length ? { base, edit, above } : none;
 }
 
 /**

@@ -26,12 +26,21 @@ describe('the edit layer (EP-1/EP-2)', () => {
   it('an object in burst goes to the edit layer; the rest keep their z order', () => {
     const s = splitEditLayer(objs, new Set(['b']), []);
     expect(s.edit.map((x) => x.id)).toEqual(['b']);
-    expect(s.base.map((x) => x.id)).toEqual(['a', 'c', 'd']);
+    expect([...s.base, ...s.above].map((x) => x.id)).toEqual(['a', 'c', 'd']);
+  });
+  it('review editor-3: the drawn order is the z order: objects above the burst draw above it, between it in it', () => {
+    // b in burst: a below it, c and d above it (a layer of their own over the edit layer).
+    const s = splitEditLayer(objs, new Set(['b']), []);
+    expect([s.base, s.edit, s.above].map((l) => l.map((x) => x.id))).toEqual([['a'], ['b'], ['c', 'd']]);
+    // a and c in burst (a selection): b, between them, is drawn with them, in order.
+    const t = splitEditLayer(objs, new Set(['c']), ['a', 'c']);
+    expect([t.base, t.edit, t.above].map((l) => l.map((x) => x.id))).toEqual([[], ['a', 'b', 'c'], ['d']]);
   });
   it('a selection of 2+ with one in burst moves together, in z order', () => {
+    // (b, between them, draws with them since review editor-3, so the drawn order is the z order.)
     const s = splitEditLayer(objs, new Set(['c']), ['a', 'c']);
-    expect(s.edit.map((x) => x.id)).toEqual(['a', 'c']);
-    expect(s.base.map((x) => x.id)).toEqual(['b', 'd']);
+    expect(s.edit.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect([...s.base, ...s.above].map((x) => x.id)).toEqual(['d']);
   });
   it('a chart (grid typing) or a table in burst too; none in burst: all in the base layer', () => {
     expect(splitEditLayer(objs, new Set(['d']), []).edit.map((x) => x.id)).toEqual(['d']);
@@ -44,13 +53,16 @@ describe('the edit layer (EP-1/EP-2)', () => {
   });
   it('review editor-2: an object dragged or transformed while on the edit layer stays on it when its burst settles', () => {
     // Settled (nothing hot), b being dragged, and b was on the edit layer: b is not remounted under the drag.
-    const s = splitEditLayer(objs, new Set(), [], new Set(['b']), new Set(['b']));
+    const was = new Map([['b', 'edit' as const]]);
+    const s = splitEditLayer(objs, new Set(), [], new Set(['b']), was);
     expect(s.edit.map((x) => x.id)).toEqual(['b']);
-    expect(s.base.map((x) => x.id)).toEqual(['a', 'c', 'd']);
+    expect([...s.base, ...s.above].map((x) => x.id)).toEqual(['a', 'c', 'd']);
     // Not dragged any more: back to the objects layer.
-    expect(splitEditLayer(objs, new Set(), [], new Set(), new Set(['b'])).edit).toEqual([]);
+    expect(splitEditLayer(objs, new Set(), [], new Set(), was).edit).toEqual([]);
     // Dragged but never on the edit layer: stays in the base layer.
-    expect(splitEditLayer(objs, new Set(['b']), [], new Set(['b']), new Set()).edit).toEqual([]);
+    const t = splitEditLayer(objs, new Set(['b']), [], new Set(['b']), new Map());
+    expect(t.edit).toEqual([]);
+    expect(t.base.map((x) => x.id)).toContain('b');
   });
   it('the tracker: a second change within the settle time is a burst; it settles after CACHE_SETTLE_MS', () => {
     const t = new BurstTracker();
