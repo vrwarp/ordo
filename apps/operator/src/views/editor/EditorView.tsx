@@ -116,7 +116,13 @@ import {
   paletteEntries,
   paletteKeywords,
 } from './insertKinds.ts';
-import { ChartDataHost, chartGridOpen, closeChartGrid, openChartGrid } from './chartGrid.tsx';
+import {
+  ChartDataDockHost,
+  ChartDataHost,
+  chartGridOpen,
+  closeChartGrid,
+  openChartGrid,
+} from './chartGrid.tsx';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
 import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
@@ -195,6 +201,8 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   const injectedKey = JSON.stringify(injectedTools ?? {});
   const tools = useMemo(() => toolsOf(JSON.parse(injectedKey) as Partial<EditorTools>), [injectedKey]);
   const ed = useEditor();
+  // 0.18 ET5: a phone or a narrow window shows the chart data as a bottom sheet.
+  const phoneSheet = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches;
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
   useMemo(() => setEditorFontScope(id), [id]);
   useEffect(() => () => setEditorFontScope(undefined), []);
@@ -980,7 +988,12 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         </InsertPopover>
       )}
       {tools.charts && (
-        <ChartDataHost slideId={slide?.id} objects={slide?.objects ?? []} readOnly={readOnly} />
+        <ChartDataHost
+          slideId={slide?.id}
+          objects={slide?.objects ?? []}
+          readOnly={readOnly}
+          docked={tools.chartDock}
+        />
       )}
       {tools.insert && stageNote > 0 && (
         <div className="ed-stage-note" role="status">
@@ -1646,6 +1659,16 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               </ErrorBoundary>
             ) : (
               <div className="center muted">Add a slide to start.</div>
+            )}
+
+            {/* 0.18 ET5 (CHART_DOCK_ON): the chart's data docked above the speaker notes */}
+            {tools.chartDock && (
+              <ChartDataDockHost
+                slideId={slide?.id}
+                objects={slide?.objects ?? []}
+                readOnly={readOnly}
+                sheet={phoneSheet}
+              />
             )}
 
             {/* Proposal A Docked Speaker Notes Bar right under the slide canvas */}

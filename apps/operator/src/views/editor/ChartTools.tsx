@@ -282,11 +282,14 @@ export function ChartDataGrid({
   o,
   readOnly,
   onClose,
+  docked,
 }: {
   slideId: string;
   o: ShapeObject;
   readOnly: boolean;
   onClose(): void;
+  /** 0.18 ET5 (`CHART_DOCK_ON`): drawn inside the editor's dock (chartGrid.tsx), not floating. */
+  docked?: boolean;
 }) {
   const d = o.chart!;
   const grid = gridOf(d);
@@ -352,7 +355,7 @@ export function ChartDataGrid({
   );
   return (
     <div
-      className="chart-data-dock"
+      className={docked ? 'chart-data-dock docked' : 'chart-data-dock'}
       role="dialog"
       // Non-modal (review finding ux-1): the canvas keeps undo, save, delete and its other shortcuts while the dock
       // is open (editorKeys.ts), as with Find & replace; Escape closes it (P7).

@@ -4671,6 +4671,65 @@ tr.rev-row-selected td {
   align-items: center;
   gap: 2px;
 }
+/* 0.18 ET5 (CHART_DOCK_ON): the data grid docked in the editor's centre column above the speaker notes. */
+.chart-dock {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+  background: var(--panel, var(--bg));
+}
+.chart-dock.collapsed {
+  height: 30px;
+}
+.chart-dock-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 8px;
+  cursor: ns-resize;
+  z-index: 2;
+}
+.chart-dock-toggle {
+  position: absolute;
+  right: 8px;
+  top: 4px;
+  z-index: 3;
+}
+.chart-dock.collapsed .chart-dock-toggle {
+  position: static;
+  align-self: flex-start;
+  margin: 2px 8px;
+}
+.chart-data-dock.docked {
+  position: static;
+  transform: none;
+  width: auto;
+  max-height: none;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding-right: 48px;
+}
+.chart-dock.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  max-height: 50vh;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+}
+@media (pointer: coarse) {
+  .chart-dock.collapsed {
+    height: 44px;
+  }
+}
 @media (pointer: coarse), (max-width: 700px) {
   .chart-data-dock {
     left: 0;
@@ -4681,6 +4740,9 @@ tr.rev-row-selected td {
     width: auto;
     max-height: none;
     border-radius: 0;
+  }
+  .chart-data-dock.docked {
+    position: static;
   }
 }
 @media (pointer: coarse) {
