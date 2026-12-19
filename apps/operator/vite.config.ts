@@ -1,9 +1,14 @@
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createLogger, defineConfig, type Logger, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { allFiles, compactFiles, type SetBundle } from './src/sw/sets.ts';
 import { swSource } from './src/sw/template.ts';
 import { manualChunks, workerMapPath } from '../../tools/vite-chunks.ts';
+import { EDITOR_CSS_LAZY_ON, editorCssAliases } from './src/views/editor/editorCssSwitch.ts';
+
+/** ed1 EP-3: the editor tools' CSS in the entry (off) or the editor chunk (on); `ORDO_EDITOR_CSS_LAZY=1` measures on. */
+const editorCssLazy = EDITOR_CSS_LAZY_ON || process.env.ORDO_EDITOR_CSS_LAZY === '1';
 
 /**
  * Emits sw.js precaching every built file of the app shell (design/17), and the phone's set beside it
@@ -84,6 +89,13 @@ export default defineConfig({
   define: { __ORDO_DEMO__: JSON.stringify(process.env.ORDO_DEMO === '1') },
   customLogger: strictLogger(),
   plugins: [react(), serviceWorker(), pageMaps()],
+  resolve: {
+    alias: editorCssAliases(
+      editorCssLazy,
+      fileURLToPath(new URL('./src/views/editor/editorTools.css', import.meta.url)),
+      fileURLToPath(new URL('./src/views/editor/empty.css', import.meta.url)),
+    ),
+  },
   worker: {
     format: 'es',
     rollupOptions: {

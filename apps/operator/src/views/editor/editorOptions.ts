@@ -32,7 +32,8 @@ export const EDITOR_FIXES_ON = false;
 export const TEXT_EFFECTS_MENU_ON = false;
 export const PAINT_TABS_ON = false;
 export const EDIT_LAYER_ON = false;
-export const EDITOR_CSS_LAZY_ON = false;
+export { EDITOR_CSS_LAZY_ON } from './editorCssSwitch.ts';
+import { EDITOR_CSS_LAZY_ON } from './editorCssSwitch.ts';
 
 /** The switches as one value (camelCase, one boolean per switch). */
 export interface EditorOptions {

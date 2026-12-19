@@ -1,0 +1,766 @@
+/*
+ * The editor tools' CSS (tracks I, W, S, K of 0.15.0 and ed1's options panel), moved out of styles.css by ed1 EP-3
+ * (`EDITOR_CSS_LAZY_ON`, editorCssSwitch.ts). Off: main.tsx loads it right after styles.css, where it was (the same
+ * cascade order). On: the editor chunk loads it with the editor; a rule that ties with ipad.css, pro-ui.css or
+ * compact.css must not depend on the order (the bend note's size, below, was the one found).
+ */
+
+/* ── Track I: the shared Insert surface (design-editor-tools §2, §3; design/30) ───────────────────────── */
+.ed-insert-island > button.small > svg {
+  margin-left: 3px;
+  vertical-align: -1px;
+}
+.ins-pop {
+  position: fixed;
+  z-index: 90;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+  color: var(--fg);
+  max-height: calc(100vh - 20px);
+  overflow: auto;
+}
+.ins-pop.ins-sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: auto;
+  width: auto;
+  max-height: 70vh;
+  border-radius: 14px 14px 0 0;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+.ins-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ins-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.ins-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 96px);
+  gap: 8px;
+}
+.ins-tile {
+  width: 96px;
+  height: 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+.ins-tile:hover,
+.ins-tile:focus-visible {
+  border-color: var(--accent);
+}
+.ins-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ins-gallery-title {
+  font-size: 12px;
+  font-weight: 700;
+}
+.ins-shape-row {
+  display: flex;
+  gap: 8px;
+}
+.ins-shape-tile {
+  min-width: 72px;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11.5px;
+}
+.ins-table-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.ins-table-row {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  gap: 3px;
+  justify-content: start;
+}
+.ins-table-cell {
+  min-width: 0;
+  min-height: 0;
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--bg3);
+}
+.ins-table-cell.active {
+  background: rgba(59, 130, 246, 0.36);
+  border-color: #60a5fa;
+}
+.ins-table-cell:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.preset-tiles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.preset-label {
+  min-width: 72px;
+  font-size: 12px;
+  color: var(--fg2);
+}
+.preset-tile {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+.preset-tile.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.preset-options > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--fg2);
+}
+.ed-section-anchor {
+  display: contents;
+}
+.ed-stage-note {
+  position: fixed;
+  z-index: 80;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  color: var(--fg);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .ins-pop button,
+  .ins-pop .tbl-check-row {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ins-table-row {
+    gap: 6px;
+  }
+  .ins-table-cell {
+    width: 44px;
+    height: 44px;
+  }
+  .ins-shape-tile {
+    min-width: 88px;
+    min-height: 72px;
+  }
+}
+
+/* ---- Track W: WordArt editing (design-editor-tools §3.1): look tiles, Text look, bends ---- */
+.look-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.look-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #3a3f4a;
+  cursor: pointer;
+}
+.look-tiles-gallery .look-tile {
+  width: 120px;
+  height: 64px;
+}
+.look-tiles-row {
+  flex: 1;
+}
+.look-tile.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.look-sample {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.look-label {
+  font-size: 11px;
+  color: #e8eaf0;
+}
+.text-look {
+  gap: 10px;
+}
+.look-heading {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg2);
+}
+.look-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.look-note {
+  width: 100%;
+  color: var(--fg2);
+}
+.look-adjust {
+  width: 100%;
+  gap: 6px;
+}
+.look-slider {
+  display: grid;
+  grid-template-columns: 84px 1fr 52px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.look-slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.look-option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+}
+.look-dir.on {
+  background: var(--accent);
+  color: #fff;
+}
+.contrast-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--warn, #d9a400);
+}
+.all-bends {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.all-bends-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--fg2);
+}
+.all-bends-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 88px);
+  gap: 8px;
+}
+.bend-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #3a3f4a;
+  color: #e8eaf0;
+  font-size: 10.5px;
+}
+.bend-tile.on {
+  outline: 2px solid var(--accent);
+}
+.bend-art {
+  width: 88px;
+  height: 48px;
+  display: block;
+}
+.preset-tile .bend-art {
+  width: 64px;
+  height: 36px;
+}
+.bend-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+.bend-note {
+  color: var(--fg2);
+  white-space: nowrap;
+}
+/* ed1 EP-3: the size only where pro-ui.css's fine-pointer `.small` (12 px) does not set it, so the tie between the
+   two (every bend note is `bend-note small`) no longer depends on which file loads last. */
+@media not all and (pointer: fine) {
+  .bend-note {
+    font-size: 11.5px;
+  }
+}
+@media (pointer: coarse) {
+  .look-tile,
+  .bend-tile,
+  .look-dir,
+  .all-bends-back,
+  .all-bends-open,
+  .contrast-hint button,
+  .look-options summary,
+  .look-slider input {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ── Track S: shapes, lines, Change shape, Adjust, Crop to shape, progress bar (design-editor-tools §3.2) ── */
+.shp-gallery {
+  max-height: min(520px, 64vh);
+}
+.shp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shp-search {
+  flex: 1;
+  min-width: 0;
+}
+.shp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  max-height: min(400px, 50vh);
+}
+.shp-row-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg2);
+  margin: 2px 0;
+}
+.shp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.shp-tile {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.shp-tile:hover,
+.shp-tile:focus-visible {
+  border-color: var(--accent);
+}
+.shp-tile.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.shp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  min-height: 28px;
+}
+.shp-caption {
+  flex: 1;
+  font-size: 12px;
+  color: var(--fg2);
+}
+.shp-adj {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+.shp-readout {
+  min-width: 40px;
+  text-align: right;
+}
+.prog-gallery {
+  gap: 8px;
+}
+.prog-field {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+@media (pointer: coarse) {
+  .shp-row {
+    gap: 8px;
+  }
+  .shp-search,
+  .prog-field input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .shp-adj input[type="range"],
+  .shp-flips button,
+  [data-shape-action] {
+    min-height: 44px;
+  }
+}
+
+/* Track E: picture and shape Effects (design-editor-tools §3.3): the panel section, its Options and the bar popover. */
+.fx-section {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+  padding: 8px 0 12px;
+  min-width: 0;
+  gap: 8px;
+}
+.fx-row-with-colour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.fx-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fx-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+}
+.fx-slider {
+  display: grid;
+  grid-template-columns: 84px 1fr 52px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.fx-slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fx-dirs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.fx-dir {
+  min-width: 32px;
+  min-height: 28px;
+  font-size: 15px;
+}
+.fx-dir.on {
+  background: var(--accent);
+  color: #fff;
+}
+.fx-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px;
+}
+.fx-more {
+  align-self: flex-start;
+}
+
+@media (pointer: coarse) {
+  .fx-slider input,
+  .fx-dir,
+  .fx-more,
+  .fx-options > summary {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .fx-dirs {
+    gap: 8px;
+  }
+}
+
+/* Deepen IW: the one-line reason the insert entries are off on a detailed slide kept whole (§2.5). */
+.ed-insert-reason {
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+/* ---- Track K: charts (design-editor-tools §3.6): the gallery, the Chart section and the data grid ---- */
+.chart-type-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.chart-type {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+.chart-type.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.chart-elements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 8px;
+}
+.chart-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.chart-title-field {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.chart-data-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(920px, calc(100vw - 32px));
+  max-height: 42vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--panel, var(--bg));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.chart-data-head {
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.chart-data-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+.chart-data {
+  border-collapse: collapse;
+}
+.chart-data th,
+.chart-data td {
+  padding: 2px;
+}
+.chart-data input {
+  width: 110px;
+}
+.chart-data input.num {
+  width: 90px;
+  text-align: right;
+}
+.chart-data-cellrow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .chart-data-dock {
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    max-height: none;
+    border-radius: 0;
+  }
+}
+@media (pointer: coarse) {
+  .chart-type,
+  .chart-check,
+  .chart-data-dock button,
+  .chart-section button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .chart-check input {
+    width: 24px;
+    height: 24px;
+  }
+  .chart-data input,
+  .chart-title-field input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  /* P6 (review finding ux-8): 8 px between adjacent targets of the data grid (cells, × buttons); the head row's
+     buttons already sit 8 px apart. */
+  .chart-data th,
+  .chart-data td {
+    padding: 4px;
+  }
+  .chart-data-cellrow {
+    gap: 8px;
+  }
+  /* The Chart section's type tiles and element checkboxes, 8 px apart as well. */
+  .chart-type-row {
+    gap: 8px;
+  }
+  .chart-elements {
+    gap: 8px 12px;
+  }
+}
+
+/* ── ed1 EO: the options panel (OPTIONS_PANEL_ON): quick row, foldable groups with summaries ─────────────── */
+.options-panel .quick-row {
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.fold-group {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+  position: relative;
+}
+.fold-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  color: var(--fg);
+  cursor: pointer;
+}
+.fold-title {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.fold-summary {
+  color: var(--fg2);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+.fold-action {
+  display: flex;
+  justify-content: flex-end;
+  margin: -2px 0 4px;
+}
+.fold-body {
+  gap: 10px;
+  padding: 4px 0 6px;
+}
+.slider-num input[type="range"] {
+  min-width: 60px;
+}
+@media (pointer: coarse) {
+  .fold-head {
+    min-height: 44px;
+  }
+  .slider-num input[type="range"] {
+    min-height: 44px;
+  }
+}
+/* ed1 EO-7 (EDITOR_FIXES_ON, root attribute data-ed-fixes): the colour pill sizes to its content so the alpha
+   field is never clipped; the Style tiles' labels may take two lines ('Outline + shadow'), the tile grows. */
+[data-ed-fixes] .color-pill {
+  min-width: max-content;
+  max-width: none;
+  flex-shrink: 0;
+}
+[data-ed-fixes] .look-label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+  max-width: 100%;
+}
+[data-ed-fixes] .look-tiles-gallery .look-tile {
+  height: auto;
+  min-height: 64px;
+}
