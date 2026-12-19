@@ -19,6 +19,12 @@ import {
   roleWindow,
   telemetryOf,
 } from './pptxlive.ts';
+import { webgpuLaunch } from './chromiumargs.ts';
+
+// Audience composites with WebGPU through SwiftShader: the browser keeps the GL switches the WebGPU canvas needs
+// (chromiumargs.ts `webgpuLaunch`), as CI's does; without them every WebGPU device is lost at its first present
+// and the window ends on Canvas 2D (deepen2-FLK).
+test.use({ launchOptions: webgpuLaunch() });
 
 /**
  * PowerPoint video and sound playing in place, imported (design/27 §8, §14.12; the §15 M5 exit with
@@ -604,6 +610,13 @@ test('PowerPoint clips and sounds import, go live and play in place on WebGPU an
     ).toBeGreaterThan(elapsed - 2);
     expect(LOOP_SLIDES).toHaveLength(4);
 
+    // d/svc item 1: still WebGPU at the end, and no device lost meanwhile (an early poll passed while a window
+    // ended on Canvas 2D after its devices were lost: deepen2-FLK).
+    {
+      const end = await telemetryOf(gpu);
+      expect(end.compositor, 'the WebGPU window ends on WebGPU').toBe('webgpu');
+      expect(end.gpuLost ?? 0, 'no WebGPU device lost').toBe(0);
+    }
     for (const p of both) expect((await telemetryOf(p)).error ?? '').toBe('');
   } finally {
     hub.kill();
