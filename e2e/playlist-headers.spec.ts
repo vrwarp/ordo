@@ -94,15 +94,17 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
     await page.keyboard.press('PageDown');
     await expect.poll(liveItem).toBe('it-s2');
 
-    // The playlist editor's add panel offers a header exactly when the switch is on.
+    // The service ends; the playlist editor's add panel offers a header exactly when the switch is on.
+    const end = await page.request.post(`${api}/live/events`, {
+      data: { id: `hdr-end-${Date.now()}`, event: { k: 'endService', at: Date.now() } },
+    });
+    expect(end.ok(), await end.text()).toBe(true);
     await page.evaluate((id) => {
       location.hash = `#/playlists/${id}`;
     }, pl.id);
-    await page
-      .getByRole('radio', { name: /Cues/ })
-      .or(page.getByRole('button', { name: /^Cues$/ }))
-      .first()
-      .click();
+    // The list first (the editor has loaded the playlist), then the add panel's Cues tab.
+    await expect(page.locator('.pl-item[data-kind="header"]')).toHaveCount(3, { timeout: 15_000 });
+    await page.getByRole('tab', { name: 'Cues' }).click();
     await expect(page.getByRole('button', { name: 'Add header' })).toHaveCount(PLAYLIST_HEADERS_ON ? 1 : 0);
     // A stored header shows as a divider in the editor list whatever the switch.
     await expect(page.locator('.pl-item[data-kind="header"]')).toHaveCount(3);
