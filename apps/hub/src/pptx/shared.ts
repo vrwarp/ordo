@@ -140,6 +140,11 @@ export type PptxNativeProgress = {
   /** Picture parts already stored: [source part, media id] pairs. */
   media: [string, string][];
   /**
+   * 0.16.0 HD-4: the part the first job of a split deck took (it queued the others once): a resumed run keeps it and
+   * queues nothing again.
+   */
+  part?: { from: number; to: number; k: number; n: number };
+  /**
    * The presentation's id, chosen before version 1 is saved (it exists once saved): a re-run saves under the
    * same id or finds it saved, never a second presentation.
    */
@@ -169,6 +174,11 @@ export type PptxNativePayload = {
    */
   deferrals?: number;
   done?: PptxNativeProgress;
+  /**
+   * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): the part of a deck over 2,000 slides this job imports: listed slides [from, to),
+   * saved as "Title (part k of n)". The first part's job queues the others. Absent: the whole deck (0.15.0).
+   */
+  part?: { from: number; to: number; k: number; n: number };
 };
 
 /** The `pptx-native` result, which the import card shows (item H). */

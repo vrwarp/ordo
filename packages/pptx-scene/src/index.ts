@@ -189,6 +189,11 @@ export interface ParseOptions {
    */
   tableVert?: boolean;
   /**
+   * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
+   * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
+   */
+  listMax?: number;
+  /**
    * M9: whether pictures are drawn from sheets (`EmitOptions.sheets`, the same flag). Read here too: without
    * sheets no composite or atlas is planned (`BudgetOptions.sheets`).
    */
@@ -366,7 +371,7 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
     opts.log?.(msg);
   };
   const pkg = openPackage(src, log);
-  const deck = readDeck(pkg);
+  const deck = readDeck(pkg, opts.listMax !== undefined ? { listMax: opts.listMax } : {});
   const frame = frameOf(deck.size.cx, deck.size.cy);
   const pictureSize = pictureSizes(opts.pictureSize);
   const mediaKind = mediaKinds(opts.mediaKind);

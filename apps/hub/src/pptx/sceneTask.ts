@@ -24,7 +24,9 @@ import { emittedShapeFiles, nameShapeFiles } from '@ordo/importers/pptx-geoms.ts
 import { wholeParse } from '@ordo/importers/pptx-core.ts';
 import { extrasOf, scanDeck } from '@ordo/importers/pptx-scan.ts';
 import { convertDeck, rescueDeck } from '@ordo/pptx-scene';
+import { MAX_LISTED } from '@ordo/pptx-scene/deck.ts';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
+import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import { WIDE_GEOMETRY } from '@ordo/pptx-scene/raster-wide.ts';
 import { libraryFaces } from './faces.ts';
 import type { RasterPutBack } from '@ordo/pptx-scene';
@@ -97,6 +99,8 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
     transitionSounds: input.options.transitionSounds ?? false,
     m9Writes: M9_WRITES,
     sheets: PPTX_SHEETS,
+    // 0.16.0 HD-4: list past 2,000 slides so the job imports the deck in parts (every call reads its range).
+    ...(PPTX_SPLIT_ON ? { listMax: MAX_LISTED } : {}),
     newId,
   });
   const out: SceneTaskOutput = { result, ms: 0, heapMb: 0, ...(used.size ? { systemFaces: [...used] } : {}) };
