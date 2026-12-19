@@ -25,9 +25,11 @@ import {
   type StageNotesScale,
   stageNotesEnabled,
   type StagePreset,
+  type TextObject,
   type TextStyle,
   type Timer,
 } from '@ordo/domain';
+import { STAGE_RTL_ON } from '@ordo/domain/serviceOrder.ts';
 
 export type Region = { box: Box; style: TextStyle };
 
@@ -272,13 +274,30 @@ export function resolveStageLook(lookId: string | undefined, ...sources: (Look[]
  * numbers and bullets written as text, so verse numbers show on the stage too).
  */
 export function slideText(slide: Slide | undefined): string {
-  if (!slide) return '';
+  return readSlideText(slide).text;
+}
+
+/**
+ * 0.16.0 SO-4: the explicit right-to-left flags of the text `slideText` reads, per paragraph (its '\n' pieces are
+ * `paras[i]`'s). Undefined when the switch is off, the text is not a text box's, or no paragraph is marked.
+ */
+export function slideRtl(slide: Slide | undefined, on: boolean = STAGE_RTL_ON): boolean[] | undefined {
+  if (!on) return undefined;
+  const o = readSlideText(slide).object;
+  if (!o?.paras?.some((p) => p?.rtl === true)) return undefined;
+  const n = readableText(o).split('\n').length;
+  return Array.from({ length: n }, (_, i) => o.paras?.[i]?.rtl === true);
+}
+
+function readSlideText(slide: Slide | undefined): { text: string; object?: TextObject } {
+  if (!slide) return { text: '' };
   const lyric = slide.lyricObjectId ? slide.objects.find((o) => o.id === slide.lyricObjectId) : undefined;
-  if (lyric?.type === 'text' && lyric.text.trim()) return readableText(lyric);
-  for (const o of slide.objects) if (o.type === 'text' && o.text.trim()) return readableText(o);
-  if (slide.scripture) return slide.scripture.text;
+  if (lyric?.type === 'text' && lyric.text.trim()) return { text: readableText(lyric), object: lyric };
+  for (const o of slide.objects)
+    if (o.type === 'text' && o.text.trim()) return { text: readableText(o), object: o };
+  if (slide.scripture) return { text: slide.scripture.text };
   // A picture slide: the picture's own text, once it is known to be this slide's (design/27 §11).
-  return importedText(slide);
+  return { text: importedText(slide) };
 }
 
 function findSlide(
@@ -298,6 +317,11 @@ function findSlide(
 
 export type StageText = {
   text: string;
+  /**
+   * 0.16.0 SO-4 (`STAGE_RTL_ON`): per paragraph of `text`, whether the slide marks it right-to-left
+   * (`TextObject.paras[i].rtl`); absent when no paragraph is (or the switch is off).
+   */
+  rtl?: boolean[];
   /** Section label (song) or presentation title (non-song). */
   label?: string;
   /** Position within the section, e.g. "2/3". */
@@ -327,9 +351,10 @@ export function currentText(
   }
   const slide = findSlide(s, content.presentationId, content.slideId);
   let text = slideText(slide);
+  const rtl = text ? slideRtl(slide) : undefined;
   if (!text && !isSong) text = p?.title ?? '';
   if (!text) return null;
-  const out: StageText = { text };
+  const out: StageText = rtl ? { text, rtl } : { text };
   if (isSong && cue?.sectionLabel) {
     out.label = cue.sectionLabel;
     const total = sectionCount(s, cue);
@@ -375,10 +400,13 @@ export function nextText(s: LiveState, content: SlideContent | null, layout: Sta
     }
     const p = c.presentationId ? s.resolved?.presentations[c.presentationId] : undefined;
     const isSong = p?.kind === 'song';
-    let text = slideText(findSlide(s, c.presentationId, c.slideId));
+    const nextSlide = findSlide(s, c.presentationId, c.slideId);
+    let text = slideText(nextSlide);
+    const rtl = text ? slideRtl(nextSlide) : undefined;
     if (!text && !isSong) text = p?.title ?? '';
-    if (c.itemIndex !== cur.itemIndex) return { text, label: `Next: ${p?.title ?? c.label}` };
-    const out: StageText = { text };
+    if (c.itemIndex !== cur.itemIndex)
+      return { text, label: `Next: ${p?.title ?? c.label}`, ...(rtl ? { rtl } : {}) };
+    const out: StageText = rtl ? { text, rtl } : { text };
     if (c.sectionLabel && c.arrangementPos !== cur.arrangementPos) out.label = c.sectionLabel;
     return out;
   }
@@ -479,6 +507,14 @@ export function buildLecternSlides(
  */
 export function stageParagraphs(text: string): string[] {
   return text.split('\n');
+}
+
+/**
+ * 0.16.0 SO-4: each paragraph's `dir`: 'rtl' for one the slide marks right-to-left (`StageText.rtl`), else 'auto'
+ * (an explicit `false` is not explicit RTL: auto, as 0.15.0). No flags: all 'auto'.
+ */
+export function paragraphDirs(text: string, rtl?: readonly boolean[]): ('auto' | 'rtl')[] {
+  return stageParagraphs(text).map((_, i) => (rtl?.[i] === true ? 'rtl' : 'auto'));
 }
 
 export type TimerDisplay = { label: string; value: string; running: boolean; overdue?: boolean };
