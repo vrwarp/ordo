@@ -383,7 +383,13 @@ const RECORDED = {
   // composite unit's effect layer after its last band is copied; a thumbnail's own canvas after its bitmap), behind
   // RELEASE_CANVASES_ON (off in the draft). A speed-up, same version: no released canvas is read again
   // (canvas-release.test.ts).
-  digest: 'RECOMPUTE',
+  // Integration 0.16.0 (c/integrate; same pixels, PRERENDER_VERSION unchanged): the merged d/svc, d/fx, d/imp, d/ed2
+  // and d/ed1 sources, every change described by the notes above, plus one each note leaves unsaid: index.ts re-exports
+  // chart/warm.ts's switch and warmers (`CHARTS_AHEAD_ON`, `chartWarmers`, `chartsAheadOn`, `setChartsAhead`; d/svc 5a)
+  // for the asset worker, an export and no drawing. The switch modules the drawers read (`@ordo/domain` fx016.ts,
+  // progressLook.ts, serviceOrder.ts) are not in EXTRA, as adjWide.ts is not: each switch that moves a pixel is in the
+  // picture key (`drawnPart`), so the ET6 note's "now digested" means keyed, not listed here.
+  digest: '410019a41f9401db8631fd57ac650a8f18d67f77c0f314a13cd2586bb674bae9',
 };
 
 /** The source without comments and layout. */
