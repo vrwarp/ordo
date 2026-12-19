@@ -123,6 +123,8 @@ export function NumberField(props: {
   disabled?: boolean;
   suffix?: string;
   stepper?: boolean;
+  /** The input's accessible name (ed1 EO-1: the number half of a SliderNumberField); absent, none. */
+  ariaLabel?: string;
 }) {
   const [text, setText] = useState(String(props.value));
   useEffect(() => setText(String(round(props.value))), [props.value]);
@@ -170,6 +172,7 @@ export function NumberField(props: {
         min={props.min}
         max={props.max}
         disabled={props.disabled}
+        aria-label={props.ariaLabel}
         style={{ width: props.width ?? 80 }}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
@@ -192,6 +195,86 @@ export function NumberField(props: {
     </span>
   );
   return props.label ? <Field label={props.label}>{input}</Field> : input;
+}
+
+/**
+ * ed1 EO-1: a range slider with a number field (and a suffix), one control. The slider covers
+ * `sliderMin..sliderMax`; the field accepts `min..max` (unbounded where absent), so a stored value outside the
+ * slider's range shows exactly in the field with the slider at its end, and nothing is written for it. A drag
+ * calls `onDragStart`, `onValue` per move and `onDragEnd`; keys on the slider call `onValue` (the caller's writer
+ * merges them as keys); the field commits on blur or Enter (`onCommit`). Pure UI: the caller owns the writer.
+ */
+export function SliderNumberField(props: {
+  label?: ReactNode;
+  /** Both inputs' accessible name (default: `label` when it is a string). */
+  name?: string;
+  value: number;
+  min?: number;
+  max?: number;
+  sliderMin: number;
+  sliderMax: number;
+  step?: number;
+  suffix?: string;
+  disabled?: boolean;
+  width?: number;
+  onDragStart?: () => void;
+  onValue: (v: number) => void;
+  onDragEnd?: () => void;
+  onKeyUp?: () => void;
+  onCommit: (v: number) => void;
+  /** ed1 EO-2: the stored path the control writes (`data-field`, e.g. `style.lineHeight`). */
+  field?: string;
+}) {
+  const [shown, setShown] = useState(props.value);
+  useEffect(() => setShown(props.value), [props.value]);
+  const name = props.name ?? (typeof props.label === 'string' ? props.label : undefined);
+  const lo = props.sliderMin;
+  const hi = props.sliderMax;
+  const end = () => props.onDragEnd?.();
+  const control = (
+    <span
+      className="slider-num row"
+      data-field={props.field}
+      style={{ gap: 6, alignItems: 'center', flex: 1, minWidth: 0 }}
+    >
+      <input
+        type="range"
+        min={lo}
+        max={hi}
+        step={props.step ?? 1}
+        value={Math.max(lo, Math.min(hi, Number.isFinite(shown) ? shown : lo))}
+        disabled={props.disabled}
+        aria-label={name}
+        style={{ flex: 1, minWidth: 0, minHeight: 28 }}
+        onPointerDown={() => props.onDragStart?.()}
+        onKeyDown={end}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          setShown(v);
+          props.onValue(v);
+        }}
+        onPointerUp={end}
+        onPointerCancel={end}
+        onKeyUp={() => props.onKeyUp?.()}
+        onBlur={end}
+      />
+      <NumberField
+        value={shown}
+        min={props.min}
+        max={props.max}
+        step={props.step}
+        suffix={props.suffix}
+        width={props.width ?? 64}
+        disabled={props.disabled}
+        ariaLabel={name}
+        onChange={(v) => {
+          setShown(v);
+          props.onCommit(v);
+        }}
+      />
+    </span>
+  );
+  return props.label ? <Field label={props.label}>{control}</Field> : control;
 }
 
 function round(v: number): number {
@@ -720,7 +803,13 @@ export function Check(props: {
   );
 }
 
-export function BoxEditor(props: { value: Box; onChange: (b: Box) => void; rotation?: boolean }) {
+export function BoxEditor(props: {
+  value: Box;
+  onChange: (b: Box) => void;
+  rotation?: boolean;
+  /** ed1 EO-1: the rotation as a slider + field (the caller's control) in place of the number field. */
+  rotationSlider?: ReactNode;
+}) {
   const b = props.value;
   const set = (patch: Partial<Box>) => props.onChange({ ...b, ...patch });
   return (
@@ -729,7 +818,8 @@ export function BoxEditor(props: { value: Box; onChange: (b: Box) => void; rotat
       <NumberField label="Y" value={b.y} onChange={(y) => set({ y })} />
       <NumberField label="W" value={b.w} min={1} onChange={(w) => set({ w })} />
       <NumberField label="H" value={b.h} min={1} onChange={(h) => set({ h })} />
-      {props.rotation !== false && (
+      {props.rotation !== false && props.rotationSlider}
+      {props.rotation !== false && !props.rotationSlider && (
         <NumberField
           label="Rotation"
           value={b.rotation ?? 0}

@@ -1,5 +1,5 @@
 import type { Box, SlideObject } from '@ordo/domain';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { BoxEditor, NumberField, Select } from '../../components/fields.tsx';
 import { setSelectionBox, ungroupSelection } from './actions.ts';
 import { selectObject, selectObjects, useEditor } from './editorStore.ts';
@@ -173,7 +173,15 @@ export function GroupNoteView(props: {
  * The Object panel's box editor (store-bound): the primary object's box, or the group box when several
  * objects are selected (`setSelectionBox`: every member scaled and moved with it).
  */
-export function SelectionBox(props: { o: SlideObject; readOnly: boolean; onChange: (box: Box) => void }) {
+export function SelectionBox(props: {
+  o: SlideObject;
+  readOnly: boolean;
+  onChange: (box: Box) => void;
+  /** ed1 EO-1: the rotation slider field for one object (absent: the number field, 0.15.0). */
+  rotationSlider?: ReactNode;
+  /** ed1 EO-2/EO-6: the box without Rotation (the quick row holds it, or a table never turns). */
+  noRotation?: boolean;
+}) {
   const slide = useEditor((s) => (s.draft ? getSlide(s.draft, s.slideId) : undefined));
   const ids = useEditor((s) => s.objectIds);
   const selected = slide?.objects.filter((x) => ids.includes(x.id)) ?? [];
@@ -187,20 +195,35 @@ export function SelectionBox(props: { o: SlideObject; readOnly: boolean; onChang
         onChange={setSelectionBox}
       />
     );
-  return <ObjectBoxView o={props.o} readOnly={props.readOnly} onChange={props.onChange} />;
+  return (
+    <ObjectBoxView
+      o={props.o}
+      readOnly={props.readOnly}
+      onChange={props.onChange}
+      rotationSlider={props.rotationSlider}
+      noRotation={props.noRotation}
+    />
+  );
 }
 
 /**
  * One object's box: X, Y, W, H and Rotation. A locked object does not turn (no Rotation), and a locked art
  * picture keeps its aspect: changing W sets H to match, and the other way round.
  */
-export function ObjectBoxView(props: { o: SlideObject; readOnly: boolean; onChange: (box: Box) => void }) {
+export function ObjectBoxView(props: {
+  o: SlideObject;
+  readOnly: boolean;
+  onChange: (box: Box) => void;
+  rotationSlider?: ReactNode;
+  noRotation?: boolean;
+}) {
   const { o } = props;
   return (
     <fieldset disabled={props.readOnly} style={BARE}>
       <BoxEditor
         value={o.box}
-        rotation={!isLocked(o)}
+        rotation={!isLocked(o) && !props.noRotation}
+        rotationSlider={props.rotationSlider}
         onChange={(b) => props.onChange(keepsAspect(o) ? withAspect(o.box, b) : b)}
       />
     </fieldset>

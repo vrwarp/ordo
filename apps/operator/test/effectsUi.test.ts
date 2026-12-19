@@ -31,6 +31,7 @@ import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import type { ObjectSectionContext } from '../src/views/editor/objectSections.ts';
 import { getSlide, updateObject } from '../src/views/editor/ops.ts';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
+import { setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
 
 const ON = toolsOf({ insert: true, effects: true });
 const OFF = toolsOf({ insert: true, effects: false });
@@ -418,5 +419,37 @@ describe('writes: one undo step per tile, one per drag, nothing under the lock',
     await new Promise((r) => setTimeout(r, 120));
     expect(writes).toBe(1);
     w.dispose();
+  });
+});
+
+describe('ed1 EO-2c (OPTIONS_PANEL_ON): effects as rows, their sliders under the row when on', () => {
+  const ROWS = toolsOf({ insert: true, effects: true, options: { panel: true } });
+  // Server rendering reads a store's initial state: seed the open group there too.
+  const lookOpen = (id: string) => {
+    setFoldOpen(id, 'look', true);
+    Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
+  };
+  it('a shape with glow shows the glow sliders without any <details>', () => {
+    open([rect('r', { glow: { radius: 18, color: { r: 255, g: 255, b: 255, a: 0.6 } } })]);
+    lookOpen('r');
+    const h = panel(ROWS, objOf('r'));
+    const fx = h.slice(h.indexOf('data-fx-section'));
+    expect(fx).not.toContain('<details');
+    expect(fx).toContain('data-fx-options="glow"');
+    expect(fx).toMatch(/data-fx-row="glow"[\s\S]*data-fx-options="glow"/);
+  });
+  it('a shape without glow shows exactly one glow row and no glow slider', () => {
+    open([rect('r')]);
+    lookOpen('r');
+    const h = panel(ROWS, objOf('r'));
+    expect([...h.matchAll(/data-fx-row="glow"/g)]).toHaveLength(1);
+    expect(h).not.toContain('data-fx-options="glow"');
+    expect(h).not.toContain('<details class="preset-options fx-options"');
+  });
+  it('off, the Options disclosure as 0.15.0', () => {
+    open([rect('r', { glow: { radius: 18, color: { r: 255, g: 255, b: 255, a: 0.6 } } })]);
+    const h = panel(ON, objOf('r'));
+    expect(h).toContain('<details class="preset-options fx-options"');
+    expect(h).not.toContain('data-fx-row');
   });
 });

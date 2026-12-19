@@ -123,9 +123,10 @@ import {
 import { groupObjects, selectAllIds } from './ops/group.ts';
 import { TABLE_TAB_ROW_ON } from './editorTools018.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
-import { addObject, deleteSlide, getSlide, updateSlide, type ZOrder } from './ops.ts';
+import { addObject, deleteSlide, getSlide, markOverride, updateSlide, type ZOrder } from './ops.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
-import { type AlignTo, alignedBox, placeObjects, placementArea } from './placement.ts';
+import { type AlignTo, alignedBox, movedBy, placeObjects, placementArea } from './placement.ts';
+import { lockedWrite } from './lockedWrite.ts';
 import { cellsByPlace, fitTable } from './tableFit.ts';
 // F: the PowerPoint card's slide ops (pure, beside the card's other readers).
 import { showObjects, showPicture } from '../../lib/pptxImport.ts';
@@ -1803,4 +1804,50 @@ export function pictureToBackground(objectId: string): void {
   change((p) => useAsBackground(p, slideId, objectId));
   const s = useEditor.getState();
   if (s.draft !== before) selectObjects(s.objectIds.filter((id) => id !== objectId));
+}
+
+/**
+ * ed1 EO-5: the selection's units moved by `moves` (alignToSelection, distribute: placement.ts), one change (one
+ * undo step). A themed lyric box that moves marks its `box` override, as the box fields do.
+ */
+export function moveSelectionUnits(moves: ReadonlyMap<string, { dx: number; dy: number }>): void {
+  const { draft } = useEditor.getState();
+  const slideId = openSlide();
+  if (!draft || !slideId || !moves.size) return;
+  const slide = getSlide(draft, slideId);
+  const lyricId =
+    draft.kind === 'song'
+      ? (slide?.lyricObjectId ?? slide?.objects.find((x) => x.type === 'text')?.id)
+      : undefined;
+  lockedWrite(() =>
+    change((p) => {
+      let q = updateSlide(p, slideId, (s) => ({
+        ...s,
+        objects: s.objects.map((o) => {
+          const m = moves.get(o.id);
+          return m ? movedBy(o, m.dx, m.dy) : o;
+        }),
+      }));
+      if (p.themeId && lyricId && moves.has(lyricId))
+        q = updateSlide(q, slideId, (s) => markOverride(s, 'box'));
+      return q;
+    }),
+  );
+}
+
+/** ed1 EO-5: every selected object's opacity (0..1), one undo step per key (a drag: its gesture key). */
+export function setSelectionOpacity(ids: readonly string[], opacity: number, key?: string): void {
+  const slideId = openSlide();
+  if (!slideId) return;
+  const v = Math.max(0, Math.min(1, opacity));
+  lockedWrite(() =>
+    change(
+      (p) =>
+        updateSlide(p, slideId, (s) => ({
+          ...s,
+          objects: s.objects.map((o) => (ids.includes(o.id) ? ({ ...o, opacity: v } as SlideObject) : o)),
+        })),
+      key,
+    ),
+  );
 }

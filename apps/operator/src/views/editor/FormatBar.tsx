@@ -6,6 +6,7 @@ import { FontPicker } from '../../components/FontPicker.tsx';
 import { useCoarsePointer } from '../../components/pointer.ts';
 import { useLibrary } from '../../state/library.ts';
 import { formatSelection, resizeSelection } from './actions.ts';
+import { LangField } from './LangField.tsx';
 import { useEditor } from './editorStore.ts';
 import { BarButton, MixedNumber, refocusText, Toggle, textField } from './formatControls.tsx';
 import {
@@ -537,34 +538,5 @@ function Swatches(props: {
         </>
       )}
     </div>
-  );
-}
-
-/** The language of the selection (BCP 47: he, ar, en-GB), applied on Enter or when the field is left. */
-function LangField(props: { value: string | undefined; onChange: (tag: string) => void }) {
-  const shown = props.value ?? '';
-  const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
-  const apply = () => {
-    const t = text.trim();
-    if (t === shown) return;
-    if (!t || validLang(t)) props.onChange(t);
-    else setText(shown);
-  };
-  return (
-    <label className="field">
-      <span>Language (for example he, ar, en-GB)</span>
-      <input
-        value={text}
-        maxLength={35}
-        placeholder={props.value === undefined ? 'Mixed' : 'As the box'}
-        style={{ width: 140 }}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={apply}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') apply();
-        }}
-      />
-    </label>
   );
 }

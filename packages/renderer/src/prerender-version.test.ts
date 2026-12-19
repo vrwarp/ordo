@@ -377,6 +377,12 @@ const RECORDED = {
   // part carries `chartShadow: 1` (domain `drawnPart`, hub `sigMarks`), so a picture drawn without the shadow never
   // matches its key; off, the drawer's calls are those of a chart without a shadow (chart/draw.test.ts). The
   // integrator records the merged digest.
+  // EP-4 (0.16.0, ed1; same pixels, PRERENDER_VERSION unchanged): canvases released after use; no drawing change.
+  // canvas-release.ts `releaseCanvas` sets a scratch canvas's width to 0 once the renderer lets go of it (a frame's
+  // scratch evicted, dropped, over budget or done after its bitmap is taken; a unit's scratch after its last band; a
+  // composite unit's effect layer after its last band is copied; a thumbnail's own canvas after its bitmap), behind
+  // RELEASE_CANVASES_ON (off in the draft). A speed-up, same version: no released canvas is read again
+  // (canvas-release.test.ts).
   digest: 'RECOMPUTE',
 };
 

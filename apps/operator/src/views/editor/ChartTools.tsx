@@ -1,6 +1,8 @@
 import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
-import { type ClipboardEvent, memo, type ReactNode, useRef, useState } from 'react';
+import { type ClipboardEvent, memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { change, openChartGrid } from './editorStore.ts';
+import { useEditorOptions } from './editorTools.ts';
+import { createGridBatch } from './gridBatch.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { lockedWrite } from './lockedWrite.ts';
@@ -436,19 +438,28 @@ export function ChartDataGrid({
   const setGrid = (g: ChartGrid, key?: string) => write((x) => withGrid(x, g), key);
   const cellKey = (r: number, c: number) => `${r}:${c}`;
   const shown = (r: number, c: number, v: string) => text[cellKey(r, c)] ?? v;
+  // ed1 EP-2 (EDIT_LAYER_ON): typing writes the store once a frame (gridBatch.ts); off, once a keystroke (0.15.0).
+  const batched = useEditorOptions().editLayer;
+  const setGridNow = useRef(setGrid);
+  setGridNow.current = setGrid;
+  const batch = useMemo(() => createGridBatch((g, key) => setGridNow.current(g, key)), []);
+  useEffect(() => () => batch.dispose(), [batch]);
   const edit = (r: number, c: number, value: string) => {
     setText((t) => ({ ...t, [cellKey(r, c)]: value }));
+    const from = batched ? batch.base(grid) : grid;
     const g: ChartGrid = {
-      categories: [...grid.categories],
-      series: grid.series.map((s) => ({ ...s, values: [...s.values] })),
+      categories: [...from.categories],
+      series: from.series.map((s) => ({ ...s, values: [...s.values] })),
     };
     if (r === 0) g.series[c - 1]!.name = value;
     else if (c === 0) g.categories[r - 1] = value;
     else g.series[c - 1]!.values[r - 1] = numberOf(value);
-    setGrid(g, `chart:${o.id}:cell:${r}:${c}`);
+    if (batched) batch.push(g, `chart:${o.id}:cell:${r}:${c}`);
+    else setGrid(g, `chart:${o.id}:cell:${r}:${c}`);
   };
   const blur = (r: number, c: number) =>
     setText((t) => {
+      if (batched) batch.flush();
       const { [cellKey(r, c)]: _gone, ...rest } = t;
       return rest;
     });

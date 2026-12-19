@@ -19,7 +19,8 @@ import {
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { CropControl } from './CropControl.tsx';
 import { change, redo, setTextRange, stopInlineEditing, undo, useEditor } from './editorStore.ts';
-import { useEditorTools } from './editorTools.ts';
+import { useEditorOptions, useEditorTools } from './editorTools.ts';
+import { SliderField } from './SliderField.tsx';
 import { composing, historyKey } from './editorKeys.ts';
 import { restoreFieldSelection } from './fieldSelection.ts';
 import { GroupNote, LockedNote, SelectionBox } from './GroupPanel.tsx';
@@ -32,21 +33,35 @@ import {
   shapeName,
 } from './ObjectShapeFields.tsx';
 import {
+  groupedSectionsFor,
   OBJECT_SECTION_ORDER,
   type ObjectSection,
   type ObjectSectionContext,
   objectSectionsFor,
+  type SectionGroup,
 } from './objectSections.ts';
-import { getSlide, markOverride, updateObject, updateSlide } from './ops.ts';
+import { GroupedPanel } from './PanelFrame.tsx';
+import {
+  getSlide,
+  markOverride,
+  resetPathsToTheme,
+  THEME_GROUP_PATHS,
+  themeOf,
+  updateObject,
+  updateSlide,
+} from './ops.ts';
 import { groupBox, isLocked } from './ops/group.ts';
 import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
 import { type AlignTo, alignedBox, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitMessage } from './textFit.ts';
+import { bendName } from './bends.ts';
 import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts.tsx';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
+import { MultiPanel } from './MultiPanel.tsx';
+import { TextAdvancedSection, TextLookPanelSection, TextSpacingSection } from './TextPanelSections.tsx';
 
 const PLACEMENT_PRESETS: { id: string; label: string; desc: string; box: Box }[] = [
   {
@@ -113,6 +128,8 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     }, key);
   };
   const marks = new Set(slide?.overrides ?? []);
+  const selectedIds = useEditor((s) => s.objectIds);
+  const selected = slide?.objects.filter((x) => selectedIds.includes(x.id)) ?? [];
   const ctx: ObjectSectionContext = {
     o,
     readOnly,
@@ -126,6 +143,34 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     marks,
     set,
   };
+  // ed1 EO-5 (MULTI_PANEL_ON): 2+ selected objects get the multi-selection panel.
+  if (tools.options?.multiPanel && selected.length > 1)
+    return <MultiPanel objects={selected} liveLocked={liveLocked} />;
+  // ed1 EO-6 (KIND_RULES_ON): a locked object is its heading, its note, a one-line summary and its box.
+  if (tools.options?.kindRules && locked)
+    return (
+      <div className="col" style={{ gap: 10 }} data-locked-panel>
+        <HeadingSection {...ctx} />
+        <NotesSection {...ctx} />
+        <div className="muted small" data-locked-summary>
+          {o.type === 'image' ? 'PowerPoint art' : 'PowerPoint shape'}, locked: position and size only
+        </div>
+        <BoxSection {...ctx} />
+      </div>
+    );
+  // ed1 EO-2: the options panel (four foldable groups) with OPTIONS_PANEL_ON.
+  if (tools.options?.panel)
+    return (
+      <GroupedPanel
+        ctx={ctx}
+        groups={groupedSectionsFor(o, [...BUILTIN_SECTIONS, ...PANEL_SECTIONS], tools)}
+        actionFor={
+          themed && tools.options.themeReset
+            ? (g) => <ThemeResetButton group={g} ctx={ctx} wordart={tools.wordart} />
+            : undefined
+        }
+      />
+    );
   return (
     <div className="col" style={{ gap: 10 }}>
       {objectSectionsFor(o, BUILTIN_SECTIONS, tools).map((s) =>
@@ -139,6 +184,38 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
         ),
       )}
     </div>
+  );
+}
+
+/**
+ * ed1 EO-4 (`THEME_RESET_ON`): a group's "Reset to theme" on a themed lyric box, shown when the group holds an
+ * override; one undo step that removes only the group's paths (`resetPathsToTheme`).
+ */
+function ThemeResetButton({
+  group,
+  ctx,
+  wordart,
+}: {
+  group: SectionGroup;
+  ctx: ObjectSectionContext;
+  wordart: boolean;
+}) {
+  const themes = useLibrary((s) => s.data.themes);
+  const paths = THEME_GROUP_PATHS[group];
+  if (!paths.some((p) => ctx.marks.has(p))) return null;
+  return (
+    <button
+      type="button"
+      className="small ghost"
+      data-theme-reset={group}
+      disabled={ctx.liveLocked}
+      onClick={() => {
+        const theme = themeOf(ctx.draft, themes);
+        change((p) => updateSlide(p, ctx.slideId, (s) => resetPathsToTheme(s, theme, paths, { wordart })));
+      }}
+    >
+      Reset to theme
+    </button>
   );
 }
 
@@ -407,6 +484,7 @@ const ALIGNS: readonly [AlignTo, string, string][] = [
 function BoxSection(ctx: ObjectSectionContext) {
   const { o, liveLocked, marks, set } = ctx;
   const shapes = useEditorTools().shapes;
+  const options = useEditorOptions();
   const { area, place } = useSelectionPlacement(ctx);
   return (
     <section>
@@ -432,6 +510,8 @@ function BoxSection(ctx: ObjectSectionContext) {
         o={o}
         readOnly={liveLocked}
         onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
+        rotationSlider={options.sliders && !options.panel ? <RotationField {...ctx} /> : undefined}
+        noRotation={options.panel || (options.kindRules && isTable(o))}
       />
       {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
       {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
@@ -439,7 +519,52 @@ function BoxSection(ctx: ObjectSectionContext) {
   );
 }
 
-function OpacitySection({ o, readOnly, set }: ObjectSectionContext) {
+/** ed1 EO-1: the rotation as a slider field (−180..180 on the slider; the field takes any value, as 0.15.0). */
+export function RotationField({ o, slideId, liveLocked, set }: ObjectSectionContext) {
+  // ed1 EO-6: a table never turns (its stored rotation is kept).
+  if (useEditorOptions().kindRules && isTable(o)) return null;
+  return (
+    <SliderField
+      id={o.id}
+      slideId={slideId}
+      label="Rotation"
+      value={o.box.rotation ?? 0}
+      sliderMin={-180}
+      sliderMax={180}
+      suffix="°"
+      disabled={liveLocked}
+      undoKey={`box:${o.id}:rotation`}
+      field="box.rotation"
+      write={(rotation, key) => set((x) => ({ ...x, box: { ...x.box, rotation } }), key, 'box')}
+    />
+  );
+}
+
+/** ed1 EO-1: the opacity as a slider field (0..100 %). */
+export function OpacityField({ o, slideId, readOnly, set }: ObjectSectionContext) {
+  return (
+    <SliderField
+      id={o.id}
+      slideId={slideId}
+      label="Opacity"
+      value={Math.round(o.opacity * 100)}
+      min={0}
+      max={100}
+      sliderMin={0}
+      sliderMax={100}
+      suffix="%"
+      disabled={readOnly}
+      undoKey={`opacity:${o.id}`}
+      field="opacity"
+      write={(pct, key) => set((x) => ({ ...x, opacity: Math.max(0, Math.min(1, pct / 100)) }), key)}
+    />
+  );
+}
+
+function OpacitySection(ctx: ObjectSectionContext) {
+  const { o, readOnly, set } = ctx;
+  const opts = useEditorOptions();
+  if (opts.sliders || opts.panel) return <OpacityField {...ctx} />;
   return (
     <NumberField
       label="Opacity"
@@ -491,8 +616,33 @@ function TextStyleSection(ctx: ObjectSectionContext) {
 }
 
 /** A picture: its media, fit, corner radius and crop, and 'Replace'. */
-function PictureSection({ o: obj, readOnly, set }: ObjectSectionContext) {
+/** ed1 EO-2b: a picture's corner radius (Look group), unless it is cut to a geometry. */
+function PictureLookSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'image' }>;
+  if (o.mask?.preset || o.mask?.paths?.length || o.mask?.ref) return null;
+  return (
+    <SliderField
+      id={o.id}
+      slideId={slideId}
+      label="Corner radius"
+      value={o.radius}
+      min={0}
+      sliderMin={0}
+      sliderMax={200}
+      disabled={readOnly}
+      undoKey={`image:${o.id}:radius`}
+      field="radius"
+      write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+    />
+  );
+}
+
+function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
+  const o = obj as Extract<SlideObject, { type: 'image' }>;
+  const opts = useEditorOptions();
+  const sliders = opts.sliders;
+  // ed1 EO-2b: with the options panel the corner radius lives in Look (PictureLookSection).
+  const radiusHere = !opts.panel;
   const media = useLibrary((s) => s.data.media);
   const [picking, setPicking] = useState(false);
   // A picture cut to a geometry (design/27 §3.1 `ImageObject.mask`: a preset, freeform paths or a geometry
@@ -516,7 +666,21 @@ function PictureSection({ o: obj, readOnly, set }: ObjectSectionContext) {
         disabled={readOnly}
         onChange={(fit) => set((x) => ({ ...x, fit }) as SlideObject)}
       />
-      {!masked && (
+      {radiusHere && !masked && sliders && (
+        <SliderField
+          id={o.id}
+          slideId={slideId}
+          label="Corner radius"
+          value={o.radius}
+          min={0}
+          sliderMin={0}
+          sliderMax={200}
+          disabled={readOnly}
+          undoKey={`image:${o.id}:radius`}
+          write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+        />
+      )}
+      {radiusHere && !masked && !sliders && (
         <NumberField
           label="Corner radius"
           value={o.radius}
@@ -557,74 +721,132 @@ function SlideOpsSection({ o, readOnly }: ObjectSectionContext) {
 }
 
 /** A shape: its geometry, fill, outline, line style, shadow and corner radius (ObjectShapeFields.tsx). */
-function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
+/** ed1 EO-2b: a shape's geometry (Content group). */
+function ShapeContentSection(ctx: ObjectSectionContext) {
+  return <ShapeSection {...ctx} part="geometry" />;
+}
+/** ed1 EO-2b: a shape's fill, stroke, line style and corner radius (Look group). */
+function ShapeLookSection(ctx: ObjectSectionContext) {
+  return <ShapeSection {...ctx} part="look" />;
+}
+
+function ShapeSection({
+  o: obj,
+  readOnly,
+  set,
+  slideId,
+  part = 'all',
+}: ObjectSectionContext & { part?: 'all' | 'geometry' | 'look' }) {
   const o = obj as Extract<SlideObject, { type: 'shape' }>;
+  const geometry = part !== 'look';
+  const look = part !== 'geometry';
   // Track S: the geometry is editable (Change shape, Adjust) instead of read-only (§3.2).
   const shapes = useEditorTools().shapes;
+  const sliders = useEditorOptions().sliders;
   return (
     <fieldset className="col" disabled={readOnly} style={{ ...SECTION, gap: 10 }}>
-      <h4>Shape</h4>
-      {shapes ? (
-        <ShapeGeometryEditor o={o} disabled={readOnly} set={set} />
-      ) : (
-        <ShapeGeometryField o={o} disabled={readOnly} set={set} />
-      )}
-      {o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} />}
-      <div className="prop-line" data-has-stroke={!!o.stroke}>
-        <span className="prop-line-label">Stroke</span>
-        {o.stroke ? (
-          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-            <ColorPill
-              value={o.stroke.color}
-              disabled={readOnly}
-              compact
-              ariaLabel="Stroke color"
-              onChange={(color) => set((x) => ({ ...x, stroke: { ...o.stroke!, color } }) as SlideObject)}
-            />
-            <NumberField
-              value={o.stroke.width}
-              min={0}
-              disabled={readOnly}
-              onChange={(width) => set((x) => ({ ...x, stroke: { ...o.stroke!, width } }) as SlideObject)}
-              suffix="px"
-              width={54}
-            />
+      {part === 'all' && <h4>Shape</h4>}
+      {geometry &&
+        (shapes ? (
+          <ShapeGeometryEditor o={o} disabled={readOnly} set={set} />
+        ) : (
+          <ShapeGeometryField o={o} disabled={readOnly} set={set} />
+        ))}
+      {look && o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} />}
+      {look && (
+        <div
+          className="prop-line"
+          data-has-stroke={!!o.stroke}
+          data-field={part === 'all' ? undefined : 'stroke'}
+        >
+          <span className="prop-line-label">Stroke</span>
+          {o.stroke ? (
+            <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+              <ColorPill
+                value={o.stroke.color}
+                disabled={readOnly}
+                compact
+                ariaLabel="Stroke color"
+                onChange={(color) => set((x) => ({ ...x, stroke: { ...o.stroke!, color } }) as SlideObject)}
+              />
+              {sliders || part === 'look' ? (
+                <SliderField
+                  id={o.id}
+                  slideId={slideId}
+                  name="Stroke width"
+                  value={o.stroke.width}
+                  min={0}
+                  sliderMin={0}
+                  sliderMax={48}
+                  suffix="px"
+                  width={54}
+                  disabled={readOnly}
+                  undoKey={`shape:${o.id}:strokeWidth`}
+                  write={(width, key) =>
+                    set((x) => ({ ...x, stroke: { ...(x as typeof o).stroke!, width } }) as SlideObject, key)
+                  }
+                />
+              ) : (
+                <NumberField
+                  value={o.stroke.width}
+                  min={0}
+                  disabled={readOnly}
+                  onChange={(width) => set((x) => ({ ...x, stroke: { ...o.stroke!, width } }) as SlideObject)}
+                  suffix="px"
+                  width={54}
+                />
+              )}
+              <button
+                type="button"
+                className="small prop-toggle-btn"
+                aria-label="Remove stroke"
+                title="Remove stroke"
+                disabled={readOnly}
+                onClick={() => set((x) => ({ ...x, stroke: undefined }) as SlideObject)}
+              >
+                −
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
               className="small prop-toggle-btn"
-              aria-label="Remove stroke"
-              title="Remove stroke"
+              aria-label="Add stroke"
+              title="Add stroke"
               disabled={readOnly}
-              onClick={() => set((x) => ({ ...x, stroke: undefined }) as SlideObject)}
+              onClick={() =>
+                set(
+                  (x) =>
+                    ({
+                      ...x,
+                      stroke: { width: 4, color: { r: 255, g: 255, b: 255, a: 1 } },
+                    }) as SlideObject,
+                )
+              }
             >
-              −
+              +
             </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="small prop-toggle-btn"
-            aria-label="Add stroke"
-            title="Add stroke"
-            disabled={readOnly}
-            onClick={() =>
-              set(
-                (x) =>
-                  ({
-                    ...x,
-                    stroke: { width: 4, color: { r: 255, g: 255, b: 255, a: 1 } },
-                  }) as SlideObject,
-              )
-            }
-          >
-            +
-          </button>
-        )}
-      </div>
-      {o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} />}
+          )}
+        </div>
+      )}
+      {look && o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} />}
       {/* Track E: with EFFECTS_EDIT_ON the Effects section's Shadow row stands in for the toggle (§3.3). */}
-      <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} />
-      {o.shape === 'rect' && !o.geom && (
+      {look && <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} />}
+      {look && o.shape === 'rect' && !o.geom && (sliders || part === 'look') && (
+        <SliderField
+          id={o.id}
+          slideId={slideId}
+          label="Corner radius"
+          value={o.radius}
+          min={0}
+          sliderMin={0}
+          sliderMax={200}
+          disabled={readOnly}
+          undoKey={`shape:${o.id}:radius`}
+          write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+        />
+      )}
+      {look && o.shape === 'rect' && !o.geom && !sliders && part !== 'look' && (
         <div className="row" style={{ alignItems: 'flex-end', gap: 8 }}>
           <input
             type="range"
@@ -651,6 +873,7 @@ function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
 }
 
 const any = () => true;
+const isTable = (o: SlideObject) => o.type === 'shape' && !!o.table;
 const isText = (o: SlideObject) => o.type === 'text';
 const isImage = (o: SlideObject) => o.type === 'image';
 const isShape = (o: SlideObject) => o.type === 'shape';
@@ -658,18 +881,128 @@ const O = OBJECT_SECTION_ORDER;
 
 /** The panel's own sections, in today's order; M9's are added by objectSections.ts. */
 export const BUILTIN_SECTIONS: readonly ObjectSection[] = [
-  { id: 'heading', order: O.heading, applies: any, Component: HeadingSection },
-  { id: 'notes', order: O.notes, applies: any, Component: NotesSection },
-  { id: 'text', order: O.text, applies: isText, Component: TextSection },
-  { id: 'placement', order: O.placement, applies: isText, Component: PlacementSection },
-  { id: 'box', order: O.box, applies: any, Component: BoxSection },
-  { id: 'opacity', order: O.opacity, applies: any, Component: OpacitySection },
-  { id: 'textStyle', order: O.textStyle, applies: isText, Component: TextStyleSection },
-  { id: 'picture', order: O.picture, applies: isImage, Component: PictureSection },
-  { id: 'video', order: O.video, applies: isImage, Component: VideoSection },
-  { id: 'slideOps', order: O.slideOps, applies: any, Component: SlideOpsSection },
-  { id: 'shape', order: O.shape, applies: isShape, Component: ShapeSection },
+  { id: 'heading', order: O.heading, applies: any, Component: HeadingSection, group: 'frame' },
+  { id: 'notes', order: O.notes, applies: any, Component: NotesSection, group: 'frame' },
+  { id: 'text', order: O.text, applies: isText, Component: TextSection, group: 'content' },
+  { id: 'placement', order: O.placement, applies: isText, Component: PlacementSection, group: 'arrange' },
+  { id: 'box', order: O.box, applies: any, Component: BoxSection, group: 'arrange', summary: boxSummary },
+  { id: 'opacity', order: O.opacity, applies: any, Component: OpacitySection, group: 'quick' },
+  {
+    id: 'textStyle',
+    order: O.textStyle,
+    applies: isText,
+    Component: TextStyleSection,
+    group: 'look',
+    summary: textLookSummary,
+  },
+  { id: 'picture', order: O.picture, applies: isImage, Component: PictureSection, group: 'content' },
+  { id: 'video', order: O.video, applies: isImage, Component: VideoSection, group: 'content' },
+  { id: 'slideOps', order: O.slideOps, applies: any, Component: SlideOpsSection, group: 'advanced' },
+  { id: 'shape', order: O.shape, applies: isShape, Component: ShapeSection, group: 'content' },
 ];
+
+/**
+ * ed1 EO-2: the options panel's own sections (only with `OPTIONS_PANEL_ON`): the quick row's Rotation (not on a
+ * locked object).
+ */
+const onPanel = (t: { options?: { panel: boolean } }) => !!t.options?.panel;
+export const PANEL_SECTIONS: readonly ObjectSection[] = [
+  {
+    id: 'rotation',
+    order: O.box + 50,
+    applies: (o) => !isLocked(o),
+    when: onPanel,
+    Component: RotationField,
+    group: 'quick',
+  },
+  // EO-2b: the text box's one home per setting, in place of 0.15.0's fine-tune.
+  {
+    id: 'textSpacing',
+    order: O.text + 10,
+    applies: isText,
+    when: onPanel,
+    replaces: ['textStyle'],
+    Component: TextSpacingSection,
+    group: 'content',
+  },
+  {
+    id: 'textLook',
+    order: O.textStyle,
+    applies: isText,
+    when: onPanel,
+    Component: TextLookPanelSection,
+    group: 'look',
+    summary: textLookSummary,
+  },
+  {
+    id: 'textAdvanced',
+    order: O.textStyle + 10,
+    applies: isText,
+    when: onPanel,
+    Component: TextAdvancedSection,
+    group: 'advanced',
+  },
+  // A shape's geometry in Content, its paint in Look.
+  {
+    id: 'shapeContent',
+    order: O.shape,
+    applies: isShape,
+    when: onPanel,
+    replaces: ['shape'],
+    Component: ShapeContentSection,
+    group: 'content',
+  },
+  {
+    id: 'shapeLook',
+    order: O.shape + 10,
+    applies: isShape,
+    when: onPanel,
+    Component: ShapeLookSection,
+    group: 'look',
+    summary: shapeLookSummary,
+  },
+  {
+    id: 'pictureLook',
+    order: O.picture + 10,
+    applies: isImage,
+    when: onPanel,
+    Component: PictureLookSection,
+    group: 'look',
+  },
+];
+
+/** ed1 EO-2: a shape's Look values beyond a plain fill. */
+function shapeLookSummary(o: SlideObject): string[] {
+  if (o.type !== 'shape') return [];
+  const out: string[] = [];
+  if (o.gradient) out.push('Gradient');
+  if (o.dash && o.dash !== 'solid') out.push('Dashed');
+  return out;
+}
+
+/** ed1 EO-2: the Arrange group's non-default values. */
+function boxSummary(o: SlideObject): string[] {
+  const out: string[] = [];
+  const r = o.box.rotation ?? 0;
+  if (r) out.push(`Rotated ${Math.round(r)}°`);
+  const f = o as { flipH?: boolean; flipV?: boolean };
+  if (f.flipH || f.flipV) out.push('Flipped');
+  return out;
+}
+
+/** ed1 EO-2: a text box's Look values that are not plain text. */
+export function textLookSummary(o: SlideObject): string[] {
+  if (o.type !== 'text') return [];
+  const s = o.style;
+  const out: string[] = [];
+  if (s.outline) out.push('Outline');
+  if (s.shadow) out.push('Shadow');
+  if (s.glow) out.push(`Glow ${Math.round(s.glow.radius)} px`);
+  if (s.fill) out.push('Box');
+  if (s.paint) out.push('Gradient');
+  if (o.warp?.preset) out.push(`Bend: ${bendName(o.warp.preset)}`);
+  return out;
+}
 
 /**
  * A panel section as a fieldset, so a locked object (or the live lock) disables every field in it at once;

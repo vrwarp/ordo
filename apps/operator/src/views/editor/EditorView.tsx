@@ -105,6 +105,14 @@ import { SongReflowEditor } from './SongReflowEditor.tsx';
 import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
 import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts';
+import type { EditorOptions } from './editorOptions.ts';
+// ed1 EP-3: with EDITOR_CSS_LAZY_ON the editor tools' CSS loads with this chunk (else an empty module).
+import 'virtual:editor-tools-css-lazy';
+import { requestEffectsMenu } from './effectsMenuState.ts';
+import { openPanelSection } from './panelFolds.ts';
+import { newWordArt } from './ops/insert.ts';
+import { DEFAULT_LOOK } from './textLooks.ts';
+import { PaintTabsContext } from '../../components/ColorPicker.tsx';
 import { InsertIsland, InsertReason } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
@@ -115,6 +123,7 @@ import {
   insertFocusSection,
   paletteEntries,
   paletteKeywords,
+  wantsTextEffects,
 } from './insertKinds.ts';
 import {
   ChartDataDockHost,
@@ -196,13 +205,29 @@ const setNotesDockOpen = (next: boolean | null | ((prev: boolean | null) => bool
 const setZoom = (next: 'fit' | 0.5 | 0.75 | 1) => setEditorUi({ zoom: next });
 
 /** The full slide editor (prd/03, design/15). */
-export function EditorView({ id, tools: injectedTools }: { id: string; tools?: Partial<EditorTools> }) {
+export function EditorView({
+  id,
+  tools: injectedTools,
+}: {
+  id: string;
+  tools?: Partial<Omit<EditorTools, 'options'>> & { options?: Partial<EditorOptions> };
+}) {
   // The editor-tools switches (editorTools.ts), injected by tests; one value per render of the editor.
   const injectedKey = JSON.stringify(injectedTools ?? {});
-  const tools = useMemo(() => toolsOf(JSON.parse(injectedKey) as Partial<EditorTools>), [injectedKey]);
+  const tools = useMemo(
+    () => toolsOf(JSON.parse(injectedKey) as Parameters<typeof toolsOf>[0]),
+    [injectedKey],
+  );
   const ed = useEditor();
   // 0.18 ET5: a phone or a narrow window shows the chart data as a bottom sheet.
   const phoneSheet = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches;
+  // ed1 EO-7 (EDITOR_FIXES_ON): the audit's CSS fixes are scoped under this root attribute (off: 0.15.0's CSS).
+  const fixes = !!tools.options?.fixes;
+  useEffect(() => {
+    if (!fixes || typeof document === 'undefined') return;
+    document.documentElement.setAttribute('data-ed-fixes', '');
+    return () => document.documentElement.removeAttribute('data-ed-fixes');
+  }, [fixes]);
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
   useMemo(() => setEditorFontScope(id), [id]);
   useEffect(() => () => setEditorFontScope(undefined), []);
@@ -349,7 +374,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
     const t = setTimeout(() => setStageNote(0), 6000);
     return () => clearTimeout(t);
   }, [stageNote]);
-  const insertRef = useRef<{ act(id: InsertKindId): void; why(): string | undefined } | undefined>(undefined);
+  const insertRef = useRef<
+    { act(id: InsertKindId): void; why(): string | undefined; textEffects(): void } | undefined
+  >(undefined);
   // The palette's Insert group (§2.4): registered while the editor is mounted; each entry reads the lock when run.
   useEffect(() => {
     if (!tools.insert) return;
@@ -358,8 +385,12 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         id: `insert-${k.id}`,
         group: 'Insert' as const,
         title: k.paletteTitle,
-        keywords: paletteKeywords(k),
-        run: () => insertRef.current?.act(k.id),
+        keywords: paletteKeywords(k, tools),
+        // ed1 EO-8: Text chosen by "WordArt" inserts a text box with the default look, its Effects menu open.
+        run: (query?: string) =>
+          k.id === 'text' && wantsTextEffects(query ?? '', tools)
+            ? insertRef.current?.textEffects()
+            : insertRef.current?.act(k.id),
         disabled: () => {
           const r = insertRef.current;
           return r ? (r.why() ?? false) : 'Open a presentation first';
@@ -874,7 +905,20 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       setInsertPanel({ initial: kind });
     }
   };
-  insertRef.current = { act: insertAction, why: insertWhyNow };
+  // ed1 EO-8 (TEXT_EFFECTS_MENU_ON): "WordArt" found Text: a text box with the default look (as WordArt inserted),
+  // its Effects menu opened on the bar.
+  const insertTextEffects = () => {
+    if (insertWhyNow()) return;
+    const bg = slide
+      ? insertBackground(p, slide)
+      : ({ kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } } as const);
+    const t = newWordArt(theme, DEFAULT_LOOK, { cx: 960, cy: 540 }, bg, deckColorCounts(p));
+    insertObjects([t]);
+    requestEffectsMenu(t.id);
+    // With the Object panel open the floating bar is hidden: its Look group is where the effects are then.
+    openPanelSection(t.id, 'look');
+  };
+  insertRef.current = { act: insertAction, why: insertWhyNow, textEffects: insertTextEffects };
   const bgId = slide?.backgroundMediaId ?? p.backgroundMediaId;
   const editText = (objectId?: string) => {
     if (readOnly) return;
@@ -1891,7 +1935,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   );
   return (
     <EditorToolsContext.Provider value={tools}>
-      <DeckSwatchesSource.Provider value={swatchSource}>{page}</DeckSwatchesSource.Provider>
+      <PaintTabsContext.Provider value={!!tools.options?.paintTabs}>
+        <DeckSwatchesSource.Provider value={swatchSource}>{page}</DeckSwatchesSource.Provider>
+      </PaintTabsContext.Provider>
     </EditorToolsContext.Provider>
   );
 }

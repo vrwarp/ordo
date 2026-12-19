@@ -1,6 +1,7 @@
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { createContext, useContext } from 'react';
 import { type EditorTools018, tools018Of } from './editorTools018.ts';
+import { type EditorOptions, optionsOf } from './editorOptions.ts';
 
 /**
  * The editor-tools switches of 0.15.0 (design-editor-tools §4.8): one per track, each a compile-time constant
@@ -32,10 +33,14 @@ export interface EditorTools extends EditorTools018 {
   readonly effects: boolean;
   /** Track K (`CHART_ON`). */
   readonly charts: boolean;
+  /** The 0.16.0 editor-options switches (editorOptions.ts); `toolsOf` fills it when one is on or injected. */
+  readonly options?: EditorOptions;
 }
 
 /** The switches a component runs with: the build's, unless a caller (a test) injects some. */
-export function toolsOf(injected?: Partial<EditorTools>): EditorTools {
+export function toolsOf(
+  injected?: Partial<Omit<EditorTools, 'options'>> & { options?: Partial<EditorOptions> },
+): EditorTools {
   return {
     insert: injected?.insert ?? INSERT_SURFACE_ON,
     wordart: injected?.wordart ?? WORDART_EDIT_ON,
@@ -44,7 +49,15 @@ export function toolsOf(injected?: Partial<EditorTools>): EditorTools {
     charts: injected?.charts ?? CHART_ON,
     // The 0.18 items (editorTools018.ts).
     ...tools018Of(injected),
+    // ed1: the 0.16.0 options, present when one is on (injected, the build's or the window's): with every one off
+    // the value is 0.15.0's exactly, and a reader's `options?.x` is false.
+    ...withOptions(injected?.options),
   };
+}
+
+function withOptions(injected?: Partial<EditorOptions>): { options?: EditorOptions } {
+  const o = optionsOf(injected);
+  return injected || Object.values(o).some(Boolean) ? { options: o } : {};
 }
 
 /**
@@ -55,4 +68,9 @@ export const EditorToolsContext = createContext<EditorTools | undefined>(undefin
 
 export function useEditorTools(): EditorTools {
   return useContext(EditorToolsContext) ?? toolsOf();
+}
+
+/** The editor-options switches under the editor (`useEditorTools().options`, else the build's). */
+export function useEditorOptions(): EditorOptions {
+  return useEditorTools().options ?? optionsOf();
 }

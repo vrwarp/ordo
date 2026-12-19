@@ -716,7 +716,11 @@ export function TextStyleEditor(props: {
  * The fallback font of a box: None, or a family of the library (or the one set), for the characters the
  * box's font does not have (a Hebrew, Arabic, Korean or Chinese line in a Latin box).
  */
-function FallbackFontField(props: { label: ReactNode; value: string; onChange: (family: string) => void }) {
+export function FallbackFontField(props: {
+  label: ReactNode;
+  value: string;
+  onChange: (family: string) => void;
+}) {
   const fonts = useLibrary((st) => st.data.fonts);
   const families = fontFamilies(fonts, useContext(DeckSwatchesSource)?.presentation?.id);
   if (props.value && !families.includes(props.value)) families.unshift(props.value);
