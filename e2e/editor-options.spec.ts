@@ -206,6 +206,9 @@ test('the options panel, slider fields and the multi-selection panel (ed1, switc
 
   // ---- EO-8: "WordArt" in the palette finds Text: a text box with the Outline + shadow look, its Effects menu open.
   await page.keyboard.press('Escape');
+  // The floating bar shows with the Object panel closed (with it open, the new box's Look group opens instead).
+  if ((await page.locator('.editor.drawer-open').count()) > 0)
+    await page.getByRole('button', { name: 'Close inspector' }).click();
   const before = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length;
   await page.keyboard.press('Control+k');
   const pal = page.getByRole('dialog', { name: 'Command palette' });

@@ -103,6 +103,7 @@ import type { EditorOptions } from './editorOptions.ts';
 // ed1 EP-3: with EDITOR_CSS_LAZY_ON the editor tools' CSS loads with this chunk (else an empty module).
 import 'virtual:editor-tools-css-lazy';
 import { requestEffectsMenu } from './effectsMenuState.ts';
+import { openPanelSection } from './panelFolds.ts';
 import { newWordArt } from './ops/insert.ts';
 import { DEFAULT_LOOK } from './textLooks.ts';
 import { PaintTabsContext } from '../../components/ColorPicker.tsx';
@@ -885,6 +886,8 @@ export function EditorView({
     const t = newWordArt(theme, DEFAULT_LOOK, { cx: 960, cy: 540 }, bg, deckColorCounts(p));
     insertObjects([t]);
     requestEffectsMenu(t.id);
+    // With the Object panel open the floating bar is hidden: its Look group is where the effects are then.
+    openPanelSection(t.id, 'look');
   };
   insertRef.current = { act: insertAction, why: insertWhyNow, textEffects: insertTextEffects };
   const bgId = slide?.backgroundMediaId ?? p.backgroundMediaId;
