@@ -125,6 +125,8 @@ export function expandCues(
           arrangementPos,
           slideId: slide.id,
           slideIndexInSection,
+          ...(slide.hotKey ? { hotKey: slide.hotKey } : {}),
+          ...(section.hotKey ? { sectionHotKey: section.hotKey } : {}),
           backgroundMediaId: bgId,
           ...(backgroundOverride ? { backgroundOverride: true } : {}),
           ...(clearBackground ? { clearBackground: true } : {}),

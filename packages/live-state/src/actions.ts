@@ -1,9 +1,11 @@
 import {
   type ActionId,
+  type KeyMap,
   type LiveEvent,
   type LiveState,
   MANUAL_ELAPSED_TIMER_ID,
   sectionsOfItem,
+  usableHotKey,
 } from '@ordo/domain';
 
 export type ActionContext = {
@@ -168,4 +170,28 @@ function storedItemIndex(s: LiveState, k: number): number {
     if (seen === k) return i;
   }
   return -1;
+}
+
+/**
+ * 0.16.0 SO-3 (`HOTKEYS_ON`, read by the caller): the action a ProPresenter hot key does during a service, after
+ * the operator keymap (which always wins) and the reserved/editor keys (`usableHotKey`): a slide hot key of the
+ * live (else armed) item goes to that slide (`goToSlideItem`, its first cue in the item), a section hot key to
+ * that section (`goToSection`). Null: the key means nothing here.
+ */
+export function hotKeyAction(
+  s: LiveState,
+  combo: string,
+  keymap: KeyMap,
+): { id: 'goToSlideItem' | 'goToSection'; arg: number } | null {
+  if (!usableHotKey(combo, keymap)) return null;
+  const ref = s.live ?? s.armed;
+  if (ref === undefined) return null;
+  const cur = s.cues[ref];
+  if (!cur) return null;
+  const itemCues = s.cues.filter((c) => c.itemIndex === cur.itemIndex);
+  const k = itemCues.findIndex((c) => c.hotKey === combo);
+  if (k >= 0) return { id: 'goToSlideItem', arg: k + 1 };
+  const secs = sectionsOfItem(s.cues, ref);
+  const j = secs.findIndex((x) => s.cues[x.first]?.sectionHotKey === combo);
+  return j >= 0 ? { id: 'goToSection', arg: j } : null;
 }

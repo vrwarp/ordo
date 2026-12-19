@@ -1,4 +1,4 @@
-import type { KeyMap } from '@ordo/domain';
+import type { ActionId, KeyMap } from '@ordo/domain';
 import type { Dispatch } from './types.ts';
 
 type ComboEvent = Pick<KeyboardEvent, 'code' | 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
@@ -47,6 +47,11 @@ export type KeyboardOptions = {
    * default would press or scroll a control (Space, Enter, arrows, Page Up/Down, Home, End) or the key is mapped.
    */
   blocked?: () => boolean;
+  /**
+   * 0.16.0 SO-3: asked for a key the keymap does not map (hot keys of the live item); its action is dispatched
+   * like a mapped one. Never asked for a text input, a dialog or while blocked.
+   */
+  fallback?: (combo: string) => { id: ActionId; arg?: number | string } | null;
 };
 
 /** Keys whose browser default presses or scrolls the focused control: kept from the page behind a modal. */
@@ -64,10 +69,12 @@ export class KeyboardDriver {
   private map: KeyMap;
   private dispatch: Dispatch;
   private blocked?: () => boolean;
+  private fallback?: KeyboardOptions['fallback'];
   constructor(map: KeyMap, dispatch: Dispatch, opts: KeyboardOptions = {}) {
     this.map = map;
     this.dispatch = dispatch;
     this.blocked = opts.blocked;
+    this.fallback = opts.fallback;
     this.now = opts.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
     this.repeatIntervalMs = opts.repeatIntervalMs ?? KEY_REPEAT_INTERVAL_MS;
   }
@@ -97,7 +104,7 @@ export class KeyboardDriver {
     }
     if (isModifierOnly(e)) return;
     const combo = normalizeCombo(e);
-    const a = this.map[combo];
+    const a = this.map[combo] ?? (e.repeat ? undefined : this.fallback?.(combo));
     if (!a) return;
     if (e.repeat) {
       if (!REPEATABLE.test(e.code)) {

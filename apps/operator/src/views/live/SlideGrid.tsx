@@ -18,7 +18,7 @@ import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { InlineArrangementStrip } from '../../components/InlineArrangementStrip.tsx';
 import { armDot, waitingForLive } from '../../lib/health.ts';
 import { formatLoopSeconds, itemNumbers, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
-import { sectionTone } from '../../lib/sectionColors.ts';
+import { sectionColorTone, sectionTone } from '../../lib/sectionColors.ts';
 import { type CueGroup, groupCues, sectionGoTarget } from '../../lib/sections.ts';
 import { slideMediaTags } from '../../lib/slideMedia.ts';
 import { controller, dispatch } from '../../services/controller.ts';
@@ -366,7 +366,9 @@ function PlaylistItemSection({
         style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${thumbSize}px, 1fr))` }}
       >
         {groups.flatMap((g) => {
-          const tone = g.pos >= 0 ? sectionTone(g.label, g.short) : undefined;
+          // 0.16.0 SO-3: a section's own colour (kept from ProPresenter) before the label's tone.
+          const ownColor = presentation?.sections.find((sec) => sec.id === g.cues[0]?.sectionId)?.color;
+          const tone = g.pos >= 0 ? (sectionColorTone(ownColor) ?? sectionTone(g.label, g.short)) : undefined;
           const jumpToSection = () => {
             const i = sectionGoTarget(g);
             if (!liveHere || i === undefined) return;
@@ -443,7 +445,7 @@ function PlaylistItemSection({
                   isSong={isSong}
                   bgMediaId={c.backgroundMediaId}
                   media={op.media}
-                  label={c.label}
+                  label={own?.label ? `${own.label} · ${c.label}` : c.label}
                   number={(c.slideIndexInSection ?? 0) + 1}
                   marks={marks}
                   width={thumbSize}
