@@ -8,8 +8,9 @@
  *
  * `sig` is the digest of what produced a row: the stand-in (without the notes, timing and cues that never draw),
  * the file each drawn picture decodes and the faces of the slide's font chain (the families its head names, the
- * default face and the script fallbacks), and a drawn-part switch (`WORDART_ON`, `PICTURE_FX_ON`) while it is off
- * (plan §4.2 fix 6). Rows are additive per revision: a font or media change adds the new key
+ * default face and the script fallbacks), and a drawn-part switch (`WORDART_ON`, `PICTURE_FX_ON`, `CHART_ON`,
+ * `ADJ_WIDE_ON`) while it is off, or `WARP_OUTLINE_ON` while on (plan §4.2 fix 6), and the marks those switches put on
+ * the slide's drawn part (`sigMarks`, 0.15.0). Rows are additive per revision: a font or media change adds the new key
  * beside the old one, so a bake that started before the change still lands. The jobs (a font or picture change, a
  * writer that saved without keys, a library that starts with slides lacking rows) are paced one slide at a time
  * and never run while a service is live.
@@ -27,7 +28,10 @@ import {
   stillFile,
   WORDART_ON,
 } from '@ordo/domain';
-import { slideUses } from '@ordo/domain/prerender.ts';
+import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
+import { CHART_ON } from '@ordo/domain/charts.ts';
+import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
+import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import type { Logger } from 'pino';
 import type { Change, Library, PrerenderKeyRow } from './library.ts';
 import type { CpuPool } from './pool.ts';
@@ -76,7 +80,42 @@ export type KeysOptions = {
    */
   wordart?: boolean;
   pictureFx?: boolean;
+  /**
+   * 0.15.0 (review finding compat-keyrow-sig-misses-chart-adjwide-switches): whether charts are drawn by the chart
+   * drawer, `adjWide` by name and warped text from mapped outlines (defaults `CHART_ON`, `ADJ_WIDE_ON`,
+   * `WARP_OUTLINE_ON`). Charts and adjWide are in the sig while off, the outline warp while on (its default is off),
+   * and each is passed to the pool's key task; a slide whose drawn part they mark carries the marks in its sig
+   * (`sigMarks`). Injected by tests only.
+   */
+  charts?: boolean;
+  adjWide?: boolean;
+  warpOutline?: boolean;
 };
+
+/** The drawn-part switches as `sigMarks` reads them. */
+type DrawSwitches = { wordart?: boolean; charts?: boolean; adjWide?: boolean; warpOutline?: boolean };
+
+/**
+ * The marks 0.15.0's drawn-part switches put on a slide's drawn part (`drawnPart`: `chartDraw` for a chart, `adjDraw`
+ * for an `adjWide` geometry, `warpDraw` for a warp drawn from outlines), as a term of its sig: `{}` for a slide they
+ * do not mark, so its sig stays the one 0.14.0 computes. A marked slide's sig is then one no build without these
+ * switches computes, and such a build (0.14.0 after a rollback) never reuses its row: it keys the slide itself, as the
+ * legacy rect or the clamped angle it draws. A slide kept as a slide file is not read here (its objects are in its
+ * pages), so it is marked `file` while any of the switches is on: its key is computed again once after such a change.
+ */
+export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
+  const wordart = sw.wordart ?? WORDART_ON;
+  const charts = sw.charts ?? CHART_ON;
+  const adjWide = sw.adjWide ?? ADJ_WIDE_ON;
+  const warpOutline = wordart && (sw.warpOutline ?? WARP_OUTLINE_ON);
+  if (!charts && !adjWide && !warpOutline) return {};
+  const pre = slide.prerender;
+  if (pre?.file) return { drawn: ['file'] };
+  const marks = new Set<string>();
+  for (const o of drawnPart(slide, pre?.live ?? [], { wordart, charts, adjWide, warpOutline }).objects)
+    for (const k of ['adjDraw', 'chartDraw', 'warpDraw'] as const) if (o[k] !== undefined) marks.add(k);
+  return marks.size ? { drawn: [...marks].sort() } : {};
+}
 
 type Pool = Pick<CpuPool, 'run'>;
 type Work = {
@@ -248,8 +287,15 @@ export class PrerenderKeys {
     // B2: a live-set record's row depends on the switch and the kind too (a row kept from a run with the switch on must
     // not be reused with it off); nothing is added for any other slide, so B1's sigs are unchanged.
     const moving = !pre.file && pre.live.length > 0 ? { moving: this.movingOn(), kind: kind ?? null } : {};
-    // §4.2 fix 6: a switch of the drawn part that is off joins the sig (on, nothing is added: the sigs stay B1's).
+    // §4.2 fix 6: a switch of the drawn part that is off joins the sig (on, nothing is added: the sigs stay B1's);
+    // the outline warp, off by default, joins it while on. 0.15.0: the marks of a slide's drawn part (`sigMarks`).
     const off = this.switchesOff();
+    const marks = sigMarks(slide, {
+      wordart: off.wordart ?? true,
+      charts: off.charts ?? true,
+      adjWide: off.adjWide ?? true,
+      warpOutline: off.warpOutline === true,
+    });
     const sig = createHash('sha256')
       .update(
         JSON.stringify({
@@ -258,6 +304,7 @@ export class PrerenderKeys {
           faces,
           ...moving,
           ...(Object.keys(off).length ? { off } : {}),
+          ...marks,
         }),
       )
       .digest('hex');
@@ -272,11 +319,23 @@ export class PrerenderKeys {
     }
   }
 
-  /** The drawn-part switches that are off, as the pool's key task takes them (`{}` while both are on). */
-  private switchesOff(): { wordart?: false; pictureFx?: false } {
+  /**
+   * The drawn-part switches not at their 0.14.0 state, as the pool's key task takes them (`{}` while each is on and
+   * the outline warp off): wordart, pictureFx, charts and adjWide when off, warpOutline when on.
+   */
+  private switchesOff(): {
+    wordart?: false;
+    pictureFx?: false;
+    charts?: false;
+    adjWide?: false;
+    warpOutline?: true;
+  } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
       ...((this.opts.pictureFx ?? PICTURE_FX_ON) ? {} : { pictureFx: false as const }),
+      ...((this.opts.charts ?? CHART_ON) ? {} : { charts: false as const }),
+      ...((this.opts.adjWide ?? ADJ_WIDE_ON) ? {} : { adjWide: false as const }),
+      ...((this.opts.warpOutline ?? WARP_OUTLINE_ON) ? { warpOutline: true as const } : {}),
     };
   }
 
