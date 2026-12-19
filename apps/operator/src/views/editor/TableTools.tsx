@@ -42,6 +42,8 @@ import {
 import { selectionStyle } from './ops/text.ts';
 import { TableBordersButton } from './TableBordersPopover.tsx';
 import { TextFloatingControls } from './TextControls.tsx';
+import { useEditorTools } from './editorTools.ts';
+import { runTableDelete, type TableCommands, tableCommands } from './tableCommands.ts';
 
 /*
  * A table's tools (design/15 "Table editing"): the floating bar's table bar (registered in objectBars.ts) and
@@ -123,10 +125,80 @@ function runRowCol(o: Table, op: RowColOp, cell: number | undefined): void {
   if (next !== undefined) selectCell(o.id, next);
 }
 
+/** The Insert ▾ and Delete ▾ menus of the table command model (0.18 ET1, `TABLE_MENUS_ON`). */
+export function TableInsertDeleteMenus({
+  o,
+  cmds,
+  cell,
+  off,
+}: {
+  o: Table;
+  cmds: TableCommands;
+  cell: number | undefined;
+  off: boolean;
+}) {
+  return (
+    <>
+      <Menu
+        label="Insert"
+        disabled={off}
+        items={cmds.insert.map((i) => ({
+          label: i.label,
+          disabled: !i.enabled,
+          onSelect: () => runRowCol(o, i.op, cell),
+        }))}
+      />
+      <Menu
+        label="Delete"
+        disabled={off}
+        items={cmds.remove.map((d) => ({
+          label: d.label,
+          danger: d.kind === 'table',
+          disabled: !d.enabled,
+          onSelect: () => runTableDelete(o, d),
+        }))}
+      />
+    </>
+  );
+}
+
+/** Merge / Unmerge / Distribute buttons, each only when it applies (0.18 ET1). */
+export function TableApplicableButtons({ o, cmds, off }: { o: Table; cmds: TableCommands; off: boolean }) {
+  const btn = (label: string, title: string, run: () => void) => (
+    <button
+      type="button"
+      className="small ghost"
+      disabled={off}
+      title={title}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={run}
+    >
+      {label}
+    </button>
+  );
+  const range = (r: TableCommands['distributeRows']) => (r === 'table' ? undefined : r);
+  return (
+    <>
+      {cmds.merge && btn('Merge', 'Merge selected cells', () => mergeTableCells(o.id, cmds.merge!))}
+      {cmds.unmerge !== undefined &&
+        btn('Unmerge', 'Unmerge cell', () => splitTableCell(o.id, cmds.unmerge!))}
+      {cmds.distributeRows &&
+        btn('Distribute rows', 'Make the rows the same height', () =>
+          distributeTableRows(o.id, range(cmds.distributeRows)),
+        )}
+      {cmds.distributeCols &&
+        btn('Distribute columns', 'Make the columns the same width', () =>
+          distributeTableCols(o.id, range(cmds.distributeCols)),
+        )}
+    </>
+  );
+}
+
 /** The floating bar of a table: cell/range text format, Cell fill, Borders, Merge/Split, Rows & columns. */
 export function TableBar({ o, off, range, tailActions }: ObjectBarContext) {
   const cell = useCell(o);
   const cellRange = useCellRange(o);
+  const menus = useEditorTools().tableMenus;
   if (!isTable(o)) return null;
 
   const canMerge = canMergeCells(o.table, cellRange);
@@ -148,7 +220,17 @@ export function TableBar({ o, off, range, tailActions }: ObjectBarContext) {
     <span className="ed-scope-pill">{scopeText}</span>
   );
 
-  const tools = (
+  const cmds = menus ? tableCommands(o.table, cell, cellRange) : undefined;
+  const tools = cmds ? (
+    <>
+      <CellFill o={o} cell={cell} cellRange={cellRange} off={off} compact />
+      {(cell === undefined || !!cellRange) && (
+        <TableBordersButton objectId={o.id} table={o.table} range={cellRange} disabled={off} compact />
+      )}
+      <TableApplicableButtons o={o} cmds={cmds} off={off} />
+      <TableInsertDeleteMenus o={o} cmds={cmds} cell={cell} off={off} />
+    </>
+  ) : (
     <>
       <CellFill o={o} cell={cell} cellRange={cellRange} off={off} compact />
       {(cell === undefined || !!cellRange) && (

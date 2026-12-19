@@ -577,6 +577,25 @@ export function resizeTableRow(objectId: string, edgeIndex: number, deltaPx: num
 }
 
 /** Equalize column widths across `range` (or the whole table). */
+/**
+ * 0.18 ET1: delete the rows (or columns) `from..to` of a table in one undo step (Delete ▾ over a range), never the
+ * last one; the cell where they were is selected after.
+ */
+export function deleteTableLines(objectId: string, axis: 'row' | 'col', from: number, to: number): void {
+  onObject(objectId, (o) => {
+    if (o.type !== 'shape' || !o.table) return o;
+    let y: SlideObject = o;
+    for (let i = Math.max(from, to); i >= Math.min(from, to); i--) {
+      if (y.type !== 'shape' || !y.table) break;
+      const n = axis === 'row' ? y.table.rows.length : y.table.cols.length;
+      if (n <= 1) break;
+      y = axis === 'row' ? deleteRow(y, i) : deleteCol(y, i);
+    }
+    return y === o ? o : fitTable(o, y);
+  });
+  selectCell(objectId, undefined);
+}
+
 export function distributeTableCols(objectId: string, range?: TableRange): void {
   onObject(objectId, (o) => {
     if (o.type !== 'shape' || !o.table) return o;
