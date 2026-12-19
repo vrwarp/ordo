@@ -123,9 +123,13 @@ import { APP_VERSION } from './index.ts';
 // bump, its last commit. No shared source changed (charts use the existing ShapeObject.chart); a tab still running
 // 0.14.0 from its cache reloads on the hub's bye version rather than go on without 0.15.0's drawers, the prepare
 // worker or the key rows' new switch marks. The digest is unchanged (it leaves the APP_VERSION line out).
+// d/svc item 7 (W46, `FRAMES_OVER_NOTICE_ON`), recorded at the UNCHANGED version 0.15.0 (the 0.13.0 precedent for
+// unitsMade/unitsLate): protocol index.ts adds OutputHealth's optional framesOver and framesOverCue, which a 0.15.0
+// output never sends and a 0.15.0 hub's parse strips; a 0.15.0 operator ignores them. The release's one bump to 0.16.0,
+// the last commit of its pull request, covers it; the integrator records the merged digest after each merge.
 const RECORDED = {
   version: '0.15.0',
-  digest: '8f0f00774e03e1726252775961b28a4a4f6dd32e56d3cd6a0e44df1f79a55ec1',
+  digest: '60dcfb87fd4f62693c80665d01c3a7d8dbf5d49ee20d7b3830771dce1b5d7862',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

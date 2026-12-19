@@ -2015,6 +2015,26 @@ describe('link worker core: a GO never waits for drawing (r2b units-live, design
     t.close();
   });
 
+  it.each([true, false])(
+    'd/svc 7 (W46): a frame dropped past its budget is in the health with its cue only when the switch is on (%s)',
+    async (on) => {
+      const t = setup({ framesOverNotice: on });
+      await t.core.start();
+      t.hub.emit('state', stateMsg(slideLive(0)));
+      await tick(30);
+      const job = jobOf(t.toAsset, 0)!;
+      done(t, job.job.key, { frames: { made: 1, over: 1, workBytes: 0 } });
+      await tick(20);
+      const h = t.core.buildHealth();
+      if (on) expect(h).toMatchObject({ framesOver: 1, framesOverCue: 0 });
+      else {
+        expect(h.framesOver).toBeUndefined();
+        expect(h.framesOverCue).toBeUndefined();
+      }
+      t.close();
+    },
+  );
+
   it('warms the live playlist’s authored slides in cue order from the live cue, once per playlist', async () => {
     const t = setup();
     await t.core.start();
