@@ -1,5 +1,11 @@
 /** 0.16.0 SO-1: the Stream Deck's "next items" keys never name a header (they press Next item, which skips them). */
-import { DEFAULT_THEME, lyricSlide, type PlaylistItem, type Presentation, type ResolvedPlaylist } from '@ordo/domain';
+import {
+  DEFAULT_THEME,
+  lyricSlide,
+  type PlaylistItem,
+  type Presentation,
+  type ResolvedPlaylist,
+} from '@ordo/domain';
 import { initialState, reduceAll } from '@ordo/live-state';
 import { describe, expect, it } from 'vitest';
 import { deckView } from './deckView.ts';
@@ -10,7 +16,9 @@ const song = (id: string): Presentation => ({
   title: `Song ${id}`,
   kind: 'song',
   meta: { tags: [] },
-  sections: [{ id: `${id}-s`, label: 'V', short: 'V', slides: [{ ...lyricSlide(id, DEFAULT_THEME), id: `${id}-1` }] }],
+  sections: [
+    { id: `${id}-s`, label: 'V', short: 'V', slides: [{ ...lyricSlide(id, DEFAULT_THEME), id: `${id}-1` }] },
+  ],
   arrangements: [],
   archived: false,
 });
