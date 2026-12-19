@@ -59,6 +59,8 @@ export function expandCues(
   const cues: Cue[] = [];
   const presets = resolved.midiPresets;
   resolved.playlist.items.forEach((item, itemIndex) => {
+    // 0.16.0 SO-1: a header is a divider, never a cue (schema-level safety, whatever PLAYLIST_HEADERS_ON).
+    if (item.kind === 'header') return;
     const itemSkipped = item.skipped === true;
     if (item.kind === 'presentation') {
       const rawP = resolved.presentations[item.presentationId];
@@ -178,7 +180,7 @@ export function expandCues(
         ...(itemSkipped ? { skipped: true as const } : {}),
         ...(itemMidi?.length ? { itemMidi } : {}),
       });
-    } else {
+    } else if (item.kind === 'action') {
       cues.push({
         index: cues.length,
         itemId: item.id,
@@ -188,6 +190,9 @@ export function expandCues(
         action: item.action,
         ...(itemSkipped ? { skipped: true as const } : {}),
       });
+    } else {
+      const never: never = item;
+      return never;
     }
   });
   return cues;

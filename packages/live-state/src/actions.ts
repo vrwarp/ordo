@@ -59,13 +59,16 @@ export function actionToEvent(
       const items = s.resolved.playlist.items;
       for (let i = (curItem ?? -1) + 1; i < items.length; i++) {
         const it = items[i]!;
+        // 0.16.0 SO-1: a header is never skipped (it has no cue to skip).
+        if (it.kind === 'header') continue;
         if (!it.skipped) return { k: 'item.skip', itemId: it.id, skipped: true };
       }
       return null;
     }
     case 'goToItem': {
       const n = Number(action.arg ?? 1);
-      const itemCues = s.cues.filter((c) => c.itemIndex === n - 1 && !c.hidden);
+      // 0.16.0 SO-1: n counts the items that are not headers (identical when there are none).
+      const itemCues = s.cues.filter((c) => c.itemIndex === storedItemIndex(s, n - 1) && !c.hidden);
       const target = itemCues[0];
       return target ? { k: 'go', cueIndex: target.index, at } : null;
     }
@@ -149,4 +152,20 @@ export function actionToEvent(
     default:
       return null;
   }
+}
+
+/**
+ * The stored index of the k-th (0-based) playlist item that is not a header (0.16.0 SO-1); k itself when the
+ * playlist has no header or is unknown, so `goToItem` keeps 0.15.0's meaning there.
+ */
+function storedItemIndex(s: LiveState, k: number): number {
+  const items = s.resolved?.playlist.items;
+  if (!items?.some((it) => it.kind === 'header')) return k;
+  let seen = -1;
+  for (let i = 0; i < items.length; i++) {
+    if (items[i]!.kind === 'header') continue;
+    seen++;
+    if (seen === k) return i;
+  }
+  return -1;
 }
