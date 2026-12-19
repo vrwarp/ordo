@@ -369,3 +369,51 @@ describe('a slide the frame cannot hold whole', () => {
     expect(f.under.length + f.direct.objects.length).toBe(FRAME_MAX_OBJECTS);
   });
 });
+
+/*
+ * Close fix round 1 (review finding correct-K-chart-slide-budget-frame-path-per-object): a slide's charts are held to
+ * `CHART_SLIDE_COST` together on every path. The underlay frame drew each under chart judged alone, so a slide whose
+ * charts are over the budget showed one more chart in the output's frame than on the editor canvas and thumbnails.
+ * Red first.
+ */
+describe('splitFrame keeps the slide-wide chart budget', () => {
+  // 8 series x 24 points with data labels: 384 units, the most the editor's grid makes; six are 2,304 > 2,048.
+  const chartOf = (i: number): SlideObject =>
+    square(i, {
+      id: `ch${i}`,
+      chart: {
+        unit: 2,
+        categories: Array.from({ length: 24 }, (_, j) => `c${j}`),
+        groups: [
+          {
+            kind: 'bar',
+            dir: 'col',
+            labels: { show: ['value'] },
+            series: Array.from({ length: 8 }, () => ({ values: Array(24).fill(1) })),
+          },
+        ],
+        fills: [{ color: { r: 0, g: 0, b: 0, a: 1 } }],
+        lines: [],
+        texts: [{ fontFamily: 'Inter', fontSizePx: 36, color: { r: 0, g: 0, b: 0, a: 1 } }],
+      },
+    } as Partial<SlideObject> as never);
+  const charted = (os: readonly SlideObject[]) => os.map((o) => o.type === 'shape' && !!o.chart);
+
+  it('six charts under 200 text boxes: the sixth is its legacy rect in the frame, as the whole slide draws it', () => {
+    const s = slideOf([...Array.from({ length: 6 }, (_, i) => chartOf(i)), ...texts(200)]);
+    const f = splitFrame(s, 1)!;
+    expect(ids(f.under)).toEqual(['ch0', 'ch1', 'ch2', 'ch3', 'ch4', 'ch5']);
+    expect(charted(f.under)).toEqual([true, true, true, true, true, false]);
+  });
+
+  it('charts on both sides of the frame share one budget: the direct part never draws one past it', () => {
+    const s = slideOf([
+      ...Array.from({ length: 3 }, (_, i) => chartOf(i)),
+      ...texts(197),
+      ...Array.from({ length: 3 }, (_, i) => chartOf(i + 3)),
+    ]);
+    const f = splitFrame(s, 1)!;
+    expect(charted(f.under)).toEqual([true, true, true]);
+    expect(charted(f.direct.objects.slice(-3))).toEqual([true, true, false]);
+  });
+});

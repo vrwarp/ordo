@@ -440,6 +440,18 @@ export function withinDrawBudget(
   return charts ? withinChartBudget(out) : out;
 }
 
+/**
+ * `objects` with only the slide's chart budget applied (`withinChartBudget`; the same array when nothing is over), for
+ * a path that splits a slide before drawing its parts (frame.ts `splitFrame`), so each part keeps the charts the whole
+ * slide keeps (review finding correct-K-chart-slide-budget-frame-path-per-object).
+ */
+export function withinSlideChartBudget(
+  objects: readonly SlideObject[],
+  charts: boolean = CHART_ON,
+): readonly SlideObject[] {
+  return charts ? withinChartBudget(objects) : objects;
+}
+
 const chartCosts = new WeakMap<object, number>();
 const chartless = new WeakMap<SlideObject, SlideObject>();
 

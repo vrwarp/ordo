@@ -316,7 +316,12 @@ const RECORDED = {
   // effect-warm.browser.test.ts compares the draw after the steps byte for byte).
   // Integration round 3 (c/integrate): BND's and d2-MEM's notes above, both same pixels; the digest of the merged
   // sources, PRERENDER_VERSION unchanged.
-  digest: '764f57d9558a67cedc2266cf57be7bd09a1d3586889cdae3ecfa638e2a61edfa',
+  // Close fix round 1 (review finding correct-K-chart-slide-budget-frame-path-per-object; PRERENDER_VERSION
+  // unchanged): frame.ts `split` applies the slide's chart budget (geombudget.ts `withinSlideChartBudget`) to the
+  // whole slide before splitting it, so the underlay frame and the direct part draw the charts every other path draws.
+  // Only a slide holding charts past `CHART_SLIDE_COST` together can draw differently, and no released build drew a
+  // chart (see the track K note); every other slide draws the same pixels.
+  digest: 'ee7887b83539629a7dff6cb0eda479e3b89d3244c27c4eb66adb7295651959b3',
 };
 
 /** The source without comments and layout. */
