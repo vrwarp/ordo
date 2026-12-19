@@ -2035,6 +2035,26 @@ describe('link worker core: a GO never waits for drawing (r2b units-live, design
     },
   );
 
+  it('review live-5 (W46): a frame dropped by the armed job names that cue once it is live, never the live one', async () => {
+    const t = setup({ framesOverNotice: true });
+    await t.core.start();
+    t.hub.emit('state', stateMsg(slideLive(0)));
+    await tick(30);
+    done(t, jobOf(t.toAsset, 0)!.job.key, { frames: { made: 1, over: 0, workBytes: 0 } });
+    const armed = jobOf(t.toAsset, 1)!;
+    expect(armed.role).toBe('armed');
+    done(t, armed.job.key, { frames: { made: 2, over: 1, workBytes: 0 } });
+    await tick(20);
+    let h = t.core.buildHealth();
+    expect(h.framesOver).toBe(1);
+    expect(h.framesOverCue).toBeUndefined();
+    t.hub.emit('state', stateMsg({ ...slideLive(1, 3000), seq: 3 }));
+    await tick(30);
+    h = t.core.buildHealth();
+    expect(h.framesOverCue).toBe(1);
+    t.close();
+  });
+
   it('warms the live playlist’s authored slides in cue order from the live cue, once per playlist', async () => {
     const t = setup();
     await t.core.start();

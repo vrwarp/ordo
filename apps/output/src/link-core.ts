@@ -340,8 +340,12 @@ export class LinkCore {
   private unitCacheBytes = 0;
   /** The asset worker's underlay frames (renderer `frame.ts`): dropped past their time budget, bytes in progress. */
   private framesOver = 0;
-  /** d/svc 7 (W46): the live cue when the last frame past its budget was dropped (-1: none). */
-  private framesOverCue = -1;
+  /**
+   * d/svc 7 (W46): the slide key of the job whose done reported the last frame dropped past its budget ('': none).
+   * The health names the live cue only while that slide is live (review live-5: an armed, warm-up or late job's drop
+   * is never blamed on the cue live at the time).
+   */
+  private framesOverKey = '';
   private readonly framesOverNotice: boolean;
   private framesMade = 0;
   private frameWorkBytes = 0;
@@ -3042,7 +3046,7 @@ export class LinkCore {
         }
         if (m.unitCacheBytes !== undefined) this.unitCacheBytes = m.unitCacheBytes;
         if (m.frames) {
-          if (m.frames.over > this.framesOver) this.framesOverCue = this.state().live ?? -1;
+          if (m.frames.over > this.framesOver) this.framesOverKey = m.key;
           if (m.frames.over > this.framesOver)
             this.diagLog(
               `${m.key.slice(0, 60)}: a frame past its time budget was dropped (${m.frames.over} so far): the slide keeps the part it draws at once`,
@@ -3373,11 +3377,17 @@ export class LinkCore {
       ...(this.framesOverNotice && this.framesOver
         ? {
             framesOver: this.framesOver,
-            ...(this.framesOverCue >= 0 ? { framesOverCue: this.framesOverCue } : {}),
+            ...(this.framesOverCueNow() >= 0 ? { framesOverCue: this.framesOverCueNow() } : {}),
           }
         : {}),
     };
     return out;
+  }
+
+  /** W46: the live cue while its slide is the one whose job dropped the last frame past its budget, else -1. */
+  private framesOverCueNow(): number {
+    const live = this.state().live;
+    return this.framesOverKey && this.livePlan?.slide.key === this.framesOverKey && live != null ? live : -1;
   }
 
   private sendHealth(): void {
