@@ -814,6 +814,8 @@ function composite(u: GeomUnit, o: ShapeObject): UnitSteps | undefined {
       unit.c.drawImage(from, es.x - x, es.y - y);
       unit.c.restore();
       unit.c.getImageData(0, y0, 1, 1);
+      // ed1 EP-4: the composite's layer let go of once the last band is copied (the unit is the picture).
+      if (y0 + n >= h && from !== unit.canvas) releaseCanvas(from);
     });
   }
   return {

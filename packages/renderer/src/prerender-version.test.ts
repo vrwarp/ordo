@@ -332,9 +332,10 @@ const RECORDED = {
   // EP-4 (0.16.0, ed1; same pixels, PRERENDER_VERSION unchanged): canvases released after use; no drawing change.
   // canvas-release.ts `releaseCanvas` sets a scratch canvas's width to 0 once the renderer lets go of it (a frame's
   // scratch evicted, dropped, over budget or done after its bitmap is taken; a unit's scratch after its last band; a
-  // thumbnail's own canvas after its bitmap), behind RELEASE_CANVASES_ON (off in the draft). A speed-up, same version:
-  // no released canvas is read again (canvas-release.test.ts).
-  digest: '2e8ddba0bcf1a071fdbe5a586a76b44c138cf176504b8700ac91434ee3117d7a',
+  // composite unit's effect layer after its last band is copied; a thumbnail's own canvas after its bitmap), behind
+  // RELEASE_CANVASES_ON (off in the draft). A speed-up, same version: no released canvas is read again
+  // (canvas-release.test.ts).
+  digest: 'fb2aafb51d8ff048e1e76c5e4965f859acd1377dd03b3998a82ceab71ad95236',
 };
 
 /** The source without comments and layout. */
