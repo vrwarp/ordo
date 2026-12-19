@@ -28,6 +28,7 @@ import {
 } from './test-util.ts';
 import { budgetMs, cpuMs } from '@ordo/domain/timing.test-util.ts';
 import { MAX_SHAPES_PER_SLIDE } from './walk.ts';
+import { DIAGRAM_NODE_BUDGET, smartArtReads } from './smartart.ts';
 
 const IN = 914_400;
 /** The frame: 1 in from the left, 1 in down, 8 x 4 in. */
@@ -425,12 +426,25 @@ describe('SmartArt from its drawing cache (M6)', () => {
       shapes: smartArtFrame(FRAME),
     }));
     const parts = withSmartArt(buildDeck({ slides }), 1, drawingXml(big));
+    smartArtReads.reset();
     const t0 = performance.now();
     const deck = parseDeck(parts);
     const residual = deck.slides.filter((x) => x.elements.some((e) => e.kind === 'residual'));
     expect(residual.length).toBeGreaterThan(0);
     expect(residual[0]!.notes.join(' ')).toMatch(/more SmartArt than an import reads/);
-    expect(performance.now() - t0).toBeLessThan(budgetMs(5_000));
+    const wallMs = performance.now() - t0;
+    // d/svc item 2: the cause of "linear, never runs away", counted (a loaded machine cannot slow a count): the
+    // drawing elements read stay within the budget plus one drawing (the read that would cross it is refused
+    // before it is read), fewer drawings are read than slides name it, and the shared drawing is renamed once.
+    const { reads, elements, renames } = smartArtReads;
+    expect(reads).toBeGreaterThan(0);
+    expect(reads, 'the budget stops the reads before every slide').toBeLessThan(40);
+    const one = elements / reads;
+    expect(one).toBeGreaterThan(4_000);
+    expect(elements).toBeLessThanOrEqual(DIAGRAM_NODE_BUDGET + one);
+    expect(renames, 'one renamed copy of the shared drawing part').toBe(1);
+    // The wall bound is kept as it was (removing it is for the reviewer: the hard rule keeps every bound).
+    expect(wallMs).toBeLessThan(budgetMs(5_000));
   });
 
   it('reads the drawing of a layout decoration through the layout part', () => {
