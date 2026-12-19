@@ -152,7 +152,7 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
     // 3. Row below (0.18 ET1, TABLE_MENUS_ON: the table bar's Insert menu): a row under the cell's, the table one
     // row taller.
     await expect(fbar.getByRole('button', { name: 'Rows & columns' })).toHaveCount(0);
-    await fbar.getByRole('button', { name: 'Insert', exact: true }).click();
+    await fbar.getByRole('button', { name: 'Insert ▾', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Row below' }).click();
     await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
     expect((await state(page)).cell).toBe(3);
@@ -409,12 +409,16 @@ test('table handles and Tab in the last selected cell add rows', async ({ page }
     await openEditor(page, PORT, p.id);
     await frames(page);
     await tableKitReady(page);
-    // 'Benediction' (the last cell) spans the last row's columns 2-4: x 300-1440, y 500-570 of the slide.
-    const last = await canvasPoint(page, 800, 535);
-    await page.mouse.click(last.x, last.y);
+    // 'Time' (cell 0) is the header row's first cell: x 120-300, y 160-230 of the slide; from it the arrows reach
+    // 'Benediction' (the last cell: the last row, columns 2-4) as drawn.
+    const time = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time.x, time.y);
     await expect.poll(async () => (await state(page)).objectId).toBe('table');
     await page.waitForTimeout(SECOND_PRESS_MS);
-    await page.mouse.click(last.x, last.y);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
     await expect.poll(async () => (await state(page)).cell).toBe(original.cells.length - 1);
     await page.waitForTimeout(SECOND_PRESS_MS);
     await page.keyboard.press('Tab');
