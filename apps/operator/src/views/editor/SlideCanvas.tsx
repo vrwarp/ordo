@@ -50,7 +50,8 @@ import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
 import { inNodeFrame } from './effects.ts';
-import { EFFECTS_EDIT_ON, useEditorTools } from './editorTools.ts';
+import { EFFECTS_EDIT_ON, useEditorOptions, useEditorTools } from './editorTools.ts';
+import { BurstTracker, splitEditLayer } from './editLayer.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -1094,6 +1095,62 @@ export function SlideCanvas(props: {
   // as on the outputs (worked out again when a geometry file arrives: `tick`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick changes when a geometry file is read
   const budget = useMemo(() => slideBudget(drawn.objects), [drawn.objects, tick]);
+  // ed1 EP-1/EP-2 (EDIT_LAYER_ON): objects in an edit burst are drawn on a small layer above the objects layer, which
+  // is left alone until the burst settles (editLayer.ts). Off: every object on the objects layer (0.15.0).
+  const editLayerOn = useEditorOptions().editLayer;
+  const bursts = useRef<BurstTracker | null>(null);
+  const [, setSettledLayer] = useState(0);
+  let hot: ReadonlySet<string> = new Set();
+  if (editLayerOn) {
+    bursts.current ??= new BurstTracker();
+    hot = bursts.current.update(drawn.objects, performance.now());
+  }
+  const dragging = new Set<string>();
+  if (hot.size) for (const [id, n] of nodes.current) if (n.isDragging()) dragging.add(id);
+  const layers = editLayerOn
+    ? splitEditLayer(drawn.objects, hot, objectIds, dragging)
+    : { base: drawn.objects, edit: [] as SlideObject[] };
+  const settleAt = bursts.current?.settleAt();
+  useEffect(() => {
+    if (settleAt === undefined) return;
+    const t = setTimeout(() => setSettledLayer((k) => k + 1), Math.max(0, settleAt - performance.now()) + 1);
+    return () => clearTimeout(t);
+  }, [settleAt]);
+  const renderNode = (o: SlideObject) => {
+    const isInline = inlineEditingId === o.id;
+    const isPrimarySelected = selectedId === o.id && selectedCount === 1;
+    return (
+      <ObjectNode
+        key={o.id}
+        o={o}
+        media={props.media}
+        others={othersFor(o.id)}
+        tick={tick}
+        density={density}
+        scale={scale}
+        drawAs={whole.drawAs(o)}
+        cacheDensity={whole.density(o)}
+        whole={whole.isWhole(o)}
+        height={drawnHeight(o)}
+        readOnly={props.readOnly}
+        selected={isPrimarySelected}
+        coarse={coarse}
+        badge={22 / scale}
+        on={on}
+        isEditingInline={isInline}
+        onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
+        onEditText={
+          (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
+            ? () => props.onEditText?.(o.id)
+            : undefined
+        }
+        registerNode={(id, n) => {
+          if (n) nodes.current.set(id, n);
+          else nodes.current.delete(id);
+        }}
+      />
+    );
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach the transformer when the slide re-renders, and once the nodes mount (`measured`)
   useEffect(() => {
     const t = tr.current;
@@ -1448,41 +1505,7 @@ export function SlideCanvas(props: {
           </Layer>
           <Layer scaleX={scale} scaleY={scale}>
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
-            {(measured ? drawn.objects : []).map((o) => {
-              const isInline = inlineEditingId === o.id;
-              const isPrimarySelected = selectedId === o.id && selectedCount === 1;
-              return (
-                <ObjectNode
-                  key={o.id}
-                  o={o}
-                  media={props.media}
-                  others={othersFor(o.id)}
-                  tick={tick}
-                  density={density}
-                  scale={scale}
-                  drawAs={whole.drawAs(o)}
-                  cacheDensity={whole.density(o)}
-                  whole={whole.isWhole(o)}
-                  height={drawnHeight(o)}
-                  readOnly={props.readOnly}
-                  selected={isPrimarySelected}
-                  coarse={coarse}
-                  badge={22 / scale}
-                  on={on}
-                  isEditingInline={isInline}
-                  onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
-                  onEditText={
-                    (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
-                      ? () => props.onEditText?.(o.id)
-                      : undefined
-                  }
-                  registerNode={(id, n) => {
-                    if (n) nodes.current.set(id, n);
-                    else nodes.current.delete(id);
-                  }}
-                />
-              );
-            })}
+            {(measured ? layers.base : []).map(renderNode)}
             {guides.x.map((x) => (
               <Line
                 key={`gx${x}`}
@@ -1549,6 +1572,11 @@ export function SlideCanvas(props: {
             {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
             <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
           </Layer>
+          {measured && layers.edit.length > 0 && (
+            <Layer scaleX={scale} scaleY={scale} name="edit-layer">
+              {layers.edit.map(renderNode)}
+            </Layer>
+          )}
           <TextEditingOverlay
             objects={drawn.objects}
             scale={scale}
