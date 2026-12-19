@@ -67,6 +67,7 @@
  */
 import { MAX_SLIDES, splitParts } from '@ordo/pptx-scene/deck.ts';
 import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
+import { queueFinish } from './finishJob.ts';
 import { open, rm, stat } from 'node:fs/promises';
 import { type Box, drawnShapeFileRefs, type Font, newId, type Presentation, type Slide } from '@ordo/domain';
 import {
@@ -121,6 +122,7 @@ import {
   PPTX_LIMITS,
   type PptxDeps,
   movingOn,
+  FINISH_LATER_ON,
   prerenderOn,
   type PptxImportOptions,
   type PptxLoSlide,
@@ -414,6 +416,13 @@ async function runNative(
       await rm(scratch, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
     await releaseScene(deps, pl.sceneHash);
+    // 0.16.0 HD-5 (W8): slides past the pool-time budget kept their text; they are finished later, after the service.
+    if (FINISH_LATER_ON && job.timedOut) {
+      queueFinish(deps, result.presentationId, pl.hash);
+      ctx.log(
+        'some slides ran out of conversion time: they keep their text now and are finished after the service',
+      );
+    }
     return result;
   } catch (e) {
     // Every way a run stops before version 1 (the deck gone, no scratch folder, a failed step, a cancel):
@@ -464,6 +473,8 @@ class NativeImport {
   private readonly save: () => void;
   private readonly only: NativeJobEnv['only'];
   private poolMs = 0;
+  /** 0.16.0 HD-5: whether some slide kept only its text because the import's pool time ran out. */
+  timedOut = false;
   /** The largest worker heap a pool call reported (the §13 budget: ≤ 256 MB). */
   private heapMb = 0;
   private jobLines = new Map<string, number>();
@@ -1278,6 +1289,7 @@ class NativeImport {
           `slides ${from + 1}-${to} were not converted: the import used its ${Math.round(this.limits.importPoolMs / 60_000)} minutes of conversion time, so only their text is kept`,
         );
         for (const i of wanted) failed.add(i);
+        this.timedOut = true;
         continue;
       }
       const mine = await call.own(Array.from({ length: to - from }, (_, j) => from + j));
@@ -1406,6 +1418,7 @@ class NativeImport {
       this.checkCancelled();
       if (this.poolMs > this.limits.importPoolMs) {
         failed.add(i);
+        this.timedOut = true;
         continue;
       }
       try {

@@ -160,6 +160,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     log,
     (id) => live.locks().presentations.has(id),
     disk,
+    () => pacing.holding(),
   );
   // the picture keys job is made below; the source asks it at goLive
   let keysJob: PrerenderKeys | undefined;

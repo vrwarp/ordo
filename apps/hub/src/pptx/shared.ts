@@ -103,6 +103,11 @@ export type PptxDeps = {
   /** Whether a presentation is frozen in the live session (ADR 0007): no pptx job writes it then. */
   locked(presentationId: string): boolean;
   /**
+   * 0.16.0 HD-5: whether a service is live or in its pacing grace after End service (`JobPacing.holding`, whatever
+   * Phones says): the finish-later job waits while it is. Absent: never (the presentation lock still holds it).
+   */
+  holding?: () => boolean;
+  /**
    * The server tools and what they allow (design/27 M9, `tools.ts`): LibreOffice is optional. Jobs that need
    * a tool await `tools.ready`, then never run one whose state is not 'available'.
    */
