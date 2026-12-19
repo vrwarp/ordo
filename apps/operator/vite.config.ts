@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { createLogger, defineConfig, type Logger, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { allFiles, compactFiles, type SetBundle } from './src/sw/sets.ts';
@@ -33,6 +34,22 @@ function serviceWorker(): Plugin {
 
 export { manualChunks, workerMapPath };
 
+/** The page build's maps folder (`<outDir>/<assetsDir>`), read when the config resolves (`pageMaps`). */
+let pageMapsDir: string | undefined;
+
+/**
+ * Records where the page build writes its maps, so each worker build's maps get the page's paths whatever `--outDir`
+ * says (`workerMapPath`; close fix round 1, F1: the Pages demo builds into <repo>/site and its warp core map differed).
+ */
+function pageMaps(): Plugin {
+  return {
+    name: 'ordo-page-maps',
+    configResolved(c) {
+      pageMapsDir = resolve(c.root, c.build.outDir, c.build.assetsDir);
+    },
+  };
+}
+
 /** Vite's warning that two builds wrote different bytes under one file name (vite worker.ts `saveAsset`). */
 const OVERWRITES = /The emitted file "([^"]+)" overwrites a previously emitted file/;
 
@@ -66,10 +83,15 @@ export default defineConfig({
   // The GitHub Pages demo build (apps/demo) sets ORDO_DEMO=1: no hub socket, a service worker hub.
   define: { __ORDO_DEMO__: JSON.stringify(process.env.ORDO_DEMO === '1') },
   customLogger: strictLogger(),
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), serviceWorker(), pageMaps()],
   worker: {
     format: 'es',
-    rollupOptions: { output: { manualChunks, sourcemapPathTransform: workerMapPath } },
+    rollupOptions: {
+      output: {
+        manualChunks,
+        sourcemapPathTransform: (relative, mapPath) => workerMapPath(relative, mapPath, pageMapsDir),
+      },
+    },
   },
   build: {
     target: 'es2022',

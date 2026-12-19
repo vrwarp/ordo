@@ -7,6 +7,8 @@
  * and apps/output/vite.config.ts import them; tools/bundle-report.mjs --check fails if a core is built twice.
  */
 
+import { dirname, relative as relative_, resolve, sep } from 'node:path';
+
 /** What Rollup's manualChunks hook passes as its second argument (the part read here). */
 export interface ChunkMeta {
   getModuleIds(): IterableIterator<string>;
@@ -73,6 +75,11 @@ export function manualChunks(id: string, meta?: ChunkMeta): string | undefined {
  * worker map pointed one folder above the sources).
  * (Rollup passes the map's path with the hash still a placeholder: `warpcore-!~{002}~.js.map`.)
  */
-export function workerMapPath(relative: string, _mapPath: string): string {
-  return `../${relative}`;
+export function workerMapPath(relative: string, mapPath: string, pageMapsDir?: string): string {
+  if (!pageMapsDir) return `../${relative}`;
+  // Close fix round 1 (F1): the worker's maps are placed under the app's root (`apps/operator/assets`), not under
+  // `--outDir`, so `../` is right only for the default `dist`. With the page build's maps folder known, the path is
+  // made relative to it (the Pages demo builds into <repo>/site).
+  const source = resolve(dirname(mapPath), relative);
+  return relative_(pageMapsDir, source).split(sep).join('/');
 }

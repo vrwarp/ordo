@@ -77,8 +77,6 @@ describe('the warp core chunk', () => {
   });
 
   it('gives every worker build’s maps the page build’s paths (else a chunk built in both has two different maps)', () => {
-    const worker = config.worker?.rollupOptions?.output;
-    expect(Array.isArray(worker) ? undefined : worker?.sourcemapPathTransform).toBe(workerMapPath);
     const rel = '../../../packages/renderer/src/geom/textwarps.gen.ts';
     expect(workerMapPath(rel, '/r/apps/operator/assets/warpcore-!~{002}~.js.map')).toBe(`../${rel}`);
     expect(workerMapPath(rel, 'C:\\r\\assets\\warpcore-Ab_c-12.js.map')).toBe(`../${rel}`);
@@ -88,6 +86,34 @@ describe('the warp core chunk', () => {
     const glyf = '../../../packages/renderer/src/text/sfnt/glyf.ts';
     expect(workerMapPath(glyf, '/r/apps/operator/assets/glyf-!~{004}~.js.map')).toBe(`../${glyf}`);
     expect(workerMapPath(rel, '/r/apps/operator/assets/bake.worker-!~{001}~.js.map')).toBe(`../${rel}`);
+  });
+
+  /*
+   * Close fix round 1 (F1: `pnpm build:pages` failed at 0afd547): a worker build places its maps under the app's root
+   * (`apps/operator/assets`) whatever `--outDir` says, and `../` was right only for the default `dist`. The demo build
+   * (`--outDir <repo>/site`) put the page's warp core map two levels under the repo and the worker's four, and the
+   * strict logger failed the build. A worker map's paths are now made relative to the page build's own maps folder.
+   */
+  const transformOf = (outDir: string) => {
+    const plugin = (config.plugins ?? []).flat().find((p) => !!p && (p as { name?: string }).name === 'ordo-page-maps') as
+      | { configResolved?: (c: unknown) => void }
+      | undefined;
+    expect(plugin?.configResolved).toBeTypeOf('function');
+    plugin!.configResolved!({ root: '/r/apps/operator', build: { outDir, assetsDir: 'assets' } });
+    const worker = config.worker?.rollupOptions?.output;
+    const t = Array.isArray(worker) ? undefined : worker?.sourcemapPathTransform;
+    expect(t).toBeTypeOf('function');
+    return (rel: string, map: string) => (t as (a: string, b: string) => string)(rel, map);
+  };
+
+  it('a worker map gets the page’s paths whatever the out dir (the Pages demo builds into <repo>/site)', () => {
+    const rel = '../../../packages/renderer/src/geom/textwarps.gen.ts';
+    const map = '/r/apps/operator/assets/warpcore-!~{002}~.js.map';
+    // The page build's map of the same chunk lies in <outDir>/assets: its paths are relative to that folder.
+    expect(transformOf('dist')(rel, map)).toBe(`../${rel}`);
+    expect(transformOf('/r/site')(rel, map)).toBe('../../packages/renderer/src/geom/textwarps.gen.ts');
+    expect(transformOf('/r/out/deep/site')(rel, map)).toBe('../../../../packages/renderer/src/geom/textwarps.gen.ts');
+    expect(workerMapPath(rel, map, '/r/site/assets')).toBe('../../packages/renderer/src/geom/textwarps.gen.ts');
   });
 });
 
