@@ -177,3 +177,70 @@ describe('a picture reflection and inner shadow (B5 Part B: ImageObject.reflecti
     expect(Slide.parse(old)).toEqual({ ...Slide.parse(s), objects: [image] });
   });
 });
+
+/*
+ * Track K (spec-K D1): charts add no stored field. An editor-made chart and an imported one are `ShapeObject.chart` as
+ * M9 defined it, so the previous release (0.8.0's schema, which shares `chart.ts`; 0.14.0's is the current one) keeps
+ * them whole and saves them back unchanged: a rollback loses no chart. 0.5.0 (before M9) strips the field and keeps
+ * the legacy rect written beside it. Characterisation rows (they pass on 0.14.0 by design: no schema change).
+ */
+describe('a chart (track K: ShapeObject.chart, no new field)', () => {
+  const editorChart = {
+    id: 'k',
+    type: 'shape',
+    box: { x: 360, y: 190, w: 1200, h: 700, rotation: 0 },
+    shape: 'rect',
+    opacity: 1,
+    radius: 0,
+    chart: {
+      unit: 2,
+      categories: ['Goal'],
+      groups: [
+        {
+          kind: 'bar',
+          dir: 'bar',
+          grouping: 'clustered',
+          overlap: 100,
+          gap: 40,
+          series: [
+            { name: 'Goal', values: [100_000], fill: 0 },
+            { name: 'Raised', values: [40_000], fill: 1, labels: { show: ['value'], pos: 'inEnd', text: 1 } },
+          ],
+        },
+      ],
+      axes: [
+        { dim: 'x', kind: 'cat', pos: 'l', hidden: true },
+        { dim: 'y', kind: 'val', pos: 'b', hidden: true, min: 0, max: 100_000 },
+      ],
+      title: { text: 'Building fund', style: 2 },
+      fills: [{ color: { r: 80, g: 80, b: 80, a: 1 } }, { color: { r: 230, g: 160, b: 0, a: 1 } }],
+      lines: [],
+      texts: [
+        { fontFamily: 'Inter', fontSizePx: 36, color: { r: 255, g: 255, b: 255, a: 1 } },
+        { fontFamily: 'Inter', fontSizePx: 72, fontWeight: 700, color: { r: 255, g: 255, b: 255, a: 1 } },
+        { fontFamily: 'Inter', fontSizePx: 64, fontWeight: 700, color: { r: 255, g: 255, b: 255, a: 1 } },
+      ],
+      fmts: ['#,##0'],
+    },
+  } as const;
+
+  it('the current schema keeps an editor chart and an imported chart whole', () => {
+    expect(Slide.parse({ id: 's', objects: [editorChart] }).objects[0]).toEqual(editorChart);
+    const s = Slide.parse(m9Slide());
+    expect(Slide.parse(s)).toEqual(s);
+    expect(s.objects.filter((o) => o.type === 'shape' && o.chart).length).toBeGreaterThan(0);
+  });
+
+  it('the previous release keeps both whole; what it saves back is unchanged here', () => {
+    const s = Slide.parse({ id: 's', objects: [editorChart, ...Slide.parse(m9Slide()).objects] });
+    const old = prevR.Slide.parse(s);
+    expect(old.objects.filter((o) => 'chart' in o)).toEqual(s.objects.filter((o) => 'chart' in o));
+    expect(Slide.parse(old).objects).toEqual(s.objects);
+  });
+
+  it('0.5.0 strips the chart and keeps the legacy rect beside it', () => {
+    const old = prev.Slide.parse({ id: 's', objects: [editorChart] }) as unknown as Slide;
+    expect(old.objects[0]).not.toHaveProperty('chart');
+    expect(old.objects[0]).toMatchObject({ type: 'shape', shape: 'rect', box: editorChart.box });
+  });
+});

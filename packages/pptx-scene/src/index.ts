@@ -41,6 +41,7 @@ import type { FaceMetrics, FaceSource } from './metrics.ts';
 import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
+import { CHART_ON } from '@ordo/domain/charts.ts';
 
 export type { BlipReader, ColorCtx } from './color.ts';
 export type { SlideCtx, Source } from './context.ts';
@@ -176,6 +177,11 @@ export interface ParseOptions {
    * cell cap holds (`BudgetOptions.tables`).
    */
   m9Writes?: ReadonlySet<M9Field>;
+  /**
+   * Track K: whether chart frames are read and drawn by ordo (`chart.ts` `readChart`; default `CHART_ON`), when the
+   * import writes 'chart' too. False: every chart stays residual (LibreOffice's art), as in 0.14.0. Tests inject it.
+   */
+  charts?: boolean;
   /**
    * M9: whether pictures are drawn from sheets (`EmitOptions.sheets`, the same flag). Read here too: without
    * sheets no composite or atlas is planned (`BudgetOptions.sheets`).
@@ -383,6 +389,11 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
         ...((opts.m9Writes ?? ALL_M9_FIELDS).has('warp') ? { warps: true } : {}),
         ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picReflection') ? { picReflection: true } : {}),
         ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picInnerShadow') ? { picInnerShadow: true } : {}),
+        ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picShadow') ? { picShadow: true } : {}),
+        ...((opts.m9Writes ?? ALL_M9_FIELDS).has('picSoftEdge') ? { picSoftEdge: true } : {}),
+        ...((opts.charts ?? CHART_ON) && (opts.m9Writes ?? ALL_M9_FIELDS).has('chart')
+          ? { charts: true }
+          : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

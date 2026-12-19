@@ -274,7 +274,7 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
 
 /**
  * PowerPoint in the Pages demo (design/26, design/27 §2 "Where the deck is parsed"): a public deck of the
- * golden corpus with a chart, imported as editable slides, is parsed in the operator's import worker for a
+ * golden corpus with a 3-D chart, imported as editable slides, is parsed in the operator's import worker for a
  * hub without LibreOffice and built by the demo with the import core: the chart's slide is partly drawn and
  * says what is missing, with no "Object Not Available in Demo" overlay; a deck imported as pictures shows
  * the demo's placeholder pages, each with the editor's stage pill.
@@ -292,9 +292,11 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   });
   const pptx = page.locator('input[type=file][accept*=".pptx"]');
 
-  // Editable: the chart's slide is hybrid, its chart listed as not drawn; nothing stands in for it.
+  // Editable: the chart's slide is hybrid, its chart listed as not drawn; nothing stands in for it. A 3-D chart:
+  // ordo draws a 2-D bar, column, pie or line chart itself since 0.15.0 (track K, CHART_ON; the census moved
+  // chart_2d_basic to native), but not a 3-D one, which `readChart` leaves to LibreOffice.
   await page.locator('input[name="pptx-import-mode"][value="native"]').check();
-  await pptx.setInputFiles(resolve('golden-pptx/challenging-features/charts/chart_2d_basic.pptx'));
+  await pptx.setInputFiles(resolve('golden-pptx/challenging-features/charts/chart_3d_column.pptx'));
   const card = page.locator('[data-pptx-import]').first();
   await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 60_000 });
   await expect(card.locator('[data-class="hybrid"]')).toHaveText(/1/);
@@ -304,7 +306,7 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   await expect(card.locator('[data-import-notes]')).toContainText('Parsed in this browser');
   const stored = await page.evaluate(async () => {
     const list = (await (await fetch('/api/v1/presentations')).json()) as { id: string; title: string }[];
-    const p = list.find((x) => x.title === 'chart_2d_basic')!;
+    const p = list.find((x) => x.title === 'chart_3d_column')!;
     const full = await (await fetch(`/api/v1/presentations/${p.id}`)).json();
     const media = (await (await fetch('/api/v1/media')).json()) as { id: string; name: string }[];
     return { p: full, fallback: media.filter((m) => /Demo Fallback/.test(m.name)).map((m) => m.id) };

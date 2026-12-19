@@ -11,14 +11,19 @@ import { spriteCache } from '../src/spritecache.ts';
 import { AREA_BENCH_CASES, type BenchRun } from './cases/index.ts';
 import { rasterSlide } from '../src/raster.ts';
 import { prepareTextPictures, textPicturesWanted } from '../src/text2d.ts';
-import { warpPicturesMade } from '../src/text/pictures.ts';
+import {
+  drawWithoutMakingPictures,
+  TransientPictures,
+  warpPicturesMade,
+  withTransientPictures,
+} from '../src/text/pictures.ts';
 import { FontResolver, installFontEnv } from '../src/text/fonts.ts';
 import { WidthCache, canvasMeasurer, measurerFor } from '../src/text/measure.ts';
 import { paintRich } from '../src/text/paint.ts';
 import { clampTextObject, layoutRich } from '../src/text/rich.ts';
 import { clearUnits, prepareSlideUnits, unitsOfSlide } from '../src/units.ts';
 // B3 WordArt: the warp painter, registered as the outputs' asset worker registers it once it loads (bench/cases/wordart.ts).
-import '../src/text/warp.ts';
+import { makeWarpPainter, registerWarpPainter } from '../src/text/warp.ts';
 
 /**
  * Browser side of the raster bench (design/27 §13, §14 item 13): runs in a dedicated worker, as the outputs'
@@ -685,6 +690,18 @@ function stats(xs: number[]): Stats {
 
 const clone = <T>(x: T): T => structuredClone(x);
 
+/**
+ * apps/output/src/prepare/index.ts `LIVE_BENT_DIRECT_PX` and `bentTextPixels`, restated for the GO case (`BenchRun`
+ * `go`; the bench page does not bundle the output app): past it a GO pictures its bent texts first.
+ */
+const BENCH_LIVE_BENT_DIRECT_PX = 2_097_152;
+function benchBentPixels(s: Slide, scale: number): number {
+  let px = 0;
+  for (const o of s.objects)
+    if (o.type === 'text' && textPicturesWanted([o])) px += o.box.w * o.box.h * scale * scale;
+  return px;
+}
+
 function textObjects(s: Slide): TextObject[] {
   return s.objects.filter((o): o is TextObject => o.type === 'text');
 }
@@ -751,6 +768,25 @@ export async function bench(
     // `--only`: the cases whose name holds it (a quick run of a few rows; the gates read what ran).
     if (only && !name.includes(only)) continue;
     const run = AREA_BENCH_CASES.find((c) => c[0] === name)?.[2];
+    // C3 X2b: a ', outlines' case draws its WordArt with the warp painter's outline path (`makeWarpPainter({ outline:
+    // true })`, injected whatever WARP_OUTLINE_ON is), its faces' outlines read before its first job.
+    const offOutline = name.includes(', outlines')
+      ? registerWarpPainter(true, makeWarpPainter({ outline: true }))
+      : undefined;
+    if (offOutline) {
+      const font = resolver.font({
+        family: 'Bench',
+        fallbacks: [],
+        weight: 700,
+        italic: false,
+        smallCaps: false,
+        sizePx: 96,
+        script: '',
+      });
+      await resolver.outlines(font);
+      if (!resolver.outlineFor(font, 'A'.codePointAt(0)!))
+        throw new Error(`${name}: no glyph outlines for ${font}`);
+    }
     const objs = textObjects(slide);
     const chars = objs.reduce((n, o) => n + o.text.length, 0);
     // Layout with an empty width cache (every string measured: the median of 15 runs, the code already
@@ -837,7 +873,8 @@ export async function bench(
       // B3 WordArt: each bent text's picture made ahead, one object a turn, as the asset worker's prepare step makes
       // them (`shapeDrawers`): the jobs then copy them.
       let pictures: UnitsMade | undefined;
-      if (textPicturesWanted(slide.objects)) {
+      // A GO case makes its pictures in each GO, into its holder (below), never ahead into the cache.
+      if (textPicturesWanted(slide.objects) && !(run && 'go' in run)) {
         spriteCache.clear('warp');
         const p0 = performance.now();
         const n0 = turns.length;
@@ -864,6 +901,52 @@ export async function bench(
         }
         first = alternation.slide[0]!;
         for (let i = 2; i < run.rounds; i++) steady.push(alternation.slide[i]!, alternation.other[i]!);
+      } else if (run && 'go' in run) {
+        // C2 track M (M-13): a B2 composite's GO, unprepared (`BenchRun` `go`): its heavy bent texts pictured into the
+        // job's holder, one a turn, then one draw turn copies the picture target and draws the slide, copying them.
+        // Each job is the GO's longest task.
+        const tc = new OffscreenCanvas(width, height);
+        const tx = tc.getContext('2d')!;
+        tx.fillStyle = '#26384a';
+        tx.fillRect(0, 0, width, height);
+        const target = tc.transferToImageBitmap();
+        const heavy = benchBentPixels(slide, scale) > BENCH_LIVE_BENT_DIRECT_PX;
+        const tick = () => new Promise((r) => setTimeout(r, 0));
+        const go = async () => {
+          spriteCache.clear('warp');
+          const holder = new TransientPictures();
+          let longest = 0;
+          try {
+            if (heavy)
+              for (const o of slide.objects) {
+                if (!textPicturesWanted([o])) continue;
+                await tick();
+                const t1 = performance.now();
+                withTransientPictures(holder, () => prepareTextPictures([o], scale));
+                longest = Math.max(longest, performance.now() - t1);
+              }
+            await tick();
+            const s = clone(slide);
+            const t1 = performance.now();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(target, 0, 0);
+            withTransientPictures(holder, () =>
+              drawWithoutMakingPictures(() =>
+                rasterSlide(ctx, s, LOOK_MAIN, scale, () => undefined, { isSong: true }),
+              ),
+            );
+            canvas.transferToImageBitmap().close();
+            longest = Math.max(longest, performance.now() - t1);
+          } finally {
+            holder.close();
+          }
+          return longest;
+        };
+        first = await go();
+        for (let i = 0; i < 5; i++) await go();
+        for (let i = 0; i < iterations; i++) steady.push(await go());
+        target.close();
       } else if (run && 'second' in run) {
         // The draw after the one that marked the slide's decorations: it makes their sprites.
         first = job();
@@ -901,6 +984,11 @@ export async function bench(
       };
     }
     report.slides.push({ name, chars, layoutColdMs, layoutWarmCache: stats(warm), raster });
+    if (offOutline) {
+      // The painter as shipped again for the cases after.
+      offOutline();
+      registerWarpPainter();
+    }
   }
   resolver.dispose();
   return report;

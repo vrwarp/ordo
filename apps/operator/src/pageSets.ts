@@ -24,9 +24,25 @@ export const COMPACT_LAZY: readonly string[] = [];
 export const COMPACT_WORKERS: readonly string[] = ['core.worker', 'thumb.worker'];
 
 /**
+ * The WordArt warp code (B3; track H's `warpcore` chunk; C3 X2b's outline reader): the painter's glue and core, the
+ * warp geometry core and its 40-preset table, and the TrueType glyph outline reader only the warp painter asks for.
+ * A phone never draws a warp bent (its thumbnail worker never registers the painter), so none of it may reach the
+ * compact path: COMPACT_FORBIDDEN names it for the page's files, and tools/bundle-report.mjs checks the compact
+ * workers' own files against it too (a phone's worker may hold the preset geometry, not this).
+ */
+export const WARP_CODE: readonly string[] = [
+  'packages/renderer/src/geom/textwarps.gen.ts',
+  'packages/renderer/src/geom/textwarp-core.ts',
+  'packages/renderer/src/text/warp.ts',
+  'packages/renderer/src/text/warp-core.ts',
+  'packages/renderer/src/text/warp-outline.ts',
+  'packages/renderer/src/text/sfnt/glyf.ts',
+];
+
+/**
  * What a phone must never download or precache: the canvas editor, the live view, Setup and the settings
- * pages, the output and control-surface services, the renderer's preset geometry and text-warp geometry tables
- * and the import worker.
+ * pages, the output and control-surface services, the renderer's preset geometry, the warp code (WARP_CODE) and
+ * the import worker.
  * An entry is an app path (`views/...`, `services/...`, `workers/...`: under apps/operator/src), a package
  * path (`packages/...`) or a package name (`konva`: under node_modules); one ending in `/` is a folder.
  */
@@ -44,11 +60,13 @@ export const COMPACT_FORBIDDEN: readonly string[] = [
   'services/programView.ts',
   'packages/surfaces/src/',
   'packages/renderer/src/geom/presets.gen.ts',
-  'packages/renderer/src/geom/textwarps.gen.ts',
+  ...WARP_CODE,
   'workers/import.worker.ts',
   'workers/videoTranscode.worker.ts',
   'services/videoTranscode.ts',
   'mediabunny',
+  // C4: the embedded-font decoder (the font decode worker's only code): a phone never imports PowerPoint.
+  'packages/importers/src/fonts/',
 ];
 
 /**
@@ -73,6 +91,8 @@ export const INITIAL_FORBIDDEN: readonly string[] = [
   'lib/pictureWords.ts',
   'views/editor/PictureCard.tsx',
   'components/PictureSlot.tsx',
+  // C4: the embedded-font decoder belongs to the font decode worker only.
+  'packages/importers/src/fonts/',
 ];
 
 /** A source map's source without its leading `./` and `../` (and a virtual module's NUL). */

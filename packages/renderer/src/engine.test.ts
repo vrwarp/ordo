@@ -52,6 +52,7 @@ function makeEngine(gpuResults: (FakeGpu | Error)[], gpuRetryMs = 1000) {
   const events: string[] = [];
   const canvases: FakeCanvas[] = [];
   let created = 0;
+  const lost: ((reason: string) => void)[] = [];
   const engine = new RenderEngine(
     {
       canvas: new FakeCanvas() as unknown as OffscreenCanvas,
@@ -77,9 +78,11 @@ function makeEngine(gpuResults: (FakeGpu | Error)[], gpuRetryMs = 1000) {
         return c as unknown as OffscreenCanvas;
       },
       canvasUnused: () => events.push('canvasUnused'),
-      createGpu: async () => {
+      createGpu: async (init) => {
         const r = gpuResults[Math.min(created++, gpuResults.length - 1)]!;
         if (r instanceof Error) throw r;
+        init.onContext?.(); // as gpu.ts: the canvas is bound to WebGPU now
+        lost.push(init.onLost);
         return r;
       },
       setTimeout: (fn, ms) => {
@@ -96,7 +99,9 @@ function makeEngine(gpuResults: (FakeGpu | Error)[], gpuRetryMs = 1000) {
     await new Promise((r) => setTimeout(r, 0));
     return t.ms;
   };
-  return { engine, timers, events, canvases, fire };
+  /** The browser loses the device of the WebGPU compositor made last (`GPUDevice.lost`). */
+  const lose = (reason: string) => lost[lost.length - 1]!(reason);
+  return { engine, timers, events, canvases, fire, lose, created: () => created };
 }
 
 describe('RenderEngine compositor selection', () => {
@@ -176,6 +181,58 @@ describe('RenderEngine compositor selection', () => {
     (engine as unknown as { onFrame(ts: number): void }).onFrame(16);
     expect(slide.liveStack.key).toBe('sl|cue2');
     expect(slide.flipPending).toBe(false);
+  });
+
+  it('a device lost three times in a minute: rebuilt twice, then Canvas 2D for the session on a fresh canvas, its picture kept and flipping', async () => {
+    // ADR 0013's fallback, which an e2e WebGPU window meets when the GPU process cannot make its canvas's swap buffer
+    // (SwiftShader without the GL switches, chromiumargs.ts `webgpuLaunch`): every device is lost at its first present,
+    // as "A valid external Instance reference no longer exists." or "Device was destroyed.".
+    // A rebuilt compositor is copied for the main thread (the snapshot that uncovers the screen).
+    vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
+    const gpus = [new FakeGpu(), new FakeGpu(), new FakeGpu(), new FakeGpu()];
+    const { engine, timers, events, canvases, lose, created } = makeEngine(gpus);
+    expect((await engine.start()).kind).toBe('webgpu');
+    const frame = () => (engine as unknown as { onFrame(ts: number): void }).onFrame(16);
+    const bitmap = (): ImageBitmap => ({ width: 1920, height: 1080, close() {} }) as unknown as ImageBitmap;
+    const slide = engine.layers[1]!;
+    engine.offer(1, { key: 'sl|cue1', kind: 1, bitmap: bitmap() });
+    engine.flip(1, 'sl|cue1', engine.hubNow() - 1, 0);
+    frame();
+    expect(slide.liveStack.key).toBe('sl|cue1');
+    const why = 'A valid external Instance reference no longer exists.';
+    for (let n = 1; n <= 2; n++) {
+      lose(why);
+      await vi.waitFor(() => expect(events.filter((e) => e === 'restored:webgpu')).toHaveLength(n));
+      expect(engine.kind).toBe('webgpu');
+      expect(gpus[n - 1]!.destroyed).toBe(true);
+    }
+    lose(why);
+    await vi.waitFor(() => expect(events.at(-1)).toBe('restored:2d'));
+    expect(gpus[2]!.destroyed).toBe(true);
+    expect(created()).toBe(3); // no fourth WebGPU compositor
+    expect(engine.kind).toBe('2d');
+    expect(engine.gpuLost).toBe(3);
+    // The canvas the device was bound to cannot give a 2D context: a fresh one.
+    expect(events.filter((e) => e !== 'snapshot')).toEqual([
+      'restored:webgpu',
+      'restored:webgpu',
+      'needCanvas',
+      'restored:2d',
+    ]);
+    expect(canvases).toHaveLength(1);
+    const t = engine.telemetry();
+    expect(t.compositor).toBe('2d');
+    expect(t.error).toBe(`WebGPU device lost 3 times in a minute (${why}); using Canvas 2D`);
+    // Kept for the session: no slow retry of WebGPU.
+    expect(timers).toHaveLength(0);
+    // What was on screen is still live, and the next GO flips on Canvas 2D.
+    expect(slide.liveStack.key).toBe('sl|cue1');
+    expect(slide.gated).toBe(false);
+    engine.offer(1, { key: 'sl|cue2', kind: 1, bitmap: bitmap() });
+    expect(slide.armedStack.ready).toBe(true);
+    engine.flip(1, 'sl|cue2', engine.hubNow() - 1, 0);
+    frame();
+    expect(slide.liveStack.key).toBe('sl|cue2');
   });
 
   it('never retries when Canvas 2D was forced or the retry is disabled', async () => {

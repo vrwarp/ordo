@@ -331,7 +331,8 @@ describe('SmartArt from its drawing cache (M6)', () => {
     });
     withSmartArt(parts, 1, TWO_NODES);
     withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
-    const s = parseDeck(parts).slides[0]!;
+    // The charts stand for residual elements (charts off, track K; on, they are drawn natively).
+    const s = parseDeck(parts, { charts: false }).slides[0]!;
     // The rounded rect and its text are under the second chart; the ellipse is not, and goes too.
     expect(s.classification.art!.elements).toEqual([0, 1, 2, 3, 4]);
     expect(s.elements.slice(1, 4).every((e) => e.support === 'residual')).toBe(true);
@@ -348,7 +349,8 @@ describe('SmartArt from its drawing cache (M6)', () => {
     });
     withSmartArt(parts, 1, TWO_NODES);
     withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
-    const s = parseDeck(parts).slides[0]!;
+    // The charts stand for residual elements (charts off, track K; on, they are drawn natively).
+    const s = parseDeck(parts, { charts: false }).slides[0]!;
     expect(s.classification.art!.elements).toEqual([3]);
     expect(s.elements.slice(0, 3).every((e) => e.support === 'native')).toBe(true);
   });

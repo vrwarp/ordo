@@ -10,7 +10,10 @@
  *                                                   grew more than the baseline's budget (8 %) over
  *                                                   tools/bundle-baseline.json, or the operator's compact first
  *                                                   load is over its budget (600 KB gzip) or holds code a phone
- *                                                   must never load
+ *                                                   must never load, or the WordArt warp code is built more
+ *                                                   than once or its core chunk imports another chunk,
+ *                                                   or any app builds the chart core more than once (or
+ *                                                   its chunk imports another chunk)
  *   node tools/bundle-report.mjs --write            record the current sizes as the baseline (a PR whose
  *                                                   growth was accepted re-records it, and says why)
  *   --root <dir>                                    read <dir>/apps/<name>/dist and <dir>/tools/ (tests)
@@ -29,7 +32,8 @@
  * gzip), `precache` (FILES_COMPACT of dist/sw.js: what a phone's service worker downloads), `chunks` (each
  * COMPACT_START chunk), `headroomGzip` (600,000 B minus the first load's gzip: what is left for the compact shell
  * and P1's views) and `violations` (a file of either set whose source map lists a COMPACT_FORBIDDEN source, or a
- * worker other than COMPACT_WORKERS; apps/operator/src/pageSets.ts). The operator's `initialViolations` are
+ * worker other than COMPACT_WORKERS, or one of those whose own file holds WARP_CODE; apps/operator/src/pageSets.ts).
+ * The operator's `initialViolations` are
  * its initial chunks whose source map lists an INITIAL_FORBIDDEN source (a page B2 moved out of the first load,
  * which a merge of small chunks could put back into the entry). Only file sizes are read: no build, no
  * network. Plain Node 22 (it strips the types of pageSets.ts), no dependencies.
@@ -44,6 +48,7 @@ import {
   forbiddenEntry,
   initialForbiddenEntry,
   normalizeSource,
+  WARP_CODE,
   workerName,
 } from '../apps/operator/src/pageSets.ts';
 
@@ -67,6 +72,8 @@ const LABELS = [
   ['packages/importers/src/pptx-client.ts', 'importer'],
   ['packages/renderer/src/table/draw.ts', 'table drawer'],
   ['packages/renderer/src/decor/draw.ts', 'decor drawer'],
+  ['packages/renderer/src/chart/layout.ts', 'chart core'],
+  ['packages/renderer/src/chart/index.ts', 'chart drawer'],
   ['packages/renderer/src/decor/files.ts', 'decor files'],
   ['src/views/editor/EditorView.tsx', 'editor'],
   ['src/views/live/LiveView.tsx', 'live view'],
@@ -107,6 +114,75 @@ function labelOf(dir, file) {
   const sources = sourcesOf(dir, file);
   for (const [src, label] of LABELS) if (sources.some((s) => s.endsWith(src))) return label;
   return file.replace(/-[\w-]{8}\.js$/, '');
+}
+
+/** The preset table and the warp core modules (packages/renderer/src), which one self-contained file holds. */
+const WARP_TABLE = 'packages/renderer/src/geom/textwarps.gen.ts';
+const WARP_CORE = [
+  'packages/renderer/src/geom/textwarp-core.ts',
+  'packages/renderer/src/text/warp-core.ts',
+  'packages/renderer/src/text/warp-outline.ts',
+];
+
+/** The TrueType glyph outline reader only the warp painter loads (C3 X2b). */
+const GLYF_READER = 'packages/renderer/src/text/sfnt/glyf.ts';
+
+/** Every chunk a built file names: static, bare and dynamic imports and re-exports of a relative path. */
+function anyImports(code) {
+  return [...code.matchAll(/(?:\bimport|\bfrom)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)].map((m) => m[1]);
+}
+
+/**
+ * The warp code's violations: the preset table in more than one file, its file importing any chunk (then its
+ * bytes depend on the host build and Vite writes one copy per build), or a core module in another file.
+ */
+function warpViolations(assets, js) {
+  const out = [];
+  const lists = (f, src) => sourcesOf(assets, f).some((s) => s.endsWith(src));
+  const tables = js.filter((f) => lists(f, WARP_TABLE)).sort();
+  if (tables.length > 1)
+    out.push(`the warp preset table is built ${tables.length} times: ${tables.join(', ')}`);
+  for (const f of tables)
+    for (const i of anyImports(readFileSync(join(assets, f), 'utf8')))
+      out.push(`${f}: the warp core imports ${i}`);
+  // The glyph outline reader (C3 X2b; deepen 1, H): built once and self-contained too, one `glyf` chunk in the page
+  // and in each worker build with the painter (vite.config.ts manualChunks), the same bytes in each.
+  const readers = js.filter((f) => lists(f, GLYF_READER)).sort();
+  if (readers.length > 1)
+    out.push(`the glyph outline reader is built ${readers.length} times: ${readers.join(', ')}`);
+  for (const f of readers)
+    for (const i of new Set(anyImports(readFileSync(join(assets, f), 'utf8'))))
+      out.push(`${f}: the glyph outline reader imports ${i}`);
+  for (const src of WARP_CORE) {
+    const elsewhere = js.filter((f) => !tables.includes(f) && lists(f, src)).sort();
+    if (elsewhere.length)
+      out.push(
+        `the warp core module ${src} is built outside the preset table’s file: ${elsewhere.join(', ')}`,
+      );
+  }
+  return out;
+}
+
+/**
+ * Track K: the chart core (`chartcore`: packages/renderer/src/chart/format.ts, layout.ts and, since deepen 2 BND, the
+ * drawer draw.ts) in more than one file, or
+ * its file importing any chunk (then its bytes depend on the host build and Vite writes one copy per build).
+ */
+const CHART_CORE = [
+  'packages/renderer/src/chart/format.ts',
+  'packages/renderer/src/chart/layout.ts',
+  'packages/renderer/src/chart/draw.ts',
+];
+function chartViolations(assets, js) {
+  const out = [];
+  const files = js
+    .filter((f) => sourcesOf(assets, f).some((s) => CHART_CORE.some((c) => s.endsWith(c))))
+    .sort();
+  if (files.length > 1) out.push(`the chart core is built ${files.length} times: ${files.join(', ')}`);
+  for (const f of files)
+    for (const i of anyImports(readFileSync(join(assets, f), 'utf8')))
+      out.push(`${f}: the chart core imports ${i}`);
+  return out;
 }
 
 function reportApp(name) {
@@ -156,6 +232,9 @@ function reportApp(name) {
     workers,
     lazy,
   };
+  // Track K: the chart core built once and self-contained, in every app (deepen 2, BND: the output app had built the
+  // whole drawer once per worker that draws slides).
+  r.chartViolations = chartViolations(assets, js);
   if (name !== 'operator') return r;
 
   // The regular total: every script but the workers (what the venue PC's full profile loads, preloaded).
@@ -165,6 +244,11 @@ function reportApp(name) {
     raw: pageJs.reduce((n, f) => n + size(f), 0),
     gzip: pageJs.reduce((n, f) => n + gz(f), 0),
   };
+
+  // The WordArt warp code built once (track H, C1 headroom): the page build and each worker build name the warp
+  // core chunk `warpcore` (vite.config.ts manualChunks); self-contained, it has the same bytes in every Rollup
+  // build and Vite writes it once. 0.14.0 built it three times (79 kB of the regular total).
+  r.warpViolations = warpViolations(assets, js);
 
   // The first load on the build: no page B2 moved out (pageSets.ts INITIAL_FORBIDDEN), whatever chunks Rollup
   // merged into the entry.
@@ -199,6 +283,12 @@ function reportApp(name) {
     const w = workerName(f);
     if (w) {
       if (!COMPACT_WORKERS.includes(w)) violations.push(`${f}: the worker ${w}`);
+      // A phone's worker may hold the preset geometry (it draws shapes), never the warp code (deepen 1, H).
+      else
+        for (const s of sourcesOf(assets, f)) {
+          const n = normalizeSource(s);
+          if (WARP_CODE.includes(n)) violations.push(`${f}: the worker holds warp code ${n}`);
+        }
       return;
     }
     for (const s of sourcesOf(assets, f)) {
@@ -323,6 +413,23 @@ if (args.includes('--check')) {
         console.error(`bundle-report: first-load violation (the operator entry must never hold it): ${v}`);
       failed = true;
     } else console.log('bundle-report: no first-load violation');
+  }
+  const warp = report.operator?.warpViolations;
+  if (warp) {
+    if (warp.length) {
+      for (const v of warp)
+        console.error(`bundle-report: warp code violation (built once, self-contained): ${v}`);
+      failed = true;
+    } else console.log('bundle-report: the warp code is built once');
+  }
+  const chartApps = Object.keys(report).filter((app) => report[app].chartViolations);
+  const chart = chartApps.flatMap((app) => report[app].chartViolations.map((v) => `${app}: ${v}`));
+  if (chartApps.length) {
+    if (chart.length) {
+      for (const v of chart)
+        console.error(`bundle-report: chart core violation (built once, self-contained): ${v}`);
+      failed = true;
+    } else console.log(`bundle-report: the chart core is built once (${chartApps.join(', ')})`);
   }
   const compact = report.operator?.compact;
   if (base.compact && compact) {

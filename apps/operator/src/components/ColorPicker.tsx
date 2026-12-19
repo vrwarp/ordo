@@ -125,7 +125,9 @@ export function PaintPopover({
           ? Math.min(r.bottom + 6, window.innerHeight - popH - VIEWPORT_PAD)
           : Math.max(VIEWPORT_PAD, r.top - popH - 6);
       const left = Math.max(VIEWPORT_PAD, Math.min(r.left, window.innerWidth - POPOVER_WIDTH - VIEWPORT_PAD));
-      setPos({ top, left });
+      // Whole pixels: a bar's buttons can end at a fraction of one (track S's Change shape), and a ramp
+      // placed between pixels turns a click in its middle into 49.9 %.
+      setPos({ top: Math.round(top), left: Math.round(left) });
     };
     place();
     window.addEventListener('resize', place);

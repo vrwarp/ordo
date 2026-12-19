@@ -22,7 +22,8 @@
     "bench:tables": "tsx bench/tables.ts",
     "bench:frame": "tsx bench/frame.ts",
     "bench:bake": "tsx bench/bake.ts",
-    "bench:picfx": "tsx bench/picfx.ts"
+    "bench:picfx": "tsx bench/picfx.ts",
+    "bench:goturn": "tsx bench/goturn.ts"
   },
   "dependencies": {
     "@ordo/domain": "workspace:*",

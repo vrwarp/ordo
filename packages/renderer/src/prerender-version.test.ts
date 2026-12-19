@@ -67,6 +67,7 @@ const EXTRA = [
   'apps/operator/src/workers/bakeJob.ts',
   'packages/domain/src/bullets.ts',
   'packages/domain/src/cellstyle.ts',
+  'packages/domain/src/chartCost.ts',
   'packages/domain/src/color.ts',
   'packages/domain/src/content.ts',
   'packages/domain/src/defaults.ts',
@@ -233,7 +234,102 @@ const RECORDED = {
   // Closing round (same pixels, PRERENDER_VERSION unchanged): text/pictures.ts adds `collectWarpPictures` (re-exported
   // by text2d.ts), which only lists the keys of the pictures made while it runs (an output's heavy live draw lets them
   // go after its draw); what is drawn, and how, is unchanged, and a bake never runs under it.
-  digest: '4dfe1735b13f9ac1b580431a17d3b8e6689cd50c1c19388366b071fc2bd6c696',
+  // H1 (track H, C1 headroom; same pixels, PRERENDER_VERSION unchanged): the warp painter and preset geometry split
+  // into self-contained core modules for one shared chunk (geom/textwarp-core.ts, text/warp-core.ts; geom/textwarp.ts
+  // and text/warp.ts keep their exports as facade and glue); the same calls, the same pixels
+  // (geom/textwarp.snapshot.test.ts and text/warp.calls.test.ts, recorded before the split, are unchanged).
+  // H2 (track H, C1 headroom; same pixels, PRERENDER_VERSION unchanged): apps/output pictures.ts sends a large
+  // target to the prepare worker when its decoder offers `prepareAway` (the asset worker's, while PREPARE_AWAY_ON;
+  // never the bake's), which runs the same decode.ts and `preparePictureSteps`; every fallback is the old path.
+  // C2 track M (same pixels, PRERENDER_VERSION unchanged), recorded on its branch (c/M): spritecache.ts counts its
+  // evictions, refused sets and high-water bytes once `countStats` is called (an output's test mode only); text/pictures.ts
+  // counts pictures and adds `TransientPictures` / `withTransientPictures`, a job's own holder of the pictures an output's
+  // heavy live draw makes ahead (looked up before the cache, copied by the same 1:1 `drawImage`). A bake never calls
+  // `countStats` nor runs under a holder; what it draws, and how, is unchanged. Then text/pictures.ts
+  // `setCloseRefusedPictures` (set only by an output's asset worker, from its switch): a picture the cache refuses is
+  // closed after its one copy instead of left to the garbage collector; the same copy is drawn.
+  // C3 X2 (B3a-c1; same pixels while WARP_OUTLINE_ON is off, PRERENDER_VERSION unchanged by owner question 2's
+  // default: key, not version): text/sfnt/glyf.ts reads TrueType outlines; text/fonts.ts re-reads a loaded face's
+  // bytes for them only when a warped object asks (`FontEnv.outlines`, `outlineFor`); text/warp-outline.ts maps a
+  // glyph's points through the warp; text/warp.ts (`makeWarpPainter`) draws a grapheme from its mapped outline only
+  // while the switch is on (the off path's calls are pinned equal to 0.14.0's in warp.outline.test.ts);
+  // `GlyphPainter.plan` takes the layout's environment and `GlyphPainter.variant` joins a picture's key (text/paint.ts,
+  // text/pictures.ts, sprite.ts), '' while off. With the switch on, only a warped text draws differently, and its
+  // drawn part carries `warpDraw: 2` (domain `drawnPart`), so only warped slides' pictures key anew; with it on, a run
+  // drawn wholly from outlines takes its line box's height from its glyphs' own boxes (`outlineInk`); fonts.ts loads
+  // the glyf reader with its first outline read (a dynamic import). Recorded on the track's branch (c/X); the
+  // integrator records the merged digest.
+  // Integration c/integrate (same pixels, PRERENDER_VERSION unchanged): tracks H, M and X merged (X's warp.ts
+  // changes ported onto H's text/warp-core.ts); the branches' own recorded values yield to this merged record.
+  // Review stale-1 (same pixels, PRERENDER_VERSION unchanged): the bake resolver counts outline asks
+  // (fonts.ts `outlineAsks`, `outlinesRead`) and bake.ts draws a second time when a draw asked. Only the outline painter
+  // asks (WARP_OUTLINE_ON, off): off, the bake draws once, as before, and no pixel moves. On, a picture under the
+  // outline key (warpDraw 2) is now the outline-drawn one, the picture that key promised.
+  // Deepen 1 H (same pixels, PRERENDER_VERSION unchanged): the glyf reader is installed by the warp painter's glue
+  // (text/warp.ts `useOutlineReader`) instead of imported by fonts.ts, so only builds with the painter hold it. Only the
+  // painter asks for outlines, after its glue is loaded; the same reader reads the same faces.
+  // C3 X2 deepen round 1 (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts draws a letter-spaced run and a
+  // path warp's (Arch, Circle, Button) glyphs from their mapped outlines. Both only on the outline path (WARP_OUTLINE_ON,
+  // off): off, the calls are pinned equal to 0.14.0's (warp.outline.test.ts) and no pixel moves; on, only a warped
+  // text's pictures change, under the outline key (warpDraw 2). Recorded on the track's branch (c/d1-X).
+  // Deepen round 1 on track S (PRERENDER_VERSION unchanged; plan §7 rule 2, as for the WordArt and reflection notes
+  // above): geom/built.ts `geometryAt` draws a preset with M9's `adjWide` pairs winning by name over `adj` (`geomAdj`),
+  // as the schema says a reading build does; before, an angle past ±1e7 (arc, pie, chord, blockArc, circularArrow past
+  // 166.7°) was drawn at the clamped value beside it. Only a shape with `adjWide` draws differently, and no released
+  // build stored one: the converter never writes it (`emit.m9writes.test.ts`, WRITTEN = table and warp) and the 0.15.0
+  // editor's handle solver is the first writer. Every other shape builds the same paths. Recorded on c/d1-S; the
+  // integrator records the merged digest.
+  // Track K charts (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged; spec-K D3),
+  // recorded on its branch (c/K): chart/ (new: layout, numbers, drawer, reach) and chart/loader.ts, which the index and
+  // bake.ts call to register the chart drawer's loader while CHART_ON. Only a shape holding `chart` draws differently,
+  // and no released build stored one (the converter's `readChart` was a stub and no editor wrote one); with the switch
+  // on such a shape's drawn part carries `chartDraw: 1` (domain `drawnPart`), so a picture of its legacy rect never
+  // matches; off, nothing is registered and every shape draws the calls of before. The integrator records the merged
+  // digest.
+  // Integrator, deepen round 1 of 0.15.0: the merged digest of c/d1-H, c/d1-X, c/d1-S, c/K (each as described above),
+  // recorded after the merge at the same version.
+  // Integrator fix of review finding S-adjWide-same-key-stale-picture (same pixels, PRERENDER_VERSION unchanged):
+  // geom/built.ts `geomAdj`/`geometryAt` read `adjWide` only while ADJ_WIDE_ON (`@ordo/domain/adjWide.ts`, on), which
+  // is what they drew before; off, `adj` alone, 0.14.0's drawing. The note above ("no released build stored one") did
+  // not hold the key safe on its own: 0.15.0's handle solver stores adjWide, and 0.14.0 draws such a shape clamped, so
+  // with the switch on `drawnPart` now marks a shape's geom or a picture's mask that holds adjWide (`adjDraw: 1`), as
+  // track K marks charts: a picture drawn clamped never matches the wide key, either way round.
+  // Integrator fix of review finding K-chart-draw-unbudgeted-on-GO-turn (PRERENDER_VERSION unchanged; same pixels for
+  // every picture a released build stored): chart/live.ts `chartLive` holds a chart to one draw turn's cost (points
+  // and data labels, `CHART_DRAW_COST`, domain chartCost.ts, now digested) and geombudget.ts `withinDrawBudget` holds a
+  // slide's charts to `CHART_SLIDE_COST` together; a chart past either draws its legacy rect, as every chart did in
+  // 0.14.0. Only a shape holding `chart` can draw differently, and no released build drew one (see the track K note).
+  // Same fix, re-recorded after chartCost.ts took its ChartData type from schemas.ts (a type import, no pixel).
+  // Deepen 2, BND (same pixels, PRERENDER_VERSION unchanged): chart/draw.ts takes the colour and number readers, the
+  // dash patterns and `chartLive` from its host (`ChartHost`) instead of importing them, and chart/index.ts passes
+  // the renderer's own, so the drawer joins the chart core every build shares (one copy, not one per worker). The
+  // same functions run in the same order on the same values (chart/draw.test.ts traces unchanged).
+  // Deepen round 2, d2-MEM item 3 (same pixels, PRERENDER_VERSION unchanged): effect-warm.ts `pictureEffectWarmers`
+  // makes a picture's effect layers into the sprite cache ahead of the draw that copies them (the outputs' asset worker,
+  // one picture a turn, `EFFECTS_AHEAD_ON`); the draw then finds them cached and draws the very pixels it drew when it
+  // made them itself (effect-warm.browser.test.ts compares them byte for byte). The bake never calls it.
+  // Deepen round 2, d2-MEM item 1 (same pixels, PRERENDER_VERSION unchanged): picture.ts `preparePictureSteps` and
+  // text/pictures.ts set their canvas to 0 x 0 once its bitmap is taken (the canvas kept its backing until the
+  // worker's heap collected it); the bitmap keeps its pixels (picture.steps.test.ts: the same calls, the same bitmap).
+  // Same round, item 3: picture-effects.ts `withPictureEffectPart` lets effect-warm.ts make a reflected picture's
+  // shadow and its reflection in steps of their own (a draw outside it draws as before; same pixels:
+  // effect-warm.browser.test.ts compares the draw after the steps byte for byte).
+  // Integration round 3 (c/integrate): BND's and d2-MEM's notes above, both same pixels; the digest of the merged
+  // sources, PRERENDER_VERSION unchanged.
+  // Close fix round 1 (review finding correct-K-chart-slide-budget-frame-path-per-object; PRERENDER_VERSION
+  // unchanged): frame.ts `split` applies the slide's chart budget (geombudget.ts `withinSlideChartBudget`) to the
+  // whole slide before splitting it, so the underlay frame and the direct part draw the charts every other path draws.
+  // Only a slide holding charts past `CHART_SLIDE_COST` together can draw differently, and no released build drew a
+  // chart (see the track K note); every other slide draws the same pixels.
+  // PR 69 CI fix (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged): picture.ts
+  // `paintInnerShadow` makes its layer CPU-backed (`willReadFrequently`), as every effect sprite is, so drawing it into
+  // the CPU-backed target no longer reads a GPU layer back. The same calls on the same layer: where Canvas 2D was not
+  // GPU-accelerated the pixels are byte for byte the same; where it was, the blur is now Skia's CPU one. Only a picture
+  // with an inner shadow is concerned, and no released build stored one (B5, the deepen round 2 note above).
+  // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
+  // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
+  // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
+  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
 };
 
 /** The source without comments and layout. */

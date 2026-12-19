@@ -550,10 +550,12 @@ function supportReasons(
     approx.push(...marks.approx);
     if (marks.softEdge && part !== undefined) rate('softEdge');
     // B5 Part B: a picture's reflection and inner shadow are drawn when written (`walk.ts` `pictureEffects`).
-    if (e.kind === 'picture' && (e.reflection || e.innerShadow)) {
+    // C3 X1: its soft edge likewise (`softEdge` written).
+    if (e.kind === 'picture' && (e.reflection || e.innerShadow || e.softEdge)) {
       const drawn = new Set([
         ...(e.reflection ? ['reflection'] : []),
         ...(e.innerShadow ? ['innerShdw'] : []),
+        ...(e.softEdge ? ['softEdge'] : []),
       ]);
       for (let i = approx.length - 1; i >= 0; i--) if (drawn.has(approx[i]!)) approx.splice(i, 1);
     }

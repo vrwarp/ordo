@@ -7,6 +7,7 @@ import {
   downscaleFor,
   pictureKey,
 } from '@ordo/renderer';
+import { type AwayJob, isLargeTarget, PREPARE_AWAY_POLL_MS } from './prepare-away.ts';
 
 /**
  * The pictures one cue draws, prepared for the asset worker's synchronous draw (design/27 §7.1, design/25
@@ -57,6 +58,12 @@ export interface PictureDecoder<B extends Bitmap> {
   reduce(src: B, w: number, h: number): Promise<B>;
   /** Whether a decode holds only part of its picture (it cannot be drawn as the source). */
   partial?(src: B): boolean;
+  /**
+   * Track H (H2): prepare a large target of the file `hash` off this thread (prepare-away.ts), when this decoder
+   * offers it (the asset worker's, while the switch is on; never the bake's, thumbnails' or fidelity's). Undefined:
+   * not offered now. Its `done` gives the bitmap of exactly `t.w` x `t.h`, or undefined: prepared here instead.
+   */
+  prepareAway?(hash: string, t: PictureTarget): AwayJob<B> | undefined;
 }
 
 export type PictureLimits = {
@@ -131,6 +138,56 @@ async function prepareIn<B extends Bitmap>(
     }
   } finally {
     if (!done) g.return?.(undefined);
+  }
+}
+
+/**
+ * Track H (H2): one target prepared away, awaited with the job's cancel checked every PREPARE_AWAY_POLL_MS (a lane
+ * runs nothing of this job meanwhile, so `check` is how its cancel is seen): a cancel posts the request's cancel,
+ * closes a bitmap that still arrives, and is thrown on. Undefined: not offered, or the worker fell back.
+ */
+async function prepareAwayIn<B extends Bitmap>(
+  steps: PreloadSteps,
+  decoder: PictureDecoder<B>,
+  hash: string,
+  t: PictureTarget,
+): Promise<B | undefined> {
+  const job = decoder.prepareAway?.(hash, t);
+  if (!job) return undefined;
+  let settled = false;
+  let result: B | undefined;
+  const done = job.done.then(
+    (b) => {
+      settled = true;
+      result = b;
+    },
+    () => {
+      settled = true;
+    },
+  );
+  try {
+    while (!settled) {
+      steps.check();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        done,
+        new Promise<void>((r) => {
+          timer = setTimeout(r, PREPARE_AWAY_POLL_MS);
+        }),
+      ]);
+      clearTimeout(timer);
+    }
+    steps.check();
+    return result;
+  } catch (err) {
+    job.cancel();
+    if (settled) result?.close();
+    else
+      void job.done.then(
+        (b) => b?.close(),
+        () => undefined,
+      );
+    throw err;
   }
 }
 
@@ -234,11 +291,33 @@ export async function preloadPictures<B extends Bitmap>(
         return full;
       };
       try {
-        if (missing.length) {
+        // Track H (H2): large targets prepared away first (their bytes reserved above as for any target); what
+        // comes back empty (not offered, or a fallback) is prepared here below, under the same key.
+        let here = missing;
+        if (decoder.prepareAway && missing.some(isLargeTarget)) {
+          here = [];
+          for (const t of missing) {
+            if (!isLargeTarget(t)) {
+              here.push(t);
+              continue;
+            }
+            const key = pictureKey(hash, t);
+            const ready = cache.get(key) ?? (await prepareAwayIn(steps, decoder, hash, t));
+            if (!ready) {
+              here.push(t);
+              continue;
+            }
+            prepared++;
+            const held = cache.set(key, ready);
+            if (take(key, pictureKey(mediaId, t), held)) any = true;
+            else needSource = true;
+          }
+        }
+        if (here.length) {
           const cover = needSource && !cache.has(hash) ? output : undefined;
-          const src = await decoded({ targets: missing, ...(cover ? { cover } : {}) });
+          const src = await decoded({ targets: here, ...(cover ? { cover } : {}) });
           if (src)
-            for (const t of missing) {
+            for (const t of here) {
               const key = pictureKey(hash, t);
               // Another job may have prepared it meanwhile: its bitmap is taken, this one not made.
               const ready = cache.get(key) ?? (await prepareIn(steps, decoder, src, t));

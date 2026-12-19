@@ -74,3 +74,88 @@ export async function auditTargets(
     { where, root, except: [...exceptions], sel: selector },
   );
 }
+
+/** Two targets closer than the minimum gap (design-editor-tools P6: 8 px between 44 px targets on a coarse pointer). */
+export type GapMiss = { where: string; a: string; b: string; gap: number };
+
+/** A target's box and name, as `targetBoxes` reads it. */
+export type TargetBox = { what: string; x: number; y: number; w: number; h: number };
+
+/**
+ * The gap between two boxes: the empty space between their nearest edges, 0 when they touch or overlap. Boxes side
+ * by side (overlapping rows) are as far apart as their horizontal gap, stacked ones (overlapping columns) as their
+ * vertical gap, and diagonal neighbours as the larger of the two (a finger landing between them has that much room).
+ */
+export function boxGap(a: Omit<TargetBox, 'what'>, b: Omit<TargetBox, 'what'>): number {
+  const dx = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w));
+  const dy = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h));
+  return Math.max(dx, dy);
+}
+
+/**
+ * Review finding ux-8: every pair of adjacent targets closer than `min` px (rounded to whole px). Adjacent means the
+ * nearest neighbours a finger can miss into: pairs at most `reach` px apart (two 44 px targets 60 px apart are not
+ * adjacent). Pure, for the iPad audits (`auditGaps`) and their unit test.
+ */
+export function gapMisses(where: string, boxes: readonly TargetBox[], min = 8, reach = 44): GapMiss[] {
+  const out: GapMiss[] = [];
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const gap = Math.round(boxGap(boxes[i]!, boxes[j]!) * 10) / 10;
+      if (gap > reach) continue;
+      if (Math.round(gap) < min) out.push({ where, a: boxes[i]!.what, b: boxes[j]!.what, gap });
+    }
+  return out;
+}
+
+/**
+ * The visible targets under `root` as boxes (a field inside a boxed label is its label, as `auditTargets` measures),
+ * leaving out the `exceptions`, targets inside another target and repeats of one box.
+ */
+export async function targetBoxes(
+  page: Page,
+  root: string,
+  exceptions: readonly string[] = [],
+  selector: string = TARGET_SELECTOR,
+): Promise<TargetBox[]> {
+  return page.evaluate(
+    ({ root, except, sel }) => {
+      const seen = new Set<Element>();
+      const out: { what: string; x: number; y: number; w: number; h: number }[] = [];
+      for (const scope of document.querySelectorAll(root))
+        for (const el of scope.querySelectorAll<HTMLElement>(sel)) {
+          if (except.some((x) => el.matches(x))) continue;
+          const target = el.tagName === 'INPUT' ? (el.closest('label') ?? el) : el;
+          if (seen.has(target)) continue;
+          seen.add(target);
+          const outer = target.parentElement?.closest(sel);
+          if (outer && scope.contains(outer)) continue;
+          const r = target.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) < 0.05) continue;
+          const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24);
+          out.push({
+            what: `${el.tagName.toLowerCase()} "${name}"`,
+            x: r.x,
+            y: r.y,
+            w: r.width,
+            h: r.height,
+          });
+        }
+      return out;
+    },
+    { root, except: [...exceptions], sel: selector },
+  );
+}
+
+/** Every pair of adjacent targets under `root` closer than 8 px (P6), on the page as it is now. */
+export async function auditGaps(
+  page: Page,
+  where: string,
+  root: string,
+  exceptions: readonly string[] = [],
+  selector: string = TARGET_SELECTOR,
+): Promise<GapMiss[]> {
+  return gapMisses(where, await targetBoxes(page, root, exceptions, selector));
+}

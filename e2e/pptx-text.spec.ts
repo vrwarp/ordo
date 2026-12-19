@@ -5,6 +5,7 @@ import { editorReady, opOrigin, type PresentationRec, slidesOf } from './editorh
 import { hubApi, login } from './linkhelpers.ts';
 import type { Pixels } from './png.ts';
 import { CONVERTER_VERSION } from '../packages/pptx-scene/src/version.ts';
+import { webgpuLaunch } from './chromiumargs.ts';
 import { EMBEDDED_FONT, embeddedFontDeck, pictureTextDeck, WORDART, wordArtDeck } from './pptxdecks.ts';
 import { portOf } from './ports.ts';
 import {
@@ -31,6 +32,9 @@ import {
  * ('pptx-text').
  */
 const PORT = portOf('pptx-text');
+// Audience composites with WebGPU through SwiftShader: the browser keeps the GL switches the WebGPU canvas needs
+// (chromiumargs.ts `webgpuLaunch`), as CI's does.
+test.use({ launchOptions: webgpuLaunch() });
 const OUT = 'test-results/pptx-text';
 /** The I's stem is within this of black in every channel (it was the white ground before). */
 const BLACK_TOL = 40;
@@ -185,6 +189,11 @@ test('picture-filled text imported in the browser and by the hub draws its lette
       expect(box.y1 - box.y0, name).toBeGreaterThan(200);
       expect(red, `${name}: the dark red outline is drawn`).toBeGreaterThan(1000);
     }
+    // Composited by WebGPU, not by Canvas 2D after a lost device: still WebGPU and no device lost meanwhile (a poll
+    // that read 'webgpu' before the first frame was presented passed even when every device was lost after it).
+    const after = await telemetryOf(w);
+    expect(after.compositor).toBe('webgpu');
+    expect(after.gpuLost ?? 0).toBe(0);
   } finally {
     hub.kill();
   }

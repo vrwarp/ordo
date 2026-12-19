@@ -88,7 +88,24 @@ const ruleCases: Record<string, ProbeCase> = {
   deflateInflateOne: { preset: 'textDeflateInflate', w: 360, h: 240, text: 'WordArt Ag', sizePx: SIZE_PX },
 };
 
+/** C3 X2: the stroke case, one 'H' outlined 4 px with no fill on Wave 1, stretched across a wide box. */
+const STROKE_PX = 4;
+const strokeCase: ProbeCase = {
+  preset: 'textWave1',
+  w: 600,
+  h: 240,
+  text: 'H',
+  sizePx: SIZE_PX,
+  outlinePx: STROKE_PX,
+  fillAlpha: 0,
+  runs: true,
+};
+
 let results: Map<string, ProbeResult>;
+/** C3 X2: the same cases drawn with the outline path on (`makeWarpPainter({ outline: true })`, injected). */
+let outlined: Map<string, ProbeResult>;
+let strokeSliced: ProbeResult;
+let strokeOutlined: ProbeResult;
 const keyOf = (c: ProbeCase) => `${c.w}x${c.h} ${c.preset}`;
 const at = (box: string, preset: string): ProbeResult => results.get(`${box} ${preset}`)!;
 const rule = (k: string): ProbeResult => results.get(`rule ${k}`)!;
@@ -138,19 +155,32 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
         page.on('pageerror', (e) => errors.push(e.message));
         await page.setContent('<!doctype html><html><body></body></html>');
         await page.addScriptTag({ content: built.outputFiles[0]!.text });
-        const all = [...probeCases, ...Object.values(ruleCases)];
-        const out = await page.evaluate(
-          ([font, cases]) =>
-            (
-              window as unknown as { __warpProbe: (f: string, c: ProbeCase[]) => Promise<ProbeResult[]> }
-            ).__warpProbe(font, cases),
-          [readFileSync(FONT).toString('base64'), all] as const,
-        );
+        const all = [...probeCases, ...Object.values(ruleCases), strokeCase];
+        const run = (outline: boolean) =>
+          page.evaluate(
+            ([font, cases, on]) =>
+              (
+                window as unknown as {
+                  __warpProbe: (f: string, c: ProbeCase[], o: boolean) => Promise<ProbeResult[]>;
+                }
+              ).__warpProbe(font, cases, on),
+            [readFileSync(FONT).toString('base64'), all, outline] as const,
+          );
+        const out = await run(false);
+        const outOn = await run(true);
         expect(errors).toEqual([]);
         results = new Map();
-        for (const [i, c] of probeCases.entries()) results.set(keyOf(c), out[i]!);
-        for (const [i, k] of Object.keys(ruleCases).entries())
+        outlined = new Map();
+        for (const [i, c] of probeCases.entries()) {
+          results.set(keyOf(c), out[i]!);
+          outlined.set(keyOf(c), outOn[i]!);
+        }
+        for (const [i, k] of Object.keys(ruleCases).entries()) {
           results.set(`rule ${k}`, out[probeCases.length + i]!);
+          outlined.set(`rule ${k}`, outOn[probeCases.length + i]!);
+        }
+        strokeSliced = out[all.length - 1]!;
+        strokeOutlined = outOn[all.length - 1]!;
       } finally {
         await browser.close();
       }
@@ -256,6 +286,92 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
       const one = ruleCases.deflateInflateOne!;
       const h1 = areaHull(one.preset, one.w, one.h, 1);
       expect(rowInk(rule('deflateInflateOne'), (h1[1] + h1[3]) / 2, h1[3])).toBeNull();
+    });
+
+    // ── C3 X2 (B3a-c1): the outline path, injected on ─────────────────────────────────────────────────────────────
+    // The measured rows' own ratchet (each at most its px) is the test above, which draws with the painter as shipped:
+    // it judges the outline path the day WARP_OUTLINE_ON is turned on. Here: no new exception with outlines.
+    it('C3 X2: with outlines, no warp differs from LibreOffice past tolerance + 6 px but the measured ones', () => {
+      const over: Record<string, number> = {};
+      const report: Record<string, [number, number]> = {};
+      for (const n of names) {
+        if (n in WARP_EXCEPTIONS) continue;
+        let worst = 0;
+        let before = 0;
+        for (const b of WARP_BOXES) {
+          worst = Math.max(worst, delta(outlined.get(`${b.key} ${n}`)!.ink!, baseline.ink[b.key]![n]!));
+          before = Math.max(before, delta(at(b.key, n).ink!, baseline.ink[b.key]![n]!));
+        }
+        if (worst > LO_TOL) over[n] = worst;
+        if (n in MEASURED) report[n] = [before, worst];
+      }
+      console.log(`C3 X2 measured rows, sliced vs outlined worst px: ${JSON.stringify(report)}`);
+      for (const [n, px] of Object.entries(over))
+        expect(n in MEASURED, `${n} differs by ${px} px with outlines`).toBe(true);
+    });
+
+    it('C3 X2: with outlines, the ink of every two-arc warp stays inside its hull and Plain Text fills its box', () => {
+      for (const b of WARP_BOXES) {
+        const plain = outlined.get(`${b.key} textPlain`)!.ink!;
+        expect(delta(plain, [0, 0, b.w, b.h]), `textPlain ${b.key} ${plain}`).toBeLessThanOrEqual(TOL);
+        for (const n of names) {
+          if (warpArcs(n, b.w, b.h)!.mode === 'path') continue;
+          const ink = outlined.get(`${b.key} ${n}`)!.ink!;
+          const hull = hullAt(n, b.w, b.h);
+          const out =
+            Math.round(
+              Math.max(hull[0] - ink[0], hull[1] - ink[1], ink[2] - hull[2], ink[3] - hull[3]) * 1e6,
+            ) / 1e6;
+          expect(out, `${n} ${b.key}: ink ${ink} hull ${hull.map(Math.round)}`).toBeLessThanOrEqual(TOL);
+        }
+      }
+    });
+
+    it('C3 X2 deepen: with outlines, a path warp’s glyphs bend along the path, standing on it as the turned glyphs do', () => {
+      for (const b of WARP_BOXES) {
+        for (const n of ['textArchUp', 'textButton', 'textCircle']) {
+          const ink = outlined.get(`${b.key} ${n}`)!.ink!;
+          const top = areaHull(n, b.w, b.h, 0)[1];
+          expect(ink[1], `${n} ${b.key} top`).toBeGreaterThanOrEqual(top - ASC_PX - TOL);
+          expect(ink[1], `${n} ${b.key} top`).toBeLessThanOrEqual(top - XH_PX + TOL);
+        }
+        const down = outlined.get(`${b.key} textArchDown`)!.ink!;
+        const hull = hullAt('textArchDown', b.w, b.h);
+        expect(down[3], `textArchDown ${b.key} bottom`).toBeGreaterThanOrEqual(hull[3] - TOL);
+        expect(down[3], `textArchDown ${b.key} bottom`).toBeLessThanOrEqual(hull[3] + DESC_PX);
+        // One line in the first area: Button's ink is Arch Up's.
+        expect(
+          delta(outlined.get(`${b.key} textButton`)!.ink!, outlined.get(`${b.key} textArchUp`)!.ink!),
+          b.key,
+        ).toBeLessThanOrEqual(1);
+        // Bent, a glyph reaches at most a line's height (ascent and descent) from its path: no point runs away where
+        // the path turns steeply (the ends of an arch, where a glyph's top spreads outward along the path's normal).
+        for (const n of ['textArchUp', 'textArchDown', 'textCircle', 'textButton']) {
+          const ink = outlined.get(`${b.key} ${n}`)!.ink!;
+          const h = hullAt(n, b.w, b.h);
+          const reach = ASC_PX + DESC_PX + TOL;
+          const out = Math.max(h[0] - ink[0], h[1] - ink[1], ink[2] - h[2], ink[3] - h[3]);
+          expect(out, `${n} ${b.key}: ink ${ink} hull ${h.map(Math.round)}`).toBeLessThanOrEqual(reach);
+        }
+      }
+    });
+
+    it("C3 X2: the outline stroke follows the warp at its width: a stretched 'H' stem's stroke is as wide at its top as at its bottom", () => {
+      // The first ink run of a row: the stroke along the left stem's left edge.
+      const firstRun = (r: ProbeResult, y: number): number => {
+        const run = r.runs?.[Math.round(y) + MARGIN]?.[0];
+        return run ? run[1] - run[0] : Number.NaN;
+      };
+      const ys = [0.3, 0.5, 0.7].map((f) => {
+        const ink = strokeOutlined.ink!;
+        return ink[1] + (ink[3] - ink[1]) * f;
+      });
+      const on = ys.map((y) => firstRun(strokeOutlined, y));
+      const off = ys.map((y) => firstRun(strokeSliced, y));
+      console.log(`C3 X2 stroke widths at 30/50/70 % (outlined vs sliced): ${on} vs ${off}`);
+      // The text outline is stroked twice its width, half under the fill (text/paint.ts); plus a pixel of anti-aliasing.
+      for (const w of on) expect(Math.abs(w - 2 * STROKE_PX), `${on}`).toBeLessThanOrEqual(2);
+      expect(Math.max(...on) - Math.min(...on)).toBeLessThanOrEqual(1);
     });
 
     it('stretches each line across the whole width, a short line as the long one (per-line stretch)', () => {

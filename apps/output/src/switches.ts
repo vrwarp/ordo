@@ -1,3 +1,4 @@
+import { PREPARE_AWAY_ON } from '@ordo/domain/prepareAway.ts';
 import type { DrawingSwitches } from '@ordo/renderer';
 import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './picture-contract.ts';
 
@@ -12,11 +13,19 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - `?effects=base`: effects and decorations drawn as 62a1c3a drew them (wave r2b's effect units off; C6);
  * - `?frame=off`: a slide past a count (more than 200 shapes, more than 16 pictures) is drawn cut as before the
  *   underlay frame (design/14 "The underlay frame"); `?effects=base` implies it;
+ * - `?arm=wait` (track G, `GO_ARM_STANDIN`): the GO path of 0.14.0: a cold armed slide sends nothing before its
+ *   units, the render stacks let an armed newcomer go while the GO's content waits for its flip, and the link draws
+ *   the GOed slide's late parts in at once; any other value is refused (and named in the console);
  * - test mode only, `?unitTurnMs=N`: each turn of unit making is followed by an N ms wait (1-5000), so the e2e
  *   can make units slow; refused (and said in the console) outside test mode;
  * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
  *   with no slide picture, probe, fallback job or give-up timer (the base path); only the value `off` is the
- *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`.
+ *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`;
+ * - test mode only, `?prepare=away` / `?prepare=in` (track H, H2): large picture targets prepared in the prepare
+ *   worker, or on the asset thread, whatever `PREPARE_AWAY_ON` says; refused outside test mode.
+ * - test mode only, `?bent=held|direct` (C2 track M): the asset worker's live jobs hold their heavy bent texts'
+ *   pictures themselves, or not, whatever `LIVE_BENT_PICTURES_ON` says (the e2e of the switch's on path while the
+ *   Draft keeps it off); refused outside test mode.
  */
 
 /**
@@ -55,11 +64,19 @@ export type OutputSwitches = {
   picture: PictureSwitch;
   /** `?h=` in test mode (arm H's toggles); absent: the shipping behaviour. */
   armH?: ArmHSwitches;
+  /** Track H (H2): large picture targets prepared in the prepare worker (`PREPARE_AWAY_ON`, `?prepare=` in test mode). */
+  prepareAway: boolean;
   /** Switches this window would not take (test-mode ones outside test mode). */
   refused: string[];
+  /** Switches given a value they do not take (`name=value`, the value cut to 32 characters): ignored. */
+  refusedValues: string[];
 };
 
-export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwitches {
+export function outputSwitches(
+  q: URLSearchParams,
+  testMode: boolean,
+  prepareAwayOn: boolean = PREPARE_AWAY_ON,
+): OutputSwitches {
   const drawing: DrawingSwitches = {};
   const late = q.get('late');
   if (late === 'next' || late === 'fade') drawing.late = late;
@@ -67,6 +84,10 @@ export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwi
   if (q.get('effects') === 'base') drawing.effects = 'base';
   if (q.get('frame') === 'off') drawing.frame = 'off';
   const refused: string[] = [];
+  const refusedValues: string[] = [];
+  const arm = q.get('arm');
+  if (arm === 'wait') drawing.arm = 'wait';
+  else if (arm !== null) refusedValues.push(`arm=${arm.slice(0, 32)}`);
   const turn = q.get('unitTurnMs');
   if (turn !== null) {
     if (!testMode) refused.push('unitTurnMs');
@@ -74,6 +95,11 @@ export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwi
       const ms = Number(turn);
       if (Number.isFinite(ms) && ms > 0) drawing.unitTurnMs = Math.min(5000, Math.round(ms));
     }
+  }
+  const bent = q.get('bent');
+  if (bent === 'held' || bent === 'direct') {
+    if (testMode) drawing.liveBent = bent === 'held';
+    else refused.push('bent');
   }
   let picture: PictureSwitch = 'on';
   if (pictureSwitch(q.get(PICTURE_SWITCH_PARAM)) === 'off') {
@@ -84,13 +110,21 @@ export function outputSwitches(q: URLSearchParams, testMode: boolean): OutputSwi
   let armH: ArmHSwitches | undefined;
   if (h.bad || (h.armH && !testMode)) refused.push('h');
   else armH = h.armH;
+  let prepareAway = prepareAwayOn;
+  const prep = q.get('prepare');
+  if (prep !== null) {
+    if (testMode && (prep === 'away' || prep === 'in')) prepareAway = prep === 'away';
+    else refused.push('prepare');
+  }
   return {
     forceCanvas2d: q.get('renderer') === '2d',
     allowFallbackAdapter: q.get('renderer') === 'webgpu',
     drawing,
     picture,
     ...(armH ? { armH } : {}),
+    prepareAway,
     refused,
+    refusedValues,
   };
 }
 

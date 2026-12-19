@@ -11,7 +11,7 @@ import {
   buildDeck,
   CHART_CONTENT_TYPE,
   chartFrame,
-  chartXml,
+  chart3dXml,
   para,
   run,
   sp,
@@ -43,7 +43,12 @@ async function deckZip(): Promise<Buffer> {
       },
     ],
   });
-  withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
+  withPart(
+    parts,
+    'ppt/charts/chart1.xml',
+    /* a 3-D chart: residual whatever CHART_ON (track K) */ chart3dXml(),
+    CHART_CONTENT_TYPE,
+  );
   const z = new JSZip();
   for (const [k, v] of parts) z.file(k, v);
   return z.generateAsync({ type: 'nodebuffer' });

@@ -321,7 +321,7 @@ function pictureReach(ctx: Ctx2D, c: TextObject, opts?: RichLayoutOptions): Reac
   if (!painter.pictured) return undefined;
   const env = currentFontEnv();
   const l = layoutRich(measurerFor(ctx), c, env, opts);
-  const plan = painter.plan?.(c, l) ?? paintPlan(c, l);
+  const plan = painter.plan?.(c, l, env) ?? paintPlan(c, l);
   const b = paintedReach(ctx, c, plan, env, (p) => paintRich(p, c, l, 1, env, { painter, pictures: false }));
   if (b === undefined) return undefined;
   return b ? { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 } : EMPTY;

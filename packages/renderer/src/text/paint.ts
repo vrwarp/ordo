@@ -159,8 +159,11 @@ export type RectPass = 'lineMask' | 'highlight' | 'shadow' | 'decoration';
  */
 export interface GlyphPainter {
   readonly kind: 'plain' | 'upright' | 'warp';
-  /** The plan to paint for `o` laid out as `l` (default `paintPlan(o, l)`): a warp lays text out its way. */
-  plan?(o: TextObject, l: RichLayout): PaintPlan;
+  /**
+   * The plan to paint for `o` laid out as `l` (default `paintPlan(o, l)`): a warp lays text out its way. `env` is the
+   * font environment the layout was made in (C3 X2b: the warp painter's glyph outlines come from it).
+   */
+  plan?(o: TextObject, l: RichLayout, env?: FontEnv): PaintPlan;
   /** A glyph run's text: stroked in the 'outline' pass, filled in every other. */
   glyphs(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass): void;
   /** A line mask's strap, a highlight, an underline or a strike, filled. */
@@ -175,6 +178,12 @@ export interface GlyphPainter {
    * 1:1 after): the warp painter's bent objects, whose draw costs many times plain text's.
    */
   pictured?(plan: PaintPlan): boolean;
+  /**
+   * What a picture of `plan`'s object is keyed by besides what it draws (C3 X2b): how the painter would draw it now
+   * (the warp painter: which of its fonts had their glyph outlines settled), so a picture drawn one way never serves a
+   * draw the other way. '' when the painter draws one way only.
+   */
+  variant?(plan: PaintPlan): string;
 }
 
 export { aheadOf, picturesAhead } from './pictures.ts';
@@ -371,7 +380,7 @@ export function paintRich(
   const chosen = hooks?.painter ?? glyphPainterFor(o);
   const painter = hooks?.devicePixels && chosen === PLAIN_PAINTER ? DEVICE_PIXEL_PAINTER : chosen;
   const target = hooks?.target ?? faceTargetFor(o);
-  const plan = painter.plan?.(o, l) ?? paintPlan(o, l);
+  const plan = painter.plan?.(o, l, env) ?? paintPlan(o, l);
   const paint = (ctx: Ctx2D) => {
     ctx.save();
     ctx.globalAlpha = num(o.opacity, 0, 1, 1);
@@ -435,7 +444,7 @@ export function paintRich(
     hooks?.pictures !== false &&
     target === DIRECT_TARGET &&
     painter.pictured?.(plan) &&
-    drawPictured(ctx, o, plan, env, scale, paint)
+    drawPictured(ctx, o, plan, env, scale, paint, painter.variant?.(plan) ?? '')
   )
     return;
   if (aheadOf(ctx)) return;

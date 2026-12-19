@@ -96,6 +96,8 @@ jobs:
     # runner's plain headless shell would keep it and draw every 2D frame in SwiftShader's GPU process. The set-up
     # takes 3 to 34 minutes (ci.yml).
     timeout-minutes: 120
+    # C2 track M: the 4K stress entry (`stress`) is a gate since C2's deepen round 1 (Deepen G1, after three green local
+    # arm N 3840 runs with LIVE_BENT_PICTURES_ON): its failure fails the run, as the plain entries' do.
     strategy:
       fail-fast: false
       matrix:
@@ -108,6 +110,14 @@ jobs:
           - hub: no-lo
             spec: e2e/prerender.spec.ts
             cpus: ""
+          # C2 track M (spec-M §7): the 4K stress set, arm N 3840 with moving slides, WordArt live sets and shared
+          # picture files, and arms J and K 3840 moving (their timing report-only, O32), on two CPUs. A gate (see
+          # above); arm N's memory is judged at O34's 950 MB as in the plain set.
+          - hub: no-lo-4k-stress
+            spec: e2e/prerender.spec.ts
+            cpus: "0,1"
+            grep: "arm N 3840: |arm J 3840: |arm K 3840: "
+            stress: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -129,7 +139,7 @@ jobs:
         shell: bash
         run: |
           nproc
-          pnpm e2e --list --project=chromium --grep '@nightly(\s|$)' ${{ matrix.spec }} | tee nightly-list.txt
+          pnpm e2e --list --project=chromium --grep '${{ matrix.grep || '@nightly(\s|$)' }}' ${{ matrix.spec }} | tee nightly-list.txt
           grep -Eq '^Total: [1-9][0-9]* tests? in' nightly-list.txt
       # ORDO_CI is unset on purpose: the config's retries (1 under ORDO_CI) never apply here; --retries=0 says so too.
       # --forbid-only: a test.only left in the file would run one arm and report green.
@@ -137,11 +147,21 @@ jobs:
         shell: bash
         run: |
           if [ -n "${{ matrix.cpus }}" ]; then PIN="taskset -c ${{ matrix.cpus }}"; else PIN=""; fi
-          $PIN pnpm e2e --project=chromium --grep '@nightly(\s|$)' --retries=0 --forbid-only --reporter=list,json,html ${{ matrix.spec }} 2>&1 | tee nightly-${{ matrix.hub }}.log
+          $PIN pnpm e2e --project=chromium --grep '${{ matrix.grep || '@nightly(\s|$)' }}' --retries=0 --forbid-only --reporter=list,json,html ${{ matrix.spec }} 2>&1 | tee nightly-${{ matrix.hub }}.log
           exit "${PIPESTATUS[0]}"
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/nightly-${{ matrix.hub }}.json
           PLAYWRIGHT_HTML_OPEN: never
+          # The 4K stress entry only (empty elsewhere: the arms' decks as before).
+          ARMS_MOVING: ${{ matrix.stress }}
+          ARMS_WORDART: ${{ matrix.stress }}
+          ARMS_SHARED: ${{ matrix.stress }}
+      # The 4K stress entry's figures in the run's summary (memory, picture turns, asset detail lines).
+      - name: 4K stress figures
+        if: always() && matrix.stress == '1'
+        shell: bash
+        run: |
+          grep -hE 'memory|picture job turns|asset detail|O11 arm' nightly-${{ matrix.hub }}.log | head -60 >> "$GITHUB_STEP_SUMMARY" || true
       # A skipped arm (no LibreOffice, no WebGPU) is not a passed arm: listed, ran once and passed, all three.
       - name: Every listed arm ran and passed
         if: always()

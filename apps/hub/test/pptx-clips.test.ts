@@ -25,7 +25,7 @@ import {
   CHART_CONTENT_TYPE,
   CLRMAP_OVR,
   chartFrame,
-  chartXml,
+  chart3dXml,
   clipRels,
   imageRel,
   type MediaTimingSpec,
@@ -432,7 +432,12 @@ describe('pptx-native: clips and the LibreOffice follow-up', () => {
       ],
       { 'other.wmv': 'order.wmv', 'other.mp3': 'order.mp3' },
     );
-    withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
+    withPart(
+      parts,
+      'ppt/charts/chart1.xml',
+      /* a 3-D chart: residual whatever CHART_ON (track K) */ chart3dXml(),
+      CHART_CONTENT_TYPE,
+    );
     const { result, p } = await importDeck(parts, 'Ordered.pptx');
     expect(result.loJobId).toBeDefined();
     const lo = hub.jobs.get(result.loJobId!);

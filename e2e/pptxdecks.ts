@@ -6,6 +6,9 @@ import pptxgen from 'pptxgenjs';
 import {
   body,
   buildDeck,
+  CHART_CONTENT_TYPE,
+  chartFrame,
+  chartXml,
   CLRMAP_OVR,
   clipRels,
   custGeom,
@@ -29,6 +32,7 @@ import {
   tc,
   timingXml,
   type MediaTimingSpec,
+  withPart,
   xfrm,
 } from '../packages/pptx-scene/src/test-util.ts';
 import { zipDeclared } from '../packages/importers/src/zip-declared.test-util.ts';
@@ -904,6 +908,43 @@ export function pictureFxDeck(dir: string): string {
   );
 }
 
+// ---- the picture shadow deck (C3 X1) ---------------------------------------------------------------------
+
+/**
+ * C3 X1 (B5-c1): one slide on white with one solid 0x3366aa picture of 6 x 3 in (900 x 450 logical px at (480, 90))
+ * carrying a plain outer shadow (black, alpha 50 %, 12 pt at 45 degrees, blur 6 pt, not turned with the shape) and a
+ * soft edge of 12 pt.
+ */
+export const PICTURE_SHADOW = {
+  box: { x: 480, y: 90, w: 900, h: 450 },
+  color: [0x33, 0x66, 0xaa] as [number, number, number],
+} as const;
+
+/** The picture shadow deck (see `PICTURE_SHADOW`), zipped into `dir`. */
+export function pictureShadowDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const EMU = 6_350;
+  const b = PICTURE_SHADOW.box;
+  const effects =
+    '<a:effectLst><a:outerShdw blurRad="76200" dist="152400" dir="2700000" algn="tl" rotWithShape="0">' +
+    '<a:srgbClr val="000000"><a:alpha val="50000"/></a:srgbClr></a:outerShdw><a:softEdge rad="152400"/></a:effectLst>';
+  const photo = pic({
+    id: 2,
+    x: b.x * EMU,
+    y: b.y * EMU,
+    cx: b.w * EMU,
+    cy: b.h * EMU,
+    rId: 'rIdSh',
+  }).replace('</a:prstGeom></p:spPr>', `</a:prstGeom>${effects}</p:spPr>`);
+  return zip(
+    buildDeck({
+      slides: [{ bg: solidBg('FFFFFF'), shapes: photo, rels: [imageRel('rIdSh', 'sh.png')] }],
+      media: { 'ppt/media/sh.png': solidPng(64, 32, PICTURE_SHADOW.color) },
+    }),
+    join(dir, 'PictureShadow.pptx'),
+  );
+}
+
 // ---- the crowded deck (M9 decorations, decor-render) ----------------------------------------------------
 
 /** The crowded deck's grid: 230 squares in 10 rows of 23 under a title band, in logical px (1920 x 1080). */
@@ -1603,4 +1644,97 @@ export function embeddedFontDeck(dir: string): string {
   );
   parts.set('ppt/fonts/font1.fntdata', eotOf(new Uint8Array(readFileSync(e.file)), e.family));
   return zip(parts, join(dir, 'Embedded font.pptx'));
+}
+
+/**
+ * C4 (track B): one slide on white with a 2×2 table whose cells wrap the same words in the deck's embedded face
+ * (`EMBEDDED_FONT.family`, DejaVu Sans Mono wrapped as EOT in `ppt/fonts/font1.fntdata`, listed in
+ * `p:embeddedFontLst`). Monospace and the default face wrap the cells to different row heights, so a parse that
+ * measured without the face stores another table: the browser's parse must decode the face to match the hub's.
+ */
+export function embeddedTableDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const e = EMBEDDED_FONT;
+  const words = 'iiii mmmm iiii mmmm iiii mmmm iiii mmmm iiii mmmm iiii';
+  const cell = () =>
+    tc(words, { rPr: 'sz="2400"', rPrChildren: `${solid('000000')}<a:latin typeface="${e.family}"/>` });
+  const parts = buildDeck({
+    slides: [
+      {
+        bg: solidBg('FFFFFF'),
+        shapes: tableFrame({
+          id: 4,
+          x: 1 * IN,
+          y: 1 * IN,
+          cols: [5 * IN, 5 * IN],
+          rows: [
+            { h: IN / 2, cells: [cell(), cell()] },
+            { h: IN / 2, cells: [cell(), cell()] },
+          ],
+        }),
+      },
+    ],
+  });
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const edit = (k: string, f: (s: string) => string) => parts.set(k, enc.encode(f(dec.decode(parts.get(k)))));
+  edit('ppt/presentation.xml', (x) =>
+    x.replace(
+      /(<p:sldSz)/,
+      `<p:embeddedFontLst><p:embeddedFont><p:font typeface="${e.family}"/><p:regular r:id="rId900"/></p:embeddedFont></p:embeddedFontLst>$1`,
+    ),
+  );
+  edit('ppt/_rels/presentation.xml.rels', (x) =>
+    x.replace(
+      '</Relationships>',
+      `<Relationship Id="rId900" Type="${NS_R}/font" Target="fonts/font1.fntdata"/></Relationships>`,
+    ),
+  );
+  edit('[Content_Types].xml', (x) =>
+    x.replace('</Types>', '<Default Extension="fntdata" ContentType="application/x-fontdata"/></Types>'),
+  );
+  parts.set('ppt/fonts/font1.fntdata', eotOf(new Uint8Array(readFileSync(e.file)), e.family));
+  return zip(parts, join(dir, 'Embedded table.pptx'));
+}
+
+// ---- the chart deck (track K, 0.15.0) --------------------------------------------------------------------------
+
+/**
+ * Track K: one slide on white with one column chart of three red (0xC00000) bars, values 3, 5 and 2, both axes
+ * deleted, no title or legend, cached values only (`chartXml` of the converter's tests), in a 960 x 720 logical px
+ * frame at (480, 180). Drawn by ordo, the middle bar (the tallest, 5 of a 0..5 axis) covers the slide's centre
+ * (960, 540); without charts the frame is LibreOffice's art (or left out on a hub without LibreOffice).
+ */
+export const CHART_DECK = {
+  box: { x: 480, y: 180, w: 960, h: 720 },
+  values: [3, 5, 2],
+  color: [0xc0, 0x00, 0x00] as [number, number, number],
+  /** A point inside the middle bar (the slide's centre), and one beside the bars (white). */
+  inBar: { x: 960, y: 540 },
+  beside: { x: 300, y: 540 },
+} as const;
+
+/** The chart deck (see `CHART_DECK`), zipped into `dir`. */
+export function chartDeck(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const EMU = 6_350;
+  const b = CHART_DECK.box;
+  const parts = buildDeck({
+    slides: [
+      {
+        bg: solidBg('FFFFFF'),
+        rels: [{ id: 'rIdChart', type: 'chart', target: '../charts/chart1.xml' }],
+        shapes: chartFrame({
+          id: 4,
+          x: b.x * EMU,
+          y: b.y * EMU,
+          cx: b.w * EMU,
+          cy: b.h * EMU,
+          rId: 'rIdChart',
+        }),
+      },
+    ],
+  });
+  withPart(parts, 'ppt/charts/chart1.xml', chartXml([...CHART_DECK.values], 'C00000'), CHART_CONTENT_TYPE);
+  return zip(parts, join(dir, 'Chart.pptx'));
 }

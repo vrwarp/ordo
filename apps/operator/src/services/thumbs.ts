@@ -327,6 +327,11 @@ export function slideImages(slide: Slide, media: (id: string) => Media | undefin
   return out;
 }
 
+/** How long `useThumb` waits before drawing a new thumbnail: `settleMs` while one is shown, else at once. */
+export function thumbDelay(shown: boolean, settleMs: number | undefined): number {
+  return shown && settleMs !== undefined && Number.isFinite(settleMs) && settleMs > 0 ? settleMs : 0;
+}
+
 /** React hook: a thumbnail URL for a slide once `visible` is true. */
 export function useThumb(
   slide: Slide | undefined,
@@ -338,6 +343,12 @@ export function useThumb(
     width?: number;
     /** The slide's presentation: drawn with its deck-embedded faces when it has some (B3). */
     presentationId?: string;
+    /**
+     * With a thumbnail shown, wait until the slide has not changed for this long before drawing the new one (the
+     * editor's slide list while a slider is dragged or a chart's grid typed in: one thumbnail when the edit rests,
+     * not one a frame; §4.10, d2-UX). The first thumbnail is drawn at once.
+     */
+    settleMs?: number;
   },
   visible: boolean,
 ): string | undefined {
@@ -366,11 +377,16 @@ export function useThumb(
       return;
     }
     let alive = true;
-    void thumbs.get(job).then((u) => {
-      if (alive && u) setUrl(u);
-    });
+    const draw = () =>
+      void thumbs.get(job).then((u) => {
+        if (alive && u) setUrl(u);
+      });
+    const wait = thumbDelay(!!url, opts.settleMs);
+    const timer = wait > 0 ? setTimeout(draw, wait) : undefined;
+    if (!timer) draw();
     return () => {
       alive = false;
+      if (timer) clearTimeout(timer);
     };
   }, [key, visible]);
   return url;

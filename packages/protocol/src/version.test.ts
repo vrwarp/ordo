@@ -119,8 +119,12 @@ import { APP_VERSION } from './index.ts';
 // shapes with picture reflection and inner shadow), that pull request's one bump, its last commit. A tab still
 // running 0.13.0 from its cache reloads on the hub's bye version rather than go on without the composite form,
 // prerender.moving or the four new optional fields above. The digest is unchanged (it leaves the APP_VERSION line out).
+// 0.15.0 for C1-C4, the editor tools and charts (ADR 0018 Addenda G and H, "As built: 0.15.0"), that pull request's one
+// bump, its last commit. No shared source changed (charts use the existing ShapeObject.chart); a tab still running
+// 0.14.0 from its cache reloads on the hub's bye version rather than go on without 0.15.0's drawers, the prepare
+// worker or the key rows' new switch marks. The digest is unchanged (it leaves the APP_VERSION line out).
 const RECORDED = {
-  version: '0.14.0',
+  version: '0.15.0',
   digest: '8f0f00774e03e1726252775961b28a4a4f6dd32e56d3cd6a0e44df1f79a55ec1',
 };
 

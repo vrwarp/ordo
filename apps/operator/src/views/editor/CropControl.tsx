@@ -1,7 +1,7 @@
 import { fileUrl } from '@ordo/client';
 import type { ImageCrop, ImageObject, Media, SlideObject } from '@ordo/domain';
 import type Konva from 'konva';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Group, Rect, Shape } from 'react-konva';
 import { create } from 'zustand';
 import { NumberField } from '../../components/fields.tsx';
@@ -25,6 +25,9 @@ import {
   withVisualSide,
 } from './cropGeometry.ts';
 import { useEditor } from './editorStore.ts';
+import { useEditorTools } from './editorTools.ts';
+import { writeObject } from './objectWrite.ts';
+import { CropToShapeButton } from './editorParts.tsx';
 import { coverCrop, type PictureFlip, type PictureMask, ROUND_ADJ_MAX, roundCorner } from './ops/pictures.ts';
 
 /**
@@ -51,12 +54,28 @@ export function CropControl(props: { o: ImageObject; readOnly: boolean }) {
   const { o } = props;
   const media = useLibrary((s) => s.data.media.find((m) => m.id === o.mediaId));
   const cropping = useCropMode((s) => s.objectId === o.id);
+  // Track S (§3.2): Crop to shape (any closed preset) replaces the two-mask choice, and the flips live in
+  // Arrange (Position and size), so this control shows neither.
+  const shapes = useEditorTools().shapes;
+  const off = props.readOnly || !!o.locked;
   return (
     <CropControlView
       o={o}
       readOnly={props.readOnly}
       size={media}
       cropping={cropping}
+      cropToShape={
+        shapes && !o.play ? (
+          <CropToShapeButton
+            o={o}
+            disabled={off}
+            write={(fn) => {
+              if (!off) writeObject(useEditor.getState().slideId ?? '', o.id, fn);
+            }}
+          />
+        ) : undefined
+      }
+      flipsElsewhere={shapes}
       onCrop={(crop) => cropPicture(o.id, crop)}
       onMask={(mask) => maskPicture(o.id, mask)}
       onFlip={(flip) => flipPicture(o.id, flip)}
@@ -97,6 +116,10 @@ export function CropControlView(props: {
   onMask: (mask: PictureMask | undefined) => void;
   onFlip: (flip: PictureFlip) => void;
   onCropMode: (on: boolean) => void;
+  /** Track S: Crop to shape in place of the Mask choice (the corner size of a rounded mask stays). */
+  cropToShape?: ReactNode;
+  /** Track S: the flips are in Arrange, not here. */
+  flipsElsewhere?: boolean;
 }) {
   const { o, size } = props;
   const off = props.readOnly || !!o.locked;
@@ -175,21 +198,23 @@ export function CropControlView(props: {
         <legend className="small" style={LEGEND}>
           Mask
         </legend>
-        <div className="row wrap" role="radiogroup" aria-label="Mask">
-          {MASKS.map((m) => (
-            <label key={m.value} className="check">
-              <input
-                type="radio"
-                name={`${name}-mask`}
-                value={m.value}
-                checked={mask === m.value}
-                disabled={off}
-                onChange={() => props.onMask(m.value === 'none' ? undefined : { preset: m.value })}
-              />
-              <span>{m.label}</span>
-            </label>
-          ))}
-        </div>
+        {props.cropToShape ?? (
+          <div className="row wrap" role="radiogroup" aria-label="Mask">
+            {MASKS.map((m) => (
+              <label key={m.value} className="check">
+                <input
+                  type="radio"
+                  name={`${name}-mask`}
+                  value={m.value}
+                  checked={mask === m.value}
+                  disabled={off}
+                  onChange={() => props.onMask(m.value === 'none' ? undefined : { preset: m.value })}
+                />
+                <span>{m.label}</span>
+              </label>
+            ))}
+          </div>
+        )}
         {corner !== undefined && (
           <NumberField
             label="Corner size"
@@ -204,26 +229,28 @@ export function CropControlView(props: {
           />
         )}
       </fieldset>
-      <div className="row wrap" role="group" aria-label="Flip">
-        <button
-          type="button"
-          className={o.flipH ? 'small on' : 'small'}
-          aria-pressed={!!o.flipH}
-          disabled={off}
-          onClick={() => props.onFlip({ flipH: !o.flipH })}
-        >
-          Flip horizontal
-        </button>
-        <button
-          type="button"
-          className={o.flipV ? 'small on' : 'small'}
-          aria-pressed={!!o.flipV}
-          disabled={off}
-          onClick={() => props.onFlip({ flipV: !o.flipV })}
-        >
-          Flip vertical
-        </button>
-      </div>
+      {!props.flipsElsewhere && (
+        <div className="row wrap" role="group" aria-label="Flip">
+          <button
+            type="button"
+            className={o.flipH ? 'small on' : 'small'}
+            aria-pressed={!!o.flipH}
+            disabled={off}
+            onClick={() => props.onFlip({ flipH: !o.flipH })}
+          >
+            Flip horizontal
+          </button>
+          <button
+            type="button"
+            className={o.flipV ? 'small on' : 'small'}
+            aria-pressed={!!o.flipV}
+            disabled={off}
+            onClick={() => props.onFlip({ flipV: !o.flipV })}
+          >
+            Flip vertical
+          </button>
+        </div>
+      )}
     </div>
   );
 }

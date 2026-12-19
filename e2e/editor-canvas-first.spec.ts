@@ -404,7 +404,8 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
   await page.getByRole('menuitem', { name: 'Shadow' }).click();
   await expect.poll(async () => !!lyricOf(await draft(), 0).lyric.style?.shadow).toBe(true);
 
-  // Slide 2: Soft Shadow from the drawer's readability cards.
+  // Slide 2: Soft shadow from the drawer. With track W's switch on (WORDART_EDIT_ON), the Text look section's Style row
+  // stands in place of the 0.14.0 readability cards, its tile named 'Soft shadow' (textLooks.ts).
   await page.locator('.ed-slide').nth(1).click();
   await frames(page);
   const two = lyricOf(await draft(), 1);
@@ -413,12 +414,19 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
     expect((await editorState(page)).objectId).toBe(two.lyric.id);
   }).toPass({ timeout: 15_000 });
   await page.getByRole('button', { name: 'More object options' }).click();
-  await page.getByRole('button', { name: /Soft Shadow/ }).click();
+  await page
+    .locator('[data-look-row="style"]')
+    .getByRole('gridcell', { name: /Soft shadow/ })
+    .click();
   await expect.poll(async () => !!lyricOf(await draft(), 1).lyric.style?.shadow).toBe(true);
-  for (const i of [0, 1])
-    expect(new Set(lyricOf(await draft(), i).slide.overrides)).toEqual(
-      new Set(['style.outline', 'style.shadow']),
-    );
+  // The floating bar's contrast choice marks the outline and the shadow as the lyric's own; a look from the drawer marks
+  // every field a look sets (textLooks.ts `LOOK_FIELDS`: a look is the whole appearance).
+  expect(new Set(lyricOf(await draft(), 0).slide.overrides)).toEqual(
+    new Set(['style.outline', 'style.shadow']),
+  );
+  expect(new Set(lyricOf(await draft(), 1).slide.overrides)).toEqual(
+    new Set(['outline', 'shadow', 'glow', 'fill', 'paint', 'color'].map((f) => `style.${f}`)),
+  );
 
   // The song's theme changes to Evening 2 (outline only): both lyrics keep a shadow and no outline.
   await page.getByRole('button', { name: 'Lyric Script', exact: true }).click();

@@ -2,6 +2,7 @@
  * What every per-slide reader receives: the package, the deck, the slide's parsed parts, its theme and its
  * colour context. Shared by all work items; change it only by adding fields.
  */
+import { CHART_SLIDE_COST } from '@ordo/domain/chartCost.ts';
 import { isWordArtPreset } from '@ordo/domain/wordart.ts';
 import { type ColorCtx, colorContext } from './color.ts';
 import { type DeckInfo, type SlideParts, type SlideRef, slideParts } from './deck.ts';
@@ -82,6 +83,23 @@ export interface SlideCtx {
    */
   picReflection?: boolean;
   picInnerShadow?: boolean;
+  /**
+   * C3 X1: whether the import writes a picture's outer shadow and soft edge (`ParseOptions.m9Writes` has 'picShadow'
+   * / 'picSoftEdge', which `PICTURE_SHADOW_ON` decides through `version.ts` `heldBack`). Then the walk reads them onto
+   * the picture (a plain offset shadow only) and the classifier no longer rates a written soft edge approx.
+   */
+  picShadow?: boolean;
+  picSoftEdge?: boolean;
+  /**
+   * Track K: whether the walk reads a chart frame (`chart.ts` `readChart`): charts are on (`ParseOptions.charts`,
+   * default `CHART_ON`) and the import writes 'chart'. Undefined: every chart stays residual, as in 0.14.0.
+   */
+  charts?: boolean;
+  /**
+   * Track K: what the slide's charts read natively may still cost to draw in one turn (`CHART_SLIDE_COST`, spent in
+   * z-order by `readChart`); one past it stays residual (LibreOffice's picture). Shared by every copy of the context.
+   */
+  chartBudget?: { left: number };
 }
 
 /**
@@ -123,6 +141,9 @@ export function slideContext(
     | 'warps'
     | 'picReflection'
     | 'picInnerShadow'
+    | 'picShadow'
+    | 'picSoftEdge'
+    | 'charts'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -161,5 +182,8 @@ export function slideContext(
     ...(extra.warps ? { warps: true } : {}),
     ...(extra.picReflection ? { picReflection: true } : {}),
     ...(extra.picInnerShadow ? { picInnerShadow: true } : {}),
+    ...(extra.picShadow ? { picShadow: true } : {}),
+    ...(extra.picSoftEdge ? { picSoftEdge: true } : {}),
+    ...(extra.charts ? { charts: true, chartBudget: { left: CHART_SLIDE_COST } } : {}),
   };
 }

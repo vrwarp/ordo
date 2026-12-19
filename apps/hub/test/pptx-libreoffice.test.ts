@@ -18,7 +18,7 @@ import {
   buildDeck,
   CHART_CONTENT_TYPE,
   chartFrame,
-  chartXml,
+  chart3dXml,
   imageRel,
   PNG_1X1,
   para,
@@ -176,7 +176,12 @@ function deck(): Map<string, Uint8Array> {
     ],
     media: { 'ppt/media/photo.png': photo(320, 180) },
   });
-  return withPart(parts, 'ppt/charts/chart1.xml', chartXml([3, 5, 2], 'C00000'), CHART_CONTENT_TYPE);
+  return withPart(
+    parts,
+    'ppt/charts/chart1.xml',
+    /* a 3-D chart: residual whatever CHART_ON (track K) */ chart3dXml([3, 5, 2], 'C00000'),
+    CHART_CONTENT_TYPE,
+  );
 }
 
 /** Store the deck and save version 1 as the native job would; returns it with the follow-up's slides. */

@@ -53,6 +53,13 @@ export interface CachedSprite {
 
 type Entry<S> = { kind: SpriteKind; sprite: S; bytes: number; raster: number };
 
+/**
+ * Test mode's counters (C2 track M, `countStats`): evictions by `kind:how` (how: 'closed', its `close` called; 'gc',
+ * no `close`, left to the garbage collector, an OffscreenCanvas sprite), sets refused during a raster, and the most
+ * bytes held after a set. None unless asked for (production counts nothing).
+ */
+export type SpriteStats = { evicted: Record<string, number>; refused: number; highWater: number };
+
 const sizeOf = (s: CachedSprite) => (Number.isFinite(s.bytes) && s.bytes > 0 ? s.bytes : 0);
 
 /**
@@ -75,6 +82,8 @@ export class SpriteCache<S extends CachedSprite = CachedSprite> {
   private rasterBytes = 0;
   /** Sprites `set` during the running raster, by kind (`madeInRaster`). */
   private readonly rasterMade = new Map<SpriteKind, number>();
+  /** Test mode's counters (`countStats`): none in production. */
+  private counted: SpriteStats | undefined;
 
   /**
    * `budgetBytes`: the budget; a raster's frame raises it to `SPRITE_CACHE_FRAMES` frames, up to `maxBytes`
@@ -83,6 +92,17 @@ export class SpriteCache<S extends CachedSprite = CachedSprite> {
   constructor(budgetBytes = SPRITE_CACHE_BYTES, maxBytes = budgetBytes) {
     this.budget = budgetBytes;
     this.maxBudget = Math.max(budgetBytes, maxBytes);
+  }
+
+  /** Start counting (test mode, C2 track M): evictions by kind and how, refused sets, high-water bytes. */
+  countStats(): void {
+    this.counted ??= { evicted: {}, refused: 0, highWater: this.total };
+  }
+
+  /** A copy of the counters since `countStats`; undefined when not counting. */
+  stats(): SpriteStats | undefined {
+    const c = this.counted;
+    return c ? { evicted: { ...c.evicted }, refused: c.refused, highWater: c.highWater } : undefined;
   }
 
   /** The budget now (raised by the largest raster's frame so far, never lowered). */
@@ -174,7 +194,7 @@ export class SpriteCache<S extends CachedSprite = CachedSprite> {
     if (kept + b > cap) return false;
     for (const [k, v] of this.map) {
       if (this.bytes(kind) + b <= cap) break;
-      if (evictable(k, v)) this.drop(k, v, true);
+      if (evictable(k, v)) this.drop(k, v, true, true);
     }
     return true;
   }
@@ -198,8 +218,10 @@ export class SpriteCache<S extends CachedSprite = CachedSprite> {
     this.touch(entry);
     if (!this.trim(k) && this.current !== 0 && !this.pins.has(k)) {
       this.drop(k, entry, false);
+      if (this.counted) this.counted.refused++;
       return false;
     }
+    if (this.counted && this.total > this.counted.highWater) this.counted.highWater = this.total;
     if (this.current !== 0) this.rasterMade.set(kind, (this.rasterMade.get(kind) ?? 0) + 1);
     return true;
   }
@@ -291,12 +313,17 @@ export class SpriteCache<S extends CachedSprite = CachedSprite> {
     this.rasterBytes += v.bytes;
   }
 
-  private drop(k: string, v: Entry<S>, close: boolean): void {
+  /** Forget entry `k` (`close`: release what it holds); `evicted`: by the budget (`trim`, `fitKind`), counted. */
+  private drop(k: string, v: Entry<S>, close: boolean, evicted = false): void {
     this.map.delete(k);
     this.total -= v.bytes;
     this.perKind.set(v.kind, (this.perKind.get(v.kind) ?? 0) - v.bytes);
     if (this.current !== 0 && v.raster === this.current) this.rasterBytes -= v.bytes;
     if (close) v.sprite.close?.();
+    if (evicted && this.counted) {
+      const how = `${v.kind}:${v.sprite.close ? 'closed' : 'gc'}`;
+      this.counted.evicted[how] = (this.counted.evicted[how] ?? 0) + 1;
+    }
   }
 
   /**
@@ -310,7 +337,7 @@ export class SpriteCache<S extends CachedSprite = CachedSprite> {
       if (this.total <= this.budget) break;
       if (this.current !== 0 && v.raster === this.current) break;
       if (k === newest || this.pins.has(k)) continue;
-      this.drop(k, v, true);
+      this.drop(k, v, true, true);
     }
     return this.total <= this.budget;
   }

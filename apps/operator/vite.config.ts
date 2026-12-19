@@ -1,7 +1,9 @@
-import { defineConfig, type Plugin } from 'vite';
+import { resolve } from 'node:path';
+import { createLogger, defineConfig, type Logger, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { allFiles, compactFiles, type SetBundle } from './src/sw/sets.ts';
 import { swSource } from './src/sw/template.ts';
+import { manualChunks, workerMapPath } from '../../tools/vite-chunks.ts';
 
 /**
  * Emits sw.js precaching every built file of the app shell (design/17), and the phone's set beside it
@@ -30,12 +32,67 @@ function serviceWorker(): Plugin {
   };
 }
 
+export { manualChunks, workerMapPath };
+
+/** The page build's maps folder (`<outDir>/<assetsDir>`), read when the config resolves (`pageMaps`). */
+let pageMapsDir: string | undefined;
+
+/**
+ * Records where the page build writes its maps, so each worker build's maps get the page's paths whatever `--outDir`
+ * says (`workerMapPath`; close fix round 1, F1: the Pages demo builds into <repo>/site and its warp core map differed).
+ */
+function pageMaps(): Plugin {
+  return {
+    name: 'ordo-page-maps',
+    configResolved(c) {
+      pageMapsDir = resolve(c.root, c.build.outDir, c.build.assetsDir);
+    },
+  };
+}
+
+/** Vite's warning that two builds wrote different bytes under one file name (vite worker.ts `saveAsset`). */
+const OVERWRITES = /The emitted file "([^"]+)" overwrites a previously emitted file/;
+
+/**
+ * The build's logger (deepen 1, H D5): Vite's "overwrites a previously emitted file" fails the build instead of
+ * scrolling by (the copies differ, so the file the app loads is whichever build came last). Everything else is
+ * logged as before.
+ */
+export function strictLogger(base: Logger = createLogger()): Logger {
+  return {
+    ...base,
+    get hasWarned() {
+      return base.hasWarned;
+    },
+    set hasWarned(v: boolean) {
+      base.hasWarned = v;
+    },
+    warn: function strictWarn(msg, opts) {
+      const m = OVERWRITES.exec(msg);
+      if (m)
+        throw new Error(
+          `build: two Rollup builds emitted ${m[1]} with different contents (a chunk shared by the page and worker builds must be identical in each)`,
+        );
+      base.warn(msg, opts);
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   // The GitHub Pages demo build (apps/demo) sets ORDO_DEMO=1: no hub socket, a service worker hub.
   define: { __ORDO_DEMO__: JSON.stringify(process.env.ORDO_DEMO === '1') },
-  plugins: [react(), serviceWorker()],
-  worker: { format: 'es' },
+  customLogger: strictLogger(),
+  plugins: [react(), serviceWorker(), pageMaps()],
+  worker: {
+    format: 'es',
+    rollupOptions: {
+      output: {
+        manualChunks,
+        sourcemapPathTransform: (relative, mapPath) => workerMapPath(relative, mapPath, pageMapsDir),
+      },
+    },
+  },
   build: {
     target: 'es2022',
     sourcemap: true,
@@ -44,7 +101,7 @@ export default defineConfig({
     // first-load split left tiny shared chunks (keys, demo, time...), each a request before the venue PC's Shell.
     // Larger values grow the entry; tools/bundle-report.mjs --check fails if a page B2 moved out joins it
     // (test/viteConfig.test.ts).
-    rollupOptions: { output: { experimentalMinChunkSize: 2000 } },
+    rollupOptions: { output: { experimentalMinChunkSize: 2000, manualChunks } },
   },
   server: {
     proxy: {

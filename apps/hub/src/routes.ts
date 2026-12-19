@@ -53,7 +53,7 @@ import {
   playlistRefusal,
   presentationRefusal,
 } from './capfields.ts';
-import type { HubConfig } from './config.ts';
+import { browserFontsOn, type HubConfig } from './config.ts';
 import type { DiskFloor } from './diskfloor.ts';
 import { badRequest, conflict, HttpError, locked, notFound, unauthorized } from './errors.ts';
 import type { FontService } from './fonts/service.ts';
@@ -702,6 +702,8 @@ export function registerLibraryApi(app: FastifyInstance, hub: Ctx): void {
       // B2: the hub's effective ORDO_PRERENDER_MOVING (under ORDO_PRERENDER): the browser parse lifts the anchors only then.
       moving: movingOn(hub.cfg) ? 'on' : 'off',
     },
+    // C4: whether this hub decodes a deck's embedded faces, and wants the browser parse to decode them too.
+    embeddedFonts: { hub: hub.cfg.embeddedFonts?.on === true, browser: browserFontsOn(hub.cfg) },
   });
   /** Heavy imports (zip inflate, LibreOffice, ffmpeg) are refused while a playlist is live. */
   const assertNotLive = () => {

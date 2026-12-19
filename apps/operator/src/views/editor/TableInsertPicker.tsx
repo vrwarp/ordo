@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePopupOf } from '../../components/popupOf.ts';
 import { toast } from '../../state/toasts.ts';
+import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { newTable, parseTableClipboard } from './ops/table.ts';
 
 const GRID_COLS = 8;
@@ -179,5 +180,116 @@ export function TableInsertPicker({
           document.body,
         )}
     </>
+  );
+}
+
+/*
+ * Track I (design-editor-tools §3.4): the table gallery on the shared InsertPopover and in the coarse Insert
+ * panel. A 6 x 6 size grid: arrow keys move the highlight, Enter inserts; a tap or click on a cell inserts; no
+ * choice depends on hover (hover only previews the size). Cells are 44 px on a coarse pointer (styles.css).
+ * The gallery closes after one insert (P3); with track I off the picker above is used unchanged.
+ */
+
+const SIZE_COLS = 6;
+const SIZE_ROWS = 6;
+
+export function TableSizeGrid({ onPick }: { onPick: (rows: number, cols: number) => void }) {
+  const [at, setAt] = useState(3 * SIZE_COLS + 3);
+  const cells = useRef<(HTMLButtonElement | null)[]>([]);
+  const r = Math.floor(at / SIZE_COLS) + 1;
+  const c = (at % SIZE_COLS) + 1;
+  const move = (next: number) => {
+    setAt(next);
+    cells.current[next]?.focus();
+  };
+  return (
+    <div className="ins-table">
+      <div className="tbl-pop-head">
+        <span className="tbl-pop-title">Table</span>
+        <span className="tbl-dim-badge" aria-live="polite">
+          {c} × {r}
+        </span>
+      </div>
+      <div
+        className="ins-table-grid"
+        role="grid"
+        aria-label="Table size"
+        onKeyDown={(e) => {
+          if (GRID_KEYS.has(e.key)) {
+            e.preventDefault();
+            move(gridMove(at, e.key, SIZE_COLS, SIZE_COLS * SIZE_ROWS));
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            onPick(r, c);
+          }
+        }}
+      >
+        {Array.from({ length: SIZE_ROWS }, (_, ri) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed grid
+          <div key={ri} role="row" className="ins-table-row">
+            {Array.from({ length: SIZE_COLS }, (_, ci) => {
+              const i = ri * SIZE_COLS + ci;
+              const lit = ri + 1 <= r && ci + 1 <= c;
+              return (
+                <button
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a fixed grid
+                  key={ci}
+                  ref={(el) => {
+                    cells.current[i] = el;
+                  }}
+                  type="button"
+                  role="gridcell"
+                  tabIndex={i === at ? 0 : -1}
+                  className={`ins-table-cell${lit ? ' active' : ''}`}
+                  aria-label={`${ci + 1} by ${ri + 1} table`}
+                  onMouseEnter={() => setAt(i)}
+                  onFocus={() => setAt(i)}
+                  onClick={() => onPick(ri + 1, ci + 1)}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The table gallery: the size grid, the header and band options, and Paste. */
+export function TableGallery({ theme, onInsert }: { theme: Theme; onInsert: (table: ShapeObject) => void }) {
+  const [headerRow, setHeaderRow] = useState(true);
+  const [bandedRows, setBandedRows] = useState(true);
+  const paste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const matrix = parseTableClipboard('', text);
+      if (!matrix) {
+        toast('Copy a range from Sheets, Excel, or tab-separated text first.', 'warn');
+        return;
+      }
+      onInsert(newTable(theme, { cells: matrix, headerRow, bandedRows }));
+    } catch {
+      toast('Clipboard access blocked — paste directly onto the slide or a table cell with Ctrl+V.', 'warn');
+    }
+  };
+  return (
+    <div className="ins-gallery" data-gallery="table">
+      <TableSizeGrid
+        onPick={(rows, cols) => onInsert(newTable(theme, { rows, cols, headerRow, bandedRows }))}
+      />
+      <div className="tbl-pop-options">
+        <label className="tbl-check-row">
+          <input type="checkbox" checked={headerRow} onChange={(e) => setHeaderRow(e.target.checked)} />
+          <span>Header row</span>
+        </label>
+        <label className="tbl-check-row">
+          <input type="checkbox" checked={bandedRows} onChange={(e) => setBandedRows(e.target.checked)} />
+          <span>Alternating row bands</span>
+        </label>
+      </div>
+      <button type="button" className="small ghost tbl-paste-btn" onClick={() => void paste()}>
+        Paste TSV / Sheets…
+      </button>
+    </div>
   );
 }

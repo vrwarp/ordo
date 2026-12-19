@@ -11,7 +11,7 @@ import { digest } from './digest.ts';
 import { decorPending } from './decor/files.ts';
 import { geomAwaited } from './geom/stored.ts';
 import { charged } from './geom/cost.ts';
-import { drawnCost, withinDrawBudget } from './geombudget.ts';
+import { drawnCost, withinDrawBudget, withinSlideChartBudget } from './geombudget.ts';
 import { type PictureSource, pictureTarget } from './picture.ts';
 import { drawGeomShape } from './shape.ts';
 import { drawObject, type ImageLookup, type UnderFrame } from './text2d.ts';
@@ -207,7 +207,9 @@ function split(
   within: boolean,
 ): FrameSplit | undefined {
   const content = slideContent(bake);
-  const objects = content.objects;
+  // The slide's charts are judged together before the split (track K), so the frame and the direct part draw the
+  // charts the whole slide draws on every other path; a step then judges one object alone (`stepOf`).
+  const objects = withinSlideChartBudget(content.objects);
   const n = objects.length;
   if (n === 0) return undefined;
   const frame = frameSize(scale);

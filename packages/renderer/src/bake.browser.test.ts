@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -263,6 +264,22 @@ describe.skipIf(!executablePath)('the bake in headless Chromium', () => {
     expect(r.made).toBe(2);
     expect(r.cacheAfterFirst).toBe(0);
     expect(r.maxDiff).toBe(0);
+  }, 240_000);
+
+  it('stale-1: a bent WordArt baked first in a fresh environment is drawn from outlines, as every later bake (outline painter)', async () => {
+    const r = await run<{ ok: boolean; reasons: string[]; firstVsSecond: number; outlineVsSliced: number }>(
+      'warpOutlines',
+      {
+        font: readFileSync('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf').toString(
+          'base64',
+        ),
+      },
+    );
+    expect(r.reasons).toEqual(['ok', 'ok', 'ok']);
+    // The outline draw differs from the sliced one (the test sees which painter drew)...
+    expect(r.outlineVsSliced).toBeGreaterThan(0);
+    // ...and the first bake, before any outline was read, is the outline picture, not slices under its key.
+    expect(r.firstVsSecond).toBe(0);
   }, 240_000);
 
   it("E8 the slide's own background is not baked: the picture and the key ignore backgroundMediaId", async () => {

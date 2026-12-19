@@ -33,6 +33,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { GEOM_FILE_MAX_BYTES, ImageObject, MISSING_LIMITS, Slide } from '@ordo/domain';
 import { textScripts } from '@ordo/domain/readable.ts';
 import type { PptxClientScene } from '@ordo/importers';
+import { embeddedFaceKey, sameEmbeddedFaces } from '@ordo/importers/fonts/keys.ts';
 import { type NamedGeomFile, storedShapeFileOf } from '@ordo/importers/pptx-geoms.ts';
 import { z } from 'zod';
 import { CONVERTER_VERSION, M9_WRITES, PPTX_LIMITS } from './shared.ts';
@@ -78,6 +79,12 @@ export type ClientSceneTaskInput = {
    * (`systemFaces.ts` `systemOnlyScripts`); a scene with a table cell in one of them is refused. Absent: none.
    */
   systemOnlyScripts?: string[];
+  /**
+   * C4 (ORDO_BROWSER_FONTS): the keys (`embeddedFaceKey`) of the embedded faces this hub decoded for the deck; a scene
+   * whose `embeddedFaces` are not exactly these is refused (`EMBEDDED_REFUSAL`). Absent (the switch off): a scene that
+   * names any face is refused, so a stale tab's faces are never trusted.
+   */
+  embedded?: string[];
   /** Tests set less. */
   maxBytes?: number;
 };
@@ -97,6 +104,9 @@ export const RASTER_REFUSAL = 'it holds shapes this hub draws as pictures';
 
 /** Why a scene whose table cells need a script face only the hub's computer has is not used (rule H). */
 export const SCRIPT_FACE_REFUSAL = 'its tables need a script face only this computer has';
+
+/** Why a scene measured with other embedded faces than the hub decoded is not used (C4, track B). */
+export const EMBEDDED_REFUSAL = 'its embedded faces are not the ones this hub decoded';
 
 /** Objects a scan looks into at most (groups included), and nesting it follows. */
 const SCAN_OBJECTS = 200_000;
@@ -272,6 +282,21 @@ export const PptxClientSceneSchema = z.object({
   wholeAnchored: z.literal(true).optional(),
   // Q53 (C-SR10): the many-point shapes the browser's parse found (a count, never a recipe: the schema has no such field).
   rasterCandidates: int(100_000).min(1).optional(),
+  // C4: the embedded faces the browser decoded and measured with, by sha256 (never their bytes); compared with the hub's.
+  embeddedFaces: z
+    .array(
+      z.object({
+        family: str(100),
+        weight: z.union([z.literal(400), z.literal(700)]),
+        style: z.enum(['normal', 'italic']),
+        hash: z.string().regex(/^[0-9a-f]{64}$/),
+        bytes: int(64 * MiB),
+        fsType: int(65_535),
+        subset: z.boolean(),
+      }),
+    )
+    .max(64)
+    .optional(),
 });
 
 /** The first problem of a refused parse, in a few words for the job log (no deck string in it). */
@@ -286,7 +311,13 @@ function why(e: z.ZodError): string {
  */
 export function checkClientScene(
   raw: unknown,
-  o: { libreoffice: boolean; wholeSlides?: boolean; wholeAnchored?: boolean; rasters?: boolean },
+  o: {
+    libreoffice: boolean;
+    wholeSlides?: boolean;
+    wholeAnchored?: boolean;
+    rasters?: boolean;
+    embedded?: readonly string[];
+  },
 ): ClientSceneTaskOutput {
   try {
     return check(raw, o);
@@ -297,7 +328,13 @@ export function checkClientScene(
 
 function check(
   raw: unknown,
-  o: { libreoffice: boolean; wholeSlides?: boolean; wholeAnchored?: boolean; rasters?: boolean },
+  o: {
+    libreoffice: boolean;
+    wholeSlides?: boolean;
+    wholeAnchored?: boolean;
+    rasters?: boolean;
+    embedded?: readonly string[];
+  },
 ): ClientSceneTaskOutput {
   if (!raw || typeof raw !== 'object') return { refused: 'not a scene' };
   const head = raw as {
@@ -332,6 +369,11 @@ function check(
   const parsed = PptxClientSceneSchema.safeParse(raw);
   if (!parsed.success) return { refused: why(parsed.error) };
   const s = parsed.data;
+  // C4: the faces the browser measured with must be exactly the hub's (a missing field is none); with the switch off
+  // (`embedded` absent) a scene that names any face is not used.
+  const faces = (s.embeddedFaces ?? []).map((f) => embeddedFaceKey(f));
+  if (o.embedded ? !sameEmbeddedFaces(faces, o.embedded) : faces.length > 0)
+    return { refused: EMBEDDED_REFUSAL };
   const n = s.listed.length;
   // Places and parts agree with the listing (as the hub's batches must, `batch`).
   if (s.listed.some((r, i) => r.index !== i)) return { refused: 'listed: out of order' };
@@ -404,6 +446,7 @@ export function clientSceneTask(input: ClientSceneTaskInput): ClientSceneTaskOut
     wholeSlides: input.wholeSlides === true,
     wholeAnchored: input.wholeAnchored === true,
     rasters: input.rasters === true,
+    ...(input.embedded ? { embedded: input.embedded } : {}),
   });
   // Rule H: decided on the parsed scene, here in the pool (the deck is not read for it).
   if ('scene' in checked && tablesNeedScripts(checked.scene.slides, input.systemOnlyScripts ?? []))

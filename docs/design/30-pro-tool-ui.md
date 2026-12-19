@@ -169,6 +169,11 @@ Replace the scrolling stacked-card center document with a **fixed 4-pane desktop
   - Wrap left `SlidesPanel` and right `props` inspector (`ObjectPanel`, `SlidePanel`, `PresentationPanel`) in draggable `1px` `SplitPane` dividers.
   - Convert inspector controls inside `ObjectPanel`, `SlidePanel`, `PresentationPanel`, and `TableTools` to compact `27px` 2-column `PropertyRow`s on `pointer: fine` while preserving `>= 44×44 px` rules inside `@media (pointer: coarse)`.
   - Replace Unicode symbols in `EditorView`, `FormatBar`, `FloatingContextBar`, and `SlidesPanel` with `components/Icons.tsx`.
+- Editor tools (0.15.0, design/15 "Insert surface"): every insert or style gallery uses `views/editor/InsertPopover.tsx`
+  (one popover at a time, registered with `usePopupOf`, Escape returns focus, arrow-key grids via `gridMove`); style rows
+  use `PresetTiles.tsx` ("None" first, current tile pressed, one "Options" disclosure, 80 ms hover preview on a fine
+  pointer only); per-kind bar actions go through the bar slot registry (`registerBarAction`). Gallery tiles and preset
+  tiles are 44 px on both pointers; desktop buttons keep the 27 px density.
 
 ---
 

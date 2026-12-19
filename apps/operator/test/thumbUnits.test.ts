@@ -48,20 +48,23 @@ describe('thumbnail worker: geometry units only for a fine pointer', () => {
   class FakeOffscreenCanvas {
     ops: string[] = [];
     private ctx = fakeCtx(this.ops, this);
+    /** The options of the context's first `getContext` (the one that makes it). */
+    opts: unknown = 'never';
     width: number;
     height: number;
     constructor(width: number, height: number) {
       this.width = width;
       this.height = height;
     }
-    getContext() {
+    getContext(_kind: string, opts?: unknown) {
+      if (this.opts === 'never') this.opts = opts;
       return this.ctx;
     }
     transferToImageBitmap() {
       return { tag: 'unit', width: this.width, height: this.height, close() {} };
     }
-    async convertToBlob(): Promise<{ ops: string[] }> {
-      return { ops: this.ops };
+    async convertToBlob(): Promise<{ ops: string[]; opts: unknown }> {
+      return { ops: this.ops, opts: this.opts };
     }
   }
 
@@ -104,6 +107,19 @@ describe('thumbnail worker: geometry units only for a fine pointer', () => {
     box: { ...slide.objects[3]!.box, x: 400, w: 500, h: 380 },
   });
   const job: ThumbJob = { slide, isSong: false, images: {}, width: 640, height: 360 };
+
+  it('the thumbnail is drawn on a CPU-backed canvas, as the effect sprites drawn into it', async () => {
+    // It is encoded (`convertToBlob`): a GPU-backed canvas is read back from the GPU process for that, every draw of
+    // the thumbnail run there first. Where Canvas 2D is GPU-accelerated on a software GPU (CI's SwiftShader) the first
+    // thumbnail of a picture with a new inner shadow held the GPU process 260-390 ms, and the editor's frame behind it
+    // (PR 69's CI, e2e/editor-effects-deep.spec.ts §4.10).
+    const id = nextId++;
+    scope.onmessage!({ data: { t: 'render', id, job } });
+    await vi.waitFor(() => expect(done.has(id)).toBe(true));
+    const out = done.get(id)!;
+    if (out.t !== 'done' || !out.blob) throw new Error(out.t === 'done' ? out.error : 'no blob');
+    expect((out.blob as unknown as { opts: unknown }).opts).toMatchObject({ willReadFrequently: true });
+  });
 
   it('a coarse pointer (and a worker the page has not told yet) makes no unit and draws the legacy copies', async () => {
     const units = unitsOfSlide(slide, 640 / 1920);

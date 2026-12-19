@@ -636,7 +636,10 @@ export function paintInnerShadow(
   const top = r0 * k;
   const rw = Math.ceil(width / k) + 2;
   const rh = r1 - r0;
-  const layer = new OffscreenCanvas(rw, rh).getContext('2d');
+  // CPU-backed, as `into` (a prepared target, an effect sprite) and every effect sprite (`effects.ts`): a GPU-backed
+  // layer drawn into a CPU-backed canvas is read back from the GPU process, its blur run there first (on a software
+  // GPU, SwiftShader, 300-750 ms for one editor update of a full-slide picture).
+  const layer = new OffscreenCanvas(rw, rh).getContext('2d', { willReadFrequently: true });
   if (!layer) return;
   countEffectWork(rw * rh, k > 1);
   layer.save();
@@ -905,6 +908,10 @@ export function* preparePictureSteps(
     }
   }
   const bmp = canvas.transferToImageBitmap();
+  // The canvas let go of now (deepen round 2, d2-MEM): a transferred canvas keeps its backing until the worker's heap
+  // collects it, 33 MB at 3840 (the prepare worker, whose heap rarely collects, held several). The bitmap keeps its pixels.
+  canvas.width = 0;
+  canvas.height = 0;
   const [w, h] = from ? [from.iw, from.ih] : ownSize(src);
 
   /**

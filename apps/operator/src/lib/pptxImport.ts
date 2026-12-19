@@ -116,6 +116,15 @@ export function liftsAnchors(
 }
 
 /**
+ * C4 (track B): whether the browser parse decodes the deck's embedded faces and names them in its scene, from the hub's
+ * last answer (`caps.embeddedFonts.browser`: ORDO_BROWSER_FONTS under ORDO_EMBEDDED_FONTS). Only `true` is a yes; an
+ * unknown answer or a hub from before is no (the parse then runs as in 0.14.0).
+ */
+export function decodesFontsHere(caps: HubCapabilities | undefined): boolean {
+  return caps?.embeddedFonts?.browser === true;
+}
+
+/**
  * The line of the import card and the report for the slides kept whole (design 29 W1, W4; W2 for a device that cannot make
  * their pictures): static text, empty for none. The pinned copy of `keptWholeLine` (pptx-core.ts; same reason as above).
  */

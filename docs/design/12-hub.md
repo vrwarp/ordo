@@ -795,6 +795,18 @@ every list a client, an output or a picture key reads leaves scoped rows out (`G
 the goLive fonts, and the keys, which are then 0.13.0's byte for byte). Nothing stored is deleted by off: scoped rows
 and their files stay, unused, are still dropped with their presentation and copied with a duplicate, and come back
 when the switch is on again.
+
+`ORDO_BROWSER_FONTS` (C4; `auto` by default and when unset; `on`; `off`; the same spellings; any other value is auto
+with a start-up warning): the operator's browser parse decodes a deck's embedded faces too, with the hub's own decoder
+(`@ordo/importers/fonts/`, in a font decode worker the import worker starts only for a deck that lists such faces, one
+face at a time within the hub's bounds), measures its tables with them and names them in its scene; the hub keeps that
+scene only when those are exactly the faces it decoded itself, else it parses the deck itself. The hub still decodes and
+stores only its own bytes: browser-decoded bytes are never uploaded. Effective only under ORDO_EMBEDDED_FONTS (both on:
+`embeddedFonts.browser` in `GET /capabilities`). `auto` follows pptx-scene's constant `BROWSER_FONTS_ON` (true since
+C4). It is read
+once at start by each hub process; a setting other than auto is said in one start-up line. Off is 0.14.0's behaviour:
+the operator starts no decode worker and its scene names no face, and the hub refuses a browser scene for a deck with
+embedded faces and parses the deck itself. Nothing is stored by it.
 <!-- /b2b5:switches -->
 
 Environment variables: `ORDO_DOMAIN` (`<venue>.synology.me`), `ORDO_DATA=/data`,

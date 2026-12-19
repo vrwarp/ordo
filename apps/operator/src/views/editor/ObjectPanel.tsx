@@ -19,6 +19,7 @@ import {
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { CropControl } from './CropControl.tsx';
 import { change, redo, setTextRange, stopInlineEditing, undo, useEditor } from './editorStore.ts';
+import { useEditorTools } from './editorTools.ts';
 import { composing, historyKey } from './editorKeys.ts';
 import { restoreFieldSelection } from './fieldSelection.ts';
 import { GroupNote, LockedNote, SelectionBox } from './GroupPanel.tsx';
@@ -27,7 +28,7 @@ import {
   ShapeFillFields,
   ShapeGeometryField,
   ShapeLineFields,
-  ShapeShadowField,
+  ShapeShadowUnlessEffects,
   shapeName,
 } from './ObjectShapeFields.tsx';
 import {
@@ -43,6 +44,7 @@ import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
 import { type AlignTo, alignedBox, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitMessage } from './textFit.ts';
+import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts.tsx';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
 
@@ -84,6 +86,7 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
   const readOnly = liveLocked || locked;
   const slideId = useEditor((s) => s.slideId)!;
   const draft = useEditor((s) => s.draft)!;
+  const tools = useEditorTools();
   const slide = getSlide(draft, slideId);
   const isSong = draft?.kind === 'song';
   // A table, a chart or a picture is never the lyric box, whatever `lyricObjectId` names.
@@ -101,6 +104,8 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     const paths =
       overridePath === undefined ? [] : typeof overridePath === 'string' ? [overridePath] : overridePath;
     if (liveLocked || (locked && !(paths.length === 1 && paths[0] === 'box'))) return;
+    // Track I: the lock as it is when the write runs, not as it was rendered (§4.5).
+    if (tools.insert && useEditor.getState().liveLocked) return;
     change((p) => {
       let q = updateObject(p, slideId, o.id, fn);
       if (themed && paths.length) q = updateSlide(q, slideId, (s) => paths.reduce(markOverride, s));
@@ -123,9 +128,16 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
   };
   return (
     <div className="col" style={{ gap: 10 }}>
-      {objectSectionsFor(o, BUILTIN_SECTIONS).map((s) => (
-        <s.Component key={s.id} {...ctx} />
-      ))}
+      {objectSectionsFor(o, BUILTIN_SECTIONS, tools).map((s) =>
+        // Track I: each section findable for the focus after an insert on a coarse pointer (§2.5).
+        tools.insert ? (
+          <div key={s.id} className="ed-section-anchor" data-ed-section={s.id}>
+            <s.Component {...ctx} />
+          </div>
+        ) : (
+          <s.Component key={s.id} {...ctx} />
+        ),
+      )}
     </div>
   );
 }
@@ -394,6 +406,7 @@ const ALIGNS: readonly [AlignTo, string, string][] = [
  */
 function BoxSection(ctx: ObjectSectionContext) {
   const { o, liveLocked, marks, set } = ctx;
+  const shapes = useEditorTools().shapes;
   const { area, place } = useSelectionPlacement(ctx);
   return (
     <section>
@@ -420,6 +433,8 @@ function BoxSection(ctx: ObjectSectionContext) {
         readOnly={liveLocked}
         onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
       />
+      {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
+      {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
     </section>
   );
 }
@@ -441,8 +456,11 @@ function OpacitySection({ o, readOnly, set }: ObjectSectionContext) {
 }
 
 /** A text object's readability and box fine-tuning, with the theme's override marks on a themed lyric box. */
-function TextStyleSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionContext) {
+function TextStyleSection(ctx: ObjectSectionContext) {
+  const { o: obj, readOnly, themed, marks, set } = ctx;
   const o = obj as Extract<SlideObject, { type: 'text' }>;
+  // Track W: the Text look section in place of the contrast cards.
+  const tools = useEditorTools();
   return (
     <fieldset disabled={readOnly} style={SECTION}>
       <h4>Readability &amp; text box</h4>
@@ -459,6 +477,7 @@ function TextStyleSection({ o: obj, readOnly, themed, marks, set }: ObjectSectio
         box
         onRefit={readOnly ? undefined : () => refit(o.id)}
         marks={themed ? (marks as Set<string>) : undefined}
+        look={tools.wordart ? <TextLookSection {...ctx} /> : undefined}
         onChange={(style: TextStyle, key, also) =>
           set(
             (x) => ({ ...x, style }) as SlideObject,
@@ -540,10 +559,16 @@ function SlideOpsSection({ o, readOnly }: ObjectSectionContext) {
 /** A shape: its geometry, fill, outline, line style, shadow and corner radius (ObjectShapeFields.tsx). */
 function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'shape' }>;
+  // Track S: the geometry is editable (Change shape, Adjust) instead of read-only (§3.2).
+  const shapes = useEditorTools().shapes;
   return (
     <fieldset className="col" disabled={readOnly} style={{ ...SECTION, gap: 10 }}>
       <h4>Shape</h4>
-      <ShapeGeometryField o={o} disabled={readOnly} set={set} />
+      {shapes ? (
+        <ShapeGeometryEditor o={o} disabled={readOnly} set={set} />
+      ) : (
+        <ShapeGeometryField o={o} disabled={readOnly} set={set} />
+      )}
       {o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} />}
       <div className="prop-line" data-has-stroke={!!o.stroke}>
         <span className="prop-line-label">Stroke</span>
@@ -597,7 +622,8 @@ function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
         )}
       </div>
       {o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} />}
-      <ShapeShadowField o={o} disabled={readOnly} set={set} />
+      {/* Track E: with EFFECTS_EDIT_ON the Effects section's Shadow row stands in for the toggle (§3.3). */}
+      <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} />
       {o.shape === 'rect' && !o.geom && (
         <div className="row" style={{ alignItems: 'flex-end', gap: 8 }}>
           <input
