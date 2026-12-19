@@ -86,7 +86,16 @@ import {
   typeText,
 } from './actions.ts';
 import { updateObject } from './ops.ts';
-import { boxFromCorner, clickSelection, groupBox, groupMembers, isLocked, keepsAspect } from './ops/group.ts';
+import {
+  boxFromCorner,
+  clickSelection,
+  groupBox,
+  groupMembers,
+  groupOutline,
+  isLocked,
+  keepsAspect,
+  releaseSelection,
+} from './ops/group.ts';
 import { rangeOfCells } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
 import { useOriginalOver } from './original.ts';
@@ -577,7 +586,7 @@ export function drawLockBadge(ctx: CanvasRenderingContext2D, w: number, size: nu
 type NodeHandlers = {
   press: (o: SlideObject, e: Konva.KonvaEventObject<Event>, kind: 'pointer' | 'mouse' | 'tap') => void;
   pressMove: (e: Konva.KonvaEventObject<Event>) => void;
-  pressEnd: () => void;
+  pressEnd: (e?: Konva.KonvaEventObject<Event>) => void;
   dragStart: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>) => void;
   dragMove: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>, others: Box[]) => void;
   dragEnd: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>) => void;
@@ -1135,10 +1144,31 @@ export function SlideCanvas(props: {
     const st = useEditor.getState();
     return st.objectIds.length > 1 && st.objectIds.includes(id);
   };
+  // 0.18 ES3 (`GROUP_INSIDE_ON`): the press a release may narrow to one member (click again, `releaseSelection`).
+  const groupInside = useEditorTools().groupInside;
+  const release = useRef<
+    | { id: string; before: string[]; x: number; y: number; alt: boolean; shift: boolean; moved: boolean }
+    | undefined
+  >(undefined);
   const on: NodeHandlers = {
     press(o, e, kind) {
       const ev = e.evt as MouseEvent;
       const mods = { alt: !!ev.altKey, shift: !!ev.shiftKey };
+      if (kind === 'pointer') {
+        const pe = e.evt as PointerEvent;
+        release.current =
+          groupInside && pe.button === 0
+            ? {
+                id: o.id,
+                before: [...useEditor.getState().objectIds],
+                x: pe.clientX,
+                y: pe.clientY,
+                alt: mods.alt,
+                shift: mods.shift,
+                moved: false,
+              }
+            : undefined;
+      }
       // Shift toggles, so it acts once per press: on its pointer event (a mouse press fires mousedown too).
       if (mods.shift && kind !== 'pointer') return;
       const st = useEditor.getState();
@@ -1195,10 +1225,21 @@ export function SlideCanvas(props: {
       const p = press.current;
       const pe = e.evt as PointerEvent;
       if (p && Math.hypot(pe.clientX - p.x, pe.clientY - p.y) > 10) endPress();
+      const r = release.current;
+      if (r && Math.hypot(pe.clientX - r.x, pe.clientY - r.y) > (pe.pointerType === 'touch' ? 10 : 4))
+        r.moved = true;
     },
-    pressEnd: endPress,
+    pressEnd(e) {
+      endPress();
+      const r = release.current;
+      release.current = undefined;
+      if (!r || e?.type === 'pointercancel') return;
+      const sel = releaseSelection({ objects: drawn.objects }, { ids: r.before }, r.id, r);
+      if (sel) selectObjects(sel.ids, sel.primary);
+    },
     dragStart(o) {
       endPress();
+      if (release.current) release.current.moved = true;
       if (!inGroup(o.id)) return;
       const d = drag.current;
       if (d && nodes.current.get(d.leader)?.isDragging()) return;
@@ -1504,6 +1545,11 @@ export function SlideCanvas(props: {
     window.addEventListener('keydown', onKey, true);
   };
   const marqueeShown = marquee ? marqueeBox(marquee, scale) : undefined;
+  // 0.18 ES3: a member selected alone shows its group's box dashed (hidden while it is dragged or resized).
+  const outline =
+    groupInside && !liveBox && !props.readOnly
+      ? groupOutline({ objects: drawn.objects }, objectIds, drawnBox)
+      : undefined;
   return (
     <div
       ref={box}
@@ -1628,6 +1674,19 @@ export function SlideCanvas(props: {
             />
             {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
             <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+            {outline && (
+              <Rect
+                name="group-outline"
+                x={outline.x}
+                y={outline.y}
+                width={outline.w}
+                height={outline.h}
+                stroke="#3b82f6"
+                strokeWidth={1 / scale}
+                dash={[6 / scale, 4 / scale]}
+                listening={false}
+              />
+            )}
             {marqueeShown && (
               <Rect
                 name="marquee"

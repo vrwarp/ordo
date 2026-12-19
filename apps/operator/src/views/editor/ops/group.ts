@@ -186,6 +186,56 @@ export function selectAllIds<T extends Pick<SlideObject, 'id' | 'locked' | 'orig
   return ids.length ? { ids, primary: ids.at(-1)! } : undefined;
 }
 
+// ---- inside a group (0.18 ES3, `GROUP_INSIDE_ON`) -------------------------------------------------------
+
+/**
+ * Click again: what the release of a press on `objectId` selects, from the selection `before` the press. When the
+ * pointer did not move past the drag threshold, no modifier was held, and `before` was exactly the clicked
+ * object's whole group (2+ members), or another member of that group selected alone, the clicked member is
+ * selected alone. `undefined` otherwise (the press's own selection stands).
+ */
+export function releaseSelection(
+  s: Pick<Slide, 'objects'>,
+  before: { ids: readonly string[] },
+  objectId: string,
+  press: { moved: boolean; alt?: boolean; shift?: boolean },
+): Selection | undefined {
+  if (press.moved || press.alt || press.shift) return undefined;
+  const members = groupMembers(s, objectId);
+  if (members.length < 2) return undefined;
+  const had = new Set(before.ids);
+  const whole = had.size === members.length && members.every((id) => had.has(id));
+  const sibling = had.size === 1 && !had.has(objectId) && members.some((id) => had.has(id));
+  if (!whole && !sibling) return undefined;
+  return { ids: [objectId], primary: objectId };
+}
+
+/**
+ * Escape goes up a level: a member of a group selected alone -> its whole group; anything else -> nothing
+ * (`undefined`). (Text being typed -> the member selected is the inline editor's own Escape.)
+ */
+export function escapeSelection(s: Pick<Slide, 'objects'>, ids: readonly string[]): Selection | undefined {
+  if (ids.length !== 1) return undefined;
+  const members = groupMembers(s, ids[0]!);
+  return members.length > 1 ? { ids: members, primary: ids[0]! } : undefined;
+}
+
+/**
+ * The dashed outline drawn around a member's group while that member is selected alone: the group box of all
+ * its members; `undefined` for anything else.
+ */
+export function groupOutline(
+  s: Pick<Slide, 'objects'>,
+  ids: readonly string[],
+  boxOf: (o: SlideObject) => Box = (o) => o.box,
+): Box | undefined {
+  if (ids.length !== 1) return undefined;
+  const members = groupMembers(s, ids[0]!);
+  if (members.length < 2) return undefined;
+  const want = new Set(members);
+  return groupBox(s.objects.filter((o) => want.has(o.id)).map((o) => ({ box: boxOf(o) })));
+}
+
 // ---- geometry --------------------------------------------------------------------------------------------
 
 type Pt = { x: number; y: number };

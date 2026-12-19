@@ -52,6 +52,7 @@ import {
   writeLastTableCellClip,
 } from './actions.ts';
 import { selectionShortcut } from './selectionKeys.ts';
+import { escapeSelection } from './ops/group.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { treatAsSlides } from '../../lib/pptxImport.ts';
 import { uploadFiles } from '../library/mediaShared.tsx';
@@ -74,6 +75,7 @@ import {
   reloadLatest,
   save,
   selectObject,
+  selectObjects,
   selectSlide,
   setEditorUi,
   setTextRange,
@@ -623,7 +625,11 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       }
       if (e.key === 'Escape') {
         stopInlineEditing();
-        selectObject(undefined);
+        // 0.18 ES3 (`GROUP_INSIDE_ON`): a member selected alone goes up to its group first.
+        const cur = currentSlide();
+        const up = tools.groupInside && cur ? escapeSelection(cur, st.objectIds) : undefined;
+        if (up) selectObjects(up.ids, up.primary);
+        else selectObject(undefined);
       }
     };
 
