@@ -733,17 +733,18 @@ never edits one). With every switch below at its off value the app behaves as 0.
 output or the operator does at run time, a per-window URL override gives its off path on one build, so a measurement
 compares on and off without a second build.
 
-| switch                  | where                                                               | track | value | off (0.15.0)                                                         |
-| ----------------------- | ------------------------------------------------------------------- | ----- | ----- | -------------------------------------------------------------------- |
-| `STANDIN_CPU_CANVAS_ON` | output `standin-canvas.ts` (asset worker)                           | SS    | on    | the stand-in on a GPU-backed canvas (also `?standin=gpu`)            |
-| `JUMP_STANDIN_ON`       | output `jump-standin.ts` (asset worker)                             | SS    | on    | a GO to a cold cue draws once, whole (also `?jump=whole`)            |
-| `FLIP_TIMER_ON`         | output `flip-timer.ts` (render worker frame loop)                   | SS    | on    | frames only on rAF (also `?flip=raf`)                                |
-| `CHARTS_AHEAD_ON`       | renderer `chart/warm.ts` (asset worker warm steps)                  | SS    | on    | charts laid out and painted in the draw turn (also `?charts=inturn`) |
-| `FRAMES_OVER_NOTICE_ON` | domain `framesOverNotice.ts` (output health + operator `health.ts`) | SS    | on    | no framesOver fields, no W46 line in the top bar                     |
-| `VENUE_POLL_BACKOFF_ON` | operator `lib/venueLive.ts`                                         | RB    | on    | the venue summary polled every 8 s, also while unreachable           |
-| `LIVE_STALE_MARK_ON`    | operator `lib/venueLive.ts` (`views/Nav.tsx` chip)                  | RB    | on    | no stale mark on the iPad's Live now chip                            |
-| `CUES_IN_WORKER_ON`     | hub `golive-worker.ts`                                              | RB    | on    | the cue list serialised and hashed on the live loop                  |
-| `HELLO_PACING_ON`       | hub `hello-pacing.ts` (`ws.ts`)                                     | RB    | on    | every hello's state sent in its own turn                             |
+| switch                  | where                                                               | track | value   | off (0.15.0)                                                         |
+| ----------------------- | ------------------------------------------------------------------- | ----- | ------- | -------------------------------------------------------------------- |
+| `STANDIN_CPU_CANVAS_ON` | output `standin-canvas.ts` (asset worker)                           | SS    | on      | the stand-in on a GPU-backed canvas (also `?standin=gpu`)            |
+| `JUMP_STANDIN_ON`       | output `jump-standin.ts` (asset worker)                             | SS    | on      | a GO to a cold cue draws once, whole (also `?jump=whole`)            |
+| `FLIP_TIMER_ON`         | output `flip-timer.ts` (render worker frame loop)                   | SS    | on      | frames only on rAF (also `?flip=raf`)                                |
+| `CHARTS_AHEAD_ON`       | renderer `chart/warm.ts` (asset worker warm steps)                  | SS    | on      | charts laid out and painted in the draw turn (also `?charts=inturn`) |
+| `FRAMES_OVER_NOTICE_ON` | domain `framesOverNotice.ts` (output health + operator `health.ts`) | SS    | on      | no framesOver fields, no W46 line in the top bar                     |
+| `VENUE_POLL_BACKOFF_ON` | operator `lib/venueLive.ts`                                         | RB    | on      | the venue summary polled every 8 s, also while unreachable           |
+| `LIVE_STALE_MARK_ON`    | operator `lib/venueLive.ts` (`views/Nav.tsx` chip)                  | RB    | on      | no stale mark on the iPad's Live now chip                            |
+| `CUES_IN_WORKER_ON`     | hub `golive-worker.ts`                                              | RB    | on      | the cue list serialised and hashed on the live loop                  |
+| `HELLO_PACING_ON`       | hub `hello-pacing.ts` (`ws.ts`)                                     | RB    | on      | every hello's state sent in its own turn                             |
+| `BENCH_PAGE_ON`         | hub `benchPage.ts`                                                  | RB    | **off** | (off is the draft's value) no bench route, no bench assets served    |
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 

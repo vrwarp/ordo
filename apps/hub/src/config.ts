@@ -118,6 +118,8 @@ export type HubConfig = {
    * is tested both ways.
    */
   songTools?: boolean;
+  /** Tests only: the bench page's switch (d/svc 11, default `BENCH_PAGE_ON`, a build constant with no env variable). */
+  benchPage?: boolean;
   /**
    * Tests only: decides each server tool's state instead of looking for it on the PATH and running its version
    * command (`tools.ts` `HubTools`). `libreoffice.mode: 'off'` still wins.
