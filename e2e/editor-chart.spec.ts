@@ -438,3 +438,62 @@ test('§4.10 timings (K): chart gallery open, typing in a 24 x 8 grid, type swit
   writeFileSync(`${OUT}/timing.json`, `${JSON.stringify(out, null, 2)}\n`);
   test.info().annotations.push({ type: 'timing', description: JSON.stringify(out) });
 });
+
+/**
+ * 0.18 ET5/ET7 (CHART_DOCK_ON, PROGRESS_CHART_ONLY_ON): the chart data docks under the canvas (the slide refits above
+ * it, no overlap) and collapses to one line; Insert has no shape Progress entry, and the chart gallery's Progress tile
+ * asks Goal / Raised / Before numbers, the label reading "€90,000 of €250,000".
+ */
+test('charts: the data dock sits under the canvas and collapses; Progress asks its numbers', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const p = await deck('Progress');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openEditor(page, PORT, p.id);
+  const g = await openChartGallery(page);
+  await g.getByRole('gridcell', { name: 'Column', exact: true }).click();
+  const grid = page.getByRole('dialog', { name: 'Chart data' });
+  await expect(grid).toBeVisible();
+  const dock = page.locator('[data-chart-dock]');
+  await expect(dock).toBeVisible();
+  await frames(page);
+  const stage = page.locator('.canvasbox .konvajs-content').first();
+  await expect
+    .poll(async () => {
+      const s = (await stage.boundingBox())!;
+      const d = (await dock.boundingBox())!;
+      return s.y + s.height <= d.y + 1;
+    })
+    .toBe(true);
+  const tall = (await stage.boundingBox())!.height;
+  await dock.getByRole('button', { name: 'Hide chart data' }).click();
+  await expect(grid).toHaveCount(0);
+  await expect.poll(async () => (await stage.boundingBox())!.height).toBeGreaterThan(tall);
+  await dock.getByRole('button', { name: 'Show chart data' }).click();
+  await expect(grid).toBeVisible();
+  await grid.getByRole('button', { name: 'Done' }).click();
+
+  // Progress: no shape entry in Insert; the chart's Progress tile asks its numbers.
+  await expect(
+    page
+      .getByRole('group', { name: 'Insert onto slide' })
+      .getByRole('button', { name: 'Progress', exact: true }),
+  ).toHaveCount(0);
+  const g2 = await openChartGallery(page);
+  await g2.getByRole('gridcell', { name: 'Progress', exact: true }).click();
+  const form = page.locator('[data-gallery="progress-chart"]');
+  await expect(form).toBeVisible();
+  await form.getByLabel('Goal').fill('250000');
+  await form.getByLabel('Raised').fill('90000');
+  await form.getByLabel('Before numbers').fill('€');
+  await form.getByRole('button', { name: 'Insert progress' }).click();
+  await expect
+    .poll(async () => {
+      const c = (await objects(page)).filter((o) => o.chart).at(-1)?.chart as
+        | { categories?: string[]; fmts?: string[]; groups: { series: { values: number[] }[] }[] }
+        | undefined;
+      return c && [c.categories?.[0], c.fmts?.[0], c.groups[0]!.series[1]!.values[0]];
+    })
+    .toEqual(['€250,000', '\\€#,##0', 90000]);
+});

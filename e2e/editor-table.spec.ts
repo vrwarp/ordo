@@ -149,8 +149,10 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
     await expect.poll(async () => (await draftTable(page)).cells[3]!.text).toBe('9:55');
     expect((await draftTable(page)).cells[2]!.text).toBe('Leader (all)');
 
-    // 3. Row below (the table bar's Rows & columns): a row under the cell's, the table one row taller.
-    await fbar.getByRole('button', { name: 'Rows & columns' }).click();
+    // 3. Row below (0.18 ET1, TABLE_MENUS_ON: the table bar's Insert menu): a row under the cell's, the table one
+    // row taller.
+    await expect(fbar.getByRole('button', { name: 'Rows & columns' })).toHaveCount(0);
+    await fbar.getByRole('button', { name: 'Insert', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Row below' }).click();
     await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
     expect((await state(page)).cell).toBe(3);
@@ -357,6 +359,73 @@ test('the Presenter Notes Studio over a selected cell or text box: the canvas ke
       .click();
     await expect(studio).toHaveCount(1, { timeout: 20_000 });
     await pressInStudio({ objectId: 'words' });
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * 0.18 ET2/ET3 (TABLE_HANDLES_ON, TABLE_TAB_ROW_ON): Tab with the last cell only selected (not typing) adds a row; the
+ * row handles are numbered and the column handles lettered, and a click on the "Row 1" handle opens its menu, whose
+ * Insert below adds a row.
+ */
+test('table handles and Tab in the last selected cell add rows', async ({ page }) => {
+  test.setTimeout(180_000);
+  mkdirSync(OUT, { recursive: true });
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Order of service',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Order',
+            short: 'O',
+            slides: [
+              {
+                id: 'order',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box: BOX,
+                    shape: 'rect',
+                    fill: white,
+                    opacity: 1,
+                    radius: 0,
+                    table: interTable(),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const original = tableOf(await stored(a, p.id));
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    // 'Benediction' (the last cell) spans the last row's columns 2-4: x 300-1440, y 500-570 of the slide.
+    const last = await canvasPoint(page, 800, 535);
+    await page.mouse.click(last.x, last.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.mouse.click(last.x, last.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(original.cells.length - 1);
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.keyboard.press('Tab');
+    await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
+    expect((await state(page)).cell).toBe(original.cells.length);
+
+    // The handles: lettered columns, numbered rows; Row 1's menu adds a row below it.
+    await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Row 1', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Insert below' }).click();
+    await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 2);
   } finally {
     hub.kill();
   }
