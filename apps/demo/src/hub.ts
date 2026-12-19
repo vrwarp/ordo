@@ -33,6 +33,7 @@ import {
   remapMediaIds,
   zipSource,
 } from '@ordo/importers';
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { initialState } from '@ordo/live-state';
 import { clearAll, deleteFile, getDoc, getFile, putDoc, putFile } from './store.ts';
 import {
@@ -916,7 +917,7 @@ export async function handle(req: Request): Promise<Res> {
                 number: i + 1,
                 kind: sl.pptx ? 'native' : 'other',
                 action: 'regenerate',
-                userObjects: sl.objects.filter((o) => !o.origin).length,
+                userObjects: sl.objects.filter((o) => !importedObject(o)).length,
               })),
             ),
           });

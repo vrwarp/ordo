@@ -1,4 +1,5 @@
 import { type Box, newId, type Presentation, type Slide, type SlideObject } from '@ordo/domain';
+import { ORDO_SRC } from '@ordo/domain/objectOrigin.ts';
 import type { ZOrder } from '../ops.ts';
 import { fitTable } from '../tableFit.ts';
 import { scaleContent, uniformScale } from './groupScale.ts';
@@ -545,7 +546,8 @@ export function reorderObjects(
 /**
  * 'Group' (0.18 ES2, `GROUP_CMD_ON`): the selected objects become one group, stored flat as today's groups are:
  * one fresh `origin.group` number on every member (members of existing groups merged in, their old numbers gone).
- * An object without an origin gets `{ src: 'ordo', group }`; one with an origin keeps the rest of it (a re-import
+ * An object without an origin gets `{ src: 'ordo', group }` (`ORDO_SRC`: still the volunteer's own object to a re-import,
+ * the import digest and the translation select, `importedObject`); one with an origin keeps the rest of it (a re-import
  * still knows it). The members are gathered into one contiguous block at the topmost member's place, in their own
  * order, so later forward/back moves keep the block. Needs two units or more (a unit is an existing group or a
  * single object; locked members are allowed); `p` itself otherwise, for a selection that is exactly one group
@@ -564,7 +566,7 @@ export function groupObjects(p: Presentation, slideId: string, ids: readonly str
     if (taken.has(g)) return s;
     const grouped = new Map<string, SlideObject>();
     for (const o of members)
-      grouped.set(o.id, { ...o, origin: o.origin ? { ...o.origin, group: g } : { src: 'ordo', group: g } });
+      grouped.set(o.id, { ...o, origin: o.origin ? { ...o.origin, group: g } : { src: ORDO_SRC, group: g } });
     const top = s.objects.indexOf(members[members.length - 1]!);
     const below = s.objects.slice(0, top + 1).filter((o) => !want.has(o.id));
     const above = s.objects.slice(top + 1);
@@ -582,6 +584,11 @@ export function ungroup(p: Presentation, slideId: string, ids: readonly string[]
     mapMembers(s, ids, (o) => {
       if (!o.origin || o.origin.group === undefined) return o;
       const { group: _group, ...origin } = o.origin;
+      // Review editor-1: an origin Group made only for the group (`{ src: 'ordo' }` left) goes with it.
+      if (origin.src === ORDO_SRC && Object.keys(origin).length === 1) {
+        const { origin: _o, ...rest } = o;
+        return rest as SlideObject;
+      }
       return { ...o, origin };
     }),
   );

@@ -17,6 +17,7 @@ import {
 } from '@ordo/domain';
 import type { HubCapabilities, Job } from '@ordo/protocol';
 import { metricCompatible } from '@ordo/renderer';
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { readRasterCounts, type RasterResult, rasterTotals } from './pptxRaster.ts';
 
 // ── The import screen ───────────────────────────────────────────────────────────────────────────────────
@@ -550,7 +551,9 @@ export function slideEdited(slide: Pick<Slide, 'objects' | 'pptx'>): boolean {
   const d = slide.pptx?.digest;
   if (!slide.pptx) return false;
   if (!d) return true;
-  return objectsDigest(slide.objects) !== d && objectsDigest(slide.objects.filter((o) => o.origin)) !== d;
+  return (
+    objectsDigest(slide.objects) !== d && objectsDigest(slide.objects.filter((o) => importedObject(o))) !== d
+  );
 }
 
 /** Families every output draws as they are. */

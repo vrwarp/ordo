@@ -68,6 +68,7 @@ import type {
 } from '@ordo/protocol';
 import { errorMessage, HttpError, notFound } from '../errors.ts';
 import { digestMatches, importDigest } from './digest.ts';
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import { type JobCtx, JobDeferred, type JobHandler } from '../jobs.ts';
 import type { Library } from '../library.ts';
 import { deferDelay } from './fallback.ts';
@@ -227,7 +228,7 @@ function actionOf(
  * text box (text boxes that repeat the deck's text are replaced, which only the deck tells: at least these).
  */
 function userCount(sl: Slide, kind: PptxReimportKind): number {
-  if (kind === 'native') return sl.objects.filter((o) => !o.origin).length;
+  if (kind === 'native') return sl.objects.filter((o) => !importedObject(o)).length;
   if (kind === 'page') return sl.objects.length;
   if (kind === 'made-editable') return sl.objects.slice(1).filter((o) => o.type !== 'text').length;
   return 0;
@@ -650,7 +651,7 @@ export function mergeReimport(
           !cp.failed
         )
           continue;
-        keep = sl.objects.filter((o) => !o.origin);
+        keep = sl.objects.filter((o) => !importedObject(o));
       } else if (kind === 'page') keep = [...sl.objects];
       else {
         const deckTexts = new Set((texts.get(f.index) ?? []).map(norm));
@@ -659,7 +660,7 @@ export function mergeReimport(
         // another text, which the volunteer corrected (a typo fixed, a date changed).
         const fromImport = (o: SlideObject) =>
           o.type === 'text' &&
-          o.origin === undefined &&
+          !importedObject(o) &&
           (deckTexts.has(norm(o.text)) || at.some((b) => samePlace(o.box, b.box)));
         const corrected = sl.objects
           .slice(1)
