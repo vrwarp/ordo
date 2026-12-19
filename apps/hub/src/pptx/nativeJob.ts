@@ -65,6 +65,9 @@
  * A scene the check refuses makes the job parse the deck itself; the scene file is released once version 1 is
  * saved or the import fails.
  */
+import { MAX_SLIDES, splitParts } from '@ordo/pptx-scene/deck.ts';
+import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
+import { queueFinish } from './finishJob.ts';
 import { open, rm, stat } from 'node:fs/promises';
 import { type Box, drawnShapeFileRefs, type Font, newId, type Presentation, type Slide } from '@ordo/domain';
 import {
@@ -119,6 +122,7 @@ import {
   PPTX_LIMITS,
   type PptxDeps,
   movingOn,
+  FINISH_LATER_ON,
   prerenderOn,
   type PptxImportOptions,
   type PptxLoSlide,
@@ -412,6 +416,13 @@ async function runNative(
       await rm(scratch, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
     await releaseScene(deps, pl.sceneHash);
+    // 0.16.0 HD-5 (W8): slides past the pool-time budget kept their text; they are finished later, after the service.
+    if (FINISH_LATER_ON && job.timedOut) {
+      queueFinish(deps, result.presentationId, pl.hash);
+      ctx.log(
+        'some slides ran out of conversion time: they keep their text now and are finished after the service',
+      );
+    }
     return result;
   } catch (e) {
     // Every way a run stops before version 1 (the deck gone, no scratch folder, a failed step, a cancel):
@@ -450,7 +461,8 @@ class NativeImport {
   /** The import core's steps 3-5 and their state (`@ordo/importers` `pptx-core.ts`): `source.log` and outline files. */
   private readonly core: ImportCore;
   private readonly options: PptxImportOptions;
-  private readonly title: string;
+  /** The presentation's title (0.16.0 HD-4: a part's "Title (part k of n)" once the deck is listed). */
+  private title: string;
   private readonly deps: PptxDeps;
   private readonly pool: Pick<CpuPool, 'run'>;
   private readonly limits: Limits;
@@ -461,6 +473,8 @@ class NativeImport {
   private readonly save: () => void;
   private readonly only: NativeJobEnv['only'];
   private poolMs = 0;
+  /** 0.16.0 HD-5: whether some slide kept only its text because the import's pool time ran out. */
+  timedOut = false;
   /** The largest worker heap a pool call reported (the §13 budget: ≤ 256 MB). */
   private heapMb = 0;
   private jobLines = new Map<string, number>();
@@ -547,6 +561,39 @@ class NativeImport {
       reserve,
       heavyReserve,
     });
+  }
+
+  /**
+   * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): a deck listing more than 2,000 slides imports as parts of 2,000 (`splitParts`):
+   * this job imports its part (the first when the payload names none, which then queues the others, once), titled
+   * "Title (part k of n)". The wanted set is the part's window, within what `only` asked. Off, or a deck of 2,000 or
+   * fewer: `only`'s answer unchanged.
+   */
+  private partWant(
+    listed: readonly SlideRef[],
+    want: ReadonlySet<number> | undefined,
+  ): ReadonlySet<number> | undefined {
+    if (!PPTX_SPLIT_ON || listed.length <= MAX_SLIDES) return want;
+    const parts = splitParts(listed.length, this.title);
+    const pl = this.ctx.payload;
+    const window = (p: (typeof parts)[number]) => ({ from: p.from, to: p.to, k: p.k, n: p.n });
+    const part = pl.part ?? this.done.part ?? window(parts[0]!);
+    if (!pl.part && !this.done.part) {
+      for (const p of parts.slice(1))
+        this.deps.jobs.enqueue(
+          'pptx-native',
+          { hash: pl.hash, name: pl.name, ...(pl.options ? { options: pl.options } : {}), part: window(p) },
+          'light',
+        );
+      this.done.part = part;
+      this.save();
+      this.log.add('info', `${listed.length} slides: imported as ${parts.length} presentations`);
+    }
+    this.title = parts[part.k - 1]?.title ?? this.title;
+    const out = new Set<number>();
+    for (const r of listed)
+      if (r.index >= part.from && r.index < part.to && (!want || want.has(r.index))) out.add(r.index);
+    return out;
   }
 
   /** `source.log` (the core's). */
@@ -826,8 +873,8 @@ class NativeImport {
     const mediaKinds: [string, 'video' | 'audio'][] = [];
     for (const [part, f] of clipFiles) if (f.kind) mediaKinds.push([part, f.kind]);
 
-    // 2c. The slides, in batches (a re-import: only those it asks for).
-    const want = this.only?.(listed);
+    // 2c. The slides, in batches (a re-import: only those it asks for; HD-4: only this part's).
+    const want = this.partWant(listed, this.only?.(listed));
     const converted = await this.convert(parts, listed, pictureSizes, mediaKinds, want);
     parts.clear();
     ctx.log(
@@ -1242,6 +1289,7 @@ class NativeImport {
           `slides ${from + 1}-${to} were not converted: the import used its ${Math.round(this.limits.importPoolMs / 60_000)} minutes of conversion time, so only their text is kept`,
         );
         for (const i of wanted) failed.add(i);
+        this.timedOut = true;
         continue;
       }
       const mine = await call.own(Array.from({ length: to - from }, (_, j) => from + j));
@@ -1370,6 +1418,7 @@ class NativeImport {
       this.checkCancelled();
       if (this.poolMs > this.limits.importPoolMs) {
         failed.add(i);
+        this.timedOut = true;
         continue;
       }
       try {

@@ -31,6 +31,8 @@ A look is a per-output configuration:
 | Clear to black    | Black                                         | Black                                                                    | Black                                               | Key colour              |
 | Transition        | Crossfade, duration per look (default 300 ms) | Cut                                                                      | Crossfade                                           | Crossfade               |
 
+- The Lower third look's per-item media option (0.16.0, `ITEM_MEDIA_ON`): a media or presentation item can say
+  "Show on lower-third screens too"; the built-in Lower third look honours it, the Stream look never does.
 - The Main look renders the slide as authored, every object.
 - Lyric-only looks read the slide's lyric box text and typeset it with the look's own
   style (font, size, colour, outline, band geometry). Non-song slides in those looks show

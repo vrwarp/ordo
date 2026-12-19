@@ -361,7 +361,20 @@ type ScriptureRef = {
 type ScriptureSlideSource = { ref: ScriptureRef; text: string; fetchedAt: string; provider: string };
 // A slides presentation may carry `scripture?: ScriptureSlideSource` on each slide; a later
 // milestone adds a provider interface (API.Bible, ESV) in the hub that creates such presentations.
+// 0.16.0 (milestone 3.9 stub, `SCRIPTURE_PROVIDERS_ON`): packages/domain/src/scripture.ts names the interface
+// `ScriptureProvider { id; name; translations(); passage(ref, signal) }`, `parseReference('John 3:16-18')` and
+// `slidesFromPassage(ref, text, { linesPerSlide })`; the registry `scriptureProviders()` is empty (no provider ships).
 ```
+
+### 0.16.0 service order fields (all optional; 0.15.0 strips them or skips the item)
+
+- `PlaylistItem` kind `'header'` `{ id, title ≤200, color?, note? ≤500 }` (`PLAYLIST_HEADERS_ON`): a divider, never a cue
+  (`expandCues` emits nothing; `goToItem n` counts the items that are not headers). 0.15.0's `validatePlaylist` skips
+  it with one line; a 0.15.0 hub refuses to save a playlist that still holds one (rollback note).
+- `PlaylistItem.showMedia?` (presentation, media) and `Look.layers.media.itemMedia?` (`ITEM_MEDIA_ON`): a look whose
+  media layer is hidden shows the item's media when both say so (`serviceOrder.mediaShown`).
+- `Section.color?`, `Section.hotKey?`, `Slide.label?`, `Slide.hotKey?` (`PRO7_KEEP_ON`, `HOTKEYS_ON`): kept from
+  ProPresenter; `HotKey` is the keymap's combo form, malformed dropped.
 
 <!-- m9:schema -->
 ### M9 fields: what ordo draws instead of LibreOffice (design/27 M9)

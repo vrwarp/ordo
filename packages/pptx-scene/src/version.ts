@@ -8,6 +8,7 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { ALL_M9_FIELDS, type M9Field } from './emit-ctx.ts';
 
@@ -22,7 +23,21 @@ export type ConverterSwitches = {
   pictureShadow: boolean;
   /** Track K (0.15.0): chart frames read into `ShapeObject.chart` (`chart.ts` `readChart`). */
   charts: boolean;
+  /**
+   * 0.16.0 HD-2: tables with `vert`/`vert270` cells kept as the table object (`TABLE_VERT_ON`). Optional so the
+   * callers of 0.15.0 keep their numbers; absent = off.
+   */
+  tableVert?: boolean;
+  /** 0.16.0 HD-3: pictures drawn from stored sheets (`PPTX_SHEETS`). Optional; absent = off. */
+  sheets?: boolean;
 };
+
+/**
+ * The version bits of the 0.16.0 converter switches. Provisional: the integrator assigns the next free powers of
+ * two across tracks; tests read these names, never a literal.
+ */
+export const VERSION_BIT_TABLE_VERT = 32;
+export const VERSION_BIT_SHEETS = 64;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -38,9 +53,20 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.songTools ? 2 : 0) +
     (f.pictureFx ? 4 : 0) +
     (f.pictureShadow ? 8 : 0) +
-    (f.charts ? 16 : 0)
+    (f.charts ? 16 : 0) +
+    (f.tableVert ? VERSION_BIT_TABLE_VERT : 0) +
+    (f.sheets ? VERSION_BIT_SHEETS : 0)
   );
 }
+
+/**
+ * Whether an import draws pictures from sheets (`EmitOptions.sheets`: `pptxmedia:sheet<n>` composites and
+ * atlases), on the hub and in a client parse. False until `decor-sheets` stores sheets on both paths: an
+ * unresolved sheet placeholder would drop its pictures without a word. Without sheets every picture is its
+ * own object, and the slide budgets leave the topmost past the render clamp's 16 out and list them
+ * (`budget.ts` `BudgetOptions`).
+ */
+export const PPTX_SHEETS = false;
 
 /**
  * The converter version written to `Slide.pptx.version`, `source.native.version` and a client scene
@@ -57,6 +83,8 @@ export const CONVERTER_VERSION = converterVersion({
   pictureFx: PICTURE_FX_ON,
   pictureShadow: PICTURE_SHADOW_ON,
   charts: CHART_ON,
+  tableVert: TABLE_VERT_ON,
+  sheets: PPTX_SHEETS,
 });
 
 /**
@@ -103,13 +131,11 @@ export const M9_WRITES: ReadonlySet<M9Field> = new Set(
 );
 
 /**
- * Whether an import draws pictures from sheets (`EmitOptions.sheets`: `pptxmedia:sheet<n>` composites and
- * atlases), on the hub and in a client parse. False until `decor-sheets` stores sheets on both paths: an
- * unresolved sheet placeholder would drop its pictures without a word. Without sheets every picture is its
- * own object, and the slide budgets leave the topmost past the render clamp's 16 out and list them
- * (`budget.ts` `BudgetOptions`).
+ * 0.16.0 HD-4 (design/29 B13, X4): a deck of 2,001-10,000 listed slides imports as ceil(n/2000) presentations
+ * "Title (part k of N)", each an ordinary import of one 2,000-slide part. Off: 0.15.0 (the first 2,000 slides).
+ * Changes no slide the converter writes, so no version bit.
  */
-export const PPTX_SHEETS = false;
+export const PPTX_SPLIT_ON = false;
 
 /**
  * B3 embedded fonts (EOT/MTX/ODTTF faces stored in a deck, decoded at import on the CPU pool and used for that deck

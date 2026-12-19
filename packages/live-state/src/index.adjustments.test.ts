@@ -128,7 +128,7 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     // Cannot skip currently active item i0
     const before = s;
     s = reduce(s, { k: 'item.skip', itemId: 'i0', skipped: true });
-    expect(s.resolved?.playlist.items[0]?.skipped).toBeUndefined();
+    expect((s.resolved?.playlist.items[0] as { skipped?: boolean } | undefined)?.skipped).toBeUndefined();
     expect(s.cues[0]?.skipped).toBeUndefined();
     expect(s.seq).toBe(before.seq + 1);
 
@@ -137,7 +137,7 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     expect(checkInvariants(s)).toEqual([]);
     expect(s.live).toBe(1);
     expect(s.cues[1]?.skipped).toBeUndefined();
-    expect(s.resolved?.playlist.items[1]?.skipped).toBeUndefined();
+    expect((s.resolved?.playlist.items[1] as { skipped?: boolean } | undefined)?.skipped).toBeUndefined();
     expect(s.armed).toBe(2);
   });
 

@@ -16,6 +16,7 @@ export type ItemLookup = {
 export function PlaylistItemRowContent({
   item,
   index,
+  number,
   lookup,
   presets,
   isLive,
@@ -25,6 +26,8 @@ export function PlaylistItemRowContent({
 }: {
   item: PlaylistItem;
   index: number;
+  /** The number shown (0.16.0 SO-1: items that are not headers count, `itemNumbers`); absent: index + 1. */
+  number?: number;
   lookup: ItemLookup;
   presets?: readonly MidiPreset[];
   isLive?: boolean;
@@ -32,6 +35,33 @@ export function PlaylistItemRowContent({
   leading?: ReactNode;
   trailing?: ReactNode;
 }) {
+  if (item.kind === 'header') {
+    // 0.16.0 SO-1: a full-width divider (no number, no icon, no badges), its colour as a bar.
+    const c = item.color;
+    return (
+      <>
+        {leading}
+        <span
+          className="pl-header-bar"
+          style={{
+            width: 4,
+            alignSelf: 'stretch',
+            borderRadius: 2,
+            flexShrink: 0,
+            background: c ? `rgba(${c.r},${c.g},${c.b},${c.a})` : 'var(--border, #555)',
+          }}
+        />
+        <span
+          className="grow ellipsis"
+          data-header-row
+          style={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 11 }}
+        >
+          {itemTitle(item, lookup)}
+        </span>
+        {trailing}
+      </>
+    );
+  }
   const skipped = item.skipped === true;
   const pres = item.kind === 'presentation' ? lookup.presentation(item.presentationId) : undefined;
   const iconName = playlistItemIconName(item.kind, pres?.kind);
@@ -54,7 +84,7 @@ export function PlaylistItemRowContent({
         className="muted small"
         style={{ width: 18, textAlign: 'right', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
       >
-        {index + 1}
+        {number ?? index + 1}
       </span>
       <span className={`kind ${isLive ? 'live' : ''}`} style={{ opacity: skipped ? 0.45 : undefined }}>
         {isLive ? (

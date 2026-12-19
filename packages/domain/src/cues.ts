@@ -59,6 +59,8 @@ export function expandCues(
   const cues: Cue[] = [];
   const presets = resolved.midiPresets;
   resolved.playlist.items.forEach((item, itemIndex) => {
+    // 0.16.0 SO-1: a header is a divider, never a cue (schema-level safety, whatever PLAYLIST_HEADERS_ON).
+    if (item.kind === 'header') return;
     const itemSkipped = item.skipped === true;
     if (item.kind === 'presentation') {
       const rawP = resolved.presentations[item.presentationId];
@@ -123,6 +125,8 @@ export function expandCues(
           arrangementPos,
           slideId: slide.id,
           slideIndexInSection,
+          ...(slide.hotKey ? { hotKey: slide.hotKey } : {}),
+          ...(section.hotKey ? { sectionHotKey: section.hotKey } : {}),
           backgroundMediaId: bgId,
           ...(backgroundOverride ? { backgroundOverride: true } : {}),
           ...(clearBackground ? { clearBackground: true } : {}),
@@ -141,6 +145,7 @@ export function expandCues(
           ...(slideMidi?.length ? { midiCues: slideMidi } : {}),
           ...mediaCues,
           ...(itemSlideAudio ? { slideAudio: itemSlideAudio } : {}),
+          ...(item.showMedia ? { showMedia: true as const } : {}),
         });
       });
     } else if (item.kind === 'media') {
@@ -158,6 +163,7 @@ export function expandCues(
         loop: item.loop ?? m.loop,
         onEnd: item.onEnd ?? 'hold',
         audio: item.audio ?? (m.audio ? { pairId: m.audio.pairId, gainDb: m.audio.gainDb } : undefined),
+        ...(item.showMedia ? { showMedia: true as const } : {}),
         ...(itemSkipped ? { skipped: true as const } : {}),
         ...(itemMidi?.length ? { itemMidi } : {}),
       });
@@ -178,7 +184,7 @@ export function expandCues(
         ...(itemSkipped ? { skipped: true as const } : {}),
         ...(itemMidi?.length ? { itemMidi } : {}),
       });
-    } else {
+    } else if (item.kind === 'action') {
       cues.push({
         index: cues.length,
         itemId: item.id,
@@ -188,6 +194,9 @@ export function expandCues(
         action: item.action,
         ...(itemSkipped ? { skipped: true as const } : {}),
       });
+    } else {
+      const unknownKind: never = item;
+      void unknownKind;
     }
   });
   return cues;

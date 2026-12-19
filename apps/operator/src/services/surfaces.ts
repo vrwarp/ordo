@@ -1,4 +1,6 @@
 import type { LiveState } from '@ordo/domain';
+import { HOTKEYS_ON } from '@ordo/domain/serviceOrder.ts';
+import { hotKeyAction } from '@ordo/live-state';
 import {
   type DeckInfo,
   defaultDeckPages,
@@ -97,7 +99,16 @@ export class Surfaces {
     this.ctl = ctl;
     const s = useLibrary.getState().data.settings;
     // No live key acts while a modal dialog is open (design/15 "Dialogs"); the Stream Deck and MIDI still do.
-    this.keyboard = new KeyboardDriver(s.keymap, ctl.dispatch, { blocked: modalOpen });
+    this.keyboard = new KeyboardDriver(s.keymap, ctl.dispatch, {
+      blocked: modalOpen,
+      // 0.16.0 SO-3: a key the keymap leaves free jumps to the live item's section or slide with that hot key.
+      ...(HOTKEYS_ON
+        ? {
+            fallback: (combo: string) =>
+              hotKeyAction(useLive.getState().state, combo, useLibrary.getState().data.settings.keymap),
+          }
+        : {}),
+    });
     this.deck = new StreamDeckDriver(ctl.dispatch);
     this.midi = new MidiDriver(ctl.dispatch);
     this.midi.setMappings(s.surfaces.midi);

@@ -258,7 +258,10 @@ export function readTable(
   // `wordArtVertRtl` and `mongolianVert` are drawn horizontally by LibreOffice too but are in no measured deck.
   for (const a of anchors) {
     const vert = tcPrOf(a)?.attrs.vert;
-    if (vert !== undefined && vert !== 'horz' && vert !== 'eaVert')
+    // 0.16.0 HD-2: with `tableVert`, `vert`, `vert270` and `mongolianVert` cells are drawn turned by the renderer.
+    const turned =
+      ctx.tableVert === true && (vert === 'vert' || vert === 'vert270' || vert === 'mongolianVert');
+    if (vert !== undefined && vert !== 'horz' && vert !== 'eaVert' && !turned)
       return residual('a table with vertical cell text is drawn by LibreOffice (M8)', 'vert');
   }
 
@@ -343,8 +346,13 @@ export function readTable(
       fill = { kind: 'none' };
     }
     const diag = diagonals(a, ps);
-    // Only `eaVert` reaches here (rule V, above); the stored cell keeps it (`emit-table.ts` `vertOf`).
-    const vert = pr?.attrs.vert === 'eaVert' ? 'eaVert' : undefined;
+    // Only `eaVert` reaches here (rule V, above), and with `tableVert` (0.16.0 HD-2) `vert`, `vert270` and
+    // `mongolianVert`; the stored cell keeps it (`emit-table.ts` `vertOf`).
+    const v = pr?.attrs.vert;
+    const vert =
+      v === 'eaVert' || (ctx.tableVert === true && (v === 'vert' || v === 'vert270' || v === 'mongolianVert'))
+        ? v
+        : undefined;
     cells.push({
       row: a.row,
       col: a.col,

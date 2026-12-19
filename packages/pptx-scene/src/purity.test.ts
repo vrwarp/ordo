@@ -37,6 +37,10 @@ const PURE_DOMAIN = [
   'charts.ts',
   'adjWide.ts',
   'chartCost.ts',
+  // 0.16.0: the SO switches (read by defaults.ts for the lower-third look) and HD-2's switch (read by version.ts and
+  // the converter): constants and one pure function each, no imports.
+  'serviceOrder.ts',
+  'tableVert.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',

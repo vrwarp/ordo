@@ -100,6 +100,8 @@ export interface SlideCtx {
    * z-order by `readChart`); one past it stays residual (LibreOffice's picture). Shared by every copy of the context.
    */
   chartBudget?: { left: number };
+  /** 0.16.0 HD-2: tables with `vert`/`vert270` cells are the table object (`ParseOptions.tableVert`). */
+  tableVert?: boolean;
 }
 
 /**
@@ -143,6 +145,7 @@ export function slideContext(
     | 'picInnerShadow'
     | 'picShadow'
     | 'picSoftEdge'
+    | 'tableVert'
     | 'charts'
   > = {},
 ): SlideCtx {
@@ -185,5 +188,6 @@ export function slideContext(
     ...(extra.picShadow ? { picShadow: true } : {}),
     ...(extra.picSoftEdge ? { picSoftEdge: true } : {}),
     ...(extra.charts ? { charts: true, chartBudget: { left: CHART_SLIDE_COST } } : {}),
+    ...(extra.tableVert ? { tableVert: true } : {}),
   };
 }

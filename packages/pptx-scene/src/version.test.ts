@@ -8,10 +8,20 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { describe, expect, it } from 'vitest';
 import { ALL_M9_FIELDS } from './emit-ctx.ts';
-import { CONVERTER_VERSION, converterVersion, heldBack, M9_HELD_BACK, M9_WRITES } from './version.ts';
+import {
+  CONVERTER_VERSION,
+  converterVersion,
+  heldBack,
+  M9_HELD_BACK,
+  M9_WRITES,
+  PPTX_SHEETS,
+  VERSION_BIT_SHEETS,
+  VERSION_BIT_TABLE_VERT,
+} from './version.ts';
 
 const BOOLS = [false, true] as const;
 
@@ -117,5 +127,48 @@ describe('held-back M9 fields', () => {
       ].sort(),
     );
     for (const f of ALL_M9_FIELDS) expect(M9_WRITES.has(f), f).toBe(!M9_HELD_BACK.has(f));
+  });
+});
+
+describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
+  const base = { wordart: true, songTools: true, pictureFx: true, pictureShadow: true, charts: true };
+  it('all new switches off (or absent) keeps 0.15.0 version', () => {
+    expect(converterVersion({ ...base, tableVert: false, sheets: false })).toBe(converterVersion(base));
+  });
+  it('every combination of all seven switches has its own version', () => {
+    const seen = new Set<number>();
+    for (let m = 0; m < 128; m++) {
+      const f = {
+        wordart: !!(m & 1),
+        songTools: !!(m & 2),
+        pictureFx: !!(m & 4),
+        pictureShadow: !!(m & 8),
+        charts: !!(m & 16),
+        tableVert: !!(m & 32),
+        sheets: !!(m & 64),
+      };
+      seen.add(converterVersion(f));
+    }
+    expect(seen.size).toBe(128);
+  });
+  it('each bit comes only from its switch', () => {
+    const off = { ...base, tableVert: false, sheets: false };
+    expect(converterVersion({ ...off, tableVert: true }) - converterVersion(off)).toBe(
+      VERSION_BIT_TABLE_VERT,
+    );
+    expect(converterVersion({ ...off, sheets: true }) - converterVersion(off)).toBe(VERSION_BIT_SHEETS);
+  });
+  it('CONVERTER_VERSION with the 0.16.0 switches as they are', () => {
+    expect(CONVERTER_VERSION).toBe(
+      converterVersion({
+        wordart: WORDART_ON,
+        songTools: SONG_TOOLS_ON,
+        pictureFx: PICTURE_FX_ON,
+        pictureShadow: PICTURE_SHADOW_ON,
+        charts: CHART_ON,
+        tableVert: TABLE_VERT_ON,
+        sheets: PPTX_SHEETS,
+      }),
+    );
   });
 });

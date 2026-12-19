@@ -361,6 +361,14 @@ const RECORDED = {
   // 1:1 into the empty sprite, and picture-effects.ts sets bodyKey for a picture drawn from its source; only while
   // SOFT_EDGE_FAST_ON (off; useSoftEdgeFast injects it). A 1:1 copy onto an empty sprite is the drawn pixels: frames
   // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
+  // 0.16.0 SO-2 item media (same pixels, PRERENDER_VERSION unchanged): defaults.ts makes LOOK_LOWER_THIRD's media
+  // layer `{ visible: false, itemMedia: true }` only under ITEM_MEDIA_ON (off: `{ visible: false }` as 0.15.0). Looks are
+  // not part of a picture (a picture is drawn with no look), so no slide pixel moves. Recorded in the same commit.
+  // 0.16.0 HD-2 vertical table cells (same pixels, PRERENDER_VERSION unchanged): table/model.ts `cellTurn`,
+  // table/layout.ts and table/draw.ts turn a `vert`/`vert270` cell's text a quarter only under TABLE_VERT_ON (off:
+  // `cellTurn` is undefined for every cell and every branch takes 0.15.0's path). With the switch on, a stored table
+  // with such cells exists only from an import under the switch (before, such tables were residual art), so no
+  // stored picture's pixels move. table/vert.off.test.ts pins the off side. Recorded in the same commit.
   digest: 'RECOMPUTE',
 };
 

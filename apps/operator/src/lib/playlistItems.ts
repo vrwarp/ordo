@@ -1,4 +1,11 @@
-import { arrangedSections, LOOP_SLIDE_MAX_MS, LOOP_SLIDE_MIN_MS, type PlaylistItem } from '@ordo/domain';
+import {
+  arrangedSections,
+  LOOP_SLIDE_MAX_MS,
+  LOOP_SLIDE_MIN_MS,
+  newId,
+  type PlaylistItem,
+} from '@ordo/domain';
+import { PLAYLIST_HEADERS_ON } from '@ordo/domain/serviceOrder.ts';
 import type { OperatorPlaylist } from '../views/live/useOperatorPlaylist.ts';
 
 /*
@@ -12,7 +19,27 @@ export const KIND_ICON: Record<PlaylistItem['kind'], string> = {
   media: '▶',
   timer: '⏱',
   action: '⚡',
+  header: '§',
 };
+
+/** 0.16.0 SO-1: whether the playlist editor offers "Header" (a stored header always shows as a divider). */
+export function headerAddEntry(): boolean {
+  return PLAYLIST_HEADERS_ON;
+}
+
+/** A new header row (SO-1). */
+export function newHeader(title: string): Extract<PlaylistItem, { kind: 'header' }> {
+  return { id: newId(), kind: 'header', title: title.slice(0, 200) };
+}
+
+/**
+ * The number shown beside each item (SO-1): items that are not headers count from 1, as `goToItem` counts them;
+ * a header has none.
+ */
+export function itemNumbers(items: readonly PlaylistItem[]): (number | undefined)[] {
+  let n = 0;
+  return items.map((it) => (it.kind === 'header' ? undefined : ++n));
+}
 
 export function formatLoopSeconds(ms: number): string {
   const clamped = Math.round(Math.max(LOOP_SLIDE_MIN_MS, Math.min(LOOP_SLIDE_MAX_MS, ms)));
@@ -32,6 +59,8 @@ export function itemTitle(it: PlaylistItem, op: Pick<OperatorPlaylist, 'presenta
       );
     case 'action':
       return `Action: ${it.action}`;
+    case 'header':
+      return it.title.trim() || 'Header';
   }
 }
 
