@@ -1835,7 +1835,10 @@ export function moveSelectionUnits(moves: ReadonlyMap<string, { dx: number; dy: 
   );
 }
 
-/** ed1 EO-5: every selected object's opacity (0..1), one undo step per key (a drag: its gesture key). */
+/**
+ * ed1 EO-5: every selected object's opacity (0..1), one undo step per key (a drag: its gesture key). A locked object
+ * keeps its own (move, resize, delete and z-order only, as its own panel; review editor-7).
+ */
 export function setSelectionOpacity(ids: readonly string[], opacity: number, key?: string): void {
   const slideId = openSlide();
   if (!slideId) return;
@@ -1845,7 +1848,9 @@ export function setSelectionOpacity(ids: readonly string[], opacity: number, key
       (p) =>
         updateSlide(p, slideId, (s) => ({
           ...s,
-          objects: s.objects.map((o) => (ids.includes(o.id) ? ({ ...o, opacity: v } as SlideObject) : o)),
+          objects: s.objects.map((o) =>
+            ids.includes(o.id) && o.locked !== true ? ({ ...o, opacity: v } as SlideObject) : o,
+          ),
         })),
       key,
     ),

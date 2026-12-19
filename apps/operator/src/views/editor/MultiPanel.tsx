@@ -44,10 +44,13 @@ export function MultiPanel({
   const area = placementArea(draft);
   const units = selectionUnits(objects);
   const ids = objects.map((o) => o.id);
-  const ops = new Set(objects.map((o) => o.opacity));
+  // Review editor-7: Opacity applies to the unlocked objects only (a locked one keeps its own).
+  const free = objects.filter((o) => o.locked !== true);
+  const ops = new Set(free.map((o) => o.opacity));
   const mixed = ops.size > 1;
   const [drag, setDrag] = useState<number | undefined>(undefined);
   const primary = objects[objects.length - 1]!;
+  const shown = free[free.length - 1] ?? primary;
   return (
     <div className="col multi-panel" style={{ gap: 10 }} data-multi-panel>
       <b>{objects.length} objects</b>
@@ -108,13 +111,13 @@ export function MultiPanel({
       <SliderNumberField
         label={mixed && drag === undefined ? 'Opacity (Mixed)' : 'Opacity'}
         name="Opacity"
-        value={mixed ? 100 : Math.round(primary.opacity * 100)}
+        value={mixed ? 100 : Math.round(shown.opacity * 100)}
         min={0}
         max={100}
         sliderMin={0}
         sliderMax={100}
         suffix="%"
-        disabled={liveLocked}
+        disabled={liveLocked || !free.length}
         field="opacity"
         onDragStart={() => setDrag(++drags)}
         onDragEnd={() => setDrag(undefined)}
