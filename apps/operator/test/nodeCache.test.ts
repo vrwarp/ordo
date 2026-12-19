@@ -9,6 +9,7 @@ import { recordingCtx } from '@ordo/renderer/text/test-util.ts';
 import { describe, expect, it } from 'vitest';
 import {
   CACHE_SETTLE_MS,
+  canvasFit,
   NODE_CACHE_MAX_PX,
   nodeCacheRect,
   nodeInBurst,
@@ -90,5 +91,30 @@ describe('a burst of changes draws a node live (d2-UX)', () => {
     expect(nodeInBurst(1_000, 1_000 + CACHE_SETTLE_MS)).toBe(false);
     expect(CACHE_SETTLE_MS).toBeGreaterThanOrEqual(100);
     expect(CACHE_SETTLE_MS).toBeLessThanOrEqual(500);
+  });
+});
+
+describe('the canvas is sized from its measured pane (PR 69 CI)', () => {
+  it('has no size before the pane is measured: no node is cached at a guessed density', () => {
+    // The canvas used to start from a 984 x 580 guess of its pane: every node was cached at that density (0.985 at a
+    // device scale of 2), and again a frame or more later at the measured one, the second within CACHE_SETTLE_MS of
+    // the first, so the open read as a burst and the nodes were drawn live until they rested (e2e/editor-whole.spec.ts
+    // (F) on CI: 3 of 13 nodes cached).
+    expect(canvasFit(undefined, false, 'fit', 2)).toBeUndefined();
+  });
+
+  it('fits the slide in the pane less its margins, at the zoom, with the device scale', () => {
+    const f = canvasFit({ w: 984, h: 580 }, false, 'fit', 2)!;
+    expect(f.scale).toBeCloseTo((580 - 48) / 1080, 9);
+    expect(f.w).toBeCloseTo(1920 * f.scale, 9);
+    expect(f.h).toBeCloseTo(1080 * f.scale, 9);
+    expect(f.density).toBeCloseTo(f.scale * 2, 9);
+    // A wide pane is fitted by its height, a coarse pointer has the smaller margin, a zoom multiplies the fit.
+    const coarse = canvasFit({ w: 984, h: 580 }, true, 'fit', 1)!;
+    expect(coarse.scale).toBeCloseTo(Math.min(960 / 1920, (580 - 24) / 1080), 9);
+    expect(canvasFit({ w: 984, h: 580 }, false, 0.5, 1)!.scale).toBeCloseTo(f.scale / 2, 9);
+    // A pane too small for the slide keeps the canvas's least size.
+    const tiny = canvasFit({ w: 0, h: 0 }, false, 'fit', 1)!;
+    expect([tiny.w, tiny.h]).toEqual([160, 90]);
   });
 });

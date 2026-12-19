@@ -945,6 +945,33 @@ function TextEditingOverlay(props: {
 }
 
 /**
+ * The canvas's size in its pane (CSS px), its scale (CSS px per logical px) and its density (device px per logical
+ * px): the slide fitted in the pane less its margins, times the zoom. Undefined before the pane is measured: the
+ * canvas mounts no object node until then, so none is cached at a guessed size. It started from a 984 x 580 guess
+ * and its ResizeObserver's report came a frame or more later: every node was cached twice at the open, the second
+ * time within `CACHE_SETTLE_MS` of the first, which `nodeInBurst` reads as a burst, so the nodes were drawn live
+ * until they rested (PR 69's CI: e2e/editor-whole.spec.ts (F), 3 of the slide's 13 nodes cached).
+ */
+export function canvasFit(
+  pane: { w: number; h: number } | undefined,
+  coarse: boolean,
+  zoom: 'fit' | number | undefined,
+  dpr: number,
+): { w: number; h: number; scale: number; density: number } | undefined {
+  if (!pane) return undefined;
+  const marginY = coarse ? 24 : 48;
+  const fitScale = Math.min((pane.w - 24) / LOGICAL_WIDTH, (pane.h - marginY) / LOGICAL_HEIGHT);
+  const zoomMul = zoom && zoom !== 'fit' ? zoom : 1;
+  const w = Math.max(160, LOGICAL_WIDTH * fitScale * zoomMul);
+  const h = Math.max(90, LOGICAL_HEIGHT * fitScale * zoomMul);
+  const scale = w / LOGICAL_WIDTH;
+  return { w, h, scale, density: scale * dpr };
+}
+
+/** What the canvas lays itself out for until its pane is measured (no object node is mounted meanwhile). */
+const PANE_BEFORE_MEASURE = { w: 984, h: 580 };
+
+/**
  * An element's size, kept by a ResizeObserver from when it mounts (a callback ref): read when it changes, not
  * on every render of its parent (#24's floating bar was measured by a layout effect with no dependencies, a
  * layout read on every render, the caret's blink included).
@@ -995,7 +1022,9 @@ export function SlideCanvas(props: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
-  const [pane, setPane] = useState({ w: 984, h: 580 });
+  // Undefined until measured (`canvasFit`): no object node mounts before.
+  const [measuredPane, setPane] = useState<{ w: number; h: number } | undefined>(undefined);
+  const pane = measuredPane ?? PANE_BEFORE_MEASURE;
   const [bar, barSize] = useMeasuredSize({ w: 480, h: 52 });
   const [fbar, fbarSize] = useMeasuredSize({ w: 540, h: 34 });
   const objectIds = useEditor((s) => s.objectIds);
@@ -1003,12 +1032,16 @@ export function SlideCanvas(props: {
   const tick = useImageTick();
   const nodes = useRef(new Map<string, Konva.Shape>());
   const tr = useRef<Konva.Transformer>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    // The observer's first report, not a read now: the commit that mounts the canvas is not the page's layout yet
+    // (the toolbar's Insert island folds its entries in its own layout effect, after this one is run, and the
+    // toolbar went from two rows to one: a pane 36 px taller). The first report comes once that has settled,
+    // before the first paint.
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
-      setPane({ w: r.width, h: r.height });
+      setPane((p) => (p && p.w === r.width && p.h === r.height ? p : { w: r.width, h: r.height }));
     });
     ro.observe(el);
     // Pinch on the canvas is suppressed, not turned into an editor zoom: the slide is already fitted to the
@@ -1030,15 +1063,12 @@ export function SlideCanvas(props: {
       el.removeEventListener('touchmove', multi);
     };
   }, []);
-  const marginY = coarse ? 24 : 48;
-  const fitScale = Math.min((pane.w - 24) / LOGICAL_WIDTH, (pane.h - marginY) / LOGICAL_HEIGHT);
-  const zoomMul = props.zoom && props.zoom !== 'fit' ? props.zoom : 1;
-  const size = {
-    w: Math.max(160, LOGICAL_WIDTH * fitScale * zoomMul),
-    h: Math.max(90, LOGICAL_HEIGHT * fitScale * zoomMul),
-  };
-  const scale = size.w / LOGICAL_WIDTH;
-  const density = scale * (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const measured = measuredPane !== undefined;
+  const fit = canvasFit(pane, coarse, props.zoom, dpr)!;
+  const size = { w: fit.w, h: fit.h };
+  const scale = fit.scale;
+  const density = fit.density;
   const { slide } = props;
   // What the screens draw (design/27 §5): the slide's picture, then its objects (on a slide set to show its
   // PowerPoint picture, only the ones added in ordo, which are all the canvas can select).
@@ -1064,7 +1094,7 @@ export function SlideCanvas(props: {
   // as on the outputs (worked out again when a geometry file arrives: `tick`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick changes when a geometry file is read
   const budget = useMemo(() => slideBudget(drawn.objects), [drawn.objects, tick]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach the transformer when the slide re-renders
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach the transformer when the slide re-renders, and once the nodes mount (`measured`)
   useEffect(() => {
     const t = tr.current;
     if (!t) return;
@@ -1073,7 +1103,7 @@ export function SlideCanvas(props: {
       : objectIds.map((id) => nodes.current.get(id)).filter((n): n is Konva.Shape => !!n);
     t.nodes(ns);
     t.getLayer()?.batchDraw();
-  }, [objectIds, slide, props.readOnly]);
+  }, [objectIds, slide, props.readOnly, measured]);
   const [liveBox, setLiveBox] = useState<Box | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset any in-flight live preview box when selection changes
   useEffect(() => {
@@ -1418,7 +1448,7 @@ export function SlideCanvas(props: {
           </Layer>
           <Layer scaleX={scale} scaleY={scale}>
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
-            {drawn.objects.map((o) => {
+            {(measured ? drawn.objects : []).map((o) => {
               const isInline = inlineEditingId === o.id;
               const isPrimarySelected = selectedId === o.id && selectedCount === 1;
               return (
