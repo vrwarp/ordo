@@ -5,10 +5,11 @@
  * the outputs' own `propsModel`; pure, so the thumbnail worker and its tests share it.
  */
 import type { LiveState, Look } from '@ordo/domain';
-import { LOOK_PROPS_ON } from '@ordo/domain/serviceOrder.ts';
 import { type PropsModel, propsModel } from '@ordo/renderer';
 
-export type PropsSample = { now: number; timeZone: string; sample: 'preview'; logoMediaId?: string };
+import type { PropsSample } from './lookPropsJob.ts';
+
+export type { PropsSample };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -57,14 +58,4 @@ export function samplePropsModel(look: Look, s: PropsSample): PropsModel {
     clock24h: false,
     ...(s.logoMediaId ? { logoMediaId: s.logoMediaId } : {}),
   });
-}
-
-/** What a look preview adds to its ThumbJob: `props` only with `LOOK_PROPS_ON` (ordinary thumbnails never set it). */
-export function lookPropsJob(
-  _look: Look,
-  now: number,
-  timeZone: string,
-  on: boolean = LOOK_PROPS_ON,
-): { props?: PropsSample } {
-  return on ? { props: { now, timeZone, sample: 'preview' } } : {};
 }

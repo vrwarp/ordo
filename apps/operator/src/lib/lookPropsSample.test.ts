@@ -3,7 +3,7 @@ import { LOOK_LOWER_THIRD, LOOK_MAIN, LOOK_STAGE } from '@ordo/domain';
 import { LOOK_PROPS_ON } from '@ordo/domain/serviceOrder.ts';
 import { propBox } from '@ordo/renderer';
 import { describe, expect, it } from 'vitest';
-import { lookPropsJob } from './lookPropsSample.ts';
+import { lookPropsJob } from './lookPropsJob.ts';
 import { samplePropsModel } from './lookPropsSample.ts';
 
 const now = Date.UTC(2026, 11, 20, 9, 55, 0);

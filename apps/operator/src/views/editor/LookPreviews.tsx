@@ -1,4 +1,4 @@
-import { lookPropsJob } from '../../lib/lookPropsSample.ts';
+import { lookPropsJob } from '../../lib/lookPropsJob.ts';
 import type { Look, Media, Presentation, Slide } from '@ordo/domain';
 import { memo, useEffect, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
