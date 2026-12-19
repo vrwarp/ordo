@@ -141,6 +141,7 @@ test('the options panel, slider fields and the multi-selection panel (ed1, switc
   // ---- EO-1: the Rotation slider dragged (pointer) is one undo step.
   const rot = panel.locator('[data-quick-row] input[type="range"][aria-label="Rotation"]');
   await expect(rot).toBeVisible();
+  await rot.scrollIntoViewIfNeeded();
   const rb = (await rot.boundingBox())!;
   await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2);
   await page.mouse.down();
