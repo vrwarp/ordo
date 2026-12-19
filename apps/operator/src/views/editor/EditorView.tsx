@@ -186,15 +186,8 @@ const setZoom = (next: 'fit' | 0.5 | 0.75 | 1) => setEditorUi({ zoom: next });
 /** The full slide editor (prd/03, design/15). */
 export function EditorView({ id, tools: injectedTools }: { id: string; tools?: Partial<EditorTools> }) {
   // The editor-tools switches (editorTools.ts), injected by tests; one value per render of the editor.
-  const ti = injectedTools?.insert;
-  const tw = injectedTools?.wordart;
-  const ts = injectedTools?.shapes;
-  const te = injectedTools?.effects;
-  const tc = injectedTools?.charts;
-  const tools = useMemo(
-    () => toolsOf({ insert: ti, wordart: tw, shapes: ts, effects: te, charts: tc }),
-    [ti, tw, ts, te, tc],
-  );
+  const injectedKey = JSON.stringify(injectedTools ?? {});
+  const tools = useMemo(() => toolsOf(JSON.parse(injectedKey) as Partial<EditorTools>), [injectedKey]);
   const ed = useEditor();
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
   useMemo(() => setEditorFontScope(id), [id]);
