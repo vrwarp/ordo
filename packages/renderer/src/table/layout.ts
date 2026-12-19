@@ -3,7 +3,14 @@ import { CLAMP, num } from '../clamp.ts';
 import { insetsOf } from '../text/lines.ts';
 import { clampTextObject, layoutRich } from '../text/rich.ts';
 import type { FontEnv, Measurer, RichLayout } from '../text/types.ts';
-import { type TableModel, cellIsVertical, cellStyleIndex, cellText, tableModelOf } from './model.ts';
+import {
+  type TableModel,
+  cellIsVertical,
+  cellStyleIndex,
+  cellText,
+  cellTurn,
+  tableModelOf,
+} from './model.ts';
 
 /*
  * A table's layout (design/27 M9 tables, tables-object.md §4.5), in table-local logical px: from the table
@@ -40,6 +47,11 @@ export type TableCellLayout = {
   layout: RichLayout;
   /** How far down the laid text moves within the cell for its vertical anchor (negative: it overflows up). */
   dy: number;
+  /**
+   * 0.16.0 HD-2 (`cellTurn`): the text is laid out across the cell's height and drawn turned a quarter about the
+   * cell's centre; `dy` then anchors it across the cell's width. Absent: horizontal, as 0.15.0.
+   */
+  turn?: 90 | -90;
   /** The laid text's height (its lines), without the insets. */
   textHeight: number;
   /**
@@ -225,9 +237,14 @@ export function layoutTable(meas: Measurer, o: ShapeObject, env: FontEnv): Table
     const a = anchors[i];
     if (!a) continue;
     const w = left[a.col + a.cols]! - left[a.col]!;
-    const laid = laidCell(meas, env, m, i, w);
+    // HD-2: a turned cell lays its text out across its rows' minimum height and grows no row (draft: a turned
+    // text longer than the row overflows it, as a fixed row's text does).
+    const turn = cellTurn(m, i);
+    let turnedW = 0;
+    if (turn) for (let r = a.row; r < a.row + a.rows; r++) turnedW += rowMin[r]!;
+    const laid = laidCell(meas, env, m, i, turn ? Math.max(1, turnedW) : w);
     const ins = insetsOf(laid.text.style);
-    need[i] = laid.height + ins.t + ins.b;
+    need[i] = turn ? ins.t + ins.b : laid.height + ins.t + ins.b;
     cellAt[i] = cells.length;
     cells.push({
       index: i,
@@ -238,6 +255,7 @@ export function layoutTable(meas: Measurer, o: ShapeObject, env: FontEnv): Table
       dy: 0,
       textHeight: laid.height,
       need: need[i]!,
+      ...(turn ? { turn } : {}),
     });
   }
   const rowH = Float64Array.from(rowMin);
@@ -262,7 +280,8 @@ export function layoutTable(meas: Measurer, o: ShapeObject, env: FontEnv): Table
     c.box = { x, y, w: c.box.w, h, rotation: 0 };
     // As `layoutBox` anchors a box's text in its inner height (lines.ts), from the top inset the layout has.
     const ins = insetsOf(c.text.style);
-    const innerH = Math.max(1, h - ins.t - ins.b);
+    // HD-2: a turned cell anchors its text across its width (the turned text's height runs along it).
+    const innerH = Math.max(1, (c.turn ? c.box.w : h) - ins.t - ins.b);
     const valign = m.styles[cellStyleIndex(m, c.index)]!.valign;
     c.dy = valign === 'top' ? 0 : valign === 'bottom' ? innerH - c.textHeight : (innerH - c.textHeight) / 2;
   }

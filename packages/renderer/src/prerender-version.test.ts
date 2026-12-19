@@ -332,7 +332,12 @@ const RECORDED = {
   // 0.16.0 SO-2 item media (same pixels, PRERENDER_VERSION unchanged): defaults.ts makes LOOK_LOWER_THIRD's media
   // layer `{ visible: false, itemMedia: true }` only under ITEM_MEDIA_ON (off: `{ visible: false }` as 0.15.0). Looks are
   // not part of a picture (a picture is drawn with no look), so no slide pixel moves. Recorded in the same commit.
-  digest: '79d3aa52440468ac122c9bd8127228027fe3000e7db9d6f135e0742d36906346',
+  // 0.16.0 HD-2 vertical table cells (same pixels, PRERENDER_VERSION unchanged): table/model.ts `cellTurn`,
+  // table/layout.ts and table/draw.ts turn a `vert`/`vert270` cell's text a quarter only under TABLE_VERT_ON (off:
+  // `cellTurn` is undefined for every cell and every branch takes 0.15.0's path). With the switch on, a stored table
+  // with such cells exists only from an import under the switch (before, such tables were residual art), so no
+  // stored picture's pixels move. table/vert.off.test.ts pins the off side. Recorded in the same commit.
+  digest: '7387b85fb7dc28a5812126384e8281e338176dc50d832dbda4e2f35c2434b0f2',
 };
 
 /** The source without comments and layout. */

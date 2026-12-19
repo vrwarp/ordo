@@ -132,7 +132,7 @@ export const M9_WRITES: ReadonlySet<M9Field> = new Set(
 
 /**
  * 0.16.0 HD-4 (design/29 B13, X4): a deck of 2,001-10,000 listed slides imports as ceil(n/2000) presentations
- * "Title (part k of N)", each an ordinary import of a 2,000-slide window. Off: 0.15.0 (the first 2,000 slides).
+ * "Title (part k of N)", each an ordinary import of one 2,000-slide part. Off: 0.15.0 (the first 2,000 slides).
  * Changes no slide the converter writes, so no version bit.
  */
 export const PPTX_SPLIT_ON = false;

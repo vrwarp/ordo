@@ -42,6 +42,7 @@ import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 
 export type { BlipReader, ColorCtx } from './color.ts';
 export type { SlideCtx, Source } from './context.ts';
@@ -182,6 +183,11 @@ export interface ParseOptions {
    * import writes 'chart' too. False: every chart stays residual (LibreOffice's art), as in 0.14.0. Tests inject it.
    */
   charts?: boolean;
+  /**
+   * 0.16.0 HD-2: whether a table with `vert`/`vert270` cells is kept as the table object (default `TABLE_VERT_ON`).
+   * False: residual (LibreOffice's art), as 0.15.0. Tests inject it.
+   */
+  tableVert?: boolean;
   /**
    * M9: whether pictures are drawn from sheets (`EmitOptions.sheets`, the same flag). Read here too: without
    * sheets no composite or atlas is planned (`BudgetOptions.sheets`).
@@ -394,6 +400,7 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
         ...((opts.charts ?? CHART_ON) && (opts.m9Writes ?? ALL_M9_FIELDS).has('chart')
           ? { charts: true }
           : {}),
+        ...((opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true } : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);
