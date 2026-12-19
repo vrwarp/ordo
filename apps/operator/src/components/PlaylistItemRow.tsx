@@ -53,7 +53,7 @@ export function PlaylistItemRowContent({
         />
         <span
           className="grow ellipsis"
-          data-playlist-header
+          data-header-row
           style={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 11 }}
         >
           {itemTitle(item, lookup)}
