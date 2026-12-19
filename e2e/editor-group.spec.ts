@@ -281,7 +281,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
  * 0.18 ES1-ES3 (MARQUEE_ON, SELECT_ALL_ON, GROUP_CMD_ON, GROUP_INSIDE_ON): on the photo slide (a picture and its
  * caption, two objects), a drag from an empty corner selects both, Ctrl+G groups them (stored as `origin.group`
  * with src 'ordo' after a save and reload), a click selects the group, a click again the member alone, Escape
- * goes back up, Ctrl+Shift+G takes the member out of the group; Ctrl+A selects all and a click on empty space
+ * goes back up, Ctrl+Shift+G takes the member out of the group; Ctrl+A selects all and Escape
  * clears.
  */
 test('box select, select all, Group, click again, Escape up, take out of group', async ({ page }) => {
@@ -312,9 +312,9 @@ test('box select, select all, Group, click again, Escape up, take out of group',
     }).toPass({ timeout: 15_000 });
     await expect(page.locator('[data-group-note]').or(page.locator('.ed-floating-inner'))).toBeVisible();
 
-    // ---- A click on empty space clears; Ctrl+A selects all again.
-    const empty = await canvasPoint(page, 40, 40);
-    await page.mouse.click(empty.x, empty.y);
+    // ---- Escape clears (the slide's backdrop is an object here: a click on it selects it, as in 0.15.0); Ctrl+A
+    // selects all again.
+    await page.keyboard.press('Escape');
     await expect.poll(ids).toEqual([]);
     await page.keyboard.press('Control+a');
     await expect.poll(async () => [...(await ids())].sort()).toEqual([pic.id, cap.id].sort());
@@ -330,7 +330,7 @@ test('box select, select all, Group, click again, Escape up, take out of group',
     });
 
     // ---- Clear, click the caption: the group; click again: the caption alone; Escape: the group again.
-    await page.mouse.click(empty.x, empty.y);
+    await page.keyboard.press('Escape');
     await expect.poll(ids).toEqual([]);
     await frames(page);
     await clickObject(page, cap);
@@ -357,7 +357,8 @@ test('box select, select all, Group, click again, Escape up, take out of group',
     await expect.poll(ids).toEqual([cap.id]);
     await page.keyboard.press('Control+Shift+G');
     await expect.poll(async () => (await objNow(cap.id)).origin?.group).toBeUndefined();
-    await page.mouse.click(empty.x, empty.y);
+    await page.keyboard.press('Escape');
+    await expect.poll(ids).toEqual([]);
     await frames(page);
     await clickObject(page, cap);
     await expect.poll(ids).toEqual([cap.id]);
