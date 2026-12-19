@@ -281,6 +281,11 @@ export type DrawingSwitches = {
    * pictures themselves (`LIVE_BENT_PICTURES_ON` otherwise); ignored outside test mode.
    */
   liveBent?: boolean;
+  /**
+   * 'gpu' (`?standin=gpu`, d/svc item 3): the stand-in's own canvas keeps 0.15.0's plain (GPU-backed) context.
+   * Absent: a CPU-backed context when `STANDIN_CPU_CANVAS_ON` is on (apps/output standin-canvas.ts).
+   */
+  standin?: 'gpu';
 };
 
 /**

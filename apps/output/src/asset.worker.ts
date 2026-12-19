@@ -99,6 +99,7 @@ import {
   SLICE_CAP_MS,
   unhandled,
 } from './picture-contract.ts';
+import { standInContext } from './standin-canvas.ts';
 import {
   type CompositeResult,
   type DecodeResult,
@@ -453,7 +454,8 @@ async function runStandIn(
       standInCanvas.width = w;
       standInCanvas.height = h;
     }
-    const c = standInCanvas.getContext('2d');
+    // d/svc item 3 (`STANDIN_CPU_CANVAS_ON`, `?standin=gpu` off): CPU-backed, as the shared surface.
+    const c = standInContext(standInCanvas, drawing);
     if (!c) throw new Error('2D context unavailable');
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, w, h);
@@ -2809,6 +2811,7 @@ function applyDrawing(d: DrawingSwitches): void {
     ...(d.effects === 'base' ? { effects: 'base' as const } : {}),
     ...(d.frame === 'off' ? { frame: 'off' as const } : {}),
     ...(d.arm === 'wait' ? { arm: 'wait' as const } : {}),
+    ...(d.standin === 'gpu' ? { standin: 'gpu' as const } : {}),
     ...(typeof d.unitTurnMs === 'number' && d.unitTurnMs > 0
       ? { unitTurnMs: Math.min(d.unitTurnMs, 5000) }
       : {}),

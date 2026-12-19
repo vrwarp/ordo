@@ -726,6 +726,17 @@ switch on is served by a build with it off.
 rasterisation fix, or the owner revisits the 1 px re-baseline then); do not turn it on without that. Off, warped text
 keys and draws as in 0.14.0.
 
+### 0.16.0 switches
+
+Each 0.16.0 behaviour has its own compile-time switch, read as an injected default and tested both ways (a test
+never edits one). With every switch below at its off value the app behaves as 0.15.0. Where a switch changes what an
+output or the operator does at run time, a per-window URL override gives its off path on one build, so a measurement
+compares on and off without a second build.
+
+| switch                  | where                                     | track | value | off (0.15.0)                                              |
+| ----------------------- | ----------------------------------------- | ----- | ----- | --------------------------------------------------------- |
+| `STANDIN_CPU_CANVAS_ON` | output `standin-canvas.ts` (asset worker) | SS    | on    | the stand-in on a GPU-backed canvas (also `?standin=gpu`) |
+
 ### Shapes, lines and the progress bar (0.15.0, track S)
 
 _`Shape`, `Line/Arrow` and `Progress` open galleries of the Insert surface; a shape's geometry is edited in place

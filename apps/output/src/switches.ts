@@ -16,6 +16,8 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - `?arm=wait` (track G, `GO_ARM_STANDIN`): the GO path of 0.14.0: a cold armed slide sends nothing before its
  *   units, the render stacks let an armed newcomer go while the GO's content waits for its flip, and the link draws
  *   the GOed slide's late parts in at once; any other value is refused (and named in the console);
+ * - `?standin=gpu` (d/svc item 3, `STANDIN_CPU_CANVAS_ON`): the stand-in's own canvas keeps 0.15.0's plain
+ *   (GPU-backed) context; any other value is refused (and named in the console);
  * - test mode only, `?unitTurnMs=N`: each turn of unit making is followed by an N ms wait (1-5000), so the e2e
  *   can make units slow; refused (and said in the console) outside test mode;
  * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
@@ -88,6 +90,9 @@ export function outputSwitches(
   const arm = q.get('arm');
   if (arm === 'wait') drawing.arm = 'wait';
   else if (arm !== null) refusedValues.push(`arm=${arm.slice(0, 32)}`);
+  const standin = q.get('standin');
+  if (standin === 'gpu') drawing.standin = 'gpu';
+  else if (standin !== null) refusedValues.push(`standin=${standin.slice(0, 32)}`);
   const turn = q.get('unitTurnMs');
   if (turn !== null) {
     if (!testMode) refused.push('unitTurnMs');
