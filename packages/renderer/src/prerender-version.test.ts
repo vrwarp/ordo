@@ -329,7 +329,10 @@ const RECORDED = {
   // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
   // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
   // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
-  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
+  // 0.16.0 SO-2 item media (same pixels, PRERENDER_VERSION unchanged): defaults.ts makes LOOK_LOWER_THIRD's media
+  // layer `{ visible: false, itemMedia: true }` only under ITEM_MEDIA_ON (off: `{ visible: false }` as 0.15.0). Looks are
+  // not part of a picture (a picture is drawn with no look), so no slide pixel moves. Recorded in the same commit.
+  digest: '79d3aa52440468ac122c9bd8127228027fe3000e7db9d6f135e0742d36906346',
 };
 
 /** The source without comments and layout. */

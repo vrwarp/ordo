@@ -131,6 +131,8 @@ export type Cue = {
   hotKey?: string;
   /** 0.16.0 SO-3: the section's hot key (`Section.hotKey`). */
   sectionHotKey?: string;
+  /** 0.16.0 SO-2: the item asks its media to show on looks that allow it (`PlaylistItem.showMedia`). */
+  showMedia?: true;
   slideIndexInSection?: number;
   backgroundMediaId?: Id;
   /**

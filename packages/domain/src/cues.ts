@@ -145,6 +145,7 @@ export function expandCues(
           ...(slideMidi?.length ? { midiCues: slideMidi } : {}),
           ...mediaCues,
           ...(itemSlideAudio ? { slideAudio: itemSlideAudio } : {}),
+          ...(item.showMedia ? { showMedia: true as const } : {}),
         });
       });
     } else if (item.kind === 'media') {
@@ -162,6 +163,7 @@ export function expandCues(
         loop: item.loop ?? m.loop,
         onEnd: item.onEnd ?? 'hold',
         audio: item.audio ?? (m.audio ? { pairId: m.audio.pairId, gainDb: m.audio.gainDb } : undefined),
+        ...(item.showMedia ? { showMedia: true as const } : {}),
         ...(itemSkipped ? { skipped: true as const } : {}),
         ...(itemMidi?.length ? { itemMidi } : {}),
       });

@@ -1,3 +1,4 @@
+import { ITEM_MEDIA_ON } from './serviceOrder.ts';
 import type {
   AudioSettings,
   GeneralSettings,
@@ -105,7 +106,8 @@ export const LOOK_LOWER_THIRD: Look = {
       nonSong: 'text',
     },
     lowerThird: { visible: true },
-    media: { visible: false },
+    // 0.16.0 SO-2: the built-in lower-third look lets an item show its media (only with ITEM_MEDIA_ON).
+    media: ITEM_MEDIA_ON ? { visible: false, itemMedia: true } : { visible: false },
     props: { logo: false, countdown: true, clock: false, messages: false, elapsed: false, style: {} },
   },
   clearColor: BLACK,

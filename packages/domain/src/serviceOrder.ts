@@ -20,3 +20,15 @@ export const STAGE_RTL_ON = false;
 
 /** SO-5: look previews also draw the look's props layer (clock, countdown, logo, ...) at a sample instant. */
 export const LOOK_PROPS_ON = false;
+
+/**
+ * SO-2: whether a look's media layer shows this cue's media full-frame: the layer is visible, or (with the switch)
+ * the look allows an item's own choice (`layers.media.itemMedia`) and the item made it (`Cue.showMedia`).
+ */
+export function mediaShown(
+  look: { layers: { media: { visible: boolean; itemMedia?: boolean } } },
+  cue: { showMedia?: boolean } | undefined,
+  on: boolean = ITEM_MEDIA_ON,
+): boolean {
+  return look.layers.media.visible || (on && look.layers.media.itemMedia === true && cue?.showMedia === true);
+}

@@ -1,3 +1,4 @@
+import { ITEM_MEDIA_ON } from '@ordo/domain/serviceOrder.ts';
 import { api } from '@ordo/client';
 import {
   type ActionId,
@@ -309,6 +310,18 @@ export function ItemSettings(props: {
                   props.onChange({ ...it, keepBackground: keepBackground || undefined })
                 }
               />
+              {ITEM_MEDIA_ON && (
+                // 0.16.0 SO-2: the item's media on looks that hide media but allow an item's choice.
+                <Check
+                  label="Show its video on lower-third screens too"
+                  value={it.showMedia === true}
+                  disabled={props.disabled}
+                  onChange={(on) => {
+                    const { showMedia: _s, ...rest } = it;
+                    props.onChange(on ? { ...rest, showMedia: true } : rest);
+                  }}
+                />
+              )}
             </div>
           </PropertyRow>
 
@@ -489,6 +502,20 @@ export function ItemSettings(props: {
               value={it.loop ?? m.loop}
               disabled={props.disabled}
               onChange={(loop) => props.onChange({ ...it, loop })}
+            />
+          </PropertyRow>
+        )}
+        {ITEM_MEDIA_ON && m && m.kind !== 'audio' && (
+          // 0.16.0 SO-2.
+          <PropertyRow label="Lower thirds">
+            <Check
+              label="Show on lower-third screens too"
+              value={it.showMedia === true}
+              disabled={props.disabled}
+              onChange={(on) => {
+                const { showMedia: _s, ...rest } = it;
+                props.onChange(on ? { ...rest, showMedia: true } : rest);
+              }}
             />
           </PropertyRow>
         )}
