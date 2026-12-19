@@ -65,7 +65,7 @@
  * A scene the check refuses makes the job parse the deck itself; the scene file is released once version 1 is
  * saved or the import fails.
  */
-import { MAX_SLIDES, splitParts } from '@ordo/pptx-scene/deck.ts';
+import { MAX_SLIDES } from '@ordo/pptx-scene/deck.ts';
 import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import { queueFinish } from './finishJob.ts';
 import { open, rm, stat } from 'node:fs/promises';
@@ -114,6 +114,7 @@ import { displayNeeds, PictureBudget, type PictureItem, storePictures } from './
 import { anyServiceLive, rasterOffReason, type RasterMaker, rastersFor } from './rasters.ts';
 import { deferForService, RASTER_KEY_PREFIX, rasterMapKey, storeRasters } from './rasterStore.ts';
 import { importResult, logSafe } from './report.ts';
+import { planPart } from './splitPart.ts';
 import {
   batchEnds,
   CONVERTER_VERSION,
@@ -487,6 +488,8 @@ class NativeImport {
    */
   private staged: StagedFaces | undefined;
   private stageFaces = false;
+  /** HD-4 (review live-2): a rebuild of a stored presentation (`buildOnly`), never a first import of a split deck. */
+  private rebuild = false;
   /** The stored deck the calls' slides are read from. */
   private deck = '';
   /** The slide parts of the deck read slide by slide (`readDeckXml` 'deferred'), with their declared sizes. */
@@ -566,30 +569,39 @@ class NativeImport {
   /**
    * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): a deck listing more than 2,000 slides imports as parts of 2,000 (`splitParts`):
    * this job imports its part (the first when the payload names none, which then queues the others, once), titled
-   * "Title (part k of n)". The wanted set is the part's window, within what `only` asked. Off, or a deck of 2,000 or
-   * fewer: `only`'s answer unchanged.
+   * "Title (part k of n)". A rebuild of a stored part (`buildOnly`: Re-import, Reset slide, the HD-5 finish job)
+   * takes the part its stored slides came from and queues and renames nothing (`planPart`, review live-2). The wanted
+   * set is the part's window, within what `only` asked. Off, or a deck of 2,000 or fewer: `only`'s answer unchanged.
    */
   private partWant(
     listed: readonly SlideRef[],
     want: ReadonlySet<number> | undefined,
   ): ReadonlySet<number> | undefined {
     if (!PPTX_SPLIT_ON || listed.length <= MAX_SLIDES) return want;
-    const parts = splitParts(listed.length, this.title);
     const pl = this.ctx.payload;
-    const window = (p: (typeof parts)[number]) => ({ from: p.from, to: p.to, k: p.k, n: p.n });
-    const part = pl.part ?? this.done.part ?? window(parts[0]!);
-    if (!pl.part && !this.done.part) {
-      for (const p of parts.slice(1))
+    const given = pl.part ?? this.done.part;
+    const stored =
+      this.rebuild && this.done.presentationId
+        ? this.deps.lib.presentations.get(this.done.presentationId)
+        : undefined;
+    const indexes: number[] = [];
+    if (stored)
+      for (const sec of stored.sections)
+        for (const sl of sec.slides) if (typeof sl.pptx?.index === 'number') indexes.push(sl.pptx.index);
+    const plan = planPart(listed.length, this.title, given, this.rebuild ? { indexes } : undefined);
+    const part = plan.part;
+    if (!given && !this.rebuild) {
+      for (const p of plan.queue)
         this.deps.jobs.enqueue(
           'pptx-native',
-          { hash: pl.hash, name: pl.name, ...(pl.options ? { options: pl.options } : {}), part: window(p) },
+          { hash: pl.hash, name: pl.name, ...(pl.options ? { options: pl.options } : {}), part: p },
           'light',
         );
       this.done.part = part;
       this.save();
-      this.log.add('info', `${listed.length} slides: imported as ${parts.length} presentations`);
+      this.log.add('info', `${listed.length} slides: imported as ${plan.queue.length + 1} presentations`);
     }
-    this.title = parts[part.k - 1]?.title ?? this.title;
+    this.title = plan.title;
     const out = new Set<number>();
     for (const r of listed)
       if (r.index >= part.from && r.index < part.to && (!want || want.has(r.index))) out.add(r.index);
@@ -749,6 +761,7 @@ class NativeImport {
    */
   async buildOnly(deck: string, scratch: string): Promise<NativeBuild> {
     this.stageFaces = true;
+    this.rebuild = true;
     try {
       const b = await this.guard(() => this.steps(deck, scratch));
       return this.staged ? { ...b, faces: this.staged } : b;
