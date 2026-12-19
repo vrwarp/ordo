@@ -47,6 +47,30 @@ describe('scaleContent', () => {
     expect(r.shadow).toMatchObject({ dx: 5, dy: -2, blur: 5 });
     expect(r.softEdge).toBe(2);
   });
+  it('review editor-5: letter spacing, run spacing and shadow, and paragraph lengths scale too', () => {
+    const o = styled();
+    const src: TextObject = {
+      ...o,
+      text: 'One\nTwo',
+      style: { ...o.style, letterSpacing: 8 },
+      runs: [{ start: 0, end: 3, letterSpacing: -6, shadow: { dx: 4, dy: 4, blur: 6, color: ink } }],
+      paras: [
+        { indentPx: 40, firstLinePx: -20, spaceBeforePx: 20, spaceAfterPx: 10, lineSpacingPx: 60 },
+        null,
+      ],
+    } as TextObject;
+    const t = scaleContent(src, 0.5) as TextObject;
+    expect(t.style.letterSpacing).toBe(4);
+    expect(t.runs![0]).toMatchObject({ letterSpacing: -3, shadow: { dx: 2, dy: 2, blur: 3 } });
+    expect(t.paras![0]).toEqual({
+      indentPx: 20,
+      firstLinePx: -10,
+      spaceBeforePx: 10,
+      spaceAfterPx: 5,
+      lineSpacingPx: 30,
+    });
+    expect(t.paras![1]).toBeNull();
+  });
   it('font sizes stop at the minimum; a smaller one stays', () => {
     expect((scaleContent(styled(14), 0.5) as TextObject).style.fontSizePx).toBe(MIN_SCALED_FONT_PX);
     expect((scaleContent(styled(10), 0.5) as TextObject).style.fontSizePx).toBe(10);

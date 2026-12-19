@@ -52,12 +52,33 @@ function tidy<T extends object>(next: T, was: object): T {
   return next;
 }
 
+/** Letter spacing (px, the schema's ±1000) times `k`, rounded to 0.5 px. */
+const spacingOf = (v: number, k: number) => Math.max(-1000, Math.min(1000, Math.round(v * k * 2) / 2));
+
+type Para = NonNullable<NonNullable<TextObject['paras']>[number]>;
+/** Review editor-5: a paragraph's px lengths (indents, spacing before/after, line spacing) times `k`. */
+function scalePara(p: Para | null, k: number): Para | null {
+  if (!p) return p;
+  return tidy(
+    {
+      ...p,
+      indentPx: p.indentPx === undefined ? undefined : scaleOffset(p.indentPx, k),
+      firstLinePx: p.firstLinePx === undefined ? undefined : scaleOffset(p.firstLinePx, k),
+      spaceBeforePx: p.spaceBeforePx === undefined ? undefined : scaleLength(p.spaceBeforePx, k),
+      spaceAfterPx: p.spaceAfterPx === undefined ? undefined : scaleLength(p.spaceAfterPx, k),
+      lineSpacingPx: p.lineSpacingPx === undefined ? undefined : scaleLength(p.lineSpacingPx, k),
+    },
+    p,
+  );
+}
+
 function scaleText(o: TextObject, k: number): TextObject {
   const st = o.style;
   const style = tidy(
     {
       ...st,
       fontSizePx: scaleFont(st.fontSizePx, k),
+      letterSpacing: st.letterSpacing === undefined ? undefined : spacingOf(st.letterSpacing, k),
       padding: scaleLength(st.padding ?? 0, k),
       insets: insetsOf(st.insets, k),
       outline: widthOf(st.outline, k),
@@ -67,10 +88,20 @@ function scaleText(o: TextObject, k: number): TextObject {
     },
     st,
   ) as TextObject['style'];
+  // Review editor-5: a run's own px spacing and shadow scale with the text as its outline does.
   const runs = o.runs?.map((r) =>
-    r.outline ? { ...r, outline: widthOf(r.outline, k) } : r,
+    tidy(
+      {
+        ...r,
+        outline: r.outline ? widthOf(r.outline, k) : r.outline,
+        letterSpacing: r.letterSpacing === undefined ? undefined : spacingOf(r.letterSpacing, k),
+        shadow: r.shadow ? shadowed(r.shadow, k) : r.shadow,
+      },
+      r,
+    ),
   ) as TextObject['runs'];
-  return tidy({ ...o, style, runs }, o);
+  const paras = o.paras?.map((p) => scalePara(p, k)) as TextObject['paras'];
+  return tidy({ ...o, style, runs, paras }, o);
 }
 
 function scaleTable(t: TableData, k: number): TableData {
