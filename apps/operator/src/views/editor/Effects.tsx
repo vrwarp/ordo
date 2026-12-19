@@ -32,7 +32,8 @@ import {
   withShadowSoftness,
 } from './effects.ts';
 import { setEditorUi, useEditor } from './editorStore.ts';
-import { useEditorTools } from './editorTools.ts';
+import { useEditorOptions, useEditorTools } from './editorTools.ts';
+import { ShadowAngleControls } from './ShadowAngle.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
 import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
 import { createSliderWriter } from './sliderWriter.ts';
@@ -340,6 +341,27 @@ function ShadowOptions({ o, slideId, disabled, set }: RowProps) {
   // A slider on an object with no shadow starts from Subtle's.
   const base = () => o.shadow ?? SHADOW_TILES.subtle;
   const dir = shadowDirection(s);
+  // ed1 EO-3: distance + angle in place of the four direction chips.
+  if (useEditorOptions().shadowAngle)
+    return (
+      <div className="fx-group" data-fx-options="shadow">
+        <b className="small">{EFFECT_LABEL.shadow}</b>
+        <ShadowAngleControls
+          id={o.id}
+          slideId={slideId}
+          shadow={o.shadow}
+          base={base}
+          disabled={disabled}
+          undoKey={(c) =>
+            c === 'angle'
+              ? `${fxKey(o.id, 'shadow')}:angle`
+              : fxKey(o.id, 'shadow', c === 'softness' ? 'softness' : c)
+          }
+          write={(v, k) => writeFx(set, 'shadow', v, k)}
+          softnessMax={RANGES.shadowSoftness[1]}
+        />
+      </div>
+    );
   return (
     <div className="fx-group" data-fx-options="shadow">
       <b className="small">{EFFECT_LABEL.shadow}</b>

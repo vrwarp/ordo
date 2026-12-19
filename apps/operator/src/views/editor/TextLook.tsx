@@ -22,7 +22,8 @@ import {
 } from './bends.ts';
 import { getSlide } from './ops.ts';
 import { stopInlineEditing, useEditor } from './editorStore.ts';
-import { useEditorTools } from './editorTools.ts';
+import { useEditorOptions, useEditorTools } from './editorTools.ts';
+import { ShadowAngleControls } from './ShadowAngle.tsx';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { gestureKey } from './history.ts';
@@ -596,6 +597,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
   const o = props.o as TextObject;
   const drawn = props.drawn ?? WORDART_ON;
   const tools = useEditorTools();
+  const options = useEditorOptions();
   const s = o.style;
   const swatches = useDeckSwatches();
   const allFor = useBendUi((u) => u.allFor);
@@ -889,40 +891,62 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
         </div>
         <div className="look-option-group">
           <span className="small bold">Shadow</span>
-          <Slider
-            label="Softness"
-            value={sh?.blur ?? 0}
-            min={0}
-            max={60}
-            unit=" px"
-            disabled={readOnly}
-            undoKey={key('shadowBlur')}
-            onValue={(v, k) => style((st) => shadowWith(st, { blur: v }), ['shadow'], k)}
-          />
-          <Slider
-            label="Distance"
-            value={Math.round(dist * 10) / 10}
-            min={0}
-            max={60}
-            unit=" px"
-            disabled={readOnly}
-            undoKey={key('shadowDistance')}
-            onValue={(v, k) => style((st) => shadowWith(st, { dist: v }), ['shadow'], k)}
-          />
-          <div className="row look-dirs" role="group" aria-label="Shadow direction">
-            {DIRS.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                className={`small look-dir${sh && Math.sign(sh.dx) === d.sx && Math.sign(sh.dy) === d.sy ? ' on' : ''}`}
-                aria-label={`Shadow ${d.id}`}
+          {options.shadowAngle && (
+            <ShadowAngleControls
+              id={o.id}
+              slideId={slideId}
+              shadow={sh}
+              base={() => shadowWith(s, {}).shadow}
+              disabled={readOnly}
+              undoKey={(c) =>
+                c === 'softness'
+                  ? key('shadowBlur')
+                  : c === 'distance'
+                    ? key('shadowDistance')
+                    : `style:${o.id}:shadow${c === 'angle' ? 'Angle' : 'Colour'}`
+              }
+              write={(v, k) => style((st) => ({ ...st, shadow: v }), ['shadow'], k)}
+              swatches={swatches}
+            />
+          )}
+          {!options.shadowAngle && (
+            <>
+              <Slider
+                label="Softness"
+                value={sh?.blur ?? 0}
+                min={0}
+                max={60}
+                unit=" px"
                 disabled={readOnly}
-                onClick={() => style((st) => shadowWith(st, { dir: d, dist: dist || 6 }), ['shadow'])}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
+                undoKey={key('shadowBlur')}
+                onValue={(v, k) => style((st) => shadowWith(st, { blur: v }), ['shadow'], k)}
+              />
+              <Slider
+                label="Distance"
+                value={Math.round(dist * 10) / 10}
+                min={0}
+                max={60}
+                unit=" px"
+                disabled={readOnly}
+                undoKey={key('shadowDistance')}
+                onValue={(v, k) => style((st) => shadowWith(st, { dist: v }), ['shadow'], k)}
+              />
+              <div className="row look-dirs" role="group" aria-label="Shadow direction">
+                {DIRS.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={`small look-dir${sh && Math.sign(sh.dx) === d.sx && Math.sign(sh.dy) === d.sy ? ' on' : ''}`}
+                    aria-label={`Shadow ${d.id}`}
+                    disabled={readOnly}
+                    onClick={() => style((st) => shadowWith(st, { dir: d, dist: dist || 6 }), ['shadow'])}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
         <div className="look-option-group">
           <span className="small bold">Box</span>

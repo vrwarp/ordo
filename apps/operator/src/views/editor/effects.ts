@@ -296,6 +296,47 @@ export function withShadowSoftness(s: Shadow, b: number): Shadow {
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000 || 0;
 
+// ---- ed1 EO-3: the shadow as distance + angle ------------------------------------------------------------------
+
+/**
+ * A shadow's distance (px) and angle (degrees clockwise from +x in slide space, y down: PowerPoint's `dir`,
+ * dx = d·cos θ, dy = d·sin θ; 0 ≤ θ < 360), derived from the stored dx/dy, never stored. No shadow (`null` on a
+ * lyric override, or none) is distance 0, angle 0.
+ */
+export function shadowPolar(s: Shadow | null | undefined): { distance: number; angle: number } {
+  if (!s || !fin(s.dx) || !fin(s.dy)) return { distance: 0, angle: 0 };
+  const distance = Math.hypot(s.dx, s.dy);
+  if (distance === 0) return { distance: 0, angle: 0 };
+  let angle = (Math.atan2(s.dy, s.dx) * 180) / Math.PI;
+  if (angle < 0) angle += 360;
+  if (angle >= 360) angle -= 360;
+  return { distance, angle };
+}
+
+/**
+ * `s` with a new distance and/or angle (bounded, rounded as 0.15.0's writes). A value equal to the derived one
+ * changes nothing (`s` itself is returned when both are); a distance-only edit keeps the stored direction
+ * (`withShadowDistance`); an angle edit keeps the distance.
+ */
+export function withShadowPolar(s: Shadow, p: { distance?: number; angle?: number }): Shadow {
+  const now = shadowPolar(s);
+  const sameD = p.distance === undefined || p.distance === now.distance;
+  const sameA = p.angle === undefined || p.angle === now.angle;
+  if (sameD && sameA) return s;
+  if (sameA) return withShadowDistance(s, p.distance!);
+  const d = within(p.distance ?? now.distance, 0, MAX_EFFECT_PX, 0);
+  const rad = (within(p.angle, -1e6, 1e6, 0) * Math.PI) / 180;
+  return boundShadow({ ...s, dx: round3(d * Math.cos(rad)), dy: round3(d * Math.sin(rad)) });
+}
+
+/** The four diagonal quick chips of the angle (shortcuts): degrees. */
+export const ANGLE_CHIPS: readonly { id: ShadowDirection; angle: number; label: string; arrow: string }[] = [
+  { id: 'br', angle: 45, label: 'Down right', arrow: '↘' },
+  { id: 'bl', angle: 135, label: 'Down left', arrow: '↙' },
+  { id: 'tl', angle: 225, label: 'Up left', arrow: '↖' },
+  { id: 'tr', angle: 315, label: 'Up right', arrow: '↗' },
+];
+
 // ---- which rows show: the edit switch and the draw switches ---------------------------------------------------
 
 /** The switches a row depends on: E's edit switch and the drawers' (a control appears only if both are on). */
