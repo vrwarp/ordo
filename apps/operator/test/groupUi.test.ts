@@ -25,7 +25,11 @@ const bar = (tools: typeof ON, readOnly = false) =>
     createElement(
       EditorToolsContext.Provider,
       { value: tools },
-      createElement(FloatingContextBar, { readOnly, drawerOpen: false, onToggleDrawer: () => {} }) as ReactElement,
+      createElement(FloatingContextBar, {
+        readOnly,
+        drawerOpen: false,
+        onToggleDrawer: () => {},
+      }) as ReactElement,
     ),
   );
 const text = (h: string) => h.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");

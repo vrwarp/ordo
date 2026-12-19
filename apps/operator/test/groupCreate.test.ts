@@ -3,7 +3,13 @@ import { Slide as SlideSchema, type SlideObject } from '@ordo/domain';
 import { clampSlide } from '@ordo/renderer/clamp.ts';
 import { describe, expect, it } from 'vitest';
 import { groupCommandFor, groupSelection, ungroupSelection } from '../src/views/editor/actions.ts';
-import { openPresentation, selectObjects, selectSlide, undo, useEditor } from '../src/views/editor/editorStore.ts';
+import {
+  openPresentation,
+  selectObjects,
+  selectSlide,
+  undo,
+  useEditor,
+} from '../src/views/editor/editorStore.ts';
 import { duplicateObjects, groupObjects } from '../src/views/editor/ops/group.ts';
 import { B, deckOf, objectsOf, rect, textBox } from './ed2Fixtures.test-util.ts';
 
