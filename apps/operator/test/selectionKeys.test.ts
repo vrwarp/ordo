@@ -55,3 +55,25 @@ describe('selectAllOnSlide', () => {
     expect(useEditor.getState().objectId).toBe('b');
   });
 });
+
+describe('selection shortcuts are in the editor shortcut list (hot key collisions, d/imp hotkeys.ts)', () => {
+  it('every combo selectionShortcut answers, Ctrl or Cmd, is in EDITOR_SHORTCUT_COMBOS', async () => {
+    const { EDITOR_SHORTCUT_COMBOS } = await import('../src/views/editor/editorKeys.ts');
+    let answered = 0;
+    for (const letter of 'abcdefghijklmnopqrstuvwxyz')
+      for (const shiftKey of [false, true])
+        for (const meta of [false, true]) {
+          const e = key(shiftKey ? letter.toUpperCase() : letter, {
+            shiftKey,
+            ctrlKey: !meta,
+            metaKey: meta,
+          });
+          if (!selectionShortcut(e, ctx)) continue;
+          answered++;
+          // Cmd is the Mac's Ctrl: the list names both as Ctrl.
+          const combo = `Ctrl+${shiftKey ? 'Shift+' : ''}${letter.toUpperCase()}`;
+          expect(EDITOR_SHORTCUT_COMBOS, combo).toContain(combo);
+        }
+    expect(answered).toBe(6);
+  });
+});
