@@ -174,6 +174,8 @@ export type PrerenderKeysTaskInput = {
   warpBox?: true;
   /** 0.18 ET6: false keys a chart without its own shadow (`PROGRESS_LOOK_ON` off). Absent: the build's. */
   progressLook?: false;
+  /** 0.16.0 HD-2: true keys turned table cells (`TABLE_VERT_ON` on). Absent: the build's. */
+  tableVert?: true;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -221,6 +223,7 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.warpSpacing === true ? { warpSpacing: true } : {}),
         ...(input.warpBox === true ? { warpBox: true } : {}),
         ...(input.progressLook === false ? { progressLook: false } : {}),
+        ...(input.tableVert === true ? { tableVert: true } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });

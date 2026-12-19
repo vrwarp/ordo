@@ -20,6 +20,7 @@ import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
 import { WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
+import { TABLE_VERT_ON } from './tableVert.ts';
 import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
 import { WORDART_ON } from './wordart.ts';
@@ -938,6 +939,8 @@ export function drawnPart(
     warpBox?: boolean;
     /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`). */
     progressLook?: boolean;
+    /** 0.16.0 HD-2: whether a `vert` / `vert270` table cell is drawn turned (default `TABLE_VERT_ON`). */
+    tableVert?: boolean;
   } = {},
 ): DrawnPart {
   const c = slideContent(full);
@@ -952,6 +955,7 @@ export function drawnPart(
   const warpSpacing = !flatWarps && (opts.warpSpacing ?? WARP_SPACING_ON);
   const warpBox = !flatWarps && (opts.warpBox ?? WARP_BOX_ON);
   const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
+  const tableVert = opts.tableVert ?? TABLE_VERT_ON;
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -970,6 +974,8 @@ export function drawnPart(
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
       out.chartShadow = 1;
+    // 0.16.0 HD-2 (review tests-1): a table with a turned cell; off, its text is drawn horizontally, so the keys differ.
+    if (tableVert && o.type === 'shape' && turnedTable((o as { table?: unknown }).table)) out.tableVert = 1;
     if (
       adjWide &&
       (hasAdjWide(o.type === 'shape' ? o.geom : undefined) || hasAdjWide((o as { mask?: unknown }).mask))
@@ -978,6 +984,27 @@ export function drawnPart(
     objects.push(out);
   }
   return { ...(c.pictureMediaId ? { picture: c.pictureMediaId } : {}), objects };
+}
+
+/**
+ * 0.16.0 HD-2: whether a table has a cell whose style entry is `vert` or `vert270` (the cells TABLE_VERT_ON turns,
+ * renderer `cellTurn`; `eaVert` stays horizontal). Defensive: the stored table is not parsed here.
+ */
+function turnedTable(t: unknown): boolean {
+  if (!t || typeof t !== 'object') return false;
+  const { cells, styles } = t as { cells?: unknown; styles?: unknown };
+  if (!Array.isArray(cells) || !Array.isArray(styles) || !styles.length) return false;
+  const turned = new Set<number>();
+  styles.forEach((st, i) => {
+    const v = st && typeof st === 'object' ? (st as { vert?: unknown }).vert : undefined;
+    if (v === 'vert' || v === 'vert270') turned.add(i);
+  });
+  if (!turned.size) return false;
+  for (const c of cells) {
+    const i = c && typeof c === 'object' ? (c as { style?: unknown }).style : undefined;
+    if (typeof i === 'number' && turned.has(i)) return true;
+  }
+  return false;
 }
 
 /** What a picture's key is computed from besides the slide: the library's files and faces. */
@@ -1013,6 +1040,8 @@ export type PictureInputs = {
   warpBox?: boolean;
   /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`; `drawnPart`). Tests only. */
   progressLook?: boolean;
+  /** 0.16.0 HD-2: whether turned table cells are drawn turned (default `TABLE_VERT_ON`; `drawnPart`). Tests only. */
+  tableVert?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1083,6 +1112,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.warpSpacing === undefined ? {} : { warpSpacing: inputs.warpSpacing }),
     ...(inputs.warpBox === undefined ? {} : { warpBox: inputs.warpBox }),
     ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
+    ...(inputs.tableVert === undefined ? {} : { tableVert: inputs.tableVert }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

@@ -388,7 +388,12 @@ const RECORDED = {
   // chart/warm.ts's switch and warmers (`CHARTS_AHEAD_ON`, `chartWarmers`, `chartsAheadOn`, `setChartsAhead`; d/svc 5a)
   // for the asset worker, an export and no drawing. The switch modules the drawers read (`@ordo/domain` fx016.ts,
   // progressLook.ts, serviceOrder.ts) are not in EXTRA, as adjWide.ts is not: each switch that moves a pixel is in the
-  // picture key (`drawnPart`), so the ET6 note's "now digested" means keyed, not listed here.
+  // picture key (`drawnPart`), so the ET6 note's "now digested" means keyed, not listed here. Review tests-1 corrected
+  // this for TABLE_VERT_ON (`@ordo/domain` tableVert.ts, read by table/model.ts `cellTurn`): it was not keyed, and
+  // 0.15.0's schema already stores `vert` cells (drawn horizontally), so the HD-2 note's "such tables exist only from
+  // an import under the switch" does not hold. A table with a `vert` / `vert270` cell now carries `tableVert: 1` in
+  // its drawn part while the switch is on (domain `drawnPart`, hub `sigMarks`), so a picture baked with the switch off
+  // is never reused for the turned drawing.
   // 0.16.0 review live-1 (same pixels, PRERENDER_VERSION unchanged): clamp.ts clampLook keeps a look's media
   // `itemMedia: true` under ITEM_MEDIA_ON (off: the 0.15.0 `{ visible }` copy), so planFrame's mediaShown can see it.
   // Looks are not part of a picture (a picture is drawn with no look), so no slide pixel moves.

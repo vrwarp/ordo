@@ -33,6 +33,7 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
 import { WARP_BOX_ON, WARP_SPACING_ON } from '@ordo/domain/fx016.ts';
+import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import type { Logger } from 'pino';
 import type { Change, Library, PrerenderKeyRow } from './library.ts';
@@ -103,6 +104,11 @@ export type KeysOptions = {
    * pool's key task; a chart with a shadow carries the `chartShadow` mark in its sig. Injected by tests only.
    */
   progressLook?: boolean;
+  /**
+   * 0.16.0 HD-2 (review tests-1): whether `vert` / `vert270` table cells are drawn turned (default `TABLE_VERT_ON`,
+   * off): in the sig while on, as the Boxed look; a slide with such a cell carries the `tableVert` mark. Tests only.
+   */
+  tableVert?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
@@ -114,6 +120,7 @@ type DrawSwitches = {
   warpSpacing?: boolean;
   warpBox?: boolean;
   progressLook?: boolean;
+  tableVert?: boolean;
 };
 
 /**
@@ -132,7 +139,8 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const warpSpacing = wordart && (sw.warpSpacing ?? WARP_SPACING_ON);
   const warpBox = wordart && (sw.warpBox ?? WARP_BOX_ON);
   const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
-  if (!charts && !adjWide && !warpOutline && !warpSpacing && !warpBox) return {};
+  const tableVert = sw.tableVert ?? TABLE_VERT_ON;
+  if (!charts && !adjWide && !warpOutline && !warpSpacing && !warpBox && !tableVert) return {};
   const pre = slide.prerender;
   if (pre?.file) return { drawn: ['file'] };
   const marks = new Set<string>();
@@ -144,9 +152,18 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     warpSpacing,
     warpBox,
     progressLook,
+    tableVert,
   });
   for (const o of part.objects)
-    for (const k of ['adjDraw', 'chartDraw', 'chartShadow', 'warpBox', 'warpDraw', 'warpSpacing'] as const)
+    for (const k of [
+      'adjDraw',
+      'chartDraw',
+      'chartShadow',
+      'tableVert',
+      'warpBox',
+      'warpDraw',
+      'warpSpacing',
+    ] as const)
       if (o[k] !== undefined) marks.add(k);
   return marks.size ? { drawn: [...marks].sort() } : {};
 }
@@ -332,6 +349,7 @@ export class PrerenderKeys {
       warpSpacing: off.warpSpacing === true,
       warpBox: off.warpBox === true,
       progressLook: off.progressLook ?? true,
+      tableVert: off.tableVert === true,
     });
     const sig = createHash('sha256')
       .update(
@@ -369,6 +387,7 @@ export class PrerenderKeys {
     warpSpacing?: true;
     warpBox?: true;
     progressLook?: false;
+    tableVert?: true;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -379,6 +398,7 @@ export class PrerenderKeys {
       ...((this.opts.warpSpacing ?? WARP_SPACING_ON) ? { warpSpacing: true as const } : {}),
       ...((this.opts.warpBox ?? WARP_BOX_ON) ? { warpBox: true as const } : {}),
       ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
+      ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
     };
   }
 
