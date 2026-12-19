@@ -44,10 +44,12 @@ import {
   tryPasteObjectsFromClipboard,
   tryPasteSlidesFromClipboard,
   ungroupSelection,
+  selectAllOnSlide,
   writeLastObjectClip,
   writeLastSlideClip,
   writeLastTableCellClip,
 } from './actions.ts';
+import { selectionShortcut } from './selectionKeys.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { treatAsSlides } from '../../lib/pptxImport.ts';
 import { uploadFiles } from '../library/mediaShared.tsx';
@@ -565,6 +567,20 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         }
       }
 
+      // 0.18 selection shortcuts (selectionKeys.ts): Ctrl/Cmd+A, and Ctrl/Cmd+G / Ctrl/Cmd+Shift+G.
+      const shortcut = selectionShortcut(e, {
+        tools,
+        place,
+        inlineEditing: !!st.inlineEditingId,
+        studio: !!studio,
+        readOnly,
+      });
+      if (shortcut === 'selectAll') {
+        e.preventDefault();
+        selectAllOnSlide();
+        return;
+      }
+
       if (!o || !st.slideId || readOnly) return;
       // The selection acts as one block: a group, or what Shift-click gathered (design/27 §11 item 5).
       if (ctrl && e.key.toLowerCase() === 'd') {
@@ -711,7 +727,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       window.removeEventListener('paste', onPaste);
       window.removeEventListener('blur', markExternalClipboard);
     };
-  }, [readOnly, pasteClipboardPayload]);
+  }, [readOnly, pasteClipboardPayload, tools]);
 
   const [replacePicId, setReplacePicId] = useState<string | null>(null);
   const [replaceVidId, setReplaceVidId] = useState<string | null>(null);

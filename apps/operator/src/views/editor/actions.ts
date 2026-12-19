@@ -20,6 +20,7 @@ import {
   type TableFill,
   type TableLineStyle,
   type TextObject,
+  slideContent,
 } from '@ordo/domain';
 import {
   change,
@@ -118,6 +119,7 @@ import {
   withObject,
   withSlide,
 } from './ops/index.ts';
+import { selectAllIds } from './ops/group.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
 import { addObject, deleteSlide, getSlide, updateSlide, type ZOrder } from './ops.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
@@ -1107,6 +1109,18 @@ export function duplicateSelection(): void {
 /** Z-order the selection as one block. */
 export function reorderSelection(z: ZOrder): void {
   onSelection((p, slideId, ids) => reorderObjects(p, slideId, ids, z));
+}
+
+/**
+ * Ctrl/Cmd+A on the canvas (0.18 ES1, `SELECT_ALL_ON`): every object the canvas draws and a box select could
+ * pick (`selectAllIds`: not the backdrop, not a locked object alone), the topmost the primary. Nothing selectable:
+ * the selection is left as it is.
+ */
+export function selectAllOnSlide(): void {
+  const slide = currentSlide();
+  if (!slide) return;
+  const sel = selectAllIds(slideContent(slide).objects);
+  if (sel) selectObjects(sel.ids, sel.primary);
 }
 
 /** 'Ungroup' the selection. */

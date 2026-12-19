@@ -93,6 +93,13 @@ import { useOriginalOver } from './original.ts';
 import { snapBox } from './snapping.ts';
 import { TableCanvasOverlay } from './TableCanvasOverlay.tsx';
 import { markTableKitLoaded, tableKitLoaded } from './tableKitState.ts';
+import {
+  backgroundPress,
+  type MarqueeDrag,
+  marqueeBox,
+  marqueeRectAttrs,
+  marqueeRelease,
+} from './marquee.ts';
 import { flatWhileEditing, TEXT_MARGIN, textDensity, textRasterKey } from './textRaster.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { floatingBarSpot, objectToolsSpot, rotaterAngle } from './touchGeometry.ts';
@@ -1420,6 +1427,83 @@ export function SlideCanvas(props: {
     [drawn.objects],
   );
   const stageContainerRef = useRef<HTMLDivElement>(null);
+  // 0.18 ES1 (`MARQUEE_ON`): a press on empty space starts a box select (marquee.ts); off, it clears.
+  const marqueeOn = useEditorTools().marquee;
+  const [marquee, setMarquee] = useState<MarqueeDrag | undefined>(undefined);
+  const marqueeRef = useRef<{ drag: MarqueeDrag; stop: () => void } | undefined>(undefined);
+  useEffect(() => () => marqueeRef.current?.stop(), []);
+  const pressEmpty = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>, touch: boolean) => {
+    if (e.target !== e.target.getStage() && e.target.name() !== 'bg') return;
+    const touches = touch ? ((e.evt as TouchEvent).touches?.length ?? 1) : 1;
+    if (marqueeRef.current) {
+      // A second finger (pinch) cancels the box select.
+      marqueeRef.current.stop();
+      return;
+    }
+    const ev = e.evt as MouseEvent;
+    if (!touch && ev.button !== 0) return void selectObject(undefined);
+    const what = backgroundPress(marqueeOn, {
+      inlineEditing: !!useEditor.getState().inlineEditingId,
+      touches,
+    });
+    const pos = e.target.getStage()?.getPointerPosition();
+    if (what === 'clear' || !pos) return void selectObject(undefined);
+    const host = stageContainerRef.current;
+    const at = (cx: number, cy: number) => {
+      const r = host?.getBoundingClientRect();
+      return r ? { x: cx - r.left, y: cy - r.top } : pos;
+    };
+    const drag: MarqueeDrag = { start: pos, now: pos, touch, shift: !touch && !!ev.shiftKey };
+    const move = (x: number, y: number) => {
+      const m = marqueeRef.current;
+      if (!m) return;
+      m.drag = { ...m.drag, now: at(x, y) };
+      setMarquee(marqueeBox(m.drag, scale) ? m.drag : undefined);
+    };
+    const onMove = (ev: PointerEvent) => move(ev.clientX, ev.clientY);
+    const onTouchMove = (ev: TouchEvent) => {
+      if (ev.touches.length > 1) return stop();
+      const t = ev.touches[0];
+      if (t) move(t.clientX, t.clientY);
+    };
+    const onUp = () => {
+      const m = marqueeRef.current;
+      stop();
+      if (!m) return;
+      const st = useEditor.getState();
+      const out = marqueeRelease(
+        drawn.objects,
+        m.drag,
+        scale,
+        { ids: st.objectIds, primary: st.objectId },
+        drawnBox,
+      );
+      if (out === 'clear') selectObject(undefined);
+      else if (out !== 'keep') {
+        if (out.select) selectObjects(out.select.ids, out.select.primary);
+        else selectObject(undefined);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') stop();
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onUp);
+      window.removeEventListener('keydown', onKey, true);
+      marqueeRef.current = undefined;
+      setMarquee(undefined);
+    };
+    marqueeRef.current = { drag, stop };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('touchmove', onTouchMove);
+    window.addEventListener('touchend', onUp);
+    window.addEventListener('keydown', onKey, true);
+  };
+  const marqueeShown = marquee ? marqueeBox(marquee, scale) : undefined;
   return (
     <div
       ref={box}
@@ -1436,12 +1520,8 @@ export function SlideCanvas(props: {
           width={size.w}
           height={size.h}
           style={{ background: '#000', boxShadow: '0 0 0 1px #333' }}
-          onMouseDown={(e) => {
-            if (e.target === e.target.getStage() || e.target.name() === 'bg') selectObject(undefined);
-          }}
-          onTouchStart={(e) => {
-            if (e.target === e.target.getStage() || e.target.name() === 'bg') selectObject(undefined);
-          }}
+          onMouseDown={(e) => pressEmpty(e, false)}
+          onTouchStart={(e) => pressEmpty(e, true)}
         >
           <Layer scaleX={scale} scaleY={scale} listening={false}>
             <Shape name="bg" sceneFunc={drawBackground} />
@@ -1548,6 +1628,17 @@ export function SlideCanvas(props: {
             />
             {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
             <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+            {marqueeShown && (
+              <Rect
+                name="marquee"
+                {...marqueeRectAttrs(marqueeShown)}
+                stroke="#3b82f6"
+                strokeWidth={1 / scale}
+                dash={[6 / scale, 4 / scale]}
+                fill="rgba(59,130,246,0.08)"
+                listening={false}
+              />
+            )}
           </Layer>
           <TextEditingOverlay
             objects={drawn.objects}

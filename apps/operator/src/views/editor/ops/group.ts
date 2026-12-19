@@ -88,6 +88,104 @@ export function clickSelection(
   return { ids: unit, primary: objectId };
 }
 
+// ---- box select and select all (0.18 ES1, `MARQUEE_ON`, `SELECT_ALL_ON`) ----------------------------------
+
+/** A rectangle in slide units, from any two corners (a drag in any direction). */
+export type SlideRect = { x0: number; y0: number; x1: number; y1: number };
+
+/** `r` with x0 <= x1 and y0 <= y1. */
+export function normRect(r: SlideRect): SlideRect {
+  return {
+    x0: Math.min(r.x0, r.x1),
+    y0: Math.min(r.y0, r.y1),
+    x1: Math.max(r.x0, r.x1),
+    y1: Math.max(r.y0, r.y1),
+  };
+}
+
+/**
+ * Whether a box select or select all may pick `o` on its own: not a locked object alone (art, SmartArt, table
+ * grids: a click still selects those) and not the slide's backdrop (`origin.role 'bg'`, which fills the slide and
+ * would be in every box). A group member counts with its group (`marqueeSelection`).
+ */
+function pickable(o: Pick<SlideObject, 'locked' | 'origin'>): boolean {
+  return !isLocked(o) && o.origin?.role !== 'bg';
+}
+
+/**
+ * The units of `objects` a box select or select all considers: an existing group (`origin.group`) as one unit of
+ * all its members, in z order of its first member, every other object alone. A unit is skipped when none of its
+ * members is pickable (`pickable`); a group's locked members come along with it, as a click on it selects them.
+ */
+function unitsOf<T extends Pick<SlideObject, 'id' | 'locked' | 'origin'>>(objects: readonly T[]): T[][] {
+  const groups = new Map<number, T[]>();
+  const units: T[][] = [];
+  for (const o of objects) {
+    const g = o.origin?.group;
+    if (g === undefined) {
+      if (pickable(o)) units.push([o]);
+      continue;
+    }
+    let u = groups.get(g);
+    if (!u) {
+      u = [];
+      groups.set(g, u);
+      units.push(u);
+    }
+    u.push(o);
+  }
+  return units.filter((u) => u.some(pickable));
+}
+
+/**
+ * What a box select (a drag from empty space over the canvas) selects: every object whose drawn bounds
+ * (`boundsOf` of `boxOf(o)`, a table's grown height) lie wholly inside `rect`; a group only when all its members
+ * do, then all of them. Locked objects alone and the backdrop are skipped (`pickable`). With `add` (Shift) the
+ * result is joined to `current` and the current primary kept. Ids in z order, primary the topmost picked;
+ * `undefined` when nothing is picked (a plain box select over nothing clears the selection), and `current`
+ * unchanged for a box of no area.
+ */
+export function marqueeSelection<T extends Pick<SlideObject, 'id' | 'box' | 'locked' | 'origin'>>(
+  objects: readonly T[],
+  rect: SlideRect,
+  current: { ids: readonly string[]; primary?: string },
+  opts: { add?: boolean; boxOf?: (o: T) => Box } = {},
+): Selection | undefined {
+  const r = normRect(rect);
+  const keep = (): Selection | undefined =>
+    current.ids.length
+      ? { ids: [...current.ids], primary: current.primary ?? current.ids.at(-1)! }
+      : undefined;
+  if (!(r.x1 > r.x0 && r.y1 > r.y0)) return keep();
+  const boxOf = opts.boxOf ?? ((o: T) => o.box);
+  const inside = (o: T) => {
+    const b = boundsOf(boxOf(o));
+    return b.x0 >= r.x0 && b.y0 >= r.y0 && b.x1 <= r.x1 && b.y1 <= r.y1;
+  };
+  const picked = new Set<string>();
+  for (const u of unitsOf(objects)) if (u.every(inside)) for (const o of u) picked.add(o.id);
+  const have = new Set(opts.add ? current.ids : []);
+  for (const id of picked) have.add(id);
+  const ids = objects.filter((o) => have.has(o.id)).map((o) => o.id);
+  if (!ids.length) return undefined;
+  if (opts.add && current.primary && have.has(current.primary)) return { ids, primary: current.primary };
+  const top = objects.filter((o) => picked.has(o.id)).at(-1);
+  return { ids, primary: top ? top.id : ids.at(-1)! };
+}
+
+/**
+ * Ctrl/Cmd+A on the canvas: every unit `marqueeSelection` could pick, in z order, primary the topmost;
+ * `undefined` on a slide with nothing to select.
+ */
+export function selectAllIds<T extends Pick<SlideObject, 'id' | 'locked' | 'origin'>>(
+  objects: readonly T[],
+): Selection | undefined {
+  const want = new Set<string>();
+  for (const u of unitsOf(objects)) for (const o of u) want.add(o.id);
+  const ids = objects.filter((o) => want.has(o.id)).map((o) => o.id);
+  return ids.length ? { ids, primary: ids.at(-1)! } : undefined;
+}
+
 // ---- geometry --------------------------------------------------------------------------------------------
 
 type Pt = { x: number; y: number };
