@@ -38,9 +38,18 @@ import {
   type ObjectSection,
   type ObjectSectionContext,
   objectSectionsFor,
+  type SectionGroup,
 } from './objectSections.ts';
 import { GroupedPanel } from './PanelFrame.tsx';
-import { getSlide, markOverride, updateObject, updateSlide } from './ops.ts';
+import {
+  getSlide,
+  markOverride,
+  resetPathsToTheme,
+  THEME_GROUP_PATHS,
+  themeOf,
+  updateObject,
+  updateSlide,
+} from './ops.ts';
 import { groupBox, isLocked } from './ops/group.ts';
 import type { TextRange } from './ops/text.ts';
 import { ParagraphStrip } from './ParagraphStrip.tsx';
@@ -149,6 +158,11 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
       <GroupedPanel
         ctx={ctx}
         groups={groupedSectionsFor(o, [...BUILTIN_SECTIONS, ...PANEL_SECTIONS], tools)}
+        actionFor={
+          themed && tools.options.themeReset
+            ? (g) => <ThemeResetButton group={g} ctx={ctx} wordart={tools.wordart} />
+            : undefined
+        }
       />
     );
   return (
@@ -164,6 +178,38 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
         ),
       )}
     </div>
+  );
+}
+
+/**
+ * ed1 EO-4 (`THEME_RESET_ON`): a group's "Reset to theme" on a themed lyric box, shown when the group holds an
+ * override; one undo step that removes only the group's paths (`resetPathsToTheme`).
+ */
+function ThemeResetButton({
+  group,
+  ctx,
+  wordart,
+}: {
+  group: SectionGroup;
+  ctx: ObjectSectionContext;
+  wordart: boolean;
+}) {
+  const themes = useLibrary((s) => s.data.themes);
+  const paths = THEME_GROUP_PATHS[group];
+  if (!paths.some((p) => ctx.marks.has(p))) return null;
+  return (
+    <button
+      type="button"
+      className="small ghost"
+      data-theme-reset={group}
+      disabled={ctx.liveLocked}
+      onClick={() => {
+        const theme = themeOf(ctx.draft, themes);
+        change((p) => updateSlide(p, ctx.slideId, (s) => resetPathsToTheme(s, theme, paths, { wordart })));
+      }}
+    >
+      Reset to theme
+    </button>
   );
 }
 
