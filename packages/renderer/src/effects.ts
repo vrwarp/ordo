@@ -1,4 +1,5 @@
 import { type Glow, type Shadow, rgbaCss } from '@ordo/domain';
+import { SHADOW_SKIP_OPAQUE_ON } from '@ordo/domain/fx016.ts';
 
 import type { Ctx2D } from './ctx.ts';
 import type { Bounds } from './geom/bounds.ts';
@@ -95,6 +96,74 @@ export interface EffectSource {
    * shape's shadow is feathered) and is not drawn itself.
    */
   readonly layersOnly?: boolean;
+  /**
+   * 0.16.0 FX1 (`SHADOW_SKIP_OPAQUE_ON`): a device rect (the canvas's px, before the whole-px offset is taken out) the
+   * shape covers with fully opaque pixels and draws over its layers at full opacity: its shadow and glow layers are not
+   * drawn there (clipped to the layer less this rect inset by `OPAQUE_INSET_PX`), which changes no pixel. Set by
+   * `picture-effects.ts` only while the switch is on.
+   */
+  readonly opaque?: Bounds;
+}
+
+/** FX1: device px the opaque rect is inset by before the layers are clipped out of it (its anti-aliased edge). */
+export const OPAQUE_INSET_PX = 1;
+
+let skipOpaque = SHADOW_SKIP_OPAQUE_ON;
+let opaqueSkips = 0;
+const opaqueImages = new WeakSet<object>();
+
+/** FX1: whether a picture's layers skip its opaque pixels (default `SHADOW_SKIP_OPAQUE_ON`). */
+export function shadowSkipOn(): boolean {
+  return skipOpaque;
+}
+
+/** FX1: inject the switch (tests and benches); returns the undo. */
+export function useShadowSkip(on: boolean): () => void {
+  const prev = skipOpaque;
+  skipOpaque = on;
+  return () => {
+    skipOpaque = prev;
+  };
+}
+
+/** FX1: layer draws clipped out of an opaque rect so far (tests). */
+export function opaqueSkipCount(): number {
+  return opaqueSkips;
+}
+
+/** FX1: an image every pixel of which is fully opaque (a prepared bitmap scanned once when it was made). */
+export function markOpaque(img: object): void {
+  opaqueImages.add(img);
+}
+
+/** FX1: whether `img` was marked fully opaque (`markOpaque`). */
+export function isOpaque(img: unknown): boolean {
+  return !!img && typeof img === 'object' && opaqueImages.has(img);
+}
+
+/** FX1: clip `c` (identity-like: px of its own, `ox`, `oy` the device origin of its px) to `layer` less the opaque rect. */
+function clipOpaque(
+  c: {
+    beginPath(): void;
+    rect(x: number, y: number, w: number, h: number): void;
+    clip(r: CanvasFillRule): void;
+  },
+  layer: { x: number; y: number; w: number; h: number },
+  opaque: Bounds,
+  ox: number,
+  oy: number,
+): boolean {
+  const x0 = opaque.x0 + OPAQUE_INSET_PX - ox;
+  const y0 = opaque.y0 + OPAQUE_INSET_PX - oy;
+  const x1 = opaque.x1 - OPAQUE_INSET_PX - ox;
+  const y1 = opaque.y1 - OPAQUE_INSET_PX - oy;
+  if (!(x1 > x0 && y1 > y0)) return false;
+  c.beginPath();
+  c.rect(layer.x, layer.y, layer.w, layer.h);
+  c.rect(x0, y0, x1 - x0, y1 - y0);
+  c.clip('evenodd');
+  opaqueSkips++;
+  return true;
 }
 
 /**
@@ -431,7 +500,15 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
       f.imageSmoothingEnabled = true;
       f.imageSmoothingQuality = 'low';
       const place = (layer: Sprite) => {
-        f.drawImage(layer.canvas, layer.x - r.X, layer.y - r.Y, layer.w, layer.h);
+        // FX1: not under the shape's opaque pixels, which the sprite holds over the layers (never for `layersOnly`:
+        // the caller draws the shape later, maybe at another alpha).
+        const cut = src.opaque !== undefined && !layersOnly;
+        if (cut) f.save();
+        const dx = layer.x - r.X;
+        const dy = layer.y - r.Y;
+        if (cut) clipOpaque(f, { x: dx, y: dy, w: layer.w, h: layer.h }, src.opaque!, ox + r.X, oy + r.Y);
+        f.drawImage(layer.canvas, dx, dy, layer.w, layer.h);
+        if (cut) f.restore();
       };
       if (sh) {
         const layer = shadowOf();
@@ -484,7 +561,23 @@ export function drawEffected(ctx: Ctx2D, src: EffectSource, opacity: number): bo
   // Bilinear: the layers are blurs, and 'low' enlarges them a third faster than 'medium' at 4K.
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'low';
-  for (const l of [shadowLayer, glowLayer]) if (l) ctx.drawImage(l.canvas, l.x + ox, l.y + oy, l.w, l.h);
+  // FX1: the enlarged layers (about 8 MP at 3840) not under the shape's opaque pixels, which are drawn over them, only
+  // where those cover them wholly: the shape drawn here at full alpha, source over (a fading slide's alpha shows the
+  // layer through it).
+  const skip =
+    src.opaque !== undefined &&
+    !layersOnly &&
+    ctx.globalAlpha === 1 &&
+    (ctx.globalCompositeOperation ?? 'source-over') === 'source-over';
+  for (const l of [shadowLayer, glowLayer]) {
+    if (!l) continue;
+    if (skip) {
+      ctx.save();
+      clipOpaque(ctx, { x: l.x + ox, y: l.y + oy, w: l.w, h: l.h }, src.opaque!, 0, 0);
+    }
+    ctx.drawImage(l.canvas, l.x + ox, l.y + oy, l.w, l.h);
+    if (skip) ctx.restore();
+  }
   if (softBody) ctx.drawImage(softBody.canvas, r.X + ox, r.Y + oy);
   else if (!layersOnly) {
     ctx.setTransform(t.a, t.b, t.c, t.d, t.e, t.f);

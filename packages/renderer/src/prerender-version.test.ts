@@ -345,7 +345,13 @@ const RECORDED = {
   // default and glue: the exact box of C3 X2), read only by the probe; WARP_OUTLINE_ON stays off (every candidate moved
   // warp x box ink boxes the wrong way; numbers in the track notes). With no rule injected the painter draws the same
   // calls. Recorded on d/fx.
-  digest: 'e7781f57c382dc03a430c5ac7da08e57f487cac4eb6ab2511d574d626f6aa2f8',
+  // 0.16.0 FX1 picture shadow skipped under opaque pixels (same pixels, PRERENDER_VERSION unchanged): effects.ts clips a
+  // shape's shadow and glow layers out of EffectSource.opaque (a device rect inset by 1 px) where the shape is drawn
+  // over them at full alpha, source over; picture-effects.ts sets it for a prepared bitmap marked fully opaque, drawn at
+  // opacity 1 under an axis-aligned transform; picture.ts reads a prepared target's pixels once for that mark. All only
+  // while SHADOW_SKIP_OPAQUE_ON (off; useShadowSkip injects it). The skipped pixels are covered by opaque ones: frames
+  // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
+  digest: '4e8f84f77953331866a9ac725444de4190f9563f224302abd1b2420cce0653f7',
 };
 
 /** The source without comments and layout. */

@@ -17,8 +17,10 @@ import {
   BLUR_MAX_REDUCTION,
   STACK_BLUR_SIGMA,
   countEffectWork,
+  markOpaque,
   multiplySoftMask,
   pictureSoftMask,
+  shadowSkipOn,
 } from './effects.ts';
 import { GEOM_CLIP_RULE, geomFillPath2D } from './geom/draw.ts';
 import { geomPending, storedGeometry } from './geom/stored.ts';
@@ -833,6 +835,17 @@ export function preparePicture(
   }
 }
 
+/** FX1: whether every pixel of the canvas behind `ctx` is fully opaque (one read of its pixels). */
+function allOpaque(ctx: OffscreenCanvasRenderingContext2D, w: number, h: number): boolean {
+  try {
+    const d = ctx.getImageData(0, 0, w, h).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * `preparePicture` in steps: each `next()` draws one band of at most `stepPixels` device pixels (whole rows)
  * and the last one also takes the bitmap, so the asset worker's raster lanes can let a props job run between
@@ -907,7 +920,12 @@ export function* preparePictureSteps(
       }
     }
   }
+  // FX1 (`SHADOW_SKIP_OPAQUE_ON`): the finished pixels read once, here, for whether every one is opaque (a shadow is not
+  // part of a target, so every unmasked, unturned target is read while the switch is on); a shadow is then not drawn
+  // under the bitmap (`effects.ts` `EffectSource.opaque`). Never read per draw.
+  const opaque = shadowSkipOn() && !t.shape?.mask && !t.rotation && allOpaque(ctx, t.w, t.h);
   const bmp = canvas.transferToImageBitmap();
+  if (opaque) markOpaque(bmp);
   // The canvas let go of now (deepen round 2, d2-MEM): a transferred canvas keeps its backing until the worker's heap
   // collects it, 33 MB at 3840 (the prepare worker, whose heap rarely collects, held several). The bitmap keeps its pixels.
   canvas.width = 0;

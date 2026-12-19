@@ -1,6 +1,6 @@
 import type { ImageObject, Slide, SlideObject } from '@ordo/domain';
 import { clampObject } from '../src/clamp.ts';
-import { clearEffectCache, effectCacheBytes, effectWork } from '../src/effects.ts';
+import { clearEffectCache, effectCacheBytes, effectWork, useShadowSkip } from '../src/effects.ts';
 import { drawnEffectArea } from '../src/geombudget.ts';
 import { type PictureTarget, pictureTarget, preparePicture, preparePictureSteps } from '../src/picture.ts';
 import { drawSlide2D, type ImageLookup } from '../src/text2d.ts';
@@ -170,9 +170,10 @@ const px = (a: Work, b: Work): Work => ({
   canvases: b.canvases - a.canvases,
 });
 
-function drawRows(iterations: number): DrawRow[] {
+function drawRows(iterations: number, only?: string): DrawRow[] {
   const rows: DrawRow[] = [];
   for (const [name, o] of FULL_WIDTH) {
+    if (only && !name.includes(only)) continue;
     const slide: Slide = { id: `s-${name}`, objects: [o as SlideObject] };
     const area = drawnEffectArea(clampObject(o) as SlideObject);
     for (const width of [1920, 3840]) {
@@ -326,12 +327,25 @@ function stepRows(): StepRow[] {
   return rows;
 }
 
-export function runPicFx(iterations: number, parts: string): PicFxReport {
-  return {
-    draws: parts.includes('draw') ? drawRows(iterations) : [],
-    strips: parts.includes('strip') ? stripRows() : [],
-    steps: parts.includes('step') ? stepRows() : [],
-  };
+/**
+ * `opts.only`: the draw rows whose name holds it. `opts.shadowSkip` (0.16.0 FX1): `SHADOW_SKIP_OPAQUE_ON` injected
+ * (`useShadowSkip`) for the whole run, prepare included; absent, the build's.
+ */
+export function runPicFx(
+  iterations: number,
+  parts: string,
+  opts: { only?: string; shadowSkip?: boolean } = {},
+): PicFxReport {
+  const undo = opts.shadowSkip === undefined ? undefined : useShadowSkip(opts.shadowSkip);
+  try {
+    return {
+      draws: parts.includes('draw') ? drawRows(iterations, opts.only) : [],
+      strips: parts.includes('strip') ? stripRows() : [],
+      steps: parts.includes('step') ? stepRows() : [],
+    };
+  } finally {
+    undo?.();
+  }
 }
 
 (globalThis as unknown as { __picfx: typeof runPicFx }).__picfx = runPicFx;
