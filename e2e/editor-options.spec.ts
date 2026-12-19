@@ -22,6 +22,7 @@ import { apiJson } from './pptxlive.ts';
  * - EO-1: the text box's Rotation slider dragged is one undo step;
  * - EO-2: the text box's Line spacing shows without opening anything; an imported picture with a shadow opens its Look
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
+ * - EO-7: every Style tile label whole, no colour pill clipped;
  * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back.
  */
 const PORT = portOf('editor-options');
@@ -118,6 +119,23 @@ test('the options panel, slider fields and the multi-selection panel (ed1, switc
   const panel = page.locator('[data-options-panel]');
   await expect(panel).toBeVisible();
   await expect(panel.locator('[data-fold-group="content"] [data-field="style.lineHeight"]')).toBeVisible();
+
+  // ---- EO-7: the Style tiles' labels are whole (two lines allowed) and a colour pill's alpha field is not cut.
+  const lookHead = panel.locator('[data-fold-group="look"] .fold-head');
+  if ((await lookHead.getAttribute('aria-expanded')) !== 'true') await lookHead.click();
+  const labels = panel.locator('.look-label');
+  await expect(labels.first()).toBeVisible();
+  const cut = await labels.evaluateAll((els) =>
+    els.filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent),
+  );
+  expect(cut).toEqual([]);
+  const pills = await page
+    .locator('.color-pill')
+    .evaluateAll(
+      (els) => els.filter((e) => e.getClientRects().length > 0 && e.scrollWidth > e.clientWidth + 0.5).length,
+    );
+  expect(pills).toBe(0);
+  await lookHead.click();
 
   // ---- EO-1: the Rotation slider dragged (pointer) is one undo step.
   const rot = panel.locator('[data-quick-row] input[type="range"][aria-label="Rotation"]');
