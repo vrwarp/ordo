@@ -147,6 +147,7 @@ export const PORT_TABLE = {
   'pptx-chart': { offset: 120, count: 1, spec: 'pptx-chart.spec.ts', what: 'hub without LibreOffice' },
   'editor-iw': { offset: 121, count: 1, spec: 'editor-iw.spec.ts', what: 'hub' },
   'editor-effects-deep': { offset: 125, count: 1, spec: 'editor-effects-deep.spec.ts', what: 'hub' },
+  'editor-options': { offset: 127, count: 1, spec: 'editor-options.spec.ts', what: 'hub' },
   // The iPad specs run three times (landscape, portrait and the Android tablet projects), one test at a time: a
   // test that runs in each takes one port per project where they would otherwise reuse each other's hub data.
   'ipad-edit': { offset: 200, count: 4, spec: 'ipad/edit.spec.ts', what: 'one hub per test' },

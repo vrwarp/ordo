@@ -1,0 +1,186 @@
+import { expect, type Page, test } from '@playwright/test';
+import {
+  canvasPoint,
+  clickObject,
+  editorHub,
+  editorReady,
+  editorState,
+  frames,
+  type Obj,
+  opOrigin,
+  type PresentationRec,
+  slidesOf,
+} from './editorhelpers.ts';
+import type { HubProcess } from './hubproc.ts';
+import { hubApi, login } from './linkhelpers.ts';
+import { portOf } from './ports.ts';
+import { apiJson } from './pptxlive.ts';
+
+/**
+ * ed1 (0.16.0) editor options on a laptop, with the track's switches turned on for this window only (`?edopts=all`,
+ * editorOptions.ts `windowOptions`; the shipped build has them off): its port is e2e/ports.ts row 'editor-options'.
+ * - EO-1: the text box's Rotation slider dragged is one undo step;
+ * - EO-2: the text box's Line spacing shows without opening anything; an imported picture with a shadow opens its Look
+ *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
+ * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back.
+ */
+const PORT = portOf('editor-options');
+let hub: HubProcess;
+
+test.beforeAll(async () => {
+  hub = await editorHub(PORT);
+});
+test.afterAll(() => hub?.kill());
+
+const TEXT = { x: 200, y: 100, w: 600, h: 200, rotation: 0 };
+const PIC = { x: 1000, y: 100, w: 400, h: 300, rotation: 0 };
+const S = (x: number) => ({ x, y: 700, w: 160, h: 160, rotation: 0 });
+
+async function deck(): Promise<{ id: string }> {
+  const a = await hubApi(PORT);
+  return apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Options',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            {
+              id: 's1',
+              objects: [
+                {
+                  id: 'text',
+                  type: 'text',
+                  box: TEXT,
+                  text: 'Amazing grace',
+                  style: { fontFamily: 'Inter', fontSizePx: 60, color: { r: 255, g: 255, b: 255, a: 1 } },
+                },
+                {
+                  id: 'pic',
+                  type: 'shape',
+                  shape: 'rect',
+                  box: PIC,
+                  fill: { r: 200, g: 200, b: 200, a: 1 },
+                  shadow: { dx: 3.175, dy: -7.4, blur: 6, color: { r: 0, g: 0, b: 0, a: 0.6 } },
+                },
+                { id: 'a', type: 'shape', shape: 'rect', box: S(100), fill: { r: 200, g: 40, b: 40, a: 1 } },
+                { id: 'b', type: 'shape', shape: 'rect', box: S(420), fill: { r: 40, g: 200, b: 40, a: 1 } },
+                { id: 'c', type: 'shape', shape: 'rect', box: S(1300), fill: { r: 40, g: 40, b: 200, a: 1 } },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+}
+
+/** Sign in and open the editor on `id` with the ed1 switches on for this window. */
+async function openWithOptions(page: Page, id: string): Promise<void> {
+  await login(page, opOrigin(PORT));
+  await page.goto(`${opOrigin(PORT)}/?edopts=all#/edit/${encodeURIComponent(id)}`);
+  await editorReady(page, id);
+}
+
+const objOf = async (page: Page, id: string) =>
+  slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.find((o) => o.id === id) as Obj & {
+    shadow?: unknown;
+    glow?: { radius: number };
+  };
+
+async function select(page: Page, o: { id: string; box: Obj['box'] }): Promise<void> {
+  await expect(async () => {
+    await clickObject(page, o);
+    expect((await editorState(page)).objectId).toBe(o.id);
+  }).toPass({ timeout: 15_000 });
+}
+
+async function openPanel(page: Page): Promise<void> {
+  if ((await page.locator('.editor.drawer-open').count()) === 0)
+    await page.getByRole('button', { name: 'More object options' }).click();
+  await frames(page);
+}
+
+test('the options panel, slider fields and the multi-selection panel (ed1, switches on for the window)', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const p = await deck();
+  await openWithOptions(page, p.id);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true }).first();
+
+  // ---- EO-2: the text box: Line spacing visible without opening anything.
+  await select(page, { id: 'text', box: TEXT });
+  await openPanel(page);
+  const panel = page.locator('[data-options-panel]');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('[data-fold-group="content"] [data-field="style.lineHeight"]')).toBeVisible();
+
+  // ---- EO-1: the Rotation slider dragged (pointer) is one undo step.
+  const rot = panel.locator('[data-quick-row] input[type="range"][aria-label="Rotation"]');
+  await expect(rot).toBeVisible();
+  const rb = (await rot.boundingBox())!;
+  await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(rb.x + rb.width / 2 + i * 6, rb.y + rb.height / 2);
+  await page.mouse.up();
+  await expect.poll(async () => (await objOf(page, 'text')).box.rotation).not.toBe(0);
+  await undo.click();
+  await expect.poll(async () => (await objOf(page, 'text')).box.rotation).toBe(0);
+
+  // ---- EO-2: an imported shadow opens Look by itself, its header naming it.
+  await select(page, { id: 'pic', box: PIC });
+  const look = page.locator('[data-fold-group="look"]');
+  await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
+  await expect(look.locator('.fold-summary')).toContainText('Shadow');
+  // EO-3: shown as Distance 8.1 px and Angle 293°, nothing written by showing it.
+  await expect(look.locator('input[type="number"][aria-label="Distance"]')).toHaveValue('8.1');
+  await expect(look.locator('input[type="number"][aria-label="Angle"]')).toHaveValue('293');
+  expect((await objOf(page, 'pic')).shadow).toEqual({
+    dx: 3.175,
+    dy: -7.4,
+    blur: 6,
+    color: { r: 0, g: 0, b: 0, a: 0.6 },
+  });
+
+  // ---- EO-2c: Glow turned on shows its sliders under its row.
+  const glowRow = look.locator('[data-fx-row="glow"]');
+  await expect(glowRow.locator('[data-fx-options="glow"]')).toHaveCount(0);
+  await glowRow.locator('[data-tile="small"]').click();
+  await expect.poll(async () => (await objOf(page, 'pic')).glow?.radius).toBeGreaterThan(0);
+  await expect(glowRow.locator('[data-fx-options="glow"]')).toBeVisible();
+  await undo.click();
+  await expect.poll(async () => (await objOf(page, 'pic')).glow).toBeUndefined();
+
+  // ---- EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps, one Undo.
+  await select(page, { id: 'a', box: S(100) });
+  await page.keyboard.down('Shift');
+  try {
+    for (const [id, x] of [
+      ['b', 420],
+      ['c', 1300],
+    ] as const) {
+      const at = await canvasPoint(page, x + 80, 780);
+      await page.mouse.click(at.x, at.y);
+      await expect.poll(async () => (await editorState(page)).objectIds).toContain(id);
+    }
+  } finally {
+    await page.keyboard.up('Shift');
+  }
+  const multi = page.locator('[data-multi-panel]');
+  await expect(multi).toBeVisible();
+  await multi.getByRole('button', { name: 'Distribute horizontally' }).click();
+  await expect
+    .poll(async () => {
+      const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((id) => objOf(page, id)));
+      const g1 = b!.box.x - (a!.box.x + a!.box.w);
+      const g2 = c!.box.x - (b!.box.x + b!.box.w);
+      return Math.abs(g1 - g2) <= 1;
+    })
+    .toBe(true);
+  await undo.click();
+  await expect.poll(async () => (await objOf(page, 'b')).box.x).toBe(420);
+});
