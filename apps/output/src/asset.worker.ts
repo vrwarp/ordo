@@ -54,6 +54,8 @@ import {
   slidePictures,
   slideReach,
   pictureEffectWarmers,
+  chartWarmers,
+  setChartsAhead,
   type WarmTarget,
   spriteCache,
   spriteRect,
@@ -428,6 +430,11 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
     },
   });
 }
+
+/** d/svc 5: the scratch context the chart warmers measure text on (CPU-backed, never the shared surface). */
+let chartScratchCtx: OffscreenCanvasRenderingContext2D | null | undefined;
+const chartScratch = () =>
+  (chartScratchCtx ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }));
 
 /** A stand-in's own canvas (Q129 a): never the shared `canvas`, which a fallback's draw may hold. */
 let standInCanvas: OffscreenCanvas | null = null;
@@ -2054,6 +2061,8 @@ async function slidePass(
         }));
       for (const warm of pictureEffectWarmers(sj.slide, sj.look, scale, pre.lookup, target))
         await steps.slice(warm, 'picture-effects');
+      // d/svc 5 (`CHARTS_AHEAD_ON`, `?charts=inturn` off): each chart laid out in a turn of its own; the draw paints.
+      for (const warm of chartWarmers(sj.slide, scale, chartScratch)) await steps.slice(warm, 'chart-layout');
     }
     const draw = (): Drawn => {
       const scene = sceneParts(sj, out, scale, pre.lookup, late, under);
@@ -2850,6 +2859,7 @@ function applyDrawing(d: DrawingSwitches): void {
     ...(d.arm === 'wait' ? { arm: 'wait' as const } : {}),
     ...(d.standin === 'gpu' ? { standin: 'gpu' as const } : {}),
     ...(d.jump === 'whole' ? { jump: 'whole' as const } : {}),
+    ...(d.charts === 'inturn' ? { charts: 'inturn' as const } : {}),
     ...(typeof d.unitTurnMs === 'number' && d.unitTurnMs > 0
       ? { unitTurnMs: Math.min(d.unitTurnMs, 5000) }
       : {}),
@@ -2859,6 +2869,8 @@ function applyDrawing(d: DrawingSwitches): void {
   setEffectUnits(drawing.effects !== 'base');
   // `?frame=off` draws a slide past a count cut as before the underlay frame; `?effects=base` promises 62a1c3a's drawing.
   setFrames(drawing.frame !== 'off' && drawing.effects !== 'base');
+  // d/svc 5: `?charts=inturn` lays charts out in the draw turn (0.15.0).
+  setChartsAhead(drawing.charts !== 'inturn');
 }
 
 /** The page's test mode (`init`): gates the `stall` chaos hook. */

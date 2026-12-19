@@ -22,6 +22,8 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  *   first); any other value is refused (and named in the console);
  * - `?flip=raf` (d/svc item 4c, `FLIP_TIMER_ON`): the render worker draws frames only on rAF, as 0.15.0 (no timer
  *   frame for a due flip whose rAF is withheld); any other value is refused (and named in the console);
+ * - `?charts=inturn` (d/svc item 5, `CHARTS_AHEAD_ON`): charts are laid out in the draw turn, as 0.15.0; any other
+ *   value is refused (and named in the console);
  * - test mode only, `?unitTurnMs=N`: each turn of unit making is followed by an N ms wait (1-5000), so the e2e
  *   can make units slow; refused (and said in the console) outside test mode;
  * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
@@ -103,6 +105,9 @@ export function outputSwitches(
   const flip = q.get('flip');
   if (flip === 'raf') drawing.flip = 'raf';
   else if (flip !== null) refusedValues.push(`flip=${flip.slice(0, 32)}`);
+  const charts = q.get('charts');
+  if (charts === 'inturn') drawing.charts = 'inturn';
+  else if (charts !== null) refusedValues.push(`charts=${charts.slice(0, 32)}`);
   const turn = q.get('unitTurnMs');
   if (turn !== null) {
     if (!testMode) refused.push('unitTurnMs');

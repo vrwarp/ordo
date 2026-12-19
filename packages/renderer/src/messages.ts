@@ -298,6 +298,11 @@ export type DrawingSwitches = {
    * rAF is withheld is drawn from a timer when `FLIP_TIMER_ON` is on (apps/output flip-timer.ts).
    */
   flip?: 'raf';
+  /**
+   * 'inturn' (`?charts=inturn`, d/svc item 5): charts are laid out in the draw turn, as 0.15.0. Absent: laid out ahead
+   * in warm steps of their own when `CHARTS_AHEAD_ON` is on (renderer chart/warm.ts).
+   */
+  charts?: 'inturn';
 };
 
 /**
