@@ -89,7 +89,11 @@ export interface FrameWriter<T> {
  */
 export function createFrameWriter<T>(
   write: (v: T) => void,
-  opts: { schedule?: Schedule } = {},
+  opts: {
+    schedule?: Schedule;
+    /** Review editor-8: a pending value was dropped (the lock engaged, or it was on when the frame came). */
+    onDrop?: () => void;
+  } = {},
 ): FrameWriter<T> {
   const schedule = opts.schedule ?? frameSchedule;
   let pending: { v: T } | undefined;
@@ -98,14 +102,19 @@ export function createFrameWriter<T>(
     cancelTimer = undefined;
     const p = pending;
     pending = undefined;
-    if (p) lockedWrite(() => write(p.v));
+    if (p && !lockedWrite(() => write(p.v))) opts.onDrop?.();
   };
   const cancel = () => {
     cancelTimer?.();
     cancelTimer = undefined;
     pending = undefined;
   };
-  const off = onLockEngage(cancel);
+  const drop = () => {
+    const had = pending !== undefined;
+    cancel();
+    if (had) opts.onDrop?.();
+  };
+  const off = onLockEngage(drop);
   return {
     push(v) {
       if (useEditor.getState().liveLocked) return;

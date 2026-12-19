@@ -16,7 +16,13 @@ export function createGridBatch(
       pending = undefined;
       write(p.g, p.key);
     },
-    { schedule: opts.schedule },
+    {
+      schedule: opts.schedule,
+      // Review editor-8: a write the live lock dropped is never the base of a later keystroke.
+      onDrop: () => {
+        pending = undefined;
+      },
+    },
   );
   return {
     /** The grid a keystroke edits: the pending one, else the stored one. */
