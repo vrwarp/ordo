@@ -373,3 +373,44 @@ describe('no static import of the warp painter or its tables (track W, §4.6)', 
     expect(bad).toEqual([]);
   });
 });
+
+describe('ed1 EO-8 (TEXT_EFFECTS_MENU_ON): one Effects menu on the text bar; WordArt found as Text', () => {
+  const FX = toolsOf({ insert: true, wordart: true, options: { textEffectsMenu: true } });
+  const barFor = (tools: typeof ON) => {
+    open([text('t')]);
+    return html(
+      withTools(
+        tools,
+        createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+      ),
+    );
+  };
+  it('on: exactly one Effects action, no Bend and no contrast menu', () => {
+    const m = barFor(FX);
+    expect([...m.matchAll(/data-bar-action="effects"/g)]).toHaveLength(1);
+    expect(m).not.toContain('data-bar-action="bend"');
+    expect(m).not.toContain('Clean text (no shadow)');
+    expect(m).not.toMatch(/>(Clean|Shadow|Outline|Heavy)<\/button>/);
+  });
+  it('off: Bend ▾ and the contrast menu as 0.15.0', () => {
+    const m = barFor(ON);
+    expect(m).toContain('data-bar-action="bend"');
+    expect(m).not.toContain('data-bar-action="effects"');
+  });
+  it('Insert: no WordArt entry; Text found by "wordart" means effects', async () => {
+    const { insertEntries, INSERT_KINDS, paletteKeywords, wantsTextEffects } = await import(
+      '../src/views/editor/insertKinds.ts'
+    );
+    expect(insertEntries(FX).map((k) => k.id)).not.toContain('wordart');
+    expect(insertEntries(ON).map((k) => k.id)).toContain('wordart');
+    const t = INSERT_KINDS.find((k) => k.id === 'text')!;
+    expect(paletteKeywords(t, FX)).toContain('wordart');
+    expect(paletteKeywords(t, ON)).not.toContain('wordart');
+    expect(paletteKeywords(t)).toBe(paletteKeywords(t, ON));
+    expect(wantsTextEffects('WordArt', FX)).toBe(true);
+    expect(wantsTextEffects('word art', FX)).toBe(true);
+    expect(wantsTextEffects('text', FX)).toBe(false);
+    expect(wantsTextEffects('', FX)).toBe(false);
+    expect(wantsTextEffects('wordart', ON)).toBe(false);
+  });
+});

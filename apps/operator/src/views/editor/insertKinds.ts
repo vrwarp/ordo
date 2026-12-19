@@ -110,7 +110,8 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     icon: 'font',
     act: 'gallery',
     title: 'Insert WordArt',
-    ships: (t) => t.wordart,
+    // ed1 EO-8 (TEXT_EFFECTS_MENU_ON): WordArt is a text box with effects; searching "WordArt" finds Text.
+    ships: (t) => t.wordart && !t.options?.textEffectsMenu,
   }),
   kind({
     id: 'progress',
@@ -134,8 +135,28 @@ export const INSERT_KINDS: readonly InsertKind[] = [
 ];
 
 /** The words the Ctrl/Cmd+K palette finds entry `k` by, besides its title. */
-export function paletteKeywords(k: InsertKind): string {
-  return `add new ${k.tile.toLowerCase()}${k.keywords ? ` ${k.keywords}` : ''}`;
+export function paletteKeywords(k: InsertKind, t?: EditorTools): string {
+  const base = `add new ${k.tile.toLowerCase()}${k.keywords ? ` ${k.keywords}` : ''}`;
+  return t && k.id === 'text' && textEffectsInsert(t) ? `${base} ${TEXT_EFFECT_WORDS}` : base;
+}
+
+/** ed1 EO-8: the words that find Text as WordArt (with TEXT_EFFECTS_MENU_ON). */
+export const TEXT_EFFECT_WORDS = 'wordart word art curved bend effects';
+const textEffectsInsert = (t: EditorTools) => !!t.options?.textEffectsMenu && t.wordart;
+
+/**
+ * ed1 EO-8: whether choosing Text from the palette with `query` means "WordArt": every word of the query is found
+ * only in the effect words (not in Text's own title and words). Such an insert gets the default look and opens the
+ * Effects menu on it.
+ */
+export function wantsTextEffects(query: string, t: EditorTools): boolean {
+  if (!textEffectsInsert(t)) return false;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return false;
+  const own = `add new text add text box insert: text`.split(/\s+/);
+  const fx = TEXT_EFFECT_WORDS.split(' ');
+  const hit = (pool: string[], w: string) => pool.some((p) => p.startsWith(w));
+  return words.every((w) => hit(fx, w) && !hit(own, w));
 }
 
 /** The entries that ship with `t`, in order: what every surface lists. */

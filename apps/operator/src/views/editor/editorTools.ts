@@ -32,7 +32,7 @@ export interface EditorTools {
   readonly effects: boolean;
   /** Track K (`CHART_ON`). */
   readonly charts: boolean;
-  /** The 0.16.0 editor-options switches (editorOptions.ts); `toolsOf` always fills it. */
+  /** The 0.16.0 editor-options switches (editorOptions.ts); `toolsOf` fills it when one is on or injected. */
   readonly options?: EditorOptions;
 }
 
@@ -46,8 +46,15 @@ export function toolsOf(
     shapes: injected?.shapes ?? SHAPE_TOOLS_ON,
     effects: injected?.effects ?? EFFECTS_EDIT_ON,
     charts: injected?.charts ?? CHART_ON,
-    options: optionsOf(injected?.options),
+    // ed1: the 0.16.0 options, present when one is on (injected, the build's or the window's): with every one off
+    // the value is 0.15.0's exactly, and a reader's `options?.x` is false.
+    ...withOptions(injected?.options),
   };
+}
+
+function withOptions(injected?: Partial<EditorOptions>): { options?: EditorOptions } {
+  const o = optionsOf(injected);
+  return injected || Object.values(o).some(Boolean) ? { options: o } : {};
 }
 
 /**

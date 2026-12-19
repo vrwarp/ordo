@@ -16,3 +16,5 @@ export {
   ShapeInsertGallery,
 } from './ShapeTools.tsx';
 export { TextLookSection, WordArtGallery } from './TextLook.tsx';
+// ed1 EO-8
+export { TextEffectsBarAction } from './TextEffectsBar.tsx';

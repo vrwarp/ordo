@@ -39,7 +39,9 @@ describe('editor options switches (ed1)', () => {
     const t = toolsOf({ options: { panel: true } });
     expect(t.options?.panel).toBe(true);
     expect(t.options?.sliders).toBe(O.SLIDER_FIELDS_ON);
-    expect(toolsOf().options).toEqual(O.optionsOf());
+    // With every switch off (the draft's build) no options value: toolsOf() is 0.15.0's exactly.
+    expect(toolsOf().options).toBeUndefined();
+    expect(toolsOf({ options: {} }).options).toEqual(O.optionsOf());
     expect(Object.keys(O.optionsOf()).sort()).toEqual(Object.keys(O.ALL_OPTIONS_ON).sort());
   });
 

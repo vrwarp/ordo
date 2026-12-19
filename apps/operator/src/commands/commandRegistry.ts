@@ -12,7 +12,8 @@ export interface RegisteredCommand {
   readonly title: string;
   readonly subtitle?: string;
   readonly keywords?: string;
-  run(): void;
+  /** `query`: what the palette had typed when the command was chosen (absent elsewhere). */
+  run(query?: string): void;
   /** Why it cannot run now (shown as its subtitle), or false. Read at call time. */
   disabled(): string | false;
 }
@@ -45,10 +46,10 @@ export const commandRegistry = {
     return entries;
   },
   /** Run `id` if it is registered and not disabled now; whether it ran. */
-  run(id: string): boolean {
+  run(id: string, query?: string): boolean {
     const c = entries.find((x) => x.id === id);
     if (!c || c.disabled()) return false;
-    c.run();
+    c.run(query);
     return true;
   },
   subscribe(fn: () => void): () => void {

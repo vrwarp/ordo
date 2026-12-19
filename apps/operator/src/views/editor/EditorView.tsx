@@ -100,6 +100,9 @@ import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
 import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts';
 import type { EditorOptions } from './editorOptions.ts';
+import { requestEffectsMenu } from './effectsMenuState.ts';
+import { newWordArt } from './ops/insert.ts';
+import { DEFAULT_LOOK } from './textLooks.ts';
 import { PaintTabsContext } from '../../components/ColorPicker.tsx';
 import { InsertIsland, InsertReason } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
@@ -111,6 +114,7 @@ import {
   insertFocusSection,
   paletteEntries,
   paletteKeywords,
+  wantsTextEffects,
 } from './insertKinds.ts';
 import { ChartDataHost, chartGridOpen, closeChartGrid, openChartGrid } from './chartGrid.tsx';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
@@ -367,7 +371,9 @@ export function EditorView({
     const t = setTimeout(() => setStageNote(0), 6000);
     return () => clearTimeout(t);
   }, [stageNote]);
-  const insertRef = useRef<{ act(id: InsertKindId): void; why(): string | undefined } | undefined>(undefined);
+  const insertRef = useRef<
+    { act(id: InsertKindId): void; why(): string | undefined; textEffects(): void } | undefined
+  >(undefined);
   // The palette's Insert group (§2.4): registered while the editor is mounted; each entry reads the lock when run.
   useEffect(() => {
     if (!tools.insert) return;
@@ -376,8 +382,12 @@ export function EditorView({
         id: `insert-${k.id}`,
         group: 'Insert' as const,
         title: k.paletteTitle,
-        keywords: paletteKeywords(k),
-        run: () => insertRef.current?.act(k.id),
+        keywords: paletteKeywords(k, tools),
+        // ed1 EO-8: Text chosen by "WordArt" inserts a text box with the default look, its Effects menu open.
+        run: (query?: string) =>
+          k.id === 'text' && wantsTextEffects(query ?? '', tools)
+            ? insertRef.current?.textEffects()
+            : insertRef.current?.act(k.id),
         disabled: () => {
           const r = insertRef.current;
           return r ? (r.why() ?? false) : 'Open a presentation first';
@@ -863,7 +873,18 @@ export function EditorView({
       setInsertPanel({ initial: kind });
     }
   };
-  insertRef.current = { act: insertAction, why: insertWhyNow };
+  // ed1 EO-8 (TEXT_EFFECTS_MENU_ON): "WordArt" found Text: a text box with the default look (as WordArt inserted),
+  // its Effects menu opened on the bar.
+  const insertTextEffects = () => {
+    if (insertWhyNow()) return;
+    const bg = slide
+      ? insertBackground(p, slide)
+      : ({ kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } } as const);
+    const t = newWordArt(theme, DEFAULT_LOOK, { cx: 960, cy: 540 }, bg, deckColorCounts(p));
+    insertObjects([t]);
+    requestEffectsMenu(t.id);
+  };
+  insertRef.current = { act: insertAction, why: insertWhyNow, textEffects: insertTextEffects };
   const bgId = slide?.backgroundMediaId ?? p.backgroundMediaId;
   const editText = (objectId?: string) => {
     if (readOnly) return;

@@ -33,6 +33,8 @@ const EffectsBarAction = part('EffectsBarAction');
 export const TextLookSection = part('TextLookSection');
 export const WordArtGallery = part('WordArtGallery');
 const BendBarAction = part('BendBarAction');
+// ed1 EO-8
+const TextEffectsBarAction = part('TextEffectsBarAction');
 // S
 export const ShapeInsertGallery = part('ShapeInsertGallery');
 export const ProgressGallery = part('ProgressGallery');
@@ -51,6 +53,7 @@ const PARTS = [
   TextLookSection,
   WordArtGallery,
   BendBarAction,
+  TextEffectsBarAction,
   ShapeInsertGallery,
   ProgressGallery,
   ShapeBarChangeShape,
@@ -80,7 +83,22 @@ registerBarAction({
   kind: 'text',
   order: 100,
   Component: function BendSlot(c: ObjectBarContext) {
-    return useEditorTools().wordart && c.o.type === 'text' ? <BendBarAction {...c} /> : null;
+    const t = useEditorTools();
+    // ed1 EO-8: with TEXT_EFFECTS_MENU_ON the text bar's Effects holds the bends.
+    if (t.options?.textEffectsMenu) return null;
+    return t.wordart && c.o.type === 'text' ? <BendBarAction {...c} /> : null;
+  },
+});
+// ed1 EO-8 (TEXT_EFFECTS_MENU_ON): one `Effects ▾` on the text bar (looks and bends).
+registerBarAction({
+  id: 'effects',
+  kind: 'text',
+  order: 300,
+  Component: function TextEffectsSlot(c: ObjectBarContext) {
+    const t = useEditorTools();
+    return t.options?.textEffectsMenu && t.wordart && c.o.type === 'text' ? (
+      <TextEffectsBarAction {...c} />
+    ) : null;
   },
 });
 // Track E: `Effects ▾` on the shape and picture bars (nothing with E's switch off).
