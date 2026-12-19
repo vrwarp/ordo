@@ -4706,6 +4706,8 @@ tr.rev-row-selected td {
 }
 .chart-data-dock.docked {
   position: relative;
+  left: auto;
+  bottom: auto;
   z-index: 0;
   transform: none;
   width: auto;
@@ -4744,6 +4746,7 @@ tr.rev-row-selected td {
   }
   .chart-data-dock.docked {
     position: relative;
+    inset: auto;
   }
 }
 @media (pointer: coarse) {
