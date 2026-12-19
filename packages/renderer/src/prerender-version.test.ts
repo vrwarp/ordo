@@ -321,7 +321,12 @@ const RECORDED = {
   // whole slide before splitting it, so the underlay frame and the direct part draw the charts every other path draws.
   // Only a slide holding charts past `CHART_SLIDE_COST` together can draw differently, and no released build drew a
   // chart (see the track K note); every other slide draws the same pixels.
-  digest: 'ee7887b83539629a7dff6cb0eda479e3b89d3244c27c4eb66adb7295651959b3',
+  // PR 69 CI fix (same pixels for every picture a released build stored, PRERENDER_VERSION unchanged): picture.ts
+  // `paintInnerShadow` makes its layer CPU-backed (`willReadFrequently`), as every effect sprite is, so drawing it into
+  // the CPU-backed target no longer reads a GPU layer back. The same calls on the same layer: where Canvas 2D was not
+  // GPU-accelerated the pixels are byte for byte the same; where it was, the blur is now Skia's CPU one. Only a picture
+  // with an inner shadow is concerned, and no released build stored one (B5, the deepen round 2 note above).
+  digest: '009865a094b740a2a18235a144322e1653f34d61a94a8c727ef0bd6232b472fe',
 };
 
 /** The source without comments and layout. */

@@ -336,4 +336,18 @@ describe('picture steps (M9 render-seams)', () => {
       expect(steps).toBe(bands === 1 ? 2 : 2 * bands + 1);
     }
   });
+  it('B5: the inner shadow’s layers are CPU-backed, as the target they are drawn into and every effect sprite', () => {
+    // A GPU-backed layer drawn into the CPU-backed target is read back from the GPU process, blur and all: on a
+    // software GPU (SwiftShader) one 1600 px wide picture's layer took 300-750 ms to read back (PR 69's CI).
+    const inner = { dx: 4, dy: 4, blur: 10, color: { r: 0, g: 0, b: 0, a: 0.45 } };
+    made.length = 0;
+    const t = pictureTarget(
+      picture({ box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, innerShadow: inner }),
+      1,
+    )!;
+    preparePicture(photo, t);
+    const opts = made.map((m) => m.ctx.trace.find((e) => e[0] === 'call' && e[1] === 'getContext')?.[2]);
+    expect(opts.length).toBeGreaterThan(1);
+    for (const o of opts) expect(JSON.parse(o as string)).toMatchObject({ willReadFrequently: true });
+  });
 });
