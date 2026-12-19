@@ -524,6 +524,28 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
     has('reflection') && <ReflectionOptions key="reflection" {...p} />,
     has('softEdge') && <SoftEdgeOptions key="softEdge" {...p} />,
   ].filter(Boolean);
+  // ed1 EO-2c (OPTIONS_PANEL_ON): one row per effect (its tiles, None first = off), its sliders right under
+  // the row while the effect is on; no Options disclosure.
+  if (tools.options?.panel) {
+    const on = (e: EffectName) =>
+      e === 'softEdge' ? !!o.softEdge && o.softEdge > 0 : !!(o as Record<string, unknown>)[e];
+    const row = (e: EffectName, tiles: ReactNode, opts: ReactNode) =>
+      has(e) && (
+        <div key={e} className="fx-row col" data-fx-row={e}>
+          {tiles}
+          {on(e) && opts}
+        </div>
+      );
+    return (
+      <fieldset className="col fx-section" disabled={readOnly} data-fx-section={target}>
+        {row('shadow', <ShadowRow {...p} />, <ShadowOptions {...p} />)}
+        {row('glow', <GlowRow {...p} />, <GlowOptions {...p} />)}
+        {row('softEdge', <SoftEdgeRow {...p} />, <SoftEdgeOptions {...p} />)}
+        {row('reflection', <ReflectionRow {...p} />, <ReflectionOptions {...p} />)}
+        {row('innerShadow', <InnerShadowRow {...p} />, <div data-fx-options="innerShadow" />)}
+      </fieldset>
+    );
+  }
   return (
     <fieldset className="col fx-section" disabled={readOnly} data-fx-section={target}>
       <h4>Effects</h4>

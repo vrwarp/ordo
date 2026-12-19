@@ -14,7 +14,7 @@ import { ALL_OPTIONS_ON } from '../src/views/editor/editorOptions.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { GROUP_ORDER } from '../src/views/editor/objectSections.ts';
-import { resetPanelFolds, setFoldOpen } from '../src/views/editor/panelFolds.ts';
+import { resetPanelFolds, setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
 
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const B = { x: 0, y: 0, w: 400, h: 300, rotation: 0 };
@@ -106,9 +106,13 @@ describe('one home per setting (EO-2)', () => {
   it('no stored path has two controls in the panel', () => {
     for (const o of objs()) {
       for (const g of GROUP_ORDER) setFoldOpen(o.id, g, true);
+      // Server rendering reads a store's initial state: seed the open groups there too.
+      Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
       const f = fields(panel(o));
       const dup = f.filter((x, i) => f.indexOf(x) !== i);
       expect(dup, o.id).toEqual([]);
+      // Every group open: more than the quick row is seen.
+      expect(f.length, o.id).toBeGreaterThan(2);
     }
   });
 

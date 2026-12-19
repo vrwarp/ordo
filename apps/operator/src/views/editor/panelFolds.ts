@@ -37,6 +37,7 @@ export function setFoldOpen(id: string, group: SectionGroup, open: boolean): voi
 /** For the tests and a new editor session. */
 export function resetPanelFolds(): void {
   usePanelFolds.setState({ folds: {} });
+  Object.assign(usePanelFolds.getInitialState(), { folds: {} });
 }
 
 /** The panel's read: the remembered state or the first-shown one (remembered after the render). */
