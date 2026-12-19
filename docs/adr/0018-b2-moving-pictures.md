@@ -205,7 +205,9 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
     bound, which 0.14.0 also misses.
   - A prepared full-frame picture shadow's cached draw at 3840 is about 3.9 ms slower at p50 than 0.14.0's (38.3 vs
     34.4 ms), within the 50 ms step; not profiled.
-  - `packages/pptx-scene/src/smartart.test.ts` "one drawing named from 40 slides" (5,000 ms wall bound) fails on the
-    release box at 0.14.0's code too (2 of 3 runs) and at 0.15.0 (3 of 3, mean +174 ms); three pairs cannot tell a
-    3 % slowdown from noise, so a 0.15.0 cause is not ruled out. Bound unchanged; open for B (a deterministic form).
+  - `packages/pptx-scene/src/smartart.test.ts` "one drawing named from 40 slides" (5,000 ms wall bound) has no margin
+    on a loaded 2-CPU box: there 0.14.0's code failed it 2 of 3 runs and 0.15.0's 3 of 3 (mean +174 ms; three pairs
+    cannot tell a 3 % slowdown from noise). Eight interleaved pairs on a quieter box (load 0.9, 2026-12-19) passed 16 of
+    16: 0.15.0 mean 3,548 ms, 0.14.0 3,600 ms (test time, deck build included), so no 0.15.0 slowdown is seen. Bound
+    unchanged; a deterministic form (counting the drawing reads) stays open for B.
   - WebKit projects were not run (WebKit is not installed on the release box); chromium and chromium-tablet ran.
