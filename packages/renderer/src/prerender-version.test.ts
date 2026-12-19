@@ -351,7 +351,12 @@ const RECORDED = {
   // opacity 1 under an axis-aligned transform; picture.ts reads a prepared target's pixels once for that mark. All only
   // while SHADOW_SKIP_OPAQUE_ON (off; useShadowSkip injects it). The skipped pixels are covered by opaque ones: frames
   // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
-  digest: '4e8f84f77953331866a9ac725444de4190f9563f224302abd1b2420cce0653f7',
+  // 0.16.0 FX3 soft edge resized reuses the cut picture (same pixels, PRERENDER_VERSION unchanged): effects.ts body
+  // keeps a soft-edged isolated draw's cut body under EffectSource.bodyKey (the transform and rect added) and copies it
+  // 1:1 into the empty sprite, and picture-effects.ts sets bodyKey for a picture drawn from its source; only while
+  // SOFT_EDGE_FAST_ON (off; useSoftEdgeFast injects it). A 1:1 copy onto an empty sprite is the drawn pixels: frames
+  // byte-identical on and off (picture-fx016.browser.test.ts). Recorded on d/fx.
+  digest: 'e7a7767c15ce54c061fff5c2acd528149850aeba1a73d13bfac6a8a915b3ab8b',
 };
 
 /** The source without comments and layout. */

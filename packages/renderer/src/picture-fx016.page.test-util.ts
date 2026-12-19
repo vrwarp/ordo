@@ -1,5 +1,11 @@
 import type { ImageObject, Slide, SlideObject } from '@ordo/domain';
-import { clearEffectCache, opaqueSkipCount, useShadowSkip } from './effects.ts';
+import {
+  clearEffectCache,
+  opaqueSkipCount,
+  softBodyDraws,
+  useShadowSkip,
+  useSoftEdgeFast,
+} from './effects.ts';
 import { type PictureTarget, preparePicture } from './picture.ts';
 import { drawSlide2D, type ImageLookup } from './text2d.ts';
 
@@ -118,3 +124,51 @@ export function runFx1(): Fx1Result[] {
 }
 
 (globalThis as unknown as { __fx1: typeof runFx1 }).__fx1 = runFx1;
+
+// ── FX3: a soft edge's size changed in the editor ────────────────────────────────────────────────────────────────
+
+export type Fx3Result = { size: number; same: boolean; differing: number };
+export type Fx3Report = { results: Fx3Result[]; drawsOn: number; drawsOff: number };
+
+/**
+ * FX3 (`SOFT_EDGE_FAST_ON` injected by `useSoftEdgeFast`): a picture drawn from its source (the editor's and the
+ * thumbnails' path) at soft edge sizes 20, 30 and 40 in turn, as a slider drag redraws it: the frames with the switch on
+ * and off, and how many times the picture itself was drawn and cut (`softBodyDraws`).
+ */
+export function runFx3(): Fx3Report {
+  const sizes = [20, 30, 40];
+  const pass = (on: boolean) => {
+    const undo = useSoftEdgeFast(on);
+    try {
+      clearEffectCache();
+      const before = softBodyDraws();
+      const frames = sizes.map((softEdge) => {
+        const c = new OffscreenCanvas(W, H);
+        const ctx = c.getContext('2d', { willReadFrequently: true })!;
+        const slide: Slide = {
+          id: 's',
+          objects: [
+            picture({ shadow: undefined, softEdge, box: { x: 200, y: 150, w: 1400, h: 760, rotation: 0 } }),
+          ],
+        };
+        drawSlide2D(ctx, slide, { scale: 1, images: (id) => source(id), isSong: false });
+        return ctx.getImageData(0, 0, W, H).data;
+      });
+      return { frames, draws: softBodyDraws() - before };
+    } finally {
+      undo();
+    }
+  };
+  const on = pass(true);
+  const off = pass(false);
+  const results = sizes.map((size, i) => {
+    let differing = 0;
+    const a = on.frames[i]!;
+    const b = off.frames[i]!;
+    for (let j = 0; j < a.length; j++) if (a[j] !== b[j]) differing++;
+    return { size, same: differing === 0, differing };
+  });
+  return { results, drawsOn: on.draws, drawsOff: off.draws };
+}
+
+(globalThis as unknown as { __fx3: typeof runFx3 }).__fx3 = runFx3;
