@@ -397,6 +397,10 @@ export const PORT_TABLE = {
     spec: 'electron/shell.spec.ts',
     what: '0 hub on the domain venue.test over plain HTTP (resolved only inside the shell), 1 nothing listens (a hub that cannot be reached)',
   },
+  // 0.16.0 service order (track SO).
+  'playlist-headers': { offset: 710, count: 1, spec: 'playlist-headers.spec.ts', what: 'hub' },
+  'pro7-hotkeys': { offset: 711, count: 1, spec: 'pro7-hotkeys.spec.ts', what: 'hub' },
+  'stage-rtl': { offset: 712, count: 1, spec: 'stage-rtl.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

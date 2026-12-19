@@ -2,7 +2,7 @@ import type { Playlist } from '@ordo/domain';
 import { useMemo } from 'react';
 import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
-import { itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
+import { itemNumbers, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
 import { useLibrary } from '../../state/library.ts';
 
 /** "Sun 22 Nov · 6 items" (just the count for a plan without a date). */
@@ -56,6 +56,7 @@ function PlanDetail({ plan, live }: { plan: Playlist; live: boolean }) {
   const presentation = usePresentationLookup();
   const media = useMediaLookup();
   const op = useMemo(() => ({ presentation, media }), [presentation, media]);
+  const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
   return (
     <div className="compact-body" data-compact-plan>
       {live && (
@@ -69,10 +70,19 @@ function PlanDetail({ plan, live }: { plan: Playlist; live: boolean }) {
       ) : (
         <ol className="compact-list compact-items">
           {plan.items.map((it, i) => {
+            if (it.kind === 'header')
+              // 0.16.0 SO-1: a header is a divider row in a compact plan.
+              return (
+                <li key={it.id} className="compact-divider" data-plan-header>
+                  <span className="compact-row-title" dir="auto" style={{ fontWeight: 600 }}>
+                    {itemTitle(it, op)}
+                  </span>
+                </li>
+              );
             const text = (
               <>
                 <span className="compact-num" aria-hidden="true">
-                  {i + 1}
+                  {numbers[i]}
                 </span>
                 <span className="compact-row-text">
                   <span className="compact-row-title" dir="auto">

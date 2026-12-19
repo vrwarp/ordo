@@ -1437,6 +1437,9 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     title: z.string().max(200),
     color: Rgba.optional().catch(undefined),
     note: z.string().max(500).optional(),
+    /** Never set on a header (no cue to skip, nothing to trigger): typed absent so item readers need no narrowing. */
+    skipped: z.undefined().optional().catch(undefined),
+    midi: z.undefined().optional().catch(undefined),
   }),
 ]);
 export type PlaylistItem = z.infer<typeof PlaylistItem>;
