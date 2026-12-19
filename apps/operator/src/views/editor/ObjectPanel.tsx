@@ -51,6 +51,7 @@ import { bendName } from './bends.ts';
 import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts.tsx';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
+import { TextAdvancedSection, TextLookPanelSection, TextSpacingSection } from './TextPanelSections.tsx';
 
 const PLACEMENT_PRESETS: { id: string; label: string; desc: string; box: Box }[] = [
   {
@@ -467,6 +468,7 @@ export function RotationField({ o, slideId, liveLocked, set }: ObjectSectionCont
       suffix="°"
       disabled={liveLocked}
       undoKey={`box:${o.id}:rotation`}
+      field="box.rotation"
       write={(rotation, key) => set((x) => ({ ...x, box: { ...x.box, rotation } }), key, 'box')}
     />
   );
@@ -487,6 +489,7 @@ export function OpacityField({ o, slideId, readOnly, set }: ObjectSectionContext
       suffix="%"
       disabled={readOnly}
       undoKey={`opacity:${o.id}`}
+      field="opacity"
       write={(pct, key) => set((x) => ({ ...x, opacity: Math.max(0, Math.min(1, pct / 100)) }), key)}
     />
   );
@@ -547,9 +550,33 @@ function TextStyleSection(ctx: ObjectSectionContext) {
 }
 
 /** A picture: its media, fit, corner radius and crop, and 'Replace'. */
+/** ed1 EO-2b: a picture's corner radius (Look group), unless it is cut to a geometry. */
+function PictureLookSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
+  const o = obj as Extract<SlideObject, { type: 'image' }>;
+  if (o.mask?.preset || o.mask?.paths?.length || o.mask?.ref) return null;
+  return (
+    <SliderField
+      id={o.id}
+      slideId={slideId}
+      label="Corner radius"
+      value={o.radius}
+      min={0}
+      sliderMin={0}
+      sliderMax={200}
+      disabled={readOnly}
+      undoKey={`image:${o.id}:radius`}
+      field="radius"
+      write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+    />
+  );
+}
+
 function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'image' }>;
-  const sliders = useEditorOptions().sliders;
+  const opts = useEditorOptions();
+  const sliders = opts.sliders;
+  // ed1 EO-2b: with the options panel the corner radius lives in Look (PictureLookSection).
+  const radiusHere = !opts.panel;
   const media = useLibrary((s) => s.data.media);
   const [picking, setPicking] = useState(false);
   // A picture cut to a geometry (design/27 §3.1 `ImageObject.mask`: a preset, freeform paths or a geometry
@@ -573,7 +600,7 @@ function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext
         disabled={readOnly}
         onChange={(fit) => set((x) => ({ ...x, fit }) as SlideObject)}
       />
-      {!masked && sliders && (
+      {radiusHere && !masked && sliders && (
         <SliderField
           id={o.id}
           slideId={slideId}
@@ -587,7 +614,7 @@ function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext
           write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
         />
       )}
-      {!masked && !sliders && (
+      {radiusHere && !masked && !sliders && (
         <NumberField
           label="Corner radius"
           value={o.radius}
@@ -628,94 +655,118 @@ function SlideOpsSection({ o, readOnly }: ObjectSectionContext) {
 }
 
 /** A shape: its geometry, fill, outline, line style, shadow and corner radius (ObjectShapeFields.tsx). */
-function ShapeSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
+/** ed1 EO-2b: a shape's geometry (Content group). */
+function ShapeContentSection(ctx: ObjectSectionContext) {
+  return <ShapeSection {...ctx} part="geometry" />;
+}
+/** ed1 EO-2b: a shape's fill, stroke, line style and corner radius (Look group). */
+function ShapeLookSection(ctx: ObjectSectionContext) {
+  return <ShapeSection {...ctx} part="look" />;
+}
+
+function ShapeSection({
+  o: obj,
+  readOnly,
+  set,
+  slideId,
+  part = 'all',
+}: ObjectSectionContext & { part?: 'all' | 'geometry' | 'look' }) {
   const o = obj as Extract<SlideObject, { type: 'shape' }>;
+  const geometry = part !== 'look';
+  const look = part !== 'geometry';
   // Track S: the geometry is editable (Change shape, Adjust) instead of read-only (§3.2).
   const shapes = useEditorTools().shapes;
   const sliders = useEditorOptions().sliders;
   return (
     <fieldset className="col" disabled={readOnly} style={{ ...SECTION, gap: 10 }}>
-      <h4>Shape</h4>
-      {shapes ? (
-        <ShapeGeometryEditor o={o} disabled={readOnly} set={set} />
-      ) : (
-        <ShapeGeometryField o={o} disabled={readOnly} set={set} />
-      )}
-      {o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} />}
-      <div className="prop-line" data-has-stroke={!!o.stroke}>
-        <span className="prop-line-label">Stroke</span>
-        {o.stroke ? (
-          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-            <ColorPill
-              value={o.stroke.color}
-              disabled={readOnly}
-              compact
-              ariaLabel="Stroke color"
-              onChange={(color) => set((x) => ({ ...x, stroke: { ...o.stroke!, color } }) as SlideObject)}
-            />
-            {sliders ? (
-              <SliderField
-                id={o.id}
-                slideId={slideId}
-                name="Stroke width"
-                value={o.stroke.width}
-                min={0}
-                sliderMin={0}
-                sliderMax={48}
-                suffix="px"
-                width={54}
+      {part === 'all' && <h4>Shape</h4>}
+      {geometry &&
+        (shapes ? (
+          <ShapeGeometryEditor o={o} disabled={readOnly} set={set} />
+        ) : (
+          <ShapeGeometryField o={o} disabled={readOnly} set={set} />
+        ))}
+      {look && o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} />}
+      {look && (
+        <div
+          className="prop-line"
+          data-has-stroke={!!o.stroke}
+          data-field={part === 'all' ? undefined : 'stroke'}
+        >
+          <span className="prop-line-label">Stroke</span>
+          {o.stroke ? (
+            <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+              <ColorPill
+                value={o.stroke.color}
                 disabled={readOnly}
-                undoKey={`shape:${o.id}:strokeWidth`}
-                write={(width, key) =>
-                  set((x) => ({ ...x, stroke: { ...(x as typeof o).stroke!, width } }) as SlideObject, key)
-                }
+                compact
+                ariaLabel="Stroke color"
+                onChange={(color) => set((x) => ({ ...x, stroke: { ...o.stroke!, color } }) as SlideObject)}
               />
-            ) : (
-              <NumberField
-                value={o.stroke.width}
-                min={0}
+              {sliders || part === 'look' ? (
+                <SliderField
+                  id={o.id}
+                  slideId={slideId}
+                  name="Stroke width"
+                  value={o.stroke.width}
+                  min={0}
+                  sliderMin={0}
+                  sliderMax={48}
+                  suffix="px"
+                  width={54}
+                  disabled={readOnly}
+                  undoKey={`shape:${o.id}:strokeWidth`}
+                  write={(width, key) =>
+                    set((x) => ({ ...x, stroke: { ...(x as typeof o).stroke!, width } }) as SlideObject, key)
+                  }
+                />
+              ) : (
+                <NumberField
+                  value={o.stroke.width}
+                  min={0}
+                  disabled={readOnly}
+                  onChange={(width) => set((x) => ({ ...x, stroke: { ...o.stroke!, width } }) as SlideObject)}
+                  suffix="px"
+                  width={54}
+                />
+              )}
+              <button
+                type="button"
+                className="small prop-toggle-btn"
+                aria-label="Remove stroke"
+                title="Remove stroke"
                 disabled={readOnly}
-                onChange={(width) => set((x) => ({ ...x, stroke: { ...o.stroke!, width } }) as SlideObject)}
-                suffix="px"
-                width={54}
-              />
-            )}
+                onClick={() => set((x) => ({ ...x, stroke: undefined }) as SlideObject)}
+              >
+                −
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
               className="small prop-toggle-btn"
-              aria-label="Remove stroke"
-              title="Remove stroke"
+              aria-label="Add stroke"
+              title="Add stroke"
               disabled={readOnly}
-              onClick={() => set((x) => ({ ...x, stroke: undefined }) as SlideObject)}
+              onClick={() =>
+                set(
+                  (x) =>
+                    ({
+                      ...x,
+                      stroke: { width: 4, color: { r: 255, g: 255, b: 255, a: 1 } },
+                    }) as SlideObject,
+                )
+              }
             >
-              −
+              +
             </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="small prop-toggle-btn"
-            aria-label="Add stroke"
-            title="Add stroke"
-            disabled={readOnly}
-            onClick={() =>
-              set(
-                (x) =>
-                  ({
-                    ...x,
-                    stroke: { width: 4, color: { r: 255, g: 255, b: 255, a: 1 } },
-                  }) as SlideObject,
-              )
-            }
-          >
-            +
-          </button>
-        )}
-      </div>
-      {o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} />}
+          )}
+        </div>
+      )}
+      {look && o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} />}
       {/* Track E: with EFFECTS_EDIT_ON the Effects section's Shadow row stands in for the toggle (§3.3). */}
-      <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} />
-      {o.shape === 'rect' && !o.geom && sliders && (
+      {look && <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} />}
+      {look && o.shape === 'rect' && !o.geom && (sliders || part === 'look') && (
         <SliderField
           id={o.id}
           slideId={slideId}
@@ -729,7 +780,7 @@ function ShapeSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) 
           write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
         />
       )}
-      {o.shape === 'rect' && !o.geom && !sliders && (
+      {look && o.shape === 'rect' && !o.geom && !sliders && part !== 'look' && (
         <div className="row" style={{ alignItems: 'flex-end', gap: 8 }}>
           <input
             type="range"
@@ -787,16 +838,80 @@ export const BUILTIN_SECTIONS: readonly ObjectSection[] = [
  * ed1 EO-2: the options panel's own sections (only with `OPTIONS_PANEL_ON`): the quick row's Rotation (not on a
  * locked object).
  */
+const onPanel = (t: { options?: { panel: boolean } }) => !!t.options?.panel;
 export const PANEL_SECTIONS: readonly ObjectSection[] = [
   {
     id: 'rotation',
     order: O.box + 50,
     applies: (o) => !isLocked(o),
-    when: (t) => !!t.options?.panel,
+    when: onPanel,
     Component: RotationField,
     group: 'quick',
   },
+  // EO-2b: the text box's one home per setting, in place of 0.15.0's fine-tune.
+  {
+    id: 'textSpacing',
+    order: O.text + 10,
+    applies: isText,
+    when: onPanel,
+    replaces: ['textStyle'],
+    Component: TextSpacingSection,
+    group: 'content',
+  },
+  {
+    id: 'textLook',
+    order: O.textStyle,
+    applies: isText,
+    when: onPanel,
+    Component: TextLookPanelSection,
+    group: 'look',
+    summary: textLookSummary,
+  },
+  {
+    id: 'textAdvanced',
+    order: O.textStyle + 10,
+    applies: isText,
+    when: onPanel,
+    Component: TextAdvancedSection,
+    group: 'advanced',
+  },
+  // A shape's geometry in Content, its paint in Look.
+  {
+    id: 'shapeContent',
+    order: O.shape,
+    applies: isShape,
+    when: onPanel,
+    replaces: ['shape'],
+    Component: ShapeContentSection,
+    group: 'content',
+  },
+  {
+    id: 'shapeLook',
+    order: O.shape + 10,
+    applies: isShape,
+    when: onPanel,
+    Component: ShapeLookSection,
+    group: 'look',
+    summary: shapeLookSummary,
+  },
+  {
+    id: 'pictureLook',
+    order: O.picture + 10,
+    applies: isImage,
+    when: onPanel,
+    Component: PictureLookSection,
+    group: 'look',
+  },
 ];
+
+/** ed1 EO-2: a shape's Look values beyond a plain fill. */
+function shapeLookSummary(o: SlideObject): string[] {
+  if (o.type !== 'shape') return [];
+  const out: string[] = [];
+  if (o.gradient) out.push('Gradient');
+  if (o.dash && o.dash !== 'solid') out.push('Dashed');
+  return out;
+}
 
 /** ed1 EO-2: the Arrange group's non-default values. */
 function boxSummary(o: SlideObject): string[] {

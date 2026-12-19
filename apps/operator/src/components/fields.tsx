@@ -222,6 +222,8 @@ export function SliderNumberField(props: {
   onDragEnd?: () => void;
   onKeyUp?: () => void;
   onCommit: (v: number) => void;
+  /** ed1 EO-2: the stored path the control writes (`data-field`, e.g. `style.lineHeight`). */
+  field?: string;
 }) {
   const [shown, setShown] = useState(props.value);
   useEffect(() => setShown(props.value), [props.value]);
@@ -230,7 +232,11 @@ export function SliderNumberField(props: {
   const hi = props.sliderMax;
   const end = () => props.onDragEnd?.();
   const control = (
-    <span className="slider-num row" style={{ gap: 6, alignItems: 'center', flex: 1, minWidth: 0 }}>
+    <span
+      className="slider-num row"
+      data-field={props.field}
+      style={{ gap: 6, alignItems: 'center', flex: 1, minWidth: 0 }}
+    >
       <input
         type="range"
         min={lo}

@@ -27,6 +27,7 @@ export function SliderField(props: {
   /** Write `v` (one history step per key; `key` is the drag's gesture key during a drag). */
   write: (v: number, key: string | undefined) => void;
   heavy?: boolean;
+  field?: string;
 }) {
   const w = useSliderWriter(props.id, props.slideId, props.undoKey, props.write, props.heavy);
   return (
@@ -42,6 +43,7 @@ export function SliderField(props: {
       suffix={props.suffix}
       disabled={props.disabled}
       width={props.width}
+      field={props.field}
       onDragStart={() => w.begin()}
       onValue={(v) => w.push(v)}
       onDragEnd={() => w.end()}
