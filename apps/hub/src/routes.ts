@@ -240,10 +240,15 @@ export function documentKind(
 }
 
 /** `POST /import/document`'s form fields; an unknown value is refused (400), absent fields are defaults. */
-export function documentImportForm(fields: Readonly<Record<string, string>>): DocumentImportForm {
+export function documentImportForm(
+  fields: Readonly<Record<string, string>>,
+  retired: boolean = PPTX_PREVIEW_RETIRED,
+): DocumentImportForm {
   const own = (k: string) => (Object.hasOwn(fields, k) ? fields[k] : undefined);
   const renderer = DocumentImportRenderer.safeParse(own('renderer') || 'native');
   if (!renderer.success) throw badRequest('renderer must be native, libreoffice or pptx-preview');
+  // HD-6: retired, a 'pptx-preview' request (an old client's) is still accepted and imports natively.
+  if (retired && renderer.data === 'pptx-preview') renderer.data = 'native';
   const options: PptxImportOptions = {};
   for (const key of ['extendBackgrounds', 'transitionSounds'] as const) {
     const v = own(key);
