@@ -689,6 +689,10 @@ same bytes, each verified against the id and its length on every read. Everythin
   in its hello or resync which copy it holds, or was written the copy, is sent the state without it (as big as the
   cue list); every other gets it whole once. The goLive delta stays whole (the copy is encoded once, from the
   prepared text). A resync that names nothing is always answered whole.
+  0.16.0 (d/svc 10b, `HELLO_PACING_ON`): the states hellos and resyncs ask for are sent four a loop turn; a socket
+  whose state is queued is sent no delta before it (its state is built when sent and holds them). d/svc 10a
+  (`CUES_IN_WORKER_ON`): the goLive worker also returns the cue list's bytes and SHA-256, so the live loop writes the
+  cue list's row without serialising or hashing it (the same bytes and id).
 - **Roll-back**: a hub from before this reads a snapshot without its copy as invalid and starts idle, so rolling the
   hub back while a service runs does not bring that service back; update and roll back between services (the older
   hub opens the folder cleanly, it ignores the new table). `ORDO_LIVE_BYREF=off` writes and sends the whole forms for

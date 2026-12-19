@@ -134,8 +134,9 @@ object. It fits the windows a church uses, down to a 1024x768 booth PC:
 
 ## Deferred (data model leaves room)
 
-- Auto-shrink to fit, right-to-left text, per-object build animations, vertical text,
-  bulleted lists with per-line styling.
+- Per-object build animations, vertical text.
+- Built since (no longer deferred): auto-shrink to fit (`TextStyle.autofit: 'shrink'`), right-to-left text (bidi
+  paragraph directions, renderer text2d.ts) and bulleted lists with per-line styling (domain bullets.ts).
 
 ## Acceptance
 

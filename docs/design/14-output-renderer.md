@@ -1155,6 +1155,11 @@ The container this is built in has no GPU: WebGPU runs on SwiftShader, which che
 compositor golden, the e2e specs) but measures the CPU. Real figures come from the venue's machines, measured
 with their own Chrome:
 
+0.16.0 (d/svc 11, `BENCH_PAGE_ON`, off until its e2e acceptance): with the switch on, the hub serves the browser part
+of these steps itself at `/bench/venue` (operate sessions only): the venue's own Chrome opens it from the hub, runs
+the machine, display, WebGPU upload and five-layer figures, and downloads the JSON; no Node, pnpm or checkout on the
+machine. The slide raster and the compositor strips still need the steps below until the page carries them.
+
 1. On the machine (the Windows 11 presentation PC with its iGPU; a PC with a discrete GPU; a Mac): Node 22
    and pnpm, a checkout, `pnpm install`, Google Chrome installed. Mains power, other programs closed, the
    venue display connected at its native resolution.
