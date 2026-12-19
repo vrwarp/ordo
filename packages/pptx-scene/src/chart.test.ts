@@ -214,7 +214,9 @@ describe('readChart says when it cut a cache (review finding correct-K-readChart
   it('a series past CHART_READ_LIMITS.points is read approx with a reason, never native', () => {
     const vals = Array.from({ length: 600 }, (_, i) => i + 1);
     const e = element(
-      space(`<c:lineChart><c:grouping val="standard"/>${ser({ vals, cats: vals.map(String) })}</c:lineChart>${axes}`),
+      space(
+        `<c:lineChart><c:grouping val="standard"/>${ser({ vals, cats: vals.map(String) })}</c:lineChart>${axes}`,
+      ),
     ) as ChartElement;
     expect(e.kind).toBe('chart');
     expect(e.data.groups[0]!.series[0]!.values.length).toBe(CHART_READ_LIMITS.points);
@@ -223,7 +225,9 @@ describe('readChart says when it cut a cache (review finding correct-K-readChart
   });
 
   it('series past CHART_READ_LIMITS.series are read approx with a reason', () => {
-    const many = Array.from({ length: CHART_READ_LIMITS.series + 1 }, (_, i) => ser({ idx: i, vals: [1] })).join('');
+    const many = Array.from({ length: CHART_READ_LIMITS.series + 1 }, (_, i) =>
+      ser({ idx: i, vals: [1] }),
+    ).join('');
     const e = element(space(`<c:barChart><c:barDir val="col"/>${many}</c:barChart>${axes}`)) as ChartElement;
     expect(e.kind).toBe('chart');
     expect(e.data.groups[0]!.series.length).toBe(CHART_READ_LIMITS.series);
@@ -232,12 +236,16 @@ describe('readChart says when it cut a cache (review finding correct-K-readChart
   });
 
   it('a chart read whole stays native', () => {
-    const many = Array.from({ length: CHART_READ_LIMITS.series }, (_, i) => ser({ idx: i, vals: [1] })).join('');
+    const many = Array.from({ length: CHART_READ_LIMITS.series }, (_, i) => ser({ idx: i, vals: [1] })).join(
+      '',
+    );
     const e = element(space(`<c:barChart><c:barDir val="col"/>${many}</c:barChart>${axes}`)) as ChartElement;
     expect(e.support).toBe('native');
     const vals = Array.from({ length: CHART_READ_LIMITS.points }, (_, i) => i + 1);
     const l = element(
-      space(`<c:lineChart><c:grouping val="standard"/>${ser({ vals, cats: vals.map(String) })}</c:lineChart>${axes}`),
+      space(
+        `<c:lineChart><c:grouping val="standard"/>${ser({ vals, cats: vals.map(String) })}</c:lineChart>${axes}`,
+      ),
     ) as ChartElement;
     expect(l.support).toBe('native');
   });

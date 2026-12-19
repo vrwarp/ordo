@@ -341,7 +341,10 @@ describe('progress is the editor-made shape only; rows keep their own point over
     const d = bullet();
     valid(d);
     expect(chartKindOf(d)).toBe('bar');
-    const e = withGrid(d, { categories: ['2026'], series: [gridOf(d).series[0]!, { name: 'Actual', values: [120] }] });
+    const e = withGrid(d, {
+      categories: ['2026'],
+      series: [gridOf(d).series[0]!, { name: 'Actual', values: [120] }],
+    });
     valid(e);
     // The axes are kept as imported: visible, with no scale pinned to the target.
     expect(e.axes).toEqual(d.axes);

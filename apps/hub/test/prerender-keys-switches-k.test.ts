@@ -62,7 +62,10 @@ const wide = () =>
     } as never),
   );
 const warped = () =>
-  withObject('w', textObject('art', 'Bent', box(600, 300, 600, 200), { warp: { preset: 'textArchUp' } } as never));
+  withObject(
+    'w',
+    textObject('art', 'Bent', box(600, 300, 600, 200), { warp: { preset: 'textArchUp' } } as never),
+  );
 const plain = (): Slide => ({
   ...bigSlide('p', 4, 'p'),
   prerender: { why: ['chosen'], live: ['lyric'] },
@@ -80,8 +83,6 @@ const keyOf = (s: Slide, o: Sw = {}) => {
 };
 const keys = (pk: PrerenderKeys, p: Presentation) =>
   pk.keysFor(p).then((rs) => Object.fromEntries(rs.map((r) => [r.slideId, r.key])));
-const sigs = (pk: PrerenderKeys, p: Presentation) =>
-  pk.keysFor(p).then((rs) => Object.fromEntries(rs.map((r) => [r.slideId, r.sig])));
 const make = (o: Sw & { wordart?: boolean; pictureFx?: boolean }) =>
   new PrerenderKeys(hub!.lib, hub!.store, () => cpuPool(), {
     live: () => 'idle',
@@ -96,7 +97,9 @@ describe('the keys task and the 0.15.0 drawn-part switches', () => {
       prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
     expect(run(charted(), { charts: false })).toMatchObject({ key: keyOf(charted(), { charts: false }) });
     expect(run(wide(), { adjWide: false })).toMatchObject({ key: keyOf(wide(), { adjWide: false }) });
-    expect(run(warped(), { warpOutline: true })).toMatchObject({ key: keyOf(warped(), { warpOutline: true }) });
+    expect(run(warped(), { warpOutline: true })).toMatchObject({
+      key: keyOf(warped(), { warpOutline: true }),
+    });
     // the switches change only the slides that hold what they draw
     expect(keyOf(charted(), { charts: false })).not.toBe(keyOf(charted()));
     expect(keyOf(wide(), { adjWide: false })).not.toBe(keyOf(wide()));
@@ -117,10 +120,13 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
 
     expect(await keys(make({ charts: false }), p)).toEqual({ ...on, c: keyOf(charted(), { charts: false }) });
     expect(await keys(make({ adjWide: false }), p)).toEqual({ ...on, a: keyOf(wide(), { adjWide: false }) });
-    expect(await keys(make({ warpOutline: true }), p)).toEqual({ ...on, w: keyOf(warped(), { warpOutline: true }) });
+    expect(await keys(make({ warpOutline: true }), p)).toEqual({
+      ...on,
+      w: keyOf(warped(), { warpOutline: true }),
+    });
   });
 
-  it('a slide with a chart or a wide angle carries it in its sig while drawn; others keep 0.14.0\'s sig terms', () => {
+  it("a slide with a chart or a wide angle carries it in its sig while drawn; others keep 0.14.0's sig terms", () => {
     // 0.14.0's sig is the digest of { slide, media, faces, moving?, off? }: a term it never writes makes a 0.15.0 sig
     // one it never computes, so it never reuses that row (it keys the legacy rect, the clamped angle itself).
     expect(sigMarks(charted(), {})).toEqual({ drawn: ['chartDraw'] });
@@ -135,7 +141,10 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
     const live = { ...charted(), prerender: { why: ['chosen'], live: ['lyric', 'chart'] } } as Slide;
     expect(sigMarks(live, {})).toEqual({});
     // A slide kept as a slide file: its objects are not read for the sig, so it is marked whenever a switch is on.
-    const file = { ...plain(), prerender: { why: ['chosen'], live: [], file: { ref: 'f'.repeat(64) } } } as never;
+    const file = {
+      ...plain(),
+      prerender: { why: ['chosen'], live: [], file: { ref: 'f'.repeat(64) } },
+    } as never;
     expect(sigMarks(file, {})).toEqual({ drawn: ['file'] });
     expect(sigMarks(file, { charts: false, adjWide: false })).toEqual({});
   });

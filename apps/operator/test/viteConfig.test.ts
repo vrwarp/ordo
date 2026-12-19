@@ -95,7 +95,9 @@ describe('the warp core chunk', () => {
    * strict logger failed the build. A worker map's paths are now made relative to the page build's own maps folder.
    */
   const transformOf = (outDir: string) => {
-    const plugin = (config.plugins ?? []).flat().find((p) => !!p && (p as { name?: string }).name === 'ordo-page-maps') as
+    const plugin = (config.plugins ?? [])
+      .flat()
+      .find((p) => !!p && (p as { name?: string }).name === 'ordo-page-maps') as
       | { configResolved?: (c: unknown) => void }
       | undefined;
     expect(plugin?.configResolved).toBeTypeOf('function');
@@ -112,8 +114,12 @@ describe('the warp core chunk', () => {
     // The page build's map of the same chunk lies in <outDir>/assets: its paths are relative to that folder.
     expect(transformOf('dist')(rel, map)).toBe(`../${rel}`);
     expect(transformOf('/r/site')(rel, map)).toBe('../../packages/renderer/src/geom/textwarps.gen.ts');
-    expect(transformOf('/r/out/deep/site')(rel, map)).toBe('../../../../packages/renderer/src/geom/textwarps.gen.ts');
-    expect(workerMapPath(rel, map, '/r/site/assets')).toBe('../../packages/renderer/src/geom/textwarps.gen.ts');
+    expect(transformOf('/r/out/deep/site')(rel, map)).toBe(
+      '../../../../packages/renderer/src/geom/textwarps.gen.ts',
+    );
+    expect(workerMapPath(rel, map, '/r/site/assets')).toBe(
+      '../../packages/renderer/src/geom/textwarps.gen.ts',
+    );
   });
 });
 
