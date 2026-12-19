@@ -1,5 +1,6 @@
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { createContext, useContext } from 'react';
+import { type EditorOptions, optionsOf } from './editorOptions.ts';
 
 /**
  * The editor-tools switches of 0.15.0 (design-editor-tools §4.8): one per track, each a compile-time constant
@@ -31,16 +32,21 @@ export interface EditorTools {
   readonly effects: boolean;
   /** Track K (`CHART_ON`). */
   readonly charts: boolean;
+  /** The 0.16.0 editor-options switches (editorOptions.ts); `toolsOf` always fills it. */
+  readonly options?: EditorOptions;
 }
 
 /** The switches a component runs with: the build's, unless a caller (a test) injects some. */
-export function toolsOf(injected?: Partial<EditorTools>): EditorTools {
+export function toolsOf(
+  injected?: Partial<Omit<EditorTools, 'options'>> & { options?: Partial<EditorOptions> },
+): EditorTools {
   return {
     insert: injected?.insert ?? INSERT_SURFACE_ON,
     wordart: injected?.wordart ?? WORDART_EDIT_ON,
     shapes: injected?.shapes ?? SHAPE_TOOLS_ON,
     effects: injected?.effects ?? EFFECTS_EDIT_ON,
     charts: injected?.charts ?? CHART_ON,
+    options: optionsOf(injected?.options),
   };
 }
 
@@ -52,4 +58,9 @@ export const EditorToolsContext = createContext<EditorTools | undefined>(undefin
 
 export function useEditorTools(): EditorTools {
   return useContext(EditorToolsContext) ?? toolsOf();
+}
+
+/** The editor-options switches under the editor (`useEditorTools().options`, else the build's). */
+export function useEditorOptions(): EditorOptions {
+  return useEditorTools().options ?? optionsOf();
 }

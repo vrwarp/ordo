@@ -99,6 +99,7 @@ import { SongReflowEditor } from './SongReflowEditor.tsx';
 import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
 import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts';
+import type { EditorOptions } from './editorOptions.ts';
 import { InsertIsland, InsertReason } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
@@ -184,16 +185,32 @@ const setNotesDockOpen = (next: boolean | null | ((prev: boolean | null) => bool
 const setZoom = (next: 'fit' | 0.5 | 0.75 | 1) => setEditorUi({ zoom: next });
 
 /** The full slide editor (prd/03, design/15). */
-export function EditorView({ id, tools: injectedTools }: { id: string; tools?: Partial<EditorTools> }) {
+export function EditorView({
+  id,
+  tools: injectedTools,
+}: {
+  id: string;
+  tools?: Partial<Omit<EditorTools, 'options'>> & { options?: Partial<EditorOptions> };
+}) {
   // The editor-tools switches (editorTools.ts), injected by tests; one value per render of the editor.
   const ti = injectedTools?.insert;
   const tw = injectedTools?.wordart;
   const ts = injectedTools?.shapes;
   const te = injectedTools?.effects;
   const tc = injectedTools?.charts;
+  // ed1: the 0.16.0 editor options (editorOptions.ts), keyed by value so a new literal is not a new value.
+  const toKey = injectedTools?.options ? JSON.stringify(injectedTools.options) : '';
   const tools = useMemo(
-    () => toolsOf({ insert: ti, wordart: tw, shapes: ts, effects: te, charts: tc }),
-    [ti, tw, ts, te, tc],
+    () =>
+      toolsOf({
+        insert: ti,
+        wordart: tw,
+        shapes: ts,
+        effects: te,
+        charts: tc,
+        options: toKey ? (JSON.parse(toKey) as Partial<EditorOptions>) : undefined,
+      }),
+    [ti, tw, ts, te, tc, toKey],
   );
   const ed = useEditor();
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).

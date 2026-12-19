@@ -1,0 +1,54 @@
+/**
+ * The 0.16.0 editor-options switches (track ed1, `views/editor/editorOptions.ts`): the shipped value of each, and
+ * the plumbing through `toolsOf` (a test injects a switch; the rest keep the build's values).
+ */
+import { describe, expect, it } from 'vitest';
+import * as O from '../src/views/editor/editorOptions.ts';
+import { toolsOf } from '../src/views/editor/editorTools.ts';
+
+describe('editor options switches (ed1)', () => {
+  it('ships each switch at its recorded value', () => {
+    expect({
+      SLIDER_FIELDS_ON: O.SLIDER_FIELDS_ON,
+      OPTIONS_PANEL_ON: O.OPTIONS_PANEL_ON,
+      SHADOW_ANGLE_ON: O.SHADOW_ANGLE_ON,
+      THEME_RESET_ON: O.THEME_RESET_ON,
+      MULTI_PANEL_ON: O.MULTI_PANEL_ON,
+      KIND_RULES_ON: O.KIND_RULES_ON,
+      EDITOR_FIXES_ON: O.EDITOR_FIXES_ON,
+      TEXT_EFFECTS_MENU_ON: O.TEXT_EFFECTS_MENU_ON,
+      PAINT_TABS_ON: O.PAINT_TABS_ON,
+      EDIT_LAYER_ON: O.EDIT_LAYER_ON,
+      EDITOR_CSS_LAZY_ON: O.EDITOR_CSS_LAZY_ON,
+    }).toEqual({
+      SLIDER_FIELDS_ON: false,
+      OPTIONS_PANEL_ON: false,
+      SHADOW_ANGLE_ON: false,
+      THEME_RESET_ON: false,
+      MULTI_PANEL_ON: false,
+      KIND_RULES_ON: false,
+      EDITOR_FIXES_ON: false,
+      TEXT_EFFECTS_MENU_ON: false,
+      PAINT_TABS_ON: false,
+      EDIT_LAYER_ON: false,
+      EDITOR_CSS_LAZY_ON: false,
+    });
+  });
+
+  it('toolsOf fills the options; an injected one wins, the others keep the build’s', () => {
+    const t = toolsOf({ options: { panel: true } });
+    expect(t.options?.panel).toBe(true);
+    expect(t.options?.sliders).toBe(O.SLIDER_FIELDS_ON);
+    expect(toolsOf().options).toEqual(O.optionsOf());
+    expect(Object.keys(O.optionsOf()).sort()).toEqual(Object.keys(O.ALL_OPTIONS_ON).sort());
+  });
+
+  it('a window turns switches on only with ?edopts (never cssLazy, a build switch)', () => {
+    expect(O.windowOptions('')).toEqual({});
+    expect(O.windowOptions('?x=1')).toEqual({});
+    expect(O.windowOptions('?edopts=panel,sliders,nope')).toEqual({ panel: true, sliders: true });
+    const all = O.windowOptions('?edopts=all');
+    expect(all.cssLazy).toBeUndefined();
+    expect(Object.keys(all)).toHaveLength(Object.keys(O.ALL_OPTIONS_ON).length - 1);
+  });
+});
