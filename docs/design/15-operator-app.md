@@ -740,6 +740,8 @@ compares on and off without a second build.
 | `FLIP_TIMER_ON`         | output `flip-timer.ts` (render worker frame loop)                   | SS    | on    | frames only on rAF (also `?flip=raf`)                                |
 | `CHARTS_AHEAD_ON`       | renderer `chart/warm.ts` (asset worker warm steps)                  | SS    | on    | charts laid out and painted in the draw turn (also `?charts=inturn`) |
 | `FRAMES_OVER_NOTICE_ON` | domain `framesOverNotice.ts` (output health + operator `health.ts`) | SS    | on    | no framesOver fields, no W46 line in the top bar                     |
+| `VENUE_POLL_BACKOFF_ON` | operator `lib/venueLive.ts`                                         | RB    | on    | the venue summary polled every 8 s, also while unreachable           |
+| `LIVE_STALE_MARK_ON`    | operator `lib/venueLive.ts` (`views/Nav.tsx` chip)                  | RB    | on    | no stale mark on the iPad's Live now chip                            |
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 
