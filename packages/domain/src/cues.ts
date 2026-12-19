@@ -191,8 +191,8 @@ export function expandCues(
         ...(itemSkipped ? { skipped: true as const } : {}),
       });
     } else {
-      const never: never = item;
-      return never;
+      const unknownKind: never = item;
+      void unknownKind;
     }
   });
   return cues;
