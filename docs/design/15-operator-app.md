@@ -656,8 +656,10 @@ render them by order before the tail actions, with `INSERT_SURFACE_ON`.
 
 _One registry of Insert entries (`views/editor/insertKinds.ts`) drives the desktop island, the coarse Insert panel
 and the Command Palette's Insert group (switch `INSERT_SURFACE_ON`, `editorTools.ts`; off is 0.14.0's island and
-flat Add menu, pinned by `test/insertSurfaceOff.test.ts`)._ Entries in order: `+ Text`, `+ Image`, `+ Video`,
-`Shape`, `Table`, then the tracks' (`Line/Arrow`, `WordArt`, `Progress`) when their switches ship. On a laptop the
+flat Add menu, pinned by `test/insertSurfaceOff.test.ts`)._ Entries in order (`INSERT_KINDS`): `+ Text`, `+ Image`,
+`+ Video`, `Shape`, `Line/Arrow`, `Table`, `WordArt`, `Progress`, `Chart`; an entry whose track's switch is off is
+left out (`Line/Arrow` and `Progress` with `SHAPE_TOOLS_ON`, `WordArt` with `WORDART_EDIT_ON`, `Chart` with
+`CHART_ON`), the others keep their order. On a laptop the
 island shows them as buttons (galleries with a caret) and folds them from the right into `More…` when the toolbar is
 narrow (priority+: `+ Text` and `+ Image` never fold; measured widths, `data-island-free`). Under a finger `Add` opens
 the Insert panel (96 x 80 tiles; a bottom sheet below 700 px), Table included, so the iPad can insert a table; a
@@ -672,6 +674,57 @@ lock when it runs (`lockedWrite.ts`: `liveLocked` in the store, a frame writer f
 desktop hover can preview a cheap style (`previewOverride`, drawn by the canvas before the budget, never stored).
 Tested by `test/insertSurface.test.ts`, `test/insertLock.test.ts`, `test/insertUi.test.ts`,
 `e2e/editor-insert.spec.ts` and `e2e/ipad/insert.spec.ts` (touch audit with the panel and galleries open).
+
+### WordArt editing (0.15.0, track W)
+
+_Switch `WORDART_EDIT_ON` (`views/editor/editorTools.ts`, on). Off is the 0.14.0 editor exactly: the four contrast
+cards, no WordArt insert entry, no Text look section, no Bend action on the bar (`test/wordartUi.test.ts` pins it).
+No new stored field: a bend is `TextObject.warp`, drawn while `WORDART_ON` (design/27 B3)._
+- **Insert.** `WordArt` (island, Insert panel, Command Palette "Insert: WordArt…") opens the look gallery (eight
+  tiles drawn as real text in the theme font, "Outline + shadow" first); one tap inserts an unbent 1200 x 300 text box,
+  120 px bold, "Your words" selected (a tablet focuses the Text look tiles). White on a dark or media background; on a
+  light solid background a deck colour with 4.5:1 contrast, else black, with a white outline or glow.
+- **Text look** (Object panel; replaces the contrast cards): Style tiles (`textLooks.ts`, one table; its first four
+  are the 0.14.0 cards' values), Fill (solid, linear, radial), Glow, Bend (None, six common bends and `All bends…`, the
+  40 presets drawn by the renderer's warp painter, lazily), the bend's adjust sliders with Reset, Options (outline,
+  shadow, box, glow size) and a contrast hint with Fix. A look picked on a themed lyric box marks every field it writes
+  (`LOOK_FIELDS`: colour, fill, glow, paint, outline, shadow) as the box's own, so a later theme change keeps them; the
+  0.14.0 cards marked only outline and shadow. Owner decision R3-Q2 (2026-12-19): kept as designed.
+- **Bar.** `Bend ▾` on the text bar (track I's action slot): None, six bends and "More bends…". Choosing a bend while
+  the box is edited ends the edit first; a bent box being typed in is drawn flat and says "The bend shows when you
+  finish typing". The lyrics box offers no bend (stage and lower thirds draw it flat).
+- **Undo.** Each tile is one `change()`; a slider drag is one undo step (`createFrameWriter`, keys
+  `warp:<id>:adj` and `style:<id>:<field>`). Every committed bend, adjust or look changes the slide's drawn part, so a
+  pre-rendered slide's picture is made again after the save; None gives the flat key back exactly.
+
+### 0.15.0 switches
+
+Each 0.15.0 feature has its own compile-time switch: a constant read as an injected default and tested both ways (a
+test never edits one). With every switch below at its off value the app behaves as 0.14.0. Turning one off is a
+build change (edit the constant and rebuild); the hub's key rows follow the drawn-part switches (`CHART_ON`,
+`ADJ_WIDE_ON`, `WARP_OUTLINE_ON`, as `WORDART_ON` and `PICTURE_FX_ON` before them), so no picture keyed with a
+switch on is served by a build with it off.
+
+| switch | where | track | value | off (0.14.0) |
+|---|---|---|---|---|
+| `INSERT_SURFACE_ON` | operator `views/editor/editorTools.ts` | I | on | 0.14.0 island, Add menu and table picker |
+| `WORDART_EDIT_ON` | operator `views/editor/editorTools.ts` | W | on | contrast cards; no WordArt insert, Text look or Bend |
+| `SHAPE_TOOLS_ON` | operator `views/editor/editorTools.ts` | S | on | three-item Shapes menu, legacy select, read-only pill |
+| `EFFECTS_EDIT_ON` | operator `views/editor/editorTools.ts` | E | on | shape shadow toggle only; no picture or shape effects |
+| `CHART_ON` | domain `charts.ts` | K | on | charts are LibreOffice art; no chart drawer, Chart entry or section |
+| `ADJ_WIDE_ON` | domain `adjWide.ts` | S | on | `adjWide` not drawn: arcs at the clamped angle in `adj` |
+| `GO_ARM_STANDIN` | renderer `stacks.ts` | G | on | the GO path as 0.14.0 (also per window: `?arm=wait`) |
+| `PREPARE_AWAY_ON` | domain `prepareAway.ts` | H | on | no prepare worker; 3840 picture targets prepared on the asset thread |
+| `LIVE_BENT_PICTURES_ON` | domain `liveBentPictures.ts` | M | on | a composite draws its bent texts directly in its draw turn |
+| `EFFECTS_AHEAD_ON` | renderer `effect-warm.ts` | E/MEM | on | a GO's draw turn makes its pictures' effect layers itself |
+| `PICTURE_SHADOW_ON` | domain `pictureShadow.ts` | X | on | the converter writes no picture outer shadow; soft edge approx |
+| `WARP_OUTLINE_ON` | domain `warpOutline.ts` | X | **off** | (off is the shipped value) sliced warp drawing as 0.14.0 |
+| `BROWSER_FONTS_ON` | pptx-scene `version.ts` | B | on | embedded faces decoded by the hub only; such a deck parses on the hub |
+
+`WARP_OUTLINE_ON` stays off in 0.15.0 by owner decision (2026-12-18): turning it on moves two measured text bounds by
+1 px (`textInflate` 12 vs 11, `textStop` 31 vs 30). It is a named follow-up (B3a-c2: recover them by a real line-box or
+rasterisation fix, or the owner revisits the 1 px re-baseline then); do not turn it on without that. Off, warped text
+keys and draws as in 0.14.0.
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 

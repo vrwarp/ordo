@@ -145,7 +145,9 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   and inner shadow against PowerPoint renders, once references exist. WordArt's drop against LibreOffice's art: round
   B3a-c1 "outline warp" (the five presets LibreOffice draws differently are named exceptions in
   `tools/pptx-fidelity/src/exceptions.ts`). The closing round's WordArt and composite follow-ups are in design/27 M9
-  "WordArt warps".
+  "WordArt warps". _Update (0.15.0, Addendum H):_ B5-c1 shipped (`PICTURE_SHADOW_ON`); B3a-c1 "outline warp" is built
+  (`WARP_OUTLINE_ON`, domain `warpOutline.ts`) but ships OFF by owner decision, pending B3a-c2; the closing round's
+  WordArt and composite follow-ups shipped (design/27 M9 "WordArt warps", 0.15.0 as-built note).
 
 ## Addendum G (C1, after 0.14.0): the GO path holds its bound under CPU load
 
@@ -170,3 +172,40 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   was sent: the asset worker sends `liveRole` for its key on the asset port (`AssetLiveRole`), and the render stacks give
   that armed or queued content the live role (`LayerStack.takeLive`), so the next cue's content cannot evict it before
   the link port's flip, whatever order the two ports deliver in (O84). Both are off with `?arm=wait`.
+
+## Addendum H (0.15.0 release close): owner decisions and known limits
+
+- **Context.** 0.15.0 ships C1 (H warp-once and prepare-away, G the GO under load), C2 (M bent text pictured in 3840
+  composites), C3 (X picture shadow and soft edge; outline warp built, off), C4 (B embedded fonts decoded in the
+  browser), the editor tools I, W, S, E and K (charts) in one PR, each behind its own switch (design/15 "0.15.0
+  switches"; all off is 0.14.0).
+- **Owner decisions recorded.**
+  - 2026-12-18 (`WARP_OUTLINE_ON`): "note the 1px change for later". The outline warp stays OFF; no bound changed. Named
+    follow-up B3a-c2: recover `textInflate` (12 vs 11) and `textStop` (31 vs 30) by a real line-box or rasterisation
+    fix, or revisit the 1 px re-baseline then.
+  - 2026-12-18 K-Q1: after a rollback to 0.14.0 an editor-made chart shows its legacy rect (no fill, nothing visible);
+    its data is kept; no placeholder. The hub's key row sig marks a slide with a drawn chart or wide angle so 0.14.0
+    never reuses a 0.15.0 picture of it (design/27 "k:charts", Rollback). K-Q2: slides from an earlier converter keep
+    LibreOffice's chart picture until a Re-import; no automatic rebuild.
+  - 2026-12-19 R3-Q1: keep the picture-effect warm turns (`EFFECTS_AHEAD_ON`, renderer `effect-warm.ts`) as separate
+    steps for every job, live jumps included: they halve a GO's longest task; the picture is sent at about the same
+    time (within about 5-7 ms).
+  - 2026-12-19 R3-Q2: a Text look picked on a themed lyric box marks colour, fill, glow, paint, outline and shadow
+    (`textLooks.ts` `LOOK_FIELDS`) as the box's own, so a later theme change keeps them (the 0.14.0 cards marked only
+    outline and shadow). Kept as designed.
+  - 2026-12-19 R3-Q3: the editor's chart text sizes are 64 px on the 1920 canvas (design-editor-tools P9), not 48 px.
+  - 2026-12-19 R3-Q4: `tools/bundle-report.mjs --write` approved once at release close, before the APP_VERSION bump; the
+    PR shows the old and new limits. Progress to goal keeps both Insert entries (the shape and the chart kind).
+- **Known limits (measured on 2 CPUs, `taskset -c 0,1`; none is a loosened bound).**
+  - Both caps at 3840 (two 1,024-unit charts over four effect pictures in one GO): the draw turn p95 is about 57-89 ms
+    over the 50 ms step (58.1 ms p95 at release close). `EFFECTS_AHEAD_ON` halves the longest task, but the picture
+    rows stay at 52-56 ms p95 on this box.
+  - The chart data grid's typing: p95 27 ms per keystroke against the 16 ms budget (deepen 2 UX, left with evidence).
+  - G's 120-GO gate: 117/120 at release close (0.14.0's code: 102/120 on the same box); all three misses on the jump
+    bound, which 0.14.0 also misses.
+  - A prepared full-frame picture shadow's cached draw at 3840 is about 3.9 ms slower at p50 than 0.14.0's (38.3 vs
+    34.4 ms), within the 50 ms step; not profiled.
+  - `packages/pptx-scene/src/smartart.test.ts` "one drawing named from 40 slides" (5,000 ms wall bound) fails on the
+    release box at 0.14.0's code too (2 of 3 runs) and at 0.15.0 (3 of 3, mean +174 ms); three pairs cannot tell a
+    3 % slowdown from noise, so a 0.15.0 cause is not ruled out. Bound unchanged; open for B (a deterministic form).
+  - WebKit projects were not run (WebKit is not installed on the release box); chromium and chromium-tablet ran.
