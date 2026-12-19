@@ -1,3 +1,4 @@
+import { WARP_SPACING_ON } from '@ordo/domain/fx016.ts';
 import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { clampWarp } from '../clamp/warp.ts';
@@ -36,12 +37,13 @@ useOutlineReader(() => import('./sfnt/glyf.ts'));
 /**
  * A warp glyph painter (kind 'warp') on this chunk's plain painter, plan and clamp. `outline` (C3 X2, default
  * `WARP_OUTLINE_ON`; tests inject both ways): glyphs drawn from their mapped outlines where the font environment has
- * them. Off: exactly 0.14.0's sliced painter.
+ * them. Off: exactly 0.14.0's sliced painter. `spacing` (0.16.0 BT1, default `WARP_SPACING_ON`): letter spacing on
+ * bent text, each run measured at its own spacing.
  */
-export function makeWarpPainter(opts: { outline?: boolean } = {}): GlyphPainter {
+export function makeWarpPainter(opts: { outline?: boolean; spacing?: boolean } = {}): GlyphPainter {
   return makeCorePainter(
     { paintPlan, PLAIN_PAINTER, clampWarp },
-    { outline: opts.outline ?? WARP_OUTLINE_ON },
+    { outline: opts.outline ?? WARP_OUTLINE_ON, spacing: opts.spacing ?? WARP_SPACING_ON },
   );
 }
 

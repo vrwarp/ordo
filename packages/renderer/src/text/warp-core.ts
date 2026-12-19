@@ -92,6 +92,8 @@ type WarpPlan = {
   outline: boolean;
   /** The font environment the layout was made in (its glyph outlines), when the caller gave it. */
   env?: FontEnv;
+  /** 0.16.0 BT1 (`WARP_SPACING_ON`, the painter's): each run's ink measured at its own letter spacing. */
+  spacing?: boolean;
 };
 
 /** A painter's plans and the plan of each run and rectangle it draws (one pair per painter: `makeWarpPainter`). */
@@ -201,6 +203,7 @@ function warpPlanOf(
   { plans, owners }: PlanMaps,
   outline: boolean,
   env: FontEnv | undefined,
+  spacing = false,
 ): WarpPlan | null {
   const hit = plans.get(plan);
   if (hit && env) hit.env = env;
@@ -229,6 +232,7 @@ function warpPlanOf(
     runs: plan.glyphs.length + plan.bullets.length,
     outline,
     ...(env ? { env } : {}),
+    ...(spacing ? { spacing } : {}),
   };
   for (const g of plan.glyphs) owners.set(g, wp);
   for (const g of plan.bullets) owners.set(g, wp);
@@ -272,9 +276,16 @@ function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
   type Acc = { top: number; bottom: number; left: number; right: number; baseline: number };
   const acc = new Map<number, Acc>();
   const prev = ctx.font;
+  const runs = [...wp.plan.glyphs, ...wp.plan.bullets];
+  // BT1: each run at its own spacing (0.15.0 measured every run at whatever the context held at the first draw). Set
+  // outright and undone by restore: a context's `letterSpacing` does not always read back what it measures with
+  // (Chromium 158 read '' while measuring at 12 px in a probe), so it is never read here.
+  const spaced = !!wp.spacing && runs.some((g) => g.spacing !== 0);
+  if (spaced) ctx.save();
   try {
-    for (const g of [...wp.plan.glyphs, ...wp.plan.bullets]) {
+    for (const g of runs) {
       ctx.font = g.font;
+      if (spaced) setSpacing(ctx, g.spacing);
       const m = ctx.measureText(g.text);
       const px = fontPx(g.font);
       // C3 X2: with the outline path on, a run drawn wholly from outlines takes its height from the glyphs' own boxes
@@ -291,7 +302,11 @@ function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
           ? m.actualBoundingBoxDescent
           : 0.2 * px;
       const l = Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0;
-      const r = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width;
+      // BT1: the canvas adds the spacing after the last grapheme too (text/measure.ts); where the ink right edge is the
+      // advance (no ink box), that trailing spacing is not ink and is taken off.
+      const r = Number.isFinite(m.actualBoundingBoxRight)
+        ? m.actualBoundingBoxRight
+        : m.width - (spaced ? g.spacing : 0);
       const a = acc.get(g.line) ?? {
         top: Infinity,
         bottom: -Infinity,
@@ -307,7 +322,8 @@ function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
       acc.set(g.line, a);
     }
   } finally {
-    ctx.font = prev;
+    if (spaced) ctx.restore();
+    else ctx.font = prev;
   }
   const lines = new Map<number, LineInk>();
   const areas: AreaBlock[] = [];
@@ -577,8 +593,17 @@ type Cut = {
 const cutCache = new WeakMap<PlannedGlyphs, Map<string, Cut[]>>();
 
 /** The run's graphemes, placed as the run draws them (its measured widths stretched to its advance), cut at `scale`. */
-function cutsOf(ctx: Ctx2D, g: PlannedGlyphs, map: LineMap, full: number, scale: number): Cut[] {
-  const key = `${scale} ${ctx.font}`;
+function cutsOf(
+  ctx: Ctx2D,
+  g: PlannedGlyphs,
+  map: LineMap,
+  full: number,
+  scale: number,
+  spaced = false,
+): Cut[] {
+  // BT1: keyed by the run's spacing too (the passes set it from the run: a run drawn again under another spacing would
+  // reuse stale cuts). The plan's value, not the context's, which does not always read back (`inkOf`).
+  const key = spaced ? `${scale} ${ctx.font} ${g.spacing}` : `${scale} ${ctx.font}`;
   let byScale = cutCache.get(g);
   const hit = byScale?.get(key);
   if (hit) return hit;
@@ -676,7 +701,7 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
     wp.outline && wp.env?.outlineFor && pass !== 'bullet'
       ? { left: Math.floor(WARP_OUTLINE.pointsPerObject / Math.max(1, wp.runs)) }
       : undefined;
-  for (const c of cutsOf(ctx, g, map, full, scale)) {
+  for (const c of cutsOf(ctx, g, map, full, scale, wp.spacing)) {
     const { text, x0, x1 } = c;
     if (map.path) {
       // C3 X2 deepen: on a path (Arch, Circle, Button) every outline point is mapped along it, so a glyph bends with
@@ -780,6 +805,12 @@ function spacingOf(ctx: Ctx2D): number {
   return Number.isFinite(v) ? v : 0;
 }
 
+/** Sets the context's letter spacing (ctx.ts `setLetterSpacing`, kept here: the warp core imports no host module). */
+function setSpacing(ctx: Ctx2D, px: number): void {
+  const c = ctx as Ctx2D & { letterSpacing?: string };
+  if ('letterSpacing' in c) c.letterSpacing = `${px}px`;
+}
+
 /** A rectangle of a line as the polygon of its top and bottom edges mapped through the warp. */
 function drawRect(ctx: Ctx2D, r: PlannedRect, wp: WarpPlan): boolean {
   const map = lineMap(ctx, wp, r.line);
@@ -813,11 +844,16 @@ export type WarpHost = {
  * A warp glyph painter (kind 'warp') on its host's plain painter, plan and clamp. `opts.outline` (C3 X2; the glue
  * passes `WARP_OUTLINE_ON`, tests inject both ways): glyphs are drawn from their mapped outlines where the font
  * environment has them (`drawOutline`), and their fonts' outlines are read once a warped object is planned (never
- * waited for). Off: exactly 0.14.0's sliced painter.
+ * waited for). Off: exactly 0.14.0's sliced painter. `opts.spacing` (0.16.0 BT1, the glue passes `WARP_SPACING_ON`):
+ * each run's ink is measured at its own letter spacing and its cuts are keyed by spacing; off, 0.15.0's calls.
  */
-export function makeWarpPainter(host: WarpHost, opts: { outline?: boolean } = {}): GlyphPainter {
+export function makeWarpPainter(
+  host: WarpHost,
+  opts: { outline?: boolean; spacing?: boolean } = {},
+): GlyphPainter {
   const { paintPlan, PLAIN_PAINTER, clampWarp } = host;
   const outline = opts.outline ?? false;
+  const spacing = opts.spacing ?? false;
   const maps: PlanMaps = { plans: new WeakMap(), owners: new WeakMap() };
   const fontsOf = (plan: PaintPlan) =>
     [...new Set([...plan.glyphs, ...plan.bullets].map((g) => g.font))].sort();
@@ -826,7 +862,7 @@ export function makeWarpPainter(host: WarpHost, opts: { outline?: boolean } = {}
     plan(o: TextObject, l: RichLayout, env?: FontEnv): PaintPlan {
       const plan = paintPlan(o, l);
       try {
-        const wp = warpPlanOf(o, plan, maps, outline, env);
+        const wp = warpPlanOf(o, plan, maps, outline, env, spacing);
         // C3 X2b: the fonts' outlines are read in the background; a draw before they are in draws slices.
         if (wp && outline && env?.outlines && wp.arcs.mode !== 'affine')
           for (const f of fontsOf(plan))

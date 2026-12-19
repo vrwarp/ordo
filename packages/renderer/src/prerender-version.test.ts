@@ -329,7 +329,12 @@ const RECORDED = {
   // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
   // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
   // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
-  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
+  // 0.16.0 BT1 letter spacing on bent text (same PRERENDER_VERSION, keyed by warpSpacing): text/warp-core.ts measures
+  // each run's ink at that run's own letter spacing and keys a run's cuts by its spacing, and text/warp.ts passes
+  // WARP_SPACING_ON (off) to the painter. With the switch off the painter's calls are 0.15.0's (warp.calls.test.ts
+  // unchanged); with it on only a warped text with a non-zero spacing draws differently, and its picture key carries
+  // warpSpacing: 1 (@ordo/domain drawnPart), so no stored picture is reused for it. Recorded on d/fx.
+  digest: '9a5fa39f20266f1409d2816c2778a113d06b37c69d45c8d3146d4ae778ceb470',
 };
 
 /** The source without comments and layout. */
