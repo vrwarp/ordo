@@ -278,6 +278,14 @@ export function layoutTable(meas: Measurer, o: ShapeObject, env: FontEnv): Table
     const y = rowY[c.row]!;
     const h = rowY[c.row + c.rows]! - y;
     c.box = { x, y, w: c.box.w, h, rotation: 0 };
+    // HD-2 (review live-9): a turned cell in a row another cell grew is laid again across the final height, so its
+    // alignment and wrapping fill the cell the drawer turns about (laid across the rows' minimum heights above).
+    if (c.turn && Math.max(1, h) !== c.text.box.w) {
+      const laid = laidCell(meas, env, m, c.index, Math.max(1, h));
+      c.text = laid.text;
+      c.layout = laid.layout;
+      c.textHeight = laid.height;
+    }
     // As `layoutBox` anchors a box's text in its inner height (lines.ts), from the top inset the layout has.
     const ins = insetsOf(c.text.style);
     // HD-2: a turned cell anchors its text across its width (the turned text's height runs along it).

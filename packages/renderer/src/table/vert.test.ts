@@ -34,6 +34,20 @@ describe('vertical cells (HD-2, switch on)', () => {
     expect(c.turn).toBe(90);
     expect(c.layout.lines.length).toBeGreaterThan(1);
   });
+  it('review live-9: a turned cell in a row another cell grew is laid across the final height', () => {
+    clearTableCache();
+    const t = gridTable(1, 2, {
+      styles: [{ vert: 'vert' }],
+      cells: [
+        { text: 'Total', style: 0 },
+        { text: 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen' },
+      ],
+    });
+    const l = layoutTable(testMeasurer(), tableShape(t), LEGACY_FONT_ENV)!;
+    const c = l.cells.find((x) => x.index === 0)!;
+    expect(c.box.h).toBeGreaterThan(40);
+    expect(c.text.box.w).toBe(c.box.h);
+  });
   it('a table without turned cells: no cell turns', () => {
     clearTableCache();
     const l = layoutTable(testMeasurer(), tableShape(gridTable(2, 2)), LEGACY_FONT_ENV)!;

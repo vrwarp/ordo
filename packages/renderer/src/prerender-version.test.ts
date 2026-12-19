@@ -392,7 +392,10 @@ const RECORDED = {
   // 0.16.0 review live-1 (same pixels, PRERENDER_VERSION unchanged): clamp.ts clampLook keeps a look's media
   // `itemMedia: true` under ITEM_MEDIA_ON (off: the 0.15.0 `{ visible }` copy), so planFrame's mediaShown can see it.
   // Looks are not part of a picture (a picture is drawn with no look), so no slide pixel moves.
-  digest: '5c055c20a33066706a019f4946c1bbb7d24b6758b028fc1c10e14fbcf949fc19',
+  // 0.16.0 review live-9 (HD-2; same pixels off, PRERENDER_VERSION unchanged): table/layout.ts lays a turned cell
+  // again across its final row height when another cell grew the row. Only under TABLE_VERT_ON (off: no cell turns
+  // and every branch is 0.15.0's).
+  digest: '7d43c9f83d76ba211e86826d012e5107cb2e37e73d6a3fb308ba9e60e57a17cc',
 };
 
 /** The source without comments and layout. */
