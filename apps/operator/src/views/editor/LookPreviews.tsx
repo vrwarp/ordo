@@ -1,3 +1,4 @@
+import { lookPropsJob } from '../../lib/lookPropsSample.ts';
 import type { Look, Media, Presentation, Slide } from '@ordo/domain';
 import { memo, useEffect, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -51,8 +52,13 @@ export function lookPreviewJob(props: {
     height: Math.round((width * 9) / 16),
     clear: transparentClear ? { r: 0, g: 0, b: 0, a: 0 } : look.clearColor,
     nextSlide: nextShown,
+    // 0.16.0 SO-5: the look's props at a fixed sample instant (only with LOOK_PROPS_ON).
+    ...lookPropsJob(look, PROPS_SAMPLE_NOW, Intl.DateTimeFormat().resolvedOptions().timeZone),
   };
 }
+
+/** SO-5: the instant a look preview's props show (fixed, so a preview's job, and its cache key, stay put). */
+const PROPS_SAMPLE_NOW = Date.UTC(2026, 0, 4, 9, 55, 0);
 
 /** One look's rendering of a slide, from the thumbnail worker; composites stream key over simulated camera by default. */
 const LookPreview = memo(function LookPreview(props: {
