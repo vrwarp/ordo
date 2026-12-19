@@ -23,7 +23,8 @@ import { apiJson } from './pptxlive.ts';
  * - EO-2: the text box's Line spacing shows without opening anything; an imported picture with a shadow opens its Look
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
  * - EO-7: every Style tile label whole, no colour pill clipped;
- * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back.
+ * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back;
+ * - EO-8: "WordArt" in the palette inserts a text box with effects and opens the text bar's Effects menu.
  */
 const PORT = portOf('editor-options');
 let hub: HubProcess;
@@ -201,4 +202,24 @@ test('the options panel, slider fields and the multi-selection panel (ed1, switc
     .toBe(true);
   await undo.click();
   await expect.poll(async () => (await objOf(page, 'b')).box.x).toBe(420);
+
+  // ---- EO-8: "WordArt" in the palette finds Text: a text box with the Outline + shadow look, its Effects menu open.
+  await page.keyboard.press('Escape');
+  const before = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length;
+  await page.keyboard.press('Control+k');
+  const pal = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(pal).toBeVisible();
+  await pal.locator('input').fill('WordArt');
+  await page.keyboard.press('Enter');
+  await expect(pal).toHaveCount(0);
+  await expect
+    .poll(async () => slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length)
+    .toBe(before + 1);
+  const added = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.at(-1) as Obj & {
+    style?: { outline?: unknown; shadow?: unknown };
+  };
+  expect(added.type).toBe('text');
+  expect(added.style?.outline).toBeTruthy();
+  expect(added.style?.shadow).toBeTruthy();
+  await expect(page.locator('[data-text-effects]')).toBeVisible();
 });
