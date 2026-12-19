@@ -1,7 +1,14 @@
 import type { Shadow } from '@ordo/domain';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useRef } from 'react';
 import { ColorPill } from '../../components/ColorPicker.tsx';
-import { ANGLE_CHIPS, MAX_EFFECT_PX, shadowPolar, withShadowPolar, withShadowSoftness } from './effects.ts';
+import {
+  ANGLE_CHIPS,
+  MAX_EFFECT_PX,
+  shadowDistanceWrite,
+  shadowPolar,
+  withShadowPolar,
+  withShadowSoftness,
+} from './effects.ts';
 import { SliderField } from './SliderField.tsx';
 
 /**
@@ -27,6 +34,9 @@ export function ShadowAngleControls(props: {
   const p = shadowPolar(s);
   const distance = Math.round(p.distance * 10) / 10;
   const angle = Math.round(p.angle) % 360;
+  // Review editor-4: the last angle shown with a distance, so Distance taken to 0 and back keeps it.
+  const lastAngle = useRef<number | undefined>(undefined);
+  if (p.distance > 0) lastAngle.current = p.angle;
   // The write compares against what is shown: a value equal to the readout writes nothing.
   const cur = () => props.shadow ?? props.base();
   return (
@@ -46,7 +56,7 @@ export function ShadowAngleControls(props: {
         undoKey={props.undoKey('distance')}
         write={(v, k) => {
           if (v === distance && props.shadow) return;
-          props.write(withShadowPolar(cur(), { distance: v }), k);
+          props.write(shadowDistanceWrite(cur(), v, lastAngle.current), k);
         }}
       />
       <SliderField

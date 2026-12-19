@@ -329,6 +329,17 @@ export function withShadowPolar(s: Shadow, p: { distance?: number; angle?: numbe
   return boundShadow({ ...s, dx: round3(d * Math.cos(rad)), dy: round3(d * Math.sin(rad)) });
 }
 
+/**
+ * Review editor-4: the Distance control's write. A shadow at 0 px has no direction (dx = dy = 0); taken back above 0
+ * it falls at `remembered` (the last angle the controls showed) instead of `withShadowDistance`'s down right, so a
+ * drag through 0 keeps the angle. Otherwise `withShadowPolar` with the distance alone.
+ */
+export function shadowDistanceWrite(s: Shadow, v: number, remembered: number | undefined): Shadow {
+  if (v > 0 && remembered !== undefined && shadowPolar(s).distance === 0)
+    return withShadowPolar(s, { distance: v, angle: remembered });
+  return withShadowPolar(s, { distance: v });
+}
+
 /** The four diagonal quick chips of the angle (shortcuts): degrees. */
 export const ANGLE_CHIPS: readonly { id: ShadowDirection; angle: number; label: string; arrow: string }[] = [
   { id: 'br', angle: 45, label: 'Down right', arrow: '↘' },
