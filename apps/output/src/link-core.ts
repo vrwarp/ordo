@@ -346,6 +346,8 @@ export class LinkCore {
    * is never blamed on the cue live at the time).
    */
   private framesOverKey = '';
+  /** W46 (review live-6): the playlist copy (`manifestId`) live when that frame was dropped. */
+  private framesOverManifest = '';
   private readonly framesOverNotice: boolean;
   private framesMade = 0;
   private frameWorkBytes = 0;
@@ -1454,6 +1456,12 @@ export class LinkCore {
     if (!this.persistedRead) return;
     if (this.deps.restarted && !this.link.mirror.ready && !this.cachedState && !this.preview) return;
     const state = this.state();
+    // W46 (review live-6): End service, or another playlist copy live, forgets the last dropped frame's slide.
+    if (
+      this.framesOverKey &&
+      (state.mode !== 'live' || (state.resolved?.manifestId ?? '') !== this.framesOverManifest)
+    )
+      this.framesOverKey = '';
     const look = this.look;
     const planOpts = { lookSig: this.lookSig, media: this.mediaById };
     if (state.mode === 'live' && this.preview) this.preview = undefined;
@@ -3046,7 +3054,10 @@ export class LinkCore {
         }
         if (m.unitCacheBytes !== undefined) this.unitCacheBytes = m.unitCacheBytes;
         if (m.frames) {
-          if (m.frames.over > this.framesOver) this.framesOverKey = m.key;
+          if (m.frames.over > this.framesOver) {
+            this.framesOverKey = m.key;
+            this.framesOverManifest = this.state().resolved?.manifestId ?? '';
+          }
           if (m.frames.over > this.framesOver)
             this.diagLog(
               `${m.key.slice(0, 60)}: a frame past its time budget was dropped (${m.frames.over} so far): the slide keeps the part it draws at once`,
