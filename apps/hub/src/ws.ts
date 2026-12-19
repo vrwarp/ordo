@@ -125,7 +125,7 @@ export class SocketHub {
   private live: LiveService;
   private byRef: boolean;
   /** d/svc 10b (`HELLO_PACING_ON`): the states hellos and resyncs ask for, sent a few a turn; absent when off. */
-  private pacer?: StatePacer<Client>;
+  private pacer?: StatePacer<Client, Buffer>;
   /** The configured outputs (for the health table); the Library's or the live process's cached copy. */
   private outputs: () => Output[];
   private log: Logger;
@@ -166,9 +166,9 @@ export class SocketHub {
     this.live = live;
     this.byRef = opts.byRef ?? true;
     if (opts.helloPacing ?? HELLO_PACING_ON)
-      this.pacer = new StatePacer<Client>(
-        (c) => this.sendState(c),
-        (c) => c.ws.readyState === WebSocket.OPEN && this.receivesLive(c),
+      this.pacer = new StatePacer<Client, Buffer>(
+        (c, m) => this.send(c, m),
+        (c) => c.ws.readyState === WebSocket.OPEN,
       );
     this.outputs = outputs;
     this.log = log;
@@ -446,9 +446,9 @@ export class SocketHub {
     this.send(c, this.frameFor(c));
   }
 
-  /** A state a hello or a resync asks for: paced (d/svc 10b) or sent now (0.15.0). */
+  /** A state a hello or a resync asks for: its frame now, sent paced (d/svc 10b) or at once (0.15.0). */
   private stateFor(c: Client): void {
-    if (this.pacer) this.pacer.enqueue(c);
+    if (this.pacer) this.pacer.enqueue(c, this.frameFor(c));
     else this.sendState(c);
   }
 
@@ -649,8 +649,6 @@ export class SocketHub {
     for (const c of this.clients) {
       if (!this.receivesLive(c)) continue;
       if (c.needsState) continue;
-      // d/svc 10b: its state is queued; built when sent, it holds this delta already.
-      if (this.pacer?.waiting(c)) continue;
       if (c.inflight > QUEUE_LIMIT) {
         // A slow socket gets a full state once its queue drains instead of a backlog of deltas.
         c.needsState = true;
@@ -659,13 +657,18 @@ export class SocketHub {
       // A goLive delta carries the copy: the socket holds it from here. End service: nothing is held any more.
       if (this.byRef && d.copy) c.holds = d.copy.id;
       else if ((d.event as { k?: string }).k === 'endService') c.holds = undefined;
-      this.send(c, raw);
+      // d/svc 10b: behind its queued state, in the same order.
+      if (this.pacer?.waiting(c)) this.pacer.defer(c, raw);
+      else this.send(c, raw);
     }
   }
 
   private broadcastState(_s: LiveState): void {
-    for (const c of this.clients)
-      if (this.receivesLive(c) && !this.pacer?.waiting(c)) this.send(c, this.frameFor(c));
+    for (const c of this.clients) {
+      if (!this.receivesLive(c)) continue;
+      if (this.pacer?.waiting(c)) this.pacer.defer(c, this.frameFor(c));
+      else this.send(c, this.frameFor(c));
+    }
   }
 
   /**

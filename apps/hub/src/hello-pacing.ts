@@ -1,31 +1,32 @@
 /**
  * d/svc item 10b (0.16.0 track RB): a storm of 20 screens saying hello at once held the live loop at p99 9-13 ms
- * (design/29 r2b.9; the gate is 5 ms; OQ-LBR6): each hello's whole state was built and sent in its own turn. On: the
- * states hellos and resyncs ask for queue here and are sent at most `HELLO_PACE_PER_TURN` a loop turn (setImmediate).
- * Order per socket is kept: a socket whose state is queued is sent no delta (`waiting`; ws.ts skips it), because its
- * state is built when it is sent, with the current seq, so it already holds every delta up to then; later deltas
- * follow it. A socket queued twice gets one state; a closed one none. Off: every state is sent in its hello's turn
- * (0.15.0). A compile-time constant read as an injected default (ws.ts `helloPacing`) and tested both ways.
+ * (design/29 r2b.9; the gate is 5 ms; OQ-LBR6): each hello's whole state was sent in its own turn. On: the state a
+ * hello or a resync asks for is queued here (its frame taken at once, from the encoded state the hub shares between
+ * sockets) and sent at most `HELLO_PACE_PER_TURN` sockets a loop turn (setImmediate). Every message for a socket
+ * whose state is queued (a delta, a later state) queues behind it, so each socket receives the very frames 0.15.0 sent
+ * it, in the same order, only up to a few turns later. A closed socket's queue is dropped. Off: every state is sent in
+ * its hello's turn (0.15.0). A compile-time constant read as an injected default (ws.ts `helloPacing`) and tested both
+ * ways.
  */
 export const HELLO_PACING_ON = true;
-/** States sent per loop turn while some are queued. */
+/** Sockets whose queued messages are sent per loop turn. */
 export const HELLO_PACE_PER_TURN = 4;
 
-export class StatePacer<C extends object> {
-  private queue: C[] = [];
-  private queued = new WeakSet<C>();
+export class StatePacer<C extends object, M> {
+  private order: C[] = [];
+  private queued = new Map<C, M[]>();
   private scheduled = false;
-  private readonly send: (c: C) => unknown;
+  private readonly send: (c: C, m: M) => unknown;
   private readonly alive: (c: C) => boolean;
   private readonly later: (fn: () => void) => void;
   private readonly perTurn: number;
 
   /**
-   * `send` builds and sends `c`'s state now; `alive` says whether `c` still wants one (open, receiving live); `later`
-   * runs a function in a later loop turn (setImmediate).
+   * `send` sends one message to `c` now; `alive` says whether `c` is still open; `later` runs a function in a later
+   * loop turn (setImmediate).
    */
   constructor(
-    send: (c: C) => unknown,
+    send: (c: C, m: M) => unknown,
     alive: (c: C) => boolean,
     later: (fn: () => void) => void = (fn) => void setImmediate(fn),
     perTurn = HELLO_PACE_PER_TURN,
@@ -36,18 +37,25 @@ export class StatePacer<C extends object> {
     this.perTurn = perTurn;
   }
 
-  /** Queue `c`'s state (once). */
-  enqueue(c: C): void {
-    if (!this.queued.has(c)) {
-      this.queued.add(c);
-      this.queue.push(c);
+  /** Queue a state for `c` (after anything already queued for it). */
+  enqueue(c: C, state: M): void {
+    const q = this.queued.get(c);
+    if (q) q.push(state);
+    else {
+      this.queued.set(c, [state]);
+      this.order.push(c);
     }
     this.schedule();
   }
 
-  /** `c`'s state is queued: no delta goes to it before the state. */
+  /** `c` has a queued state: anything else for it must queue behind (`defer`). */
   waiting(c: C): boolean {
     return this.queued.has(c);
+  }
+
+  /** A message for a waiting socket, sent after its queued state. */
+  defer(c: C, m: M): void {
+    this.queued.get(c)?.push(m);
   }
 
   /** Forget `c` (its socket closed). */
@@ -56,7 +64,7 @@ export class StatePacer<C extends object> {
   }
 
   private schedule(): void {
-    if (this.scheduled || !this.queue.length) return;
+    if (this.scheduled || !this.order.length) return;
     this.scheduled = true;
     this.later(() => this.drain());
   }
@@ -64,12 +72,13 @@ export class StatePacer<C extends object> {
   private drain(): void {
     this.scheduled = false;
     let n = 0;
-    while (n < this.perTurn && this.queue.length) {
-      const c = this.queue.shift()!;
-      if (!this.queued.has(c)) continue;
+    while (n < this.perTurn && this.order.length) {
+      const c = this.order.shift()!;
+      const q = this.queued.get(c);
+      if (!q) continue;
       this.queued.delete(c);
       if (!this.alive(c)) continue;
-      this.send(c);
+      for (const m of q) this.send(c, m);
       n++;
     }
     this.schedule();
