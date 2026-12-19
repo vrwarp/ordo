@@ -340,7 +340,12 @@ const RECORDED = {
   // mask of the fill pass where a canvas can be made, grown by the flat box's insets). Off, no painter has the hook and
   // every object draws 0.15.0's calls; on, only a warped Boxed text draws differently and its picture key carries
   // warpBox: 1. Recorded on d/fx.
-  digest: 'df08a7e57bd96df1151d474580098d14c14d4495a83af052ace1207aa5c2f980',
+  // 0.16.0 BT3 B3a-c2 experiments (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts gains rasterLineBox
+  // (pure) and an injected line-box rule for the outline path (makeWarpPainter lineBox: 'raster', 'half' or 'inner';
+  // default and glue: the exact box of C3 X2), read only by the probe; WARP_OUTLINE_ON stays off (every candidate moved
+  // warp x box ink boxes the wrong way; numbers in the track notes). With no rule injected the painter draws the same
+  // calls. Recorded on d/fx.
+  digest: 'e7781f57c382dc03a430c5ac7da08e57f487cac4eb6ab2511d574d626f6aa2f8',
 };
 
 /** The source without comments and layout. */

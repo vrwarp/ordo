@@ -94,6 +94,12 @@ type WarpPlan = {
   env?: FontEnv;
   /** 0.16.0 BT1 (`WARP_SPACING_ON`, the painter's): each run's ink measured at its own letter spacing. */
   spacing?: boolean;
+  /**
+   * 0.16.0 BT3 (B3a-c2 experiments; the glue passes none): the line box of a run drawn from outlines, 'exact' (the
+   * outlines' box, C3 X2), 'raster' (the rows Skia fills, `rasterLineBox`) or 'half' (the exact box grown by half a
+   * device px each way, the pixel-centre convention) or 'inner' (the rows wholly inside the exact box).
+   */
+  lineBox?: 'exact' | 'raster' | 'half' | 'inner';
   /** 0.16.0 BT2 (`WARP_BOX_ON`): the Boxed look's box once measured (`warpedBox`); null when nothing maps. */
   box?: PaintPlan['box'];
 };
@@ -206,6 +212,7 @@ function warpPlanOf(
   outline: boolean,
   env: FontEnv | undefined,
   spacing = false,
+  lineBox: WarpPlan['lineBox'] = 'exact',
 ): WarpPlan | null {
   const hit = plans.get(plan);
   if (hit && env) hit.env = env;
@@ -235,6 +242,7 @@ function warpPlanOf(
     outline,
     ...(env ? { env } : {}),
     ...(spacing ? { spacing } : {}),
+    ...(lineBox !== 'exact' ? { lineBox } : {}),
   };
   for (const g of plan.glyphs) owners.set(g, wp);
   for (const g of plan.bullets) owners.set(g, wp);
@@ -271,6 +279,25 @@ function outlineInk(wp: WarpPlan, g: PlannedGlyphs, px: number): { asc: number; 
     : undefined;
 }
 
+/**
+ * 0.16.0 BT3 (B3a-c2 candidate 1): a run's ascent and descent (logical px) as Skia fills its glyph outlines, from their
+ * exact extent: a device row is covered when its centre lies inside the ink (point sampling at pixel centres, the 0.5
+ * coverage rule of a horizontal edge). `base` is the baseline's device y and `scale` device px a logical px. Inputs that
+ * are not finite, or ink that covers no row centre, give the exact box back.
+ */
+export function rasterLineBox(
+  asc: number,
+  desc: number,
+  base: number,
+  scale: number,
+): { asc: number; desc: number } {
+  if (!Number.isFinite(asc + desc + base) || !(scale > 0)) return { asc, desc };
+  const first = Math.ceil(base - asc * scale - 0.5);
+  const last = Math.floor(base + desc * scale - 0.5);
+  if (last < first) return { asc, desc };
+  return { asc: (base - first) / scale, desc: (last + 1 - base) / scale };
+}
+
 /** The lines' and areas' ink, measured once with the context (fonts in logical px; transforms do not matter). */
 function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
   if (wp.ink) return wp.ink;
@@ -292,7 +319,19 @@ function inkOf(ctx: Ctx2D, wp: WarpPlan): NonNullable<WarpPlan['ink']> {
       const px = fontPx(g.font);
       // C3 X2: with the outline path on, a run drawn wholly from outlines takes its height from the glyphs' own boxes
       // (the ink the outlines draw), not the canvas's rounded ink.
-      const own = wp.outline ? outlineInk(wp, g, px) : undefined;
+      let own = wp.outline ? outlineInk(wp, g, px) : undefined;
+      // BT3 experiments: the line box as the device rows are filled (the context's transform at this first draw).
+      if (own && wp.lineBox) {
+        const t = ctx.getTransform?.();
+        const sc = t ? Math.hypot(t.c, t.d) : 1;
+        if (wp.lineBox === 'half') own = { asc: own.asc + 0.5 / sc, desc: own.desc + 0.5 / sc };
+        else if (wp.lineBox === 'inner') {
+          const base = t ? t.b * g.x + t.d * g.y + t.f : 0;
+          const first = Math.ceil(base - own.asc * sc);
+          const last = Math.floor(base + own.desc * sc);
+          if (t && last > first) own = { asc: (base - first) / sc, desc: (last - base) / sc };
+        } else if (t) own = rasterLineBox(own.asc, own.desc, t.b * g.x + t.d * g.y + t.f, sc);
+      }
       const asc = own
         ? own.asc
         : Number.isFinite(m.actualBoundingBoxAscent)
@@ -1008,7 +1047,12 @@ export type WarpHost = {
  */
 export function makeWarpPainter(
   host: WarpHost,
-  opts: { outline?: boolean; spacing?: boolean; box?: boolean } = {},
+  opts: {
+    outline?: boolean;
+    spacing?: boolean;
+    box?: boolean;
+    lineBox?: 'exact' | 'raster' | 'half' | 'inner';
+  } = {},
 ): GlyphPainter {
   const { paintPlan, PLAIN_PAINTER, clampWarp } = host;
   const outline = opts.outline ?? false;
@@ -1022,7 +1066,7 @@ export function makeWarpPainter(
     plan(o: TextObject, l: RichLayout, env?: FontEnv): PaintPlan {
       const plan = paintPlan(o, l);
       try {
-        const wp = warpPlanOf(o, plan, maps, outline, env, spacing);
+        const wp = warpPlanOf(o, plan, maps, outline, env, spacing, opts.lineBox);
         // C3 X2b: the fonts' outlines are read in the background; a draw before they are in draws slices.
         if (wp && outline && env?.outlines && wp.arcs.mode !== 'affine')
           for (const f of fontsOf(plan))

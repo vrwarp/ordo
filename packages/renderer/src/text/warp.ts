@@ -42,7 +42,12 @@ useOutlineReader(() => import('./sfnt/glyf.ts'));
  * bounds the warped text.
  */
 export function makeWarpPainter(
-  opts: { outline?: boolean; spacing?: boolean; box?: boolean } = {},
+  opts: {
+    outline?: boolean;
+    spacing?: boolean;
+    box?: boolean;
+    lineBox?: 'exact' | 'raster' | 'half' | 'inner';
+  } = {},
 ): GlyphPainter {
   return makeCorePainter(
     { paintPlan, PLAIN_PAINTER, clampWarp },
@@ -50,6 +55,7 @@ export function makeWarpPainter(
       outline: opts.outline ?? WARP_OUTLINE_ON,
       spacing: opts.spacing ?? WARP_SPACING_ON,
       box: opts.box ?? WARP_BOX_ON,
+      ...(opts.lineBox ? { lineBox: opts.lineBox } : {}),
     },
   );
 }
