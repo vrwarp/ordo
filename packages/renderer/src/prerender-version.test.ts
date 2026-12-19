@@ -389,7 +389,10 @@ const RECORDED = {
   // for the asset worker, an export and no drawing. The switch modules the drawers read (`@ordo/domain` fx016.ts,
   // progressLook.ts, serviceOrder.ts) are not in EXTRA, as adjWide.ts is not: each switch that moves a pixel is in the
   // picture key (`drawnPart`), so the ET6 note's "now digested" means keyed, not listed here.
-  digest: '410019a41f9401db8631fd57ac650a8f18d67f77c0f314a13cd2586bb674bae9',
+  // 0.16.0 review live-1 (same pixels, PRERENDER_VERSION unchanged): clamp.ts clampLook keeps a look's media
+  // `itemMedia: true` under ITEM_MEDIA_ON (off: the 0.15.0 `{ visible }` copy), so planFrame's mediaShown can see it.
+  // Looks are not part of a picture (a picture is drawn with no look), so no slide pixel moves.
+  digest: '5c055c20a33066706a019f4946c1bbb7d24b6758b028fc1c10e14fbcf949fc19',
 };
 
 /** The source without comments and layout. */

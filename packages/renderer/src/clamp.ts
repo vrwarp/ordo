@@ -26,6 +26,7 @@ import {
   fromImport,
   referencePicture,
 } from '@ordo/domain';
+import { ITEM_MEDIA_ON } from '@ordo/domain/serviceOrder.ts';
 import { clampChart } from './clamp/chart.ts';
 import { clampDecor } from './clamp/decor.ts';
 import { clampLook3d } from './clamp/look3d.ts';
@@ -1189,7 +1190,11 @@ export function clampLook(look: unknown): Look {
       background: vis(layers.background, base.layers.background),
       slide,
       lowerThird: vis(layers.lowerThird, base.layers.lowerThird),
-      media: vis(layers.media, base.layers.media),
+      // 0.16.0 SO-2: keep a look's `itemMedia` allowance (only `true`, only with ITEM_MEDIA_ON; off: 0.15.0's copy).
+      media:
+        ITEM_MEDIA_ON && (layers.media as { itemMedia?: unknown } | undefined)?.itemMedia === true
+          ? { ...vis(layers.media, base.layers.media), itemMedia: true }
+          : vis(layers.media, base.layers.media),
       props,
     },
     clearColor: clampColor(l.clearColor, { r: 0, g: 0, b: 0, a: 1 }),
