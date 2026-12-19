@@ -2,6 +2,7 @@ import { fileUrl } from '@ordo/client';
 import {
   type Box,
   GEOM_FILE_MAX_BYTES,
+  isBackdrop,
   isGeomFileRef,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -1163,6 +1164,13 @@ export function SlideCanvas(props: {
     press(o, e, kind) {
       const ev = e.evt as MouseEvent;
       const mods = { alt: !!ev.altKey, shift: !!ev.shiftKey };
+      // 0.18 ES1: a press on the slide's backdrop object starts a box select, as empty space does.
+      if (marqueeOn && isBackdrop(o) && !mods.alt && !useEditor.getState().objectIds.includes(o.id)) {
+        const touchPress = kind === 'pointer' && (e.evt as PointerEvent).pointerType === 'touch';
+        if (kind === 'mouse' || touchPress)
+          pressEmpty(e as Konva.KonvaEventObject<MouseEvent>, touchPress, () => selectObjects([o.id], o.id));
+        return;
+      }
       if (kind === 'pointer') {
         const pe = e.evt as PointerEvent;
         release.current =
@@ -1482,8 +1490,14 @@ export function SlideCanvas(props: {
   const [marquee, setMarquee] = useState<MarqueeDrag | undefined>(undefined);
   const marqueeRef = useRef<{ drag: MarqueeDrag; stop: () => void } | undefined>(undefined);
   useEffect(() => () => marqueeRef.current?.stop(), []);
-  const pressEmpty = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>, touch: boolean) => {
-    if (e.target !== e.target.getStage() && e.target.name() !== 'bg') return;
+  const pressEmpty = (
+    e: Konva.KonvaEventObject<MouseEvent | TouchEvent>,
+    touch: boolean,
+    // A press on the slide's backdrop object (`isBackdrop`) starts a box select too; without a drag it selects
+    // the backdrop as a click always did.
+    backdrop?: () => void,
+  ) => {
+    if (!backdrop && e.target !== e.target.getStage() && e.target.name() !== 'bg') return;
     const touches = touch ? ((e.evt as TouchEvent).touches?.length ?? 1) : 1;
     if (marqueeRef.current) {
       // A second finger (pinch) cancels the box select.
@@ -1497,7 +1511,7 @@ export function SlideCanvas(props: {
       touches,
     });
     const pos = e.target.getStage()?.getPointerPosition();
-    if (what === 'clear' || !pos) return void selectObject(undefined);
+    if (what === 'clear' || !pos) return void (backdrop ? backdrop() : selectObject(undefined));
     const host = stageContainerRef.current;
     const at = (cx: number, cy: number) => {
       const r = host?.getBoundingClientRect();
@@ -1528,7 +1542,8 @@ export function SlideCanvas(props: {
         { ids: st.objectIds, primary: st.objectId },
         drawnBox,
       );
-      if (out === 'clear') selectObject(undefined);
+      if (out === 'clear' && backdrop) backdrop();
+      else if (out === 'clear') selectObject(undefined);
       else if (out !== 'keep') {
         if (out.select) selectObjects(out.select.ids, out.select.primary);
         else selectObject(undefined);

@@ -79,7 +79,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     const PAIR = 4; // the fifth slide
     const { shape, text } = pairOf(slides[PAIR]!);
     expect(text.text).toBe(CHURCH.pair.text);
-    const style = structuredClone(text.style);
+    let style = structuredClone(text.style);
     const offset = { x: text.box.x - shape.box.x, y: text.box.y - shape.box.y };
 
     await openEditor(page, PORT, p.id);
@@ -95,7 +95,8 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     await page.getByRole('button', { name: 'More object options' }).click();
     await frames(page);
     const note = page.locator('[data-group-note]');
-    await expect(note).toContainText('2 objects selected, a group from PowerPoint');
+    // 0.18 ES2 (GROUP_CMD_ON): a whole group reads 'Group of N'.
+    await expect(note).toContainText('Group of 2 (from PowerPoint)');
     const groupField = (name: string) =>
       page.locator('[data-group-box] label.field', { hasText: new RegExp(`^${name}$`) }).locator('input');
     const g0 = union(shape.box, text.box);
@@ -112,22 +113,31 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     expect(now.text.box).toEqual({ ...text.box, x: text.box.x + d.x, y: text.box.y + d.y });
     expect(now.shape.box).toMatchObject({ w: shape.box.w, h: shape.box.h });
 
-    // ---- Resize with the Transformer's bottom-right corner, 300 x 150 slide px in: both scale about the
-    // group box, the text keeps its size and its place in the box.
+    // ---- Resize with the Transformer's bottom-right corner, 300 slide px in along the diagonal: a whole group
+    // keeps its aspect (0.18 ES4, GROUP_SCALE_ON), both scale about the group box, and the text size scales with
+    // it (to 1 px); the text keeps its place in the box.
     const g1 = union(now.shape.box, now.text.box);
-    await drag(page, { x: g1.x + g1.w, y: g1.y + g1.h }, { x: g1.x + g1.w - 300, y: g1.y + g1.h - 150 });
+    const k0 = (g1.w - 300) / g1.w;
+    await drag(page, { x: g1.x + g1.w, y: g1.y + g1.h }, { x: g1.x + g1.w - 300, y: g1.y + g1.h * k0 });
     await expect.poll(async () => (await pairNow(page, PAIR)).shape.box.w).toBeLessThan(shape.box.w - 200);
     now = await pairNow(page, PAIR);
     const g2 = union(now.shape.box, now.text.box);
     const sx = g2.w / g1.w;
     const sy = g2.h / g1.h;
     expect(Math.abs(g2.w - (g1.w - 300))).toBeLessThanOrEqual(15);
-    expect(Math.abs(g2.h - (g1.h - 150))).toBeLessThanOrEqual(15);
+    expect(Math.abs(sx - sy)).toBeLessThan(0.01);
     expect(now.text.box.w).toBeCloseTo(text.box.w * sx, 0);
     expect(now.text.box.h).toBeCloseTo(text.box.h * sy, 0);
     expect(now.text.box.x - now.shape.box.x).toBeCloseTo(offset.x * sx, 0);
     expect(now.text.box.y - now.shape.box.y).toBeCloseTo(offset.y * sy, 0);
-    expect(now.text.style).toEqual(style);
+    expect(
+      Math.abs(
+        (now.text.style as { fontSizePx: number }).fontSizePx -
+          (style as { fontSizePx: number }).fontSizePx * sx,
+      ),
+    ).toBeLessThanOrEqual(1);
+    // From here on the text keeps this scaled style.
+    style = structuredClone(now.text.style);
 
     // ---- The group box's W field: the pair 1000 px wide exactly, the text scaled with it.
     await groupField('W').fill('1000');
@@ -220,7 +230,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
       await clickObject(page, now.text, { alt: true });
       expect((await editorState(page)).objectIds).toEqual([text.id]);
     }).toPass({ timeout: 15_000 });
-    await expect(note).toContainText('Selected alone: one of a group of 2 objects');
+    await expect(note).toContainText('Inside a group of 2');
     const shapeBefore = now.shape;
     await selectRange(page, 0, 'Coffee'.length);
     await page.keyboard.type('Tea');
@@ -231,6 +241,9 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
 
     // ---- Delete the pair (Escape, then a click selects it again) and undo.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // 0.18 ES3 (GROUP_INSIDE_ON): Escape goes up a level: the member alone -> its group -> nothing.
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await editorState(page)).objectIds).toEqual([shape.id, text.id]);
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await editorState(page)).objectIds).toEqual([]);
     const kept = (await editorState(page)).draft!;
@@ -259,6 +272,95 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     for (const [i, s] of slidesOf(saved).entries()) if (i !== PAIR) expect(s).toEqual(slides[i]);
     const others = (s: SlideRec) => s.objects.filter((o) => o.id !== shape.id && o.id !== text.id);
     expect(others(slidesOf(saved)[PAIR]!)).toEqual(others(slides[PAIR]!));
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * 0.18 ES1-ES3 (MARQUEE_ON, SELECT_ALL_ON, GROUP_CMD_ON, GROUP_INSIDE_ON): on the photo slide (a picture and its
+ * caption, two objects), a drag from an empty corner selects both, Ctrl+G groups them (stored as `origin.group`
+ * with src 'ordo' after a save and reload), a click selects the group, a click again the member alone, Escape
+ * goes back up, Ctrl+Shift+G takes the member out of the group; Ctrl+A selects all and a click on empty space
+ * clears.
+ */
+test('box select, select all, Group, click again, Escape up, take out of group', async ({ page }) => {
+  test.setTimeout(240_000);
+  const out = `${OUT}-select`;
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const deck = await churchDeck(join(out, 'deck'));
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await importDeck(a, deck);
+    const PHOTO = 3;
+    const objs = slidesOf(p)[PHOTO]!.objects.filter((o) => o.origin?.role !== 'bg');
+    const pic = objs.find((o) => o.type === 'image')!;
+    const cap = objs.find((o) => o.type === 'text')!;
+    expect(pic.origin?.group).toBeUndefined();
+    await openEditor(page, PORT, p.id);
+    await openSlide(page, PHOTO + 1);
+    const ids = async () => (await editorState(page)).objectIds;
+    const objNow = async (id: string) =>
+      slidesOf((await editorState(page)).draft!)[PHOTO]!.objects.find((o) => o.id === id)!;
+
+    // ---- Box select from the empty top-left corner over both.
+    await expect(async () => {
+      await drag(page, { x: 20, y: 20 }, { x: 1900, y: 1060 });
+      expect([...(await ids())].sort()).toEqual([pic.id, cap.id].sort());
+    }).toPass({ timeout: 15_000 });
+    await expect(page.locator('[data-group-note]').or(page.locator('.ed-floating-inner'))).toBeVisible();
+
+    // ---- A click on empty space clears; Ctrl+A selects all again.
+    const empty = await canvasPoint(page, 40, 40);
+    await page.mouse.click(empty.x, empty.y);
+    await expect.poll(ids).toEqual([]);
+    await page.keyboard.press('Control+a');
+    await expect.poll(async () => [...(await ids())].sort()).toEqual([pic.id, cap.id].sort());
+
+    // ---- Ctrl+G groups them: one fresh number, src 'ordo'.
+    await page.keyboard.press('Control+g');
+    await expect.poll(async () => (await objNow(pic.id)).origin?.group).not.toBeUndefined();
+    const g = (await objNow(pic.id)).origin!.group;
+    expect((await objNow(cap.id)).origin).toEqual({
+      ...(cap.origin ?? {}),
+      src: cap.origin?.src ?? 'ordo',
+      group: g,
+    });
+
+    // ---- Clear, click the caption: the group; click again: the caption alone; Escape: the group again.
+    await page.mouse.click(empty.x, empty.y);
+    await expect.poll(ids).toEqual([]);
+    await frames(page);
+    await clickObject(page, cap);
+    await expect.poll(async () => [...(await ids())].sort()).toEqual([pic.id, cap.id].sort());
+    await page.waitForTimeout(600);
+    await clickObject(page, cap);
+    await expect.poll(ids).toEqual([cap.id]);
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => [...(await ids())].sort()).toEqual([pic.id, cap.id].sort());
+
+    // ---- Stored: a save and reload keeps the group.
+    const saved = await saveAndReload(page, a, p.id);
+    const sPic = slidesOf(saved)[PHOTO]!.objects.find((o) => o.id === pic.id)!;
+    expect(sPic.origin?.group).toBe(g);
+    await openSlide(page, PHOTO + 1);
+
+    // ---- Take the caption out of the group (Ctrl+Shift+G with it selected alone); a click selects it alone.
+    await expect(async () => {
+      await clickObject(page, cap);
+      expect([...(await ids())].sort()).toEqual([pic.id, cap.id].sort());
+    }).toPass({ timeout: 15_000 });
+    await page.waitForTimeout(600);
+    await clickObject(page, cap);
+    await expect.poll(ids).toEqual([cap.id]);
+    await page.keyboard.press('Control+Shift+G');
+    await expect.poll(async () => (await objNow(cap.id)).origin?.group).toBeUndefined();
+    await page.mouse.click(empty.x, empty.y);
+    await frames(page);
+    await clickObject(page, cap);
+    await expect.poll(ids).toEqual([cap.id]);
   } finally {
     hub.kill();
   }
