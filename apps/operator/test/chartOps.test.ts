@@ -21,6 +21,7 @@ import {
   pasteGrid,
   removeCategory,
   removeSeries,
+  withoutCategory,
   withElements,
   withGrid,
   withKind,
@@ -301,5 +302,120 @@ describe('chart text defaults (ux-7)', () => {
     d = withElements(withGrid(d, grid), { labels: true });
     expect(chartDrawCost(d)).toBe(384);
     expect(chartDrawCost(d)).toBeLessThanOrEqual(CHART_DRAW_COST);
+  });
+});
+
+/*
+ * Close fix round 1 (review findings correct-K-*): a chart the editor did not make as progress is never taken as one,
+ * a progress chart that stops being progress-shaped gets a bar chart's axes back, and removing a row moves each
+ * series' per-point overrides with their points. Red first.
+ */
+describe('progress is the editor-made shape only; rows keep their own point overrides', () => {
+  const red = { r: 255, g: 0, b: 0, a: 1 };
+  const bullet = (): ChartData => ({
+    unit: 2,
+    categories: ['2026'],
+    groups: [
+      {
+        kind: 'bar',
+        dir: 'bar',
+        grouping: 'clustered',
+        overlap: 100,
+        gap: 50,
+        series: [
+          { name: 'Target', values: [100], fill: 0 },
+          { name: 'Actual', values: [80], fill: 1 },
+        ],
+      },
+    ],
+    axes: [
+      { dim: 'x', kind: 'cat', pos: 'l' },
+      { dim: 'y', kind: 'val', pos: 'b', grid: 0 },
+    ],
+    fills: [{ color: red }, { color: { r: 0, g: 0, b: 255, a: 1 } }],
+    lines: [{ width: 2, color: red }],
+    texts: [{ fontFamily: 'Inter', fontSizePx: 24, color: red }],
+  });
+
+  it('an imported horizontal bar of two overlapped series and one category (a bullet chart) is a bar, not progress', () => {
+    const d = bullet();
+    valid(d);
+    expect(chartKindOf(d)).toBe('bar');
+    const e = withGrid(d, { categories: ['2026'], series: [gridOf(d).series[0]!, { name: 'Actual', values: [120] }] });
+    valid(e);
+    // The axes are kept as imported: visible, with no scale pinned to the target.
+    expect(e.axes).toEqual(d.axes);
+    expect(chartKindOf(e)).toBe('bar');
+  });
+
+  it('the editor-made progress chart is still progress, and its scale follows the goal', () => {
+    const d = newChart('progress', colours, 'Inter').chart!;
+    expect(chartKindOf(d)).toBe('progress');
+    const g = gridOf(d);
+    const e = withGrid(d, { ...g, series: [{ ...g.series[0]!, values: [200_000] }, g.series[1]!] });
+    expect(chartKindOf(e)).toBe('progress');
+    expect(e.axes?.[1]).toMatchObject({ hidden: true, min: 0, max: 200_000 });
+  });
+
+  it('+ Row on a progress chart makes it a bar chart with visible axes and no pinned scale', () => {
+    const d = newChart('progress', colours, 'Inter').chart!;
+    const e = withGrid(d, addCategory(gridOf(d)));
+    const g = gridOf(e);
+    const f = withGrid(e, { ...g, series: g.series.map((s) => ({ ...s, values: [s.values[0]!, 150_000] })) });
+    for (const x of [e, f]) {
+      valid(x);
+      expect(chartKindOf(x)).toBe('bar');
+      expect(x.axes?.some((a) => a.hidden)).toBe(false);
+      expect(x.axes?.some((a) => a.max !== undefined)).toBe(false);
+    }
+    expect(gridOf(f).series[1]!.values).toEqual([40_000, 150_000]);
+  });
+
+  it('+ Series on a progress chart also gives it a bar chart’s axes', () => {
+    const d = newChart('progress', colours, 'Inter').chart!;
+    const e = withGrid(d, addSeries(gridOf(d)));
+    valid(e);
+    expect(chartKindOf(e)).toBe('bar');
+    expect(e.axes?.some((a) => a.hidden || a.max !== undefined)).toBe(false);
+  });
+
+  it('removing a row moves each later point override down with its point (a pie with its own slice colours)', () => {
+    const fills = [0, 1, 2, 3].map((i) => ({ color: { r: i * 60, g: 0, b: 0, a: 1 } }));
+    const d: ChartData = {
+      unit: 2,
+      categories: ['A', 'B', 'C', 'D'],
+      groups: [
+        {
+          kind: 'pie',
+          series: [
+            {
+              name: 'S',
+              values: [1, 2, 3, 4],
+              points: [
+                [0, { fill: 0 }],
+                [1, { fill: 1 }],
+                [2, { fill: 2, labels: { show: ['value'] } }],
+                [3, { fill: 3 }],
+              ],
+            },
+          ],
+        },
+      ],
+      fills,
+      lines: [],
+      texts: [{ fontFamily: 'Inter', fontSizePx: 24, color: fills[0]!.color }],
+    };
+    valid(d);
+    const e = withoutCategory(d, 1);
+    valid(e);
+    expect(e.categories).toEqual(['A', 'C', 'D']);
+    expect(e.groups[0]!.series[0]!.values).toEqual([1, 3, 4]);
+    expect(e.groups[0]!.series[0]!.points).toEqual([
+      [0, { fill: 0 }],
+      [1, { fill: 2, labels: { show: ['value'] } }],
+      [2, { fill: 3 }],
+    ]);
+    // A row out of range, or the only one, changes nothing.
+    expect(withoutCategory(d, 9)).toBe(d);
   });
 });

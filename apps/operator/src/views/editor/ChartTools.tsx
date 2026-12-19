@@ -23,10 +23,10 @@ import {
   numberOf,
   parsePaste,
   pasteGrid,
-  removeCategory,
   withElements,
   withGrid,
   withKind,
+  withoutCategory,
   withoutSeries,
 } from './ops/chart.ts';
 
@@ -430,7 +430,7 @@ export function ChartDataGrid({
                       className="small ghost"
                       aria-label={`Remove row ${i + 1}`}
                       disabled={readOnly || grid.categories.length <= 1}
-                      onClick={() => setGrid(removeCategory(grid, i))}
+                      onClick={() => write((x) => withoutCategory(x, i))}
                     >
                       ×
                     </button>

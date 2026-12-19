@@ -185,8 +185,16 @@ export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
     categories: g.categories,
     groups: [{ ...group, series }, ...d.groups.slice(1)],
   };
-  if (chartKindOf(d) === 'progress') out.axes = progressAxes(d, g.series[0]?.values[0] ?? null);
-  return out;
+  if (chartKindOf(d) !== 'progress') return out;
+  // Still the progress shape: its scale follows the goal. Grown past it (+ Row, + Series, a paste): a bar chart, as
+  // the type switch makes one (visible axes, no scale pinned to the old goal), so later edits keep a usable chart.
+  if (progressShaped(out)) {
+    out.axes = progressAxes(d, g.series[0]?.values[0] ?? null);
+    return out;
+  }
+  const ink = d.texts[0]?.color ?? { r: 255, g: 255, b: 255, a: 1 };
+  const fill = d.fills[1]?.color ?? d.fills[0]?.color ?? ink;
+  return withKind(out, 'bar', { fill, ink });
 }
 
 /** The line style of series `i` of a line chart: its fill's colour, 8 px (index into `d.lines`, added by withKind). */
@@ -202,9 +210,36 @@ export function chartKindOf(d: ChartData): ChartKind | undefined {
   if (g.kind === 'pie') return 'pie';
   if (g.kind === 'line') return 'line';
   if (g.kind !== 'bar') return undefined;
-  if (g.dir === 'bar' && g.overlap === 100 && g.series.length === 2 && (d.categories?.length ?? 0) <= 1)
-    return 'progress';
+  if (progressShaped(d) && progressScaled(d)) return 'progress';
   return g.dir === 'bar' ? 'bar' : 'column';
+}
+
+/** One horizontal bar of two series over one another (overlap 100), one category: the shape a progress chart has. */
+function progressShaped(d: ChartData): boolean {
+  const g = d.groups[0];
+  return (
+    !!g &&
+    d.groups.length === 1 &&
+    g.kind === 'bar' &&
+    g.dir === 'bar' &&
+    g.overlap === 100 &&
+    g.series.length === 2 &&
+    (d.categories?.length ?? 0) <= 1
+  );
+}
+
+/**
+ * The axes only the editor gives a progress chart (`progressAxes`): both hidden, the value axis from 0 to the goal.
+ * An imported chart of the same shape (a 'target vs actual' bullet chart, `c:overlap val="100"`) keeps its own axes
+ * and so is a bar chart: an edit never hides them or pins its scale (review finding correct-K-imported-overlap-bar).
+ */
+function progressScaled(d: ChartData): boolean {
+  const [cat, val] = d.axes ?? [];
+  if (!cat || !val || (d.axes?.length ?? 0) !== 2) return false;
+  if (cat.dim !== 'x' || cat.kind !== 'cat' || !cat.hidden) return false;
+  if (val.dim !== 'y' || val.kind !== 'val' || !val.hidden || val.min !== 0) return false;
+  const goal = d.groups[0]?.series[0]?.values[0];
+  return val.max === (goal !== null && goal !== undefined && goal > 0 ? goal : 1);
 }
 
 function textStyles(family: string, ink: Rgba): ChartData['texts'] {
@@ -509,6 +544,26 @@ export function removeCategory(g: ChartGrid, i: number): ChartGrid {
     categories: g.categories.filter((_, j) => j !== i),
     series: g.series.map((s) => ({ ...s, values: s.values.filter((_, j) => j !== i) })),
   };
+}
+
+/**
+ * `withGrid` for a row (category) removed at `i`: each series' per-point overrides (`points`, keyed by category index)
+ * move down with their points and the removed point's own are dropped, as `withoutSeries` does for series (review
+ * finding correct-K-remove-row-misaligns-point-overrides).
+ */
+export function withoutCategory(d: ChartData, i: number): ChartData {
+  const g = d.groups[0];
+  const grid = gridOf(d);
+  if (!g || grid.categories.length <= 1 || i < 0 || i >= grid.categories.length) return d;
+  const series = g.series.map((s) => {
+    if (!s.points) return s;
+    const points = s.points
+      .filter(([j]) => j !== i)
+      .map(([j, p]): NonNullable<typeof s.points>[number] => [j > i ? j - 1 : j, p]);
+    return { ...s, points };
+  });
+  const kept = { ...d, groups: [{ ...g, series }, ...d.groups.slice(1)] };
+  return withGrid(kept, removeCategory(grid, i));
 }
 
 export function removeSeries(g: ChartGrid, i: number): ChartGrid {
