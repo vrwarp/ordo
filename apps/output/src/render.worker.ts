@@ -6,6 +6,7 @@ import { GoCounterReader } from '@ordo/renderer/go-counter.ts';
 import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
 import { canvasScaler, prescaleContent, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
 import { pictureFits, SRC_BITMAP, type StackContent } from '@ordo/renderer/stacks.ts';
+import { type FlipTimer, flipTimerOn } from './flip-timer.ts';
 import { assetContent, assetLiveRole, frameLoop } from './render-frame.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
@@ -76,6 +77,18 @@ const rafNative =
     ? (cb: (ts: number) => void) => scope.requestAnimationFrame!(cb)
     : (cb: (ts: number) => void) => setTimeout(() => cb(performance.now()), 16) as unknown as number;
 
+/**
+ * d/svc 4c (`FLIP_TIMER_ON`; `?flip=raf` off, read at init): a due flip whose rAF is withheld is drawn from a timer.
+ * Off until init says otherwise, so no frame runs from a timer before the window's switches are known.
+ */
+const flipTimer: FlipTimer = {
+  on: false,
+  due: () => engine?.flipDueNow() ?? false,
+  frameMs: () => engine?.clock.frameMs ?? 1000 / 60,
+  setTimer: (cb, ms) => setTimeout(cb, ms),
+  clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+};
+
 /** The engine's frame loop, followed by the B1 cue flip's frame step (render-frame.ts). */
 const raf = frameLoop(
   () => engine,
@@ -83,6 +96,7 @@ const raf = frameLoop(
   rafNative,
   performance.timeOrigin,
   monoNow,
+  flipTimer,
 );
 
 /** The engine's wall clock is the contract's monotonic clock (timeOrigin + now). */
@@ -134,6 +148,7 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
       ...(goGuard ? { goGuard } : {}),
     },
   );
+  flipTimer.on = flipTimerOn({ ...(m.flip === 'raf' ? { flip: 'raf' as const } : {}) });
   // Track G `?arm=wait`: the stacks let an armed newcomer go while the GO's content waits for its flip (0.14.0's O84).
   if (m.arm === 'wait') for (const ls of e.layers) ls.armQueue = false;
   if (m.assetPort) attachAsset(m.assetPort);

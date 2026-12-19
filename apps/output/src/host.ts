@@ -445,6 +445,7 @@ export class OutputHost {
       clockOffset: this.hubOffset,
       ...(this.goCounter ? { goCounter: this.goCounter } : {}),
       ...(this.opts.drawing?.arm === 'wait' ? { arm: 'wait' as const } : {}),
+      ...(this.opts.drawing?.flip === 'raf' ? { flip: 'raf' as const } : {}),
     };
     w.postMessage(init, [offscreen]);
     if (gen > 0) this.scheduleWire('render');

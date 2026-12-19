@@ -733,10 +733,11 @@ never edits one). With every switch below at its off value the app behaves as 0.
 output or the operator does at run time, a per-window URL override gives its off path on one build, so a measurement
 compares on and off without a second build.
 
-| switch                  | where                                     | track | value | off (0.15.0)                                              |
-| ----------------------- | ----------------------------------------- | ----- | ----- | --------------------------------------------------------- |
-| `STANDIN_CPU_CANVAS_ON` | output `standin-canvas.ts` (asset worker) | SS    | on    | the stand-in on a GPU-backed canvas (also `?standin=gpu`) |
-| `JUMP_STANDIN_ON`       | output `jump-standin.ts` (asset worker)   | SS    | on    | a GO to a cold cue draws once, whole (also `?jump=whole`) |
+| switch                  | where                                             | track | value | off (0.15.0)                                              |
+| ----------------------- | ------------------------------------------------- | ----- | ----- | --------------------------------------------------------- |
+| `STANDIN_CPU_CANVAS_ON` | output `standin-canvas.ts` (asset worker)         | SS    | on    | the stand-in on a GPU-backed canvas (also `?standin=gpu`) |
+| `JUMP_STANDIN_ON`       | output `jump-standin.ts` (asset worker)           | SS    | on    | a GO to a cold cue draws once, whole (also `?jump=whole`) |
+| `FLIP_TIMER_ON`         | output `flip-timer.ts` (render worker frame loop) | SS    | on    | frames only on rAF (also `?flip=raf`)                     |
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 

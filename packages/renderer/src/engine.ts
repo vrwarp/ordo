@@ -475,6 +475,22 @@ export class RenderEngine {
     return this.host.wallNow() + this.offset;
   }
 
+  /**
+   * d/svc 4c (`FLIP_TIMER_ON`, apps/output flip-timer.ts): whether some layer's flip or stand-in is due now by the flip
+   * rule (`flipDue`: `now + frame/2 >= at`), read by the render worker's frame timer when a rAF is withheld.
+   */
+  flipDueNow(): boolean {
+    const now = this.hubNow();
+    const frameMs = this.clock.frameMs;
+    for (const l of this.layers)
+      if (
+        (l.flipPending && flipDue(now, l.flipAt, frameMs)) ||
+        (l.standInPending && flipDue(now, l.standInAt, frameMs))
+      )
+        return true;
+    return false;
+  }
+
   setClockOffset(offset: number): void {
     this.offset = offset;
   }

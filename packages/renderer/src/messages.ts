@@ -46,6 +46,8 @@ export type RenderInit = {
   goCounter?: SharedArrayBuffer;
   /** 'wait' (`?arm=wait`, track G): the stacks let an armed newcomer go as in 0.14.0 (`LayerStack.armQueue` false). */
   arm?: 'wait';
+  /** 'raf' (`?flip=raf`, d/svc 4c): frames only on rAF (no frame timer for a due flip), as 0.15.0. */
+  flip?: 'raf';
 };
 
 export type ToRender =
@@ -291,6 +293,11 @@ export type DrawingSwitches = {
    * when `JUMP_STANDIN_ON` is on (apps/output jump-standin.ts).
    */
   jump?: 'whole';
+  /**
+   * 'raf' (`?flip=raf`, d/svc item 4c): the render worker draws frames only on rAF, as 0.15.0. Absent: a due flip whose
+   * rAF is withheld is drawn from a timer when `FLIP_TIMER_ON` is on (apps/output flip-timer.ts).
+   */
+  flip?: 'raf';
 };
 
 /**
