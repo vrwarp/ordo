@@ -326,7 +326,10 @@ const RECORDED = {
   // the CPU-backed target no longer reads a GPU layer back. The same calls on the same layer: where Canvas 2D was not
   // GPU-accelerated the pixels are byte for byte the same; where it was, the blur is now Skia's CPU one. Only a picture
   // with an inner shadow is concerned, and no released build stored one (B5, the deepen round 2 note above).
-  digest: '009865a094b740a2a18235a144322e1653f34d61a94a8c727ef0bd6232b472fe',
+  // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
+  // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
+  // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
+  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
 };
 
 /** The source without comments and layout. */

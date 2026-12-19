@@ -368,7 +368,10 @@ function drawReflection(
     const rw = Math.ceil(W / k);
     const rh = Math.ceil(H / k);
     if (rw * rh > BLUR_MAX_PIXELS) return;
-    const c = new OffscreenCanvas(rw, rh).getContext('2d');
+    // CPU-backed, as every effect sprite (`effects.ts`) and the canvases it is drawn into (a sprite, an effect unit,
+    // a prepared picture, a thumbnail): a GPU-backed layer drawn into a CPU-backed canvas is read back from the GPU
+    // process, every draw of it run there first (PR 69's CI: 300-750 ms on a software GPU, SwiftShader).
+    const c = new OffscreenCanvas(rw, rh).getContext('2d', { willReadFrequently: true });
     if (!c) return;
     countEffectWork(rw * rh, true);
     c.imageSmoothingEnabled = true;

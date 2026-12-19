@@ -8,6 +8,7 @@ import {
   paintPicture,
   type PictureDraw,
   type PictureFrom,
+  type PictureShape,
   type PictureSourceStep,
   pictureTarget,
   preparedKey,
@@ -349,5 +350,22 @@ describe('picture steps (M9 render-seams)', () => {
     const opts = made.map((m) => m.ctx.trace.find((e) => e[0] === 'call' && e[1] === 'getContext')?.[2]);
     expect(opts.length).toBeGreaterThan(1);
     for (const o of opts) expect(JSON.parse(o as string)).toMatchObject({ willReadFrequently: true });
+  });
+  it('B5: a reflected picture’s layers are all CPU-backed, the reflection’s as every effect sprite', () => {
+    // The reflection's layer is drawn into what the picture is drawn on: a CPU-backed effect sprite or unit, or a
+    // thumbnail's canvas (operator thumb.worker.ts). A GPU-backed layer would be read back from the GPU process there.
+    const reflection = { dist: 4, blur: 6, stA: 0.5, stPos: 0, endA: 0, endPos: 0.35 };
+    const inner = { dx: 4, dy: 4, blur: 10, color: { r: 0, g: 0, b: 0, a: 0.45 } };
+    const ctx = traceCtx(1920, 1080);
+    (ctx as unknown as { canvas: unknown }).canvas = { width: 1920, height: 1080 };
+    const shapes: PictureShape[] = [{ reflection }, { reflection, innerShadow: inner, softEdge: 12 }];
+    for (const shape of shapes) {
+      made.length = 0;
+      const box = { x: 200, y: 100, w: 800, h: 450, rotation: 0 };
+      drawImageFit(ctx, photo, box, 1, 'cover', 1, 0, undefined, undefined, shape);
+      const opts = made.map((m) => m.ctx.trace.find((e) => e[0] === 'call' && e[1] === 'getContext')?.[2]);
+      expect(opts.length).toBeGreaterThan(0);
+      for (const o of opts) expect(JSON.parse(o as string)).toMatchObject({ willReadFrequently: true });
+    }
   });
 });
