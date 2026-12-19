@@ -753,20 +753,20 @@ with every one off the editor is 0.15.0's. The operator ones are in `views/edito
 `EditorTools`, `toolsOf`); `PROGRESS_LOOK_ON` changes pixels, so it is in `@ordo/domain` and the hub's key rows follow it
 (`chartShadow` in `sigMarks`, ADR 0006 compat row).
 
-| switch                   | where                                    | value | off (0.15.0)                                                  |
-| ------------------------ | ---------------------------------------- | ----- | ------------------------------------------------------------- |
-| `MARQUEE_ON`             | operator `views/editor/editorTools018.ts` | on    | a press on empty space only clears the selection              |
-| `SELECT_ALL_ON`          | operator `views/editor/editorTools018.ts` | on    | Ctrl/Cmd+A does nothing on the canvas                         |
-| `GROUP_CMD_ON`           | operator `views/editor/editorTools018.ts` | on    | no Group command; 0.15.0 group wording                        |
-| `GROUP_INSIDE_ON`        | operator `views/editor/editorTools018.ts` | on    | no click-again, Escape clears, no dashed group outline        |
-| `GROUP_SCALE_ON`         | operator `views/editor/editorTools018.ts` | on    | a group's resize scales boxes only, side handles shown        |
-| `TABLE_MENUS_ON`         | operator `views/editor/editorTools018.ts` | on    | Rows & columns menu; Split and Distribute always shown        |
-| `TABLE_HANDLES_ON`       | operator `views/editor/editorTools018.ts` | on    | `⠿` rails, mouse only                                         |
-| `TABLE_TAB_ROW_ON`       | operator `views/editor/editorTools018.ts` | on    | Tab past the last selected cell leaves the canvas             |
-| `TABLE_PANEL_ON`         | operator `views/editor/editorTools018.ts` | on    | 0.15.0 Table section                                          |
-| `CHART_DOCK_ON`          | operator `views/editor/editorTools018.ts` | on    | the chart data floats over the canvas (full sheet on touch)   |
-| `PROGRESS_CHART_ONLY_ON` | operator `views/editor/editorTools018.ts` | on    | both Progress paths in Insert (shape bar and chart)           |
-| `PROGRESS_LOOK_ON`       | domain `progressLook.ts`                 | on    | a chart shape's own shadow is not drawn                       |
+| switch                   | where                                     | value | off (0.15.0)                                                |
+| ------------------------ | ----------------------------------------- | ----- | ----------------------------------------------------------- |
+| `MARQUEE_ON`             | operator `views/editor/editorTools018.ts` | on    | a press on empty space only clears the selection            |
+| `SELECT_ALL_ON`          | operator `views/editor/editorTools018.ts` | on    | Ctrl/Cmd+A does nothing on the canvas                       |
+| `GROUP_CMD_ON`           | operator `views/editor/editorTools018.ts` | on    | no Group command; 0.15.0 group wording                      |
+| `GROUP_INSIDE_ON`        | operator `views/editor/editorTools018.ts` | on    | no click-again, Escape clears, no dashed group outline      |
+| `GROUP_SCALE_ON`         | operator `views/editor/editorTools018.ts` | on    | a group's resize scales boxes only, side handles shown      |
+| `TABLE_MENUS_ON`         | operator `views/editor/editorTools018.ts` | on    | Rows & columns menu; Split and Distribute always shown      |
+| `TABLE_HANDLES_ON`       | operator `views/editor/editorTools018.ts` | on    | `⠿` rails, mouse only                                       |
+| `TABLE_TAB_ROW_ON`       | operator `views/editor/editorTools018.ts` | on    | Tab past the last selected cell leaves the canvas           |
+| `TABLE_PANEL_ON`         | operator `views/editor/editorTools018.ts` | on    | 0.15.0 Table section                                        |
+| `CHART_DOCK_ON`          | operator `views/editor/editorTools018.ts` | on    | the chart data floats over the canvas (full sheet on touch) |
+| `PROGRESS_CHART_ONLY_ON` | operator `views/editor/editorTools018.ts` | on    | both Progress paths in Insert (shape bar and chart)         |
+| `PROGRESS_LOOK_ON`       | domain `progressLook.ts`                  | on    | a chart shape's own shadow is not drawn                     |
 
 - **Selection** (`MARQUEE_ON`, `SELECT_ALL_ON`): a drag from empty space (the slide's backdrop counts as empty) draws a
   dashed box; the release selects every object wholly inside it (`marqueeSelection`: drawn bounds, a table at its grown
@@ -800,20 +800,20 @@ off the editor behaves as 0.15.0 (`toolsOf()` is 0.15.0's value exactly; the cha
 window with `?edopts=all` (or a comma list of names) on the operator page (`windowOptions`); no real window passes
 it. `EDITOR_CSS_LAZY_ON` is a build switch (vite.config.ts; `ORDO_EDITOR_CSS_LAZY=1` for a measurement build).
 
-| switch                 | where                                     | item   | value   | off (0.15.0)                                                       |
-| ---------------------- | ----------------------------------------- | ------ | ------- | ------------------------------------------------------------------ |
-| `SLIDER_FIELDS_ON`     | operator `views/editor/editorOptions.ts`  | EO-1   | **off** | number fields for rotation, opacity, corner radius, stroke width   |
-| `OPTIONS_PANEL_ON`     | operator `views/editor/editorOptions.ts`  | EO-2   | **off** | the 0.15.0 section list                                            |
-| `SHADOW_ANGLE_ON`      | operator `views/editor/editorOptions.ts`  | EO-3   | **off** | four direction chips                                               |
-| `THEME_RESET_ON`       | operator `views/editor/editorOptions.ts`  | EO-4   | **off** | slide-level Reset to theme only                                    |
-| `MULTI_PANEL_ON`       | operator `views/editor/editorOptions.ts`  | EO-5   | **off** | the selection box view only                                        |
-| `KIND_RULES_ON`        | operator `views/editor/editorOptions.ts`  | EO-6   | **off** | rotation on tables, glow/soft edge on lines, disabled locked fields |
-| `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts`  | EO-7   | **off** | clipped alpha field, cut tile label, no per-selection spacing/lang |
-| `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts`  | EO-8   | **off** | separate Bend and contrast menus; WordArt in Insert                |
-| `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`  | EO-9   | **off** | paint pills as 0.15.0                                              |
-| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`  | EP-1/2 | **off** | every edit redraws the whole objects layer                         |
-| `EDITOR_CSS_LAZY_ON`   | operator `views/editor/editorCssSwitch.ts` | EP-3  | **off** | editor-tools CSS in the entry CSS (right after styles.css)         |
-| `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`              | EP-4   | **off** | scratch canvases dropped without `width = 0`                       |
+| switch                 | where                                      | item   | value   | off (0.15.0)                                                        |
+| ---------------------- | ------------------------------------------ | ------ | ------- | ------------------------------------------------------------------- |
+| `SLIDER_FIELDS_ON`     | operator `views/editor/editorOptions.ts`   | EO-1   | **off** | number fields for rotation, opacity, corner radius, stroke width    |
+| `OPTIONS_PANEL_ON`     | operator `views/editor/editorOptions.ts`   | EO-2   | **off** | the 0.15.0 section list                                             |
+| `SHADOW_ANGLE_ON`      | operator `views/editor/editorOptions.ts`   | EO-3   | **off** | four direction chips                                                |
+| `THEME_RESET_ON`       | operator `views/editor/editorOptions.ts`   | EO-4   | **off** | slide-level Reset to theme only                                     |
+| `MULTI_PANEL_ON`       | operator `views/editor/editorOptions.ts`   | EO-5   | **off** | the selection box view only                                         |
+| `KIND_RULES_ON`        | operator `views/editor/editorOptions.ts`   | EO-6   | **off** | rotation on tables, glow/soft edge on lines, disabled locked fields |
+| `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts`   | EO-7   | **off** | clipped alpha field, cut tile label, no per-selection spacing/lang  |
+| `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts`   | EO-8   | **off** | separate Bend and contrast menus; WordArt in Insert                 |
+| `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`   | EO-9   | **off** | paint pills as 0.15.0                                               |
+| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1/2 | **off** | every edit redraws the whole objects layer                          |
+| `EDITOR_CSS_LAZY_ON`   | operator `views/editor/editorCssSwitch.ts` | EP-3   | **off** | editor-tools CSS in the entry CSS (right after styles.css)          |
+| `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`               | EP-4   | **off** | scratch canvases dropped without `width = 0`                        |
 
 The values are the breadth draft's (every switch off); each flips only after its acceptance check, in a commit of its
 own.
