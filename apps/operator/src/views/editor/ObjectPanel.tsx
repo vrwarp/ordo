@@ -131,6 +131,18 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     marks,
     set,
   };
+  // ed1 EO-6 (KIND_RULES_ON): a locked object is its heading, its note, a one-line summary and its box.
+  if (tools.options?.kindRules && locked)
+    return (
+      <div className="col" style={{ gap: 10 }} data-locked-panel>
+        <HeadingSection {...ctx} />
+        <NotesSection {...ctx} />
+        <div className="muted small" data-locked-summary>
+          {o.type === 'image' ? 'PowerPoint art' : 'PowerPoint shape'}, locked: position and size only
+        </div>
+        <BoxSection {...ctx} />
+      </div>
+    );
   // ed1 EO-2: the options panel (four foldable groups) with OPTIONS_PANEL_ON.
   if (tools.options?.panel)
     return (
@@ -447,7 +459,7 @@ function BoxSection(ctx: ObjectSectionContext) {
         readOnly={liveLocked}
         onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
         rotationSlider={options.sliders && !options.panel ? <RotationField {...ctx} /> : undefined}
-        noRotation={options.panel}
+        noRotation={options.panel || (options.kindRules && isTable(o))}
       />
       {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
       {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
@@ -457,6 +469,8 @@ function BoxSection(ctx: ObjectSectionContext) {
 
 /** ed1 EO-1: the rotation as a slider field (−180..180 on the slider; the field takes any value, as 0.15.0). */
 export function RotationField({ o, slideId, liveLocked, set }: ObjectSectionContext) {
+  // ed1 EO-6: a table never turns (its stored rotation is kept).
+  if (useEditorOptions().kindRules && isTable(o)) return null;
   return (
     <SliderField
       id={o.id}
@@ -807,6 +821,7 @@ function ShapeSection({
 }
 
 const any = () => true;
+const isTable = (o: SlideObject) => o.type === 'shape' && !!o.table;
 const isText = (o: SlideObject) => o.type === 'text';
 const isImage = (o: SlideObject) => o.type === 'image';
 const isShape = (o: SlideObject) => o.type === 'shape';

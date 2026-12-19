@@ -34,6 +34,7 @@ import {
 import { setEditorUi, useEditor } from './editorStore.ts';
 import { useEditorOptions, useEditorTools } from './editorTools.ts';
 import { ShadowAngleControls } from './ShadowAngle.tsx';
+import { hasOpenOutline } from './ObjectShapeFields.tsx';
 import { openPanelSection } from './panelFolds.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
@@ -508,7 +509,12 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
   const tools = useEditorTools();
   const target = effectsTarget(obj);
   if (!target) return null;
-  const rows = effectRows(target, { effects: tools.effects, ...drawn });
+  const kindRules = !!tools.options?.kindRules;
+  const rows = effectRows(
+    target,
+    { effects: tools.effects, kindRules, openOutline: hasOpenOutline, ...drawn },
+    obj,
+  );
   if (!rows.length) return null;
   const o = obj as FxObject;
   const has = (e: EffectName) => rows.includes(e);
@@ -543,6 +549,7 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
         {row('softEdge', <SoftEdgeRow {...p} />, <SoftEdgeOptions {...p} />)}
         {row('reflection', <ReflectionRow {...p} />, <ReflectionOptions {...p} />)}
         {row('innerShadow', <InnerShadowRow {...p} />, <div data-fx-options="innerShadow" />)}
+        {kindRules && <ImportedEffects o={o} rows={rows} set={set} disabled={readOnly} />}
       </fieldset>
     );
   }
@@ -560,6 +567,44 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
         </details>
       )}
     </fieldset>
+  );
+}
+
+/**
+ * ed1 EO-6: an effect the object has but no longer offers (an imported glow or soft edge on a line): still drawn,
+ * named in a summary line with Remove, so it stays reachable.
+ */
+function ImportedEffects(props: {
+  o: FxObject;
+  rows: readonly EffectName[];
+  set: Setter;
+  disabled: boolean;
+}) {
+  const { o } = props;
+  const extra = (['glow', 'softEdge', 'reflection', 'innerShadow'] as const).filter(
+    (e) => !props.rows.includes(e) && (e === 'softEdge' ? !!o.softEdge : !!(o as Record<string, unknown>)[e]),
+  );
+  return (
+    <>
+      {extra.map((e) => (
+        <div
+          key={e}
+          className="row fx-imported"
+          data-fx-imported={e}
+          style={{ gap: 8, alignItems: 'center' }}
+        >
+          <span className="grow small">{EFFECT_LABEL[e]} (imported)</span>
+          <button
+            type="button"
+            className="small"
+            disabled={props.disabled}
+            onClick={() => writeFx(props.set, e, undefined)}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -602,9 +647,11 @@ export function EffectsBarAction(props: ObjectBarContext & { drawn?: DrawSwitche
   const slide = useEditor((s) => s.draft?.sections.flatMap((x) => x.slides).find((x) => x.id === slideId));
   const target = effectsTarget(obj);
   if (!target) return null;
-  const rows = effectRows(target, { effects: tools.effects, ...drawn }).filter((e) =>
-    BAR_ROWS[target].includes(e),
-  );
+  const rows = effectRows(
+    target,
+    { effects: tools.effects, kindRules: !!tools.options?.kindRules, openOutline: hasOpenOutline, ...drawn },
+    obj,
+  ).filter((e) => BAR_ROWS[target].includes(e));
   if (!rows.length) return null;
   const o = obj as FxObject;
   const p: RowProps = {

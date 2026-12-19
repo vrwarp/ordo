@@ -346,6 +346,10 @@ export interface EffectSwitches {
   readonly pictureShadow?: boolean;
   /** `PICTURE_FX_ON`: a picture's reflection and inner shadow are drawn. */
   readonly pictureFx?: boolean;
+  /** ed1 EO-6 (`KIND_RULES_ON`): lines and open outlines take a shadow only. */
+  readonly kindRules?: boolean;
+  /** Whether a shape's outline is open (ObjectShapeFields `hasOpenOutline`). */
+  readonly openOutline?: (o: Extract<SlideObject, { type: 'shape' }>) => boolean;
 }
 
 /**
@@ -353,8 +357,16 @@ export interface EffectSwitches {
  * edge need `EFFECTS_EDIT_ON && PICTURE_SHADOW_ON`, reflection and inner shadow `EFFECTS_EDIT_ON && PICTURE_FX_ON`,
  * shape effects only `EFFECTS_EDIT_ON`.
  */
-export function effectRows(target: 'picture' | 'shape', sw: EffectSwitches): EffectName[] {
+export function effectRows(target: 'picture' | 'shape', sw: EffectSwitches, o?: SlideObject): EffectName[] {
   if (!sw.effects) return [];
+  // ed1 EO-6 (KIND_RULES_ON): a line or an open outline takes a shadow only (no glow, no soft edge).
+  if (
+    target === 'shape' &&
+    sw.kindRules &&
+    o?.type === 'shape' &&
+    (o.shape === 'line' || sw.openOutline?.(o))
+  )
+    return ['shadow'];
   if (target === 'shape') return [...SHAPE_EFFECTS];
   const shadow = sw.pictureShadow ?? PICTURE_SHADOW_ON;
   const fx = sw.pictureFx ?? PICTURE_FX_ON;

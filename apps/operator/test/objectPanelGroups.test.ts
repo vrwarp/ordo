@@ -10,11 +10,13 @@ import { Presentation, type SlideObject } from '@ordo/domain';
 import { m9Table } from '@ordo/domain/m9.test-util.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 import { useLibrary } from '../src/state/library.ts';
 import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { BUILTIN_SECTIONS, ObjectPanel, PANEL_SECTIONS } from '../src/views/editor/ObjectPanel.tsx';
+import { effectRows } from '../src/views/editor/effects.ts';
 import { GROUP_ORDER, groupedSectionsFor, groupSummary } from '../src/views/editor/objectSections.ts';
 import { foldOpen, resetPanelFolds, setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
 
@@ -184,5 +186,67 @@ describe('the options panel frame (EO-2a)', () => {
     const h = panel(obj('shadowed'));
     expect(h).toMatch(/data-fold-group="look"[^>]*>\s*<button[^>]*aria-expanded="true"/);
     expect(h).toMatch(/data-fold-group="arrange"[^>]*>\s*<button[^>]*aria-expanded="false"/);
+  });
+});
+
+describe('per-kind rules (EO-6, KIND_RULES_ON)', () => {
+  beforeAll(async () => {
+    await preloadEditorParts();
+  });
+  const KR = toolsOf({
+    insert: true,
+    wordart: true,
+    shapes: true,
+    effects: true,
+    options: { panel: true, sliders: true, kindRules: true },
+  });
+  const render = (o: SlideObject, tools = KR) => {
+    for (const g of GROUP_ORDER) setFoldOpen(o.id, g, true);
+    Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
+    return renderToStaticMarkup(
+      createElement(
+        EditorToolsContext.Provider,
+        { value: tools },
+        createElement(ObjectPanel, { o, readOnly: false }),
+      ),
+    );
+  };
+  beforeEach(() => {
+    openPresentation(deck);
+    seed(useEditor, { draft: useEditor.getState().draft!, slideId: 'sl', objectId: undefined });
+    resetPanelFolds();
+  });
+
+  it('a table has no Rotation input (its stored rotation is kept)', () => {
+    expect(render(obj('table'))).not.toContain('aria-label="Rotation"');
+    expect(render(obj('table'))).not.toMatch(/<span>Rotation<\/span>|>Rotation</);
+    // Off: the table turns as 0.15.0.
+    expect(render(obj('table'), ON)).toContain('Rotation');
+  });
+
+  it('a line’s Effects rows are Shadow only', () => {
+    expect(effectRows('shape', { effects: true, kindRules: true }, obj('line'))).toEqual(['shadow']);
+    expect(effectRows('shape', { effects: true }, obj('line'))).toEqual(['shadow', 'glow', 'softEdge']);
+    const h = render(obj('line'));
+    expect(h).toContain('data-fx-row="shadow"');
+    expect(h).not.toContain('data-fx-row="glow"');
+    expect(h).not.toContain('data-fx-row="softEdge"');
+  });
+
+  it('an imported glow on a line shows as a summary with Remove', () => {
+    const line = { ...obj('line'), glow: { radius: 8, color: white } } as SlideObject;
+    const h = render(line);
+    expect(h).toContain('Glow (imported)');
+    expect(h).toMatch(/data-fx-imported="glow"[^]*Remove/);
+  });
+
+  it('a locked object: heading, note, a summary and the box; no disabled fields', () => {
+    const h = render(obj('locked'));
+    expect(h).toContain('data-locked-note');
+    expect(h).toContain('data-locked-summary');
+    expect(h).not.toMatch(/disabled=""/);
+    expect([...h.matchAll(/<input/g)].length).toBe(4);
+    // Off: 0.15.0's disabled fieldsets.
+    expect(render(obj('locked'), ON)).toMatch(/disabled=""/);
   });
 });
