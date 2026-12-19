@@ -19,7 +19,8 @@ import {
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { CropControl } from './CropControl.tsx';
 import { change, redo, setTextRange, stopInlineEditing, undo, useEditor } from './editorStore.ts';
-import { useEditorTools } from './editorTools.ts';
+import { useEditorOptions, useEditorTools } from './editorTools.ts';
+import { SliderField } from './SliderField.tsx';
 import { composing, historyKey } from './editorKeys.ts';
 import { restoreFieldSelection } from './fieldSelection.ts';
 import { GroupNote, LockedNote, SelectionBox } from './GroupPanel.tsx';
@@ -407,6 +408,7 @@ const ALIGNS: readonly [AlignTo, string, string][] = [
 function BoxSection(ctx: ObjectSectionContext) {
   const { o, liveLocked, marks, set } = ctx;
   const shapes = useEditorTools().shapes;
+  const options = useEditorOptions();
   const { area, place } = useSelectionPlacement(ctx);
   return (
     <section>
@@ -432,6 +434,7 @@ function BoxSection(ctx: ObjectSectionContext) {
         o={o}
         readOnly={liveLocked}
         onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
+        rotationSlider={options.sliders ? <RotationField {...ctx} /> : undefined}
       />
       {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
       {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
@@ -439,7 +442,47 @@ function BoxSection(ctx: ObjectSectionContext) {
   );
 }
 
-function OpacitySection({ o, readOnly, set }: ObjectSectionContext) {
+/** ed1 EO-1: the rotation as a slider field (−180..180 on the slider; the field takes any value, as 0.15.0). */
+export function RotationField({ o, slideId, liveLocked, set }: ObjectSectionContext) {
+  return (
+    <SliderField
+      id={o.id}
+      slideId={slideId}
+      label="Rotation"
+      value={o.box.rotation ?? 0}
+      sliderMin={-180}
+      sliderMax={180}
+      suffix="°"
+      disabled={liveLocked}
+      undoKey={`box:${o.id}:rotation`}
+      write={(rotation, key) => set((x) => ({ ...x, box: { ...x.box, rotation } }), key, 'box')}
+    />
+  );
+}
+
+/** ed1 EO-1: the opacity as a slider field (0..100 %). */
+export function OpacityField({ o, slideId, readOnly, set }: ObjectSectionContext) {
+  return (
+    <SliderField
+      id={o.id}
+      slideId={slideId}
+      label="Opacity"
+      value={Math.round(o.opacity * 100)}
+      min={0}
+      max={100}
+      sliderMin={0}
+      sliderMax={100}
+      suffix="%"
+      disabled={readOnly}
+      undoKey={`opacity:${o.id}`}
+      write={(pct, key) => set((x) => ({ ...x, opacity: Math.max(0, Math.min(1, pct / 100)) }), key)}
+    />
+  );
+}
+
+function OpacitySection(ctx: ObjectSectionContext) {
+  const { o, readOnly, set } = ctx;
+  if (useEditorOptions().sliders) return <OpacityField {...ctx} />;
   return (
     <NumberField
       label="Opacity"
@@ -491,8 +534,9 @@ function TextStyleSection(ctx: ObjectSectionContext) {
 }
 
 /** A picture: its media, fit, corner radius and crop, and 'Replace'. */
-function PictureSection({ o: obj, readOnly, set }: ObjectSectionContext) {
+function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'image' }>;
+  const sliders = useEditorOptions().sliders;
   const media = useLibrary((s) => s.data.media);
   const [picking, setPicking] = useState(false);
   // A picture cut to a geometry (design/27 §3.1 `ImageObject.mask`: a preset, freeform paths or a geometry
@@ -516,7 +560,21 @@ function PictureSection({ o: obj, readOnly, set }: ObjectSectionContext) {
         disabled={readOnly}
         onChange={(fit) => set((x) => ({ ...x, fit }) as SlideObject)}
       />
-      {!masked && (
+      {!masked && sliders && (
+        <SliderField
+          id={o.id}
+          slideId={slideId}
+          label="Corner radius"
+          value={o.radius}
+          min={0}
+          sliderMin={0}
+          sliderMax={200}
+          disabled={readOnly}
+          undoKey={`image:${o.id}:radius`}
+          write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+        />
+      )}
+      {!masked && !sliders && (
         <NumberField
           label="Corner radius"
           value={o.radius}
@@ -557,10 +615,11 @@ function SlideOpsSection({ o, readOnly }: ObjectSectionContext) {
 }
 
 /** A shape: its geometry, fill, outline, line style, shadow and corner radius (ObjectShapeFields.tsx). */
-function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
+function ShapeSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'shape' }>;
   // Track S: the geometry is editable (Change shape, Adjust) instead of read-only (§3.2).
   const shapes = useEditorTools().shapes;
+  const sliders = useEditorOptions().sliders;
   return (
     <fieldset className="col" disabled={readOnly} style={{ ...SECTION, gap: 10 }}>
       <h4>Shape</h4>
@@ -581,14 +640,33 @@ function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
               ariaLabel="Stroke color"
               onChange={(color) => set((x) => ({ ...x, stroke: { ...o.stroke!, color } }) as SlideObject)}
             />
-            <NumberField
-              value={o.stroke.width}
-              min={0}
-              disabled={readOnly}
-              onChange={(width) => set((x) => ({ ...x, stroke: { ...o.stroke!, width } }) as SlideObject)}
-              suffix="px"
-              width={54}
-            />
+            {sliders ? (
+              <SliderField
+                id={o.id}
+                slideId={slideId}
+                name="Stroke width"
+                value={o.stroke.width}
+                min={0}
+                sliderMin={0}
+                sliderMax={48}
+                suffix="px"
+                width={54}
+                disabled={readOnly}
+                undoKey={`shape:${o.id}:strokeWidth`}
+                write={(width, key) =>
+                  set((x) => ({ ...x, stroke: { ...(x as typeof o).stroke!, width } }) as SlideObject, key)
+                }
+              />
+            ) : (
+              <NumberField
+                value={o.stroke.width}
+                min={0}
+                disabled={readOnly}
+                onChange={(width) => set((x) => ({ ...x, stroke: { ...o.stroke!, width } }) as SlideObject)}
+                suffix="px"
+                width={54}
+              />
+            )}
             <button
               type="button"
               className="small prop-toggle-btn"
@@ -624,7 +702,21 @@ function ShapeSection({ o: obj, readOnly, set }: ObjectSectionContext) {
       {o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} />}
       {/* Track E: with EFFECTS_EDIT_ON the Effects section's Shadow row stands in for the toggle (§3.3). */}
       <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} />
-      {o.shape === 'rect' && !o.geom && (
+      {o.shape === 'rect' && !o.geom && sliders && (
+        <SliderField
+          id={o.id}
+          slideId={slideId}
+          label="Corner radius"
+          value={o.radius}
+          min={0}
+          sliderMin={0}
+          sliderMax={200}
+          disabled={readOnly}
+          undoKey={`shape:${o.id}:radius`}
+          write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
+        />
+      )}
+      {o.shape === 'rect' && !o.geom && !sliders && (
         <div className="row" style={{ alignItems: 'flex-end', gap: 8 }}>
           <input
             type="range"

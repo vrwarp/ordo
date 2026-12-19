@@ -34,8 +34,8 @@ import {
 import { setEditorUi, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { InsertPopover } from './InsertPopover.tsx';
-import { gestureKey } from './history.ts';
-import { createFrameWriter, everyMs, lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
+import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
+import { createSliderWriter } from './sliderWriter.ts';
 import type { ObjectBarContext } from './objectBars.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import type { InsertBackground } from './ops/insert.ts';
@@ -238,47 +238,11 @@ function InnerShadowRow({ o, disabled, set }: RowProps) {
 
 // ---- level 2: sliders through the frame writer -----------------------------------------------------------------
 
-/** Pointer drags of every Options slider, numbered: a drag's writes share one undo key (`gestureKey`). */
-let gestures = 0;
-
 /**
- * A slider's writer: one write per frame (or per 100 ms for pixel-heavy edits, `heavy`) plus one on release
- * (`flush`), each through `lockedWrite`; the lock engaging drops a pending value. A value pushed for one object is
- * never written to another: it carries the object's id and is dropped unless `currentId()` is still that id when it
- * is written. `write` gets the undo key: `undoKey` for keys pressed (they merge within 800 ms), and between `begin`
- * (pointer down) and `end` (pointer up, cancel or blur) the drag's own `gestureKey(undoKey, n)`, so a drag is one
- * undo step however long it rests and the next drag is its own (deepen E).
+ * The Options sliders' writer: `createSliderWriter` (sliderWriter.ts, ed1 EO-1 shares it with the panel's
+ * slider fields), under its 0.15.0 name.
  */
-export function createFxWriter(
-  currentId: () => string,
-  write: (v: number, key: string | undefined) => void,
-  opts: { heavy?: boolean; schedule?: (fn: () => void) => () => void; undoKey?: string } = {},
-) {
-  const w = createFrameWriter<{ id: string; v: number; key: string | undefined }>(
-    (p) => {
-      if (p.id === currentId()) write(p.v, p.key);
-    },
-    { schedule: opts.schedule ?? (opts.heavy ? everyMs(100) : undefined) },
-  );
-  let gesture: number | undefined;
-  const keyNow = () =>
-    opts.undoKey === undefined || gesture === undefined ? opts.undoKey : gestureKey(opts.undoKey, gesture);
-  return {
-    /** A pointer drag starts: its writes are one undo step. */
-    begin: () => {
-      gesture = ++gestures;
-    },
-    push: (v: number) => w.push({ id: currentId(), v, key: keyNow() }),
-    flush: () => w.flush(),
-    /** The drag ends: what is pending is written (under the drag's key), and later keys pressed merge as keys. */
-    end: () => {
-      w.flush();
-      gesture = undefined;
-    },
-    cancel: () => w.cancel(),
-    dispose: () => w.dispose(),
-  };
-}
+export const createFxWriter = createSliderWriter;
 
 /** `createFxWriter` for a slider of `o`; the pending value is also dropped when the object or slide changes. */
 function useFxWriter(
