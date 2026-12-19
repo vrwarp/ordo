@@ -23,6 +23,11 @@ export interface ChartHost {
   readonly dash: Readonly<Record<LineDash, readonly number[]>>;
   /** `chartLive` (live.ts): whether the drawer draws this chart. */
   readonly live: (d: ChartData) => boolean;
+  /**
+   * 0.18 ET6 (`PROGRESS_LOOK_ON`, `@ordo/domain/progressLook.ts`): whether the shape's own `shadow` is drawn under the
+   * chart's marks. Absent or false: not drawn, as 0.15.0.
+   */
+  readonly shadow?: boolean;
 }
 
 function fontOf(h: ChartHost, d: ChartData, style: number, env: FontEnv): string {
@@ -123,6 +128,14 @@ export function drawChartWith(
   ctx.translate(box.x * s, box.y * s);
   ctx.scale(s, s);
   ctx.globalAlpha *= opacity;
+  // 0.18 ET6: the shape's shadow under every mark (device px: a canvas shadow is not transformed); reset by restore.
+  const sh = h.shadow ? o.shadow : undefined;
+  if (sh && sh.color.a > 0) {
+    ctx.shadowColor = h.rgbaCss(sh.color);
+    ctx.shadowBlur = h.num(sh.blur, 0, 1000, 0) * s;
+    ctx.shadowOffsetX = h.num(sh.dx, -1000, 1000, 0) * s;
+    ctx.shadowOffsetY = h.num(sh.dy, -1000, 1000, 0) * s;
+  }
   for (const m of marks) {
     if (m.k !== 'text') {
       paint(h, ctx, d, m);

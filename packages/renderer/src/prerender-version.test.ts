@@ -329,7 +329,15 @@ const RECORDED = {
   // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
   // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
   // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
-  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
+  // 0.16.0 track ET6 (roadmap 0.18 progress look; PRERENDER_VERSION unchanged), recorded on its branch (d/ed2):
+  // chart/draw.ts draws a chart shape's own `shadow` under its marks behind PROGRESS_LOOK_ON (`@ordo/domain/
+  // progressLook.ts`, now digested; chart/index.ts passes it as the host's `shadow`), and chart/reach.ts grows a
+  // shadowed chart's reach by the offset and 1.5 x the blur. Only a chart shape with `shadow` draws differently; no
+  // released build wrote one (0.15.0's editor never set a chart's shadow). With the switch on such a shape's drawn
+  // part carries `chartShadow: 1` (domain `drawnPart`, hub `sigMarks`), so a picture drawn without the shadow never
+  // matches its key; off, the drawer's calls are those of a chart without a shadow (chart/draw.test.ts). The
+  // integrator records the merged digest.
+  digest: '869cc423c83debc03fd33466cb1b3083e98716af4822a40e02733a7279c5d6d3',
 };
 
 /** The source without comments and layout. */

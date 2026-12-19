@@ -30,6 +30,7 @@ import {
 } from '@ordo/domain';
 import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
 import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import type { Logger } from 'pino';
@@ -90,10 +91,21 @@ export type KeysOptions = {
   charts?: boolean;
   adjWide?: boolean;
   warpOutline?: boolean;
+  /**
+   * 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`); in the sig while off, passed to the
+   * pool's key task; a chart with a shadow carries the `chartShadow` mark in its sig. Injected by tests only.
+   */
+  progressLook?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
-type DrawSwitches = { wordart?: boolean; charts?: boolean; adjWide?: boolean; warpOutline?: boolean };
+type DrawSwitches = {
+  wordart?: boolean;
+  charts?: boolean;
+  adjWide?: boolean;
+  warpOutline?: boolean;
+  progressLook?: boolean;
+};
 
 /**
  * The marks 0.15.0's drawn-part switches put on a slide's drawn part (`drawnPart`: `chartDraw` for a chart, `adjDraw`
@@ -108,12 +120,15 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const charts = sw.charts ?? CHART_ON;
   const adjWide = sw.adjWide ?? ADJ_WIDE_ON;
   const warpOutline = wordart && (sw.warpOutline ?? WARP_OUTLINE_ON);
+  const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
   if (!charts && !adjWide && !warpOutline) return {};
   const pre = slide.prerender;
   if (pre?.file) return { drawn: ['file'] };
   const marks = new Set<string>();
-  for (const o of drawnPart(slide, pre?.live ?? [], { wordart, charts, adjWide, warpOutline }).objects)
-    for (const k of ['adjDraw', 'chartDraw', 'warpDraw'] as const) if (o[k] !== undefined) marks.add(k);
+  for (const o of drawnPart(slide, pre?.live ?? [], { wordart, charts, adjWide, warpOutline, progressLook })
+    .objects)
+    for (const k of ['adjDraw', 'chartDraw', 'chartShadow', 'warpDraw'] as const)
+      if (o[k] !== undefined) marks.add(k);
   return marks.size ? { drawn: [...marks].sort() } : {};
 }
 
@@ -295,6 +310,7 @@ export class PrerenderKeys {
       charts: off.charts ?? true,
       adjWide: off.adjWide ?? true,
       warpOutline: off.warpOutline === true,
+      progressLook: off.progressLook ?? true,
     });
     const sig = createHash('sha256')
       .update(
@@ -329,6 +345,7 @@ export class PrerenderKeys {
     charts?: false;
     adjWide?: false;
     warpOutline?: true;
+    progressLook?: false;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -336,6 +353,7 @@ export class PrerenderKeys {
       ...((this.opts.charts ?? CHART_ON) ? {} : { charts: false as const }),
       ...((this.opts.adjWide ?? ADJ_WIDE_ON) ? {} : { adjWide: false as const }),
       ...((this.opts.warpOutline ?? WARP_OUTLINE_ON) ? { warpOutline: true as const } : {}),
+      ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
     };
   }
 

@@ -169,6 +169,8 @@ export type PrerenderKeysTaskInput = {
   charts?: false;
   adjWide?: false;
   warpOutline?: true;
+  /** 0.18 ET6: false keys a chart without its own shadow (`PROGRESS_LOOK_ON` off). Absent: the build's. */
+  progressLook?: false;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -213,6 +215,7 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.charts === false ? { charts: false } : {}),
         ...(input.adjWide === false ? { adjWide: false } : {}),
         ...(input.warpOutline === true ? { warpOutline: true } : {}),
+        ...(input.progressLook === false ? { progressLook: false } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });

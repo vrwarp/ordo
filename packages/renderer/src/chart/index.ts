@@ -1,4 +1,5 @@
 import { rgbaCss, type ShapeObject } from '@ordo/domain';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { num } from '../clamp.ts';
 import type { Ctx2D } from '../ctx.ts';
 import { DASH_PATTERNS } from '../geom/outline.ts';
@@ -21,7 +22,7 @@ export { chartLive } from './live.ts';
 export { chartReach } from './reach.ts';
 
 /** The drawer's host (`draw.ts` `ChartHost`): this chunk's readers, dash patterns and `chartLive`. */
-const HOST: ChartHost = { rgbaCss, num, dash: DASH_PATTERNS, live: chartLive };
+const HOST: ChartHost = { rgbaCss, num, dash: DASH_PATTERNS, live: chartLive, shadow: PROGRESS_LOOK_ON };
 
 /**
  * Draws a clamped chart shape; false (nothing drawn) when ordo does not draw this chart, and the shape draws its
@@ -32,4 +33,8 @@ export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = curre
   return drawChartWith(HOST, ctx, o, scale, env);
 }
 
-registerShapeDrawer('chart', (ctx, o, scale) => drawChart(ctx, o, scale), chartReach);
+registerShapeDrawer(
+  'chart',
+  (ctx, o, scale) => drawChart(ctx, o, scale),
+  (ctx, o) => chartReach(ctx, o),
+);
