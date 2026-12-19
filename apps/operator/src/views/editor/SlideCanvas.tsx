@@ -2,6 +2,7 @@ import { fileUrl } from '@ordo/client';
 import {
   type Box,
   GEOM_FILE_MAX_BYTES,
+  isBackdrop,
   isGeomFileRef,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
@@ -86,13 +87,29 @@ import {
   typeText,
 } from './actions.ts';
 import { updateObject } from './ops.ts';
-import { boxFromCorner, clickSelection, groupBox, groupMembers, isLocked, keepsAspect } from './ops/group.ts';
+import {
+  boxFromCorner,
+  clickSelection,
+  groupBox,
+  groupMembers,
+  groupOutline,
+  isLocked,
+  keepsAspect,
+  releaseSelection,
+} from './ops/group.ts';
 import { rangeOfCells } from './ops/table.ts';
 import { selectionStyle } from './ops/text.ts';
 import { useOriginalOver } from './original.ts';
 import { snapBox } from './snapping.ts';
 import { TableCanvasOverlay } from './TableCanvasOverlay.tsx';
 import { markTableKitLoaded, tableKitLoaded } from './tableKitState.ts';
+import {
+  backgroundPress,
+  type MarqueeDrag,
+  marqueeBox,
+  marqueeRectAttrs,
+  marqueeRelease,
+} from './marquee.ts';
 import { flatWhileEditing, TEXT_MARGIN, textDensity, textRasterKey } from './textRaster.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { floatingBarSpot, objectToolsSpot, rotaterAngle } from './touchGeometry.ts';
@@ -570,7 +587,7 @@ export function drawLockBadge(ctx: CanvasRenderingContext2D, w: number, size: nu
 type NodeHandlers = {
   press: (o: SlideObject, e: Konva.KonvaEventObject<Event>, kind: 'pointer' | 'mouse' | 'tap') => void;
   pressMove: (e: Konva.KonvaEventObject<Event>) => void;
-  pressEnd: () => void;
+  pressEnd: (e?: Konva.KonvaEventObject<Event>) => void;
   dragStart: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>) => void;
   dragMove: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>, others: Box[]) => void;
   dragEnd: (o: SlideObject, e: Konva.KonvaEventObject<DragEvent>) => void;
@@ -669,6 +686,8 @@ function ObjectNode(props: {
   onEditText?: () => void;
   onStartInlineEdit?: (id: string, range?: CanvasTextSelection, cell?: number) => void;
   isEditingInline?: boolean;
+  /** 0.18 ES1: the slide's backdrop while a press on it starts a box select: not dragged itself. */
+  marqueeFrom?: boolean;
   registerNode: (id: string, n: Konva.Shape | null) => void;
 }) {
   const { o, tick, on } = props;
@@ -729,7 +748,7 @@ function ObjectNode(props: {
       offsetX={b.w / 2}
       offsetY={b.h / 2}
       rotation={b.rotation ?? 0}
-      draggable={!props.readOnly && !props.isEditingInline}
+      draggable={!props.readOnly && !props.isEditingInline && !props.marqueeFrom}
       perfectDrawEnabled={false}
       sceneFunc={(context) => {
         const ctx = context._context as CanvasRenderingContext2D;
@@ -1088,8 +1107,17 @@ export function SlideCanvas(props: {
   useEffect(() => {
     if (drawn.objects.some(isTable)) void loadTableKit();
   }, [drawn.objects]);
+  // 0.18 ES4 (`GROUP_SCALE_ON`): a whole group (2+ members of one group) resizes from its corners only, keeping
+  // its aspect, and its content scales with it; a temporary multi-selection keeps 0.15.0's free resize.
+  const groupScale = useEditorTools().groupScale;
+  const wholeGroup =
+    groupScale &&
+    selected.length > 1 &&
+    selected[0]!.origin?.group !== undefined &&
+    selected.every((o) => o.origin?.group === selected[0]!.origin?.group) &&
+    groupMembers({ objects: drawn.objects }, selected[0]!.id).length === selected.length;
   // A locked art picture alone keeps its aspect: corner anchors only.
-  const aspect = selected.length === 1 && keepsAspect(selected[0]!);
+  const aspect = (selected.length === 1 && keepsAspect(selected[0]!)) || wholeGroup;
   // Past the slide's drawing budget, stored geometries draw as their legacy shapes and effects are left out,
   // as on the outputs (worked out again when a geometry file arrives: `tick`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick changes when a geometry file is read
@@ -1128,10 +1156,38 @@ export function SlideCanvas(props: {
     const st = useEditor.getState();
     return st.objectIds.length > 1 && st.objectIds.includes(id);
   };
+  // 0.18 ES3 (`GROUP_INSIDE_ON`): the press a release may narrow to one member (click again, `releaseSelection`).
+  const groupInside = useEditorTools().groupInside;
+  const release = useRef<
+    | { id: string; before: string[]; x: number; y: number; alt: boolean; shift: boolean; moved: boolean }
+    | undefined
+  >(undefined);
   const on: NodeHandlers = {
     press(o, e, kind) {
       const ev = e.evt as MouseEvent;
       const mods = { alt: !!ev.altKey, shift: !!ev.shiftKey };
+      // 0.18 ES1: a press on the slide's backdrop object starts a box select, as empty space does.
+      if (marqueeOn && isBackdrop(o) && !mods.alt && !useEditor.getState().objectIds.includes(o.id)) {
+        const touchPress = kind === 'pointer' && (e.evt as PointerEvent).pointerType === 'touch';
+        if (kind === 'mouse' || touchPress)
+          pressEmpty(e as Konva.KonvaEventObject<MouseEvent>, touchPress, () => selectObjects([o.id], o.id));
+        return;
+      }
+      if (kind === 'pointer') {
+        const pe = e.evt as PointerEvent;
+        release.current =
+          groupInside && pe.button === 0
+            ? {
+                id: o.id,
+                before: [...useEditor.getState().objectIds],
+                x: pe.clientX,
+                y: pe.clientY,
+                alt: mods.alt,
+                shift: mods.shift,
+                moved: false,
+              }
+            : undefined;
+      }
       // Shift toggles, so it acts once per press: on its pointer event (a mouse press fires mousedown too).
       if (mods.shift && kind !== 'pointer') return;
       const st = useEditor.getState();
@@ -1188,10 +1244,21 @@ export function SlideCanvas(props: {
       const p = press.current;
       const pe = e.evt as PointerEvent;
       if (p && Math.hypot(pe.clientX - p.x, pe.clientY - p.y) > 10) endPress();
+      const r = release.current;
+      if (r && Math.hypot(pe.clientX - r.x, pe.clientY - r.y) > (pe.pointerType === 'touch' ? 10 : 4))
+        r.moved = true;
     },
-    pressEnd: endPress,
+    pressEnd(e) {
+      endPress();
+      const r = release.current;
+      release.current = undefined;
+      if (!r || e?.type === 'pointercancel') return;
+      const sel = releaseSelection({ objects: drawn.objects }, { ids: r.before }, r.id, r);
+      if (sel) selectObjects(sel.ids, sel.primary);
+    },
     dragStart(o) {
       endPress();
+      if (release.current) release.current.moved = true;
       if (!inGroup(o.id)) return;
       const d = drag.current;
       if (d && nodes.current.get(d.leader)?.isDragging()) return;
@@ -1339,8 +1406,10 @@ export function SlideCanvas(props: {
   const inlineEditingCell = useEditor((s) => s.inlineEditingCell);
   const selectedCell = useEditor((s) => s.cell);
   const selectedCellRange = useEditor((s) => s.cellRange);
+  const tableHandles = useEditorTools().tableHandles;
   const selectedTable =
-    !coarse &&
+    // 0.18 ET2 (`TABLE_HANDLES_ON`): the handles show under a finger too.
+    (!coarse || tableHandles) &&
     !props.readOnly &&
     !inlineEditingId &&
     selected.length === 1 &&
@@ -1420,6 +1489,95 @@ export function SlideCanvas(props: {
     [drawn.objects],
   );
   const stageContainerRef = useRef<HTMLDivElement>(null);
+  // 0.18 ES1 (`MARQUEE_ON`): a press on empty space starts a box select (marquee.ts); off, it clears.
+  const marqueeOn = useEditorTools().marquee;
+  const [marquee, setMarquee] = useState<MarqueeDrag | undefined>(undefined);
+  const marqueeRef = useRef<{ drag: MarqueeDrag; stop: () => void } | undefined>(undefined);
+  useEffect(() => () => marqueeRef.current?.stop(), []);
+  const pressEmpty = (
+    e: Konva.KonvaEventObject<MouseEvent | TouchEvent>,
+    touch: boolean,
+    // A press on the slide's backdrop object (`isBackdrop`) starts a box select too; without a drag it selects
+    // the backdrop as a click always did.
+    backdrop?: () => void,
+  ) => {
+    if (!backdrop && e.target !== e.target.getStage() && e.target.name() !== 'bg') return;
+    const touches = touch ? ((e.evt as TouchEvent).touches?.length ?? 1) : 1;
+    if (marqueeRef.current) {
+      // A second finger (pinch) cancels the box select.
+      marqueeRef.current.stop();
+      return;
+    }
+    const ev = e.evt as MouseEvent;
+    if (!touch && ev.button !== 0) return void selectObject(undefined);
+    const what = backgroundPress(marqueeOn, {
+      inlineEditing: !!useEditor.getState().inlineEditingId,
+      touches,
+    });
+    const pos = e.target.getStage()?.getPointerPosition();
+    if (what === 'clear' || !pos) return void (backdrop ? backdrop() : selectObject(undefined));
+    const host = stageContainerRef.current;
+    const at = (cx: number, cy: number) => {
+      const r = host?.getBoundingClientRect();
+      return r ? { x: cx - r.left, y: cy - r.top } : pos;
+    };
+    const drag: MarqueeDrag = { start: pos, now: pos, touch, shift: !touch && !!ev.shiftKey };
+    const move = (x: number, y: number) => {
+      const m = marqueeRef.current;
+      if (!m) return;
+      m.drag = { ...m.drag, now: at(x, y) };
+      setMarquee(marqueeBox(m.drag, scale) ? m.drag : undefined);
+    };
+    const onMove = (ev: PointerEvent) => move(ev.clientX, ev.clientY);
+    const onTouchMove = (ev: TouchEvent) => {
+      if (ev.touches.length > 1) return stop();
+      const t = ev.touches[0];
+      if (t) move(t.clientX, t.clientY);
+    };
+    const onUp = () => {
+      const m = marqueeRef.current;
+      stop();
+      if (!m) return;
+      const st = useEditor.getState();
+      const out = marqueeRelease(
+        drawn.objects,
+        m.drag,
+        scale,
+        { ids: st.objectIds, primary: st.objectId },
+        drawnBox,
+      );
+      if (out === 'clear' && backdrop) backdrop();
+      else if (out === 'clear') selectObject(undefined);
+      else if (out !== 'keep') {
+        if (out.select) selectObjects(out.select.ids, out.select.primary);
+        else selectObject(undefined);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') stop();
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onUp);
+      window.removeEventListener('keydown', onKey, true);
+      marqueeRef.current = undefined;
+      setMarquee(undefined);
+    };
+    marqueeRef.current = { drag, stop };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('touchmove', onTouchMove);
+    window.addEventListener('touchend', onUp);
+    window.addEventListener('keydown', onKey, true);
+  };
+  const marqueeShown = marquee ? marqueeBox(marquee, scale) : undefined;
+  // 0.18 ES3: a member selected alone shows its group's box dashed (hidden while it is dragged or resized).
+  const outline =
+    groupInside && !liveBox && !props.readOnly
+      ? groupOutline({ objects: drawn.objects }, objectIds, drawnBox)
+      : undefined;
   return (
     <div
       ref={box}
@@ -1436,12 +1594,8 @@ export function SlideCanvas(props: {
           width={size.w}
           height={size.h}
           style={{ background: '#000', boxShadow: '0 0 0 1px #333' }}
-          onMouseDown={(e) => {
-            if (e.target === e.target.getStage() || e.target.name() === 'bg') selectObject(undefined);
-          }}
-          onTouchStart={(e) => {
-            if (e.target === e.target.getStage() || e.target.name() === 'bg') selectObject(undefined);
-          }}
+          onMouseDown={(e) => pressEmpty(e, false)}
+          onTouchStart={(e) => pressEmpty(e, true)}
         >
           <Layer scaleX={scale} scaleY={scale} listening={false}>
             <Shape name="bg" sceneFunc={drawBackground} />
@@ -1470,6 +1624,7 @@ export function SlideCanvas(props: {
                   badge={22 / scale}
                   on={on}
                   isEditingInline={isInline}
+                  marqueeFrom={marqueeOn && isBackdrop(o) && !objectIds.includes(o.id)}
                   onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
                   onEditText={
                     (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
@@ -1533,7 +1688,7 @@ export function SlideCanvas(props: {
                   });
                 }
                 t.nodes(t.nodes());
-                transformSelection(from, to);
+                transformSelection(from, to, { scaleContent: wholeGroup });
               }}
               onTransform={overlayFollow}
               rotationSnaps={[0, 90, 180, 270]}
@@ -1548,6 +1703,30 @@ export function SlideCanvas(props: {
             />
             {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
             <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
+            {outline && (
+              <Rect
+                name="group-outline"
+                x={outline.x}
+                y={outline.y}
+                width={outline.w}
+                height={outline.h}
+                stroke="#3b82f6"
+                strokeWidth={1 / scale}
+                dash={[6 / scale, 4 / scale]}
+                listening={false}
+              />
+            )}
+            {marqueeShown && (
+              <Rect
+                name="marquee"
+                {...marqueeRectAttrs(marqueeShown)}
+                stroke="#3b82f6"
+                strokeWidth={1 / scale}
+                dash={[6 / scale, 4 / scale]}
+                fill="rgba(59,130,246,0.08)"
+                listening={false}
+              />
+            )}
           </Layer>
           <TextEditingOverlay
             objects={drawn.objects}
@@ -1583,6 +1762,8 @@ export function SlideCanvas(props: {
             scale={scale}
             cellRange={selectedCellRange}
             liveBox={liveBox ?? undefined}
+            handles={tableHandles}
+            coarse={coarse}
           />
         )}
         {!props.hasExternalTextEditor && backing && (

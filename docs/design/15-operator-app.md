@@ -746,6 +746,51 @@ compares on and off without a second build.
 | `HELLO_PACING_ON`       | hub `hello-pacing.ts` (`ws.ts`)                                     | RB    | on      | every hello's state sent in its own turn                             |
 | `BENCH_PAGE_ON`         | hub `benchPage.ts`                                                  | RB    | **off** | (off is the draft's value) no bench route, no bench assets served    |
 
+### 0.16.0 editor switches (roadmap 0.18: tables, charts, selection, grouping)
+
+The same rules as the 0.15.0 switches: each a compile-time constant read as an injected default, tested both ways;
+with every one off the editor is 0.15.0's. The operator ones are in `views/editor/editorTools018.ts` (fields of
+`EditorTools`, `toolsOf`); `PROGRESS_LOOK_ON` changes pixels, so it is in `@ordo/domain` and the hub's key rows follow it
+(`chartShadow` in `sigMarks`, ADR 0006 compat row).
+
+| switch                   | where                                    | value | off (0.15.0)                                                  |
+| ------------------------ | ---------------------------------------- | ----- | ------------------------------------------------------------- |
+| `MARQUEE_ON`             | operator `views/editor/editorTools018.ts` | on    | a press on empty space only clears the selection              |
+| `SELECT_ALL_ON`          | operator `views/editor/editorTools018.ts` | on    | Ctrl/Cmd+A does nothing on the canvas                         |
+| `GROUP_CMD_ON`           | operator `views/editor/editorTools018.ts` | on    | no Group command; 0.15.0 group wording                        |
+| `GROUP_INSIDE_ON`        | operator `views/editor/editorTools018.ts` | on    | no click-again, Escape clears, no dashed group outline        |
+| `GROUP_SCALE_ON`         | operator `views/editor/editorTools018.ts` | on    | a group's resize scales boxes only, side handles shown        |
+| `TABLE_MENUS_ON`         | operator `views/editor/editorTools018.ts` | on    | Rows & columns menu; Split and Distribute always shown        |
+| `TABLE_HANDLES_ON`       | operator `views/editor/editorTools018.ts` | on    | `⠿` rails, mouse only                                         |
+| `TABLE_TAB_ROW_ON`       | operator `views/editor/editorTools018.ts` | on    | Tab past the last selected cell leaves the canvas             |
+| `TABLE_PANEL_ON`         | operator `views/editor/editorTools018.ts` | on    | 0.15.0 Table section                                          |
+| `CHART_DOCK_ON`          | operator `views/editor/editorTools018.ts` | on    | the chart data floats over the canvas (full sheet on touch)   |
+| `PROGRESS_CHART_ONLY_ON` | operator `views/editor/editorTools018.ts` | on    | both Progress paths in Insert (shape bar and chart)           |
+| `PROGRESS_LOOK_ON`       | domain `progressLook.ts`                 | on    | a chart shape's own shadow is not drawn                       |
+
+- **Selection** (`MARQUEE_ON`, `SELECT_ALL_ON`): a drag from empty space (the slide's backdrop counts as empty) draws a
+  dashed box; the release selects every object wholly inside it (`marqueeSelection`: drawn bounds, a table at its grown
+  height; a group only when all of it is inside; a locked object alone and the backdrop are skipped); Shift adds. A
+  press without a drag clears, as before; a second finger or Escape cancels. Under a finger the same one-finger drag
+  (10 px threshold): the canvas never scrolls (`overflow: hidden; touch-action: none`), so nothing clashes; a drag that
+  starts on an object still moves it. Ctrl/Cmd+A on the canvas selects all (`selectAllIds`, same skip rules); in a
+  field it is the field's.
+- **Group** (`GROUP_CMD_ON`): Group on the floating bar, the multi-selection's right-click menu and the More menu, and
+  Ctrl/Cmd+G, for two units or more (a unit: a group or a single object); Ctrl/Cmd+Shift+G ungroups a whole group or
+  takes a member selected alone out of it. Stored flat as imported groups are: one fresh `origin.group` number on every
+  member (`src: 'ordo'` for an object with no origin; an imported origin keeps its shapeId, ph and role), the members
+  gathered into one block at the topmost member's place. No schema change. The panel reads "Group of N" (with "(from
+  PowerPoint)" when every member is imported), "N objects selected" for a temporary multi-selection, and "Inside a
+  group of N" for a member selected alone.
+- **Inside a group** (`GROUP_INSIDE_ON`): a click on a member of the selected group (no drag, no modifier) selects that
+  member alone; a double-click on a text member types into it (the first click narrows, the double-click edits);
+  Escape goes up a level (member to group, group to nothing); a member selected alone shows its group's box dashed.
+- **Group resize** (`GROUP_SCALE_ON`): a whole group resizes from its corners only, keeping its aspect, and its
+  content scales with it (`ops/groupScale.ts`: font sizes to 1 px and never below 12 px, insets, outline and stroke
+  widths, shadows, glows, soft edges, radii, table cell text and lines, chart texts and lines; imported groups too,
+  owner 2026-12-19). A temporary multi-selection keeps the free resize of boxes only. The panel's W/H fields on a
+  group still scale boxes only (named follow-up).
+
 ### Shapes, lines and the progress bar (0.15.0, track S)
 
 _`Shape`, `Line/Arrow` and `Progress` open galleries of the Insert surface; a shape's geometry is edited in place
@@ -790,7 +835,9 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   landed (Enter: at its end); while a cell is edited, Tab and Shift+Tab go to the next or previous cell in
   reading order (its text selected), and Tab in the last cell adds a row (`insertRow`, the last row's look, one
   undo step), as PowerPoint does. With a cell only selected (not edited), Tab and Shift+Tab select the next or
-  previous cell and add no row, and the arrow keys select the cell beside it as drawn (`cellBeside`: past a
+  previous cell and add no row (0.16.0, `TABLE_TAB_ROW_ON`: Tab in the last selected cell adds a row as typing does,
+  one undo step, and selects its first cell; Shift+Tab, a range, a locked or read-only table keep the rule below),
+  and the arrow keys select the cell beside it as drawn (`cellBeside`: past a
   merged cell's span; a right-to-left table's left is its next column; at an edge the cell stays selected);
   Tab past the last or first cell, and Tab with the whole table selected, are not the table's, so focus
   leaves the canvas (review of r2b sub-wave 1). A press on the selected table before the table module has
@@ -824,8 +871,18 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   six row and column ops as buttons, all 44 px under a finger (`.ed-cell-format`;
   `e2e/ipad/table-targets.spec.ts`). On a tablet a tap on the selected table selects the cell, and a
   double-tap opens the panel on its text; the section's hint then reads 'Tap a cell, then double-tap to
-  type.' ('Click a cell to edit its text (double-click on the slide).' with a mouse). Not built: merging and splitting cells, borders, column widths,
-  table styles.
+  type.' ('Click a cell to edit its text (double-click on the slide).' with a mouse). Merging and unmerging cells,
+  borders and column widths are built (the bar, the right-click menu and the section); table styles are not.
+- **0.16.0 table tools** (`TABLE_MENUS_ON`, `TABLE_HANDLES_ON`, `TABLE_PANEL_ON`): one command model
+  (`tableCommands.ts`) serves the bar, the right-click menu, the handles and the section: Insert ▾ (row above/below,
+  column left/right as drawn) and Delete ▾ (the selected rows, columns, or the table; never the last row or column),
+  and Merge, Unmerge (a merged cell) and Distribute rows/columns (a selection over 2+ rows/columns) only when they
+  apply. The rails show column letters and row numbers (A, B, ... AA; 1, 2, ...); a click selects the row or column
+  (Shift extends) and opens its menu; they and the edge add buttons show under a finger too, 44 px, outside the table
+  box (touch does not drag to reorder). The section adds Rows and Columns steppers (+ adds at the end, − takes the
+  last away unless a merged cell reaches into it) and "Split cell…" with counts (`splitCellInto`: lines inserted inside
+  the cell, its row height and column width shared, crossing cells spanning over them; a merged cell into its own grid
+  is Unmerge).
 - **Rows follow the text on an edit** (sub-wave 1b, tables-form; `tableFit.ts`). An imported table stores
   LibreOffice's rows, fixed (`rowRule: 'fixed'`, design/27 §15 "The stored form"), so the drawer does not grow
   them; every op that commits a table change grows them instead, in the same undo step: an edit of a cell
@@ -883,6 +940,18 @@ charts, decorations and videos take none; picture glow is not in the schema. Tes
 `e2e/ipad/effects.spec.ts` (touch audit with Options open).
 
 ### Charts (0.15.0, track K)
+
+0.16.0 (`CHART_DOCK_ON`): the data grid is docked in the editor's centre column above the speaker notes, so the canvas
+pane shrinks and the slide refits above it; its toggle collapses it to one line and its top edge resizes it (120 px
+to 60% of the column), both remembered per viewer (localStorage, private mode tolerated); a narrow window gets a
+bottom sheet. 0.16.0 (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening, superseding the R3 "keep both entries"
+default): Progress is the chart only in Insert (the shape bar's entry is gone; bars already on slides are untouched);
+its tile asks Goal, Raised and Before numbers, and the chart's Raised label reads "$40,000 of $100,000" (the value in
+a prefix-escaped `#,##0` format and the goal in the one category's text joined by the label separator ' of ', fields
+0.15.0 draws the same way), the Goal track is outlined, and over a picture or video the chart takes a shadow, drawn by
+the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The Chart section of such a chart shows Prefix and
+Shadow.
+
 
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the

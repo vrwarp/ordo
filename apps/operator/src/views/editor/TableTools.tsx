@@ -23,8 +23,11 @@ import {
   setTableBandedRows,
   setTableHeaderRow,
   splitTableCell,
+  splitTableCellInto,
+  deleteTableLines,
   typeText,
 } from './actions.ts';
+import { useState } from 'react';
 import { composing, historyKey } from './editorKeys.ts';
 import { redo, selectCell, setTextRange, type TextTarget, undo, useEditor } from './editorStore.ts';
 import { barState, shortcutOf, togglePatch } from './FormatBar.tsx';
@@ -42,6 +45,8 @@ import {
 import { selectionStyle } from './ops/text.ts';
 import { TableBordersButton } from './TableBordersPopover.tsx';
 import { TextFloatingControls } from './TextControls.tsx';
+import { useEditorTools } from './editorTools.ts';
+import { runTableDelete, type TableCommands, tableCommands } from './tableCommands.ts';
 
 /*
  * A table's tools (design/15 "Table editing"): the floating bar's table bar (registered in objectBars.ts) and
@@ -123,10 +128,80 @@ function runRowCol(o: Table, op: RowColOp, cell: number | undefined): void {
   if (next !== undefined) selectCell(o.id, next);
 }
 
+/** The Insert ▾ and Delete ▾ menus of the table command model (0.18 ET1, `TABLE_MENUS_ON`). */
+export function TableInsertDeleteMenus({
+  o,
+  cmds,
+  cell,
+  off,
+}: {
+  o: Table;
+  cmds: TableCommands;
+  cell: number | undefined;
+  off: boolean;
+}) {
+  return (
+    <>
+      <Menu
+        label="Insert"
+        disabled={off}
+        items={cmds.insert.map((i) => ({
+          label: i.label,
+          disabled: !i.enabled,
+          onSelect: () => runRowCol(o, i.op, cell),
+        }))}
+      />
+      <Menu
+        label="Delete"
+        disabled={off}
+        items={cmds.remove.map((d) => ({
+          label: d.label,
+          danger: d.kind === 'table',
+          disabled: !d.enabled,
+          onSelect: () => runTableDelete(o, d),
+        }))}
+      />
+    </>
+  );
+}
+
+/** Merge / Unmerge / Distribute buttons, each only when it applies (0.18 ET1). */
+export function TableApplicableButtons({ o, cmds, off }: { o: Table; cmds: TableCommands; off: boolean }) {
+  const btn = (label: string, title: string, run: () => void) => (
+    <button
+      type="button"
+      className="small ghost"
+      disabled={off}
+      title={title}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={run}
+    >
+      {label}
+    </button>
+  );
+  const range = (r: TableCommands['distributeRows']) => (r === 'table' ? undefined : r);
+  return (
+    <>
+      {cmds.merge && btn('Merge', 'Merge selected cells', () => mergeTableCells(o.id, cmds.merge!))}
+      {cmds.unmerge !== undefined &&
+        btn('Unmerge', 'Unmerge cell', () => splitTableCell(o.id, cmds.unmerge!))}
+      {cmds.distributeRows &&
+        btn('Distribute rows', 'Make the rows the same height', () =>
+          distributeTableRows(o.id, range(cmds.distributeRows)),
+        )}
+      {cmds.distributeCols &&
+        btn('Distribute columns', 'Make the columns the same width', () =>
+          distributeTableCols(o.id, range(cmds.distributeCols)),
+        )}
+    </>
+  );
+}
+
 /** The floating bar of a table: cell/range text format, Cell fill, Borders, Merge/Split, Rows & columns. */
 export function TableBar({ o, off, range, tailActions }: ObjectBarContext) {
   const cell = useCell(o);
   const cellRange = useCellRange(o);
+  const menus = useEditorTools().tableMenus;
   if (!isTable(o)) return null;
 
   const canMerge = canMergeCells(o.table, cellRange);
@@ -148,7 +223,17 @@ export function TableBar({ o, off, range, tailActions }: ObjectBarContext) {
     <span className="ed-scope-pill">{scopeText}</span>
   );
 
-  const tools = (
+  const cmds = menus ? tableCommands(o.table, cell, cellRange) : undefined;
+  const tools = cmds ? (
+    <>
+      <CellFill o={o} cell={cell} cellRange={cellRange} off={off} compact />
+      {(cell === undefined || !!cellRange) && (
+        <TableBordersButton objectId={o.id} table={o.table} range={cellRange} disabled={off} compact />
+      )}
+      <TableApplicableButtons o={o} cmds={cmds} off={off} />
+      <TableInsertDeleteMenus o={o} cmds={cmds} cell={cell} off={off} />
+    </>
+  ) : (
     <>
       <CellFill o={o} cell={cell} cellRange={cellRange} off={off} compact />
       {(cell === undefined || !!cellRange) && (
@@ -245,7 +330,117 @@ const VERT_ALIGNS = ['top', 'middle', 'bottom'] as const;
  * Cell fill (solid + gradient), Borders, Alignment & Padding, Table Options (Header row, Alternating bands),
  * Merge/Split, Distribute, and Rows & columns as buttons.
  */
-export function TableSection({ o, readOnly }: ObjectSectionContext) {
+export function TableSection(props: ObjectSectionContext) {
+  // 0.18 ET4 (`TABLE_PANEL_ON`): the revised section; off, 0.15.0's exactly.
+  const tools = useEditorTools();
+  return tools.tablePanel ? (
+    <TableSectionBody {...props} revised={{ menus: tools.tableMenus }} />
+  ) : (
+    <TableSectionBody {...props} />
+  );
+}
+
+/** Whether the last row (column) can go from the panel's − stepper: more than one, no merged cell reaching into it. */
+function canDropLast(t: Table['table'], axis: 'row' | 'col'): boolean {
+  const p = placeCells(t);
+  const n = axis === 'row' ? p.R : p.C;
+  if (n <= 1) return false;
+  return p.anchors.every((a) =>
+    !a
+      ? true
+      : axis === 'row'
+        ? !(a.rows > 1 && a.row < n - 1 && a.row + a.rows - 1 >= n - 1)
+        : !(a.cols > 1 && a.col < n - 1 && a.col + a.cols - 1 >= n - 1),
+  );
+}
+
+/** 0.18 ET4: the Rows and Columns count steppers and "Split cell…" with counts. */
+function TableCounts({ o, cell, readOnly }: { o: Table; cell: number | undefined; readOnly: boolean }) {
+  const [split, setSplit] = useState({ rows: 2, cols: 2 });
+  const p = placeCells(o.table);
+  const a = cell === undefined ? undefined : p.anchors[cell];
+  const stepper = (axis: 'row' | 'col') => {
+    const n = axis === 'row' ? p.R : p.C;
+    const label = axis === 'row' ? 'Rows' : 'Columns';
+    const canAdd = canRowCol(o.table, axis === 'row' ? 'rowBelow' : 'colRight', undefined);
+    const canDrop = canDropLast(o.table, axis);
+    return (
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <span className="muted small" style={{ minWidth: 60 }}>
+          {label}
+        </span>
+        <div className="stepper-box compact" aria-label={label}>
+          <button
+            type="button"
+            aria-label={axis === 'row' ? 'Remove the last row' : 'Remove the last column'}
+            title={canDrop ? undefined : 'A merged cell reaches into it'}
+            style={TOUCH}
+            disabled={readOnly || !canDrop}
+            onClick={() => deleteTableLines(o.id, axis, n - 1, n - 1)}
+          >
+            −
+          </button>
+          <span className="mono small" style={{ minWidth: 38, textAlign: 'center', fontWeight: 600 }}>
+            {n}
+          </span>
+          <button
+            type="button"
+            aria-label={axis === 'row' ? 'Add a row at the end' : 'Add a column at the end'}
+            style={TOUCH}
+            disabled={readOnly || !canAdd}
+            onClick={() => rowCol(o.id, axis === 'row' ? 'rowBelow' : 'colRight', undefined)}
+          >
+            +
+          </button>
+        </div>
+      </div>
+    );
+  };
+  const count = (k: 'rows' | 'cols', label: string) => (
+    <label className="field" style={{ maxWidth: 90 }}>
+      <span>{label}</span>
+      <input
+        type="number"
+        min={1}
+        max={10}
+        value={split[k]}
+        disabled={readOnly || cell === undefined}
+        onChange={(e) => {
+          const v = Math.max(1, Math.min(10, Math.round(Number(e.target.value) || 1)));
+          setSplit((s) => ({ ...s, [k]: v }));
+        }}
+      />
+    </label>
+  );
+  const single = !!a && a.rows === 1 && a.cols === 1;
+  return (
+    <div className="col" style={{ gap: 6 }} data-table-counts="">
+      {stepper('row')}
+      {stepper('col')}
+      <div
+        className="row wrap"
+        role="group"
+        aria-label="Split cell"
+        style={{ gap: 6, alignItems: 'flex-end' }}
+      >
+        {count('rows', 'Rows')}
+        {count('cols', 'Columns')}
+        <button
+          type="button"
+          className="small"
+          style={TOUCH}
+          disabled={readOnly || cell === undefined || !single || (split.rows === 1 && split.cols === 1)}
+          title={single ? undefined : 'Select one cell (a merged cell: Unmerge)'}
+          onClick={() => cell !== undefined && splitTableCellInto(o.id, cell, split.rows, split.cols)}
+        >
+          Split cell…
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { revised?: { menus: boolean } }) {
   const cell = useCell(o);
   const cellRange = useCellRange(o);
   const range = useEditor((s) => s.textRange);
@@ -402,6 +597,8 @@ export function TableSection({ o, readOnly }: ObjectSectionContext) {
         </span>
       )}
 
+      {revised && isTable(o) && <TableCounts o={o} cell={cell} readOnly={readOnly} />}
+
       {/* Cell fill & Borders */}
       <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
         <span className="muted small">Cell fill</span>
@@ -501,61 +698,79 @@ export function TableSection({ o, readOnly }: ObjectSectionContext) {
         </label>
       </div>
 
+      {revised && (
+        <div className="row wrap" role="group" aria-label="Cells" style={{ gap: 6 }}>
+          <TableApplicableButtons o={o} cmds={tableCommands(o.table, cell, cellRange)} off={readOnly} />
+          {revised.menus && (
+            <TableInsertDeleteMenus
+              o={o}
+              cmds={tableCommands(o.table, cell, cellRange)}
+              cell={cell}
+              off={readOnly}
+            />
+          )}
+        </div>
+      )}
+
       {/* Merge / Split & Distribute */}
-      <div className="row wrap" role="group" aria-label="Cell merge and distribution" style={{ gap: 6 }}>
-        <button
-          type="button"
-          className="small"
-          style={TOUCH}
-          disabled={readOnly || !canMerge}
-          onClick={() => cellRange && mergeTableCells(o.id, cellRange)}
-        >
-          Merge cells
-        </button>
-        <button
-          type="button"
-          className="small"
-          style={TOUCH}
-          disabled={readOnly || !canSplit}
-          onClick={() => cell !== undefined && splitTableCell(o.id, cell)}
-        >
-          Split cell
-        </button>
-        <button
-          type="button"
-          className="small"
-          style={TOUCH}
-          disabled={readOnly || o.table.cols.length < 2}
-          onClick={() => distributeTableCols(o.id, cellRange)}
-        >
-          Distribute cols
-        </button>
-        <button
-          type="button"
-          className="small"
-          style={TOUCH}
-          disabled={readOnly || o.table.rows.length < 2}
-          onClick={() => distributeTableRows(o.id, cellRange)}
-        >
-          Distribute rows
-        </button>
-      </div>
+      {!revised && (
+        <div className="row wrap" role="group" aria-label="Cell merge and distribution" style={{ gap: 6 }}>
+          <button
+            type="button"
+            className="small"
+            style={TOUCH}
+            disabled={readOnly || !canMerge}
+            onClick={() => cellRange && mergeTableCells(o.id, cellRange)}
+          >
+            Merge cells
+          </button>
+          <button
+            type="button"
+            className="small"
+            style={TOUCH}
+            disabled={readOnly || !canSplit}
+            onClick={() => cell !== undefined && splitTableCell(o.id, cell)}
+          >
+            Split cell
+          </button>
+          <button
+            type="button"
+            className="small"
+            style={TOUCH}
+            disabled={readOnly || o.table.cols.length < 2}
+            onClick={() => distributeTableCols(o.id, cellRange)}
+          >
+            Distribute cols
+          </button>
+          <button
+            type="button"
+            className="small"
+            style={TOUCH}
+            disabled={readOnly || o.table.rows.length < 2}
+            onClick={() => distributeTableRows(o.id, cellRange)}
+          >
+            Distribute rows
+          </button>
+        </div>
+      )}
 
       {/* Rows & Columns */}
-      <div className="row wrap" role="group" aria-label="Rows and columns" style={{ gap: 6 }}>
-        {ROW_COL_OPS.map(([op, label]) => (
-          <button
-            key={op}
-            type="button"
-            className={`small${op.startsWith('delete') ? ' danger' : ''}`}
-            style={TOUCH}
-            disabled={readOnly || !canRowCol(o.table, op, cell)}
-            onClick={() => runRowCol(o, op, cell)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {(!revised || !revised.menus) && (
+        <div className="row wrap" role="group" aria-label="Rows and columns" style={{ gap: 6 }}>
+          {ROW_COL_OPS.map(([op, label]) => (
+            <button
+              key={op}
+              type="button"
+              className={`small${op.startsWith('delete') ? ' danger' : ''}`}
+              style={TOUCH}
+              disabled={readOnly || !canRowCol(o.table, op, cell)}
+              onClick={() => runRowCol(o, op, cell)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
     </fieldset>
   );
 }

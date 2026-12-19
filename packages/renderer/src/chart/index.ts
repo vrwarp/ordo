@@ -1,4 +1,5 @@
 import { rgbaCss, type ShapeObject } from '@ordo/domain';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { num } from '../clamp.ts';
 import type { Ctx2D } from '../ctx.ts';
 import { DASH_PATTERNS } from '../geom/outline.ts';
@@ -28,6 +29,7 @@ const HOST: ChartHost = {
   num,
   dash: DASH_PATTERNS,
   live: chartLive,
+  shadow: PROGRESS_LOOK_ON,
   // d/svc 5a (`CHARTS_AHEAD_ON`, warm.ts): the memo only while on (`?charts=inturn` off: 0.15.0's layout per draw).
   layouts: () => (chartsAheadOn() ? LAYOUTS : undefined),
 };
@@ -41,7 +43,11 @@ export function drawChart(ctx: Ctx2D, o: ShapeObject, scale: number, env = curre
   return drawChartWith(HOST, ctx, o, scale, env);
 }
 
-registerShapeDrawer('chart', (ctx, o, scale) => drawChart(ctx, o, scale), chartReach);
+registerShapeDrawer(
+  'chart',
+  (ctx, o, scale) => drawChart(ctx, o, scale),
+  (ctx, o) => chartReach(ctx, o),
+);
 
 /**
  * d/svc 5a: lay chart shape `o` out ahead into the drawer's memo, measuring on `ctx()` (a scratch context); nothing

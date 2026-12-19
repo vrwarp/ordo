@@ -119,7 +119,9 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     act: 'gallery',
     title: 'Insert a progress bar',
     keywords: 'progress bar goal thermometer',
-    ships: (t) => t.shapes,
+    // 0.18 ET7 (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening): Progress is the chart's; the shape bar leaves
+    // Insert (bars on slides stay as they are).
+    ships: (t) => t.shapes && !t.progressChartOnly,
   }),
   kind({
     id: 'chart',
@@ -140,8 +142,15 @@ export function paletteKeywords(k: InsertKind): string {
 
 /** The entries that ship with `t`, in order: what every surface lists. */
 export function insertEntries(t: EditorTools): InsertKind[] {
-  return INSERT_KINDS.filter((k) => k.ships(t));
+  const out = INSERT_KINDS.filter((k) => k.ships(t));
+  // 0.18 ET7: with Progress only the chart's, the chart entry is found by the shape bar's words too.
+  return t.progressChartOnly
+    ? out.map((k) => (k.id === 'chart' ? { ...k, keywords: CHART_PROGRESS_KEYWORDS } : k))
+    : out;
 }
+
+/** The chart entry's palette words while Progress is the chart's (0.18 ET7). */
+export const CHART_PROGRESS_KEYWORDS = 'progress bar goal thermometer fundraising';
 /** The coarse Insert panel's tiles. */
 export const panelEntries = insertEntries;
 /** The palette's Insert group. */

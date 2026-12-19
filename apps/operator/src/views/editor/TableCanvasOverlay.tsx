@@ -1,10 +1,20 @@
 import { type Box, placeCells, type ShapeObject, TABLE_LIMITS } from '@ordo/domain';
 import type { TableLayout } from '@ordo/renderer/table/layout.ts';
 import { useEffect, useState } from 'react';
-import { openContextMenu } from '../../components/ContextMenu.tsx';
-import { canRowCol, moveTableCol, moveTableRow, resizeTableCol, resizeTableRow, rowCol } from './actions.ts';
+import { type ContextMenuEntry, openContextMenu, openContextMenuAt } from '../../components/ContextMenu.tsx';
+import {
+  canRowCol,
+  distributeTableCols,
+  distributeTableRows,
+  moveTableCol,
+  moveTableRow,
+  resizeTableCol,
+  resizeTableRow,
+  rowCol,
+} from './actions.ts';
+import { columnLetter, handleCommands, runTableDelete } from './tableCommands.ts';
 import { buildTableRailContextMenu } from './editorContextMenu.ts';
-import { selectCellRange } from './editorStore.ts';
+import { selectCell, selectCellRange } from './editorStore.ts';
 import { canMoveCol, canMoveRow, normalizeRange, type TableRange } from './ops/table.ts';
 
 type TableShape = ShapeObject & Required<Pick<ShapeObject, 'table'>>;
@@ -19,7 +29,45 @@ type ReorderDrag = {
   to: number;
   startClient: number;
   moved: boolean;
+  /** 0.18 ET2: the handle pressed (its menu opens there on a click), Shift held, a finger (no reorder). */
+  anchor?: { x: number; y: number };
+  shift?: boolean;
+  touch?: boolean;
 };
+
+/** 0.18 ET2 (`TABLE_HANDLES_ON`): a handle's menu (handleCommands) as context-menu entries. */
+export function handleMenuEntries(
+  o: TableShape,
+  axis: 'row' | 'col',
+  from: number,
+  to: number,
+): ContextMenuEntry[] {
+  const off = !!o.locked;
+  return handleCommands(o.table, axis, from, to).map((e): ContextMenuEntry => {
+    if (e.kind === 'insert')
+      return {
+        label: e.label,
+        disabled: off || !e.enabled,
+        onSelect: () => {
+          const next = rowCol(o.id, e.op, e.cell);
+          if (next !== undefined) selectCell(o.id, next);
+        },
+      };
+    if (e.kind === 'delete')
+      return {
+        label: e.entry.label,
+        danger: true,
+        disabled: off || !e.entry.enabled,
+        onSelect: () => runTableDelete(o, e.entry),
+      };
+    return {
+      label: e.label,
+      disabled: off,
+      onSelect: () =>
+        e.axis === 'row' ? distributeTableRows(o.id, e.range) : distributeTableCols(o.id, e.range),
+    };
+  });
+}
 
 /**
  * Fine-pointer (`!coarse`) canvas-native manipulation rails for a selected table (CUJ 2):
@@ -33,6 +81,8 @@ export function TableCanvasOverlay({
   scale,
   cellRange,
   liveBox,
+  handles,
+  coarse,
 }: {
   o: TableShape;
   layout: TableLayout;
@@ -40,6 +90,10 @@ export function TableCanvasOverlay({
   cellRange?: TableRange;
   /** Live slide-space box while a Konva drag or Transformer resize is in progress. */
   liveBox?: Box;
+  /** 0.18 ET2 (`TABLE_HANDLES_ON`): lettered / numbered handles with a menu; on touch too. */
+  handles?: boolean;
+  /** Under a finger: 44 px targets, no drag to reorder. */
+  coarse?: boolean;
 }) {
   const [dividerDrag, setDividerDrag] = useState<DividerDrag | null>(null);
   const [reorderDrag, setReorderDrag] = useState<ReorderDrag | null>(null);
@@ -97,6 +151,7 @@ export function TableCanvasOverlay({
   useEffect(() => {
     if (!reorderDrag) return;
     const onMove = (e: PointerEvent) => {
+      if (reorderDrag.touch) return;
       const dist =
         reorderDrag.axis === 'col'
           ? Math.abs(e.clientX - reorderDrag.startClient)
@@ -136,6 +191,38 @@ export function TableCanvasOverlay({
       } else {
         // Click (no drag): select entire column or row.
         const p = placeCells(t);
+        if (handles) {
+          // 0.18 ET2: Shift extends from the selected rows (columns); the handle's menu opens at it.
+          const ax = reorderDrag.axis;
+          const whole =
+            cellRange &&
+            (ax === 'col'
+              ? cellRange.r0 === 0 && cellRange.r1 === p.R - 1
+              : cellRange.c0 === 0 && cellRange.c1 === p.C - 1);
+          const from =
+            reorderDrag.shift && whole ? (ax === 'col' ? cellRange!.c0 : cellRange!.r0) : reorderDrag.from;
+          const a = Math.min(from, reorderDrag.from);
+          const b = Math.max(
+            reorderDrag.shift && whole ? (ax === 'col' ? cellRange!.c1 : cellRange!.r1) : reorderDrag.from,
+            reorderDrag.from,
+          );
+          const range =
+            ax === 'col'
+              ? normalizeRange(t, { r0: 0, c0: a, r1: p.R - 1, c1: b })
+              : normalizeRange(t, { r0: a, c0: 0, r1: b, c1: p.C - 1 });
+          const anchor = p.slots[range.r0 * p.C + range.c0] ?? 0;
+          selectCellRange(o.id, Math.max(anchor, 0), range);
+          const at = reorderDrag.anchor;
+          if (at)
+            openContextMenuAt(
+              at.x,
+              at.y,
+              handleMenuEntries(o, ax, a, b),
+              ax === 'col' ? 'Column actions' : 'Row actions',
+            );
+          setReorderDrag(null);
+          return;
+        }
         if (reorderDrag.axis === 'col') {
           const range = normalizeRange(t, { r0: 0, c0: reorderDrag.from, r1: p.R - 1, c1: reorderDrag.from });
           const anchor = p.slots[range.r0 * p.C + range.c0] ?? 0;
@@ -154,7 +241,7 @@ export function TableCanvasOverlay({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
-  }, [reorderDrag, layout, o.id, scale, bx, by, C, R, t]);
+  }, [reorderDrag, layout, o, scale, bx, by, C, R, t, handles, cellRange]);
 
   if (R <= 0 || C <= 0) return null;
 
@@ -190,15 +277,25 @@ export function TableCanvasOverlay({
           <button
             key={`col-${c}`}
             type="button"
-            className={`tbl-grip-rail tbl-grip-col${active ? ' active' : ''}`}
+            className={`tbl-grip-rail tbl-grip-col${active ? ' active' : ''}${handles ? ' tbl-handle' : ''}${handles && coarse ? ' coarse' : ''}`}
             style={{ left: x0 + 2, width: Math.max(12, x1 - x0 - 4) }}
-            aria-label={`Select or reorder column ${c + 1}`}
+            aria-label={handles ? `Column ${columnLetter(c)}` : `Select or reorder column ${c + 1}`}
             title={canDrag ? `Click to select column ${c + 1}, drag to reorder` : `Select column ${c + 1}`}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
               e.stopPropagation();
-              setReorderDrag({ axis: 'col', from: c, to: c, startClient: e.clientX, moved: false });
+              const r = e.currentTarget.getBoundingClientRect();
+              setReorderDrag({
+                axis: 'col',
+                from: c,
+                to: c,
+                startClient: e.clientX,
+                moved: false,
+                anchor: { x: r.left, y: r.bottom },
+                shift: e.shiftKey,
+                touch: e.pointerType === 'touch',
+              });
             }}
             onContextMenu={(e) => {
               e.stopPropagation();
@@ -212,7 +309,7 @@ export function TableCanvasOverlay({
             }}
           >
             <span className="tbl-grip-dots" aria-hidden="true">
-              ⠿
+              {handles ? columnLetter(c) : '⠿'}
             </span>
           </button>
         );
@@ -234,15 +331,25 @@ export function TableCanvasOverlay({
           <button
             key={`row-${r}`}
             type="button"
-            className={`tbl-grip-rail tbl-grip-row${active ? ' active' : ''}`}
+            className={`tbl-grip-rail tbl-grip-row${active ? ' active' : ''}${handles ? ' tbl-handle' : ''}${handles && coarse ? ' coarse' : ''}`}
             style={{ top: y0 + 2, height: Math.max(12, y1 - y0 - 4) }}
-            aria-label={`Select or reorder row ${r + 1}`}
+            aria-label={handles ? `Row ${r + 1}` : `Select or reorder row ${r + 1}`}
             title={canDrag ? `Click to select row ${r + 1}, drag to reorder` : `Select row ${r + 1}`}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
               e.stopPropagation();
-              setReorderDrag({ axis: 'row', from: r, to: r, startClient: e.clientY, moved: false });
+              const b = e.currentTarget.getBoundingClientRect();
+              setReorderDrag({
+                axis: 'row',
+                from: r,
+                to: r,
+                startClient: e.clientY,
+                moved: false,
+                anchor: { x: b.right, y: b.top },
+                shift: e.shiftKey,
+                touch: e.pointerType === 'touch',
+              });
             }}
             onContextMenu={(e) => {
               e.stopPropagation();
@@ -256,7 +363,7 @@ export function TableCanvasOverlay({
             }}
           >
             <span className="tbl-grip-dots" aria-hidden="true">
-              ⠿
+              {handles ? String(r + 1) : '⠿'}
             </span>
           </button>
         );
@@ -367,7 +474,7 @@ export function TableCanvasOverlay({
       {canAddCol && (
         <button
           type="button"
-          className="tbl-append-col"
+          className={`tbl-append-col${handles && coarse ? ' coarse' : ''}`}
           aria-label="Add column"
           title="Add column to right"
           onPointerDown={(e) => e.stopPropagation()}
@@ -384,7 +491,7 @@ export function TableCanvasOverlay({
       {canAddRow && (
         <button
           type="button"
-          className="tbl-append-row"
+          className={`tbl-append-row${handles && coarse ? ' coarse' : ''}`}
           aria-label="Add row"
           title="Add row below"
           onPointerDown={(e) => e.stopPropagation()}

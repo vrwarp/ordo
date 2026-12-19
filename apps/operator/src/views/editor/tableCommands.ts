@@ -1,0 +1,214 @@
+import { placeCells, TABLE_LIMITS, type TableData } from '@ordo/domain';
+import { canRowCol, deleteSelection, deleteTableLines, type RowColOp } from './actions.ts';
+import { selectObjects } from './editorStore.ts';
+import { canMergeCells, canSplitCell, normalizeRange, type TableRange } from './ops/table.ts';
+
+/*
+ * 0.18 ET1 (`TABLE_MENUS_ON`): one model of a table's commands, shared by the floating bar, the right-click menu,
+ * the row/column handles (ET2) and the panel (ET4): one Insert list, one Delete list, and Merge / Unmerge /
+ * Distribute only when they apply. Pure: the callers run the existing actions.
+ */
+
+export type TableInsert = {
+  op: Extract<RowColOp, 'rowAbove' | 'rowBelow' | 'colLeft' | 'colRight'>;
+  label: string;
+  enabled: boolean;
+};
+export type TableDelete = {
+  kind: 'row' | 'col' | 'table';
+  label: string;
+  enabled: boolean;
+  /** The rows (or columns) it deletes, first to last, in the table's stored order. */
+  lines?: [number, number];
+};
+export type TableCommands = {
+  insert: TableInsert[];
+  remove: TableDelete[];
+  /** The range Merge joins: 2+ cells selected. */
+  merge?: TableRange;
+  /** The merged cell Unmerge splits back into its own cells. */
+  unmerge?: number;
+  /** Distribute rows: the selection spans 2+ rows (the whole table counts every row). */
+  distributeRows?: TableRange | 'table';
+  /** Distribute columns: the selection spans 2+ columns. */
+  distributeCols?: TableRange | 'table';
+};
+
+const INSERTS: [TableInsert['op'], string][] = [
+  ['rowAbove', 'Row above'],
+  ['rowBelow', 'Row below'],
+  ['colLeft', 'Column left'],
+  ['colRight', 'Column right'],
+];
+
+/**
+ * The commands for table `t` with `cell` selected (none: the whole table) or `cellRange` (2+ cells). Left and
+ * right are as drawn (an RTL table's actions mirror them, `rowCol`).
+ */
+export function tableCommands(
+  t: Pick<TableData, 'rows' | 'cols' | 'cells'>,
+  cell: number | undefined,
+  cellRange: TableRange | undefined,
+): TableCommands {
+  const { R, C, anchors } = placeCells(t);
+  const range = cellRange ? normalizeRange(t, cellRange) : undefined;
+  const a = cell === undefined ? undefined : anchors[cell];
+  // The rows and columns the selection covers.
+  const rows: [number, number] | undefined = range
+    ? [range.r0, range.r1]
+    : a
+      ? [a.row, a.row + a.rows - 1]
+      : undefined;
+  const cols: [number, number] | undefined = range
+    ? [range.c0, range.c1]
+    : a
+      ? [a.col, a.col + a.cols - 1]
+      : undefined;
+  const insert = INSERTS.map(([op, label]) => ({ op, label, enabled: canRowCol(t, op, cell) }));
+  const nRows = rows ? rows[1] - rows[0] + 1 : 0;
+  const nCols = cols ? cols[1] - cols[0] + 1 : 0;
+  const remove: TableDelete[] = [
+    {
+      kind: 'row',
+      label: nRows > 1 ? `Delete ${nRows} rows` : 'Delete row',
+      enabled: !!rows && R - nRows >= 1,
+      lines: rows,
+    },
+    {
+      kind: 'col',
+      label: nCols > 1 ? `Delete ${nCols} columns` : 'Delete column',
+      enabled: !!cols && C - nCols >= 1,
+      lines: cols,
+    },
+    { kind: 'table', label: 'Delete table', enabled: true },
+  ];
+  const out: TableCommands = { insert, remove };
+  if (range && canMergeCells(t, range)) out.merge = range;
+  if (!out.merge && cell !== undefined && canSplitCell(t, cell)) out.unmerge = cell;
+  const whole = cell === undefined && !range;
+  if (whole ? R >= 2 : nRows >= 2) out.distributeRows = whole ? 'table' : range;
+  if (whole ? C >= 2 : nCols >= 2) out.distributeCols = whole ? 'table' : range;
+  // A merged cell alone spans its own rows: distributing them is still distributing within it.
+  if (!whole && !range) {
+    if (out.distributeRows) delete out.distributeRows;
+    if (out.distributeCols) delete out.distributeCols;
+  }
+  return out;
+}
+
+/** Whether a table may grow by a row (Tab in the last cell, the + edge button). */
+export function canAddRow(t: Pick<TableData, 'rows' | 'cols'>): boolean {
+  return t.rows.length + 1 <= TABLE_LIMITS.rows && (t.rows.length + 1) * t.cols.length <= TABLE_LIMITS.grid;
+}
+
+/** Run one Delete entry of the model: the table object, or its rows / columns (one undo step). */
+export function runTableDelete(o: { id: string }, d: TableDelete): void {
+  if (!d.enabled) return;
+  if (d.kind === 'table') {
+    selectObjects([o.id], o.id);
+    deleteSelection();
+    return;
+  }
+  if (d.lines) deleteTableLines(o.id, d.kind, d.lines[0], d.lines[1]);
+}
+
+// ---- row and column handles (0.18 ET2, `TABLE_HANDLES_ON`) ------------------------------------------------
+
+/** A column's letter: A..Z, then AA, AB, ... (spreadsheet style). */
+export function columnLetter(i: number): string {
+  let n = Math.max(0, Math.floor(i)) + 1;
+  let out = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+export type HandleEntry =
+  | { kind: 'insert'; op: TableInsert['op']; label: string; cell: number; enabled: boolean }
+  | { kind: 'delete'; entry: TableDelete }
+  | { kind: 'distribute'; axis: 'row' | 'col'; range: TableRange; label: string };
+
+/**
+ * The menu of a row's (or column's) handle over the rows (columns) `from..to`: insert before / after, delete,
+ * and distribute when 2+ are selected. The insert anchors are the first and last row's (column's) cells.
+ */
+export function handleCommands(
+  t: Pick<TableData, 'rows' | 'cols' | 'cells'>,
+  axis: 'row' | 'col',
+  from: number,
+  to: number,
+): HandleEntry[] {
+  const p = placeCells(t);
+  const a = Math.min(from, to);
+  const b = Math.max(from, to);
+  const range =
+    axis === 'row'
+      ? normalizeRange(t, { r0: a, c0: 0, r1: b, c1: p.C - 1 })
+      : normalizeRange(t, { r0: 0, c0: a, r1: p.R - 1, c1: b });
+  const slot = (r: number, c: number) => Math.max(0, p.slots[r * p.C + c] ?? 0);
+  const first = axis === 'row' ? slot(range.r0, 0) : slot(0, range.c0);
+  const last = axis === 'row' ? slot(range.r1, 0) : slot(0, range.c1);
+  const n = axis === 'row' ? range.r1 - range.r0 + 1 : range.c1 - range.c0 + 1;
+  const total = axis === 'row' ? p.R : p.C;
+  const out: HandleEntry[] =
+    axis === 'row'
+      ? [
+          {
+            kind: 'insert',
+            op: 'rowAbove',
+            label: 'Insert above',
+            cell: first,
+            enabled: canRowCol(t, 'rowAbove', first),
+          },
+          {
+            kind: 'insert',
+            op: 'rowBelow',
+            label: 'Insert below',
+            cell: last,
+            enabled: canRowCol(t, 'rowBelow', last),
+          },
+        ]
+      : [
+          {
+            kind: 'insert',
+            op: 'colLeft',
+            label: 'Insert left',
+            cell: first,
+            enabled: canRowCol(t, 'colLeft', first),
+          },
+          {
+            kind: 'insert',
+            op: 'colRight',
+            label: 'Insert right',
+            cell: last,
+            enabled: canRowCol(t, 'colRight', last),
+          },
+        ];
+  out.push({
+    kind: 'delete',
+    entry: {
+      kind: axis,
+      label:
+        axis === 'row'
+          ? n > 1
+            ? `Delete ${n} rows`
+            : 'Delete row'
+          : n > 1
+            ? `Delete ${n} columns`
+            : 'Delete column',
+      enabled: total - n >= 1,
+      lines: axis === 'row' ? [range.r0, range.r1] : [range.c0, range.c1],
+    },
+  });
+  if (n >= 2)
+    out.push({
+      kind: 'distribute',
+      axis,
+      range,
+      label: axis === 'row' ? 'Distribute rows' : 'Distribute columns',
+    });
+  return out;
+}

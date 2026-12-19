@@ -20,6 +20,7 @@ import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
 import { WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
+import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
 import { WORDART_ON } from './wordart.ts';
 import { jsonBytes, minimalSlide, SIZE_BUDGETS } from './size.ts';
@@ -935,6 +936,8 @@ export function drawnPart(
     adjWide?: boolean;
     warpSpacing?: boolean;
     warpBox?: boolean;
+    /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`). */
+    progressLook?: boolean;
   } = {},
 ): DrawnPart {
   const c = slideContent(full);
@@ -948,6 +951,7 @@ export function drawnPart(
   const adjWide = opts.adjWide ?? ADJ_WIDE_ON;
   const warpSpacing = !flatWarps && (opts.warpSpacing ?? WARP_SPACING_ON);
   const warpBox = !flatWarps && (opts.warpBox ?? WARP_BOX_ON);
+  const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -963,6 +967,9 @@ export function drawnPart(
     if (warpSpacing && o.type === 'text' && o.warp !== undefined && spacedText(o)) out.warpSpacing = 1;
     if (warpBox && o.type === 'text' && o.warp !== undefined && boxedText(o)) out.warpBox = 1;
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
+    // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
+    if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
+      out.chartShadow = 1;
     if (
       adjWide &&
       (hasAdjWide(o.type === 'shape' ? o.geom : undefined) || hasAdjWide((o as { mask?: unknown }).mask))
@@ -1004,6 +1011,8 @@ export type PictureInputs = {
   warpSpacing?: boolean;
   /** 0.16.0 BT2: the Boxed look on bent text (default `WARP_BOX_ON`; `drawnPart`). Tests only. */
   warpBox?: boolean;
+  /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`; `drawnPart`). Tests only. */
+  progressLook?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1073,6 +1082,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.adjWide === undefined ? {} : { adjWide: inputs.adjWide }),
     ...(inputs.warpSpacing === undefined ? {} : { warpSpacing: inputs.warpSpacing }),
     ...(inputs.warpBox === undefined ? {} : { warpBox: inputs.warpBox }),
+    ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

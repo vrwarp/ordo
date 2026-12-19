@@ -1,5 +1,6 @@
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { createContext, useContext } from 'react';
+import { type EditorTools018, tools018Of } from './editorTools018.ts';
 
 /**
  * The editor-tools switches of 0.15.0 (design-editor-tools §4.8): one per track, each a compile-time constant
@@ -24,7 +25,7 @@ export const SHAPE_TOOLS_ON = true;
 export const EFFECTS_EDIT_ON = true;
 
 /** The four switches as one value, for the components that take them as an injected prop. */
-export interface EditorTools {
+export interface EditorTools extends EditorTools018 {
   readonly insert: boolean;
   readonly wordart: boolean;
   readonly shapes: boolean;
@@ -41,6 +42,8 @@ export function toolsOf(injected?: Partial<EditorTools>): EditorTools {
     shapes: injected?.shapes ?? SHAPE_TOOLS_ON,
     effects: injected?.effects ?? EFFECTS_EDIT_ON,
     charts: injected?.charts ?? CHART_ON,
+    // The 0.18 items (editorTools018.ts).
+    ...tools018Of(injected),
   };
 }
 

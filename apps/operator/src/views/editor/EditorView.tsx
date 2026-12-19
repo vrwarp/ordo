@@ -44,10 +44,15 @@ import {
   tryPasteObjectsFromClipboard,
   tryPasteSlidesFromClipboard,
   ungroupSelection,
+  selectAllOnSlide,
+  groupSelection,
+  groupCommandFor,
   writeLastObjectClip,
   writeLastSlideClip,
   writeLastTableCellClip,
 } from './actions.ts';
+import { selectionShortcut } from './selectionKeys.ts';
+import { escapeSelection } from './ops/group.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { treatAsSlides } from '../../lib/pptxImport.ts';
 import { uploadFiles } from '../library/mediaShared.tsx';
@@ -70,6 +75,7 @@ import {
   reloadLatest,
   save,
   selectObject,
+  selectObjects,
   selectSlide,
   setEditorUi,
   setTextRange,
@@ -110,7 +116,13 @@ import {
   paletteEntries,
   paletteKeywords,
 } from './insertKinds.ts';
-import { ChartDataHost, chartGridOpen, closeChartGrid, openChartGrid } from './chartGrid.tsx';
+import {
+  ChartDataDockHost,
+  ChartDataHost,
+  chartGridOpen,
+  closeChartGrid,
+  openChartGrid,
+} from './chartGrid.tsx';
 import { placeAtCentre, visibleCentre } from './insertPlace.ts';
 import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
@@ -186,16 +198,11 @@ const setZoom = (next: 'fit' | 0.5 | 0.75 | 1) => setEditorUi({ zoom: next });
 /** The full slide editor (prd/03, design/15). */
 export function EditorView({ id, tools: injectedTools }: { id: string; tools?: Partial<EditorTools> }) {
   // The editor-tools switches (editorTools.ts), injected by tests; one value per render of the editor.
-  const ti = injectedTools?.insert;
-  const tw = injectedTools?.wordart;
-  const ts = injectedTools?.shapes;
-  const te = injectedTools?.effects;
-  const tc = injectedTools?.charts;
-  const tools = useMemo(
-    () => toolsOf({ insert: ti, wordart: tw, shapes: ts, effects: te, charts: tc }),
-    [ti, tw, ts, te, tc],
-  );
+  const injectedKey = JSON.stringify(injectedTools ?? {});
+  const tools = useMemo(() => toolsOf(JSON.parse(injectedKey) as Partial<EditorTools>), [injectedKey]);
   const ed = useEditor();
+  // 0.18 ET5: a phone or a narrow window shows the chart data as a bottom sheet.
+  const phoneSheet = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches;
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
   useMemo(() => setEditorFontScope(id), [id]);
   useEffect(() => () => setEditorFontScope(undefined), []);
@@ -572,6 +579,29 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         }
       }
 
+      // 0.18 selection shortcuts (selectionKeys.ts): Ctrl/Cmd+A, and Ctrl/Cmd+G / Ctrl/Cmd+Shift+G.
+      const shortcut = selectionShortcut(e, {
+        tools,
+        place,
+        inlineEditing: !!st.inlineEditingId,
+        studio: !!studio,
+        readOnly,
+      });
+      if (shortcut === 'selectAll') {
+        e.preventDefault();
+        selectAllOnSlide();
+        return;
+      }
+      if (shortcut === 'group' || shortcut === 'ungroup') {
+        // Browsers bind Ctrl+G to "find next"; on the canvas it is the editor's.
+        e.preventDefault();
+        const cur = currentSlide();
+        const cmd = cur ? groupCommandFor(cur.objects, st.objectIds) : undefined;
+        if (shortcut === 'group' && cmd === 'group') groupSelection();
+        else if (shortcut === 'ungroup' && (cmd === 'ungroup' || cmd === 'takeOut')) ungroupSelection();
+        return;
+      }
+
       if (!o || !st.slideId || readOnly) return;
       // The selection acts as one block: a group, or what Shift-click gathered (design/27 §11 item 5).
       if (ctrl && e.key.toLowerCase() === 'd') {
@@ -581,7 +611,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       }
       if (place !== 'canvas' || ctrl || e.altKey) return;
       // A selected table's cells: Enter, Tab, Escape and Delete (design/15 "Table editing").
-      if (tableKey(e, o, readOnly)) {
+      if (tableKey(e, o, readOnly, { tabRow: tools.tableTabRow })) {
         e.preventDefault();
         return;
       }
@@ -603,7 +633,11 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       }
       if (e.key === 'Escape') {
         stopInlineEditing();
-        selectObject(undefined);
+        // 0.18 ES3 (`GROUP_INSIDE_ON`): a member selected alone goes up to its group first.
+        const cur = currentSlide();
+        const up = tools.groupInside && cur ? escapeSelection(cur, st.objectIds) : undefined;
+        if (up) selectObjects(up.ids, up.primary);
+        else selectObject(undefined);
       }
     };
 
@@ -718,7 +752,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
       window.removeEventListener('paste', onPaste);
       window.removeEventListener('blur', markExternalClipboard);
     };
-  }, [readOnly, pasteClipboardPayload]);
+  }, [readOnly, pasteClipboardPayload, tools]);
 
   const [replacePicId, setReplacePicId] = useState<string | null>(null);
   const [replaceVidId, setReplaceVidId] = useState<string | null>(null);
@@ -793,6 +827,8 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   const z = (zz: ZOrder) => obj && reorderSelection(zz);
   // 'Ungroup' applies while a selected object belongs to a group (a PowerPoint group, a shape with its text).
   const grouped = !!slide && hasGroup(slide.objects.filter((o) => ed.objectIds.includes(o.id)));
+  // 0.18 ES2 (`GROUP_CMD_ON`): 'Group' applies to two units or more that are not one group already.
+  const canGroup = !!slide && !readOnly && groupCommandFor(slide.objects, ed.objectIds) === 'group';
   const add = (o: SlideObject) => {
     if (!slide || readOnly) return;
     addToSlide(slide.id, o);
@@ -952,7 +988,12 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         </InsertPopover>
       )}
       {tools.charts && (
-        <ChartDataHost slideId={slide?.id} objects={slide?.objects ?? []} readOnly={readOnly} />
+        <ChartDataHost
+          slideId={slide?.id}
+          objects={slide?.objects ?? []}
+          readOnly={readOnly}
+          docked={tools.chartDock}
+        />
       )}
       {tools.insert && stageNote > 0 && (
         <div className="ed-stage-note" role="status">
@@ -1059,6 +1100,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                     { label: '⤓ Send to back', name: 'Back', onSelect: () => z('back') },
                     { label: '⧉ Duplicate', name: 'Duplicate', onSelect: duplicate },
                     { label: '🗑 Delete', name: 'Delete', danger: true, onSelect: remove },
+                    ...(tools.groupCmd && canGroup
+                      ? [{ label: 'Group', name: 'Group', onSelect: groupSelection }]
+                      : []),
                     ...(grouped ? [{ label: 'Ungroup', onSelect: ungroupSelection }] : []),
                   ]
                 : []),
@@ -1575,6 +1619,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                         e,
                         buildCanvasContextMenu({
                           shapes: tools.shapes,
+                          tools018: tools,
                           p,
                           slide,
                           theme,
@@ -1614,6 +1659,16 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
               </ErrorBoundary>
             ) : (
               <div className="center muted">Add a slide to start.</div>
+            )}
+
+            {/* 0.18 ET5 (CHART_DOCK_ON): the chart's data docked above the speaker notes */}
+            {tools.chartDock && (
+              <ChartDataDockHost
+                slideId={slide?.id}
+                objects={slide?.objects ?? []}
+                readOnly={readOnly}
+                sheet={phoneSheet}
+              />
             )}
 
             {/* Proposal A Docked Speaker Notes Bar right under the slide canvas */}

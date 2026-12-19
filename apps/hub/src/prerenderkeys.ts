@@ -30,6 +30,7 @@ import {
 } from '@ordo/domain';
 import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
 import { WARP_BOX_ON, WARP_SPACING_ON } from '@ordo/domain/fx016.ts';
 import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
@@ -97,6 +98,11 @@ export type KeysOptions = {
    */
   warpSpacing?: boolean;
   warpBox?: boolean;
+  /**
+   * 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`); in the sig while off, passed to the
+   * pool's key task; a chart with a shadow carries the `chartShadow` mark in its sig. Injected by tests only.
+   */
+  progressLook?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
@@ -107,6 +113,7 @@ type DrawSwitches = {
   warpOutline?: boolean;
   warpSpacing?: boolean;
   warpBox?: boolean;
+  progressLook?: boolean;
 };
 
 /**
@@ -124,6 +131,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const warpOutline = wordart && (sw.warpOutline ?? WARP_OUTLINE_ON);
   const warpSpacing = wordart && (sw.warpSpacing ?? WARP_SPACING_ON);
   const warpBox = wordart && (sw.warpBox ?? WARP_BOX_ON);
+  const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
   if (!charts && !adjWide && !warpOutline && !warpSpacing && !warpBox) return {};
   const pre = slide.prerender;
   if (pre?.file) return { drawn: ['file'] };
@@ -135,9 +143,10 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     warpOutline,
     warpSpacing,
     warpBox,
+    progressLook,
   });
   for (const o of part.objects)
-    for (const k of ['adjDraw', 'chartDraw', 'warpBox', 'warpDraw', 'warpSpacing'] as const)
+    for (const k of ['adjDraw', 'chartDraw', 'chartShadow', 'warpBox', 'warpDraw', 'warpSpacing'] as const)
       if (o[k] !== undefined) marks.add(k);
   return marks.size ? { drawn: [...marks].sort() } : {};
 }
@@ -322,6 +331,7 @@ export class PrerenderKeys {
       warpOutline: off.warpOutline === true,
       warpSpacing: off.warpSpacing === true,
       warpBox: off.warpBox === true,
+      progressLook: off.progressLook ?? true,
     });
     const sig = createHash('sha256')
       .update(
@@ -358,6 +368,7 @@ export class PrerenderKeys {
     warpOutline?: true;
     warpSpacing?: true;
     warpBox?: true;
+    progressLook?: false;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -367,6 +378,7 @@ export class PrerenderKeys {
       ...((this.opts.warpOutline ?? WARP_OUTLINE_ON) ? { warpOutline: true as const } : {}),
       ...((this.opts.warpSpacing ?? WARP_SPACING_ON) ? { warpSpacing: true as const } : {}),
       ...((this.opts.warpBox ?? WARP_BOX_ON) ? { warpBox: true as const } : {}),
+      ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
     };
   }
 

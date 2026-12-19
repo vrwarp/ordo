@@ -10,6 +10,8 @@ import {
   reorderSelection,
   replacePictureWith,
   ungroupSelection,
+  groupSelection,
+  groupCommandFor,
 } from './actions.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { endCrop, startCrop, useCropMode } from './CropControl.tsx';
@@ -116,16 +118,28 @@ export function FloatingContextBar({ readOnly, drawerOpen, onToggleDrawer }: Flo
   const tailActions = (
     <>
       <span className="ed-fbar-sep" />
-      {grouped && !readOnly && (
+      {tools.groupCmd && !readOnly && slide && groupCommandFor(slide.objects, objectIds) === 'group' && (
         <button
           type="button"
           className="small ghost"
-          onClick={() => ungroupSelection()}
-          title="Ungroup selection"
+          onClick={() => groupSelection()}
+          title="Group the selection (Ctrl+G)"
         >
-          Ungroup
+          Group
         </button>
       )}
+      {grouped &&
+        !readOnly &&
+        !(tools.groupCmd && slide && groupCommandFor(slide.objects, objectIds) === 'group') && (
+          <button
+            type="button"
+            className="small ghost"
+            onClick={() => ungroupSelection()}
+            title={tools.groupCmd ? 'Ungroup selection (Ctrl+Shift+G)' : 'Ungroup selection'}
+          >
+            {tools.groupCmd && objectIds.length === 1 ? 'Take out of group' : 'Ungroup'}
+          </button>
+        )}
       {layerMenu}
       <button
         type="button"
