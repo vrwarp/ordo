@@ -1,3 +1,4 @@
+import { releaseCanvas } from './canvas-release.ts';
 import {
   canonicalJson,
   LOGICAL_HEIGHT,
@@ -765,7 +766,11 @@ function onFrame(u: GeomUnit, draws: ((ctx: Ctx2D) => void)[], perTurn: number, 
       if (!unit) return;
       unit.c.drawImage(scratch.canvas, x, y + y0, w, n, 0, y0, w, n);
       unit.c.getImageData(0, y0, 1, 1);
-      if (y0 + n >= h) scratch = undefined;
+      if (y0 + n >= h) {
+        // ed1 EP-4: the scratch let go of with the last band, released at once.
+        releaseCanvas(scratch.canvas);
+        scratch = undefined;
+      }
     });
   }
   return { steps, picture: () => unit?.canvas, perTurn };

@@ -329,7 +329,12 @@ const RECORDED = {
   // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
   // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
   // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
-  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
+  // EP-4 (0.16.0, ed1; same pixels, PRERENDER_VERSION unchanged): canvases released after use; no drawing change.
+  // canvas-release.ts `releaseCanvas` sets a scratch canvas's width to 0 once the renderer lets go of it (a frame's
+  // scratch evicted, dropped, over budget or done after its bitmap is taken; a unit's scratch after its last band; a
+  // thumbnail's own canvas after its bitmap), behind RELEASE_CANVASES_ON (off in the draft). A speed-up, same version:
+  // no released canvas is read again (canvas-release.test.ts).
+  digest: '2e8ddba0bcf1a071fdbe5a586a76b44c138cf176504b8700ac91434ee3117d7a',
 };
 
 /** The source without comments and layout. */
