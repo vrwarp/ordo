@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLIP_TIMER_ON, type FlipTimer, flipTimerOn } from './flip-timer.ts';
+import { FLIP_TIMER_ON, type FlipTimer, flipTimerOn, MAX_CHECK_FRAMES } from './flip-timer.ts';
 import { frameLoop } from './render-frame.ts';
 import { outputSwitches } from './switches.ts';
 
@@ -17,9 +17,13 @@ function rig(on: boolean) {
   let ids = 0;
   let due = false;
   let frames = 0;
+  let checks = 0;
   const timer: FlipTimer = {
     on,
-    due: () => due,
+    due: () => {
+      checks++;
+      return due;
+    },
     frameMs: () => FRAME,
     setTimer: (cb, ms) => {
       const id = ++ids;
@@ -66,6 +70,8 @@ function rig(on: boolean) {
       due = d;
     },
     frames: () => frames,
+    checks: () => checks,
+    timersPending: () => timers.length,
     deliverRaf: (i: number) => rafs[i]!(now),
     rafs,
   };
@@ -114,6 +120,22 @@ describe('flip timer (FLIP_TIMER_ON)', () => {
     expect(r.frames()).toBeLessThanOrEqual(2);
     r.deliverRaf(1);
     expect(r.frames()).toBe(2);
+  });
+
+  it('review live-8: a request whose rAF never comes (hidden window) stops polling after MAX_CHECK_FRAMES', () => {
+    const r = rig(true);
+    r.advance(FRAME * MAX_CHECK_FRAMES);
+    const checks = r.checks();
+    expect(checks).toBeGreaterThan(0);
+    expect(r.timersPending()).toBe(0);
+    r.advance(FRAME * 1000);
+    expect(r.checks()).toBe(checks);
+    // A flip that comes due after that waits for the rAF, as in 0.15.0.
+    r.setDue(true);
+    r.advance(FRAME * 10);
+    expect(r.frames()).toBe(0);
+    r.deliverRaf(0);
+    expect(r.frames()).toBe(1);
   });
 
   it('off: frames only on rAF (0.15.0)', () => {

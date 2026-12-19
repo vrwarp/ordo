@@ -30,3 +30,9 @@ export function flipTimerOn(drawing: Pick<DrawingSwitches, 'flip'>, on: boolean 
 /** The first check after a frame request, in frames; then every `RECHECK_FRAMES`. */
 export const FIRST_CHECK_FRAMES = 1.25;
 export const RECHECK_FRAMES = 0.5;
+/**
+ * Review live-8: a request whose rAF has not run this many frames after it was made stops polling (a minimised or
+ * occluded window, where Chromium withholds rAF for good): the worker goes idle as in 0.15.0, and a flip due later
+ * waits for its rAF. A withheld begin-frame (the case the timer is for) is 12-15 ms late, well within it.
+ */
+export const MAX_CHECK_FRAMES = 8;

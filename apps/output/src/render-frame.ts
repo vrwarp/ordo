@@ -1,5 +1,5 @@
 import type { AssetLiveRole, AssetToRender } from '@ordo/renderer/messages.ts';
-import { FIRST_CHECK_FRAMES, type FlipTimer, RECHECK_FRAMES } from './flip-timer.ts';
+import { FIRST_CHECK_FRAMES, type FlipTimer, MAX_CHECK_FRAMES, RECHECK_FRAMES } from './flip-timer.ts';
 import { type LayerStack, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 
 /**
@@ -64,11 +64,14 @@ export function frameLoop(
     pending = undefined;
     afterEngineFrame(ts);
   };
+  let askedAt = 0;
   const check = (g: number): void => {
     pending = undefined;
     if (g !== gen) return;
     if (timer.due()) runOnce(g, now() - timeOrigin);
-    else pending = timer.setTimer(() => check(g), timer.frameMs() * RECHECK_FRAMES);
+    // Review live-8: polling stops once the request is MAX_CHECK_FRAMES old (rAF withheld for good: a hidden window).
+    else if (now() + timer.frameMs() * RECHECK_FRAMES <= askedAt + timer.frameMs() * MAX_CHECK_FRAMES)
+      pending = timer.setTimer(() => check(g), timer.frameMs() * RECHECK_FRAMES);
   };
   return (cb) => {
     engineFrame = cb;
@@ -76,6 +79,7 @@ export function frameLoop(
     if (pending !== undefined) timer.clearTimer(pending);
     pending = undefined;
     // Read per request: the render worker turns it on at init, once the window's switches are known.
+    askedAt = now();
     if (timer.on) pending = timer.setTimer(() => check(g), timer.frameMs() * FIRST_CHECK_FRAMES);
     return rafNative((ts) => runOnce(g, ts));
   };
