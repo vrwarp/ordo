@@ -24,6 +24,8 @@ export type Fx016Case = {
   /** The Boxed look: a box of this radius (blue) behind red text. */
   readonly boxed?: number;
   readonly sw: { spacing?: boolean; box?: boolean };
+  /** No warp: flat text. */
+  readonly flat?: boolean;
 };
 
 export type Fx016Result = {
@@ -70,7 +72,7 @@ function textObject(c: Fx016Case, part: 'all' | 'text' | 'box'): TextObject {
     },
     opacity: 1,
     ...(c.run ? { runs: [{ start: c.run[0], end: c.run[1], letterSpacing: c.run[2] }] } : {}),
-    warp: { preset: c.preset },
+    ...(c.flat ? {} : { warp: { preset: c.preset } }),
   } as TextObject;
 }
 

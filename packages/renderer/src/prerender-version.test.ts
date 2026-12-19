@@ -334,7 +334,13 @@ const RECORDED = {
   // WARP_SPACING_ON (off) to the painter. With the switch off the painter's calls are 0.15.0's (warp.calls.test.ts
   // unchanged); with it on only a warped text with a non-zero spacing draws differently, and its picture key carries
   // warpSpacing: 1 (@ordo/domain drawnPart), so no stored picture is reused for it. Recorded on d/fx.
-  digest: '9a5fa39f20266f1409d2816c2778a113d06b37c69d45c8d3146d4ae778ceb470',
+  // 0.16.0 BT2 the Boxed look on bent text (same PRERENDER_VERSION, keyed by warpBox): text/paint.ts paintRich takes the
+  // fill box from the painter's optional box hook when it has one (GlyphPainter.box); the warp painter has one only
+  // while WARP_BOX_ON (off) is on (text/warp-core.ts warpedBox: the rectangle bounding the warped glyphs' ink, from a
+  // mask of the fill pass where a canvas can be made, grown by the flat box's insets). Off, no painter has the hook and
+  // every object draws 0.15.0's calls; on, only a warped Boxed text draws differently and its picture key carries
+  // warpBox: 1. Recorded on d/fx.
+  digest: 'fbd1493ec06912f498a4875fbd8c4bf0544e7eb66f188c79e673f702ca4d238c',
 };
 
 /** The source without comments and layout. */

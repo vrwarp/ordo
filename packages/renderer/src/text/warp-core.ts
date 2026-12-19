@@ -94,6 +94,8 @@ type WarpPlan = {
   env?: FontEnv;
   /** 0.16.0 BT1 (`WARP_SPACING_ON`, the painter's): each run's ink measured at its own letter spacing. */
   spacing?: boolean;
+  /** 0.16.0 BT2 (`WARP_BOX_ON`): the Boxed look's box once measured (`warpedBox`); null when nothing maps. */
+  box?: PaintPlan['box'];
 };
 
 /** A painter's plans and the plan of each run and rectangle it draws (one pair per painter: `makeWarpPainter`). */
@@ -805,6 +807,161 @@ function spacingOf(ctx: Ctx2D): number {
   return Number.isFinite(v) ? v : 0;
 }
 
+/** Points sampled along each edge of a grapheme's ink box when bounding the warped ink (`warpedBox`), besides its ends. */
+const BOX_SAMPLES = 4;
+
+/**
+ * 0.16.0 BT2: the box of the Boxed look on bent text, PowerPoint's: behind the bent text, covering its whole extent,
+ * itself not bent. The rectangle bounding every grapheme's ink box (its own measured ink, placed where the run draws it)
+ * mapped through the warp: on a path, under the grapheme's own turned affine; elsewhere its edges sampled through the
+ * mapping. Grown by the insets the flat box (`paintPlan`) was grown by, its radius and colour kept. Undefined when
+ * nothing maps. Memoised on the warp plan.
+ */
+function warpedBox(
+  ctx: Ctx2D,
+  wp: WarpPlan,
+  flat: NonNullable<PaintPlan['box']>,
+  l: RichLayout,
+): PaintPlan['box'] | undefined {
+  if (wp.box !== undefined) return wp.box ?? undefined;
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  const grow = (p: Pt) => {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  };
+  const scale = deviceScale(ctx);
+  ctx.save();
+  try {
+    for (const g of wp.plan.glyphs) {
+      if (!g.text.trim()) continue;
+      const map = lineMap(ctx, wp, g.line);
+      if (!map) continue;
+      ctx.font = g.font;
+      setSpacing(ctx, g.spacing);
+      const full = ctx.measureText(g.text).width;
+      for (const c of cutsOf(ctx, g, map, full, scale, wp.spacing)) {
+        // The grapheme's own ink, scaled as the run stretches its advance (`cutsOf`).
+        const m = ctx.measureText(c.text);
+        const k = m.width > 0 ? (c.x1 - c.x0) / m.width : 1;
+        const left = c.x0 - (Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0) * k;
+        const right =
+          c.x0 + (Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width) * k;
+        const top =
+          g.y -
+          (Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0.8 * fontPx(g.font));
+        const bottom = g.y + (Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : 0);
+        if (map.path) {
+          const a = pathAffine(map, (c.x0 + c.x1) / 2, c.x1 - c.x0, g.y);
+          if (!a) continue;
+          for (const [x, y] of [
+            [left, top],
+            [right, top],
+            [left, bottom],
+            [right, bottom],
+          ] as const)
+            grow({ x: a[0] * x + a[2] * y + a[4], y: a[1] * x + a[3] * y + a[5] });
+          continue;
+        }
+        for (let i = 0; i <= BOX_SAMPLES; i++) {
+          const f = i / BOX_SAMPLES;
+          grow(map.at(left + (right - left) * f, top));
+          grow(map.at(left + (right - left) * f, bottom));
+          grow(map.at(left, top + (bottom - top) * f));
+          grow(map.at(right, top + (bottom - top) * f));
+        }
+      }
+    }
+  } finally {
+    ctx.restore();
+  }
+  if (!(x1 > x0) || !(y1 > y0)) {
+    wp.box = null;
+    return undefined;
+  }
+  // Where a canvas can be made, the glyphs' own ink: the fill pass drawn into a mask over the sampled region (grown by
+  // `BOX_PAD`), at the context's scale (at most `BOX_MASK_PX` pixels), its covered pixels' bounds. A grapheme's ink box
+  // reaches past its ink where the bend turns across it (Inflate's bottom by 5 px at the probe's size).
+  const inked = maskBounds(
+    wp,
+    { x0: x0 - BOX_PAD, y0: y0 - BOX_PAD, x1: x1 + BOX_PAD, y1: y1 + BOX_PAD },
+    scale,
+  );
+  if (inked) ({ x0, y0, x1, y1 } = inked);
+  // The insets the flat box took (paint.ts `paintPlan`: the layout's ink grown by them).
+  const ink = l.ink;
+  const ins = {
+    l: ink.x - flat.x,
+    t: ink.y - flat.y,
+    r: flat.x + flat.w - (ink.x + ink.w),
+    b: flat.y + flat.h - (ink.y + ink.h),
+  };
+  wp.box = {
+    x: x0 - ins.l,
+    y: y0 - ins.t,
+    w: x1 - x0 + ins.l + ins.r,
+    h: y1 - y0 + ins.t + ins.b,
+    radius: flat.radius,
+    color: flat.color,
+  };
+  return wp.box;
+}
+
+/** Logical px the mask of `maskBounds` reaches past the sampled region, and its most pixels. */
+const BOX_PAD = 8;
+const BOX_MASK_PX = 4_000_000;
+
+/**
+ * BT2: the bounds (logical px) of the fill pass of `wp`'s glyphs drawn into an alpha mask over `r` at `scale` device px
+ * a logical px (less where the mask would pass `BOX_MASK_PX`); undefined where no canvas can be made (node) or nothing
+ * was drawn.
+ */
+function maskBounds(
+  wp: WarpPlan,
+  r: { x0: number; y0: number; x1: number; y1: number },
+  scale: number,
+): { x0: number; y0: number; x1: number; y1: number } | undefined {
+  if (typeof OffscreenCanvas === 'undefined') return undefined;
+  const s = Math.min(scale, Math.sqrt(BOX_MASK_PX / Math.max(1, (r.x1 - r.x0) * (r.y1 - r.y0))));
+  const W = Math.ceil((r.x1 - r.x0) * s);
+  const H = Math.ceil((r.y1 - r.y0) * s);
+  if (!(s > 0) || !(W > 0) || !(H > 0)) return undefined;
+  const c = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true });
+  if (!c) return undefined;
+  const m = c as unknown as Ctx2D;
+  m.setTransform(s, 0, 0, s, -r.x0 * s, -r.y0 * s);
+  m.textBaseline = 'alphabetic';
+  m.textAlign = 'left';
+  m.fillStyle = '#000';
+  for (const g of wp.plan.glyphs) {
+    m.save();
+    m.font = g.font;
+    setSpacing(m, g.spacing);
+    drawRun(m, g, 'fill', wp);
+    m.restore();
+  }
+  const px = c.getImageData(0, 0, W, H).data;
+  let a = W;
+  let b = H;
+  let e = -1;
+  let f = -1;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (px[(y * W + x) * 4 + 3]! > 0) {
+        if (x < a) a = x;
+        if (x > e) e = x;
+        if (y < b) b = y;
+        f = y;
+      }
+  if (e < 0) return undefined;
+  return { x0: r.x0 + a / s, y0: r.y0 + b / s, x1: r.x0 + (e + 1) / s, y1: r.y0 + (f + 1) / s };
+}
+
 /** Sets the context's letter spacing (ctx.ts `setLetterSpacing`, kept here: the warp core imports no host module). */
 function setSpacing(ctx: Ctx2D, px: number): void {
   const c = ctx as Ctx2D & { letterSpacing?: string };
@@ -846,14 +1003,17 @@ export type WarpHost = {
  * environment has them (`drawOutline`), and their fonts' outlines are read once a warped object is planned (never
  * waited for). Off: exactly 0.14.0's sliced painter. `opts.spacing` (0.16.0 BT1, the glue passes `WARP_SPACING_ON`):
  * each run's ink is measured at its own letter spacing and its cuts are keyed by spacing; off, 0.15.0's calls.
+ * `opts.box` (0.16.0 BT2, the glue passes `WARP_BOX_ON`): the Boxed look's box bounds the warped ink (`warpedBox`, the
+ * painter's `box` hook); off, the flat ink's box of 0.15.0.
  */
 export function makeWarpPainter(
   host: WarpHost,
-  opts: { outline?: boolean; spacing?: boolean } = {},
+  opts: { outline?: boolean; spacing?: boolean; box?: boolean } = {},
 ): GlyphPainter {
   const { paintPlan, PLAIN_PAINTER, clampWarp } = host;
   const outline = opts.outline ?? false;
   const spacing = opts.spacing ?? false;
+  const boxed = opts.box ?? false;
   const maps: PlanMaps = { plans: new WeakMap(), owners: new WeakMap() };
   const fontsOf = (plan: PaintPlan) =>
     [...new Set([...plan.glyphs, ...plan.bullets].map((g) => g.font))].sort();
@@ -902,6 +1062,21 @@ export function makeWarpPainter(
       }
       if (!done) PLAIN_PAINTER.rect(ctx, r, pass);
     },
+    ...(boxed
+      ? {
+          box(ctx: Ctx2D, _o: TextObject, plan: PaintPlan, l: RichLayout): PaintPlan['box'] | undefined {
+            // BT2: a bent object's box bounds its warped ink; an affine one's too (a slant moves the text off its
+            // flat box). Never throws: a failure keeps the flat box.
+            const wp = maps.plans.get(plan);
+            if (!wp || !plan.box) return undefined;
+            try {
+              return warpedBox(ctx, wp, plan.box, l);
+            } catch {
+              return undefined;
+            }
+          },
+        }
+      : {}),
     pictured(plan) {
       // Only a bent object: an affine one costs what plain text costs (text/pictures.ts).
       const wp = maps.plans.get(plan);

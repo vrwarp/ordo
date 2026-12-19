@@ -51,8 +51,8 @@ for (const preset of PRESETS) {
   for (const on of [false, true])
     cases[`${preset} boxed ${on}`] = { ...base, preset, boxed: 0, sw: { box: on } };
 }
-cases['flat boxed true'] = { ...base, preset: 'textPlain', boxed: 0, sw: { box: true } };
-cases['flat boxed false'] = { ...base, preset: 'textPlain', boxed: 0, sw: { box: false } };
+cases['flat boxed true'] = { ...base, preset: 'textPlain', flat: true, boxed: 0, sw: { box: true } };
+cases['flat boxed false'] = { ...base, preset: 'textPlain', flat: true, boxed: 0, sw: { box: false } };
 
 let results: Record<string, Fx016Result>;
 const r = (k: string) => results[k]!;
