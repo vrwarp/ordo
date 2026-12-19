@@ -25,6 +25,9 @@ import {
   type TextRun,
   type TextStyle,
 } from '@ordo/domain';
+import { pro7KeyCombo, usableHotKey } from '@ordo/domain/hotkeys.ts';
+import { DEFAULT_KEYMAP } from '@ordo/domain/defaults.ts';
+import { PLAYLIST_HEADERS_ON, PRO7_KEEP_ON } from '@ordo/domain/serviceOrder.ts';
 import { decodeAs, type Msg, PRO7_PROTO_VERSION } from './proto.ts';
 import { parseRtf, splitFontName } from './rtf.ts';
 import { clipText, IMPORT_LIMITS, sanitizePresentation } from './sanitize.ts';
@@ -377,6 +380,28 @@ interface Ctx {
    * named for it) without starting new background media: the running background stops there.
    */
   clearsBackground: WeakSet<Slide>;
+  /** 0.16.0 SO-3: keep labels, hot keys and group colours (`Pro7ImportOptions.keep`). */
+  keep?: boolean;
+}
+
+/**
+ * 0.16.0 SO-3: a ProPresenter hot key as a stored combo, or undefined. An unsupported key is counted as skipped; a
+ * key the operator's default keymap or the editor already uses is kept (round trip) and said once.
+ */
+function keptHotKey(ctx: Ctx, hk: Msg | undefined, where: string): string | undefined {
+  if (!hk || !hk.code || hk.code === 'KEY_CODE_UNKNOWN') return undefined;
+  const combo = pro7KeyCombo(hk.code);
+  if (!combo) {
+    skip(ctx, 'hot keys (unsupported key)');
+    return undefined;
+  }
+  if (!usableHotKey(combo, DEFAULT_KEYMAP))
+    note(
+      ctx,
+      'info',
+      `hot key ${combo} on "${where.slice(0, 100)}" clashes with the operator key map; it does nothing`,
+    );
+  return combo;
 }
 
 function note(ctx: Ctx, level: ImportLogLevel, message: string) {
@@ -1294,7 +1319,8 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
     skip(ctx, 'disabled cues');
     return null;
   }
-  if (typeof cue.name === 'string' && cue.name.trim()) skip(ctx, 'slide labels');
+  const cueName = typeof cue.name === 'string' ? cue.name.trim() : '';
+  if (cueName && !ctx.keep) skip(ctx, 'slide labels');
   let base: Msg | undefined;
   let notes: string | undefined;
   let backgroundMediaId: string | undefined;
@@ -1481,6 +1507,11 @@ function slideFromCue(cue: Msg, ctx: Ctx, docBackground?: Msg): Slide | null {
   ) {
     slide.durationMs = Math.round(cue.completionTime * 1000);
   }
+  if (ctx.keep) {
+    if (cueName) slide.label = cueName.slice(0, 200);
+    const hk = keptHotKey(ctx, cue.hotKey as Msg | undefined, cueName || 'a slide');
+    if (hk) slide.hotKey = hk;
+  }
   return slide;
 }
 
@@ -1506,9 +1537,12 @@ export function mapPresentation(
     fileName?: string;
     id?: string;
     exportCompat?: boolean;
+    /** 0.16.0 SO-3; absent: `PRO7_KEEP_ON`. */
+    keep?: boolean;
   },
 ): Pro7PresentationResult {
   const ctx: Ctx = {
+    keep: opts.keep ?? PRO7_KEEP_ON,
     item: opts.item,
     log: opts.log,
     media: opts.media,
@@ -1546,6 +1580,12 @@ export function mapPresentation(
       if (s) slides.push(s);
     }
     const section: Section = { id: newId(), label: lbl.label, short: lbl.short, slides };
+    if (ctx.keep) {
+      const c = colorOf(group.color as Msg | undefined);
+      if (c) section.color = c;
+      const hk = keptHotKey(ctx, group.hotKey as Msg | undefined, lbl.label);
+      if (hk) section.hotKey = hk;
+    }
     sections.push(section);
     const gid = uuidOf(group.uuid);
     if (gid) sectionByGroup.set(gid, section.id);
@@ -1755,6 +1795,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
         fileName: path,
         id,
         exportCompat: opts.exportCompat,
+        keep: opts.keep,
       });
       presentations.push(result.presentation);
       refs.push({
@@ -1793,7 +1834,15 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     }
     const before = playlists.length;
     try {
-      collectPlaylists(doc.rootNode as Msg, [], { item, path, log, media, refs, out: playlists });
+      collectPlaylists(doc.rootNode as Msg, [], {
+        item,
+        path,
+        log,
+        media,
+        refs,
+        out: playlists,
+        headers: (opts.keep ?? PRO7_KEEP_ON) && (opts.headers ?? PLAYLIST_HEADERS_ON),
+      });
     } catch (e) {
       log.push({ level: 'error', item, message: `playlist could not be read: ${(e as Error).message}` });
     }
@@ -1826,6 +1875,8 @@ interface PlCtx {
   media: MediaResolver;
   refs: PresRef[];
   out: Playlist[];
+  /** 0.16.0 SO-1/SO-3: a playlist header becomes a header item. */
+  headers?: boolean;
 }
 
 /**
@@ -1959,7 +2010,13 @@ function collectPlaylists(node: Msg, trail: string[], ctx: PlCtx, depth = 0): vo
       if (!added && !unresolved) bump('cues without media');
       continue;
     }
-    if (it.header) {
+    if (it.header && ctx.headers) {
+      const hn = typeof it.name === 'string' ? it.name.trim().slice(0, 200) : '';
+      const h: PlaylistItem = { id: newId(), kind: 'header', title: hn };
+      const c = colorOf((it.header as Msg).color as Msg | undefined);
+      if (c) h.color = c;
+      out.push(h);
+    } else if (it.header) {
       // ordo playlists have no divider item yet: the header's name is logged so the order of service can
       // be checked against ProPresenter.
       const hn = typeof it.name === 'string' && it.name.trim() ? it.name.trim() : '(unnamed)';

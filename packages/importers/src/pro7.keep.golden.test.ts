@@ -12,4 +12,14 @@ describe('ProPresenter samples: 0.15.0 logs (switch off)', () => {
       JSON.parse(readFileSync(GOLDEN, 'utf8')),
     );
   });
+  it('on: the golden less its slide label, hot key, colour and header lines, nothing else', async () => {
+    const golden = JSON.parse(readFileSync(GOLDEN, 'utf8')) as Record<string, string[]>;
+    const want = Object.fromEntries(
+      Object.entries(golden).map(([k, v]) => [
+        k,
+        v.filter((l) => !/slide labels|hot key|header ".*" before item/.test(l)),
+      ]),
+    );
+    expect(await sampleLogs({ keep: true, headers: true })).toEqual(want);
+  });
 });
