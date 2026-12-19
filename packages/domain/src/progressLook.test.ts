@@ -7,7 +7,7 @@ import type { ChartData, ShapeObject, Slide } from './schemas.ts';
 const data: ChartData = {
   unit: 2,
   categories: ['Raised'],
-  groups: [{ kind: 'bar', dir: 'row', series: [{ name: 'Raised', values: [40_000], fill: 0 }] }],
+  groups: [{ kind: 'bar', dir: 'bar', series: [{ name: 'Raised', values: [40_000], fill: 0 }] }],
   fills: [{ color: { r: 200, g: 0, b: 0, a: 1 } }],
   lines: [],
   texts: [{ fontFamily: 'Inter', fontSizePx: 64, color: { r: 255, g: 255, b: 255, a: 1 } }],

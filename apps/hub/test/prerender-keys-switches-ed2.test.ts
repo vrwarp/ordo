@@ -23,7 +23,7 @@ const chartOf = (shadow: boolean): Slide => {
         chart: {
           unit: 2,
           categories: ['Raised'],
-          groups: [{ kind: 'bar', dir: 'row', series: [{ values: [1], fill: 0 }] }],
+          groups: [{ kind: 'bar', dir: 'bar', series: [{ values: [1], fill: 0 }] }],
           fills: [{ color: ink }],
           lines: [],
           texts: [{ fontFamily: 'Inter', fontSizePx: 36, color: ink }],
