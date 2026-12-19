@@ -168,3 +168,40 @@ describe('deleteTableLines', () => {
     expect(table().table!.rows.length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('the revised Table section (TABLE_PANEL_ON)', async () => {
+  const { ObjectPanel } = await import('../src/views/editor/ObjectPanel.tsx');
+  const { TOOLS_018_OFF } = await import('../src/views/editor/editorTools018.ts');
+  const { rowCol } = await import('../src/views/editor/actions.ts');
+  const panel = (tools: ReturnType<typeof toolsOf>) =>
+    renderToStaticMarkup(
+      createElement(
+        EditorToolsContext.Provider,
+        { value: tools },
+        createElement(ObjectPanel, { o: table(), readOnly: false }) as ReactElement,
+      ),
+    );
+  it('shows the row and column counts and Split cell…; the + adds a row at the end', () => {
+    open();
+    selectCell('table', 9);
+    seed();
+    const h = panel(toolsOf({ tablePanel: true, tableMenus: true }));
+    expect(h).toContain('data-table-counts');
+    expect(h).toContain('aria-label="Rows"');
+    expect(h).toMatch(/>5<\/span>/);
+    expect(h).toMatch(/>4<\/span>/);
+    expect(h).toContain('Split cell…');
+    // The Insert / Delete menus replace the six buttons.
+    expect(h).not.toContain('>Row above</button>');
+    rowCol('table', 'rowBelow', undefined);
+    expect(table().table!.rows).toHaveLength(6);
+  });
+  it('off: 0.15.0 section (no counts)', () => {
+    open();
+    selectCell('table', 9);
+    seed();
+    const h = panel(toolsOf(TOOLS_018_OFF));
+    expect(h).not.toContain('data-table-counts');
+    expect(h).toContain('>Row above</button>');
+  });
+});

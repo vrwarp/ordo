@@ -108,6 +108,7 @@ import {
   setTableBorders,
   sliceRichText,
   splitCell,
+  splitCellInto,
   type TableRange,
   targetCellIndices,
   textOnSlide,
@@ -603,6 +604,19 @@ export function deleteTableLines(objectId: string, axis: 'row' | 'col', from: nu
     return y === o ? o : fitTable(o, y);
   });
   selectCell(objectId, undefined);
+}
+
+/** 0.18 ET4: "Split cell…" with counts (`splitCellInto`), one undo step; the top-left new cell selected. */
+export function splitTableCellInto(objectId: string, cell: number, rows: number, cols: number): void {
+  let changed = false;
+  onObject(objectId, (o) => {
+    if (o.type !== 'shape' || !o.table) return o;
+    const next = splitCellInto(o, cell, rows, cols);
+    if (next === o) return o;
+    changed = true;
+    return fitTable(o, next);
+  });
+  if (changed) selectCell(objectId, cell);
 }
 
 export function distributeTableCols(objectId: string, range?: TableRange): void {

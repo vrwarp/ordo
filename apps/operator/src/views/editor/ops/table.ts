@@ -557,6 +557,84 @@ export function splitCell(o: ShapeObject, cell: number): ShapeObject {
   return { ...o, table: gcTable(encodeGrid({ ...g, cells: nextCells }, t)) };
 }
 
+/**
+ * 0.18 ET4 ("Split cell…" with counts, `TABLE_PANEL_ON`): cell `cell` becomes `rows` × `cols` cells. Inside a
+ * single (1 × 1) cell it inserts `rows - 1` row lines and `cols - 1` column lines, its row's height and its column's
+ * width shared among the new ones, so the table keeps its size; every other cell crossing those lines spans over
+ * them (it looks unchanged). The text stays in the top-left new cell, the others take the cell's look (style, fill);
+ * the new inner borders take the table's first line style, as Unmerge does. A merged cell split into exactly its own
+ * grid is Unmerge (`splitCell`); other counts on a merged cell, 1 × 1, or a result past `TABLE_LIMITS` return `o`.
+ */
+export function splitCellInto(o: ShapeObject, cell: number, rows: number, cols: number): ShapeObject {
+  const t = tableOf(o);
+  if (!t || !Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) return o;
+  if (rows === 1 && cols === 1) return o;
+  const p = placeCells(t);
+  const a = p.anchors[cell];
+  if (!a) return o;
+  if (a.rows > 1 || a.cols > 1) return rows === a.rows && cols === a.cols ? splitCell(o, cell) : o;
+  const dr = rows - 1;
+  const dc = cols - 1;
+  const g = decodeGrid(t);
+  const R2 = g.R + dr;
+  const C2 = g.C + dc;
+  if (R2 > TABLE_LIMITS.rows || C2 > TABLE_LIMITS.cols || R2 * C2 > TABLE_LIMITS.grid) return o;
+  const { row: r, col: c } = a;
+  const start = (x: number, at: number, d: number) => (x <= at ? x : x + d);
+  const end = (x: number, at: number, d: number) => (x <= at ? x : x + d);
+  const look: TableCell = {};
+  const orig = t.cells[cell]!;
+  if (orig.style !== undefined) look.style = orig.style;
+  if (orig.fill !== undefined) look.fill = orig.fill;
+  const cells: GridCell[] = [];
+  for (const gc of g.cells) {
+    if (gc.row === r && gc.col === c) {
+      for (let y = 0; y < rows; y++)
+        for (let x = 0; x < cols; x++)
+          cells.push({
+            row: r + y,
+            col: c + x,
+            rows: 1,
+            cols: 1,
+            cell: y || x ? { ...look } : { ...gc.cell },
+          });
+      continue;
+    }
+    const r0 = start(gc.row, r, dr);
+    const r1 = end(gc.row + gc.rows, r, dr);
+    const c0 = start(gc.col, c, dc);
+    const c1 = end(gc.col + gc.cols, c, dc);
+    cells.push({ ...gc, row: r0, col: c0, rows: r1 - r0, cols: c1 - c0 });
+  }
+  if (cells.length > TABLE_LIMITS.grid) return o;
+  // Lines: every old segment moved to its new place; a segment along the split row (column) covers the new ones.
+  const lineIdx = t.lineStyles?.length ? 0 : -1;
+  const h = new Int16Array((R2 + 1) * C2).fill(-1);
+  const v = new Int16Array((C2 + 1) * R2).fill(-1);
+  const colsOf = (x: number, at: number, d: number) =>
+    x < at ? [x] : x === at ? Array.from({ length: d + 1 }, (_, i) => at + i) : [x + d];
+  for (let k = 0; k <= g.R; k++)
+    for (let x = 0; x < g.C; x++) {
+      const val = g.h[k * g.C + x]!;
+      for (const x2 of colsOf(x, c, dc)) h[(k <= r ? k : k + dr) * C2 + x2] = val;
+    }
+  for (let k = 0; k <= g.C; k++)
+    for (let y = 0; y < g.R; y++) {
+      const val = g.v[k * g.R + y]!;
+      for (const y2 of colsOf(y, r, dr)) v[(k <= c ? k : k + dc) * R2 + y2] = val;
+    }
+  // The new lines inside the split cell.
+  for (let k = r + 1; k <= r + dr; k++) h.fill(lineIdx, k * C2 + c, k * C2 + c + cols);
+  for (let k = c + 1; k <= c + dc; k++) v.fill(lineIdx, k * R2 + r, k * R2 + r + rows);
+  const share = <T extends number>(list: readonly T[], at: number, n: number) => [
+    ...list.slice(0, at),
+    ...Array.from({ length: n }, () => list[at]! / n),
+    ...list.slice(at + 1),
+  ];
+  const next: TableData = { ...t, rows: share(t.rows, r, rows), cols: share(t.cols, c, cols) };
+  return { ...o, table: gcTable(encodeGrid({ R: R2, C: C2, cells, h, v }, next)) };
+}
+
 // ── Borders Matrix ─────────────────────────────────────────────────────────────────────────────────────
 
 /** Read the dominant border style touching `range` (or `DEFAULT_BORDER` if none is set). */
