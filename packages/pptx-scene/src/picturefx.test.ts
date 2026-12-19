@@ -28,7 +28,11 @@ function deckWith(effects: string, extra = '', rot = 0) {
 }
 
 const writes = (on: boolean) =>
-  new Set([...ALL_M9_FIELDS].filter((f) => !heldBack({ wordart: true, pictureFx: on }).has(f)));
+  new Set(
+    [...ALL_M9_FIELDS].filter(
+      (f) => !heldBack({ wordart: true, pictureFx: on, pictureShadow: false }).has(f),
+    ),
+  );
 const imageOf = (effects: string, on: boolean, extra = '') => {
   const out = convertDeck(deckWith(effects, extra), { m9Writes: writes(on) });
   return out.slides[0]!.slide.objects.find((o) => o.type === 'image') as ImageObject;

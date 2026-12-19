@@ -1,4 +1,4 @@
-import { registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
+import { glyphPainterRegistered, registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bentOps, job, type ThumbHarness, thumbHarness, wordArtSlide } from './thumbWordArt.test-util.ts';
 
@@ -25,9 +25,17 @@ describe('desktop thumbnail worker: a painter that lands after the draw', () => 
     const gate = new Promise<void>((r) => {
       release = r;
     });
+    // The load's own end, not a guess at how long the import takes: under the whole suite on 2 CPUs the first import
+    // of warp.ts can take longer than any wait the test would pick, and a second request sent before it lands is
+    // (rightly) drawn flat again, its wait already spent by the first (painterLoaders.ts `loadGlyphPainters`).
+    let landed!: () => void;
+    const painterLanded = new Promise<void>((r) => {
+      landed = r;
+    });
     registerGlyphPainterLoader('warp', async () => {
       await gate;
       await import('@ordo/renderer/text/warp.ts');
+      landed();
     });
     // The painter lands while the flat drawing is encoded (after the draw, before the answer).
     const Canvas = globalThis.OffscreenCanvas as unknown as new (
@@ -36,10 +44,12 @@ describe('desktop thumbnail worker: a painter that lands after the draw', () => 
     ) => {
       convertToBlob(): Promise<unknown>;
     };
+    let registeredBeforeAnswer = false;
     class Late extends Canvas {
       override async convertToBlob(): Promise<unknown> {
         release();
-        await new Promise((r) => setTimeout(r, 20));
+        await painterLanded;
+        registeredBeforeAnswer = glyphPainterRegistered('warp');
         return super.convertToBlob();
       }
     }
@@ -47,6 +57,7 @@ describe('desktop thumbnail worker: a painter that lands after the draw', () => 
     const { ops, out } = await h.render(job(wordArtSlide()), 5_000);
     expect(bentOps(ops)).toBe(0);
     expect(out.flat).toBe(true);
+    expect(registeredBeforeAnswer).toBe(true);
     // The next request draws it bent, and that one is kept.
     const again = await h.render(job(wordArtSlide()), 5_000);
     expect(bentOps(again.ops)).toBeGreaterThan(0);

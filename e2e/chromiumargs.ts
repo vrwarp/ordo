@@ -59,3 +59,16 @@ export const NO_GL_SWITCH_ARGS: string[] = CHROMIUM_ARGS.filter((a) => !WRAPPER_
 export function armLaunchArgs(): string[] {
   return process.env.CHROMIUM_KEEP_GL_SWITCHES === '1' ? CHROMIUM_ARGS : NO_GL_SWITCH_ARGS;
 }
+
+/**
+ * The launch for a spec whose windows must composite with WebGPU (`renderer=webgpu`) through SwiftShader: the config's
+ * list with the GL switches kept (CHROMIUM_KEEP_GL_SWITCHES=1 for the sandbox's wrapper, which otherwise drops
+ * `--use-angle=swiftshader`). Without them the GPU process cannot make a WebGPU canvas's swap buffer ("Could not find
+ * SharedImageBackingFactory ... WebgpuSwapChainTexture"), every device that presents is lost, and after the third
+ * loss in a minute the output keeps Canvas 2D (ADR 0013): measured 28 of 28 windows at 1920x1080 here, 0 of 6 with
+ * the switches kept (deepen2-FLK). CI starts Playwright's plain headless shell, which keeps them already; the variable
+ * changes nothing there.
+ */
+export function webgpuLaunch(): { args: string[]; env: Record<string, string | undefined> } {
+  return { args: CHROMIUM_ARGS, env: { ...process.env, CHROMIUM_KEEP_GL_SWITCHES: '1' } };
+}

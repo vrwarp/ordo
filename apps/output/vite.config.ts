@@ -1,4 +1,5 @@
 import { type Plugin, defineConfig } from 'vite';
+import { chartChunks } from '../../tools/vite-chunks.ts';
 
 /**
  * Writes precache.json next to index.html: the app shell file list and a version derived from it.
@@ -34,8 +35,16 @@ export default defineConfig({
   // The GitHub Pages demo build (apps/demo) sets ORDO_DEMO=1: no hub socket, a service worker hub.
   define: { __ORDO_DEMO__: JSON.stringify(process.env.ORDO_DEMO === '1') },
   plugins: [precacheManifest()],
-  worker: { format: 'es' },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 2000 },
+  // Track K, deepen 2 (BND): the chart drawer's core in one `chartcore` chunk for the page build and every worker
+  // build (the asset, link and prepare workers each built the whole drawer, three ~14 kB copies);
+  // tools/bundle-report.mjs --check fails if it is built twice.
+  worker: { format: 'es', rollupOptions: { output: { manualChunks: chartChunks } } },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    chunkSizeWarningLimit: 2000,
+    rollupOptions: { output: { manualChunks: chartChunks } },
+  },
   server: {
     proxy: {
       '/api': { target: 'http://localhost:8080', changeOrigin: false },

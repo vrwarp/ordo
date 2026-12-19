@@ -13,6 +13,7 @@ import {
   TEXTWARPS_SHA256,
 } from './gen.ts';
 import { parseXml } from './xml.ts';
+import { generateWarpAdj, readWarpAdj } from './warpAdj.ts';
 import { buildGeom } from '../../../packages/renderer/src/geom/path.ts';
 import { TEXT_WARP_GEOMS } from '../../../packages/renderer/src/geom/textwarps.gen.ts';
 
@@ -121,6 +122,24 @@ describe('text warps', () => {
     expect(generateTextWarps(warps())).toBe(out);
     expect(out).toContain(TEXTWARPS_SHA256);
     expect(out).toContain('export const TEXT_WARP_GEOMS: ReadonlyMap<string, CompiledGeom>');
+  });
+
+  it("matches the committed bend editor's warpAdj.gen.ts (track W) and is deterministic", () => {
+    const out = generateWarpAdj(warps());
+    expect(out === read('../../../apps/operator/src/views/editor/warpAdj.gen.ts')).toBe(true);
+    expect(generateWarpAdj(warps())).toBe(out);
+    expect(out).toContain(TEXTWARPS_SHA256);
+  });
+
+  it('refuses a guide bound, an adjust no handle moves, and a handle with no adjust value', () => {
+    const xml = warps();
+    expect(readWarpAdj(xml).size).toBe(40);
+    expect(() => readWarpAdj(xml.replace('minY="3000" maxY="47000"', 'minY="3000" maxY="ss"'))).toThrow(
+      /not a constant/,
+    );
+    expect(() => readWarpAdj(xml.replace('gdRefY="adj" minY="3000"', 'gdRefY="zz" minY="3000"'))).toThrow(
+      /handles refer to it|not an adjust value/,
+    );
   });
 
   it('prints the warps lean (no guide names, no handles), and each builds the same paths as its full compile', () => {

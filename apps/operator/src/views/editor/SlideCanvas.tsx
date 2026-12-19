@@ -30,6 +30,7 @@ import {
   toLocalBoxPoint,
   wordRangeAt,
 } from '@ordo/renderer';
+import { STACK_BLUR_SIGMA } from '@ordo/renderer/effects.ts';
 import type * as TableKit from '@ordo/renderer/table/index.ts';
 import type Konva from 'konva';
 import {
@@ -48,6 +49,9 @@ import { onFontsChanged } from '../../services/fonts.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
+import { inNodeFrame } from './effects.ts';
+import { EFFECTS_EDIT_ON, useEditorTools } from './editorTools.ts';
+import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
   type CanvasTextSelection,
@@ -474,6 +478,50 @@ function local(box: Box): Box {
   return { x: 0, y: 0, w: box.w, h: box.h, rotation: 0 };
 }
 
+/**
+ * Whether `ctx` draws turned by `deg` (a node drawn live on the layer) rather than unturned (into its cache), read
+ * from its transform's angle; false where it cannot tell (no `getTransform`).
+ */
+export function turnedContext(ctx: { getTransform?: () => DOMMatrix }, deg: number): boolean {
+  if (!(Math.abs(deg % 360) > 0.01) || typeof ctx.getTransform !== 'function') return false;
+  const m = ctx.getTransform();
+  const at = (Math.atan2(m.b, m.a) * 180) / Math.PI;
+  const off = ((((at - deg) % 360) + 540) % 360) - 180;
+  return Math.abs(off) < 1;
+}
+
+/**
+ * A picture without its inner shadow and reflection, for `objectReach` (which does not know these two B5 fields and
+ * answers "unknown" for them): the inner shadow lies inside the box, and the reflection is added by `withReflection`
+ * (deepen E: such a picture is cached, and drawn whole when the slide's budget draws its copy).
+ */
+function withoutPictureFx(o: SlideObject): SlideObject {
+  if (o.type !== 'image' || (!('innerShadow' in o) && !('reflection' in o))) return o;
+  const { innerShadow: _i, reflection: _r, ...rest } = o;
+  return rest as SlideObject;
+}
+
+/**
+ * `r` (box space, unturned) united with what a picture's reflection draws: the box mirrored about its bottom edge
+ * (its top edge when flipped upside down), `dist` past it, `endPos` of its height, grown by the blur's reach, as
+ * geom/cost.ts `effectArea` sizes the reflection's layer.
+ */
+function withReflection<R extends { x: number; y: number; w: number; h: number }>(r: R, o: SlideObject): R {
+  if (o.type !== 'image' || !o.reflection) return r;
+  const f = (v: unknown, hi: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.abs(v)) : 0;
+  const w = Math.abs(o.box.w);
+  const h = Math.abs(o.box.h);
+  const reach = 3 * f(o.reflection.blur, 500) * STACK_BLUR_SIGMA + 4;
+  const len = f(o.reflection.dist, 500) + f(o.reflection.endPos, 1) * h + reach;
+  const [y0, y1] = o.flipV ? [-len, 0] : [h, h + len];
+  const x0 = Math.min(r.x, -reach);
+  const x1 = Math.max(r.x + r.w, w + reach);
+  const top = Math.min(r.y, y0);
+  const bottom = Math.max(r.y + r.h, y1);
+  return { ...r, x: x0, y: top, w: x1 - x0, h: bottom - top };
+}
+
 /** The ▶ badge of an object that plays a video in its box (design/27 §7.4), in its bottom-left corner. */
 export function drawPlayBadge(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const r = Math.max(8, Math.min(40, Math.min(w, h) * 0.12));
@@ -549,18 +597,21 @@ export function nodeCacheRect(
   density: number,
   ctx?: Parameters<typeof objectReach>[0],
   hitHeight: number = o.box.h,
+  effects: boolean = EFFECTS_EDIT_ON,
 ): { x: number; y: number; width: number; height: number } | undefined {
   if (o.type === 'text' || !(density > 0)) return undefined;
   const measure = ctx ?? (typeof document === 'undefined' ? undefined : getMeasureCtx());
   if (!measure) return undefined;
   const d = drawAs ?? o;
+  const local = { ...d, box: { ...d.box, x: 0, y: 0, rotation: 0 } } as SlideObject;
   let r: ReturnType<typeof objectReach>;
   try {
-    r = objectReach(measure, { ...d, box: { ...d.box, x: 0, y: 0, rotation: 0 } } as SlideObject, density);
+    r = objectReach(measure, effects ? withoutPictureFx(local) : local, density);
   } catch {
     return undefined;
   }
   if (!r) return undefined;
+  if (effects) r = withReflection(r, local);
   const w = o.box.w;
   const h = Math.max(hitHeight, 12);
   const x0 = Math.floor(Math.min(r.x, 0) - 2);
@@ -572,6 +623,17 @@ export function nodeCacheRect(
   if (!(width > 0 && height > 0) || !Number.isFinite(width + height + x0 + y0)) return undefined;
   if (width * height * density * density > NODE_CACHE_MAX_PX) return undefined;
   return { x: x0, y: y0, width, height };
+}
+
+/** How long a node rests after its last change before it is cached again (a burst of changes draws it live). */
+export const CACHE_SETTLE_MS = 250;
+
+/**
+ * Whether a node changed at `now` is in a burst of changes (the one before less than `CACHE_SETTLE_MS` ago): it is then
+ * drawn live instead of cached again (ObjectNode). The first change after a rest caches it as before.
+ */
+export function nodeInBurst(lastChange: number, now: number): boolean {
+  return lastChange > 0 && now - lastChange < CACHE_SETTLE_MS;
 }
 
 function ObjectNode(props: {
@@ -612,19 +674,36 @@ function ObjectNode(props: {
   const { o, tick, on } = props;
   const b = o.box;
   const node = useRef<Konva.Shape | null>(null);
+  // A turned object's shadow as its node's cache draws it (`inNodeFrame`; with E's switch off, 0.14.0's drawing).
+  const fx = useEditorTools().effects;
+  const fo = fx ? inNodeFrame(o) : o;
+  const fd = fx && props.drawAs ? inNodeFrame(props.drawAs) : props.drawAs;
   // A non-text object is drawn once into a cached bitmap at the canvas's density, so a redraw of the objects
   // layer (a keystroke in a text box, a drag) copies it instead of drawing it again (a gradient, a blurred
   // shadow, a table, a decoration); it is drawn again only when it, its picture or geometry file, the fonts
   // or the density change (design/15 "Canvas drawing"). The density is `cacheDensity` (the scale and the badge's
   // size are read when it is drawn: both follow the density, so one dependency stands for the three).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and media change what sceneFunc draws
+  // While the object changes frame after frame (typing in a chart's grid, a slider dragged), each new cache
+  // allocated its canvases again and drew its hit canvas again (§4.10, d2-UX: about 4 ms a frame for a chart): in such
+  // a burst the node is drawn live, and cached again once it has rested `CACHE_SETTLE_MS` (the `settled` turn).
+  const changedAt = useRef(0);
+  const [settled, setSettled] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and media change what sceneFunc draws; `settled` caches after a burst
   useLayoutEffect(() => {
     const n = node.current;
     if (!n) return;
-    const rect = nodeCacheRect(o, props.drawAs, props.cacheDensity, undefined, props.height);
+    const rect = nodeCacheRect(fo, fd, props.cacheDensity, undefined, props.height, fx);
     if (!rect) {
       if (n.isCached()) n.clearCache();
       return;
+    }
+    const now = performance.now();
+    const hot = !props.whole && nodeInBurst(changedAt.current, now);
+    changedAt.current = now;
+    if (hot) {
+      if (n.isCached()) n.clearCache();
+      const t = setTimeout(() => setSettled((k) => k + 1), CACHE_SETTLE_MS);
+      return () => clearTimeout(t);
     }
     const from = props.whole ? performance.now() : 0;
     // Over the rectangle with its corner on the device pixel grid, so the copy onto the layer is not resampled.
@@ -634,7 +713,7 @@ function ObjectNode(props: {
       hitCanvasPixelRatio: Math.min(1, props.scale),
     });
     if (props.whole) noteWholeDraw(o.id, performance.now() - from);
-  }, [o, props.drawAs, props.cacheDensity, props.media, props.height, tick]);
+  }, [fo, fd, props.cacheDensity, props.media, props.height, tick, settled]);
   return (
     <Shape
       ref={(n) => {
@@ -656,7 +735,12 @@ function ObjectNode(props: {
         const ctx = context._context as CanvasRenderingContext2D;
         readGeomOf(o);
         loadDrawerOf(o);
-        const d = props.drawAs ?? o;
+        // Into the node's cache (unturned: the canvas turns the bitmap) the shadow is turned back; drawn live (no
+        // cache rect: an effect whose reach the renderer does not bound) the context is turned already and the
+        // drawers cast it on the slide's axes themselves.
+        const cached = !turnedContext(ctx, b.rotation ?? 0);
+        const so = cached ? fo : o;
+        const d = (cached ? fd : props.drawAs) ?? so;
         if (o.type === 'text') {
           // B3 WordArt: a warped text is drawn flat while its words are edited (the caret follows the flat layout).
           const t = textCanvas(flatWhileEditing(o, !!props.isEditingInline), tick, props.density);
@@ -676,7 +760,7 @@ function ObjectNode(props: {
               o.radius,
               o.crop,
               undefined,
-              d.type === 'image' ? d : o,
+              d.type === 'image' ? d : so.type === 'image' ? so : o,
             );
           else {
             ctx.fillStyle = '#333';
@@ -861,6 +945,33 @@ function TextEditingOverlay(props: {
 }
 
 /**
+ * The canvas's size in its pane (CSS px), its scale (CSS px per logical px) and its density (device px per logical
+ * px): the slide fitted in the pane less its margins, times the zoom. Undefined before the pane is measured: the
+ * canvas mounts no object node until then, so none is cached at a guessed size. It started from a 984 x 580 guess
+ * and its ResizeObserver's report came a frame or more later: every node was cached twice at the open, the second
+ * time within `CACHE_SETTLE_MS` of the first, which `nodeInBurst` reads as a burst, so the nodes were drawn live
+ * until they rested (PR 69's CI: e2e/editor-whole.spec.ts (F), 3 of the slide's 13 nodes cached).
+ */
+export function canvasFit(
+  pane: { w: number; h: number } | undefined,
+  coarse: boolean,
+  zoom: 'fit' | number | undefined,
+  dpr: number,
+): { w: number; h: number; scale: number; density: number } | undefined {
+  if (!pane) return undefined;
+  const marginY = coarse ? 24 : 48;
+  const fitScale = Math.min((pane.w - 24) / LOGICAL_WIDTH, (pane.h - marginY) / LOGICAL_HEIGHT);
+  const zoomMul = zoom && zoom !== 'fit' ? zoom : 1;
+  const w = Math.max(160, LOGICAL_WIDTH * fitScale * zoomMul);
+  const h = Math.max(90, LOGICAL_HEIGHT * fitScale * zoomMul);
+  const scale = w / LOGICAL_WIDTH;
+  return { w, h, scale, density: scale * dpr };
+}
+
+/** What the canvas lays itself out for until its pane is measured (no object node is mounted meanwhile). */
+const PANE_BEFORE_MEASURE = { w: 984, h: 580 };
+
+/**
  * An element's size, kept by a ResizeObserver from when it mounts (a callback ref): read when it changes, not
  * on every render of its parent (#24's floating bar was measured by a layout effect with no dependencies, a
  * layout read on every render, the caret's blink included).
@@ -911,7 +1022,9 @@ export function SlideCanvas(props: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
-  const [pane, setPane] = useState({ w: 984, h: 580 });
+  // Undefined until measured (`canvasFit`): no object node mounts before.
+  const [measuredPane, setPane] = useState<{ w: number; h: number } | undefined>(undefined);
+  const pane = measuredPane ?? PANE_BEFORE_MEASURE;
   const [bar, barSize] = useMeasuredSize({ w: 480, h: 52 });
   const [fbar, fbarSize] = useMeasuredSize({ w: 540, h: 34 });
   const objectIds = useEditor((s) => s.objectIds);
@@ -919,12 +1032,16 @@ export function SlideCanvas(props: {
   const tick = useImageTick();
   const nodes = useRef(new Map<string, Konva.Shape>());
   const tr = useRef<Konva.Transformer>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    // The observer's first report, not a read now: the commit that mounts the canvas is not the page's layout yet
+    // (the toolbar's Insert island folds its entries in its own layout effect, after this one is run, and the
+    // toolbar went from two rows to one: a pane 36 px taller). The first report comes once that has settled,
+    // before the first paint.
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
-      setPane({ w: r.width, h: r.height });
+      setPane((p) => (p && p.w === r.width && p.h === r.height ? p : { w: r.width, h: r.height }));
     });
     ro.observe(el);
     // Pinch on the canvas is suppressed, not turned into an editor zoom: the slide is already fitted to the
@@ -946,19 +1063,18 @@ export function SlideCanvas(props: {
       el.removeEventListener('touchmove', multi);
     };
   }, []);
-  const marginY = coarse ? 24 : 48;
-  const fitScale = Math.min((pane.w - 24) / LOGICAL_WIDTH, (pane.h - marginY) / LOGICAL_HEIGHT);
-  const zoomMul = props.zoom && props.zoom !== 'fit' ? props.zoom : 1;
-  const size = {
-    w: Math.max(160, LOGICAL_WIDTH * fitScale * zoomMul),
-    h: Math.max(90, LOGICAL_HEIGHT * fitScale * zoomMul),
-  };
-  const scale = size.w / LOGICAL_WIDTH;
-  const density = scale * (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const measured = measuredPane !== undefined;
+  const fit = canvasFit(pane, coarse, props.zoom, dpr)!;
+  const size = { w: fit.w, h: fit.h };
+  const scale = fit.scale;
+  const density = fit.density;
   const { slide } = props;
   // What the screens draw (design/27 §5): the slide's picture, then its objects (on a slide set to show its
   // PowerPoint picture, only the ones added in ordo, which are all the canvas can select).
-  const drawn = useMemo(() => canvasContent(slide, props.media), [slide, props.media]);
+  // Track I's hover preview (§4.3): drawn in place of the stored object, before the budget; never stored.
+  const preview = useEditor((s) => s.previewOverride);
+  const drawn = useMemo(() => canvasContent(slide, props.media, preview), [slide, props.media, preview]);
   // The selection (design/27 §11 item 5): every selected object the canvas draws, in z order. The
   // Transformer spans them all (one node per member), so a drag or a transform moves the group as one.
   const selected = useMemo(() => {
@@ -978,7 +1094,7 @@ export function SlideCanvas(props: {
   // as on the outputs (worked out again when a geometry file arrives: `tick`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick changes when a geometry file is read
   const budget = useMemo(() => slideBudget(drawn.objects), [drawn.objects, tick]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach the transformer when the slide re-renders
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach the transformer when the slide re-renders, and once the nodes mount (`measured`)
   useEffect(() => {
     const t = tr.current;
     if (!t) return;
@@ -987,7 +1103,7 @@ export function SlideCanvas(props: {
       : objectIds.map((id) => nodes.current.get(id)).filter((n): n is Konva.Shape => !!n);
     t.nodes(ns);
     t.getLayer()?.batchDraw();
-  }, [objectIds, slide, props.readOnly]);
+  }, [objectIds, slide, props.readOnly, measured]);
   const [liveBox, setLiveBox] = useState<Box | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset any in-flight live preview box when selection changes
   useEffect(() => {
@@ -1203,6 +1319,20 @@ export function SlideCanvas(props: {
       : undefined;
   const bg = imageFor(stillHash(props.backgroundMediaId ? props.media(props.backgroundMediaId) : undefined));
   const picture = imageFor(drawn.pictureHash);
+  // The background layer's drawing, the same function while its pictures are (§4.10, d2-UX): a new function each
+  // render made react-konva redraw that layer on every edit (a slider step, a keystroke), a whole canvas of work
+  // whose pixels had not changed.
+  const drawBackground = useCallback(
+    (context: Konva.Context) => {
+      const ctx = context._context as CanvasRenderingContext2D;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      const full = { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT, rotation: 0 };
+      if (bg) drawImageFit(ctx, bg, full, 1, 'cover');
+      if (picture) drawImageFit(ctx, picture, full, 1, 'contain');
+    },
+    [bg, picture],
+  );
   const inlineEditingId = useEditor((s) => s.inlineEditingId);
   const selectedId = useEditor((s) => s.objectId);
   const selectedCount = useEditor((s) => s.objectIds.length);
@@ -1314,21 +1444,11 @@ export function SlideCanvas(props: {
           }}
         >
           <Layer scaleX={scale} scaleY={scale} listening={false}>
-            <Shape
-              name="bg"
-              sceneFunc={(context) => {
-                const ctx = context._context as CanvasRenderingContext2D;
-                ctx.fillStyle = '#000';
-                ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-                const full = { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT, rotation: 0 };
-                if (bg) drawImageFit(ctx, bg, full, 1, 'cover');
-                if (picture) drawImageFit(ctx, picture, full, 1, 'contain');
-              }}
-            />
+            <Shape name="bg" sceneFunc={drawBackground} />
           </Layer>
           <Layer scaleX={scale} scaleY={scale}>
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
-            {drawn.objects.map((o) => {
+            {(measured ? drawn.objects : []).map((o) => {
               const isInline = inlineEditingId === o.id;
               const isPrimarySelected = selectedId === o.id && selectedCount === 1;
               return (
@@ -1426,6 +1546,8 @@ export function SlideCanvas(props: {
               borderStroke="#3b82f6"
               anchorStroke="#3b82f6"
             />
+            {/* Track S: adjust handles of the selected preset shape (§3.2), above the Transformer. */}
+            <AdjustHandles objects={drawn.objects} scale={scale} readOnly={props.readOnly} />
           </Layer>
           <TextEditingOverlay
             objects={drawn.objects}

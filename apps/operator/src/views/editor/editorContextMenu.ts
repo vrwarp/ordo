@@ -18,6 +18,7 @@ import {
   fmtShortcut,
   normalizeContextMenuEntries,
 } from '../../components/ContextMenu.tsx';
+import type { InsertKind, InsertKindId } from './insertKinds.ts';
 import {
   alignSelection,
   applyToSimilar,
@@ -84,7 +85,9 @@ import {
   normalizeRange,
   type TableRange,
 } from './ops/index.ts';
+import { canChangeShape, canFlip, withFlip, withPreset } from './ops/shapes.ts';
 import { coversSlide, slideBackground } from './ops/slides.ts';
+import { writeObject } from './objectWrite.ts';
 import { type AlignTo, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitTable } from './tableFit.ts';
 import { type ContrastMode, contrastChoice } from './TextControls.tsx';
@@ -138,6 +141,14 @@ export type CanvasContextMenuArgs = {
   onReplaceVideo: (objectId: string) => void;
   onAddObject: (o: SlideObject) => void;
   onToast?: (msg: string, tone?: 'ok' | 'warn' | 'error') => void;
+  /** Track S (SHAPE_TOOLS_ON): Change shape on every plain shape through `withPreset`, and shape flips. */
+  shapes?: boolean;
+  /**
+   * Track I (INSERT_SURFACE_ON): the empty canvas's Insert submenu is the registry's entries (`insertEntries`), each
+   * through the editor's shared insert (`act`: visible centre, the lyric and stage-text rules, the lock read when it
+   * runs), as the island and the palette are (P1, P8, §2.5; review finding ux-2). Absent: 0.14.0's submenu.
+   */
+  insert?: { entries: readonly InsertKind[]; act: (kind: InsertKindId) => void };
 };
 
 function alignSubmenu(disabled: boolean): ContextMenuEntry {
@@ -274,18 +285,54 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
       onSelect: () => duplicateSelection(),
     },
     { kind: 'separator' },
-    !o.geom && {
-      kind: 'submenu',
-      label: 'Change shape',
-      disabled: readOnly,
-      items: SHAPE_CHOICES.map(([shape, label]) => ({
-        label,
-        checked: o.shape === shape,
+    !o.geom &&
+      !args.shapes && {
+        kind: 'submenu',
+        label: 'Change shape',
         disabled: readOnly,
-        onSelect: () =>
-          change((q) => updateObject(q, slide.id, o.id, (x) => (x.type === 'shape' ? { ...x, shape } : x))),
-      })),
-    },
+        items: SHAPE_CHOICES.map(([shape, label]) => ({
+          label,
+          checked: o.shape === shape,
+          disabled: readOnly,
+          onSelect: () =>
+            change((q) => updateObject(q, slide.id, o.id, (x) => (x.type === 'shape' ? { ...x, shape } : x))),
+        })),
+      },
+    // Track S: the same writes as the bar's Change shape and Arrange's flips (§3.2), only where they draw (ux-3).
+    args.shapes &&
+      !o.locked &&
+      canChangeShape(o) && {
+        kind: 'submenu',
+        label: 'Change shape',
+        disabled: readOnly,
+        items: SHAPE_CHOICES.map(([shape, label]) => ({
+          label,
+          checked: !o.geom && o.shape === shape,
+          disabled: readOnly,
+          onSelect: () => writeObject(slide.id, o.id, (x) => (x.type === 'shape' ? withPreset(x, shape) : x)),
+        })),
+      },
+    args.shapes &&
+      !o.locked &&
+      canFlip(o) && {
+        kind: 'submenu',
+        label: 'Flip',
+        disabled: readOnly,
+        items: [
+          {
+            label: 'Flip horizontal',
+            checked: !!o.flipH,
+            disabled: readOnly,
+            onSelect: () => writeObject(slide.id, o.id, (x) => withFlip(x, 'h')),
+          },
+          {
+            label: 'Flip vertical',
+            checked: !!o.flipV,
+            disabled: readOnly,
+            onSelect: () => writeObject(slide.id, o.id, (x) => withFlip(x, 'v')),
+          },
+        ],
+      },
     alignSubmenu(readOnly),
     arrangeSubmenu(readOnly),
     { label: 'Open style inspector', onSelect: () => args.onOpenInspector('object') },
@@ -721,21 +768,27 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
         kind: 'submenu',
         label: 'Insert',
         disabled: readOnly,
-        items: [
-          { label: 'Text box', disabled: readOnly, onSelect: () => args.onAddObject(newText(theme)) },
-          { label: 'Image…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
-          { label: 'Video…', disabled: readOnly, onSelect: () => args.onOpenVideoPicker() },
-          { kind: 'separator' },
-          { label: 'Rectangle', disabled: readOnly, onSelect: () => args.onAddObject(newShape('rect')) },
-          { label: 'Ellipse', disabled: readOnly, onSelect: () => args.onAddObject(newShape('ellipse')) },
-          { label: 'Line', disabled: readOnly, onSelect: () => args.onAddObject(newShape('line')) },
-          { kind: 'separator' },
-          {
-            label: 'Table (3×3)',
-            disabled: readOnly,
-            onSelect: () => args.onAddObject(newTable(theme, { rows: 3, cols: 3 })),
-          },
-        ],
+        items: args.insert
+          ? args.insert.entries.map((k) => ({
+              label: k.paletteTitle.replace(/^Insert: /, ''),
+              disabled: readOnly,
+              onSelect: () => args.insert!.act(k.id),
+            }))
+          : [
+              { label: 'Text box', disabled: readOnly, onSelect: () => args.onAddObject(newText(theme)) },
+              { label: 'Image…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
+              { label: 'Video…', disabled: readOnly, onSelect: () => args.onOpenVideoPicker() },
+              { kind: 'separator' },
+              { label: 'Rectangle', disabled: readOnly, onSelect: () => args.onAddObject(newShape('rect')) },
+              { label: 'Ellipse', disabled: readOnly, onSelect: () => args.onAddObject(newShape('ellipse')) },
+              { label: 'Line', disabled: readOnly, onSelect: () => args.onAddObject(newShape('line')) },
+              { kind: 'separator' },
+              {
+                label: 'Table (3×3)',
+                disabled: readOnly,
+                onSelect: () => args.onAddObject(newTable(theme, { rows: 3, cols: 3 })),
+              },
+            ],
       },
       { kind: 'separator' },
       {

@@ -648,6 +648,110 @@ read-only, so those objects get the neutral bar (`test/objectBars.test.ts`). M9'
 with one line in `OBJECT_BARS` (or `registerObjectBar` at run time), as the panel's sections are added: the
 table's is there (see "Table editing"); a chart and a decoration keep the neutral bar until their tracks add
 theirs.
+Actions of one kind of built-in bar (W's Bend on text, S's Change shape and Crop to shape, E's Effects) register
+with `registerBarAction({ kind, order, Component })` (track I's slot registry): the text, shape and picture bars
+render them by order before the tail actions, with `INSERT_SURFACE_ON`.
+
+### Insert surface (0.15.0, track I)
+
+_One registry of Insert entries (`views/editor/insertKinds.ts`) drives the desktop island, the coarse Insert panel
+and the Command Palette's Insert group (switch `INSERT_SURFACE_ON`, `editorTools.ts`; off is 0.14.0's island and
+flat Add menu, pinned by `test/insertSurfaceOff.test.ts`)._ Entries in order (`INSERT_KINDS`): `+ Text`, `+ Image`,
+`+ Video`, `Shape`, `Line/Arrow`, `Table`, `WordArt`, `Progress`, `Chart`; an entry whose track's switch is off is
+left out (`Line/Arrow` and `Progress` with `SHAPE_TOOLS_ON`, `WordArt` with `WORDART_EDIT_ON`, `Chart` with
+`CHART_ON`), the others keep their order. On a laptop the
+island shows them as buttons (galleries with a caret) and folds them from the right into `More…` when the toolbar is
+narrow (priority+: `+ Text` and `+ Image` never fold; measured widths, `data-island-free`). Under a finger `Add` opens
+the Insert panel (96 x 80 tiles; a bottom sheet below 700 px), Table included, so the iPad can insert a table; a
+gallery replaces the panel's content with a Back button. Every gallery sits on `InsertPopover` (portal, outside press
+and Escape close it, focus back to the trigger, the live lock closes it) and closes after one insert. An insert lands
+at the centre of the visible slide (zoom and scroll aware), nudged 24 px off an equal object, as one undo step; on a
+song slide whose lyric box is the fallback the box is pinned first (`lyricObjectId`), and a slide whose stage or
+strap text changes shows a 6 s note. A slide kept as a file disables the entries with its reason. After an insert a
+laptop selects the object (a text box in inline edit, "Your words" selected); a tablet scrolls the docked Object panel
+to the kind's section (`data-ed-section`) with the focus on its first tile. Every write of the new tools reads the
+lock when it runs (`lockedWrite.ts`: `liveLocked` in the store, a frame writer for drags cancelled on lock), and a
+desktop hover can preview a cheap style (`previewOverride`, drawn by the canvas before the budget, never stored).
+Tested by `test/insertSurface.test.ts`, `test/insertLock.test.ts`, `test/insertUi.test.ts`,
+`e2e/editor-insert.spec.ts` and `e2e/ipad/insert.spec.ts` (touch audit with the panel and galleries open).
+
+### WordArt editing (0.15.0, track W)
+
+_Switch `WORDART_EDIT_ON` (`views/editor/editorTools.ts`, on). Off is the 0.14.0 editor exactly: the four contrast
+cards, no WordArt insert entry, no Text look section, no Bend action on the bar (`test/wordartUi.test.ts` pins it).
+No new stored field: a bend is `TextObject.warp`, drawn while `WORDART_ON` (design/27 B3)._
+- **Insert.** `WordArt` (island, Insert panel, Command Palette "Insert: WordArt…") opens the look gallery (eight
+  tiles drawn as real text in the theme font, "Outline + shadow" first); one tap inserts an unbent 1200 x 300 text box,
+  120 px bold, "Your words" selected (a tablet focuses the Text look tiles). White on a dark or media background; on a
+  light solid background a deck colour with 4.5:1 contrast, else black, with a white outline or glow.
+- **Text look** (Object panel; replaces the contrast cards): Style tiles (`textLooks.ts`, one table; its first four
+  are the 0.14.0 cards' values), Fill (solid, linear, radial), Glow, Bend (None, six common bends and `All bends…`, the
+  40 presets drawn by the renderer's warp painter, lazily), the bend's adjust sliders with Reset, Options (outline,
+  shadow, box, glow size) and a contrast hint with Fix. A look picked on a themed lyric box marks every field it writes
+  (`LOOK_FIELDS`: colour, fill, glow, paint, outline, shadow) as the box's own, so a later theme change keeps them; the
+  0.14.0 cards marked only outline and shadow. Owner decision R3-Q2 (2026-12-19): kept as designed.
+- **Bar.** `Bend ▾` on the text bar (track I's action slot): None, six bends and "More bends…". Choosing a bend while
+  the box is edited ends the edit first; a bent box being typed in is drawn flat and says "The bend shows when you
+  finish typing". The lyrics box offers no bend (stage and lower thirds draw it flat).
+- **Undo.** Each tile is one `change()`; a slider drag is one undo step (`createFrameWriter`, keys
+  `warp:<id>:adj` and `style:<id>:<field>`). Every committed bend, adjust or look changes the slide's drawn part, so a
+  pre-rendered slide's picture is made again after the save; None gives the flat key back exactly.
+
+### 0.15.0 switches
+
+Each 0.15.0 feature has its own compile-time switch: a constant read as an injected default and tested both ways (a
+test never edits one). With every switch below at its off value the app behaves as 0.14.0. Turning one off is a
+build change (edit the constant and rebuild); the hub's key rows follow the drawn-part switches (`CHART_ON`,
+`ADJ_WIDE_ON`, `WARP_OUTLINE_ON`, as `WORDART_ON` and `PICTURE_FX_ON` before them), so no picture keyed with a
+switch on is served by a build with it off.
+
+| switch                  | where                                  | track | value   | off (0.14.0)                                                          |
+| ----------------------- | -------------------------------------- | ----- | ------- | --------------------------------------------------------------------- |
+| `INSERT_SURFACE_ON`     | operator `views/editor/editorTools.ts` | I     | on      | 0.14.0 island, Add menu and table picker                              |
+| `WORDART_EDIT_ON`       | operator `views/editor/editorTools.ts` | W     | on      | contrast cards; no WordArt insert, Text look or Bend                  |
+| `SHAPE_TOOLS_ON`        | operator `views/editor/editorTools.ts` | S     | on      | three-item Shapes menu, legacy select, read-only pill                 |
+| `EFFECTS_EDIT_ON`       | operator `views/editor/editorTools.ts` | E     | on      | shape shadow toggle only; no picture or shape effects                 |
+| `CHART_ON`              | domain `charts.ts`                     | K     | on      | charts are LibreOffice art; no chart drawer, Chart entry or section   |
+| `ADJ_WIDE_ON`           | domain `adjWide.ts`                    | S     | on      | `adjWide` not drawn: arcs at the clamped angle in `adj`               |
+| `GO_ARM_STANDIN`        | renderer `stacks.ts`                   | G     | on      | the GO path as 0.14.0 (also per window: `?arm=wait`)                  |
+| `PREPARE_AWAY_ON`       | domain `prepareAway.ts`                | H     | on      | no prepare worker; 3840 picture targets prepared on the asset thread  |
+| `LIVE_BENT_PICTURES_ON` | domain `liveBentPictures.ts`           | M     | on      | a composite draws its bent texts directly in its draw turn            |
+| `EFFECTS_AHEAD_ON`      | renderer `effect-warm.ts`              | E/MEM | on      | a GO's draw turn makes its pictures' effect layers itself             |
+| `PICTURE_SHADOW_ON`     | domain `pictureShadow.ts`              | X     | on      | the converter writes no picture outer shadow; soft edge approx        |
+| `WARP_OUTLINE_ON`       | domain `warpOutline.ts`                | X     | **off** | (off is the shipped value) sliced warp drawing as 0.14.0              |
+| `BROWSER_FONTS_ON`      | pptx-scene `version.ts`                | B     | on      | embedded faces decoded by the hub only; such a deck parses on the hub |
+
+`WARP_OUTLINE_ON` stays off in 0.15.0 by owner decision (2026-12-18): turning it on moves two measured text bounds by
+1 px (`textInflate` 12 vs 11, `textStop` 31 vs 30). It is a named follow-up (B3a-c2: recover them by a real line-box or
+rasterisation fix, or the owner revisits the 1 px re-baseline then); do not turn it on without that. Off, warped text
+keys and draws as in 0.14.0.
+
+### Shapes, lines and the progress bar (0.15.0, track S)
+
+_`Shape`, `Line/Arrow` and `Progress` open galleries of the Insert surface; a shape's geometry is edited in place
+(switch `SHAPE_TOOLS_ON`, `editorTools.ts`; off is 0.14.0's three shapes, legacy select and read-only geometry,
+pinned by `test/objectBars.test.ts` and `test/editorShapes.test.ts` with the switches injected off)._ The shape
+gallery (`ShapeTools.tsx`, `shapeCatalog.ts`) shows about 60 curated presets in rows with visible headings (Lines &
+arrows, Basic, Arrows, Callouts with text, Stars & banners, Symbols), a Recent row (`localStorage`
+`ordo-shape-recents`, eight, try/catch), Search (names and aliases: "cross", "speech") and `All shapes (187)` in
+PowerPoint's nine categories (Back returns). Tiles are 44 px icons drawn from `PRESET_GEOMS`; a caption strip names
+the focused or pressed tile, and a long press names a tile without inserting. On a laptop the first tile takes the
+focus and typing searches; under a finger nothing takes the focus. A tile inserts at the visible centre in a deck
+colour with 3:1 contrast (`pickDeckColour`; lines white or black, white over pictures): a preset stores its nearest
+legacy kind beside `geom.preset`; Rectangle, Oval, Line, Arrow and Double arrow store legacy objects. Callouts and
+word banners come with a text box in the preset's text rectangle, readable on the fill, typed into at once (one
+undo step for both; the panel's "Words are a separate text box" selects it). `Progress` asks for Goal, Raised and a
+prefix and inserts a track, a fill as wide as the share and a label, three plain objects in one undo step. Editing:
+the shape bar's one `Change shape v` (replacing the legacy select and the name pill) and the Shape section's name,
+`Change shape` and Adjust sliders named by `shapeAdjLabels.ts` (only adjust values a handle moves; presets outside
+the table show none); yellow canvas adjust handles on one selected unlocked preset shape (`AdjustHandles.tsx`; 44 px
+hit area under a finger, hidden under 120 px boxes or over a resize anchor; solved by `shapeHandles.ts` from the
+renderer's guides). Slider and handle drags are one undo step (`geom:<id>:adj`) and one write per frame, read
+against the live lock. Arrange (Position and size) gains Flip horizontal and vertical for shapes and pictures; a
+picture's Crop to shape (any closed preset, None first) replaces the two-mask choice, in the Picture section and
+the picture bar; the context menu's Change shape and Flip use the same writes. Tested by `test/shapeTools.test.ts`
+(handle property test over all 120 handle presets), `test/shapeUi.test.ts`, `e2e/editor-shapes.spec.ts` and
+`e2e/ipad/shapes.spec.ts` (touch audit with each gallery and the Shape section open).
 
 ### Table editing
 
@@ -738,6 +842,49 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   slide like this' empties a table's cells (text, runs and paragraph styles; each cell keeps its style, fill
   and span). A table is never the lyric box, whatever `lyricObjectId` names, and 'Make lyric box' is not offered
   for it.
+
+### Effects (0.15.0, track E)
+
+_Picture and shape effects as presets first, numbers second (`Effects.tsx`, `effects.ts`; switch `EFFECTS_EDIT_ON`,
+`editorTools.ts`; off is 0.14.0's shape Shadow toggle and no picture effects)._ The Object panel has an Effects section
+after Picture (`picture-effects`) and after Shape (`shape-effects`): a row of plain-word tiles per effect, None first
+(pictures: Shadow None/Subtle/Strong, Soft edges None/Small/Medium/Large, Reflection Off/On; shapes: Shadow, Glow
+None/Small/Medium/Large with its colour, Soft edges), and one Options disclosure with two sliders per effect and the
+number in a readout (shadow softness and distance, four direction chips and a colour; inner shadow on pictures; glow
+size; reflection size and gap; soft edge size as a share of the box's shorter side). Subtle is the old toggle's
+value, so the toggle is gone while the switch is on. A row shows only when its drawer is on too (`PICTURE_SHADOW_ON`
+for a picture's shadow and soft edge, `PICTURE_FX_ON` for its reflection and inner shadow). On a laptop the shape and
+picture bars carry `Effects ▾` (two rows and "More effects…", which opens the section), registered through the bar
+slot registry. Every write is bounded (`CLAMP.maxEffectPx`, finite numbers, colour channels) and goes through
+`lockedWrite`; a tile is one undo step, a slider drag one step under `fx:<id>:<effect>` (one write per frame; a
+picture's soft edge and inner shadow, which re-prepare its pixels, one per 100 ms and no hover preview). Tables,
+charts, decorations and videos take none; picture glow is not in the schema. Tested by `test/effectsOps.test.ts`,
+`test/effectsUi.test.ts`, `e2e/editor-effects.spec.ts` (canvas probes for shadow, reflection and glow) and
+`e2e/ipad/effects.spec.ts` (touch audit with Options open).
+
+### Charts (0.15.0, track K)
+
+_Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
+read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the
+Insert registry's last entry (island, coarse Insert panel, Ctrl/Cmd+K "Insert: Chart…"): its gallery's tiles Column,
+Bar, Line, Pie and Progress (progress to goal: the same word as the Progress entry's bar, and Ctrl/Cmd+K "goal" or
+"progress" finds both paths, one value set for both; P8, review finding ux-6) insert a chart with sample data (3 categories x 1 series; progress: Goal 100,000 and
+Raised 40,000 as one horizontal bar over another with a 96 px value label) at the visible centre, one undo step, and
+open its data grid at once. The grid is a dock at the bottom of the editor on a laptop and a full sheet on a coarse
+or narrow (< 700 px) screen: the first column is the categories, the header row the series; type, or paste a
+spreadsheet's copy (tab- or comma-separated) at any cell; + Row, + Series and × add and remove, within `CHART_GRID`
+(24 categories, 8 series, 64 characters a label, |value| <= 1e12; a paste past them keeps what fits and says so).
+Which chart's grid is open is editor session state (`useEditor` `chartGrid`, review finding ux-5): it closes on a
+slide change, when its chart leaves the slide (undo of the insert, delete) and when the editor is left or another
+presentation opened; a redo, a return to the slide or re-entering the editor never reopens it.
+The Object panel's Chart section stands in for the shape fields: type tiles (switching keeps the grid), Title,
+Legend and Data labels checkboxes, the title's words, Edit data. Every write goes through `lockedWrite` and is one
+history step (typing merges per cell). The chart is the stored `ShapeObject.chart` (no new field); its text is
+projection-sized (at least 32 pt, 64 px, P9: axes, legend and data labels 64 px, title 80 px, the progress
+value 96 px; review finding ux-7) in the theme's font, its colours the deck colour
+rule's first and a fixed palette after it, its ink white or black by the slide's background. A chart keeps the
+neutral floating bar. Tested by `test/chartOps.test.ts`, `test/chartUi.test.ts`, `e2e/editor-chart.spec.ts` and
+`e2e/ipad/chart.spec.ts` (touch audit with the gallery, the grid and the section open).
 
 ### Canvas-first layout
 

@@ -24,7 +24,7 @@ import {
   buildDeck,
   CHART_CONTENT_TYPE,
   chartFrame,
-  chartXml,
+  chart3dXml,
   imageRel,
   para,
   pic,
@@ -87,7 +87,12 @@ const chartSlide = (text = 'Giving') => ({
   rels: [{ id: 'rId3', type: 'chart', target: '../charts/chart1.xml' }],
 });
 const withChart = (parts: Map<string, Uint8Array>) =>
-  withPart(parts, 'ppt/charts/chart1.xml', chartXml([3, 5, 2], 'C00000'), CHART_CONTENT_TYPE);
+  withPart(
+    parts,
+    'ppt/charts/chart1.xml',
+    /* a 3-D chart: residual whatever CHART_ON (track K) */ chart3dXml([3, 5, 2], 'C00000'),
+    CHART_CONTENT_TYPE,
+  );
 
 async function stored(parts: Map<string, Uint8Array>): Promise<string> {
   return storeDeck(hub, await zipDeck(parts, dir, `${newId()}.pptx`));

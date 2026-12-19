@@ -4,23 +4,42 @@
  * in the operator and the Pages demo, the fidelity harness), so a scene parsed in a browser and the hub that
  * stores it can only agree or tell that they do not.
  */
+import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
+import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { ALL_M9_FIELDS, type M9Field } from './emit-ctx.ts';
 
-/** The converter switches that change what an import stores (B3 WordArt, B4 song tools, B5 picture effects). */
-export type ConverterSwitches = { wordart: boolean; songTools: boolean; pictureFx: boolean };
+/**
+ * The converter switches that change what an import stores (B3 WordArt, B4 song tools, B5 picture effects, C3 X1
+ * picture outer shadow and soft edge). Each is required: a caller names every switch it means.
+ */
+export type ConverterSwitches = {
+  wordart: boolean;
+  songTools: boolean;
+  pictureFx: boolean;
+  pictureShadow: boolean;
+  /** Track K (0.15.0): chart frames read into `ShapeObject.chart` (`chart.ts` `readChart`). */
+  charts: boolean;
+};
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
- * picture effects 4), so every combination has its own number and Re-import's version compare (`reimport.ts`)
+ * picture effects 4, picture shadow 8, charts 16), so every combination has its own number and Re-import's version compare (`reimport.ts`)
  * rebuilds a slide whenever any switch differs from the one it was stored by. All off is 3, the version of 0.13.0.
  * The hub's runtime switches (B2 `ORDO_PRERENDER_MOVING`, B3 `ORDO_EMBEDDED_FONTS`) are not in it: they are agreed
  * in the client scene's head or refused there. Never write a literal version: use this or `CONVERTER_VERSION`.
  */
 export function converterVersion(f: ConverterSwitches): number {
-  return 3 + (f.wordart ? 1 : 0) + (f.songTools ? 2 : 0) + (f.pictureFx ? 4 : 0);
+  return (
+    3 +
+    (f.wordart ? 1 : 0) +
+    (f.songTools ? 2 : 0) +
+    (f.pictureFx ? 4 : 0) +
+    (f.pictureShadow ? 8 : 0) +
+    (f.charts ? 16 : 0)
+  );
 }
 
 /**
@@ -36,6 +55,8 @@ export const CONVERTER_VERSION = converterVersion({
   wordart: WORDART_ON,
   songTools: SONG_TOOLS_ON,
   pictureFx: PICTURE_FX_ON,
+  pictureShadow: PICTURE_SHADOW_ON,
+  charts: CHART_ON,
 });
 
 /**
@@ -46,18 +67,26 @@ export const CONVERTER_VERSION = converterVersion({
  * A field whose drawer is not on main joins it until its drawer's PR takes it out: B5's picture reflection and inner
  * shadow (`heldBack`) until `PICTURE_FX_ON`.
  */
-export const M9_HELD_BACK: ReadonlySet<M9Field> = heldBack({ wordart: WORDART_ON, pictureFx: PICTURE_FX_ON });
+export const M9_HELD_BACK: ReadonlySet<M9Field> = heldBack({
+  wordart: WORDART_ON,
+  pictureFx: PICTURE_FX_ON,
+  pictureShadow: PICTURE_SHADOW_ON,
+});
 
 /**
  * The held-back fields for a set of switches: a text's warp (B3 WordArt) stays off while `WORDART_ON` is false,
  * so a warped body stays residual (LibreOffice's art, or plain text) and no `TextObject.warp` is written; a
  * picture's reflection and inner shadow (B5 Part B) stay off while `PICTURE_FX_ON` is false, written as today
- * (the picture without them).
+ * (the picture without them); a picture's outer shadow and soft edge (C3 X1) stay off while `PICTURE_SHADOW_ON` is
+ * false, written as 0.14.0 (the picture without them).
  */
-export function heldBack(f: Pick<ConverterSwitches, 'wordart' | 'pictureFx'>): ReadonlySet<M9Field> {
+export function heldBack(
+  f: Pick<ConverterSwitches, 'wordart' | 'pictureFx' | 'pictureShadow'>,
+): ReadonlySet<M9Field> {
   return new Set<M9Field>([
     ...(f.wordart ? [] : (['warp'] as const)),
     ...(f.pictureFx ? [] : (['picReflection', 'picInnerShadow'] as const)),
+    ...(f.pictureShadow ? [] : (['picShadow', 'picSoftEdge'] as const)),
   ]);
 }
 
@@ -89,3 +118,13 @@ export const PPTX_SHEETS = false;
  * import, lists and keys of before (scoped rows and files stay, unseen).
  */
 export const EMBEDDED_FONTS_ON = true;
+
+/**
+ * C4 (track B): the browser's parse decodes a deck's embedded faces with the hub's decoder
+ * (`@ordo/importers/fonts/`), measures its tables with them and names them in its scene (`embeddedFaces`); the hub
+ * keeps that scene only when they are exactly the faces it decoded itself. The default of the hub's
+ * `ORDO_BROWSER_FONTS=auto` (`apps/hub/src/config.ts` `browserFontsConfig`), effective only under
+ * ORDO_EMBEDDED_FONTS. A runtime switch the hub checks in the scene: it never feeds `converterVersion`. On since the
+ * track's switch commit; `ORDO_BROWSER_FONTS=off` returns a hub (and the operators it answers) to 0.14.0's parse.
+ */
+export const BROWSER_FONTS_ON = true;

@@ -1,12 +1,12 @@
 import { isControl, startHeartbeat } from '@ordo/client';
-import type { AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
+import type { AssetLiveRole, AssetToRender, FromRender, ToRender } from '@ordo/renderer/messages.ts';
 import { type FrameGuard, RenderEngine } from '@ordo/renderer/engine.ts';
 import { CueFlips, type OfferMeta } from '@ordo/renderer/cue-flip.ts';
 import { GoCounterReader } from '@ordo/renderer/go-counter.ts';
 import { monoNow, unhandled } from '@ordo/renderer/picture-contract.ts';
 import { canvasScaler, prescaleContent, type ScaleCanvas } from '@ordo/renderer/prescale.ts';
 import { pictureFits, SRC_BITMAP, type StackContent } from '@ordo/renderer/stacks.ts';
-import { assetContent, frameLoop } from './render-frame.ts';
+import { assetContent, assetLiveRole, frameLoop } from './render-frame.ts';
 import { type BitmapCounter, type CounterGlobals, installBitmapCounter, noCount } from './bitmap-count.ts';
 
 /**
@@ -134,6 +134,8 @@ async function init(m: Extract<ToRender, { t: 'init' }>): Promise<void> {
       ...(goGuard ? { goGuard } : {}),
     },
   );
+  // Track G `?arm=wait`: the stacks let an armed newcomer go while the GO's content waits for its flip (0.14.0's O84).
+  if (m.arm === 'wait') for (const ls of e.layers) ls.armQueue = false;
   if (m.assetPort) attachAsset(m.assetPort);
   try {
     cueFlips = new CueFlips(e, postLink);
@@ -194,8 +196,13 @@ function attachAsset(port: MessagePort): void {
     /* closed */
   }
   assetPort = port;
-  port.onmessage = (ev: MessageEvent<AssetToRender>) => {
+  port.onmessage = (ev: MessageEvent<AssetToRender | AssetLiveRole>) => {
     const a = ev.data;
+    // Track G (deepen C2): a stand-in a GO took after it was sent is the GO's content (before later content of this port).
+    if (a.t === 'liveRole') {
+      assetLiveRole(a, engine && cueFlips ? engine : null, earlyOffers);
+      return;
+    }
     if (a.t !== 'content') return;
     bitmaps.received(a.bitmap);
     bitmaps.received(a.over);

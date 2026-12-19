@@ -13,6 +13,7 @@ import {
 } from '@ordo/client';
 import { API_PREFIX } from '@ordo/protocol';
 import type {
+  AssetDetail,
   AssetToMain,
   BitmapCountsMsg,
   DrawingSwitches,
@@ -54,6 +55,7 @@ import {
 import { linkInit } from './link-init.ts';
 import { shouldRestart } from './picture-gate.ts';
 import { onGaveUp, planWire } from './wire-plan.ts';
+import { PrepareHost, type PrepareWorkerLike } from './prepare-host.ts';
 import type { ArmHSwitches } from './switches.ts';
 
 type HoldReason = 'lost' | 'restart' | 'silent';
@@ -74,6 +76,8 @@ export type HostOptions = {
   picture?: PictureSwitch;
   /** Arm H's test-mode toggles (switches.ts `?h=`): carried to the link worker's init. */
   armH?: ArmHSwitches;
+  /** Track H (H2): start the prepare worker (switches.ts `prepareAway`: `PREPARE_AWAY_ON`, `?prepare=` in test mode). */
+  prepareAway?: boolean;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -98,6 +102,14 @@ export function snapshotSize(width: number, height: number): { width: number; he
   const w = Math.max(640, Math.round(width / 2) & ~1);
   const h = Math.max(360, Math.round((w * height) / Math.max(1, width)) & ~1);
   return { width: w, height: h };
+}
+/**
+ * The hold canvas's own size (deepen round 2, d2-MEM): the size of the copy it shows (`snapshotSize`, half the
+ * output's), stretched to the screen by its CSS as it was by the copy's draw. At 3840 a hold canvas of the output's
+ * size held 33 MB for a 1920 x 1080 copy; at the copy's size it holds 8 MB, and the copy is drawn 1:1.
+ */
+export function holdSize(width: number, height: number): { width: number; height: number } {
+  return snapshotSize(width, height);
 }
 /** A rebuilt device must draw this long without another loss before the hold comes down. */
 const RESTORE_PROBATION_MS = 750;
@@ -137,6 +149,8 @@ function stallTolerantClock(): SupervisorClock {
  * workers. All decisions are the link worker's; this class executes its commands.
  */
 export class OutputHost {
+  /** Track H (H2): the prepare worker while the switch is on. */
+  private prepare: PrepareHost | undefined;
   readonly diag: Diagnostics;
   readonly sup: Supervisor;
   private program: ProgramSender;
@@ -264,6 +278,18 @@ export class OutputHost {
   // ---------------------------------------------------------------- startup
 
   start(): void {
+    // Track H (H2): the prepare worker, only while the switch is on (off: nothing is constructed).
+    this.prepare = PrepareHost.start(
+      this.opts.prepareAway === true,
+      () =>
+        new Worker(new URL('./prepare.worker.ts', import.meta.url), {
+          type: 'module',
+          name: 'ordo-prepare',
+        }) as unknown as PrepareWorkerLike,
+      undefined,
+      // Review live-1: the asset worker is told, so what waits on the dead worker falls back at once.
+      () => this.sup.worker<Worker>('asset')?.postMessage({ t: 'prepareGone' } satisfies ToAsset),
+    );
     this.sup.add({
       name: 'link',
       deadAfterMs: 4000,
@@ -350,6 +376,7 @@ export class OutputHost {
       picture: this.opts.picture,
       armH: this.opts.armH,
       goCounter: this.goCounter,
+      arm: this.opts.drawing?.arm,
     });
     w.postMessage(init, busPort ? [bridge.port2, busPort] : [bridge.port2]);
     if (this.openerClosedSent) w.postMessage({ t: 'opener', closed: true } satisfies MainToLink);
@@ -417,6 +444,7 @@ export class OutputHost {
       clear: { r: 0, g: 0, b: 0, a: 1 },
       clockOffset: this.hubOffset,
       ...(this.goCounter ? { goCounter: this.goCounter } : {}),
+      ...(this.opts.drawing?.arm === 'wait' ? { arm: 'wait' as const } : {}),
     };
     w.postMessage(init, [offscreen]);
     if (gen > 0) this.scheduleWire('render');
@@ -444,7 +472,10 @@ export class OutputHost {
       ...(this.opts.drawing ? { drawing: this.opts.drawing } : {}),
       ...(this.opts.testMode ? { testMode: true } : {}),
     };
-    w.postMessage(init);
+    // Track H (H2): a fresh channel to the prepare worker for each start (none while the switch is off).
+    const prepare = this.prepare?.portForAsset();
+    if (prepare) init.prepare = prepare;
+    w.postMessage(init, prepare ? [prepare] : []);
     if (gen > 0) this.scheduleWire('asset');
   }
 
@@ -1018,9 +1049,10 @@ export class OutputHost {
   /** An opaque black hold (a device lost before any frame was copied). */
   private paintHoldBlack(): void {
     const c = this.opts.hold;
-    if (c.width !== this.opts.width || c.height !== this.opts.height) {
-      c.width = this.opts.width;
-      c.height = this.opts.height;
+    const size = holdSize(this.opts.width, this.opts.height);
+    if (c.width !== size.width || c.height !== size.height) {
+      c.width = size.width;
+      c.height = size.height;
       this.holdCtx = undefined;
     }
     this.holdCtx ??= c.getContext('2d', { alpha: false });
@@ -1031,12 +1063,13 @@ export class OutputHost {
     this.holdPainted = true;
   }
 
-  /** Copy a frame onto the hold canvas (main thread; at most a few times a second, 640x360 scaled). */
+  /** Copy a frame onto the hold canvas (main thread; at most a few times a second, at its size: `holdSize`). */
   private paintHold(b: ImageBitmap, cue: number): void {
     const c = this.opts.hold;
-    if (c.width !== this.opts.width || c.height !== this.opts.height) {
-      c.width = this.opts.width;
-      c.height = this.opts.height;
+    const size = holdSize(this.opts.width, this.opts.height);
+    if (c.width !== size.width || c.height !== size.height) {
+      c.width = size.width;
+      c.height = size.height;
       this.holdCtx = undefined;
     }
     this.holdCtx ??= c.getContext('2d', { alpha: false });
@@ -1228,11 +1261,27 @@ export class OutputHost {
    */
   async bitmapCounts(): Promise<{
     render: BitmapCountsMsg & { held: number };
-    asset: BitmapCountsMsg & { cached: number };
+    asset: BitmapCountsMsg & {
+      cached: number;
+      /** Track H (H2): the prepare worker's requests, and the picture slices the asset thread ran. */
+      away?: Extract<AssetToMain, { t: 'bitmapCounts' }>['away'];
+      pictureSlices?: { first: number; band: number };
+      /** C2 track M: the memory hunt's detail (test mode). */
+      detail?: AssetDetail;
+    };
   }> {
     const [r, a] = await Promise.all([this.askBitmaps('render'), this.askBitmaps('asset')]);
     if (!('held' in r) || !('cached' in a)) throw new Error('bitmapCounts: answers crossed');
-    return { render: { ...r.counts, held: r.held }, asset: { ...a.counts, cached: a.cached } };
+    return {
+      render: { ...r.counts, held: r.held },
+      asset: {
+        ...a.counts,
+        cached: a.cached,
+        ...(a.away ? { away: a.away } : {}),
+        ...(a.pictureSlices ? { pictureSlices: a.pictureSlices } : {}),
+        ...(a.detail ? { detail: a.detail } : {}),
+      },
+    };
   }
 
   private onBitmapCounts(m: BitmapAnswer): void {

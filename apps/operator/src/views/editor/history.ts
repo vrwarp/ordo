@@ -1,3 +1,15 @@
+/** Marks a key as one pointer gesture's (`gestureKey`): it merges with itself however long the gesture rests. */
+const GESTURE = '\u0001gesture:';
+
+/**
+ * The undo key of one pointer drag of a control (`base`, e.g. `warp:${id}:adj`) numbered `n`: every write of
+ * the drag is one undo step however long the pointer rests mid-drag, and the next drag (another `n`) is its own
+ * step however soon it starts. Keys without a gesture keep the time window (keys pressed, typing, nudges).
+ */
+export function gestureKey(base: string, n: number): string {
+  return `${base}${GESTURE}${n}`;
+}
+
 /**
  * Undo/redo stack of immutable snapshots. `push` records the state before a change; consecutive pushes
  * with the same coalesce key within `coalesceMs` (nudges, typing) collapse into one undo step.
@@ -15,7 +27,7 @@ export class History<T> {
   }
 
   push(before: T, key?: string, now = Date.now()): void {
-    if (key && key === this.lastKey && now - this.lastAt < this.coalesceMs) {
+    if (key && key === this.lastKey && (key.includes(GESTURE) || now - this.lastAt < this.coalesceMs)) {
       this.lastAt = now;
       this.future = [];
       return;

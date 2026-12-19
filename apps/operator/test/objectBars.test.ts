@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openPresentation, selectObject, selectObjects, useEditor } from '../src/views/editor/editorStore.ts';
 import { BUILTIN_BARS, FloatingContextBar } from '../src/views/editor/FloatingContextBar.tsx';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import {
   objectBarFor,
   OBJECT_BAR_ORDER,
@@ -57,8 +58,17 @@ function seed(p: Partial<ReturnType<typeof useEditor.getState>>) {
 }
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
+// The 0.14.0 bars (characterisation pins): every editor-tools switch injected off (editorTools.ts); track S's
+// shape bar with its switch on is tested in shapeUi.test.ts.
+const TOOLS_OFF = toolsOf({ insert: false, wordart: false, shapes: false, effects: false });
 const bar = () =>
-  html(createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }));
+  html(
+    createElement(
+      EditorToolsContext.Provider,
+      { value: TOOLS_OFF },
+      createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+    ),
+  );
 
 function barOf(...ids: string[]): string {
   openPresentation(deck);

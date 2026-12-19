@@ -8,12 +8,13 @@ import { type Gradient, Presentation, type Rgba, ShapeObject, type SlideObject }
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { clearGeomFiles, putGeomFile } from '@ordo/renderer/geom/index.ts';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ColorPill, PaintPill, PaintPopover } from '../src/components/ColorPicker.tsx';
 import { ColorField } from '../src/components/ColorField.tsx';
 import { Check, NumberField, Select } from '../src/components/fields.tsx';
 import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
+import { type EditorTools, EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import {
   addStop,
   arrowSize,
@@ -42,6 +43,7 @@ import {
   withShadow,
   withStop,
 } from '../src/views/editor/ObjectShapeFields.tsx';
+import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 
 // ---- fixtures ------------------------------------------------------------------------------------------
 
@@ -131,6 +133,10 @@ const html = (el: ReactElement) => renderToStaticMarkup(el);
 const noop: SetObject = () => undefined;
 
 // ---- fill --------------------------------------------------------------------------------------------------
+
+// The editor-tools galleries, sections and bar actions load on first use (editorParts.tsx, deepen 2 BND); a server
+// render shows a part once its module has loaded, as the editor does a moment after the first render.
+beforeAll(() => preloadEditorParts());
 
 describe('fill: none, solid or a gradient, the legacy fill kept as the first stop', () => {
   it('the Fill toggle adds the default colour, keeps a fill there is, and drops the colour and gradient', () => {
@@ -611,15 +617,27 @@ describe('the Object panel', () => {
       kind: 'slides',
       sections: [{ id: 'sec', label: 'Main', short: 'M', slides: [{ id: 'sl', objects: [o] }] }],
     });
-  const panel = (o: ShapeObject, readOnly = false) => {
+  const panel = (o: ShapeObject, readOnly = false, tools: Partial<EditorTools> = {}) => {
     openPresentation(deck(o));
     seed(useEditor, { draft: useEditor.getState().draft, slideId: 'sl', objectId: o.id });
-    return html(createElement(ObjectPanel, { o, readOnly }));
+    // The 0.14.0 Shape section (characterisation pins): every editor-tools switch injected off unless `tools`
+    // turns one on; track S's editable geometry is tested in shapeUi.test.ts.
+    return html(
+      createElement(
+        EditorToolsContext.Provider,
+        { value: toolsOf({ insert: false, wordart: false, shapes: false, effects: false, ...tools }) },
+        createElement(ObjectPanel, { o, readOnly }),
+      ),
+    );
   };
   beforeEach(() => seed(useEditor, { draft: undefined, slideId: undefined, objectId: undefined }));
 
   it('shows a PowerPoint shape: its preset, gradient, line style and shadow, and no corner radius', () => {
-    const h = panel(pptx);
+    // The 0.14.0 Shadow toggle (track E off); with E on, the Effects section's Subtle tile stands in for it.
+    const fx = panel(pptx, false, { effects: true });
+    expect(fx).not.toContain('data-has-shadow');
+    expect(fx).toMatch(/data-tile="subtle" aria-pressed="true"/);
+    const h = panel(pptx, false, { effects: false });
     expect(h).toContain('<b class="grow">Shape (star5)</b>');
     expect(h).toContain('data-shape-geom="preset"');
     expect(h).not.toContain('<span>Shape</span>'); // the legacy picker is replaced by the geometry

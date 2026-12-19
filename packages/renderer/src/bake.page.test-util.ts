@@ -33,6 +33,7 @@ import { drawObject, drawSlide2D } from './text2d.ts';
 import { boxFont } from './text/blankface.ts';
 import { type FontFile, FontResolver, installFontEnv, LEGACY_FONT_ENV } from './text/fonts.ts';
 import { loneChain, panel } from './units.effects.test-util.ts';
+import { makeWarpPainter, registerWarpPainter } from './text/warp.ts';
 import { clearUnits, setUnitMedia, unitCache } from './units.ts';
 
 /*
@@ -81,6 +82,8 @@ export type EnvOptions = {
   omit?: string[];
   /** Families whose file cannot be read. */
   fail?: string[];
+  /** A real face (its bytes) for one more family (review stale-1: TrueType outlines). */
+  extra?: { family: string; bytes: ArrayBuffer };
 };
 
 type Setup = {
@@ -97,10 +100,12 @@ async function newEnv(o: EnvOptions = {}): Promise<Setup> {
   const files = Object.keys(FACES)
     .filter((f) => !(o.omit ?? []).includes(f))
     .map(fileOf);
+  if (o.extra) files.push(fileOf(o.extra.family));
   const env = createBakeEnv({
     set: document.fonts,
     async data(f) {
       if (failing.has(f.hash)) throw new Error('file unavailable');
+      if (o.extra && f.family === o.extra.family) return o.extra.bytes.slice(0);
       return faceBytes(f.family);
     },
     retry: { firstMs: 3_600_000, maxMs: 3_600_000 },
@@ -1139,6 +1144,61 @@ async function determinism() {
   return out;
 }
 
+// ── Warped text with outlines (review stale-1) ───────────────────────────────────────────────────────────
+
+/**
+ * Review stale-1: with the outline painter (`WARP_OUTLINE_ON`, injected), the first bake of a bent WordArt in a fresh
+ * environment (no outline read yet) against a second bake once they are read, and against the same slide baked with
+ * the sliced painter. The picture stored under the outline key must be the outline-drawn one from the first bake.
+ */
+async function warpOutlines(a: { font: string }) {
+  const bytes = Uint8Array.from(atob(a.font), (ch) => ch.charCodeAt(0)).buffer as ArrayBuffer;
+  const extra = { family: 'Liberation Sans', bytes };
+  const off = registerWarpPainter(true, makeWarpPainter({ outline: true }));
+  try {
+    const bent = (): Slide =>
+      slideOf(
+        [
+          {
+            ...textBox('w', 'Rejoice', 100, 200, 1720, 600),
+            style: {
+              ...DEFAULT_LYRIC_STYLE,
+              fontFamily: 'Liberation Sans',
+              fontWeight: 400,
+              fontSizePx: 200,
+            },
+            warp: { preset: 'textWave1' },
+          } as TextObject,
+        ],
+        'warp',
+      );
+    const first = await withEnv({ extra }, async (s) => {
+      const pv = provider();
+      const a = await bake(s, bent(), pv);
+      const b = await bake(s, bent(), pv);
+      return { a, b };
+    });
+    const offSliced = registerWarpPainter(true, makeWarpPainter({ outline: false }));
+    let sliced: BakeResult;
+    try {
+      sliced = await withEnv({ extra }, (s) => bake(s, bent(), provider()));
+    } finally {
+      offSliced();
+    }
+    const { a: x, b: y } = first;
+    const out = {
+      ok: x.ok && y.ok && sliced.ok,
+      reasons: [x, y, sliced].map((r) => (r.ok ? 'ok' : `${r.reason}: ${r.detail}`)),
+      firstVsSecond: x.ok && y.ok ? diff(x.canvas, y.canvas).maxDiff : -1,
+      outlineVsSliced: y.ok && sliced.ok ? diff(y.canvas, sliced.canvas).over2 : -1,
+    };
+    for (const r of [x, y, sliced]) if (r.ok) r.canvas.width = 0;
+    return out;
+  } finally {
+    off();
+  }
+}
+
 // ── The slides of bakeSlides ─────────────────────────────────────────────────────────────────────────────
 
 async function prepareSlides() {
@@ -1167,6 +1227,7 @@ export const SCENARIOS = {
   determinism,
   fingerprint,
   prepareSlides,
+  warpOutlines,
 };
 
 export type ScenarioName = keyof typeof SCENARIOS;

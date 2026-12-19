@@ -8,6 +8,7 @@
  */
 import { loadDeckFaces, type FaceFile } from '@ordo/importers/pptx-faces.ts';
 import { parsePptxScene } from '@ordo/importers/pptx-client.ts';
+import { fontDecodeClient } from './fontDecodeClient.ts';
 
 export type ImportIn = {
   t: 'parse';
@@ -20,6 +21,11 @@ export type ImportIn = {
   moving?: boolean;
   /** The library's faces (`Font` rows) with the URLs their files are fetched from. */
   faces: FaceFile[];
+  /**
+   * C4 (ORDO_BROWSER_FONTS): decode the deck's embedded faces in a font decode worker (`fontDecodeClient.ts`), measure
+   * with them and name them in the scene; absent: no (the parse of 0.14.0).
+   */
+  embeddedFonts?: true;
 };
 export type ImportOut =
   | { t: 'progress'; pct: number }
@@ -39,6 +45,8 @@ async function fetchFace(url: string): Promise<Uint8Array | undefined> {
 self.onmessage = async (ev: MessageEvent<ImportIn>) => {
   const m = ev.data;
   if (!m || m.t !== 'parse') return;
+  // C4: the decode worker's client; it starts the worker only for a deck that lists embedded faces.
+  const fonts = m.embeddedFonts === true ? fontDecodeClient() : undefined;
   try {
     const parse = await parsePptxScene(
       m.file,
@@ -47,7 +55,8 @@ self.onmessage = async (ev: MessageEvent<ImportIn>) => {
         libreoffice: m.libreoffice,
         ...(m.wholeSlides === true ? { wholeSlides: true } : {}),
         ...(m.wholeSlides === true && m.moving === true ? { moving: true } : {}),
-        loadFaces: (parts) => loadDeckFaces(parts, m.faces, fetchFace),
+        loadFaces: (parts, deckFaces) => loadDeckFaces(parts, [...(deckFaces ?? []), ...m.faces], fetchFace),
+        ...(fonts ? { embeddedFonts: { decode: fonts.decode } } : {}),
       },
       (pct) => post({ t: 'progress', pct }),
     );
@@ -56,5 +65,7 @@ self.onmessage = async (ev: MessageEvent<ImportIn>) => {
     post({ t: 'done', scene: buf, ms: Math.round(parse.ms), slides: parse.scene.listed.length }, [buf]);
   } catch (e) {
     post({ t: 'error', message: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
+  } finally {
+    fonts?.close();
   }
 };

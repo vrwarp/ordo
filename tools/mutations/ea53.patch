@@ -3,12 +3,12 @@ Run: pnpm mutate ea53 -- npx vitest run apps/output/src/asset.worker.test.ts
 Expect: apps/output/src/asset\.worker\.test\.ts > asset worker: B1 picture jobs > a picture job's runs go to the link as JobSlice records \(its decode at least\), a fallback's do not
 
 diff --git a/apps/output/src/asset.worker.ts b/apps/output/src/asset.worker.ts
-index 0cd3cee..7ea8fd3 100644
+index c4d79e5..cd509c1 100644
 --- a/apps/output/src/asset.worker.ts
 +++ b/apps/output/src/asset.worker.ts
-@@ -237,7 +237,6 @@ const lanes = new Lanes({
-   // Each run of a picture job goes to the link's trace too (`JobSlice`: the causal check per slice).
-   onProgress: (kind, ms, info) => {
+@@ -276,7 +276,6 @@ const lanes = new Lanes({
+     if (info.label === 'picture-first') pictureSlices.first++;
+     else if (info.label === 'picture-band') pictureSlices.band++;
      pictures.progress(info.key);
 -    pictures.slice(info.key, kind === 'slice' ? 'run' : 'decode', ms);
    },

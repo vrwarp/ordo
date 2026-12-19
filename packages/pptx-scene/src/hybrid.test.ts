@@ -61,9 +61,10 @@ function deck() {
   return withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
 }
 
+// The charts of these decks stand for residual elements: charts are injected off (track K; on, they are drawn).
 describe('hybrid art (EmittedSlide.art)', () => {
   it('names the art elements, the objects it replaces and its place', () => {
-    const out = convertDeck(deck());
+    const out = convertDeck(deck(), { charts: false });
     const s = out.slides[0]!;
     expect(s.classification.class).toBe('hybrid');
     const art = s.art!;
@@ -96,7 +97,7 @@ describe('hybrid art (EmittedSlide.art)', () => {
       ],
     });
     withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
-    const s = convertDeck(parts).slides[0]!;
+    const s = convertDeck(parts, { charts: false }).slides[0]!;
     expect(s.art).toMatchObject({ at: 1, replaces: [], text: '' });
     expect(s.art!.before).toBeUndefined();
   });
@@ -105,7 +106,7 @@ describe('hybrid art (EmittedSlide.art)', () => {
     const parts = buildDeck({
       slides: [{ shapes: sp({ id: 2, x: 0, y: 0, cx: EMU, cy: EMU, fill: solid('00FF00') }) }],
     });
-    expect(convertDeck(parts).slides[0]!.art).toBeUndefined();
+    expect(convertDeck(parts, { charts: false }).slides[0]!.art).toBeUndefined();
   });
 
   it('keeps repeated ids apart by their place', () => {
@@ -122,8 +123,8 @@ describe('hybrid art (EmittedSlide.art)', () => {
 
 describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
   it('libreoffice:false leaves the art out, lists missing kinds, class hybrid with reason missing:<kind>, artText kept', () => {
-    const withLo = convertDeck(deck()).slides[0]!;
-    const out = convertDeck(deck(), { libreoffice: false });
+    const withLo = convertDeck(deck(), { charts: false }).slides[0]!;
+    const out = convertDeck(deck(), { charts: false, libreoffice: false });
     const s = out.slides[0]!;
     // No art is planned: nothing would draw it.
     expect(s.art).toBeUndefined();
@@ -159,10 +160,10 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
       ],
     });
     withPart(parts, 'ppt/media/logo.emf', new Uint8Array([1, 0, 0, 0]));
-    const withLo = convertDeck(parts).slides;
+    const withLo = convertDeck(parts, { charts: false }).slides;
     expect(withLo[0]!.metafiles).toHaveLength(1);
     expect(withLo[0]!.classification.class).toBe('native');
-    const [s, plain] = convertDeck(parts, { libreoffice: false }).slides;
+    const [s, plain] = convertDeck(parts, { charts: false, libreoffice: false }).slides;
     expect(s!.metafiles).toBeUndefined();
     expect(s!.missing).toEqual(['metafile']);
     expect(s!.classification).toMatchObject({ class: 'hybrid' });
@@ -186,7 +187,7 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
       ],
     });
     withSmartArt(parts, 1, drawing);
-    const s = convertDeck(parts, { libreoffice: false }).slides[0]!;
+    const s = convertDeck(parts, { charts: false, libreoffice: false }).slides[0]!;
     expect(s.missing).toEqual(['smartart']);
     expect(s.classification.reasons).toContain('missing:smartart');
     expect(s.artText).toBe('Rise\nShine');
@@ -199,12 +200,12 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
     const deck = buildDeck({ slides: [{ shapes }] });
     // M9: no budget makes this slide a picture any more: 160 text boxes are within the text ceiling (190,
     // `decor-conv`), and a slide over 64 KB keeps its class for the importer's ladder (`ladder`).
-    const kept = convertDeck(deck, { libreoffice: false }).slides[0]!;
+    const kept = convertDeck(deck, { charts: false, libreoffice: false }).slides[0]!;
     expect(kept.classification.class).toBe('native');
     expect(kept.missing).toBeUndefined();
     // Behind the harness's A/B (`budgetArt`, M6's budgets) it is a picture for its object count, and a
     // picture slide lists nothing missing: the importer leaves it to the budget.
-    const big = convertDeck(deck, { libreoffice: false, budgetArt: true }).slides[0]!;
+    const big = convertDeck(deck, { charts: false, libreoffice: false, budgetArt: true }).slides[0]!;
     expect(big.classification.class).toBe('picture');
     expect(big.classification.reasons).toContain('budget:objects');
     expect(big.missing).toBeUndefined();
@@ -242,11 +243,11 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
       media,
     });
     withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
-    expect(convertDeck(parts).slides[0]!.classification.class).not.toBe('picture');
-    const withLo = convertDeck(parts, { budgetArt: true }).slides[0]!;
+    expect(convertDeck(parts, { charts: false }).slides[0]!.classification.class).not.toBe('picture');
+    const withLo = convertDeck(parts, { charts: false, budgetArt: true }).slides[0]!;
     expect(withLo.classification.class).toBe('picture');
     expect(withLo.classification.reasons).toContain('budget:pictures');
-    const s = convertDeck(parts, { libreoffice: false, budgetArt: true }).slides[0]!;
+    const s = convertDeck(parts, { charts: false, libreoffice: false, budgetArt: true }).slides[0]!;
     expect(s.classification.class).toBe('picture');
     expect(s.art).toBeUndefined();
     expect(s.metafiles).toBeUndefined();
@@ -269,17 +270,17 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
     const parts = buildDeck({ slides: [{ shapes }] });
     // M9 (`decor-conv`): shapes of one 3-D look whose boxes do not overlap merge (plan decision 6), so the
     // slide fits its budget natively with LibreOffice too: nothing goes to the art.
-    const native = convertDeck(parts).slides[0]!;
+    const native = convertDeck(parts, { charts: false }).slides[0]!;
     expect(native.classification).toMatchObject({ class: 'native' });
     expect(native.art).toBeUndefined();
     expect(native.slide.objects.length).toBeLessThanOrEqual(150);
     // Behind budgetArt (the A/B), with LibreOffice the art draws the bevels (`budget:3d`); version 1 draws
     // them flat meanwhile.
-    const withLo = convertDeck(parts, { budgetArt: true }).slides[0]!;
+    const withLo = convertDeck(parts, { charts: false, budgetArt: true }).slides[0]!;
     expect(withLo.classification).toMatchObject({ class: 'hybrid' });
     expect(withLo.classification.reasons).toContain('art:budget:3d');
     expect(withLo.art).toBeDefined();
-    const s = convertDeck(parts, { libreoffice: false, budgetArt: true }).slides[0]!;
+    const s = convertDeck(parts, { charts: false, libreoffice: false, budgetArt: true }).slides[0]!;
     // Without it version 1 is the slide: every shape drawn flat, as approx 3-D within the budget is.
     expect(s.classification.class).toBe('native');
     expect(s.classification.reasons.some((r) => r.startsWith('art:') || r.startsWith('missing:'))).toBe(
@@ -307,9 +308,9 @@ describe('without LibreOffice (EmitOptions.libreoffice: false, M9)', () => {
     });
     withPart(parts, 'ppt/charts/chart1.xml', chartXml(), CHART_CONTENT_TYPE);
     withPart(parts, 'ppt/media/logo.emf', new Uint8Array([1, 0, 0, 0]));
-    const withLo = convertDeck(parts).slides[0]!;
+    const withLo = convertDeck(parts, { charts: false }).slides[0]!;
     expect(withLo.notes.some((n) => /LibreOffice/.test(n))).toBe(true);
-    const s = convertDeck(parts, { libreoffice: false }).slides[0]!;
+    const s = convertDeck(parts, { charts: false, libreoffice: false }).slides[0]!;
     expect(
       s.notes.some((n) => /LibreOffice/.test(n)),
       s.notes.join(' | '),

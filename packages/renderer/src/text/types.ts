@@ -1,4 +1,5 @@
 import type { Box, Rgba, Shadow, TextPara } from '@ordo/domain';
+import type { OutlineFace } from './sfnt/glyf.ts';
 
 /*
  * Types of ordo's text engine (design/27 §6). The first block is the public contract every drawer uses; the
@@ -135,6 +136,19 @@ export interface FontEnv {
    * kept). Its answer changes only together with `generation`.
    */
   metricMatch?(family: string, fallbacks: readonly string[]): boolean;
+  /**
+   * C3 X2b (`WARP_OUTLINE_ON`): start reading the TrueType outlines of the faces a CSS font string names (fire and
+   * forget; never throws). The warp painter asks once it plans a warped object; nothing waits for it on a live draw.
+   */
+  outlines?(font: string): Promise<void>;
+  /** Whether every face `font` names has its outlines read or known to be unreadable (lookups no longer change). */
+  outlinesSettled?(font: string): boolean;
+  /**
+   * The outline glyph that draws code point `cp` in `font`, synchronously: the first face of the string that covers it
+   * (cmap and unicode-range), only with an exact weight and style match (no synthetic bold or oblique) and its outlines
+   * read; undefined otherwise (the painter then draws that grapheme in slices).
+   */
+  outlineFor?(font: string, cp: number): { face: OutlineFace; gid: number } | undefined;
 }
 
 // ---- Shared between the pipeline stages ----

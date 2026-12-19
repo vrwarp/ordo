@@ -1,9 +1,9 @@
 import { SVG_HEAD_BYTES, type SlideObject } from '@ordo/domain';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FindReplaceDialog } from './FindReplaceDialog.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { ErrorBoundary, PaneError } from '../../components/ErrorBoundary.tsx';
-import { DeckSwatchesSource, type SwatchSource } from '../../components/deckSwatches.ts';
+import { DeckSwatchesSource, deckColorCounts, type SwatchSource } from '../../components/deckSwatches.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { installKeepVisible } from '../../components/keepVisible.ts';
 import { Menu } from '../../components/Menu.tsx';
@@ -15,6 +15,7 @@ import { useSession } from '../../state/session.ts';
 import { toast } from '../../state/toasts.ts';
 import {
   addToSlide,
+  insertOnSlide,
   armPlainPaste,
   type ClipboardReadable,
   consumePlainPaste,
@@ -72,6 +73,7 @@ import {
   selectSlide,
   setEditorUi,
   setTextRange,
+  currentSlide,
   startInlineEditing,
   stopInlineEditing,
   undo,
@@ -95,6 +97,23 @@ import { makeSlideEditable, SlidePanel } from './SlidePanel.tsx';
 import { SlidesPanel } from './SlidesPanel.tsx';
 import { SongReflowEditor } from './SongReflowEditor.tsx';
 import { TableInsertPicker } from './TableInsertPicker.tsx';
+import { commandRegistry } from '../../commands/commandRegistry.ts';
+import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts';
+import { InsertIsland, InsertReason } from './InsertIsland.tsx';
+import { InsertPanel } from './InsertPanel.tsx';
+import { InsertPopover } from './InsertPopover.tsx';
+import {
+  type InsertKindId,
+  insertBlocked,
+  insertEntries,
+  insertFocusSection,
+  paletteEntries,
+  paletteKeywords,
+} from './insertKinds.ts';
+import { ChartDataHost, chartGridOpen, closeChartGrid, openChartGrid } from './chartGrid.tsx';
+import { placeAtCentre, visibleCentre } from './insertPlace.ts';
+import { insertBackground, insertColours } from './shapeInsert.ts';
+import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 
 /** Nudge steps (px in slide units) offered by the touch toolbar; the keyboard uses 1 and Shift 10. */
@@ -128,6 +147,33 @@ function storedLooksOpen(): boolean | null {
 const setTab = (next: 'object' | 'slide' | 'presentation') => setEditorUi({ tab: next });
 const setDrawerOpen = (next: boolean) => setEditorUi({ drawerOpen: next });
 const setStageLens = (next: 'canvas' | string) => setEditorUi({ stageLens: next });
+
+/** Track I: the centre of the part of the slide in view on the canvas (zoom and scroll aware, §2.5). */
+function visibleInsertAt(): { cx: number; cy: number } {
+  const box = typeof document === 'undefined' ? null : document.querySelector('.canvasbox');
+  const stage = box?.firstElementChild;
+  if (!box || !stage) return { cx: 960, cy: 540 };
+  return visibleCentre(stage.getBoundingClientRect(), box.getBoundingClientRect());
+}
+
+/**
+ * Track I (§2.5, P4): after an insert on a coarse pointer the docked Object panel shows the new object; scroll it
+ * to the kind's first section and put the focus on its first tile or button (never a field: no keyboard pops up).
+ */
+function focusSectionSoon(section: string): void {
+  if (typeof requestAnimationFrame !== 'function') return;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-ed-section="${section}"]`);
+      if (!el) return;
+      (el.firstElementChild ?? el).scrollIntoView({ block: 'start' });
+      const f =
+        el.querySelector<HTMLElement>('.preset-tile:not([disabled])') ??
+        el.querySelector<HTMLElement>('button:not([disabled])');
+      f?.focus({ preventScroll: true });
+    }),
+  );
+}
 const setKeepLoop = (next: boolean) => setEditorUi({ keepLoop: next });
 const setSongMode = (next: 'reflow' | 'canvas' | null) => setEditorUi({ songMode: next });
 const setDeckMode = (next: 'canvas' | 'notes') => setEditorUi({ deckMode: next });
@@ -138,7 +184,17 @@ const setNotesDockOpen = (next: boolean | null | ((prev: boolean | null) => bool
 const setZoom = (next: 'fit' | 0.5 | 0.75 | 1) => setEditorUi({ zoom: next });
 
 /** The full slide editor (prd/03, design/15). */
-export function EditorView({ id }: { id: string }) {
+export function EditorView({ id, tools: injectedTools }: { id: string; tools?: Partial<EditorTools> }) {
+  // The editor-tools switches (editorTools.ts), injected by tests; one value per render of the editor.
+  const ti = injectedTools?.insert;
+  const tw = injectedTools?.wordart;
+  const ts = injectedTools?.shapes;
+  const te = injectedTools?.effects;
+  const tc = injectedTools?.charts;
+  const tools = useMemo(
+    () => toolsOf({ insert: ti, wordart: tw, shapes: ts, effects: te, charts: tc }),
+    [ti, tw, ts, te, tc],
+  );
   const ed = useEditor();
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
   useMemo(() => setEditorFontScope(id), [id]);
@@ -265,6 +321,45 @@ export function EditorView({ id }: { id: string }) {
   // The lock as it is now, for what finishes later (a pasted picture's upload).
   const readOnlyNow = useRef(readOnly);
   readOnlyNow.current = readOnly;
+  // Track I (design-editor-tools §4.5): the lock as it is now, for the writes that run later (lockedWrite.ts).
+  useLayoutEffect(() => {
+    if (tools.insert) setLiveLocked(readOnly);
+  }, [tools.insert, readOnly]);
+  useEffect(
+    () => () => {
+      setPreviewOverride(undefined);
+      setLiveLocked(false);
+    },
+    [],
+  );
+  // Track I: the Insert panel (coarse Add, the palette's gallery entries) and the stage-text note (§4.5).
+  const [insertPanel, setInsertPanel] = useState<{ initial?: InsertKindId } | undefined>();
+  const addBtn = useRef<HTMLButtonElement>(null);
+  const islandAnchor = useRef<HTMLElement | null>(null);
+  const [stageNote, setStageNote] = useState(0);
+  useEffect(() => {
+    if (!stageNote) return;
+    const t = setTimeout(() => setStageNote(0), 6000);
+    return () => clearTimeout(t);
+  }, [stageNote]);
+  const insertRef = useRef<{ act(id: InsertKindId): void; why(): string | undefined } | undefined>(undefined);
+  // The palette's Insert group (§2.4): registered while the editor is mounted; each entry reads the lock when run.
+  useEffect(() => {
+    if (!tools.insert) return;
+    return commandRegistry.register(
+      paletteEntries(tools).map((k) => ({
+        id: `insert-${k.id}`,
+        group: 'Insert' as const,
+        title: k.paletteTitle,
+        keywords: paletteKeywords(k),
+        run: () => insertRef.current?.act(k.id),
+        disabled: () => {
+          const r = insertRef.current;
+          return r ? (r.why() ?? false) : 'Open a presentation first';
+        },
+      })),
+    );
+  }, [tools]);
   const slide = p ? getSlide(p, ed.slideId) : undefined;
   const obj = slide?.objects.find((o) => o.id === ed.objectId);
   // An imported deck PowerPoint plays as a loop (`importReport` `loop`): its line on the stage.
@@ -399,6 +494,12 @@ export function EditorView({ id }: { id: string }) {
       if (e.key === 'Escape' && !ctrl && findingRef.current) {
         e.preventDefault();
         setFinding(false);
+        return;
+      }
+      // The same for the chart data dock (non-modal, ux-1): Escape on the canvas closes it before anything else.
+      if (e.key === 'Escape' && !ctrl && chartGridOpen()) {
+        e.preventDefault();
+        closeChartGrid();
         return;
       }
       if (ctrl && e.key.toLowerCase() === 'f') {
@@ -696,6 +797,48 @@ export function EditorView({ id }: { id: string }) {
     if (!slide || readOnly) return;
     addToSlide(slide.id, o);
   };
+  // Track I (design-editor-tools §2.5): every insert of the registry's entries.
+  const insertWhy = insertBlocked({ readOnly, slide });
+  const insertWhyNow = () =>
+    insertBlocked({
+      readOnly: readOnlyNow.current || useEditor.getState().liveLocked,
+      slide: currentSlide(),
+    });
+  const insertObjects = (objs: SlideObject[], opts?: { edit?: boolean }) => {
+    const sl = currentSlide();
+    const first = objs[0];
+    if (!sl || !first || insertWhyNow()) return;
+    setStageLens('canvas');
+    const at = visibleInsertAt();
+    const placed0 = placeAtCentre(first, at, sl.objects);
+    const dx = placed0.box.x - first.box.x;
+    const dy = placed0.box.y - first.box.y;
+    const placed = objs.map((o, i) =>
+      i === 0 ? placed0 : { ...o, box: { ...o.box, x: o.box.x + dx, y: o.box.y + dy } },
+    );
+    const done = insertOnSlide(sl.id, placed);
+    if (!done) return;
+    if (done.stageChanged) setStageNote(Date.now());
+    const last = placed[placed.length - 1]!;
+    // Track K: a new chart opens its data grid at once (§3.6).
+    if (tools.charts && last.type === 'shape' && last.chart) openChartGrid(last.id);
+    if (coarse) focusSectionSoon(insertFocusSection(last));
+    else if (last.type === 'text' && (placed.length === 1 || opts?.edit))
+      startInlineEditing(last.id, { start: 0, end: last.text.length });
+  };
+  const insertAction = (kind: InsertKindId) => {
+    if (insertWhyNow()) return;
+    if (kind === 'text') insertObjects([newText(theme, 'Your words')]);
+    else if (kind === 'image' || kind === 'video') {
+      setStageLens('canvas');
+      if (kind === 'image') setImagePick(true);
+      else setVideoPick(true);
+    } else {
+      islandAnchor.current = document.querySelector<HTMLElement>('.ed-insert-island');
+      setInsertPanel({ initial: kind });
+    }
+  };
+  insertRef.current = { act: insertAction, why: insertWhyNow };
   const bgId = slide?.backgroundMediaId ?? p.backgroundMediaId;
   const editText = (objectId?: string) => {
     if (readOnly) return;
@@ -779,6 +922,43 @@ export function EditorView({ id }: { id: string }) {
       className={`editor ${focusMode ? 'focus-mode' : ''} ${!coarse ? (drawerOpen ? 'drawer-open' : 'canvas-first') : ''}`}
       ref={root}
     >
+      {tools.insert && (
+        <InsertPopover
+          anchor={coarse ? addBtn : islandAnchor}
+          open={!!insertPanel && !readOnly && !!slide}
+          onClose={() => setInsertPanel(undefined)}
+          label="Insert"
+          width={432}
+        >
+          <InsertPanel
+            key={insertPanel?.initial ?? ''}
+            tools={tools}
+            theme={theme}
+            initial={insertPanel?.initial}
+            onAction={(k) => {
+              setInsertPanel(undefined);
+              insertAction(k);
+            }}
+            colours={
+              (tools.shapes || tools.charts) && insertPanel && slide
+                ? insertColours(deckColorCounts(p), insertBackground(p, slide))
+                : undefined
+            }
+            onInsert={(objs, _kind, opts) => {
+              setInsertPanel(undefined);
+              insertObjects(objs, opts);
+            }}
+          />
+        </InsertPopover>
+      )}
+      {tools.charts && (
+        <ChartDataHost slideId={slide?.id} objects={slide?.objects ?? []} readOnly={readOnly} />
+      )}
+      {tools.insert && stageNote > 0 && (
+        <div className="ed-stage-note" role="status">
+          Stage and lower third will now show this text.
+        </div>
+      )}
       {coarse ? (
         <div className="toolbar ed-toolbar-touch">
           <a className="btn small ghost" href="#/library" onClick={onBackToLibraryClick}>
@@ -830,18 +1010,36 @@ export function EditorView({ id }: { id: string }) {
           <button type="button" disabled={readOnly || !ed.canRedo} onClick={redo} title="Redo (Ctrl+Y)">
             ↷<span className="touch-label">Redo</span>
           </button>
-          <Menu
-            label="Add"
-            disabled={readOnly || !slide}
-            items={[
-              { label: 'Text', onSelect: () => add(newText(theme)) },
-              { label: 'Image…', name: 'Image', onSelect: () => setImagePick(true) },
-              { label: 'Video…', name: 'Video', onSelect: () => setVideoPick(true) },
-              { label: 'Rectangle', name: 'Rect', onSelect: () => add(newShape('rect')) },
-              { label: 'Ellipse', onSelect: () => add(newShape('ellipse')) },
-              { label: 'Line', onSelect: () => add(newShape('line')) },
-            ]}
-          />
+          {tools.insert ? (
+            <>
+              <button
+                ref={addBtn}
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={!!insertPanel}
+                className={insertPanel ? 'on' : ''}
+                disabled={!!insertWhy}
+                title={insertWhy}
+                onClick={() => setInsertPanel((v) => (v ? undefined : {}))}
+              >
+                Add ▾
+              </button>
+              <InsertReason why={insertWhy} />
+            </>
+          ) : (
+            <Menu
+              label="Add"
+              disabled={readOnly || !slide}
+              items={[
+                { label: 'Text', onSelect: () => add(newText(theme)) },
+                { label: 'Image…', name: 'Image', onSelect: () => setImagePick(true) },
+                { label: 'Video…', name: 'Video', onSelect: () => setVideoPick(true) },
+                { label: 'Rectangle', name: 'Rect', onSelect: () => add(newShape('rect')) },
+                { label: 'Ellipse', onSelect: () => add(newShape('ellipse')) },
+                { label: 'Line', onSelect: () => add(newShape('line')) },
+              ]}
+            />
+          )}
           <Menu
             label="Arrange"
             disabled={readOnly || !slide}
@@ -977,7 +1175,23 @@ export function EditorView({ id }: { id: string }) {
           <span className="spacer" />
 
           {/* Center Zone: Clean Creation Island */}
-          {!scriptStudio && (
+          {!scriptStudio && tools.insert && (
+            <InsertIsland
+              tools={tools}
+              theme={theme}
+              blocked={insertWhy}
+              backgroundDisabled={readOnly || !slide}
+              onAction={insertAction}
+              colours={() =>
+                (tools.shapes || tools.charts) && slide
+                  ? insertColours(deckColorCounts(p), insertBackground(p, slide))
+                  : undefined
+              }
+              onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
+              onBackground={() => setBgPick(true)}
+            />
+          )}
+          {!scriptStudio && !tools.insert && (
             <div className="ed-insert-island" role="group" aria-label="Insert onto slide">
               <button
                 type="button"
@@ -1360,6 +1574,7 @@ export function EditorView({ id }: { id: string }) {
                       openContextMenu(
                         e,
                         buildCanvasContextMenu({
+                          shapes: tools.shapes,
                           p,
                           slide,
                           theme,
@@ -1381,6 +1596,14 @@ export function EditorView({ id }: { id: string }) {
                           onReplacePicture: (objectId) => setReplacePicId(objectId),
                           onReplaceVideo: (objectId) => setReplaceVidId(objectId),
                           onAddObject: add,
+                          ...(tools.insert
+                            ? {
+                                insert: {
+                                  entries: insertEntries(tools),
+                                  act: (k) => insertRef.current?.act(k),
+                                },
+                              }
+                            : {}),
                           onToast: (msg, tone) => toast(msg, tone),
                         }),
                         { ariaLabel: 'Canvas actions' },
@@ -1611,5 +1834,9 @@ export function EditorView({ id }: { id: string }) {
       {ed.conflict && <ConflictDialog />}
     </div>
   );
-  return <DeckSwatchesSource.Provider value={swatchSource}>{page}</DeckSwatchesSource.Provider>;
+  return (
+    <EditorToolsContext.Provider value={tools}>
+      <DeckSwatchesSource.Provider value={swatchSource}>{page}</DeckSwatchesSource.Provider>
+    </EditorToolsContext.Provider>
+  );
 }

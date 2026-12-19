@@ -56,3 +56,27 @@ describe('the picture key and the WordArt switch (plan §4.2 fix 6)', () => {
     expect((s.objects[0] as TextObject).warp).toEqual({ preset: 'textWave1' });
   });
 });
+
+describe('the picture key and the warp outline switch (C3 X2, owner question 2: key, not version)', () => {
+  const bent = slide(title({ warp: { preset: 'textWave1' } }));
+  const flat = slide(title());
+  const part = (s: Slide, wordart: boolean, warpOutline: boolean) =>
+    drawnPart(s, [], { wordart, warpOutline });
+
+  it('adds warpDraw 2 to a warped text only while both WordArt and the outline switch are on', () => {
+    expect(part(bent, true, true).objects[0]).toMatchObject({ warpDraw: 2 });
+    expect(part(bent, true, false).objects[0]).not.toHaveProperty('warpDraw');
+    expect(part(bent, false, true).objects[0]).not.toHaveProperty('warpDraw');
+    expect(part(bent, false, true).objects[0]).not.toHaveProperty('warp');
+  });
+
+  it('a slide without a warp has the same drawn part and key either way', () => {
+    expect(part(flat, true, true)).toEqual(part(flat, true, false));
+    const k = (warpOutline: boolean) =>
+      prerenderKey(pictureSource(flat, [], { ...inputs(true), warpOutline }));
+    expect(k(true)).toBe(k(false));
+    const kb = (warpOutline: boolean) =>
+      prerenderKey(pictureSource(bent, [], { ...inputs(true), warpOutline }));
+    expect(kb(true)).not.toBe(kb(false));
+  });
+});

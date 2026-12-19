@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { loadHubCaps, useHubCaps } from '../../lib/hubCaps.ts';
 import {
+  decodesFontsHere,
   documentAccept,
   documentFields,
   hubHasLibreOffice,
@@ -315,6 +316,8 @@ export function ImportTab() {
             wholeSlides: keepsSlidesWhole(known),
             // B2: moving heavy slides kept whole too when the hub says so (its last answer; unknown is no).
             moving: liftsAnchors(known),
+            // C4: the deck's embedded faces decoded here too when the hub says so (its last answer; unknown is no).
+            embeddedFonts: decodesFontsHere(known),
             fonts,
             live,
             onProgress: (pct) => patchUpload(key, { frac: pct * 0.5 }),

@@ -17,6 +17,7 @@ import {
   selectRange,
   selectText,
   slidesOf,
+  insertRectangle,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -424,8 +425,7 @@ test('canvas-first floating bar, unified PaintPopover gradients, and stage outpu
 
   // 1. Canvas-first starts with the inspector drawer closed; inserting a shape shows the floating context bar.
   await expect(page.getByLabel('Inspector drawer')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Shapes' }).click();
-  await page.getByRole('menuitem', { name: 'Rectangle' }).click();
+  await insertRectangle(page);
 
   const fbar = page.getByRole('toolbar', { name: 'Contextual format bar' });
   await expect(fbar).toBeVisible();

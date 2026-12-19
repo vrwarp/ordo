@@ -18,6 +18,7 @@ import {
 import { moveItem } from '../../lib/arrangement.ts';
 import { themedRuns } from './ops/text.ts';
 import { fitTable } from './tableFit.ts';
+import { WORDART_EDIT_ON } from './editorTools.ts';
 
 /** Pure presentation editing operations used by the editor. Each returns a new presentation. */
 
@@ -424,12 +425,22 @@ export function markOverride(s: Slide, path: string): Slide {
   return cur.includes(path) ? s : { ...s, overrides: [...cur, path] };
 }
 
-function themedLyric(o: TextObject, theme: Theme, overrides: string[]): TextObject {
+/** Which switches the theme rules follow (injected in tests; the editor's switches otherwise). */
+export interface ThemeRuleOpts {
+  /** WORDART_EDIT_ON: W's Text look writes `paint` and `glow`, so a theme removes them unless overridden. */
+  readonly wordart?: boolean;
+}
+
+function themedLyric(o: TextObject, theme: Theme, overrides: string[], opts: ThemeRuleOpts = {}): TextObject {
   const style: TextStyle = { ...o.style };
   for (const k of Object.keys(theme.text) as (keyof TextStyle)[]) {
     if (!overrides.includes(`style.${k}`)) (style as Record<string, unknown>)[k] = theme.text[k];
   }
-  for (const k of ['outline', 'shadow', 'fill'] as const) {
+  const owned =
+    (opts.wordart ?? WORDART_EDIT_ON)
+      ? (['outline', 'shadow', 'fill', 'paint', 'glow'] as const)
+      : (['outline', 'shadow', 'fill'] as const);
+  for (const k of owned) {
     if (!(k in theme.text) && !overrides.includes(`style.${k}`)) delete style[k];
   }
   // Runs keep their structural formatting (verse superscripts, emphasis) through a theme (M4 item A).
@@ -440,35 +451,35 @@ function themedLyric(o: TextObject, theme: Theme, overrides: string[]): TextObje
 }
 
 /** Apply a theme: every slide's lyric box takes the theme's geometry and style except overridden properties. */
-export function applyTheme(p: Presentation, theme: Theme): Presentation {
+export function applyTheme(p: Presentation, theme: Theme, opts: ThemeRuleOpts = {}): Presentation {
   return {
     ...p,
     themeId: theme.id,
     sections: p.sections.map((sec) => ({
       ...sec,
-      slides: sec.slides.map((s) => applyThemeToSlide(s, theme)),
+      slides: sec.slides.map((s) => applyThemeToSlide(s, theme, opts)),
     })),
   };
 }
 
-export function applyThemeToSlide(s: Slide, theme: Theme): Slide {
+export function applyThemeToSlide(s: Slide, theme: Theme, opts: ThemeRuleOpts = {}): Slide {
   const lyric = lyricObject(s);
   if (!lyric) return s;
-  const themed = themedLyric(lyric, theme, s.overrides ?? []);
+  const themed = themedLyric(lyric, theme, s.overrides ?? [], opts);
   return { ...s, objects: s.objects.map((o) => (o.id === lyric.id ? themed : o)) };
 }
 
 /** Remove a slide's overrides and re-apply the theme. */
-export function resetSlideToTheme(s: Slide, theme: Theme): Slide {
-  return applyThemeToSlide({ ...s, overrides: undefined }, theme);
+export function resetSlideToTheme(s: Slide, theme: Theme, opts: ThemeRuleOpts = {}): Slide {
+  return applyThemeToSlide({ ...s, overrides: undefined }, theme, opts);
 }
 
 /** How many lyric slides would change if the theme were applied (for the confirm dialog). */
-export function themeChangeCount(p: Presentation, theme: Theme): number {
+export function themeChangeCount(p: Presentation, theme: Theme, opts: ThemeRuleOpts = {}): number {
   let n = 0;
   for (const sec of p.sections)
     for (const s of sec.slides) {
-      const after = applyThemeToSlide(s, theme);
+      const after = applyThemeToSlide(s, theme, opts);
       if (JSON.stringify(after) !== JSON.stringify(s)) n++;
     }
   return n;

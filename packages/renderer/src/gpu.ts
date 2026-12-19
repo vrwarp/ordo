@@ -1040,6 +1040,25 @@ export class GpuCompositor implements Compositor {
       const ls = f.layers[l]!;
       if (ls.hasIncoming) this.ensureUploaded(l, 2, ls.incoming, UP_STRIPS);
     }
+    // Track G (deepen C1; `armQueue`): queued content a pending flip targets (the next cue's stand-in, sent at its arm,
+    // waiting behind a fade or the GO's own flip) goes into the layer's fade texture meanwhile, when the layer has one
+    // (made by an earlier in-place fade: no texture is made for this) and no in-place fade uses it: its promotion is
+    // then one GPU copy (`ensureUploaded`), so its flip is not held for strips on its due frame.
+    for (let l = 0; l < n; l++) {
+      const ls = f.layers[l]!;
+      const q = ls.queued;
+      if (
+        ls.armQueue &&
+        this.fadeTex[l] &&
+        ls.hasQueued &&
+        !ls.hasIncoming &&
+        ls.flipPending &&
+        ls.flipKey === q.key &&
+        q.kind === SRC_BITMAP &&
+        q.bitmap
+      )
+        this.ensureUploaded(l, 2, q, UP_STRIPS);
+    }
     for (let l = 0; l < n; l++) {
       const ls = f.layers[l]!;
       this.ensureUploaded(l, 1 - ls.live, ls.stacks[1 - ls.live]!, UP_STRIPS);
@@ -1100,6 +1119,21 @@ export class GpuCompositor implements Compositor {
     }
     // An in-place fade's copy that became this stack's (`LayerStack` keeps its version): copied on the GPU.
     const fade = this.fadeTex[l];
+    // Track G (deepen C1): a queued copy promoted while part of it is in the fade texture: the rest goes there too.
+    if (
+      idx < 2 &&
+      fade &&
+      up[2] !== s.version &&
+      this.stripVersion[l]![2] === s.version &&
+      s.kind === SRC_BITMAP &&
+      s.bitmap
+    ) {
+      this.ensureUploaded(l, 2, s, mode);
+      if (up[2] !== s.version) {
+        s.ready = false;
+        return;
+      }
+    }
     if (idx < 2 && fade && up[2] === s.version && s.kind === SRC_BITMAP && s.bitmap) {
       this.copyFade(l, idx, s);
       up[idx] = s.version;

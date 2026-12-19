@@ -139,6 +139,14 @@ export const PORT_TABLE = {
   'editor-canvas-first': { offset: 111, count: 1, spec: 'editor-canvas-first.spec.ts', what: 'hub' },
   'editor-fit': { offset: 112, count: 1, spec: 'editor-fit.spec.ts', what: 'hub' },
   'editor-unsaved': { offset: 113, count: 1, spec: 'editor-unsaved.spec.ts', what: 'hub' },
+  'editor-insert': { offset: 114, count: 1, spec: 'editor-insert.spec.ts', what: 'hub' },
+  'editor-shapes': { offset: 115, count: 1, spec: 'editor-shapes.spec.ts', what: 'hub' },
+  'editor-effects': { offset: 116, count: 1, spec: 'editor-effects.spec.ts', what: 'hub' },
+  'editor-wordart': { offset: 118, count: 1, spec: 'editor-wordart.spec.ts', what: 'hub' },
+  'editor-chart': { offset: 119, count: 1, spec: 'editor-chart.spec.ts', what: 'hub' },
+  'pptx-chart': { offset: 120, count: 1, spec: 'pptx-chart.spec.ts', what: 'hub without LibreOffice' },
+  'editor-iw': { offset: 121, count: 1, spec: 'editor-iw.spec.ts', what: 'hub' },
+  'editor-effects-deep': { offset: 125, count: 1, spec: 'editor-effects-deep.spec.ts', what: 'hub' },
   // The iPad specs run three times (landscape, portrait and the Android tablet projects), one test at a time: a
   // test that runs in each takes one port per project where they would otherwise reuse each other's hub data.
   'ipad-edit': { offset: 200, count: 4, spec: 'ipad/edit.spec.ts', what: 'one hub per test' },
@@ -159,6 +167,42 @@ export const PORT_TABLE = {
     count: 6,
     spec: 'ipad/touch.spec.ts',
     what: 'tests 0-2 landscape, 3-5 portrait',
+  },
+  'ipad-insert': {
+    offset: 226,
+    count: 3,
+    spec: 'ipad/insert.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
+  },
+  'ipad-shapes': {
+    offset: 229,
+    count: 3,
+    spec: 'ipad/shapes.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
+  },
+  'ipad-effects': {
+    offset: 232,
+    count: 3,
+    spec: 'ipad/effects.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
+  },
+  'ipad-wordart': {
+    offset: 235,
+    count: 3,
+    spec: 'ipad/wordart.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
+  },
+  'ipad-chart': {
+    offset: 238,
+    count: 3,
+    spec: 'ipad/chart.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
+  },
+  'ipad-tools-timing': {
+    offset: 241,
+    count: 3,
+    spec: 'ipad/tools-timing.spec.ts',
+    what: '0 landscape, 1 portrait, 2 chromium-tablet',
   },
   // Phones P0 (design/28 §8), the code split: a spec both phone projects run takes one port per project.
   // 310-339 belong to the compact shell's specs, 340-349 to the hub's, 350-359 to the integration's.

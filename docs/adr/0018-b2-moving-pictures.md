@@ -145,4 +145,113 @@ here, in the release's ADR, as orchestrator defaults pending owner review. They 
   and inner shadow against PowerPoint renders, once references exist. WordArt's drop against LibreOffice's art: round
   B3a-c1 "outline warp" (the five presets LibreOffice draws differently are named exceptions in
   `tools/pptx-fidelity/src/exceptions.ts`). The closing round's WordArt and composite follow-ups are in design/27 M9
-  "WordArt warps".
+  "WordArt warps". _Update (0.15.0, Addendum H):_ B5-c1 shipped (`PICTURE_SHADOW_ON`); B3a-c1 "outline warp" is built
+  (`WARP_OUTLINE_ON`, domain `warpOutline.ts`) but ships OFF by owner decision, pending B3a-c2; the closing round's
+  WordArt and composite follow-ups shipped (design/27 M9 "WordArt warps", 0.15.0 as-built note).
+
+## Addendum G (C1, after 0.14.0): the GO path holds its bound under CPU load
+
+- **Context.** e2e units-live :192 ("GO 50 ms after the arm", flip within 17 ms of its time) failed in 3 of 12 clean
+  runs on two CPUs at 0.14.0 (2dfdd8f), more under load. The flip waited on a stand-in the asset worker drew only
+  once the GO's hurry reached it, behind a units slice; and pre-drawing it at the arm alone failed because the render
+  stacks let it go while the previous GO's content waited for its flip (O84), and the link drew the GOed slide again
+  inside its flip window.
+- **Decision.** One switch, `GO_ARM_STANDIN` (packages/renderer `stacks.ts`, a NOT_PIXELS file; on), and a venue URL
+  switch `?arm=wait` that turns all three parts off for one window: (G-a) a cold armed slide sends a stand-in at its
+  arm, then its full copy; a GO or a rush after the stand-in draws nothing more (design/14 "Late units"); (G-b) the
+  stacks queue that stand-in instead of letting it go (`LayerStack.armQueue`), O84's guarantees otherwise unchanged;
+  (G-c) the link holds a re-draw of the GOed slide until its flip time plus `FLIP_QUIET_MS` (50 ms).
+- **Consequences.** Nothing stored changes; neither PRERENDER_VERSION nor the protocol digest moves (stacks.ts and
+  messages.ts are not digested; `DrawingSwitches.arm` and the render and link inits' `arm` are optional, worker-only).
+  A cold arm costs one more legacy-copy draw (none when warm). Off (`?arm=wait` or the constant false), each part
+  takes its 0.14.0 branch. Measurements: scratchpad track-G notes; the residual (flip message latency, frame cadence)
+  is the follow-up "Deepen P1".
+- **Deepen (round 1).** (C1) WebGPU: queued content a pending flip targets is uploaded into the layer's fade texture
+  while it waits (only a layer that already has one; none while an in-place fade uses it), and its promotion keeps its
+  version, so the stack takes it with one GPU copy instead of strips on the GO's due frame. (C2) A GO after the stand-in
+  was sent: the asset worker sends `liveRole` for its key on the asset port (`AssetLiveRole`), and the render stacks give
+  that armed or queued content the live role (`LayerStack.takeLive`), so the next cue's content cannot evict it before
+  the link port's flip, whatever order the two ports deliver in (O84). Both are off with `?arm=wait`.
+
+## Addendum H (0.15.0 release close): owner decisions and known limits
+
+- **Context.** 0.15.0 ships C1 (H warp-once and prepare-away, G the GO under load), C2 (M bent text pictured in 3840
+  composites), C3 (X picture shadow and soft edge; outline warp built, off), C4 (B embedded fonts decoded in the
+  browser), the editor tools I, W, S, E and K (charts) in one PR, each behind its own switch (design/15 "0.15.0
+  switches"; all off is 0.14.0).
+- **Owner decisions recorded.**
+  - 2026-12-18 (`WARP_OUTLINE_ON`): "note the 1px change for later". The outline warp stays OFF; no bound changed. Named
+    follow-up B3a-c2: recover `textInflate` (12 vs 11) and `textStop` (31 vs 30) by a real line-box or rasterisation
+    fix, or revisit the 1 px re-baseline then.
+  - 2026-12-18 K-Q1: after a rollback to 0.14.0 an editor-made chart shows its legacy rect (no fill, nothing visible);
+    its data is kept; no placeholder. The hub's key row sig marks a slide with a drawn chart or wide angle so 0.14.0
+    never reuses a 0.15.0 picture of it (design/27 "k:charts", Rollback). K-Q2: slides from an earlier converter keep
+    LibreOffice's chart picture until a Re-import; no automatic rebuild.
+  - 2026-12-19 R3-Q1: keep the picture-effect warm turns (`EFFECTS_AHEAD_ON`, renderer `effect-warm.ts`) as separate
+    steps for every job, live jumps included: they halve a GO's longest task; the picture is sent at about the same
+    time (within about 5-7 ms).
+  - 2026-12-19 R3-Q2: a Text look picked on a themed lyric box marks colour, fill, glow, paint, outline and shadow
+    (`textLooks.ts` `LOOK_FIELDS`) as the box's own, so a later theme change keeps them (the 0.14.0 cards marked only
+    outline and shadow). Kept as designed.
+  - 2026-12-19 R3-Q3: the editor's chart text sizes are 64 px on the 1920 canvas (design-editor-tools P9), not 48 px.
+  - 2026-12-19 R3-Q4: `tools/bundle-report.mjs --write` approved once at release close, before the APP_VERSION bump; the
+    PR shows the old and new limits. Progress to goal keeps both Insert entries (the shape and the chart kind).
+- **Known limits (measured on 2 CPUs, `taskset -c 0,1`; none is a loosened bound).**
+  - Both caps at 3840 (two 1,024-unit charts over four effect pictures in one GO): the draw turn p95 is about 57-89 ms
+    over the 50 ms step (58.1 ms p95 at release close). `EFFECTS_AHEAD_ON` halves the longest task, but the picture
+    rows stay at 52-56 ms p95 on this box.
+  - The chart data grid's typing: p95 27 ms per keystroke against the 16 ms budget (deepen 2 UX, left with evidence).
+  - G's 120-GO gate: 117/120 at release close (0.14.0's code: 102/120 on the same box); all three misses on the jump
+    bound, which 0.14.0 also misses.
+  - A prepared full-frame picture shadow's cached draw at 3840 is about 3.9 ms slower at p50 than 0.14.0's (38.3 vs
+    34.4 ms), within the 50 ms step; not profiled.
+  - `packages/pptx-scene/src/smartart.test.ts` "one drawing named from 40 slides" (5,000 ms wall bound) has no margin
+    on a loaded 2-CPU box: there 0.14.0's code failed it 2 of 3 runs and 0.15.0's 3 of 3 (mean +174 ms; three pairs
+    cannot tell a 3 % slowdown from noise). Eight interleaved pairs on a quieter box (load 0.9, 2026-12-19) passed 16 of
+    16: 0.15.0 mean 3,548 ms, 0.14.0 3,600 ms (test time, deck build included), so no 0.15.0 slowdown is seen. Bound
+    unchanged; a deterministic form (counting the drawing reads) stays open for B.
+  - WebKit projects were not run (WebKit is not installed on the release box); chromium and chromium-tablet ran.
+  - Picture reflection, inner shadow and the new outer shadow and soft edge were not compared with PowerPoint: no
+    PowerPoint reference pictures are available. They are checked against LibreOffice's pictures and ordo's own
+    goldens only; the PowerPoint comparison stays a named follow-up.
+  - `WARP_OUTLINE_ON` ships off (above): warped text keys and draws as in 0.14.0, so the six warps LibreOffice draws
+    differently keep their fidelity exceptions until B3a-c2.
+  - Local runs only (the release box's headless wrapper drops Chrome's GL switches, deepen 2 FLK): e2e windows opened
+    with `?renderer=webgpu` (pptx-native :75, pptx-lineart :65, pptx-media :133, live-frame A/B/E, slide-media :262)
+    lose the WebGPU device three times and fall back to Canvas 2D, at 0.14.0's code too; CI's headless shell keeps the
+    switches. pptx-media :565 (no video frames in the clip's second second) also fails at 0.14.0 here; not diagnosed.
+  - Not run for the release: the Pages VM spec (needs Node 24; `build:pages` was checked with `ORDO_VM=off`), the
+    Electron shell specs, the nightly 4K stress arms beyond arm N, and WebKit (iPad, iPhone).
+
+## As built: 0.15.0 (release close)
+
+What the release adds, by track (each behind its switch in design/15 "0.15.0 switches"):
+
+- **H (C1, `PREPARE_AWAY_ON`).** The WordArt warp code is built once (the editor, the bake worker and the thumbnail
+  worker share one chunk; 0.14.0 built it three times), and a fresh 3840 picture target is prepared on a prepare
+  worker, so the asset thread's longest gap while one is prepared is 0.4-0.6 ms p50 (18 ms in-thread in 0.14.0).
+- **G (C1, `GO_ARM_STANDIN`).** Addendum G: a cold armed slide's stand-in is sent at the arm and kept, so a GO 50 ms
+  after the arm flips on time under load (soon path 0 of 57 GOs over 17 ms at release close, 0.14.0 16 of 58).
+- **M (C2, `LIVE_BENT_PICTURES_ON`).** A B2 composite pictures its heavy bent text in turns of its own at 3840 (the
+  0.14.0 exception above is closed): per-job longest task p95 22.6-32.8 ms; arm N 3840 peaks at 891 MB (judged), 904 MB
+  raw, under the 950 MB ceiling.
+- **X (C3, `PICTURE_SHADOW_ON`).** pptx pictures keep their outer shadow and soft edge (B5-c1); the outline warp is
+  built, off (`WARP_OUTLINE_ON`).
+- **B (C4, `BROWSER_FONTS_ON`).** A deck's embedded faces (EOT, MTX, ODTTF) are decoded in the browser, so such a deck
+  keeps the client-side parse.
+- **Editor tools: I (`INSERT_SURFACE_ON`), W (`WORDART_EDIT_ON`), S (`SHAPE_TOOLS_ON`, `ADJ_WIDE_ON`), E
+  (`EFFECTS_EDIT_ON`, `EFFECTS_AHEAD_ON`).** One Insert surface; WordArt add, preset, bend and remove; the preset shape
+  library, lines, callouts, change shape, adjust handles, flips, crop to shape and the progress bar; picture and shape
+  effects. The editor tools load on first selection or insert, off the first load.
+- **K (`CHART_ON`).** Charts are drawn natively in every renderer host: pptx bar, column, line, pie and doughnut charts
+  are read (`readChart`; 3-D and other kinds stay LibreOffice art) and written back, with an Insert gallery (bar,
+  column, pie, progress to goal), a small data grid, a type switch that keeps the data and
+  element checkboxes; a cut chart cache is approx ('chart:cut'); slides from an earlier converter keep LibreOffice's
+  picture until a Re-import (K-Q2).
+- **Size.** Operator regular total 2,597,666 B: +139,290 B against abeb024 (2,458,376), inside the owner's +200 kB
+  editor-tools quota; first load 576,196 B (+0.7 % on 0.14.0). The bundle baseline was re-recorded once at release
+  close (R3-Q4): operator initial 571,990 -> 576,196, css 103,418 -> 112,337, regular total 2,495,388 -> 2,597,666;
+  output initial 191,893 -> 193,500; stage initial 405,416 -> 405,480 (bytes, raw). The budget (8 %) and the compact
+  cap (600,000 B gzip) are unchanged.
+- **Stored data.** New stored fields are optional; with every switch off the app behaves as 0.14.0, and the hub's key
+  rows never serve a 0.15.0 picture to a 0.14.0 build after a rollback (Addendum H, K-Q1).

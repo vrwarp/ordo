@@ -24,6 +24,8 @@ if (outputId) registerWindowProbe(outputId, 'output');
 const testMode = import.meta.env.MODE === 'test' || q.get('test') === '1';
 const switches = outputSwitches(q, testMode);
 for (const s of switches.refused) console.warn(`[ordo] ?${s} works only in test mode; ignored`);
+for (const s of switches.refusedValues)
+  console.warn(`[ordo] ?${s} is not a value this switch takes; ignored`);
 
 // 1920x1080 by default whatever the pixel ratio (Q105.a), 16:9 inside the screen; `?res=WxH` overrides.
 const { width, height, refusedRes } = outputResolution(
@@ -51,6 +53,7 @@ const host = new OutputHost({
   drawing: switches.drawing,
   picture: switches.picture,
   armH: switches.armH,
+  prepareAway: switches.prepareAway,
 });
 
 declare global {

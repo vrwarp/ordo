@@ -3,6 +3,7 @@ import { opaqueLive } from './compositor.ts';
 import {
   FIT_CONTAIN,
   FIT_COVER,
+  GO_ARM_STANDIN,
   LayerStack,
   MAX_COMPOSITE_SCALE,
   SRC_BITMAP,
@@ -458,6 +459,8 @@ describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; ADR 0017 Decisio
     // GateFix17's send order makes the flip come first; here the render worker gets the asset port's two contents
     // before the link port's flip, and the GO is still drawn on its frame.
     const { ls, released } = setup();
+    // Track G off (`?arm=wait`): 0.14.0's O84, the newcomer let go (an on-twin follows).
+    ls.armQueue = false;
     const offer = (key: string, role?: 'live' | 'armed') =>
       ls.offer({ key, kind: SRC_BITMAP, bitmap: { id: key, closed: false }, role });
     offer('L', 'live');
@@ -503,6 +506,7 @@ describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; ADR 0017 Decisio
 
   it('O84: a flip requested to another key spends a live role; without roles the stack keeps its old rules', () => {
     const { ls, released } = setup();
+    ls.armQueue = false; // track G off: 0.14.0's rules (an on-twin follows)
     const offer = (key: string, role?: 'live' | 'armed') =>
       ls.offer({ key, kind: SRC_BITMAP, bitmap: { id: key, closed: false }, role });
     offer('G', 'live');
@@ -522,6 +526,198 @@ describe('LayerStack: B1 eviction safety (expectFlip, holdFlip; ADR 0017 Decisio
     t.offer('B');
     expect(t.ls.heldKeys().armed).toBe('B');
     expect(t.released).toEqual(['A']);
+  });
+
+  describe("track G (GO_ARM_STANDIN): an armed newcomer waits in the queue for the GO's flip instead of being let go", () => {
+    const roles = () => {
+      const t = setup();
+      const offer = (key: string, role?: 'live' | 'armed') =>
+        t.ls.offer({ key, kind: SRC_BITMAP, bitmap: { id: key, closed: false }, role });
+      return { ...t, offer };
+    };
+
+    it('is on by default (the constant), off per stack with ?arm=wait', () => {
+      expect(GO_ARM_STANDIN).toBe(true);
+      expect(new LayerStack<B>().armQueue).toBe(true);
+    });
+
+    it("the next cue's stand-in before the GO's flip is queued, promoted after the flip; a GO to it during the fade flips on its frame", () => {
+      const { ls, released, offer } = roles();
+      offer('L', 'live');
+      ls.requestFlip('L', 0, 0, 0);
+      ls.tick(0, F);
+      offer('G', 'live'); // the GO's slide, from the asset port: its flip not here yet
+      ls.dirty = false;
+      offer('N', 'armed'); // the next cue's stand-in, drawn at its arm
+      expect(ls.heldKeys()).toEqual({ live: 'L', armed: 'G', queued: 'N' });
+      expect(released, 'neither is let go').toEqual([]);
+      expect(ls.dirty, 'held keys changed: reported').toBe(true);
+      ls.requestFlip('G', 100, 300, 98); // the flip, last, with a fade
+      expect(ls.tick(100, F), 'the GO is drawn on its frame').toBe(true);
+      expect(ls.liveStack.key).toBe('G');
+      expect(ls.lateFlips).toBe(0);
+      expect(released).toEqual([]);
+      // The full copy of N (same key) during the fade replaces the queued stand-in (closed once).
+      offer('N', 'armed');
+      expect(ls.heldKeys()).toEqual({ live: 'G', armed: 'L', queued: 'N' });
+      expect(released).toEqual(['N']);
+      // A GO to N 50 ms after (during G's fade): the fade ends, N promoted and flipped on its due frame.
+      ls.requestFlip('N', 150, 0, 148);
+      expect(ls.tick(150, F)).toBe(true);
+      expect(ls.liveStack.key).toBe('N');
+      expect(ls.lateFlips).toBe(0);
+      expect(released).toEqual(['N', 'L']);
+    });
+
+    it('without a fade the queued stand-in is armed right after the flip; the latest armed newcomer wins', () => {
+      const { ls, released, offer } = roles();
+      offer('L', 'live');
+      ls.requestFlip('L', 0, 0, 0);
+      ls.tick(0, F);
+      offer('G', 'live');
+      offer('N', 'armed');
+      offer('M', 'armed'); // a newer arm (the operator moved the next cue): replaces the queued one
+      expect(ls.heldKeys()).toEqual({ live: 'L', armed: 'G', queued: 'M' });
+      expect(released).toEqual(['N']);
+      ls.requestFlip('G', 100, 0, 98);
+      expect(ls.tick(100, F)).toBe(true);
+      expect(ls.heldKeys()).toEqual({ live: 'G', armed: 'M', queued: '' });
+      expect(released).toEqual(['N', 'L']);
+    });
+
+    it('a GO to the queued stand-in before the pending live content flipped promotes it and flips it on its frame', () => {
+      const { ls, released, offer } = roles();
+      offer('L', 'live');
+      ls.requestFlip('L', 0, 0, 0);
+      ls.tick(0, F);
+      offer('G', 'live');
+      offer('N', 'armed');
+      ls.requestFlip('N', 100, 0, 98); // a newer GO: G is no GO's content now
+      expect(ls.tick(100, F)).toBe(true);
+      expect(ls.liveStack.key).toBe('N');
+      expect(ls.lateFlips).toBe(0);
+      expect(released).toEqual(['G']);
+    });
+
+    it('a fresh copy of the queued key offered when the armed stack is free replaces the queued one (no older copy promoted later)', () => {
+      const { ls, released, offer } = roles();
+      offer('L', 'live');
+      ls.requestFlip('L', 0, 0, 0);
+      ls.tick(0, F);
+      offer('G', 'live');
+      offer('N', 'armed'); // queued stand-in
+      ls.requestFlip('X', 100, 0, 98); // the operator jumped: G loses its live role
+      offer('N', 'armed'); // N's full copy: the armed stack is free now
+      expect(ls.heldKeys()).toEqual({ live: 'L', armed: 'N', queued: '' });
+      // The queued older copy first, then G (the armed stack's).
+      expect(released).toEqual(['N', 'G']);
+      ls.requestFlip('N', 200, 0, 198);
+      expect(ls.tick(200, F)).toBe(true);
+      expect(ls.heldKeys()).toEqual({ live: 'N', armed: 'L', queued: '' });
+    });
+
+    it('O84 and GateFix17 hold with it on: live-role content and protected or flip targets are never evicted', () => {
+      // Live-role content in the queue (a GO during a fade): the armed newcomer is let go, as before.
+      const a = roles();
+      a.offer('L', 'live');
+      a.ls.requestFlip('L', 0, 300, 0);
+      a.ls.tick(0, F);
+      a.offer('G', 'live');
+      a.offer('N', 'armed');
+      expect(a.ls.heldKeys()).toEqual({ live: 'L', armed: '', queued: 'G' });
+      expect(a.released).toEqual(['N']);
+      // The GO's content in the armed stack and a protected target in the queue: the newcomer is let go.
+      const b = roles();
+      b.offer('L', 'live');
+      b.ls.requestFlip('L', 0, 0, 0);
+      b.ls.tick(0, F);
+      b.offer('G', 'live');
+      b.offer('P', 'armed');
+      b.ls.expectFlip('P');
+      b.offer('N', 'armed');
+      expect(b.ls.heldKeys()).toEqual({ live: 'L', armed: 'G', queued: 'P' });
+      expect(b.released).toEqual(['N']);
+      // The pending flip's target in the queue: the newcomer is let go.
+      const c = roles();
+      c.offer('L', 'live');
+      c.ls.requestFlip('L', 0, 300, 0);
+      c.ls.tick(0, F);
+      c.ls.requestFlip('G', 100, 0, 100);
+      c.offer('G');
+      c.offer('N', 'armed');
+      expect(c.ls.heldKeys()).toEqual({ live: 'L', armed: '', queued: 'G' });
+      expect(c.released).toEqual(['N']);
+      // A live-role newcomer still replaces live-role content no flip has taken (the operator moved on).
+      const d = roles();
+      d.offer('G', 'live');
+      d.offer('K', 'live');
+      expect(d.ls.heldKeys()).toEqual({ live: '', armed: 'K', queued: '' });
+    });
+
+    it("deepen C2: a stand-in a GO took after it was sent (`takeLive`) is never evicted by the next cue's content, whichever port is first", () => {
+      // The asset port: N's stand-in (armed, sent at its arm), then N taken by its GO (`liveRole`), then the next cue's
+      // content M; the link port's flip to N comes after both (the inverted order O84 guards against).
+      const { ls, released, offer } = roles();
+      offer('L', 'live');
+      ls.requestFlip('L', 0, 0, 0);
+      ls.tick(0, F);
+      offer('N', 'armed');
+      ls.takeLive('N');
+      expect(ls.armedStack.liveRole).toBe(true);
+      offer('M', 'armed');
+      expect(ls.heldKeys(), 'M waits in the queue; N stays armed').toEqual({
+        live: 'L',
+        armed: 'N',
+        queued: 'M',
+      });
+      expect(released).toEqual([]);
+      ls.requestFlip('N', 100, 0, 98);
+      expect(ls.tick(100, F), 'the GO is drawn on its frame').toBe(true);
+      expect(ls.heldKeys()).toEqual({ live: 'N', armed: 'M', queued: '' });
+      expect(ls.lateFlips).toBe(0);
+      // Queued behind live-role content (the stand-in came while the previous GO waited for its flip): taken there too.
+      const t = roles();
+      t.offer('L', 'live');
+      t.ls.requestFlip('L', 0, 0, 0);
+      t.ls.tick(0, F);
+      t.offer('G', 'live');
+      t.offer('N', 'armed');
+      t.ls.takeLive('N');
+      expect(t.ls.queued.liveRole).toBe(true);
+      t.offer('M', 'armed');
+      expect(t.ls.heldKeys(), 'M is let go (reported), never N').toEqual({
+        live: 'L',
+        armed: 'G',
+        queued: 'N',
+      });
+      expect(t.released).toEqual(['M']);
+      // Not held (cancelled, or already let go) or already live: nothing changes.
+      t.ls.takeLive('X');
+      t.ls.takeLive('L');
+      expect(t.ls.liveStack.liveRole).toBe(false);
+      // Off (`?arm=wait`): 0.14.0, no stand-in is ever sent, so nothing is taken; the call changes nothing.
+      const o = roles();
+      o.ls.armQueue = false;
+      o.offer('N', 'armed');
+      o.ls.takeLive('N');
+      expect(o.ls.armedStack.liveRole).toBe(false);
+    });
+
+    it('a frame taken back (O46 restore) puts the queued stand-in back', () => {
+      const { ls, released, offer } = roles();
+      offer('L', 'live');
+      ls.requestFlip('L', 0, 0, 0);
+      ls.tick(0, F);
+      offer('G', 'live');
+      offer('N', 'armed');
+      ls.requestFlip('G', 100, 0, 98);
+      ls.checkpoint();
+      expect(ls.tick(100, F)).toBe(true);
+      expect(ls.heldKeys().armed).toBe('N');
+      ls.restore();
+      expect(ls.heldKeys()).toEqual({ live: 'L', armed: 'G', queued: 'N' });
+      expect(released).toEqual([]);
+    });
   });
 
   it('holdFlip protects like expectFlip, and the two are independent', () => {

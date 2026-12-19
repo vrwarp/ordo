@@ -1,0 +1,141 @@
+import type { ChartData, LineDash, Rgba, ShapeObject } from '@ordo/domain';
+import type { Ctx2D } from '../ctx.ts';
+import type { FontEnv } from '../text/types.ts';
+import { layoutChart, type Mark } from './layout.ts';
+
+/*
+ * The chart drawer (track K, `ShapeObject.chart`): the marks of `layout.ts` drawn under the shape's box and
+ * rotation, at `scale` device px per logical px, in the chart's own palettes (`fills`: a gradient draws its first
+ * stop; `lines` with their dash; `texts` through the installed font environment, so the faces goLive ships for a
+ * chart's families, `extraFontFamilies`, are the ones drawn). A chart it does not draw (`chartLive`: a kind it lays
+ * out, within one draw turn's `CHART_DRAW_COST`) returns
+ * false and the shape draws its legacy rect, as 0.14.0 drew every chart.
+ *
+ * Part of the chart core (deepen 2, BND): it imports nothing at run time outside the core set (`core.test.ts`), and
+ * takes what it needs of its host chunk (`ChartHost`: the colour and number readers, the dash patterns and
+ * `chartLive`) from the glue (`index.ts`), so the page and every worker build share one copy (the `chartcore` chunk).
+ */
+
+/** What the drawer takes from the chunk that loads it (`index.ts` passes the renderer's own). */
+export interface ChartHost {
+  readonly rgbaCss: (c: Rgba | undefined) => string;
+  readonly num: (v: unknown, lo: number, hi: number, dflt: number) => number;
+  readonly dash: Readonly<Record<LineDash, readonly number[]>>;
+  /** `chartLive` (live.ts): whether the drawer draws this chart. */
+  readonly live: (d: ChartData) => boolean;
+}
+
+function fontOf(h: ChartHost, d: ChartData, style: number, env: FontEnv): string {
+  const t = d.texts[style] ?? d.texts[0]!;
+  const size = Math.min(400, Math.max(4, t.fontSizePx));
+  return env.font({
+    family: t.fontFamily,
+    fallbacks: t.fallbackFonts ?? [],
+    weight: h.num(t.fontWeight, 1, 1000, 400),
+    italic: t.fontStyle === 'italic',
+    smallCaps: false,
+    sizePx: size,
+    script: '',
+  });
+}
+
+function setLine(h: ChartHost, ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
+  const l = i === undefined ? undefined : d.lines[i];
+  if (!l || !(l.color.a > 0)) return false;
+  const w = Math.max(0.5, h.num(l.width, 0, 200, 1));
+  ctx.lineWidth = w;
+  ctx.strokeStyle = h.rgbaCss(l.color);
+  ctx.lineCap = l.cap === 'round' ? 'round' : l.cap === 'square' ? 'square' : 'butt';
+  ctx.lineJoin = l.join === 'bevel' ? 'bevel' : l.join === 'miter' ? 'miter' : 'round';
+  ctx.setLineDash((h.dash[l.dash ?? 'solid'] ?? []).map((v) => v * w));
+  return true;
+}
+
+function setFill(h: ChartHost, ctx: Ctx2D, d: ChartData, i: number | undefined): boolean {
+  const f = i === undefined ? undefined : d.fills[i];
+  if (!f || !(f.color.a > 0)) return false;
+  ctx.fillStyle = h.rgbaCss(f.color);
+  return true;
+}
+
+function paint(h: ChartHost, ctx: Ctx2D, d: ChartData, m: Exclude<Mark, { k: 'text' }>): void {
+  ctx.beginPath();
+  if (m.k === 'rect') ctx.rect(m.x, m.y, m.w, m.h);
+  else if (m.k === 'path') {
+    const [first, ...rest] = m.pts;
+    if (!first) return;
+    ctx.moveTo(first[0], first[1]);
+    for (const [x, y] of rest) ctx.lineTo(x, y);
+    if (m.closed) ctx.closePath();
+  } else {
+    if (m.r0 > 0) {
+      ctx.arc(m.cx, m.cy, m.r, m.a0, m.a1, false);
+      ctx.arc(m.cx, m.cy, m.r0, m.a1, m.a0, true);
+    } else {
+      ctx.moveTo(m.cx, m.cy);
+      ctx.arc(m.cx, m.cy, m.r, m.a0, m.a1, false);
+    }
+    ctx.closePath();
+  }
+  if (setFill(h, ctx, d, m.fill)) ctx.fill();
+  if (setLine(h, ctx, d, m.line)) ctx.stroke();
+}
+
+/**
+ * Draws a clamped chart shape with host `h`'s readers; false (nothing drawn) when ordo does not draw this chart, and
+ * the shape draws its legacy rect (`index.ts` `drawChart`: the renderer's host and font environment).
+ */
+export function drawChartWith(
+  h: ChartHost,
+  ctx: Ctx2D,
+  o: ShapeObject,
+  scale: number,
+  env: FontEnv,
+): boolean {
+  const d = o.chart;
+  if (!d || !h.live(d)) return false;
+  const box = o.box;
+  const fonts = new Map<number, string>();
+  const font = (style: number) => {
+    let f = fonts.get(style);
+    if (f === undefined) {
+      f = fontOf(h, d, style, env);
+      fonts.set(style, f);
+    }
+    return f;
+  };
+  const marks = layoutChart(d, box.w, box.h, (text, style) => {
+    ctx.font = font(style);
+    return ctx.measureText(text).width;
+  });
+  if (!marks) return false;
+  const opacity = h.num(o.opacity, 0, 1, 1);
+  if (opacity <= 0) return true;
+  const s = h.num(scale, 0.01, 8, 1);
+  ctx.save();
+  if (box.rotation) {
+    const cx = (box.x + box.w / 2) * s;
+    const cy = (box.y + box.h / 2) * s;
+    ctx.translate(cx, cy);
+    ctx.rotate((box.rotation * Math.PI) / 180);
+    ctx.translate(-cx, -cy);
+  }
+  ctx.translate(box.x * s, box.y * s);
+  ctx.scale(s, s);
+  ctx.globalAlpha *= opacity;
+  for (const m of marks) {
+    if (m.k !== 'text') {
+      paint(h, ctx, d, m);
+      continue;
+    }
+    const t = d.texts[m.style] ?? d.texts[0]!;
+    if (!(t.color.a > 0) || !m.text) continue;
+    ctx.font = font(m.style);
+    ctx.fillStyle = h.rgbaCss(t.color);
+    ctx.textAlign = m.align;
+    ctx.textBaseline = m.base;
+    ctx.fillText(m.text, m.x, m.y);
+  }
+  ctx.restore();
+  return true;
+}

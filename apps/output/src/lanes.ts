@@ -91,6 +91,8 @@ export interface Steps {
    */
   decode<T>(fn: () => Promise<T>): Promise<T>;
   readonly cancelled: boolean;
+  /** The job's `RANK` (review live-1: a picture it sends to the prepare worker goes there with it). */
+  readonly rank?: number;
   /** The job's timing so far. */
   timing(): JobTiming;
 }
@@ -453,6 +455,7 @@ export class Lanes {
       get cancelled() {
         return e.cancelled;
       },
+      rank: e.job.rank,
       timing,
     };
   }

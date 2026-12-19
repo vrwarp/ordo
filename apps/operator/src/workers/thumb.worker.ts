@@ -170,7 +170,11 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
   faces.want(job.fontScope);
   await fontsReady;
   const canvas = new OffscreenCanvas(job.width, job.height);
-  const ctx = canvas.getContext('2d');
+  // CPU-backed, as the effect sprites and prepared pictures drawn into it (`@ordo/renderer` effects.ts, picture.ts):
+  // the thumbnail is encoded (`convertToBlob`), and a GPU-backed canvas is read back from the GPU process for that,
+  // every draw of it run there first. On a software GPU (SwiftShader) the first thumbnail of a picture with a new
+  // effect held the GPU process 260-390 ms, and the editor's frames waited behind it (PR 69's CI).
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('no 2d context');
   if (job.clear) fillColor(ctx, job.clear, job.width, job.height);
   else {

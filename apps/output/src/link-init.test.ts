@@ -36,6 +36,15 @@ describe('the link init', () => {
     }
   });
 
+  it("track G ?arm=wait: the init carries arm 'wait' on every generation; absent, no key (main's init)", () => {
+    expect('arm' in linkInit({ ...base, picture: undefined, arm: undefined })).toBe(false);
+    expect(linkInit({ ...base, picture: undefined, arm: 'wait' }).arm).toBe('wait');
+    expect(linkInit({ ...base, generation: 2, picture: undefined, arm: 'wait' })).toMatchObject({
+      arm: 'wait',
+      generation: 2,
+    });
+  });
+
   it("?picture=off: the init carries picture 'off', on every generation", () => {
     expect(linkInit({ ...base, picture: 'off' }).picture).toBe('off');
     expect(linkInit({ ...base, generation: 3, picture: 'off' })).toMatchObject({

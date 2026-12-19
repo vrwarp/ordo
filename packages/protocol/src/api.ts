@@ -356,6 +356,12 @@ export const HubCapabilities = z.object({
       moving: z.enum(['on', 'off']).optional().catch(undefined),
     })
     .catch({ state: 'off' }),
+  /**
+   * C4 (track B): whether the hub decodes a deck's embedded faces (`hub`, ORDO_EMBEDDED_FONTS) and wants the browser
+   * parse to decode them too and name them in its scene (`browser`, ORDO_BROWSER_FONTS under it). Absent from a hub
+   * before it; a bad value is absent (its own `.catch`, so it never resets a sibling).
+   */
+  embeddedFonts: z.object({ hub: z.boolean(), browser: z.boolean() }).optional().catch(undefined),
 });
 export type HubCapabilities = z.infer<typeof HubCapabilities>;
 

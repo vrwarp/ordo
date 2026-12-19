@@ -72,9 +72,13 @@ export const HUB_REASON_TEXT: Record<HubReason, string> = {
   unavailable: 'this browser cannot parse in the background',
 };
 
-/** The library's faces as the worker fetches them (`FaceFile`). */
-export function faceFiles(fonts: readonly Font[]): ImportIn['faces'] {
-  return fonts.map((f) => ({
+/**
+ * The library's faces as the worker fetches them (`FaceFile`). C4 (`dropScoped`, with ORDO_BROWSER_FONTS): the faces
+ * other decks embedded (scoped rows) are left out, as the hub measures with `libraryFonts()` only; the deck's own
+ * faces are decoded in the worker. Without it every row is passed, as in 0.14.0.
+ */
+export function faceFiles(fonts: readonly Font[], o: { dropScoped?: boolean } = {}): ImportIn['faces'] {
+  return (o.dropScoped ? fonts.filter((f) => !f.scope) : fonts).map((f) => ({
     family: f.family,
     weight: f.weight,
     italic: f.style === 'italic',
@@ -92,6 +96,11 @@ export type ParseRequest = {
   /** B2: with `wholeSlides`, moving heavy slides kept whole too (`liftsAnchors`); absent: no. */
   moving?: boolean;
   fonts: readonly Font[];
+  /**
+   * C4: decode the deck's embedded faces in the browser and name them in the scene (`decodesFontsHere`: the hub's
+   * ORDO_BROWSER_FONTS under ORDO_EMBEDDED_FONTS); absent: no.
+   */
+  embeddedFonts?: boolean;
   /** A playlist is live: the deck goes to the hub without a parse here. */
   live: boolean;
   onProgress?: (pct: number) => void;
@@ -168,7 +177,8 @@ export async function clientScene(
       libreoffice: r.libreoffice,
       wholeSlides: r.wholeSlides === true,
       ...(r.wholeSlides === true && r.moving === true ? { moving: true } : {}),
-      faces: faceFiles(r.fonts),
+      faces: faceFiles(r.fonts, { dropScoped: r.embeddedFonts === true }),
+      ...(r.embeddedFonts === true ? { embeddedFonts: true as const } : {}),
     };
     try {
       w.postMessage(msg);

@@ -13,6 +13,7 @@ import {
   type WholeOptions,
   wholeSplit,
 } from './frame.ts';
+import { registerChartLoader } from './chart/loader.ts';
 import { loadShapeDrawers, registerShapeDrawerLoader, shapeDrawersWanted } from './shape.ts';
 import { registerWordArtLoader } from './text/warpLoader.ts';
 import { drawSlide2D } from './text2d.ts';
@@ -215,6 +216,8 @@ function noteTextCalls(coverage: GlyphCoverage): () => void {
 // by subpath, without the barrel, still draws tables and decorations (the barrel registers the same two loaders).
 registerShapeDrawerLoader('table', () => import('./table/index.ts'));
 registerShapeDrawerLoader('decor', () => import('./decor/index.ts'));
+// Track K: the chart drawer while CHART_ON (`chart/loader.ts`; the barrel registers the same loader).
+registerChartLoader();
 // B3 WordArt: the warp painter, while the switch is on. A slide with a warp whose painter cannot be loaded is refused
 // (the 'profile' check below: `shapeDrawersWanted` names it), never baked flat under its key.
 registerWordArtLoader();
@@ -392,76 +395,98 @@ async function bake(
     return failure('files', `${waiting.length} objects wait for a geometry or decoration file`);
   if (typeof OffscreenCanvas === 'undefined') return failure('canvas', 'no canvas here');
 
-  env.fonts.bakeReset();
-  const generation = env.fonts.generation;
-  const key = frameKey(split, generation, options.fontScope);
-  const bare: Slide = { id: whole.slide.id, objects: [] };
-  let drawn: { id: string; message: string } | undefined;
-  let lastYield = now();
-  const yieldMs = options.yieldMs ?? 20;
-  const run: UnitRun = {
-    now,
-    check() {
-      if (drawn) throw new BakeStop('draw', `object ${drawn.id.slice(0, 40)}: ${drawn.message}`);
-      if (options.cancelled?.()) throw new BakeStop('cancelled', '');
-      if (now() - t0 > deadline) throw new BakeStop('time', `more than ${Math.round(deadline / 1000)} s`);
-      if (env.fonts.generation !== generation) throw new BakeStop('fonts', 'the font set changed');
-    },
-    async slice(fn) {
-      if (now() - lastYield >= yieldMs) {
-        await sleep0();
-        lastYield = now();
-      }
-      stats.turns++;
-      const t = now();
-      const out = options.fontScope ? withFontScope(options.fontScope, fn) : fn();
-      stats.longestTurn = Math.max(stats.longestTurn, now() - t);
-      return out;
-    },
-  };
-  let made: ReturnType<typeof canvas2d>;
+  let made: ReturnType<typeof canvas2d> | undefined;
   let lacking: readonly string[] = [];
   let text: ReturnType<GlyphCoverage['end']> | undefined;
-  env.coverage.begin();
-  forgetFrame(key);
-  try {
-    const over = frameStats().over;
-    const t1 = now();
-    const longest = await makeFrame(split, key, run, {
-      pictures,
-      epoch: generation,
-      budgetMs: deadline,
-      onError: (o, err) => {
-        drawn ??= { id: o.id, message: String((err as Error)?.message ?? err).slice(0, 100) };
+  let generation = 0;
+  let run!: UnitRun;
+  // Review stale-1: a warped text drawn before its fonts' outlines were read draws slices, but the picture's key says
+  // outlines (`drawnPart` warpDraw 2, WARP_OUTLINE_ON). The warp painter asks for them as it plans (`outlineAsks`
+  // moves only for a font not read yet): the reads are then awaited and the slide drawn again, once. With the switch
+  // off nothing asks, and the bake draws once, as before.
+  for (let pass = 0; ; pass++) {
+    env.fonts.bakeReset();
+    generation = env.fonts.generation;
+    const key = frameKey(split, generation, options.fontScope);
+    const bare: Slide = { id: whole.slide.id, objects: [] };
+    let drawn: { id: string; message: string } | undefined;
+    let lastYield = now();
+    const asks = env.fonts.outlineAsks;
+    const yieldMs = options.yieldMs ?? 20;
+    const gen = generation;
+    run = {
+      now,
+      check() {
+        if (drawn) throw new BakeStop('draw', `object ${drawn.id.slice(0, 40)}: ${drawn.message}`);
+        if (options.cancelled?.()) throw new BakeStop('cancelled', '');
+        if (now() - t0 > deadline) throw new BakeStop('time', `more than ${Math.round(deadline / 1000)} s`);
+        if (env.fonts.generation !== gen) throw new BakeStop('fonts', 'the font set changed');
       },
-    });
-    stats.ms.draw = Math.round(now() - t1);
-    stats.objects = split.under.length;
-    run.check();
-    if (longest === undefined) {
-      return frameStats().over > over
-        ? failure('time', `the frame took more than ${Math.round(deadline / 1000)} s`)
-        : failure('frame', 'the frame could not be made');
-    }
-    const t2 = now();
-    made = canvas2d(split.rect.w, split.rect.h);
-    if (!made) return failure('canvas', 'no canvas of the picture size');
-    const c2 = made.c;
-    withFontScope(options.fontScope, () =>
-      drawSlide2D(c2 as never, bare, { scale, under: underFrame(split, generation, options.fontScope) }),
-    );
-    stats.ms.compose = Math.round(now() - t2);
-    run.check();
-  } catch (err) {
-    if (made) made.canvas.width = 0;
-    if (err instanceof BakeStop) return failure(err.reason, err.detail);
-    return failure('draw', String((err as Error)?.message ?? err).slice(0, 100));
-  } finally {
-    // What the frame was made without, read before it is forgotten; and nothing of it is left behind.
-    lacking = frameMissing(key);
+      async slice(fn) {
+        if (now() - lastYield >= yieldMs) {
+          await sleep0();
+          lastYield = now();
+        }
+        stats.turns++;
+        const t = now();
+        const out = options.fontScope ? withFontScope(options.fontScope, fn) : fn();
+        stats.longestTurn = Math.max(stats.longestTurn, now() - t);
+        return out;
+      },
+    };
+    env.coverage.begin();
     forgetFrame(key);
-    text = env.coverage.end();
+    try {
+      const over = frameStats().over;
+      const t1 = now();
+      const longest = await makeFrame(split, key, run, {
+        pictures,
+        epoch: generation,
+        budgetMs: deadline,
+        onError: (o, err) => {
+          drawn ??= { id: o.id, message: String((err as Error)?.message ?? err).slice(0, 100) };
+        },
+      });
+      stats.ms.draw = Math.round(now() - t1);
+      stats.objects = split.under.length;
+      run.check();
+      if (longest === undefined) {
+        return frameStats().over > over
+          ? failure('time', `the frame took more than ${Math.round(deadline / 1000)} s`)
+          : failure('frame', 'the frame could not be made');
+      }
+      const t2 = now();
+      made = canvas2d(split.rect.w, split.rect.h);
+      if (!made) return failure('canvas', 'no canvas of the picture size');
+      const c2 = made.c;
+      withFontScope(options.fontScope, () =>
+        drawSlide2D(c2 as never, bare, { scale, under: underFrame(split, generation, options.fontScope) }),
+      );
+      stats.ms.compose = Math.round(now() - t2);
+      run.check();
+    } catch (err) {
+      if (made) made.canvas.width = 0;
+      if (err instanceof BakeStop) return failure(err.reason, err.detail);
+      return failure('draw', String((err as Error)?.message ?? err).slice(0, 100));
+    } finally {
+      // What the frame was made without, read before it is forgotten; and nothing of it is left behind.
+      lacking = frameMissing(key);
+      forgetFrame(key);
+      text = env.coverage.end();
+    }
+    if (lacking.length || env.fonts.outlineAsks === asks) break;
+    made!.canvas.width = 0;
+    made = undefined;
+    if (pass >= 1) return failure('fonts', 'glyph outlines were still being read');
+    await env.fonts.outlinesRead();
+    try {
+      run.check();
+    } catch (err) {
+      if (err instanceof BakeStop) return failure(err.reason, err.detail);
+      throw err;
+    }
   }
+  if (!made) return failure('frame', 'the frame could not be made');
   const canvas = made.canvas;
   const drop = (f: BakeFailure) => {
     canvas.width = 0;

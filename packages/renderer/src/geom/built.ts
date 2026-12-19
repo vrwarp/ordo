@@ -1,5 +1,6 @@
 import type { ShapeGeom } from '@ordo/domain';
 import { parsePathData } from '@ordo/domain/pathdata.ts';
+import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { clampPoints, GEOM_COST, geomCost } from './cost.ts';
 import {
   CMD_CLOSE,
@@ -85,6 +86,24 @@ export function pathsGeometry(paths: ShapeGeom['paths'], w: number, h: number): 
 }
 
 /**
+ * The adjust pairs a stored geometry is drawn with: `adj`, each pair of M9's `adjWide` (an angle past `adj`'s
+ * ±1e7, up to ±21,600,000) winning over the pair of its name there (`adj` beside it holds the clamped value an
+ * older build draws). Malformed pairs are skipped; without `adjWide`, exactly what `adj` gave before M9's reader.
+ * With `wide` off (`ADJ_WIDE_ON`, `@ordo/domain/adjWide.ts`) `adjWide` is not read: 0.14.0's drawing exactly.
+ */
+export function geomAdj(
+  g: Pick<ShapeGeom, 'adj' | 'adjWide'>,
+  wide: boolean = ADJ_WIDE_ON,
+): [string, number][] | undefined {
+  const ok = (p: unknown): p is [string, number] => Array.isArray(p) && p.length === 2;
+  const adj = Array.isArray(g.adj) ? (g.adj as unknown[]).filter(ok) : [];
+  const pairs = wide && Array.isArray(g.adjWide) ? (g.adjWide as unknown[]).filter(ok) : [];
+  if (!pairs.length) return Array.isArray(g.adj) ? adj : undefined;
+  const out = adj.filter(([n]) => !pairs.some(([w]) => w === n));
+  return [...out, ...pairs];
+}
+
+/**
  * A stored geometry (its file's content already in place of a ref) at a `w` x `h` box: its preset when the
  * table knows it, else its paths (`pathsGeometry`), else undefined. `est` and `points` are the stored paths'
  * fill estimate and points (a preset's are not stored: 0).
@@ -93,13 +112,13 @@ export function geometryAt(
   g: ShapeGeom | undefined,
   w: number,
   h: number,
+  wide: boolean = ADJ_WIDE_ON,
 ): { built: BuiltGeom; est: number; points: number; stored: boolean } | undefined {
   if (!g || typeof g !== 'object') return undefined;
   const bw = boxSide(w);
   const bh = boxSide(h);
   if (typeof g.preset === 'string') {
-    const adj = Array.isArray(g.adj) ? g.adj.filter((p) => Array.isArray(p) && p.length === 2) : undefined;
-    const built = presetGeometry(g.preset, bw, bh, adj as [string, number][] | undefined);
+    const built = presetGeometry(g.preset, bw, bh, geomAdj(g, wide));
     if (built) return { built, est: 0, points: 0, stored: false };
   }
   const paths = pathsGeometry(g.paths, bw, bh);

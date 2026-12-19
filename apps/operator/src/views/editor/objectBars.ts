@@ -36,6 +36,11 @@ export interface ObjectBarContext {
   readonly draft: Presentation;
   /** How many objects are selected (the multi-object bar's count). */
   readonly count: number;
+  /**
+   * The registered actions of a kind of bar (track I's slot registry, `registerBarAction`), placed before the
+   * tail actions; nothing with track I off. Optional so a bar rendered on its own (a test) needs none.
+   */
+  readonly slotsFor?: (kind: BarAction['kind']) => ReactNode;
 }
 
 export interface ObjectBar {
@@ -106,4 +111,38 @@ export function objectBarFor(
     .map((b, i) => ({ b, i }))
     .sort((p, q) => p.b.order - q.b.order || p.i - q.i)
     .map((x) => x.b)[0];
+}
+
+/**
+ * Track I's bar slot registry (design-editor-tools §5 "Bar slot registry"): the tail actions end every bar and
+ * the first applying bar wins, so neither can place an action of one kind. A track registers its action for a
+ * kind of built-in bar (W: Bend on text; S: Change shape on shapes, Crop to shape on pictures; E: Effects on
+ * shapes and pictures); the text, shape and picture bars render the registered actions by order, before the
+ * tail actions, with INSERT_SURFACE_ON (`ObjectBarContext.slotsFor`).
+ */
+export interface BarAction {
+  readonly id: string;
+  readonly kind: 'text' | 'shape' | 'picture';
+  readonly order: number;
+  readonly Component: (c: ObjectBarContext) => ReactNode;
+}
+
+const barActions: BarAction[] = [];
+
+/** Add an action to a kind of bar; returns its removal. */
+export function registerBarAction(a: BarAction): () => void {
+  barActions.push(a);
+  return () => {
+    const i = barActions.indexOf(a);
+    if (i >= 0) barActions.splice(i, 1);
+  };
+}
+
+/** The actions registered for `kind`, by order (stable). */
+export function barActionsFor(kind: BarAction['kind']): BarAction[] {
+  return barActions
+    .filter((a) => a.kind === kind)
+    .map((a, i) => ({ a, i }))
+    .sort((p, q) => p.a.order - q.a.order || p.i - q.i)
+    .map((x) => x.a);
 }

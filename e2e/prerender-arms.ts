@@ -2230,6 +2230,11 @@ export function pictureArms(o: ArmsOptions): void {
                 const head = (x: { records: unknown[]; capacity: number }) =>
                   x.records.length * 2 <= x.capacity;
                 const bal = await bitmapCheck(p, name, N_GOS);
+                // C2 track M: the asset worker's memory detail (test mode; a report line, judged by nothing).
+                if (MOVING)
+                  console.log(
+                    `${name}: asset detail ${JSON.stringify((await bitmapCounts(p)).asset.detail ?? null)}`,
+                  );
                 const lines = [
                   ...c.lines,
                   countLine(name, c),

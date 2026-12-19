@@ -1,7 +1,7 @@
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PRERENDER_ANCHORED, PRERENDER_ON } from '@ordo/domain/prerender.ts';
-import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
+import { BROWSER_FONTS_ON, EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import type { Logger } from 'pino';
 import { minFreeConfig, type StatFsFn } from './diskfloor.ts';
 import type { SystemFaceLookup } from './pptx/systemFaces.ts';
@@ -106,6 +106,12 @@ export type HubConfig = {
    * design/12 "Configuration".
    */
   embeddedFonts: SwitchConfig;
+  /**
+   * ORDO_BROWSER_FONTS (C4): the browser's parse decodes a deck's embedded faces too, and the hub keeps its scene when
+   * they are the faces it decoded itself. `auto` follows pptx-scene's `BROWSER_FONTS_ON`. Read once at start
+   * (`browserFontsConfig`); effective only under ORDO_EMBEDDED_FONTS: every reader takes `browserFontsOn(cfg)`.
+   */
+  browserFonts: SwitchConfig;
   /**
    * Tests only: the B4 song tools' switch (default the domain's `SONG_TOOLS_ON`, a build constant with no env
    * variable), injected so the hub's part (a save that converts a deck to a song remaps per-service section orders)
@@ -278,6 +284,22 @@ export function embeddedFontsConfig(
   return switchConfig('ORDO_EMBEDDED_FONTS', v, constant);
 }
 
+/** `ORDO_BROWSER_FONTS` read (`HubConfig.browserFonts`); `constant` is `BROWSER_FONTS_ON`, injected by tests. */
+export function browserFontsConfig(
+  v: string | undefined,
+  constant: boolean = BROWSER_FONTS_ON,
+): SwitchConfig {
+  return switchConfig('ORDO_BROWSER_FONTS', v, constant);
+}
+
+/** C4: the effective ORDO_BROWSER_FONTS: on only under ORDO_EMBEDDED_FONTS (a browser decode means nothing without B3). */
+export function browserFontsOn(cfg: {
+  embeddedFonts?: Pick<SwitchConfig, 'on'>;
+  browserFonts?: Pick<SwitchConfig, 'on'>;
+}): boolean {
+  return cfg.embeddedFonts?.on === true && cfg.browserFonts?.on === true;
+}
+
 /**
  * A switch's start-up lines, once per process (where `logPrerender` says its sentence): the warning for a value that
  * is not understood, and one line naming a setting other than auto and its effect.
@@ -338,6 +360,7 @@ export function loadConfig(
     prerender: prerenderConfig(env.ORDO_PRERENDER),
     prerenderMoving: prerenderMovingConfig(env.ORDO_PRERENDER_MOVING),
     embeddedFonts: embeddedFontsConfig(env.ORDO_EMBEDDED_FONTS),
+    browserFonts: browserFontsConfig(env.ORDO_BROWSER_FONTS),
     fontsDir: env.ORDO_FONTS_DIR ? resolve(env.ORDO_FONTS_DIR) : undefined,
     fontsWaitMs: fontsWait(env.ORDO_FONTS_WAIT_MS),
     ...overrides,

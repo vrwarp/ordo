@@ -17,6 +17,9 @@ import {
   type TextObject,
 } from './schemas.ts';
 import { sha256Text } from './sha256.ts';
+import { ADJ_WIDE_ON } from './adjWide.ts';
+import { CHART_ON } from './charts.ts';
+import { WARP_OUTLINE_ON } from './warpOutline.ts';
 import { WORDART_ON } from './wordart.ts';
 import { jsonBytes, minimalSlide, SIZE_BUDGETS } from './size.ts';
 import { FILE_OBJECTS_MAX, type SlideFile, SlideFileRefusal, slideFileOf } from './slidefile.ts';
@@ -877,6 +880,13 @@ const PICTURE_FX_FIELDS = /* @__PURE__ */ new Set(['reflection', 'innerShadow'])
 /** Fields of an object that never change what it draws: left out of the drawn part. */
 const UNDRAWN = /* @__PURE__ */ new Set(['id', 'origin', 'locked']);
 
+/** Whether a stored geometry holds `adjWide` pairs (M9), which a build with `ADJ_WIDE_ON` draws by name. */
+function hasAdjWide(g: unknown): boolean {
+  if (!g || typeof g !== 'object') return false;
+  const wide = (g as { adjWide?: unknown }).adjWide;
+  return Array.isArray(wide) && wide.length > 0;
+}
+
 /** What the picture draws: the slide's picture under its objects (`slideContent`), and the objects not live. */
 export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] };
 
@@ -887,17 +897,34 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * `WORDART_ON`) a text's warp is left out too: every path then draws it flat; with picture effects off
  * (`opts.pictureFx`, default `PICTURE_FX_ON`) a picture's reflection and inner shadow are left out: no path draws
  * them then (B2-B5 plan §4.2 fix 6). So a picture baked bent or with effects while a switch was on never matches
- * the key, nor stands in, once it is off; a slide without them has the same drawn part either way.
+ * the key, nor stands in, once it is off; a slide without them has the same drawn part either way. With the warp
+ * outline switch on too (`opts.warpOutline`, default `WARP_OUTLINE_ON`, C3 X2) a warped text carries `warpDraw: 2`.
+ * With charts on (`opts.charts`, default `CHART_ON`, track K) a shape holding `chart` carries `chartDraw: 1`: the chart
+ * drawer draws it, so a picture of its legacy rect (0.14.0, or the switch off) never matches; off, the part is 0.14.0's.
+ * With `adjWide` drawn (`opts.adjWide`, default `ADJ_WIDE_ON`, track S) a shape whose `geom`, or a picture whose `mask`,
+ * holds `adjWide` pairs carries `adjDraw: 1`: such a geometry is drawn at the wide angle, not at the clamped one in
+ * `adj` that 0.14.0 (or the switch off) drew, so neither build's picture matches the other's key.
  */
 export function drawnPart(
   full: Slide,
   live: readonly string[] = full.prerender?.live ?? [],
-  opts: { wordart?: boolean; pictureFx?: boolean } = {},
+  opts: {
+    wordart?: boolean;
+    pictureFx?: boolean;
+    warpOutline?: boolean;
+    charts?: boolean;
+    adjWide?: boolean;
+  } = {},
 ): DrawnPart {
   const c = slideContent(full);
   const liveIds = new Set(live);
   const flatWarps = !(opts.wordart ?? WORDART_ON);
+  // C3 X2 (owner question 2, default: key, not version): warped text drawn from mapped outlines and the measured line
+  // box keys anew, so only warped slides' pictures are made again; every other picture keeps its key.
+  const outlined = !flatWarps && (opts.warpOutline ?? WARP_OUTLINE_ON);
   const plainPictures = !(opts.pictureFx ?? PICTURE_FX_ON);
+  const charts = opts.charts ?? CHART_ON;
+  const adjWide = opts.adjWide ?? ADJ_WIDE_ON;
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -909,6 +936,13 @@ export function drawnPart(
         !(plainPictures && o.type === 'image' && PICTURE_FX_FIELDS.has(k))
       )
         out[k] = v;
+    if (outlined && o.type === 'text' && o.warp !== undefined) out.warpDraw = 2;
+    if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
+    if (
+      adjWide &&
+      (hasAdjWide(o.type === 'shape' ? o.geom : undefined) || hasAdjWide((o as { mask?: unknown }).mask))
+    )
+      out.adjDraw = 1;
     objects.push(out);
   }
   return { ...(c.pictureMediaId ? { picture: c.pictureMediaId } : {}), objects };
@@ -935,6 +969,12 @@ export type PictureInputs = {
   wordart?: boolean;
   /** B5 Part B: whether pictures' reflections and inner shadows are drawn (default `PICTURE_FX_ON`; `drawnPart`). Tests only. */
   pictureFx?: boolean;
+  /** C3 X2: whether warped text is drawn from mapped outlines (default `WARP_OUTLINE_ON`; `drawnPart`). Tests only. */
+  warpOutline?: boolean;
+  /** Track K: whether charts are drawn by the chart drawer (default `CHART_ON`; `drawnPart`). Tests only. */
+  charts?: boolean;
+  /** Track S: whether `adjWide` is drawn by name (default `ADJ_WIDE_ON`; `drawnPart`). Tests only. */
+  adjWide?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -999,6 +1039,9 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
   const part = drawnPart(full, live, {
     ...(inputs.wordart === undefined ? {} : { wordart: inputs.wordart }),
     ...(inputs.pictureFx === undefined ? {} : { pictureFx: inputs.pictureFx }),
+    ...(inputs.warpOutline === undefined ? {} : { warpOutline: inputs.warpOutline }),
+    ...(inputs.charts === undefined ? {} : { charts: inputs.charts }),
+    ...(inputs.adjWide === undefined ? {} : { adjWide: inputs.adjWide }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

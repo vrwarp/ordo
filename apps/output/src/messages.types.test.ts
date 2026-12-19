@@ -21,6 +21,7 @@ const TO_ASSET: Record<ToAsset['t'], true> = {
   standIn: true,
   cancel: true,
   resize: true,
+  prepareGone: true,
   prune: true,
   svgRaster: true,
   picture: true,

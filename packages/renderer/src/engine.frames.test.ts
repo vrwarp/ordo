@@ -53,6 +53,9 @@ class FakeDevice {
       end: () => undefined,
     }),
     finish: () => ({}),
+    copyTextureToTexture: (src: { texture: Tex }, dst: { texture: Tex }) => {
+      this.log.push(`gpucopy:${src.texture.label}:${dst.texture.label}`);
+    },
   });
   destroy = () => undefined;
 }
@@ -66,11 +69,19 @@ const context = {
  * The real compositor on the fake device. These tests check where uploads happen, so the budget is
  * unlimited (0) and every upload is one copy; gpu.sprites.test.ts covers strips within a budget.
  */
-async function fakeGpu(dev = new FakeDevice()): Promise<{ gpu: GpuCompositor; dev: FakeDevice }> {
-  const gpu = new GpuCompositor(dev as unknown as GPUDevice, context, 'rgba8unorm', W, H, LAYERS.length, {
-    bytes: 0,
-    ms: 0,
-  });
+async function fakeGpu(
+  dev = new FakeDevice(),
+  budget = { bytes: 0, ms: 0 },
+): Promise<{ gpu: GpuCompositor; dev: FakeDevice }> {
+  const gpu = new GpuCompositor(
+    dev as unknown as GPUDevice,
+    context,
+    'rgba8unorm',
+    W,
+    H,
+    LAYERS.length,
+    budget,
+  );
   await gpu.compile();
   return { gpu, dev };
 }
@@ -263,6 +274,133 @@ describe('RenderEngine texture uploads', () => {
     expect(dev.log).toEqual(['submit']);
     frame(400);
     expect(dev.log).toEqual(['submit', 'copy:C:layer1-stack1', 'submit']);
+  });
+
+  /** L's late parts fade in over it (design/14): the slide layer's fade texture is made, as on a cold arm's slide. */
+  const lateParts = (e: RenderEngine, frame: (now: number) => void) => {
+    e.offer(SLIDE, { key: 'L', kind: SRC_BITMAP, bitmap: bitmap('L2'), refresh: true, refreshFadeMs: 5 });
+    for (let t = 1; t < 20 && e.layers[SLIDE]!.hasIncoming; t += 3) frame(t);
+    expect(e.layers[SLIDE]!.hasIncoming).toBe(false);
+  };
+
+  it('track G (deepen C1): a queued stand-in a GO targets is uploaded ahead of its due frame, during a fade or before the pending flip', async () => {
+    // (a) The next cue's stand-in N queued during the GO's fade (G, 300 ms); the GO to N is due before that fade ends.
+    {
+      const { gpu, dev } = await fakeGpu();
+      const { e, frame } = engine(async () => gpu);
+      await e.start();
+      const ls = e.layers[SLIDE]!;
+      e.offer(SLIDE, { key: 'L', kind: SRC_BITMAP, bitmap: bitmap('L') });
+      e.flip(SLIDE, 'L', 0, 0);
+      frame(0);
+      lateParts(e, frame);
+      e.offer(SLIDE, { key: 'G', kind: SRC_BITMAP, bitmap: bitmap('G'), role: 'live' });
+      e.offer(SLIDE, { key: 'N', kind: SRC_BITMAP, bitmap: bitmap('N'), role: 'armed' });
+      expect(ls.heldKeys()).toEqual({ live: 'L', armed: 'G', queued: 'N' });
+      e.flip(SLIDE, 'G', 50, 300);
+      frame(16);
+      frame(50);
+      expect(ls.liveStack.key).toBe('G');
+      expect(ls.fading).toBe(true);
+      e.flip(SLIDE, 'N', 150, 0);
+      dev.log.length = 0;
+      frame(116);
+      frame(133);
+      const ahead = [...dev.log];
+      dev.log.length = 0;
+      frame(150);
+      expect(ls.liveStack.key, 'N flips on its due frame').toBe('N');
+      expect(ls.lateFlips).toBe(0);
+      expect(
+        ahead.filter((l) => l.startsWith('copy:N:')),
+        'N copied ahead, while queued',
+      ).toEqual(['copy:N:layer1-fade']);
+      expect(
+        dev.log.filter((l) => l.startsWith('copy:N:')),
+        'no CPU copy of N on its due frame (a GPU copy only)',
+      ).toEqual([]);
+      expect(dev.log).toContain('gpucopy:layer1-fade:layer1-stack1');
+    }
+    // (b) A GO to the queued stand-in before the GO's live content flipped (the operator moved on): the same.
+    {
+      const { gpu, dev } = await fakeGpu();
+      const { e, frame } = engine(async () => gpu);
+      await e.start();
+      const ls = e.layers[SLIDE]!;
+      e.offer(SLIDE, { key: 'L', kind: SRC_BITMAP, bitmap: bitmap('L') });
+      e.flip(SLIDE, 'L', 0, 0);
+      frame(0);
+      lateParts(e, frame);
+      e.offer(SLIDE, { key: 'G', kind: SRC_BITMAP, bitmap: bitmap('G'), role: 'live' });
+      e.offer(SLIDE, { key: 'N', kind: SRC_BITMAP, bitmap: bitmap('N'), role: 'armed' });
+      frame(16);
+      e.flip(SLIDE, 'N', 66, 0);
+      dev.log.length = 0;
+      frame(33);
+      frame(50);
+      const ahead = [...dev.log];
+      dev.log.length = 0;
+      frame(66);
+      expect(ls.liveStack.key).toBe('N');
+      expect(ls.lateFlips).toBe(0);
+      expect(ahead.filter((l) => l.startsWith('copy:N:'))).toEqual(['copy:N:layer1-fade']);
+      expect(dev.log.filter((l) => l.startsWith('copy:N:'))).toEqual([]);
+    }
+    // (c) Strips (a 4K stand-in takes four frames of the byte budget): part of N is in the fade texture when its GO is
+    // due; the rest goes there on the due frame (the time budget), then one GPU copy: no copy into the stack texture.
+    {
+      const { gpu, dev } = await fakeGpu(new FakeDevice(), { bytes: W * 4 * 12, ms: 4 });
+      const { e, frame } = engine(async () => gpu);
+      await e.start();
+      const ls = e.layers[SLIDE]!;
+      e.offer(SLIDE, { key: 'L', kind: SRC_BITMAP, bitmap: bitmap('L') });
+      e.flip(SLIDE, 'L', 0, 0);
+      frame(0);
+      lateParts(e, frame);
+      e.offer(SLIDE, { key: 'G', kind: SRC_BITMAP, bitmap: bitmap('G'), role: 'live' });
+      e.offer(SLIDE, { key: 'N', kind: SRC_BITMAP, bitmap: bitmap('N'), role: 'armed' });
+      frame(33);
+      frame(40);
+      frame(45);
+      expect(ls.armedStack.ready, 'G uploaded').toBe(true);
+      e.flip(SLIDE, 'N', 66, 0);
+      dev.log.length = 0;
+      frame(50);
+      expect(dev.log.filter((l) => l.startsWith('copy:N:'))).toEqual(['copy:N:layer1-fade']);
+      dev.log.length = 0;
+      frame(66);
+      expect(ls.liveStack.key).toBe('N');
+      expect(ls.lateFlips).toBe(0);
+      const due = dev.log.filter((l) => l.startsWith('copy:N:'));
+      expect(due.length, 'the rest of N, in the time budget').toBeGreaterThan(0);
+      expect(new Set(due)).toEqual(new Set(['copy:N:layer1-fade']));
+      expect(dev.log.filter((l) => l.startsWith('gpucopy:'))).toEqual(['gpucopy:layer1-fade:layer1-stack0']);
+    }
+    // Off (`?arm=wait`): 0.14.0's uploads, the queued copy uploaded once promoted, on its due frame.
+    {
+      const { gpu, dev } = await fakeGpu();
+      const { e, frame } = engine(async () => gpu);
+      await e.start();
+      const ls = e.layers[SLIDE]!;
+      for (const l of e.layers) l.armQueue = false;
+      e.offer(SLIDE, { key: 'L', kind: SRC_BITMAP, bitmap: bitmap('L') });
+      e.flip(SLIDE, 'L', 0, 0);
+      frame(0);
+      lateParts(e, frame);
+      e.offer(SLIDE, { key: 'G', kind: SRC_BITMAP, bitmap: bitmap('G'), role: 'live' });
+      e.flip(SLIDE, 'G', 50, 300);
+      frame(16);
+      frame(50);
+      e.offer(SLIDE, { key: 'N', kind: SRC_BITMAP, bitmap: bitmap('N'), role: 'armed' });
+      e.flip(SLIDE, 'N', 150, 0);
+      dev.log.length = 0;
+      frame(116);
+      frame(133);
+      expect(dev.log.filter((l) => l.startsWith('copy:N:'))).toEqual([]);
+      frame(150);
+      expect(ls.liveStack.key).toBe('N');
+      expect(dev.log.filter((l) => l.startsWith('copy:N:'))).toEqual(['copy:N:layer1-stack1']);
+    }
   });
 
   it('uploads the outgoing stack before a draw while it fades out', async () => {

@@ -26,3 +26,21 @@ describe('snapshotRequest', () => {
     });
   });
 });
+
+describe('the hold canvas (deepen round 2, d2-MEM)', () => {
+  it('is the size of the copy it shows, half the output’s, never the output’s at 4K', async () => {
+    const { holdSize, snapshotSize } = await import('./host.ts');
+    for (const [w, h] of [
+      [3840, 2160],
+      [1920, 1080],
+      [1280, 720],
+      [7680, 4320],
+      [640, 360],
+    ] as const) {
+      expect(holdSize(w, h)).toEqual(snapshotSize(w, h));
+      // Never below 640 x 360 (a smaller output's hold is its own size).
+      if (w > 640) expect(holdSize(w, h).width * holdSize(w, h).height).toBeLessThan(w * h);
+    }
+    expect(holdSize(3840, 2160)).toEqual({ width: 1920, height: 1080 });
+  });
+});

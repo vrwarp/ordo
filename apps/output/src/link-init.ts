@@ -22,6 +22,8 @@ export function linkInit(o: {
   picture: PictureSwitch | undefined;
   armH?: ArmHSwitches | undefined;
   goCounter?: SharedArrayBuffer | undefined;
+  /** Track G `?arm=wait` (switches.ts): the link's GO path of 0.14.0 (no FLIP_QUIET_MS hold). */
+  arm?: 'wait' | undefined;
 }): LinkInit {
   return {
     t: 'init',
@@ -37,5 +39,6 @@ export function linkInit(o: {
     ...pictureInit(o.picture),
     ...(o.armH ? { armH: o.armH } : {}),
     ...(o.goCounter ? { goCounter: o.goCounter } : {}),
+    ...(o.arm === 'wait' ? { arm: 'wait' as const } : {}),
   };
 }

@@ -30,7 +30,7 @@ import {
   buildDeck,
   CHART_CONTENT_TYPE,
   chartFrame,
-  chartXml,
+  chart3dXml,
   imageRel,
   NS_A,
   NS_P,
@@ -237,7 +237,7 @@ describe.skipIf(!tools)('a chart over a photo background (design/27 §15 M3 exit
         media: { 'ppt/media/photo.png': photo },
       }),
       'ppt/charts/chart1.xml',
-      chartXml([3, 5, 2], 'C00000'),
+      /* a 3-D chart: residual whatever CHART_ON (track K) */ chart3dXml([3, 5, 2], 'C00000'),
       CHART_CONTENT_TYPE,
     );
     const file = await zipDeck(parts, dir, 'giving.pptx');
@@ -418,8 +418,8 @@ describe.skipIf(!tools)('a 4:3 deck (design/27 §4, §15 M3 exit)', () => {
         },
       ],
     });
-    withPart(parts, 'ppt/charts/chart3.xml', chartXml([3, 5, 2], 'C00000'), CHART_CONTENT_TYPE);
-    withPart(parts, 'ppt/charts/chart4.xml', chartXml([2, 4], 'C00000'), CHART_CONTENT_TYPE);
+    withPart(parts, 'ppt/charts/chart3.xml', chart3dXml([3, 5, 2], 'C00000'), CHART_CONTENT_TYPE);
+    withPart(parts, 'ppt/charts/chart4.xml', chart3dXml([2, 4], 'C00000'), CHART_CONTENT_TYPE);
     const { result, p } = await importDeck(parts, 'Four by three.pptx', { extendBackgrounds: false });
     expect(result).toMatchObject({ native: 1, hybrid: 1, picture: 1, compact: 0, pending: 2 });
     const area = { x: 240, y: 0, w: 1440, h: 1080 };

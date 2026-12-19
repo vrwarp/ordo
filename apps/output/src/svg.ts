@@ -37,7 +37,11 @@ export async function svgBitmap(blob: Blob, timeoutMs = 10_000): Promise<ImageBi
     if (!ctx) throw new Error('no 2D context');
     ctx.drawImage(img, 0, 0, size.width, size.height);
     ctx.getImageData(0, 0, 1, 1); // throws on a tainted canvas
-    return canvas.transferToImageBitmap();
+    const bitmap = canvas.transferToImageBitmap();
+    // Let go of now (deepen round 2, d2-MEM): the canvas would keep its backing until the heap collects it.
+    canvas.width = 0;
+    canvas.height = 0;
+    return bitmap;
   } finally {
     clearTimeout(timer);
     URL.revokeObjectURL(url);

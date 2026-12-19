@@ -3,8 +3,10 @@ import { richTextReach } from '../sprite.ts';
 import { spriteCache } from '../spritecache.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
 import { drawRichText } from './rich.ts';
-import { lastWarpPicture, warpPicturesMade } from './pictures.ts';
-import './warp.ts';
+import { drawWithoutMakingPictures, lastWarpPicture, warpPicturesMade } from './pictures.ts';
+import { outlineFace } from './sfnt/glyf.ts';
+import type { FontEnv } from './types.ts';
+import { makeWarpPainter, registerWarpPainter } from './warp.ts';
 
 /**
  * Browser side of warp.picture.browser.test.ts: each case draws one warped text object on fresh canvases through the
@@ -88,13 +90,14 @@ function textObject(c: PictureCase): TextObject {
 function drawOnce(
   c: PictureCase,
   at?: { x: number; y: number; w: number; h: number },
+  env: FontEnv = LEGACY_FONT_ENV,
 ): { w: number; data: Uint8ClampedArray } {
   const w = at?.w ?? c.canvas.w;
   const h = at?.h ?? c.canvas.h;
   const canvas = new OffscreenCanvas(w, h);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   if (at) ctx.translate(-at.x, -at.y);
-  drawRichText(ctx, textObject(c), c.scale, LEGACY_FONT_ENV);
+  drawRichText(ctx, textObject(c), c.scale, env);
   return { w, data: ctx.getImageData(0, 0, w, h).data };
 }
 
@@ -177,4 +180,79 @@ async function pictures(fontBase64: string, cases: PictureCase[]): Promise<Pictu
   return cases.map(run);
 }
 
+/**
+ * C3 X2b (spec-X test 9): what the outline painter's picture key (`GlyphPainter.variant`) keeps apart. The object is
+ * drawn with `makeWarpPainter({ outline: true })` in an environment whose glyph outlines are not settled yet (drawn in
+ * slices): three draws make and copy its picture. Then its outlines settle, and it is drawn twice more (the second of
+ * which would copy a picture). Reported: pictures made before and after the outlines settled, and the pixels (premultiplied
+ * difference above a quarter) by which the last draw differs from a direct outline draw, and the direct sliced draw
+ * from the direct outline draw (that the two ways do differ).
+ */
+export type VariantResult = {
+  readonly madeSliced: number;
+  readonly madeOutlined: number;
+  readonly lastVsOutlined: number;
+  readonly slicedVsOutlined: number;
+  readonly inked: number;
+};
+
+function differ(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
+  let n = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const p = pm(a, i);
+    const q = pm(b, i);
+    if (Math.max(...p.map((v, k) => Math.abs(v - q[k]!))) > 64) n++;
+  }
+  return n;
+}
+
+async function variant(fontBase64: string, c: PictureCase): Promise<VariantResult> {
+  const bytes = Uint8Array.from(atob(fontBase64), (ch) => ch.charCodeAt(0));
+  const face = new FontFace('Liberation Sans', bytes.buffer);
+  await face.load();
+  document.fonts.add(face);
+  const glyphs = outlineFace(bytes)!;
+  let settled = false;
+  const env: FontEnv = {
+    ...LEGACY_FONT_ENV,
+    outlines: () => Promise.resolve(),
+    outlinesSettled: () => settled,
+    outlineFor: (font, cp) => {
+      const gid = settled && font.includes('"Liberation Sans"') ? glyphs.glyphId(cp) : 0;
+      return gid ? { face: glyphs, gid } : undefined;
+    },
+  };
+  const off = registerWarpPainter(true, makeWarpPainter({ outline: true }));
+  try {
+    spriteCache.clear('warp');
+    const direct = () => {
+      spriteCache.clear('warp');
+      return drawWithoutMakingPictures(() => drawOnce(c, undefined, env));
+    };
+    const sliced = direct();
+    const m0 = warpPicturesMade();
+    for (let i = 0; i < 3; i++) drawOnce(c, undefined, env);
+    const madeSliced = warpPicturesMade() - m0;
+    settled = true;
+    const m1 = warpPicturesMade();
+    drawOnce(c, undefined, env);
+    const last = drawOnce(c, undefined, env);
+    const madeOutlined = warpPicturesMade() - m1;
+    const outlined = direct();
+    let inked = 0;
+    for (let i = 3; i < outlined.data.length; i += 4) if (outlined.data[i]! > 0) inked++;
+    return {
+      madeSliced,
+      madeOutlined,
+      lastVsOutlined: differ(last.data, outlined.data),
+      slicedVsOutlined: differ(sliced.data, outlined.data),
+      inked,
+    };
+  } finally {
+    off();
+    spriteCache.clear('warp');
+  }
+}
+
 (window as unknown as { __warpPictures: typeof pictures }).__warpPictures = pictures;
+(window as unknown as { __warpVariant: typeof variant }).__warpVariant = variant;

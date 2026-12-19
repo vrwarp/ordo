@@ -827,6 +827,7 @@ function geometryOf(o: SlideObject) {
  * them (`shape.ts`, `effects.ts`) and sizes them (`geombudget.ts`).
  */
 function effectAreaOf(o: SlideObject): number {
+  if (o.type === 'image') return o.shadow || o.softEdge ? effectArea(o, undefined) : 0;
   if (o.type !== 'shape' || !(o.shadow || o.glow || o.softEdge)) return 0;
   const g = geometryOf(o);
   return effectArea(o, g ? drawnBounds(g.built, outlineOf(o)) : undefined);
@@ -844,7 +845,7 @@ function fitEffects(ctx: EmitCtx, objects: readonly SlideObject[]): string[] {
   let area = 0;
   const past: string[] = [];
   for (const o of objects) {
-    if (o.type !== 'shape') continue;
+    if (o.type !== 'shape' && o.type !== 'image') continue;
     const a = effectAreaOf(o);
     if (!a) continue;
     if (area + a <= EFFECT_COST.slide * 0.98) {
@@ -1232,6 +1233,10 @@ function emitPicture(ctx: EmitCtx, e: PictureElement, out: SlideObject[]): void 
       img.innerShadow = shadowPx(ctx, e.innerShadow);
     if (e.reflection && writes(ctx, 'picReflection') && !ctx.lo)
       img.reflection = reflectionPx(ctx, e.reflection);
+    // C3 X1: its outer shadow and soft edge, each only when the import writes it; under the LibreOffice policy too
+    // (LibreOffice draws both).
+    if (e.shadow && writes(ctx, 'picShadow')) img.shadow = shadowPx(ctx, e.shadow);
+    if (e.softEdge && writes(ctx, 'picSoftEdge')) img.softEdge = bound(lenPx(ctx.frame, e.softEdge), 0, 500);
     out.push(img);
   }
   const stroke = e.line ? legacyColor(e.line.fill) : undefined;

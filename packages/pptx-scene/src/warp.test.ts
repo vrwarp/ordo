@@ -114,10 +114,26 @@ describe('writing TextObject.warp (emit-text.ts warpOf)', () => {
 
 describe('the switch in the version and the held-back fields', () => {
   it("holds 'warp' back and keeps the version without WordArt while off; writes it with WordArt on", () => {
-    expect(heldBack({ wordart: false, pictureFx: false }).has('warp')).toBe(true);
-    expect(heldBack({ wordart: true, pictureFx: false }).has('warp')).toBe(false);
-    expect(heldBack({ wordart: true, pictureFx: true }).has('warp')).toBe(false);
-    expect(converterVersion({ wordart: true, songTools: false, pictureFx: false })).toBe(4);
-    expect(converterVersion({ wordart: false, songTools: false, pictureFx: false })).toBe(3);
+    expect(heldBack({ wordart: false, pictureFx: false, pictureShadow: false }).has('warp')).toBe(true);
+    expect(heldBack({ wordart: true, pictureFx: false, pictureShadow: false }).has('warp')).toBe(false);
+    expect(heldBack({ wordart: true, pictureFx: true, pictureShadow: false }).has('warp')).toBe(false);
+    expect(
+      converterVersion({
+        wordart: true,
+        songTools: false,
+        pictureFx: false,
+        pictureShadow: false,
+        charts: false,
+      }),
+    ).toBe(4);
+    expect(
+      converterVersion({
+        wordart: false,
+        songTools: false,
+        pictureFx: false,
+        pictureShadow: false,
+        charts: false,
+      }),
+    ).toBe(3);
   });
 });

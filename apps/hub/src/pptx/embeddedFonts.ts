@@ -14,6 +14,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import type { Font } from '@ordo/domain';
+import { EMBEDDED_FONT_LIMITS } from '@ordo/importers/fonts/limits.ts';
 import { extractZip } from '@ordo/importers/zip-stream.ts';
 import { type EmbeddedFontRef, SLOT_FACE } from '@ordo/pptx-scene/deck.ts';
 import { errorMessage } from '../errors.ts';
@@ -25,14 +26,8 @@ import { FONT_PART } from './deckParts.ts';
 import { logSafe } from './report.ts';
 import { PPTX_LIMITS } from './shared.ts';
 
-const MiB = 1024 * 1024;
-
-export const EMBEDDED_FONT_LIMITS = {
-  /** Decoded bytes of one import's faces together: a hard bound (faces past it are skipped). */
-  decodedBytes: 256 * MiB,
-  /** Decodes at once on the pool. */
-  concurrent: 2,
-} as const;
+/** The import's bounds, shared with the browser's decode (C4, `@ordo/importers/fonts/limits.ts`). */
+export { EMBEDDED_FONT_LIMITS };
 
 /** The deck parts that say which faces are embedded: the package and presentation relationships, the presentation. */
 const STRUCTURE =

@@ -162,6 +162,13 @@ export type PrerenderKeysTaskInput = {
    */
   wordart?: false;
   pictureFx?: false;
+  /**
+   * 0.15.0: false keys a chart as its legacy rect, an `adjWide` geometry at its clamped angle (`drawnPart` with
+   * `CHART_ON`, `ADJ_WIDE_ON` off); true keys a warp drawn from outlines (`WARP_OUTLINE_ON` on). Absent: the build's.
+   */
+  charts?: false;
+  adjWide?: false;
+  warpOutline?: true;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -203,6 +210,9 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(s.scope ? { scope: s.scope } : {}),
         ...(input.wordart === false ? { wordart: false } : {}),
         ...(input.pictureFx === false ? { pictureFx: false } : {}),
+        ...(input.charts === false ? { charts: false } : {}),
+        ...(input.adjWide === false ? { adjWide: false } : {}),
+        ...(input.warpOutline === true ? { warpOutline: true } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });

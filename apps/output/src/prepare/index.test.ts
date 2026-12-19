@@ -10,7 +10,7 @@ import {
 } from '@ordo/renderer/shape.ts';
 import { spriteCache } from '@ordo/renderer/spritecache.ts';
 import { glyphPainterFor, PLAIN_PAINTER, registerGlyphPainter } from '@ordo/renderer/text/paint.ts';
-import { lastWarpPicture, warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
+import { lastWarpPicture, TransientPictures, warpPicturesMade } from '@ordo/renderer/text/pictures.ts';
 import { registerGlyphPainterLoader } from '@ordo/renderer/text/painterLoaders.ts';
 import { drawShape } from '@ordo/renderer/text2d.ts';
 import { traceCtx } from '@ordo/renderer/trace.test-util.ts';
@@ -563,6 +563,55 @@ describe('the shape drawers step: WordArt pictured ahead (B3 WordArt, deepen rou
       await shapeDrawers.run({ slides: [heavy], scale: 2 }, h);
       expect(warpPicturesMade()).toBe(made2);
     }
+  });
+
+  it('M-10 (C2 track M): a host with a transient holder that must draw now pictures its heavy bent texts one a turn into the holder, none into the shared cache; none without a holder', async () => {
+    pictured();
+    const big = (id: string, warp: string) => ({
+      ...text(id, warp),
+      box: { x: 0, y: 0, w: 900, h: 600, rotation: 0 },
+    });
+    const heavy = {
+      id: 'hm',
+      objects: [big('ma', 'textArchUp'), text('plain'), big('mb', 'textWave1')],
+    } as unknown as Slide;
+    await shapeDrawers.run({ slides: [heavy], scale: 2 }, host({}));
+    expect(bentTextPixels(heavy.objects, 2)).toBeGreaterThan(LIVE_BENT_DIRECT_PX);
+    spriteCache.clear('warp');
+    const made = warpPicturesMade();
+    const log: string[] = [];
+    const holder = new TransientPictures();
+    try {
+      await shapeDrawers.run(
+        { slides: [heavy], scale: 2 },
+        { ...host({}, log), pictures: true, hurried: () => true, holder },
+      );
+      expect(warpPicturesMade() - made).toBe(2);
+      expect(log.filter((e) => e === 'slice').length).toBe(2);
+      expect(holder.count).toBe(2);
+      expect(spriteCache.count('warp')).toBe(0);
+    } finally {
+      holder.close();
+    }
+    // Light (within the bound at its scale): none made, holder or not.
+    const light = new TransientPictures();
+    const made2 = warpPicturesMade();
+    await shapeDrawers.run(
+      { slides: [heavy], scale: 1 },
+      { ...host({}), pictures: true, hurried: () => true, holder: light },
+    );
+    expect(warpPicturesMade()).toBe(made2);
+    expect(light.count).toBe(0);
+    // An armed (not hurried) job with a holder pictures into the shared cache, as before.
+    spriteCache.clear('warp');
+    const armed = new TransientPictures();
+    await shapeDrawers.run(
+      { slides: [heavy], scale: 2 },
+      { ...host({}), pictures: true, hurried: () => false, holder: armed },
+    );
+    expect(armed.count).toBe(0);
+    expect(spriteCache.count('warp')).toBe(2);
+    spriteCache.clear('warp');
   });
 });
 

@@ -10,6 +10,9 @@ import {
   normalizeContextMenuEntries,
   openContextMenu,
 } from '../src/components/ContextMenu.tsx';
+import { toolsOf } from '../src/views/editor/editorTools.ts';
+import { insertEntries } from '../src/views/editor/insertKinds.ts';
+import { newChart } from '../src/views/editor/ops/chart.ts';
 import {
   buildCanvasContextMenu,
   buildSectionHeaderContextMenu,
@@ -256,6 +259,57 @@ describe('Editor context menu builders', () => {
     expect(l).toContain('Select all objects');
   });
 
+  it('with the Insert surface on, the empty-canvas Insert submenu is the registry, through the shared insert path', () => {
+    // Review finding ux-2: one list of Insert entries everywhere (insertKinds.ts), each through the island's insert
+    // (visible centre, lyric and stage-text rules, the lock read at call time), never the 0.14.0 add.
+    const acted: string[] = [];
+    const added: unknown[] = [];
+    const tools = toolsOf({ insert: true, wordart: true, shapes: true, effects: true, charts: true });
+    const entries = buildCanvasContextMenu(
+      makeCanvasArgs({
+        objectIds: [],
+        onAddObject: (o) => added.push(o),
+        insert: { entries: insertEntries(tools), act: (k) => acted.push(k) },
+      }),
+    );
+    const sub = entries.find((e) => e.kind === 'submenu' && e.label === 'Insert');
+    if (sub?.kind !== 'submenu') throw new Error('no Insert submenu');
+    expect(labels(sub.items)).toEqual(
+      insertEntries(tools).map((k) => k.paletteTitle.replace(/^Insert: /, '')),
+    );
+    expect(labels(sub.items)).toEqual([
+      'Text',
+      'Image…',
+      'Video…',
+      'Shape…',
+      'Line/Arrow…',
+      'Table…',
+      'WordArt…',
+      'Progress…',
+      'Chart…',
+    ]);
+    for (const item of sub.items) if (item.kind === undefined || item.kind === 'item') item.onSelect();
+    expect(acted).toEqual(insertEntries(tools).map((k) => k.id));
+    expect(added).toEqual([]);
+  });
+
+  it("with the Insert surface off, the empty-canvas Insert submenu is 0.14.0's", () => {
+    const entries = buildCanvasContextMenu(makeCanvasArgs({ objectIds: [] }));
+    const sub = entries.find((e) => e.kind === 'submenu' && e.label === 'Insert');
+    if (sub?.kind !== 'submenu') throw new Error('no Insert submenu');
+    expect(labels(sub.items)).toEqual([
+      'Text box',
+      'Image…',
+      'Video…',
+      '---',
+      'Rectangle',
+      'Ellipse',
+      'Line',
+      '---',
+      'Table (3×3)',
+    ]);
+  });
+
   it('builds text object menu with Edit text, Screen placement, Contrast, Align, Arrange, Delete', () => {
     const entries = buildCanvasContextMenu(makeCanvasArgs({ objectIds: ['txt-1'], primaryId: 'txt-1' }));
     const l = labels(entries);
@@ -276,6 +330,30 @@ describe('Editor context menu builders', () => {
     expect(l).toContain('Fit >');
     expect(l).toContain('Flip >');
     expect(l).not.toContain('Playback >');
+  });
+
+  it('offers Flip and Change shape on a plain shape, never on a chart (review finding ux-3)', () => {
+    const plain = labels(
+      buildCanvasContextMenu(makeCanvasArgs({ objectIds: ['shp-1'], primaryId: 'shp-1', shapes: true })),
+    );
+    expect(plain).toContain('Flip >');
+    expect(plain).toContain('Change shape >');
+    const base = makeCanvasArgs({ shapes: true });
+    const chart = {
+      ...newChart(
+        'column',
+        { fill: { r: 230, g: 160, b: 0, a: 1 }, ink: { r: 255, g: 255, b: 255, a: 1 } },
+        'Inter',
+      ),
+      id: 'chart-1',
+    };
+    const slide = { ...base.slide, objects: [...base.slide.objects, chart] };
+    const l = labels(
+      buildCanvasContextMenu({ ...base, slide, objectIds: ['chart-1'], primaryId: 'chart-1' }),
+    );
+    expect(l).not.toContain('Flip >');
+    expect(l).not.toContain('Change shape >');
+    expect(l).toContain('Arrange >');
   });
 
   it('builds video menu with Replace video, Use poster only, and Playback submenu', () => {

@@ -19,14 +19,15 @@ const roots: string[] = [];
 type Files = Record<string, string | Buffer>;
 
 /** A fake repository root with apps/operator/dist and tools/bundle-baseline.json. */
-function fakeRoot(files: Files, baseline: unknown): string {
+function fakeRoot(files: Files, baseline: unknown, others: Record<string, Files> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'bundle-report-'));
   roots.push(root);
-  for (const [p, body] of Object.entries(files)) {
-    const f = join(root, 'apps/operator/dist', p);
-    mkdirSync(dirname(f), { recursive: true });
-    writeFileSync(f, body);
-  }
+  for (const [app, set] of Object.entries({ operator: files, ...others }))
+    for (const [p, body] of Object.entries(set)) {
+      const f = join(root, 'apps', app, 'dist', p);
+      mkdirSync(dirname(f), { recursive: true });
+      writeFileSync(f, body);
+    }
   mkdirSync(join(root, 'tools'), { recursive: true });
   writeFileSync(join(root, 'tools/bundle-baseline.json'), JSON.stringify(baseline));
   return root;
@@ -217,6 +218,43 @@ describe('bundle report: the compact first load', () => {
     ]);
   });
 
+  it('a precached lazy chunk that holds the glyph outline reader (warp code) is a violation (deepen 1, H)', () => {
+    const files = tree('console.log(1);', {
+      'sw.js': sw(['assets/index-AAAAAAAA.js', 'assets/glyf-IIIIIIII.js', 'index.html']),
+      'assets/glyf-IIIIIIII.js': 'export const g = 1;',
+      'assets/glyf-IIIIIIII.js.map': map(
+        '../../../../packages/renderer/src/text/sfnt/reader.ts',
+        '../../../../packages/renderer/src/text/sfnt/glyf.ts',
+      ),
+    });
+    const { report, status } = run(fakeRoot(files, BASE), '--check');
+    expect(report.operator.compact.violations).toEqual([
+      'glyf-IIIIIIII.js: packages/renderer/src/text/sfnt/glyf.ts (packages/renderer/src/text/sfnt/glyf.ts)',
+    ]);
+    expect(status).toBe(1);
+  });
+
+  it('a compact worker whose own file holds warp code is a violation; the geometry it may hold is not', () => {
+    const files = tree('console.log(1);', {
+      'sw.js': sw(['assets/thumb.worker-JJJJJJJJ.js', 'index.html']),
+      'assets/thumb.worker-JJJJJJJJ.js': 'x',
+      'assets/thumb.worker-JJJJJJJJ.js.map': map(
+        '../../../../packages/renderer/src/geom/presets.gen.ts',
+        '../../../../packages/renderer/src/text/warp-core.ts',
+      ),
+    });
+    const { report } = run(fakeRoot(files, BASE));
+    expect(report.operator.compact.violations).toEqual([
+      'thumb.worker-JJJJJJJJ.js: the worker holds warp code packages/renderer/src/text/warp-core.ts',
+    ]);
+    const clean = tree('console.log(1);', {
+      'sw.js': sw(['assets/thumb.worker-JJJJJJJJ.js', 'index.html']),
+      'assets/thumb.worker-JJJJJJJJ.js': 'x',
+      'assets/thumb.worker-JJJJJJJJ.js.map': map('../../../../packages/renderer/src/geom/presets.gen.ts'),
+    });
+    expect(run(fakeRoot(clean, BASE)).report.operator.compact.violations).toEqual([]);
+  });
+
   it('--check fails over 600,000 B gzip and passes under it', () => {
     const big = fakeRoot(tree(randomBytes(610_000)), BASE);
     const over = run(big, '--check');
@@ -353,5 +391,197 @@ describe('bundle report: the compact first load', () => {
       apps: { operator: { ...b.apps.operator, regularTotal: undefined } },
     });
     expect(run(old, '--check').status).toBe(0);
+  });
+});
+
+/*
+ * Track H (C1 headroom, H1): the WordArt warp code built once. The 0.14.0 build had three warp chunks (the editor
+ * page's, the bake worker's and the desktop thumbnail worker's), each with the 12 kB preset table, all counted in
+ * the regular total. The check: exactly one file's map lists the preset table (or none, a build without WordArt),
+ * that file imports no other chunk (statically or dynamically: the same bytes in every Rollup build), and no other
+ * file's map lists a warp core module.
+ */
+describe('bundle report: the warp code built once', () => {
+  const TABLE = '../../../packages/renderer/src/geom/textwarps.gen.ts';
+  const CORE_G = '../../../packages/renderer/src/geom/textwarp-core.ts';
+  const CORE_T = '../../../packages/renderer/src/text/warp-core.ts';
+  const copy = (host: string) => ({
+    [`assets/warp-${host}.js`]: `import{a as b}from"./${host}.js";const h1=new Map([]);export{h1};`,
+    [`assets/warp-${host}.js.map`]: map(TABLE, '../../../packages/renderer/src/text/warp.ts'),
+  });
+
+  it('three warp copies (one per page and worker build, as 0.14.0) are a violation; --check fails', () => {
+    const root = fakeRoot(
+      tree('console.log(1);', { ...copy('AAAAAAAA'), ...copy('BBBBBBBB'), ...copy('CCCCCCCC') }),
+      BASE,
+    );
+    const { report, status, stderr } = run(root, '--check');
+    expect(report.operator.warpViolations).toEqual([
+      'the warp preset table is built 3 times: warp-AAAAAAAA.js, warp-BBBBBBBB.js, warp-CCCCCCCC.js',
+      'warp-AAAAAAAA.js: the warp core imports ./AAAAAAAA.js',
+      'warp-BBBBBBBB.js: the warp core imports ./BBBBBBBB.js',
+      'warp-CCCCCCCC.js: the warp core imports ./CCCCCCCC.js',
+    ]);
+    expect(status).toBe(1);
+    expect(stderr).toContain('warp code violation');
+  });
+
+  it('one self-contained warpcore chunk and three glue chunks pass', () => {
+    const glue = (host: string) => ({
+      [`assets/warp-${host}.js`]: `import{a}from"./${host}.js";import{m}from"./warpcore-WWWWWWWW.js";`,
+      [`assets/warp-${host}.js.map`]: map('../../../packages/renderer/src/text/warp.ts'),
+    });
+    const root = fakeRoot(
+      tree('console.log(1);', {
+        'assets/warpcore-WWWWWWWW.js': 'const h1=new Map([]);function m(){}export{h1,m};',
+        'assets/warpcore-WWWWWWWW.js.map': map(TABLE, CORE_G, CORE_T),
+        ...glue('AAAAAAAA'),
+        ...glue('BBBBBBBB'),
+      }),
+      BASE,
+    );
+    const { report, status, stdout } = run(root, '--check');
+    expect(report.operator.warpViolations).toEqual([]);
+    expect(status).toBe(0);
+    expect(stdout).toContain('bundle-report: the warp code is built once');
+  });
+
+  it('a core chunk with a dynamic import, or a core module in a second file, is a violation', () => {
+    const root = fakeRoot(
+      tree('console.log(1);', {
+        'assets/warpcore-WWWWWWWW.js':
+          'const h1=new Map([]);const l=()=>import("./x-XXXXXXXX.js");export{h1,l};',
+        'assets/warpcore-WWWWWWWW.js.map': map(TABLE, CORE_G),
+        'assets/warp-AAAAAAAA.js': 'export const w = 1;',
+        'assets/warp-AAAAAAAA.js.map': map(CORE_T),
+        'assets/warp-BBBBBBBB.js': 'export const w = 1;',
+        'assets/warp-BBBBBBBB.js.map': map(CORE_T),
+      }),
+      BASE,
+    );
+    const { report, status } = run(root, '--check');
+    expect(report.operator.warpViolations).toEqual([
+      'warpcore-WWWWWWWW.js: the warp core imports ./x-XXXXXXXX.js',
+      'the warp core module packages/renderer/src/text/warp-core.ts is built outside the preset table’s file: warp-AAAAAAAA.js, warp-BBBBBBBB.js',
+    ]);
+    expect(status).toBe(1);
+  });
+
+  it('the glyph outline reader (warp code, C3 X2b) in two files is a violation; in one self-contained file, none (deepen 1, H)', () => {
+    const GLYF = '../../../../packages/renderer/src/text/sfnt/glyf.ts';
+    const two = fakeRoot(
+      tree('console.log(1);', {
+        'assets/glyf-GGGGGGGG.js': 'export function outlineFace(){}',
+        'assets/glyf-GGGGGGGG.js.map': map(GLYF),
+        'assets/warp-AAAAAAAA.js': 'import{a}from"./AAAAAAAA.js";function outlineFace(){}',
+        'assets/warp-AAAAAAAA.js.map': map('../../../../packages/renderer/src/text/warp.ts', GLYF),
+      }),
+      BASE,
+    );
+    const r = run(two, '--check');
+    expect(r.report.operator.warpViolations).toEqual([
+      'the glyph outline reader is built 2 times: glyf-GGGGGGGG.js, warp-AAAAAAAA.js',
+      'warp-AAAAAAAA.js: the glyph outline reader imports ./AAAAAAAA.js',
+    ]);
+    expect(r.status).toBe(1);
+    const once = fakeRoot(
+      tree('console.log(1);', {
+        'assets/glyf-GGGGGGGG.js': 'export function outlineFace(){}',
+        'assets/glyf-GGGGGGGG.js.map': map(GLYF),
+        'assets/warp-AAAAAAAA.js': 'import{a}from"./AAAAAAAA.js";const l=()=>import("./glyf-GGGGGGGG.js");',
+        'assets/warp-AAAAAAAA.js.map': map('../../../../packages/renderer/src/text/warp.ts'),
+      }),
+      BASE,
+    );
+    expect(run(once, '--check').report.operator.warpViolations).toEqual([]);
+    const importing = fakeRoot(
+      tree('console.log(1);', {
+        'assets/glyf-GGGGGGGG.js': 'import{a}from"./index-AAAAAAAA.js";export function outlineFace(){}',
+        'assets/glyf-GGGGGGGG.js.map': map(GLYF),
+      }),
+      BASE,
+    );
+    expect(run(importing, '--check').report.operator.warpViolations).toEqual([
+      'glyf-GGGGGGGG.js: the glyph outline reader imports ./index-AAAAAAAA.js',
+    ]);
+  });
+
+  it('a build with no warp code (no preset table) has no violation', () => {
+    const { report, status } = run(fakeRoot(tree('console.log(1);'), BASE), '--check');
+    expect(report.operator.warpViolations).toEqual([]);
+    expect(status).toBe(0);
+  });
+});
+
+/*
+ * Track K, deepen 2 (BND): the chart drawer's core (`chartcore`: chart/format.ts and layout.ts) is built once and
+ * self-contained in every app, as the warp code is. The output app built the whole drawer once per worker that draws
+ * slides (asset, link and prepare workers: three ~14 kB copies) before its builds named the chunk too.
+ */
+describe('bundle report: the chart core built once', () => {
+  const FORMAT = '../../../packages/renderer/src/chart/format.ts';
+  const LAYOUT = '../../../packages/renderer/src/chart/layout.ts';
+  const DRAW = '../../../packages/renderer/src/chart/draw.ts';
+  const INDEX = '../../../packages/renderer/src/chart/index.ts';
+  const copy = (host: string) => ({
+    [`assets/index-${host}.js`]: `import{a}from"./${host}.worker-${host}.js";function layoutChart(){}export{layoutChart};`,
+    [`assets/index-${host}.js.map`]: map(FORMAT, LAYOUT, DRAW),
+  });
+  const outputTree = (extra: Files) => ({
+    'index.html': '<script type="module" crossorigin src="./assets/index-OOOOOOOO.js"></script>',
+    'assets/index-OOOOOOOO.js': 'console.log(1);',
+    'assets/index-OOOOOOOO.js.map': map('../../src/main.ts'),
+    ...extra,
+  });
+
+  it('three chart drawer copies in the output app (one per worker build) are a violation; --check fails', () => {
+    const root = fakeRoot(tree('console.log(1);'), BASE, {
+      output: outputTree({ ...copy('AAAAAAAA'), ...copy('BBBBBBBB'), ...copy('CCCCCCCC') }),
+    });
+    const { report, status, stderr } = run(root, '--check');
+    expect(report.operator.chartViolations).toEqual([]);
+    expect(report.output.chartViolations).toEqual([
+      'the chart core is built 3 times: index-AAAAAAAA.js, index-BBBBBBBB.js, index-CCCCCCCC.js',
+      'index-AAAAAAAA.js: the chart core imports ./AAAAAAAA.worker-AAAAAAAA.js',
+      'index-BBBBBBBB.js: the chart core imports ./BBBBBBBB.worker-BBBBBBBB.js',
+      'index-CCCCCCCC.js: the chart core imports ./CCCCCCCC.worker-CCCCCCCC.js',
+    ]);
+    expect(status).toBe(1);
+    expect(stderr).toContain('bundle-report: chart core violation (built once, self-contained): output: ');
+  });
+
+  it('one self-contained chartcore chunk and a glue chunk per worker build pass, in the operator and the output app', () => {
+    const shared = {
+      'assets/chartcore-KKKKKKKK.js': 'function layoutChart(){}export{layoutChart};',
+      'assets/chartcore-KKKKKKKK.js.map': map(FORMAT, LAYOUT, DRAW),
+    };
+    const glue = (host: string) => ({
+      [`assets/index-${host}.js`]: `import{a}from"./${host}.js";import{layoutChart}from"./chartcore-KKKKKKKK.js";`,
+      [`assets/index-${host}.js.map`]: map(INDEX),
+    });
+    const root = fakeRoot(tree('console.log(1);', { ...shared, ...glue('AAAAAAAA') }), BASE, {
+      output: outputTree({ ...shared, ...glue('BBBBBBBB'), ...glue('CCCCCCCC') }),
+    });
+    const { report, status, stdout } = run(root, '--check');
+    expect(report.operator.chartViolations).toEqual([]);
+    expect(report.output.chartViolations).toEqual([]);
+    expect(status).toBe(0);
+    expect(stdout).toContain('bundle-report: the chart core is built once (operator, output)');
+  });
+
+  it('a chart core chunk that imports another chunk is a violation in the operator too', () => {
+    const root = fakeRoot(
+      tree('console.log(1);', {
+        'assets/chartcore-KKKKKKKK.js': 'import{a}from"./index-AAAAAAAA.js";export{a};',
+        'assets/chartcore-KKKKKKKK.js.map': map(FORMAT, LAYOUT),
+      }),
+      BASE,
+    );
+    const { report, status, stderr } = run(root, '--check');
+    expect(report.operator.chartViolations).toEqual([
+      'chartcore-KKKKKKKK.js: the chart core imports ./index-AAAAAAAA.js',
+    ]);
+    expect(status).toBe(1);
+    expect(stderr).toContain('chart core violation (built once, self-contained): operator: ');
   });
 });
