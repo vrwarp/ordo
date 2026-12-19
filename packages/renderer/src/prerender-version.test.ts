@@ -337,7 +337,7 @@ const RECORDED = {
   // part carries `chartShadow: 1` (domain `drawnPart`, hub `sigMarks`), so a picture drawn without the shadow never
   // matches its key; off, the drawer's calls are those of a chart without a shadow (chart/draw.test.ts). The
   // integrator records the merged digest.
-  digest: '869cc423c83debc03fd33466cb1b3083e98716af4822a40e02733a7279c5d6d3',
+  digest: '8877296c026cc227baf0d37ec35f0d544abc0155cc4c17f35d292d6d8d2e95bc',
 };
 
 /** The source without comments and layout. */

@@ -264,7 +264,15 @@ describe('Editor context menu builders', () => {
     // (visible centre, lyric and stage-text rules, the lock read at call time), never the 0.14.0 add.
     const acted: string[] = [];
     const added: unknown[] = [];
-    const tools = toolsOf({ insert: true, wordart: true, shapes: true, effects: true, charts: true });
+    // 0.15.0's registry (0.18 ET7's PROGRESS_CHART_ONLY_ON off: both Progress paths).
+    const tools = toolsOf({
+      insert: true,
+      wordart: true,
+      shapes: true,
+      effects: true,
+      charts: true,
+      progressChartOnly: false,
+    });
     const entries = buildCanvasContextMenu(
       makeCanvasArgs({
         objectIds: [],
