@@ -2207,12 +2207,16 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
               const { slide, empty } = standInSlide(sj.slide);
               if (empty) return 0;
               const opts = { isSong: sj.isSong, presentationKind: sj.presentationKind };
-              const reach = slideReach(measure(), slide, { scale, look: sj.look, ...opts });
-              const d: Drawn = {
-                main: sprite(reach, scale, out, (c) =>
-                  rasterSlide(c, slide, sj.look, scale, NO_IMAGES, opts),
-                ),
-              };
+              // Measured and painted with the deck's embedded faces, as the full copy that fades in over it
+              // and the armed stand-in are (review live-7): the text never changes face or wrapping at the fade.
+              const d: Drawn = withFontScope(sj.fontScope, () => {
+                const reach = slideReach(measure(), slide, { scale, look: sj.look, ...opts });
+                return {
+                  main: sprite(reach, scale, out, (c) =>
+                    rasterSlide(c, slide, sj.look, scale, NO_IMAGES, opts),
+                  ),
+                };
+              });
               jumped = true;
               return deliver(sj, d, t0, 'live');
             }),
