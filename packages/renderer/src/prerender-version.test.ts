@@ -340,7 +340,7 @@ const RECORDED = {
   // mask of the fill pass where a canvas can be made, grown by the flat box's insets). Off, no painter has the hook and
   // every object draws 0.15.0's calls; on, only a warped Boxed text draws differently and its picture key carries
   // warpBox: 1. Recorded on d/fx.
-  digest: 'fbd1493ec06912f498a4875fbd8c4bf0544e7eb66f188c79e673f702ca4d238c',
+  digest: 'df08a7e57bd96df1151d474580098d14c14d4495a83af052ace1207aa5c2f980',
 };
 
 /** The source without comments and layout. */
