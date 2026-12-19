@@ -26,6 +26,7 @@ import {
   type Look,
   type Media,
   type PrerenderRow,
+  expandCues,
   resolvePlaylist,
 } from '@ordo/domain';
 import { letWorkerLimitsHold } from './worker-heap.ts';
@@ -108,13 +109,28 @@ export type PrepareInput = {
   pictures?: boolean;
   /** B2 (`movingOn`): false draws slides whose record has a live set live (no rows, no W33). Absent: the constant. */
   moving?: boolean;
+  /** d/svc 10a: also serialise and hash the cue list (`cues`). Absent: `CUES_IN_WORKER_ON`. */
+  cuesOn?: boolean;
 };
+
+/**
+ * d/svc item 10a (0.16.0 track RB): the take-over's apply held the live loop 0.25 s at 20 MiB with sockets (design/29
+ * r2b.9; the gate is 0.2 s), about 50 ms of it serialising and hashing the cue list on the loop. On: the worker also
+ * builds the cue list as the reducer does at the goLive (`expandCues` of the copy parsed from the very bytes the loop
+ * parses), serialises it as `cuesJson` does (`JSON.stringify`) and hashes it; the live loop takes those bytes into its
+ * cue cache when the cue count matches the reducer's (else it serialises its own). The `live_cues` row is
+ * byte-identical either way. Off: the loop serialises and hashes the cue list (0.15.0). A compile-time constant read
+ * as an injected default (`PrepareInput.cuesOn`, the live service's `cuesInWorker`) and tested both ways.
+ */
+export const CUES_IN_WORKER_ON = true;
 export type PrepareWarning = { message: string; detail?: Record<string, unknown> };
 export type PrepareOutput =
   | {
       ok: true;
       /** The resolved copy, serialised once (UTF-8 JSON). */
       buffer: Uint8Array;
+      /** d/svc 10a: the cue list's bytes (`JSON.stringify(expandCues(copy))`), their SHA-256 and the cue count. */
+      cues?: { id: string; json: Uint8Array; count: number };
       /** SHA-256 of `buffer` (hex): the copy's identity (design/29 M2). */
       resolvedId: string;
       /** Time in the worker: parse, check and resolve, serialise and hash (ms). */
@@ -165,10 +181,18 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
     const t2 = performance.now();
     const buffer = encoder.encode(JSON.stringify(resolved));
     const resolvedId = createHash('sha256').update(buffer).digest('hex');
+    let cues: { id: string; json: Uint8Array; count: number } | undefined;
+    if (input.cuesOn ?? CUES_IN_WORKER_ON) {
+      // The reducer builds the cue list from the copy the loop parses: built here from the same bytes.
+      const list = expandCues(JSON.parse(utf8.decode(buffer)) as Parameters<typeof expandCues>[0]);
+      const json = encoder.encode(JSON.stringify(list));
+      cues = { id: createHash('sha256').update(json).digest('hex'), json, count: list.length };
+    }
     const t3 = performance.now();
     return {
       ok: true,
       buffer,
+      ...(cues ? { cues } : {}),
       resolvedId,
       ms: { parse: t1 - t0, resolve: t2 - t1, serialise: t3 - t2 },
       warnings,
@@ -323,7 +347,12 @@ if (!isMainThread && parentPort && (workerData as { ordo?: string } | null)?.ord
   port.on('message', (m: { id: number; input: PrepareInput }) => {
     try {
       const out = prepareGoLive(m.input);
-      port.postMessage({ id: m.id, out }, out.ok ? [out.buffer.buffer as ArrayBuffer] : []);
+      port.postMessage(
+        { id: m.id, out },
+        out.ok
+          ? [out.buffer.buffer as ArrayBuffer, ...(out.cues ? [out.cues.json.buffer as ArrayBuffer] : [])]
+          : [],
+      );
     } catch (e) {
       port.postMessage({ id: m.id, error: e instanceof Error ? e.message : String(e) });
     }
