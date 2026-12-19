@@ -436,7 +436,7 @@ describe('ed1 EO-2c (OPTIONS_PANEL_ON): effects as rows, their sliders under the
     const fx = h.slice(h.indexOf('data-fx-section'));
     expect(fx).not.toContain('<details');
     expect(fx).toContain('data-fx-options="glow"');
-    expect(fx).toMatch(/data-fx-row="glow"[^]*data-fx-options="glow"/);
+    expect(fx).toMatch(/data-fx-row="glow"[\s\S]*data-fx-options="glow"/);
   });
   it('a shape without glow shows exactly one glow row and no glow slider', () => {
     open([rect('r')]);

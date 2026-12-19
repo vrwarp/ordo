@@ -167,7 +167,7 @@ describe('the options panel frame (EO-2a)', () => {
     expect(look('rect')).toEqual([]);
     expect(look('shadowed')).toEqual(['Shadow']);
     const h = panel(obj('shadowed'));
-    expect(h).toMatch(/data-fold-group="look"[^]*?Shadow/);
+    expect(h).toMatch(/data-fold-group="look"[\s\S]*?Shadow/);
   });
 
   it('Content opens by default; another group opens itself once when its summary is non-empty; the user’s choice wins', () => {
@@ -237,7 +237,7 @@ describe('per-kind rules (EO-6, KIND_RULES_ON)', () => {
     const line = { ...obj('line'), glow: { radius: 8, color: white } } as SlideObject;
     const h = render(line);
     expect(h).toContain('Glow (imported)');
-    expect(h).toMatch(/data-fx-imported="glow"[^]*Remove/);
+    expect(h).toMatch(/data-fx-imported="glow"[\s\S]*Remove/);
   });
 
   it('a locked object: heading, note, a summary and the box; no disabled fields', () => {

@@ -62,6 +62,11 @@ const panel = (tools = ON) =>
     ),
   );
 
+/** A selection action a test registers (d/ed2's Group stands here). */
+function GroupAction() {
+  return createElement('button', { 'data-sel-action': 'group' }, 'Group');
+}
+
 describe('the multi-selection panel (EO-5)', () => {
   beforeEach(() => open(['a', 'b', 'c']));
 
@@ -87,7 +92,7 @@ describe('the multi-selection panel (EO-5)', () => {
     const off = registerSelectionAction({
       id: 'group',
       order: 10,
-      Component: () => createElement('button', { 'data-sel-action': 'group' }, 'Group'),
+      Component: GroupAction,
     });
     try {
       expect(panel()).toContain('data-sel-action="group"');
