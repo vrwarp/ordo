@@ -42,6 +42,16 @@ describe('the edit layer (EP-1/EP-2)', () => {
   it('an object dragged on the canvas stays in its layer', () => {
     expect(splitEditLayer(objs, new Set(['b']), [], new Set(['b'])).edit).toEqual([]);
   });
+  it('review editor-2: an object dragged or transformed while on the edit layer stays on it when its burst settles', () => {
+    // Settled (nothing hot), b being dragged, and b was on the edit layer: b is not remounted under the drag.
+    const s = splitEditLayer(objs, new Set(), [], new Set(['b']), new Set(['b']));
+    expect(s.edit.map((x) => x.id)).toEqual(['b']);
+    expect(s.base.map((x) => x.id)).toEqual(['a', 'c', 'd']);
+    // Not dragged any more: back to the objects layer.
+    expect(splitEditLayer(objs, new Set(), [], new Set(), new Set(['b'])).edit).toEqual([]);
+    // Dragged but never on the edit layer: stays in the base layer.
+    expect(splitEditLayer(objs, new Set(['b']), [], new Set(['b']), new Set()).edit).toEqual([]);
+  });
   it('the tracker: a second change within the settle time is a burst; it settles after CACHE_SETTLE_MS', () => {
     const t = new BurstTracker();
     const a1 = o('a');

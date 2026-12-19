@@ -12,19 +12,23 @@ const SETTLE_MS = 250;
 
 /**
  * Which objects go to the edit layer: those in burst (and, when one of the selection is, the whole selection), less
- * any object being dragged on the canvas (its Konva drag must not lose its node). In z order; `base` is `objects`
- * itself when nothing moves.
+ * any object being dragged or transformed on the canvas (`moving`: its Konva drag must not lose its node), which
+ * stays in the layer it was on (`wasEdit`: the last split's edit layer), also when its burst settles (review
+ * editor-2). In z order; `base` is `objects` itself when nothing moves.
  */
 export function splitEditLayer(
   objects: readonly SlideObject[],
   hot: ReadonlySet<string>,
   selectedIds: readonly string[],
-  dragging: ReadonlySet<string> = new Set(),
+  moving: ReadonlySet<string> = new Set(),
+  wasEdit: ReadonlySet<string> = new Set(),
 ): { base: readonly SlideObject[]; edit: SlideObject[] } {
-  if (!hot.size) return { base: objects, edit: [] };
-  const want = new Set([...hot].filter((id) => !dragging.has(id)));
+  const stay = [...moving].filter((id) => wasEdit.has(id));
+  if (!hot.size && !stay.length) return { base: objects, edit: [] };
+  const want = new Set([...hot].filter((id) => !moving.has(id)));
   if (selectedIds.length > 1 && selectedIds.some((id) => want.has(id)))
-    for (const id of selectedIds) if (!dragging.has(id)) want.add(id);
+    for (const id of selectedIds) if (!moving.has(id)) want.add(id);
+  for (const id of stay) want.add(id);
   if (!want.size) return { base: objects, edit: [] };
   const edit: SlideObject[] = [];
   const base: SlideObject[] = [];

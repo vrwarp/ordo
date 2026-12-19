@@ -1133,11 +1133,21 @@ export function SlideCanvas(props: {
     bursts.current ??= new BurstTracker();
     hot = bursts.current.update(drawn.objects, performance.now());
   }
+  // Review editor-2: a node dragged or transformed keeps its layer (a move between layers remounts it and ends the
+  // drag), at a burst's start and at its settle alike.
+  const lastEdit = useRef<ReadonlySet<string>>(new Set());
   const dragging = new Set<string>();
-  if (hot.size) for (const [id, n] of nodes.current) if (n.isDragging()) dragging.add(id);
+  if (editLayerOn && (hot.size || lastEdit.current.size)) {
+    const transforming = tr.current?.isTransforming() === true;
+    for (const [id, n] of nodes.current)
+      if (n.isDragging() || (transforming && objectIds.includes(id))) dragging.add(id);
+  }
   const layers = editLayerOn
-    ? splitEditLayer(drawn.objects, hot, objectIds, dragging)
+    ? splitEditLayer(drawn.objects, hot, objectIds, dragging, lastEdit.current)
     : { base: drawn.objects, edit: [] as SlideObject[] };
+  lastEdit.current = new Set(layers.edit.map((o) => o.id));
+  // The objects on the edit layer: the transformer re-attaches when they move between layers (a settle remounts them).
+  const editKey = layers.edit.map((o) => o.id).join('\u0001');
   const settleAt = bursts.current?.settleAt();
   useEffect(() => {
     if (settleAt === undefined) return;
@@ -1189,7 +1199,7 @@ export function SlideCanvas(props: {
       : objectIds.map((id) => nodes.current.get(id)).filter((n): n is Konva.Shape => !!n);
     t.nodes(ns);
     t.getLayer()?.batchDraw();
-  }, [objectIds, slide, props.readOnly, measured]);
+  }, [objectIds, slide, props.readOnly, measured, editKey]);
   const [liveBox, setLiveBox] = useState<Box | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset any in-flight live preview box when selection changes
   useEffect(() => {
