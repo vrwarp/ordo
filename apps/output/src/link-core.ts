@@ -24,6 +24,7 @@ import {
   stillFile,
 } from '@ordo/domain';
 import { GoCounterWriter } from '@ordo/renderer/go-counter.ts';
+import { FRAMES_OVER_NOTICE_ON } from '@ordo/domain/framesOverNotice.ts';
 import { checkInvariants, isStale, reduce, startSlideSound } from '@ordo/live-state';
 import { APP_VERSION, type OutputConfigRes, type OutputHealth, ROUTES } from '@ordo/protocol';
 import {
@@ -218,6 +219,8 @@ export type LinkCoreDeps = {
    * `GO_ARM_STANDIN`; false with `?arm=wait` (0.14.0's path).
    */
   armStandin?: boolean;
+  /** d/svc 7 (W46): the health carries `framesOver` and `framesOverCue` (`FRAMES_OVER_NOTICE_ON`). */
+  framesOverNotice?: boolean;
   /** The hub's public health (default: GET /health); its `prerender` field feeds the B1 picture gate. */
   fetchHealth?: () => Promise<{ prerender?: unknown }>;
 };
@@ -337,6 +340,9 @@ export class LinkCore {
   private unitCacheBytes = 0;
   /** The asset worker's underlay frames (renderer `frame.ts`): dropped past their time budget, bytes in progress. */
   private framesOver = 0;
+  /** d/svc 7 (W46): the live cue when the last frame past its budget was dropped (-1: none). */
+  private framesOverCue = -1;
+  private readonly framesOverNotice: boolean;
   private framesMade = 0;
   private frameWorkBytes = 0;
   /** Per-lane timing of the asset worker's jobs, and the jobs cancelled as superseded. */
@@ -512,6 +518,7 @@ export class LinkCore {
   private flipQuiet: { key: string; at: number; until: number } | undefined;
   constructor(deps: LinkCoreDeps) {
     this.armStandin = deps.armStandin ?? GO_ARM_STANDIN;
+    this.framesOverNotice = deps.framesOverNotice ?? FRAMES_OVER_NOTICE_ON;
     this.trace = new LinkTrace(
       { now: Date.now, mono: monoNow },
       { enabled: deps.testMode, strict: deps.testMode },
@@ -3035,6 +3042,7 @@ export class LinkCore {
         }
         if (m.unitCacheBytes !== undefined) this.unitCacheBytes = m.unitCacheBytes;
         if (m.frames) {
+          if (m.frames.over > this.framesOver) this.framesOverCue = this.state().live ?? -1;
           if (m.frames.over > this.framesOver)
             this.diagLog(
               `${m.key.slice(0, 60)}: a frame past its time budget was dropped (${m.frames.over} so far): the slide keeps the part it draws at once`,
@@ -3362,6 +3370,12 @@ export class LinkCore {
       unitsMade: this.unitsMade || undefined,
       unitsLate: this.unitsLate || undefined,
       unitCacheBytes: this.unitCacheBytes || undefined,
+      ...(this.framesOverNotice && this.framesOver
+        ? {
+            framesOver: this.framesOver,
+            ...(this.framesOverCue >= 0 ? { framesOverCue: this.framesOverCue } : {}),
+          }
+        : {}),
     };
     return out;
   }

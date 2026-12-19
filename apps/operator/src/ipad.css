@@ -32,6 +32,11 @@ label,
   font-size: 12px;
   padding: 3px 8px;
 }
+/* d/svc 9b: the last known plan while the hub is not answering (not current). */
+.nav .live-chip.stale {
+  opacity: 0.6;
+  font-style: italic;
+}
 .nav .edit-device-note {
   margin: 0 6px;
   white-space: nowrap;

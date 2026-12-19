@@ -20,6 +20,7 @@ import { type Auth, capAtLeast, type Principal } from './auth.ts';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from './caps.ts';
 import { errorMessage, HttpError } from './errors.ts';
 import type { Change } from './library.ts';
+import { HELLO_PACING_ON, StatePacer } from './hello-pacing.ts';
 import { LiveRejection, type LiveService } from './live.ts';
 import { originAllowed } from './net.ts';
 
@@ -123,6 +124,8 @@ export class SocketHub {
   private auth: Auth;
   private live: LiveService;
   private byRef: boolean;
+  /** d/svc 10b (`HELLO_PACING_ON`): the states hellos and resyncs ask for, sent a few a turn; absent when off. */
+  private pacer?: StatePacer<Client, Buffer>;
   /** The configured outputs (for the health table); the Library's or the live process's cached copy. */
   private outputs: () => Output[];
   private log: Logger;
@@ -155,11 +158,18 @@ export class SocketHub {
        */
       contextReady?: () => boolean;
       byRef?: boolean;
+      /** d/svc 10b: pace the states hellos ask for. Absent: `HELLO_PACING_ON`. */
+      helloPacing?: boolean;
     },
   ) {
     this.auth = auth;
     this.live = live;
     this.byRef = opts.byRef ?? true;
+    if (opts.helloPacing ?? HELLO_PACING_ON)
+      this.pacer = new StatePacer<Client, Buffer>(
+        (c, m) => this.send(c, m),
+        (c) => c.ws.readyState === WebSocket.OPEN,
+      );
     this.outputs = outputs;
     this.log = log;
     this.opts = opts;
@@ -276,6 +286,7 @@ export class SocketHub {
     });
     ws.on('close', () => {
       this.clients.delete(c);
+      this.pacer?.drop(c);
       if (c.outputId) this.sendHealth();
     });
     ws.on('error', () => ws.terminate());
@@ -435,6 +446,12 @@ export class SocketHub {
     this.send(c, this.frameFor(c));
   }
 
+  /** A state a hello or a resync asks for: its frame now, sent paced (d/svc 10b) or at once (0.15.0). */
+  private stateFor(c: Client): void {
+    if (this.pacer) this.pacer.enqueue(c, this.frameFor(c));
+    else this.sendState(c);
+  }
+
   private receivesLive(c: Client): boolean {
     return !!c.role && c.role !== 'edit';
   }
@@ -497,7 +514,7 @@ export class SocketHub {
           role,
           appVersion: APP_VERSION,
         });
-        if (this.receivesLive(c)) this.sendState(c);
+        if (this.receivesLive(c)) this.stateFor(c);
         if (role === 'operate') this.sendHealth(c);
         if (c.outputId && !c.view) {
           const h = this.health.get(c.outputId);
@@ -510,7 +527,7 @@ export class SocketHub {
       case 'live.resync':
         // A resync says what the socket holds now: nothing, when it does not say.
         c.holds = this.byRef ? m.resolvedId : undefined;
-        if (this.receivesLive(c)) this.sendState(c);
+        if (this.receivesLive(c)) this.stateFor(c);
         return;
       case 'live.event': {
         if (c.role === 'edit')
@@ -640,12 +657,18 @@ export class SocketHub {
       // A goLive delta carries the copy: the socket holds it from here. End service: nothing is held any more.
       if (this.byRef && d.copy) c.holds = d.copy.id;
       else if ((d.event as { k?: string }).k === 'endService') c.holds = undefined;
-      this.send(c, raw);
+      // d/svc 10b: behind its queued state, in the same order.
+      if (this.pacer?.waiting(c)) this.pacer.defer(c, raw);
+      else this.send(c, raw);
     }
   }
 
   private broadcastState(_s: LiveState): void {
-    for (const c of this.clients) if (this.receivesLive(c)) this.send(c, this.frameFor(c));
+    for (const c of this.clients) {
+      if (!this.receivesLive(c)) continue;
+      if (this.pacer?.waiting(c)) this.pacer.defer(c, this.frameFor(c));
+      else this.send(c, this.frameFor(c));
+    }
   }
 
   /**

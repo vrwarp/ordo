@@ -73,12 +73,18 @@ describe('a WebGPU spec launches with the GL switches kept (deepen2-FLK)', () =>
     expect(l.env.PATH).toBe(process.env.PATH);
   });
 
-  it.each(['pptx-text.spec.ts', 'effect-units.spec.ts'])(
-    '%s, whose Audience asserts WebGPU, launches with it',
-    (file) => {
-      const s = src(file);
-      expect(s).toMatch(/^test\.use\(\{ launchOptions: webgpuLaunch\(\) \}\);$/m);
-      expect(s.match(/test\.use\(/g)).toHaveLength(1);
-    },
-  );
+  it.each([
+    'pptx-text.spec.ts',
+    'effect-units.spec.ts',
+    // d/svc item 1 (0.16.0 RB): the five specs whose WebGPU windows lost their device without the GL switches.
+    'pptx-lineart.spec.ts',
+    'pptx-native.spec.ts',
+    'pptx-media.spec.ts',
+    'live-frame.spec.ts',
+    'slide-media.spec.ts',
+  ])('%s, whose Audience asserts WebGPU, launches with it', (file) => {
+    const s = src(file);
+    expect(s).toMatch(/^test\.use\(\{ launchOptions: webgpuLaunch\(\) \}\);$/m);
+    expect(s.match(/test\.use\(/g)).toHaveLength(1);
+  });
 });

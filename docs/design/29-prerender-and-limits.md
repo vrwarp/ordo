@@ -1755,6 +1755,10 @@ differs from the text above:
   golive-prepare's worker, which would add a `cuesId` to the worker's result) and a storm of 20 screens saying hello at
   once holds it at p99 9-13 ms (the gate is 5 ms; pacing the state sends a few sockets a turn is the option, OQ-LBR6).
   A rollback to the version before this part does not restore a service that was running (OQ-LBR1).
+  0.16.0 (d/svc 10) builds both options behind switches: `CUES_IN_WORKER_ON` (the goLive worker returns the cue
+  list's bytes and SHA-256; the live_cues row is byte-identical) and `HELLO_PACING_ON` (hello and resync states sent
+  four a loop turn, no delta before a socket's state); `bench:live` measures the take-over's hold. Measured figures
+  against the gates: not yet (the 0.16.0 performance round).
 - **r2b.10 The underlay frame (live-frame, R1).** The frame is a z-prefix of the slide made under the live raster
   (design/14 "The underlay frame"), not a part of the live set; it travels as a separate descriptor field
   (`SlideDesc.full`, the slide before the live clamp's cut, only for a slide past a count) and no protocol field; c(2)
@@ -1763,7 +1767,10 @@ differs from the text above:
   overlap it are cut at 200, E9); D12's cost figure comes from a synthetic bench, not a venue PC. R1's "the stand-in
   shows with W46" is not built: a frame past its time budget is dropped, one diagnostics line is written and the
   `framesOver` health counter counts it (design/14), and no line in owner words says so on the operator's screen yet
-  (W46 is open: part 4).
+  (W46 is open: part 4). 0.16.0 (d/svc 7, `FRAMES_OVER_NOTICE_ON`): the output's health carries `framesOver` and the
+  cue it last happened on (`framesOverCue`), and the operator's top bar says "Slide N of '<item>' was too slow to
+  draw, so a simpler version of it is shown." while that cue is live (a warning, so the top bar shows it; the table's
+  "critical" maps to the top bar).
 - **r2b.11 Hub storage (prerender-store).** The collection's rule is "unnamed by every presentation, saved version,
   running service and queued job for 30 days, the clock starting the first night the hub sees it unnamed" (30 days, built as 31:
   the backups' retention and the night after it, so a restore never lacks a file) and the collector ships in report mode (OQ-PS2); keys are

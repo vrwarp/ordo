@@ -35,6 +35,7 @@ import { createLogger, LogRing } from './log.ts';
 import { createProxy, type Proxy as HubProxy } from './proxy.ts';
 import { registerLiveApi } from './routes.ts';
 import { isActiveMime, sendFile } from './send.ts';
+import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { StaticApps } from './static.ts';
 import { SocketHub } from './ws.ts';
 
@@ -441,6 +442,8 @@ export async function createLiveProcess(
       };
     },
   });
+  // d/svc 11 (`BENCH_PAGE_ON`): the venue bench page, operate sessions only; off, no route.
+  if (cfg.benchPage ?? BENCH_PAGE_ON) registerBenchPage(app);
   app.route({
     method: ['GET', 'HEAD'],
     url: '/*',

@@ -19,6 +19,12 @@ import {
   roleWindow,
   telemetryOf,
 } from './pptxlive.ts';
+import { webgpuLaunch } from './chromiumargs.ts';
+
+// Audience composites with WebGPU through SwiftShader: the browser keeps the GL switches the WebGPU canvas needs
+// (chromiumargs.ts `webgpuLaunch`), as CI's does; without them every WebGPU device is lost at its first present
+// and the window ends on Canvas 2D (deepen2-FLK).
+test.use({ launchOptions: webgpuLaunch() });
 
 /**
  * PowerPoint video and sound playing in place, imported (design/27 §8, §14.12; the §15 M5 exit with
@@ -544,19 +550,37 @@ test('PowerPoint clips and sounds import, go live and play in place on WebGPU an
         times.push((await slotOf(p, trimKey))?.t ?? -1);
         await p.waitForTimeout(50);
       }
-      // What the screen shows: one pixel at the centre per screenshot (a screenshot of a playing output
-      // under SwiftShader takes over a second, so these sample the loop at drifting phases).
+      // What the screen shows: one pixel at the centre per screenshot. A screenshot of a playing output under
+      // SwiftShader takes about a second, so free-running samples alias against the 2 s loop (one that takes a whole
+      // period lands on the same phase every time and never sees one kept second). d/svc item 6: each screenshot starts
+      // at a chosen phase of the element's own clock, alternately early in the kept clip's first second (green) and
+      // early in its second (blue); the element's time before and after each is logged beside the pixel. The
+      // assertions below are unchanged.
       const vp = p.viewportSize()!;
       const quarters = new Map<string, number>();
+      const phases: string[] = [];
       for (let i = 0; i < 8; i++) {
+        const from = i % 2 === 0 ? 0.05 : 1.05;
+        await expect
+          .poll(
+            async () => {
+              const t = (await slotOf(p, trimKey))?.t ?? -1;
+              return t >= from && t < from + 0.3;
+            },
+            { timeout: 10_000, intervals: [20] },
+          )
+          .toBe(true);
+        const t0 = (await slotOf(p, trimKey))?.t ?? -1;
         const px = PNG.firstPixel(
           await p.screenshot({ clip: { x: vp.width / 2, y: vp.height / 2, width: 1, height: 1 } }),
         );
+        const t1 = (await slotOf(p, trimKey))?.t ?? -1;
         const q = quarterOf([px.r, px.g, px.b]) ?? 'other';
         quarters.set(q, (quarters.get(q) ?? 0) + 1);
+        phases.push(`${q}@${t0.toFixed(2)}-${t1.toFixed(2)}`);
       }
       console.log(
-        `${n}: trimmed loop frames ${[...quarters].map(([k, v]) => `${k} ${v}`).join(', ')}; element times ${times
+        `${n}: trimmed loop samples ${phases.join(' ')}; frames ${[...quarters].map(([k, v]) => `${k} ${v}`).join(', ')}; element times ${times
           .map((t) => t.toFixed(2))
           .join(' ')}`,
       );
@@ -604,6 +628,13 @@ test('PowerPoint clips and sounds import, go live and play in place on WebGPU an
     ).toBeGreaterThan(elapsed - 2);
     expect(LOOP_SLIDES).toHaveLength(4);
 
+    // d/svc item 1: still WebGPU at the end, and no device lost meanwhile (an early poll passed while a window
+    // ended on Canvas 2D after its devices were lost: deepen2-FLK).
+    {
+      const end = await telemetryOf(gpu);
+      expect(end.compositor, 'the WebGPU window ends on WebGPU').toBe('webgpu');
+      expect(end.gpuLost ?? 0, 'no WebGPU device lost').toBe(0);
+    }
     for (const p of both) expect((await telemetryOf(p)).error ?? '').toBe('');
   } finally {
     hub.kill();

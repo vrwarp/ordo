@@ -55,3 +55,18 @@ await build({
 
 // Keep the Google Fonts list next to the bundle for reference (it is also inlined).
 cpSync(join(here, 'src/fonts/google-fonts.json'), join(here, 'dist/google-fonts.json'));
+
+// d/svc item 11 (BENCH_PAGE_ON): the venue bench page's script for the hub to serve (dist/bench/venue.js), bundled
+// for the browser from the renderer's bench page; not part of any operator bundle. Built whatever the switch says
+// (the switch decides whether the hub serves it).
+await build({
+  entryPoints: [join(here, 'bench-page/venue.ts')],
+  outfile: join(here, 'dist/bench/venue.js'),
+  bundle: true,
+  platform: 'browser',
+  format: 'esm',
+  target: 'chrome120',
+  minify: true,
+  legalComments: 'none',
+  logLevel: 'info',
+});

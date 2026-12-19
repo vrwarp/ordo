@@ -8,7 +8,7 @@ import { usePopupOf } from '../components/popupOf.ts';
 import { useLockedIds } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import type { Route } from '../lib/route.ts';
-import { useVenueLive } from '../lib/venueLive.ts';
+import { useVenueLive, venueChip } from '../lib/venueLive.ts';
 import { journalClearAll, markBypassBeforeUnload } from '../state/draftJournal.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
@@ -72,14 +72,21 @@ function LiveChip() {
     return `Live now: ${st.resolved.playlist.name}${cue?.label ? `, ${cue.label}` : ''}`;
   });
   // The edit core gets no live state from the hub: the polled summary (lib/venueLive.ts).
-  const venue = useVenueLive((s) =>
-    s.live ? `Live now: ${s.live.playlistName}${s.live.cueLabel ? `, ${s.live.cueLabel}` : ''}` : '',
-  );
+  const venue = useVenueLive((s) => venueChip(s).text);
+  // d/svc 9b (`LIVE_STALE_MARK_ON`): while the hub is not answering, the last known plan is marked as not current.
+  const stale = useVenueLive((s) => venueChip(s).stale ?? '');
   const text = own || venue;
   if (!text) return null;
+  const marked = !own && stale;
   return (
-    <span className="tag red live-chip ellipsis" data-live-chip aria-live="polite">
+    <span
+      className={`tag red live-chip ellipsis${marked ? ' stale' : ''}`}
+      data-live-chip
+      aria-live="polite"
+      title={marked ? `Not current: ${stale}` : undefined}
+    >
       ● {text}
+      {marked ? ` (${stale})` : ''}
     </span>
   );
 }

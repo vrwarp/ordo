@@ -46,6 +46,8 @@ export type RenderInit = {
   goCounter?: SharedArrayBuffer;
   /** 'wait' (`?arm=wait`, track G): the stacks let an armed newcomer go as in 0.14.0 (`LayerStack.armQueue` false). */
   arm?: 'wait';
+  /** 'raf' (`?flip=raf`, d/svc 4c): frames only on rAF (no frame timer for a due flip), as 0.15.0. */
+  flip?: 'raf';
 };
 
 export type ToRender =
@@ -281,6 +283,26 @@ export type DrawingSwitches = {
    * pictures themselves (`LIVE_BENT_PICTURES_ON` otherwise); ignored outside test mode.
    */
   liveBent?: boolean;
+  /**
+   * 'gpu' (`?standin=gpu`, d/svc item 3): the stand-in's own canvas keeps 0.15.0's plain (GPU-backed) context.
+   * Absent: a CPU-backed context when `STANDIN_CPU_CANVAS_ON` is on (apps/output standin-canvas.ts).
+   */
+  standin?: 'gpu';
+  /**
+   * 'whole' (`?jump=whole`, d/svc item 4b): a GO to a cold cue draws once, whole, as 0.15.0. Absent: a stand-in first
+   * when `JUMP_STANDIN_ON` is on (apps/output jump-standin.ts).
+   */
+  jump?: 'whole';
+  /**
+   * 'raf' (`?flip=raf`, d/svc item 4c): the render worker draws frames only on rAF, as 0.15.0. Absent: a due flip whose
+   * rAF is withheld is drawn from a timer when `FLIP_TIMER_ON` is on (apps/output flip-timer.ts).
+   */
+  flip?: 'raf';
+  /**
+   * 'inturn' (`?charts=inturn`, d/svc item 5): charts are laid out in the draw turn, as 0.15.0. Absent: laid out ahead
+   * in warm steps of their own when `CHARTS_AHEAD_ON` is on (renderer chart/warm.ts).
+   */
+  charts?: 'inturn';
 };
 
 /**

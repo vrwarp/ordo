@@ -23,6 +23,70 @@ export interface ChartHost {
   readonly dash: Readonly<Record<LineDash, readonly number[]>>;
   /** `chartLive` (live.ts): whether the drawer draws this chart. */
   readonly live: (d: ChartData) => boolean;
+  /**
+   * d/svc 5a (`CHARTS_AHEAD_ON`, warm.ts): the memo of layouts made ahead, when on; absent, every draw lays its chart
+   * out (0.15.0).
+   */
+  readonly layouts?: () => ChartLayouts | undefined;
+}
+
+/** Memoised layouts by clamped chart data: the box size, font generation and font strings they were made with. */
+export type ChartLayouts = WeakMap<
+  ChartData,
+  { w: number; h: number; gen: number; fonts: string; marks: Mark[] | undefined }
+>;
+
+/** Layouts computed (`layoutChart` calls by the drawer): a count the warm tests read; never read by drawing. */
+export const chartLayoutCount = { n: 0 };
+
+/**
+ * The marks of `d` in a `w` x `h` box, measured on `ctx` with `font` (the drawer's measure), from the memo when it has
+ * them for this size, font generation and fonts, else laid out (and kept when the host has a memo).
+ */
+export function chartMarks(
+  h: ChartHost,
+  ctx: Ctx2D,
+  d: ChartData,
+  w: number,
+  hh: number,
+  env: FontEnv,
+  font: (style: number) => string,
+): Mark[] | undefined {
+  const memo = h.layouts?.();
+  let fonts = '';
+  if (memo) {
+    for (let i = 0; i < d.texts.length; i++) fonts += `${font(i)}\n`;
+    const hit = memo.get(d);
+    if (hit && hit.w === w && hit.h === hh && hit.gen === env.generation && hit.fonts === fonts)
+      return hit.marks;
+  }
+  chartLayoutCount.n++;
+  const marks = layoutChart(d, w, hh, (text, style) => {
+    ctx.font = font(style);
+    return ctx.measureText(text).width;
+  });
+  memo?.set(d, { w, h: hh, gen: env.generation, fonts, marks });
+  return marks;
+}
+
+/** The drawer's per-draw font strings by style (memoised for the one draw). */
+function fontsOf(h: ChartHost, d: ChartData, env: FontEnv): (style: number) => string {
+  const fonts = new Map<number, string>();
+  return (style: number) => {
+    let f = fonts.get(style);
+    if (f === undefined) {
+      f = fontOf(h, d, style, env);
+      fonts.set(style, f);
+    }
+    return f;
+  };
+}
+
+/** d/svc 5a: lay a chart shape out into the memo ahead of its draw (warm.ts `chartWarmers`); nothing when not drawn. */
+export function warmChartWith(h: ChartHost, ctx: Ctx2D, o: ShapeObject, env: FontEnv): void {
+  const d = o.chart;
+  if (!d || !h.live(d) || !h.layouts?.()) return;
+  chartMarks(h, ctx, d, o.box.w, o.box.h, env, fontsOf(h, d, env));
 }
 
 function fontOf(h: ChartHost, d: ChartData, style: number, env: FontEnv): string {
@@ -95,19 +159,8 @@ export function drawChartWith(
   const d = o.chart;
   if (!d || !h.live(d)) return false;
   const box = o.box;
-  const fonts = new Map<number, string>();
-  const font = (style: number) => {
-    let f = fonts.get(style);
-    if (f === undefined) {
-      f = fontOf(h, d, style, env);
-      fonts.set(style, f);
-    }
-    return f;
-  };
-  const marks = layoutChart(d, box.w, box.h, (text, style) => {
-    ctx.font = font(style);
-    return ctx.measureText(text).width;
-  });
+  const font = fontsOf(h, d, env);
+  const marks = chartMarks(h, ctx, d, box.w, box.h, env, font);
   if (!marks) return false;
   const opacity = h.num(o.opacity, 0, 1, 1);
   if (opacity <= 0) return true;

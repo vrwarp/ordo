@@ -1,4 +1,5 @@
 import type { AssetLiveRole, AssetToRender } from '@ordo/renderer/messages.ts';
+import { FIRST_CHECK_FRAMES, type FlipTimer, RECHECK_FRAMES } from './flip-timer.ts';
 import { type LayerStack, SRC_BITMAP, SRC_SCENE, type StackContent } from '@ordo/renderer/stacks.ts';
 
 /**
@@ -34,6 +35,7 @@ export function frameLoop(
   rafNative: (cb: (ts: number) => void) => number,
   timeOrigin: number,
   now: () => number,
+  timer?: FlipTimer,
 ): (cb: (ts: number) => void) => number {
   let engineFrame: ((ts: number) => void) | null = null;
   const afterEngineFrame = (ts: number): void => {
@@ -45,9 +47,37 @@ export function frameLoop(
     const st = cf.takeStamp();
     cf.afterFrame(timeOrigin + ts, shownFrames(engine()) !== shown, st >= 0 ? st : now());
   };
+  if (!timer) {
+    return (cb) => {
+      engineFrame = cb;
+      return rafNative(afterEngineFrame);
+    };
+  }
+  // d/svc 4c (`FLIP_TIMER_ON`, `timer.on`): each frame request runs once, by its rAF or by the timer when a flip is due and the
+  // rAF is withheld; the other one finds its request spent (`gen` moved on) and draws nothing.
+  let gen = 0;
+  let pending: unknown;
+  const runOnce = (g: number, ts: number): void => {
+    if (g !== gen) return;
+    gen++;
+    if (pending !== undefined) timer.clearTimer(pending);
+    pending = undefined;
+    afterEngineFrame(ts);
+  };
+  const check = (g: number): void => {
+    pending = undefined;
+    if (g !== gen) return;
+    if (timer.due()) runOnce(g, now() - timeOrigin);
+    else pending = timer.setTimer(() => check(g), timer.frameMs() * RECHECK_FRAMES);
+  };
   return (cb) => {
     engineFrame = cb;
-    return rafNative(afterEngineFrame);
+    const g = gen;
+    if (pending !== undefined) timer.clearTimer(pending);
+    pending = undefined;
+    // Read per request: the render worker turns it on at init, once the window's switches are known.
+    if (timer.on) pending = timer.setTimer(() => check(g), timer.frameMs() * FIRST_CHECK_FRAMES);
+    return rafNative((ts) => runOnce(g, ts));
   };
 }
 

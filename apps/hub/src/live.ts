@@ -27,7 +27,7 @@ import {
 } from '@ordo/live-state';
 import type { Logger } from 'pino';
 import { type DB, LIVE_CUES_SQL, LIVE_RESOLVED_SQL } from './db.ts';
-import { GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
+import { CUES_IN_WORKER_ON, GoLiveWorker, type PrepareOutput } from './golive-worker.ts';
 import type { Library } from './library.ts';
 import { playlistPresentationIds } from './liveview.ts';
 
@@ -112,7 +112,11 @@ export type PrepareState = {
   bytes?: number;
 };
 
-type Prepared = { ok: true; buffer: Uint8Array; resolvedId: string } | { ok: false; reason: string };
+/** d/svc 10a: the cue list the worker serialised and hashed (`PrepareOutput.cues`). */
+type PreparedCues = { id: string; json: Uint8Array; count: number };
+type Prepared =
+  | { ok: true; buffer: Uint8Array; resolvedId: string; cues?: PreparedCues }
+  | { ok: false; reason: string };
 type Prep = {
   playlistId: string;
   saved: boolean;
@@ -273,6 +277,7 @@ export class LiveService {
     now?: () => number;
     byRef?: boolean;
     prerender?: { on: boolean; store: boolean; moving?: boolean };
+    cuesInWorker?: boolean;
   };
   /** ORDO_LIVE_BYREF: the snapshot and the journal name the copy instead of holding it (default on). */
   readonly byRef: boolean;
@@ -289,6 +294,8 @@ export class LiveService {
        * follows, `store` false lists no picture rows and no key set. Absent: as before the switch existed.
        */
       prerender?: { on: boolean; store: boolean; moving?: boolean };
+      /** d/svc 10a: the goLive worker serialises and hashes the cue list. Absent: `CUES_IN_WORKER_ON`. */
+      cuesInWorker?: boolean;
     },
   ) {
     this.db = db;
@@ -989,7 +996,11 @@ export class LiveService {
     const resolved = JSON.parse(text) as ResolvedPlaylist;
     // The prepared bytes stay as the copy's bytes (named by the id the worker hashed them with): nothing that
     // follows serialises the copy again (live-by-ref).
-    const seq = this.apply({ k: 'goLive', resolved }, origin.id, { id: r.resolvedId, json: r.buffer });
+    const seq = this.apply({ k: 'goLive', resolved }, origin.id, {
+      id: r.resolvedId,
+      json: r.buffer,
+      ...(r.cues ? { cues: r.cues } : {}),
+    });
     this.resolvedId = r.resolvedId;
     this.source.applied?.(playlistId);
     return seq;
@@ -1160,6 +1171,7 @@ export class LiveService {
         takenAt: bundle.takenAt,
         ...(bundle.cachedCopy ? { cachedCopy: bundle.cachedCopy } : {}),
         ...this.pictureOptions(),
+        cuesOn: this.opts.cuesInWorker ?? CUES_IN_WORKER_ON,
       });
       if (this.worker.inline)
         this.log.warn('goLive check ran on the live loop: no worker thread could start');
@@ -1173,7 +1185,12 @@ export class LiveService {
       { playlistId, bytes: out.buffer.byteLength, resolvedId: out.resolvedId.slice(0, 12), ...out.ms },
       'goLive prepared',
     );
-    return { ok: true, buffer: out.buffer, resolvedId: out.resolvedId };
+    return {
+      ok: true,
+      buffer: out.buffer,
+      resolvedId: out.resolvedId,
+      ...(out.cues ? { cues: out.cues } : {}),
+    };
   }
 
   /**
@@ -1231,7 +1248,11 @@ export class LiveService {
     return c.row;
   }
 
-  apply(event: LiveEvent, id?: string, prepared?: { id: string; json: Uint8Array }): number {
+  apply(
+    event: LiveEvent,
+    id?: string,
+    prepared?: { id: string; json: Uint8Array; cues?: PreparedCues },
+  ): number {
     const fromSeq = this.state.seq;
     // An event whose write fails (the disk is full) is not applied: the state and the copy it had are put back, the
     // caller gets the error, nothing is sent, and the next event follows `fromSeq` with no gap. The whole write is one
@@ -1239,9 +1260,19 @@ export class LiveService {
     const prev = { state: this.state, copy: this.copy };
     this.state = reduce(this.state, event);
     const seq = this.state.seq;
-    if (event.k === 'goLive')
-      this.copy = prepared && this.state.resolved ? { ...prepared, object: this.state.resolved } : undefined;
-    else if (event.k === 'endService') this.copy = undefined;
+    if (event.k === 'goLive') {
+      this.copy =
+        prepared && this.state.resolved
+          ? { id: prepared.id, json: prepared.json, object: this.state.resolved }
+          : undefined;
+      // d/svc 10a (`CUES_IN_WORKER_ON`): the worker's cue bytes and hash become this cue list's cache (its JSON and its
+      // row), so the snapshot below serialises and hashes nothing; a count that differs from the reducer's is not used.
+      const pc = prepared?.cues;
+      if (pc && pc.count === this.state.cues.length) {
+        const json = Buffer.from(pc.json.buffer, pc.json.byteOffset, pc.json.byteLength);
+        this.cueCache = { cues: this.state.cues, row: { id: pc.id, json } };
+      }
+    } else if (event.k === 'endService') this.copy = undefined;
     // A goLive is journalled by name (its copy is in the rows, written in the same transaction as the journal row
     // and the snapshot: a snapshot never names a copy that is not there); every other event is its small self.
     const copy = event.k === 'goLive' && this.byRef ? this.resolvedCopy() : undefined;

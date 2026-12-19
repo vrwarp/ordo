@@ -329,7 +329,12 @@ const RECORDED = {
   // PR 69 CI fix round 2 (same reasoning, PRERENDER_VERSION unchanged): picture-effects.ts `drawReflection` makes its
   // layer CPU-backed too, as it is drawn into CPU-backed canvases (effect sprites and units, thumbnails). The same calls
   // on the same layer; only a picture with a reflection is concerned, and no released build stored one (B5 Part B).
-  digest: '06513abb50798d6c07d59c213e401710bd52f0ead387eab6309f6d721282065b',
+  // d/svc item 5a (0.16.0, `CHARTS_AHEAD_ON`; same pixels, PRERENDER_VERSION unchanged): chart/draw.ts takes the marks
+  // from a memo (`chartMarks`, keyed by the clamped chart data, its box size, the font generation and font strings)
+  // that chart/warm.ts's warmers fill ahead of the draw turn; the marks are `layoutChart`'s own, measured with the same
+  // font strings in the same realm, and painted by the same calls (chart/warm.test.ts compares every painting call).
+  // Off, every draw lays out as before. index.ts registers the warmer; warm.ts is new (no drawing of its own).
+  digest: 'e780470e219f418ff8ec710565ae5f1e584885b9f35a10c88dfd95f26868ec94',
 };
 
 /** The source without comments and layout. */

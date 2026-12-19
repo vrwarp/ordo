@@ -54,6 +54,8 @@ import {
   slidePictures,
   slideReach,
   pictureEffectWarmers,
+  chartWarmers,
+  setChartsAhead,
   type WarmTarget,
   spriteCache,
   spriteRect,
@@ -99,6 +101,8 @@ import {
   SLICE_CAP_MS,
   unhandled,
 } from './picture-contract.ts';
+import { jumpFullCopy, jumpStandIn } from './jump-standin.ts';
+import { standInContext } from './standin-canvas.ts';
 import {
   type CompositeResult,
   type DecodeResult,
@@ -427,6 +431,11 @@ function decodePicture(job: PictureJob, run: Run, settled: (r: DecodeResult<Imag
   });
 }
 
+/** d/svc 5: the scratch context the chart warmers measure text on (CPU-backed, never the shared surface). */
+let chartScratchCtx: OffscreenCanvasRenderingContext2D | null | undefined;
+const chartScratch = () =>
+  (chartScratchCtx ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }));
+
 /** A stand-in's own canvas (Q129 a): never the shared `canvas`, which a fallback's draw may hold. */
 let standInCanvas: OffscreenCanvas | null = null;
 
@@ -453,7 +462,8 @@ async function runStandIn(
       standInCanvas.width = w;
       standInCanvas.height = h;
     }
-    const c = standInCanvas.getContext('2d');
+    // d/svc item 3 (`STANDIN_CPU_CANVAS_ON`, `?standin=gpu` off): CPU-backed, as the shared surface.
+    const c = standInContext(standInCanvas, drawing);
     if (!c) throw new Error('2D context unavailable');
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, w, h);
@@ -2051,6 +2061,8 @@ async function slidePass(
         }));
       for (const warm of pictureEffectWarmers(sj.slide, sj.look, scale, pre.lookup, target))
         await steps.slice(warm, 'picture-effects');
+      // d/svc 5 (`CHARTS_AHEAD_ON`, `?charts=inturn` off): each chart laid out in a turn of its own; the draw paints.
+      for (const warm of chartWarmers(sj.slide, scale, chartScratch)) await steps.slice(warm, 'chart-layout');
     }
     const draw = (): Drawn => {
       const scene = sceneParts(sj, out, scale, pre.lookup, late, under);
@@ -2167,10 +2179,46 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   let standInHold: UnitHold | undefined;
   /** Track G: a GO or a rush came after the stand-in was sent: it is the job's content, nothing more is drawn. */
   let standInFinal = false;
+  /** d/svc 4b: a jump's stand-in was sent: the full copy follows as a refresh that fades in (`jumpFullCopy`). */
+  let jumped = false;
   try {
     let draw: () => Drawn;
     if (job.kind === 'slide') {
       const sj = job;
+      // d/svc 4b (`JUMP_STANDIN_ON`, `?jump=whole` off): a GO to a cold cue sends its text and colours first, in one
+      // slice with no picture read, as the live content; its full copy below fades in over it.
+      if (
+        jumpStandIn(
+          {
+            kind: 'slide',
+            role,
+            refresh: !!sj.refresh,
+            composite: compositeOf.has(sj),
+            fallback: fallbackIds.has(sj),
+            cold: true,
+          },
+          drawing,
+        ) &&
+        (await steps.slice(() => coldArm(sj, scale), 'jump-check'))
+      ) {
+        await steps.slice(
+          () =>
+            inDrawTurn(() => {
+              const { slide, empty } = standInSlide(sj.slide);
+              if (empty) return 0;
+              const opts = { isSong: sj.isSong, presentationKind: sj.presentationKind };
+              const reach = slideReach(measure(), slide, { scale, look: sj.look, ...opts });
+              const d: Drawn = {
+                main: sprite(reach, scale, out, (c) =>
+                  rasterSlide(c, slide, sj.look, scale, NO_IMAGES, opts),
+                ),
+              };
+              jumped = true;
+              return deliver(sj, d, t0, 'live');
+            }),
+          'jump-standin',
+        );
+      }
       if (armStandIn(sj, role) && (await steps.slice(() => coldArm(sj, scale), 'arm-check'))) {
         const p = await slidePass(sj, steps, out, scale, { stop: () => true, area: false, live: true });
         standInHold = p.units;
@@ -2309,7 +2357,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
               made = effectsMade(before, effectWork(), scale);
               release?.();
               release = undefined;
-              const sent = deliver(job, d, t0, contentRole(job, role));
+              const sent = deliver(jumped ? jumpFullCopy(job) : job, d, t0, contentRole(job, role));
               // Taken (the content's bitmap holds its pixels): the job's transient pictures are let go in this turn.
               holder?.close();
               if (turnAt) {
@@ -2809,6 +2857,9 @@ function applyDrawing(d: DrawingSwitches): void {
     ...(d.effects === 'base' ? { effects: 'base' as const } : {}),
     ...(d.frame === 'off' ? { frame: 'off' as const } : {}),
     ...(d.arm === 'wait' ? { arm: 'wait' as const } : {}),
+    ...(d.standin === 'gpu' ? { standin: 'gpu' as const } : {}),
+    ...(d.jump === 'whole' ? { jump: 'whole' as const } : {}),
+    ...(d.charts === 'inturn' ? { charts: 'inturn' as const } : {}),
     ...(typeof d.unitTurnMs === 'number' && d.unitTurnMs > 0
       ? { unitTurnMs: Math.min(d.unitTurnMs, 5000) }
       : {}),
@@ -2818,6 +2869,8 @@ function applyDrawing(d: DrawingSwitches): void {
   setEffectUnits(drawing.effects !== 'base');
   // `?frame=off` draws a slide past a count cut as before the underlay frame; `?effects=base` promises 62a1c3a's drawing.
   setFrames(drawing.frame !== 'off' && drawing.effects !== 'base');
+  // d/svc 5: `?charts=inturn` lays charts out in the draw turn (0.15.0).
+  setChartsAhead(drawing.charts !== 'inturn');
 }
 
 /** The page's test mode (`init`): gates the `stall` chaos hook. */

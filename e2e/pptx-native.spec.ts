@@ -26,6 +26,12 @@ import {
 import { TEXT_DECK, textDeck, VERSE_TEXT, VERSES } from './pptxdecks.ts';
 import { portOf } from './ports.ts';
 import { TAG_3840 } from './wide.ts';
+import { webgpuLaunch } from './chromiumargs.ts';
+
+// Audience composites with WebGPU through SwiftShader: the browser keeps the GL switches the WebGPU canvas needs
+// (chromiumargs.ts `webgpuLaunch`), as CI's does; without them every WebGPU device is lost at its first present
+// and the window ends on Canvas 2D (deepen2-FLK).
+test.use({ launchOptions: webgpuLaunch() });
 
 /**
  * A PowerPoint deck imported as editable slides, end to end (design/27 §14.12; §15 M3 exit): a synthetic
@@ -391,6 +397,13 @@ test('an imported PowerPoint deck draws like the harness, shows its text everywh
     await search.fill('18 For God');
     await expect(found).toHaveCount(0);
 
+    // d/svc item 1: still WebGPU at the end, and no device lost meanwhile (an early poll passed while a window
+    // ended on Canvas 2D after its devices were lost: deepen2-FLK).
+    {
+      const end = await telemetryOf(hd);
+      expect(end.compositor, 'the WebGPU window ends on WebGPU').toBe('webgpu');
+      expect(end.gpuLost ?? 0, 'no WebGPU device lost').toBe(0);
+    }
     for (const w of [hd, uhd, lobby, stream]) expect((await telemetryOf(w)).error ?? '').toBe('');
   } finally {
     hub.kill();

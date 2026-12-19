@@ -2,13 +2,15 @@
  * The goLive check in a worker thread (design/29 §2.3 M8): what it resolves equals what the live loop
  * resolved before (quarantine included), and its resolvedId names the copy exactly (M2).
  */
-import { type Media, newId, type ResolvedPlaylist, resolvePlaylist } from '@ordo/domain';
+import { createHash } from 'node:crypto';
+import { expandCues, type Media, newId, type ResolvedPlaylist, resolvePlaylist } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   bundleInputs,
   GoLiveWorker,
   manifestDigest,
   type PrepareOutput,
+  CUES_IN_WORKER_ON,
   prepareGoLive,
 } from '../src/golive-worker.ts';
 import { song } from './helpers.ts';
@@ -169,5 +171,25 @@ describe('golive-worker (design/29 M8)', () => {
     expect(r.geoms?.map((g) => g.hash)).toContain(head);
     expect(r.prerenders ?? []).toEqual([]);
     expect(r.prerenderKeys ?? []).toEqual([]);
+  });
+});
+
+describe('d/svc 10a: the cue list in the worker (CUES_IN_WORKER_ON)', () => {
+  it('is on in this build', () => {
+    expect(CUES_IN_WORKER_ON).toBe(true);
+  });
+
+  it('on: the worker gives the reducer’s cue list as bytes and their SHA-256; off: none', () => {
+    const input = { playlistId: 'pl', bundle: enc.encode(JSON.stringify(bundle())), takenAt: 1 };
+    const out = prepareGoLive({ ...input, cuesOn: true });
+    if (!out.ok) throw new Error(out.reason);
+    // The reducer builds state.cues from the copy it parsed (live-state goLive: expandCues(e.resolved)).
+    const reducerCues = expandCues(parse(out));
+    expect(out.cues).toBeDefined();
+    expect(dec.decode(out.cues!.json)).toBe(JSON.stringify(reducerCues));
+    expect(out.cues!.id).toBe(createHash('sha256').update(out.cues!.json).digest('hex'));
+    expect(out.cues!.count).toBe(reducerCues.length);
+    const off = prepareGoLive({ ...input, cuesOn: false });
+    expect(off.ok && off.cues).toBeFalsy();
   });
 });
