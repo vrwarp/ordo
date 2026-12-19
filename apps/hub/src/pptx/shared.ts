@@ -138,6 +138,8 @@ export const PPTX_JOBS = {
   textRepair: 'pptx-text-repair',
   /** 'Re-import from PowerPoint': the native import again, merged into the presentation (M4 item F). */
   reimport: 'pptx-reimport',
+  /** 0.16.0 HD-5 (`FINISH_LATER_ON`): the slides an import ran out of time for, re-imported after the service. */
+  finish: 'pptx-finish',
 } as const;
 
 /** Resume points of a native import (`ctx.setPayload` after each step), so a re-queued job never repeats one. */
@@ -376,8 +378,17 @@ export type PptxJobPayloads = {
   'pptx-reference': PptxReferencePayload;
   'pptx-text-repair': TextRepairPayload;
   'pptx-reimport': PptxReimportPayload;
+  'pptx-finish': PptxFinishPayload;
 };
 export type PptxJobKind = keyof PptxJobPayloads;
+
+/** 0.16.0 HD-5: the finish-later job's payload (`finishJob.ts`). */
+export type PptxFinishPayload = {
+  presentationId: string;
+  hash: string;
+  queuedAt: number;
+  deferrals?: number;
+};
 
 /**
  * The queue each job runs on. The import is light (it parses on the pool and stores prepared pictures), so
@@ -390,6 +401,7 @@ export const PPTX_JOB_CLASS: { readonly [K in PptxJobKind]: JobClass } = {
   'pptx-reference': 'heavy',
   'pptx-text-repair': 'light',
   'pptx-reimport': 'light',
+  'pptx-finish': 'light',
 };
 
 /** Enqueue a pptx job on its class with a typed payload. */
