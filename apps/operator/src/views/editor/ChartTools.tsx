@@ -28,7 +28,12 @@ import {
   withKind,
   withoutCategory,
   withoutSeries,
+  hasProgressLook,
+  progressPrefixOf,
+  withProgressLook,
+  PROGRESS_SHADOW,
 } from './ops/chart.ts';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 
 /*
  * Track K (design-editor-tools §3.6, spec-K D6): the chart gallery behind the Chart insert entry (Column, Bar, Line,
@@ -229,7 +234,56 @@ export function ChartSection(c: ObjectSectionContext) {
           />
         </label>
       )}
+      {hasProgressLook(d) && <ProgressLookFields c={c} d={d} />}
     </fieldset>
+  );
+}
+
+/**
+ * 0.18 ET6: a progress chart's Prefix (written into its label format) and, while `PROGRESS_LOOK_ON`, its Shadow (the
+ * chart shape's own `shadow`, never stored by a build that would not draw it). Goal and Raised are the data grid's.
+ */
+function ProgressLookFields({ c, d }: { c: ObjectSectionContext; d: ChartData }) {
+  const id = c.o.id;
+  const shadowed = c.o.type === 'shape' && !!c.o.shadow;
+  return (
+    <div className="col" style={{ gap: 6 }} data-progress-look="">
+      <label className="chart-title-field">
+        <span className="small muted">Prefix</span>
+        <input
+          value={progressPrefixOf(d)}
+          maxLength={8}
+          aria-label="Before numbers"
+          onChange={(e) => {
+            const prefix = e.target.value;
+            c.set(
+              withChart((x) => withProgressLook(x, prefix)),
+              `chart:${id}:prefix`,
+            );
+          }}
+        />
+      </label>
+      {PROGRESS_LOOK_ON && (
+        <label className="chart-check">
+          <input
+            type="checkbox"
+            checked={shadowed}
+            data-chart-element="shadow"
+            onChange={(e) =>
+              c.set((o) => {
+                if (o.type !== 'shape') return o;
+                if (!e.target.checked) {
+                  const { shadow: _gone, ...rest } = o;
+                  return rest as typeof o;
+                }
+                return { ...o, shadow: PROGRESS_SHADOW };
+              })
+            }
+          />
+          <span>Shadow</span>
+        </label>
+      )}
+    </div>
   );
 }
 
