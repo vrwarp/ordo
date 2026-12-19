@@ -213,6 +213,13 @@ export function EditorView({
     [ti, tw, ts, te, tc, toKey],
   );
   const ed = useEditor();
+  // ed1 EO-7 (EDITOR_FIXES_ON): the audit's CSS fixes are scoped under this root attribute (off: 0.15.0's CSS).
+  const fixes = !!tools.options?.fixes;
+  useEffect(() => {
+    if (!fixes || typeof document === 'undefined') return;
+    document.documentElement.setAttribute('data-ed-fixes', '');
+    return () => document.documentElement.removeAttribute('data-ed-fixes');
+  }, [fixes]);
   // B3: the canvas draws this deck's embedded faces while it is open (set before the canvas renders).
   useMemo(() => setEditorFontScope(id), [id]);
   useEffect(() => () => setEditorFontScope(undefined), []);

@@ -4742,3 +4742,24 @@ tr.rev-row-selected td {
     min-height: 44px;
   }
 }
+/* ed1 EO-7 (EDITOR_FIXES_ON, root attribute data-ed-fixes): the colour pill sizes to its content so the alpha
+   field is never clipped; the Style tiles' labels may take two lines ('Outline + shadow'), the tile grows. */
+[data-ed-fixes] .color-pill {
+  min-width: max-content;
+  max-width: none;
+  flex-shrink: 0;
+}
+[data-ed-fixes] .look-label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+  max-width: 100%;
+}
+[data-ed-fixes] .look-tiles-gallery .look-tile {
+  height: auto;
+  min-height: 64px;
+}

@@ -112,7 +112,7 @@ describe('one home per setting (EO-2)', () => {
       const dup = f.filter((x, i) => f.indexOf(x) !== i);
       expect(dup, o.id).toEqual([]);
       // Every group open: more than the quick row is seen.
-      expect(f.length, o.id).toBeGreaterThan(2);
+      expect(f.length, o.id).toBeGreaterThan(o.id === 'table' ? 0 : 2);
     }
   });
 

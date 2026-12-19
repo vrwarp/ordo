@@ -9,7 +9,10 @@ import {
 } from '../../components/TextStyleEditor.tsx';
 import { NumberField } from '../../components/fields.tsx';
 import { refit } from './actions.ts';
-import { useEditorTools } from './editorTools.ts';
+import { useEditor } from './editorStore.ts';
+import { useEditorOptions, useEditorTools } from './editorTools.ts';
+import { LangField } from './LangField.tsx';
+import { writeLang, writeLetterSpacing } from './selectionWrites.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import { SliderField } from './SliderField.tsx';
 import { TextLookSection } from './editorParts.tsx';
@@ -47,6 +50,10 @@ function useStyleWriter(ctx: ObjectSectionContext) {
 export function TextSpacingSection(ctx: ObjectSectionContext) {
   const { o, write, mark } = useStyleWriter(ctx);
   const s = o.style;
+  // ed1 EO-7 (EDITOR_FIXES_ON): with characters selected, letter spacing is the selection's.
+  const fixes = useEditorOptions().fixes;
+  const range = useEditor((st) => st.textRange);
+  const sel = fixes && range.end > range.start;
   const msg = fitMessage(o);
   return (
     <fieldset className="col" disabled={ctx.readOnly} style={BARE} data-text-spacing>
@@ -81,7 +88,11 @@ export function TextSpacingSection(ctx: ObjectSectionContext) {
         disabled={ctx.readOnly}
         undoKey={`style:${o.id}:letterSpacing`}
         field="style.letterSpacing"
-        write={(v, k) => write((st) => ({ ...st, letterSpacing: v }), 'letterSpacing', k)}
+        write={(v, k) =>
+          sel
+            ? writeLetterSpacing(o, range, v, k)
+            : write((st) => ({ ...st, letterSpacing: v }), 'letterSpacing', k)
+        }
       />
       <div role="status">{msg && <div className="banner small">{msg}</div>}</div>
       <div data-field="style.autofit">
@@ -120,6 +131,8 @@ export function TextLookPanelSection(ctx: ObjectSectionContext) {
 export function TextAdvancedSection(ctx: ObjectSectionContext) {
   const { o, write, mark } = useStyleWriter(ctx);
   const s = o.style;
+  const fixes = useEditorOptions().fixes;
+  const range = useEditor((st) => st.textRange);
   const ins = insetsOf(s);
   return (
     <fieldset className="col" disabled={ctx.readOnly} style={{ ...BARE, gap: 10 }} data-text-advanced>
@@ -190,6 +203,16 @@ export function TextAdvancedSection(ctx: ObjectSectionContext) {
           />
         </div>
       </div>
+      {fixes && (
+        <div data-field="style.lang">
+          <LangField
+            label={range.end > range.start ? 'Language of the selection' : 'Language'}
+            value={s.lang ?? ''}
+            disabled={ctx.readOnly}
+            onChange={(tag) => writeLang(o, range, tag)}
+          />
+        </div>
+      )}
       <div data-field="style.fallbackFonts">
         <FallbackFontField
           label={<>Fallback font{mark('fallbackFonts')}</>}
