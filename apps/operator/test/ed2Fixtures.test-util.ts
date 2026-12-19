@@ -73,3 +73,35 @@ export const deckOf = (objects: SlideObject[]): Presentation => ({
 });
 
 export const objectsOf = (p: Presentation): SlideObject[] => p.sections[0]!.slides[0]!.objects;
+
+/**
+ * Open `objects` as slide s1 of a deck in the editor store with `ids` selected (`primary` the primary), and seed the
+ * store's initial state too: server rendering reads that. `resetRender` undoes the seeding.
+ */
+export async function openForRender(objects: SlideObject[], ids: string[] = [], primary?: string) {
+  const store = await import('../src/views/editor/editorStore.ts');
+  store.openPresentation(deckOf(objects));
+  store.selectSlide('s1');
+  if (ids.length) store.selectObjects(ids, primary ?? ids.at(-1));
+  const s = store.useEditor.getState();
+  Object.assign(store.useEditor.getInitialState(), {
+    id: s.id,
+    draft: s.draft,
+    base: s.base,
+    slideId: s.slideId,
+    objectId: s.objectId,
+    objectIds: s.objectIds,
+  });
+}
+
+export async function resetRender() {
+  const store = await import('../src/views/editor/editorStore.ts');
+  Object.assign(store.useEditor.getInitialState(), {
+    id: undefined,
+    draft: undefined,
+    base: undefined,
+    slideId: undefined,
+    objectId: undefined,
+    objectIds: [],
+  });
+}

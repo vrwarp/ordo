@@ -119,7 +119,7 @@ import {
   withObject,
   withSlide,
 } from './ops/index.ts';
-import { selectAllIds } from './ops/group.ts';
+import { groupObjects, selectAllIds } from './ops/group.ts';
 import type { SlideRect } from './CanvasGuides.tsx';
 import { addObject, deleteSlide, getSlide, updateSlide, type ZOrder } from './ops.ts';
 import { pinLyricBox, stageTextChanges } from './insertPlace.ts';
@@ -1121,6 +1121,44 @@ export function selectAllOnSlide(): void {
   if (!slide) return;
   const sel = selectAllIds(slideContent(slide).objects);
   if (sel) selectObjects(sel.ids, sel.primary);
+}
+
+/**
+ * 'Group' (0.18 ES2, `GROUP_CMD_ON`): the selection becomes one group (`groupObjects`), one undo step, and stays
+ * selected with its primary. Nothing happens for fewer than two units or a selection that is one group already.
+ */
+export function groupSelection(): void {
+  const before = useEditor.getState();
+  const primary = before.objectId;
+  onSelection((p, slideId, ids) => groupObjects(p, slideId, ids));
+  const st = useEditor.getState();
+  if (st.draft === before.draft) return;
+  const slide = currentSlide();
+  if (!slide) return;
+  const want = new Set(before.objectIds);
+  const ids = slide.objects.filter((o) => want.has(o.id)).map((o) => o.id);
+  selectObjects(ids, primary && want.has(primary) ? primary : ids.at(-1));
+}
+
+/**
+ * What the group command offers for a selection (0.18 ES2): 'group' for two units or more that are not exactly
+ * one group, 'ungroup' for exactly one whole group, 'takeOut' for one member of a group selected alone.
+ */
+export function groupCommandFor(
+  objects: readonly Pick<SlideObject, 'id' | 'origin'>[],
+  selected: readonly string[],
+): 'group' | 'ungroup' | 'takeOut' | undefined {
+  const sel = objects.filter((o) => selected.includes(o.id));
+  if (!sel.length) return undefined;
+  const units = new Set(
+    sel.map((o) => (o.origin?.group === undefined ? `o:${o.id}` : `g:${o.origin.group}`)),
+  );
+  if (units.size >= 2) return 'group';
+  const g = sel[0]!.origin?.group;
+  if (g === undefined) return undefined;
+  const whole = objects.filter((o) => o.origin?.group === g).length;
+  if (sel.length === whole && whole > 1) return 'ungroup';
+  return sel.length === 1 ? 'takeOut' : 'ungroup';
 }
 
 /** 'Ungroup' the selection. */

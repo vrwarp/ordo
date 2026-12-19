@@ -19,6 +19,7 @@ import {
   normalizeContextMenuEntries,
 } from '../../components/ContextMenu.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
+import type { EditorTools018 } from './editorTools018.ts';
 import {
   alignSelection,
   applyToSimilar,
@@ -50,6 +51,8 @@ import {
   setTableHeaderRow,
   splitTableCell,
   ungroupSelection,
+  groupSelection,
+  groupCommandFor,
 } from './actions.ts';
 import { startCrop } from './CropControl.tsx';
 import {
@@ -149,6 +152,8 @@ export type CanvasContextMenuArgs = {
    * runs), as the island and the palette are (P1, P8, §2.5; review finding ux-2). Absent: 0.14.0's submenu.
    */
   insert?: { entries: readonly InsertKind[]; act: (kind: InsertKindId) => void };
+  /** The 0.18 switches (editorTools018.ts); absent: all off, 0.15.0's menus. */
+  tools018?: Partial<EditorTools018>;
 };
 
 function alignSubmenu(disabled: boolean): ContextMenuEntry {
@@ -854,7 +859,19 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
       { kind: 'separator' },
       alignSubmenu(readOnly),
       arrangeSubmenu(readOnly),
-      grouped && { label: 'Ungroup', disabled: readOnly, onSelect: () => ungroupSelection() },
+      args.tools018?.groupCmd &&
+        groupCommandFor(slide.objects, args.objectIds) === 'group' && {
+          label: 'Group',
+          shortcut: fmtShortcut('G'),
+          disabled: readOnly,
+          onSelect: () => groupSelection(),
+        },
+      grouped && {
+        label: 'Ungroup',
+        shortcut: args.tools018?.groupCmd ? fmtShortcut('G', { shift: true }) : undefined,
+        disabled: readOnly,
+        onSelect: () => ungroupSelection(),
+      },
       { label: 'Open inspector', onSelect: () => args.onOpenInspector('object') },
       { kind: 'separator' },
       {
@@ -910,7 +927,9 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
     const groupEntries: ContextMenuEntry[] = [
       { kind: 'separator' },
       {
-        label: `Select entire group (${members.length})`,
+        label: args.tools018?.groupCmd
+          ? `Select the group (${members.length})`
+          : `Select entire group (${members.length})`,
         onSelect: () => selectObjects(members, primary.id),
       },
       {

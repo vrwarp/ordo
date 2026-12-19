@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { BoxEditor, NumberField, Select } from '../../components/fields.tsx';
 import { setSelectionBox, ungroupSelection } from './actions.ts';
 import { selectObject, selectObjects, useEditor } from './editorStore.ts';
+import { useEditorTools } from './editorTools.ts';
 import { getSlide } from './ops.ts';
 import { groupBox, groupMembers, hasGroup, isLocked, keepsAspect } from './ops/group.ts';
 
@@ -55,6 +56,7 @@ export function LockedNote({ o }: { o: SlideObject }) {
 export function GroupNote({ o, readOnly }: { o: SlideObject; readOnly: boolean }) {
   const slide = useEditor((s) => (s.draft ? getSlide(s.draft, s.slideId) : undefined));
   const ids = useEditor((s) => s.objectIds);
+  const groupCmd = useEditorTools().groupCmd;
   if (!slide) return null;
   const selected = slide.objects.filter((x) => ids.includes(x.id));
   const groupIds = groupMembers(slide, o.id);
@@ -68,8 +70,15 @@ export function GroupNote({ o, readOnly }: { o: SlideObject; readOnly: boolean }
       onSelectOne={(id) => selectObject(id)}
       onSelectGroup={() => selectObjects(groupIds, o.id)}
       onUngroup={ungroupSelection}
+      groupCmd={groupCmd}
     />
   );
+}
+
+/** Whether `objects` are exactly the members of one group (`origin.group`), two or more of them. */
+function isOneGroup(objects: readonly SlideObject[]): boolean {
+  const g = objects[0]?.origin?.group;
+  return objects.length > 1 && g !== undefined && objects.every((o) => o.origin?.group === g);
 }
 
 /**
@@ -87,6 +96,8 @@ export function GroupNoteView(props: {
   onSelectOne: (id: string) => void;
   onSelectGroup: () => void;
   onUngroup: () => void;
+  /** 0.18 ES2 (`GROUP_CMD_ON`): the reworded notes ("Group of N", "Inside a group of N"). */
+  groupCmd?: boolean;
 }) {
   const { primary, selected, group } = props;
   const grouped = hasGroup(selected);
@@ -100,12 +111,23 @@ export function GroupNoteView(props: {
   if (selected.length > 1)
     return (
       <div className="banner blue small col" style={{ gap: 6 }} {...box}>
-        <span>
-          {selected.length} objects selected{grouped ? ', a group from PowerPoint' : ''}: they move, resize,
-          delete and duplicate together. The fields below edit the{' '}
-          {objectLabel(primary, { inSentence: true })} only; Alt-click an object (a long press on touch) to
-          select it alone.
-        </span>
+        {props.groupCmd ? (
+          <span>
+            {isOneGroup(selected)
+              ? `Group of ${selected.length}${selected.every((o) => o.origin?.src === 'pptx') ? ' (from PowerPoint)' : ''}`
+              : `${selected.length} objects selected`}
+            : they move, resize, delete and duplicate together. The fields below edit the{' '}
+            {objectLabel(primary, { inSentence: true })} only; Alt-click an object (a long press on touch) to
+            select it alone.
+          </span>
+        ) : (
+          <span>
+            {selected.length} objects selected{grouped ? ', a group from PowerPoint' : ''}: they move, resize,
+            delete and duplicate together. The fields below edit the{' '}
+            {objectLabel(primary, { inSentence: true })} only; Alt-click an object (a long press on touch) to
+            select it alone.
+          </span>
+        )}
         <div className="row wrap">
           <Select
             label="Select one"
@@ -124,16 +146,22 @@ export function GroupNoteView(props: {
   if (group.length > 1)
     return (
       <div className="banner blue small col" style={{ gap: 6 }} {...box}>
-        <span>
-          Selected alone: one of a group of {group.length} objects. Moving or resizing it now leaves the
-          others where they are.
-        </span>
+        {props.groupCmd ? (
+          <span>
+            Inside a group of {group.length}: moving or resizing it now leaves the others where they are.
+          </span>
+        ) : (
+          <span>
+            Selected alone: one of a group of {group.length} objects. Moving or resizing it now leaves the
+            others where they are.
+          </span>
+        )}
         <div className="row wrap">
           <button type="button" className="small" onClick={then(props.onSelectGroup)}>
             Select the group
           </button>
           <button type="button" className="small" disabled={props.readOnly} onClick={props.onUngroup}>
-            Take out of the group
+            {props.groupCmd ? 'Take out of group' : 'Take out of the group'}
           </button>
         </div>
       </div>

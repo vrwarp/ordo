@@ -45,6 +45,8 @@ import {
   tryPasteSlidesFromClipboard,
   ungroupSelection,
   selectAllOnSlide,
+  groupSelection,
+  groupCommandFor,
   writeLastObjectClip,
   writeLastSlideClip,
   writeLastTableCellClip,
@@ -580,6 +582,15 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
         selectAllOnSlide();
         return;
       }
+      if (shortcut === 'group' || shortcut === 'ungroup') {
+        // Browsers bind Ctrl+G to "find next"; on the canvas it is the editor's.
+        e.preventDefault();
+        const cur = currentSlide();
+        const cmd = cur ? groupCommandFor(cur.objects, st.objectIds) : undefined;
+        if (shortcut === 'group' && cmd === 'group') groupSelection();
+        else if (shortcut === 'ungroup' && (cmd === 'ungroup' || cmd === 'takeOut')) ungroupSelection();
+        return;
+      }
 
       if (!o || !st.slideId || readOnly) return;
       // The selection acts as one block: a group, or what Shift-click gathered (design/27 §11 item 5).
@@ -802,6 +813,8 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
   const z = (zz: ZOrder) => obj && reorderSelection(zz);
   // 'Ungroup' applies while a selected object belongs to a group (a PowerPoint group, a shape with its text).
   const grouped = !!slide && hasGroup(slide.objects.filter((o) => ed.objectIds.includes(o.id)));
+  // 0.18 ES2 (`GROUP_CMD_ON`): 'Group' applies to two units or more that are not one group already.
+  const canGroup = !!slide && !readOnly && groupCommandFor(slide.objects, ed.objectIds) === 'group';
   const add = (o: SlideObject) => {
     if (!slide || readOnly) return;
     addToSlide(slide.id, o);
@@ -1068,6 +1081,9 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                     { label: '⤓ Send to back', name: 'Back', onSelect: () => z('back') },
                     { label: '⧉ Duplicate', name: 'Duplicate', onSelect: duplicate },
                     { label: '🗑 Delete', name: 'Delete', danger: true, onSelect: remove },
+                    ...(tools.groupCmd && canGroup
+                      ? [{ label: 'Group', name: 'Group', onSelect: groupSelection }]
+                      : []),
                     ...(grouped ? [{ label: 'Ungroup', onSelect: ungroupSelection }] : []),
                   ]
                 : []),
@@ -1584,6 +1600,7 @@ export function EditorView({ id, tools: injectedTools }: { id: string; tools?: P
                         e,
                         buildCanvasContextMenu({
                           shapes: tools.shapes,
+                          tools018: tools,
                           p,
                           slide,
                           theme,

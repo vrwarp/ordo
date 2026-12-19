@@ -485,6 +485,37 @@ export function reorderObjects(
 }
 
 /**
+ * 'Group' (0.18 ES2, `GROUP_CMD_ON`): the selected objects become one group, stored flat as today's groups are:
+ * one fresh `origin.group` number on every member (members of existing groups merged in, their old numbers gone).
+ * An object without an origin gets `{ src: 'ordo', group }`; one with an origin keeps the rest of it (a re-import
+ * still knows it). The members are gathered into one contiguous block at the topmost member's place, in their own
+ * order, so later forward/back moves keep the block. Needs two units or more (a unit is an existing group or a
+ * single object; locked members are allowed); `p` itself otherwise, for a selection that is exactly one group
+ * already, and when the slide has no number left (never in practice).
+ */
+export function groupObjects(p: Presentation, slideId: string, ids: readonly string[]): Presentation {
+  const want = new Set(ids);
+  return withSlide(p, slideId, (s) => {
+    const members = s.objects.filter((o) => want.has(o.id));
+    const units = new Set<string>();
+    for (const o of members) units.add(o.origin?.group === undefined ? `o:${o.id}` : `g:${o.origin.group}`);
+    if (units.size < 2) return s;
+    const taken = new Set<number>();
+    for (const o of s.objects) if (o.origin?.group !== undefined) taken.add(o.origin.group);
+    const g = freshGroup(taken);
+    if (taken.has(g)) return s;
+    const grouped = new Map<string, SlideObject>();
+    for (const o of members)
+      grouped.set(o.id, { ...o, origin: o.origin ? { ...o.origin, group: g } : { src: 'ordo', group: g } });
+    const top = s.objects.indexOf(members[members.length - 1]!);
+    const below = s.objects.slice(0, top + 1).filter((o) => !want.has(o.id));
+    const above = s.objects.slice(top + 1);
+    const objects = [...below, ...members.map((o) => grouped.get(o.id)!), ...above];
+    return { ...s, objects };
+  });
+}
+
+/**
  * 'Ungroup': `origin.group` cleared on every member, so a click selects each alone. The rest of `origin`
  * stays (a re-import still knows them).
  */
