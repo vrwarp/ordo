@@ -77,6 +77,7 @@ import { logSafe, SOURCE_LOG_CHARS } from './report.ts';
 import {
   CONVERTER_VERSION,
   enqueuePptx,
+  FINISH_HOLD_MS,
   PPTX_JOBS,
   type PptxDeps,
   type PptxImportOptions,
@@ -1053,6 +1054,12 @@ export function reimportJob(deps: PptxDeps, env: UnpictureEnv = {}): JobHandler<
     const p0 = deps.lib.presentations.get(pl.presentationId);
     if (!p0) throw notFound('The presentation is gone');
     if (deps.locked(p0.id)) deferWhileLocked(ctx);
+    // 0.16.0 HD-5 (review live-4): the re-import a finish-later job queued is held, as that job was, while a service
+    // is live or in its grace: a service that started after the finish job ran still holds its conversion.
+    if (pl.by === PPTX_JOBS.finish && deps.holding?.()) {
+      ctx.setPayload({ ...pl, deferrals: (pl.deferrals ?? 0) + 1 });
+      throw new JobDeferred(FINISH_HOLD_MS, 'waiting: a service is live; the import finishes after it');
+    }
     // M9: a follow-up on a hub without LibreOffice only clears `pending` (it may be what queued this job): the
     // re-import never waits for it.
     // A 'broken' LibreOffice may answer later: its follow-up still runs (`fallback.ts` `loJob`).

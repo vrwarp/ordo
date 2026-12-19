@@ -382,6 +382,9 @@ export type PptxJobPayloads = {
 };
 export type PptxJobKind = keyof PptxJobPayloads;
 
+/** 0.16.0 HD-5: how long a held finish job (or the re-import it queued) waits before it asks again. */
+export const FINISH_HOLD_MS = 60_000;
+
 /** 0.16.0 HD-5: the finish-later job's payload (`finishJob.ts`). */
 export type PptxFinishPayload = {
   presentationId: string;

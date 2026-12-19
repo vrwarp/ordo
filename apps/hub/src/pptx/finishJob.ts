@@ -10,14 +10,13 @@
 import type { Presentation } from '@ordo/domain';
 import { type JobCtx, JobDeferred, type JobHandler } from '../jobs.ts';
 import { queueReimport } from './reimport.ts';
-import { enqueuePptx, PPTX_JOBS, type PptxDeps, type PptxFinishPayload } from './shared.ts';
+import { enqueuePptx, FINISH_HOLD_MS, PPTX_JOBS, type PptxDeps, type PptxFinishPayload } from './shared.ts';
 
 export type { PptxFinishPayload };
 export const PPTX_FINISH = PPTX_JOBS.finish;
 /** The finish job's whole budget from its queueing. */
 export const FINISH_BUDGET_MS = 2 * 60 * 60_000;
-/** How long a held finish job waits before it asks again. */
-export const FINISH_HOLD_MS = 60_000;
+export { FINISH_HOLD_MS };
 
 export type PptxFinishResult =
   | { queued: string; slides: number }
