@@ -31,6 +31,7 @@ import {
 import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
+import { WARP_BOX_ON, WARP_SPACING_ON } from '@ordo/domain/fx016.ts';
 import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import type { Logger } from 'pino';
 import type { Change, Library, PrerenderKeyRow } from './library.ts';
@@ -90,10 +91,23 @@ export type KeysOptions = {
   charts?: boolean;
   adjWide?: boolean;
   warpOutline?: boolean;
+  /**
+   * 0.16.0 BT1/BT2: letter spacing and the Boxed look on bent text (defaults `WARP_SPACING_ON`, `WARP_BOX_ON`, both
+   * off): in the sig while on, as the outline warp. Injected by tests only.
+   */
+  warpSpacing?: boolean;
+  warpBox?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
-type DrawSwitches = { wordart?: boolean; charts?: boolean; adjWide?: boolean; warpOutline?: boolean };
+type DrawSwitches = {
+  wordart?: boolean;
+  charts?: boolean;
+  adjWide?: boolean;
+  warpOutline?: boolean;
+  warpSpacing?: boolean;
+  warpBox?: boolean;
+};
 
 /**
  * The marks 0.15.0's drawn-part switches put on a slide's drawn part (`drawnPart`: `chartDraw` for a chart, `adjDraw`
@@ -108,12 +122,23 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const charts = sw.charts ?? CHART_ON;
   const adjWide = sw.adjWide ?? ADJ_WIDE_ON;
   const warpOutline = wordart && (sw.warpOutline ?? WARP_OUTLINE_ON);
-  if (!charts && !adjWide && !warpOutline) return {};
+  const warpSpacing = wordart && (sw.warpSpacing ?? WARP_SPACING_ON);
+  const warpBox = wordart && (sw.warpBox ?? WARP_BOX_ON);
+  if (!charts && !adjWide && !warpOutline && !warpSpacing && !warpBox) return {};
   const pre = slide.prerender;
   if (pre?.file) return { drawn: ['file'] };
   const marks = new Set<string>();
-  for (const o of drawnPart(slide, pre?.live ?? [], { wordart, charts, adjWide, warpOutline }).objects)
-    for (const k of ['adjDraw', 'chartDraw', 'warpDraw'] as const) if (o[k] !== undefined) marks.add(k);
+  const part = drawnPart(slide, pre?.live ?? [], {
+    wordart,
+    charts,
+    adjWide,
+    warpOutline,
+    warpSpacing,
+    warpBox,
+  });
+  for (const o of part.objects)
+    for (const k of ['adjDraw', 'chartDraw', 'warpBox', 'warpDraw', 'warpSpacing'] as const)
+      if (o[k] !== undefined) marks.add(k);
   return marks.size ? { drawn: [...marks].sort() } : {};
 }
 
@@ -295,6 +320,8 @@ export class PrerenderKeys {
       charts: off.charts ?? true,
       adjWide: off.adjWide ?? true,
       warpOutline: off.warpOutline === true,
+      warpSpacing: off.warpSpacing === true,
+      warpBox: off.warpBox === true,
     });
     const sig = createHash('sha256')
       .update(
@@ -329,6 +356,8 @@ export class PrerenderKeys {
     charts?: false;
     adjWide?: false;
     warpOutline?: true;
+    warpSpacing?: true;
+    warpBox?: true;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -336,6 +365,8 @@ export class PrerenderKeys {
       ...((this.opts.charts ?? CHART_ON) ? {} : { charts: false as const }),
       ...((this.opts.adjWide ?? ADJ_WIDE_ON) ? {} : { adjWide: false as const }),
       ...((this.opts.warpOutline ?? WARP_OUTLINE_ON) ? { warpOutline: true as const } : {}),
+      ...((this.opts.warpSpacing ?? WARP_SPACING_ON) ? { warpSpacing: true as const } : {}),
+      ...((this.opts.warpBox ?? WARP_BOX_ON) ? { warpBox: true as const } : {}),
     };
   }
 
