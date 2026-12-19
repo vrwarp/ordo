@@ -760,6 +760,14 @@
   line-height: 1.15;
   max-width: 100%;
 }
+/* The panel's Style row: at least 68 px a tile (fewer columns in a narrow panel), so no word of a label is wider
+   than its tile; a word that still is breaks rather than overflows. */
+[data-ed-fixes] .look-tiles-row {
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+}
+[data-ed-fixes] .look-label {
+  overflow-wrap: break-word;
+}
 [data-ed-fixes] .look-tiles-gallery .look-tile {
   height: auto;
   min-height: 64px;
