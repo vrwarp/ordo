@@ -60,6 +60,7 @@ import { bendName } from './bends.ts';
 import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts.tsx';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
+import { MultiPanel } from './MultiPanel.tsx';
 import { TextAdvancedSection, TextLookPanelSection, TextSpacingSection } from './TextPanelSections.tsx';
 
 const PLACEMENT_PRESETS: { id: string; label: string; desc: string; box: Box }[] = [
@@ -127,6 +128,8 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     }, key);
   };
   const marks = new Set(slide?.overrides ?? []);
+  const selectedIds = useEditor((s) => s.objectIds);
+  const selected = slide?.objects.filter((x) => selectedIds.includes(x.id)) ?? [];
   const ctx: ObjectSectionContext = {
     o,
     readOnly,
@@ -140,6 +143,9 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     marks,
     set,
   };
+  // ed1 EO-5 (MULTI_PANEL_ON): 2+ selected objects get the multi-selection panel.
+  if (tools.options?.multiPanel && selected.length > 1)
+    return <MultiPanel objects={selected} liveLocked={liveLocked} />;
   // ed1 EO-6 (KIND_RULES_ON): a locked object is its heading, its note, a one-line summary and its box.
   if (tools.options?.kindRules && locked)
     return (

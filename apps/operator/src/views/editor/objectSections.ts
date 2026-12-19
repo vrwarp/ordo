@@ -180,3 +180,32 @@ export function groupSummary(sections: readonly ObjectSection[], o: SlideObject)
   for (const s of sections) for (const w of s.summary?.(o) ?? []) if (!out.includes(w)) out.push(w);
   return out;
 }
+
+/**
+ * ed1 EO-5 (`MULTI_PANEL_ON`): an action of the multi-selection panel another track provides (d/ed2's Group),
+ * rendered by order; nothing renders when none is registered.
+ */
+export interface SelectionAction {
+  readonly id: string;
+  readonly order: number;
+  readonly Component: (p: { ids: readonly string[]; readOnly: boolean }) => ReactNode;
+}
+
+const selectionActions: SelectionAction[] = [];
+
+/** Add a selection action (like objectBars.ts `registerBarAction`); returns its removal. */
+export function registerSelectionAction(a: SelectionAction): () => void {
+  selectionActions.push(a);
+  return () => {
+    const i = selectionActions.indexOf(a);
+    if (i >= 0) selectionActions.splice(i, 1);
+  };
+}
+
+/** The registered selection actions, by order (stable). */
+export function selectionActionsList(): SelectionAction[] {
+  return selectionActions
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => x.a.order - y.a.order || x.i - y.i)
+    .map((x) => x.a);
+}

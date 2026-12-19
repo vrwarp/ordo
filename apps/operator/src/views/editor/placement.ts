@@ -1,7 +1,7 @@
 import { type Box, LOGICAL_HEIGHT, LOGICAL_WIDTH, type Presentation, type SlideObject } from '@ordo/domain';
 import { deckArea, type SlideRect } from './CanvasGuides.tsx';
 import { markOverride, updateSlide } from './ops.ts';
-import { groupBox, transformGroup, transformMember } from './ops/group.ts';
+import { boundsOf, groupBox, transformGroup, transformMember } from './ops/group.ts';
 import { fitTable } from './tableFit.ts';
 
 /*
@@ -114,4 +114,106 @@ function updateSlideObject(p: Presentation, slideId: string, o: SlideObject, box
     // columns, a shorter box; tableFit.ts).
     objects: s.objects.map((x) => (x.id === o.id ? fitTable(x, { ...x, box } as SlideObject) : x)),
   }));
+}
+
+// ---- ed1 EO-5 (MULTI_PANEL_ON): align to each other, distribute -----------------------------------------------
+
+/**
+ * The units of a selection: what moves together. A group (`origin.group`) is one unit; every other object is its
+ * own. In the selection's order (first appearance).
+ */
+export function selectionUnits(objects: readonly SlideObject[]): SlideObject[][] {
+  const units: SlideObject[][] = [];
+  const byGroup = new Map<number | string, SlideObject[]>();
+  for (const o of objects) {
+    const g = o.origin?.group;
+    if (g === undefined) {
+      units.push([o]);
+      continue;
+    }
+    const u = byGroup.get(g);
+    if (u) u.push(o);
+    else {
+      const nu = [o];
+      byGroup.set(g, nu);
+      units.push(nu);
+    }
+  }
+  return units;
+}
+
+type Move = { dx: number; dy: number };
+type Bounds = { x0: number; y0: number; x1: number; y1: number };
+
+/** A unit's bounds as drawn (turned boxes by their turned bounds). */
+function unitBounds(u: readonly SlideObject[]): Bounds {
+  return boundsOf(groupBox(u)!);
+}
+
+function movesOf(units: readonly SlideObject[][], delta: (b: Bounds, i: number) => Move | undefined) {
+  const out = new Map<string, Move>();
+  units.forEach((u, i) => {
+    const d = delta(unitBounds(u), i);
+    if (!d || (d.dx === 0 && d.dy === 0)) return;
+    for (const o of u) out.set(o.id, d);
+  });
+  return out;
+}
+
+/**
+ * Each unit moved so its edge (or centre) meets the selection's: left, centre, right, top, middle, bottom of the
+ * selection's bounds as drawn. Ids that move, and by how much.
+ */
+export function alignToSelection(objects: readonly SlideObject[], to: AlignTo): Map<string, Move> {
+  const units = selectionUnits(objects);
+  if (units.length < 2) return new Map();
+  const all = boundsOf(groupBox(objects)!);
+  return movesOf(units, (b) => {
+    switch (to) {
+      case 'left':
+        return { dx: all.x0 - b.x0, dy: 0 };
+      case 'right':
+        return { dx: all.x1 - b.x1, dy: 0 };
+      case 'cx':
+        return { dx: (all.x0 + all.x1) / 2 - (b.x0 + b.x1) / 2, dy: 0 };
+      case 'top':
+        return { dx: 0, dy: all.y0 - b.y0 };
+      case 'bottom':
+        return { dx: 0, dy: all.y1 - b.y1 };
+      case 'cy':
+        return { dx: 0, dy: (all.y0 + all.y1) / 2 - (b.y0 + b.y1) / 2 };
+    }
+  });
+}
+
+/**
+ * The units spread along `axis` with equal gaps between their edges as drawn: the first and the last (by their
+ * start edge) stay, the others only move. Nothing with fewer than three units.
+ */
+export function distribute(objects: readonly SlideObject[], axis: 'x' | 'y'): Map<string, Move> {
+  const units = selectionUnits(objects);
+  if (units.length < 3) return new Map();
+  const lo = (b: Bounds) => (axis === 'x' ? b.x0 : b.y0);
+  const hi = (b: Bounds) => (axis === 'x' ? b.x1 : b.y1);
+  const order = units.map((u, i) => ({ i, b: unitBounds(u) })).sort((a, b) => lo(a.b) - lo(b.b) || a.i - b.i);
+  const first = order[0]!.b;
+  const last = order[order.length - 1]!.b;
+  const sizes = order.reduce((n, x) => n + (hi(x.b) - lo(x.b)), 0);
+  const gap = (hi(last) - lo(first) - sizes) / (order.length - 1);
+  const target = new Map<number, number>();
+  let at = hi(first) + gap;
+  for (const x of order.slice(1, -1)) {
+    target.set(x.i, at - lo(x.b));
+    at += hi(x.b) - lo(x.b) + gap;
+  }
+  return movesOf(units, (_b, i) => {
+    const d = target.get(i);
+    if (d === undefined) return undefined;
+    return axis === 'x' ? { dx: d, dy: 0 } : { dx: 0, dy: d };
+  });
+}
+
+/** `o` moved by (dx, dy): its box only, size and turn kept. */
+export function movedBy(o: SlideObject, dx: number, dy: number): SlideObject {
+  return { ...o, box: { ...o.box, x: o.box.x + dx, y: o.box.y + dy } } as SlideObject;
 }
