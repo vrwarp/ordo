@@ -91,12 +91,93 @@ function KindIcon({ kind }: { kind: ChartKind }) {
   );
 }
 
+/** A number typed in a field: finite, 0 to 1e12, else undefined. */
+function amountOf(s: string): number | undefined {
+  const v = Number(String(s).replace(/[,\s]/g, '').slice(0, 20));
+  return Number.isFinite(v) && v >= 0 && v <= 1e12 ? v : undefined;
+}
+
+/**
+ * 0.18 ET7: the progress chart's form (the shape bar's fields and defaults, ShapeTools ProgressGallery): Goal, Raised
+ * and the characters before the numbers, then Insert.
+ */
+export function ProgressForm({
+  onInsert,
+}: {
+  onInsert(f: { goal: number; raised: number; prefix: string }): void;
+}) {
+  const [goal, setGoal] = useState('100000');
+  const [raised, setRaised] = useState('40000');
+  const [prefix, setPrefix] = useState('$');
+  const g = amountOf(goal);
+  const r = amountOf(raised);
+  const why =
+    g === undefined || g <= 0 ? 'Enter a goal above 0' : r === undefined ? 'Enter the amount raised' : '';
+  return (
+    <form
+      className="ins-gallery prog-gallery"
+      data-gallery="progress-chart"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!why && g !== undefined && r !== undefined) onInsert({ goal: g, raised: r, prefix });
+      }}
+    >
+      <label className="prog-field">
+        <span>Goal</span>
+        <input inputMode="decimal" value={goal} maxLength={20} onChange={(e) => setGoal(e.target.value)} />
+      </label>
+      <label className="prog-field">
+        <span>Raised</span>
+        <input
+          inputMode="decimal"
+          value={raised}
+          maxLength={20}
+          onChange={(e) => setRaised(e.target.value)}
+        />
+      </label>
+      <label className="prog-field">
+        <span>Before numbers</span>
+        <input value={prefix} maxLength={8} onChange={(e) => setPrefix(e.target.value)} />
+      </label>
+      <span className="muted small" role="status">
+        {why || 'A progress chart: change Goal and Raised later with Edit data.'}
+      </span>
+      <button type="submit" className="small primary" disabled={!!why}>
+        Insert progress
+      </button>
+    </form>
+  );
+}
+
 /** The Chart insert gallery: one tile a kind; a tap or Enter inserts (closes after one insert, P3). */
-export function ChartGallery({ theme, colours, onInsert }: GalleryProps) {
+export function ChartGallery({ theme, colours, onInsert, tools }: GalleryProps) {
   const [at, setAt] = useState(0);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const done = useRef(false);
+  // 0.18 ET7 (`PROGRESS_CHART_ONLY_ON`): the Progress tile asks Goal / Raised / Prefix first.
+  const [asking, setAsking] = useState(false);
+  if (asking)
+    return (
+      <ProgressForm
+        onInsert={(f) => {
+          if (done.current) return;
+          done.current = true;
+          const c = colours ? { fill: colours.fill, ink: colours.ink } : DEFAULT_COLOURS;
+          onInsert([
+            newChart('progress', c, theme.textBoxDefaults.fontFamily || theme.text.fontFamily, {
+              ...f,
+              // Over a picture or video, a shadow (only where this build draws a chart's shadow).
+              ...(PROGRESS_LOOK_ON && colours?.shadow ? { shadow: colours.shadow } : {}),
+            }),
+          ]);
+        }}
+      />
+    );
   const insert = (kind: ChartKind) => {
+    if (kind === 'progress' && tools?.progressChartOnly) {
+      setAsking(true);
+      return;
+    }
     if (done.current) return;
     done.current = true;
     const c = colours ? { fill: colours.fill, ink: colours.ink } : DEFAULT_COLOURS;
