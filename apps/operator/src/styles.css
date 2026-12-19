@@ -4682,3 +4682,63 @@ tr.rev-row-selected td {
     gap: 8px 12px;
   }
 }
+
+/* ── ed1 EO: the options panel (OPTIONS_PANEL_ON): quick row, foldable groups with summaries ─────────────── */
+.options-panel .quick-row {
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.fold-group {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+  position: relative;
+}
+.fold-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  color: var(--fg);
+  cursor: pointer;
+}
+.fold-title {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.fold-summary {
+  color: var(--fg2);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+.fold-action {
+  display: flex;
+  justify-content: flex-end;
+  margin: -2px 0 4px;
+}
+.fold-body {
+  gap: 10px;
+  padding: 4px 0 6px;
+}
+.slider-num input[type="range"] {
+  min-width: 60px;
+}
+@media (pointer: coarse) {
+  .fold-head {
+    min-height: 44px;
+  }
+  .slider-num input[type="range"] {
+    min-height: 44px;
+  }
+}

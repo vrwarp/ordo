@@ -34,6 +34,7 @@ import {
 import { setEditorUi, useEditor } from './editorStore.ts';
 import { useEditorOptions, useEditorTools } from './editorTools.ts';
 import { ShadowAngleControls } from './ShadowAngle.tsx';
+import { openPanelSection } from './panelFolds.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
 import { createSliderWriter } from './sliderWriter.ts';
@@ -549,6 +550,8 @@ export const effectsSectionId = (o: SlideObject): string | undefined => {
 /** Open the Object panel at the object's Effects section (the bar's "More effects…"). */
 function openEffectsSection(o: SlideObject): void {
   setEditorUi({ drawerOpen: true, tab: 'object' });
+  // ed1 EO-2: the options panel's Look group holds the Effects (unused with OPTIONS_PANEL_ON off).
+  openPanelSection(o.id, 'look');
   const id = effectsSectionId(o);
   if (!id || typeof requestAnimationFrame !== 'function') return;
   requestAnimationFrame(() =>

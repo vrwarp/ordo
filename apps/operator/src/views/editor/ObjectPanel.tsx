@@ -33,11 +33,13 @@ import {
   shapeName,
 } from './ObjectShapeFields.tsx';
 import {
+  groupedSectionsFor,
   OBJECT_SECTION_ORDER,
   type ObjectSection,
   type ObjectSectionContext,
   objectSectionsFor,
 } from './objectSections.ts';
+import { GroupedPanel } from './PanelFrame.tsx';
 import { getSlide, markOverride, updateObject, updateSlide } from './ops.ts';
 import { groupBox, isLocked } from './ops/group.ts';
 import type { TextRange } from './ops/text.ts';
@@ -45,6 +47,7 @@ import { ParagraphStrip } from './ParagraphStrip.tsx';
 import { RasterPictureNote } from './RasterPictureNote.tsx';
 import { type AlignTo, alignedBox, nearBox, placementArea, presetIn } from './placement.ts';
 import { fitMessage } from './textFit.ts';
+import { bendName } from './bends.ts';
 import { FlipButtons, ShapeGeometryEditor, TextLookSection } from './editorParts.tsx';
 import { UnifiedTypography } from './UnifiedTypography.tsx';
 import { WholeNote } from './WholeNote.tsx';
@@ -127,6 +130,14 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     marks,
     set,
   };
+  // ed1 EO-2: the options panel (four foldable groups) with OPTIONS_PANEL_ON.
+  if (tools.options?.panel)
+    return (
+      <GroupedPanel
+        ctx={ctx}
+        groups={groupedSectionsFor(o, [...BUILTIN_SECTIONS, ...PANEL_SECTIONS], tools)}
+      />
+    );
   return (
     <div className="col" style={{ gap: 10 }}>
       {objectSectionsFor(o, BUILTIN_SECTIONS, tools).map((s) =>
@@ -434,7 +445,8 @@ function BoxSection(ctx: ObjectSectionContext) {
         o={o}
         readOnly={liveLocked}
         onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
-        rotationSlider={options.sliders ? <RotationField {...ctx} /> : undefined}
+        rotationSlider={options.sliders && !options.panel ? <RotationField {...ctx} /> : undefined}
+        noRotation={options.panel}
       />
       {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
       {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
@@ -482,7 +494,8 @@ export function OpacityField({ o, slideId, readOnly, set }: ObjectSectionContext
 
 function OpacitySection(ctx: ObjectSectionContext) {
   const { o, readOnly, set } = ctx;
-  if (useEditorOptions().sliders) return <OpacityField {...ctx} />;
+  const opts = useEditorOptions();
+  if (opts.sliders || opts.panel) return <OpacityField {...ctx} />;
   return (
     <NumberField
       label="Opacity"
@@ -750,18 +763,64 @@ const O = OBJECT_SECTION_ORDER;
 
 /** The panel's own sections, in today's order; M9's are added by objectSections.ts. */
 export const BUILTIN_SECTIONS: readonly ObjectSection[] = [
-  { id: 'heading', order: O.heading, applies: any, Component: HeadingSection },
-  { id: 'notes', order: O.notes, applies: any, Component: NotesSection },
-  { id: 'text', order: O.text, applies: isText, Component: TextSection },
-  { id: 'placement', order: O.placement, applies: isText, Component: PlacementSection },
-  { id: 'box', order: O.box, applies: any, Component: BoxSection },
-  { id: 'opacity', order: O.opacity, applies: any, Component: OpacitySection },
-  { id: 'textStyle', order: O.textStyle, applies: isText, Component: TextStyleSection },
-  { id: 'picture', order: O.picture, applies: isImage, Component: PictureSection },
-  { id: 'video', order: O.video, applies: isImage, Component: VideoSection },
-  { id: 'slideOps', order: O.slideOps, applies: any, Component: SlideOpsSection },
-  { id: 'shape', order: O.shape, applies: isShape, Component: ShapeSection },
+  { id: 'heading', order: O.heading, applies: any, Component: HeadingSection, group: 'frame' },
+  { id: 'notes', order: O.notes, applies: any, Component: NotesSection, group: 'frame' },
+  { id: 'text', order: O.text, applies: isText, Component: TextSection, group: 'content' },
+  { id: 'placement', order: O.placement, applies: isText, Component: PlacementSection, group: 'arrange' },
+  { id: 'box', order: O.box, applies: any, Component: BoxSection, group: 'arrange', summary: boxSummary },
+  { id: 'opacity', order: O.opacity, applies: any, Component: OpacitySection, group: 'quick' },
+  {
+    id: 'textStyle',
+    order: O.textStyle,
+    applies: isText,
+    Component: TextStyleSection,
+    group: 'look',
+    summary: textLookSummary,
+  },
+  { id: 'picture', order: O.picture, applies: isImage, Component: PictureSection, group: 'content' },
+  { id: 'video', order: O.video, applies: isImage, Component: VideoSection, group: 'content' },
+  { id: 'slideOps', order: O.slideOps, applies: any, Component: SlideOpsSection, group: 'advanced' },
+  { id: 'shape', order: O.shape, applies: isShape, Component: ShapeSection, group: 'content' },
 ];
+
+/**
+ * ed1 EO-2: the options panel's own sections (only with `OPTIONS_PANEL_ON`): the quick row's Rotation (not on a
+ * locked object).
+ */
+export const PANEL_SECTIONS: readonly ObjectSection[] = [
+  {
+    id: 'rotation',
+    order: O.box + 50,
+    applies: (o) => !isLocked(o),
+    when: (t) => !!t.options?.panel,
+    Component: RotationField,
+    group: 'quick',
+  },
+];
+
+/** ed1 EO-2: the Arrange group's non-default values. */
+function boxSummary(o: SlideObject): string[] {
+  const out: string[] = [];
+  const r = o.box.rotation ?? 0;
+  if (r) out.push(`Rotated ${Math.round(r)}°`);
+  const f = o as { flipH?: boolean; flipV?: boolean };
+  if (f.flipH || f.flipV) out.push('Flipped');
+  return out;
+}
+
+/** ed1 EO-2: a text box's Look values that are not plain text. */
+export function textLookSummary(o: SlideObject): string[] {
+  if (o.type !== 'text') return [];
+  const s = o.style;
+  const out: string[] = [];
+  if (s.outline) out.push('Outline');
+  if (s.shadow) out.push('Shadow');
+  if (s.glow) out.push(`Glow ${Math.round(s.glow.radius)} px`);
+  if (s.fill) out.push('Box');
+  if (s.paint) out.push('Gradient');
+  if (o.warp?.preset) out.push(`Bend: ${bendName(o.warp.preset)}`);
+  return out;
+}
 
 /**
  * A panel section as a fieldset, so a locked object (or the live lock) disables every field in it at once;

@@ -442,3 +442,21 @@ export function inNodeFrame<T extends SlideObject>(o: T): T {
   framed.set(o, out);
   return out;
 }
+
+/** ed1 EO-2: the effects an object has, in words, for the Look group's header ("Shadow", "Glow 18 px"). */
+export function effectsSummary(o: SlideObject): string[] {
+  const x = o as {
+    shadow?: unknown;
+    glow?: { radius: number };
+    softEdge?: number;
+    reflection?: unknown;
+    innerShadow?: unknown;
+  };
+  const out: string[] = [];
+  if (x.shadow) out.push('Shadow');
+  if (x.glow) out.push(`Glow ${Math.round(x.glow.radius)} px`);
+  if (x.softEdge && x.softEdge > 0) out.push('Soft edges');
+  if (x.reflection) out.push('Reflection');
+  if (x.innerShadow) out.push('Inner shadow');
+  return out;
+}

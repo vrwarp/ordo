@@ -24,6 +24,7 @@ import { getSlide } from './ops.ts';
 import { stopInlineEditing, useEditor } from './editorStore.ts';
 import { useEditorOptions, useEditorTools } from './editorTools.ts';
 import { ShadowAngleControls } from './ShadowAngle.tsx';
+import { openPanelSection } from './panelFolds.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import { gestureKey } from './history.ts';
@@ -67,6 +68,8 @@ import {
 
 export const useBendUi = create<{ allFor?: string }>(() => ({}));
 export function requestAllBends(objectId: string | undefined): void {
+  // ed1 EO-2: the options panel's Look group holds the Bend row (unused with OPTIONS_PANEL_ON off).
+  if (objectId) openPanelSection(objectId, 'look');
   useBendUi.setState({ allFor: objectId });
 }
 

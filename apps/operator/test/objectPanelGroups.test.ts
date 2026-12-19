@@ -1,0 +1,188 @@
+/**
+ * ed1 EO-2a (`OPTIONS_PANEL_ON`): the Object panel as a heading, notes, the quick row (Rotation | Opacity) and four
+ * foldable groups Content / Look / Arrange / Advanced, each header with a one-line summary of the non-default
+ * values inside it; a group with nothing applicable is not rendered; Content opens by default, the others open
+ * themselves when their summary is non-empty on first selection, and the user's open/close wins after that (per
+ * object, for the session). With the switch off the panel is 0.15.0's (test/ObjectPanel.test.ts digests).
+ * Red first.
+ */
+import { Presentation, type SlideObject } from '@ordo/domain';
+import { m9Table } from '@ordo/domain/m9.test-util.ts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useLibrary } from '../src/state/library.ts';
+import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
+import { BUILTIN_SECTIONS, ObjectPanel, PANEL_SECTIONS } from '../src/views/editor/ObjectPanel.tsx';
+import { GROUP_ORDER, groupedSectionsFor, groupSummary } from '../src/views/editor/objectSections.ts';
+import { foldOpen, resetPanelFolds, setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
+
+const white = { r: 255, g: 255, b: 255, a: 1 };
+const red = { r: 200, g: 40, b: 40, a: 1 };
+const black = { r: 0, g: 0, b: 0, a: 0.5 };
+const B = (x = 0) => ({ x, y: 0, w: 400, h: 300, rotation: 0 });
+
+const OBJECTS: SlideObject[] = [
+  {
+    id: 'text',
+    type: 'text',
+    box: B(),
+    text: 'Hi',
+    style: { fontFamily: 'Inter', fontSizePx: 72, color: white } as never,
+    opacity: 1,
+  } as SlideObject,
+  {
+    id: 'photo',
+    type: 'image',
+    box: B(),
+    mediaId: 'm1',
+    fit: 'cover',
+    opacity: 1,
+    radius: 0,
+  } as SlideObject,
+  {
+    id: 'shadowed',
+    type: 'image',
+    box: B(),
+    mediaId: 'm1',
+    fit: 'cover',
+    opacity: 1,
+    radius: 0,
+    shadow: { dx: 3, dy: 3, blur: 6, color: black },
+  } as SlideObject,
+  {
+    id: 'clip',
+    type: 'image',
+    box: B(),
+    mediaId: 'm1',
+    fit: 'contain',
+    opacity: 1,
+    radius: 0,
+    play: { mediaId: 'v1', start: 'auto', loop: false, onEnd: 'hold' },
+  } as SlideObject,
+  { id: 'rect', type: 'shape', box: B(), shape: 'rect', fill: red, opacity: 1, radius: 0 } as SlideObject,
+  {
+    id: 'line',
+    type: 'shape',
+    box: { x: 0, y: 0, w: 600, h: 0, rotation: 0 },
+    shape: 'line',
+    stroke: { width: 2, color: white },
+    opacity: 1,
+    radius: 0,
+  } as SlideObject,
+  {
+    id: 'table',
+    type: 'shape',
+    box: B(),
+    shape: 'rect',
+    opacity: 1,
+    radius: 0,
+    table: m9Table(),
+  } as SlideObject,
+  {
+    id: 'locked',
+    type: 'shape',
+    box: B(),
+    shape: 'rect',
+    fill: red,
+    opacity: 1,
+    radius: 0,
+    locked: true,
+  } as SlideObject,
+];
+
+const deck = Presentation.parse({
+  id: 'deck',
+  title: 'Deck',
+  kind: 'slides',
+  sections: [{ id: 'sec', label: 'Main', short: 'M', slides: [{ id: 'sl', objects: OBJECTS }] }],
+});
+
+function seed<T extends object>(
+  store: { getInitialState: () => T; setState: (p: Partial<T>) => void },
+  p: Partial<T>,
+) {
+  Object.assign(store.getInitialState(), p);
+  store.setState(p);
+}
+
+const ON = toolsOf({
+  insert: true,
+  wordart: true,
+  shapes: true,
+  effects: true,
+  options: { panel: true, sliders: true },
+});
+const objs = () => useEditor.getState().draft!.sections[0]!.slides[0]!.objects;
+const obj = (id: string) => objs().find((o) => o.id === id)!;
+const panel = (o: SlideObject) =>
+  renderToStaticMarkup(
+    createElement(
+      EditorToolsContext.Provider,
+      { value: ON },
+      createElement(ObjectPanel, { o, readOnly: false }),
+    ),
+  );
+const ALL = [...BUILTIN_SECTIONS, ...PANEL_SECTIONS];
+
+describe('the options panel frame (EO-2a)', () => {
+  beforeEach(() => {
+    openPresentation(deck);
+    seed(useEditor, { draft: useEditor.getState().draft!, slideId: 'sl', objectId: undefined });
+    seed(useLibrary, {
+      data: {
+        ...useLibrary.getState().data,
+        media: [
+          { id: 'm1', name: 'Sunrise.jpg', kind: 'image', hash: 'h1', width: 1600, height: 900 } as never,
+        ],
+      },
+    });
+    resetPanelFolds();
+  });
+
+  it('groups render in the order Content, Look, Arrange, Advanced; each section in exactly one group', () => {
+    for (const o of objs()) {
+      const h = panel(o);
+      const groups = [...h.matchAll(/data-fold-group="([a-z]+)"/g)].map((m) => m[1]!);
+      expect(groups, o.id).toEqual(GROUP_ORDER.filter((g) => groups.includes(g)));
+      expect(groups.length, o.id).toBeGreaterThan(0);
+      const g = groupedSectionsFor(o, ALL, ON);
+      const ids = [...g.frame, ...g.quick, ...GROUP_ORDER.flatMap((k) => g[k])].map((s) => s.id);
+      expect(new Set(ids).size, o.id).toBe(ids.length);
+      // The quick row and the heading come before the first group.
+      expect(h.indexOf('data-quick-row')).toBeLessThan(h.indexOf('data-fold-group'));
+    }
+  });
+
+  it('a group with nothing applicable is not rendered (a video has no Look effects)', () => {
+    const g = groupedSectionsFor(obj('clip'), ALL, ON);
+    expect(g.look.map((s) => s.id)).not.toContain('picture-effects');
+  });
+
+  it('summaries list exactly the non-default values', () => {
+    const look = (id: string) => groupSummary(groupedSectionsFor(obj(id), ALL, ON).look, obj(id));
+    expect(look('rect')).toEqual([]);
+    expect(look('shadowed')).toEqual(['Shadow']);
+    const h = panel(obj('shadowed'));
+    expect(h).toMatch(/data-fold-group="look"[^]*?Shadow/);
+  });
+
+  it('Content opens by default; another group opens itself once when its summary is non-empty; the user’s choice wins', () => {
+    expect(foldOpen('a', 'content', [])).toBe(true);
+    expect(foldOpen('a', 'look', [])).toBe(false);
+    expect(foldOpen('b', 'look', ['Shadow'])).toBe(true);
+    setFoldOpen('b', 'look', false);
+    expect(foldOpen('b', 'look', ['Shadow'])).toBe(false);
+    // The first-selection value is remembered: a summary emptied later keeps the group as it opened.
+    expect(foldOpen('c', 'look', ['Shadow'])).toBe(true);
+    expect(foldOpen('c', 'look', [])).toBe(true);
+    expect(usePanelFolds.getState().folds.c?.look).toBe(true);
+  });
+
+  it('the open state shows in the markup: aria-expanded on the header', () => {
+    const h = panel(obj('shadowed'));
+    expect(h).toMatch(/data-fold-group="look"[^>]*>\s*<button[^>]*aria-expanded="true"/);
+    expect(h).toMatch(/data-fold-group="arrange"[^>]*>\s*<button[^>]*aria-expanded="false"/);
+  });
+});
