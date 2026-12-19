@@ -743,6 +743,7 @@ compares on and off without a second build.
 | `VENUE_POLL_BACKOFF_ON` | operator `lib/venueLive.ts`                                         | RB    | on    | the venue summary polled every 8 s, also while unreachable           |
 | `LIVE_STALE_MARK_ON`    | operator `lib/venueLive.ts` (`views/Nav.tsx` chip)                  | RB    | on    | no stale mark on the iPad's Live now chip                            |
 | `CUES_IN_WORKER_ON`     | hub `golive-worker.ts`                                              | RB    | on    | the cue list serialised and hashed on the live loop                  |
+| `HELLO_PACING_ON`       | hub `hello-pacing.ts` (`ws.ts`)                                     | RB    | on    | every hello's state sent in its own turn                             |
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 
