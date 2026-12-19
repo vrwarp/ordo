@@ -286,6 +286,11 @@ export type DrawingSwitches = {
    * Absent: a CPU-backed context when `STANDIN_CPU_CANVAS_ON` is on (apps/output standin-canvas.ts).
    */
   standin?: 'gpu';
+  /**
+   * 'whole' (`?jump=whole`, d/svc item 4b): a GO to a cold cue draws once, whole, as 0.15.0. Absent: a stand-in first
+   * when `JUMP_STANDIN_ON` is on (apps/output jump-standin.ts).
+   */
+  jump?: 'whole';
 };
 
 /**

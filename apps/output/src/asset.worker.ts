@@ -99,6 +99,7 @@ import {
   SLICE_CAP_MS,
   unhandled,
 } from './picture-contract.ts';
+import { jumpFullCopy, jumpStandIn } from './jump-standin.ts';
 import { standInContext } from './standin-canvas.ts';
 import {
   type CompositeResult,
@@ -2169,10 +2170,46 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
   let standInHold: UnitHold | undefined;
   /** Track G: a GO or a rush came after the stand-in was sent: it is the job's content, nothing more is drawn. */
   let standInFinal = false;
+  /** d/svc 4b: a jump's stand-in was sent: the full copy follows as a refresh that fades in (`jumpFullCopy`). */
+  let jumped = false;
   try {
     let draw: () => Drawn;
     if (job.kind === 'slide') {
       const sj = job;
+      // d/svc 4b (`JUMP_STANDIN_ON`, `?jump=whole` off): a GO to a cold cue sends its text and colours first, in one
+      // slice with no picture read, as the live content; its full copy below fades in over it.
+      if (
+        jumpStandIn(
+          {
+            kind: 'slide',
+            role,
+            refresh: !!sj.refresh,
+            composite: compositeOf.has(sj),
+            fallback: fallbackIds.has(sj),
+            cold: true,
+          },
+          drawing,
+        ) &&
+        (await steps.slice(() => coldArm(sj, scale), 'jump-check'))
+      ) {
+        await steps.slice(
+          () =>
+            inDrawTurn(() => {
+              const { slide, empty } = standInSlide(sj.slide);
+              if (empty) return 0;
+              const opts = { isSong: sj.isSong, presentationKind: sj.presentationKind };
+              const reach = slideReach(measure(), slide, { scale, look: sj.look, ...opts });
+              const d: Drawn = {
+                main: sprite(reach, scale, out, (c) =>
+                  rasterSlide(c, slide, sj.look, scale, NO_IMAGES, opts),
+                ),
+              };
+              jumped = true;
+              return deliver(sj, d, t0, 'live');
+            }),
+          'jump-standin',
+        );
+      }
       if (armStandIn(sj, role) && (await steps.slice(() => coldArm(sj, scale), 'arm-check'))) {
         const p = await slidePass(sj, steps, out, scale, { stop: () => true, area: false, live: true });
         standInHold = p.units;
@@ -2311,7 +2348,7 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
               made = effectsMade(before, effectWork(), scale);
               release?.();
               release = undefined;
-              const sent = deliver(job, d, t0, contentRole(job, role));
+              const sent = deliver(jumped ? jumpFullCopy(job) : job, d, t0, contentRole(job, role));
               // Taken (the content's bitmap holds its pixels): the job's transient pictures are let go in this turn.
               holder?.close();
               if (turnAt) {
@@ -2812,6 +2849,7 @@ function applyDrawing(d: DrawingSwitches): void {
     ...(d.frame === 'off' ? { frame: 'off' as const } : {}),
     ...(d.arm === 'wait' ? { arm: 'wait' as const } : {}),
     ...(d.standin === 'gpu' ? { standin: 'gpu' as const } : {}),
+    ...(d.jump === 'whole' ? { jump: 'whole' as const } : {}),
     ...(typeof d.unitTurnMs === 'number' && d.unitTurnMs > 0
       ? { unitTurnMs: Math.min(d.unitTurnMs, 5000) }
       : {}),

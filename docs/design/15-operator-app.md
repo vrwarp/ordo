@@ -736,6 +736,7 @@ compares on and off without a second build.
 | switch                  | where                                     | track | value | off (0.15.0)                                              |
 | ----------------------- | ----------------------------------------- | ----- | ----- | --------------------------------------------------------- |
 | `STANDIN_CPU_CANVAS_ON` | output `standin-canvas.ts` (asset worker) | SS    | on    | the stand-in on a GPU-backed canvas (also `?standin=gpu`) |
+| `JUMP_STANDIN_ON`       | output `jump-standin.ts` (asset worker)   | SS    | on    | a GO to a cold cue draws once, whole (also `?jump=whole`) |
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 

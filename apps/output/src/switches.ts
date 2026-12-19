@@ -18,6 +18,8 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  *   the GOed slide's late parts in at once; any other value is refused (and named in the console);
  * - `?standin=gpu` (d/svc item 3, `STANDIN_CPU_CANVAS_ON`): the stand-in's own canvas keeps 0.15.0's plain
  *   (GPU-backed) context; any other value is refused (and named in the console);
+ * - `?jump=whole` (d/svc item 4b, `JUMP_STANDIN_ON`): a GO to a cold cue draws once, whole, as 0.15.0 (no stand-in
+ *   first); any other value is refused (and named in the console);
  * - test mode only, `?unitTurnMs=N`: each turn of unit making is followed by an N ms wait (1-5000), so the e2e
  *   can make units slow; refused (and said in the console) outside test mode;
  * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
@@ -93,6 +95,9 @@ export function outputSwitches(
   const standin = q.get('standin');
   if (standin === 'gpu') drawing.standin = 'gpu';
   else if (standin !== null) refusedValues.push(`standin=${standin.slice(0, 32)}`);
+  const jump = q.get('jump');
+  if (jump === 'whole') drawing.jump = 'whole';
+  else if (jump !== null) refusedValues.push(`jump=${jump.slice(0, 32)}`);
   const turn = q.get('unitTurnMs');
   if (turn !== null) {
     if (!testMode) refused.push('unitTurnMs');
