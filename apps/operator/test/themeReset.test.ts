@@ -70,3 +70,42 @@ describe('Reset to theme per group (EO-4)', () => {
     expect(lyric(s).style.glow).toEqual(glow);
   });
 });
+
+describe('the Reset to theme button (EO-4 UI)', () => {
+  it('a themed lyric box shows Reset on the groups holding an override only; off, none', async () => {
+    const { Presentation } = await import('@ordo/domain');
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { openPresentation, useEditor } = await import('../src/views/editor/editorStore.ts');
+    const { EditorToolsContext, toolsOf } = await import('../src/views/editor/editorTools.ts');
+    const { ObjectPanel } = await import('../src/views/editor/ObjectPanel.tsx');
+    const s = slide();
+    openPresentation(
+      Presentation.parse({
+        id: 'song',
+        title: 'Song',
+        kind: 'song',
+        themeId: DEFAULT_THEME.id,
+        sections: [{ id: 'v1', label: 'Verse 1', short: 'V1', slides: [s] }],
+      }),
+    );
+    const st = useEditor.getState();
+    Object.assign(useEditor.getInitialState(), { draft: st.draft, slideId: 's1', objectId: 'l' });
+    useEditor.setState({ slideId: 's1', objectId: 'l' });
+    const o = st.draft!.sections[0]!.slides[0]!.objects[0]!;
+    const render = (themeReset: boolean) =>
+      renderToStaticMarkup(
+        createElement(
+          EditorToolsContext.Provider,
+          { value: toolsOf({ options: { panel: true, themeReset } }) },
+          createElement(ObjectPanel, { o, readOnly: false }),
+        ),
+      );
+    const on = render(true);
+    expect(on).toContain('data-theme-reset="content"');
+    expect(on).toContain('data-theme-reset="look"');
+    expect(on).toContain('data-theme-reset="arrange"');
+    expect(on).not.toContain('data-theme-reset="advanced"');
+    expect(render(false)).not.toContain('data-theme-reset');
+  });
+});
