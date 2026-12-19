@@ -2,7 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { type IncomingMessage, type Server, createServer, request as httpRequest } from 'node:http';
 import { type Socket, connect } from 'node:net';
 import { inflateSync } from 'node:zlib';
-import { type APIRequestContext, type BrowserContext, type Page, expect, test } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  chromium,
+  expect,
+  test,
+} from '@playwright/test';
+import { webgpuLaunch } from './chromiumargs.ts';
 import { SONG, fixtures, testPixelCue, uploadMedia, waitCacheReady } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { expectCue, go, hubApi, hubLive, launchOutputs, login } from './linkhelpers.ts';
@@ -874,6 +882,105 @@ test('a slide image withheld until after GO is drawn in once its file arrives', 
     await neverBlack(o, 500);
   } finally {
     await proxy.stop();
+    hub.kill();
+  }
+});
+
+/**
+ * d/svc item 8a (design/23 "Not covered end to end"): the output's storage quota is full (CDP
+ * `Storage.overrideQuotaForOrigin` on the output's origin, before it fills its cache). The screen never goes black,
+ * the window's health says the storage is full, and GOs still flip (slides drawn live from what streams).
+ */
+test('a full storage quota on an output: never black, the window says storage full, GO still flips', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const port = portOf('chaos-output', 6);
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const a = await hubApi(port);
+    const fx = fixtures();
+    const bg = await uploadMedia(a, fx.png, 'image/png', true);
+    const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    const full = await (await a.get(`presentations/${song.id}`)).json();
+    expect(
+      (await a.put(`presentations/${song.id}`, { data: { ...full, backgroundMediaId: bg.id } })).ok(),
+    ).toBe(true);
+    await oneOutput(a);
+    await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: song.id }]);
+    await login(page, `http://op.localhost:${port}`);
+    const [out] = await launchOutputs(page, context, 1);
+    const o = out!;
+    // A quota of 1 KiB on the output's origin before it reloads with the chaos hooks: no file fits.
+    const cdp = await context.newCDPSession(o);
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(o.url()).origin, quotaSize: 1024 });
+    await o.goto(`${o.url()}&test=1&renderer=2d`);
+    await expect
+      .poll(
+        async () => (await o.evaluate(() => (window as unknown as Ordo).__ordo.telemetry())).error ?? '',
+        {
+          timeout: 60_000,
+        },
+      )
+      .toMatch(/storage full/);
+    await go(page);
+    await expectCue([o], 0, 30_000);
+    await neverBlack(o, 1500);
+    await go(page);
+    await expectCue([o], 1, 30_000);
+    await neverBlack(o, 1500);
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(o.url()).origin });
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * d/svc item 8b: the GPU process crashes mid-service (CDP `Browser.crashGpuProcess`) under a WebGPU Audience window,
+ * in a browser of its own (with the GL switches kept, `webgpuLaunch`): the held cue stays on screen, the window counts
+ * the lost device and rebuilds it (or falls back to Canvas 2D after three losses in a minute, ADR 0013), and the next
+ * GO flips.
+ */
+test('a GPU process crash mid-service: the cue holds, the loss is counted, the next GO flips', async () => {
+  test.setTimeout(240_000);
+  const port = portOf('chaos-output', 7);
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  const browser = await chromium.launch(webgpuLaunch());
+  try {
+    const a = await hubApi(port);
+    const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    await oneOutput(a);
+    await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: song.id }]);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await login(page, `http://op.localhost:${port}`);
+    const [out] = await launchOutputs(page, context, 1);
+    const o = out!;
+    await o.goto(`${o.url()}&test=1&renderer=webgpu`);
+    await waitCacheReady(o);
+    await go(page);
+    await expectCue([o], 0);
+    const tel = () =>
+      o.evaluate(
+        () => (window as unknown as Ordo).__ordo.telemetry() as { gpuLost?: number; compositor?: string },
+      );
+    await expect.poll(async () => (await tel()).compositor, { timeout: 20_000 }).toBe('webgpu');
+    const bs = await browser.newBrowserCDPSession();
+    await bs.send('Browser.crashGpuProcess' as never).catch(() => undefined);
+    await neverBlack(o, 2000);
+    await expect.poll(async () => (await tel()).gpuLost ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+    await expectCue([o], 0);
+    await go(page);
+    await expectCue([o], 1, 30_000);
+    await neverBlack(o, 1000);
+    const end = await tel();
+    console.log(`after the GPU crash: compositor ${end.compositor}, gpuLost ${end.gpuLost}`);
+    expect(['webgpu', '2d']).toContain(end.compositor);
+  } finally {
+    await browser.close();
     hub.kill();
   }
 });

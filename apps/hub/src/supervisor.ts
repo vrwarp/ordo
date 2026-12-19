@@ -52,6 +52,16 @@ export const SHUTDOWN_MS = 5000;
 /** No heartbeat for this long: the child is killed and restarted. The library may run long synchronous SQLite work (VACUUM INTO). */
 export const STALL_MS: Record<ChildName, number> = { live: 5000, library: 60_000 };
 /**
+ * d/svc item 8d: the library's stall watchdog shortened by `ORDO_STALL_LIBRARY_MS` (the chaos e2e's hub; a config knob,
+ * not a bound: unset, `STALL_MS` holds). A whole number of ms from 1,000 to 600,000; anything else is ignored.
+ */
+export function stallOverrides(env: Record<string, string | undefined>): Partial<Record<ChildName, number>> {
+  const v = env.ORDO_STALL_LIBRARY_MS;
+  if (v === undefined || !/^\d+$/.test(v)) return {};
+  const ms = Number(v);
+  return ms >= 1000 && ms <= 600_000 ? { library: ms } : {};
+}
+/**
  * Until a child is ready, silence is allowed this long instead: a cold boot on a slow NAS (loading the
  * bundle, opening and migrating SQLite) can take seconds before the first heartbeat, and killing it as
  * stalled would only burn the restart budget.

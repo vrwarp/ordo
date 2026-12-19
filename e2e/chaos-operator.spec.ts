@@ -1121,3 +1121,66 @@ for (const variant of ['silent hub', 'core killed after the hand-back'] as const
     }
   });
 }
+
+/**
+ * d/svc item 8c (design/23 "Not covered end to end"): the operator's IndexedDB is slow (every database open answers
+ * 1.5 s late; an init script, test-only), then failing (every open errors). The operator still opens, GO reaches the
+ * hub and the screen, and no command is lost.
+ */
+for (const [i, mode] of [
+  [7, 'slow'],
+  [8, 'failing'],
+] as const)
+  test(`${mode} IndexedDB on the operator: it opens, GO works and no command is lost`, async ({
+    context,
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const PORT = portOf('chaos-operator', i);
+    const hub = HubProcess.fresh(PORT);
+    await hub.start();
+    try {
+      const a = await hubApi(PORT);
+      await pictureService(a, 1);
+      await page.addInitScript((m) => {
+        const open = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (this: IDBFactory, ...args: Parameters<IDBFactory['open']>) {
+          if (m === 'failing') throw new DOMException('test: IndexedDB unavailable', 'UnknownError');
+          const req = open.apply(this, args);
+          // Hold the success back 1.5 s: listeners added now or later see it then.
+          const add = req.addEventListener.bind(req);
+          let onsuccess: ((e: Event) => void) | null = null;
+          Object.defineProperty(req, 'onsuccess', {
+            get: () => onsuccess,
+            set: (fn) => {
+              onsuccess = fn;
+            },
+          });
+          add('success', (e: Event) => {
+            e.stopImmediatePropagation();
+            setTimeout(() => {
+              onsuccess?.call(req, e);
+              req.dispatchEvent(new Event('ordo-late-success'));
+            }, 1500);
+          });
+          req.addEventListener = ((type: string, fn: EventListener, o?: unknown) =>
+            add(type === 'success' ? 'ordo-late-success' : type, fn, o as AddEventListenerOptions)) as never;
+          return req;
+        };
+      }, mode);
+      await testMode(page);
+      await login(page, opUrl(PORT));
+      const o = await launchWatchedOutput(page, context);
+      await go(page);
+      await expectCue([o], 0, 30_000);
+      await expect.poll(() => hubLive(a), { timeout: 15_000 }).toBe(0);
+      await go(page);
+      await go(page);
+      await expectCue([o], 2, 30_000);
+      await expect.poll(() => hubLive(a), { timeout: 15_000 }).toBe(2);
+      // Nothing waits in the outbox.
+      await expect.poll(async () => (await opLive(page)).unacknowledged, { timeout: 10_000 }).toBe(0);
+    } finally {
+      hub.kill();
+    }
+  });
