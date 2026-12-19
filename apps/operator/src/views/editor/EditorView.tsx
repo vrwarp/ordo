@@ -100,6 +100,7 @@ import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
 import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts';
 import type { EditorOptions } from './editorOptions.ts';
+import { PaintTabsContext } from '../../components/ColorPicker.tsx';
 import { InsertIsland, InsertReason } from './InsertIsland.tsx';
 import { InsertPanel } from './InsertPanel.tsx';
 import { InsertPopover } from './InsertPopover.tsx';
@@ -1860,7 +1861,9 @@ export function EditorView({
   );
   return (
     <EditorToolsContext.Provider value={tools}>
-      <DeckSwatchesSource.Provider value={swatchSource}>{page}</DeckSwatchesSource.Provider>
+      <PaintTabsContext.Provider value={!!tools.options?.paintTabs}>
+        <DeckSwatchesSource.Provider value={swatchSource}>{page}</DeckSwatchesSource.Provider>
+      </PaintTabsContext.Provider>
     </EditorToolsContext.Provider>
   );
 }

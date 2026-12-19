@@ -1,5 +1,5 @@
 import { type Gradient, hexToRgba, type Rgba, rgbaCss, rgbaHex } from '@ordo/domain';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   type ColorSwatch,
@@ -22,13 +22,13 @@ import {
   moveStop,
   type PaintMode,
   type PaintValue,
-  paintMode,
   removeStop,
   setStopColor,
   sortedGradient,
   sortStopsKeeping,
   switchPaintMode,
   syncHsv,
+  paintTabs,
 } from './paintStops.ts';
 
 export type { PaintMode, PaintValue } from './paintStops.ts';
@@ -71,6 +71,9 @@ export interface PaintPopoverProps {
  * edited kept active, a mode switch keeping `center` and `scaled`); the sliders follow the colour shown by
  * its value (`syncHsv`), so an unchanged colour never renders the popover again.
  */
+/** ed1 EO-9: the editor's `PAINT_TABS_ON` (EditorView provides it; absent: false, 0.15.0). */
+export const PaintTabsContext = createContext(false);
+
 export function PaintPopover({
   anchor,
   value,
@@ -91,7 +94,9 @@ export function PaintPopover({
   const swatches = useDeckSwatches(explicitSwatches);
   const recent = getRecentColors();
 
-  const currentMode: PaintMode = paintMode(value);
+  // ed1 EO-9 (PAINT_TABS_ON, through PaintTabsContext): Solid first, None last, a none value opens on Solid.
+  const tabs = paintTabs(modes, value, useContext(PaintTabsContext));
+  const currentMode: PaintMode = tabs.shown;
 
   const [activeStopIdx, setActiveStopIdx] = useState(0);
   const clampedStopIdx = value.kind === 'gradient' ? clampStop(value.gradient.stops, activeStopIdx) : 0;
@@ -264,7 +269,7 @@ export function PaintPopover({
       {/* Segmented Paint Mode Tabs (Solid | Linear | Radial) */}
       {modes.length > 1 && (
         <div className="paint-mode-tabs" role="tablist" aria-label="Paint mode">
-          {modes.map((m) => (
+          {tabs.order.map((m) => (
             <button
               key={m}
               type="button"

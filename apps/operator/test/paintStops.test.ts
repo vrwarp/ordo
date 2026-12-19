@@ -368,3 +368,32 @@ describe('paintStops: hostile values never throw and keep the schema', () => {
     );
   });
 });
+
+describe('ed1 EO-9 (PAINT_TABS_ON): solid first, gradients as tabs', () => {
+  it('a solid value opens on Solid; a gradient on its kind; None last; a none value opens on Solid', async () => {
+    const { paintTabs } = await import('../src/components/paintStops.ts');
+    const modes = ['none', 'solid', 'linear', 'radial'] as const;
+    const red = { r: 200, g: 0, b: 0, a: 1 };
+    expect(paintTabs(modes, { kind: 'solid', color: red }, true)).toEqual({
+      order: ['solid', 'linear', 'radial', 'none'],
+      shown: 'solid',
+    });
+    const g = {
+      kind: 'radial' as const,
+      stops: [
+        { at: 0, color: red },
+        { at: 1, color: red },
+      ],
+    };
+    expect(paintTabs(modes, { kind: 'gradient', gradient: g }, true).shown).toBe('radial');
+    expect(paintTabs(modes, { kind: 'none' }, true).shown).toBe('solid');
+    // Off: 0.15.0's order and the value's own tab.
+    expect(paintTabs(modes, { kind: 'none' }, false)).toEqual({ order: [...modes], shown: 'none' });
+  });
+  it('Solid to Linear keeps the colour as the first stop', async () => {
+    const { switchPaintMode: sw } = await import('../src/components/paintStops.ts');
+    const red = { r: 200, g: 0, b: 0, a: 1 };
+    const next = sw({ kind: 'solid', color: red }, 'linear', 0);
+    expect(next.value.kind === 'gradient' && next.value.gradient.stops[0]!.color).toEqual(red);
+  });
+});
