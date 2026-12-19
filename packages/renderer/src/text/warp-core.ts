@@ -100,8 +100,11 @@ type WarpPlan = {
    * device px each way, the pixel-centre convention) or 'inner' (the rows wholly inside the exact box).
    */
   lineBox?: 'exact' | 'raster' | 'half' | 'inner';
-  /** 0.16.0 BT2 (`WARP_BOX_ON`): the Boxed look's box once measured (`warpedBox`); null when nothing maps. */
-  box?: PaintPlan['box'];
+  /**
+   * 0.16.0 BT2 (`WARP_BOX_ON`): the Boxed look's box once measured (`warpedBox`), by device scale (its mask is read at
+   * that scale, review editor-6); null when nothing maps.
+   */
+  boxes?: Map<number, PaintPlan['box'] | null>;
 };
 
 /** A painter's plans and the plan of each run and rectangle it draws (one pair per painter: `makeWarpPainter`). */
@@ -854,7 +857,7 @@ const BOX_SAMPLES = 4;
  * itself not bent. The rectangle bounding every grapheme's ink box (its own measured ink, placed where the run draws it)
  * mapped through the warp: on a path, under the grapheme's own turned affine; elsewhere its edges sampled through the
  * mapping. Grown by the insets the flat box (`paintPlan`) was grown by, its radius and colour kept. Undefined when
- * nothing maps. Memoised on the warp plan.
+ * nothing maps. Memoised on the warp plan, by device scale.
  */
 function warpedBox(
   ctx: Ctx2D,
@@ -862,7 +865,13 @@ function warpedBox(
   flat: NonNullable<PaintPlan['box']>,
   l: RichLayout,
 ): PaintPlan['box'] | undefined {
-  if (wp.box !== undefined) return wp.box ?? undefined;
+  const scale = deviceScale(ctx);
+  // Review editor-6: by scale, so a draw at another scale (a thumbnail first) never sets a later draw's box.
+  const memo = wp.boxes?.get(scale);
+  if (memo !== undefined) return memo ?? undefined;
+  wp.boxes ??= new Map();
+  // A few scales an object draws at (the outputs', a thumbnail's, the editor's): the oldest goes first.
+  if (wp.boxes.size >= 4) wp.boxes.delete(wp.boxes.keys().next().value!);
   let x0 = Number.POSITIVE_INFINITY;
   let y0 = Number.POSITIVE_INFINITY;
   let x1 = Number.NEGATIVE_INFINITY;
@@ -874,7 +883,6 @@ function warpedBox(
     x1 = Math.max(x1, p.x);
     y1 = Math.max(y1, p.y);
   };
-  const scale = deviceScale(ctx);
   ctx.save();
   try {
     for (const g of wp.plan.glyphs) {
@@ -920,7 +928,7 @@ function warpedBox(
     ctx.restore();
   }
   if (!(x1 > x0) || !(y1 > y0)) {
-    wp.box = null;
+    wp.boxes.set(scale, null);
     return undefined;
   }
   // Where a canvas can be made, the glyphs' own ink: the fill pass drawn into a mask over the sampled region (grown by
@@ -940,7 +948,7 @@ function warpedBox(
     r: flat.x + flat.w - (ink.x + ink.w),
     b: flat.y + flat.h - (ink.y + ink.h),
   };
-  wp.box = {
+  const box = {
     x: x0 - ins.l,
     y: y0 - ins.t,
     w: x1 - x0 + ins.l + ins.r,
@@ -948,7 +956,8 @@ function warpedBox(
     radius: flat.radius,
     color: flat.color,
   };
-  return wp.box;
+  wp.boxes.set(scale, box);
+  return box;
 }
 
 /** Logical px the mask of `maskBounds` reaches past the sampled region, and its most pixels. */

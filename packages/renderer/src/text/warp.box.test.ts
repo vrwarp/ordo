@@ -45,6 +45,23 @@ function boxOf(o: TextObject, box: boolean): number[] {
 }
 
 describe('BT2: the Boxed look on bent text', () => {
+  it('review editor-6: a draw at another scale first does not change the box a later draw gets', () => {
+    const o = obj('textArchUp');
+    const l = layoutRich(testMeasurer(), o, LEGACY_FONT_ENV);
+    const painter = makeWarpPainter({ box: true });
+    const drawAt = (s: number) => {
+      const ctx = traceCtx(3840, 2160);
+      paintRich(ctx, o, l, s, LEGACY_FONT_ENV, { painter, pictures: false });
+      const r = ctx.trace.find((e) => e[0] === 'call' && (e[1] === 'rect' || e[1] === 'roundRect'));
+      return ((r?.slice(2, 6) ?? []) as number[]).map((v) => v / s);
+    };
+    clearWarpMemo();
+    const fresh = drawAt(2);
+    clearWarpMemo();
+    drawAt(0.125);
+    expect(drawAt(2)).toEqual(fresh);
+  });
+
   it('switch on: a warped object’s box bounds the warp’s area (Inflate fills its box), grown by the insets', () => {
     const on = boxOf(obj('textInflate'), true);
     const off = boxOf(obj('textInflate'), false);
