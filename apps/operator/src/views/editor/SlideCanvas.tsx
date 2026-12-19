@@ -686,6 +686,8 @@ function ObjectNode(props: {
   onEditText?: () => void;
   onStartInlineEdit?: (id: string, range?: CanvasTextSelection, cell?: number) => void;
   isEditingInline?: boolean;
+  /** 0.18 ES1: the slide's backdrop while a press on it starts a box select: not dragged itself. */
+  marqueeFrom?: boolean;
   registerNode: (id: string, n: Konva.Shape | null) => void;
 }) {
   const { o, tick, on } = props;
@@ -746,7 +748,7 @@ function ObjectNode(props: {
       offsetX={b.w / 2}
       offsetY={b.h / 2}
       rotation={b.rotation ?? 0}
-      draggable={!props.readOnly && !props.isEditingInline}
+      draggable={!props.readOnly && !props.isEditingInline && !props.marqueeFrom}
       perfectDrawEnabled={false}
       sceneFunc={(context) => {
         const ctx = context._context as CanvasRenderingContext2D;
@@ -1622,6 +1624,7 @@ export function SlideCanvas(props: {
                   badge={22 / scale}
                   on={on}
                   isEditingInline={isInline}
+                  marqueeFrom={marqueeOn && isBackdrop(o) && !objectIds.includes(o.id)}
                   onStartInlineEdit={(id, range, cell) => startInlineEditing(id, range, cell)}
                   onEditText={
                     (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
