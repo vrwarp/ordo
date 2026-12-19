@@ -90,8 +90,10 @@ test('a PowerPoint column chart is stored natively and drawn on the Audience scr
         .catch(() => undefined);
       expect(seen).not.toBe('');
       const v = JSON.parse(seen) as { bar: number[]; beside: number[] };
-      expect(Math.abs(v.bar[0]! - r), `bar: ${seen}`).toBeLessThan(30);
-      expect(v.bar[1]!, `bar: ${seen}`).toBeLessThan(30);
+      // Every channel, as the poll asks (review finding honesty-chart-e2e-blue-unchecked: blue was never asserted).
+      expect(Math.abs(v.bar[0]! - r), `bar red: ${seen}`).toBeLessThan(30);
+      expect(Math.abs(v.bar[1]! - g), `bar green: ${seen}`).toBeLessThan(30);
+      expect(Math.abs(v.bar[2]! - b), `bar blue: ${seen}`).toBeLessThan(30);
       expect(
         v.beside.every((c) => c > 225),
         `beside: ${seen}`,
