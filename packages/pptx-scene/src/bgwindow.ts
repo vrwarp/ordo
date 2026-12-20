@@ -16,10 +16,9 @@
  *   slide's radius to the box's.
  * Gradient stops are laid on white, as the slide background is (`emit.ts` `emitBackground`).
  *
- * Exact for a box that is not turned, mirrored or sheared; a radial one also needs the box at the slide's aspect (within
- * `ASPECT_TOLERANCE`)
- * with its centre within the drawer's bounds. Otherwise the fill is still drawn as the background under the box's
- * unturned bounds, and `exact` is false (the caller logs it). A tiled picture background is drawn as the shape's own
+ * Exact for a box that is not turned, mirrored or sheared; a radial one also needs the box at the slide's aspect
+ * (within `ASPECT_TOLERANCE`) with its centre within the drawer's bounds. Otherwise the fill is still drawn as the
+ * background under the box's unturned bounds, and `exact` is false (the caller logs it). A tiled picture background is drawn as the shape's own
  * tile from its corner when the box is not the slide: inexact.
  */
 import { decompose } from './frame.ts';
