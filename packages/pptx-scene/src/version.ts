@@ -43,7 +43,7 @@ export type ConverterSwitches = {
  */
 export const VERSION_BIT_TABLE_VERT = 32;
 export const VERSION_BIT_SHEETS = 64;
-/** 0.16.0 N1 (pptweb findings): fill, outline and effects level by level (`OWN_STYLE_FIRST_ON`). Provisional too. */
+/** 0.16.0 N1 (pptweb findings): an own `p:style` before inherited `p:spPr` (`OWN_STYLE_FIRST_ON`). Provisional too. */
 export const VERSION_BIT_OWN_STYLE_FIRST = 128;
 /** 0.16.0 N3 (pptweb findings): placeholders leave out defaultTextStyle (`PLACEHOLDER_NO_DEFAULT_TEXT_ON`). Provisional. */
 export const VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT = 256;

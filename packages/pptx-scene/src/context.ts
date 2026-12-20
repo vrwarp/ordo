@@ -104,7 +104,7 @@ export interface SlideCtx {
   /** 0.16.0 HD-2: tables with `vert`/`vert270` cells are the table object (`ParseOptions.tableVert`). */
   tableVert?: boolean;
   /**
-   * 0.16.0 N1: fill, outline and effects read level by level, each level's `p:spPr` before its own `p:style`
+   * 0.16.0 N1: an element's own `p:style` is read before the inherited `p:spPr` for its fill, outline and effects
    * (`ParseOptions.ownStyleFirst`; `slideContext` sets it, undefined reads as `OWN_STYLE_FIRST_ON`).
    */
   ownStyleFirst?: boolean;

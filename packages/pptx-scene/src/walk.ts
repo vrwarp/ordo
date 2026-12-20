@@ -616,27 +616,33 @@ function styleFillOf(ctx: SlideCtx, c: Chain): Fill | undefined {
   return styleFill(ctx.theme, child(styleOf(c), 'a:fillRef'), ctx.color, blipReaderOf(ctx, ctx.themePart));
 }
 
-/** 0.16.0 N1: whether the chain is read level by level, each level's `p:spPr` before its own `p:style`. */
-function ownStyleFirst(ctx: SlideCtx): boolean {
-  return ctx.ownStyleFirst ?? OWN_STYLE_FIRST_ON;
+/**
+ * 0.16.0 N1 (`SlideCtx.ownStyleFirst`): the element's own `p:style`, read right after its own `p:spPr` and before the
+ * inherited (layout, master) `p:spPr`; undefined while the switch is off or the element has none. A style only on the
+ * layout or master is not this: it keeps 0.15.0's place after every `p:spPr` (the corpus has no deck to show
+ * PowerPoint's rule there, and LibreOffice 24 draws the master's `a:noFill` over a layout's style).
+ */
+function ownStyleOf(ctx: SlideCtx, c: Chain): XNode | undefined {
+  return (ctx.ownStyleFirst ?? OWN_STYLE_FIRST_ON) ? child(c.own, 'p:style') : undefined;
 }
 
 /**
- * The fill a shape draws (undefined: none sets one). 0.16.0 N1 (`ownStyleFirst`): level by level, nearest first, each
- * level's `p:spPr` fill and then its own style's `a:fillRef` (an `idx` 0 reference sets nothing and the walk goes
- * on), so a slide placeholder's own style beats a master's `a:noFill`, as PowerPoint draws it; a style only on the
- * layout beats the master's `p:spPr` and loses to the layout's own. Off (0.15.0): every `p:spPr` along the chain, then
- * the nearest style.
+ * The fill a shape draws (undefined: none sets one): the nearest `p:spPr` fill along the chain, then the nearest
+ * style's `a:fillRef`. 0.16.0 N1: an own `p:style` comes right after the own `p:spPr` (`ownStyleOf`), so a slide
+ * placeholder's own style beats a master's `a:noFill`, as PowerPoint draws edge-cases#95; an `idx` 0 reference sets
+ * nothing and the walk goes on.
  */
 function shapeFillOf(ctx: SlideCtx, c: Chain): Fill | undefined {
-  if (!ownStyleFirst(ctx)) return spPrFillOf(ctx, c) ?? styleFillOf(ctx, c);
-  const themeBlips = blipReaderOf(ctx, ctx.themePart);
-  for (const [n, part] of chainParts(ctx, c)) {
-    const f = readFill(spPrOf(n), ctx.color, blipReaderOf(ctx, part));
-    if (f) return f;
-    const ref = child(child(n, 'p:style'), 'a:fillRef');
-    const s = ref ? styleFill(ctx.theme, ref, ctx.color, themeBlips) : undefined;
-    if (s) return s;
+  const own = ownStyleOf(ctx, c);
+  if (!own) return spPrFillOf(ctx, c) ?? styleFillOf(ctx, c);
+  const [first, ...inherited] = chainParts(ctx, c);
+  const f = first ? readFill(spPrOf(first[0]), ctx.color, blipReaderOf(ctx, first[1])) : undefined;
+  if (f) return f;
+  const s = styleFill(ctx.theme, child(own, 'a:fillRef'), ctx.color, blipReaderOf(ctx, ctx.themePart));
+  if (s) return s;
+  for (const [m, mPart] of inherited) {
+    const g = readFill(spPrOf(m), ctx.color, blipReaderOf(ctx, mPart));
+    if (g) return g;
   }
   return undefined;
 }
@@ -657,9 +663,7 @@ function readShape(
   // fill wins, as LibreOffice draws it: a Designer layout's full-slide "decorative" rect with useBgFill="1"
   // and a tx1 solidFill is the dark panel its light text sits on.
   const ownFill = spPrFillOf(ctx, chain);
-  let fill = (ownStyleFirst(ctx) ? shapeFillOf(ctx, chain) : (ownFill ?? styleFillOf(ctx, chain))) ?? {
-    kind: 'none',
-  };
+  let fill = shapeFillOf(ctx, chain) ?? { kind: 'none' };
   if (on(el.attrs.useBgFill) && (!ownFill || ownFill.kind === 'none')) {
     st.background ??= readBackground(ctx).fill;
     fill = st.background;
@@ -969,20 +973,19 @@ function themeLineOf(
 
 /**
  * An outline along the chain: each property from the nearest `a:ln` that sets it, else the theme line the
- * style's `a:lnRef` names. Undefined when none is drawn. 0.16.0 N1 (`ownStyleFirst`): level by level, each level's
- * `a:ln` and then its own style's theme line, nearest first (`shapeFillOf`); off (0.15.0): every `a:ln` along the
- * chain, then the nearest style's.
+ * style's `a:lnRef` names. Undefined when none is drawn. 0.16.0 N1: an own `p:style`'s theme line comes right after
+ * the own `a:ln`, before the inherited ones (`ownStyleOf`).
  */
 function readLine(ctx: SlideCtx, c: Chain): Line | undefined {
   const lns: { ln: XNode; color: SlideCtx['color'] }[] = [];
-  const perLevel = ownStyleFirst(ctx);
-  for (const n of nodes(c)) {
+  const own = ownStyleOf(ctx, c);
+  nodes(c).forEach((n, i) => {
     const ln = child(spPrOf(n), 'a:ln');
     if (ln) lns.push({ ln, color: ctx.color });
-    const styled = perLevel ? themeLineOf(ctx, child(n, 'p:style')) : undefined;
+    const styled = i === 0 && own ? themeLineOf(ctx, own) : undefined;
     if (styled) lns.push(styled);
-  }
-  if (!perLevel) {
+  });
+  if (!own) {
     const styled = themeLineOf(ctx, styleOf(c));
     if (styled) lns.push(styled);
   }
@@ -1232,15 +1235,16 @@ function effectList(lst: XNode | undefined, color: SlideCtx['color']): Effects {
  * `a:effectRef` (the theme's effect style, its `phClr` the reference's colour).
  */
 function effectsOf(ctx: SlideCtx, c: Chain): Effects {
-  const perLevel = ownStyleFirst(ctx);
-  for (const n of nodes(c)) {
-    const lst = child(spPrOf(n), 'a:effectLst');
+  const own = ownStyleOf(ctx, c);
+  const levels = nodes(c);
+  for (let i = 0; i < levels.length; i++) {
+    const lst = child(spPrOf(levels[i]!), 'a:effectLst');
     if (lst) return effectList(lst, ctx.color);
-    // 0.16.0 N1: each level's own style right after its `p:spPr` (an `idx` 0 reference sets nothing).
-    const styled = perLevel ? styleEffectsOf(ctx, child(n, 'p:style')) : undefined;
+    // 0.16.0 N1: an own style right after the own `p:spPr` (an `idx` 0 reference sets nothing).
+    const styled = i === 0 && own ? styleEffectsOf(ctx, own) : undefined;
     if (styled) return styled;
   }
-  return (perLevel ? undefined : styleEffectsOf(ctx, styleOf(c))) ?? {};
+  return (own ? undefined : styleEffectsOf(ctx, styleOf(c))) ?? {};
 }
 
 /** The effects a `p:style`'s `a:effectRef` names (the theme's effect style); undefined when it names none. */

@@ -190,8 +190,8 @@ export interface ParseOptions {
    */
   tableVert?: boolean;
   /**
-   * 0.16.0 N1: whether a shape's fill, outline and effects are read level by level along its placeholder chain, each
-   * level's `p:spPr` before its own `p:style` (default `OWN_STYLE_FIRST_ON`). False: 0.15.0's order. Tests inject it.
+   * 0.16.0 N1: whether an element's own `p:style` is read before the inherited (layout, master) `p:spPr` for its fill,
+   * outline and effects (default `OWN_STYLE_FIRST_ON`). False: 0.15.0's order. Tests inject it.
    */
   ownStyleFirst?: boolean;
   /**
