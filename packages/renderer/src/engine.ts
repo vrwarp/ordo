@@ -76,12 +76,24 @@ export type EngineOptions = {
    * 0 disables the retry. Default 60 s.
    */
   gpuRetryMs?: number;
+  /** A lost WebGPU device is rebuilt on a fresh canvas (`GPU_LOSS_FRESH_CANVAS_ON`, the default). */
+  freshCanvasOnLoss?: boolean;
   /** WebGPU upload budget per frame (GpuInit; defaults in gpu.ts), for the venue measurements. */
   uploadBudgetBytes?: number;
   uploadBudgetMs?: number;
 };
 
 export const GPU_RETRY_MAX_MS = 15 * 60_000;
+/**
+ * d/svc deepen1 (0.16.0, chaos-output 8b): a lost WebGPU device is rebuilt on a fresh canvas. 0.15.0 rebuilt it on
+ * the canvas it had: after a GPU process crash (`Browser.crashGpuProcess`) the transferred canvas's frames reached the
+ * screen no more and the render worker's rAF stopped, so the window said `restored` and stayed black once the hold
+ * came down (measured: presented frames frozen, the screen black from the hold's time limit on). On: the rebuild asks
+ * the main thread for a fresh canvas first (`requestCanvas`, as the switch to Canvas 2D does). A compile-time constant
+ * read as an injected default (`EngineOptions.freshCanvasOnLoss`) and tested both ways; a test never edits it.
+ */
+export const GPU_LOSS_FRESH_CANVAS_ON = true;
+
 /** Snapshots (the hold image and the program view) are never taken more often than this. */
 export const SNAP_MIN_MS = 140;
 /** A new or rebuilt compositor is not copied before it has drawn this long. */
@@ -453,6 +465,18 @@ export class RenderEngine {
     for (let attempt = 0; attempt < 20; attempt++) {
       try {
         await new Promise((r) => setTimeout(r, attempt === 0 ? 50 : 500));
+        // d/svc deepen1: after a GPU process crash the canvas the device drew on shows nothing again (its frames no
+        // longer reach the screen and this worker's rAF stops): rebuild on a fresh one from the main thread, which
+        // the main thread puts on screen on `restored` (host.ts `adoptCanvas`). Asked once per loss.
+        if (
+          attempt === 0 &&
+          (this.opts.freshCanvasOnLoss ?? GPU_LOSS_FRESH_CANVAS_ON) &&
+          this.host.requestCanvas &&
+          this.gpuContextUsed
+        ) {
+          this.opts.canvas = await this.host.requestCanvas();
+          this.gpuContextUsed = false;
+        }
         const r = await this.createCompositor(); // re-uploads every held stack (adoptStacks)
         this.snapEvery = this.snapEvery || 1000;
         // The rebuilt compositor is copied once it has drawn for SNAP_SETTLE_MS: the main thread

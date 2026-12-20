@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { GeometryCase, PictureRun, PropsRun } from './asset.lanes.page.test-util.ts';
+import type { GeometryCase, JumpArrival, PictureRun, PropsRun } from './asset.lanes.page.test-util.ts';
 import { findChromium } from '../../../tools/find-chromium.ts';
 
 /**
@@ -275,4 +275,54 @@ describe.skipIf(!executablePath)('asset worker raster lanes in headless Chromium
       await browser.close();
     }
   }, 120_000);
+
+  it('d/svc deepen1 (JUMP_STANDIN_ON): a jump to a cold slide posts its stand-in first, then the full copy as a fading refresh; ?jump=whole posts one whole copy', async () => {
+    const esbuild = await loadEsbuild();
+    const [worker, page] = await Promise.all([
+      bundle(esbuild, 'asset.worker.ts'),
+      bundle(esbuild, 'asset.lanes.page.test-util.ts'),
+    ]);
+    const { chromium } = await import('@playwright/test');
+    const browser = await chromium.launch({ headless: true, executablePath });
+    const runs: { arrivals: JumpArrival[]; errors: string[] }[] = [];
+    try {
+      const p = await browser.newPage();
+      const errors: string[] = [];
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.route('https://lanes.test/**', (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/asset.js')
+          return route.fulfill({ contentType: 'text/javascript', body: worker });
+        return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
+      });
+      await p.goto('https://lanes.test/');
+      await p.addScriptTag({ content: page });
+      for (const jump of [undefined, 'whole'] as const)
+        runs.push(
+          await p.evaluate(
+            ([u, j]) =>
+              (
+                window as unknown as { __lanes: { jump(u: string, j?: 'whole'): Promise<never> } }
+              ).__lanes.jump(u, j ?? undefined),
+            ['https://lanes.test/asset.js', jump ?? null] as const,
+          ),
+        );
+      expect(errors).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+    const [on, whole] = runs;
+    console.log(`jump stand-in: on ${JSON.stringify(on)}; ?jump=whole ${JSON.stringify(whole)}`);
+    expect(on!.errors).toEqual([]);
+    expect(whole!.errors).toEqual([]);
+    // On: the stand-in (live, not a refresh) reaches the render port first, then the full copy, which fades in.
+    expect(on!.arrivals.length).toBeGreaterThanOrEqual(2);
+    expect(on!.arrivals[0]).toMatchObject({ refresh: false, role: 'live' });
+    const full = on!.arrivals.slice(1).find((a) => a.refresh);
+    expect(full, 'the full copy follows as a refresh').toBeDefined();
+    expect(full!.fadeMs).toBeGreaterThan(0);
+    expect(full!.atMs).toBeGreaterThan(on!.arrivals[0]!.atMs);
+    // ?jump=whole: one whole copy, no refresh (0.15.0).
+    expect(whole!.arrivals.map((a) => a.refresh)).toEqual([false]);
+  }, 180_000);
 });

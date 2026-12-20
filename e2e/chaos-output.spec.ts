@@ -13,7 +13,7 @@ import {
 import { webgpuLaunch } from './chromiumargs.ts';
 import { SONG, fixtures, testPixelCue, uploadMedia, waitCacheReady } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
-import { expectCue, go, hubApi, hubLive, launchOutputs, login } from './linkhelpers.ts';
+import { expectCue, go, hubApi, hubLive, launchOutputs, login, outputPages } from './linkhelpers.ts';
 import { PNG } from './png.ts';
 import { portOf } from './ports.ts';
 
@@ -911,11 +911,17 @@ test('a full storage quota on an output: never black, the window says storage fu
     await oneOutput(a);
     await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: song.id }]);
     await login(page, `http://op.localhost:${port}`);
-    const [out] = await launchOutputs(page, context, 1);
-    const o = out!;
-    // A quota of 1 KiB on the output's origin before it reloads with the chaos hooks: no file fits.
-    const cdp = await context.newCDPSession(o);
-    await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(o.url()).origin, quotaSize: 1024 });
+    // A quota of 1 KiB on the output's origin before the window first opens: no file fits, from its first fill on.
+    // (Set after a launch it would come too late: the launch fills the cache, and a reload finds every file stored.)
+    const origin = `http://out1.localhost:${port}`;
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: 1024 });
+    await expect(page.locator('.program .pv').first()).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Launch outputs' }).click();
+    await expect.poll(() => outputPages(context).length, { timeout: 20_000 }).toBe(1);
+    const o = outputPages(context)[0]!;
+    expect(new URL(o.url()).origin).toBe(origin);
+    await o.waitForLoadState();
     await o.goto(`${o.url()}&test=1&renderer=2d`);
     await expect
       .poll(
@@ -931,7 +937,7 @@ test('a full storage quota on an output: never black, the window says storage fu
     await go(page);
     await expectCue([o], 1, 30_000);
     await neverBlack(o, 1500);
-    await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(o.url()).origin });
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin });
   } finally {
     hub.kill();
   }
@@ -951,7 +957,15 @@ test('a GPU process crash mid-service: the cue holds, the loss is counted, the n
   const browser = await chromium.launch(webgpuLaunch());
   try {
     const a = await hubApi(port);
+    // A picture background (navy): a song's default background is black, which the never-black samples cannot tell
+    // from a black screen.
+    const fx = fixtures();
+    const bg = await uploadMedia(a, fx.png, 'image/png', true);
     const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    const full = await (await a.get(`presentations/${song.id}`)).json();
+    expect(
+      (await a.put(`presentations/${song.id}`, { data: { ...full, backgroundMediaId: bg.id } })).ok(),
+    ).toBe(true);
     await oneOutput(a);
     await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: song.id }]);
     const context = await browser.newContext();
@@ -968,6 +982,9 @@ test('a GPU process crash mid-service: the cue holds, the loss is counted, the n
         () => (window as unknown as Ordo).__ordo.telemetry() as { gpuLost?: number; compositor?: string },
       );
     await expect.poll(async () => (await tel()).compositor, { timeout: 20_000 }).toBe('webgpu');
+    // The hold holds a copy of cue 0 (a WebGPU compositor is first copied once it has drawn for a second,
+    // SNAP_SETTLE_MS; a loss before that shows a black hold by design, host.ts 'lost').
+    await expect.poll(async () => (await st(o)).holdCue, { timeout: 20_000 }).toBe(0);
     const bs = await browser.newBrowserCDPSession();
     await bs.send('Browser.crashGpuProcess' as never).catch(() => undefined);
     await neverBlack(o, 2000);

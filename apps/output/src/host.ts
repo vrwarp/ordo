@@ -43,6 +43,7 @@ type ProbeMsg = Extract<LinkToMain, { t: 'probe' }>;
 type BitmapAnswer = Extract<FromRender | AssetToMain, { t: 'bitmapCounts' }>;
 import { MediaSlot } from './media.ts';
 import { ProgramSender } from './program.ts';
+import { holdContext } from './hold-canvas.ts';
 import { snapshotRequest } from './snapshot-rate.ts';
 import { RELOAD_WINDOW_MS, planReload } from './reload.ts';
 import { svgBitmap } from './svg.ts';
@@ -1056,7 +1057,7 @@ export class OutputHost {
       c.height = size.height;
       this.holdCtx = undefined;
     }
-    this.holdCtx ??= c.getContext('2d', { alpha: false });
+    this.holdCtx ??= holdContext(c);
     if (!this.holdCtx) return;
     this.holdCtx.fillStyle = '#000';
     this.holdCtx.fillRect(0, 0, c.width, c.height);
@@ -1073,7 +1074,7 @@ export class OutputHost {
       c.height = size.height;
       this.holdCtx = undefined;
     }
-    this.holdCtx ??= c.getContext('2d', { alpha: false });
+    this.holdCtx ??= holdContext(c);
     const ctx = this.holdCtx;
     if (!ctx) return;
     try {
