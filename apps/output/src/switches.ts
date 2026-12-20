@@ -29,6 +29,9 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - test mode only, `?frameBudgetMs=N` (d/svc deepen1): an underlay frame past N ms of turns (1-60000) is dropped
  *   instead of past `FRAME_BUDGET_MS`, so the e2e can see the W46 line; refused (and said in the console) outside
  *   test mode;
+ * - test mode only, `?standinHoldMs=N` (d/svc deepen2, stand-in 3b): after a cold jump's stand-in is sent
+ *   (`JUMP_STANDIN_ON`), its full copy waits N ms (1-10000) before it is drawn, so the e2e can hold the stand-in as
+ *   the live content (and kill the asset worker meanwhile); refused (and said in the console) outside test mode;
  * - test mode only, `?picture=off` (B1, grammar in picture-contract.ts): the output draws every cue as main did,
  *   with no slide picture, probe, fallback job or give-up timer (the base path); only the value `off` is the
  *   switch, and outside test mode it is refused (and said in the console) like `?unitTurnMs=`;
@@ -125,6 +128,14 @@ export function outputSwitches(
     else {
       const ms = Number(budget);
       if (Number.isFinite(ms) && ms > 0) drawing.frameBudgetMs = Math.min(60_000, Math.round(ms));
+    }
+  }
+  const hold = q.get('standinHoldMs');
+  if (hold !== null) {
+    if (!testMode) refused.push('standinHoldMs');
+    else {
+      const ms = Number(hold);
+      if (Number.isFinite(ms) && ms > 0) drawing.standinHoldMs = Math.min(10_000, Math.round(ms));
     }
   }
   const bent = q.get('bent');

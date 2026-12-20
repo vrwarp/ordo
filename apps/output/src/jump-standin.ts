@@ -1,3 +1,4 @@
+import type { Slide } from '@ordo/domain';
 import type { DrawingSwitches } from '@ordo/renderer';
 import { REFRESH_FADE_MS } from './late.ts';
 
@@ -47,4 +48,15 @@ export function jumpStandIn(
 /** The job its full copy is delivered as, after a jump's stand-in: a refresh that fades in. */
 export function jumpFullCopy<J extends object>(job: J): J {
   return { ...job, refresh: true, refreshFadeMs: REFRESH_FADE_MS };
+}
+
+/**
+ * The slide a jump's stand-in is made of (d/svc deepen 2): the part the full copy draws at once, `direct`, when the
+ * slide has an underlay frame (the split's direct part: its TOP objects, within the live clamp), else the job's slide.
+ * A slide past the counts reaches the asset worker as the live clamp's cut, which keeps its BOTTOM objects: a stand-in
+ * made of that showed the shapes under the frame without the words on top (or nothing: no text, no stand-in sent),
+ * and cold jumps are exactly the slides with a frame not made yet.
+ */
+export function jumpStandInSlide(slide: Slide, direct: Slide | undefined): Slide {
+  return direct ?? slide;
 }

@@ -101,7 +101,7 @@ import {
   SLICE_CAP_MS,
   unhandled,
 } from './picture-contract.ts';
-import { jumpFullCopy, jumpStandIn } from './jump-standin.ts';
+import { jumpFullCopy, jumpStandIn, jumpStandInSlide } from './jump-standin.ts';
 import { standInContext } from './standin-canvas.ts';
 import {
   type CompositeResult,
@@ -2210,7 +2210,9 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
         await steps.slice(
           () =>
             inDrawTurn(() => {
-              const { slide, empty } = standInSlide(sj.slide);
+              // The part the full copy draws at once (a slide past the counts: its top objects, not the live
+              // clamp's bottom cut), d/svc deepen 2.
+              const { slide, empty } = standInSlide(jumpStandInSlide(sj.slide, frameOf(sj, scale)?.direct));
               if (empty) return 0;
               const opts = { isSong: sj.isSong, presentationKind: sj.presentationKind };
               // Measured and painted with the deck's embedded faces, as the full copy that fades in over it
@@ -2228,6 +2230,8 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
             }),
           'jump-standin',
         );
+        // Test mode `?standinHoldMs=` (stand-in 3b e2e): the full copy waits, so the stand-in stays the live content.
+        if (jumped && drawing.standinHoldMs) await new Promise((r) => setTimeout(r, drawing.standinHoldMs));
       }
       if (armStandIn(sj, role) && (await steps.slice(() => coldArm(sj, scale), 'arm-check'))) {
         const p = await slidePass(sj, steps, out, scale, { stop: () => true, area: false, live: true });
@@ -2875,6 +2879,9 @@ function applyDrawing(d: DrawingSwitches): void {
       : {}),
     ...(typeof d.frameBudgetMs === 'number' && d.frameBudgetMs > 0
       ? { frameBudgetMs: Math.min(d.frameBudgetMs, 60_000) }
+      : {}),
+    ...(typeof d.standinHoldMs === 'number' && d.standinHoldMs > 0
+      ? { standinHoldMs: Math.min(d.standinHoldMs, 10_000) }
       : {}),
   };
   if (drawing.warm === false) stopWarmUnits();
