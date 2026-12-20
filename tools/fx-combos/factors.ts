@@ -22,9 +22,13 @@ export type Factor = keyof typeof FACTORS;
 export type Levels = { [K in Factor]: (typeof FACTORS)[K][number] };
 export const FACTOR_NAMES = Object.keys(FACTORS) as Factor[];
 
-/** Factors that are not drawable in 0.15.0 and why (run.json). */
+/** Factors that are not drawable in 0.15.0 (and 0.16.0) and why (run.json). */
 export const NOT_DRAWABLE = {
   reflection: 'not drawable for text: TextStyle has no reflection field',
+  vertical:
+    'not drawable: no upright painter is registered (the writing engine is M9), so text/paint.ts glyphPainterFor ' +
+    'gives an object with `writing` the plain painter and its text is drawn horizontally in every host. The cases keep ' +
+    'the stored field (what a hand-made object holds) and their ids; their expectation is horizontal text',
   'vertical x bend':
     'excluded: the product does not draw vertical text bent. The glyph painters are exclusive and the warp painter ' +
     'wins (text/paint.ts glyphPainterFor), so a warped object with upright writing is drawn bent and horizontal: ' +
