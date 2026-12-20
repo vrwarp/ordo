@@ -434,3 +434,101 @@ test('table handles and Tab in the last selected cell add rows', async ({ page }
     hub.kill();
   }
 });
+
+/**
+ * Deepen 1 (ET4, TABLE_PANEL_ON): the Table section's "Split cell…" with counts. 2 x 2 on a single cell ('Time')
+ * adds a row and a column, the neighbours spanning over them, in one undo step; 2 x 2 on a merged cell
+ * ('Benediction', three columns wide) cuts its area into four equal cells, drawing one new column line through the
+ * middle of the column its centre falls in, as PowerPoint's Split Cells does.
+ */
+test('Split cell 2 x 2 on a single cell and on a merged cell', async ({ page }) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Split',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Order',
+            short: 'O',
+            slides: [
+              {
+                id: 'order',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box: BOX,
+                    shape: 'rect',
+                    fill: white,
+                    opacity: 1,
+                    radius: 0,
+                    table: interTable(),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const original = tableOf(await stored(a, p.id)) as Table & { cols: number[] };
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const time = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    if ((await page.locator('.editor.drawer-open').count()) === 0)
+      await page.getByRole('button', { name: 'More object options' }).click();
+    const split = page.getByRole('group', { name: 'Split cell' });
+    await expect(split).toBeVisible();
+    await split.getByLabel('Rows').fill('2');
+    await split.getByLabel('Columns').fill('2');
+    await split.getByRole('button', { name: 'Split cell…' }).click();
+    const sized = async () => {
+      const t = (await draftTable(page)) as Table & { cols: number[] };
+      return [t.rows.length, t.cols.length, t.cells.length];
+    };
+    await expect
+      .poll(sized)
+      .toEqual([original.rows.length + 1, original.cols.length + 1, original.cells.length + 3]);
+    await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+    await expect.poll(sized).toEqual([original.rows.length, original.cols.length, original.cells.length]);
+
+    // The merged 'Benediction' (the last cell, three columns wide): from 'Time' the arrows reach it. The open panel
+    // moved the canvas: its point again.
+    await frames(page);
+    const time2 = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time2.x, time2.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await state(page)).cell).toBe(original.cells.length - 1);
+    await expect(split.getByRole('button', { name: 'Split cell…' })).toBeEnabled();
+    await split.getByRole('button', { name: 'Split cell…' }).click();
+    await expect
+      .poll(sized)
+      .toEqual([original.rows.length + 1, original.cols.length + 1, original.cells.length + 3]);
+    const t = (await draftTable(page)) as Table & { cols: number[] };
+    const wide = original.cols.slice(1).reduce((x, y) => x + y, 0);
+    // The four new cells: two bands of half the merged width each (the middle column cut where the half falls).
+    const edges = t.cols.map((_, i) => t.cols.slice(0, i).reduce((x, y) => x + y, 0));
+    expect(edges.some((e) => Math.abs(e - (original.cols[0]! + wide / 2)) < 0.01)).toBe(true);
+    const last = t.cells.slice(-4);
+    expect(last[0]!.text).toBe('Benediction');
+    expect(last.slice(1).every((c) => !c.text)).toBe(true);
+    await save(page);
+    const kept = tableOf(await stored(a, p.id)) as Table & { cols: number[] };
+    expect([kept.rows.length, kept.cols.length, kept.cells.length]).toEqual(await sized());
+  } finally {
+    hub.kill();
+  }
+});

@@ -909,7 +909,8 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   box (touch does not drag to reorder). The section adds Rows and Columns steppers (+ adds at the end, − takes the
   last away unless a merged cell reaches into it) and "Split cell…" with counts (`splitCellInto`: lines inserted inside
   the cell, its row height and column width shared, crossing cells spanning over them; a merged cell into its own grid
-  is Unmerge).
+  is Unmerge, into other counts its area is cut into equal bands as PowerPoint's Split Cells does, using the table's
+  own lines where a band edge falls on one and drawing a new line through that row or column where not).
 - **Rows follow the text on an edit** (sub-wave 1b, tables-form; `tableFit.ts`). An imported table stores
   LibreOffice's rows, fixed (`rowRule: 'fixed'`, design/27 §15 "The stored form"), so the drawer does not grow
   them; every op that commits a table change grows them instead, in the same undo step: an edit of a cell

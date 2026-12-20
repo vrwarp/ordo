@@ -2,7 +2,7 @@
  * 0.18 ET1 (TABLE_MENUS_ON): the table bar and right-click menu from the command model: Insert ▾ and Delete ▾,
  * Merge / Unmerge / Distribute only when they apply. (The off path is pinned in tableTools.test.ts.)
  */
-import { Presentation, type ShapeObject, type SlideObject } from '@ordo/domain';
+import { placeCells, Presentation, type ShapeObject, type SlideObject } from '@ordo/domain';
 import { m9Table } from '@ordo/domain/m9.test-util.ts';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -195,6 +195,16 @@ describe('the revised Table section (TABLE_PANEL_ON)', async () => {
     expect(h).not.toContain('>Row above</button>');
     rowCol('table', 'rowBelow', undefined);
     expect(table().table!.rows).toHaveLength(6);
+  });
+  it('Split cell… is offered on a merged cell too (deepen 1: it splits into any counts)', () => {
+    open();
+    const merged = placeCells(table().table!).anchors.findIndex((a) => !!a && (a.rows > 1 || a.cols > 1));
+    expect(merged).toBeGreaterThanOrEqual(0);
+    selectCell('table', merged);
+    seed();
+    const h = panel(toolsOf({ tablePanel: true, tableMenus: true }));
+    const btn = h.match(/<button[^>]*>Split cell…<\/button>/)![0];
+    expect(btn).not.toContain('disabled');
   });
   it('off: 0.15.0 section (no counts)', () => {
     open();
