@@ -23,6 +23,9 @@ const PHONE_SPECS = /e2e\/phone\/.*\.spec\.ts/;
 // shards set ORDO_E2E_NO_PICTURE_ARMS and leave both files out (pptx-prerender-import.spec.ts stays in).
 const NO_ARMS = process.env.ORDO_E2E_NO_PICTURE_ARMS ? [/e2e\/prerender(-lo)?\.spec\.ts$/] : [];
 const TABLET_SPECS = /e2e\/ipad\/.*\.spec\.ts/;
+// 0.16.0 SO-2/SO-5: rows for a build made with ORDO_E2E_SWITCHES (tools/e2e-switches.mjs); set it for the run too.
+const SWITCH_SPECS = /e2e\/switches\/.*\.spec\.ts/;
+const SWITCHES_BUILD = !!process.env.ORDO_E2E_SWITCHES;
 export const E2E = {
   port: PORT,
   pin: '246810',
@@ -50,8 +53,12 @@ export default defineConfig({
     launchOptions: { args: CHROMIUM_ARGS },
   },
   projects: [
-    // The venue PC: Chromium desktop, every spec except the iPad and phone ones.
-    { name: 'chromium', testIgnore: [/e2e\/(ipad|phone|electron)\//, ...NO_ARMS] },
+    // The venue PC: Chromium desktop, every spec except the iPad and phone ones. 0.16.0 SO-2/SO-5: e2e/switches/ holds
+    // the rows that need a build with a service-order switch on (tools/e2e-switches.mjs, TEST-ONLY); with
+    // ORDO_E2E_SWITCHES set (the build was made with it), the project runs those rows only, else never.
+    SWITCHES_BUILD
+      ? { name: 'chromium', testMatch: SWITCH_SPECS }
+      : { name: 'chromium', testIgnore: [/e2e\/(ipad|phone|electron)\//, SWITCH_SPECS, ...NO_ARMS] },
     // The Electron shell (apps/shell, design/23 "Projects"): the specs start the shell themselves with
     // Playwright's Electron driver, on a hub of their own; no browser of the suite is used. They skip without
     // the Electron binary or a display (CI's job has both and they run or fail there).

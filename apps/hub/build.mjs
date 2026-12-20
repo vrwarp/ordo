@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { esbuildE2eSwitches } from '../../tools/e2e-switches.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Start from an empty dist: an entry that was removed (the old import.worker.js) must not linger next to
@@ -14,6 +15,7 @@ mkdirSync(join(here, 'dist'), { recursive: true });
 // Three entries: the hub (supervisor and both of its child processes run main.js), the CPU pool's worker
 // thread (pool.ts resolves `./cpu.worker.js` next to itself) and the live process's goLive check
 // (golive-worker.ts resolves `./golive-worker.js`, design/29 M8).
+const e2eSwitchPlugins = esbuildE2eSwitches();
 await build({
   entryPoints: [
     join(here, 'src/main.ts'),
@@ -29,6 +31,8 @@ await build({
   sourcemap: true,
   legalComments: 'none',
   external: ['better-sqlite3', '@node-rs/argon2'],
+  // 0.16.0 SO-2/SO-5: TEST-ONLY (tools/e2e-switches.mjs): no plugin unless ORDO_E2E_SWITCHES is set at build time.
+  ...(e2eSwitchPlugins.length ? { plugins: e2eSwitchPlugins } : {}),
   banner: {
     js: [
       "import { createRequire as __ordoCreateRequire } from 'node:module';",

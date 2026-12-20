@@ -64,14 +64,14 @@ import type { FaceRequest } from '@ordo/renderer/text/types.ts';
 import { MAX_XML_PART_BYTES } from '@ordo/pptx-scene/opc.ts';
 import { WIDE_GEOMETRY } from '@ordo/pptx-scene/raster-wide.ts';
 import { M9_WRITES, PPTX_SHEETS } from '@ordo/pptx-scene/version.ts';
-import { bakeKey, type PictureBake } from '@ordo/pptx-scene/bake.ts';
+import { bakeKey, type PictureBake, type SheetBake, sheetKey } from '@ordo/pptx-scene/bake.ts';
 import { MAX_DRAWN_PICTURES, MAX_SLIDE_OBJECTS_TEXT, sentToArt } from '@ordo/pptx-scene/budget.ts';
 import { BAKE_PREFIX, MEDIA_PREFIX } from '@ordo/pptx-scene/emit.ts';
 import { selectWhole } from '@ordo/importers/pptx-core.ts';
 import { planLadder, provenanceStandIn, withoutFiles } from '@ordo/importers/pptx-ladder.ts';
 import { CONVERTER_VERSION, PPTX_LIMITS } from '../../../apps/hub/src/pptx/shared.ts';
 import type { Browser, Page } from '@playwright/test';
-import { bakePicture } from './bake.ts';
+import { bakePicture, bakeSheet } from './bake.ts';
 import { hostFace } from './faces.ts';
 import { type NativeRasters, rasterInfoOf } from './raster-census.ts';
 import { type CompatRule, compatRules, drawingKey } from './compat/index.ts';
@@ -199,6 +199,13 @@ export type ConvertOptions = {
    * `points` is the census sweep's threshold (`ParseOptions.rasterPoints`; default `RASTER_POINTS`).
    */
   rasters?: { points?: number };
+  /** 0.16.0 HD-2 (`--table-vert`): read tables with `vert`/`vert270` cells as the table object (`ParseOptions.tableVert`). */
+  tableVert?: boolean;
+  /**
+   * 0.16.0 HD-3 (`--sheets`): convert with picture sheets (`PPTX_SHEETS` on for the run) and make each sheet as the hub
+   * would (`bake.ts` `bakeSheet`), so the slides draw their pictures from sheets.
+   */
+  sheets?: boolean;
 };
 
 export type NativeMedia = {
@@ -379,6 +386,7 @@ export async function convertDeck(
   const note = (m: string) => {
     if (out.notes.length < 200) out.notes.push(m);
   };
+  const sheetsOn = opts.sheets ?? PPTX_SHEETS;
   const parts = join(dir, '.parts');
   await mkdir(parts, { recursive: true });
   try {
@@ -402,7 +410,8 @@ export async function convertDeck(
     const fileOf = (part: string) => zip.onDisk.get(part) ?? spilled.get(part.toLowerCase());
     const parsing = {
       m9Writes: M9_WRITES,
-      sheets: PPTX_SHEETS,
+      sheets: sheetsOn,
+      ...(opts.tableVert ? { tableVert: true } : {}),
       pictureSize: (part: string) => spilledPictureSize(fileOf(part)),
       // Table rows grow to their text measured with the faces the page draws it with.
       fontFace: hostFace,
@@ -446,11 +455,19 @@ export async function convertDeck(
       if (id === undefined) decorIds.set(json, (id = `pptxdecor:${decorIds.size + 1}`));
       return id;
     };
-    const ids = { geomId, decorId };
+    // HD-3 (`--sheets`): every sheet recipe any emission asks for, by its key, under one id.
+    const sheetRecipes = new Map<string, { id: string; bake: SheetBake }>();
+    const sheetId = (bake: SheetBake) => {
+      const key = sheetKey(bake);
+      let r = sheetRecipes.get(key);
+      if (!r) sheetRecipes.set(key, (r = { id: `pptxmedia:sheet${sheetRecipes.size + 1}`, bake }));
+      return r.id;
+    };
+    const ids = { geomId, decorId, ...(sheetsOn ? { sheetId } : {}) };
     const emitted: EmitResult = emitSlides(scene, {
       ...ids,
       m9Writes: M9_WRITES,
-      sheets: PPTX_SHEETS,
+      sheets: sheetsOn,
       ...(opts.rasters ? { rasters: 'plan' as const, rasterGeometry: WIDE_GEOMETRY } : {}),
     });
     const rasterBytes = new Map((emitted.rasters ?? []).map((r) => [r.id, r] as const));
@@ -474,7 +491,7 @@ export async function convertDeck(
     let compatSlides: Map<number, Slide> | undefined;
     try {
       if (hits.size) {
-        const lo = emitSlides(scene, { loCompat: true, ...ids, m9Writes: M9_WRITES, sheets: PPTX_SHEETS });
+        const lo = emitSlides(scene, { loCompat: true, ...ids, m9Writes: M9_WRITES, sheets: sheetsOn });
         for (const g of [...lo.geoms, ...lo.decors]) if (!geoms.has(g.id)) geoms.set(g.id, g);
         compatSlides = new Map(lo.slides.map((s) => [s.index, still(s)] as const));
       }
@@ -530,7 +547,7 @@ export async function convertDeck(
           ...(opts.loCompat && hits.size ? { loCompat: true } : {}),
           libreoffice: false,
           m9Writes: M9_WRITES,
-          sheets: PPTX_SHEETS,
+          sheets: sheetsOn,
         };
         const r = emitSlides(scene, o);
         for (const g of [...r.geoms, ...r.decors]) if (!geoms.has(g.id)) geoms.set(g.id, g);
@@ -548,7 +565,7 @@ export async function convertDeck(
           ...noLoIds,
           libreoffice: false,
           m9Writes: M9_WRITES,
-          sheets: PPTX_SHEETS,
+          sheets: sheetsOn,
         };
         const r = emitSlides(scene, o);
         for (const g of [...r.geoms, ...r.decors]) if (!geoms.has(g.id)) geoms.set(g.id, g);
@@ -634,6 +651,27 @@ export async function convertDeck(
         entry.type = 'png';
       } catch (e) {
         note(`a picture could not be baked (${clean(m.part)}): ${errorText(e)}`);
+      }
+    }
+    // HD-3 sheets (`--sheets`) next, also before the source parts are moved into place.
+    for (const [k, r] of [...sheetRecipes.values()].entries()) {
+      const entry: NativeMedia = { id: r.id, part: r.id };
+      out.media.push(entry);
+      const name = `media/sheet-${k + 1}.png`;
+      try {
+        await bakeSheet(
+          r.bake,
+          async (part) => {
+            const src = fileOf(part);
+            const type = src ? sniffPicture(await head(src)) : undefined;
+            return src && type ? { file: src, type } : undefined;
+          },
+          join(dir, name),
+        );
+        entry.file = name;
+        entry.type = 'png';
+      } catch (e) {
+        note(`a picture sheet could not be made: ${errorText(e)}`);
       }
     }
     for (const [k, m] of emitted.media.entries()) {
@@ -770,6 +808,8 @@ async function convertInWorker(
         noLibreOffice: limits.noLibreOffice === true,
         ...(limits.whole ? { whole: limits.whole } : {}),
         ...(limits.rasters ? { rasters: limits.rasters } : {}),
+        ...(limits.tableVert ? { tableVert: true } : {}),
+        ...(limits.sheets ? { sheets: true } : {}),
       },
     });
   });
@@ -830,9 +870,44 @@ async function loadEsbuild(): Promise<Esbuild> {
   return typeof mod.build === 'function' ? mod : mod.default!;
 }
 
-/** `native-page.ts` with `@ordo/renderer`, as one script. */
-async function bundlePage(): Promise<string> {
+/** Product switches a run turns on for the native page only (`--table-vert`); the product constants are untouched. */
+export type PageSwitches = { tableVert?: boolean };
+
+type EsbuildPlugin = {
+  name: string;
+  setup(b: {
+    onResolve(o: { filter: RegExp }, f: (a: { path: string }) => unknown): void;
+    onLoad(o: { filter: RegExp; namespace: string }, f: () => unknown): void;
+  }): void;
+};
+
+/**
+ * The esbuild plugins that bundle the page with `switches` on: `@ordo/domain/tableVert.ts` (read by the renderer's table
+ * model and clamp) becomes `TABLE_VERT_ON = true`. None when no switch is asked for, so a plain run bundles as before.
+ */
+export function switchPlugins(switches: PageSwitches = {}): EsbuildPlugin[] {
+  if (!switches.tableVert) return [];
+  return [
+    {
+      name: 'table-vert-on',
+      setup(b) {
+        b.onResolve({ filter: /(^|\/)tableVert(\.ts)?$/ }, (a) => ({
+          path: a.path,
+          namespace: 'table-vert-on',
+        }));
+        b.onLoad({ filter: /.*/, namespace: 'table-vert-on' }, () => ({
+          contents: 'export const TABLE_VERT_ON = true;',
+          loader: 'ts',
+        }));
+      },
+    },
+  ];
+}
+
+/** `native-page.ts` with `@ordo/renderer`, as one script (`switches`: `switchPlugins`). */
+export async function bundlePage(switches: PageSwitches = {}): Promise<string> {
   const esbuild = await loadEsbuild();
+  const plugins = switchPlugins(switches);
   const built = await esbuild.build({
     entryPoints: [join(here, 'native-page.ts')],
     bundle: true,
@@ -841,6 +916,7 @@ async function bundlePage(): Promise<string> {
     target: 'es2022',
     absWorkingDir: root,
     logLevel: 'silent',
+    ...(plugins.length ? { plugins } : {}),
   });
   return built.outputFiles[0]!.text;
 }
@@ -971,8 +1047,8 @@ export class NativeRenderer {
     this.fcDir = fcDir;
   }
 
-  static async start(executable: string): Promise<NativeRenderer> {
-    const script = await bundlePage();
+  static async start(executable: string, switches: PageSwitches = {}): Promise<NativeRenderer> {
+    const script = await bundlePage(switches);
     const { chromium } = await import('@playwright/test');
     const args = [
       '--disable-gpu',

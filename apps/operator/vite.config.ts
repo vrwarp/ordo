@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import { allFiles, compactFiles, type SetBundle } from './src/sw/sets.ts';
 import { swSource } from './src/sw/template.ts';
 import { manualChunks, workerMapPath } from '../../tools/vite-chunks.ts';
+import { viteE2eSwitches } from '../../tools/e2e-switches.mjs';
 import { EDITOR_CSS_LAZY_ON, editorCssAliases } from './src/views/editor/editorCssSwitch.ts';
 
 /** ed1 EP-3: the editor tools' CSS in the entry (off) or the editor chunk (on); `ORDO_EDITOR_CSS_LAZY=1` measures on. */
@@ -83,12 +84,16 @@ export function strictLogger(base: Logger = createLogger()): Logger {
   };
 }
 
+// 0.16.0 SO-2/SO-5: TEST-ONLY. With ORDO_E2E_SWITCHES set at build time, serviceOrder.ts is built with those switches on
+// (tools/e2e-switches.mjs, the e2e-switches CI job); unset, this list is empty and the build is unchanged.
+const e2eSwitches = viteE2eSwitches();
+
 export default defineConfig({
   base: './',
   // The GitHub Pages demo build (apps/demo) sets ORDO_DEMO=1: no hub socket, a service worker hub.
   define: { __ORDO_DEMO__: JSON.stringify(process.env.ORDO_DEMO === '1') },
   customLogger: strictLogger(),
-  plugins: [react(), serviceWorker(), pageMaps()],
+  plugins: [react(), serviceWorker(), pageMaps(), ...e2eSwitches],
   resolve: {
     alias: editorCssAliases(
       editorCssLazy,
@@ -98,6 +103,7 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+    ...(e2eSwitches.length ? { plugins: () => e2eSwitches } : {}),
     rollupOptions: {
       output: {
         manualChunks,

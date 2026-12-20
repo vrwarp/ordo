@@ -99,6 +99,16 @@ describe('slidesFor', () => {
     expect(slidesFor([parseSlideSpec('hymn:2')], 'other')!.size).toBe(0);
   });
 
+  it('reads --table-vert (0.16.0 HD-2): the run converts and draws with TABLE_VERT_ON on, off by default', () => {
+    expect(parseArgs(['d']).tableVert).toBe(false);
+    expect(parseArgs(['--table-vert', 'd'])).toMatchObject({ tableVert: true, decks: ['d'] });
+  });
+
+  it('reads --sheets (0.16.0 HD-3): pictures drawn from sheets for the run, off by default', () => {
+    expect(parseArgs(['d']).sheets).toBe(false);
+    expect(parseArgs(['--sheets', 'd'])).toMatchObject({ sheets: true, decks: ['d'] });
+  });
+
   it('reads --frames: a slide past a count drawn with the underlay frame, off by default', () => {
     expect(parseArgs(['d']).frames).toBe(false);
     expect(parseArgs(['--frames', 'd'])).toMatchObject({ frames: true, decks: ['d'] });
