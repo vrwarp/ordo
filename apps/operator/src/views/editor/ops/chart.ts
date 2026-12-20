@@ -734,6 +734,9 @@ export function withoutSeries(d: ChartData, i: number): ChartData {
   // tell, so the look's label parts (category, " of ") come off before the series does.
   const from = hasProgressLook(d) ? withoutLookLabels(d) : d;
   const g = from.groups[0]!;
-  const kept = { ...from, groups: [{ ...g, series: g.series.filter((_, j) => j !== i) }, ...from.groups.slice(1)] };
+  const kept = {
+    ...from,
+    groups: [{ ...g, series: g.series.filter((_, j) => j !== i) }, ...from.groups.slice(1)],
+  };
   return withGrid(kept, removeSeries(gridOf(d), i));
 }

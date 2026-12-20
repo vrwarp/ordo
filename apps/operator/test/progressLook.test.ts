@@ -136,7 +136,10 @@ describe("the goal text stays the progress look's own", () => {
         expect(l!.show, `remove ${i}`).not.toContain('category');
         expect(l!.sep, `remove ${i}`).toBeUndefined();
       }
-      const named = withGrid(cut, { categories: ['Q1', 'Q2'], series: [{ name: 'S', values: [40_000, 50_000] }] });
+      const named = withGrid(cut, {
+        categories: ['Q1', 'Q2'],
+        series: [{ name: 'S', values: [40_000, 50_000] }],
+      });
       for (const l of labelsOf(named)) {
         expect(l!.show, `remove ${i}, rows`).not.toContain('category');
         expect(l!.sep, `remove ${i}, rows`).toBeUndefined();
