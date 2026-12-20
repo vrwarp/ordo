@@ -397,7 +397,7 @@ export function transformGroup(
   ids: readonly string[],
   from: Box,
   to: Box,
-  opts: { scaleContent?: boolean } = {},
+  opts: { scaleContent?: boolean; contentScale?: number } = {},
 ): Presentation {
   const finite = [
     from.x,
@@ -412,8 +412,13 @@ export function transformGroup(
     to.rotation ?? 0,
   ];
   if (!finite.every(Number.isFinite) || sameBox(from, to)) return p;
-  // 0.18 ES4: a uniform corner scale of a whole group scales its members' content too (groupScale.ts).
-  const k = opts.scaleContent ? uniformScale(from, to) : undefined;
+  // 0.18 ES4: a uniform corner scale of a whole group scales its members' content too (groupScale.ts). The panel
+  // passes its typed side's factor (`contentScale`): its other side is rounded to a whole pixel.
+  const k = opts.scaleContent
+    ? opts.contentScale !== undefined && opts.contentScale > 0 && Number.isFinite(opts.contentScale)
+      ? opts.contentScale
+      : uniformScale(from, to)
+    : undefined;
   return withSlide(p, slideId, (s) =>
     mapMembers(s, ids, (o) => {
       const box = transformMember(o, from, to);

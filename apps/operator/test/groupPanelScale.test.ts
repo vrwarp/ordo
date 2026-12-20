@@ -44,6 +44,7 @@ describe('the panel box of a whole group (ES4)', () => {
     expect(selectionBoxWrite(from, { ...from, w: 200 }, true)).toEqual({
       to: { ...from, w: 200, h: 250 },
       scaleContent: true,
+      contentScale: 0.5,
     });
     expect(selectionBoxWrite(from, { ...from, h: 1000 }, true).to).toEqual({ ...from, w: 800, h: 1000 });
     expect(selectionBoxWrite(from, { ...from, w: 200 }, false)).toEqual({
@@ -58,5 +59,47 @@ describe('the panel box of a whole group (ES4)', () => {
     const t = objs().find((o) => o.id === 't') as TextObject;
     expect(t.style.fontSizePx).toBe(32);
     expect((objs().find((o) => o.id === 'r') as { stroke?: { width: number } }).stroke?.width).toBe(3);
+  });
+  it('W typed on a group whose other side rounds still scales the content by the typed side (review)', () => {
+    // 400x300 to W 250: H 187.5 rounds to 188, so W and H differ by more than uniformScale's 1e-3; the content
+    // must still scale by 250/400 (font 64 -> 40, stroke 6 -> 3.75, rounded to 4).
+    openPresentation(
+      deckOf([
+        textBox('t', B(100, 100, 400, 150), {
+          style: { ...textBox('x', B(0, 0, 1, 1)).style, fontSizePx: 64 },
+          origin: { src: 'ordo', group: 1 },
+        }),
+        rect('r', B(100, 250, 400, 150), {
+          stroke: { width: 6, color: { r: 0, g: 0, b: 0, a: 1 } },
+          origin: { src: 'ordo', group: 1 },
+        }),
+      ]),
+    );
+    selectSlide(useEditor.getState().draft!.sections[0]!.slides[0]!.id);
+    selectObjects(['t', 'r']);
+    const from = groupBox(objs())!;
+    expect(from).toMatchObject({ w: 400, h: 300 });
+    const w = selectionBoxWrite(from, { ...from, w: 250 }, true);
+    expect(w.to).toMatchObject({ w: 250, h: 188 });
+    setSelectionBox(w.to, w);
+    expect((objs().find((o) => o.id === 't') as TextObject).style.fontSizePx).toBe(40);
+    expect((objs().find((o) => o.id === 'r') as { stroke?: { width: number } }).stroke?.width).toBe(4);
+    // H typed leads the same way: 300 -> 100 gives W 133 (133.33), content by 1/3.
+    openPresentation(
+      deckOf([
+        textBox('t', B(100, 100, 400, 150), {
+          style: { ...textBox('x', B(0, 0, 1, 1)).style, fontSizePx: 60 },
+          origin: { src: 'ordo', group: 1 },
+        }),
+        rect('r', B(100, 250, 400, 150), { origin: { src: 'ordo', group: 1 } }),
+      ]),
+    );
+    selectSlide(useEditor.getState().draft!.sections[0]!.slides[0]!.id);
+    selectObjects(['t', 'r']);
+    const from2 = groupBox(objs())!;
+    const w2 = selectionBoxWrite(from2, { ...from2, h: 100 }, true);
+    expect(w2.to).toMatchObject({ w: 133, h: 100 });
+    setSelectionBox(w2.to, w2);
+    expect((objs().find((o) => o.id === 't') as TextObject).style.fontSizePx).toBe(20);
   });
 });

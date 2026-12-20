@@ -197,7 +197,7 @@ export function SelectionBox(props: {
         keepsAspect={whole}
         onChange={(next) => {
           const w = selectionBoxWrite(box, next, whole);
-          setSelectionBox(w.to, { scaleContent: w.scaleContent });
+          setSelectionBox(w.to, { scaleContent: w.scaleContent, contentScale: w.contentScale });
         }}
       />
     );
@@ -253,9 +253,21 @@ export function wholeGroupSelected(
 /**
  * What the panel's group box writes for the fields' `next` box: a whole group (`whole`) keeps the aspect of `from`
  * (the side typed leads) and scales its content; any other selection takes `next` as typed, boxes only (0.15.0).
+ * `contentScale` is the typed side's factor: `withAspect` rounds the other side to a whole pixel, which can move
+ * its factor past `uniformScale`'s tolerance (400x300 to W 250 gives H 188), so the content factor is not
+ * worked out again from the rounded box.
  */
-export function selectionBoxWrite(from: Box, next: Box, whole: boolean): { to: Box; scaleContent: boolean } {
-  return whole ? { to: withAspect(from, next), scaleContent: true } : { to: next, scaleContent: false };
+export function selectionBoxWrite(
+  from: Box,
+  next: Box,
+  whole: boolean,
+): { to: Box; scaleContent: boolean; contentScale?: number } {
+  if (!whole) return { to: next, scaleContent: false };
+  const to = withAspect(from, next);
+  if (!(from.w > 0 && from.h > 0)) return { to, scaleContent: true };
+  // The side typed leads, as in `withAspect`.
+  const contentScale = next.w !== from.w ? next.w / from.w : next.h !== from.h ? next.h / from.h : 1;
+  return { to, scaleContent: true, contentScale };
 }
 
 /** `next` with the aspect of `prev` kept: the side that changed leads. */

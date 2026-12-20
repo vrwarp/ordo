@@ -1121,16 +1121,21 @@ export function dragSelection(dx: number, dy: number): void {
 }
 
 /** The Transformer over the selection: its box went from `from` to `to`. */
-export function transformSelection(from: Box, to: Box, opts: { scaleContent?: boolean } = {}): void {
+export function transformSelection(
+  from: Box,
+  to: Box,
+  opts: { scaleContent?: boolean; contentScale?: number } = {},
+): void {
   onSelection((p, slideId, ids) => transformGroup(p, slideId, ids, from, to, opts));
 }
 
 /**
  * The Object panel's box editor on a multi-object selection: the group box (`groupBox`) set to `to`, every
  * member scaled and moved with it (a `to.rotation` turns them about its centre). `scaleContent` (0.18 ES4, a whole
- * group's W/H under GROUP_SCALE_ON): the members' content scales too, as the canvas's corner resize does.
+ * group's W/H under GROUP_SCALE_ON): the members' content scales too, as the canvas's corner resize does;
+ * `contentScale` gives its factor when the caller rounded one side (the panel's W/H, `selectionBoxWrite`).
  */
-export function setSelectionBox(to: Box, opts: { scaleContent?: boolean } = {}): void {
+export function setSelectionBox(to: Box, opts: { scaleContent?: boolean; contentScale?: number } = {}): void {
   const from = groupBox(currentObjects());
   if (from) transformSelection(from, to, opts);
 }
