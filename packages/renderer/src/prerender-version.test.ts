@@ -418,7 +418,33 @@ const RECORDED = {
   // released build wrote one (the converter never sets a chart's shadow, 0.15.0's editor never did), such a shape's
   // drawn part already carries `chartShadow: 1`, and with the look off every cost is 0.15.0's. Recorded on the branch;
   // the integrator records the merged digest.
-  digest: '09b0b26968c3b2a0cd87f9e42c6b95aeb2eaaa5e8f4c5dd26df09f3d9e6b6a3a',
+  // 0.16.0 FX1 deepen 2 (same pixels, PRERENDER_VERSION unchanged): picture.ts preparePictureSteps reads a banded
+  // target's pixels for the opaque mark a band a step (each read at most PREPARE_STEP_PIXELS, a yield before each), up
+  // to the first band with a pixel short of opaque, instead of one read of the whole target in the last step. Only while
+  // SHADOW_SKIP_OPAQUE_ON (off): the mark is the one-read answer, and no pixel of the bitmap is touched
+  // (picture.steps.test.ts). Recorded on d/fx.
+  // 0.16.0 deepen 2, warp cost (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts maskBounds reads the Boxed
+  // look mask through alphaBounds, which finds the first and last inked rows from either end and reads each row between
+  // them only from its ends inward, instead of every pixel. The same bounds as the whole loop (warp-alpha.test.ts
+  // compares them on 400 random masks); only under WARP_BOX_ON (off: no painter has the box hook). Recorded on d/fx.
+  // 0.16.0 judge-pilot fix 1 (same pixels off, PRERENDER_VERSION unchanged): text/pictures.ts paintedBounds bounds a
+  // stroked path (`stroke`, grown as a stroked text is). Only a bent text drawn from its glyph outlines strokes a path
+  // (warp-core.ts drawOutline's outline pass), which only WARP_OUTLINE_ON draws (off: no text paint calls `stroke`, so
+  // every bound, picture rect, picture key and reach is 0.15.0's). On, a picture now holds the bent outline that it cut
+  // before (pictures.bounds.test.ts, warp.picture.browser.test.ts). Recorded on d/fx.
+  // 0.16.0 judge-pilot fix 2 (same pixels off, PRERENDER_VERSION unchanged): text/warp-core.ts warpedBox also samples a
+  // path grapheme's ink box through the warp's point mapping when glyphs are drawn from their outlines, so the Boxed
+  // look's mask region holds an Arch's end letters and the box covers them (the sampling loop moved into a helper,
+  // the same points in the same order). Only under WARP_BOX_ON and WARP_OUTLINE_ON together (either off: the region and
+  // box are as before; with WARP_BOX_ON off no painter has the box hook). warp.fx016.browser.test.ts "judge-pilot fix
+  // 2". Recorded on d/fx.
+  // 0.16.0 judge-pilot fix 1, second cause (same pixels off, PRERENDER_VERSION unchanged): text/warp-core.ts
+  // drawOutline takes the run's own letter spacing (`g.spacing`, which the context was given) off the measured advance
+  // instead of reading the context's `letterSpacing` back (Chromium reads '' after a `save()`). Before, a spaced
+  // grapheme was refused and drawn in slices on a real context but from its outline on the picture's bounding context,
+  // so the picture cut it (fx-combos p12). Only drawOutline reads it, which only WARP_OUTLINE_ON draws (off: no change);
+  // on, a spaced bent text is now drawn from its outlines, as an unspaced one is. Recorded on d/fx.
+  digest: '50a4db74321f794f8d093efdffce4b8a1b2cf05e375d45061a8f3190af194da6',
 };
 
 /** The source without comments and layout. */

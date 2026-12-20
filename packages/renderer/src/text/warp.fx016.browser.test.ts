@@ -50,6 +50,8 @@ for (const preset of PRESETS) {
   cases[`${preset} run ${false}`] = { ...base, preset, run: [0, 7, 12], sw: { spacing: false } };
   for (const on of [false, true])
     cases[`${preset} boxed ${on}`] = { ...base, preset, boxed: 0, sw: { box: on } };
+  // Judge-pilot fix 2 (fx-combos bt2-arch-rounded): the glyphs drawn from their outlines (`WARP_OUTLINE_ON` injected).
+  cases[`${preset} boxed outlines`] = { ...base, preset, boxed: 0, sw: { box: true, outline: true } };
   // Review editor-6: a thumbnail's draw (1/6) first, then the 1:1 draw, by one painter.
   cases[`${preset} boxed after thumbnail`] = { ...base, preset, boxed: 0, sw: { box: true }, firstAt: 1 / 6 };
 }
@@ -174,6 +176,21 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
           const x = r(`${p} boxed true`);
           const ink = x.ink!;
           const box = x.boxInk!;
+          expect(ink[0] - box[0], `${p} left`).toBeLessThanOrEqual(INSET + 1);
+          expect(ink[1] - box[1], `${p} top`).toBeLessThanOrEqual(INSET + 1);
+          expect(box[2] - ink[2], `${p} right`).toBeLessThanOrEqual(INSET + 1);
+          expect(box[3] - ink[3], `${p} bottom`).toBeLessThanOrEqual(INSET + 1);
+        }
+      });
+
+      it('judge-pilot fix 2: drawn from glyph outlines, no text pixel lies outside the box and the box stays tight', () => {
+        for (const p of PRESETS) {
+          const x = r(`${p} boxed outlines`);
+          const ink = x.ink!;
+          const box = x.boxInk!;
+          console.log(`BT2 outlines ${p}: text outside box ${x.textOutsideBox}, ink ${ink}, box ${box}`);
+          expect(x.textOutsideBox, p).toBe(0);
+          expect(x.textNotOnTop, p).toBe(0);
           expect(ink[0] - box[0], `${p} left`).toBeLessThanOrEqual(INSET + 1);
           expect(ink[1] - box[1], `${p} top`).toBeLessThanOrEqual(INSET + 1);
           expect(box[2] - ink[2], `${p} right`).toBeLessThanOrEqual(INSET + 1);

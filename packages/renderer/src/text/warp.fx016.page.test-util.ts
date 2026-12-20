@@ -1,6 +1,8 @@
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset } from '@ordo/domain';
 import { clearWarpMemo } from '../geom/textwarp.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
+import { outlineFace } from './sfnt/glyf.ts';
+import type { FontEnv } from './types.ts';
 import { measurerFor } from './measure.ts';
 import { type GlyphPainter, paintRich } from './paint.ts';
 import { clampTextObject, drawRichText, layoutRich } from './rich.ts';
@@ -26,7 +28,11 @@ export type Fx016Case = {
   readonly run?: [number, number, number];
   /** The Boxed look: a box of this radius (blue) behind red text. */
   readonly boxed?: number;
-  readonly sw: { spacing?: boolean; box?: boolean };
+  /**
+   * The injected switches; `outline` (C3 X2, `WARP_OUTLINE_ON`): glyphs drawn from their outlines, in a font environment
+   * whose Liberation Sans outlines are in (`outlineEnv`).
+   */
+  readonly sw: { spacing?: boolean; box?: boolean; outline?: boolean };
   /** No warp: flat text. */
   readonly flat?: boolean;
   /**
@@ -98,12 +104,15 @@ function textObject(c: Fx016Case, part: 'all' | 'text' | 'box'): TextObject {
   } as TextObject;
 }
 
+/** Judge-pilot fix 2: the font environment with Liberation Sans's glyph outlines in (set by `run`). */
+let outlineEnv: FontEnv = LEGACY_FONT_ENV;
+
 function pixels(c: Fx016Case, part: 'all' | 'text' | 'box') {
   const W = c.w + 2 * MARGIN;
   const H = c.h + 2 * MARGIN;
   const canvas = new OffscreenCanvas(W, H);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  drawRichText(ctx, textObject(c, part), 1, LEGACY_FONT_ENV);
+  drawRichText(ctx, textObject(c, part), 1, c.sw.outline ? outlineEnv : LEGACY_FONT_ENV);
   return { W, H, px: ctx.getImageData(0, 0, W, H).data };
 }
 
@@ -222,6 +231,16 @@ async function run(fontBase64: string, cases: Fx016Case[]): Promise<Fx016Result[
   const face = new FontFace('Liberation Sans', bytes.buffer);
   await face.load();
   document.fonts.add(face);
+  const glyphs = outlineFace(bytes)!;
+  outlineEnv = {
+    ...LEGACY_FONT_ENV,
+    outlines: () => Promise.resolve(),
+    outlinesSettled: () => true,
+    outlineFor: (font, cp) => {
+      const gid = font.includes('"Liberation Sans"') ? glyphs.glyphId(cp) : 0;
+      return gid ? { face: glyphs, gid } : undefined;
+    },
+  };
   return cases.map(draw);
 }
 

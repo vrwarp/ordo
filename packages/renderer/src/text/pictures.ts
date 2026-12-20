@@ -28,7 +28,8 @@ import type { FontEnv } from './types.ts';
  *   clips are not invariant under a whole-pixel translation, so against the direct draw at the object's own place a
  *   few slice-seam pixels differ (at most 0.05 % of the ink, all 40 warps).
  * - **Where** (`paintedBounds`): the paint run once on a context that draws nothing and bounds what each call would
- *   paint, on the device (glyph ink from `measureText`, grown by its outline and `INK_PAD_EM`; paths' points; clips;
+ *   paint, on the device (glyph ink from `measureText`, grown by its outline and `INK_PAD_EM`; paths' points, a
+ *   stroked path's grown as a stroked text's; clips;
  *   shadows by their offset and three blur radii). A call it does not know leaves the object unpictured (drawn
  *   directly).
  * - **Key**: a digest of what the object draws (its fields but id, origin and lock), the plan's font strings and the
@@ -389,6 +390,10 @@ export function paintedBounds(
     lineTo: (x: number, y: number) => grow(path, x, y),
     rect: (x: number, y: number, w: number, h: number) => quad(path, x, y, x + w, y + h),
     fill: () => add(path),
+    // Judge-pilot fix 1 (0.16.0): a stroked path (only a bent text's outline pass drawn from its glyph outlines,
+    // warp-core.ts `drawOutline`, `WARP_OUTLINE_ON`, strokes one) reaches past its points as stroked text does. Before,
+    // the call threw inside the warp painter, which then bounded that run's outline flat, and the picture cut it.
+    stroke: () => add(path, strokePad()),
     clip: () => {
       const p = { ...path };
       clip = clip

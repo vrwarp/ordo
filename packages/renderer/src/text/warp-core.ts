@@ -823,7 +823,11 @@ function drawOutline(
   const k = fontPx(g.font) / hit.face.upm;
   const adv = hit.face.advance(hit.gid);
   // The canvas adds its letter spacing after the grapheme (text/measure.ts): the glyph's own advance is the rest.
-  const w = ctx.measureText(c.text).width - spacingOf(ctx);
+  // The run's own spacing, which the context was given (paint.ts `TextState.text`, `setSpacing`), not read back:
+  // Chromium's `letterSpacing` reads '' after a `save()` while it still measures with it (judge-pilot fix 1, p12: every
+  // spaced grapheme was refused and drawn in slices on a real context, but drawn from its outline on the picture's
+  // bounding one, which reads it back, so the picture cut the slices' stretched outline).
+  const w = ctx.measureText(c.text).width - spacingOf(ctx, g);
   if (adv === undefined || !(w > 0) || !(Math.abs(adv * k - w) <= WARP_OUTLINE.advanceTol * w)) return false;
   const glyph = hit.face.outline(hit.gid);
   if (!glyph) return false;
@@ -842,11 +846,9 @@ function drawOutline(
   return true;
 }
 
-/** The letter spacing (px) the context measures and draws with (`setLetterSpacing`), 0 where it has none. */
-function spacingOf(ctx: Ctx2D): number {
-  const s = (ctx as Ctx2D & { letterSpacing?: unknown }).letterSpacing;
-  const v = typeof s === 'string' ? Number.parseFloat(s) : 0;
-  return Number.isFinite(v) ? v : 0;
+/** The letter spacing (px) the context measures `g` with (`setLetterSpacing`, the run's), 0 where it has none. */
+function spacingOf(ctx: Ctx2D, g: PlannedGlyphs): number {
+  return 'letterSpacing' in ctx && Number.isFinite(g.spacing) ? g.spacing : 0;
 }
 
 /** Points sampled along each edge of a grapheme's ink box when bounding the warped ink (`warpedBox`), besides its ends. */
@@ -883,6 +885,16 @@ function warpedBox(
     x1 = Math.max(x1, p.x);
     y1 = Math.max(y1, p.y);
   };
+  /** The flat rect [left, right] x [top, bottom] of a line's band, its edges sampled through the mapping. */
+  const sample = (map: LineMap, left: number, right: number, top: number, bottom: number) => {
+    for (let i = 0; i <= BOX_SAMPLES; i++) {
+      const f = i / BOX_SAMPLES;
+      grow(map.at(left + (right - left) * f, top));
+      grow(map.at(left + (right - left) * f, bottom));
+      grow(map.at(left, top + (bottom - top) * f));
+      grow(map.at(right, top + (bottom - top) * f));
+    }
+  };
   ctx.save();
   try {
     for (const g of wp.plan.glyphs) {
@@ -896,9 +908,10 @@ function warpedBox(
         // The grapheme's own ink, scaled as the run stretches its advance (`cutsOf`).
         const m = ctx.measureText(c.text);
         const k = m.width > 0 ? (c.x1 - c.x0) / m.width : 1;
-        const left = c.x0 - (Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0) * k;
-        const right =
-          c.x0 + (Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width) * k;
+        const bl = Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0;
+        const br = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width;
+        const left = c.x0 - bl * k;
+        const right = c.x0 + br * k;
         const top =
           g.y -
           (Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0.8 * fontPx(g.font));
@@ -913,15 +926,17 @@ function warpedBox(
             [right, bottom],
           ] as const)
             grow({ x: a[0] * x + a[2] * y + a[4], y: a[1] * x + a[3] * y + a[5] });
+          // Judge-pilot fix 2: drawn from its outline (`drawOutline`, C3 X2), a grapheme on a path is mapped point by
+          // point along it (stretched with the arc, its ends turning with it), not stood on it as one turned piece, and
+          // reaches past that piece's corners (an Arch's first and last letters by tens of px): its edges are sampled
+          // through the mapping too (its ink box as placed both ways: scaled with the cut, and at the font's own size
+          // from the cut's start, as `drawOutline` places the glyph), so the mask below covers it. Only with the outline
+          // path (`wp.outline`; off, the turned piece's corners alone, as before).
+          if (!wp.outline || !wp.env?.outlineFor) continue;
+          sample(map, Math.min(left, c.x0 - bl), Math.max(right, c.x0 + br), top, bottom);
           continue;
         }
-        for (let i = 0; i <= BOX_SAMPLES; i++) {
-          const f = i / BOX_SAMPLES;
-          grow(map.at(left + (right - left) * f, top));
-          grow(map.at(left + (right - left) * f, bottom));
-          grow(map.at(left, top + (bottom - top) * f));
-          grow(map.at(right, top + (bottom - top) * f));
-        }
+        sample(map, left, right, top, bottom);
       }
     }
   } finally {
@@ -993,21 +1008,47 @@ function maskBounds(
     drawRun(m, g, 'fill', wp);
     m.restore();
   }
-  const px = c.getImageData(0, 0, W, H).data;
-  let a = W;
-  let b = H;
-  let e = -1;
-  let f = -1;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++)
-      if (px[(y * W + x) * 4 + 3]! > 0) {
-        if (x < a) a = x;
-        if (x > e) e = x;
-        if (y < b) b = y;
-        f = y;
+  const k = alphaBounds(c.getImageData(0, 0, W, H).data, W, H);
+  if (!k) return undefined;
+  return { x0: r.x0 + k.x0 / s, y0: r.y0 + k.y0 / s, x1: r.x0 + k.x1 / s, y1: r.y0 + k.y1 / s };
+}
+
+/**
+ * The bounds (px; x1, y1 exclusive) of the pixels of a W x H RGBA buffer whose alpha is above 0, or undefined when
+ * there are none. The same bounds as reading every pixel, without reading most of them (0.16.0 deepen 2: the whole-mask
+ * loop was about half a Boxed bent text's first draw): the first and last rows with ink from either end, then each row
+ * between them read only from its ends inward, up to the leftmost and rightmost ink found so far.
+ */
+export function alphaBounds(
+  px: ArrayLike<number>,
+  W: number,
+  H: number,
+): { x0: number; y0: number; x1: number; y1: number } | undefined {
+  const inked = (y: number) => {
+    for (let i = y * W * 4 + 3, end = (y + 1) * W * 4; i < end; i += 4) if (px[i]! > 0) return true;
+    return false;
+  };
+  let top = 0;
+  while (top < H && !inked(top)) top++;
+  if (top === H) return undefined;
+  let bottom = H - 1;
+  while (bottom > top && !inked(bottom)) bottom--;
+  let left = W;
+  let right = -1;
+  for (let y = top; y <= bottom; y++) {
+    const row = y * W * 4 + 3;
+    for (let x = 0; x < left; x++)
+      if (px[row + x * 4]! > 0) {
+        left = x;
+        break;
       }
-  if (e < 0) return undefined;
-  return { x0: r.x0 + a / s, y0: r.y0 + b / s, x1: r.x0 + (e + 1) / s, y1: r.y0 + (f + 1) / s };
+    for (let x = W - 1; x > right; x--)
+      if (px[row + x * 4]! > 0) {
+        right = x;
+        break;
+      }
+  }
+  return { x0: left, y0: top, x1: right + 1, y1: bottom + 1 };
 }
 
 /** Sets the context's letter spacing (ctx.ts `setLetterSpacing`, kept here: the warp core imports no host module). */
