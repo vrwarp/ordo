@@ -7,6 +7,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
 import { isWordArtPreset } from '@ordo/domain/wordart.ts';
 import { type ColorCtx, colorContext } from './color.ts';
@@ -123,6 +124,11 @@ export interface SlideCtx {
    * (`ParseOptions.bgFillWindow`; `slideContext` sets it, undefined reads as `BG_FILL_WINDOW_ON`).
    */
   bgFillWindow?: boolean;
+  /**
+   * 0.16.0 N5: a run's U+F020-U+F0FF characters in a symbol face are mapped to Unicode (`ParseOptions.symbolRuns`;
+   * `slideContext` sets it, undefined reads as `SYMBOL_RUNS_ON`).
+   */
+  symbolRuns?: boolean;
 }
 
 /**
@@ -171,6 +177,7 @@ export function slideContext(
     | 'ownStyleFirst'
     | 'placeholderNoDefaultText'
     | 'bgFillWindow'
+    | 'symbolRuns'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -216,5 +223,6 @@ export function slideContext(
     ownStyleFirst: extra.ownStyleFirst ?? OWN_STYLE_FIRST_ON,
     placeholderNoDefaultText: extra.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
     bgFillWindow: extra.bgFillWindow ?? BG_FILL_WINDOW_ON,
+    symbolRuns: extra.symbolRuns ?? SYMBOL_RUNS_ON,
   };
 }

@@ -18,6 +18,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
@@ -88,6 +89,7 @@ describe('importPptxClient', () => {
         ownStyleFirst: OWN_STYLE_FIRST_ON,
         placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
         bgFillWindow: BG_FILL_WINDOW_ON,
+        symbolRuns: SYMBOL_RUNS_ON,
       }),
     );
     expect(

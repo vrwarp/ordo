@@ -90,6 +90,7 @@ describe('converterVersion', () => {
         ownStyleFirst: OWN_STYLE_FIRST_ON,
         placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
         bgFillWindow: BG_FILL_WINDOW_ON,
+        symbolRuns: SYMBOL_RUNS_ON,
       }),
     );
   });
@@ -186,6 +187,7 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         ownStyleFirst: OWN_STYLE_FIRST_ON,
         placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
         bgFillWindow: BG_FILL_WINDOW_ON,
+        symbolRuns: SYMBOL_RUNS_ON,
       }),
     );
   });

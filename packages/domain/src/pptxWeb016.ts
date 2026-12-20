@@ -29,3 +29,12 @@ export const PLACEHOLDER_NO_DEFAULT_TEXT_ON = true;
  * decorations behind the slide's gradient). Off: 0.15.0, such a shape draws no fill.
  */
 export const BG_FILL_WINDOW_ON = true;
+
+/**
+ * N5: a run whose symbol face (its `a:sym` typeface, else its Latin one) is a symbol font (Symbol, Wingdings,
+ * Webdings, ...) has its private-use characters U+F020-U+F0FF mapped to Unicode through the symbol table, as bullets
+ * are (`bullets.ts` `symbolFontCode`), and drawn in a text face: general#97 shows `U+F0DE` with `a:sym` Symbol, a
+ * double arrow in PowerPoint and a box before. A code the table does not know stays as it is. The Symbol table gains
+ * its double arrows 0xDB-0xDF (`SYMBOL_ARROWS`), for bullets too. Off: 0.15.0, the characters stay as they are.
+ */
+export const SYMBOL_RUNS_ON = true;

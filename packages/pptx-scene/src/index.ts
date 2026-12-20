@@ -46,6 +46,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 
@@ -208,6 +209,12 @@ export interface ParseOptions {
    * it (default `BG_FILL_WINDOW_ON`). False: 0.15.0, such a shape draws no fill. Tests inject it.
    */
   bgFillWindow?: boolean;
+  /**
+   * 0.16.0 N5: whether a run's U+F020-U+F0FF characters in a symbol face (its `a:sym`, else its Latin one) are
+   * mapped to Unicode, and Symbol's double arrows too (default `SYMBOL_RUNS_ON`). False: 0.15.0, they stay as they
+   * are. Tests inject it.
+   */
+  symbolRuns?: boolean;
   /**
    * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
    * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
@@ -429,6 +436,7 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
         ownStyleFirst: opts.ownStyleFirst ?? OWN_STYLE_FIRST_ON,
         placeholderNoDefaultText: opts.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
         bgFillWindow: opts.bgFillWindow ?? BG_FILL_WINDOW_ON,
+        symbolRuns: opts.symbolRuns ?? SYMBOL_RUNS_ON,
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

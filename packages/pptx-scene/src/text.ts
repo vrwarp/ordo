@@ -17,6 +17,8 @@
  *
  * Owned by work item C (inherit-emit).
  */
+import { isSymbolFont, symbolFontCode } from '@ordo/domain/bullets.ts';
+import { SYMBOL_RUNS_ON } from '@ordo/domain/pptxWeb016.ts';
 import { type ColorCtx, colorIn, fillElementOf, fillOf, readFill } from './color.ts';
 import type { SlideCtx } from './context.ts';
 import {
@@ -205,14 +207,17 @@ function readPara(ctx: SlideCtx, c: Chain, p: XNode, fontRef: XNode | undefined)
   const { local, styles } = paraChainParts(ctx, c, level);
   const chain: (XNode | undefined)[] = [pPr, ...local, ...(fontRef ? [fontRef] : []), ...styles];
   const runs: Run[] = [];
+  // 0.16.0 N5: the face a mapped symbol character is drawn in when the run's Latin face is a symbol font.
+  const textFace = themeFont(ctx.theme, isTitle(c.ph) ? '+mj-lt' : '+mn-lt');
   for (const r of p.children) {
-    if (r.name === 'a:r' || r.name === 'a:fld')
-      runs.push({
-        kind: r.name === 'a:r' ? 'text' : 'field',
-        text: textOf(child(r, 'a:t')),
-        style: runStyle(ctx, c, child(r, 'a:rPr'), chain),
-      });
-    else if (r.name === 'a:br')
+    if (r.name === 'a:r' || r.name === 'a:fld') {
+      const kind = r.name === 'a:r' ? 'text' : 'field';
+      const text = textOf(child(r, 'a:t'));
+      const style = runStyle(ctx, c, child(r, 'a:rPr'), chain);
+      if (ctx.symbolRuns ?? SYMBOL_RUNS_ON)
+        for (const piece of symbolPieces(text, style, textFace)) runs.push({ kind, ...piece });
+      else runs.push({ kind, text, style });
+    } else if (r.name === 'a:br')
       runs.push({ kind: 'break', text: '\n', style: runStyle(ctx, c, child(r, 'a:rPr'), chain) });
   }
   const out: Para = {
@@ -271,7 +276,50 @@ function bulletOf(ctx: SlideCtx, chain: readonly (XNode | undefined)[]): Bullet 
       ...extra,
     };
   const ch = String.fromCodePoint((b.attrs.char || '•').codePointAt(0)!); // the first character only
+  // 0.16.0 N5: Symbol's double arrows, which 0.15.0's table (and so richtext's `symbolFontChar`) draws as '•'; the
+  // mapped character is above U+00FF, so richtext keeps it and draws it in the text's font.
+  if ((ctx.symbolRuns ?? SYMBOL_RUNS_ON) && extra.font !== undefined) {
+    const cp = ch.codePointAt(0)!;
+    const code = cp >= 0xf020 && cp <= 0xf0ff ? cp - 0xf000 : cp;
+    const arrow = symbolFontCode(extra.font, code, { arrows: true });
+    if (arrow && !symbolFontCode(extra.font, code)) return { kind: 'char', char: arrow, ...extra };
+  }
   return { kind: 'char', char: ch, ...extra };
+}
+
+/**
+ * 0.16.0 N5 (`SYMBOL_RUNS_ON`): a run's text with its private-use characters U+F020-U+F0FF mapped to Unicode when
+ * its symbol face (its `a:sym` typeface, else its Latin one) is a symbol font (`symbolFontCode`, Symbol's double arrows
+ * included), as PowerPoint draws them in that face (general#97: `U+F0DE` with `a:sym` Symbol is a double arrow). A
+ * code the table does not know stays as it is. The mapped characters are drawn in the run's Latin face, or, when that
+ * is a symbol font too, in `textFace` (the theme's Latin face), else the box's: one run can become several.
+ */
+export function symbolPieces(
+  text: string,
+  style: RunStyle,
+  textFace?: string,
+): { text: string; style: RunStyle }[] {
+  const face = isSymbolFont(style.sym) ? style.sym : isSymbolFont(style.latin) ? style.latin : undefined;
+  if (face === undefined || !/[\uf020-\uf0ff]/.test(text)) return [{ text, style }];
+  let mappedStyle = style;
+  if (isSymbolFont(style.latin)) {
+    const { latin: _latin, ...rest } = style;
+    mappedStyle = textFace !== undefined && !isSymbolFont(textFace) ? { ...rest, latin: textFace } : rest;
+  }
+  const out: { text: string; style: RunStyle }[] = [];
+  const add = (t: string, st: RunStyle) => {
+    const last = out[out.length - 1];
+    if (last && last.style === st) last.text += t;
+    else out.push({ text: t, style: st });
+  };
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    const mapped =
+      c >= 0xf020 && c <= 0xf0ff ? symbolFontCode(face, c - 0xf000, { arrows: true }) : undefined;
+    if (mapped) add(mapped, mappedStyle);
+    else add(ch, style);
+  }
+  return out;
 }
 
 /**

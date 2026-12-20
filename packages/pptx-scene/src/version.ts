@@ -12,6 +12,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
@@ -41,6 +42,8 @@ export type ConverterSwitches = {
   placeholderNoDefaultText?: boolean;
   /** 0.16.0 N2: useBgFill shapes filled with a gradient or picture background (`BG_FILL_WINDOW_ON`). Optional; absent = off. */
   bgFillWindow?: boolean;
+  /** 0.16.0 N5: symbol-font characters in runs mapped to Unicode (`SYMBOL_RUNS_ON`). Optional; absent = off. */
+  symbolRuns?: boolean;
 };
 
 /**
@@ -55,6 +58,8 @@ export const VERSION_BIT_OWN_STYLE_FIRST = 128;
 export const VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT = 256;
 /** 0.16.0 N2 (pptweb findings): useBgFill shapes filled with a gradient or picture background (`BG_FILL_WINDOW_ON`). Provisional. */
 export const VERSION_BIT_BG_FILL_WINDOW = 512;
+/** 0.16.0 N5 (pptweb findings): symbol-font characters in runs mapped to Unicode (`SYMBOL_RUNS_ON`). Provisional. */
+export const VERSION_BIT_SYMBOL_RUNS = 1024;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -75,7 +80,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.sheets ? VERSION_BIT_SHEETS : 0) +
     (f.ownStyleFirst ? VERSION_BIT_OWN_STYLE_FIRST : 0) +
     (f.placeholderNoDefaultText ? VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT : 0) +
-    (f.bgFillWindow ? VERSION_BIT_BG_FILL_WINDOW : 0)
+    (f.bgFillWindow ? VERSION_BIT_BG_FILL_WINDOW : 0) +
+    (f.symbolRuns ? VERSION_BIT_SYMBOL_RUNS : 0)
   );
 }
 
@@ -108,6 +114,7 @@ export const CONVERTER_VERSION = converterVersion({
   ownStyleFirst: OWN_STYLE_FIRST_ON,
   placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   bgFillWindow: BG_FILL_WINDOW_ON,
+  symbolRuns: SYMBOL_RUNS_ON,
 });
 
 /**
