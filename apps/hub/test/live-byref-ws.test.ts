@@ -42,6 +42,24 @@ describe('one encoded live state a seq (step 2)', () => {
     for (const s of socks) s.close();
   });
 
+  it('deepen 2: the state frame splices in the cue list bytes the worker made, the very text its JSON would give', async () => {
+    svc = await liveHub(2);
+    const { hub, cookie } = svc;
+    const s = hub.live.state;
+    // The worker's bytes (CUES_IN_WORKER_ON) are the cue list's cache: the frame takes them as they are.
+    expect(hub.live.cuesBytes(s.cues)?.toString('utf8')).toBe(JSON.stringify(s.cues));
+    const fresh = await rawSocket(hub, cookie);
+    await waitFor(() => fresh.of('live.state').length >= 1, 20_000, 'the state');
+    const text = fresh.frames.find((f) => f.text.includes('"t":"live.state"'))!.text;
+    const { resolved: _r, cues, ...rest } = s;
+    const head = JSON.stringify(rest);
+    const copy = hub.live.resolvedCopy()!;
+    expect(text).toBe(
+      `{"t":"live.state","v":1,"seq":${s.seq},"state":${head.slice(0, -1)},"cues":${JSON.stringify(cues)},"resolved":${Buffer.from(copy.json).toString('utf8')}},"resolvedId":"${copy.id}"}`,
+    );
+    fresh.close();
+  });
+
   it('a goLive of a prepared 2 MiB copy: the delta is the one JSON.stringify would make, and no message stringifies the copy', async () => {
     svc = await liveHub(2);
     const { hub, cookie } = svc;
