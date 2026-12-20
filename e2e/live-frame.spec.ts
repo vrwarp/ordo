@@ -291,6 +291,16 @@ type State = { units: { made: number; late: number; framesMade: number }; log: s
 const stateOf = (p: Page) =>
   p.evaluate(() => (window as unknown as { __ordo: { state(): unknown } }).__ordo.state()) as Promise<State>;
 
+/**
+ * d/svc item 1 / deepen1 item 5: a WebGPU window still composites with WebGPU at the end of a test, and lost no device
+ * meanwhile (an early poll passed while a window ended on Canvas 2D after its devices were lost: deepen2-FLK).
+ */
+async function endsOnWebGpu(w: Page, what: string): Promise<void> {
+  const end = await telemetryOf(w);
+  expect(end.compositor, `${what}: the WebGPU window ends on WebGPU`).toBe('webgpu');
+  expect(end.gpuLost ?? 0, `${what}: no WebGPU device lost`).toBe(0);
+}
+
 async function hubWithoutLibreOffice(port: number) {
   return liteHub(port, 'on');
 }
@@ -458,6 +468,7 @@ test('(B) a jump to it shows its direct part at once and the frame fades in once
   expect(lateLine, 'the slide was shown with its frame drawn late').toBeDefined();
   expect(st.units.framesMade, 'the frame was made by this window').toBeGreaterThanOrEqual(1);
   expect((await telemetryOf(w)).error ?? '').toBe('');
+  await endsOnWebGpu(w, 'late');
   await w.close();
 });
 
@@ -479,6 +490,7 @@ test('(C) ?frame=off and ?effects=base give the cut drawing back', { tag: TAG_38
     expect(shown(img), `${sw}: the first 200 objects only, as before the frame`).toEqual(CUT);
     expect((await stateOf(w)).units.framesMade, `${sw}: no frame was made`).toBe(0);
     expect((await stateOf(w)).log.join('\n')).toMatch(sw === 'frame=off' ? /frame=off/ : /effects=base/);
+    await endsOnWebGpu(w, sw);
     await w.close();
   }
 });
@@ -552,6 +564,7 @@ test('(E) an ordinary slide is drawn as it always was, with the frame on or off,
     shots.push(await capture(w, join(OUT, `ordinary-${k}.png`)));
     delta.push((await stateOf(w)).units.framesMade - before);
     expect((await telemetryOf(w)).error ?? '').toBe('');
+    await endsOnWebGpu(w, sw);
     await w.close();
     // The next window opens on cue 1 again.
     await liveEvent(a, { k: 'go', cueIndex: 1, at: Date.now() });
@@ -604,8 +617,6 @@ test('(F) W46: a frame dropped past its time budget is named in the operator, to
       timeout: 15_000,
     })
     .not.toContain(line);
-  const end = await telemetryOf(w);
-  expect(end.compositor, 'the WebGPU window ends on WebGPU').toBe('webgpu');
-  expect(end.gpuLost ?? 0, 'no WebGPU device lost').toBe(0);
+  await endsOnWebGpu(w, 'W46');
   await w.close();
 });
