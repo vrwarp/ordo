@@ -8,7 +8,11 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
-import { OWN_STYLE_FIRST_ON, PLACEHOLDER_NO_DEFAULT_TEXT_ON } from '@ordo/domain/pptxWeb016.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+} from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { ALL_M9_FIELDS, type M9Field } from './emit-ctx.ts';
@@ -35,6 +39,8 @@ export type ConverterSwitches = {
   ownStyleFirst?: boolean;
   /** 0.16.0 N3: placeholders leave out defaultTextStyle (`PLACEHOLDER_NO_DEFAULT_TEXT_ON`). Optional; absent = off. */
   placeholderNoDefaultText?: boolean;
+  /** 0.16.0 N2: useBgFill shapes filled with a gradient or picture background (`BG_FILL_WINDOW_ON`). Optional; absent = off. */
+  bgFillWindow?: boolean;
 };
 
 /**
@@ -47,6 +53,8 @@ export const VERSION_BIT_SHEETS = 64;
 export const VERSION_BIT_OWN_STYLE_FIRST = 128;
 /** 0.16.0 N3 (pptweb findings): placeholders leave out defaultTextStyle (`PLACEHOLDER_NO_DEFAULT_TEXT_ON`). Provisional. */
 export const VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT = 256;
+/** 0.16.0 N2 (pptweb findings): useBgFill shapes filled with a gradient or picture background (`BG_FILL_WINDOW_ON`). Provisional. */
+export const VERSION_BIT_BG_FILL_WINDOW = 512;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -66,7 +74,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.tableVert ? VERSION_BIT_TABLE_VERT : 0) +
     (f.sheets ? VERSION_BIT_SHEETS : 0) +
     (f.ownStyleFirst ? VERSION_BIT_OWN_STYLE_FIRST : 0) +
-    (f.placeholderNoDefaultText ? VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT : 0)
+    (f.placeholderNoDefaultText ? VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT : 0) +
+    (f.bgFillWindow ? VERSION_BIT_BG_FILL_WINDOW : 0)
   );
 }
 
@@ -98,6 +107,7 @@ export const CONVERTER_VERSION = converterVersion({
   sheets: PPTX_SHEETS,
   ownStyleFirst: OWN_STYLE_FIRST_ON,
   placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  bgFillWindow: BG_FILL_WINDOW_ON,
 });
 
 /**

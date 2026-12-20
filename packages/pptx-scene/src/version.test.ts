@@ -8,7 +8,11 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
-import { OWN_STYLE_FIRST_ON, PLACEHOLDER_NO_DEFAULT_TEXT_ON } from '@ordo/domain/pptxWeb016.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+} from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +24,7 @@ import {
   M9_HELD_BACK,
   M9_WRITES,
   PPTX_SHEETS,
+  VERSION_BIT_BG_FILL_WINDOW,
   VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
   VERSION_BIT_SHEETS,
@@ -82,6 +87,7 @@ describe('converterVersion', () => {
         sheets: PPTX_SHEETS,
         ownStyleFirst: OWN_STYLE_FIRST_ON,
         placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+        bgFillWindow: BG_FILL_WINDOW_ON,
       }),
     );
   });
@@ -177,6 +183,7 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         sheets: PPTX_SHEETS,
         ownStyleFirst: OWN_STYLE_FIRST_ON,
         placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+        bgFillWindow: BG_FILL_WINDOW_ON,
       }),
     );
   });
@@ -212,5 +219,43 @@ describe('0.16.0 pptweb converter bits (N1 ownStyleFirst, N3 placeholderNoDefaul
   it('both switches are on (bug fixes)', () => {
     expect(OWN_STYLE_FIRST_ON).toBe(true);
     expect(PLACEHOLDER_NO_DEFAULT_TEXT_ON).toBe(true);
+  });
+});
+
+describe('0.16.0 pptweb converter bit N2 (bgFillWindow)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+    ownStyleFirst: true,
+    placeholderNoDefaultText: true,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, bgFillWindow: false })).toBe(converterVersion(off));
+  });
+  it("its bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, bgFillWindow: true }) - converterVersion(off)).toBe(
+      VERSION_BIT_BG_FILL_WINDOW,
+    );
+    const bits = [
+      1,
+      2,
+      4,
+      8,
+      16,
+      VERSION_BIT_TABLE_VERT,
+      VERSION_BIT_SHEETS,
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+    ];
+    expect(bits).not.toContain(VERSION_BIT_BG_FILL_WINDOW);
+    expect(bits.reduce((a, b) => a | b, 0) & VERSION_BIT_BG_FILL_WINDOW).toBe(0);
+  });
+  it('is on (a bug fix)', () => {
+    expect(BG_FILL_WINDOW_ON).toBe(true);
   });
 });

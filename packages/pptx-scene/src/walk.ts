@@ -33,6 +33,7 @@
 import { colorIn, readFill, styleFill, withPhClr } from './color.ts';
 import { nativeWarp, partOf, type SlideCtx, type Source } from './context.ts';
 import { readBackground } from './background.ts';
+import { bgWindow } from './bgwindow.ts';
 import { apply, childSpace, decompose, IDENTITY, multiply, xfrmAffine, type Xfrm } from './frame.ts';
 import {
   type Chain,
@@ -89,7 +90,7 @@ import { readTable } from './tables.ts';
 import { readShadow, readTextBody, textChars } from './text.ts';
 import { read3d } from './three3d.ts';
 import { missingEntry } from '@ordo/domain/missing.ts';
-import { OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
+import { BG_FILL_WINDOW_ON, OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
 import { child, num, path, pathCommands, type XNode } from './xml.ts';
 
 /** Group nesting followed (design/27 §12). */
@@ -664,12 +665,23 @@ function readShape(
   // and a tx1 solidFill is the dark panel its light text sits on.
   const ownFill = spPrFillOf(ctx, chain);
   let fill = shapeFillOf(ctx, chain) ?? { kind: 'none' };
+  // 0.16.0 N2 (`BG_FILL_WINDOW_ON`): a gradient or picture background fills the shape as a window onto it
+  // (`bgwindow.ts`), charged as the background is (`backgroundCost`: an opaque fill over its area).
+  let window = false;
   if (on(el.attrs.useBgFill) && (!ownFill || ownFill.kind === 'none')) {
     st.background ??= readBackground(ctx).fill;
     fill = st.background;
     if (fill.kind !== 'solid' && fill.kind !== 'none') {
-      ctx.log('a shape filled with a picture or gradient background is not drawn');
-      fill = { kind: 'none' };
+      const w = (ctx.bgFillWindow ?? BG_FILL_WINDOW_ON) ? bgWindow(fill, base.xf, ctx.frame) : undefined;
+      if (w) {
+        fill = w.fill;
+        window = true;
+        if (!w.exact)
+          ctx.log('a shape filled with the slide background shows it approximately (turned or tiled)');
+      } else {
+        ctx.log('a shape filled with a picture or gradient background is not drawn');
+        fill = { kind: 'none' };
+      }
     }
   }
   if (fill.kind === 'group') fill = groupFill ?? { kind: 'none' };
@@ -683,7 +695,9 @@ function readShape(
   // effects), and a picture fill's picture clipped to the same geometry.
   const spec = drawSpecOf(ctx.frame, { fill, ...(line ? { line } : {}), ...fx }, base.xf);
   const pictureFill = fill.kind === 'picture';
-  const rate = (g: DrawnGeom) => drawCostOf(g, spec) + (pictureFill ? maskCost(g) : 0);
+  // A background picture through the shape is charged as the background's picture is: an opaque fill of its area.
+  const paid = window && pictureFill ? { ...spec, fill: true, paint: { translucent: false } } : spec;
+  const rate = (g: DrawnGeom) => drawCostOf(g, paid) + (pictureFill ? maskCost(g) : 0);
   // What it draws at least, past any budget (`slidePlan`'s floor): its legacy shape.
   const floor = legacyCost(ctx, base.xf, spec);
   const read = custNode

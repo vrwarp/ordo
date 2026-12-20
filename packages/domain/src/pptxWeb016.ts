@@ -21,3 +21,11 @@ export const OWN_STYLE_FIRST_ON = true;
  * PowerPoint). Text boxes and table cells keep it. Off: 0.15.0, placeholders read it after the master's style too.
  */
 export const PLACEHOLDER_NO_DEFAULT_TEXT_ON = true;
+
+/**
+ * N2: a shape with `useBgFill="1"` over a gradient or picture slide background is filled with that background as a
+ * window onto it (`@ordo/pptx-scene` `bgwindow.ts`): a full-slide shape takes it as it is, a smaller one the part
+ * under it, as PowerPoint draws church#17 and church#18 (a Designer full-slide rectangle hiding the layout's
+ * decorations behind the slide's gradient). Off: 0.15.0, such a shape draws no fill.
+ */
+export const BG_FILL_WINDOW_ON = true;

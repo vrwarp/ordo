@@ -112,15 +112,22 @@ describe('N2: useBgFill over a gradient or picture background (switch on, the de
   });
 
   it('a smaller shape at the slide aspect shows the part of a radial gradient under it', () => {
-    // The top-left quarter: the centre of the slide is the box's bottom-right corner, the slide's radius is half the
-    // box's (farthest corner of each from that point), so the end stop lands at 0.5 and the box pads past it.
-    const [shape] = own(deck(RADIAL_BG, bgShape(2, 0, 0, W / 2, H / 2)));
-    const g = gradient(shape!.fill);
+    // The top-left quarter: the slide's centre is the box's bottom-right corner, and the farthest corner from it is
+    // as far as the slide's (both at the slide's aspect), so the stops stay where they are.
+    const [corner] = own(deck(RADIAL_BG, bgShape(2, 0, 0, W / 2, H / 2)));
+    const g = gradient(corner!.fill);
     expect(g.path).toBe('circle');
     const f = g.focus!;
     expect(near((1 + f.l - f.r) / 2, 1) && near((1 + f.t - f.b) / 2, 1)).toBe(true);
-    expect(g.stops.map((st) => Math.round(st.at * 1e6) / 1e6)).toEqual([0, 0.5, 1]);
-    expect(g.stops[2]!.color).toEqual({ r: 0xc0, g: 0xb0, b: 0xa0, a: 1 });
+    expect(g.stops.map((st) => Math.round(st.at * 1e6) / 1e6)).toEqual([0, 1]);
+    // The middle half: the same centre, half the slide's radius, so the box ends halfway between the two colours.
+    const [middle] = own(deck(RADIAL_BG, bgShape(2, W / 4, H / 4, W / 2, H / 2)));
+    const m = gradient(middle!.fill);
+    const c = m.focus!;
+    expect(near((1 + c.l - c.r) / 2, 0.5) && near((1 + c.t - c.b) / 2, 0.5)).toBe(true);
+    expect(m.stops.map((st) => Math.round(st.at * 1e6) / 1e6)).toEqual([0, 1]);
+    expect(m.stops[0]!.color).toEqual({ r: 0xf0, g: 0xe0, b: 0xd0, a: 1 });
+    expect(m.stops[1]!.color).toEqual({ r: 0xd8, g: 0xc8, b: 0xb8, a: 1 });
   });
 
   it('a smaller shape shows the part of a picture background under it (the shape a window onto it)', () => {
@@ -132,7 +139,10 @@ describe('N2: useBgFill over a gradient or picture background (switch on, the de
     expect([r.l, r.t, r.r, r.b].map((v) => Math.round(v * 1e9) / 1e9)).toEqual([-0.5, -0.5, -0.5, -0.5]);
     // Emitted: the picture cut to the shape's box, the middle half of the background picture.
     const out = emitSlides(parseDeck(buildDeck(spec)), {});
-    const objects = out.slides[0]!.slide.objects as { type: string; crop?: Record<string, number> }[];
+    const objects = out.slides[0]!.slide.objects as {
+      type: string;
+      crop?: { l: number; t: number; r: number; b: number };
+    }[];
     const images = objects.filter((o) => o.type === 'image');
     const window = images[images.length - 1]!;
     const c = window.crop!;
@@ -141,9 +151,7 @@ describe('N2: useBgFill over a gradient or picture background (switch on, the de
 
   it('a turned shape is still filled, and the approximation is said', () => {
     const notes: string[] = [];
-    const s = parseDeck(
-      buildDeck(deck(LINEAR_BG, bgShape(2, W / 4, H / 4, W / 4, H / 4, { rot: 30 * 60_000 }))),
-    );
+    const s = parseDeck(buildDeck(deck(LINEAR_BG, bgShape(2, W / 4, H / 4, W / 4, H / 4, { rot: 30 }))));
     for (const n of s.slides[0]!.notes ?? []) notes.push(n);
     const [shape] = s.slides[0]!.elements.filter((e) => e.from === 'slide') as ShapeElement[];
     expect(shape!.fill.kind).toBe('gradient');

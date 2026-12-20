@@ -14,7 +14,11 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
-import { OWN_STYLE_FIRST_ON, PLACEHOLDER_NO_DEFAULT_TEXT_ON } from '@ordo/domain/pptxWeb016.ts';
+import {
+  BG_FILL_WINDOW_ON,
+  OWN_STYLE_FIRST_ON,
+  PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+} from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { converterVersion, PPTX_SHEETS } from '@ordo/pptx-scene/version.ts';
@@ -83,6 +87,7 @@ describe('importPptxClient', () => {
         sheets: PPTX_SHEETS,
         ownStyleFirst: OWN_STYLE_FIRST_ON,
         placeholderNoDefaultText: PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+        bgFillWindow: BG_FILL_WINDOW_ON,
       }),
     );
     expect(
