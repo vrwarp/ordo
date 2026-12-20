@@ -199,6 +199,8 @@ export type ConvertOptions = {
    * `points` is the census sweep's threshold (`ParseOptions.rasterPoints`; default `RASTER_POINTS`).
    */
   rasters?: { points?: number };
+  /** 0.16.0 HD-2 (`--table-vert`): read tables with `vert`/`vert270` cells as the table object (`ParseOptions.tableVert`). */
+  tableVert?: boolean;
 };
 
 export type NativeMedia = {
@@ -403,6 +405,7 @@ export async function convertDeck(
     const parsing = {
       m9Writes: M9_WRITES,
       sheets: PPTX_SHEETS,
+      ...(opts.tableVert ? { tableVert: true } : {}),
       pictureSize: (part: string) => spilledPictureSize(fileOf(part)),
       // Table rows grow to their text measured with the faces the page draws it with.
       fontFace: hostFace,
@@ -830,9 +833,44 @@ async function loadEsbuild(): Promise<Esbuild> {
   return typeof mod.build === 'function' ? mod : mod.default!;
 }
 
-/** `native-page.ts` with `@ordo/renderer`, as one script. */
-async function bundlePage(): Promise<string> {
+/** Product switches a run turns on for the native page only (`--table-vert`); the product constants are untouched. */
+export type PageSwitches = { tableVert?: boolean };
+
+type EsbuildPlugin = {
+  name: string;
+  setup(b: {
+    onResolve(o: { filter: RegExp }, f: (a: { path: string }) => unknown): void;
+    onLoad(o: { filter: RegExp; namespace: string }, f: () => unknown): void;
+  }): void;
+};
+
+/**
+ * The esbuild plugins that bundle the page with `switches` on: `@ordo/domain/tableVert.ts` (read by the renderer's table
+ * model and clamp) becomes `TABLE_VERT_ON = true`. None when no switch is asked for, so a plain run bundles as before.
+ */
+export function switchPlugins(switches: PageSwitches = {}): EsbuildPlugin[] {
+  if (!switches.tableVert) return [];
+  return [
+    {
+      name: 'table-vert-on',
+      setup(b) {
+        b.onResolve({ filter: /(^|\/)tableVert(\.ts)?$/ }, (a) => ({
+          path: a.path,
+          namespace: 'table-vert-on',
+        }));
+        b.onLoad({ filter: /.*/, namespace: 'table-vert-on' }, () => ({
+          contents: 'export const TABLE_VERT_ON = true;',
+          loader: 'ts',
+        }));
+      },
+    },
+  ];
+}
+
+/** `native-page.ts` with `@ordo/renderer`, as one script (`switches`: `switchPlugins`). */
+export async function bundlePage(switches: PageSwitches = {}): Promise<string> {
   const esbuild = await loadEsbuild();
+  const plugins = switchPlugins(switches);
   const built = await esbuild.build({
     entryPoints: [join(here, 'native-page.ts')],
     bundle: true,
@@ -841,6 +879,7 @@ async function bundlePage(): Promise<string> {
     target: 'es2022',
     absWorkingDir: root,
     logLevel: 'silent',
+    ...(plugins.length ? { plugins } : {}),
   });
   return built.outputFiles[0]!.text;
 }
@@ -971,8 +1010,8 @@ export class NativeRenderer {
     this.fcDir = fcDir;
   }
 
-  static async start(executable: string): Promise<NativeRenderer> {
-    const script = await bundlePage();
+  static async start(executable: string, switches: PageSwitches = {}): Promise<NativeRenderer> {
+    const script = await bundlePage(switches);
     const { chromium } = await import('@playwright/test');
     const args = [
       '--disable-gpu',

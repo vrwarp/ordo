@@ -153,6 +153,8 @@ export type Summary = {
   hubBudget?: boolean;
   /** `--frames`: a slide past a count drawn with the underlay frame, as an output draws it. */
   frames?: boolean;
+  /** `--table-vert` (0.16.0 HD-2): converted and drawn with `TABLE_VERT_ON` on for the run. */
+  tableVert?: boolean;
   /** The real hubs the run asked (`--before hub`, `--ask-hub-nolo`): kind, hub entry, LibreOffice's state. */
   askedHubs?: HubInfo[];
   /** The native column's tables (`nativeTables`): all decks, and worship decks when a manifest says. */

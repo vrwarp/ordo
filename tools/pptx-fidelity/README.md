@@ -36,6 +36,7 @@ by the next run with the same `--out` (they are the slow part); `--fresh-lo` dra
 | `--slides [DECK:]LIST`       | score only these slides (1-based shown numbers, `3,5-7`), for every deck or the decks whose run name contains `DECK`; repeatable                                |
 | `--manifest FILE`            | a suite manifest: per-feature means, worship decks first                                                                                                        |
 | `--baseline FILE`            | compare with an earlier `summary.json` or `native-baseline.json`; a worship deck whose native SSIM drops by more than `--max-drop` (default 0.02) fails the run |
+| `--table-vert`               | convert and draw with `TABLE_VERT_ON` on for this run only (0.16.0 HD-2; the product constant is untouched)                                                    |
 | `--corpus`                   | add the synthetic decks of `src/corpus.ts`                                                                                                                      |
 | `--raw`                      | also draw with pptx-preview unmodified                                                                                                                          |
 | `--script-stand-ins`         | serve a missing script fallback family with fontconfig's face for the script                                                                                    |

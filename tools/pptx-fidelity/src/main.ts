@@ -67,6 +67,8 @@
  * --rasters     (Q53) read the decks with the pictures of many-point shapes planned (`ParseOptions.rasters` 'plan'): the
  *               converter-alone columns count them (`raster-census.ts`); this page draws none of them (a hub that makes them
  *               is `--before hub`); `--raster-points N` (implies --rasters) is the census sweep's threshold (default 128)
+ * --table-vert 0.16.0 HD-2: convert and draw with TABLE_VERT_ON on for this run only (turned table cells read
+ *               as the table object, the page bundled with the switch on); the product constant is untouched
  * --frames      draw a slide past a count (more than 200 objects or 16 pictures) or past one frame of unit area
  *               as an output does since the underlay frame (a direct part over the frame made beforehand,
  *               renderer `frame.ts`), not cut at 200 objects: the timings are then the copy plus the direct part,
@@ -283,6 +285,8 @@ type NativeOpts = {
   rasters?: { points?: number };
   /** `--frames`: draw a slide the underlay frame splits as an output does (`native-page.ts` `RenderJob.frames`). */
   frames?: boolean;
+  /** `--table-vert` (0.16.0 HD-2): the converter reads turned table cells as the table object. */
+  tableVert?: boolean;
   /** `--ask-hub`: slides (1-based) the hub is asked for whatever it stores (`askedSet`'s `extra`). */
   askHub?: ReadonlySet<number>;
   /** `--ask-hub-nolo`: slides (1-based) a hub without LibreOffice is asked for, and/or every table slide. */
@@ -315,6 +319,7 @@ async function nativeColumn(
     noLibreOffice: opts.noLibreOffice,
     ...(opts.whole ? { whole: { anchors: opts.wholeAnchors ?? 'motion' } } : {}),
     ...(opts.rasters ? { rasters: opts.rasters } : {}),
+    ...(opts.tableVert ? { tableVert: true } : {}),
   });
   const notes = [...converted.notes];
   // Each slide's class once the hub's budgets ran (`census.ts`), by deck index, on the slides as emitted.
@@ -516,7 +521,7 @@ async function main(): Promise<void> {
   let nativeRenderer: Promise<NativeRenderer> | undefined;
   let rendererReady: NativeRenderer | undefined;
   const renderer = () => {
-    nativeRenderer ??= NativeRenderer.start(chromium).then((r) => {
+    nativeRenderer ??= NativeRenderer.start(chromium, a.tableVert ? { tableVert: true } : {}).then((r) => {
       rendererReady = r;
       return r;
     });
@@ -567,6 +572,7 @@ async function main(): Promise<void> {
       ...(nativeOn && a.hubBudget ? { hubBudget: true } : {}),
       ...(nativeOn && a.whole ? { whole: true, wholeAnchors: a.wholeAnchors ?? 'motion' } : {}),
       ...(nativeOn && a.frames ? { frames: true } : {}),
+      ...(nativeOn && a.tableVert ? { tableVert: true } : {}),
       ...(hubBefore || hubNoLo
         ? { askedHubs: [hubBefore?.info(), hubNoLo?.info()].filter((h) => h !== undefined) }
         : {}),
@@ -672,6 +678,7 @@ async function main(): Promise<void> {
             ...(a.whole ? { whole: true, wholeAnchors: a.wholeAnchors ?? ('motion' as const) } : {}),
             ...(a.rasters ? { rasters: a.rasterPoints === undefined ? {} : { points: a.rasterPoints } } : {}),
             ...(a.frames ? { frames: true } : {}),
+            ...(a.tableVert ? { tableVert: true } : {}),
             ...(askHub ? { askHub } : {}),
             ...(askHubNoLo ? { askHubNoLo } : {}),
             ...(a.askHubNoLoTables ? { askHubNoLoTables: true } : {}),
