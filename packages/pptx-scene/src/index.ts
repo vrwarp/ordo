@@ -42,6 +42,7 @@ import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 
 export type { BlipReader, ColorCtx } from './color.ts';
@@ -188,6 +189,11 @@ export interface ParseOptions {
    * False: residual (LibreOffice's art), as 0.15.0. Tests inject it.
    */
   tableVert?: boolean;
+  /**
+   * N7 (d): whether a line series without its own width takes its chart style's (default `CHART_LINE_STYLE_ON`).
+   * False: 2.25 pt, as before. Tests inject it.
+   */
+  chartLineStyle?: boolean;
   /**
    * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
    * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
@@ -406,6 +412,7 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
           ? { charts: true }
           : {}),
         ...((opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true } : {}),
+        ...((opts.chartLineStyle ?? CHART_LINE_STYLE_ON) ? { chartLineStyle: true } : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

@@ -154,6 +154,25 @@ interface Read {
   fmts: Pal<string>;
   base: Text;
   approx: Set<string>;
+  /** A line series' width (pt) when it gives none: its chart style's (N7 d, `chartLineWidthPt`), else 2.25. */
+  lineWidthPt: number;
+}
+
+/**
+ * N7 (d) (`CHART_LINE_STYLE_ON`): the width (pt) PowerPoint gives a line series without its own, by the chart's style
+ * (`c:style`, as Office writes it in an `mc:Fallback` beside `c14:style`; absent: style 2): the theme's subtle line
+ * (`a:lnStyleLst`'s first; 0.75 pt when it gives none) times 3 for styles 1-8, 5 for 9-24 and 33-48, 7 for 25-32
+ * (LibreOffice `oox` `objectformatter.cxx` `spLinearSeriesLines`; PowerPoint for the web draws style 18 at 3.75 pt).
+ * A style outside 1-48 is read as style 2.
+ */
+export function chartLineWidthPt(space: XNode, ctx: SlideCtx): number {
+  const alt = children(space, 'mc:AlternateContent').map((a) => path(a, 'mc:Fallback', 'c:style'));
+  const n = num(val(child(space, 'c:style') ?? alt.find((x) => x !== undefined)));
+  const style = n !== undefined && Number.isInteger(n) && n >= 1 && n <= 48 ? n : 2;
+  const rel = style <= 8 ? 3 : style <= 24 ? 5 : style <= 32 ? 7 : 5;
+  const w = num(ctx.theme.lines[0]?.attrs.w);
+  const subtle = w !== undefined && Number.isFinite(w) && w > 0 ? Math.min(w, 20 * 12_700) / 12_700 : 0.75;
+  return subtle * rel;
 }
 
 function fillIx(r: Read, color: Rgba | null | undefined): number | undefined {
@@ -268,8 +287,8 @@ function readSeries(
   const s: Series = { values: vals };
   if (name) s.name = name.slice(0, CHART_READ_LIMITS.label);
   if (kind === 'line') {
-    // A line series' colour is its line's (`a:ln`), else the accent, 2.25 pt as PowerPoint draws it.
-    const ln = spLine(r, sp, accent(r, index), 2.25);
+    // A line series' colour is its line's (`a:ln`), else the accent; its width its own, else its chart style's (N7 d).
+    const ln = spLine(r, sp, accent(r, index), r.lineWidthPt);
     if (ln !== null && ln !== undefined) s.line = ln;
     const m = child(ser, 'c:marker');
     const sym = val(child(m, 'c:symbol'));
@@ -405,6 +424,7 @@ export function readChart(
     fmts: new Pal(16),
     base: base0,
     approx: new Set(),
+    lineWidthPt: ctx.chartLineStyle ? chartLineWidthPt(space, ctx) : 2.25,
   };
   // The chart space's text is the base of every other style ([0]).
   const baseIx = textStyle(r, child(space, 'c:txPr'));

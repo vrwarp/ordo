@@ -5,6 +5,7 @@
  * stores it can only agree or tell that they do not.
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -30,6 +31,11 @@ export type ConverterSwitches = {
   tableVert?: boolean;
   /** 0.16.0 HD-3: pictures drawn from stored sheets (`PPTX_SHEETS`). Optional; absent = off. */
   sheets?: boolean;
+  /**
+   * 0.16.0 N7 (d): a line series without its own width stored at its chart style's (`CHART_LINE_STYLE_ON`). Optional;
+   * absent = off.
+   */
+  chartLineStyle?: boolean;
 };
 
 /**
@@ -38,6 +44,8 @@ export type ConverterSwitches = {
  */
 export const VERSION_BIT_TABLE_VERT = 32;
 export const VERSION_BIT_SHEETS = 64;
+/** N7 (d), `CHART_LINE_STYLE_ON`. Provisional like the two above. */
+export const VERSION_BIT_CHART_LINE_STYLE = 128;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -55,7 +63,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.pictureShadow ? 8 : 0) +
     (f.charts ? 16 : 0) +
     (f.tableVert ? VERSION_BIT_TABLE_VERT : 0) +
-    (f.sheets ? VERSION_BIT_SHEETS : 0)
+    (f.sheets ? VERSION_BIT_SHEETS : 0) +
+    (f.chartLineStyle ? VERSION_BIT_CHART_LINE_STYLE : 0)
   );
 }
 
@@ -85,6 +94,7 @@ export const CONVERTER_VERSION = converterVersion({
   charts: CHART_ON,
   tableVert: TABLE_VERT_ON,
   sheets: PPTX_SHEETS,
+  chartLineStyle: CHART_LINE_STYLE_ON,
 });
 
 /**

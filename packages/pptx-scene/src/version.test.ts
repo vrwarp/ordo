@@ -76,6 +76,9 @@ describe('converterVersion', () => {
         pictureFx: PICTURE_FX_ON,
         pictureShadow: PICTURE_SHADOW_ON,
         charts: CHART_ON,
+        tableVert: TABLE_VERT_ON,
+        sheets: PPTX_SHEETS,
+        chartLineStyle: CHART_LINE_STYLE_ON,
       }),
     );
   });

@@ -102,6 +102,8 @@ export interface SlideCtx {
   chartBudget?: { left: number };
   /** 0.16.0 HD-2: tables with `vert`/`vert270` cells are the table object (`ParseOptions.tableVert`). */
   tableVert?: boolean;
+  /** N7 (d): a line series without its own width takes its chart style's (`ParseOptions.chartLineStyle`). */
+  chartLineStyle?: boolean;
 }
 
 /**
@@ -146,6 +148,7 @@ export function slideContext(
     | 'picShadow'
     | 'picSoftEdge'
     | 'tableVert'
+    | 'chartLineStyle'
     | 'charts'
   > = {},
 ): SlideCtx {
@@ -189,5 +192,6 @@ export function slideContext(
     ...(extra.picSoftEdge ? { picSoftEdge: true } : {}),
     ...(extra.charts ? { charts: true, chartBudget: { left: CHART_SLIDE_COST } } : {}),
     ...(extra.tableVert ? { tableVert: true } : {}),
+    ...(extra.chartLineStyle ? { chartLineStyle: true } : {}),
   };
 }
