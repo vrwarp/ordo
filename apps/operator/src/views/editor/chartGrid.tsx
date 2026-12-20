@@ -1,5 +1,5 @@
 import type { SlideObject } from '@ordo/domain';
-import { type PointerEvent as ReactPointerEvent, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chartGridOpen, closeChartGrid, useEditor } from './editorStore.ts';
 import { ChartDataGrid } from './editorParts.tsx';
@@ -107,8 +107,34 @@ export function ChartDataDockHost({
 }) {
   const openFor = useEditor(chartGridOpen);
   const [state, setState] = useState(readDockState);
+  const dockRef = useRef<HTMLDivElement | null>(null);
   const o = openFor ? objects.find((x) => x.id === openFor) : undefined;
-  if (!slideId || !o || o.type !== 'shape' || !o.chart) return null;
+  const shown = !!slideId && !!o && o.type === 'shape' && !!o.chart;
+  // Deepen 1: the bottom sheet floats over the bottom of the centre column; the column is padded by the part of it
+  // the sheet covers, so the canvas pane shrinks and the slide refits above it (the chart is never under the sheet).
+  // Its size changes (a drag, collapsed, a rotation) reach `pad` through the observer.
+  useLayoutEffect(() => {
+    const el = dockRef.current;
+    const column = el?.parentElement;
+    if (!sheet || !shown || !el || !column) return;
+    const pad = () => {
+      const cover = column.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+      const px = `${Math.max(0, Math.ceil(cover))}px`;
+      if (column.style.paddingBottom !== px) column.style.paddingBottom = px;
+    };
+    column.style.paddingBottom = '';
+    pad();
+    const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(pad);
+    ro?.observe(el);
+    ro?.observe(column);
+    window.addEventListener('resize', pad);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', pad);
+      column.style.paddingBottom = '';
+    };
+  }, [sheet, shown]);
+  if (!shown || !slideId || !o || o.type !== 'shape') return null;
   const collapse = (collapsed: boolean) => {
     setState((s) => ({ ...s, collapsed }));
     writeDockState({ collapsed });
@@ -117,8 +143,10 @@ export function ChartDataDockHost({
     e.preventDefault();
     const startY = e.clientY;
     const startH = state.height;
-    const column = (e.currentTarget.closest('.stagewrap') as HTMLElement | null)?.getBoundingClientRect()
-      .height;
+    // The sheet's column is the window (it floats over the whole bottom); the dock's, the editor's centre column.
+    const column = sheet
+      ? window.innerHeight
+      : (e.currentTarget.closest('.stagewrap') as HTMLElement | null)?.getBoundingClientRect().height;
     let frame = 0;
     let want = startH;
     const move = (ev: PointerEvent) => {
@@ -141,11 +169,12 @@ export function ChartDataDockHost({
   };
   return (
     <div
+      ref={dockRef}
       className={`chart-dock${state.collapsed ? ' collapsed' : ''}${sheet ? ' sheet' : ''}`}
       style={state.collapsed ? undefined : { height: state.height }}
       data-chart-dock=""
     >
-      {!sheet && !state.collapsed && (
+      {!state.collapsed && (
         <div
           className="chart-dock-resize"
           role="separator"
