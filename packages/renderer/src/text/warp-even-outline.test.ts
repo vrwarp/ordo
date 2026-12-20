@@ -2,7 +2,7 @@ import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset } from '@ordo
 import { EVEN_BENT_OUTLINE_ON } from '@ordo/domain/fx016.ts';
 import { describe, expect, it } from 'vitest';
 import { clearWarpMemo } from '../geom/textwarp.ts';
-import { traceCtx, traceDigest } from '../trace.test-util.ts';
+import { type TraceEntry, traceCtx, traceDigest } from '../trace.test-util.ts';
 import { type GlyphPainter, paintPlan, paintRich } from './paint.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
 import { testMeasurer } from './test-util.ts';
@@ -125,7 +125,7 @@ describe('judge-40 D: an even outline on bent text (EVEN_BENT_OUTLINE_ON)', () =
     paintRich(again, o, l, 1, env, { painter, pictures: false });
     expect(looked).toBe(4);
     // The same drawing calls (the font set for the measures that placed the graphemes is not set again).
-    const drawn = (t: readonly Entry[]) => traceDigest(t.filter((e) => e[0] === 'call'));
+    const drawn = (t: readonly TraceEntry[]) => traceDigest(t.filter((e) => e[0] === 'call'));
     expect(drawn(again.trace)).toBe(drawn(ctx.trace));
     // At another scale the outlines are mapped again (the flattening follows the device scale).
     paintRich(traceCtx(3840, 2160), o, l, 2, env, { painter, pictures: false });
