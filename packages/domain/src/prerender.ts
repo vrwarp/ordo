@@ -913,6 +913,17 @@ function glowOutlinedText(o: Record<string, unknown>): boolean {
   return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
 }
 
+/**
+ * Judge-40 check gochk-3: whether a table's cells glow around an outline. A cell is painted with the table's base
+ * style (`cellTextStyle` keeps its glow and outline; a cell style sets neither), its runs with the run styles, so the
+ * base's glow is cast around the base's outline or a run style's.
+ */
+function glowOutlinedTable(t: unknown): boolean {
+  if (!isObj(t) || !isObj(t.base) || !isObj(t.base.glow)) return false;
+  if (isObj(t.base.outline)) return true;
+  return (Array.isArray(t.runStyles) ? t.runStyles : []).some((r) => isObj(r) && isObj(r.outline));
+}
+
 /** Judge-40 D: whether a text has an outline (its style's or a run's). */
 function outlinedText(o: Record<string, unknown>): boolean {
   const style = isObj(o.style) ? o.style : {};
@@ -941,7 +952,8 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * `warpSpacing: 1` while `opts.warpSpacing` (default `WARP_SPACING_ON`) is on, and a warped Boxed text with non-blank
  * text carries `warpBox: 1` while `opts.warpBox` (default `WARP_BOX_ON`) is on.
  * Judge-40 B (key, not version; a fix that defaults on): a text with a glow and an outline (its style's or a run's),
- * flat or bent, carries `glowOutline: 1` while `opts.glowOutline` (default `GLOW_AROUND_OUTLINE_ON`) is on: its glow is
+ * flat or bent, and a table whose base glows around its base's or a run style's outline (its cells are painted with the
+ * base), carry `glowOutline: 1` while `opts.glowOutline` (default `GLOW_AROUND_OUTLINE_ON`) is on: its glow is
  * cast from the outlined letter, so a picture drawn before the fix (or with the switch off) never matches. Judge-40 D
  * (the same): with WordArt on, a warped text with an outline carries `warpStroke: 1` while `opts.evenOutline` (default
  * `EVEN_BENT_OUTLINE_ON`) is on: its outline is stroked at an even width.
@@ -997,6 +1009,8 @@ export function drawnPart(
     if (warpSpacing && o.type === 'text' && o.warp !== undefined && spacedText(o)) out.warpSpacing = 1;
     if (warpBox && o.type === 'text' && o.warp !== undefined && boxedText(o)) out.warpBox = 1;
     if (glowOutline && o.type === 'text' && glowOutlinedText(o)) out.glowOutline = 1;
+    if (glowOutline && o.type === 'shape' && glowOutlinedTable((o as { table?: unknown }).table))
+      out.glowOutline = 1;
     if (evenOutline && o.type === 'text' && o.warp !== undefined && outlinedText(o)) out.warpStroke = 1;
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.

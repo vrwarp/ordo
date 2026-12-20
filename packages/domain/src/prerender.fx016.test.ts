@@ -101,6 +101,41 @@ describe('the picture key and GLOW_AROUND_OUTLINE_ON (judge-40 B)', () => {
       expect(gKey(s, { glowOutline: true })).toBe(gKey(s, { glowOutline: false }));
     }
   });
+
+  // Judge-40 check gochk-3: a table's cells are painted with its base style (glow and outline kept), so its glow is
+  // cast around the outline too: the table keys anew as a text does.
+  const table = (base: Record<string, unknown>, runStyles?: Record<string, unknown>[]): Slide =>
+    ({
+      id: 's',
+      objects: [
+        {
+          id: 'tb',
+          type: 'shape',
+          shape: 'rect',
+          box: { x: 0, y: 0, w: 400, h: 200, rotation: 0 },
+          table: {
+            cols: [200, 200],
+            rows: [100, 100],
+            cells: [{ text: 'A', runs: [[0, 1, 0]] }, { text: 'B' }, { text: 'C' }, { text: 'D' }],
+            base: { ...DEFAULT_LYRIC_STYLE, outline: undefined, ...base },
+            ...(runStyles ? { runStyles } : {}),
+          },
+        },
+      ],
+    }) as unknown as Slide;
+
+  it('a table whose base glows, with an outline in its base or a run style, keys anew with the switch on', () => {
+    for (const s of [table({ ...glow, ...outline }), table(glow, [outline])]) {
+      expect(gKey(s, { glowOutline: true })).not.toBe(gKey(s, { glowOutline: false }));
+      expect(gPart(s, { glowOutline: true })).toMatchObject({ glowOutline: 1 });
+      expect(gPart(s, { glowOutline: false })).not.toHaveProperty('glowOutline');
+    }
+  });
+
+  it('a table with only a glow or only an outline keeps its key', () => {
+    for (const s of [table(glow), table(outline), table({}, [{ ...outline, ...glow }])])
+      expect(gKey(s, { glowOutline: true })).toBe(gKey(s, { glowOutline: false }));
+  });
 });
 
 describe('the picture key and EVEN_BENT_OUTLINE_ON (judge-40 D)', () => {
