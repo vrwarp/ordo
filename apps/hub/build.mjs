@@ -70,3 +70,17 @@ await build({
   legalComments: 'none',
   logLevel: 'info',
 });
+// Deepen 2: the page's two other parts, each run in a worker of its own (each page takes its worker branch there):
+// the slide raster part and the GPU-venue part, bundled from the renderer's bench pages as they are.
+for (const part of ['slides', 'gpu-venue'])
+  await build({
+    entryPoints: [join(here, `../../packages/renderer/bench/${part}.page.ts`)],
+    outfile: join(here, `dist/bench/${part}.js`),
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome120',
+    minify: true,
+    legalComments: 'none',
+    logLevel: 'info',
+  });

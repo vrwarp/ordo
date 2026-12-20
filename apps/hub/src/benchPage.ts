@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,8 +13,10 @@ import { notFound } from './errors.ts';
  * dist (`dist/bench/venue.js`, build.mjs), never the operator's (its bundle and the editor quota are unchanged).
  * Operate sessions only (the hub is public, ADR 0010: nothing here is reachable unauthenticated); the operator's
  * security headers (`script-src 'self'`, no inline script). Off: no route, no assets (0.15.0). A compile-time
- * constant read as an injected default (`HubConfig.benchPage`, tests only) and tested both ways. Off in this draft
- * until its e2e acceptance (the slide raster and GPU-venue parts are not in the page yet).
+ * constant read as an injected default (`HubConfig.benchPage`; ORDO_BENCH_PAGE=on|off for one hub) and tested both
+ * ways. Deepen 2: the page also runs the slide raster part (`slides.page.ts`, in a worker of its own, with the hub's
+ * sans-serif regular and bold faces, `/bench/font/regular|bold`) and the GPU-venue part (`gpu-venue.page.ts`, in a
+ * worker, its live runs on canvases the page shows); the operator's Diagnostics page links to it when it is served.
  */
 export const BENCH_PAGE_ON = false;
 
@@ -31,8 +34,9 @@ const PAGE = `<!doctype html>
 <body ${BENCH_PAGE_MARK}>
 <main>
 <h1>Measure this computer</h1>
-<p>Keep this tab in front and the window on the screen it will drive. The measurement takes about a minute; nothing is
-stored on the hub. Download the result and send it to the tech team.</p>
+<p>Keep this tab in front and the window on the screen it will drive. The measurement takes a few minutes (the
+machine and its graphics, then slides drawn at 1080p and 4K, then the compositor's live runs); nothing is stored on
+the hub. Download the result and send it to the tech team.</p>
 <p><button id="run" type="button">Measure</button> <a id="save" hidden download="venue.json">Download the result</a></p>
 <pre id="out" aria-live="polite"></pre>
 </main>
@@ -51,8 +55,46 @@ export function benchDir(): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'bench');
 }
 
+/**
+ * The faces the slide raster part draws with: a sans-serif regular and bold of the hub's computer (the first pair
+ * found), the same bytes on every venue machine measured from this hub. None found: the page skips that part.
+ */
+export const BENCH_FONTS: readonly { regular: string; bold: string }[] = [
+  {
+    regular: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    bold: '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+  },
+  { regular: '/usr/share/fonts/dejavu/DejaVuSans.ttf', bold: '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf' },
+  { regular: 'C:\\Windows\\Fonts\\arial.ttf', bold: 'C:\\Windows\\Fonts\\arialbd.ttf' },
+  {
+    regular: '/System/Library/Fonts/Supplemental/Arial.ttf',
+    bold: '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+  },
+];
+
+/** The first pair of `fonts` whose both files exist. */
+export function benchFonts(
+  fonts: readonly { regular: string; bold: string }[] = BENCH_FONTS,
+): { regular: string; bold: string } | undefined {
+  return fonts.find((f) => existsSync(f.regular) && existsSync(f.bold));
+}
+
+/** A built script of the page (`dist/bench/<name>`), or a 404 when this hub was not built with it. */
+async function script(dir: string, name: string): Promise<Buffer> {
+  try {
+    return await readFile(join(dir, name));
+  } catch {
+    throw notFound('The bench page was not built with this hub');
+  }
+}
+
 /** Register the bench page's routes (operate, full sessions). */
-export function registerBenchPage(app: FastifyInstance, dir: string = benchDir()): void {
+export function registerBenchPage(
+  app: FastifyInstance,
+  dir: string = benchDir(),
+  /** The faces of the slide part; null: none (the page skips that part). */
+  fonts: { regular: string; bold: string } | null = benchFonts() ?? null,
+): void {
   app.route({
     method: 'GET',
     url: '/bench/venue',
@@ -67,18 +109,30 @@ export function registerBenchPage(app: FastifyInstance, dir: string = benchDir()
     handler: async (_req, reply) =>
       reply.type('text/css; charset=utf-8').header('cache-control', 'no-cache').send(CSS),
   });
+  // The page's script and the two parts it runs in workers of their own (slides.page.ts, gpu-venue.page.ts).
+  for (const name of ['venue.js', 'slides.js', 'gpu-venue.js'])
+    app.route({
+      method: 'GET',
+      url: `/bench/${name}`,
+      config: { access: 'operate', cap: 'full' },
+      handler: async (_req, reply) =>
+        reply
+          .type('text/javascript; charset=utf-8')
+          .header('cache-control', 'no-cache')
+          .send(await script(dir, name)),
+    });
   app.route({
     method: 'GET',
-    url: '/bench/venue.js',
+    url: '/bench/font/:face',
     config: { access: 'operate', cap: 'full' },
-    handler: async (_req, reply) => {
-      let js: Buffer;
-      try {
-        js = await readFile(join(dir, 'venue.js'));
-      } catch {
-        throw notFound('The bench page was not built with this hub');
-      }
-      return reply.type('text/javascript; charset=utf-8').header('cache-control', 'no-cache').send(js);
+    handler: async (req, reply) => {
+      const face = (req.params as { face: string }).face;
+      if (!fonts || (face !== 'regular' && face !== 'bold'))
+        throw notFound('This hub has no face for the slide measurement');
+      return reply
+        .type('font/ttf')
+        .header('cache-control', 'no-cache')
+        .send(await readFile(fonts[face]));
     },
   });
 }

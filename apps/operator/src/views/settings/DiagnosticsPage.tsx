@@ -1,5 +1,11 @@
 import { API_PREFIX } from '@ordo/protocol';
-import { downloadOperatorLog, HealthTable, IsolationPanel, OperatorLog } from '../live/DiagnosticsPanel.tsx';
+import {
+  BenchPageLink,
+  downloadOperatorLog,
+  HealthTable,
+  IsolationPanel,
+  OperatorLog,
+} from '../live/DiagnosticsPanel.tsx';
 import { ImportParsePanel } from './ImportParsePanel.tsx';
 
 export function DiagnosticsPage() {
@@ -11,6 +17,7 @@ export function DiagnosticsPage() {
       <IsolationPanel />
       <h4>PowerPoint import in this browser</h4>
       <ImportParsePanel />
+      <BenchPageLink />
       <h4>Operator log</h4>
       <OperatorLog limit={200} />
       <div className="row">

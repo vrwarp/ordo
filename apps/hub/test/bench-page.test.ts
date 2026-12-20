@@ -3,9 +3,13 @@
  * machine is measured in its own Chrome without a checkout. Operate sessions only; with the switch off there is no
  * route (the path falls to the static apps, as in 0.15.0).
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import Fastify from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
-import { BENCH_PAGE_MARK, BENCH_PAGE_ON } from '../src/benchPage.ts';
-import { EDIT_PIN, login, OPERATE_PIN, startHub, type TestHub } from './helpers.ts';
+import { BENCH_PAGE_MARK, BENCH_PAGE_ON, benchFonts, registerBenchPage } from '../src/benchPage.ts';
+import { benchPageConfig } from '../src/config.ts';
+import { EDIT_PIN, login, OPERATE_PIN, startHub, type TestHub, tempDir } from './helpers.ts';
 
 const hubs: TestHub[] = [];
 /** A GET of a page path (the client helper prefixes /api/v1) with a session's cookie. */
@@ -47,5 +51,52 @@ describe('the bench page (BENCH_PAGE_ON)', () => {
     const res = await page(hub, '/bench/venue', op.cookie);
     expect((await res.text()).includes(BENCH_PAGE_MARK)).toBe(false);
     expect(hub.routes.some((r) => r.url.startsWith('/bench'))).toBe(false);
+  });
+
+  it('deepen 2: serves the slide and GPU-venue parts and the faces the slides are drawn with', async () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, 'bench'));
+    for (const n of ['venue.js', 'slides.js', 'gpu-venue.js'])
+      writeFileSync(join(dir, 'bench', n), `/* ${n} */`);
+    writeFileSync(join(dir, 'r.ttf'), 'regular face');
+    writeFileSync(join(dir, 'b.ttf'), 'bold face');
+    const app = Fastify();
+    registerBenchPage(app, join(dir, 'bench'), { regular: join(dir, 'r.ttf'), bold: join(dir, 'b.ttf') });
+    const get = (url: string) => app.inject({ method: 'GET', url });
+    for (const n of ['slides.js', 'gpu-venue.js']) {
+      const r = await get(`/bench/${n}`);
+      expect(r.statusCode).toBe(200);
+      expect(r.headers['content-type']).toMatch(/javascript/);
+      expect(r.body).toBe(`/* ${n} */`);
+    }
+    expect((await get('/bench/font/regular')).body).toBe('regular face');
+    expect((await get('/bench/font/bold')).body).toBe('bold face');
+    expect((await get('/bench/font/italic')).statusCode).toBe(404);
+    // A hub with no face: the page skips the slide part (404); a hub not built with a part: 404.
+    const bare = Fastify();
+    registerBenchPage(bare, join(dir, 'none'), null);
+    expect((await bare.inject({ method: 'GET', url: '/bench/font/regular' })).statusCode).toBe(404);
+    expect((await bare.inject({ method: 'GET', url: '/bench/slides.js' })).statusCode).toBe(404);
+    await app.close();
+    await bare.close();
+  });
+
+  it('deepen 2: the faces are the first pair whose both files exist', () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, 'a.ttf'), 'a');
+    writeFileSync(join(dir, 'b.ttf'), 'b');
+    const pairs = [
+      { regular: join(dir, 'a.ttf'), bold: join(dir, 'missing.ttf') },
+      { regular: join(dir, 'a.ttf'), bold: join(dir, 'b.ttf') },
+    ];
+    expect(benchFonts(pairs)).toEqual(pairs[1]);
+    expect(benchFonts(pairs.slice(0, 1))).toBeUndefined();
+  });
+
+  it('deepen 2: ORDO_BENCH_PAGE=on|off overrides the build constant for one hub; anything else leaves it', () => {
+    expect(benchPageConfig('on')).toEqual({ benchPage: true });
+    expect(benchPageConfig('off')).toEqual({ benchPage: false });
+    expect(benchPageConfig(undefined)).toEqual({});
+    expect(benchPageConfig('yes')).toEqual({});
   });
 });
