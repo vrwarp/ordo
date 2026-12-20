@@ -23,10 +23,12 @@ import {
   slidePictures,
   type UnderFrame,
 } from '@ordo/renderer/text2d.ts';
-// The table and decoration drawers and the WordArt warp painter (B3; it applies while `WORDART_ON`), registered at
-// once: the outputs load them per kind before they draw (`loadShapeDrawers`).
+// The table, decoration and chart drawers and the WordArt warp painter (B3; it applies while `WORDART_ON`),
+// registered at once: the outputs load them per kind before they draw (`loadShapeDrawers`). Without the chart
+// drawer a native chart (track K, `CHART_ON`) draws only its legacy rect, which is empty.
 import '@ordo/renderer/table/index.ts';
 import '@ordo/renderer/decor/index.ts';
+import '@ordo/renderer/chart/index.ts';
 import '@ordo/renderer/text/warp.ts';
 
 /**
