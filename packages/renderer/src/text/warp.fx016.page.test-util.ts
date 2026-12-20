@@ -2,7 +2,7 @@ import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset } from '@ordo
 import { clearWarpMemo } from '../geom/textwarp.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
 import { measurerFor } from './measure.ts';
-import { paintRich } from './paint.ts';
+import { type GlyphPainter, paintRich } from './paint.ts';
 import { clampTextObject, drawRichText, layoutRich } from './rich.ts';
 import { makeWarpPainter, registerWarpPainter } from './warp.ts';
 
@@ -48,8 +48,20 @@ export type Fx016Result = {
   readonly boxInk?: [number, number, number, number] | null;
   /** Boxed cases: opaque text pixels whose colour in the whole drawing is not the text's (red over blue). */
   readonly textNotOnTop?: number;
-  /** `firstAt` cases: digests of the 1:1 draw after the other scale's, of a fresh 1:1 draw, and of that scale's draw. */
-  readonly memo?: { after: string; fresh: string; first: string };
+  /**
+   * `firstAt` cases (all canvases one size): digests of the shared painter's draw at that scale (`first`) and its 1:1
+   * draw after it (`after`), of fresh painters' 1:1 (`fresh`) and that scale's (`freshFirst`) draws, and of that scale's
+   * draw by a painter without the box hook (`flatFirst`, the flat ink's box); and the boxes the `box` hook returned in
+   * each draw (JSON, null when the hook returned none).
+   */
+  readonly memo?: {
+    after: string;
+    fresh: string;
+    first: string;
+    freshFirst: string;
+    flatFirst: string;
+    boxes: { first: string | null; after: string | null; fresh: string | null; freshFirst: string | null };
+  };
 };
 
 export const MARGIN = 120;
@@ -123,17 +135,35 @@ function fnv(px: Uint8ClampedArray): string {
   return h.toString(16);
 }
 
-/** Review editor-6 (`firstAt`): one painter draws at `firstAt` then at 1:1; a fresh one at 1:1 alone. */
-function memoCase(c: Fx016Case): Fx016Result {
+/**
+ * Review editor-6 (`firstAt`): one painter draws at `firstAt` then at 1:1; a fresh one at 1:1 alone, and at `firstAt`
+ * alone; a painter without the box hook (`box: false`, the flat ink's box) at `firstAt`. Each painter is wrapped so the
+ * boxes its `box` hook returns are recorded per draw. The `firstAt` draws are made on a canvas of the same size as the
+ * 1:1 ones (drawn in its top-left corner), so their digests compare like with like.
+ */
+function memoCase(c: Fx016Case): NonNullable<Fx016Result['memo']> & { digest: string } {
   const W = c.w + 2 * MARGIN;
   const H = c.h + 2 * MARGIN;
   const o = clampTextObject(textObject(c, 'all'));
-  const at = (painter: ReturnType<typeof makeWarpPainter>, s: number) => {
-    const canvas = new OffscreenCanvas(Math.ceil(W * s), Math.ceil(H * s));
+  type Box = ReturnType<NonNullable<GlyphPainter['box']>>;
+  const at = (painter: GlyphPainter, s: number) => {
+    const seen: Box[] = [];
+    const hook = painter.box;
+    const recorded: GlyphPainter = hook
+      ? {
+          ...painter,
+          box: (...a) => {
+            const b = hook.apply(painter, a);
+            if (b) seen.push(b);
+            return b;
+          },
+        }
+      : painter;
+    const canvas = new OffscreenCanvas(W, H);
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     const l = layoutRich(measurerFor(ctx), o, LEGACY_FONT_ENV);
-    paintRich(ctx, o, l, s, LEGACY_FONT_ENV, { painter, pictures: false });
-    return fnv(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+    paintRich(ctx, o, l, s, LEGACY_FONT_ENV, { painter: recorded, pictures: false });
+    return { digest: fnv(ctx.getImageData(0, 0, W, H).data), box: seen.length ? JSON.stringify(seen) : null };
   };
   clearWarpMemo();
   const shared = makeWarpPainter({ ...c.sw });
@@ -141,11 +171,26 @@ function memoCase(c: Fx016Case): Fx016Result {
   const after = at(shared, 1);
   clearWarpMemo();
   const fresh = at(makeWarpPainter({ ...c.sw }), 1);
-  return { ink: null, gaps: 0, digest: after, memo: { after, fresh, first } };
+  clearWarpMemo();
+  const freshFirst = at(makeWarpPainter({ ...c.sw }), c.firstAt!);
+  clearWarpMemo();
+  const flatFirst = at(makeWarpPainter({ ...c.sw, box: false }), c.firstAt!);
+  return {
+    digest: after.digest,
+    after: after.digest,
+    fresh: fresh.digest,
+    first: first.digest,
+    freshFirst: freshFirst.digest,
+    flatFirst: flatFirst.digest,
+    boxes: { first: first.box, after: after.box, fresh: fresh.box, freshFirst: freshFirst.box },
+  };
 }
 
 function draw(c: Fx016Case): Fx016Result {
-  if (c.firstAt) return memoCase(c);
+  if (c.firstAt) {
+    const memo = memoCase(c);
+    return { ink: null, gaps: 0, digest: memo.digest, memo };
+  }
   const off = registerWarpPainter(true, makeWarpPainter({ ...c.sw }));
   try {
     const all = pixels(c, 'all');

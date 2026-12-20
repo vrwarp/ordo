@@ -191,8 +191,18 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
         // is shared between the two draws.
         for (const p of PRESETS) {
           const m = r(`${p} boxed after thumbnail`).memo!;
-          expect(m.first, p).not.toBe(m.fresh);
+          // The thumbnail's draw reached the bent box path: its hook returned a box, and its pixels are not the flat
+          // ink's box (a painter without the hook) at the same scale and canvas size.
+          expect(m.boxes.first, p).not.toBeNull();
+          expect(m.first, p).not.toBe(m.flatFirst);
+          // The box measured at 1/6 is not the 1:1 one, so a memo shared across scales would show in the 1:1 draw.
+          expect(m.boxes.first, p).toBe(m.boxes.freshFirst);
+          expect(m.boxes.fresh, p).not.toBeNull();
+          expect(m.boxes.first, p).not.toBe(m.boxes.fresh);
+          // The 1:1 draw after the thumbnail's: a fresh 1:1 draw's box and pixels.
+          expect(m.boxes.after, p).toBe(m.boxes.fresh);
           expect(m.after, p).toBe(m.fresh);
+          expect(m.first, p).toBe(m.freshFirst);
         }
       });
     });
