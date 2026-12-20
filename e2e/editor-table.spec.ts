@@ -17,6 +17,7 @@ import {
 } from './editorhelpers.ts';
 import { hubApi } from './linkhelpers.ts';
 import type { Pixels } from './png.ts';
+import { auditTargets, TABLE_TOOLS, TABLET_EXCEPTIONS } from './touchaudit.ts';
 import { portOf } from './ports.ts';
 import {
   apiJson,
@@ -73,6 +74,70 @@ function near(img: Pixels, rect: [number, number, number, number], c: typeof GRE
       if (d <= tol) n++;
     }
   return n;
+}
+
+/** Hold a finger still at (x, y) for `ms` (Chromium's touch emulation: touch-type pointer events), then lift it. */
+async function longPress(page: Page, x: number, y: number, ms = 800): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+  await page.waitForTimeout(ms);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+/** A finger from `a` to `b`: down, held `holdMs`, moved there in `steps`, lifted. */
+async function touchDrag(
+  page: Page,
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  holdMs: number,
+  steps = 8,
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }] });
+  if (holdMs) await page.waitForTimeout(holdMs);
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, id: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+/** The fixture order of service on one slide, as the hub stores it. */
+async function tableDeck(title: string): Promise<{ id: string }> {
+  const a = await hubApi(PORT);
+  return apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title,
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Order',
+          short: 'O',
+          slides: [
+            {
+              id: 'order',
+              objects: [
+                {
+                  id: 'table',
+                  type: 'shape',
+                  box: BOX,
+                  shape: 'rect',
+                  fill: white,
+                  opacity: 1,
+                  radius: 0,
+                  table: interTable(),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
 }
 
 test('a table cell typed in, Tab, a row below and a fill, saved, live on the Audience screen, found and undone', async ({
@@ -431,6 +496,211 @@ test('table handles and Tab in the last selected cell add rows', async ({ page }
     await page.getByRole('menuitem', { name: 'Insert below' }).click();
     await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 2);
   } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 1 (ET4, TABLE_PANEL_ON): the Table section's "Split cell…" with counts. 2 x 2 on a single cell ('Time')
+ * adds a row and a column, the neighbours spanning over them, in one undo step; 2 x 2 on a merged cell
+ * ('Benediction', three columns wide) cuts its area into four equal cells, drawing one new column line through the
+ * middle of the column its centre falls in, as PowerPoint's Split Cells does.
+ */
+test('Split cell 2 x 2 on a single cell and on a merged cell', async ({ page }) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Split',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Order',
+            short: 'O',
+            slides: [
+              {
+                id: 'order',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box: BOX,
+                    shape: 'rect',
+                    fill: white,
+                    opacity: 1,
+                    radius: 0,
+                    table: interTable(),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const original = tableOf(await stored(a, p.id)) as Table & { cols: number[] };
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const time = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.mouse.click(time.x, time.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    if ((await page.locator('.editor.drawer-open').count()) === 0)
+      await page.getByRole('button', { name: 'More object options' }).click();
+    const split = page.getByRole('group', { name: 'Split cell' });
+    await expect(split).toBeVisible();
+    await split.getByLabel('Rows').fill('2');
+    await split.getByLabel('Columns').fill('2');
+    await split.getByRole('button', { name: 'Split cell…' }).click();
+    const sized = async () => {
+      const t = (await draftTable(page)) as Table & { cols: number[] };
+      return [t.rows.length, t.cols.length, t.cells.length];
+    };
+    await expect
+      .poll(sized)
+      .toEqual([original.rows.length + 1, original.cols.length + 1, original.cells.length + 3]);
+    await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+    await expect.poll(sized).toEqual([original.rows.length, original.cols.length, original.cells.length]);
+
+    // The merged 'Benediction' (the last cell, three columns wide): from 'Time' the arrows reach it. The open panel
+    // moved the canvas: its point again.
+    await frames(page);
+    const time2 = await canvasPoint(page, 210, 195);
+    await page.mouse.click(time2.x, time2.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await state(page)).cell).toBe(original.cells.length - 1);
+    await expect(split.getByRole('button', { name: 'Split cell…' })).toBeEnabled();
+    await split.getByRole('button', { name: 'Split cell…' }).click();
+    await expect
+      .poll(sized)
+      .toEqual([original.rows.length + 1, original.cols.length + 1, original.cells.length + 3]);
+    const t = (await draftTable(page)) as Table & { cols: number[] };
+    const wide = original.cols.slice(1).reduce((x, y) => x + y, 0);
+    // The four new cells: two bands of half the merged width each (the middle column cut where the half falls).
+    const edges = t.cols.map((_, i) => t.cols.slice(0, i).reduce((x, y) => x + y, 0));
+    expect(edges.some((e) => Math.abs(e - (original.cols[0]! + wide / 2)) < 0.01)).toBe(true);
+    const last = t.cells.slice(-4);
+    expect(last[0]!.text).toBe('Benediction');
+    expect(last.slice(1).every((c) => !c.text)).toBe(true);
+    await save(page);
+    const kept = tableOf(await stored(a, p.id)) as Table & { cols: number[] };
+    expect([kept.rows.length, kept.cols.length, kept.cells.length]).toEqual(await sized());
+  } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 1 (ET1, TABLE_MENUS_ON) on touch (Chromium with touch emulation: touch-type pointer events; not WebKit): a
+ * tap selects the table, a second tap its cell ('Leader'), and a long press on that selected cell opens the table's
+ * menu (Insert ▾ / Delete ▾ for that cell) where the finger is; lifting the finger neither closes it nor starts typing
+ * in the cell, and the cell stays selected. Insert → Row below from it adds a row. With the cell selected, the
+ * table's handles and its Table section are 44 px touch targets (e2e/touchaudit.ts, as the iPad audit measures them):
+ * a row shorter than 44 px on screen still has a 44 px handle.
+ */
+test('touch: a long press on a selected cell opens the table menu', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  // Chromium's touch emulation: touch-type pointer events and a coarse pointer, as a tablet.
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Long press');
+    const original = tableOf(await stored(await hubApi(PORT), p.id));
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const leader = await canvasPoint(page, 1290, 195);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(2);
+    // The handles (TABLE_HANDLES_ON) and the revised Table section (TABLE_PANEL_ON) under a finger: 44 px targets.
+    await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
+    const misses = await auditTargets(
+      page,
+      'table cell selected (touch)',
+      `.tbl-canvas-overlay, ${TABLE_TOOLS}`,
+      [...TABLET_EXCEPTIONS.map(([sel]) => sel)],
+    );
+    expect(misses, 'table controls under 44 px (not a named exception)').toEqual([]);
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    const at = await canvasPoint(page, 1290, 195);
+    await longPress(page, at.x, at.y);
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Insert', exact: true })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toBeVisible();
+    // Where the finger was, the cell still selected and not being typed in.
+    const m = (await menu.boundingBox())!;
+    expect(Math.abs(m.x - at.x)).toBeLessThan(400);
+    const st = await state(page);
+    expect([st.cell, st.inline]).toEqual([2, undefined]);
+    await page.waitForTimeout(500);
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Insert', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Row below/ }).click();
+    await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
+  } finally {
+    await context.close();
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 1 (ET2, TABLE_HANDLES_ON) on touch (Chromium touch emulation; not WebKit): a finger held on a row's handle
+ * for the long press and then dragged onto another row's handle moves the row there (as a list's drag handle); a
+ * quick swipe over the handles does nothing (no move, no menu); a tap still opens the handle's menu.
+ */
+test('touch: a long press then a drag on a row handle moves the row; a swipe does nothing', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Touch reorder');
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const time = await canvasPoint(page, 210, 195);
+    await page.touchscreen.tap(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    const row = (n: number) => page.getByRole('button', { name: `Row ${n}`, exact: true });
+    await expect(row(5)).toBeVisible();
+    const centre = async (n: number) => {
+      const b = (await row(n).boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const order = async () =>
+      (await draftTable(page)).cells.map((c) => c.text).filter((x) => /^\d\d:\d\d$/.test(x ?? ''));
+    const before = await order();
+    expect(before.slice(-2)).toEqual(['10:40', '11:20']);
+    // A quick swipe from Row 5 onto Row 4: nothing moves, no menu.
+    await touchDrag(page, await centre(5), await centre(4), 0);
+    await page.waitForTimeout(400);
+    expect(await order()).toEqual(before);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    // Held, then dragged onto Row 4: the last row moves up one.
+    await touchDrag(page, await centre(5), await centre(4), 450);
+    await expect.poll(order).toEqual([...before.slice(0, -2), '11:20', '10:40']);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    // A tap opens the handle's menu.
+    await page.touchscreen.tap((await centre(2)).x, (await centre(2)).y);
+    await expect(page.getByRole('menuitem', { name: 'Insert below' })).toBeVisible();
+  } finally {
+    await context.close();
     hub.kill();
   }
 });

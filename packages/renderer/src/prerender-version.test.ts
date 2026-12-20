@@ -411,6 +411,13 @@ const RECORDED = {
   // 0.16.0 deepen 1 of ed1, EP-4 (same pixels, PRERENDER_VERSION unchanged): units.ts makeUnit lets go of the
   // unit's canvas once its bitmap is taken, whether the cache keeps the unit or refuses it (behind
   // RELEASE_CANVASES_ON; off, no width is written). The canvas is never read again after the transfer.
+  // 0.16.0 ET6 deepen 1 (d/ed2; same pixels, PRERENDER_VERSION unchanged): a chart drawn with its shape's own shadow
+  // (PROGRESS_LOOK_ON) counts CHART_SHADOW_WEIGHT (2) times its marks (domain chartCost.ts `chartShapeCost` /
+  // `chartShadowed`): chart/live.ts `chartLive(d, shadowed)`, chart/draw.ts asks it with the shadow it would draw, and
+  // geombudget.ts `withinChartBudget` weighs a shadowed chart so. Only a chart shape with a drawn shadow is affected; no
+  // released build wrote one (the converter never sets a chart's shadow, 0.15.0's editor never did), such a shape's
+  // drawn part already carries `chartShadow: 1`, and with the look off every cost is 0.15.0's. Recorded on the branch;
+  // the integrator records the merged digest.
   digest: 'RECOMPUTE',
 };
 

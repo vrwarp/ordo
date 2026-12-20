@@ -563,7 +563,8 @@ export function splitCell(o: ShapeObject, cell: number): ShapeObject {
  * width shared among the new ones, so the table keeps its size; every other cell crossing those lines spans over
  * them (it looks unchanged). The text stays in the top-left new cell, the others take the cell's look (style, fill);
  * the new inner borders take the table's first line style, as Unmerge does. A merged cell split into exactly its own
- * grid is Unmerge (`splitCell`); other counts on a merged cell, 1 × 1, or a result past `TABLE_LIMITS` return `o`.
+ * grid is Unmerge (`splitCell`), into other counts `splitMergedInto` (deepen 1); 1 × 1, or a result past
+ * `TABLE_LIMITS` return `o`.
  */
 export function splitCellInto(o: ShapeObject, cell: number, rows: number, cols: number): ShapeObject {
   const t = tableOf(o);
@@ -572,7 +573,8 @@ export function splitCellInto(o: ShapeObject, cell: number, rows: number, cols: 
   const p = placeCells(t);
   const a = p.anchors[cell];
   if (!a) return o;
-  if (a.rows > 1 || a.cols > 1) return rows === a.rows && cols === a.cols ? splitCell(o, cell) : o;
+  if (a.rows > 1 || a.cols > 1)
+    return rows === a.rows && cols === a.cols ? splitCell(o, cell) : splitMergedInto(o, t, cell, rows, cols);
   const dr = rows - 1;
   const dc = cols - 1;
   const g = decodeGrid(t);
@@ -633,6 +635,134 @@ export function splitCellInto(o: ShapeObject, cell: number, rows: number, cols: 
   ];
   const next: TableData = { ...t, rows: share(t.rows, r, rows), cols: share(t.cols, c, cols) };
   return { ...o, table: gcTable(encodeGrid({ R: R2, C: C2, cells, h, v }, next)) };
+}
+
+/** Within this many px a band edge of a split merged cell takes the table's own line rather than a new one. */
+const SPLIT_SNAP_PX = 0.5;
+
+/**
+ * Deepen 1 (ET4): merged cell `cell` (anchor `rows` x `cols` differs from its own grid) split as PowerPoint's Split
+ * Cells does: its area cut into `rows` x `cols` equal bands. Along each axis each band edge takes a table line within
+ * `SPLIT_SNAP_PX` of it, or a new line is drawn there (the row or column it falls in shared at that point, the
+ * table's size kept, and every other cell crossing it spans over it). Equal-sized lines are reused when the count
+ * divides them; there is no shortcut to groups of the cell's own lines, which would be unequal bands when their sizes
+ * differ (ed2-2). The text stays in the top-left band, the others take the cell's look; the borders between the bands
+ * take the table's first line style. `o` past `TABLE_LIMITS`.
+ */
+function splitMergedInto(
+  o: ShapeObject,
+  t: TableData,
+  cell: number,
+  rows: number,
+  cols: number,
+): ShapeObject {
+  const g = decodeGrid(t);
+  const sizes = { row: [...t.rows], col: [...t.cols] };
+  const a = placeCells(t).anchors[cell]!;
+  // The merged cell's own entry: `insert` moves it (and every other) in place as lines go in.
+  const anchor = g.cells.find((x) => x.row === a.row && x.col === a.col)!;
+  /** Insert a line through grid row (`axis` 'row') or column `j`, `first` px into it. */
+  const insert = (axis: 'row' | 'col', j: number, first: number) => {
+    const list = sizes[axis];
+    list.splice(j, 1, first, list[j]! - first);
+    const { R, C } = g;
+    if (axis === 'col') {
+      const h = new Int16Array((R + 1) * (C + 1));
+      for (let k = 0; k <= R; k++)
+        for (let x = 0; x <= C; x++) h[k * (C + 1) + x] = g.h[k * C + (x <= j ? x : x - 1)]!;
+      const v = new Int16Array((C + 2) * R).fill(-1);
+      for (let k = 0; k <= C; k++) v.set(g.v.subarray(k * R, (k + 1) * R), (k <= j ? k : k + 1) * R);
+      g.h = h;
+      g.v = v;
+      g.C = C + 1;
+    } else {
+      const v = new Int16Array((C + 1) * (R + 1));
+      for (let k = 0; k <= C; k++)
+        for (let y = 0; y <= R; y++) v[k * (R + 1) + y] = g.v[k * R + (y <= j ? y : y - 1)]!;
+      const h = new Int16Array((R + 2) * C).fill(-1);
+      for (let k = 0; k <= R; k++) h.set(g.h.subarray(k * C, (k + 1) * C), (k <= j ? k : k + 1) * C);
+      g.h = h;
+      g.v = v;
+      g.R = R + 1;
+    }
+    for (const x of g.cells) {
+      const at = axis === 'col' ? x.col : x.row;
+      const n = axis === 'col' ? x.cols : x.rows;
+      if (at > j) {
+        if (axis === 'col') x.col++;
+        else x.row++;
+      } else if (at + n - 1 >= j) {
+        if (axis === 'col') x.cols++;
+        else x.rows++;
+      }
+    }
+  };
+  /** The grid indices where the bands along `axis` start, after any lines they need are inserted. */
+  const cut = (axis: 'row' | 'col', want: number): number[] => {
+    const start = axis === 'col' ? anchor.col : anchor.row;
+    const n = axis === 'col' ? anchor.cols : anchor.rows;
+    const list = sizes[axis];
+    const total = list.slice(start, start + n).reduce((x, y) => x + y, 0);
+    const edges: number[] = [];
+    for (let k = 1; k < want; k++) edges.push((k * total) / want);
+    // Right to left, so the indices to the left stay put.
+    for (let k = edges.length - 1; k >= 0; k--) {
+      const pos = edges[k]!;
+      let off = 0;
+      let i = start;
+      const span = axis === 'col' ? anchor.cols : anchor.rows;
+      while (i < start + span - 1 && off + list[i]! <= pos + SPLIT_SNAP_PX) {
+        off += list[i]!;
+        i++;
+      }
+      if (Math.abs(pos - off) <= SPLIT_SNAP_PX) continue;
+      insert(axis, i, pos - off);
+    }
+    const span = axis === 'col' ? anchor.cols : anchor.rows;
+    const out = [start];
+    let off = 0;
+    let k = 0;
+    for (let i = start; i < start + span - 1 && k < edges.length; i++) {
+      off += list[i]!;
+      if (Math.abs(off - edges[k]!) <= SPLIT_SNAP_PX) {
+        out.push(i + 1);
+        k++;
+      }
+    }
+    return out;
+  };
+  const rowStarts = cut('row', rows);
+  const colStarts = cut('col', cols);
+  if (rowStarts.length !== rows || colStarts.length !== cols) return o;
+  if (g.R > TABLE_LIMITS.rows || g.C > TABLE_LIMITS.cols || g.R * g.C > TABLE_LIMITS.grid) return o;
+  const look: TableCell = {};
+  if (anchor.cell.style !== undefined) look.style = anchor.cell.style;
+  if (anchor.cell.fill !== undefined) look.fill = anchor.cell.fill;
+  const rEnd = anchor.row + anchor.rows;
+  const cEnd = anchor.col + anchor.cols;
+  const bands: GridCell[] = [];
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
+      const r0 = rowStarts[y]!;
+      const c0 = colStarts[x]!;
+      const r1 = rowStarts[y + 1] ?? rEnd;
+      const c1 = colStarts[x + 1] ?? cEnd;
+      bands.push({
+        row: r0,
+        col: c0,
+        rows: r1 - r0,
+        cols: c1 - c0,
+        cell: y || x ? { ...look } : { ...anchor.cell },
+      });
+    }
+  const cells = [...g.cells.filter((x) => x !== anchor), ...bands];
+  if (cells.length > TABLE_LIMITS.grid) return o;
+  // Borders between the bands: the table's first line style (encodeGrid clears the lines inside each band).
+  const lineIdx = t.lineStyles?.length ? 0 : -1;
+  for (const k of rowStarts.slice(1)) g.h.fill(lineIdx, k * g.C + anchor.col, k * g.C + cEnd);
+  for (const k of colStarts.slice(1)) g.v.fill(lineIdx, k * g.R + anchor.row, k * g.R + rEnd);
+  const next: TableData = { ...t, rows: sizes.row, cols: sizes.col };
+  return { ...o, table: gcTable(encodeGrid({ ...g, cells }, next)) };
 }
 
 // ── Borders Matrix ─────────────────────────────────────────────────────────────────────────────────────

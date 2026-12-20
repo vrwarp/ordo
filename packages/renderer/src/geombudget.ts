@@ -6,7 +6,14 @@ import {
   type SlideObject,
   type TextObject,
 } from '@ordo/domain';
-import { CHART_DRAW_COST, CHART_SLIDE_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
+import {
+  CHART_DRAW_COST,
+  CHART_SHADOW_WEIGHT,
+  CHART_SLIDE_COST,
+  chartDrawCost,
+  chartShadowed,
+} from '@ordo/domain/chartCost.ts';
+import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { CLAMP, clampLook, isClamped, keepClamped, num } from './clamp.ts';
 import { drawableContent } from './content.ts';
@@ -434,10 +441,11 @@ function copiedCost(objects: readonly SlideObject[], cost: SlideDrawCost): Slide
 export function withinDrawBudget(
   objects: readonly SlideObject[],
   charts: boolean = CHART_ON,
+  look: boolean = PROGRESS_LOOK_ON,
 ): readonly SlideObject[] {
   const drawn = slideBudget(objects);
   const out = drawn.size ? objects.map((o) => drawn.get(o) ?? o) : objects;
-  return charts ? withinChartBudget(out) : out;
+  return charts ? withinChartBudget(out, look) : out;
 }
 
 /**
@@ -448,8 +456,9 @@ export function withinDrawBudget(
 export function withinSlideChartBudget(
   objects: readonly SlideObject[],
   charts: boolean = CHART_ON,
+  look: boolean = PROGRESS_LOOK_ON,
 ): readonly SlideObject[] {
-  return charts ? withinChartBudget(objects) : objects;
+  return charts ? withinChartBudget(objects, look) : objects;
 }
 
 const chartCosts = new WeakMap<object, number>();
@@ -470,13 +479,14 @@ function costOfChart(d: NonNullable<Extract<SlideObject, { type: 'shape' }>['cha
  * same copy each time). The converter keeps such charts LibreOffice's picture (`readChart`), so an imported slide
  * meets this only from a hand-made file. The same array when nothing is over.
  */
-function withinChartBudget(objects: readonly SlideObject[]): readonly SlideObject[] {
+function withinChartBudget(objects: readonly SlideObject[], look: boolean): readonly SlideObject[] {
   let total = 0;
   let out: SlideObject[] | undefined;
   for (let i = 0; i < objects.length; i++) {
     const o = objects[i]!;
     if (o.type !== 'shape' || !o.chart || typeof o.chart !== 'object') continue;
-    const c = costOfChart(o.chart);
+    // 0.16.0 ET6: a chart drawn with its shape's own shadow counts `CHART_SHADOW_WEIGHT` times (`chartShapeCost`).
+    const c = costOfChart(o.chart) * (chartShadowed(o, look) ? CHART_SHADOW_WEIGHT : 1);
     if (c > CHART_DRAW_COST) continue;
     if (total + c <= CHART_SLIDE_COST) {
       total += c;

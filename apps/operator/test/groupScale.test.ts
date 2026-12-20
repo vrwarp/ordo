@@ -103,6 +103,54 @@ describe('scaleContent', () => {
     if (t.lineStyles?.length)
       expect(s.table!.lineStyles![0]!.width).toBe(scaleLength(t.lineStyles[0]!.width, 0.5));
   });
+  it("deepen 1 (review editor-5): a table cell's own paragraphs and the run styles' spacing scale too", () => {
+    const t = m9Table();
+    const table = {
+      ...t,
+      base: { ...t.base, letterSpacing: 4 },
+      runStyles: [
+        ...(t.runStyles ?? []),
+        {
+          letterSpacing: 6,
+          outline: { width: 4, color: ink },
+          shadow: { dx: 8, dy: -6, blur: 10, color: ink },
+        },
+      ],
+      cells: t.cells.map((c, i) =>
+        i === 0
+          ? {
+              ...c,
+              paras: [
+                { indentPx: 40, firstLinePx: -20, spaceBeforePx: 12, spaceAfterPx: 8, lineSpacingPx: 30 },
+                null,
+              ],
+            }
+          : c,
+      ),
+    };
+    const o = rect('tb', B(0, 0, 800, 300), { table }) as ShapeObject;
+    const s = scaleContent(o, 0.5) as ShapeObject;
+    expect(s.table!.cells[0]!.paras).toEqual([
+      { indentPx: 20, firstLinePx: -10, spaceBeforePx: 6, spaceAfterPx: 4, lineSpacingPx: 15 },
+      null,
+    ]);
+    expect(s.table!.runStyles!.at(-1)).toEqual({
+      letterSpacing: 3,
+      outline: { width: 2, color: ink },
+      shadow: { dx: 4, dy: -3, blur: 5, color: ink },
+    });
+    expect(s.table!.base.letterSpacing).toBe(2);
+    // Cells without paras and run styles without spacing are left as they were (equal to their stored form).
+    expect(s.table!.cells[1]).toEqual(table.cells[1]);
+    for (let i = 0; i < (t.runStyles?.length ?? 0); i++)
+      if (
+        t.runStyles![i]!.letterSpacing === undefined &&
+        !t.runStyles![i]!.outline &&
+        !t.runStyles![i]!.shadow
+      )
+        expect(s.table!.runStyles![i]).toEqual(t.runStyles![i]);
+    expect(SlideSchema.safeParse({ id: 's', objects: [s] }).success).toBe(true);
+  });
   it('uniformScale: corner (uniform) only', () => {
     expect(uniformScale({ w: 100, h: 50 }, { w: 50, h: 25 })).toBe(0.5);
     expect(uniformScale({ w: 100, h: 50 }, { w: 50, h: 50 })).toBeUndefined();

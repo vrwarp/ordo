@@ -2,6 +2,7 @@ import { placeCells, TABLE_LIMITS, type TableData } from '@ordo/domain';
 import { canRowCol, deleteSelection, deleteTableLines, type RowColOp } from './actions.ts';
 import { selectObjects } from './editorStore.ts';
 import { canMergeCells, canSplitCell, normalizeRange, type TableRange } from './ops/table.ts';
+import { LONG_PRESS_MS, TOUCH_SLOP } from '../../components/sortableMath.ts';
 
 /*
  * 0.18 ET1 (`TABLE_MENUS_ON`): one model of a table's commands, shared by the floating bar, the right-click menu,
@@ -126,6 +127,66 @@ export function columnLetter(i: number): string {
   return out;
 }
 
+/** A touch target's least size (design/15 "Touch"). */
+const TOUCH_PX = 44;
+
+/**
+ * Where a row's (column's) handle sits along the table edge for the band `a0..a1` (px): with a mouse the band less
+ * 2 px each side (at least 12 px); under a finger (`touch`) at least 44 px, centred on the band, so a short row's
+ * handle overlaps its neighbours' rather than being a sliver (deepen 1).
+ */
+export function handleBand(a0: number, a1: number, touch: boolean): { start: number; size: number } {
+  const lo = Math.min(a0, a1);
+  const hi = Math.max(a0, a1);
+  const inset = { start: lo + 2, size: Math.max(12, hi - lo - 4) };
+  if (!touch || inset.size >= TOUCH_PX) return inset;
+  return { start: (lo + hi) / 2 - TOUCH_PX / 2, size: TOUCH_PX };
+}
+
+/**
+ * A finger on a row's (column's) handle (deepen 1, ET2): within `TOUCH_SLOP` it waits (lifted, it was a tap and the
+ * handle's menu opens); moved past it after the long press (`LONG_PRESS_MS`, as a list's drag handle) it reorders;
+ * moved past it sooner it was a swipe, and does nothing.
+ */
+export function handleTouchDrag(elapsedMs: number, distance: number): 'wait' | 'drag' | 'cancel' {
+  if (!(distance > TOUCH_SLOP)) return 'wait';
+  return elapsedMs >= LONG_PRESS_MS ? 'drag' : 'cancel';
+}
+
+/** A grip (handle) press as the table overlay holds it while the pointer is down. */
+export type GripPress = {
+  axis: 'row' | 'col';
+  startClient: number;
+  moved: boolean;
+  /** A finger's press point and time; `swiped`: it moved before the long press. */
+  touch?: boolean;
+  press?: { x: number; y: number; at: number };
+  swiped?: boolean;
+};
+
+/**
+ * A pointer move over a pressed grip at `now` (ms) and client point (`x`, `y`): 'wait' (not a drag yet), 'swipe' (a
+ * finger moved before the long press: no reorder and no menu) or 'reorder' (moved past the 5 px drag threshold
+ * along the grip's axis, or already dragging). The long press and the swipe are the handles' (`handles`) only.
+ */
+export function gripMove(
+  d: GripPress,
+  handles: boolean,
+  now: number,
+  x: number,
+  y: number,
+): 'wait' | 'swipe' | 'reorder' {
+  if (d.moved) return 'reorder';
+  // Off (`TABLE_HANDLES_ON` false), a finger moves as in 0.15.0: past 5 px it reorders at once (ed2-3).
+  if (handles && d.touch) {
+    if (d.swiped || !d.press) return 'wait';
+    const how = handleTouchDrag(now - d.press.at, Math.hypot(x - d.press.x, y - d.press.y));
+    if (how === 'wait') return 'wait';
+    if (how === 'cancel') return 'swipe';
+  }
+  return Math.abs((d.axis === 'col' ? x : y) - d.startClient) < 5 ? 'wait' : 'reorder';
+}
+
 export type HandleEntry =
   | { kind: 'insert'; op: TableInsert['op']; label: string; cell: number; enabled: boolean }
   | { kind: 'delete'; entry: TableDelete }
@@ -136,7 +197,7 @@ export type HandleEntry =
  * and distribute when 2+ are selected. The insert anchors are the first and last row's (column's) cells.
  */
 export function handleCommands(
-  t: Pick<TableData, 'rows' | 'cols' | 'cells'>,
+  t: Pick<TableData, 'rows' | 'cols' | 'cells' | 'rtl'>,
   axis: 'row' | 'col',
   from: number,
   to: number,
@@ -151,6 +212,9 @@ export function handleCommands(
   const slot = (r: number, c: number) => Math.max(0, p.slots[r * p.C + c] ?? 0);
   const first = axis === 'row' ? slot(range.r0, 0) : slot(0, range.c0);
   const last = axis === 'row' ? slot(range.r1, 0) : slot(0, range.c1);
+  // Left and right are as drawn (`rowCol` takes drawn ops): a right-to-left table draws its last column leftmost.
+  const leftCell = axis === 'col' && t.rtl ? last : first;
+  const rightCell = axis === 'col' && t.rtl ? first : last;
   const n = axis === 'row' ? range.r1 - range.r0 + 1 : range.c1 - range.c0 + 1;
   const total = axis === 'row' ? p.R : p.C;
   const out: HandleEntry[] =
@@ -176,15 +240,15 @@ export function handleCommands(
             kind: 'insert',
             op: 'colLeft',
             label: 'Insert left',
-            cell: first,
-            enabled: canRowCol(t, 'colLeft', first),
+            cell: leftCell,
+            enabled: canRowCol(t, 'colLeft', leftCell),
           },
           {
             kind: 'insert',
             op: 'colRight',
             label: 'Insert right',
-            cell: last,
-            enabled: canRowCol(t, 'colRight', last),
+            cell: rightCell,
+            enabled: canRowCol(t, 'colRight', rightCell),
           },
         ];
   out.push({

@@ -72,6 +72,21 @@ function scalePara(p: Para | null, k: number): Para | null {
   );
 }
 
+/** A run's (or a table's run style's) own px lengths times `k`: outline width, letter spacing, shadow. */
+function scaleRun<
+  R extends { outline?: { width: number } | null; letterSpacing?: number; shadow?: Shadow | null },
+>(r: R, k: number): R {
+  return tidy(
+    {
+      ...r,
+      outline: r.outline ? widthOf(r.outline, k) : r.outline,
+      letterSpacing: r.letterSpacing === undefined ? undefined : spacingOf(r.letterSpacing, k),
+      shadow: r.shadow ? shadowed(r.shadow, k) : r.shadow,
+    },
+    r,
+  );
+}
+
 function scaleText(o: TextObject, k: number): TextObject {
   const st = o.style;
   const style = tidy(
@@ -89,25 +104,25 @@ function scaleText(o: TextObject, k: number): TextObject {
     st,
   ) as TextObject['style'];
   // Review editor-5: a run's own px spacing and shadow scale with the text as its outline does.
-  const runs = o.runs?.map((r) =>
-    tidy(
-      {
-        ...r,
-        outline: r.outline ? widthOf(r.outline, k) : r.outline,
-        letterSpacing: r.letterSpacing === undefined ? undefined : spacingOf(r.letterSpacing, k),
-        shadow: r.shadow ? shadowed(r.shadow, k) : r.shadow,
-      },
-      r,
-    ),
-  ) as TextObject['runs'];
+  const runs = o.runs?.map((r) => scaleRun(r, k)) as TextObject['runs'];
   const paras = o.paras?.map((p) => scalePara(p, k)) as TextObject['paras'];
   return tidy({ ...o, style, runs, paras }, o);
 }
 
 function scaleTable(t: TableData, k: number): TableData {
   const base = tidy(
-    { ...t.base, fontSizePx: scaleFont(t.base.fontSizePx, k), insets: insetsOf(t.base.insets, k) },
+    {
+      ...t.base,
+      fontSizePx: scaleFont(t.base.fontSizePx, k),
+      insets: insetsOf(t.base.insets, k),
+      letterSpacing: t.base.letterSpacing === undefined ? undefined : spacingOf(t.base.letterSpacing, k),
+    },
     t.base,
+  ) as TableData['base'];
+  // Deepen 1 (review editor-5): a cell's own paragraphs and the run styles' px spacing, as a text box's.
+  const runStyles = t.runStyles?.map((r) => scaleRun(r, k));
+  const cells = t.cells.map((c) =>
+    c.paras ? { ...c, paras: c.paras.map((p) => scalePara(p, k)) as typeof c.paras } : c,
   );
   const styles = t.styles?.map((c) =>
     tidy(
@@ -120,7 +135,7 @@ function scaleTable(t: TableData, k: number): TableData {
     ),
   );
   const lineStyles = t.lineStyles?.map((l) => ({ ...l, width: scaleLength(l.width, k) }));
-  return tidy({ ...t, base, styles, lineStyles }, t);
+  return tidy({ ...t, base, styles, lineStyles, runStyles, cells }, t);
 }
 
 function scaleShape(o: ShapeObject, k: number): ShapeObject {

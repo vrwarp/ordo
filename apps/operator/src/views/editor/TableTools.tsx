@@ -412,7 +412,6 @@ function TableCounts({ o, cell, readOnly }: { o: Table; cell: number | undefined
       />
     </label>
   );
-  const single = !!a && a.rows === 1 && a.cols === 1;
   return (
     <div className="col" style={{ gap: 6 }} data-table-counts="">
       {stepper('row')}
@@ -429,8 +428,8 @@ function TableCounts({ o, cell, readOnly }: { o: Table; cell: number | undefined
           type="button"
           className="small"
           style={TOUCH}
-          disabled={readOnly || cell === undefined || !single || (split.rows === 1 && split.cols === 1)}
-          title={single ? undefined : 'Select one cell (a merged cell: Unmerge)'}
+          disabled={readOnly || !a || (split.rows === 1 && split.cols === 1)}
+          title={a ? undefined : 'Select a cell'}
           onClick={() => cell !== undefined && splitTableCellInto(o.id, cell, split.rows, split.cols)}
         >
           Split cell…

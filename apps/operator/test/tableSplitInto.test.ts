@@ -65,11 +65,122 @@ describe('splitCellInto', () => {
     const s = clampSlide({ id: 's', objects: [out] } as never, 'live');
     expect((s.objects[0] as ShapeObject).table?.cells.length).toBe(out.table!.cells.length);
   });
-  it('a merged cell: into its own grid is Unmerge; other counts refused', () => {
+  it('a merged cell into its own grid is Unmerge', () => {
     const merged = mergeCells(shapeOf(plain(3, 3)), { r0: 0, c0: 0, r1: 1, c1: 1 });
     const at = placeCells(merged.table!).anchors.findIndex((a) => a?.rows === 2);
     expect(splitCellInto(merged, at, 2, 2).table!.cells.length).toBe(9);
-    expect(splitCellInto(merged, at, 3, 1)).toBe(merged);
+  });
+  /*
+   * Deepen 1 (ET4): a merged cell splits into any counts, as PowerPoint's Split Cells does: its area is cut into
+   * equal bands; where a band edge falls on one of the table's lines that line is used, else a new line is drawn
+   * through that row or column (sizes shared, the table's size kept) and the cells it crosses span over it.
+   */
+  const bands = (out: TD, txt: (s: string | undefined) => boolean) => {
+    const p = placeCells(out);
+    return out.cells
+      .map((c, i) => ({ c, a: p.anchors[i]! }))
+      .filter((x) => txt(x.c.text))
+      .map((x) => ({ row: x.a.row, col: x.a.col, rows: x.a.rows, cols: x.a.cols }))
+      .sort((m, n) => m.row - n.row || m.col - n.col);
+  };
+  const widthOf = (t: TD, col: number, cols: number) => sum(t.cols.slice(col, col + cols));
+  const heightOf = (t: TD, row: number, rows: number) => sum(t.rows.slice(row, row + rows));
+  it('a 1x3 merge into 2x2: the middle column and the row are cut in two, four equal cells', () => {
+    const merged = mergeCells(shapeOf(plain(3, 3)), { r0: 0, c0: 0, r1: 0, c1: 2 });
+    const at = placeCells(merged.table!).anchors.findIndex((a) => a?.cols === 3);
+    const text = merged.table!.cells[at]!.text;
+    const out = splitCellInto(merged, at, 2, 2).table!;
+    expect(out.rows).toEqual([30, 30, 60, 60]);
+    expect(out.cols).toEqual([200, 100, 100, 200]);
+    everySlotOnce(out);
+    const p = placeCells(out);
+    const news = out.cells
+      .map((c, i) => ({ c, a: p.anchors[i]! }))
+      .filter((x) => x.a.row < 2)
+      .sort((m, n) => m.a.row - n.a.row || m.a.col - n.a.col);
+    expect(news.map((x) => [x.a.row, x.a.col, x.a.rows, x.a.cols])).toEqual([
+      [0, 0, 1, 2],
+      [0, 2, 1, 2],
+      [1, 0, 1, 2],
+      [1, 2, 1, 2],
+    ]);
+    for (const x of news) expect(widthOf(out, x.a.col, x.a.cols)).toBe(300);
+    // The text stays in the top-left cell; the others are empty.
+    expect(news[0]!.c.text).toBe(text);
+    expect(news.slice(1).every((x) => !x.c.text)).toBe(true);
+    // c4 (row 1, col 1) spans the cut column; it moved down a row.
+    expect(bands(out, (s) => s === 'c4')).toEqual([{ row: 2, col: 1, rows: 1, cols: 2 }]);
+    // A border between the new cells (the table's first line style) on the cut lines.
+    const hLine = out.h!.find(([k, from, to]) => k === 1 && from === 0 && to >= 4);
+    expect(hLine?.[3]).toBe(0);
+    const vLine = out.v!.find(([k, from, to]) => k === 2 && from === 0 && to >= 2);
+    expect(vLine?.[3]).toBe(0);
+    expect(TableData.safeParse(out).success).toBe(true);
+  });
+  it("a 2x2 merge into 1x2 and 2x1 uses the table's own lines (no new line)", () => {
+    const merged = mergeCells(shapeOf(plain(3, 3)), { r0: 0, c0: 0, r1: 1, c1: 1 });
+    const at = placeCells(merged.table!).anchors.findIndex((a) => a?.rows === 2);
+    const a = splitCellInto(merged, at, 1, 2).table!;
+    expect([a.rows.length, a.cols.length]).toEqual([3, 3]);
+    expect(bands(a, () => true).filter((x) => x.row === 0 && x.col < 2)).toEqual([
+      { row: 0, col: 0, rows: 2, cols: 1 },
+      { row: 0, col: 1, rows: 2, cols: 1 },
+    ]);
+    const b = splitCellInto(merged, at, 2, 1).table!;
+    expect([b.rows.length, b.cols.length]).toEqual([3, 3]);
+    everySlotOnce(a);
+    everySlotOnce(b);
+  });
+  it('a 2x2 merge into 3x1: two rows cut, three equal heights; a 1x4 merge into 1x3', () => {
+    const merged = mergeCells(shapeOf(plain(3, 3)), { r0: 0, c0: 0, r1: 1, c1: 1 });
+    const at = placeCells(merged.table!).anchors.findIndex((a) => a?.rows === 2);
+    const out = splitCellInto(merged, at, 3, 1).table!;
+    expect(out.rows).toEqual([40, 20, 20, 40, 60].map((x) => expect.closeTo(x, 9)));
+    everySlotOnce(out);
+    const left = placeCells(out)
+      .anchors.filter((x) => x && x.col === 0 && x.row < 4)
+      .map((x) => heightOf(out, x!.row, x!.rows));
+    expect(left.map((h) => Math.round(h * 1e6) / 1e6)).toEqual([40, 40, 40]);
+    const wide = mergeCells(shapeOf(plain(2, 4)), { r0: 0, c0: 0, r1: 0, c1: 3 });
+    const w = placeCells(wide.table!).anchors.findIndex((a) => a?.cols === 4);
+    const out2 = splitCellInto(wide, w, 1, 3).table!;
+    everySlotOnce(out2);
+    const top = placeCells(out2)
+      .anchors.filter((x) => x && x.row === 0)
+      .map((x) => widthOf(out2, x!.col, x!.cols));
+    expect(top.map((v) => Math.round(v * 1e6) / 1e6)).toEqual(
+      [800 / 3, 800 / 3, 800 / 3].map((v) => Math.round(v * 1e6) / 1e6),
+    );
+  });
+  it('unequal columns and rows: the bands are equal whether or not the count divides the merged span', () => {
+    const t = { ...plain(2, 4), cols: [100, 100, 100, 500] };
+    const merged = mergeCells(shapeOf(t), { r0: 0, c0: 0, r1: 0, c1: 3 });
+    const at = placeCells(merged.table!).anchors.findIndex((a) => a?.cols === 4);
+    for (const k of [2, 3]) {
+      const out = splitCellInto(merged, at, 1, k).table!;
+      everySlotOnce(out);
+      expect(sum(out.cols)).toBeCloseTo(800, 6);
+      const top = placeCells(out)
+        .anchors.filter((x) => x && x.row === 0)
+        .map((x) => widthOf(out, x!.col, x!.cols));
+      expect(top, `1 x ${k}`).toHaveLength(k);
+      for (const w of top) expect(w, `1 x ${k}`).toBeCloseTo(800 / k, 6);
+      // Row 1 keeps its four cells at their own widths (they span any new line).
+      const below = placeCells(out)
+        .anchors.filter((x) => x && x.row === 1)
+        .map((x) => widthOf(out, x!.col, x!.cols));
+      expect(below.map((w) => Math.round(w * 1e6) / 1e6)).toEqual([100, 100, 100, 500]);
+    }
+    const tall = { ...plain(4, 2), rows: [20, 20, 20, 100] };
+    const mergedR = mergeCells(shapeOf(tall), { r0: 0, c0: 0, r1: 3, c1: 0 });
+    const atR = placeCells(mergedR.table!).anchors.findIndex((a) => a?.rows === 4);
+    const outR = splitCellInto(mergedR, atR, 2, 1).table!;
+    everySlotOnce(outR);
+    const left = placeCells(outR)
+      .anchors.filter((x) => x && x.col === 0)
+      .map((x) => heightOf(outR, x!.row, x!.rows));
+    expect(left).toHaveLength(2);
+    for (const h of left) expect(h).toBeCloseTo(80, 6);
   });
   it('1x1 and past TABLE_LIMITS: unchanged', () => {
     const o = shapeOf(plain(2, 2));

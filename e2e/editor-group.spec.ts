@@ -20,6 +20,8 @@ import {
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import { hubApi } from './linkhelpers.ts';
+import { decodePng } from './png.ts';
+import { apiJson } from './pptxlive.ts';
 
 /**
  * M4 item B (apps/operator/src/views/editor/M4.md; design/27 §11 item 5, §15 M4 exit "move and resize a
@@ -363,6 +365,137 @@ test('box select, select all, Group, click again, Escape up, take out of group',
     await clickObject(page, cap);
     await expect.poll(ids).toEqual([cap.id]);
   } finally {
+    hub.kill();
+  }
+});
+
+/** One finger from `a` to `b` (page px) in `steps` with no hold (Chromium touch emulation); `mid` runs before the lift. */
+async function fingerDrag(
+  page: Page,
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  mid?: () => Promise<void>,
+  steps = 10,
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }] });
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, id: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+    await page.waitForTimeout(16);
+  }
+  if (mid) await mid();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+/**
+ * Deepen 1 (ES1, MARQUEE_ON) on touch (Chromium touch emulation: touch-type pointer events, a coarse pointer; not
+ * WebKit or a real iPad): one finger dragged from empty space draws the dashed selection box (its blue edge is on
+ * the canvas mid-drag) and selects the two text boxes wholly inside it, and nothing scrolls (page, canvas pane and
+ * the stage stay where they were); one finger dragged from an object moves that object and draws no box.
+ */
+test('touch: a one-finger drag from empty space box-selects without scrolling; from an object it moves it', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  try {
+    const white = { r: 255, g: 255, b: 255, a: 1 };
+    const text = (id: string, x: number, y: number, words: string) => ({
+      id,
+      type: 'text',
+      box: { x, y, w: 360, h: 140, rotation: 0 },
+      text: words,
+      style: { fontFamily: 'Inter', fontSizePx: 64, color: white },
+      opacity: 1,
+    });
+    const p = await apiJson<{ id: string }>(await hubApi(PORT), 'presentations', {
+      post: {
+        title: 'Touch select',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Main',
+            short: 'M',
+            slides: [
+              {
+                id: 's1',
+                objects: [
+                  text('a', 400, 300, 'One'),
+                  text('b', 900, 300, 'Two'),
+                  text('c', 1400, 760, 'Three'),
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const ids = async () => [...(await editorState(page)).objectIds].sort();
+    const objNow = async (id: string) =>
+      slidesOf((await editorState(page)).draft!)[0]!.objects.find((o) => o.id === id)!;
+    const stage = page.locator('.canvasbox .konvajs-content').first();
+    const where = async () => ({
+      stage: await stage.boundingBox(),
+      scroll: await page.evaluate(() => {
+        const box = document.querySelector('.canvasbox') as HTMLElement;
+        const wrap = document.querySelector('.stagewrap') as HTMLElement;
+        return [
+          window.scrollX,
+          window.scrollY,
+          box.scrollLeft,
+          box.scrollTop,
+          wrap.scrollLeft,
+          wrap.scrollTop,
+        ];
+      }),
+    });
+    const before = await where();
+
+    // From the empty top-left over 'One' and 'Two' (not 'Three'): the box is drawn mid-drag, then both selected.
+    const from = await canvasPoint(page, 300, 200);
+    const to = await canvasPoint(page, 1320, 500);
+    let blue = 0;
+    await fingerDrag(page, from, to, async () => {
+      await frames(page);
+      const img = decodePng(await page.screenshot());
+      const near = (x: number, y: number) => {
+        const i = (Math.round(y) * img.width + Math.round(x)) * 4;
+        return (
+          Math.abs(img.data[i]! - 59) + Math.abs(img.data[i + 1]! - 130) + Math.abs(img.data[i + 2]! - 246) <
+          90
+        );
+      };
+      // Along the box's top edge (a dashed line: about half its pixels).
+      for (let x = from.x + 4; x < to.x - 4; x++)
+        if (near(x, from.y) || near(x, from.y + 1) || near(x, from.y - 1)) blue++;
+    });
+    expect(blue, 'the dashed box edge drawn mid-drag').toBeGreaterThan((to.x - from.x) * 0.2);
+    await expect.poll(ids).toEqual(['a', 'b']);
+    expect(await where(), 'nothing scrolled').toEqual(before);
+
+    // From 'Three' itself: it moves by the drag (slide px), nothing else is selected, no box.
+    const c0 = (await objNow('c')).box;
+    const start = await canvasPoint(page, c0.x + c0.w / 2, c0.y + c0.h / 2);
+    const end = await canvasPoint(page, c0.x + c0.w / 2 - 300, c0.y + c0.h / 2 - 200);
+    await fingerDrag(page, start, end);
+    await expect
+      .poll(async () => {
+        const b = (await objNow('c')).box;
+        return [Math.round((c0.x - b.x) / 10), Math.round((c0.y - b.y) / 10)];
+      })
+      .toEqual([30, 20]);
+    expect(await ids()).toEqual(['c']);
+    expect(await where(), 'nothing scrolled').toEqual(before);
+  } finally {
+    await context.close();
     hub.kill();
   }
 });

@@ -149,6 +149,38 @@ describe('0.18 ET6: a chart shape draws its own shadow (PROGRESS_LOOK_ON)', asyn
     drawChartWith(host(false), b, shape(data), 1, currentFontEnv());
     expect(a.trace).toEqual(b.trace);
   });
+  it('counts a shadowed chart at 2x its cost: past half of CHART_DRAW_COST it draws its legacy rect (0.16.0 ET6)', async () => {
+    const { CHART_DRAW_COST } = await import('@ordo/domain/chartCost.ts');
+    const half = (n: number): ChartData => ({
+      ...data,
+      categories: undefined,
+      groups: [{ kind: 'bar', dir: 'col', series: [{ values: Array(n).fill(1), fill: 0 }] }],
+    });
+    const fits = half(CHART_DRAW_COST / 2);
+    const over = half(CHART_DRAW_COST / 2 + 1);
+    expect(drawChartWith(host(true), traceCtx(), shape(fits, { shadow: dark }), 1, currentFontEnv())).toBe(
+      true,
+    );
+    expect(drawChartWith(host(true), traceCtx(), shape(over, { shadow: dark }), 1, currentFontEnv())).toBe(
+      false,
+    );
+    // Without a shadow, or with the look off, the same chart is within its own cost and drawn.
+    expect(drawChartWith(host(true), traceCtx(), shape(over), 1, currentFontEnv())).toBe(true);
+    expect(drawChartWith(host(false), traceCtx(), shape(over, { shadow: dark }), 1, currentFontEnv())).toBe(
+      true,
+    );
+  });
+  it("a turned chart casts its shadow on the slide's axes (device px, as every drawer and the screens do)", () => {
+    for (const rotation of [0, 90, 180, 33]) {
+      const ctx = traceCtx();
+      const o = shape(data, {
+        shadow: { ...dark, dx: 6, dy: 4 },
+        box: { x: 100, y: 50, w: 1200, h: 700, rotation },
+      });
+      drawChartWith(host(true), ctx, o, 2, currentFontEnv());
+      expect([sets(ctx, 'shadowOffsetX'), sets(ctx, 'shadowOffsetY')]).toEqual([[12], [8]]);
+    }
+  });
   it('the reach grows by the shadow with the switch', () => {
     const o = shape(data, { shadow: dark });
     const off = chartReach(traceCtx(), o, false)!;

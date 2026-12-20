@@ -48,4 +48,19 @@ describe("a slide's charts within one drawing turn", () => {
     const big: SlideObject[] = [chart('a', 1_000), chart('b', 1_000), chart('c', 1_000)];
     expect(withinDrawBudget(big, false)).toBe(big);
   });
+
+  it('0.16.0 ET6: counts a chart drawn with its shadow at 2x (CHART_SHADOW_WEIGHT) while PROGRESS_LOOK_ON', () => {
+    const dark = { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.6 } };
+    const shadowed = (id: string, points: number): ShapeObject => ({ ...chart(id, points), shadow: dark });
+    // 500 + 2 x 500 = 1,500 fits; the third (600 more) would take the slide past 2,048: its legacy rect.
+    const objects: SlideObject[] = [chart('a', 500), shadowed('b', 500), chart('c', 600)];
+    const drawn = withinDrawBudget(objects, true, true);
+    expect(drawn[1]).toBe(objects[1]);
+    expect(drawn[2]).not.toHaveProperty('chart');
+    // The look off: the shadow is not drawn and costs nothing more; all three (1,600) fit.
+    expect(withinDrawBudget(objects, true, false)).toBe(objects);
+    // A shadowed chart past half its own cost draws its legacy rect anyway and costs nothing here.
+    const big: SlideObject[] = [shadowed('x', 900), chart('y', 1_000), chart('z', 1_000)];
+    expect(withinDrawBudget(big, true, true)).toBe(big);
+  });
 });

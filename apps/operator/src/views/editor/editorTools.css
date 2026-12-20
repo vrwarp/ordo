@@ -658,6 +658,8 @@
   height: 8px;
   cursor: ns-resize;
   z-index: 2;
+  /* A finger drag resizes the sheet rather than scrolling the page. */
+  touch-action: none;
 }
 .chart-dock-toggle {
   position: absolute;
@@ -691,12 +693,16 @@
   right: 0;
   bottom: 0;
   z-index: 60;
-  max-height: 50vh;
+  max-height: 60vh;
   box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
 }
 @media (pointer: coarse) {
   .chart-dock.collapsed {
     height: 44px;
+  }
+  .chart-dock-resize {
+    top: -12px;
+    height: 24px;
   }
 }
 @media (pointer: coarse), (max-width: 700px) {

@@ -5,7 +5,7 @@
  * progress-to-goal preset recognised by shape. Every result is a valid stored chart. Red first.
  */
 import { ChartData, ShapeObject } from '@ordo/domain';
-import { CHART_DRAW_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
+import { CHART_DRAW_COST, chartDrawCost, chartShapeCost } from '@ordo/domain/chartCost.ts';
 import { describe, expect, it } from 'vitest';
 import {
   addCategory,
@@ -302,6 +302,10 @@ describe('chart text defaults (ux-7)', () => {
     d = withElements(withGrid(d, grid), { labels: true });
     expect(chartDrawCost(d)).toBe(384);
     expect(chartDrawCost(d)).toBeLessThanOrEqual(CHART_DRAW_COST);
+    // 0.16.0 ET6: with a shadow it counts double (768), still within one chart's cost: drawn, never its legacy rect.
+    const shadow = { dx: 0, dy: 8, blur: 24, color: { r: 0, g: 0, b: 0, a: 0.5 } };
+    expect(chartShapeCost({ chart: d, shadow }, true)).toBe(768);
+    expect(chartShapeCost({ chart: d, shadow }, true)).toBeLessThanOrEqual(CHART_DRAW_COST);
   });
 });
 
