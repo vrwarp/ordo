@@ -418,7 +418,7 @@ const RECORDED = {
   // released build wrote one (the converter never sets a chart's shadow, 0.15.0's editor never did), such a shape's
   // drawn part already carries `chartShadow: 1`, and with the look off every cost is 0.15.0's. Recorded on the branch;
   // the integrator records the merged digest.
-  digest: 'RECOMPUTE',
+  digest: '09b0b26968c3b2a0cd87f9e42c6b95aeb2eaaa5e8f4c5dd26df09f3d9e6b6a3a',
 };
 
 /** The source without comments and layout. */
