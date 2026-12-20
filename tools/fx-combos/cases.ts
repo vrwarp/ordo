@@ -10,7 +10,7 @@ import { allPairs } from './pairs.ts';
  * behaviour). The harness judges nothing: the expectations and flags are notes for the judges.
  */
 
-export const HOSTS = ['output', 'editor', 'thumbnail', 'prepared'] as const;
+export const HOSTS = ['output', 'editor', 'editor-2x', 'thumbnail', 'prepared'] as const;
 export type Host = (typeof HOSTS)[number];
 
 export type Case = { id: string; factors: Levels; object: TextObject; expectation: string[]; hosts: Host[] };
@@ -23,11 +23,11 @@ const BEND = {
   circle: 'textCircle',
   affine: 'textSlantUp',
 } as const;
-const FONT = {
+const FONT: Record<'sans' | 'serif' | 'cjk', Partial<TextStyle>> = {
   sans: { fontFamily: 'Liberation Sans' },
   serif: { fontFamily: 'Liberation Serif' },
   cjk: { fontFamily: 'Liberation Sans', fallbackFonts: ['IPAGothic'] },
-} as const;
+};
 const TEXT = { sans: 'WordArt Ag', serif: 'WordArt Ag', cjk: '神の愛 Ag' } as const;
 const MORE = ['Bent line two', 'Third'];
 const rgba = (r: number, g: number, b: number, a = 1) => ({ r, g, b, a });
@@ -79,6 +79,37 @@ export function objectOf(f: Levels): TextObject {
   } as TextObject;
 }
 
+/** What a host's picture is, in words (README.md and each case's expectation.md). */
+export const HOST_WORDS: Record<Host, string> = {
+  output: 'the live output screen (1920x1080, scale 1)',
+  editor: "the editor's canvas on a standard screen (density 1, 1920x1080)",
+  'editor-2x': "the editor's canvas on a HiDPI screen (density 2, 3840x2160)",
+  thumbnail: 'the slide thumbnail (320x180)',
+  prepared:
+    'the prepared (baked) picture a 1080p screen shows: drawn at 3840x2160, encoded to PNG, decoded at 1920x1080',
+};
+
+/** A case's settings in words, one line per factor that is set (expectation.md). */
+export function settingsOf(f: Levels, o: TextObject): string[] {
+  const preset = BEND[f.bend];
+  const out = [
+    `text: ${JSON.stringify(o.text)} (${f.lines} line${f.lines === '1' ? '' : 's'}), ${f.font === 'cjk' ? 'Liberation Sans with IPAGothic for CJK' : `Liberation ${f.font === 'serif' ? 'Serif' : 'Sans'}`}, ${f.size} px, near-white, centred`,
+    `box: ${o.box.w} x ${o.box.h} px at (${o.box.x}, ${o.box.y}) on a 1920 x 1080 slide (the slide itself is transparent, shown over dark grey)`,
+    `bend: ${f.bend}${preset ? ` (preset ${preset})` : ''}`,
+    `letter spacing: ${f.spacing === 'mixed' ? '+12 px on the first word only' : `${f.spacing} px`}`,
+    `look button: ${f.look}`,
+  ];
+  if (f.fill !== 'none') out.push(`box fill: blue${f.fill === 'rounded' ? ', rounded corners (16 px)' : ''}`);
+  if (f.outline !== 'none') out.push(`outline: red, ${f.outline} px`);
+  if (f.glow !== 'none') out.push('glow: yellow, 10 px');
+  if (f.shadow !== 'none')
+    out.push(
+      `shadow: ${f.shadow === 'hard' ? 'hard, 8 px down and right' : 'soft, blurred 20 px, 6 px down'}`,
+    );
+  if (f.vertical === 'vertical') out.push('writing: vertical (CJK upright)');
+  return out;
+}
+
 /** The expectation lines of a case, from its factors by fixed rules. */
 export function expectationOf(f: Levels): string[] {
   const out: string[] = [];
@@ -111,7 +142,9 @@ export function expectationOf(f: Levels): string[] {
   if (f.outline !== 'none' || f.look === 'outlined')
     out.push('every letter has an outline of even width that follows its shape');
   if (f.glow !== 'none' || f.look === 'glow')
-    out.push('glow surrounds the letters (and their outline); the shadow lies under the glow');
+    out.push(
+      `glow surrounds the letters (and their outline)${f.shadow !== 'none' ? '; the shadow lies under the glow' : ''}`,
+    );
   if (f.shadow === 'hard') out.push('a sharp shadow offset down and right by 8 px');
   if (f.shadow === 'soft') out.push('a soft blurred shadow below the text');
   if (f.vertical === 'vertical')

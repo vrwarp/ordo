@@ -1,9 +1,14 @@
-import type { Slide, TextObject } from '@ordo/domain';
-import { TEXT_MARGIN, textDensity } from '../../apps/operator/src/views/editor/textRaster.ts';
-import { BAKE_FRAME, bakeSlide, createBakeEnv } from '../../packages/renderer/src/bake.ts';
+import type { Slide, TextObject } from '../../packages/domain/src/index.ts';
+import { paintTextRaster, textRasterFrame } from '../../apps/operator/src/views/editor/textRaster.ts';
+import { BAKE_FRAME, bakeSlide, createBakeEnv, encodePicture } from '../../packages/renderer/src/bake.ts';
 import type { FramePictures } from '../../packages/renderer/src/frame.ts';
-import { drawSlide2D, drawTextObject } from '../../packages/renderer/src/text2d.ts';
-import { type FontFile, installFontEnv, LEGACY_FONT_ENV } from '../../packages/renderer/src/text/fonts.ts';
+import { drawSlide2D } from '../../packages/renderer/src/text2d.ts';
+import {
+  type FontFile,
+  FontResolver,
+  installFontEnv,
+  LEGACY_FONT_ENV,
+} from '../../packages/renderer/src/text/fonts.ts';
 import { makeWarpPainter, registerWarpPainter } from '../../packages/renderer/src/text/warp.ts';
 import type { Host } from './cases.ts';
 
@@ -11,10 +16,18 @@ import type { Host } from './cases.ts';
  * Browser side of the combination harness (spec-fx H1; runner run.ts). Each case's text object is drawn on a 1920x1080
  * slide by the code each host runs, never a reimplementation:
  * - output: `drawSlide2D` at scale 1 (the pictured bent-text path through `paintRich`'s `drawPictured`);
- * - editor: `drawTextObject` into the node cache's canvas at the editor's density (`textDensity`, `TEXT_MARGIN`, as
- *   SlideCanvas.tsx `textCanvas` does; screen density 1), placed on a slide-sized canvas at that density;
+ * - editor / editor-2x: the editor's own text raster (textRaster.ts `textRasterFrame` and `paintTextRaster`, which
+ *   SlideCanvas.tsx `textCanvas` calls) at screen density 1 and 2 (a HiDPI screen at 100 % zoom), placed on a slide-sized
+ *   canvas at that density;
  * - thumbnail: `drawSlide2D` at 320/1920 (the thumb worker's call);
- * - prepared: `bakeSlide` at `BAKE_FRAME` (3840x2160, scale 2) in the bake's own font environment.
+ * - prepared: `bakeSlide` at `BAKE_FRAME` (3840x2160, scale 2) in the bake's own font environment, then `encodePicture`
+ *   (the bake worker's encoder, with its own decode-and-compare check) and its 1920 PNG, the file a 1080p screen shows,
+ *   decoded back (`createImageBitmap`) onto a 1920x1080 canvas.
+ * Fonts: every host draws the same three font files through a `FontResolver`, as the products do (operator page,
+ * output asset worker, thumb worker: `FontResolver` over their face set). The one intended difference is the prepared
+ * host's: the bake's resolver is in the 'bake' profile (`createBakeEnv`), whose font strings end in a blank face, so a
+ * glyph none of the faces has is drawn blank (and reported) instead of by a system font; every case's text is covered
+ * by its faces, so that difference draws nothing here.
  * The switches are injected by registering a warp painter made with them (`makeWarpPainter(opts)`), never edited.
  * Cross-host diff: each host's picture box-filtered to the thumbnail's size, compared per pixel.
  */
@@ -61,19 +74,14 @@ function drawOutput(o: TextObject, w: number): OffscreenCanvas {
   return c;
 }
 
-function drawEditor(o: TextObject): OffscreenCanvas {
-  const density = textDensity(o, 1);
-  const raster = new OffscreenCanvas(
-    Math.max(1, Math.ceil((o.box.w + 2 * TEXT_MARGIN) * density)),
-    Math.max(1, Math.ceil((o.box.h + 2 * TEXT_MARGIN) * density)),
-  );
-  const rc = raster.getContext('2d')!;
-  rc.save();
-  rc.translate((TEXT_MARGIN - o.box.x) * density, (TEXT_MARGIN - o.box.y) * density);
-  drawTextObject(rc, o, density);
-  rc.restore();
-  const c = new OffscreenCanvas(Math.round(W * density), Math.round(H * density));
-  c.getContext('2d')!.drawImage(raster, (o.box.x - TEXT_MARGIN) * density, (o.box.y - TEXT_MARGIN) * density);
+function drawEditor(o: TextObject, screen: number, grow: boolean): OffscreenCanvas {
+  // The raster's grown margins are behind the box switch (`WARP_BOX_ON`), injected as the run's.
+  const f = textRasterFrame(o, screen, grow);
+  const raster = new OffscreenCanvas(f.width, f.height);
+  paintTextRaster(raster.getContext('2d')!, o, f);
+  const d = f.density;
+  const c = new OffscreenCanvas(Math.round(W * d), Math.round(H * d));
+  c.getContext('2d')!.drawImage(raster, (o.box.x - f.margins.l) * d, (o.box.y - f.margins.t) * d);
   return c;
 }
 
@@ -91,14 +99,15 @@ function reduce(c: OffscreenCanvas): Float32Array {
       const i = (y * c.width + x) * 4;
       // Over black, as every host draws on a transparent canvas.
       const a = d[i + 3]! / 255;
-      out[t * 4] += d[i]! * a;
-      out[t * 4 + 1] += d[i + 1]! * a;
-      out[t * 4 + 2] += d[i + 2]! * a;
-      out[t * 4 + 3] += d[i + 3]!;
-      n[t]++;
+      out[t * 4] = out[t * 4]! + d[i]! * a;
+      out[t * 4 + 1] = out[t * 4 + 1]! + d[i + 1]! * a;
+      out[t * 4 + 2] = out[t * 4 + 2]! + d[i + 2]! * a;
+      out[t * 4 + 3] = out[t * 4 + 3]! + d[i + 3]!;
+      n[t] = n[t]! + 1;
     }
   }
-  for (let t = 0; t < TW * TH; t++) for (let k = 0; k < 4; k++) out[t * 4 + k] /= n[t] || 1;
+  for (let t = 0; t < TW * TH; t++)
+    for (let k = 0; k < 4; k++) out[t * 4 + k] = out[t * 4 + k]! / (n[t] || 1);
   return out;
 }
 
@@ -141,11 +150,14 @@ async function run(
     style: 'normal',
     hash: `h-${f.family}`,
   }));
-  for (const f of fonts) {
-    const face = new FontFace(f.family, bytes(f.b64));
-    await face.load();
-    document.fonts.add(face);
-  }
+  // The live hosts' font environment: a resolver over the page's face set, fed the same bytes the bake gets.
+  const data = async (f: FontFile) => {
+    const hit = fonts.find((x) => `h-${x.family}` === f.hash);
+    if (!hit) throw new Error('no such face');
+    return bytes(hit.b64).buffer as ArrayBuffer;
+  };
+  const live = new FontResolver({ set: document.fonts, data });
+  await live.sync(files);
   const off = registerWarpPainter(true, makeWarpPainter(switches as never));
   const outs = new Map<string, PageOut>(
     cases.map((c) => [c.id, { id: c.id, images: {}, diffs: [], errors: [] }]),
@@ -158,12 +170,21 @@ async function run(
     reduced.set(id, r);
   };
   try {
-    installFontEnv(LEGACY_FONT_ENV);
+    installFontEnv(live);
+    if (switches.outline) {
+      // WARP_OUTLINE_ON: a bent text's plan starts reading its faces' outlines and draws slices until they are in (as
+      // the product's first draw does); draw every case once and wait for the reads, so each host draws outlines.
+      for (const c of cases) drawOutput(c.object, TW);
+      await live.outlinesRead();
+    }
     for (const c of cases) {
       const want = c.hosts.filter((h) => hosts.includes(h));
       try {
         if (want.includes('output')) await keep(c.id, 'output', drawOutput(c.object, W));
-        if (want.includes('editor')) await keep(c.id, 'editor', drawEditor(c.object));
+        if (want.includes('editor'))
+          await keep(c.id, 'editor', drawEditor(c.object, 1, switches.box === true));
+        if (want.includes('editor-2x'))
+          await keep(c.id, 'editor-2x', drawEditor(c.object, 2, switches.box === true));
         if (want.includes('thumbnail')) await keep(c.id, 'thumbnail', drawOutput(c.object, TW));
       } catch (e) {
         outs.get(c.id)!.errors.push(String(e));
@@ -172,11 +193,7 @@ async function run(
     if (hosts.includes('prepared')) {
       const env = createBakeEnv({
         set: document.fonts,
-        async data(f) {
-          const hit = fonts.find((x) => `h-${x.family}` === f.hash);
-          if (!hit) throw new Error('no such face');
-          return bytes(hit.b64).buffer as ArrayBuffer;
-        },
+        data,
         retry: { firstMs: 3_600_000, maxMs: 3_600_000 },
         timeoutMs: 20_000,
       });
@@ -192,18 +209,33 @@ async function run(
               live: [],
               scale: BAKE_FRAME.scale,
             });
-            if (r.ok) await keep(c.id, 'prepared', r.canvas);
-            else outs.get(c.id)!.errors.push(`bake: ${r.reason} ${r.detail}`);
+            if (!r.ok) {
+              outs.get(c.id)!.errors.push(`bake: ${r.reason} ${r.detail}`);
+              continue;
+            }
+            // Encoded as the bake worker encodes it (takes the canvas over), then the 1920 file decoded back.
+            const e = await encodePicture(r);
+            if (!e.ok) {
+              outs.get(c.id)!.errors.push(`encode: ${e.reason} ${e.detail}`);
+              continue;
+            }
+            const file = e.pictures.find((p) => p.size === W)!;
+            const bmp = await createImageBitmap(file.blob);
+            const back = new OffscreenCanvas(bmp.width, bmp.height);
+            back.getContext('2d')!.drawImage(bmp, 0, 0);
+            bmp.close();
+            await keep(c.id, 'prepared', back);
           } catch (e) {
             outs.get(c.id)!.errors.push(`bake: ${String(e)}`);
           }
         }
       } finally {
         env.dispose();
-        installFontEnv(LEGACY_FONT_ENV);
       }
     }
   } finally {
+    installFontEnv(LEGACY_FONT_ENV);
+    live.dispose();
     off();
   }
   for (const c of cases) {

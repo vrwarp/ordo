@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { TEXT_WARPS } from '../../../../packages/domain/src/schemas.ts';
 import { warpAreaArcs, warpArcs } from '../../../../packages/renderer/src/geom/textwarp.ts';
 import { WARP_EXCEPTIONS } from './warp-exceptions.ts';
-import { WARP_BOXES, WARP_TEXT, warpLayout } from './warps.ts';
+import type { WarpSpacingBaseline } from './warps-run.ts';
+import { SPACING_PRESETS, WARP_BOXES, WARP_SPACINGS, WARP_TEXT, warpLayout, warpShapeXml } from './warps.ts';
 import {
   cellClear,
   fillsHull,
@@ -149,5 +150,41 @@ describe('the committed LibreOffice numbers of the warp probe', () => {
     const v = verdictWarps(liveCells(), baseline, WARP_EXCEPTIONS, baseline.libreoffice);
     expect(v.failures).toEqual([]);
     expect(v.notes).toEqual([]);
+  });
+});
+
+/*
+ * 0.16.0 BT1: LibreOffice's spaced text of six warps (warp-spacing-baseline.json, `golden:warps --spc`). LibreOffice 24.2
+ * draws fontwork text without its character spacing, so every cell is the unspaced baseline's; this pins that fact, so
+ * a LibreOffice that starts honouring `spc` shows up here when the baseline is remade.
+ */
+describe('the committed LibreOffice numbers of the spacing leg', () => {
+  const spaced = JSON.parse(
+    readFileSync(new URL('./warp-spacing-baseline.json', import.meta.url), 'utf8'),
+  ) as WarpSpacingBaseline;
+
+  it('cover the six presets, none a LibreOffice exception, at every box and spacing', () => {
+    expect(spaced.libreoffice).toMatch(/^LibreOffice 24\.2\./);
+    expect(spaced.text).toBe(WARP_TEXT);
+    expect(spaced.presets).toEqual([...SPACING_PRESETS]);
+    for (const n of SPACING_PRESETS) expect(Object.hasOwn(WARP_EXCEPTIONS, n), n).toBe(false);
+    expect(Object.keys(spaced.ink).map(Number).sort()).toEqual([...WARP_SPACINGS].sort());
+    for (const spc of WARP_SPACINGS)
+      for (const b of WARP_BOXES)
+        expect(Object.keys(spaced.ink[spc]![b.key]!).sort(), `${spc} ${b.key}`).toEqual([...SPACING_PRESETS]);
+  });
+
+  it('equal the unspaced ink: LibreOffice 24.2 does not space fontwork text', () => {
+    for (const spc of WARP_SPACINGS)
+      for (const b of WARP_BOXES)
+        for (const n of SPACING_PRESETS)
+          expect(spaced.ink[spc]![b.key]![n], `${spc} ${b.key} ${n}`).toEqual(inkOf(b.key, n));
+  });
+
+  it('come from decks whose runs carry the spacing (a:rPr spc), the unspaced deck none', () => {
+    const shape = warpLayout(['textInflate'], WARP_BOXES[0]!)[0]!;
+    expect(warpShapeXml(shape, 2, 1200)).toContain('<a:rPr lang="en-US" sz="4000" spc="1200" b="0">');
+    expect(warpShapeXml(shape, 2, -600)).toContain(' spc="-600" ');
+    expect(warpShapeXml(shape, 2)).not.toContain('spc=');
   });
 });

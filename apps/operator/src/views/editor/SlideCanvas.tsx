@@ -17,7 +17,6 @@ import {
   drawImageFit,
   drawObject,
   drawTextEditingOverlay,
-  drawTextObject,
   geomPending,
   hitTestText,
   isRichText,
@@ -111,7 +110,13 @@ import {
   marqueeRectAttrs,
   marqueeRelease,
 } from './marquee.ts';
-import { flatWhileEditing, TEXT_MARGIN, textDensity, textRasterKey } from './textRaster.ts';
+import {
+  flatWhileEditing,
+  paintTextRaster,
+  type TextMargins,
+  textRasterFrame,
+  textRasterKey,
+} from './textRaster.ts';
 import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { floatingBarSpot, objectToolsSpot, rotaterAngle } from './touchGeometry.ts';
 import { alignCacheRect, useWholeDraw } from './wholeDraw.ts';
@@ -365,8 +370,7 @@ function useImageTick(): number {
 }
 
 // ---- text raster cache: the shared rasterizer into an offscreen canvas (WYSIWYG with outputs) ----
-const MARGIN = TEXT_MARGIN;
-type TextRaster = { key: string; canvas: HTMLCanvasElement; density: number };
+type TextRaster = { key: string; canvas: HTMLCanvasElement; density: number; margins: TextMargins };
 const textCache = new WeakMap<TextObject, TextRaster>();
 /** A rich object as its raster draws it: unrotated (Konva rotates the node), memoised per stored object. */
 const unrotated = new WeakMap<TextObject, TextObject>();
@@ -453,28 +457,18 @@ export function caretOnSlide(o: TextObject, offset: number): { x: number; y: num
  * window resize, a zoom) only paints again, and never lays out again on the main thread.
  */
 function textCanvas(o: TextObject, tick: number, screen: number): TextRaster {
-  const density = textDensity(o, screen);
-  const key = textRasterKey(o, tick, density);
+  const painted = isRichText(o) ? unrotatedFor(o) : o;
+  const f = textRasterFrame(painted, screen);
+  const key = textRasterKey(o, tick, f.density, f.margins);
   const hit = textCache.get(o);
   if (hit && hit.key === key) return hit;
   const c = hit?.canvas ?? document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil((o.box.w + 2 * MARGIN) * density));
-  c.height = Math.max(1, Math.ceil((o.box.h + 2 * MARGIN) * density));
+  c.width = f.width;
+  c.height = f.height;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
-  if (isRichText(o)) {
-    const localObj = unrotatedFor(o);
-    ctx.save();
-    ctx.translate((MARGIN - o.box.x) * density, (MARGIN - o.box.y) * density);
-    drawTextObject(ctx, localObj, density);
-    ctx.restore();
-  } else
-    drawTextObject(
-      ctx,
-      { ...o, box: { x: MARGIN, y: MARGIN, w: o.box.w, h: o.box.h, rotation: 0 } },
-      density,
-    );
-  const out = { key, canvas: c, density };
+  paintTextRaster(ctx, painted, f);
+  const out = { key, canvas: c, density: f.density, margins: f.margins };
   textCache.set(o, out);
   return out;
 }
@@ -764,7 +758,13 @@ function ObjectNode(props: {
         if (o.type === 'text') {
           // B3 WordArt: a warped text is drawn flat while its words are edited (the caret follows the flat layout).
           const t = textCanvas(flatWhileEditing(o, !!props.isEditingInline), tick, props.density);
-          ctx.drawImage(t.canvas, -MARGIN, -MARGIN, t.canvas.width / t.density, t.canvas.height / t.density);
+          ctx.drawImage(
+            t.canvas,
+            -t.margins.l,
+            -t.margins.t,
+            t.canvas.width / t.density,
+            t.canvas.height / t.density,
+          );
         } else if (o.type === 'image') {
           const img = imageFor(stillHash(props.media(o.mediaId)));
           // Flips and the mask as every drawer applies them (design/27 §3.1); what the slide's drawing budget

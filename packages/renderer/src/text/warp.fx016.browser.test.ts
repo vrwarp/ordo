@@ -50,6 +50,8 @@ for (const preset of PRESETS) {
   cases[`${preset} run ${false}`] = { ...base, preset, run: [0, 7, 12], sw: { spacing: false } };
   for (const on of [false, true])
     cases[`${preset} boxed ${on}`] = { ...base, preset, boxed: 0, sw: { box: on } };
+  // Review editor-6: a thumbnail's draw (1/6) first, then the 1:1 draw, by one painter.
+  cases[`${preset} boxed after thumbnail`] = { ...base, preset, boxed: 0, sw: { box: true }, firstAt: 1 / 6 };
 }
 cases['flat boxed true'] = { ...base, preset: 'textPlain', flat: true, boxed: 0, sw: { box: true } };
 cases['flat boxed false'] = { ...base, preset: 'textPlain', flat: true, boxed: 0, sw: { box: false } };
@@ -181,6 +183,27 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
 
       it('flat text keeps its box with the switch on', () => {
         expect(r('flat boxed true').digest).toBe(r('flat boxed false').digest);
+      });
+
+      it('a draw at another scale first (a thumbnail) leaves the 1:1 picture as a 1:1 draw alone makes it (review editor-6)', () => {
+        // The box is measured from a mask at the draw's device scale and memoised on the warp plan by that scale, so a
+        // thumbnail drawn first never hands a 1080p or 4K draw its coarser box. Pictures off: only the painter's memo
+        // is shared between the two draws.
+        for (const p of PRESETS) {
+          const m = r(`${p} boxed after thumbnail`).memo!;
+          // The thumbnail's draw reached the bent box path: its hook returned a box, and its pixels are not the flat
+          // ink's box (a painter without the hook) at the same scale and canvas size.
+          expect(m.boxes.first, p).not.toBeNull();
+          expect(m.first, p).not.toBe(m.flatFirst);
+          // The box measured at 1/6 is not the 1:1 one, so a memo shared across scales would show in the 1:1 draw.
+          expect(m.boxes.first, p).toBe(m.boxes.freshFirst);
+          expect(m.boxes.fresh, p).not.toBeNull();
+          expect(m.boxes.first, p).not.toBe(m.boxes.fresh);
+          // The 1:1 draw after the thumbnail's: a fresh 1:1 draw's box and pixels.
+          expect(m.boxes.after, p).toBe(m.boxes.fresh);
+          expect(m.after, p).toBe(m.fresh);
+          expect(m.first, p).toBe(m.freshFirst);
+        }
       });
     });
   },
