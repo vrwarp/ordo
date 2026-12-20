@@ -12,6 +12,7 @@ import {
   progressPrefixOf,
   withGrid,
   withKind,
+  withoutSeries,
   withProgressLook,
 } from '../src/views/editor/ops/chart.ts';
 
@@ -123,6 +124,24 @@ describe("the goal text stays the progress look's own", () => {
     expect(grown.categories).toEqual(['', 'Next']);
     for (const s of grown.groups[0]!.series) expect(s.labels?.sep).toBeUndefined();
     expect(grown.groups[0]!.labels?.sep).toBeUndefined();
+  });
+  it('removing either series (a bar chart now) keeps no goal text and no "of" labels, also after row labels', () => {
+    for (const i of [0, 1]) {
+      const cut = withoutSeries(look(), i);
+      expect(chartKindOf(cut), `remove ${i}`).toBe('bar');
+      expect(cut.categories, `remove ${i}`).toEqual(['']);
+      const labelsOf = (d: typeof cut) =>
+        [d.groups[0]!.labels, ...d.groups[0]!.series.map((s) => s.labels)].filter(Boolean);
+      for (const l of labelsOf(cut)) {
+        expect(l!.show, `remove ${i}`).not.toContain('category');
+        expect(l!.sep, `remove ${i}`).toBeUndefined();
+      }
+      const named = withGrid(cut, { categories: ['Q1', 'Q2'], series: [{ name: 'S', values: [40_000, 50_000] }] });
+      for (const l of labelsOf(named)) {
+        expect(l!.show, `remove ${i}, rows`).not.toContain('category');
+        expect(l!.sep, `remove ${i}, rows`).toBeUndefined();
+      }
+    }
   });
   it('a plain (0.15.0) progress chart keeps its own category in the grid and on a switch', () => {
     const plain = newChart('progress', colours, 'Inter').chart!;

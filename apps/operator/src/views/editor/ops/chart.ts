@@ -729,8 +729,11 @@ export function removeSeries(g: ChartGrid, i: number): ChartGrid {
  * the removed one's look is dropped first).
  */
 export function withoutSeries(d: ChartData, i: number): ChartData {
-  const g = d.groups[0];
-  if (!g || g.series.length <= 1) return d;
-  const kept = { ...d, groups: [{ ...g, series: g.series.filter((_, j) => j !== i) }, ...d.groups.slice(1)] };
+  if (!d.groups[0] || d.groups[0].series.length <= 1) return d;
+  // Deepen 1 (ed2-1): a removed series ends the progress shape, and once one is gone `hasProgressLook` can no longer
+  // tell, so the look's label parts (category, " of ") come off before the series does.
+  const from = hasProgressLook(d) ? withoutLookLabels(d) : d;
+  const g = from.groups[0]!;
+  const kept = { ...from, groups: [{ ...g, series: g.series.filter((_, j) => j !== i) }, ...from.groups.slice(1)] };
   return withGrid(kept, removeSeries(gridOf(d), i));
 }
