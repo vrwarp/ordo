@@ -163,3 +163,39 @@ describe('judge-40 B: GLOW_AROUND_OUTLINE_ON (default on) in the sig and the key
     });
   });
 });
+
+describe('judge-40 D: EVEN_BENT_OUTLINE_ON (default on) in the sig and the keys task', () => {
+  const outline = { outline: { width: 2, color: { r: 200, g: 30, b: 30, a: 1 } } };
+  const bentOutlined = () => art('bo', true, outline);
+  const flatOutlined = () => art('fo', false, outline);
+  const bentBare = () => art('bb', true, { outline: undefined });
+  type E = { evenOutline?: boolean };
+  const eKeyOf = (s: Slide, o: E) => keyOf(s, o as Sw);
+
+  it('sig marks: a bent outlined text while on (the default), none while off', () => {
+    expect(sigMarks(bentOutlined(), { charts: false, adjWide: false } as never)).toEqual({
+      drawn: ['warpStroke'],
+    });
+    expect(sigMarks(bentOutlined(), { charts: false, adjWide: false, evenOutline: false } as never)).toEqual(
+      {},
+    );
+    expect(sigMarks(flatOutlined(), { charts: false, adjWide: false } as never)).toEqual({});
+    expect(sigMarks(bentBare(), { charts: false, adjWide: false } as never)).toEqual({});
+  });
+
+  it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
+    const run = (s: Slide, o: E) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o } as never)
+        .keys[0];
+    expect(run(bentOutlined(), { evenOutline: false })).toMatchObject({
+      key: eKeyOf(bentOutlined(), { evenOutline: false }),
+    });
+    expect(run(bentOutlined(), {})).toMatchObject({ key: eKeyOf(bentOutlined(), { evenOutline: true }) });
+    expect(eKeyOf(bentOutlined(), { evenOutline: false })).not.toBe(
+      eKeyOf(bentOutlined(), { evenOutline: true }),
+    );
+    expect(eKeyOf(flatOutlined(), { evenOutline: false })).toBe(
+      eKeyOf(flatOutlined(), { evenOutline: true }),
+    );
+  });
+});

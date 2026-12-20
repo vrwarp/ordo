@@ -15,6 +15,11 @@ import type { OutlineFxCase, OutlineFxResult } from './outline-fx.page.test-util
  * without an outline (its glow around the bare letters); and the glow pixels (alpha >= GLOW_ALPHA) outside that ink.
  * Flat and bent (Inflate envelope, Wave, Arch Up path, Slant Up affine; and drawn from glyph outlines,
  * WARP_OUTLINE_ON), outlines of 2 and 8 px.
+ * Judge-40 theme D (EVEN_BENT_OUTLINE_ON): the outline of bent text is of the set width all round and follows each
+ * letter. Before, affine presets (Slant) and the sliced envelope painter (Inflate, Wave) stroked the text under the
+ * warp's non-uniform transform, which scaled the line width (fx-combos p22, p32: about 5x thicker sideways). Measured:
+ * the red pixels' distance to the nearest fill pixel (none past the width + REACH_SLACK), the pixels within the width
+ * - 1 px of the fill left uncovered (an outline cut), and that the fill does not move.
  * Skipped when no Chromium or no Liberation Sans is found (CI has both).
  */
 
@@ -23,6 +28,8 @@ const root = resolve(here, '../../../..');
 const FONT = '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf';
 /** The outlined text's glow at the edge of its ink, at least this share of the bare text's at the edge of its own. */
 const GLOW_SHARE = 0.9;
+/** How far past the set width an outline pixel may lie from the fill (its anti-aliased edge; the page's `REACH_SLACK`). */
+const REACH_SLACK = 1.5;
 
 type Esbuild = { build(o: Record<string, unknown>): Promise<{ outputFiles: { text: string }[] }> };
 async function loadEsbuild(): Promise<Esbuild> {
@@ -65,6 +72,53 @@ for (const preset of ['textInflate', 'textArchUp'] as const) {
     sw: { glowOutline: true, outline: true },
   };
 }
+
+// Judge-40 D: the outline of bent text on affine (Slant Up) and envelope (Inflate, Wave) presets; Arch Up (a path: each
+// letter turned, never stretched) as the control.
+// Smaller text in the same box than the glow cases: stretched further across it (about 3.5x), as lyrics on a wide slant.
+const EVEN = ['textSlantUp', 'textInflate', 'textWave1'] as const;
+const small = { ...base, h: 160, sizePx: 32 } as const;
+for (const preset of [...EVEN, 'textArchUp'] as const) {
+  for (const w of [2, 8])
+    for (const on of [true, false])
+      cases[`${preset} outline ${w} ${on}`] = { ...small, preset, outline: w, glow: false, sw: { even: on } };
+  // An invisible outline: the fill alone shows, which must not move.
+  for (const on of [true, false])
+    cases[`${preset} hidden outline ${on}`] = {
+      ...small,
+      preset,
+      outline: 8,
+      outlineAlpha: 0,
+      glow: false,
+      sw: { even: on },
+    };
+  // No glyph outlines read yet (the first draw, or a face without TrueType outlines): drawn as before.
+  for (const on of [true, false])
+    cases[`${preset} outline 2 ${on} legacy`] = {
+      ...small,
+      preset,
+      outline: 2,
+      glow: false,
+      sw: { even: on },
+      env: 'legacy',
+    };
+}
+// With WARP_OUTLINE_ON (glyphs drawn from their outlines): the affine preset too.
+cases['textSlantUp outline 2 true outlines'] = {
+  ...small,
+  preset: 'textSlantUp',
+  outline: 2,
+  glow: false,
+  sw: { even: true, outline: true },
+};
+// Both fixes: the glow cast from the even outline.
+cases['textSlantUp glow 8 true even'] = {
+  ...base,
+  preset: 'textSlantUp',
+  outline: 8,
+  glow: true,
+  sw: { glowOutline: true, even: true },
+};
 
 let results: Record<string, OutlineFxResult>;
 const r = (k: string) => results[k]!;
@@ -148,6 +202,56 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
           const n = nameOf(p);
           expect(r(`${n} glow bare`).digest, n).toBe(r(`${n} glow bare off`).digest);
         }
+      });
+    });
+
+    describe('D: an even outline of the set width on bent text (EVEN_BENT_OUTLINE_ON)', () => {
+      const show = (k: string) => {
+        const x = r(k);
+        return `thick ${x.thick}/${x.redPx} p99 ${x.reachP99} gaps ${x.gaps} runs h ${x.runs.h} v ${x.runs.v}`;
+      };
+
+      it('switch on: no outline pixel lies further than the set width (+1.5 px) from the letter, none is cut', () => {
+        for (const p of EVEN)
+          for (const w of [2, 8]) {
+            const k = `${p} outline ${w} true`;
+            console.log(`D ${p} ${w}: on ${show(k)}; off ${show(`${p} outline ${w} false`)}`);
+            expect(r(k).redPx, k).toBeGreaterThan(500);
+            expect(r(k).thick, k).toBe(0);
+            expect(r(k).reachP99, k).toBeLessThanOrEqual(w + REACH_SLACK);
+            expect(r(k).gaps, k).toBe(0);
+          }
+      });
+
+      it('switch on with WARP_OUTLINE_ON: the affine preset too', () => {
+        const k = 'textSlantUp outline 2 true outlines';
+        console.log(`D outlines ${show(k)}`);
+        expect(r(k).thick, k).toBe(0);
+        expect(r(k).gaps, k).toBe(0);
+      });
+
+      it('red check: switch off, the slant and envelope outlines reach far past the set width (0.16.0)', () => {
+        for (const p of EVEN) expect(r(`${p} outline 2 false`).thick, p).toBeGreaterThan(100);
+      });
+
+      it('the fill does not move: an invisible outline draws the same pixels on and off', () => {
+        for (const p of [...EVEN, 'textArchUp'])
+          expect(r(`${p} hidden outline true`).digest, p).toBe(r(`${p} hidden outline false`).digest);
+      });
+
+      it('a path preset (Arch Up: each letter turned, not stretched) and a draw without glyph outlines are as before', () => {
+        for (const w of [2, 8])
+          expect(r(`textArchUp outline ${w} true`).digest).toBe(r(`textArchUp outline ${w} false`).digest);
+        for (const p of [...EVEN, 'textArchUp'])
+          expect(r(`${p} outline 2 true legacy`).digest, p).toBe(r(`${p} outline 2 false legacy`).digest);
+      });
+
+      it('with both fixes the glow surrounds the even outline', () => {
+        const x = r('textSlantUp glow 8 true even');
+        console.log(
+          `D+B slant glow 8: glow at the edge ${x.glowRing}, bare ${r('textSlantUp glow bare').glowRing}`,
+        );
+        expect(x.glowRing).toBeGreaterThanOrEqual(GLOW_SHARE * r('textSlantUp glow bare').glowRing);
       });
     });
   },

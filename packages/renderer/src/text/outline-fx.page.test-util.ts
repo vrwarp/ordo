@@ -219,7 +219,7 @@ function draw(c: OutlineFxCase): OutlineFxResult {
           if (d < best) best = d;
         }
       }
-      return Math.min(best, cap);
+      return best;
     };
     const reach = c.outline + REACH_SLACK;
     let thick = 0;
@@ -227,7 +227,7 @@ function draw(c: OutlineFxCase): OutlineFxResult {
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         if (!red[y * W + x]) continue;
-        const d = nearest(x, y, DIST_CAP);
+        const d = Math.min(nearest(x, y, DIST_CAP), DIST_CAP);
         dists.push(d);
         if (d > reach) thick++;
       }

@@ -102,3 +102,34 @@ describe('the picture key and GLOW_AROUND_OUTLINE_ON (judge-40 B)', () => {
     }
   });
 });
+
+describe('the picture key and EVEN_BENT_OUTLINE_ON (judge-40 D)', () => {
+  const outline = { outline: { width: 2, color: { r: 200, g: 30, b: 30, a: 1 } } };
+  type E = { evenOutline?: boolean };
+  const eKey = (s: Slide, sw: E, wordart = true) => {
+    const inputs: PictureInputs = { mediaFile: () => undefined, fonts: [], wordart, ...sw };
+    return prerenderKey(pictureSource(s, [], inputs));
+  };
+  const ePart = (s: Slide, sw: E, wordart = true) => drawnPart(s, [], { wordart, ...sw }).objects[0];
+  const slant = { warp: { preset: 'textSlantUp' as const } };
+  const bent = slide(text(slant, outline));
+  const runBent = slide(
+    text({ ...slant, runs: [{ start: 0, end: 3, outline: outline.outline }] }, { outline: undefined }),
+  );
+  const flat = slide(text({}, outline));
+  const bare = slide(text(slant, { outline: undefined }));
+
+  it('a bent outlined text (style or run outline) keys anew with the switch on', () => {
+    for (const s of [bent, runBent]) {
+      expect(eKey(s, { evenOutline: true })).not.toBe(eKey(s, { evenOutline: false }));
+      expect(ePart(s, { evenOutline: true })).toMatchObject({ warpStroke: 1 });
+      expect(ePart(s, { evenOutline: false })).not.toHaveProperty('warpStroke');
+    }
+  });
+
+  it('a flat outlined text, a bent text without an outline, and any text with WordArt off keep their key', () => {
+    for (const s of [flat, bare])
+      expect(eKey(s, { evenOutline: true })).toBe(eKey(s, { evenOutline: false }));
+    expect(ePart(bent, { evenOutline: true }, false)).not.toHaveProperty('warpStroke');
+  });
+});
