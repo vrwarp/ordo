@@ -465,7 +465,10 @@ const RECORDED = {
   // stroke not scaled) and right-to-left or joining runs are stroked as before. Only a bent text with an outline draws
   // otherwise, and its drawn part carries `warpStroke: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub
   // `sigMarks`). Recorded on d/fx.
-  digest: '1a1cc98d42399d9b7cf04f2222d2f333c35f410e110ad4f21600ac1a2d0cc307',
+  // Judge-40 check gochk-1 (no pixel change): text/fonts.ts counts the glyph outline reads that settle (`outlineReads`,
+  // `onOutlinesRead`; types.ts `FontEnv.outlineReads`) so the editor's text raster is drawn again once a slant text's
+  // outlines are read. Nothing draws differently; generation is unchanged. Recorded on d/fx.
+  digest: '0084b06c53d1ca1236809ead7fcd28cb96c96eb657f715b4d5bd2a846b7d8465',
 };
 
 /** The source without comments and layout. */
