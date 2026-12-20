@@ -38,3 +38,13 @@ export const BG_FILL_WINDOW_ON = true;
  * its double arrows 0xDB-0xDF (`SYMBOL_ARROWS`), for bullets too. Off: 0.15.0, the characters stay as they are.
  */
 export const SYMBOL_RUNS_ON = true;
+
+/**
+ * N6: a picture whose `a:blip` names no raster (`r:embed`/`r:link`) but an `asvg:svgBlip` part draws that SVG
+ * (church#24: art with no PNG fallback, drawn by PowerPoint and LibreOffice, dropped before). The SVG is carried as
+ * `image/svg+xml` and follows the SVG rules of design/14 "Pictures" (`svg.ts`): never decoded by the hub (an SVG
+ * media item without a still, kept as it is), drawn by an output's window through an `<img>` (no script, no
+ * fetches), one past `SVG_SCREEN_MAX_BYTES` not imported. Nothing is baked into it. A blip with a raster keeps it.
+ * Off: 0.15.0, such a picture is missing.
+ */
+export const SVG_BLIP_ON = true;

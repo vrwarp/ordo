@@ -46,6 +46,8 @@ import {
   type GeomFile,
   type Slide,
 } from '@ordo/domain';
+import { looksLikeSvg } from '@ordo/domain/svg.ts';
+import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { extractZip } from '@ordo/importers/zip-stream.ts';
 import { Worker } from 'node:worker_threads';
 import {
@@ -258,22 +260,29 @@ export function spillPart(path: string, size: number): boolean {
   return !/\.(xml|rels)$/i.test(path) || size > MAX_XML_PART_BYTES;
 }
 
-/** The type of a picture from its first bytes, or undefined when Chromium is not asked to draw it. */
-export function sniffPicture(head: Uint8Array): string | undefined {
+/**
+ * The type of a picture from its first bytes (`PICTURE_HEAD_BYTES`), or undefined when Chromium is not asked to draw
+ * it. 0.16.0 N6 (`svg`, default `SVG_BLIP_ON`): an SVG too, which the page draws as an output does.
+ */
+export function sniffPicture(head: Uint8Array, svg: boolean = SVG_BLIP_ON): string | undefined {
   const at = (i: number, ...b: number[]) => b.every((v, k) => head[i + k] === v);
   if (at(0, 0x89, 0x50, 0x4e, 0x47)) return 'png';
   if (at(0, 0xff, 0xd8, 0xff)) return 'jpeg';
   if (at(0, 0x47, 0x49, 0x46, 0x38)) return 'gif';
   if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'webp';
   if (at(0, 0x42, 0x4d)) return 'bmp';
+  if (svg && looksLikeSvg(head)) return 'svg';
   return undefined;
 }
+
+/** Bytes read for `sniffPicture`: an SVG's root may follow a prolog and comments (`looksLikeSvg` reads 512). */
+const PICTURE_HEAD_BYTES = 512;
 
 async function head(file: string): Promise<Uint8Array> {
   const fh = await open(file, 'r');
   try {
-    const b = new Uint8Array(16);
-    const { bytesRead } = await fh.read(b, 0, 16, 0);
+    const b = new Uint8Array(PICTURE_HEAD_BYTES);
+    const { bytesRead } = await fh.read(b, 0, PICTURE_HEAD_BYTES, 0);
     return b.subarray(0, bytesRead);
   } finally {
     await fh.close();

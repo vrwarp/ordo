@@ -1,4 +1,12 @@
-import type { Slide } from '@ordo/domain';
+import {
+  looksLikeSvg,
+  SVG_HEAD_BYTES,
+  SVG_MIME,
+  SVG_SCREEN_MAX_BYTES,
+  type Slide,
+  svgIntrinsicSize,
+  svgRasterSizeFor,
+} from '@ordo/domain';
 import { currentFontEnv, type FontFile, FontResolver, installFontEnv } from '@ordo/renderer/text/fonts.ts';
 import type { FaceRequest } from '@ordo/renderer/text/types.ts';
 import { pictureKey } from '@ordo/renderer/bitmap-cache.ts';
@@ -224,10 +232,36 @@ async function decode(m: PageMedia): Promise<ImageBitmap | undefined> {
     const res = await fetch(m.url);
     if (!res.ok) return undefined;
     // As stored: an EXIF orientation is not applied, as PowerPoint and the hub's preparation lay it out.
-    const bytes = withoutExifOrientation(new Uint8Array(await res.arrayBuffer()));
+    const raw = new Uint8Array(await res.arrayBuffer());
+    // 0.16.0 N6: an SVG (a blip without a raster) is drawn as an output's window draws one (apps/output svg.ts).
+    if (looksLikeSvg(raw)) return await svgBitmap(raw);
+    const bytes = withoutExifOrientation(raw);
     return await createImageBitmap(new Blob([bytes as BlobPart]));
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * An SVG drawn as an output's window draws one without a still (`apps/output/src/svg.ts`): through an `<img>` (no
+ * script runs, nothing is fetched) at `svgRasterSizeFor`, the size the operator draws a still at.
+ */
+async function svgBitmap(bytes: Uint8Array): Promise<ImageBitmap | undefined> {
+  if (bytes.length > SVG_SCREEN_MAX_BYTES) return undefined;
+  const declared = svgIntrinsicSize(new TextDecoder().decode(bytes.subarray(0, SVG_HEAD_BYTES)));
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: SVG_MIME }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const size = svgRasterSizeFor(declared, { width: img.naturalWidth, height: img.naturalHeight });
+    const canvas = new OffscreenCanvas(size.width, size.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+    ctx.drawImage(img, 0, 0, size.width, size.height);
+    return canvas.transferToImageBitmap();
+  } finally {
+    URL.revokeObjectURL(url);
   }
 }
 

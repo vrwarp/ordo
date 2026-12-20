@@ -7,6 +7,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
 import { isWordArtPreset } from '@ordo/domain/wordart.ts';
@@ -129,6 +130,11 @@ export interface SlideCtx {
    * `slideContext` sets it, undefined reads as `SYMBOL_RUNS_ON`).
    */
   symbolRuns?: boolean;
+  /**
+   * 0.16.0 N6: a blip without a raster draws its `asvg:svgBlip` part (`ParseOptions.svgBlip`; `slideContext` sets
+   * it, undefined reads as `SVG_BLIP_ON`).
+   */
+  svgBlip?: boolean;
 }
 
 /**
@@ -178,6 +184,7 @@ export function slideContext(
     | 'placeholderNoDefaultText'
     | 'bgFillWindow'
     | 'symbolRuns'
+    | 'svgBlip'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -224,5 +231,6 @@ export function slideContext(
     placeholderNoDefaultText: extra.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
     bgFillWindow: extra.bgFillWindow ?? BG_FILL_WINDOW_ON,
     symbolRuns: extra.symbolRuns ?? SYMBOL_RUNS_ON,
+    svgBlip: extra.svgBlip ?? SVG_BLIP_ON,
   };
 }

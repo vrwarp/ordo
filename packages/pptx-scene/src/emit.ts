@@ -103,6 +103,7 @@ import type {
   TextObject,
 } from '@ordo/domain';
 import { missingEntry } from '@ordo/domain/missing.ts';
+import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
 import { drawnBounds } from '@ordo/renderer/geom/bounds.ts';
 import { geometryAt, legacyGeometry } from '@ordo/renderer/geom/built.ts';
@@ -1723,7 +1724,9 @@ export function cutToClamp(box: Box, crop: Insets | undefined): { box: Box; crop
  * it as the deck draws it) or when the emitter keeps no bakes.
  */
 function pictureBake(ctx: EmitCtx, xf: Affine, p: PictureFill): PictureBake | undefined {
-  if (!ctx.bake || METAFILE_EXTENSIONS.has(extensionOf(p.part))) return undefined;
+  // 0.16.0 N6 (`SVG_BLIP_ON`): an SVG is never decoded where bakes are made (the hub): drawn as it is.
+  const ext = extensionOf(p.part);
+  if (!ctx.bake || METAFILE_EXTENSIONS.has(ext) || (SVG_BLIP_ON && ext === 'svg')) return undefined;
   const d = decompose(xf);
   return bakeOf(p, { w: d.w, h: d.h });
 }

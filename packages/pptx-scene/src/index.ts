@@ -46,6 +46,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SVG_BLIP_ON,
   SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
@@ -215,6 +216,11 @@ export interface ParseOptions {
    * are. Tests inject it.
    */
   symbolRuns?: boolean;
+  /**
+   * 0.16.0 N6: whether a picture whose blip names no raster draws its `asvg:svgBlip` part (default `SVG_BLIP_ON`).
+   * False: 0.15.0, such a picture is missing. Tests inject it.
+   */
+  svgBlip?: boolean;
   /**
    * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
    * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
@@ -437,6 +443,7 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
         placeholderNoDefaultText: opts.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
         bgFillWindow: opts.bgFillWindow ?? BG_FILL_WINDOW_ON,
         symbolRuns: opts.symbolRuns ?? SYMBOL_RUNS_ON,
+        svgBlip: opts.svgBlip ?? SVG_BLIP_ON,
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

@@ -23,7 +23,16 @@
  * `logSafe`, and a failure throws (the operator then uploads the deck without a scene, and the hub parses it).
  */
 import type { Presentation } from '@ordo/domain';
-import { newId } from '@ordo/domain';
+import {
+  newId,
+  SVG_DEFAULT_SIZE,
+  SVG_HEAD_BYTES,
+  SVG_MIME,
+  SVG_SCREEN_MAX_BYTES,
+  svgIntrinsicSize,
+  svgRasterSizeFor,
+} from '@ordo/domain';
+import { SVG_BLIP_ON } from '@ordo/domain/pptxWeb016.ts';
 import {
   convertDeck,
   type EmittedSlide,
@@ -608,6 +617,12 @@ export async function parsePptxScene(
   return { scene, zip, sizes, ms: performance.now() - t0 };
 }
 
+/** The size an output draws an SVG at (`svgRasterSizeFor`), from what its root element declares. */
+function svgSize(bytes: Uint8Array): { width: number; height: number } {
+  const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, SVG_HEAD_BYTES));
+  return svgRasterSizeFor(svgIntrinsicSize(head), SVG_DEFAULT_SIZE);
+}
+
 function mimeOfExtension(ext: string): string {
   switch (ext.toLowerCase()) {
     case 'png':
@@ -744,16 +759,26 @@ export async function assemblePptxScene(
       core.warn('picture', `a picture could not be imported: ${logSafe(part)} is not a picture ordo reads`);
       continue;
     }
+    // 0.16.0 N6: an SVG (a blip without a raster) is stored as it is, as the hub stores it (`SVG_BLIP_ON`).
+    const svg = SVG_BLIP_ON && header.format === 'svg';
+    if (svg && bytes.length > SVG_SCREEN_MAX_BYTES) {
+      core.warn('picture', `${logSafe(part)} is an SVG over ${SVG_SCREEN_MAX_BYTES / MiB} MB: not imported`);
+      continue;
+    }
     const key = `${MEDIA_PREFIX}${n++}`;
     const base = part.slice(part.lastIndexOf('/') + 1);
     pictures.set(part, {
       key,
       part,
       bytes: clearExifOrientation(bytes, header),
-      mime: mimeOfExtension(header.format === 'jpeg' ? 'jpg' : header.format || extensionOf(part)),
+      mime: svg
+        ? SVG_MIME
+        : mimeOfExtension(header.format === 'jpeg' ? 'jpg' : header.format || extensionOf(part)),
       name: `${title} – ${logSafe(base, 100)}`.slice(0, 200),
       ...(header.width ? { width: header.width, height: header.height } : {}),
       ...(header.alpha ? { hasAlpha: true } : {}),
+      // As the hub's media item for an SVG without a still: the size an output draws it at, with alpha.
+      ...(svg ? { ...svgSize(bytes), hasAlpha: true } : {}),
     });
     stored.set(part, key);
   }
