@@ -13,3 +13,11 @@
  * before the nearest style.
  */
 export const OWN_STYLE_FIRST_ON = true;
+
+/**
+ * N3: the presentation's `p:defaultTextStyle` is the list style of text that is not in a placeholder. A placeholder's
+ * paragraph chain stops at the master's titleStyle, bodyStyle or otherStyle, then the theme's defaults (18 pt, the
+ * major or minor font, tx1), as PowerPoint draws it (general#98: italics on every defaultTextStyle level, upright in
+ * PowerPoint). Text boxes and table cells keep it. Off: 0.15.0, placeholders read it after the master's style too.
+ */
+export const PLACEHOLDER_NO_DEFAULT_TEXT_ON = true;

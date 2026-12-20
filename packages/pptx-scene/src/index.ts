@@ -42,7 +42,7 @@ import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
-import { OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
+import { OWN_STYLE_FIRST_ON, PLACEHOLDER_NO_DEFAULT_TEXT_ON } from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 
 export type { BlipReader, ColorCtx } from './color.ts';
@@ -194,6 +194,11 @@ export interface ParseOptions {
    * level's `p:spPr` before its own `p:style` (default `OWN_STYLE_FIRST_ON`). False: 0.15.0's order. Tests inject it.
    */
   ownStyleFirst?: boolean;
+  /**
+   * 0.16.0 N3: whether a placeholder's paragraph chain leaves out the presentation's defaultTextStyle (default
+   * `PLACEHOLDER_NO_DEFAULT_TEXT_ON`). False: 0.15.0, placeholders read it after the master's style. Tests inject it.
+   */
+  placeholderNoDefaultText?: boolean;
   /**
    * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
    * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
@@ -413,6 +418,7 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
           : {}),
         ...((opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true } : {}),
         ownStyleFirst: opts.ownStyleFirst ?? OWN_STYLE_FIRST_ON,
+        placeholderNoDefaultText: opts.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

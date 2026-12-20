@@ -3,7 +3,7 @@
  * colour context. Shared by all work items; change it only by adding fields.
  */
 import { CHART_SLIDE_COST } from '@ordo/domain/chartCost.ts';
-import { OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
+import { OWN_STYLE_FIRST_ON, PLACEHOLDER_NO_DEFAULT_TEXT_ON } from '@ordo/domain/pptxWeb016.ts';
 import { isWordArtPreset } from '@ordo/domain/wordart.ts';
 import { type ColorCtx, colorContext } from './color.ts';
 import { type DeckInfo, type SlideParts, type SlideRef, slideParts } from './deck.ts';
@@ -108,6 +108,12 @@ export interface SlideCtx {
    * (`ParseOptions.ownStyleFirst`; `slideContext` sets it, undefined reads as `OWN_STYLE_FIRST_ON`).
    */
   ownStyleFirst?: boolean;
+  /**
+   * 0.16.0 N3: a placeholder's paragraph chain leaves out the presentation's defaultTextStyle
+   * (`ParseOptions.placeholderNoDefaultText`; `slideContext` sets it, undefined reads as
+   * `PLACEHOLDER_NO_DEFAULT_TEXT_ON`).
+   */
+  placeholderNoDefaultText?: boolean;
 }
 
 /**
@@ -154,6 +160,7 @@ export function slideContext(
     | 'tableVert'
     | 'charts'
     | 'ownStyleFirst'
+    | 'placeholderNoDefaultText'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -197,5 +204,6 @@ export function slideContext(
     ...(extra.charts ? { charts: true, chartBudget: { left: CHART_SLIDE_COST } } : {}),
     ...(extra.tableVert ? { tableVert: true } : {}),
     ownStyleFirst: extra.ownStyleFirst ?? OWN_STYLE_FIRST_ON,
+    placeholderNoDefaultText: extra.placeholderNoDefaultText ?? PLACEHOLDER_NO_DEFAULT_TEXT_ON,
   };
 }
