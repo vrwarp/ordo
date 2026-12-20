@@ -1127,11 +1127,12 @@ export function transformSelection(from: Box, to: Box, opts: { scaleContent?: bo
 
 /**
  * The Object panel's box editor on a multi-object selection: the group box (`groupBox`) set to `to`, every
- * member scaled and moved with it (a `to.rotation` turns them about its centre).
+ * member scaled and moved with it (a `to.rotation` turns them about its centre). `scaleContent` (0.18 ES4, a whole
+ * group's W/H under GROUP_SCALE_ON): the members' content scales too, as the canvas's corner resize does.
  */
-export function setSelectionBox(to: Box): void {
+export function setSelectionBox(to: Box, opts: { scaleContent?: boolean } = {}): void {
   const from = groupBox(currentObjects());
-  if (from) transformSelection(from, to);
+  if (from) transformSelection(from, to, opts);
 }
 
 /** Delete the selection. */

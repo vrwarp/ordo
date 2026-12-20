@@ -186,13 +186,19 @@ export function SelectionBox(props: {
   const ids = useEditor((s) => s.objectIds);
   const selected = slide?.objects.filter((x) => ids.includes(x.id)) ?? [];
   const box = selected.length > 1 ? groupBox(selected) : undefined;
+  // 0.18 ES4 (GROUP_SCALE_ON): a whole group's W/H keep its aspect and scale its content, as its corner resize.
+  const whole = useEditorTools().groupScale && !!slide && wholeGroupSelected(selected, slide.objects);
   if (box)
     return (
       <GroupBoxView
         box={box}
         canTurn={!selected.some(isLocked)}
         readOnly={props.readOnly}
-        onChange={setSelectionBox}
+        keepsAspect={whole}
+        onChange={(next) => {
+          const w = selectionBoxWrite(box, next, whole);
+          setSelectionBox(w.to, { scaleContent: w.scaleContent });
+        }}
       />
     );
   return (
@@ -230,6 +236,28 @@ export function ObjectBoxView(props: {
   );
 }
 
+/**
+ * 0.18 ES4: whether `selected` is one whole group (two or more members of one `origin.group`, all of them and
+ * nothing else), as the canvas's corner resize decides (SlideCanvas.tsx `wholeGroup`).
+ */
+export function wholeGroupSelected(
+  selected: readonly SlideObject[],
+  objects: readonly SlideObject[],
+): boolean {
+  const g = selected[0]?.origin?.group;
+  if (selected.length < 2 || g === undefined) return false;
+  if (!selected.every((o) => o.origin?.group === g)) return false;
+  return groupMembers({ objects: [...objects] }, selected[0]!.id).length === selected.length;
+}
+
+/**
+ * What the panel's group box writes for the fields' `next` box: a whole group (`whole`) keeps the aspect of `from`
+ * (the side typed leads) and scales its content; any other selection takes `next` as typed, boxes only (0.15.0).
+ */
+export function selectionBoxWrite(from: Box, next: Box, whole: boolean): { to: Box; scaleContent: boolean } {
+  return whole ? { to: withAspect(from, next), scaleContent: true } : { to: next, scaleContent: false };
+}
+
 /** `next` with the aspect of `prev` kept: the side that changed leads. */
 export function withAspect(prev: Box, next: Box): Box {
   if (!(prev.w > 0 && prev.h > 0)) return next;
@@ -248,6 +276,8 @@ export function GroupBoxView(props: {
   canTurn: boolean;
   readOnly: boolean;
   onChange: (to: Box) => void;
+  /** 0.18 ES4: a whole group: W and H keep its aspect (said under the fields). */
+  keepsAspect?: boolean;
 }) {
   const { box } = props;
   // 'Turn by' is an action, not a value: it shows 0 again after each turn.
@@ -255,6 +285,11 @@ export function GroupBoxView(props: {
   return (
     <fieldset disabled={props.readOnly} className="col" style={{ ...BARE, gap: 8 }} data-group-box>
       <BoxEditor value={box} rotation={false} onChange={props.onChange} />
+      {props.keepsAspect && (
+        <span className="muted small" data-group-aspect>
+          Width and height keep the group's shape; its text and lines scale with it.
+        </span>
+      )}
       {props.canTurn && (
         <NumberField
           key={turns}
