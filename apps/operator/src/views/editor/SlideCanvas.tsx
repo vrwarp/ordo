@@ -1597,7 +1597,8 @@ export function SlideCanvas(props: {
   // 0.18 ES1 (`MARQUEE_ON`): a press on empty space starts a box select (marquee.ts); off, it clears.
   const marqueeOn = useEditorTools().marquee;
   // Deepen 2: the dashed box is fed to `MarqueeBox` alone, so a pointer move re-renders that one Rect, not the
-  // canvas and every object on it (300 objects: 34 ms a move before, see MarqueeBox).
+  // canvas and every object on it (300 objects, 1600x900, 2 CPUs: p50 about 25-31 ms a move before, 13-14 ms
+  // after; see MarqueeBox).
   const marqueeFeed = useRef<MarqueeFeed | undefined>(undefined);
   const marqueeRef = useRef<{ drag: MarqueeDrag; stop: () => void } | undefined>(undefined);
   useEffect(() => () => marqueeRef.current?.stop(), []);
