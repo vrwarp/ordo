@@ -9,12 +9,14 @@ import {
   type Obj,
   opOrigin,
   type PresentationRec,
+  type SlideRec,
   slidesOf,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { apiJson } from './pptxlive.ts';
+import { DEFAULT_LYRIC_STYLE, DEFAULT_THEME } from '../packages/domain/src/defaults.ts';
 
 /**
  * ed1 (0.16.0) editor options on a laptop, with the track's switches turned on for this window only (`?edopts=all`,
@@ -24,7 +26,13 @@ import { apiJson } from './pptxlive.ts';
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
  * - EO-7: every Style tile label whole, no colour pill clipped;
  * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back;
- * - EO-8: "WordArt" in the palette inserts a text box with effects and opens the text bar's Effects menu.
+ * - EO-8: "WordArt" in the palette inserts a text box with effects and opens the text bar's Effects menu; with the
+ *   Object panel open it opens the box's Look group instead, and no Effects menu pops open when the panel closes;
+ * - EO-8/EO-2: the bar's Effects ▾ → "More effects…" opens the panel at its Look group;
+ * - EO-4: a themed lyric box's Look override: "Reset to theme" in the Look header puts the theme's shadow back and
+ *   drops the override, one Undo brings both back;
+ * - EO-1: on a tablet-size Chromium viewport with touch (a coarse pointer; WebKit is not run here), the panel's
+ *   slider fields are 44 px touch targets (the range input's box, the thumb's touch area).
  */
 const PORT = portOf('editor-options');
 let hub: HubProcess;
@@ -226,4 +234,130 @@ test('the options panel, slider fields and the multi-selection panel (ed1, switc
   expect(added.style?.outline).toBeTruthy();
   expect(added.style?.shadow).toBeTruthy();
   await expect(page.locator('[data-text-effects]')).toBeVisible();
+});
+
+test('More effects… opens Look; a palette WordArt with the panel open shows its Look group, no menu later (EO-8)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const p = await deck();
+  await openWithOptions(page, p.id);
+
+  // The bar's Effects ▾ → More effects…: the panel opens at the box's Look group.
+  await select(page, { id: 'text', box: TEXT });
+  await expect(page.locator('.editor.drawer-open')).toHaveCount(0);
+  await page.locator('[data-bar-action="effects"]').click();
+  const menu = page.locator('[data-text-effects]');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('button', { name: 'More effects…' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('.editor.drawer-open')).toHaveCount(1);
+  const look = page.locator('[data-options-panel] [data-fold-group="look"]');
+  await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
+  await expect(look.locator('[data-field="style.look"]')).toBeVisible();
+
+  // With the panel open, "WordArt" in the palette: the new box's Look group opens (no hidden menu request).
+  const before = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length;
+  await page.keyboard.press('Control+k');
+  const pal = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(pal).toBeVisible();
+  await pal.locator('input').fill('WordArt');
+  await page.keyboard.press('Enter');
+  await expect(pal).toHaveCount(0);
+  await expect
+    .poll(async () => slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length)
+    .toBe(before + 1);
+  const added = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.at(-1)!;
+  await expect.poll(async () => (await editorState(page)).objectId).toBe(added.id);
+  await expect(page.locator('.editor.drawer-open')).toHaveCount(1);
+  await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
+  await expect(look.locator('[data-field="style.look"]')).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  // The panel closed: the floating bar shows, its Effects menu stays closed.
+  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await expect(page.locator('[data-bar-action="effects"]')).toBeVisible();
+  await frames(page);
+  await page.waitForTimeout(300);
+  await expect(menu).toHaveCount(0);
+});
+
+test('Reset to theme in the Look header of a themed lyric box: one step, undone by one Undo (EO-4)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const a = await hubApi(PORT);
+  const own = { dx: 9, dy: 9, blur: 1, color: { r: 255, g: 0, b: 0, a: 1 } };
+  const LYRIC = { x: 120, y: 700, w: 1680, h: 300, rotation: 0 };
+  const song = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Reset hymn',
+      kind: 'song',
+      themeId: DEFAULT_THEME.id,
+      sections: [
+        {
+          id: 'v1',
+          label: 'Verse 1',
+          short: 'V1',
+          slides: [
+            {
+              id: 'l1',
+              lyricObjectId: 'lyric',
+              overrides: ['style.shadow'],
+              objects: [
+                {
+                  id: 'lyric',
+                  type: 'text',
+                  box: LYRIC,
+                  text: 'First line of the verse',
+                  style: { ...DEFAULT_LYRIC_STYLE, shadow: own },
+                  opacity: 1,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await openWithOptions(page, song.id);
+  const canvasBtn = page.getByRole('button', { name: /Slide Canvas/ });
+  if (await canvasBtn.isVisible().catch(() => false)) await canvasBtn.click();
+  await select(page, { id: 'lyric', box: LYRIC });
+  await openPanel(page);
+  const slide = async () =>
+    slidesOf((await editorState(page)).draft as PresentationRec)[0]! as SlideRec & { overrides?: string[] };
+  const lyric = async () => (await slide()).objects[0] as Obj & { style: { shadow?: unknown } };
+  const reset = page.locator('[data-options-panel] [data-theme-reset="look"]');
+  await expect(reset).toBeVisible();
+  // Only the group holding the override offers it.
+  await expect(page.locator('[data-options-panel] [data-theme-reset="arrange"]')).toHaveCount(0);
+  await reset.click();
+  await expect.poll(async () => (await slide()).overrides ?? []).not.toContain('style.shadow');
+  expect((await lyric()).style.shadow).toEqual(DEFAULT_THEME.text.shadow);
+  await expect(reset).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await expect.poll(async () => (await slide()).overrides ?? []).toContain('style.shadow');
+  expect((await lyric()).style.shadow).toEqual(own);
+});
+
+test.describe('on a tablet-size Chromium viewport with touch', () => {
+  test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+  test('the slider fields are 44 px touch targets (EO-1)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const p = await deck();
+    await openWithOptions(page, p.id);
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await select(page, { id: 'pic', box: PIC });
+    await openPanel(page);
+    const ranges = page.locator('[data-options-panel] .slider-num input[type="range"]');
+    await expect(ranges.first()).toBeVisible();
+    const small = await ranges.evaluateAll((els) =>
+      els
+        .filter((e) => e.getClientRects().length > 0)
+        .map((e) => ({ name: e.getAttribute('aria-label'), h: Math.round(e.getBoundingClientRect().height) }))
+        .filter((x) => x.h < 44),
+    );
+    expect(await ranges.count()).toBeGreaterThan(1);
+    expect(small).toEqual([]);
+  });
 });
