@@ -21,8 +21,11 @@ export interface ChartHost {
   readonly rgbaCss: (c: Rgba | undefined) => string;
   readonly num: (v: unknown, lo: number, hi: number, dflt: number) => number;
   readonly dash: Readonly<Record<LineDash, readonly number[]>>;
-  /** `chartLive` (live.ts): whether the drawer draws this chart. */
-  readonly live: (d: ChartData) => boolean;
+  /**
+   * `chartLive` (live.ts): whether the drawer draws this chart; `shadowed` (0.16.0 ET6): drawn with its shape's own
+   * shadow, which counts double.
+   */
+  readonly live: (d: ChartData, shadowed?: boolean) => boolean;
   /**
    * d/svc 5a (`CHARTS_AHEAD_ON`, warm.ts): the memo of layouts made ahead, when on; absent, every draw lays its chart
    * out (0.15.0).
@@ -90,8 +93,14 @@ function fontsOf(h: ChartHost, d: ChartData, env: FontEnv): (style: number) => s
 /** d/svc 5a: lay a chart shape out into the memo ahead of its draw (warm.ts `chartWarmers`); nothing when not drawn. */
 export function warmChartWith(h: ChartHost, ctx: Ctx2D, o: ShapeObject, env: FontEnv): void {
   const d = o.chart;
-  if (!d || !h.live(d) || !h.layouts?.()) return;
+  if (!d || !h.live(d, shadowOf(h, o) !== undefined) || !h.layouts?.()) return;
   chartMarks(h, ctx, d, o.box.w, o.box.h, env, fontsOf(h, d, env));
+}
+
+/** The shape's own shadow when the drawer draws it (the host's switch and a shadow of some alpha), else undefined. */
+function shadowOf(h: ChartHost, o: ShapeObject): ShapeObject['shadow'] {
+  const sh = h.shadow ? o.shadow : undefined;
+  return sh && sh.color.a > 0 ? sh : undefined;
 }
 
 function fontOf(h: ChartHost, d: ChartData, style: number, env: FontEnv): string {
@@ -162,7 +171,8 @@ export function drawChartWith(
   env: FontEnv,
 ): boolean {
   const d = o.chart;
-  if (!d || !h.live(d)) return false;
+  const sh = shadowOf(h, o);
+  if (!d || !h.live(d, sh !== undefined)) return false;
   const box = o.box;
   const font = fontsOf(h, d, env);
   const marks = chartMarks(h, ctx, d, box.w, box.h, env, font);
@@ -182,8 +192,7 @@ export function drawChartWith(
   ctx.scale(s, s);
   ctx.globalAlpha *= opacity;
   // 0.18 ET6: the shape's shadow under every mark (device px: a canvas shadow is not transformed); reset by restore.
-  const sh = h.shadow ? o.shadow : undefined;
-  if (sh && sh.color.a > 0) {
+  if (sh) {
     ctx.shadowColor = h.rgbaCss(sh.color);
     ctx.shadowBlur = h.num(sh.blur, 0, 1000, 0) * s;
     ctx.shadowOffsetX = h.num(sh.dx, -1000, 1000, 0) * s;

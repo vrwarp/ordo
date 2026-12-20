@@ -404,7 +404,14 @@ const RECORDED = {
   // look's box by device scale (at most four), so a draw at another scale first never sets a later draw's box. Only
   // under WARP_BOX_ON (off: no painter has the box hook); a picture is drawn at one scale, so its pixels are those of a
   // fresh draw at that scale either way.
-  digest: 'a10a4b51e88a72e4e82c0928ccd58a396e6467db609e3ee1b2b051c4122527cb',
+  // 0.16.0 ET6 deepen 1 (d/ed2; same pixels, PRERENDER_VERSION unchanged): a chart drawn with its shape's own shadow
+  // (PROGRESS_LOOK_ON) counts CHART_SHADOW_WEIGHT (2) times its marks (domain chartCost.ts `chartShapeCost` /
+  // `chartShadowed`): chart/live.ts `chartLive(d, shadowed)`, chart/draw.ts asks it with the shadow it would draw, and
+  // geombudget.ts `withinChartBudget` weighs a shadowed chart so. Only a chart shape with a drawn shadow is affected; no
+  // released build wrote one (the converter never sets a chart's shadow, 0.15.0's editor never did), such a shape's
+  // drawn part already carries `chartShadow: 1`, and with the look off every cost is 0.15.0's. Recorded on the branch;
+  // the integrator records the merged digest.
+  digest: '5aa7ad41b9ddbd00c2e3c090c7c6db941aa9c5ff9e73d220139c764ba965d597',
 };
 
 /** The source without comments and layout. */
