@@ -12,13 +12,7 @@ import {
   resizeTableRow,
   rowCol,
 } from './actions.ts';
-import {
-  columnLetter,
-  handleBand,
-  handleCommands,
-  handleTouchDrag,
-  runTableDelete,
-} from './tableCommands.ts';
+import { columnLetter, handleBand, handleCommands, gripMove, runTableDelete } from './tableCommands.ts';
 import { buildTableRailContextMenu } from './editorContextMenu.ts';
 import { selectCell, selectCellRange } from './editorStore.ts';
 import { canMoveCol, canMoveRow, normalizeRange, type TableRange } from './ops/table.ts';
@@ -160,24 +154,13 @@ export function TableCanvasOverlay({
   useEffect(() => {
     if (!reorderDrag) return;
     const onMove = (e: PointerEvent) => {
-      if (reorderDrag.touch && !reorderDrag.moved) {
-        // A finger reorders only after the long press (a list's drag handle); moved sooner it was a swipe.
-        if (reorderDrag.swiped || !reorderDrag.press) return;
-        const how = handleTouchDrag(
-          performance.now() - reorderDrag.press.at,
-          Math.hypot(e.clientX - reorderDrag.press.x, e.clientY - reorderDrag.press.y),
-        );
-        if (how === 'wait') return;
-        if (how === 'cancel') {
-          setReorderDrag((cur) => (cur ? { ...cur, swiped: true } : cur));
-          return;
-        }
+      // A finger reorders only after the long press (a list's drag handle); moved sooner it was a swipe.
+      const step = gripMove(reorderDrag, !!handles, performance.now(), e.clientX, e.clientY);
+      if (step === 'wait') return;
+      if (step === 'swipe') {
+        setReorderDrag((cur) => (cur ? { ...cur, swiped: true } : cur));
+        return;
       }
-      const dist =
-        reorderDrag.axis === 'col'
-          ? Math.abs(e.clientX - reorderDrag.startClient)
-          : Math.abs(e.clientY - reorderDrag.startClient);
-      if (!reorderDrag.moved && dist < 5) return;
       const stageEl = document.querySelector('.canvasbox canvas');
       const rect = stageEl?.getBoundingClientRect();
       if (!rect) return;
@@ -322,8 +305,10 @@ export function TableCanvasOverlay({
                 moved: false,
                 anchor: { x: r.left, y: r.bottom },
                 shift: e.shiftKey,
-                touch: e.pointerType === 'touch',
-                press: { x: e.clientX, y: e.clientY, at: performance.now() },
+                // ed2-3: the finger's long press is the handles' (TABLE_HANDLES_ON) only; off, 0.15.0's drag.
+                ...(handles && e.pointerType === 'touch'
+                  ? { touch: true, press: { x: e.clientX, y: e.clientY, at: performance.now() } }
+                  : {}),
               });
             }}
             onContextMenu={(e) => {
@@ -378,8 +363,10 @@ export function TableCanvasOverlay({
                 moved: false,
                 anchor: { x: b.right, y: b.top },
                 shift: e.shiftKey,
-                touch: e.pointerType === 'touch',
-                press: { x: e.clientX, y: e.clientY, at: performance.now() },
+                // ed2-3: the finger's long press is the handles' (TABLE_HANDLES_ON) only; off, 0.15.0's drag.
+                ...(handles && e.pointerType === 'touch'
+                  ? { touch: true, press: { x: e.clientX, y: e.clientY, at: performance.now() } }
+                  : {}),
               });
             }}
             onContextMenu={(e) => {

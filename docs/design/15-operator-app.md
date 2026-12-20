@@ -907,7 +907,8 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   apply. The rails show column letters and row numbers (A, B, ... AA; 1, 2, ...); a click selects the row or column
   (Shift extends) and opens its menu; they and the edge add buttons show under a finger too, 44 px, outside the table
   box; a finger held on a handle for the long press (300 ms, as a list's drag handle) and then dragged reorders, a
-  quicker swipe does nothing and a tap opens the handle's menu (deepen 1). In a right-to-left table the letters still
+  quicker swipe does nothing and a tap opens the handle's menu (deepen 1). With `TABLE_HANDLES_ON` off the `⠿`
+  rails keep 0.15.0's drag: a finger past 5 px reorders at once, as a mouse. In a right-to-left table the letters still
   run A, B, C across the screen, and Insert left / right are as drawn. The section adds Rows and Columns steppers
   (+ adds at the end, − takes the last away unless a merged cell reaches into it) and "Split cell…" with counts (`splitCellInto`: lines inserted inside
   the cell, its row height and column width shared, crossing cells spanning over them; a merged cell into its own grid

@@ -153,6 +153,40 @@ export function handleTouchDrag(elapsedMs: number, distance: number): 'wait' | '
   return elapsedMs >= LONG_PRESS_MS ? 'drag' : 'cancel';
 }
 
+/** A grip (handle) press as the table overlay holds it while the pointer is down. */
+export type GripPress = {
+  axis: 'row' | 'col';
+  startClient: number;
+  moved: boolean;
+  /** A finger's press point and time; `swiped`: it moved before the long press. */
+  touch?: boolean;
+  press?: { x: number; y: number; at: number };
+  swiped?: boolean;
+};
+
+/**
+ * A pointer move over a pressed grip at `now` (ms) and client point (`x`, `y`): 'wait' (not a drag yet), 'swipe' (a
+ * finger moved before the long press: no reorder and no menu) or 'reorder' (moved past the 5 px drag threshold
+ * along the grip's axis, or already dragging). The long press and the swipe are the handles' (`handles`) only.
+ */
+export function gripMove(
+  d: GripPress,
+  handles: boolean,
+  now: number,
+  x: number,
+  y: number,
+): 'wait' | 'swipe' | 'reorder' {
+  if (d.moved) return 'reorder';
+  // Off (`TABLE_HANDLES_ON` false), a finger moves as in 0.15.0: past 5 px it reorders at once (ed2-3).
+  if (handles && d.touch) {
+    if (d.swiped || !d.press) return 'wait';
+    const how = handleTouchDrag(now - d.press.at, Math.hypot(x - d.press.x, y - d.press.y));
+    if (how === 'wait') return 'wait';
+    if (how === 'cancel') return 'swipe';
+  }
+  return Math.abs((d.axis === 'col' ? x : y) - d.startClient) < 5 ? 'wait' : 'reorder';
+}
+
 export type HandleEntry =
   | { kind: 'insert'; op: TableInsert['op']; label: string; cell: number; enabled: boolean }
   | { kind: 'delete'; entry: TableDelete }

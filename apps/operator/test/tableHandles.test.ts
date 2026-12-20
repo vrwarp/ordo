@@ -5,6 +5,7 @@ import {
   columnLetter,
   handleBand,
   handleCommands,
+  gripMove,
   handleTouchDrag,
 } from '../src/views/editor/tableCommands.ts';
 
@@ -157,5 +158,30 @@ describe('handleTouchDrag', () => {
     expect(handleTouchDrag(299, 11)).toBe('cancel');
     expect(handleTouchDrag(300, 11)).toBe('drag');
     expect(handleTouchDrag(Number.NaN, Number.NaN)).toBe('wait');
+  });
+});
+
+describe('gripMove: a finger on a grip with TABLE_HANDLES_ON off moves as in 0.15.0 (ed2-3)', () => {
+  const press = (touch: boolean) => ({
+    axis: 'col' as const,
+    startClient: 100,
+    moved: false,
+    touch,
+    press: { x: 100, y: 50, at: 1000 },
+  });
+  it('off: a finger dragged past 5 px reorders at once, as a mouse (no long press, no swipe)', () => {
+    expect(gripMove(press(true), false, 1050, 104, 50)).toBe('wait');
+    expect(gripMove(press(true), false, 1050, 106, 50)).toBe('reorder');
+    expect(gripMove(press(true), false, 1050, 130, 50)).toBe('reorder');
+    expect(gripMove({ ...press(true), swiped: true }, false, 1500, 130, 50)).toBe('reorder');
+    expect(gripMove(press(false), false, 1050, 130, 50)).toBe('reorder');
+  });
+  it('on: a quick finger drag is a swipe; after the long press it reorders; a mouse reorders at once', () => {
+    expect(gripMove(press(true), true, 1050, 130, 50)).toBe('swipe');
+    expect(gripMove(press(true), true, 1050, 105, 50)).toBe('wait');
+    expect(gripMove(press(true), true, 1400, 130, 50)).toBe('reorder');
+    expect(gripMove({ ...press(true), swiped: true }, true, 1500, 130, 50)).toBe('wait');
+    expect(gripMove(press(false), true, 1050, 130, 50)).toBe('reorder');
+    expect(gripMove({ ...press(true), moved: true }, true, 1050, 100, 50)).toBe('reorder');
   });
 });
