@@ -1,6 +1,7 @@
 import type { ChartData, ImageObject, ShapeObject, Slide, SlideObject } from '@ordo/domain';
 import { CHART_DRAW_COST, CHART_SLIDE_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
 import { registerChartLoader } from '../src/chart/loader.ts';
+import { chartLayoutCount } from '../src/chart/draw.ts';
 import { chartWarmers, setChartsAhead } from '../src/chart/warm.ts';
 import { pictureEffectWarmers } from '../src/effect-warm.ts';
 import { clearEffectCache, effectWork } from '../src/effects.ts';
@@ -40,6 +41,8 @@ export type GoRow = {
    */
   steadySent: Stats;
   steppedSent: Stats;
+  /** Chart layouts the stepped GO's draw turn still made (0 with `CHARTS_AHEAD_ON`: the warm turns made them), max. */
+  drawLayouts: number;
   /** Effect-layer px the stepped GO's draw turn still made (0: the warm turns made every layer it drew), max. */
   drawFxPx: number;
   /** The stepped GOs whose draw turn passed 50 ms: its ms and the effect-layer px it made. */
@@ -225,16 +228,19 @@ export async function goTurn(iterations: number, only?: string, chartsAhead = tr
       };
       // The draw turn: the target copied, the slide drawn over it, the canvas's bitmap taken (and sent).
       let drawPx = 0;
+      let drawLayouts = 0;
       // The slide a GO draws: a fresh copy each GO, made before its timing (as before this bench measured the GO).
       let s: Slide = slide;
       const draw = () => {
         const px0 = fxPx();
+        const l0 = chartLayoutCount.n;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(target, 0, 0);
         drawSlide2D(ctx, s, { scale, images: lookup, isSong: false });
         canvas.transferToImageBitmap().close();
         drawPx = fxPx() - px0;
+        drawLayouts = chartLayoutCount.n - l0;
       };
       // The draft's GO: the draw turn alone, after one lane yield (cold: the effect layers made in it).
       const go = async (cold = true) => {
@@ -264,6 +270,7 @@ export async function goTurn(iterations: number, only?: string, chartsAhead = tr
       const steppedSent: number[] = [];
       const slowDraws: { ms: number; px: number }[] = [];
       let drawFxPx = 0;
+      let maxDrawLayouts = 0;
       let turns = 0;
       for (let i = 0; i < iterations + 3; i++) {
         cool();
@@ -282,6 +289,7 @@ export async function goTurn(iterations: number, only?: string, chartsAhead = tr
         steppedTurn.push(g.longestTurn);
         steppedSent.push(g.sent);
         drawFxPx = Math.max(drawFxPx, drawPx);
+        maxDrawLayouts = Math.max(maxDrawLayouts, drawLayouts);
         if (g.draw > 50) slowDraws.push({ ms: g.draw, px: drawPx });
       }
       rows.push({
@@ -296,6 +304,7 @@ export async function goTurn(iterations: number, only?: string, chartsAhead = tr
         steadySent: stats(steadySent),
         steppedSent: stats(steppedSent),
         drawFxPx,
+        drawLayouts: maxDrawLayouts,
         slowDraws,
         turns,
         chartCost,

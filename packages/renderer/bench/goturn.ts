@@ -95,7 +95,7 @@ async function main(): Promise<number> {
       console.log(
         `    GO to picture sent: stepped p50 ${f(row.steppedSent.p50)} p95 ${f(row.steppedSent.p95)} max ${f(row.steppedSent.max)} ms; ` +
           `in one turn (0.15.0 draft) p50 ${f(row.steadySent.p50)} p95 ${f(row.steadySent.p95)} max ${f(row.steadySent.max)} ms; ` +
-          `stepped draw turn: effect-layer px made max ${row.drawFxPx}` +
+          `stepped draw turn: effect-layer px made max ${row.drawFxPx}, chart layouts made max ${row.drawLayouts}` +
           (row.slowDraws.length
             ? `; draw turns over ${GO_TASK_MS} ms: ${row.slowDraws.map((d) => `${f(d.ms)} ms/${d.px} px`).join(', ')}`
             : ''),
