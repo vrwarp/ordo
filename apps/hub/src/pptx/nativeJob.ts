@@ -114,7 +114,7 @@ import { displayNeeds, PictureBudget, type PictureItem, storePictures } from './
 import { anyServiceLive, rasterOffReason, type RasterMaker, rastersFor } from './rasters.ts';
 import { deferForService, RASTER_KEY_PREFIX, rasterMapKey, storeRasters } from './rasterStore.ts';
 import { importResult, logSafe } from './report.ts';
-import { planPart } from './splitPart.ts';
+import { partShare, planPart, scanWindow } from './splitPart.ts';
 import {
   batchEnds,
   CONVERTER_VERSION,
@@ -580,15 +580,7 @@ class NativeImport {
     if (!PPTX_SPLIT_ON || listed.length <= MAX_SLIDES) return want;
     const pl = this.ctx.payload;
     const given = pl.part ?? this.done.part;
-    const stored =
-      this.rebuild && this.done.presentationId
-        ? this.deps.lib.presentations.get(this.done.presentationId)
-        : undefined;
-    const indexes: number[] = [];
-    if (stored)
-      for (const sec of stored.sections)
-        for (const sl of sec.slides) if (typeof sl.pptx?.index === 'number') indexes.push(sl.pptx.index);
-    const plan = planPart(listed.length, this.title, given, this.rebuild ? { indexes } : undefined);
+    const plan = planPart(listed.length, this.title, given, this.storedIndexes());
     const part = plan.part;
     if (!given && !this.rebuild) {
       for (const p of plan.queue)
@@ -606,6 +598,37 @@ class NativeImport {
     for (const r of listed)
       if (r.index >= part.from && r.index < part.to && (!want || want.has(r.index))) out.add(r.index);
     return out;
+  }
+
+  /** HD-4: a rebuild's stored slides' deck indexes (`planPart`, `scanWindow`); undefined for a first import. */
+  private storedIndexes(): { indexes: number[] } | undefined {
+    if (!this.rebuild) return undefined;
+    const stored = this.done.presentationId
+      ? this.deps.lib.presentations.get(this.done.presentationId)
+      : undefined;
+    const indexes: number[] = [];
+    if (stored)
+      for (const sec of stored.sections)
+        for (const sl of sec.slides) if (typeof sl.pptx?.index === 'number') indexes.push(sl.pptx.index);
+    return { indexes };
+  }
+
+  /**
+   * HD-4: the window the scan reads (`SceneTaskInput.scanWindow`), known before the deck is listed: the pool task uses it
+   * only for a deck over 2,000 slides. Off: none (0.15.0's call).
+   */
+  private scanWindow(): { from: number; to: number } | undefined {
+    if (!PPTX_SPLIT_ON) return undefined;
+    return scanWindow(this.ctx.payload.part ?? this.done.part, this.title, this.storedIndexes());
+  }
+
+  /**
+   * The bytes this run may extract (pictures, then clips): the import's `spillBytes`, or (HD-4) a split part's share of
+   * them, so the parts of one deck never extract more than the one import would.
+   */
+  private spillBudget(listed: readonly SlideRef[], window: { from: number; to: number } | undefined): number {
+    if (!PPTX_SPLIT_ON || !window || listed.length <= MAX_SLIDES) return PPTX_LIMITS.spillBytes;
+    return partShare(PPTX_LIMITS.spillBytes, window, listed.length);
   }
 
   /** `source.log` (the core's). */
@@ -848,6 +871,7 @@ class NativeImport {
 
     // 2a. The scan: deck facts, referenced pictures, notes.
     let first: SceneTaskOutput;
+    const window = this.scanWindow();
     try {
       first = await this.scene({
         parts,
@@ -855,6 +879,7 @@ class NativeImport {
         range: { from: 0, to: 0 },
         options: this.options,
         scan: true,
+        ...(window ? { scanWindow: window } : {}),
       });
     } catch (e) {
       this.checkCancelled();
@@ -871,7 +896,8 @@ class NativeImport {
     ctx.progress(0.1);
 
     // 2b. Referenced pictures spilled, their sizes read; then the clips, within what the pictures left.
-    const spilled = await this.spillPictures(deck, scratch, scan);
+    const budget = this.spillBudget(listed, window);
+    const spilled = await this.spillPictures(deck, scratch, scan, budget);
     const pictureSizes: [string, PictureHeader][] = [];
     let spilledBytes = 0;
     for (const [part, path] of spilled) {
@@ -882,7 +908,7 @@ class NativeImport {
         () => 0,
       );
     }
-    const clipFiles = await this.spillClips(deck, scratch, scan, PPTX_LIMITS.spillBytes - spilledBytes);
+    const clipFiles = await this.spillClips(deck, scratch, scan, budget - spilledBytes);
     const mediaKinds: [string, 'video' | 'audio'][] = [];
     for (const [part, f] of clipFiles) if (f.kind) mediaKinds.push([part, f.kind]);
 
@@ -975,6 +1001,15 @@ class NativeImport {
       return undefined;
     }
     const raw = checked.scene;
+    // HD-4: a browser lists at most 2,000 slides; a scene at that bound may stand for a longer deck, which the hub
+    // imports in parts from the file (the browser hands such a deck over: `pptx-client.ts`).
+    if (PPTX_SPLIT_ON && raw.listed.length >= MAX_SLIDES) {
+      ctx.log(
+        'the scene parsed in the browser lists 2,000 slides: parsed here, in parts if the deck is longer',
+      );
+      this.log.add('info', 'the scene parsed in the browser was not used: the hub parsed the deck');
+      return undefined;
+    }
     ctx.log('the deck was parsed in the browser: the hub checked its scene and builds from it');
     if (embedded?.length) ctx.log(`${embedded.length} embedded face(s) matched`);
 
@@ -1177,7 +1212,12 @@ class NativeImport {
   }
 
   /** Step 2b: the referenced pictures spilled under generated names, within the spill budget. */
-  private async spillPictures(deck: string, scratch: string, scan: SceneScan): Promise<Map<string, string>> {
+  private async spillPictures(
+    deck: string,
+    scratch: string,
+    scan: SceneScan,
+    bytes: number = PPTX_LIMITS.spillBytes,
+  ): Promise<Map<string, string>> {
     if (scan.picturesOver)
       this.warn(
         'picture',
@@ -1186,7 +1226,13 @@ class NativeImport {
     if (!scan.pictures.length) return new Map();
     let spilled: Awaited<ReturnType<typeof spillDeckParts>>;
     try {
-      spilled = await spillDeckParts(deck, scratch, scan.pictures, this.ctx.signal);
+      spilled = await spillDeckParts(
+        deck,
+        scratch,
+        scan.pictures,
+        this.ctx.signal,
+        bytes < PPTX_LIMITS.spillBytes ? { bytes } : {},
+      );
     } catch (e) {
       this.checkCancelled();
       throw new Error(`The deck's pictures could not be read: ${logSafe(errorMessage(e))}`);

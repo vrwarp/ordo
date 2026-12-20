@@ -22,13 +22,14 @@ import { getHeapStatistics } from 'node:v8';
 import { newId } from '@ordo/domain';
 import { emittedShapeFiles, nameShapeFiles } from '@ordo/importers/pptx-geoms.ts';
 import { wholeParse } from '@ordo/importers/pptx-core.ts';
-import { extrasOf, scanDeck } from '@ordo/importers/pptx-scan.ts';
+import { extrasOf, PPTX_IMPORT_LIMITS, type SceneScan, scanDeck } from '@ordo/importers/pptx-scan.ts';
 import { convertDeck, rescueDeck } from '@ordo/pptx-scene';
-import { MAX_LISTED } from '@ordo/pptx-scene/deck.ts';
+import { MAX_LISTED, MAX_SLIDES, type SlideRef } from '@ordo/pptx-scene/deck.ts';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
 import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import { WIDE_GEOMETRY } from '@ordo/pptx-scene/raster-wide.ts';
 import { libraryFaces } from './faces.ts';
+import { partShare } from './splitPart.ts';
 import type { RasterPutBack } from '@ordo/pptx-scene';
 import { M9_WRITES, PPTX_LIMITS, PPTX_SHEETS, type SceneTaskInput, type SceneTaskOutput } from './shared.ts';
 
@@ -105,11 +106,29 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
   });
   const out: SceneTaskOutput = { result, ms: 0, heapMb: 0, ...(used.size ? { systemFaces: [...used] } : {}) };
   nameGeomFiles(out, input.geomBytes ?? PPTX_LIMITS.batchGeomBytes);
-  if (input.scan) out.scan = scanDeck(openPackage(input.parts), result.listed);
+  if (input.scan) out.scan = scanOf(input, result.listed);
   else if (result.slides.length) out.extras = extrasOf(openPackage(input.parts), result);
   out.ms = performance.now() - t0;
   out.heapMb = getHeapStatistics().used_heap_size / (1024 * 1024);
   return out;
+}
+
+/**
+ * The first call's scan: the whole listing, or (0.16.0 HD-4, a deck over 2,000 slides with the split) only the
+ * window this run imports, with its share of the import's picture and clip counts, so the parts of one deck never
+ * take more than one import would and each part reads the pictures its own slides use.
+ */
+function scanOf(input: SceneTaskInput, listed: readonly SlideRef[]): SceneScan {
+  const w = input.scanWindow;
+  if (!PPTX_SPLIT_ON || !w || listed.length <= MAX_SLIDES) return scanDeck(openPackage(input.parts), listed);
+  return scanDeck(
+    openPackage(input.parts),
+    listed.filter((r) => r.index >= w.from && r.index < w.to),
+    {
+      pictures: partShare(PPTX_IMPORT_LIMITS.pictures, w, listed.length),
+      clips: partShare(PPTX_IMPORT_LIMITS.clips, w, listed.length),
+    },
+  );
 }
 
 /**

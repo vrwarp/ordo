@@ -439,6 +439,12 @@ export type SceneTaskInput = {
    */
   scan?: boolean;
   /**
+   * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): with `scan`, the window of listed slides this run of a split deck imports
+   * (`scanWindow`): when the deck lists more than 2,000 slides, the scan reads only these and takes their share of the
+   * import's picture and clip counts (`partShare`). Ignored for a deck of 2,000 or fewer and with the switch off.
+   */
+  scanWindow?: { from: number; to: number };
+  /**
    * Whether each spilled clip is a video or a sound, sniffed from its bytes: [part, kind] pairs
    * (`ParseOptions.mediaKind`; pptxgenjs writes sounds under `a:videoFile`).
    */

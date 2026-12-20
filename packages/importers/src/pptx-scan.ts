@@ -107,7 +107,11 @@ export const CLIP_CANDIDATES = 4 * PPTX_IMPORT_LIMITS.clips + 1_000;
  * posters), at most `PPTX_IMPORT_LIMITS.clips`: those a `p14:media` or video relationship names first, then
  * sounds (transition and animation sounds are sound relationships too, and are usually not imported).
  */
-export function clipParts(pkg: Package, listed: readonly SlideRef[]): { clips: string[]; over: number } {
+export function clipParts(
+  pkg: Package,
+  listed: readonly SlideRef[],
+  max: number = PPTX_IMPORT_LIMITS.clips,
+): { clips: string[]; over: number } {
   const best = new Map<string, number>();
   for (const ref of listed)
     for (const r of pkg.rels(ref.part)) {
@@ -121,12 +125,18 @@ export function clipParts(pkg: Package, listed: readonly SlideRef[]): { clips: s
       if (was === undefined || rank < was) best.set(stored, rank);
     }
   const ranked = [...best].sort((a, b) => a[1] - b[1]).map(([part]) => part);
-  const max = PPTX_IMPORT_LIMITS.clips;
   return { clips: ranked.slice(0, max), over: Math.max(0, ranked.length - max) };
 }
 
-/** What the import needs of the whole deck before its batches (see the module comment). */
-export function scanDeck(pkg: Package, listed: readonly SlideRef[]): SceneScan {
+/**
+ * What the import needs of the whole deck before its batches (see the module comment). `limits` (0.16.0 HD-4, one part
+ * of a split deck): that part's share of the import's picture and clip counts; never above them.
+ */
+export function scanDeck(
+  pkg: Package,
+  listed: readonly SlideRef[],
+  limits: { pictures?: number; clips?: number } = {},
+): SceneScan {
   const images = new Map<string, Images>();
   /**
    * The image relationships of one part, by kind (cached: layouts and masters are shared), with those of the
@@ -153,7 +163,10 @@ export function scanDeck(pkg: Package, listed: readonly SlideRef[]): SceneScan {
     images.set(part, v);
     return v;
   };
-  const max = PPTX_IMPORT_LIMITS.pictures;
+  const max = Math.max(
+    0,
+    Math.min(limits.pictures ?? PPTX_IMPORT_LIMITS.pictures, PPTX_IMPORT_LIMITS.pictures),
+  );
   const pictures = new Set<string>();
   let picturesOver = 0;
   const over = new Set<string>();
@@ -170,7 +183,7 @@ export function scanDeck(pkg: Package, listed: readonly SlideRef[]): SceneScan {
       for (const p of own.pictures) {
         if (pictures.has(p) || over.has(p)) continue;
         if (pictures.size < max) pictures.add(p);
-        else if (over.size < max) {
+        else if (over.size < PPTX_IMPORT_LIMITS.pictures) {
           over.add(p);
           picturesOver++;
         } else picturesOver++;
@@ -183,7 +196,11 @@ export function scanDeck(pkg: Package, listed: readonly SlideRef[]): SceneScan {
     const text = readNotes(pkg, ref.part);
     if (text) notes.push([ref.index, text]);
   }
-  const clips = clipParts(pkg, listed);
+  const clips = clipParts(
+    pkg,
+    listed,
+    Math.max(0, Math.min(limits.clips ?? PPTX_IMPORT_LIMITS.clips, PPTX_IMPORT_LIMITS.clips)),
+  );
   return {
     pictures: [...pictures],
     picturesOver,
