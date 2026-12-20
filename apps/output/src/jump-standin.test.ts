@@ -1,6 +1,7 @@
 import { type Slide, standInSlide } from '@ordo/domain';
 import { clampSlide } from '@ordo/renderer';
 import { splitFrame } from '@ordo/renderer/frame.ts';
+import { effectsSlide } from '@ordo/renderer/units.effects.test-util.ts';
 import { describe, expect, it } from 'vitest';
 import { REFRESH_FADE_MS } from './late.ts';
 import { JUMP_STANDIN_ON, jumpFullCopy, jumpStandIn, jumpStandInSlide } from './jump-standin.ts';
@@ -83,13 +84,34 @@ describe('jump stand-in of a slide past the counts (d/svc deepen 2, stand-in 3b)
     expect(split, 'the slide has an underlay frame').toBeDefined();
     // The live clamp's cut alone holds no text: its stand-in would be empty (no stand-in sent).
     expect(standInSlide(cut).empty).toBe(true);
-    const s = standInSlide(jumpStandInSlide(cut, split!.direct));
+    const s = standInSlide(jumpStandInSlide(cut, (area) => splitFrame(full, 1, { area })));
     expect(s.empty).toBe(false);
     expect(s.slide.objects.some((o) => o.type === 'text' && o.text === 'Jump here')).toBe(true);
   });
 
   it('a slide within the counts (no frame) is its own stand-in source', () => {
     const small = { ...full, objects: full.objects.slice(200) } as Slide;
-    expect(jumpStandInSlide(small, undefined)).toBe(small);
+    expect(jumpStandInSlide(small, (area) => splitFrame(small, 1, { area }))).toBe(small);
+  });
+
+  it('a slide within the counts but past one frame of area keeps every word: the split the live draw makes, rule (e) left out', () => {
+    // The title at the bottom of the z-order, under a soft-edged full-frame shape and 12 shadowed panels: within every
+    // count, so the live draw (`area` false) has no frame and draws it whole at once, title included; rule (e) alone
+    // would cut it to the top run of panels and drop the title.
+    const fx = effectsSlide({ w: 1100, h: 700 });
+    const title = {
+      id: 'title',
+      type: 'text',
+      box: { x: 100, y: 800, w: 1720, h: 200, rotation: 0 },
+      text: 'TITLE BELOW',
+      style: { fontFamily: 'Inter', fontSizePx: 72, color: white },
+      opacity: 1,
+    };
+    const slide = { ...fx, objects: [title, ...fx.objects] } as unknown as Slide;
+    expect(splitFrame(slide, 1), 'rule (e) splits it').toBeDefined();
+    expect(splitFrame(slide, 1, { area: false }), 'the live draw has no frame').toBeUndefined();
+    const s = standInSlide(jumpStandInSlide(slide, (area) => splitFrame(slide, 1, { area })));
+    expect(s.empty).toBe(false);
+    expect(s.slide.objects.some((o) => o.type === 'text' && o.text === 'TITLE BELOW')).toBe(true);
   });
 });
