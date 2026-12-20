@@ -46,7 +46,13 @@ const boxed = () => art('bx', true, fill);
 const flatBoxed = () => art('fb', false, fill);
 const bare = () => art('ba', true, {});
 
-type Sw = { warpSpacing?: boolean; warpBox?: boolean; glowOutline?: boolean; glowBlur?: boolean; chartLook?: boolean };
+type Sw = {
+  warpSpacing?: boolean;
+  warpBox?: boolean;
+  glowOutline?: boolean;
+  glowBlur?: boolean;
+  chartLook?: boolean;
+};
 const keyOf = (s: Slide, o: Sw = {}) => {
   const stored = hub?.lib.presentations
     .list()
@@ -146,7 +152,9 @@ describe('judge-40 B: GLOW_AROUND_OUTLINE_ON (default on) in the sig and the key
   const gKeyOf = (s: Slide, o: G) => keyOf(s, o);
 
   it('sig marks: a glowing outlined text while on (the default), none while off', () => {
-    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowBlur: false })).toEqual({ drawn: ['glowOutline'] });
+    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowBlur: false })).toEqual({
+      drawn: ['glowOutline'],
+    });
     expect(sigMarks(glowing(), { charts: false, adjWide: false, glowOutline: false })).toEqual({});
     expect(sigMarks(glowOnly(), { charts: false, adjWide: false })).toEqual({});
   });
@@ -190,7 +198,9 @@ describe('judge-40 check gochk-2: GLOW_REDUCED_BLUR_ON (default on) in the sig a
   const glowOnly = () => art('ro', false, { glow: glowStyle.glow, outline: undefined });
 
   it('sig marks: a glowing outlined text carries glowBlur while on (the default), not while off', () => {
-    expect(sigMarks(glowing(), { charts: false, adjWide: false })).toEqual({ drawn: ['glowBlur', 'glowOutline'] });
+    expect(sigMarks(glowing(), { charts: false, adjWide: false })).toEqual({
+      drawn: ['glowBlur', 'glowOutline'],
+    });
     expect(sigMarks(glowing(), { charts: false, adjWide: false, glowBlur: false })).toEqual({
       drawn: ['glowOutline'],
     });
@@ -200,7 +210,8 @@ describe('judge-40 check gochk-2: GLOW_REDUCED_BLUR_ON (default on) in the sig a
 
   it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
     const run = (s: Slide, o: { glowBlur?: false }) =>
-      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o } as never).keys[0];
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o } as never)
+        .keys[0];
     expect(run(glowing(), { glowBlur: false })).toMatchObject({ key: keyOf(glowing(), { glowBlur: false }) });
     expect(run(glowing(), {})).toMatchObject({ key: keyOf(glowing(), { glowBlur: true }) });
     expect(keyOf(glowing(), { glowBlur: false })).not.toBe(keyOf(glowing(), { glowBlur: true }));
@@ -216,7 +227,10 @@ describe('judge-40 check gochk-2: GLOW_REDUCED_BLUR_ON (default on) in the sig a
     const on = await keys(make({}), p);
     expect(on).toEqual({ rg: keyOf(glowing(), { glowBlur: true }), ro: keyOf(glowOnly(), {}) });
     hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
-    expect(await keys(make({ glowBlur: false }), p)).toEqual({ ...on, rg: keyOf(glowing(), { glowBlur: false }) });
+    expect(await keys(make({ glowBlur: false }), p)).toEqual({
+      ...on,
+      rg: keyOf(glowing(), { glowBlur: false }),
+    });
   });
 });
 
