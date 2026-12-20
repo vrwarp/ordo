@@ -232,9 +232,18 @@ function onFormat(
   );
 }
 
-/** The format bar: format the selection `[start, end)` of a text object or a table's cell. */
-export function formatSelection(target: TextTargetArg, start: number, end: number, patch: RunPatch): void {
-  onFormat(target, (o) => formatRange(o, start, end, patch), runOverrides(patch));
+/**
+ * The format bar: format the selection `[start, end)` of a text object or a table's cell. `key` coalesces repeated
+ * writes into one undo step (a slider's drag over the selection, ed1 EO-7); absent, each write is its own step.
+ */
+export function formatSelection(
+  target: TextTargetArg,
+  start: number,
+  end: number,
+  patch: RunPatch,
+  key?: string,
+): void {
+  onFormat(target, (o) => formatRange(o, start, end, patch), runOverrides(patch), key);
 }
 
 /** The format bar's Size ±: scale the selection's sizes (repeated clicks coalesce). */

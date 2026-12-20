@@ -31,10 +31,15 @@ function writeStyle(o: TextObject, fn: (st: TextObject['style']) => TextObject['
   );
 }
 
-/** Letter spacing (px) of the selection, or of the box without one. */
+/**
+ * Letter spacing (px) of the selection, or of the box without one. `key` (the slider's gesture key during a drag,
+ * its field key otherwise) coalesces the writes into one undo step; on a selection it is kept to that range, so
+ * the same field changed on another selection is a step of its own.
+ */
 export function writeLetterSpacing(o: TextObject, range: Range | undefined, px: number, key?: string): void {
   if (hasRange(range, o)) {
-    lockedWrite(() => formatSelection(o.id, range.start, range.end, valuePatch.letterSpacing(o, px)));
+    const k = key === undefined ? undefined : `${key}:${range.start}-${range.end}`;
+    lockedWrite(() => formatSelection(o.id, range.start, range.end, valuePatch.letterSpacing(o, px), k));
     return;
   }
   writeStyle(o, (st) => ({ ...st, letterSpacing: px }), key ?? `style:${o.id}:letterSpacing`);

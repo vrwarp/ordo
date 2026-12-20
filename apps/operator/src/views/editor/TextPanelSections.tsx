@@ -17,6 +17,8 @@ import type { ObjectSectionContext } from './objectSections.ts';
 import { SliderField } from './SliderField.tsx';
 import { TextLookSection } from './editorParts.tsx';
 import { fitMessage } from './textFit.ts';
+import { barState } from './FormatBar.tsx';
+import { selectionStyle } from './ops/text.ts';
 
 /*
  * ed1 EO-2b (`OPTIONS_PANEL_ON`): a text box's settings, one home each, in place of 0.15.0's "Readability & text
@@ -53,7 +55,10 @@ export function TextSpacingSection(ctx: ObjectSectionContext) {
   // ed1 EO-7 (EDITOR_FIXES_ON): with characters selected, letter spacing is the selection's.
   const fixes = useEditorOptions().fixes;
   const range = useEditor((st) => st.textRange);
-  const sel = fixes && range.end > range.start;
+  const sel = fixes && range.end > range.start && range.end <= o.text.length;
+  // The readout is the selection's spacing (undefined: mixed, shown as the box's with "(mixed)").
+  const selSpacing = sel ? barState(o, selectionStyle(o, range.start, range.end)).letterSpacing : undefined;
+  const mixedSpacing = sel && selSpacing === undefined;
   const msg = fitMessage(o);
   return (
     <fieldset className="col" disabled={ctx.readOnly} style={BARE} data-text-spacing>
@@ -76,9 +81,14 @@ export function TextSpacingSection(ctx: ObjectSectionContext) {
       <SliderField
         id={o.id}
         slideId={ctx.slideId}
-        label={<>Letter spacing{mark('letterSpacing')}</>}
+        label={
+          <>
+            Letter spacing{mixedSpacing ? ' (mixed)' : ''}
+            {mark('letterSpacing')}
+          </>
+        }
         name="Letter spacing"
-        value={s.letterSpacing ?? 0}
+        value={selSpacing ?? s.letterSpacing ?? 0}
         min={-1000}
         max={1000}
         sliderMin={-2}
