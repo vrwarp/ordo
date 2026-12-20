@@ -791,6 +791,28 @@ with every one off the editor is 0.15.0's. The operator ones are in `views/edito
   owner 2026-12-19). A temporary multi-selection keeps the free resize of boxes only. The panel's W/H fields on a
   group still scale boxes only (named follow-up).
 
+### 0.16.0 switches (imp: service order and heavy decks)
+
+All off in 0.16.0 (each flip is decided at release close); off, the operator is 0.15.0's.
+
+- `PLAYLIST_HEADERS_ON` (domain `serviceOrder.ts`): "Add header" in the playlist editor. A stored header always shows as a
+  divider row (no number, no Skip entry) in the playlist editor, the live playlist pane, the slide grid and the compact
+  plan. Its title is renamed in place (double-click the title in the playlist editor; Enter or leaving keeps it, Escape
+  does not; not while the playlist is locked) or in its settings (title, one of five colours, a note). Headers are not
+  items: the shown numbers, `goToItem`, the readiness check ("Playlist is empty" for a playlist of headers only) and the
+  compact plan's item count leave them out.
+- `ITEM_MEDIA_ON`: an item's "Show media" checkbox and a look's "item media" sub-toggle (lower-third looks).
+- `PRO7_KEEP_ON` / `HOTKEYS_ON`: ProPresenter slide labels, hot keys and group colours are kept; the slide grid shows the
+  label and a section's own colour, the editor's slide panel shows the label and hot key read only, and a slide's hot key
+  acts during a service (mapped keys win; inputs and dialogs never reach it).
+- `LOOK_PROPS_ON`: look previews draw the look's props (clock, countdown "5:00", elapsed, a sample message when the look
+  shows messages, the venue logo when it shows the logo) over the slide at a fixed sample instant; the thumbnail key
+  carries the logo's picture, so a new logo re-renders the preview.
+- `PPTX_SPLIT_ON` / `FINISH_LATER_ON` (hub): the import card says design/29 W7 ("This file has 4,100 slides. ordo
+  imported it as 3 presentations: ...") when a deck over 2,000 slides is split, and W8 ("Slides 4 to 12 show only their
+  text for now; ordo finishes them when the hub is not busy (never during a service).") when its conversion time ran
+  out. A hub with the switches off sends neither field, so the card is unchanged.
+
 ### 0.16.0 switches (ed1: editor options and editor speed)
 
 Each item of the editor-options and editor-speed track has its own compile-time switch, read as an injected default
