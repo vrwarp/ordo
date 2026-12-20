@@ -180,7 +180,10 @@ describe('parsePptxScene on mutated decks (fuzz)', () => {
     const { readFileSync } = await import('node:fs');
     const deck = new Uint8Array(
       readFileSync(
-        new URL('../../../golden-pptx/church-worship-lyrics/hymn_light_base_standard.pptx', import.meta.url),
+        new URL(
+          '../../../reference/golden-pptx/church-worship-lyrics/hymn_light_base_standard.pptx',
+          import.meta.url,
+        ),
       ),
     );
     const t0 = performance.now();

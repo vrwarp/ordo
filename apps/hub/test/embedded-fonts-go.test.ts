@@ -21,7 +21,7 @@ import { login, sleep, song, tempDir } from './helpers.ts';
 const here = dirname(fileURLToPath(import.meta.url));
 const ELCA = join(
   here,
-  '../../../golden-pptx/church-announcements-ministry/elca_2018_gathering_template.pptx',
+  '../../../reference/golden-pptx/church-announcements-ministry/elca_2018_gathering_template.pptx',
 );
 
 async function until(fn: () => boolean | Promise<boolean>, ms: number, what: string): Promise<void> {

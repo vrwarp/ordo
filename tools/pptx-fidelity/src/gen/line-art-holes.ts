@@ -27,8 +27,9 @@ import { zipStore } from '../table-probe.ts';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../../..');
 
-/** Where the deck is committed, relative to the repository root (the manifest's `rel_path` below golden-pptx). */
-export const LINE_ART_HOLES_PATH = 'golden-pptx/challenging-features/custom-geometry/line-art-holes.pptx';
+/** Where the deck is committed, relative to the repository root (the manifest's `rel_path` below reference/golden-pptx). */
+export const LINE_ART_HOLES_PATH =
+  'reference/golden-pptx/challenging-features/custom-geometry/line-art-holes.pptx';
 
 const IN = 914_400;
 

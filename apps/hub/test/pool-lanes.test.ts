@@ -9,7 +9,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CpuPool, type CpuTaskKind, SERVICE_TASKS } from '../src/pool.ts';
 
 const ROOT = join(import.meta.dirname, '../../..');
-const ELCA = join(ROOT, 'golden-pptx/church-announcements-ministry/elca_2018_gathering_template.pptx');
+const ELCA = join(
+  ROOT,
+  'reference/golden-pptx/church-announcements-ministry/elca_2018_gathering_template.pptx',
+);
 
 let pool: CpuPool | undefined;
 afterEach(async () => {

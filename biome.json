@@ -7,7 +7,7 @@
       "!**/node_modules",
       "!**/*.gen.ts",
       "!tools/fixtures/out",
-      "!golden-pptx",
+      "!reference",
       "!tools/corpus_manifest_input.json",
       "!tools/pptx-fidelity/golden-census-baseline.json",
       "!**/proto/*.json",

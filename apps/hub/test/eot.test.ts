@@ -12,8 +12,8 @@ const DEJAVU = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const MONO = '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf';
 const ttf = () => new Uint8Array(readFileSync(DEJAVU));
 const GOLDEN = [
-  'golden-pptx/church-worship-lyrics/spanish_worship_style_template.pptx',
-  'golden-pptx/church-announcements-ministry/elca_2018_gathering_template.pptx',
+  'reference/golden-pptx/church-worship-lyrics/spanish_worship_style_template.pptx',
+  'reference/golden-pptx/church-announcements-ministry/elca_2018_gathering_template.pptx',
 ].map((p) => join(import.meta.dirname, '../../..', p));
 const haveGolden = GOLDEN.every((p) => existsSync(p));
 
