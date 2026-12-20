@@ -808,6 +808,8 @@ async function convertInWorker(
         noLibreOffice: limits.noLibreOffice === true,
         ...(limits.whole ? { whole: limits.whole } : {}),
         ...(limits.rasters ? { rasters: limits.rasters } : {}),
+        ...(limits.tableVert ? { tableVert: true } : {}),
+        ...(limits.sheets ? { sheets: true } : {}),
       },
     });
   });
