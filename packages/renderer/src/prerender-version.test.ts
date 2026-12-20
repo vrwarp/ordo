@@ -478,7 +478,15 @@ const RECORDED = {
   // plans it as `outline.glow`; text/warp-core.ts sets it), so a translucent outline's seams no longer show as stripes
   // of the glow's colour; the blur is the same (its colour is `shadowColor`, the glow's). Only a text with a glow and an
   // outline draws otherwise, and it carries `glowOutline: 1` while GLOW_AROUND_OUTLINE_ON is on. Recorded on d/fx.
-  digest: '29543f37732a9dbe4722b6bfc3f92baedd0031fb9c4a0b5dcd4c4c1025193462',
+  // 0.16.0 glow and bent outline integration (no further change, PRERENDER_VERSION unchanged): the digests d/fx recorded
+  // for gochk-1, gochk-2 and gochk-4 (0084b06c.., 3d6babdb.., 29543f37..) match none of its commits' sources; judge-40 B
+  // and D's (8501646f.., 1a1cc98d..) match theirs. The digested sources differ from D's (4fabb166) only by the changes
+  // the gochk-1, gochk-2 and gochk-4 notes above describe: text/fonts.ts and text/types.ts (`outlineReads`,
+  // `onOutlinesRead`), text/pictures.ts (`glyphPaintersGeneration` in the picture key), text/warp-core.ts (`evenRuns`
+  // and `evenContours`, `pictured` of an evenly outlined affine run, the sliced 'glowOutline' stroke colour) and
+  // text/paint.ts (`outline.glow`); gochk-3 changed no digested source. The merges into d/integrate (main's goldens
+  // corpus, d/fx) add no other. Recorded on d/integrate.
+  digest: '51936b4b80ce061727e0de38c21d1d7f32378a4edf0d946f4af6970a0ef51554',
 };
 
 /** The source without comments and layout. */
