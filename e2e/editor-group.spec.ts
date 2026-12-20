@@ -28,7 +28,7 @@ import { apiJson } from './pptxlive.ts';
  * shape+text pair as one, then edit one member with Alt-click"): the church deck's rounded box and its
  * text are one PowerPoint shape, imported as a ShapeObject and a TextObject sharing `origin.group`. A click
  * selects both; a drag moves them together, the Transformer's corner and the group box's W field resize them
- * together (their text size stays), its rotate handle turns them about the group centre and 'Turn by' turns
+ * together (0.18 ES4: a whole group's text scales with it), its rotate handle turns them about the group centre and 'Turn by' turns
  * them back, arrows nudge both, Align to slide (the floating bar's Align menu and the drawer's align bar)
  * moves both as one block; Alt-click selects the text alone to edit it; Delete
  * takes the pair away and Undo brings it back. After save and reload the presentation JSON is identical.
@@ -53,6 +53,38 @@ const union = (a: Box, b: Box): Box => {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y, rotation: 0 };
 };
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+
+/**
+ * A text style with its content scaled by `k`, by groupScale.ts's rule (0.18 ES4), written out here so the
+ * test does not reuse the code it checks: font size times k rounded to 1 px (never below 12 px unless it was
+ * smaller), lengths times k rounded to 0.5 px and at least 0, shadow offsets rounded to 0.5 px, letter spacing
+ * to 0.5 px.
+ */
+function scaledStyle(st: Obj['style'], k: number): Obj['style'] {
+  type Len = number | undefined;
+  const s = structuredClone(st) as Record<string, unknown> & {
+    fontSizePx: number;
+    padding?: number;
+    letterSpacing?: number;
+    insets?: { l: number; t: number; r: number; b: number };
+    outline?: { width: number } | null;
+    shadow?: { dx: number; dy: number; blur: number } | null;
+    glow?: { radius: number } | null;
+    fill?: { radius?: number } | null;
+  };
+  const half = (v: number) => Math.round(v * k * 2) / 2;
+  const len = (v: Len) => Math.max(0, half(v ?? 0));
+  s.fontSizePx = Math.max(Math.min(s.fontSizePx, 12), Math.round(s.fontSizePx * k));
+  s.padding = len(s.padding);
+  if (s.letterSpacing !== undefined) s.letterSpacing = half(s.letterSpacing);
+  if (s.insets) s.insets = { l: len(s.insets.l), t: len(s.insets.t), r: len(s.insets.r), b: len(s.insets.b) };
+  if (s.outline) s.outline = { ...s.outline, width: len(s.outline.width) };
+  if (s.shadow)
+    s.shadow = { ...s.shadow, dx: half(s.shadow.dx), dy: half(s.shadow.dy), blur: len(s.shadow.blur) };
+  if (s.glow) s.glow = { ...s.glow, radius: len(s.glow.radius) };
+  if (s.fill) s.fill = { ...s.fill, radius: len(s.fill.radius) };
+  return s as Obj['style'];
+}
 
 /** A mouse drag between two slide points, in steps, as a volunteer's. */
 async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
@@ -141,7 +173,12 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     // From here on the text keeps this scaled style.
     style = structuredClone(now.text.style);
 
-    // ---- The group box's W field: the pair 1000 px wide exactly, the text scaled with it.
+    // ---- The group box's W field: the pair 1000 px wide exactly, the text scaled with it. 0.18 ES4
+    // (GROUP_SCALE_ON, design/15 'Group'): a whole group's W/H scale its content by the typed side's factor,
+    // W typed / the group box's W as the field shows it (selectionBoxWrite's `contentScale`), with
+    // groupScale.ts's rounding (font to 1 px, lengths to 0.5 px).
+    await expect(groupField('W')).toHaveValue(String(Math.round(g2.w * 1000) / 1000));
+    const kW = 1000 / Number(await groupField('W').inputValue());
     await groupField('W').fill('1000');
     await groupField('W').press('Enter');
     const groupW = async () => {
@@ -151,7 +188,8 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     await expect.poll(groupW).not.toBe(g2.w);
     now = await pairNow(page, PAIR);
     expect(union(now.shape.box, now.text.box).w).toBeCloseTo(1000, 2);
-    expect(now.text.style).toEqual(style);
+    expect(now.text.style).toEqual(scaledStyle(style, kW));
+    style = structuredClone(now.text.style);
 
     // ---- A quarter turn with the Transformer's rotate handle (50 screen px above the group box, snapping at
     // 90°): both turn about the group centre. 'Turn by' -90 turns them back.

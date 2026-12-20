@@ -442,10 +442,14 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
   /**
    * The stage's layer canvases composited in DOM order (what the browser stacks), kept in the page as `name`, once
    * the middle shape's opacity reads `opacity` and two frames have drawn it; how many layer canvases there were.
+   * With `cached`, also once the three shapes' nodes are drawn from their caches again: a node changed twice within
+   * `CACHE_SETTLE_MS` (here: the page's fonts loading as the panel opens, `useImageTick`) is drawn live until it
+   * has rested, and a live draw's anti-aliased edges are not the cached copy's (0.15.0 d2-UX, with the edit layer
+   * off as well). The stage itself does not move (its box and position were the same in the failing runs).
    */
-  const composite = (name: string) =>
+  const composite = (name: string, cached = true) =>
     page.evaluate(
-      async ({ name, want }) => {
+      async ({ name, want, cached }) => {
         type W = {
           __ordo: {
             editor(): {
@@ -459,6 +463,20 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
           w.__ordo.editor().draft.sections[0]!.slides[0]!.objects.find((o) => o.id === 'mid')?.opacity;
         const frame = () => new Promise((r) => requestAnimationFrame(r));
         for (let i = 0; i < 60 && midOpacity() !== want; i++) await frame();
+        // The three 600 x 400 shapes' Konva nodes (Konva puts itself on the window).
+        const shapes = () =>
+          (
+            window as unknown as {
+              Konva: {
+                stages: { find(s: string): { width(): number; height(): number; isCached(): boolean }[] }[];
+              };
+            }
+          ).Konva.stages[0]!.find('Shape').filter((n) => n.width() === 600 && n.height() === 400);
+        const allCached = () => {
+          const s = shapes();
+          return s.length === 3 && s.every((n) => n.isCached());
+        };
+        if (cached) for (let i = 0; i < 120 && !allCached(); i++) await frame();
         await frame();
         await frame();
         const all = [...document.querySelectorAll<HTMLCanvasElement>('.canvasbox .konvajs-content canvas')];
@@ -468,9 +486,9 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
         const c = out.getContext('2d')!;
         for (const cv of all) c.drawImage(cv, 0, 0);
         w.__shots = { ...w.__shots, [name]: c.getImageData(0, 0, out.width, out.height).data };
-        return { layers: all.length, opacity: midOpacity() };
+        return { layers: all.length, opacity: midOpacity(), cached: allCached() };
       },
-      { name, want: 0.6 },
+      { name, want: 0.6, cached },
     );
   /** Pixels (RGBA bytes) where two composites differ. */
   const differ = (x: string, y: string) =>
@@ -487,17 +505,26 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
       { x, y },
     );
   const before = await composite('before');
+  expect(before.cached).toBe(true);
   // The burst: down and up again, each change within 250 ms of the last, ending where it began.
   await opacity.focus();
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowRight');
   }
-  const burst = await composite('burst');
+  const burst = await composite('burst', false);
   // The read during the burst saw the edit layers (the edit layer and the one above it): not a settled read.
   expect(burst.opacity).toBe(0.6);
   expect(burst.layers).toBe(before.layers + 2);
-  await expect.poll(async () => (await composite('settled')).layers, { timeout: 5_000 }).toBe(before.layers);
+  await expect
+    .poll(
+      async () => {
+        const c = await composite('settled');
+        return c.cached && c.layers;
+      },
+      { timeout: 5_000 },
+    )
+    .toBe(before.layers);
   expect(await differ('burst', 'settled')).toBe(0);
   expect(await differ('before', 'settled')).toBe(0);
 });
