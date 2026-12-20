@@ -81,7 +81,7 @@ describe('row heights of turned cells (HD-2 deepen)', () => {
   const rowsOf = (vert: string | undefined) => {
     const out = convertDeck(narrow(vert), { fontFace: HALF_EM, tableVert: true });
     const shape = tablesOf(out.slides[0]!.slide.objects)[0]!;
-    return { rows: shape.table!.rows, h: shape.h };
+    return { rows: shape.table!.rows };
   };
   it("a turned cell keeps PowerPoint's written row height: its text is not measured across the narrow column", () => {
     const flat = rowsOf(undefined);
