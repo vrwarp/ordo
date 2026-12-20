@@ -152,6 +152,36 @@ describe('splitCellInto', () => {
       [800 / 3, 800 / 3, 800 / 3].map((v) => Math.round(v * 1e6) / 1e6),
     );
   });
+  it('unequal columns and rows: the bands are equal whether or not the count divides the merged span', () => {
+    const t = { ...plain(2, 4), cols: [100, 100, 100, 500] };
+    const merged = mergeCells(shapeOf(t), { r0: 0, c0: 0, r1: 0, c1: 3 });
+    const at = placeCells(merged.table!).anchors.findIndex((a) => a?.cols === 4);
+    for (const k of [2, 3]) {
+      const out = splitCellInto(merged, at, 1, k).table!;
+      everySlotOnce(out);
+      expect(sum(out.cols)).toBeCloseTo(800, 6);
+      const top = placeCells(out)
+        .anchors.filter((x) => x && x.row === 0)
+        .map((x) => widthOf(out, x!.col, x!.cols));
+      expect(top, `1 x ${k}`).toHaveLength(k);
+      for (const w of top) expect(w, `1 x ${k}`).toBeCloseTo(800 / k, 6);
+      // Row 1 keeps its four cells at their own widths (they span any new line).
+      const below = placeCells(out)
+        .anchors.filter((x) => x && x.row === 1)
+        .map((x) => widthOf(out, x!.col, x!.cols));
+      expect(below.map((w) => Math.round(w * 1e6) / 1e6)).toEqual([100, 100, 100, 500]);
+    }
+    const tall = { ...plain(4, 2), rows: [20, 20, 20, 100] };
+    const mergedR = mergeCells(shapeOf(tall), { r0: 0, c0: 0, r1: 3, c1: 0 });
+    const atR = placeCells(mergedR.table!).anchors.findIndex((a) => a?.rows === 4);
+    const outR = splitCellInto(mergedR, atR, 2, 1).table!;
+    everySlotOnce(outR);
+    const left = placeCells(outR)
+      .anchors.filter((x) => x && x.col === 0)
+      .map((x) => heightOf(outR, x!.row, x!.rows));
+    expect(left).toHaveLength(2);
+    for (const h of left) expect(h).toBeCloseTo(80, 6);
+  });
   it('1x1 and past TABLE_LIMITS: unchanged', () => {
     const o = shapeOf(plain(2, 2));
     expect(splitCellInto(o, 0, 1, 1)).toBe(o);

@@ -642,11 +642,12 @@ const SPLIT_SNAP_PX = 0.5;
 
 /**
  * Deepen 1 (ET4): merged cell `cell` (anchor `rows` x `cols` differs from its own grid) split as PowerPoint's Split
- * Cells does: its area cut into `rows` x `cols` equal bands. Along each axis, when the count divides the cell's own
- * lines the bands are groups of them; else each band edge takes a table line within `SPLIT_SNAP_PX` of it, or a new
- * line is drawn there (the row or column it falls in shared at that point, the table's size kept, and every other
- * cell crossing it spans over it). The text stays in the top-left band, the others take the cell's look; the borders
- * between the bands take the table's first line style. `o` past `TABLE_LIMITS`.
+ * Cells does: its area cut into `rows` x `cols` equal bands. Along each axis each band edge takes a table line within
+ * `SPLIT_SNAP_PX` of it, or a new line is drawn there (the row or column it falls in shared at that point, the
+ * table's size kept, and every other cell crossing it spans over it). Equal-sized lines are reused when the count
+ * divides them; there is no shortcut to groups of the cell's own lines, which would be unequal bands when their sizes
+ * differ (ed2-2). The text stays in the top-left band, the others take the cell's look; the borders between the bands
+ * take the table's first line style. `o` past `TABLE_LIMITS`.
  */
 function splitMergedInto(
   o: ShapeObject,
@@ -700,7 +701,6 @@ function splitMergedInto(
   const cut = (axis: 'row' | 'col', want: number): number[] => {
     const start = axis === 'col' ? anchor.col : anchor.row;
     const n = axis === 'col' ? anchor.cols : anchor.rows;
-    if (n % want === 0) return Array.from({ length: want }, (_, k) => start + (k * n) / want);
     const list = sizes[axis];
     const total = list.slice(start, start + n).reduce((x, y) => x + y, 0);
     const edges: number[] = [];
