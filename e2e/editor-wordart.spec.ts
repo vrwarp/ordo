@@ -258,7 +258,8 @@ test('the same with the ed1 switches on: palette WordArt, Effects ▾ bends in i
   const look = page.locator('[data-options-panel] [data-fold-group="look"]');
   if ((await look.locator('.fold-head').getAttribute('aria-expanded')) !== 'true')
     await look.locator('.fold-head').click();
-  const angle = look.getByRole('slider', { name: 'Angle' });
+  // The bend's Angle (the shadow row has an Angle of its own).
+  const angle = look.locator('[data-look-row="bend"]').getByRole('slider', { name: 'Angle' });
   await angle.scrollIntoViewIfNeeded();
   await angle.focus();
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft');
