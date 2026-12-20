@@ -1,6 +1,9 @@
 import { DEFAULT_LYRIC_STYLE, type TextObject, type TextWarpPreset } from '@ordo/domain';
+import { clearWarpMemo } from '../geom/textwarp.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
-import { drawRichText } from './rich.ts';
+import { measurerFor } from './measure.ts';
+import { paintRich } from './paint.ts';
+import { clampTextObject, drawRichText, layoutRich } from './rich.ts';
 import { makeWarpPainter, registerWarpPainter } from './warp.ts';
 
 /**
@@ -26,6 +29,11 @@ export type Fx016Case = {
   readonly sw: { spacing?: boolean; box?: boolean };
   /** No warp: flat text. */
   readonly flat?: boolean;
+  /**
+   * Review editor-6: report `memo` instead: the object drawn at 1:1 by one painter (pictures off, so nothing but the
+   * painter's own memo is shared) after a draw at this scale (a thumbnail's), and by a fresh painter at 1:1 alone.
+   */
+  readonly firstAt?: number;
 };
 
 export type Fx016Result = {
@@ -40,6 +48,8 @@ export type Fx016Result = {
   readonly boxInk?: [number, number, number, number] | null;
   /** Boxed cases: opaque text pixels whose colour in the whole drawing is not the text's (red over blue). */
   readonly textNotOnTop?: number;
+  /** `firstAt` cases: digests of the 1:1 draw after the other scale's, of a fresh 1:1 draw, and of that scale's draw. */
+  readonly memo?: { after: string; fresh: string; first: string };
 };
 
 export const MARGIN = 120;
@@ -107,7 +117,35 @@ function inkOf(W: number, H: number, px: Uint8ClampedArray, min: number) {
   return { ink, gaps };
 }
 
+function fnv(px: Uint8ClampedArray): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < px.length; i++) h = Math.imul(h ^ px[i]!, 0x01000193) >>> 0;
+  return h.toString(16);
+}
+
+/** Review editor-6 (`firstAt`): one painter draws at `firstAt` then at 1:1; a fresh one at 1:1 alone. */
+function memoCase(c: Fx016Case): Fx016Result {
+  const W = c.w + 2 * MARGIN;
+  const H = c.h + 2 * MARGIN;
+  const o = clampTextObject(textObject(c, 'all'));
+  const at = (painter: ReturnType<typeof makeWarpPainter>, s: number) => {
+    const canvas = new OffscreenCanvas(Math.ceil(W * s), Math.ceil(H * s));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    const l = layoutRich(measurerFor(ctx), o, LEGACY_FONT_ENV);
+    paintRich(ctx, o, l, s, LEGACY_FONT_ENV, { painter, pictures: false });
+    return fnv(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+  };
+  clearWarpMemo();
+  const shared = makeWarpPainter({ ...c.sw });
+  const first = at(shared, c.firstAt!);
+  const after = at(shared, 1);
+  clearWarpMemo();
+  const fresh = at(makeWarpPainter({ ...c.sw }), 1);
+  return { ink: null, gaps: 0, digest: after, memo: { after, fresh, first } };
+}
+
 function draw(c: Fx016Case): Fx016Result {
+  if (c.firstAt) return memoCase(c);
   const off = registerWarpPainter(true, makeWarpPainter({ ...c.sw }));
   try {
     const all = pixels(c, 'all');
