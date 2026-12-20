@@ -3,7 +3,7 @@ import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { fileUrl } from '@ordo/client';
 import { drawTextObject } from '@ordo/renderer';
 import { glyphPainterRegistered, loadGlyphPainters } from '@ordo/renderer/text/painterLoaders.ts';
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { ColorPill, PaintPill } from '../../components/ColorPicker.tsx';
 import { rgbaCssString } from '../../components/colorMath.ts';
