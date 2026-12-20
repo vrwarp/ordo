@@ -8,7 +8,8 @@
     "start": "node dist/main.js",
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.bench-page.json",
-    "bench:live": "tsx bench/live-loop.ts"
+    "bench:live": "tsx bench/live-loop.ts",
+    "bench:storm": "tsx bench/hello-storm.ts"
   },
   "dependencies": {
     "@ordo/domain": "workspace:*",
