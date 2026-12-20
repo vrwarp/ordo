@@ -2212,7 +2212,9 @@ async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<void> {
             inDrawTurn(() => {
               // The part the full copy draws at once (a slide past the counts: its top objects, not the live
               // clamp's bottom cut), d/svc deepen 2: the live draw's split, rule (e) left out (svc-d2-standin-area).
-              const { slide, empty } = standInSlide(jumpStandInSlide(sj.slide, (area) => frameOf(sj, scale, area)));
+              const { slide, empty } = standInSlide(
+                jumpStandInSlide(sj.slide, (area) => frameOf(sj, scale, area)),
+              );
               if (empty) return 0;
               const opts = { isSong: sj.isSong, presentationKind: sj.presentationKind };
               // Measured and painted with the deck's embedded faces, as the full copy that fades in over it
