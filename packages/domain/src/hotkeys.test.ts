@@ -10,6 +10,12 @@ describe('usableHotKey (0.16.0 SO-3)', () => {
     for (const k of RESERVED_OPERATOR_KEYS) expect(usableHotKey(k, {}), k).toBe(false);
     for (const k of EDITOR_SHORTCUT_COMBOS) expect(usableHotKey(k, {}), k).toBe(false);
   });
+  it('the editor’s Find (Ctrl+F), plain paste (Ctrl+Shift+V) and notes dock (Alt+N) are editor shortcuts: no hot key takes them', () => {
+    for (const k of ['Ctrl+F', 'Ctrl+Shift+V', 'Alt+N']) {
+      expect(EDITOR_SHORTCUT_COMBOS, k).toContain(k);
+      expect(usableHotKey(k, {}), k).toBe(false);
+    }
+  });
   it('accepts A-Z not in the keymap; a user binding V makes V unusable', () => {
     for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') expect(usableHotKey(c, DEFAULT_KEYMAP), c).toBe(true);
     expect(usableHotKey('V', { ...DEFAULT_KEYMAP, V: { id: 'logo' } })).toBe(false);
