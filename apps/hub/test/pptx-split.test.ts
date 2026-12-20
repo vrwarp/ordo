@@ -3,7 +3,7 @@
  * (`nativeJob`, its pool tasks run in this process) as three presentations of 2,000, 2,000 and 100 slides titled
  * "Deck (part k of 3)". The first job queues parts 2 and 3 once; a queued part's job queues nothing; a re-import of
  * part 2 (review live-2) rebuilds only part 2's window and queues nothing. Each part scans only its own slides'
- * pictures, within its share of the import's picture budget (`partShare`), and stays within the 8 MiB import
+ * pictures, within what the parts before it leave of the import's picture budget (`partShare`), and stays within the 8 MiB import
  * budget. The switch is a constant (off); this file runs the converter's and the job's modules with it on.
  */
 import { rmSync } from 'node:fs';

@@ -307,9 +307,10 @@ Hybrid slides (a chart, SmartArt without a drawing, OLE, 3D, …) and picture sl
 - Split (`PPTX_SPLIT_ON`, off in 0.16.0; design/29 B13, X4): a deck listing more than 2,000 slides (up to 10,000;
   past that "only the first 10,000 slides are read") imports as presentations of 2,000 slides titled "Title (part k of
   n)". The first job imports part 1 and queues the others once; each part is an ordinary import of its window (every
-  per-scene limit stays 2,000), scans only its own slides' pictures and clips, and takes its share of the import's
-  picture, clip and extraction budgets in proportion to its slides, so the parts together never take more than one
-  import would. A re-import of a part rebuilds only that part's window and queues nothing. A browser parse hands such a
+  per-scene limit stays 2,000), scans only its own slides' pictures and clips, and takes what the parts before it leave
+  of the import's picture, clip and extraction budgets (each earlier part counted at what it takes), so the parts
+  together never take more than one import would and a part whose pictures are concentrated keeps them all (as 0.15.0's
+  first 2,000 slides did). A re-import of a part rebuilds only that part's window and queues nothing. A browser parse hands such a
   deck to the hub (the browser never holds more than one part), and the hub does not use a browser scene at the
   2,000 bound. The import card shows W7.
 - Finish later (`FINISH_LATER_ON`, off in 0.16.0; design/29 B14, X3): when an import's conversion time runs out, version

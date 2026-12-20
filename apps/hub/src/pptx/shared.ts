@@ -450,8 +450,9 @@ export type SceneTaskInput = {
   scan?: boolean;
   /**
    * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): with `scan`, the window of listed slides this run of a split deck imports
-   * (`scanWindow`): when the deck lists more than 2,000 slides, the scan reads only these and takes their share of the
-   * import's picture and clip counts (`partShare`). Ignored for a deck of 2,000 or fewer and with the switch off.
+   * (`scanWindow`): when the deck lists more than 2,000 slides, the scan reads only these and takes what the parts
+   * before it left of the import's picture and clip counts (`partShare`, `SceneTaskOutput.partMedia`). Ignored for a
+   * deck of 2,000 or fewer and with the switch off.
    */
   scanWindow?: { from: number; to: number };
   /**
@@ -508,6 +509,12 @@ export type SceneTaskOutput = {
   heapMb: number;
   /** With `SceneTaskInput.scan`. */
   scan?: SceneScan;
+  /**
+   * 0.16.0 HD-4, with `SceneTaskInput.scanWindow` on a deck over 2,000 slides: the picture and clip parts each part
+   * before this run's takes (in part order, each within what was left of the import's counts). The job reads their
+   * sizes for this part's share of the spill bytes (`partShare`). Absent for part 1 and an unsplit deck.
+   */
+  partMedia?: string[][];
   /** Per converted slide, what `convertDeck` does not read (`transition.ts`). */
   extras?: SceneSlideExtra[];
   /**

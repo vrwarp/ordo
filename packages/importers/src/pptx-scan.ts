@@ -128,15 +128,10 @@ export function clipParts(
   return { clips: ranked.slice(0, max), over: Math.max(0, ranked.length - max) };
 }
 
-/**
- * What the import needs of the whole deck before its batches (see the module comment). `limits` (0.16.0 HD-4, one part
- * of a split deck): that part's share of the import's picture and clip counts; never above them.
- */
-export function scanDeck(
-  pkg: Package,
-  listed: readonly SlideRef[],
-  limits: { pictures?: number; clips?: number } = {},
-): SceneScan {
+/** The image relationships of a deck's parts by kind, read once per part (layouts and masters are shared). */
+type ImageIndex = (part: string, drawings?: boolean) => Images;
+
+function imageIndex(pkg: Package): ImageIndex {
   const images = new Map<string, Images>();
   /**
    * The image relationships of one part, by kind (cached: layouts and masters are shared), with those of the
@@ -163,34 +158,73 @@ export function scanDeck(
     images.set(part, v);
     return v;
   };
-  const max = Math.max(
-    0,
-    Math.min(limits.pictures ?? PPTX_IMPORT_LIMITS.pictures, PPTX_IMPORT_LIMITS.pictures),
-  );
+  return imagesOf;
+}
+
+/** A listed slide's part with its layout, master and theme (each undefined when the deck names none). */
+function slideChain(
+  pkg: Package,
+  ref: SlideRef,
+): [string, string | undefined, string | undefined, string | undefined] {
+  const layout = pkg.relOfType(ref.part, 'slideLayout')?.target;
+  const master = layout === undefined ? undefined : pkg.relOfType(layout, 'slideMaster')?.target;
+  const theme = master === undefined ? undefined : pkg.relOfType(master, 'theme')?.target;
+  return [ref.part, layout, master, theme];
+}
+
+/**
+ * The picture parts (`SceneScan.pictures`) of the listed slides, their layouts, masters and themes, in the order the
+ * slides first use them: at most `max` (never above `PPTX_IMPORT_LIMITS.pictures`), the rest counted in `over`. It is
+ * what `scanDeck` extracts; 0.16.0 HD-4 also reads it for the parts of a split deck before the one a run imports, to
+ * know what of the import's budget they take.
+ */
+export function listedPictures(
+  pkg: Package,
+  listed: readonly SlideRef[],
+  max: number = PPTX_IMPORT_LIMITS.pictures,
+  imagesOf: ImageIndex = imageIndex(pkg),
+): { pictures: string[]; over: number } {
+  const cap = Math.max(0, Math.min(max, PPTX_IMPORT_LIMITS.pictures));
   const pictures = new Set<string>();
   let picturesOver = 0;
   const over = new Set<string>();
-  const metafiles: [number, string[]][] = [];
-  const notes: [number, string][] = [];
-  for (const ref of listed) {
-    const layout = pkg.relOfType(ref.part, 'slideLayout')?.target;
-    const master = layout === undefined ? undefined : pkg.relOfType(layout, 'slideMaster')?.target;
-    const theme = master === undefined ? undefined : pkg.relOfType(master, 'theme')?.target;
-    const shown = new Set<string>();
-    for (const part of [ref.part, layout, master, theme]) {
+  for (const ref of listed)
+    for (const part of slideChain(pkg, ref)) {
       if (part === undefined) continue;
-      const own = imagesOf(part);
-      for (const p of own.pictures) {
+      for (const p of imagesOf(part).pictures) {
         if (pictures.has(p) || over.has(p)) continue;
-        if (pictures.size < max) pictures.add(p);
+        if (pictures.size < cap) pictures.add(p);
         else if (over.size < PPTX_IMPORT_LIMITS.pictures) {
           over.add(p);
           picturesOver++;
         } else picturesOver++;
       }
+    }
+  return { pictures: [...pictures], over: picturesOver };
+}
+
+/**
+ * What the import needs of the whole deck before its batches (see the module comment). `limits` (0.16.0 HD-4, one part
+ * of a split deck): what the parts before it left of the import's picture and clip counts; never above them.
+ */
+export function scanDeck(
+  pkg: Package,
+  listed: readonly SlideRef[],
+  limits: { pictures?: number; clips?: number } = {},
+): SceneScan {
+  const imagesOf = imageIndex(pkg);
+  const pics = listedPictures(pkg, listed, limits.pictures ?? PPTX_IMPORT_LIMITS.pictures, imagesOf);
+  const metafiles: [number, string[]][] = [];
+  const notes: [number, string][] = [];
+  for (const ref of listed) {
+    const chain = slideChain(pkg, ref);
+    const theme = chain[3];
+    const shown = new Set<string>();
+    for (const part of chain) {
+      if (part === undefined) continue;
       // Theme parts hold no drawn shape: their metafiles are fills the parser does not draw either.
       if (part !== theme)
-        for (const m of own.metafiles) if (shown.size < MAX_METAFILES_PER_SLIDE) shown.add(m);
+        for (const m of imagesOf(part).metafiles) if (shown.size < MAX_METAFILES_PER_SLIDE) shown.add(m);
     }
     if (shown.size) metafiles.push([ref.index, [...shown]]);
     const text = readNotes(pkg, ref.part);
@@ -202,8 +236,8 @@ export function scanDeck(
     Math.max(0, Math.min(limits.clips ?? PPTX_IMPORT_LIMITS.clips, PPTX_IMPORT_LIMITS.clips)),
   );
   return {
-    pictures: [...pictures],
-    picturesOver,
+    pictures: pics.pictures,
+    picturesOver: pics.over,
     metafiles,
     notes,
     loop: showLoops(pkg),

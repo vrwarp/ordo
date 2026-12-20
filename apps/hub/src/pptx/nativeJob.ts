@@ -105,7 +105,14 @@ import { type CpuPool, cpuPool, transferables, WorkerStartError } from '../pool.
 import { type BakeItem, bakeMapKey, storeBakes } from './bakes.ts';
 import type { ClientSceneTaskOutput } from './clientScene.ts';
 import { type ClipFile, ClipImport, spillClips } from './clips.ts';
-import { type DeckXml, readDeckXml, readSlideParts, spillDeckParts, XmlTotalError } from './deckParts.ts';
+import {
+  type DeckXml,
+  mediaSizes,
+  readDeckXml,
+  readSlideParts,
+  spillDeckParts,
+  XmlTotalError,
+} from './deckParts.ts';
 import { dropScopedFaces, type StagedFaces, stageEmbeddedFonts } from './embeddedFonts.ts';
 import { sceneFontFiles } from './faces.ts';
 import { SCRIPT_NAMES, type SystemScriptFace, systemOnlyScripts } from './systemFaces.ts';
@@ -636,12 +643,26 @@ class NativeImport {
   }
 
   /**
-   * The bytes this run may extract (pictures, then clips): the import's `spillBytes`, or (HD-4) a split part's share of
-   * them, so the parts of one deck never extract more than the one import would.
+   * The bytes this run may extract (pictures, then clips): the import's `spillBytes`, or (HD-4) for a later part of a split
+   * deck what the parts before it leave of them (`partShare` over their picture and clip bytes, `partMedia`, review
+   * imp-d1-split-share), so the parts of one deck never extract more than the one import would and a part keeps what the
+   * others do not use.
    */
-  private spillBudget(listed: readonly SlideRef[], window: { from: number; to: number } | undefined): number {
-    if (!PPTX_SPLIT_ON || !window || listed.length <= MAX_SLIDES) return PPTX_LIMITS.spillBytes;
-    return partShare(PPTX_LIMITS.spillBytes, window, listed.length);
+  private async spillBudget(deck: string, partMedia: readonly string[][] | undefined): Promise<number> {
+    if (!PPTX_SPLIT_ON || !partMedia?.length) return PPTX_LIMITS.spillBytes;
+    let sizes: Map<string, number>;
+    try {
+      sizes = await mediaSizes(deck, this.ctx.signal, partMedia.flat());
+    } catch (e) {
+      this.checkCancelled();
+      throw new Error(`The deck's pictures could not be read: ${logSafe(errorMessage(e))}`);
+    }
+    const need = partMedia.map((names) => {
+      let bytes = 0;
+      for (const n of new Set(names)) bytes += sizes.get(n) ?? 0;
+      return bytes;
+    });
+    return partShare(PPTX_LIMITS.spillBytes, need);
   }
 
   /** `source.log` (the core's). */
@@ -909,7 +930,7 @@ class NativeImport {
     ctx.progress(0.1);
 
     // 2b. Referenced pictures spilled, their sizes read; then the clips, within what the pictures left.
-    const budget = this.spillBudget(listed, window);
+    const budget = await this.spillBudget(deck, first.partMedia);
     const spilled = await this.spillPictures(deck, scratch, scan, budget);
     const pictureSizes: [string, PictureHeader][] = [];
     let spilledBytes = 0;

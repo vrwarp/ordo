@@ -39,7 +39,7 @@ describe('planPart (HD-4)', () => {
   });
 });
 
-describe('scanWindow and partShare (HD-4: one import budget split across parts)', () => {
+describe('scanWindow and partShare (HD-4: one import budget shared by the parts in order)', () => {
   it('the window scanned before the listing is the one planPart then picks', () => {
     for (const [given, title, rebuild] of [
       [undefined, 'Deck', undefined],
@@ -54,23 +54,23 @@ describe('scanWindow and partShare (HD-4: one import budget split across parts)'
       expect(Math.min(w.to, 4100)).toBe(p.part.to);
     }
   });
-  it('a deck of one part keeps the whole budget', () => {
-    expect(partShare(2000, { from: 0, to: 2000 }, 2000)).toBe(2000);
-    expect(partShare(50, { from: 0, to: 2000 }, 17)).toBe(50);
+  it('the first part (and a deck of one part) keeps the whole budget', () => {
+    expect(partShare(2000, [])).toBe(2000);
+    expect(partShare(50, [])).toBe(50);
   });
-  it("the parts' shares never add up to more than the import's budget", () => {
-    for (const listed of [2001, 2350, 4100, 9999, 10_000, 20_000])
-      for (const budget of [50, 2000, 1024 ** 3]) {
-        const n = Math.ceil(Math.min(listed, 10_000) / 2000);
-        let sum = 0;
-        for (let k = 0; k < n; k++) sum += partShare(budget, { from: k * 2000, to: (k + 1) * 2000 }, listed);
-        expect(sum).toBeLessThanOrEqual(budget);
-        expect(sum).toBeGreaterThan(budget - n);
-      }
+  it("the parts' uses, each within its share, never add up to more than the import's budget", () => {
+    for (const parts of [2, 3, 5])
+      for (const budget of [50, 2000, 1024 ** 3])
+        for (const demand of [0, 1, budget / 4, budget / 2, budget, 2 * budget]) {
+          const uses: number[] = [];
+          for (let k = 0; k < parts; k++) uses.push(Math.min(demand, partShare(budget, uses)));
+          expect(uses.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(budget);
+        }
   });
-  it('4,100 slides: 2000/2000/100 of 2,000 pictures', () => {
-    expect([0, 2000, 4000].map((f) => partShare(2000, { from: f, to: f + 2000 }, 4100))).toEqual([
-      975, 975, 48,
-    ]);
+  it('4,100 slides, 1,200 pictures all in part 1: part 1 may take 2,000, part 3 what is left (review imp-d1-split-share)', () => {
+    expect(partShare(2000, [])).toBe(2000);
+    expect(partShare(2000, [1200, 0])).toBe(800);
+    // Parts 1 and 2 extract nothing: part 3 (100 slides) gets the whole budget, not 100/4100 of it.
+    expect(partShare(1024 ** 3, [0, 0])).toBe(1024 ** 3);
   });
 });

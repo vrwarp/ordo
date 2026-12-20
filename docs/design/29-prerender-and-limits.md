@@ -1305,7 +1305,7 @@ Import:
   import-scale. 0.16.0: built behind `FINISH_LATER_ON` (off): the `pptx-finish` job (design/20 "Long decks and slow
   imports"), W8 on the import card; W42 not yet.
 - **X4 Split long decks** into presentations of at most 2,000 slides. B13. import-scale. 0.16.0: built behind `PPTX_SPLIT_ON`
-  (off): parts of 2,000 titled "(part k of n)", each part's scan and budgets its share of the import's, W7 on the import
+  (off): parts of 2,000 titled "(part k of n)", each part's scan its own window, its budgets what the parts before it leave of the import's, W7 on the import
   card.
 - B22 status (0.16.0): the atlas is planned by the converter and `PPTX_SHEETS` stays off; sheets are not stored yet
   (the hub's placeholder check, `sheets.ts` `resolveSheets`, is built and tested). A slide past 16 pictures is kept whole

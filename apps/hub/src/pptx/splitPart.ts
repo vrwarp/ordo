@@ -63,13 +63,15 @@ export function scanWindow(
 }
 
 /**
- * One part's share of a budget the whole import has (pictures, clips, spill bytes): the budget in proportion to the
- * part's slides, rounded down, so the parts of one deck together never take more than the one import would.
- * A deck of one part keeps the whole budget.
+ * What a part of a split deck may take of a budget the whole import has (pictures, clips, spill bytes): the budget less
+ * what the parts before it take, each at most what was left for it (`earlier`: their own need, in part order). A part
+ * whose pictures are concentrated in its own window keeps all the one import would have kept, and the parts together
+ * never take more than the one import (review imp-d1-split-share: a fixed share by slide count left pictures out while
+ * most of the budget went unused). Part 1 (and a deck of one part) keeps the whole budget, as 0.15.0's import of the
+ * first 2,000 slides did; when the deck needs more than the budget, the earlier slides keep theirs, as there.
  */
-export function partShare(budget: number, part: { from: number; to: number }, listed: number): number {
-  const count = Math.min(listed, MAX_LISTED);
-  if (count <= MAX_SLIDES) return budget;
-  const slides = Math.max(0, Math.min(part.to, count) - Math.max(0, part.from));
-  return Math.floor((budget * slides) / count);
+export function partShare(budget: number, earlier: readonly number[]): number {
+  let left = Math.max(0, budget);
+  for (const need of earlier) left -= Math.min(Math.max(0, need), left);
+  return left;
 }

@@ -22,14 +22,19 @@ import { getHeapStatistics } from 'node:v8';
 import { newId } from '@ordo/domain';
 import { emittedShapeFiles, nameShapeFiles } from '@ordo/importers/pptx-geoms.ts';
 import { wholeParse } from '@ordo/importers/pptx-core.ts';
-import { extrasOf, PPTX_IMPORT_LIMITS, type SceneScan, scanDeck } from '@ordo/importers/pptx-scan.ts';
+import {
+  clipParts,
+  extrasOf,
+  listedPictures,
+  PPTX_IMPORT_LIMITS,
+  scanDeck,
+} from '@ordo/importers/pptx-scan.ts';
 import { convertDeck, rescueDeck } from '@ordo/pptx-scene';
-import { MAX_LISTED, MAX_SLIDES, type SlideRef } from '@ordo/pptx-scene/deck.ts';
+import { MAX_LISTED, MAX_SLIDES, type SlideRef, splitParts } from '@ordo/pptx-scene/deck.ts';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
 import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import { WIDE_GEOMETRY } from '@ordo/pptx-scene/raster-wide.ts';
 import { libraryFaces } from './faces.ts';
-import { partShare } from './splitPart.ts';
 import type { RasterPutBack } from '@ordo/pptx-scene';
 import { M9_WRITES, PPTX_LIMITS, PPTX_SHEETS, type SceneTaskInput, type SceneTaskOutput } from './shared.ts';
 
@@ -106,7 +111,7 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
   });
   const out: SceneTaskOutput = { result, ms: 0, heapMb: 0, ...(used.size ? { systemFaces: [...used] } : {}) };
   nameGeomFiles(out, input.geomBytes ?? PPTX_LIMITS.batchGeomBytes);
-  if (input.scan) out.scan = scanOf(input, result.listed);
+  if (input.scan) Object.assign(out, scanOf(input, result.listed));
   else if (result.slides.length) out.extras = extrasOf(openPackage(input.parts), result);
   out.ms = performance.now() - t0;
   out.heapMb = getHeapStatistics().used_heap_size / (1024 * 1024);
@@ -115,20 +120,33 @@ export function sceneTask(input: SceneTaskInput): SceneTaskOutput {
 
 /**
  * The first call's scan: the whole listing, or (0.16.0 HD-4, a deck over 2,000 slides with the split) only the
- * window this run imports, with its share of the import's picture and clip counts, so the parts of one deck never
- * take more than one import would and each part reads the pictures its own slides use.
+ * window this run imports, so each part reads the pictures its own slides use. Such a part takes what the parts
+ * before it left of the import's picture and clip counts (`partShare`, review imp-d1-split-share): each earlier part
+ * is read for the pictures and clips it takes (`listedPictures`, `clipParts`, within what was left for it), which
+ * `partMedia` also hands the job for its share of the spill bytes. The parts together never take more than one import.
  */
-function scanOf(input: SceneTaskInput, listed: readonly SlideRef[]): SceneScan {
+function scanOf(
+  input: SceneTaskInput,
+  listed: readonly SlideRef[],
+): Pick<SceneTaskOutput, 'scan' | 'partMedia'> {
   const w = input.scanWindow;
-  if (!PPTX_SPLIT_ON || !w || listed.length <= MAX_SLIDES) return scanDeck(openPackage(input.parts), listed);
-  return scanDeck(
-    openPackage(input.parts),
-    listed.filter((r) => r.index >= w.from && r.index < w.to),
-    {
-      pictures: partShare(PPTX_IMPORT_LIMITS.pictures, w, listed.length),
-      clips: partShare(PPTX_IMPORT_LIMITS.clips, w, listed.length),
-    },
-  );
+  const pkg = openPackage(input.parts);
+  if (!PPTX_SPLIT_ON || !w || listed.length <= MAX_SLIDES) return { scan: scanDeck(pkg, listed) };
+  const within = (p: { from: number; to: number }) =>
+    listed.filter((r) => r.index >= p.from && r.index < p.to);
+  let pictures: number = PPTX_IMPORT_LIMITS.pictures;
+  let clips: number = PPTX_IMPORT_LIMITS.clips;
+  const partMedia: string[][] = [];
+  for (const p of splitParts(listed.length, '')) {
+    if (p.to > w.from) break;
+    const refs = within(p);
+    const pics = listedPictures(pkg, refs, pictures).pictures;
+    const cl = clipParts(pkg, refs, clips).clips;
+    pictures -= pics.length;
+    clips -= cl.length;
+    partMedia.push([...pics, ...cl]);
+  }
+  return { scan: scanDeck(pkg, within(w), { pictures, clips }), ...(partMedia.length ? { partMedia } : {}) };
 }
 
 /**
