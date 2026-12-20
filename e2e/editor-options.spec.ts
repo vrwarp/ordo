@@ -109,9 +109,27 @@ async function select(page: Page, o: { id: string; box: Obj['box'] }): Promise<v
 }
 
 async function openPanel(page: Page): Promise<void> {
-  if ((await page.locator('.editor.drawer-open').count()) === 0)
+  await frames(page);
+  // On a coarse pointer the Object panel is docked (already shown); on a laptop it is the drawer.
+  const docked = await page
+    .locator('[data-options-panel]')
+    .isVisible()
+    .catch(() => false);
+  if (!docked && (await page.locator('.editor.drawer-open').count()) === 0)
     await page.getByRole('button', { name: 'More object options' }).click();
   await frames(page);
+}
+
+/** Open a song in the editor's slide canvas (a song may open in its Lyric Script) with the ed1 switches on. */
+async function openSongWithOptions(page: Page, id: string): Promise<void> {
+  await login(page, opOrigin(PORT));
+  await page.goto(`${opOrigin(PORT)}/?edopts=all#/edit/${encodeURIComponent(id)}`);
+  await expect.poll(async () => (await editorState(page).catch(() => undefined))?.id).toBe(id);
+  const canvasBtn = page.getByRole('button', { name: /Slide Canvas/ }).first();
+  await expect(async () => {
+    if (await canvasBtn.isVisible().catch(() => false)) await canvasBtn.click();
+    await expect(page.locator('.canvasbox canvas').first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 test('the options panel, slider fields and the multi-selection panel (ed1, switches on for the window)', async ({
@@ -319,9 +337,7 @@ test('Reset to theme in the Look header of a themed lyric box: one step, undone 
       ],
     },
   });
-  await openWithOptions(page, song.id);
-  const canvasBtn = page.getByRole('button', { name: /Slide Canvas/ });
-  if (await canvasBtn.isVisible().catch(() => false)) await canvasBtn.click();
+  await openSongWithOptions(page, song.id);
   await select(page, { id: 'lyric', box: LYRIC });
   await openPanel(page);
   const slide = async () =>
@@ -360,4 +376,128 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
     expect(await ranges.count()).toBeGreaterThan(1);
     expect(small).toEqual([]);
   });
+});
+
+/**
+ * EP-1 (`EDIT_LAYER_ON`): the edit layer changes no pixel. Three overlapping shapes, the middle one half
+ * transparent; its Opacity is stepped down and up again by keys (a burst that ends where it began), and the stage's
+ * layers are composited in the page while the middle and top shapes are off the objects layer (the burst), then
+ * again once it has settled (one layer): the two pictures are the same, pixel for pixel.
+ */
+test('the edit layer changes no pixel: a burst composited equals the settled stage (EP-1)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const a = await hubApi(PORT);
+  const R = (x: number, y: number) => ({ x, y, w: 600, h: 400, rotation: 0 });
+  const p = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Layers',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            {
+              id: 's1',
+              objects: [
+                {
+                  id: 'low',
+                  type: 'shape',
+                  shape: 'rect',
+                  box: R(300, 200),
+                  fill: { r: 30, g: 60, b: 220, a: 1 },
+                },
+                {
+                  id: 'mid',
+                  type: 'shape',
+                  shape: 'ellipse',
+                  box: R(600, 350),
+                  fill: { r: 230, g: 40, b: 40, a: 1 },
+                  opacity: 0.6,
+                  stroke: { width: 6, color: { r: 255, g: 255, b: 255, a: 1 } },
+                },
+                {
+                  id: 'top',
+                  type: 'shape',
+                  shape: 'rect',
+                  box: R(900, 500),
+                  fill: { r: 40, g: 200, b: 90, a: 0.5 },
+                  radius: 40,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await openWithOptions(page, p.id);
+  await select(page, { id: 'mid', box: R(600, 350) });
+  await openPanel(page);
+  const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
+  await expect(opacity).toBeVisible();
+  /**
+   * The stage's layer canvases composited in DOM order (what the browser stacks), kept in the page as `name`, once
+   * the middle shape's opacity reads `opacity` and two frames have drawn it; how many layer canvases there were.
+   */
+  const composite = (name: string) =>
+    page.evaluate(
+      async ({ name, want }) => {
+        type W = {
+          __ordo: {
+            editor(): {
+              draft: { sections: { slides: { objects: { id: string; opacity?: number }[] }[] }[] };
+            };
+          };
+          __shots?: Record<string, Uint8ClampedArray>;
+        };
+        const w = window as unknown as W;
+        const midOpacity = () =>
+          w.__ordo.editor().draft.sections[0]!.slides[0]!.objects.find((o) => o.id === 'mid')?.opacity;
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        for (let i = 0; i < 60 && midOpacity() !== want; i++) await frame();
+        await frame();
+        await frame();
+        const all = [...document.querySelectorAll<HTMLCanvasElement>('.canvasbox .konvajs-content canvas')];
+        const out = document.createElement('canvas');
+        out.width = all[0]!.width;
+        out.height = all[0]!.height;
+        const c = out.getContext('2d')!;
+        for (const cv of all) c.drawImage(cv, 0, 0);
+        w.__shots = { ...w.__shots, [name]: c.getImageData(0, 0, out.width, out.height).data };
+        return { layers: all.length, opacity: midOpacity() };
+      },
+      { name, want: 0.6 },
+    );
+  /** Pixels (RGBA bytes) where two composites differ. */
+  const differ = (x: string, y: string) =>
+    page.evaluate(
+      ({ x, y }) => {
+        const s = (window as unknown as { __shots: Record<string, Uint8ClampedArray> }).__shots;
+        const a = s[x]!;
+        const b = s[y]!;
+        if (a.length !== b.length) return -1;
+        let n = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+        return n;
+      },
+      { x, y },
+    );
+  const before = await composite('before');
+  // The burst: down and up again, each change within 250 ms of the last, ending where it began.
+  await opacity.focus();
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowRight');
+  }
+  const burst = await composite('burst');
+  // The read during the burst saw the edit layers (the edit layer and the one above it): not a settled read.
+  expect(burst.opacity).toBe(0.6);
+  expect(burst.layers).toBe(before.layers + 2);
+  await expect.poll(async () => (await composite('settled')).layers, { timeout: 5_000 }).toBe(before.layers);
+  expect(await differ('burst', 'settled')).toBe(0);
+  expect(await differ('before', 'settled')).toBe(0);
 });
