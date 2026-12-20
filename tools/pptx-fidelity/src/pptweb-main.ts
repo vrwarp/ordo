@@ -49,6 +49,7 @@ import {
   slideOrder,
   slideParts,
   slideSizeEmu,
+  slideStructure,
   summarize,
   themeFonts,
 } from './pptweb.ts';
@@ -248,12 +249,14 @@ async function runDeck(
     const used = slideFonts(parts.slide, themeFonts(parts.theme));
     for (const f of used) await hostStatus(f.name);
     const fonts = fontUses(used, result.embedded, host);
-    const features = [...new Set([...harness.textFeatures, ...harness.xmlFeatures, ...web])];
+    const features = [
+      ...new Set([...harness.textFeatures, ...harness.xmlFeatures, ...web, ...slideStructure(parts.slide)]),
+    ];
     const rel = reliability({ ...(d.status ? { status: d.status } : {}), features: web, fonts });
     const c = conv.get(index);
     const slide: PptwebSlide = {
       n,
-      golden: relative(a.corpus, golden),
+      golden: name,
       size: { w: info.w, h: info.h },
       ...(expected
         ? { expected, sizeOk: Math.abs(expected.w - info.w) <= 1 && Math.abs(expected.h - info.h) <= 1 }

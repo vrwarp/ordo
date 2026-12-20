@@ -295,11 +295,17 @@ function* shapes(xml: string): Generator<{ body: string; hidden: boolean }> {
 /** A family a slide's visible text asks for, and where from. */
 export type SlideFont = { name: string; from: 'run' | 'theme' };
 
+/** East Asian text (`a:ea` draws it) and complex-script text (`a:cs`: Hebrew, Arabic, Indic, Thai, …). */
+const EA_TEXT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
+const CS_TEXT = /[\u0590-\u08ff\u0900-\u0dff\u0e00-\u0eff\ufb1d-\ufdff\ufe70-\ufeff]/;
+
 /**
  * The families a slide's visible text names: each run (`a:r`) with text, in a shape that is not hidden, by its
- * `a:rPr`'s `a:latin`, `a:ea` and `a:cs` typefaces (`+mj-lt`-style names through the theme); a shape whose runs name no
- * latin face uses the theme's major and minor latin faces (`from: 'theme'`: the placeholder's inherited face, not read
- * further). Text in tables and charts is not read.
+ * `a:rPr`'s `a:latin` typeface, its `a:ea` one when the run has East Asian text and its `a:cs` one when it has
+ * complex-script text (`+mj-lt`-style names through the theme). A shape with a run that names no latin face lists the
+ * theme's major and minor latin faces as `from: 'theme'`: what the run inherits is not read further (the master's text
+ * styles may name another face), so `reliability` does not judge by them. Text in tables and charts is not read.
  */
 export function slideFonts(slideXml: string, theme: ReadonlyMap<string, string>): SlideFont[] {
   const found = new Map<string, SlideFont>();
@@ -325,7 +331,12 @@ export function slideFonts(slideXml: string, theme: ReadonlyMap<string, string>)
       const t = /<a:t(?:\s[^>]*)?>([^<]*)<\/a:t>/.exec(run);
       if (!t || !t[1]!.trim()) continue;
       let latin = false;
-      for (const el of ['a:latin', 'a:ea', 'a:cs'])
+      const els = [
+        'a:latin',
+        ...(EA_TEXT.test(t[1]!) ? ['a:ea'] : []),
+        ...(CS_TEXT.test(t[1]!) ? ['a:cs'] : []),
+      ];
+      for (const el of els)
         for (const tag of startTags(run, el)) {
           const f = attributes(tag.attrs).get('typeface');
           if (f && el === 'a:latin') latin = true;
@@ -434,6 +445,29 @@ export function pptwebFeatures(slideXml: string, relsXml: string): string[] {
   return out;
 }
 
+/**
+ * What a slide is made of (for the per-feature means, never for the tier): `table`, `chart`, `smartart`, `picture`,
+ * `group`, `customGeom`, `gradient`, `shadow` (`a:outerShdw`), `connector`, `vertText`, `rtl`, `field` (a slide number or
+ * date field).
+ */
+export function slideStructure(slideXml: string): string[] {
+  const out: string[] = [];
+  const has = (re: RegExp) => re.test(slideXml);
+  if (has(/<a:tbl>/)) out.push('table');
+  if (has(/drawingml\/2006\/chart"/)) out.push('chart');
+  if (has(/drawingml\/2006\/diagram"/)) out.push('smartart');
+  if (has(/<p:pic>/)) out.push('picture');
+  if (has(/<p:grpSp>/)) out.push('group');
+  if (has(/<a:custGeom\b/)) out.push('customGeom');
+  if (has(/<a:gradFill\b/)) out.push('gradient');
+  if (has(/<a:outerShdw\b/)) out.push('shadow');
+  if (has(/<p:cxnSp>/)) out.push('connector');
+  if (has(/\bvert="(vert|vert270|eaVert|wordArtVert|mongolianVert|wordArtVertRtl)"/)) out.push('vertText');
+  if (has(/\brtl="1"/)) out.push('rtl');
+  if (has(/<a:fld\b[^>]*type="(slidenum|datetime\d*)"/)) out.push('field');
+  return out;
+}
+
 /** Features PowerPoint for the web draws but whose golden is not known to match desktop PowerPoint: down-weight. */
 export const DOWN_WEIGHT: ReadonlySet<string> = new Set([
   '3d',
@@ -476,7 +510,8 @@ export function reliability(o: {
     reasons.push('repaired view');
     tier = 'exclude';
   }
-  const off = o.fonts.filter((f) => !f.embedded && !f.cloud);
+  // A run's own face only: a shape's inherited one is not known (`slideFonts`).
+  const off = o.fonts.filter((f) => f.from === 'run' && !f.embedded && !f.cloud);
   const alias = off.filter((f) => MAC_ALIASES.has(f.name.toLowerCase()));
   const subst = off.filter((f) => !MAC_ALIASES.has(f.name.toLowerCase()));
   if (subst.length) {
@@ -513,6 +548,7 @@ export type Metric = (typeof METRICS)[number];
 /** One slide of a pptweb run (`results.json`). */
 export type PptwebSlide = {
   n: number;
+  /** The golden's file name in the deck's renderings folder (`goldenFolder`). */
   golden: string;
   size: { w: number; h: number };
   /** The slide size at 96 dpi from `p:sldSz`; `sizeOk` when the golden is that size (±1 px). */

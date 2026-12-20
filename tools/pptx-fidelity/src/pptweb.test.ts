@@ -29,6 +29,7 @@ import {
   slideOrder,
   slideParts,
   slideSizeEmu,
+  slideStructure,
   summarize,
   themeFonts,
 } from './pptweb.ts';
@@ -210,12 +211,19 @@ describe('deck XML', () => {
       sp(false, run('<a:latin typeface="Carter One"/>', ' ')),
       sp(true, run('<a:latin typeface="AxeHandel"/>', 'x')),
       sp(false, run('<a:latin typeface="Bebas Neue"/>', 'x') + run('', 'y')),
+      // An East Asian face counts for East Asian text only.
+      sp(
+        false,
+        run('<a:latin typeface="Arial"/><a:ea typeface="Hiragino Sans"/><a:cs typeface="Tahoma"/>', 'abc') +
+          run('<a:latin typeface="Arial"/><a:ea typeface="MS Mincho"/>', '日本'),
+      ),
     ].join('');
     expect(slideFonts(xml, themeFonts(THEME))).toEqual([
       { name: 'Calibri Light', from: 'run' },
-      { name: 'Yu Gothic', from: 'run' },
       { name: 'Bebas Neue', from: 'run' },
       { name: 'Calibri', from: 'theme' },
+      { name: 'Arial', from: 'run' },
+      { name: 'MS Mincho', from: 'run' },
     ]);
   });
 
@@ -237,6 +245,21 @@ describe('deck XML', () => {
     ]);
     expect(pptwebFeatures('<a:prstTxWarp prst="textArchUp"><a:avLst/></a:prstTxWarp>', '')).toEqual(['warp']);
     expect(pptwebFeatures('<p:sp/>', '')).toEqual([]);
+  });
+
+  it('lists what a slide is made of', () => {
+    const xml =
+      '<p:grpSp><p:pic><a:outerShdw/></p:pic></p:grpSp><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"/><a:tbl><a:fld id="{1}" type="slidenum"/></a:tbl><a:bodyPr vert="vert270"/>';
+    expect(slideStructure(xml)).toEqual([
+      'table',
+      'chart',
+      'picture',
+      'group',
+      'shadow',
+      'vertText',
+      'field',
+    ]);
+    expect(slideStructure('<p:sp/>')).toEqual([]);
   });
 
   it('knows the cloud fonts, with style words after a name', () => {
@@ -268,6 +291,11 @@ describe('reliability', () => {
     expect(reliability({ status: 'repaired_view', features: [], fonts: [] }).tier).toBe('exclude');
     const r = reliability({ features: ['glow'], fonts: uses(['Carter One', 'Arial']) });
     expect(r).toEqual({ tier: 'exclude', reasons: ['font substituted: 1', 'glow'] });
+  });
+
+  it("does not judge by a shape's inherited (theme) face", () => {
+    const fonts = fontUses([{ name: 'Gill Sans Light', from: 'theme' }], [], host);
+    expect(reliability({ features: [], fonts }).tier).toBe('use');
   });
 
   it('keeps an embedded face', () => {

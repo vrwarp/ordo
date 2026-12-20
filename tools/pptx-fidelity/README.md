@@ -150,7 +150,9 @@ sigma 1.5 px: JPEG noise, antialiasing and hinting differences hidden). An all-b
 Per slide (`<dir>/results.json`, and `result.json` per deck): the three scores of each renderer, the golden's size and
 whether it is the slide's (`sizeOk`), the harness's features (`src/features/`) with the checklist's (`pptwebFeatures`:
 `3d`, `glow`, `reflection`, `softEdge`, `warp`, `artEffect`, `metafile`, `ole`, `media`, `pattFill`, `svg`, `gif`,
-`math`, `ink`, `model3d`, `linked`), the converter's class and reasons, and the fonts its visible text uses: each
+`math`, `ink`, `model3d`, `linked`) and what it is made of (`slideStructure`: `table`, `chart`, `smartart`, `picture`,
+`group`, …), the converter's class and reasons, and the fonts its visible text uses (a run's East Asian and complex-script
+faces only for such text; a run naming no face lists the theme's, marked `theme`, which the tier does not judge by): each
 embedded in the deck or not, a Microsoft cloud font or not (`src/pptweb-cloud-fonts.ts`), and how this machine draws it
 (`installed`, a `metric`-compatible face, or a `substitute`). Each slide has a tier (`reliability`): `exclude` for a deck
 PowerPoint for the web repaired on open (`repaired_view`) or text in a face that is neither a cloud font nor embedded
