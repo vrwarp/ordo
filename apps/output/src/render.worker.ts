@@ -81,8 +81,11 @@ const rafNative =
  * d/svc 4c (`FLIP_TIMER_ON`; `?flip=raf` off, read at init): a due flip whose rAF is withheld is drawn from a timer.
  * Off until init says otherwise, so no frame runs from a timer before the window's switches are known.
  */
+/** Review live-8: the window is hidden (the host's `visibility` message); no timer frame then. */
+let hidden = false;
 const flipTimer: FlipTimer = {
   on: false,
+  hidden: () => hidden,
   due: () => engine?.flipDueNow() ?? false,
   frameMs: () => engine?.clock.frameMs ?? 1000 / 60,
   setTimer: (cb, ms) => setTimeout(cb, ms),
@@ -300,6 +303,7 @@ function handle(m: ToRender): void {
     case 'ring':
       cueFlips!.postRing();
       return;
+    case 'visibility':
     case 'tick':
     case 'bitmapCounts':
     case 'init':
@@ -327,6 +331,10 @@ scope.onmessage = (ev) => {
       return;
     case 'init':
       void init(m);
+      return;
+    // Review live-8: kept whether or not the engine runs yet (the flip timer reads it).
+    case 'visibility':
+      hidden = m.hidden;
       return;
     case 'bitmapCounts':
       postMain({ t: 'bitmapCounts', id: m.id, counts: bitmaps.counts(), held: heldBitmaps() });

@@ -68,6 +68,8 @@ export function frameLoop(
   const check = (g: number): void => {
     pending = undefined;
     if (g !== gen) return;
+    // Review live-8: a hidden window polls no more (its frames come from rAF alone).
+    if (timer.hidden?.()) return;
     if (timer.due()) runOnce(g, now() - timeOrigin);
     // Review live-8: polling stops once the request is MAX_CHECK_FRAMES old (rAF withheld for good: a hidden window).
     else if (now() + timer.frameMs() * RECHECK_FRAMES <= askedAt + timer.frameMs() * MAX_CHECK_FRAMES)
@@ -80,7 +82,8 @@ export function frameLoop(
     pending = undefined;
     // Read per request: the render worker turns it on at init, once the window's switches are known.
     askedAt = now();
-    if (timer.on) pending = timer.setTimer(() => check(g), timer.frameMs() * FIRST_CHECK_FRAMES);
+    if (timer.on && !timer.hidden?.())
+      pending = timer.setTimer(() => check(g), timer.frameMs() * FIRST_CHECK_FRAMES);
     return rafNative((ts) => runOnce(g, ts));
   };
 }

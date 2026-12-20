@@ -841,6 +841,10 @@ library process says it is ready (the library's wait is before that), so a whole
 delays the live process, and the screens' reconnect, by that wait too: about 50 to 70 ms, up to `ORDO_FONTS_WAIT_MS`
 after an image with new fonts or on a fresh data folder (the technician can set it to 0).
 
+`ORDO_BENCH_PAGE` (0.16.0, d/svc 11): `on` serves the venue bench page (`/bench/venue`, operate sessions only,
+design/14 "Measuring on venue machines") whatever `BENCH_PAGE_ON` says, `off` never serves it; unset or any other
+value follows the build constant (off in 0.16.0). Read once at start.
+
 <!-- prerender-store:floor -->
 `ORDO_MIN_FREE_GB` (r2b sub-wave 2, design/29 §1.3 A25, W44): the free-space floor of the data volume, a whole
 number of GB from 0 to 10,000; unset, it is 5 % of the volume, never less than 5 GiB and never more than 25 GiB

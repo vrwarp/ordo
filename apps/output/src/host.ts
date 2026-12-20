@@ -332,6 +332,10 @@ export class OutputHost {
       this.toLink({ t: 'tick' });
       this.watchOpener();
     }, 250);
+    // Review live-8: the render worker's flip timer draws no frame while the window is hidden.
+    document.addEventListener('visibilitychange', () =>
+      this.toRender({ t: 'visibility', hidden: document.visibilityState === 'hidden' }),
+    );
     setInterval(() => this.sendStatus(), 500);
     setInterval(() => this.checkHold(), 50);
     const raf = () => {
@@ -449,6 +453,8 @@ export class OutputHost {
       ...(this.opts.drawing?.flip === 'raf' ? { flip: 'raf' as const } : {}),
     };
     w.postMessage(init, [offscreen]);
+    // Review live-8: whether the window is hidden, for each (re)started render worker (its flip timer reads it).
+    w.postMessage({ t: 'visibility', hidden: document.visibilityState === 'hidden' } satisfies ToRender);
     if (gen > 0) this.scheduleWire('render');
   }
 

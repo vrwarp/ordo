@@ -418,12 +418,22 @@ export class SocketHub {
     const head = JSON.stringify(rest);
     const copy = s.mode === 'live' && s.resolved ? this.live.resolvedCopy() : undefined;
     const open = head.length > 2 ? `${head.slice(0, -1)},` : '{';
-    const lead = `{"t":"live.state","v":${PROTOCOL_VERSION},"seq":${s.seq},"state":${open}"cues":${this.live.cuesJson(s.cues)}`;
+    const start = `{"t":"live.state","v":${PROTOCOL_VERSION},"seq":${s.seq},"state":${open}"cues":`;
+    // d/svc deepen 2 (hello storm): the cue list's bytes spliced in when made (the same bytes as its JSON), so a long
+    // service's few MB are neither decoded nor encoded again on the live loop when the first hello asks for a state.
+    const cuesBytes = this.live.cuesBytes(s.cues);
+    const cues = cuesBytes ?? Buffer.from(this.live.cuesJson(s.cues));
     const idPart = copy && this.byRef ? `,"resolvedId":"${copy.id}"` : '';
     const frame =
       copy && !byName
-        ? Buffer.concat([Buffer.from(`${lead},"resolved":`), copy.json, Buffer.from(`}${idPart}}`)])
-        : Buffer.from(`${lead}}${idPart}}`);
+        ? Buffer.concat([
+            Buffer.from(start),
+            cues,
+            Buffer.from(',"resolved":'),
+            copy.json,
+            Buffer.from(`}${idPart}}`),
+          ])
+        : Buffer.concat([Buffer.from(start), cues, Buffer.from(`}${idPart}}`)]);
     if (byName) this.framed.byName = frame;
     else this.framed.whole = frame;
     return frame;

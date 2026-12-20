@@ -104,9 +104,9 @@ export const PORT_TABLE = {
   },
   'chaos-output': {
     offset: 50,
-    count: 8,
+    count: 9,
     spec: 'chaos-output.spec.ts',
-    what: '0 hub, 1 hub, 2 hub, 3 file-outage proxy of 2, 4 hub, 5 file-outage proxy of 4, 6 hub (quota), 7 hub (GPU loss)',
+    what: '0 hub, 1 hub, 2 hub, 3 file-outage proxy of 2, 4 hub, 5 file-outage proxy of 4, 6 hub (quota), 7 hub (GPU loss), 8 hub (stand-in 3b)',
   },
   'chaos-operator': { offset: 60, count: 9, spec: 'chaos-operator.spec.ts', what: 'one hub per test' },
   'chaos-stage': { offset: 70, count: 2, spec: 'chaos-stage.spec.ts', what: '0 hub, 1 hub (fallback bus)' },
@@ -408,6 +408,8 @@ export const PORT_TABLE = {
   'playlist-headers': { offset: 710, count: 1, spec: 'playlist-headers.spec.ts', what: 'hub' },
   'pro7-hotkeys': { offset: 711, count: 1, spec: 'pro7-hotkeys.spec.ts', what: 'hub' },
   'stage-rtl': { offset: 712, count: 1, spec: 'stage-rtl.spec.ts', what: 'hub' },
+  // 0.16.0 robustness (track RB): the hub's venue bench page (ORDO_BENCH_PAGE=on).
+  'bench-page': { offset: 713, count: 1, spec: 'bench-page.spec.ts', what: 'hub with the bench page on' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

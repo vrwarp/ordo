@@ -586,9 +586,29 @@ export function knownPreset(name: string): boolean {
   return hasPreset(name);
 }
 
+/**
+ * d/svc deepen 2 (import speed): the last presets built, by name, size and adjust values, most recently used last. A
+ * drawing of many equal shapes (a SmartArt drawing's nodes, read again for each slide that names it) asks for the same
+ * preset at the same size for every shape, twice (its own geometry and its legacy rect's): built once. The built
+ * geometry is shared, so every reader here only reads it (costs, text rectangles, sites, routes, stored paths).
+ */
+const BUILT_PRESETS = 256;
+const builtPresets = new Map<string, BuiltGeom | undefined>();
+
 /** A preset built at a box of `w` x `h` (any unit), or undefined for a name the table does not know. */
 function preset(name: string, w: number, h: number, adj: readonly [string, number][] | undefined) {
-  return presetGeometry(name, w, h, adj);
+  let key = `${name}\u0000${w}\u0000${h}`;
+  if (adj) for (const [k, v] of adj) key += `\u0000${k}=${v}`;
+  if (builtPresets.has(key)) {
+    const g = builtPresets.get(key);
+    builtPresets.delete(key);
+    builtPresets.set(key, g);
+    return g;
+  }
+  const g = presetGeometry(name, w, h, adj);
+  builtPresets.set(key, g);
+  if (builtPresets.size > BUILT_PRESETS) builtPresets.delete(builtPresets.keys().next().value!);
+  return g;
 }
 
 /**

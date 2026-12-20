@@ -1,6 +1,10 @@
+import { type Slide, standInSlide } from '@ordo/domain';
+import { clampSlide } from '@ordo/renderer';
+import { splitFrame } from '@ordo/renderer/frame.ts';
+import { effectsSlide } from '@ordo/renderer/units.effects.test-util.ts';
 import { describe, expect, it } from 'vitest';
 import { REFRESH_FADE_MS } from './late.ts';
-import { JUMP_STANDIN_ON, jumpFullCopy, jumpStandIn } from './jump-standin.ts';
+import { JUMP_STANDIN_ON, jumpFullCopy, jumpStandIn, jumpStandInSlide } from './jump-standin.ts';
 import { outputSwitches } from './switches.ts';
 
 /*
@@ -43,5 +47,71 @@ describe('jump stand-in (JUMP_STANDIN_ON)', () => {
     const bad = outputSwitches(q('jump=split'), false);
     expect(bad.drawing).toEqual({});
     expect(bad.refusedValues).toEqual(['jump=split']);
+  });
+});
+
+describe('jump stand-in of a slide past the counts (d/svc deepen 2, stand-in 3b)', () => {
+  // 240 squares under a text box: the live clamp keeps the BOTTOM 200 objects (the squares), the split's direct
+  // part the TOP ones (the text and the squares just under it), and the rest is the underlay frame (not made: cold).
+  const white = { r: 255, g: 255, b: 255, a: 1 };
+  const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, rotation: 0 });
+  const full = {
+    id: 'crowded',
+    objects: [
+      ...Array.from({ length: 240 }, (_, i) => ({
+        id: `s${i}`,
+        type: 'shape',
+        shape: 'rect',
+        box: box(20 + (i % 20) * 90, 20 + Math.floor(i / 20) * 60, 80, 50),
+        fill: { r: 40, g: 60, b: 90, a: 1 },
+        opacity: 1,
+        radius: 0,
+      })),
+      {
+        id: 't',
+        type: 'text',
+        box: box(100, 800, 1720, 200),
+        text: 'Jump here',
+        style: { fontFamily: 'Inter', fontSizePx: 72, color: white },
+        opacity: 1,
+      },
+    ],
+  } as unknown as Slide;
+  const cut = clampSlide(full);
+
+  it("is made of the part drawn at once (the split's direct part, the slide's top objects), not the live clamp's cut", () => {
+    const split = splitFrame(full, 1);
+    expect(split, 'the slide has an underlay frame').toBeDefined();
+    // The live clamp's cut alone holds no text: its stand-in would be empty (no stand-in sent).
+    expect(standInSlide(cut).empty).toBe(true);
+    const s = standInSlide(jumpStandInSlide(cut, (area) => splitFrame(full, 1, { area })));
+    expect(s.empty).toBe(false);
+    expect(s.slide.objects.some((o) => o.type === 'text' && o.text === 'Jump here')).toBe(true);
+  });
+
+  it('a slide within the counts (no frame) is its own stand-in source', () => {
+    const small = { ...full, objects: full.objects.slice(200) } as Slide;
+    expect(jumpStandInSlide(small, (area) => splitFrame(small, 1, { area }))).toBe(small);
+  });
+
+  it('a slide within the counts but past one frame of area keeps every word: the split the live draw makes, rule (e) left out', () => {
+    // The title at the bottom of the z-order, under a soft-edged full-frame shape and 12 shadowed panels: within every
+    // count, so the live draw (`area` false) has no frame and draws it whole at once, title included; rule (e) alone
+    // would cut it to the top run of panels and drop the title.
+    const fx = effectsSlide({ w: 1100, h: 700 });
+    const title = {
+      id: 'title',
+      type: 'text',
+      box: { x: 100, y: 800, w: 1720, h: 200, rotation: 0 },
+      text: 'TITLE BELOW',
+      style: { fontFamily: 'Inter', fontSizePx: 72, color: white },
+      opacity: 1,
+    };
+    const slide = { ...fx, objects: [title, ...fx.objects] } as unknown as Slide;
+    expect(splitFrame(slide, 1), 'rule (e) splits it').toBeDefined();
+    expect(splitFrame(slide, 1, { area: false }), 'the live draw has no frame').toBeUndefined();
+    const s = standInSlide(jumpStandInSlide(slide, (area) => splitFrame(slide, 1, { area })));
+    expect(s.empty).toBe(false);
+    expect(s.slide.objects.some((o) => o.type === 'text' && o.text === 'TITLE BELOW')).toBe(true);
   });
 });

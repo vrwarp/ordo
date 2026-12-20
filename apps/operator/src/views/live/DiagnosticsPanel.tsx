@@ -1,5 +1,6 @@
 import { API_PREFIX } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
+import { BENCH_PAGE_URL, benchPageServed } from '../../lib/benchPage.ts';
 import { keyed } from '../../lib/keys.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { BUDGET_INFO, type BudgetKind } from '../../lib/budgets.ts';
@@ -399,6 +400,37 @@ export function IsolationPanel() {
   );
 }
 
+/**
+ * d/svc deepen 2: "Measure this computer" opens the hub's bench page in a tab of its own (kept in front while it runs),
+ * shown only when the hub serves it (`BENCH_PAGE_ON`, ORDO_BENCH_PAGE).
+ */
+export function BenchPageLink() {
+  const [served, setServed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void benchPageServed().then((s) => {
+      if (live) setServed(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!served) return null;
+  return (
+    <>
+      <h4>This computer</h4>
+      <div className="row">
+        <a className="btn" href={BENCH_PAGE_URL} target="_blank" rel="noopener" data-testid="bench-page-link">
+          Measure this computer
+        </a>
+        <span className="muted small">
+          Opens a page that measures this computer's drawing; keep it in front.
+        </span>
+      </div>
+    </>
+  );
+}
+
 export function DiagnosticsPanel() {
   const show = useUi((s) => s.showDiagnostics);
   const live = useLive();
@@ -432,6 +464,7 @@ export function DiagnosticsPanel() {
         <IsolationPanel />
         <h4>Output window logs</h4>
         <OutputLogs />
+        <BenchPageLink />
         <h4>Operator log (last 50 lines)</h4>
         <OperatorLog />
         <div className="row wrap">

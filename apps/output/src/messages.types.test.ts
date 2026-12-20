@@ -47,6 +47,7 @@ const TO_RENDER: Record<ToRender['t'], true> = {
   frames: true,
   bitmapCounts: true,
   tick: true,
+  visibility: true,
   canvas: true,
   ports: true,
   flipCue: true,

@@ -98,6 +98,18 @@ describe('output URL switches', () => {
     expect(venue.drawing).toEqual({ late: 'next' });
     expect(venue.refused).toEqual(['frameBudgetMs']);
   });
+  it('d/svc deepen2 (stand-in 3b e2e): takes ?standinHoldMs only in test mode, bounded, and refuses it outside test mode', () => {
+    expect(outputSwitches(q('standinHoldMs=3000'), true)).toMatchObject({
+      drawing: { standinHoldMs: 3000 },
+      refused: [],
+    });
+    expect(outputSwitches(q('standinHoldMs=999999'), true).drawing.standinHoldMs).toBe(10_000);
+    expect(outputSwitches(q('standinHoldMs=0'), true).drawing.standinHoldMs).toBeUndefined();
+    expect(outputSwitches(q('standinHoldMs=x'), true).drawing.standinHoldMs).toBeUndefined();
+    const venue = outputSwitches(q('standinHoldMs=3000&late=next'), false);
+    expect(venue.drawing).toEqual({ late: 'next' });
+    expect(venue.refused).toEqual(['standinHoldMs']);
+  });
   it('takes ?h= (arm H toggles) only in test mode; an unknown token refuses the whole switch', () => {
     expect(outputSwitches(q('h=nonext,admit'), true)).toMatchObject({
       armH: { nonext: true, admit: true },

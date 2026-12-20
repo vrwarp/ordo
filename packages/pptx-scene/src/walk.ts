@@ -200,7 +200,7 @@ export function walkSlide(ctx: SlideCtx, stats?: { points: number }): Element[] 
 function backgroundCost(fill: Fill, legacy = false): number {
   const g = presetDrawn('rect', undefined, CANVAS_W, CANVAS_H);
   const gradient = fill.kind === 'gradient' && !legacy;
-  return drawCost(g, {
+  return drawCostOf(g, {
     fill: true,
     paint: {
       gradient,
@@ -483,7 +483,7 @@ export function walkTree(
             // `emitPicture`): its points are stored twice.
             const outline = line ? outlineOf(outlineFields(ctx.frame, line)) : undefined;
             const rate = (g: DrawnGeom) =>
-              maskCost(g) + (outline ? drawCost(g, { fill: false, outline }) : 0);
+              maskCost(g) + (outline ? drawCostOf(g, { fill: false, outline }) : 0);
             // Its legacy copy: the picture without its mask (free), its outline a plain one around its box.
             const floor = outline ? legacyCost(ctx, base.xf, { fill: false, outline }) : 0;
             if (custNode) {
@@ -651,7 +651,7 @@ function readShape(
   // effects), and a picture fill's picture clipped to the same geometry.
   const spec = drawSpecOf(ctx.frame, { fill, ...(line ? { line } : {}), ...fx }, base.xf);
   const pictureFill = fill.kind === 'picture';
-  const rate = (g: DrawnGeom) => drawCost(g, spec) + (pictureFill ? maskCost(g) : 0);
+  const rate = (g: DrawnGeom) => drawCostOf(g, spec) + (pictureFill ? maskCost(g) : 0);
   // What it draws at least, past any budget (`slidePlan`'s floor): its legacy shape.
   const floor = legacyCost(ctx, base.xf, spec);
   const read = custNode
@@ -898,12 +898,31 @@ function legacyCost(ctx: SlideCtx, xf: Affine, spec: DrawSpec): number {
   const p = decompose(xf);
   const g = presetDrawn('rect', undefined, p.w * ctx.frame.s, p.h * ctx.frame.s);
   const o = spec.outline;
-  return drawCost(g, {
+  return drawCostOf(g, {
     fill: spec.fill,
     paint: { translucent: spec.paint?.translucent !== false },
     ...(spec.place ? { place: spec.place } : {}),
     ...(o ? { outline: { width: o.width, join: 'miter', cap: 'butt', miterLimit: o.miterLimit } } : {}),
   });
+}
+
+/**
+ * d/svc deepen 2 (import speed): `drawCost` of a geometry and a spec, kept per geometry object (a preset built once is
+ * shared, `geom.ts` `preset`), so the many equal shapes of a drawing (a SmartArt drawing's nodes) are costed once per
+ * spec. The spec's JSON is its key (numbers by their text, so NaN is not null). Pure: the same number either way.
+ */
+const costMemo = new WeakMap<DrawnGeom, Map<string, number>>();
+const numKey = (_k: string, v: unknown) => (typeof v === 'number' ? `#${v}` : v);
+function drawCostOf(g: DrawnGeom, spec: DrawSpec): number {
+  let m = costMemo.get(g);
+  if (!m) costMemo.set(g, (m = new Map()));
+  const key = JSON.stringify(spec, numKey);
+  let c = m.get(key);
+  if (c === undefined) {
+    c = drawCost(g, spec);
+    if (m.size < 64) m.set(key, c);
+  }
+  return c;
 }
 
 /** The share of the renderer's drawing budgets the converter fills (rounding of stored coordinates aside). */

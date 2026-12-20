@@ -1237,6 +1237,16 @@ export class LiveService {
     return c.json;
   }
 
+  /**
+   * d/svc deepen 2 (hello storm): the cue list's UTF-8 bytes when they are already made (the worker's, `CUES_IN_WORKER_ON`,
+   * or the row a snapshot wrote), else undefined: the same bytes `cuesJson` encodes, without decoding or encoding 3 MB
+   * of a long service's cue list on the live loop.
+   */
+  cuesBytes(cues: Cue[] = this.state.cues): Buffer | undefined {
+    const c = this.cueCache;
+    return c?.cues === cues ? c.row?.json : undefined;
+  }
+
   /** The cue list's bytes and their SHA-256 (hex), made once per cue list: its row's content and its name. */
   private cuesRow(cues: Cue[]): { id: string; json: Buffer } {
     this.cuesJson(cues);

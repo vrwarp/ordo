@@ -118,7 +118,10 @@ export type HubConfig = {
    * is tested both ways.
    */
   songTools?: boolean;
-  /** Tests only: the bench page's switch (d/svc 11, default `BENCH_PAGE_ON`, a build constant with no env variable). */
+  /**
+   * The bench page's switch (d/svc 11, default `BENCH_PAGE_ON`): ORDO_BENCH_PAGE=on|off overrides the build constant
+   * for one hub (the e2e turns it on; unset: the constant). Read once at start.
+   */
   benchPage?: boolean;
   /**
    * Tests only: decides each server tool's state instead of looking for it on the PATH and running its version
@@ -170,6 +173,11 @@ export function libreofficeConfig(v: string | undefined): LibreOfficeConfig {
 }
 
 /** `ORDO_LIVE_BYREF` read: `on` (default and anything unset), `off`; any other value is on with a warning. */
+/** ORDO_BENCH_PAGE (d/svc 11): `on` or `off` overrides `BENCH_PAGE_ON` for this hub; anything else (or unset) does not. */
+export function benchPageConfig(v: string | undefined): { benchPage?: boolean } {
+  return v === 'on' ? { benchPage: true } : v === 'off' ? { benchPage: false } : {};
+}
+
 export function liveByRefConfig(v: string | undefined): { on: boolean; warning?: string } {
   const t = (v ?? '').trim();
   if (!t || /^(1|on|true|yes)$/i.test(t)) return { on: true };
@@ -365,6 +373,7 @@ export function loadConfig(
     browserFonts: browserFontsConfig(env.ORDO_BROWSER_FONTS),
     fontsDir: env.ORDO_FONTS_DIR ? resolve(env.ORDO_FONTS_DIR) : undefined,
     fontsWaitMs: fontsWait(env.ORDO_FONTS_WAIT_MS),
+    ...benchPageConfig(env.ORDO_BENCH_PAGE),
     ...overrides,
   };
 }

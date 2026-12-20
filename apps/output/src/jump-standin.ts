@@ -1,4 +1,6 @@
+import type { Slide } from '@ordo/domain';
 import type { DrawingSwitches } from '@ordo/renderer';
+import type { FrameSplit } from '@ordo/renderer/frame.ts';
 import { REFRESH_FADE_MS } from './late.ts';
 
 /**
@@ -47,4 +49,18 @@ export function jumpStandIn(
 /** The job its full copy is delivered as, after a jump's stand-in: a refresh that fades in. */
 export function jumpFullCopy<J extends object>(job: J): J {
   return { ...job, refresh: true, refreshFadeMs: REFRESH_FADE_MS };
+}
+
+/**
+ * The slide a jump's stand-in is made of (d/svc deepen 2): the part the full copy draws at once. The full copy is the
+ * live draw a GO waits for, whose split leaves rule (e) out (`frame(false)`, `FrameOptions.area` false): when it has an
+ * underlay frame, its direct part (the TOP objects, within the live clamp), else the job's slide, drawn whole at once.
+ * A slide past the counts reaches the asset worker as the live clamp's cut, which keeps its BOTTOM objects: a stand-in
+ * made of that showed the shapes under the frame without the words on top (or nothing: no text, no stand-in sent),
+ * and cold jumps are exactly the slides with a frame not made yet. With rule (e) a slide within the counts but past one
+ * frame of area would be cut to its top run too, dropping the words under it that the full copy draws at once
+ * (svc-d2-standin-area). `frame(area)` is the worker's `frameOf` for the job.
+ */
+export function jumpStandInSlide(slide: Slide, frame: (area: boolean) => FrameSplit | undefined): Slide {
+  return frame(false)?.direct ?? slide;
 }
