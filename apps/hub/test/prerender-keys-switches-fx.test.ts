@@ -117,3 +117,47 @@ describe('PrerenderKeys: letter-spaced and boxed bent text in the sig', () => {
     expect(sigMarks(bare(), { charts: false, adjWide: false, warpSpacing: true, warpBox: true })).toEqual({});
   });
 });
+
+describe('judge-40 B: GLOW_AROUND_OUTLINE_ON (default on) in the sig and the keys task', () => {
+  const glowStyle = {
+    glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } },
+    outline: { width: 8, color: { r: 200, g: 30, b: 30, a: 1 } },
+  };
+  const glowing = () => art('gl', false, glowStyle);
+  const glowOnly = () => art('go', false, { glow: glowStyle.glow });
+  type G = { glowOutline?: boolean };
+  const gKeyOf = (s: Slide, o: G) => keyOf(s, o as Sw);
+
+  it('sig marks: a glowing outlined text while on (the default), none while off', () => {
+    expect(sigMarks(glowing(), { charts: false, adjWide: false } as never)).toEqual({ drawn: ['glowOutline'] });
+    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowOutline: false } as never)).toEqual({});
+    expect(sigMarks(glowOnly(), { charts: false, adjWide: false } as never)).toEqual({});
+  });
+
+  it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
+    const run = (s: Slide, o: G) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o } as never)
+        .keys[0];
+    expect(run(glowing(), { glowOutline: false })).toMatchObject({
+      key: gKeyOf(glowing(), { glowOutline: false }),
+    });
+    expect(run(glowing(), {})).toMatchObject({ key: gKeyOf(glowing(), { glowOutline: true }) });
+    expect(gKeyOf(glowing(), { glowOutline: false })).not.toBe(gKeyOf(glowing(), { glowOutline: true }));
+    expect(gKeyOf(glowOnly(), { glowOutline: false })).toBe(gKeyOf(glowOnly(), { glowOutline: true }));
+  });
+
+  it('a save after the switch is turned off does not reuse the rows computed while on', async () => {
+    hub = await startHub();
+    const p = hub.lib.savePresentation({ ...presentationOf([glowing(), glowOnly()]), rev: 1 }, { create: true });
+    const on = await keys(make({}), p);
+    expect(on).toEqual({
+      gl: gKeyOf(glowing(), { glowOutline: true }),
+      go: gKeyOf(glowOnly(), {}),
+    });
+    hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
+    expect(await keys(make({ glowOutline: false } as Sw), p)).toEqual({
+      ...on,
+      gl: gKeyOf(glowing(), { glowOutline: false }),
+    });
+  });
+});

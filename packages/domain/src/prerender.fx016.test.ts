@@ -72,3 +72,33 @@ describe('the picture key and WARP_BOX_ON (BT2)', () => {
     expect(key(blank, { warpBox: true })).toBe(key(blank, { warpBox: false }));
   });
 });
+
+describe('the picture key and GLOW_AROUND_OUTLINE_ON (judge-40 B)', () => {
+  const glow = { glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } } };
+  const outline = { outline: { width: 8, color: { r: 200, g: 30, b: 30, a: 1 } } };
+  type G = { glowOutline?: boolean };
+  const gKey = (s: Slide, sw: G) => {
+    const inputs = { mediaFile: () => undefined, fonts: [], wordart: true, ...sw } as PictureInputs;
+    return prerenderKey(pictureSource(s, [], inputs));
+  };
+  const gPart = (s: Slide, sw: G) => drawnPart(s, [], { wordart: true, ...sw } as never).objects[0];
+  const both = slide(text({}, { ...glow, ...outline }));
+  const bentBoth = slide(text(warp, { ...glow, ...outline }));
+  const runOutline = slide(text({ runs: [{ start: 0, end: 3, outline: outline.outline }] }, glow));
+  const glowOnly = slide(text({}, glow));
+  const outlineOnly = slide(text({}, outline));
+
+  it('a glowing outlined text (flat or bent, style or run outline) keys anew with the switch on', () => {
+    for (const s of [both, bentBoth, runOutline]) {
+      expect(gKey(s, { glowOutline: true })).not.toBe(gKey(s, { glowOutline: false }));
+      expect(gPart(s, { glowOutline: true })).toMatchObject({ glowOutline: 1 });
+      expect(gPart(s, { glowOutline: false })).not.toHaveProperty('glowOutline');
+    }
+  });
+
+  it('a text with only a glow or only an outline keeps its key', () => {
+    for (const s of [glowOnly, outlineOnly]) {
+      expect(gKey(s, { glowOutline: true })).toBe(gKey(s, { glowOutline: false }));
+    }
+  });
+});
