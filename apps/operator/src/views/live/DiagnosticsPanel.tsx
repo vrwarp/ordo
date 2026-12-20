@@ -119,6 +119,8 @@ export function HealthTable() {
  */
 export function PerformanceTable() {
   const health = useLive((s) => s.health);
+  // W46 (d/svc deepen1): the slide too slow to draw is named from the live state, as in the top bar.
+  const state = useLive((s) => s.state);
   const outputs = useLibrary((s) => s.data.settings.outputs);
   const over = (on: boolean | undefined) => (on ? { color: 'var(--amber)' } : undefined);
   return (
@@ -142,7 +144,7 @@ export function PerformanceTable() {
           const h = health[o.id];
           const b = h?.budgets;
           const alarms = new Set(h?.alarms ?? []);
-          const issues = outputIssues(h);
+          const issues = outputIssues(h, state);
           const fonts = [
             h?.fontFallbacks?.length ? `missing ${h.fontFallbacks.join(', ')}` : '',
             h?.fontCoverage?.count ? `${h.fontCoverage.count} character(s) without a font` : '',
