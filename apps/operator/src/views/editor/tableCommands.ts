@@ -126,6 +126,22 @@ export function columnLetter(i: number): string {
   return out;
 }
 
+/** A touch target's least size (design/15 "Touch"). */
+const TOUCH_PX = 44;
+
+/**
+ * Where a row's (column's) handle sits along the table edge for the band `a0..a1` (px): with a mouse the band less
+ * 2 px each side (at least 12 px); under a finger (`touch`) at least 44 px, centred on the band, so a short row's
+ * handle overlaps its neighbours' rather than being a sliver (deepen 1).
+ */
+export function handleBand(a0: number, a1: number, touch: boolean): { start: number; size: number } {
+  const lo = Math.min(a0, a1);
+  const hi = Math.max(a0, a1);
+  const inset = { start: lo + 2, size: Math.max(12, hi - lo - 4) };
+  if (!touch || inset.size >= TOUCH_PX) return inset;
+  return { start: (lo + hi) / 2 - TOUCH_PX / 2, size: TOUCH_PX };
+}
+
 export type HandleEntry =
   | { kind: 'insert'; op: TableInsert['op']; label: string; cell: number; enabled: boolean }
   | { kind: 'delete'; entry: TableDelete }

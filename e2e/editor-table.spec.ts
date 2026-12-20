@@ -17,6 +17,7 @@ import {
 } from './editorhelpers.ts';
 import { hubApi } from './linkhelpers.ts';
 import type { Pixels } from './png.ts';
+import { auditTargets, TABLE_TOOLS, TABLET_EXCEPTIONS } from './touchaudit.ts';
 import { portOf } from './ports.ts';
 import {
   apiJson,
@@ -73,6 +74,50 @@ function near(img: Pixels, rect: [number, number, number, number], c: typeof GRE
       if (d <= tol) n++;
     }
   return n;
+}
+
+/** Hold a finger still at (x, y) for `ms` (Chromium's touch emulation: touch-type pointer events), then lift it. */
+async function longPress(page: Page, x: number, y: number, ms = 800): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+  await page.waitForTimeout(ms);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+/** The fixture order of service on one slide, as the hub stores it. */
+async function tableDeck(title: string): Promise<{ id: string }> {
+  const a = await hubApi(PORT);
+  return apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title,
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Order',
+          short: 'O',
+          slides: [
+            {
+              id: 'order',
+              objects: [
+                {
+                  id: 'table',
+                  type: 'shape',
+                  box: BOX,
+                  shape: 'rect',
+                  fill: white,
+                  opacity: 1,
+                  radius: 0,
+                  table: interTable(),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
 }
 
 test('a table cell typed in, Tab, a row below and a fill, saved, live on the Audience screen, found and undone', async ({
@@ -529,6 +574,65 @@ test('Split cell 2 x 2 on a single cell and on a merged cell', async ({ page }) 
     const kept = tableOf(await stored(a, p.id)) as Table & { cols: number[] };
     expect([kept.rows.length, kept.cols.length, kept.cells.length]).toEqual(await sized());
   } finally {
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 1 (ET1, TABLE_MENUS_ON) on touch (Chromium with touch emulation: touch-type pointer events; not WebKit): a
+ * tap selects the table, a second tap its cell ('Leader'), and a long press on that selected cell opens the table's
+ * menu (Insert ▾ / Delete ▾ for that cell) where the finger is; lifting the finger neither closes it nor starts typing
+ * in the cell, and the cell stays selected. Insert → Row below from it adds a row. With the cell selected, the
+ * table's handles and its Table section are 44 px touch targets (e2e/touchaudit.ts, as the iPad audit measures them):
+ * a row shorter than 44 px on screen still has a 44 px handle.
+ */
+test('touch: a long press on a selected cell opens the table menu', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  // Chromium's touch emulation: touch-type pointer events and a coarse pointer, as a tablet.
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Long press');
+    const original = tableOf(await stored(await hubApi(PORT), p.id));
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const leader = await canvasPoint(page, 1290, 195);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.touchscreen.tap(leader.x, leader.y);
+    await expect.poll(async () => (await state(page)).cell).toBe(2);
+    // The handles (TABLE_HANDLES_ON) and the revised Table section (TABLE_PANEL_ON) under a finger: 44 px targets.
+    await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
+    const misses = await auditTargets(
+      page,
+      'table cell selected (touch)',
+      `.tbl-canvas-overlay, ${TABLE_TOOLS}`,
+      [...TABLET_EXCEPTIONS.map(([sel]) => sel)],
+    );
+    expect(misses, 'table controls under 44 px (not a named exception)').toEqual([]);
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    const at = await canvasPoint(page, 1290, 195);
+    await longPress(page, at.x, at.y);
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Insert', exact: true })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toBeVisible();
+    // Where the finger was, the cell still selected and not being typed in.
+    const m = (await menu.boundingBox())!;
+    expect(Math.abs(m.x - at.x)).toBeLessThan(400);
+    const st = await state(page);
+    expect([st.cell, st.inline]).toEqual([2, undefined]);
+    await page.waitForTimeout(500);
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Insert', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Row below/ }).click();
+    await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
+  } finally {
+    await context.close();
     hub.kill();
   }
 });

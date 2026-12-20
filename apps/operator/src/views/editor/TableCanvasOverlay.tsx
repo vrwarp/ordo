@@ -12,7 +12,7 @@ import {
   resizeTableRow,
   rowCol,
 } from './actions.ts';
-import { columnLetter, handleCommands, runTableDelete } from './tableCommands.ts';
+import { columnLetter, handleBand, handleCommands, runTableDelete } from './tableCommands.ts';
 import { buildTableRailContextMenu } from './editorContextMenu.ts';
 import { selectCell, selectCellRange } from './editorStore.ts';
 import { canMoveCol, canMoveRow, normalizeRange, type TableRange } from './ops/table.ts';
@@ -273,12 +273,13 @@ export function TableCanvasOverlay({
           c <= cellRange.c1;
         const canDrag =
           C > 1 && (canMoveCol(t, c, Math.max(0, c - 1)) || canMoveCol(t, c, Math.min(C - 1, c + 1)));
+        const band = handleBand(x0, x1, !!handles && !!coarse);
         return (
           <button
             key={`col-${c}`}
             type="button"
             className={`tbl-grip-rail tbl-grip-col${active ? ' active' : ''}${handles ? ' tbl-handle' : ''}${handles && coarse ? ' coarse' : ''}`}
-            style={{ left: x0 + 2, width: Math.max(12, x1 - x0 - 4) }}
+            style={{ left: band.start, width: band.size }}
             aria-label={handles ? `Column ${columnLetter(c)}` : `Select or reorder column ${c + 1}`}
             title={canDrag ? `Click to select column ${c + 1}, drag to reorder` : `Select column ${c + 1}`}
             onPointerDown={(e) => {
@@ -327,12 +328,13 @@ export function TableCanvasOverlay({
           r <= cellRange.r1;
         const canDrag =
           R > 1 && (canMoveRow(t, r, Math.max(0, r - 1)) || canMoveRow(t, r, Math.min(R - 1, r + 1)));
+        const band = handleBand(y0, y1, !!handles && !!coarse);
         return (
           <button
             key={`row-${r}`}
             type="button"
             className={`tbl-grip-rail tbl-grip-row${active ? ' active' : ''}${handles ? ' tbl-handle' : ''}${handles && coarse ? ' coarse' : ''}`}
-            style={{ top: y0 + 2, height: Math.max(12, y1 - y0 - 4) }}
+            style={{ top: band.start, height: band.size }}
             aria-label={handles ? `Row ${r + 1}` : `Select or reorder row ${r + 1}`}
             title={canDrag ? `Click to select row ${r + 1}, drag to reorder` : `Select row ${r + 1}`}
             onPointerDown={(e) => {

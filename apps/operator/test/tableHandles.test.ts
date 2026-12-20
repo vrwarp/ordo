@@ -1,7 +1,7 @@
 /** 0.18 ET2: row and column handles (TABLE_HANDLES_ON): letters, numbers and the handle menu model. */
 import { m9Table } from '@ordo/domain/m9.test-util.ts';
 import { describe, expect, it } from 'vitest';
-import { columnLetter, handleCommands } from '../src/views/editor/tableCommands.ts';
+import { columnLetter, handleBand, handleCommands } from '../src/views/editor/tableCommands.ts';
 
 describe('handles', () => {
   it('column letters A..Z, AA.. like a spreadsheet', () => {
@@ -87,9 +87,32 @@ describe('the overlay with handles', async () => {
     expect(h).toContain('tbl-handle coarse');
     expect(h).toContain('tbl-append-row coarse');
   });
+  it('under a finger every handle is at least 44 px along its row or column (deepen 1: a short row was not)', () => {
+    const h = html(true, true);
+    // Row 1 is 70 px at scale 0.5 (35 px): its handle 44 px tall, centred on the row.
+    const rows = [...h.matchAll(/<button[^>]*tbl-grip-row[^>]*style="top:([\d.-]+)px;height:([\d.]+)px"/g)];
+    expect(rows).toHaveLength(5);
+    for (const m of rows) expect(Number(m[2])).toBeGreaterThanOrEqual(44);
+    expect(Number(rows[0]![1]) + Number(rows[0]![2]) / 2).toBeCloseTo(17.5, 6);
+    // Mouse: the band less 2 px each side, as before.
+    const fine = [
+      ...html(true).matchAll(/<button[^>]*tbl-grip-row[^>]*style="top:([\d.-]+)px;height:([\d.]+)px"/g),
+    ];
+    expect(fine.map((m) => [Number(m[1]), Number(m[2])])[0]).toEqual([2, 31]);
+  });
   it('the handle menu: Insert left/right, Delete column', () => {
     expect(placeCells((o as { table: never }).table).C).toBe(4);
     const labels = handleMenuEntries(o, 'col', 3, 3).map((e) => ('label' in e ? e.label : ''));
     expect(labels).toEqual(['Insert left', 'Insert right', 'Delete column']);
+  });
+});
+
+describe('handleBand', () => {
+  it('mouse: inset 2 px each side, at least 12 px; touch: at least 44 px, centred on the band', () => {
+    expect(handleBand(0, 100, false)).toEqual({ start: 2, size: 96 });
+    expect(handleBand(0, 10, false)).toEqual({ start: 2, size: 12 });
+    expect(handleBand(0, 100, true)).toEqual({ start: 2, size: 96 });
+    expect(handleBand(10, 30, true)).toEqual({ start: -2, size: 44 });
+    expect(handleBand(30, 10, true)).toEqual({ start: -2, size: 44 });
   });
 });
