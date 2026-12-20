@@ -423,7 +423,11 @@ const RECORDED = {
   // to the first band with a pixel short of opaque, instead of one read of the whole target in the last step. Only while
   // SHADOW_SKIP_OPAQUE_ON (off): the mark is the one-read answer, and no pixel of the bitmap is touched
   // (picture.steps.test.ts). Recorded on d/fx.
-  digest: '5b950e33ff4aa439e7f9abe71159b326b3fe8d3f1c13871059d75387054415b9',
+  // 0.16.0 deepen 2, warp cost (same pixels, PRERENDER_VERSION unchanged): text/warp-core.ts maskBounds reads the Boxed
+  // look mask through alphaBounds, which finds the first and last inked rows from either end and reads each row between
+  // them only from its ends inward, instead of every pixel. The same bounds as the whole loop (warp-alpha.test.ts
+  // compares them on 400 random masks); only under WARP_BOX_ON (off: no painter has the box hook). Recorded on d/fx.
+  digest: 'fc546a96383a9cc7172246955ccac2eaeb41c51bb469aa53e12e85c5e6aca860',
 };
 
 /** The source without comments and layout. */

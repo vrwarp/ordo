@@ -993,21 +993,47 @@ function maskBounds(
     drawRun(m, g, 'fill', wp);
     m.restore();
   }
-  const px = c.getImageData(0, 0, W, H).data;
-  let a = W;
-  let b = H;
-  let e = -1;
-  let f = -1;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++)
-      if (px[(y * W + x) * 4 + 3]! > 0) {
-        if (x < a) a = x;
-        if (x > e) e = x;
-        if (y < b) b = y;
-        f = y;
+  const k = alphaBounds(c.getImageData(0, 0, W, H).data, W, H);
+  if (!k) return undefined;
+  return { x0: r.x0 + k.x0 / s, y0: r.y0 + k.y0 / s, x1: r.x0 + k.x1 / s, y1: r.y0 + k.y1 / s };
+}
+
+/**
+ * The bounds (px; x1, y1 exclusive) of the pixels of a W x H RGBA buffer whose alpha is above 0, or undefined when
+ * there are none. The same bounds as reading every pixel, without reading most of them (0.16.0 deepen 2: the whole-mask
+ * loop was about half a Boxed bent text's first draw): the first and last rows with ink from either end, then each row
+ * between them read only from its ends inward, up to the leftmost and rightmost ink found so far.
+ */
+export function alphaBounds(
+  px: ArrayLike<number>,
+  W: number,
+  H: number,
+): { x0: number; y0: number; x1: number; y1: number } | undefined {
+  const inked = (y: number) => {
+    for (let i = y * W * 4 + 3, end = (y + 1) * W * 4; i < end; i += 4) if (px[i]! > 0) return true;
+    return false;
+  };
+  let top = 0;
+  while (top < H && !inked(top)) top++;
+  if (top === H) return undefined;
+  let bottom = H - 1;
+  while (bottom > top && !inked(bottom)) bottom--;
+  let left = W;
+  let right = -1;
+  for (let y = top; y <= bottom; y++) {
+    const row = y * W * 4 + 3;
+    for (let x = 0; x < left; x++)
+      if (px[row + x * 4]! > 0) {
+        left = x;
+        break;
       }
-  if (e < 0) return undefined;
-  return { x0: r.x0 + a / s, y0: r.y0 + b / s, x1: r.x0 + (e + 1) / s, y1: r.y0 + (f + 1) / s };
+    for (let x = W - 1; x > right; x--)
+      if (px[row + x * 4]! > 0) {
+        right = x;
+        break;
+      }
+  }
+  return { x0: left, y0: top, x1: right + 1, y1: bottom + 1 };
 }
 
 /** Sets the context's letter spacing (ctx.ts `setLetterSpacing`, kept here: the warp core imports no host module). */
