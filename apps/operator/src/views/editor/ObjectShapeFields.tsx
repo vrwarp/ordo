@@ -11,6 +11,7 @@ import {
 } from '@ordo/renderer/geom/index.ts';
 import { ColorPill, PaintPill, type PaintValue } from '../../components/ColorPicker.tsx';
 import { Select } from '../../components/fields.tsx';
+import { FieldHome } from '../../components/fieldTag.ts';
 import { useEditorTools } from './editorTools.ts';
 
 /*
@@ -511,34 +512,36 @@ export function ShapeLineFields({ o, disabled, set, tag = noTag }: Props) {
 
   return (
     <div className="col" style={{ gap: 6 }}>
-      <div className="ed-seg-bar" role="group" aria-label="Quick dash style" data-field={tag('dash')}>
-        {QUICK_DASHES.map((d) => (
-          <button
-            key={d.dash}
-            type="button"
-            className={`small${curDash === d.dash ? ' on' : ''}`}
-            disabled={disabled}
-            title={d.title}
-            aria-label={d.title}
-            onClick={() => patch(set, (s) => withDash(s, d.dash))}
-          >
-            {d.glyph}
-          </button>
-        ))}
-      </div>
-      <details className="ed-collapsible" open={nonQuickDash || openOutline || undefined}>
-        <summary>All dash patterns</summary>
-        <div style={{ paddingTop: 6 }}>
-          <Select
-            label="Dash"
-            value={curDash}
-            options={DASHES}
-            field={tag('dash')}
-            disabled={disabled}
-            onChange={(dash) => patch(set, (s) => withDash(s, dash))}
-          />
+      {/* ed1 EO-2b: the quick buttons and the full list below them are one home for the dash. */}
+      <FieldHome field={tag('dash')}>
+        <div className="ed-seg-bar" role="group" aria-label="Quick dash style">
+          {QUICK_DASHES.map((d) => (
+            <button
+              key={d.dash}
+              type="button"
+              className={`small${curDash === d.dash ? ' on' : ''}`}
+              disabled={disabled}
+              title={d.title}
+              aria-label={d.title}
+              onClick={() => patch(set, (s) => withDash(s, d.dash))}
+            >
+              {d.glyph}
+            </button>
+          ))}
         </div>
-      </details>
+        <details className="ed-collapsible" open={nonQuickDash || openOutline || undefined}>
+          <summary>All dash patterns</summary>
+          <div style={{ paddingTop: 6 }}>
+            <Select
+              label="Dash"
+              value={curDash}
+              options={DASHES}
+              disabled={disabled}
+              onChange={(dash) => patch(set, (s) => withDash(s, dash))}
+            />
+          </div>
+        </details>
+      </FieldHome>
       {openOutline && (
         <>
           <ArrowFields o={o} side="head" disabled={disabled} set={set} tag={tag} />

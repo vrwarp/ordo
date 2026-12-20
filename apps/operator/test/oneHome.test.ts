@@ -170,9 +170,8 @@ describe('one home per setting (EO-2)', () => {
       // Server rendering reads a store's initial state: seed the open groups there too.
       Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
       const f = fields(panel(o));
-      // A home is one place: the same path on neighbouring controls (a − / + pair) is one home.
-      const runs = f.filter((x, i) => x !== f[i - 1]);
-      const dup = runs.filter((x, i) => runs.indexOf(x) !== i);
+      // A home is one place: controls that share a path (a − / + pair) share one tagged container.
+      const dup = f.filter((x, i) => f.indexOf(x) !== i);
       expect(dup, o.id).toEqual([]);
       // Complete: no control outside a home or an action.
       expect(homeless(panel(o)), o.id).toEqual([]);

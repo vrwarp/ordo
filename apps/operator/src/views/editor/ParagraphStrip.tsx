@@ -1,4 +1,4 @@
-import { useFieldTag } from '../../components/fieldTag.ts';
+import { FieldHome, useFieldTag } from '../../components/fieldTag.ts';
 import { autoNumberLabel, type TextObject, type TextPara } from '@ordo/domain';
 import { setParagraphs } from './actions.ts';
 import { BarButton, MixedNumber, Radios } from './formatControls.tsx';
@@ -334,36 +334,26 @@ export function ParagraphStripView(props: {
           )}
         </div>
         <div className="row wrap" style={{ gap: 4 }}>
-          <BarButton
-            field={tag('paras.level')}
-            onPress={() => props.onStep('level', -1)}
-            disabled={level === 0}
-          >
-            Level −
-          </BarButton>
-          <span className="small" aria-live="polite">
-            {level === undefined ? 'Levels mixed' : `Level ${level + 1}`}
-          </span>
-          <BarButton
-            field={tag('paras.level')}
-            onPress={() => props.onStep('level', 1)}
-            disabled={level === MAX_LEVEL}
-          >
-            Level +
-          </BarButton>
-          <BarButton
-            field={tag('paras.indentPx')}
-            onPress={() => props.onStep('indentPx', -INDENT_STEP)}
-            disabled={indent === 0}
-          >
-            Indent −
-          </BarButton>
-          <span className="small" aria-live="polite">
-            {indent === undefined ? 'Indents mixed' : `Indent ${Math.round(indent)} px`}
-          </span>
-          <BarButton field={tag('paras.indentPx')} onPress={() => props.onStep('indentPx', INDENT_STEP)}>
-            Indent +
-          </BarButton>
+          <FieldHome field={tag('paras.level')}>
+            <BarButton onPress={() => props.onStep('level', -1)} disabled={level === 0}>
+              Level −
+            </BarButton>
+            <span className="small" aria-live="polite">
+              {level === undefined ? 'Levels mixed' : `Level ${level + 1}`}
+            </span>
+            <BarButton onPress={() => props.onStep('level', 1)} disabled={level === MAX_LEVEL}>
+              Level +
+            </BarButton>
+          </FieldHome>
+          <FieldHome field={tag('paras.indentPx')}>
+            <BarButton onPress={() => props.onStep('indentPx', -INDENT_STEP)} disabled={indent === 0}>
+              Indent −
+            </BarButton>
+            <span className="small" aria-live="polite">
+              {indent === undefined ? 'Indents mixed' : `Indent ${Math.round(indent)} px`}
+            </span>
+            <BarButton onPress={() => props.onStep('indentPx', INDENT_STEP)}>Indent +</BarButton>
+          </FieldHome>
         </div>
         <div className="grid3">
           <MixedNumber
