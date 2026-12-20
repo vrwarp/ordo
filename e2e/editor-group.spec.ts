@@ -151,7 +151,23 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     await expect.poll(groupW).not.toBe(g2.w);
     now = await pairNow(page, PAIR);
     expect(union(now.shape.box, now.text.box).w).toBeCloseTo(1000, 2);
-    expect(now.text.style).toEqual(style);
+    // 0.18 ES4 (GROUP_SCALE_ON): a whole group's W scales its text by the typed side (bdae332), as the corner
+    // resize above: the size to 1 px, the insets and padding by the same factor; nothing else of the style changes.
+    {
+      type Sized = { fontSizePx: number; padding?: number; insets?: Record<'l' | 't' | 'r' | 'b', number> };
+      const kw = 1000 / g2.w;
+      const was = style as Sized;
+      const got = now.text.style as Sized;
+      expect(Math.abs(got.fontSizePx - was.fontSizePx * kw)).toBeLessThanOrEqual(1);
+      for (const side of ['l', 't', 'r', 'b'] as const)
+        expect(got.insets![side]).toBeCloseTo(was.insets![side] * kw, 0);
+      expect(got.padding!).toBeCloseTo(was.padding! * kw, 0);
+      const { fontSizePx: _a, padding: _b, insets: _c, ...rest } = got;
+      const { fontSizePx: _d, padding: _e, insets: _f, ...restWas } = was;
+      expect(rest).toEqual(restWas);
+    }
+    // From here on the text keeps this scaled style.
+    style = structuredClone(now.text.style);
 
     // ---- A quarter turn with the Transformer's rotate handle (50 screen px above the group box, snapping at
     // 90°): both turn about the group centre. 'Turn by' -90 turns them back.
