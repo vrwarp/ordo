@@ -457,8 +457,9 @@ export function caretOnSlide(o: TextObject, offset: number): { x: number; y: num
  * window resize, a zoom) only paints again, and never lays out again on the main thread.
  */
 function textCanvas(o: TextObject, tick: number, screen: number): TextRaster {
-  const f = textRasterFrame(o, screen);
-  const key = textRasterKey(o, tick, f.density);
+  const painted = isRichText(o) ? unrotatedFor(o) : o;
+  const f = textRasterFrame(painted, screen);
+  const key = textRasterKey(o, tick, f.density, f.margins);
   const hit = textCache.get(o);
   if (hit && hit.key === key) return hit;
   const c = hit?.canvas ?? document.createElement('canvas');
@@ -466,7 +467,7 @@ function textCanvas(o: TextObject, tick: number, screen: number): TextRaster {
   c.height = f.height;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
-  paintTextRaster(ctx, isRichText(o) ? unrotatedFor(o) : o, f);
+  paintTextRaster(ctx, painted, f);
   const out = { key, canvas: c, density: f.density, margins: f.margins };
   textCache.set(o, out);
   return out;
