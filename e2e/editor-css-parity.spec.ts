@@ -23,7 +23,8 @@ import { m9Table } from '../packages/domain/src/m9.test-util.ts';
  *
  * The check, on the shipped build (switch off, the CSS in the entry): with the editor's tools on screen (the
  * options panel with every group open, the bar's Effects menu, the Insert island's shape gallery, a table, and the
- * same on a touch viewport), every element's computed style is taken; then editorTools.css is added once more at the
+ * same on a touch viewport; deepen 2 adds the Text look's All bends view, the table's Borders popover and a chart's
+ * data grid, which the laptop run must reach), every element's computed style is taken; then editorTools.css is added once more at the
  * end of the document's styles (exactly where the lazy chunk's CSS lands: each of its rules now comes after every
  * entry sheet), and every element's computed style must be the same. A difference names the element, the property
  * and both values: a tie to make order-free.
@@ -194,13 +195,29 @@ async function lateSheetDiffs(page: Page, where: string): Promise<Diff[]> {
   return diffs;
 }
 
-/** Each state's differences, as one list (empty: the order of the editor tools' CSS changes nothing). */
-async function walk(page: Page, label: string): Promise<Diff[]> {
+/**
+ * Each state's differences, as one list (empty: the order of the editor tools' CSS changes nothing), and the
+ * states walked.
+ */
+async function walk(page: Page, label: string): Promise<{ diffs: Diff[]; walked: string[] }> {
   const all: Diff[] = [];
+  const walked: string[] = [];
+  const check = async (state: string) => {
+    walked.push(state);
+    all.push(...(await lateSheetDiffs(page, `${label} ${state}`)));
+  };
   // The text box: the options panel with every group open (typography, spacing, Text look rows, Arrange).
   await select(page, { id: 'text', box: TEXT });
   await openPanelAllGroups(page);
   all.push(...(await lateSheetDiffs(page, `${label} text panel`)));
+  // Deepen 2: the Text look's All bends view (its tiles draw as they come: wait for the first).
+  const allBends = page.locator('[data-options-panel] .all-bends-open');
+  if (await allBends.isVisible().catch(() => false)) {
+    await allBends.click();
+    await expect(allBends).toHaveCount(0);
+    await frames(page);
+    await check('All bends');
+  }
   // The shape: its panel (fill, stroke, effects rows), then its bar's Effects menu.
   await select(page, { id: 'shape', box: SHAPE });
   await openPanelAllGroups(page);
@@ -209,6 +226,15 @@ async function walk(page: Page, label: string): Promise<Diff[]> {
   await select(page, { id: 'table', box: TABLE });
   await openPanelAllGroups(page);
   all.push(...(await lateSheetDiffs(page, `${label} table panel`)));
+  // Deepen 2: the table's Borders popover (whole table selected).
+  const borders = page.getByRole('button', { name: 'Borders' }).first();
+  if (await borders.isVisible().catch(() => false)) {
+    await borders.click();
+    await expect(borders).toHaveAttribute('aria-expanded', 'true');
+    await frames(page);
+    await check('table Borders popover');
+    await page.keyboard.press('Escape');
+  }
   await closePanel(page);
   // The text bar's Effects menu (looks, bends) on a fine pointer, where the floating bar shows.
   await select(page, { id: 'text', box: TEXT });
@@ -229,7 +255,16 @@ async function walk(page: Page, label: string): Promise<Diff[]> {
     all.push(...(await lateSheetDiffs(page, `${label} Insert shapes`)));
     await page.keyboard.press('Escape');
   }
-  return all;
+  // Deepen 2: a new column chart's data grid (last: it adds an object).
+  const chart = page.locator('[data-insert-kind="chart"]');
+  if (await chart.isVisible().catch(() => false)) {
+    await chart.click();
+    await page.locator('.ins-pop [data-chart="column"]').click();
+    await expect(page.getByRole('dialog', { name: 'Chart data' })).toBeVisible();
+    await frames(page);
+    await check('chart data grid');
+  }
+  return { diffs: all, walked };
 }
 
 test('the editor tools CSS changes nothing when it loads after the entry sheets (laptop)', async ({
@@ -239,7 +274,8 @@ test('the editor tools CSS changes nothing when it loads after the entry sheets 
   await page.setViewportSize({ width: 1600, height: 900 });
   const p = await deck();
   await open(page, p.id);
-  const diffs = await walk(page, 'laptop');
+  const { diffs, walked } = await walk(page, 'laptop');
+  expect(walked).toEqual(['All bends', 'table Borders popover', 'chart data grid']);
   test.info().annotations.push({ type: 'diffs', description: JSON.stringify(diffs.slice(0, 60)) });
   expect(diffs).toEqual([]);
 });
@@ -253,7 +289,8 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
     const p = await deck();
     await open(page, p.id);
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-    const diffs = await walk(page, 'touch');
+    const { diffs, walked } = await walk(page, 'touch');
+    test.info().annotations.push({ type: 'walked', description: walked.join(', ') });
     test.info().annotations.push({ type: 'diffs', description: JSON.stringify(diffs.slice(0, 60)) });
     expect(diffs).toEqual([]);
   });
