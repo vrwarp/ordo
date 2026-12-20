@@ -41,6 +41,9 @@ const PURE_DOMAIN = [
   // the converter): constants and one pure function each, no imports.
   'serviceOrder.ts',
   'tableVert.ts',
+  // 0.16.0 ET6 deepen 1: the progress look's switch, which chartCost.ts reads as its default (`chartShapeCost`):
+  // one constant, no imports.
+  'progressLook.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',
