@@ -1,7 +1,8 @@
 /**
  * 0.16.0 tracks BT (bent text) and FX (effects): the switches of the round, one per behaviour. Each is a compile-time
  * constant like `WARP_OUTLINE_ON`; readers take it as an injected default and are tested both ways; a test never edits
- * it. All off gives 0.15.0 exactly.
+ * it. All off gives 0.15.0 exactly. The judge-40 fixes (`GLOW_AROUND_OUTLINE_ON`, below) are bug fixes and default on;
+ * each can be turned off at build time if a venue sees a problem, and off draws 0.16.0's pixels before the fix.
  */
 
 /**
@@ -32,3 +33,13 @@ export const SHADOW_SKIP_OPAQUE_ON = false;
  * `EffectSource.bodyKey` set by `picture-effects.ts` only while this is on). Pixels identical.
  */
 export const SOFT_EDGE_FAST_ON = false;
+
+/**
+ * Judge-40 theme B (a bug fix, default on): the glow of an outlined text surrounds the outlined letter, as PowerPoint
+ * draws it. The glow pass (`@ordo/renderer` `text/paint.ts` `paintEffects`) also strokes each outlined run at the
+ * outline's line width in the glow's paint (pass 'glowOutline', through the glyph painter, so bent text too); before,
+ * the glow was cast from the glyph fill alone and an outline as wide as about half the glow's radius covered it. The
+ * picture key (`prerender.ts` `drawnPart`) adds `glowOutline: 1` to a text with a glow and an outline while on. Off:
+ * 0.16.0's glow, cast from the fill alone.
+ */
+export const GLOW_AROUND_OUTLINE_ON = true;

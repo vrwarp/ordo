@@ -46,7 +46,7 @@ const boxed = () => art('bx', true, fill);
 const flatBoxed = () => art('fb', false, fill);
 const bare = () => art('ba', true, {});
 
-type Sw = { warpSpacing?: boolean; warpBox?: boolean };
+type Sw = { warpSpacing?: boolean; warpBox?: boolean; glowOutline?: boolean };
 const keyOf = (s: Slide, o: Sw = {}) => {
   const stored = hub?.lib.presentations
     .list()
@@ -124,20 +124,19 @@ describe('judge-40 B: GLOW_AROUND_OUTLINE_ON (default on) in the sig and the key
     outline: { width: 8, color: { r: 200, g: 30, b: 30, a: 1 } },
   };
   const glowing = () => art('gl', false, glowStyle);
-  const glowOnly = () => art('go', false, { glow: glowStyle.glow });
+  const glowOnly = () => art('go', false, { glow: glowStyle.glow, outline: undefined });
   type G = { glowOutline?: boolean };
-  const gKeyOf = (s: Slide, o: G) => keyOf(s, o as Sw);
+  const gKeyOf = (s: Slide, o: G) => keyOf(s, o);
 
   it('sig marks: a glowing outlined text while on (the default), none while off', () => {
-    expect(sigMarks(glowing(), { charts: false, adjWide: false } as never)).toEqual({ drawn: ['glowOutline'] });
-    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowOutline: false } as never)).toEqual({});
-    expect(sigMarks(glowOnly(), { charts: false, adjWide: false } as never)).toEqual({});
+    expect(sigMarks(glowing(), { charts: false, adjWide: false })).toEqual({ drawn: ['glowOutline'] });
+    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowOutline: false })).toEqual({});
+    expect(sigMarks(glowOnly(), { charts: false, adjWide: false })).toEqual({});
   });
 
   it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
-    const run = (s: Slide, o: G) =>
-      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o } as never)
-        .keys[0];
+    const run = (s: Slide, o: { glowOutline?: false }) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
     expect(run(glowing(), { glowOutline: false })).toMatchObject({
       key: gKeyOf(glowing(), { glowOutline: false }),
     });
@@ -148,14 +147,17 @@ describe('judge-40 B: GLOW_AROUND_OUTLINE_ON (default on) in the sig and the key
 
   it('a save after the switch is turned off does not reuse the rows computed while on', async () => {
     hub = await startHub();
-    const p = hub.lib.savePresentation({ ...presentationOf([glowing(), glowOnly()]), rev: 1 }, { create: true });
+    const p = hub.lib.savePresentation(
+      { ...presentationOf([glowing(), glowOnly()]), rev: 1 },
+      { create: true },
+    );
     const on = await keys(make({}), p);
     expect(on).toEqual({
       gl: gKeyOf(glowing(), { glowOutline: true }),
       go: gKeyOf(glowOnly(), {}),
     });
     hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
-    expect(await keys(make({ glowOutline: false } as Sw), p)).toEqual({
+    expect(await keys(make({ glowOutline: false }), p)).toEqual({
       ...on,
       gl: gKeyOf(glowing(), { glowOutline: false }),
     });

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WARP_BOX_ON, WARP_SPACING_ON } from '../../packages/domain/src/fx016.ts';
+import { GLOW_AROUND_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from '../../packages/domain/src/fx016.ts';
 import { WARP_OUTLINE_ON } from '../../packages/domain/src/warpOutline.ts';
 import { chromium } from '@playwright/test';
 import { allCases, HOST_WORDS, HOSTS, type Host, settingsOf } from './cases.ts';
@@ -19,9 +19,9 @@ import type { PageOut } from './page.ts';
  *   pnpm --filter @ordo/renderer exec tsx ../../tools/fx-combos/run.ts --out <dir> [--cases id,...] [--hosts ...]
  *     [--switches on|off|build]
  *
- * --switches: `on` injects every new 0.16.0 bent-text switch on (WARP_SPACING_ON, WARP_BOX_ON; WARP_OUTLINE_ON at the
- * build's value), `all` every text-effects switch on (those and WARP_OUTLINE_ON), `off` all off, `build` (default) the
- * build's values. The cases are drawn `CHUNK` to a fresh page (a page holding every case's pictures ran out of memory).
+ * --switches: `on` injects every new 0.16.0 text-effects switch on (WARP_SPACING_ON, WARP_BOX_ON and the judge-40 fix
+ * GLOW_AROUND_OUTLINE_ON; WARP_OUTLINE_ON at the build's value), `all` every text-effects switch on (those and
+ * WARP_OUTLINE_ON), `off` all off (0.15.0), `build` (default) the build's values. The cases are drawn `CHUNK` to a fresh page (a page holding every case's pictures ran out of memory).
  * Output: <out>/<run-id>/{README.md, run.json, cases.json, flags.json, <case>/expectation.md, <case>/<host>.png,
  * <case>/diff-<a>-<b>.png}: README.md says how to read it without the code.
  */
@@ -64,12 +64,17 @@ async function main(): Promise<number> {
   const mode = arg('--switches') ?? 'build';
   const switches =
     mode === 'all'
-      ? { outline: true, spacing: true, box: true }
+      ? { outline: true, spacing: true, box: true, glowOutline: true }
       : mode === 'on'
-        ? { outline: WARP_OUTLINE_ON, spacing: true, box: true }
+        ? { outline: WARP_OUTLINE_ON, spacing: true, box: true, glowOutline: true }
         : mode === 'off'
-          ? { outline: false, spacing: false, box: false }
-          : { outline: WARP_OUTLINE_ON, spacing: WARP_SPACING_ON, box: WARP_BOX_ON };
+          ? { outline: false, spacing: false, box: false, glowOutline: false }
+          : {
+              outline: WARP_OUTLINE_ON,
+              spacing: WARP_SPACING_ON,
+              box: WARP_BOX_ON,
+              glowOutline: GLOW_AROUND_OUTLINE_ON,
+            };
   const cases = allCases().filter((c) => !pick || pick.includes(c.id));
   const sha = execSync('git rev-parse --short HEAD', { cwd: root }).toString().trim();
   const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${sha}-${mode}`;
@@ -163,6 +168,7 @@ async function main(): Promise<number> {
           WARP_OUTLINE_ON: switches.outline,
           WARP_SPACING_ON: switches.spacing,
           WARP_BOX_ON: switches.box,
+          GLOW_AROUND_OUTLINE_ON: switches.glowOutline,
           mode,
         },
         chromium: version,

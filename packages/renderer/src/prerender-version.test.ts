@@ -444,7 +444,16 @@ const RECORDED = {
   // grapheme was refused and drawn in slices on a real context but from its outline on the picture's bounding context,
   // so the picture cut it (fx-combos p12). Only drawOutline reads it, which only WARP_OUTLINE_ON draws (off: no change);
   // on, a spaced bent text is now drawn from its outlines, as an unspaced one is. Recorded on d/fx.
-  digest: '50a4db74321f794f8d093efdffce4b8a1b2cf05e375d45061a8f3190af194da6',
+  // 0.16.0 judge-40 B (pixels change, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0 switches): text/paint.ts
+  // casts the glow of an outlined run from its outlined letter (pass 'glowOutline': the run stroked at its outline's
+  // width in the glow pass, through the glyph painter; text/warp-core.ts strokes it as 'outline', unsliced), and
+  // sprite.ts `richTextReach` / scene.ts `effectMargin` grow the glow's reach by the outline's width; text/glowOutline.ts
+  // holds the switch; with it injected off (tests, the fx-combos harness), paint.ts adds '|g0' to a bent text's
+  // in-memory picture variant. Behind GLOW_AROUND_OUTLINE_ON (a fix, default on; off: the calls and reach of before, pinned by
+  // paint.hooks.test.ts and paint.test.ts). Only a text with a glow and an outline draws otherwise, and its drawn part
+  // carries `glowOutline: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub `sigMarks`), so no picture drawn
+  // before the fix is reused for it. Recorded on d/fx.
+  digest: '8501646f9515fa406a5ac195ecb0e998668030a5746f6e3c4ef0eb2586724c45',
 };
 
 /** The source without comments and layout. */

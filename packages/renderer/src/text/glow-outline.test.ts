@@ -96,7 +96,7 @@ describe('judge-40 B: the glow around an outlined letter (GLOW_AROUND_OUTLINE_ON
         const lastGlow = seen.map((s) => s.pass).lastIndexOf('glowOutline');
         expect(lastGlow).toBeLessThan(firstFace);
         // The face's outline pass is drawn as before (no shadow, the outline's colour).
-        for (const s of seen.filter((x) => x.pass === 'outline')) expect(s.blur).toBe(0);
+        for (const s of seen.filter((x) => x.pass === 'outline')) expect(s.blur ?? 0).toBe(0);
       }
     } finally {
       off();

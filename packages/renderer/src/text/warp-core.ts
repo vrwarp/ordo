@@ -454,9 +454,17 @@ function deviceScale(ctx: Ctx2D): number {
   return Number.isFinite(s) && s > 0 ? s : 1;
 }
 
-/** Draws one string at (x, y) as the pass does: stroked in 'outline', filled in every other. */
+/**
+ * Whether a pass strokes its glyphs: 'outline', and 'glowOutline' (judge-40 B, `GLOW_AROUND_OUTLINE_ON`: an outlined
+ * run stroked at its outline's width in the glow pass). paint.ts `strokedPass`, which this chunk does not import.
+ */
+function stroked(pass: GlyphPass): boolean {
+  return pass === 'outline' || pass === 'glowOutline';
+}
+
+/** Draws one string at (x, y) as the pass does: stroked in 'outline' and 'glowOutline', filled in every other. */
 function put(ctx: Ctx2D, text: string, x: number, y: number, pass: GlyphPass): void {
-  if (pass === 'outline') ctx.strokeText(text, x, y);
+  if (stroked(pass)) ctx.strokeText(text, x, y);
   else ctx.fillText(text, x, y);
 }
 
@@ -734,7 +742,8 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
     return true;
   }
   const scale = deviceScale(ctx);
-  // Slices only for the passes that show the bend sharply; a blurred shadow or glow takes one affine a grapheme.
+  // Slices only for the passes that show the bend sharply; a blurred shadow or glow takes one affine a grapheme (the
+  // glow's outline cast too, 'glowOutline': a slice's clip would cut its blur).
   const sliced = !map.path && (pass === 'fill' || pass === 'outline' || pass === 'bullet');
   const budget = Math.max(1, Math.floor(WARP_LIMITS.slices / Math.max(1, wp.graphemes)));
   const eps = SEAM_PX / scale;
@@ -800,7 +809,7 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
 
 /**
  * C3 X2b: one grapheme drawn from its glyph's outline, every point mapped through the warp (`mappedContours`), filled
- * (nonzero) or, in the 'outline' pass, stroked in the box's own space at the run's line width. True when drawn; false
+ * (nonzero) or, in the 'outline' and 'glowOutline' passes, stroked in the box's own space at the run's line width. True when drawn; false
  * (the caller draws its slices) when it is not a single code point, the environment has no outline for it, the glyph's
  * advance differs from the canvas's (less its letter spacing) by more than `WARP_OUTLINE.advanceTol` (a ligature or
  * shaping the canvas did), or
@@ -841,7 +850,7 @@ function drawOutline(
     for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
     ctx.closePath();
   }
-  if (pass === 'outline') ctx.stroke();
+  if (stroked(pass)) ctx.stroke();
   else ctx.fill();
   return true;
 }

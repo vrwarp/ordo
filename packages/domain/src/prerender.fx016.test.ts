@@ -78,14 +78,14 @@ describe('the picture key and GLOW_AROUND_OUTLINE_ON (judge-40 B)', () => {
   const outline = { outline: { width: 8, color: { r: 200, g: 30, b: 30, a: 1 } } };
   type G = { glowOutline?: boolean };
   const gKey = (s: Slide, sw: G) => {
-    const inputs = { mediaFile: () => undefined, fonts: [], wordart: true, ...sw } as PictureInputs;
+    const inputs: PictureInputs = { mediaFile: () => undefined, fonts: [], wordart: true, ...sw };
     return prerenderKey(pictureSource(s, [], inputs));
   };
-  const gPart = (s: Slide, sw: G) => drawnPart(s, [], { wordart: true, ...sw } as never).objects[0];
+  const gPart = (s: Slide, sw: G) => drawnPart(s, [], { wordart: true, ...sw }).objects[0];
   const both = slide(text({}, { ...glow, ...outline }));
   const bentBoth = slide(text(warp, { ...glow, ...outline }));
   const runOutline = slide(text({ runs: [{ start: 0, end: 3, outline: outline.outline }] }, glow));
-  const glowOnly = slide(text({}, glow));
+  const glowOnly = slide(text({}, { ...glow, outline: undefined }));
   const outlineOnly = slide(text({}, outline));
 
   it('a glowing outlined text (flat or bent, style or run outline) keys anew with the switch on', () => {

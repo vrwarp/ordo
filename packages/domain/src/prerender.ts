@@ -19,7 +19,7 @@ import {
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
-import { WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
+import { GLOW_AROUND_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
 import { TABLE_VERT_ON } from './tableVert.ts';
 import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
@@ -905,6 +905,14 @@ function boxedText(o: Record<string, unknown>): boolean {
   return isObj(style.fill) && typeof o.text === 'string' && o.text.trim() !== '';
 }
 
+/** Judge-40 B: whether a text has a glow and an outline (its style's or a run's), which the glow is cast around. */
+function glowOutlinedText(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  if (!isObj(style.glow)) return false;
+  if (isObj(style.outline)) return true;
+  return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
+}
+
 /** What the picture draws: the slide's picture under its objects (`slideContent`), and the objects not live. */
 export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] };
 
@@ -925,6 +933,9 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * 0.16.0 BT1/BT2 (key, not version): with WordArt on, a warped text with a non-zero letter spacing carries
  * `warpSpacing: 1` while `opts.warpSpacing` (default `WARP_SPACING_ON`) is on, and a warped Boxed text with non-blank
  * text carries `warpBox: 1` while `opts.warpBox` (default `WARP_BOX_ON`) is on.
+ * Judge-40 B (key, not version; a fix that defaults on): a text with a glow and an outline (its style's or a run's),
+ * flat or bent, carries `glowOutline: 1` while `opts.glowOutline` (default `GLOW_AROUND_OUTLINE_ON`) is on: its glow is
+ * cast from the outlined letter, so a picture drawn before the fix (or with the switch off) never matches.
  */
 export function drawnPart(
   full: Slide,
@@ -937,6 +948,8 @@ export function drawnPart(
     adjWide?: boolean;
     warpSpacing?: boolean;
     warpBox?: boolean;
+    /** Judge-40 B: whether a glow is cast from the outlined letter (default `GLOW_AROUND_OUTLINE_ON`). */
+    glowOutline?: boolean;
     /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`). */
     progressLook?: boolean;
     /** 0.16.0 HD-2: whether a `vert` / `vert270` table cell is drawn turned (default `TABLE_VERT_ON`). */
@@ -954,6 +967,7 @@ export function drawnPart(
   const adjWide = opts.adjWide ?? ADJ_WIDE_ON;
   const warpSpacing = !flatWarps && (opts.warpSpacing ?? WARP_SPACING_ON);
   const warpBox = !flatWarps && (opts.warpBox ?? WARP_BOX_ON);
+  const glowOutline = opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON;
   const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = opts.tableVert ?? TABLE_VERT_ON;
   const objects: Record<string, unknown>[] = [];
@@ -970,6 +984,7 @@ export function drawnPart(
     if (outlined && o.type === 'text' && o.warp !== undefined) out.warpDraw = 2;
     if (warpSpacing && o.type === 'text' && o.warp !== undefined && spacedText(o)) out.warpSpacing = 1;
     if (warpBox && o.type === 'text' && o.warp !== undefined && boxedText(o)) out.warpBox = 1;
+    if (glowOutline && o.type === 'text' && glowOutlinedText(o)) out.glowOutline = 1;
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
@@ -1038,6 +1053,8 @@ export type PictureInputs = {
   warpSpacing?: boolean;
   /** 0.16.0 BT2: the Boxed look on bent text (default `WARP_BOX_ON`; `drawnPart`). Tests only. */
   warpBox?: boolean;
+  /** Judge-40 B: a glow cast from the outlined letter (default `GLOW_AROUND_OUTLINE_ON`; `drawnPart`). Tests only. */
+  glowOutline?: boolean;
   /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`; `drawnPart`). Tests only. */
   progressLook?: boolean;
   /** 0.16.0 HD-2: whether turned table cells are drawn turned (default `TABLE_VERT_ON`; `drawnPart`). Tests only. */
@@ -1111,6 +1128,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.adjWide === undefined ? {} : { adjWide: inputs.adjWide }),
     ...(inputs.warpSpacing === undefined ? {} : { warpSpacing: inputs.warpSpacing }),
     ...(inputs.warpBox === undefined ? {} : { warpBox: inputs.warpBox }),
+    ...(inputs.glowOutline === undefined ? {} : { glowOutline: inputs.glowOutline }),
     ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
     ...(inputs.tableVert === undefined ? {} : { tableVert: inputs.tableVert }),
   });

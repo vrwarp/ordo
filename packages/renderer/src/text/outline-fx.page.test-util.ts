@@ -42,6 +42,11 @@ export type OutlineFxResult = {
   readonly digest: string;
   /** Glow pixels (alpha >= `GLOW_ALPHA`) more than 1 px outside what the same text draws without its glow. */
   readonly glowOutside: number;
+  /**
+   * The glow's mean alpha just outside that ink: over the pixels more than 1 px and at most `RING_PX` px from it (the
+   * glow at the edge of what it surrounds, whatever the letters' counters an outline closes).
+   */
+  readonly glowRing: number;
   /** Red (outline) pixels whose nearest fill pixel is further than the outline's width + `REACH_SLACK` px. */
   readonly thick: number;
   /** The 99th percentile of a red pixel's distance to the nearest fill pixel (px, capped at `DIST_CAP`). */
@@ -59,6 +64,7 @@ export type OutlineFxResult = {
 export const MARGIN = 60;
 export const GLOW_ALPHA = 40;
 export const REACH_SLACK = 1.5;
+export const RING_PX = 4;
 const DIST_CAP = 30;
 
 type Part = 'all' | 'noGlow' | 'fill';
@@ -166,6 +172,26 @@ function draw(c: OutlineFxCase): OutlineFxResult {
           }
         if (!near) glowOutside++;
       }
+    // The glow at the edge: its mean alpha over the ring (1, RING_PX] px outside the ink.
+    let ringSum = 0;
+    let ringN = 0;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (ink[y * W + x]) continue;
+        let d = Number.POSITIVE_INFINITY;
+        for (let dy = -RING_PX; dy <= RING_PX; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= H) continue;
+          for (let dx = -RING_PX; dx <= RING_PX; dx++) {
+            const xx = x + dx;
+            if (xx >= 0 && xx < W && ink[yy * W + xx]) d = Math.min(d, Math.hypot(dx, dy));
+          }
+        }
+        if (d > 1 && d <= RING_PX) {
+          ringSum += all.px[(y * W + x) * 4 + 3]!;
+          ringN++;
+        }
+      }
     // The outline: red pixels of the drawing without the glow, measured from the fill alone.
     const fillMask = new Uint8Array(n);
     for (let i = 0; i < n; i++) if (fill.px[i * 4 + 3]! > 128) fillMask[i] = 1;
@@ -219,6 +245,7 @@ function draw(c: OutlineFxCase): OutlineFxResult {
     return {
       digest: fnv(all.px),
       glowOutside,
+      glowRing: ringN ? Math.round((ringSum / ringN) * 10) / 10 : 0,
       thick,
       reachP99: Math.round(reachP99 * 100) / 100,
       gaps,

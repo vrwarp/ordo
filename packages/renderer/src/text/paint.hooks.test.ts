@@ -15,6 +15,7 @@ import {
   registerFaceTarget,
   registerGlyphPainter,
 } from './paint.ts';
+import { setGlowAroundOutline } from './glowOutline.ts';
 import { clampTextObject, drawRichText, layoutRich } from './rich.ts';
 import { testMeasurer } from './test-util.ts';
 
@@ -190,14 +191,28 @@ function drawn(o: TextObject, scale: number): string {
 }
 
 describe('paint hooks (M9 render-seams)', () => {
-  it('the plain painter draws today’s pixels', () => {
+  it('the plain painter draws today’s pixels (GLOW_AROUND_OUTLINE_ON off)', () => {
+    const restore = setGlowAroundOutline(false);
     const got: Record<string, string> = {};
+    try {
+      for (const [name, o] of Object.entries(CASES))
+        for (const scale of [0.5, 1, 2]) {
+          got[`${name}@${scale}`] = painted(o, scale);
+          got[`${name}@${scale} drawRichText`] = drawn(o, scale);
+        }
+    } finally {
+      restore();
+    }
+    expect(got).toEqual(BEFORE);
+  });
+
+  it('judge-40 B, GLOW_AROUND_OUTLINE_ON on (the default): only the glowing outlined case draws otherwise', () => {
     for (const [name, o] of Object.entries(CASES))
       for (const scale of [0.5, 1, 2]) {
-        got[`${name}@${scale}`] = painted(o, scale);
-        got[`${name}@${scale} drawRichText`] = drawn(o, scale);
+        const same = name !== 'everything';
+        expect(painted(o, scale) === BEFORE[`${name}@${scale}`], `${name}@${scale}`).toBe(same);
+        expect(drawn(o, scale) === BEFORE[`${name}@${scale} drawRichText`], `${name}@${scale}`).toBe(same);
       }
-    expect(got).toEqual(BEFORE);
   });
 
   it('routes every glyph and rectangle pass through the painter an object gets', () => {
@@ -233,12 +248,24 @@ describe('paint hooks (M9 render-seams)', () => {
       const plan = paintPlan(warped, l);
       const kinds = new Set(passes.map((p) => p.split(' ').slice(0, 2).join(' ')));
       expect([...kinds].sort()).toEqual(
-        ['warp shadow', 'warp glow', 'warp outline', 'warp fill', 'warp bullet', 'warp rect'].sort(),
+        [
+          'warp shadow',
+          'warp glow',
+          'warp glowOutline',
+          'warp outline',
+          'warp fill',
+          'warp bullet',
+          'warp rect',
+        ].sort(),
       );
       // Every planned run in each of its passes, each with the layout line it is on.
       const runs = plan.glyphs.length + plan.bullets.length;
       const count = (pass: GlyphPass) => passes.filter((p) => p.startsWith(`warp ${pass} `)).length;
       expect(count('glow')).toBe(runs);
+      // Judge-40 B: each outlined run also cast as its outline in the glow pass.
+      const outlined = [...plan.glyphs, ...plan.bullets].filter((g) => g.outline).length;
+      expect(count('glowOutline')).toBe(outlined);
+      expect(count('outline')).toBe(outlined);
       expect(count('fill')).toBe(plan.glyphs.length);
       expect(count('bullet')).toBe(plan.bullets.length);
       expect(plan.glyphs.every((g) => g.seg !== undefined && l.lines[g.line]!.segs[g.seg!])).toBe(true);
@@ -343,8 +370,9 @@ describe('paint hooks (M9 render-seams)', () => {
       expect(calls(face, 'fillText').length).toBeGreaterThan(0);
       expect(face.trace).toContainEqual(['set', 'textBaseline', 'alphabetic']);
       expect(face.trace.some((e) => e[1] === 'shadowBlur')).toBe(false);
-      // The shadows and glow on the slide's context; the box and highlight there too, before them.
-      expect(calls(ctx, 'strokeText')).toEqual([]);
+      // The shadows and glow on the slide's context; the box and highlight there too, before them. The only strokes
+      // there are the glow's outline casts (judge-40 B), as many as the face's outline strokes.
+      expect(calls(ctx, 'strokeText')).toHaveLength(calls(face, 'strokeText').length);
       expect(ctx.trace.some((e) => e[0] === 'set' && e[1] === 'shadowBlur' && e[2] === 10)).toBe(true);
       expect(calls(ctx, 'drawImage')).toHaveLength(1);
     } finally {
