@@ -22,6 +22,7 @@ import { ALL_OPTIONS_ON } from '../src/views/editor/editorOptions.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
+import { newChart } from '../src/views/editor/ops/chart.ts';
 import { newWordArt } from '../src/views/editor/ops/insert.ts';
 import { GROUP_ORDER } from '../src/views/editor/objectSections.ts';
 import { resetPanelFolds, setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
@@ -91,6 +92,7 @@ const OBJECTS: SlideObject[] = [
     ),
     id: 'wordart',
   } as SlideObject,
+  { ...newChart('column', { fill: white, ink: white }, 'Inter'), id: 'chart' } as SlideObject,
 ];
 const deck = Presentation.parse({
   id: 'deck',
@@ -105,7 +107,14 @@ function seed<T extends object>(
   Object.assign(store.getInitialState(), p);
   store.setState(p);
 }
-const ON = toolsOf({ insert: true, wordart: true, shapes: true, effects: true, options: ALL_OPTIONS_ON });
+const ON = toolsOf({
+  insert: true,
+  wordart: true,
+  shapes: true,
+  effects: true,
+  charts: true,
+  options: ALL_OPTIONS_ON,
+});
 const objs = () => useEditor.getState().draft!.sections[0]!.slides[0]!.objects;
 const panel = (o: SlideObject) =>
   renderToStaticMarkup(
@@ -169,6 +178,18 @@ describe('one home per setting (EO-2)', () => {
       expect(homeless(panel(o)), o.id).toEqual([]);
       // Every group open: more than the quick row is seen.
       expect(f.length, o.id).toBeGreaterThan(o.id === 'table' ? 0 : 2);
+    }
+  });
+
+  it('a table and a chart get no shape geometry or paint (their own section stands in for the shape’s)', () => {
+    for (const id of ['table', 'chart']) {
+      const o = objs().find((x) => x.id === id)!;
+      for (const g of GROUP_ORDER) setFoldOpen(o.id, g, true);
+      Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
+      const f = fields(panel(o));
+      expect(f, id).toContain(id);
+      for (const shapeOnly of ['geom', 'shape', 'fill', 'stroke', 'dash', 'radius'])
+        expect(f, `${id} ${shapeOnly}`).not.toContain(shapeOnly);
     }
   });
 

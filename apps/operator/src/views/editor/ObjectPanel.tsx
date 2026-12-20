@@ -892,6 +892,8 @@ const isTable = (o: SlideObject) => o.type === 'shape' && !!o.table;
 const isText = (o: SlideObject) => o.type === 'text';
 const isImage = (o: SlideObject) => o.type === 'image';
 const isShape = (o: SlideObject) => o.type === 'shape';
+/** ed1 EO-2b: a plain shape (a table's or a chart's own section stands in for the shape fields, as in 0.15.0). */
+const isPlainShape = (o: SlideObject) => o.type === 'shape' && !o.table && !o.chart;
 const O = OBJECT_SECTION_ORDER;
 
 /** The panel's own sections, in today's order; M9's are added by objectSections.ts. */
@@ -961,7 +963,7 @@ export const PANEL_SECTIONS: readonly ObjectSection[] = [
   {
     id: 'shapeContent',
     order: O.shape,
-    applies: isShape,
+    applies: isPlainShape,
     when: onPanel,
     replaces: ['shape'],
     Component: ShapeContentSection,
@@ -970,7 +972,7 @@ export const PANEL_SECTIONS: readonly ObjectSection[] = [
   {
     id: 'shapeLook',
     order: O.shape + 10,
-    applies: isShape,
+    applies: isPlainShape,
     when: onPanel,
     Component: ShapeLookSection,
     group: 'look',
