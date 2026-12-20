@@ -821,21 +821,57 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
 }
 
 /**
+ * Judge-40 check gochk-2: an affine run's mapped glyph outlines (`evenWhole`), by run, with what they were mapped
+ * under: the glow's cast and the outline pass of one draw map them once, and the next draws of the same plan (a draw
+ * that finds no picture of it, the editor's raster, the picture's bounds pass) not again.
+ */
+const evenRuns = new WeakMap<PlannedGlyphs, { key: string; cs: number[][][] }>();
+
+/**
  * Judge-40 D (`EVEN_BENT_OUTLINE_ON`): an outline pass of a run drawn under one affine `m` (an affine preset, or a run
  * past the bounds), each grapheme's glyph outline mapped through `m` and stroked in the box's own space at the run's
  * line width (`drawOutline`), so the width is the set one all round (`strokeText` under `m` scales it with the slant
  * and the stretch). Each grapheme at its place in the run as `fillText` draws it (the width of the run's text through
- * it less its own, kerning and letter spacing included), so the outline lies where the fill is. When one grapheme has no outline
- * to draw (none at hand yet, a cluster, the points' budget spent: `glyphContours`) the run is stroked under `m` as before.
+ * it less its own, kerning and letter spacing included), so the outline lies where the fill is. The mapped outlines are
+ * kept for the run's next pass and draw (`evenRuns`, judge-40 check gochk-2: the glow's cast and the outline pass map
+ * them once). When one grapheme has no outline to draw (none at hand yet, a cluster, the points' budget spent:
+ * `glyphContours`) the run is stroked under `m` as before.
  */
 function evenWhole(ctx: Ctx2D, g: PlannedGlyphs, m: Affine, pass: GlyphPass, wp: WarpPlan): void {
-  const at = (x: number, y: number): Pt => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
   const scale = deviceScale(ctx) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]), 1e-6);
-  const budget = { left: Math.floor(WARP_OUTLINE.pointsPerObject / Math.max(1, wp.runs)) };
-  // Every grapheme's outline first: one that cannot be drawn so draws the whole run as before (all or none, so a run
-  // whose outlines are not read yet draws 0.16.0's calls).
+  const left = Math.floor(WARP_OUTLINE.pointsPerObject / Math.max(1, wp.runs));
+  const key = `${m.join(',')}|${scale}|${left}|${ctx.font}|${spacingOf(ctx, g)}`;
+  let hit = evenRuns.get(g);
+  if (hit?.key !== key) {
+    const cs = evenContours(ctx, g, m, wp, scale, left);
+    if (!cs) {
+      ctx.save();
+      applyAffine(ctx, m);
+      put(ctx, g.text, g.x, g.y, pass);
+      ctx.restore();
+      return;
+    }
+    hit = { key, cs };
+    evenRuns.set(g, hit);
+  }
+  // One path a grapheme: a slanted run's own bounds are tall (a glow's blur over them costs more than over its letters').
+  for (const cs of hit.cs) putContours(ctx, cs, pass, { left: Number.POSITIVE_INFINITY });
+}
+
+/**
+ * Every grapheme's glyph outline of run `g`, mapped through `m`, within `left` points; undefined when one has none to
+ * draw (all or none, so a run whose outlines are not read yet draws 0.16.0's calls).
+ */
+function evenContours(
+  ctx: Ctx2D,
+  g: PlannedGlyphs,
+  m: Affine,
+  wp: WarpPlan,
+  scale: number,
+  left: number,
+): number[][][] | undefined {
+  const at = (x: number, y: number): Pt => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
   const all: number[][][] = [];
-  let left = budget.left;
   let before = '';
   for (const part of graphemes(g.text)) {
     before += part;
@@ -844,17 +880,11 @@ function evenWhole(ctx: Ctx2D, g: PlannedGlyphs, m: Affine, pass: GlyphPass, wp:
     // grapheme before it included, which a measure of the text before it alone leaves out).
     const x0 = g.x + ctx.measureText(before).width - ctx.measureText(part).width;
     const cs = glyphContours(ctx, part, x0, g, wp, scale, left, at);
-    if (!cs) {
-      ctx.save();
-      applyAffine(ctx, m);
-      put(ctx, g.text, g.x, g.y, pass);
-      ctx.restore();
-      return;
-    }
+    if (!cs) return undefined;
     for (const pts of cs) if (pts.length >= 4) left -= pts.length / 2;
     all.push(cs);
   }
-  for (const cs of all) putContours(ctx, cs, pass, budget);
+  return all;
 }
 
 /**
@@ -1265,9 +1295,12 @@ export function makeWarpPainter(
         }
       : {}),
     pictured(plan) {
-      // Only a bent object: an affine one costs what plain text costs (text/pictures.ts).
+      // Only a bent object: an affine one costs what plain text costs (text/pictures.ts). Judge-40 check gochk-2: but
+      // an affine one whose outline is stroked from glyph outlines (`evenWhole`; a glow cast around it blurs a stroke a
+      // grapheme) costs what a bent one does: pictured too, keyed by the outlines read (`variant`).
       const wp = maps.plans.get(plan);
-      return !!wp && wp.arcs.mode !== 'affine';
+      if (!wp) return false;
+      return wp.arcs.mode !== 'affine' || (evenOf(wp, plan) && !!wp.env?.outlineFor);
     },
     ...(outline || even
       ? {

@@ -468,7 +468,11 @@ const RECORDED = {
   // Judge-40 check gochk-1 (no pixel change): text/fonts.ts counts the glyph outline reads that settle (`outlineReads`,
   // `onOutlinesRead`; types.ts `FontEnv.outlineReads`) so the editor's text raster is drawn again once a slant text's
   // outlines are read. Nothing draws differently; generation is unchanged. Recorded on d/fx.
-  digest: '0084b06c53d1ca1236809ead7fcd28cb96c96eb657f715b4d5bd2a846b7d8465',
+  // Judge-40 check gochk-2 (no pixel change): text/warp-core.ts keeps an affine run's mapped glyph outlines (`evenRuns`,
+  // `evenContours`) for its next pass and draw, and pictures an affine text whose outline it strokes from them (as a bent
+  // one: made ahead, copied 1:1); text/pictures.ts keys a picture by the glyph painters' generation too, so one
+  // registered painter's picture never serves another. The strokes are the same calls in the same order. Recorded on d/fx.
+  digest: '3d6babdbd20cacc19a01c34e7e2e6bcce422e30f01de3193191b67654f1b1b03',
 };
 
 /** The source without comments and layout. */

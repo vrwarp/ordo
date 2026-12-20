@@ -96,6 +96,58 @@ describe('judge-40 D: an even outline on bent text (EVEN_BENT_OUTLINE_ON)', () =
     });
   }
 
+  // Judge-40 check gochk-2: a glowing outlined slant text strokes its outline twice a draw (the glow's cast and the
+  // outline): the glyph outlines are looked up and mapped once for both, and not again for the next draw of the plan.
+  it('textSlantUp: the glow and outline passes share one mapping of the glyph outlines, kept for the next draw', () => {
+    let looked = 0;
+    const base = outlineEnv();
+    const env: FontEnv = {
+      ...base,
+      outlineFor: (f, cp) => {
+        looked++;
+        return base.outlineFor!(f, cp);
+      },
+    };
+    const o = obj('HHHH', 'textSlantUp', {
+      ...OUTLINED,
+      glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } },
+    });
+    clearWarpMemo();
+    const painter = on();
+    const l = layoutRich(testMeasurer(), o, env);
+    painter.plan?.(o, l, env);
+    const ctx = traceCtx(3840, 2160);
+    paintRich(ctx, o, l, 1, env, { painter, pictures: false });
+    expect(calls(ctx.trace, 'stroke')).toHaveLength(8);
+    expect(looked).toBe(4);
+    const again = traceCtx(3840, 2160);
+    paintRich(again, o, l, 1, env, { painter, pictures: false });
+    expect(looked).toBe(4);
+    // The same drawing calls (the font set for the measures that placed the graphemes is not set again).
+    const drawn = (t: readonly Entry[]) => traceDigest(t.filter((e) => e[0] === 'call'));
+    expect(drawn(again.trace)).toBe(drawn(ctx.trace));
+    // At another scale the outlines are mapped again (the flattening follows the device scale).
+    paintRich(traceCtx(3840, 2160), o, l, 2, env, { painter, pictures: false });
+    expect(looked).toBe(8);
+  });
+
+  // Judge-40 check gochk-2: an outline stroked from glyph outlines costs as a bent text does (a glow cast around it, a
+  // blurred stroke a grapheme: 26 to 77 ms at 4K), so such a slant text is pictured, as a bent one is (made ahead on the
+  // outputs, copied by their draws), and its picture keyed by the outlines read (`variant`). Off, without an outline,
+  // or without glyph outlines (drawn as 0.16.0 drew it), an affine text is not pictured (it costs what plain text does).
+  it('an outlined slant text drawn from glyph outlines is pictured; off, bare, or without outlines it is not', () => {
+    const pictured = (o: TextObject, env: FontEnv, p: ReturnType<typeof makeWarpPainter>) =>
+      p.pictured?.(p.plan!(o, layoutRich(testMeasurer(), o, env), env)) ?? false;
+    const slant = obj('Rejoice', 'textSlantUp', OUTLINED);
+    expect(pictured(slant, outlineEnv(), on())).toBe(true);
+    expect(pictured(slant, outlineEnv(), off())).toBe(false);
+    expect(pictured(obj('Rejoice', 'textSlantUp'), outlineEnv(), on())).toBe(false);
+    const { outlineFor: _none, ...without } = outlineEnv();
+    expect(pictured(slant, without, on())).toBe(false);
+    // An envelope is pictured either way, as before.
+    expect(pictured(obj('Rejoice', 'textInflate', OUTLINED), outlineEnv(), off())).toBe(true);
+  });
+
   it('a path preset, a text without an outline, and a draw without glyph outlines draw as before', () => {
     const cases: [TextObject, FontEnv][] = [
       [obj('Rejoice', 'textArchUp', OUTLINED), outlineEnv()],
