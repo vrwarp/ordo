@@ -1,5 +1,5 @@
 import type { Media, MidiPreset, PlaylistItem, Presentation } from '@ordo/domain';
-import type { ReactNode } from 'react';
+import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { Icon, playlistItemIconName } from './Icons.tsx';
 import { midiTriggerBadge } from './MidiTriggerPicker.tsx';
 import { itemSubtitle, itemTitle } from '../lib/playlistItems.ts';
@@ -23,6 +23,7 @@ export function PlaylistItemRowContent({
   unsaved,
   leading,
   trailing,
+  onRenameHeader,
 }: {
   item: PlaylistItem;
   index: number;
@@ -34,6 +35,8 @@ export function PlaylistItemRowContent({
   unsaved?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
+  /** 0.16.0 SO-1: a header row's title is renamed in place (double-click) when given; the playlist editor passes it. */
+  onRenameHeader?: (title: string) => void;
 }) {
   if (item.kind === 'header') {
     // 0.16.0 SO-1: a full-width divider (no number, no icon, no badges), its colour as a bar.
@@ -51,13 +54,7 @@ export function PlaylistItemRowContent({
             background: c ? `rgba(${c.r},${c.g},${c.b},${c.a})` : 'var(--border, #555)',
           }}
         />
-        <span
-          className="grow ellipsis"
-          data-header-row
-          style={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 11 }}
-        >
-          {itemTitle(item, lookup)}
-        </span>
+        <HeaderTitle title={itemTitle(item, lookup)} raw={item.title} onRename={onRenameHeader} />
         {trailing}
       </>
     );
@@ -153,5 +150,71 @@ export function PlaylistItemRowContent({
       </span>
       {trailing}
     </>
+  );
+}
+
+const HEADER_TITLE_STYLE = {
+  fontWeight: 600,
+  textTransform: 'uppercase',
+  letterSpacing: 0.6,
+  fontSize: 11,
+} as const;
+
+/** A header row's title; with `onRename`, double-click edits it in place (Enter or leaving keeps it, Escape does not). */
+function HeaderTitle({
+  title,
+  raw,
+  onRename,
+}: {
+  title: string;
+  raw: string;
+  onRename: ((title: string) => void) | undefined;
+}) {
+  const [editing, setEditing] = useState(false);
+  // Escape closes the field without keeping it, whatever blur the closing sends.
+  const cancelled = useRef(false);
+  if (onRename && editing)
+    return (
+      <input
+        className="grow"
+        aria-label="Header title"
+        defaultValue={raw}
+        maxLength={200}
+        autoFocus
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') e.currentTarget.blur();
+          else if (e.key === 'Escape') {
+            cancelled.current = true;
+            setEditing(false);
+          }
+        }}
+        onBlur={(e) => {
+          if (!cancelled.current) onRename(e.currentTarget.value);
+          setEditing(false);
+        }}
+        style={{ ...HEADER_TITLE_STYLE, textTransform: 'none', minWidth: 0 }}
+      />
+    );
+  return (
+    <span
+      className="grow ellipsis"
+      data-header-row
+      {...(onRename
+        ? {
+            'data-header-rename': true,
+            title: 'Double-click to rename',
+            onDoubleClick: (e: MouseEvent) => {
+              e.stopPropagation();
+              cancelled.current = false;
+              setEditing(true);
+            },
+          }
+        : {})}
+      style={HEADER_TITLE_STYLE}
+    >
+      {title}
+    </span>
   );
 }

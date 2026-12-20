@@ -27,6 +27,18 @@ export function headerAddEntry(): boolean {
   return PLAYLIST_HEADERS_ON;
 }
 
+/**
+ * A header renamed (SO-1: in its row or its settings): the title trimmed and bounded as stored (200), or undefined when
+ * it would not change.
+ */
+export function renamedHeader(
+  it: Extract<PlaylistItem, { kind: 'header' }>,
+  raw: string,
+): Extract<PlaylistItem, { kind: 'header' }> | undefined {
+  const title = raw.trim().slice(0, 200);
+  return title === it.title ? undefined : { ...it, title };
+}
+
 /** A new header row (SO-1). */
 export function newHeader(title: string): Extract<PlaylistItem, { kind: 'header' }> {
   return { id: newId(), kind: 'header', title: title.slice(0, 200) };
@@ -39,6 +51,13 @@ export function newHeader(title: string): Extract<PlaylistItem, { kind: 'header'
 export function itemNumbers(items: readonly PlaylistItem[]): (number | undefined)[] {
   let n = 0;
   return items.map((it) => (it.kind === 'header' ? undefined : ++n));
+}
+
+/** How many service items a playlist holds (SO-1): headers are dividers and are not counted. */
+export function serviceItemCount(items: readonly PlaylistItem[]): number {
+  let n = 0;
+  for (const it of items) if (it.kind !== 'header') n++;
+  return n;
 }
 
 export function formatLoopSeconds(ms: number): string {

@@ -24,7 +24,7 @@ import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { moveItem } from '../../lib/arrangement.ts';
 import { deviceProfile } from '../../lib/capabilities.ts';
-import { itemNumbers, itemTitle } from '../../lib/playlistItems.ts';
+import { itemNumbers, itemTitle, renamedHeader } from '../../lib/playlistItems.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
 import { groupCues } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
@@ -576,6 +576,12 @@ export function PlaylistEditor(props: {
               lookup={op}
               presets={lib.settings.surfaces.midiPresets}
               unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
+              {...(it.kind === 'header' && !props.locked
+                ? {
+                    onRenameHeader: (title: string) =>
+                      setItem(it.id, (x) => (x.kind === 'header' ? (renamedHeader(x, title) ?? x) : x)),
+                  }
+                : {})}
               leading={<DragHandle label="Drag to reorder" disabled={props.locked} {...sort.handle(i)} />}
               trailing={
                 !props.locked && (
