@@ -118,6 +118,19 @@ function cachedView(key: string, make: () => TextObject): TextObject {
   return v;
 }
 
+/**
+ * HD-2: the width a turned cell of a growing row is first laid at, so each paragraph is one line (its length is the
+ * row's demand); within the text box bounds the clamp keeps.
+ */
+const TURNED_RUN = 16_000;
+
+/** The longest laid line's content width (logical px). */
+function longestLine(layout: RichLayout): number {
+  let w = 0;
+  for (const ln of layout.lines) if (ln.w > w) w = ln.w;
+  return Math.ceil(w);
+}
+
 /** Cell `i` laid out at width `w` (logical px), its text at the top: the cached view, its layout and height. */
 function laidCell(
   meas: Measurer,
@@ -237,14 +250,21 @@ export function layoutTable(meas: Measurer, o: ShapeObject, env: FontEnv): Table
     const a = anchors[i];
     if (!a) continue;
     const w = left[a.col + a.cols]! - left[a.col]!;
-    // HD-2: a turned cell lays its text out across its rows' minimum height and grows no row (draft: a turned
-    // text longer than the row overflows it, as a fixed row's text does).
+    // HD-2: a turned cell's text runs along its rows. In a fixed row (every imported table: the deck's row heights,
+    // which PowerPoint grew for the turned text) it is laid across the rows' height and grows none. In a growing row
+    // it is laid in one line per paragraph and its rows grow to that length plus its insets, as PowerPoint grows a
+    // row for turned text, so it never overflows the cell; it is laid again at the final height below.
     const turn = cellTurn(m, i);
     let turnedW = 0;
     if (turn) for (let r = a.row; r < a.row + a.rows; r++) turnedW += rowMin[r]!;
-    const laid = laidCell(meas, env, m, i, turn ? Math.max(1, turnedW) : w);
+    const grows = turn !== undefined && t.rowRule !== 'fixed';
+    const laid = laidCell(meas, env, m, i, turn ? (grows ? TURNED_RUN : Math.max(1, turnedW)) : w);
     const ins = insetsOf(laid.text.style);
-    need[i] = turn ? ins.t + ins.b : laid.height + ins.t + ins.b;
+    need[i] = turn
+      ? grows
+        ? Math.max(ins.t + ins.b, longestLine(laid.layout) + ins.l + ins.r)
+        : ins.t + ins.b
+      : laid.height + ins.t + ins.b;
     cellAt[i] = cells.length;
     cells.push({
       index: i,

@@ -56,3 +56,40 @@ describe('vertical table cells (HD-2)', () => {
     expect(tablesOf(conv('wordArtVert', true).slide.objects)).toEqual([]);
   });
 });
+
+describe('row heights of turned cells (HD-2 deepen)', () => {
+  /** A narrow first column: its text, laid horizontally, would wrap into many lines; turned, it runs along the row. */
+  const narrow = (vert: string | undefined) =>
+    buildDeck({
+      slides: [
+        {
+          shapes: tableFrame({
+            id: 7,
+            x: IN,
+            y: IN,
+            cols: [IN / 4, 2 * IN],
+            rows: [
+              {
+                h: 2 * IN,
+                cells: [tc('Side heading text', vert ? { tcPr: ` vert="${vert}"` } : {}), tc('Plain')],
+              },
+            ],
+          }),
+        },
+      ],
+    });
+  const rowsOf = (vert: string | undefined) => {
+    const out = convertDeck(narrow(vert), { fontFace: HALF_EM, tableVert: true });
+    const shape = tablesOf(out.slides[0]!.slide.objects)[0]!;
+    return { rows: shape.table!.rows, h: shape.h };
+  };
+  it("a turned cell keeps PowerPoint's written row height: its text is not measured across the narrow column", () => {
+    const flat = rowsOf(undefined);
+    for (const v of ['vert', 'vert270']) {
+      const turned = rowsOf(v);
+      // The same text laid horizontally grows the row past the deck's 2 in; turned, the row is the deck's.
+      expect(flat.rows[0]!).toBeGreaterThan(turned.rows[0]! + 1);
+      expect(turned.rows[0]!).toBeCloseTo((2 * IN * 1920) / 12_192_000, 0);
+    }
+  });
+});
