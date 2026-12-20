@@ -143,3 +143,73 @@ export function niceScale(
   if (!(max > min)) max = min + step;
   return { min: min === 0 ? 0 : min, max, step };
 }
+
+/** N7: the share of the data's span PowerPoint leaves past the data on an automatic value axis. */
+const HEADROOM = 0.05;
+
+/**
+ * N7 (`CHART_LOOK_ON`): the value axis over [lo, hi] as PowerPoint draws an automatic one. Zero is included (as
+ * `niceScale`); 5 % of the span is added past the data at each automatic end away from zero, which is then rounded out
+ * to the smallest 1, 2 or 5 times a power of ten that gives at most `maxSteps` steps (the room the axis has: the
+ * layout's estimate of PowerPoint's label spacing), so data up to 5 on a tall axis shows 0-6 by 1. A percent-stacked
+ * axis (`percent`) runs 0 to 100 (-100 with negative shares) without headroom. A fixed `fixedMin` / `fixedMax` (the
+ * axis's own) is kept, the unit chosen to fit it. Never more than 12 steps; an empty or reversed range is widened.
+ * Calibrated on PowerPoint for the web's pictures of edge-cases#52-#56 and #89: 0-6 by 1, 0-6 by 2, 0-10 by 2, 0-10
+ * by 5, 0-15 by 5, 0-20 by 10, 0-100 % by 20 % and by 50 %.
+ */
+export function autoScale(
+  lo: number,
+  hi: number,
+  o: { fixedMin?: number | undefined; fixedMax?: number | undefined; maxSteps: number; percent?: boolean },
+): { min: number; max: number; step: number } {
+  const fin = (v: number, d: number) => (Number.isFinite(v) ? Math.max(-1e300, Math.min(1e300, v)) : d);
+  let a = fin(lo, 0);
+  let b = fin(hi, 0);
+  if (a > b) [a, b] = [b, a];
+  if (a > 0) a = 0;
+  if (b < 0) b = 0;
+  const fMin = o.fixedMin !== undefined && Number.isFinite(o.fixedMin) ? o.fixedMin : undefined;
+  const fMax = o.fixedMax !== undefined && Number.isFinite(o.fixedMax) ? o.fixedMax : undefined;
+  const room = Math.max(1, Math.min(MAX_STEPS, Math.floor(Number.isNaN(o.maxSteps) ? 5 : o.maxSteps)));
+  if (o.percent) {
+    if (b > 0) b = 100;
+    if (a < 0) a = -100;
+  } else {
+    const pad = (b / 2 - a / 2) * 2 * HEADROOM;
+    if (Number.isFinite(pad)) {
+      if (b > 0) b = Math.min(1e300, b + pad);
+      if (a < 0) a = Math.max(-1e300, a - pad);
+    }
+  }
+  if (fMin !== undefined) a = fMin;
+  if (fMax !== undefined) b = fMax;
+  if (!(b > a)) {
+    const pad = Math.abs(a) > 0 ? Math.abs(a) : 1;
+    if (fMax === undefined || fMin !== undefined) b = a + pad;
+    else a = b - pad;
+  }
+  const span = Math.min(b / 2 - a / 2, 1e300) * 2;
+  // The smallest round unit that fits the room: from a tenth of the span's power of ten upward.
+  const e0 = Math.floor(Math.log10(Number.isFinite(span) && span > 0 ? span : 1)) - 1;
+  const stepsOf = (s: number) =>
+    (fMax ?? Math.ceil(b / s - 1e-9) * s) / s - (fMin ?? Math.floor(a / s + 1e-9) * s) / s;
+  let step = 1;
+  for (let i = 0; i < 12; i++) {
+    const m = round12([1, 2, 5][i % 3]! * 10 ** (e0 + Math.floor(i / 3)));
+    if (!Number.isFinite(m) || m <= 0) break;
+    step = m;
+    if (stepsOf(m) <= room + 1e-9) break;
+  }
+  let min = fMin ?? round12(Math.floor(a / step + 1e-9) * step);
+  let max = fMax ?? round12(Math.ceil(b / step - 1e-9) * step);
+  if (!Number.isFinite(min)) min = a;
+  if (!Number.isFinite(max)) max = b;
+  while ((max - min) / step > MAX_STEPS && Number.isFinite(step * 2)) step *= 2;
+  if (!(max > min)) max = min + step;
+  return { min: min === 0 ? 0 : min, max: max === 0 ? 0 : max, step };
+}
+
+/** `v` to 12 significant digits: a unit or a multiple of one without the binary fraction's tail (0.30000000000000004). */
+function round12(v: number): number {
+  return Number.isFinite(v) && v !== 0 ? Number(v.toPrecision(12)) : v;
+}

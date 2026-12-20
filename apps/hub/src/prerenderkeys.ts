@@ -33,6 +33,7 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
 import {
+  CHART_LOOK_ON,
   EVEN_BENT_OUTLINE_ON,
   GLOW_AROUND_OUTLINE_ON,
   WARP_BOX_ON,
@@ -124,6 +125,11 @@ export type KeysOptions = {
    * off): in the sig while on, as the Boxed look; a slide with such a cell carries the `tableVert` mark. Tests only.
    */
   tableVert?: boolean;
+  /**
+   * N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`, on): in the sig while off; a chart
+   * with axes carries the `chartLook` mark. Injected by tests only.
+   */
+  chartLook?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
@@ -138,6 +144,7 @@ type DrawSwitches = {
   evenOutline?: boolean;
   progressLook?: boolean;
   tableVert?: boolean;
+  chartLook?: boolean;
 };
 
 /**
@@ -159,6 +166,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const evenOutline = wordart && (sw.evenOutline ?? EVEN_BENT_OUTLINE_ON);
   const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = sw.tableVert ?? TABLE_VERT_ON;
+  const chartLook = charts && (sw.chartLook ?? CHART_LOOK_ON);
   if (!charts && !adjWide && !warpOutline && !warpSpacing && !warpBox && !glowOutline && !tableVert)
     return {};
   const pre = slide.prerender;
@@ -175,11 +183,13 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     evenOutline,
     progressLook,
     tableVert,
+    chartLook,
   });
   for (const o of part.objects)
     for (const k of [
       'adjDraw',
       'chartDraw',
+      'chartLook',
       'chartShadow',
       'glowOutline',
       'tableVert',
@@ -376,6 +386,7 @@ export class PrerenderKeys {
       evenOutline: off.evenOutline ?? true,
       progressLook: off.progressLook ?? true,
       tableVert: off.tableVert === true,
+      chartLook: off.chartLook ?? true,
     });
     const sig = createHash('sha256')
       .update(
@@ -416,6 +427,7 @@ export class PrerenderKeys {
     evenOutline?: false;
     progressLook?: false;
     tableVert?: true;
+    chartLook?: false;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -429,6 +441,7 @@ export class PrerenderKeys {
       ...((this.opts.evenOutline ?? EVEN_BENT_OUTLINE_ON) ? {} : { evenOutline: false as const }),
       ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
       ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
+      ...((this.opts.chartLook ?? CHART_LOOK_ON) ? {} : { chartLook: false as const }),
     };
   }
 

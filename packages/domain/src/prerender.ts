@@ -19,7 +19,13 @@ import {
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
-import { EVEN_BENT_OUTLINE_ON, GLOW_AROUND_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
+import {
+  CHART_LOOK_ON,
+  EVEN_BENT_OUTLINE_ON,
+  GLOW_AROUND_OUTLINE_ON,
+  WARP_BOX_ON,
+  WARP_SPACING_ON,
+} from './fx016.ts';
 import { TABLE_VERT_ON } from './tableVert.ts';
 import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
@@ -931,6 +937,12 @@ function outlinedText(o: Record<string, unknown>): boolean {
   return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
 }
 
+/** N7: whether a chart has a group the PowerPoint look lays out otherwise (any but a pie or doughnut). */
+function lookedChart(chart: unknown): boolean {
+  const groups = isObj(chart) && Array.isArray(chart.groups) ? chart.groups : [];
+  return groups.some((g) => isObj(g) && g.kind !== 'pie' && g.kind !== 'doughnut');
+}
+
 /** What the picture draws: the slide's picture under its objects (`slideContent`), and the objects not live. */
 export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] };
 
@@ -957,6 +969,8 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * cast from the outlined letter, so a picture drawn before the fix (or with the switch off) never matches. Judge-40 D
  * (the same): with WordArt on, a warped text with an outline carries `warpStroke: 1` while `opts.evenOutline` (default
  * `EVEN_BENT_OUTLINE_ON`) is on: its outline is stroked at an even width.
+ * N7 (the same): with charts on, a chart shape with a group other than a pie or doughnut carries `chartLook: 1` while
+ * `opts.chartLook` (default `CHART_LOOK_ON`) is on: its bars, axis and legend keys are laid out as PowerPoint does.
  */
 export function drawnPart(
   full: Slide,
@@ -977,6 +991,8 @@ export function drawnPart(
     progressLook?: boolean;
     /** 0.16.0 HD-2: whether a `vert` / `vert270` table cell is drawn turned (default `TABLE_VERT_ON`). */
     tableVert?: boolean;
+    /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`). */
+    chartLook?: boolean;
   } = {},
 ): DrawnPart {
   const c = slideContent(full);
@@ -994,6 +1010,7 @@ export function drawnPart(
   const evenOutline = !flatWarps && (opts.evenOutline ?? EVEN_BENT_OUTLINE_ON);
   const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = opts.tableVert ?? TABLE_VERT_ON;
+  const chartLook = charts && (opts.chartLook ?? CHART_LOOK_ON);
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -1013,6 +1030,8 @@ export function drawnPart(
       out.glowOutline = 1;
     if (evenOutline && o.type === 'text' && o.warp !== undefined && outlinedText(o)) out.warpStroke = 1;
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
+    // N7: a chart laid out as PowerPoint does; off, the layout of before, so the keys differ.
+    if (chartLook && o.type === 'shape' && lookedChart(o.chart)) out.chartLook = 1;
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
       out.chartShadow = 1;
@@ -1088,6 +1107,8 @@ export type PictureInputs = {
   progressLook?: boolean;
   /** 0.16.0 HD-2: whether turned table cells are drawn turned (default `TABLE_VERT_ON`; `drawnPart`). Tests only. */
   tableVert?: boolean;
+  /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`; `drawnPart`). Tests only. */
+  chartLook?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1161,6 +1182,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.evenOutline === undefined ? {} : { evenOutline: inputs.evenOutline }),
     ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
     ...(inputs.tableVert === undefined ? {} : { tableVert: inputs.tableVert }),
+    ...(inputs.chartLook === undefined ? {} : { chartLook: inputs.chartLook }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

@@ -1,4 +1,5 @@
 import { rgbaCss, type ShapeObject } from '@ordo/domain';
+import { CHART_LOOK_ON } from '@ordo/domain/fx016.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { num } from '../clamp.ts';
 import type { Ctx2D } from '../ctx.ts';
@@ -30,6 +31,8 @@ const HOST: ChartHost = {
   dash: DASH_PATTERNS,
   live: chartLive,
   shadow: PROGRESS_LOOK_ON,
+  // N7: the layout as PowerPoint draws it (bar order, axis headroom and unit, line legend keys).
+  look: CHART_LOOK_ON,
   // d/svc 5a (`CHARTS_AHEAD_ON`, warm.ts): the memo only while on (`?charts=inturn` off: 0.15.0's layout per draw).
   layouts: () => (chartsAheadOn() ? LAYOUTS : undefined),
 };

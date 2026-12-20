@@ -36,6 +36,11 @@ export interface ChartHost {
    * chart's marks. Absent or false: not drawn, as 0.15.0.
    */
   readonly shadow?: boolean;
+  /**
+   * N7 (`CHART_LOOK_ON`, `@ordo/domain` fx016.ts): lay charts out as PowerPoint does (`layout.ts` `LayoutOptions`).
+   * Absent or false: 0.16.0's layout.
+   */
+  readonly look?: boolean;
 }
 
 /** Memoised layouts by clamped chart data: the box size, font generation and font strings they were made with. */
@@ -69,10 +74,16 @@ export function chartMarks(
       return hit.marks;
   }
   chartLayoutCount.n++;
-  const marks = layoutChart(d, w, hh, (text, style) => {
-    ctx.font = font(style);
-    return ctx.measureText(text).width;
-  });
+  const marks = layoutChart(
+    d,
+    w,
+    hh,
+    (text, style) => {
+      ctx.font = font(style);
+      return ctx.measureText(text).width;
+    },
+    h.look ? { look: true } : {},
+  );
   memo?.set(d, { w, h: hh, gen: env.generation, fonts, marks });
   return marks;
 }

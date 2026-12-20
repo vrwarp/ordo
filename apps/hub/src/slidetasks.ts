@@ -180,6 +180,8 @@ export type PrerenderKeysTaskInput = {
   progressLook?: false;
   /** 0.16.0 HD-2: true keys turned table cells (`TABLE_VERT_ON` on). Absent: the build's. */
   tableVert?: true;
+  /** N7: false keys a chart laid out as before PowerPoint's look (`CHART_LOOK_ON` off). Absent: the build's. */
+  chartLook?: false;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -230,6 +232,7 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.evenOutline === false ? { evenOutline: false } : {}),
         ...(input.progressLook === false ? { progressLook: false } : {}),
         ...(input.tableVert === true ? { tableVert: true } : {}),
+        ...(input.chartLook === false ? { chartLook: false } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });

@@ -486,7 +486,14 @@ const RECORDED = {
   // and `evenContours`, `pictured` of an evenly outlined affine run, the sliced 'glowOutline' stroke colour) and
   // text/paint.ts (`outline.glow`); gochk-3 changed no digested source. The merges into d/integrate (main's goldens
   // corpus, d/fx) add no other. Recorded on d/integrate.
-  digest: '51936b4b80ce061727e0de38c21d1d7f32378a4edf0d946f4af6970a0ef51554',
+  // 0.16.0 N7 (pixels change for charts with axes, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0
+  // switches): chart/layout.ts lays a chart out as PowerPoint does while the host's `look` is on (chart/index.ts passes
+  // CHART_LOOK_ON, a fix that defaults on; chart/draw.ts hands it to the layout): horizontal bars bottom-up and a
+  // reversed category axis honoured, the automatic value axis by chart/format.ts `autoScale` (5 % headroom, PowerPoint's
+  // major unit), a line sample as a line series' legend key. Off: the marks of before (look-off.fixture.json). Only a
+  // chart with a group other than a pie draws otherwise, and its drawn part carries `chartLook: 1` while the switch is
+  // on (`@ordo/domain` `drawnPart`, hub `sigMarks`), so no picture drawn before the fix is reused for it. Recorded on d/fx.
+  digest: 'd3f825a3619293f1dcea6e266bba43bd51dc826914bc1939eb33cb5139bf0ffe',
 };
 
 /** The source without comments and layout. */
