@@ -85,6 +85,26 @@ async function longPress(page: Page, x: number, y: number, ms = 800): Promise<vo
   await cdp.detach();
 }
 
+/** A finger from `a` to `b`: down, held `holdMs`, moved there in `steps`, lifted. */
+async function touchDrag(
+  page: Page,
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  holdMs: number,
+  steps = 8,
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }] });
+  if (holdMs) await page.waitForTimeout(holdMs);
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps, id: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
 /** The fixture order of service on one slide, as the hub stores it. */
 async function tableDeck(title: string): Promise<{ id: string }> {
   const a = await hubApi(PORT);
@@ -631,6 +651,54 @@ test('touch: a long press on a selected cell opens the table menu', async ({ bro
     await menu.getByRole('menuitem', { name: 'Insert', exact: true }).click();
     await page.getByRole('menuitem', { name: /Row below/ }).click();
     await expect.poll(async () => (await draftTable(page)).rows.length).toBe(original.rows.length + 1);
+  } finally {
+    await context.close();
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 1 (ET2, TABLE_HANDLES_ON) on touch (Chromium touch emulation; not WebKit): a finger held on a row's handle
+ * for the long press and then dragged onto another row's handle moves the row there (as a list's drag handle); a
+ * quick swipe over the handles does nothing (no move, no menu); a tap still opens the handle's menu.
+ */
+test('touch: a long press then a drag on a row handle moves the row; a swipe does nothing', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  try {
+    const p = await tableDeck('Touch reorder');
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const time = await canvasPoint(page, 210, 195);
+    await page.touchscreen.tap(time.x, time.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    const row = (n: number) => page.getByRole('button', { name: `Row ${n}`, exact: true });
+    await expect(row(5)).toBeVisible();
+    const centre = async (n: number) => {
+      const b = (await row(n).boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const order = async () =>
+      (await draftTable(page)).cells.map((c) => c.text).filter((x) => /^\d\d:\d\d$/.test(x ?? ''));
+    const before = await order();
+    expect(before.slice(-2)).toEqual(['10:40', '11:20']);
+    // A quick swipe from Row 5 onto Row 4: nothing moves, no menu.
+    await touchDrag(page, await centre(5), await centre(4), 0);
+    await page.waitForTimeout(400);
+    expect(await order()).toEqual(before);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    // Held, then dragged onto Row 4: the last row moves up one.
+    await touchDrag(page, await centre(5), await centre(4), 450);
+    await expect.poll(order).toEqual([...before.slice(0, -2), '11:20', '10:40']);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    // A tap opens the handle's menu.
+    await page.touchscreen.tap((await centre(2)).x, (await centre(2)).y);
+    await expect(page.getByRole('menuitem', { name: 'Insert below' })).toBeVisible();
   } finally {
     await context.close();
     hub.kill();

@@ -906,8 +906,10 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   and Merge, Unmerge (a merged cell) and Distribute rows/columns (a selection over 2+ rows/columns) only when they
   apply. The rails show column letters and row numbers (A, B, ... AA; 1, 2, ...); a click selects the row or column
   (Shift extends) and opens its menu; they and the edge add buttons show under a finger too, 44 px, outside the table
-  box (touch does not drag to reorder). The section adds Rows and Columns steppers (+ adds at the end, − takes the
-  last away unless a merged cell reaches into it) and "Split cell…" with counts (`splitCellInto`: lines inserted inside
+  box; a finger held on a handle for the long press (300 ms, as a list's drag handle) and then dragged reorders, a
+  quicker swipe does nothing and a tap opens the handle's menu (deepen 1). In a right-to-left table the letters still
+  run A, B, C across the screen, and Insert left / right are as drawn. The section adds Rows and Columns steppers
+  (+ adds at the end, − takes the last away unless a merged cell reaches into it) and "Split cell…" with counts (`splitCellInto`: lines inserted inside
   the cell, its row height and column width shared, crossing cells spanning over them; a merged cell into its own grid
   is Unmerge, into other counts its area is cut into equal bands as PowerPoint's Split Cells does, using the table's
   own lines where a band edge falls on one and drawing a new line through that row or column where not).

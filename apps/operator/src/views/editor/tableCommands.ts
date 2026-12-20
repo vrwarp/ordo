@@ -2,6 +2,7 @@ import { placeCells, TABLE_LIMITS, type TableData } from '@ordo/domain';
 import { canRowCol, deleteSelection, deleteTableLines, type RowColOp } from './actions.ts';
 import { selectObjects } from './editorStore.ts';
 import { canMergeCells, canSplitCell, normalizeRange, type TableRange } from './ops/table.ts';
+import { LONG_PRESS_MS, TOUCH_SLOP } from '../../components/sortableMath.ts';
 
 /*
  * 0.18 ET1 (`TABLE_MENUS_ON`): one model of a table's commands, shared by the floating bar, the right-click menu,
@@ -142,6 +143,16 @@ export function handleBand(a0: number, a1: number, touch: boolean): { start: num
   return { start: (lo + hi) / 2 - TOUCH_PX / 2, size: TOUCH_PX };
 }
 
+/**
+ * A finger on a row's (column's) handle (deepen 1, ET2): within `TOUCH_SLOP` it waits (lifted, it was a tap and the
+ * handle's menu opens); moved past it after the long press (`LONG_PRESS_MS`, as a list's drag handle) it reorders;
+ * moved past it sooner it was a swipe, and does nothing.
+ */
+export function handleTouchDrag(elapsedMs: number, distance: number): 'wait' | 'drag' | 'cancel' {
+  if (!(distance > TOUCH_SLOP)) return 'wait';
+  return elapsedMs >= LONG_PRESS_MS ? 'drag' : 'cancel';
+}
+
 export type HandleEntry =
   | { kind: 'insert'; op: TableInsert['op']; label: string; cell: number; enabled: boolean }
   | { kind: 'delete'; entry: TableDelete }
@@ -152,7 +163,7 @@ export type HandleEntry =
  * and distribute when 2+ are selected. The insert anchors are the first and last row's (column's) cells.
  */
 export function handleCommands(
-  t: Pick<TableData, 'rows' | 'cols' | 'cells'>,
+  t: Pick<TableData, 'rows' | 'cols' | 'cells' | 'rtl'>,
   axis: 'row' | 'col',
   from: number,
   to: number,
@@ -167,6 +178,9 @@ export function handleCommands(
   const slot = (r: number, c: number) => Math.max(0, p.slots[r * p.C + c] ?? 0);
   const first = axis === 'row' ? slot(range.r0, 0) : slot(0, range.c0);
   const last = axis === 'row' ? slot(range.r1, 0) : slot(0, range.c1);
+  // Left and right are as drawn (`rowCol` takes drawn ops): a right-to-left table draws its last column leftmost.
+  const leftCell = axis === 'col' && t.rtl ? last : first;
+  const rightCell = axis === 'col' && t.rtl ? first : last;
   const n = axis === 'row' ? range.r1 - range.r0 + 1 : range.c1 - range.c0 + 1;
   const total = axis === 'row' ? p.R : p.C;
   const out: HandleEntry[] =
@@ -192,15 +206,15 @@ export function handleCommands(
             kind: 'insert',
             op: 'colLeft',
             label: 'Insert left',
-            cell: first,
-            enabled: canRowCol(t, 'colLeft', first),
+            cell: leftCell,
+            enabled: canRowCol(t, 'colLeft', leftCell),
           },
           {
             kind: 'insert',
             op: 'colRight',
             label: 'Insert right',
-            cell: last,
-            enabled: canRowCol(t, 'colRight', last),
+            cell: rightCell,
+            enabled: canRowCol(t, 'colRight', rightCell),
           },
         ];
   out.push({

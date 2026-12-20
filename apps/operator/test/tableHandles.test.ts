@@ -1,7 +1,12 @@
 /** 0.18 ET2: row and column handles (TABLE_HANDLES_ON): letters, numbers and the handle menu model. */
 import { m9Table } from '@ordo/domain/m9.test-util.ts';
 import { describe, expect, it } from 'vitest';
-import { columnLetter, handleBand, handleCommands } from '../src/views/editor/tableCommands.ts';
+import {
+  columnLetter,
+  handleBand,
+  handleCommands,
+  handleTouchDrag,
+} from '../src/views/editor/tableCommands.ts';
 
 describe('handles', () => {
   it('column letters A..Z, AA.. like a spreadsheet', () => {
@@ -34,6 +39,16 @@ describe('handles', () => {
     expect(e.find((x) => x.kind === 'delete')).toMatchObject({
       entry: { label: 'Delete 4 columns', lines: [0, 3], enabled: false },
     });
+  });
+  it("a right-to-left table: Insert left anchors the range's visually leftmost column (the last stored)", () => {
+    const plain = { ...m9Table(), cells: Array.from({ length: 20 }, () => ({})), rtl: true };
+    const e = handleCommands(plain, 'col', 1, 2);
+    const left = e.find((x) => x.kind === 'insert' && x.label === 'Insert left') as { cell: number };
+    const right = e.find((x) => x.kind === 'insert' && x.label === 'Insert right') as { cell: number };
+    // Row 0's cells 1 and 2: stored column 2 is drawn left of column 1.
+    expect([left.cell, right.cell]).toEqual([2, 1]);
+    const ltr = handleCommands({ ...plain, rtl: false }, 'col', 1, 2);
+    expect(ltr.filter((x) => x.kind === 'insert').map((x) => (x as { cell: number }).cell)).toEqual([1, 2]);
   });
   it('a row handle: Insert above/below, Delete row', () => {
     const e = handleCommands(m9Table(), 'row', 4, 4);
@@ -100,6 +115,24 @@ describe('the overlay with handles', async () => {
     ];
     expect(fine.map((m) => [Number(m[1]), Number(m[2])])[0]).toEqual([2, 31]);
   });
+  it('a right-to-left table: the letters run A, B, C, D across the screen (column 0 is drawn on the right)', () => {
+    const rtl = { ...(o as object), table: { ...grid(), rtl: true } } as never;
+    const rtlLayout = { ...(layout as object), colX: [1320, 1140, 720, 300, 0] } as never;
+    const h = renderToStaticMarkup(
+      createElement(TableCanvasOverlay, {
+        o: rtl,
+        layout: rtlLayout,
+        scale: 0.5,
+        handles: true,
+        coarse: false,
+      }),
+    );
+    const cols = [...h.matchAll(/style="left:([\d.]+)px;width:[\d.]+px"[^>]*aria-label="Column ([A-Z])"/g)]
+      .map((m) => [Number(m[1]), m[2]] as const)
+      .sort((x, y) => x[0] - y[0])
+      .map((m) => m[1]);
+    expect(cols).toEqual(['A', 'B', 'C', 'D']);
+  });
   it('the handle menu: Insert left/right, Delete column', () => {
     expect(placeCells((o as { table: never }).table).C).toBe(4);
     const labels = handleMenuEntries(o, 'col', 3, 3).map((e) => ('label' in e ? e.label : ''));
@@ -114,5 +147,15 @@ describe('handleBand', () => {
     expect(handleBand(0, 100, true)).toEqual({ start: 2, size: 96 });
     expect(handleBand(10, 30, true)).toEqual({ start: -2, size: 44 });
     expect(handleBand(30, 10, true)).toEqual({ start: -2, size: 44 });
+  });
+});
+
+describe('handleTouchDrag', () => {
+  it('waits within the slop; past it after the 300 ms long press drags; sooner it is a swipe', () => {
+    expect(handleTouchDrag(0, 0)).toBe('wait');
+    expect(handleTouchDrag(1000, 10)).toBe('wait');
+    expect(handleTouchDrag(299, 11)).toBe('cancel');
+    expect(handleTouchDrag(300, 11)).toBe('drag');
+    expect(handleTouchDrag(Number.NaN, Number.NaN)).toBe('wait');
   });
 });

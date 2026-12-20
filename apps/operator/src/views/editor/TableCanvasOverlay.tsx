@@ -12,7 +12,13 @@ import {
   resizeTableRow,
   rowCol,
 } from './actions.ts';
-import { columnLetter, handleBand, handleCommands, runTableDelete } from './tableCommands.ts';
+import {
+  columnLetter,
+  handleBand,
+  handleCommands,
+  handleTouchDrag,
+  runTableDelete,
+} from './tableCommands.ts';
 import { buildTableRailContextMenu } from './editorContextMenu.ts';
 import { selectCell, selectCellRange } from './editorStore.ts';
 import { canMoveCol, canMoveRow, normalizeRange, type TableRange } from './ops/table.ts';
@@ -29,10 +35,13 @@ type ReorderDrag = {
   to: number;
   startClient: number;
   moved: boolean;
-  /** 0.18 ET2: the handle pressed (its menu opens there on a click), Shift held, a finger (no reorder). */
+  /** 0.18 ET2: the handle pressed (its menu opens there on a click), Shift held, a finger. */
   anchor?: { x: number; y: number };
   shift?: boolean;
   touch?: boolean;
+  /** Deepen 1: a finger's press point and time (`handleTouchDrag`); `swiped`: it moved before the long press. */
+  press?: { x: number; y: number; at: number };
+  swiped?: boolean;
 };
 
 /** 0.18 ET2 (`TABLE_HANDLES_ON`): a handle's menu (handleCommands) as context-menu entries. */
@@ -151,7 +160,19 @@ export function TableCanvasOverlay({
   useEffect(() => {
     if (!reorderDrag) return;
     const onMove = (e: PointerEvent) => {
-      if (reorderDrag.touch) return;
+      if (reorderDrag.touch && !reorderDrag.moved) {
+        // A finger reorders only after the long press (a list's drag handle); moved sooner it was a swipe.
+        if (reorderDrag.swiped || !reorderDrag.press) return;
+        const how = handleTouchDrag(
+          performance.now() - reorderDrag.press.at,
+          Math.hypot(e.clientX - reorderDrag.press.x, e.clientY - reorderDrag.press.y),
+        );
+        if (how === 'wait') return;
+        if (how === 'cancel') {
+          setReorderDrag((cur) => (cur ? { ...cur, swiped: true } : cur));
+          return;
+        }
+      }
       const dist =
         reorderDrag.axis === 'col'
           ? Math.abs(e.clientX - reorderDrag.startClient)
@@ -185,6 +206,10 @@ export function TableCanvasOverlay({
       }
     };
     const onUp = () => {
+      if (reorderDrag.swiped) {
+        setReorderDrag(null);
+        return;
+      }
       if (reorderDrag.moved && reorderDrag.to !== reorderDrag.from) {
         if (reorderDrag.axis === 'col') moveTableCol(o.id, reorderDrag.from, reorderDrag.to);
         else moveTableRow(o.id, reorderDrag.from, reorderDrag.to);
@@ -253,6 +278,8 @@ export function TableCanvasOverlay({
   const widthPx = bw * scale;
   const heightPx = bh * scale;
   const colIndices = Array.from({ length: C }, (_, i) => i);
+  // Deepen 1: the letters run A, B, C... across the screen; a right-to-left table draws column 0 on the right.
+  const letter = (c: number) => columnLetter(t.rtl ? C - 1 - c : c);
   const rowIndices = Array.from({ length: R }, (_, i) => i);
 
   return (
@@ -280,7 +307,7 @@ export function TableCanvasOverlay({
             type="button"
             className={`tbl-grip-rail tbl-grip-col${active ? ' active' : ''}${handles ? ' tbl-handle' : ''}${handles && coarse ? ' coarse' : ''}`}
             style={{ left: band.start, width: band.size }}
-            aria-label={handles ? `Column ${columnLetter(c)}` : `Select or reorder column ${c + 1}`}
+            aria-label={handles ? `Column ${letter(c)}` : `Select or reorder column ${c + 1}`}
             title={canDrag ? `Click to select column ${c + 1}, drag to reorder` : `Select column ${c + 1}`}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
@@ -296,6 +323,7 @@ export function TableCanvasOverlay({
                 anchor: { x: r.left, y: r.bottom },
                 shift: e.shiftKey,
                 touch: e.pointerType === 'touch',
+                press: { x: e.clientX, y: e.clientY, at: performance.now() },
               });
             }}
             onContextMenu={(e) => {
@@ -310,7 +338,7 @@ export function TableCanvasOverlay({
             }}
           >
             <span className="tbl-grip-dots" aria-hidden="true">
-              {handles ? columnLetter(c) : '⠿'}
+              {handles ? letter(c) : '⠿'}
             </span>
           </button>
         );
@@ -351,6 +379,7 @@ export function TableCanvasOverlay({
                 anchor: { x: b.right, y: b.top },
                 shift: e.shiftKey,
                 touch: e.pointerType === 'touch',
+                press: { x: e.clientX, y: e.clientY, at: performance.now() },
               });
             }}
             onContextMenu={(e) => {
