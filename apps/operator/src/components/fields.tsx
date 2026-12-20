@@ -249,7 +249,7 @@ export function SliderNumberField(props: {
         value={Math.max(lo, Math.min(hi, Number.isFinite(shown) ? shown : lo))}
         disabled={props.disabled}
         aria-label={name}
-        style={{ flex: 1, minWidth: 0, minHeight: 28 }}
+        style={{ flex: 1, minWidth: 0 }}
         onPointerDown={() => props.onDragStart?.()}
         onKeyDown={end}
         onChange={(e) => {

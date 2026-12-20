@@ -800,6 +800,8 @@
 }
 .slider-num input[type="range"] {
   min-width: 60px;
+  /* 28 px under a mouse; 44 px on a coarse pointer (below). Not inline: an inline height would win over both. */
+  min-height: 28px;
 }
 @media (pointer: coarse) {
   .fold-head {
