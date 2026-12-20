@@ -37,14 +37,17 @@ const FONTS = [
   { family: 'IPAGothic', path: '/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf' },
 ];
 
-async function loadEsbuild(): Promise<typeof import('esbuild')> {
+type Esbuild = {
+  build(o: Record<string, unknown>): Promise<{ outputFiles: { text: string }[] }>;
+};
+/** esbuild is no dependency of the repository's root; vite is the output's, and depends on it. */
+async function loadEsbuild(): Promise<Esbuild> {
+  const name = 'esbuild';
   try {
-    return await import('esbuild');
+    return (await import(name)) as Esbuild;
   } catch {
     const fromOutput = createRequire(join(root, 'apps/output/package.json'));
-    return (await import(
-      createRequire(fromOutput.resolve('vite')).resolve('esbuild')
-    )) as typeof import('esbuild');
+    return (await import(createRequire(fromOutput.resolve('vite')).resolve(name))) as Esbuild;
   }
 }
 

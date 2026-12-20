@@ -10,7 +10,7 @@ import { allPairs } from './pairs.ts';
  * behaviour). The harness judges nothing: the expectations and flags are notes for the judges.
  */
 
-export const HOSTS = ['output', 'editor', 'thumbnail', 'prepared'] as const;
+export const HOSTS = ['output', 'editor', 'editor-2x', 'thumbnail', 'prepared'] as const;
 export type Host = (typeof HOSTS)[number];
 
 export type Case = { id: string; factors: Levels; object: TextObject; expectation: string[]; hosts: Host[] };
@@ -23,11 +23,11 @@ const BEND = {
   circle: 'textCircle',
   affine: 'textSlantUp',
 } as const;
-const FONT = {
+const FONT: Record<'sans' | 'serif' | 'cjk', Partial<TextStyle>> = {
   sans: { fontFamily: 'Liberation Sans' },
   serif: { fontFamily: 'Liberation Serif' },
   cjk: { fontFamily: 'Liberation Sans', fallbackFonts: ['IPAGothic'] },
-} as const;
+};
 const TEXT = { sans: 'WordArt Ag', serif: 'WordArt Ag', cjk: '神の愛 Ag' } as const;
 const MORE = ['Bent line two', 'Third'];
 const rgba = (r: number, g: number, b: number, a = 1) => ({ r, g, b, a });

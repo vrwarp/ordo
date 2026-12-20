@@ -25,6 +25,10 @@ export const FACTOR_NAMES = Object.keys(FACTORS) as Factor[];
 /** Factors that are not drawable in 0.15.0 and why (run.json). */
 export const NOT_DRAWABLE = {
   reflection: 'not drawable for text: TextStyle has no reflection field',
+  'vertical x bend':
+    'excluded: the product does not draw vertical text bent. The glyph painters are exclusive and the warp painter ' +
+    'wins (text/paint.ts glyphPainterFor), so a warped object with upright writing is drawn bent and horizontal: ' +
+    'its vertical setting is ignored, not combined',
 } as const;
 
 /**
