@@ -404,7 +404,10 @@ const RECORDED = {
   // look's box by device scale (at most four), so a draw at another scale first never sets a later draw's box. Only
   // under WARP_BOX_ON (off: no painter has the box hook); a picture is drawn at one scale, so its pixels are those of a
   // fresh draw at that scale either way.
-  digest: 'a10a4b51e88a72e4e82c0928ccd58a396e6467db609e3ee1b2b051c4122527cb',
+  // 0.16.0 deepen 1 of ed1, EP-4 (same pixels, PRERENDER_VERSION unchanged): units.ts makeUnit lets go of the
+  // unit's canvas once its bitmap is taken, whether the cache keeps the unit or refuses it (behind
+  // RELEASE_CANVASES_ON; off, no width is written). The canvas is never read again after the transfer.
+  digest: 'b1ff84886ff03c5faca66bc62c3d059ff704f9790a877d1e1a73e53314824ae8',
 };
 
 /** The source without comments and layout. */

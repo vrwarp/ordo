@@ -13,7 +13,10 @@ import { slideOf, squares } from './frame.test-util.ts';
 import { RecPath } from './geom/path2d.test-util.ts';
 import { renderSlideThumbnail } from './raster.ts';
 import { traceCtx } from './trace.test-util.ts';
-import { clearUnits, unitCache } from './units.ts';
+import type { ShapeObject, Slide } from '@ordo/domain';
+import { clearUnits, makeUnit, slideUnits, unitCache, unitReady } from './units.ts';
+import { clampSlide } from './clamp.ts';
+import { drawableContent } from './content.ts';
 
 /*
  * ed1 EP-4 (`RELEASE_CANVASES_ON`): a scratch or intermediate canvas the renderer lets go of is set to width 0, so
@@ -151,5 +154,66 @@ describe('thumbnails (EP-4)', () => {
       canvas: own as unknown as OffscreenCanvas,
     });
     expect(own.widths).toEqual([]);
+  });
+});
+
+const objectsOf = (s: Slide) => drawableContent(clampSlide(s)).objects;
+
+describe('units (EP-4)', () => {
+  /** Twelve many-point shapes: over the slide's draw budget, so each is a unit of its own. */
+  function busy(): Slide {
+    const zigzag = (points: number) => {
+      let d = 'M 1000 1000';
+      for (let k = 1; k < points; k++) {
+        const a = (k / points) * Math.PI * 2 * 37;
+        const r = k % 2 ? 1000 : 50;
+        d += ` L ${(1000 + r * Math.cos(a)).toFixed(1)} ${(1000 + r * Math.sin(a)).toFixed(1)}`;
+      }
+      return `${d} Z`;
+    };
+    return {
+      id: 'busy',
+      objects: Array.from(
+        { length: 12 },
+        (_, i): ShapeObject => ({
+          id: `z${i}`,
+          type: 'shape',
+          shape: 'rect',
+          box: { x: 50 + (i % 4) * 400 + i, y: 50 + Math.floor(i / 4) * 250, w: 700, h: 500, rotation: 0 },
+          fill: { r: i, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          radius: 0,
+          geom: { paths: [{ d: zigzag(400), w: 2000, h: 2000 }] },
+        }),
+      ),
+    } as Slide;
+  }
+  it('a unit made but refused by the cache: its canvas released, nothing kept; kept: its canvas released too', async () => {
+    vi.stubGlobal('OffscreenCanvas', Canvas);
+    setCanvasRelease(true);
+    const [u, v] = slideUnits(objectsOf(busy()), 1);
+    expect(u && v).toBeTruthy();
+    const set = vi.spyOn(unitCache, 'set').mockReturnValueOnce(false);
+    const made0 = Canvas.made.length;
+    expect(await makeUnit(u!, runner())).toBeUndefined();
+    expect(unitReady(u!)).toBeUndefined();
+    const mine = Canvas.made.slice(made0);
+    expect(mine.length).toBeGreaterThan(0);
+    // Every canvas this unit made is let go of: the scratch with its last band, the unit's own when refused.
+    expect(mine.filter((c) => !c.widths.includes(0))).toEqual([]);
+    set.mockRestore();
+    // Kept: the bitmap was taken from the canvas, which is let go of as well; the picture stays cached.
+    const made1 = Canvas.made.length;
+    expect(await makeUnit(v!, runner())).toBeDefined();
+    expect(unitReady(v!)).toBeDefined();
+    expect(Canvas.made.slice(made1).filter((c) => !c.widths.includes(0))).toEqual([]);
+  });
+  it('off: a refused unit writes no canvas width', async () => {
+    vi.stubGlobal('OffscreenCanvas', Canvas);
+    setCanvasRelease(false);
+    const [u] = slideUnits(objectsOf(busy()), 1);
+    vi.spyOn(unitCache, 'set').mockReturnValueOnce(false);
+    expect(await makeUnit(u!, runner())).toBeUndefined();
+    expect(released()).toHaveLength(0);
   });
 });
