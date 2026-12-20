@@ -59,6 +59,11 @@ export interface ObjectSection {
   readonly group?: SectionGroup | 'frame' | 'quick';
   /** ed1 EO-2: the non-default values inside it, in words, for its group's header ("Shadow", "Glow 18 px"). */
   readonly summary?: (o: SlideObject) => readonly string[];
+  /**
+   * ed1 EO-2: the stored path the whole section writes (`data-field` on its anchor in the options panel), for a
+   * section whose own controls are not tagged one by one (a table's cells, a chart's data: track ed2's).
+   */
+  readonly home?: string;
 }
 
 /** ed1 EO-2: the four foldable groups of the options panel, in order. */
@@ -97,6 +102,7 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     replaces: ['shape'],
     Component: TableSection,
     group: 'content',
+    home: 'table',
   },
   // Track K (design-editor-tools §3.6): a chart's type, elements, title and data in place of the shape fields.
   {
@@ -107,6 +113,7 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     when: (t) => t.charts,
     Component: ChartSection,
     group: 'content',
+    home: 'chart',
   },
   // Track E (design-editor-tools §3.3): Effects after Picture and after Shape, with EFFECTS_EDIT_ON.
   {

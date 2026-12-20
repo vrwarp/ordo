@@ -1,3 +1,4 @@
+import { useFieldTag } from '../../components/fieldTag.ts';
 import type { ImageObject, ShapeObject, SlideObject, Theme } from '@ordo/domain';
 import { PRESET_GEOMS, pathData, presetGeometry } from '@ordo/renderer/geom/index.ts';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -659,8 +660,9 @@ export function ShapeGeometryEditor(props: {
   const custom = !preset && (o.geom?.paths?.length || o.geom?.ref);
   const name = custom ? 'Freeform' : shapeLabel(currentTile(o) ?? o.shape);
   const words = preset && WITH_TEXT.has(preset) && objects ? calloutWords(objects, o) : undefined;
+  const tag = useFieldTag();
   return (
-    <div className="col shp-geom" style={{ gap: 6 }} data-shape-geom-edit>
+    <div className="col shp-geom" style={{ gap: 6 }} data-shape-geom-edit data-field={tag('geom')}>
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <span className="grow" data-shape-name>
           {name}
@@ -696,7 +698,12 @@ export function ShapeGeometryEditor(props: {
         </div>
       )}
       {words && (
-        <div className="row small" style={{ gap: 8, alignItems: 'center' }} data-callout-words>
+        <div
+          className="row small"
+          style={{ gap: 8, alignItems: 'center' }}
+          data-callout-words
+          data-action={tag('select-callout-words')}
+        >
           <span className="grow muted">Words are a separate text box</span>
           <button type="button" className="small" onClick={() => selectObject(words.id)}>
             Select
@@ -714,11 +721,13 @@ export function FlipButtons(props: {
   set: (fn: (x: SlideObject) => SlideObject) => void;
 }) {
   const { o } = props;
+  const tag = useFieldTag();
   if ((o.type !== 'shape' && o.type !== 'image') || !canFlip(o)) return null;
   return (
     <div className="row wrap shp-flips" role="group" aria-label="Flip" data-arrange-flip>
       <button
         type="button"
+        data-field={tag('flipH')}
         className={o.flipH ? 'small on' : 'small'}
         aria-pressed={!!o.flipH}
         disabled={props.disabled}
@@ -728,6 +737,7 @@ export function FlipButtons(props: {
       </button>
       <button
         type="button"
+        data-field={tag('flipV')}
         className={o.flipV ? 'small on' : 'small'}
         aria-pressed={!!o.flipV}
         disabled={props.disabled}

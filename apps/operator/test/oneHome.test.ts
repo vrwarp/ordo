@@ -1,18 +1,28 @@
 /**
  * ed1 EO-2 (`OPTIONS_PANEL_ON`): one home per setting. The panel rendered for each kind with every ed1 switch on
- * and every group open: each control names the stored path it writes (`data-field`), and no path appears twice;
- * the text box's Line spacing is in Content, visible without opening anything.
+ * and every group open: each control names the stored path it writes (`data-field`, on the control or on the
+ * element that holds it), and no path appears twice; the text box's Line spacing is in Content, visible without
+ * opening anything.
+ *
+ * Complete: every control (input, select, textarea, button) is inside a `data-field` home or a `data-action`
+ * (a one-shot command that computes a new value from a rule or a preset and shows no stored value: a group
+ * header, Align to slide, a screen placement preset, Reset crop, Replace…). Derived views keep their own name:
+ * the Bold toggle is `style.bold` (weight 400/700) beside Advanced's exact `style.fontWeight` (spec EO-2b keeps
+ * both). A table's and a chart's insides (track ed2's) are one home each (`table`, `chart`).
  */
 import { Presentation, type SlideObject } from '@ordo/domain';
 import { m9Table } from '@ordo/domain/m9.test-util.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_THEME } from '@ordo/domain';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { useLibrary } from '../src/state/library.ts';
 import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
 import { ALL_OPTIONS_ON } from '../src/views/editor/editorOptions.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
+import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
+import { newWordArt } from '../src/views/editor/ops/insert.ts';
 import { GROUP_ORDER } from '../src/views/editor/objectSections.ts';
 import { resetPanelFolds, setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
 
@@ -62,6 +72,25 @@ const OBJECTS: SlideObject[] = [
     radius: 0,
     table: m9Table(),
   } as SlideObject,
+  {
+    id: 'clip',
+    type: 'image',
+    box: B,
+    mediaId: 'm1',
+    fit: 'contain',
+    opacity: 1,
+    radius: 0,
+    play: { mediaId: 'v1', start: 'auto', loop: false, onEnd: 'hold' },
+  } as SlideObject,
+  {
+    ...newWordArt(
+      DEFAULT_THEME,
+      'both',
+      { cx: 960, cy: 540 },
+      { kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } },
+    ),
+    id: 'wordart',
+  } as SlideObject,
 ];
 const deck = Presentation.parse({
   id: 'deck',
@@ -87,8 +116,31 @@ const panel = (o: SlideObject) =>
     ),
   );
 const fields = (h: string) => [...h.matchAll(/data-field="([^"]+)"/g)].map((m) => m[1]!);
+const VOID = new Set(['input', 'img', 'br', 'hr', 'col', 'source', 'wbr']);
+/** Each control of the markup with no `data-field` or `data-action` on it or on an element holding it. */
+function homeless(h: string): string[] {
+  const out: string[] = [];
+  const stack: { tag: string; home: boolean }[] = [];
+  for (const m of h.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"]|"[^"]*")*?)(\/?)>/g)) {
+    const [, close, tag, attrs, selfClose] = m as unknown as [string, string, string, string, string];
+    if (close) {
+      const at = stack.map((x) => x.tag).lastIndexOf(tag);
+      if (at >= 0) stack.length = at;
+      continue;
+    }
+    const home = /data-(field|action)="/.test(attrs);
+    if (/^(input|select|textarea|button)$/.test(tag) && !home && !stack.some((x) => x.home)) {
+      const name = /aria-label="([^"]*)"/.exec(attrs)?.[1] ?? /title="([^"]*)"/.exec(attrs)?.[1];
+      const next = h.slice(m.index! + m[0].length, m.index! + m[0].length + 80).replace(/<[^>]+>/g, '');
+      out.push(`${tag} ${name ?? next.slice(0, 24)}`);
+    }
+    if (!VOID.has(tag) && !selfClose) stack.push({ tag, home });
+  }
+  return out;
+}
 
 describe('one home per setting (EO-2)', () => {
+  beforeAll(() => preloadEditorParts());
   beforeEach(() => {
     openPresentation(deck);
     seed(useEditor, { draft: useEditor.getState().draft!, slideId: 'sl', objectId: undefined });
@@ -109,8 +161,12 @@ describe('one home per setting (EO-2)', () => {
       // Server rendering reads a store's initial state: seed the open groups there too.
       Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
       const f = fields(panel(o));
-      const dup = f.filter((x, i) => f.indexOf(x) !== i);
+      // A home is one place: the same path on neighbouring controls (a − / + pair) is one home.
+      const runs = f.filter((x, i) => x !== f[i - 1]);
+      const dup = runs.filter((x, i) => runs.indexOf(x) !== i);
       expect(dup, o.id).toEqual([]);
+      // Complete: no control outside a home or an action.
+      expect(homeless(panel(o)), o.id).toEqual([]);
       // Every group open: more than the quick row is seen.
       expect(f.length, o.id).toBeGreaterThan(o.id === 'table' ? 0 : 2);
     }

@@ -1,5 +1,6 @@
 import { type Box, nearColor, type SlideObject, type TextStyle } from '@ordo/domain';
 import { useState } from 'react';
+import { useFieldTag } from '../../components/fieldTag.ts';
 import { ColorPill } from '../../components/ColorPicker.tsx';
 import { NumberField, Select } from '../../components/fields.tsx';
 import { TextStyleEditor } from '../../components/TextStyleEditor.tsx';
@@ -208,6 +209,7 @@ function ThemeResetButton({
       type="button"
       className="small ghost"
       data-theme-reset={group}
+      data-action="reset-to-theme"
       disabled={ctx.liveLocked}
       onClick={() => {
         const theme = themeOf(ctx.draft, themes);
@@ -278,6 +280,7 @@ function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionCont
     (l) => l.kind === 'stream' || (l.clearColor.g > 200 && l.clearColor.r < 60 && l.clearColor.b < 60),
   );
   const keyClash = keyLooks.some((l) => nearColor(o.style.color, l.clearColor));
+  const tag = useFieldTag();
   return (
     <>
       <UnifiedTypography
@@ -302,6 +305,7 @@ function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionCont
           disabled={readOnly}
           id="ordo-text-editor"
           aria-label="Text"
+          data-field={tag('text')}
           onSelect={(e) => {
             const el = e.currentTarget;
             const start = el.selectionStart;
@@ -422,8 +426,9 @@ function useSelectionPlacement({ o, liveLocked, slide, draft }: ObjectSectionCon
 function PlacementSection(ctx: ObjectSectionContext) {
   const { readOnly } = ctx;
   const { area, bounds, place } = useSelectionPlacement(ctx);
+  const tag = useFieldTag();
   return (
-    <div className="col" style={{ gap: 6 }}>
+    <div className="col" style={{ gap: 6 }} data-action={tag('screen-placement')}>
       <span
         className="small bold"
         style={{ letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--fg2)' }}
@@ -486,12 +491,18 @@ function BoxSection(ctx: ObjectSectionContext) {
   const shapes = useEditorTools().shapes;
   const options = useEditorOptions();
   const { area, place } = useSelectionPlacement(ctx);
+  const tag = useFieldTag();
   return (
     <section>
       <h4>
         Position and size{marks.has('box') && <span className="override-mark"> ● overrides theme</span>}
       </h4>
-      <div className="ed-align-bar" role="group" aria-label="Align to slide">
+      <div
+        className="ed-align-bar"
+        role="group"
+        aria-label="Align to slide"
+        data-action={tag('align-to-slide')}
+      >
         {ALIGNS.map(([k, title, icon]) => (
           <button
             key={k}
@@ -645,13 +656,14 @@ function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext
   const radiusHere = !opts.panel;
   const media = useLibrary((s) => s.data.media);
   const [picking, setPicking] = useState(false);
+  const tag = useFieldTag();
   // A picture cut to a geometry (design/27 §3.1 `ImageObject.mask`: a preset, freeform paths or a geometry
   // file) ignores its corner radius, which stays only for an older build.
   const masked = !!(o.mask?.preset || o.mask?.paths?.length || o.mask?.ref);
   return (
     <fieldset className="col" disabled={readOnly} style={SECTION}>
       <h4>{o.play ? 'Poster' : 'Image'}</h4>
-      <div className="row">
+      <div className="row" data-field={tag('mediaId')}>
         <span className="grow ellipsis small">
           {media.find((m) => m.id === o.mediaId)?.name ?? 'Missing media'}
         </span>
@@ -664,6 +676,7 @@ function PictureSection({ o: obj, readOnly, set, slideId }: ObjectSectionContext
         value={o.fit}
         options={['contain', 'cover', 'stretch'] as const}
         disabled={readOnly}
+        field={tag('fit')}
         onChange={(fit) => set((x) => ({ ...x, fit }) as SlideObject)}
       />
       {radiusHere && !masked && sliders && (
@@ -743,6 +756,7 @@ function ShapeSection({
   // Track S: the geometry is editable (Change shape, Adjust) instead of read-only (§3.2).
   const shapes = useEditorTools().shapes;
   const sliders = useEditorOptions().sliders;
+  const tag = useFieldTag();
   return (
     <fieldset className="col" disabled={readOnly} style={{ ...SECTION, gap: 10 }}>
       {part === 'all' && <h4>Shape</h4>}
@@ -843,6 +857,7 @@ function ShapeSection({
           sliderMax={200}
           disabled={readOnly}
           undoKey={`shape:${o.id}:radius`}
+          field={tag('radius')}
           write={(radius, key) => set((x) => ({ ...x, radius }) as SlideObject, key)}
         />
       )}
@@ -896,7 +911,7 @@ export const BUILTIN_SECTIONS: readonly ObjectSection[] = [
     summary: textLookSummary,
   },
   { id: 'picture', order: O.picture, applies: isImage, Component: PictureSection, group: 'content' },
-  { id: 'video', order: O.video, applies: isImage, Component: VideoSection, group: 'content' },
+  { id: 'video', order: O.video, applies: isImage, Component: VideoSection, group: 'content', home: 'play' },
   { id: 'slideOps', order: O.slideOps, applies: any, Component: SlideOpsSection, group: 'advanced' },
   { id: 'shape', order: O.shape, applies: isShape, Component: ShapeSection, group: 'content' },
 ];

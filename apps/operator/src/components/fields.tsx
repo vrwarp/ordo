@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icons.tsx';
+import { useFieldTag } from './fieldTag.ts';
 import { useCoarsePointer } from './pointer.ts';
 import { usePopupOf } from './popupOf.ts';
 
@@ -125,6 +126,8 @@ export function NumberField(props: {
   stepper?: boolean;
   /** The input's accessible name (ed1 EO-1: the number half of a SliderNumberField); absent, none. */
   ariaLabel?: string;
+  /** ed1 EO-2: the stored path the field writes (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   const [text, setText] = useState(String(props.value));
   useEffect(() => setText(String(round(props.value))), [props.value]);
@@ -153,6 +156,7 @@ export function NumberField(props: {
     <span
       className={props.stepper ? 'num-field row has-stepper' : 'row'}
       style={{ gap: props.stepper ? 3 : 4 }}
+      data-field={props.field}
     >
       {props.stepper && (
         <button
@@ -337,6 +341,7 @@ function DesktopSelect<T extends string>({
   style,
   ariaLabel,
   className,
+  field,
 }: {
   value: T;
   options: readonly { value: T; label: string }[];
@@ -345,6 +350,7 @@ function DesktopSelect<T extends string>({
   style?: CSSProperties;
   ariaLabel?: string;
   className?: string;
+  field?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [focusIdx, setFocusIdx] = useState(0);
@@ -497,6 +503,7 @@ function DesktopSelect<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
+        data-field={field}
         disabled={disabled}
         className={`select-trigger${open ? ' open' : ''}${className ? ` ${className}` : ''}`}
         style={style}
@@ -524,6 +531,8 @@ export function Select<T extends string>(props: {
   className?: string;
   /** Force native `<select>` (e.g. when tests or coarse pointers expect native pickers). */
   native?: boolean;
+  /** ed1 EO-2: the stored path the select writes (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   const coarse = useCoarsePointer();
   const opts = useMemo(
@@ -540,6 +549,7 @@ export function Select<T extends string>(props: {
         disabled={props.disabled}
         style={props.style}
         aria-label={props.ariaLabel}
+        data-field={props.field}
         className={props.className}
         onChange={(e) => props.onChange(e.target.value as T)}
       >
@@ -558,6 +568,7 @@ export function Select<T extends string>(props: {
         style={props.style}
         ariaLabel={props.ariaLabel ?? (typeof props.label === 'string' ? props.label : undefined)}
         className={props.className}
+        field={props.field}
       />
     );
   return props.label ? <Field label={props.label}>{el}</Field> : el;
@@ -812,15 +823,17 @@ export function BoxEditor(props: {
 }) {
   const b = props.value;
   const set = (patch: Partial<Box>) => props.onChange({ ...b, ...patch });
+  const tag = useFieldTag();
   return (
     <div className="ed-box-grid">
-      <NumberField label="X" value={b.x} onChange={(x) => set({ x })} />
-      <NumberField label="Y" value={b.y} onChange={(y) => set({ y })} />
-      <NumberField label="W" value={b.w} min={1} onChange={(w) => set({ w })} />
-      <NumberField label="H" value={b.h} min={1} onChange={(h) => set({ h })} />
+      <NumberField label="X" value={b.x} field={tag('box.x')} onChange={(x) => set({ x })} />
+      <NumberField label="Y" value={b.y} field={tag('box.y')} onChange={(y) => set({ y })} />
+      <NumberField label="W" value={b.w} min={1} field={tag('box.w')} onChange={(w) => set({ w })} />
+      <NumberField label="H" value={b.h} min={1} field={tag('box.h')} onChange={(h) => set({ h })} />
       {props.rotation !== false && props.rotationSlider}
       {props.rotation !== false && !props.rotationSlider && (
         <NumberField
+          field={tag('box.rotation')}
           label="Rotation"
           value={b.rotation ?? 0}
           onChange={(rotation) => set({ rotation })}

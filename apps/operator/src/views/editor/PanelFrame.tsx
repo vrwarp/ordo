@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
+import { FieldTagContext } from '../../components/fieldTag.ts';
 import {
   GROUP_LABEL,
   GROUP_ORDER,
@@ -20,7 +21,7 @@ import { foldDefault, setFoldOpen, useFoldState, usePanelFolds } from './panelFo
 
 function Section({ s, ctx }: { s: ObjectSection; ctx: ObjectSectionContext }) {
   return (
-    <div className="ed-section-anchor" data-ed-section={s.id}>
+    <div className="ed-section-anchor" data-ed-section={s.id} data-field={s.home}>
       <s.Component {...ctx} />
     </div>
   );
@@ -46,6 +47,7 @@ export function FoldGroup(props: {
       <button
         type="button"
         className="fold-head"
+        data-action="fold"
         aria-expanded={open}
         onClick={() => setFoldOpen(id, group, !open)}
       >
@@ -73,24 +75,26 @@ export function GroupedPanel(props: {
     GROUP_ORDER.map((g) => [g, groupSummary(groups[g], ctx.o)] as const),
   ) as Record<SectionGroup, string[]>;
   return (
-    <div className="col options-panel" style={{ gap: 8 }} data-options-panel>
-      {groups.frame.map((s) => (
-        <Section key={s.id} s={s} ctx={ctx} />
-      ))}
-      {groups.quick.length > 0 && (
-        <div className="quick-row col" data-quick-row>
-          {groups.quick.map((s) => (
-            <Section key={s.id} s={s} ctx={ctx} />
-          ))}
-        </div>
-      )}
-      {GROUP_ORDER.filter((g) => groups[g].length > 0).map((g) => (
-        <FoldGroup key={g} id={ctx.o.id} group={g} summary={summaries[g]} action={props.actionFor?.(g)}>
-          {groups[g].map((s) => (
-            <Section key={s.id} s={s} ctx={ctx} />
-          ))}
-        </FoldGroup>
-      ))}
-    </div>
+    <FieldTagContext.Provider value={true}>
+      <div className="col options-panel" style={{ gap: 8 }} data-options-panel>
+        {groups.frame.map((s) => (
+          <Section key={s.id} s={s} ctx={ctx} />
+        ))}
+        {groups.quick.length > 0 && (
+          <div className="quick-row col" data-quick-row>
+            {groups.quick.map((s) => (
+              <Section key={s.id} s={s} ctx={ctx} />
+            ))}
+          </div>
+        )}
+        {GROUP_ORDER.filter((g) => groups[g].length > 0).map((g) => (
+          <FoldGroup key={g} id={ctx.o.id} group={g} summary={summaries[g]} action={props.actionFor?.(g)}>
+            {groups[g].map((s) => (
+              <Section key={s.id} s={s} ctx={ctx} />
+            ))}
+          </FoldGroup>
+        ))}
+      </div>
+    </FieldTagContext.Provider>
   );
 }

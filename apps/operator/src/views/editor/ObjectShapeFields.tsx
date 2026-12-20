@@ -1,3 +1,4 @@
+import { useFieldTag } from '../../components/fieldTag.ts';
 import type { ArrowEnd, Gradient, LineDash, Rgba, Shadow, ShapeObject, SlideObject } from '@ordo/domain';
 import {
   BUILTIN_COUNT,
@@ -366,12 +367,14 @@ const SHAPES = ['rect', 'ellipse', 'line'] as const;
 /** The legacy shape picker, or the stored PowerPoint geometry, read-only (design/27 §11). */
 export function ShapeGeometryField({ o, disabled, set }: Props) {
   const info = geomInfo(o);
+  const tag = useFieldTag();
   if (!info)
     return (
       <Select
         label="Shape"
         value={o.shape}
         options={SHAPES}
+        field={tag('shape')}
         disabled={disabled}
         onChange={(shape) => patch(set, (s) => ({ ...s, shape }))}
       />
@@ -418,6 +421,7 @@ export function ShapeGeometryField({ o, disabled, set }: Props) {
  */
 export function ShapeFillFields({ o, disabled, set }: Props) {
   const kind = fillKind(o);
+  const tag = useFieldTag();
   const paintVal: PaintValue = o.gradient
     ? { kind: 'gradient', gradient: o.gradient }
     : o.fill
@@ -442,7 +446,12 @@ export function ShapeFillFields({ o, disabled, set }: Props) {
   };
 
   return (
-    <div className="prop-line" data-fill-kind={kind} data-gradient={o.gradient?.kind}>
+    <div
+      className="prop-line"
+      data-fill-kind={kind}
+      data-gradient={o.gradient?.kind}
+      data-field={tag('fill')}
+    >
       <span className="prop-line-label">Fill</span>
       {kind !== 'none' ? (
         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
@@ -491,10 +500,11 @@ export function ShapeLineFields({ o, disabled, set }: Props) {
   const curDash = o.dash ?? 'solid';
   const openOutline = hasOpenOutline(o);
   const nonQuickDash = !QUICK_DASHES.some((q) => q.dash === curDash);
+  const tag = useFieldTag();
 
   return (
     <div className="col" style={{ gap: 6 }}>
-      <div className="ed-seg-bar" role="group" aria-label="Quick dash style">
+      <div className="ed-seg-bar" role="group" aria-label="Quick dash style" data-field={tag('dash')}>
         {QUICK_DASHES.map((d) => (
           <button
             key={d.dash}
@@ -516,6 +526,7 @@ export function ShapeLineFields({ o, disabled, set }: Props) {
             label="Dash"
             value={curDash}
             options={DASHES}
+            field={tag('dash')}
             disabled={disabled}
             onChange={(dash) => patch(set, (s) => withDash(s, dash))}
           />
@@ -542,8 +553,9 @@ function ArrowFields({ o, side, disabled, set }: Props & { side: EndSide }) {
           { value: 'mixed' as const, label: `${end?.w ?? 'med'} wide, ${end?.len ?? 'med'} long` },
         ]
       : ARROW_SIZES;
+  const tag = useFieldTag();
   return (
-    <div className="row wrap" data-arrow={side}>
+    <div className="row wrap" data-arrow={side} data-field={tag(`ends.${side}`)}>
       <Select
         label={side === 'head' ? 'Start arrowhead' : 'End arrowhead'}
         value={type}
@@ -568,8 +580,9 @@ function ArrowFields({ o, side, disabled, set }: Props & { side: EndSide }) {
 
 /** Single-row Figma-style Shadow property: `+` to add outer shadow, `ColorPill + −` when active. */
 export function ShapeShadowField({ o, disabled, set }: Props) {
+  const tag = useFieldTag();
   return (
-    <div className="prop-line" data-has-shadow={!!o.shadow}>
+    <div className="prop-line" data-has-shadow={!!o.shadow} data-field={tag('shadow')}>
       <span className="prop-line-label">Shadow</span>
       {o.shadow ? (
         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
