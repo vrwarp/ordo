@@ -432,7 +432,13 @@ const RECORDED = {
   // (warp-core.ts drawOutline's outline pass), which only WARP_OUTLINE_ON draws (off: no text paint calls `stroke`, so
   // every bound, picture rect, picture key and reach is 0.15.0's). On, a picture now holds the bent outline that it cut
   // before (pictures.bounds.test.ts, warp.picture.browser.test.ts). Recorded on d/fx.
-  digest: '64f1b17c6f24361cad6d0fcb160d0daffa209d4107b4511a30c1bbc9f144db32',
+  // 0.16.0 judge-pilot fix 2 (same pixels off, PRERENDER_VERSION unchanged): text/warp-core.ts warpedBox also samples a
+  // path grapheme's ink box through the warp's point mapping when glyphs are drawn from their outlines, so the Boxed
+  // look's mask region holds an Arch's end letters and the box covers them (the sampling loop moved into a helper,
+  // the same points in the same order). Only under WARP_BOX_ON and WARP_OUTLINE_ON together (either off: the region and
+  // box are as before; with WARP_BOX_ON off no painter has the box hook). warp.fx016.browser.test.ts "judge-pilot fix
+  // 2". Recorded on d/fx.
+  digest: 'ce48d18a390c79bf574e0c47910e1b028e4289a037928ffa9274b4ec76d9988d',
 };
 
 /** The source without comments and layout. */

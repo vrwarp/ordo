@@ -883,6 +883,16 @@ function warpedBox(
     x1 = Math.max(x1, p.x);
     y1 = Math.max(y1, p.y);
   };
+  /** The flat rect [left, right] x [top, bottom] of a line's band, its edges sampled through the mapping. */
+  const sample = (map: LineMap, left: number, right: number, top: number, bottom: number) => {
+    for (let i = 0; i <= BOX_SAMPLES; i++) {
+      const f = i / BOX_SAMPLES;
+      grow(map.at(left + (right - left) * f, top));
+      grow(map.at(left + (right - left) * f, bottom));
+      grow(map.at(left, top + (bottom - top) * f));
+      grow(map.at(right, top + (bottom - top) * f));
+    }
+  };
   ctx.save();
   try {
     for (const g of wp.plan.glyphs) {
@@ -896,9 +906,10 @@ function warpedBox(
         // The grapheme's own ink, scaled as the run stretches its advance (`cutsOf`).
         const m = ctx.measureText(c.text);
         const k = m.width > 0 ? (c.x1 - c.x0) / m.width : 1;
-        const left = c.x0 - (Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0) * k;
-        const right =
-          c.x0 + (Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width) * k;
+        const bl = Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0;
+        const br = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width;
+        const left = c.x0 - bl * k;
+        const right = c.x0 + br * k;
         const top =
           g.y -
           (Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0.8 * fontPx(g.font));
@@ -913,15 +924,17 @@ function warpedBox(
             [right, bottom],
           ] as const)
             grow({ x: a[0] * x + a[2] * y + a[4], y: a[1] * x + a[3] * y + a[5] });
+          // Judge-pilot fix 2: drawn from its outline (`drawOutline`, C3 X2), a grapheme on a path is mapped point by
+          // point along it (stretched with the arc, its ends turning with it), not stood on it as one turned piece, and
+          // reaches past that piece's corners (an Arch's first and last letters by tens of px): its edges are sampled
+          // through the mapping too (its ink box as placed both ways: scaled with the cut, and at the font's own size
+          // from the cut's start, as `drawOutline` places the glyph), so the mask below covers it. Only with the outline
+          // path (`wp.outline`; off, the turned piece's corners alone, as before).
+          if (!wp.outline || !wp.env?.outlineFor) continue;
+          sample(map, Math.min(left, c.x0 - bl), Math.max(right, c.x0 + br), top, bottom);
           continue;
         }
-        for (let i = 0; i <= BOX_SAMPLES; i++) {
-          const f = i / BOX_SAMPLES;
-          grow(map.at(left + (right - left) * f, top));
-          grow(map.at(left + (right - left) * f, bottom));
-          grow(map.at(left, top + (bottom - top) * f));
-          grow(map.at(right, top + (bottom - top) * f));
-        }
+        sample(map, left, right, top, bottom);
       }
     }
   } finally {
