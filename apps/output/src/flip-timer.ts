@@ -20,6 +20,11 @@ export type FlipTimer = {
   frameMs: () => number;
   setTimer: (cb: () => void, ms: number) => unknown;
   clearTimer: (id: unknown) => void;
+  /**
+   * Review live-8: whether the window is hidden (the host's `visibility` message). A hidden window draws no frame
+   * from the timer: its frames, and the `presented` count the link's watchdog reads, come from rAF alone (0.15.0).
+   */
+  hidden?: () => boolean;
 };
 
 /** Whether this window's frame loop runs the timer. */

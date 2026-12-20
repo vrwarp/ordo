@@ -85,6 +85,11 @@ export type ToRender =
   | { t: 'bitmapCounts'; id: number }
   /** Main-thread watchdog tick (every 250 ms); the worker reports the longest gap as mainThreadStallMs. */
   | { t: 'tick' }
+  /**
+   * (main → render) Review live-8: the window was hidden or shown (`document.visibilityState`); sent at each change
+   * and after each (re)start of the render worker. A hidden window draws no frame from the flip timer.
+   */
+  | { t: 'visibility'; hidden: boolean }
   /** A fresh canvas, sent in answer to `needCanvas`. */
   | { t: 'canvas'; canvas: OffscreenCanvas }
   /** (main → render) New channel ends after a (re)start: bitmaps from the asset worker, commands from the link. */
@@ -308,6 +313,11 @@ export type DrawingSwitches = {
    * (`FRAME_BUDGET_MS` otherwise), so the e2e can drop one and see the W46 line (frame.ts `FrameMakeOptions.budgetMs`).
    */
   frameBudgetMs?: number;
+  /**
+   * Test mode only (`?standinHoldMs=`, d/svc deepen2): after a cold jump's stand-in is sent (`JUMP_STANDIN_ON`), the
+   * job waits this long before it draws its full copy, so the e2e can hold the stand-in as the live content.
+   */
+  standinHoldMs?: number;
 };
 
 /**

@@ -16,10 +16,12 @@ function rig(on: boolean) {
   const timers: { at: number; cb: () => void; id: number }[] = [];
   let ids = 0;
   let due = false;
+  let hidden = false;
   let frames = 0;
   let checks = 0;
   const timer: FlipTimer = {
     on,
+    hidden: () => hidden,
     due: () => {
       checks++;
       return due;
@@ -68,6 +70,9 @@ function rig(on: boolean) {
     advance,
     setDue: (d: boolean) => {
       due = d;
+    },
+    setHidden: (h: boolean) => {
+      hidden = h;
     },
     frames: () => frames,
     checks: () => checks,
@@ -136,6 +141,24 @@ describe('flip timer (FLIP_TIMER_ON)', () => {
     expect(r.frames()).toBe(0);
     r.deliverRaf(0);
     expect(r.frames()).toBe(1);
+  });
+
+  it('review live-8: a hidden window draws no frame from the timer (a frame counted presented is a rAF frame)', () => {
+    const r = rig(true);
+    r.setHidden(true);
+    r.setDue(true);
+    r.advance(FRAME * MAX_CHECK_FRAMES * 2);
+    expect(r.frames()).toBe(0);
+    expect(r.timersPending()).toBe(0);
+    // Its rAF, when the compositor gives one, draws as usual.
+    r.deliverRaf(0);
+    expect(r.frames()).toBe(1);
+    // Shown again: the request made while hidden waits for its rAF; the next one's withheld rAF is drawn by the timer.
+    r.setHidden(false);
+    r.deliverRaf(1);
+    expect(r.frames()).toBe(2);
+    r.advance(FRAME * 1.5);
+    expect(r.frames()).toBe(3);
   });
 
   it('off: frames only on rAF (0.15.0)', () => {
