@@ -303,6 +303,11 @@ export type DrawingSwitches = {
    * in warm steps of their own when `CHARTS_AHEAD_ON` is on (renderer chart/warm.ts).
    */
   charts?: 'inturn';
+  /**
+   * Test mode only (`?frameBudgetMs=`, d/svc deepen1): the turn time an underlay frame may take before it is dropped
+   * (`FRAME_BUDGET_MS` otherwise), so the e2e can drop one and see the W46 line (frame.ts `FrameMakeOptions.budgetMs`).
+   */
+  frameBudgetMs?: number;
 };
 
 /**

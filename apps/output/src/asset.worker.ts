@@ -1137,7 +1137,13 @@ function prepareJobOf(
     scale,
     look: job.look,
     // B3 (plan §4.2 fix 5): the frame's text in the deck's faces, as the direct part above it; the key names the scope.
-    frame: frameUnit(split, { pictures, epoch: fontEpoch, ...scope }),
+    frame: frameUnit(split, {
+      pictures,
+      epoch: fontEpoch,
+      // Test mode `?frameBudgetMs=` (W46 e2e): the budget a frame is dropped past; FRAME_BUDGET_MS otherwise.
+      ...(drawing.frameBudgetMs ? { budgetMs: drawing.frameBudgetMs } : {}),
+      ...scope,
+    }),
     ...scope,
   };
 }
@@ -2866,6 +2872,9 @@ function applyDrawing(d: DrawingSwitches): void {
     ...(d.charts === 'inturn' ? { charts: 'inturn' as const } : {}),
     ...(typeof d.unitTurnMs === 'number' && d.unitTurnMs > 0
       ? { unitTurnMs: Math.min(d.unitTurnMs, 5000) }
+      : {}),
+    ...(typeof d.frameBudgetMs === 'number' && d.frameBudgetMs > 0
+      ? { frameBudgetMs: Math.min(d.frameBudgetMs, 60_000) }
       : {}),
   };
   if (drawing.warm === false) stopWarmUnits();

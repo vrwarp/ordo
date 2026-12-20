@@ -86,6 +86,18 @@ describe('output URL switches', () => {
     expect(venue.drawing).toEqual({ late: 'next' });
     expect(venue.refused).toEqual(['unitTurnMs']);
   });
+  it('d/svc deepen1 (W46 e2e): takes ?frameBudgetMs only in test mode, bounded, and refuses it outside test mode', () => {
+    expect(outputSwitches(q('frameBudgetMs=1'), true)).toMatchObject({
+      drawing: { frameBudgetMs: 1 },
+      refused: [],
+    });
+    expect(outputSwitches(q('frameBudgetMs=999999'), true).drawing.frameBudgetMs).toBe(60_000);
+    expect(outputSwitches(q('frameBudgetMs=0'), true).drawing.frameBudgetMs).toBeUndefined();
+    expect(outputSwitches(q('frameBudgetMs=x'), true).drawing.frameBudgetMs).toBeUndefined();
+    const venue = outputSwitches(q('frameBudgetMs=1&late=next'), false);
+    expect(venue.drawing).toEqual({ late: 'next' });
+    expect(venue.refused).toEqual(['frameBudgetMs']);
+  });
   it('takes ?h= (arm H toggles) only in test mode; an unknown token refuses the whole switch', () => {
     expect(outputSwitches(q('h=nonext,admit'), true)).toMatchObject({
       armH: { nonext: true, admit: true },
