@@ -1,4 +1,3 @@
-import { useFieldTag } from '../../components/fieldTag.ts';
 import type { ArrowEnd, Gradient, LineDash, Rgba, Shadow, ShapeObject, SlideObject } from '@ordo/domain';
 import {
   BUILTIN_COUNT,
@@ -32,7 +31,18 @@ import { useEditorTools } from './editorTools.ts';
 /** ObjectPanel's update of the selected object: one change, coalesced with others of the same `key`. */
 export type SetObject = (fn: (x: SlideObject) => SlideObject, key?: string) => void;
 
-type Props = { o: ShapeObject; disabled: boolean; set: SetObject };
+type Props = {
+  o: ShapeObject;
+  disabled: boolean;
+  set: SetObject;
+  /**
+   * ed1 EO-2: names the stored path a control writes inside the options panel (`useFieldTag`, read by the caller:
+   * these views are plain functions the tests call directly, so they read no context themselves).
+   */
+  tag?: (path: string) => string | undefined;
+};
+
+const noTag = (): undefined => undefined;
 
 /** Apply a shape patch through the panel's `set` (an object of another type is left alone). */
 function patch(set: SetObject, fn: (s: ShapeObject) => ShapeObject, key?: string): void {
@@ -365,9 +375,8 @@ export function adjustText(v: number): string {
 const SHAPES = ['rect', 'ellipse', 'line'] as const;
 
 /** The legacy shape picker, or the stored PowerPoint geometry, read-only (design/27 §11). */
-export function ShapeGeometryField({ o, disabled, set }: Props) {
+export function ShapeGeometryField({ o, disabled, set, tag = noTag }: Props) {
   const info = geomInfo(o);
-  const tag = useFieldTag();
   if (!info)
     return (
       <Select
@@ -419,9 +428,8 @@ export function ShapeGeometryField({ o, disabled, set }: Props) {
  * Unified single-row Figma-style Fill property:
  * `[Fill]  [PaintPill: Solid | Linear | Radial]  [−]` (or `[+]` when fill is None).
  */
-export function ShapeFillFields({ o, disabled, set }: Props) {
+export function ShapeFillFields({ o, disabled, set, tag = noTag }: Props) {
   const kind = fillKind(o);
-  const tag = useFieldTag();
   const paintVal: PaintValue = o.gradient
     ? { kind: 'gradient', gradient: o.gradient }
     : o.fill
@@ -496,11 +504,10 @@ const QUICK_DASHES: ReadonlyArray<{ dash: LineDash; glyph: string; title: string
 ];
 
 /** The line's dash and, on an open outline, its arrowheads (shown when Stroke is active). */
-export function ShapeLineFields({ o, disabled, set }: Props) {
+export function ShapeLineFields({ o, disabled, set, tag = noTag }: Props) {
   const curDash = o.dash ?? 'solid';
   const openOutline = hasOpenOutline(o);
   const nonQuickDash = !QUICK_DASHES.some((q) => q.dash === curDash);
-  const tag = useFieldTag();
 
   return (
     <div className="col" style={{ gap: 6 }}>
@@ -534,15 +541,15 @@ export function ShapeLineFields({ o, disabled, set }: Props) {
       </details>
       {openOutline && (
         <>
-          <ArrowFields o={o} side="head" disabled={disabled} set={set} />
-          <ArrowFields o={o} side="tail" disabled={disabled} set={set} />
+          <ArrowFields o={o} side="head" disabled={disabled} set={set} tag={tag} />
+          <ArrowFields o={o} side="tail" disabled={disabled} set={set} tag={tag} />
         </>
       )}
     </div>
   );
 }
 
-function ArrowFields({ o, side, disabled, set }: Props & { side: EndSide }) {
+function ArrowFields({ o, side, disabled, set, tag = noTag }: Props & { side: EndSide }) {
   const end = o.ends?.[side];
   const type = end?.type ?? 'none';
   const size = arrowSize(end);
@@ -553,7 +560,6 @@ function ArrowFields({ o, side, disabled, set }: Props & { side: EndSide }) {
           { value: 'mixed' as const, label: `${end?.w ?? 'med'} wide, ${end?.len ?? 'med'} long` },
         ]
       : ARROW_SIZES;
-  const tag = useFieldTag();
   return (
     <div className="row wrap" data-arrow={side} data-field={tag(`ends.${side}`)}>
       <Select
@@ -579,8 +585,7 @@ function ArrowFields({ o, side, disabled, set }: Props & { side: EndSide }) {
 }
 
 /** Single-row Figma-style Shadow property: `+` to add outer shadow, `ColorPill + −` when active. */
-export function ShapeShadowField({ o, disabled, set }: Props) {
-  const tag = useFieldTag();
+export function ShapeShadowField({ o, disabled, set, tag = noTag }: Props) {
   return (
     <div className="prop-line" data-has-shadow={!!o.shadow} data-field={tag('shadow')}>
       <span className="prop-line-label">Shadow</span>

@@ -764,9 +764,9 @@ function ShapeSection({
         (shapes ? (
           <ShapeGeometryEditor o={o} disabled={readOnly} set={set} />
         ) : (
-          <ShapeGeometryField o={o} disabled={readOnly} set={set} />
+          <ShapeGeometryField o={o} disabled={readOnly} set={set} tag={tag} />
         ))}
-      {look && o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} />}
+      {look && o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} tag={tag} />}
       {look && (
         <div
           className="prop-line"
@@ -843,9 +843,9 @@ function ShapeSection({
           )}
         </div>
       )}
-      {look && o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} />}
+      {look && o.stroke && <ShapeLineFields o={o} disabled={readOnly} set={set} tag={tag} />}
       {/* Track E: with EFFECTS_EDIT_ON the Effects section's Shadow row stands in for the toggle (§3.3). */}
-      {look && <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} />}
+      {look && <ShapeShadowUnlessEffects o={o} disabled={readOnly} set={set} tag={tag} />}
       {look && o.shape === 'rect' && !o.geom && (sliders || part === 'look') && (
         <SliderField
           id={o.id}
