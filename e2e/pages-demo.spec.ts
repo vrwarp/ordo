@@ -296,7 +296,7 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
   // ordo draws a 2-D bar, column, pie or line chart itself since 0.15.0 (track K, CHART_ON; the census moved
   // chart_2d_basic to native), but not a 3-D one, which `readChart` leaves to LibreOffice.
   await page.locator('input[name="pptx-import-mode"][value="native"]').check();
-  await pptx.setInputFiles(resolve('golden-pptx/challenging-features/charts/chart_3d_column.pptx'));
+  await pptx.setInputFiles(resolve('reference/golden-pptx/challenging-features/charts/chart_3d_column.pptx'));
   const card = page.locator('[data-pptx-import]').first();
   await expect(card.getByText(/^done$/)).toBeVisible({ timeout: 60_000 });
   await expect(card.locator('[data-class="hybrid"]')).toHaveText(/1/);
@@ -329,7 +329,9 @@ test('the Pages demo imports PowerPoint without LibreOffice: classes, missing li
     location.hash = '#/library/import';
   });
   await page.locator('input[name="pptx-import-mode"][value="libreoffice"]').check();
-  await pptx.setInputFiles(resolve('golden-pptx/challenging-features/tables/table_styles_and_cells.pptx'));
+  await pptx.setInputFiles(
+    resolve('reference/golden-pptx/challenging-features/tables/table_styles_and_cells.pptx'),
+  );
   const pictures = page.locator('.card', { hasText: 'table_styles_and_cells.pptx' }).first();
   await expect(pictures.getByText(/^done$/)).toBeVisible({ timeout: 60_000 });
   await pictures.getByRole('button', { name: 'Open presentation' }).click();

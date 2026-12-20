@@ -7,7 +7,7 @@
 #   tools/golden-from-artifact.sh test-results    # then adopt the pictures it drew, if intended
 #
 # Needs Docker and the network (the image, apt and the npm registry). The working tree (without
-# node_modules, dist, golden-pptx, test-results and .git) is copied into the container, so uncommitted
+# node_modules, dist, reference, test-results and .git) is copied into the container, so uncommitted
 # changes are tested and nothing in the tree is written but ./test-results/golden and
 # ./test-results/compositor-golden. Keep IMAGE and FONTS in step with .github/workflows/ci.yml.
 set -euo pipefail
@@ -25,7 +25,7 @@ mkdir -p "$repo/test-results"
 rm -rf "$repo/test-results/golden" "$repo/test-results/compositor-golden"
 
 tar -C "$repo" -cf - \
-  --exclude=./.git --exclude=./golden-pptx --exclude=./test-results --exclude=./playwright-report \
+  --exclude=./.git --exclude=./reference --exclude=./test-results --exclude=./playwright-report \
   --exclude=node_modules --exclude=dist --exclude='.e2e-data*' . |
   docker run --rm -i --ipc=host -e CI=true -e STEPS="${steps[*]}" -e FONTS="$FONTS" \
     -v "$repo/test-results:/out" "$IMAGE" bash -euo pipefail -c '

@@ -428,10 +428,10 @@ describe('POST /import/document', () => {
     // media ids (by file), times, the import log and digests. The guard deck (lo-forms): 20 distinct pictures,
     // the topmost past the render clamp LibreOffice's art on this hub, on both paths.
     const decks = [
-      'golden-pptx/challenging-features/tables/table_styles_and_cells.pptx',
-      'golden-pptx/challenging-features/charts/chart_2d_basic.pptx',
-      'golden-pptx/church-announcements-ministry/twc_worship_announcements.pptx',
-      'golden-pptx/church-worship-lyrics/hymn_dark_base_sans.pptx',
+      'reference/golden-pptx/challenging-features/tables/table_styles_and_cells.pptx',
+      'reference/golden-pptx/challenging-features/charts/chart_2d_basic.pptx',
+      'reference/golden-pptx/church-announcements-ministry/twc_worship_announcements.pptx',
+      'reference/golden-pptx/church-worship-lyrics/hymn_dark_base_sans.pptx',
     ];
     const pool = {
       run: (async (kind: string, input: unknown) =>

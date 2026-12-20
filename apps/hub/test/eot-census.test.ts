@@ -8,12 +8,12 @@ import { metricTables, readFontFace } from '../src/fonts/sfnt.ts';
 
 const ROOT = join(import.meta.dirname, '../../..');
 type Deck = { rel_path: string; features?: string[] };
-const manifest = existsSync(join(ROOT, 'golden-pptx/manifest.json'))
-  ? (JSON.parse(readFileSync(join(ROOT, 'golden-pptx/manifest.json'), 'utf8')) as Deck[])
+const manifest = existsSync(join(ROOT, 'reference/golden-pptx/manifest.json'))
+  ? (JSON.parse(readFileSync(join(ROOT, 'reference/golden-pptx/manifest.json'), 'utf8')) as Deck[])
   : [];
 const decks = manifest
   .filter((d) => d.features?.includes('embeddedFont'))
-  .map((d) => join(ROOT, 'golden-pptx', d.rel_path));
+  .map((d) => join(ROOT, 'reference/golden-pptx', d.rel_path));
 const have = decks.length > 0 && decks.every((p) => existsSync(p));
 
 describe('census: every embedded font part of the golden embeddedFont decks (B3 fonts deepen)', () => {

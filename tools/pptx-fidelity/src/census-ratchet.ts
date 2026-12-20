@@ -165,7 +165,7 @@ type Args = { corpus: string; baseline: string; out: string; write: boolean };
 
 export function parseRatchetArgs(argv: readonly string[]): Args {
   const a: Args = {
-    corpus: join(root, 'golden-pptx'),
+    corpus: join(root, 'reference/golden-pptx'),
     baseline: join(here, '..', 'golden-census-baseline.json'),
     out: join(root, 'test-results', 'census-golden.jsonl'),
     write: false,

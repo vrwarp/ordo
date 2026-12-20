@@ -367,9 +367,9 @@ describe('the job decides once and passes it on (T4: the switch, LibreOffice pre
 
 describe('the hub’s own parse and a browser scene store the same presentation (T3: equivalence)', () => {
   const golden = [
-    'golden-pptx/challenging-features/tables/table_styles_and_cells.pptx',
-    'golden-pptx/challenging-features/charts/chart_2d_basic.pptx',
-    'golden-pptx/church-worship-lyrics/hymn_dark_base_sans.pptx',
+    'reference/golden-pptx/challenging-features/tables/table_styles_and_cells.pptx',
+    'reference/golden-pptx/challenging-features/charts/chart_2d_basic.pptx',
+    'reference/golden-pptx/church-worship-lyrics/hymn_dark_base_sans.pptx',
   ];
   const decks = async () => [
     ...(await Promise.all(

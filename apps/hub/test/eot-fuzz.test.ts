@@ -7,8 +7,11 @@ import { metricTables, readFontFace } from '../src/fonts/sfnt.ts';
 import { writeEot } from './eotFixture.ts';
 
 const ROOT = join(import.meta.dirname, '../../..');
-const ELCA = join(ROOT, 'golden-pptx/church-announcements-ministry/elca_2018_gathering_template.pptx');
-const SPANISH = join(ROOT, 'golden-pptx/church-worship-lyrics/spanish_sunday_worship_agosto.pptx');
+const ELCA = join(
+  ROOT,
+  'reference/golden-pptx/church-announcements-ministry/elca_2018_gathering_template.pptx',
+);
+const SPANISH = join(ROOT, 'reference/golden-pptx/church-worship-lyrics/spanish_sunday_worship_agosto.pptx');
 const DEJAVU = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
 const have = existsSync(ELCA) && existsSync(SPANISH);
 
