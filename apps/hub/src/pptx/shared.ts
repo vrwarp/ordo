@@ -230,6 +230,16 @@ export type PptxNativeResult = {
    * (a hub that cannot draw them still says so). Absent from older hubs' results and for a deck with none.
    */
   rasters?: RasterCounts;
+  /**
+   * 0.16.0 HD-4 (W7, `PPTX_SPLIT_ON`): the first import of a deck over 2,000 slides: the slides it lists and the title of
+   * every part it imports as ("Title (part k of n)"). Absent otherwise and from older hubs.
+   */
+  split?: { listed: number; titles: string[] };
+  /**
+   * 0.16.0 HD-5 (W8, `FINISH_LATER_ON`): the deck slide numbers (1-based, first and last) the import ran out of
+   * conversion time for: they keep their text and the finish-later job converts them after the service. Absent otherwise.
+   */
+  finishLater?: { from: number; to: number };
 };
 
 /**

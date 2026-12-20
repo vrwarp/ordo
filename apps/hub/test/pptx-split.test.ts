@@ -123,6 +123,11 @@ describe('a 4,100-slide deck imports as 3 presentations (HD-4)', () => {
       ['pptx-native', { from: 4000, to: 4100, k: 3, n: 3 }],
     ]);
     expect(p.source?.log ?? '').toContain('4100 slides: imported as 3 presentations');
+    // W7: the card names every part.
+    expect(result.split).toEqual({
+      listed: 4100,
+      titles: ['Deck (part 1 of 3)', 'Deck (part 2 of 3)', 'Deck (part 3 of 3)'],
+    });
     // Its scan read part 1's window only: the picture of slide 6, not those of parts 2 and 3.
     expect(scans.at(-1)!.window).toEqual({ from: 0, to: 2000 });
     expect(scans.at(-1)!.scan.pictures).toEqual(['ppt/media/p5.png']);
@@ -141,6 +146,7 @@ describe('a 4,100-slide deck imports as 3 presentations (HD-4)', () => {
       const sl = slidesOf(p);
       const want = k === 2 ? 2000 : 100;
       expect(result.slides).toBe(want);
+      expect(result.split).toBeUndefined();
       expect(sl).toHaveLength(want);
       expect(sl[0]!.pptx?.index).toBe(q.payload.part!.from);
       expect(sl.at(-1)!.pptx?.index).toBe(q.payload.part!.to - 1);

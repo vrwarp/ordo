@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   approximatedSlides,
   classCounts,
+  finishLaterLine,
   hiddenCount,
   loStatus,
   missingLine,
@@ -13,6 +14,7 @@ import {
   plural,
   readNativeFallback,
   readNativeResult,
+  splitLine,
   wholeLine,
 } from '../../lib/pptxImport.ts';
 import { rasterLines } from '../../lib/pptxRaster.ts';
@@ -179,6 +181,16 @@ function NativeSummary(props: {
           ))}
         </ul>
       </div>
+      {r.split ? (
+        <span className="small" data-split>
+          {splitLine(r.split)}
+        </span>
+      ) : null}
+      {r.finishLater ? (
+        <span className="small" data-finish-later>
+          <span className="tag amber">warning</span> {finishLaterLine(r.finishLater)}
+        </span>
+      ) : null}
       {r.whole ? (
         <span className="muted small" data-whole>
           {wholeLine(r.whole, props.deviceCanBake)}

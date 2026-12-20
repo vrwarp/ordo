@@ -65,7 +65,7 @@
  * A scene the check refuses makes the job parse the deck itself; the scene file is released once version 1 is
  * saved or the import fails.
  */
-import { MAX_SLIDES } from '@ordo/pptx-scene/deck.ts';
+import { MAX_SLIDES, splitParts } from '@ordo/pptx-scene/deck.ts';
 import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import { queueFinish } from './finishJob.ts';
 import { open, rm, stat } from 'node:fs/promises';
@@ -476,6 +476,15 @@ class NativeImport {
   private poolMs = 0;
   /** 0.16.0 HD-5: whether some slide kept only its text because the import's pool time ran out. */
   timedOut = false;
+  /** HD-5 (W8): the first and last listed positions the pool time ran out for (-1: none). */
+  private late = { lo: -1, hi: -1 };
+  /** HD-4 (W7): the first import of a split deck: how many slides the deck lists and every part's title. */
+  private split: { listed: number; titles: string[] } | undefined;
+
+  private markLate(i: number): void {
+    if (this.late.lo < 0 || i < this.late.lo) this.late.lo = i;
+    if (i > this.late.hi) this.late.hi = i;
+  }
   /** The largest worker heap a pool call reported (the §13 budget: ≤ 256 MB). */
   private heapMb = 0;
   private jobLines = new Map<string, number>();
@@ -591,6 +600,10 @@ class NativeImport {
         );
       this.done.part = part;
       this.save();
+      this.split = {
+        listed: listed.length,
+        titles: splitParts(listed.length, this.title).map((x) => x.title),
+      };
       this.log.add('info', `${listed.length} slides: imported as ${plan.queue.length + 1} presentations`);
     }
     this.title = plan.title;
@@ -1347,7 +1360,10 @@ class NativeImport {
           'batch',
           `slides ${from + 1}-${to} were not converted: the import used its ${Math.round(this.limits.importPoolMs / 60_000)} minutes of conversion time, so only their text is kept`,
         );
-        for (const i of wanted) failed.add(i);
+        for (const i of wanted) {
+          failed.add(i);
+          this.markLate(i);
+        }
         this.timedOut = true;
         continue;
       }
@@ -1477,6 +1493,7 @@ class NativeImport {
       this.checkCancelled();
       if (this.poolMs > this.limits.importPoolMs) {
         failed.add(i);
+        this.markLate(i);
         this.timedOut = true;
         continue;
       }
@@ -2037,6 +2054,10 @@ class NativeImport {
       }),
       libreoffice: this.lo,
       ...(b.rasters ? { rasters: b.rasters } : {}),
+      ...(this.split ? { split: this.split } : {}),
+      ...(FINISH_LATER_ON && this.timedOut && this.late.lo >= 0
+        ? { finishLater: { from: this.late.lo + 1, to: this.late.hi + 1 } }
+        : {}),
     };
   }
 }
