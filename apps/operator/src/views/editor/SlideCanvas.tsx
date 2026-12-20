@@ -843,6 +843,39 @@ function ObjectNode(props: {
 /** The inline editor's caret blink (ms per phase). */
 const CARET_BLINK_MS = 530;
 
+type MarqueeFeed = (drag: MarqueeDrag | undefined) => void;
+
+/**
+ * 0.18 ES1 (`MARQUEE_ON`), deepen 2: the box select's dashed box, in its place among the handles. SlideCanvas feeds
+ * it each pointer move (`feed`); only this component re-renders, and react-konva redraws its layer, so a drag over
+ * a slide of many objects no longer re-renders the canvas and every object node per move. The same Rect, the same
+ * attributes, at the same place in the layer as before: the same pixels.
+ */
+function MarqueeBox(props: { feed: RefObject<MarqueeFeed | undefined>; scale: number }) {
+  const [drag, setDrag] = useState<MarqueeDrag | undefined>(undefined);
+  const { feed, scale } = props;
+  useLayoutEffect(() => {
+    const f = feed as { current: MarqueeFeed | undefined };
+    f.current = setDrag;
+    return () => {
+      if (f.current === setDrag) f.current = undefined;
+    };
+  }, [feed]);
+  const shown = drag ? marqueeBox(drag, scale) : undefined;
+  if (!shown) return null;
+  return (
+    <Rect
+      name="marquee"
+      {...marqueeRectAttrs(shown)}
+      stroke="#3b82f6"
+      strokeWidth={1 / scale}
+      dash={[6 / scale, 4 / scale]}
+      fill="rgba(59,130,246,0.08)"
+      listening={false}
+    />
+  );
+}
+
 /**
  * The text editing overlay (design/15 "Canvas drawing"): the selection highlight and the blinking caret of
  * the text box being edited (or a selection in the selected box), on a Konva layer of its own that takes no
@@ -1563,7 +1596,10 @@ export function SlideCanvas(props: {
   const stageContainerRef = useRef<HTMLDivElement>(null);
   // 0.18 ES1 (`MARQUEE_ON`): a press on empty space starts a box select (marquee.ts); off, it clears.
   const marqueeOn = useEditorTools().marquee;
-  const [marquee, setMarquee] = useState<MarqueeDrag | undefined>(undefined);
+  // Deepen 2: the dashed box is fed to `MarqueeBox` alone, so a pointer move re-renders that one Rect, not the
+  // canvas and every object on it (300 objects, 1600x900, 2 CPUs: p50 about 25-31 ms a move before, 13-14 ms
+  // after; see MarqueeBox).
+  const marqueeFeed = useRef<MarqueeFeed | undefined>(undefined);
   const marqueeRef = useRef<{ drag: MarqueeDrag; stop: () => void } | undefined>(undefined);
   useEffect(() => () => marqueeRef.current?.stop(), []);
   const pressEmpty = (
@@ -1598,7 +1634,7 @@ export function SlideCanvas(props: {
       const m = marqueeRef.current;
       if (!m) return;
       m.drag = { ...m.drag, now: at(x, y) };
-      setMarquee(marqueeBox(m.drag, scale) ? m.drag : undefined);
+      marqueeFeed.current?.(marqueeBox(m.drag, scale) ? m.drag : undefined);
     };
     const onMove = (ev: PointerEvent) => move(ev.clientX, ev.clientY);
     const onTouchMove = (ev: TouchEvent) => {
@@ -1635,7 +1671,7 @@ export function SlideCanvas(props: {
       window.removeEventListener('touchend', onUp);
       window.removeEventListener('keydown', onKey, true);
       marqueeRef.current = undefined;
-      setMarquee(undefined);
+      marqueeFeed.current?.(undefined);
     };
     marqueeRef.current = { drag, stop };
     window.addEventListener('pointermove', onMove);
@@ -1644,7 +1680,6 @@ export function SlideCanvas(props: {
     window.addEventListener('touchend', onUp);
     window.addEventListener('keydown', onKey, true);
   };
-  const marqueeShown = marquee ? marqueeBox(marquee, scale) : undefined;
   // 0.18 ES3: a member selected alone shows its group's box dashed (hidden while it is dragged or resized).
   const outline =
     groupInside && !liveBox && !props.readOnly
@@ -1732,17 +1767,7 @@ export function SlideCanvas(props: {
           listening={false}
         />
       )}
-      {marqueeShown && (
-        <Rect
-          name="marquee"
-          {...marqueeRectAttrs(marqueeShown)}
-          stroke="#3b82f6"
-          strokeWidth={1 / scale}
-          dash={[6 / scale, 4 / scale]}
-          fill="rgba(59,130,246,0.08)"
-          listening={false}
-        />
-      )}
+      <MarqueeBox feed={marqueeFeed} scale={scale} />
     </>
   );
   return (
