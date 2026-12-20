@@ -26,7 +26,9 @@ export const WARP_BOX_ON = false;
 export const SHADOW_SKIP_OPAQUE_ON = false;
 
 /**
- * FX3: a picture's soft-edge silhouette (its reduced alpha) is built once per picture and box and reused across soft
- * edge sizes (`effects.ts` `pictureSoftMask`); only the erode/blur radius changes per size. Pixels identical.
+ * FX3: a picture drawn from its source with a soft edge keeps its cut body (the picture laid out and cut to its shape,
+ * its inner shadow included) under its own key and copies it 1:1 into the empty sprite, so a soft edge of another size
+ * (a slider drag in the editor) remakes only the soft mask, not the picture (`@ordo/renderer` `effects.ts` `body`,
+ * `EffectSource.bodyKey` set by `picture-effects.ts` only while this is on). Pixels identical.
  */
 export const SOFT_EDGE_FAST_ON = false;
