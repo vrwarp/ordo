@@ -71,6 +71,8 @@
  *               as the table object, the page bundled with the switch on); the product constant is untouched
  * --sheets     0.16.0 HD-3: convert with picture sheets (PPTX_SHEETS on for this run only) and make each sheet as
  *               the hub would (bake.ts bakeSheet), so pictures are drawn from sheets
+ * --reference   libreoffice (the default: this run) or pptweb: score against PowerPoint for the web's pictures of a
+ *               corpus instead (src/pptweb-main.ts documents its options)
  * --frames      draw a slide past a count (more than 200 objects or 16 pictures) or past one frame of unit area
  *               as an output does since the underlay frame (a direct part over the frame made beforehand,
  *               renderer `frame.ts`), not cut at 200 objects: the timings are then the copy plus the direct part,
@@ -508,7 +510,17 @@ function mergeSlides(a: SlideScore[], b: SlideScore[]): SlideScore[] {
 }
 
 async function main(): Promise<void> {
-  const a = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  // `--reference pptweb`: PowerPoint for the web's pictures are the reference (`pptweb-main.ts`); `libreoffice`, the
+  // default, is this file's run.
+  const ref = argv.indexOf('--reference');
+  if (ref >= 0) {
+    const which = argv[ref + 1];
+    if (which === 'pptweb') return (await import('./pptweb-main.ts')).runPptweb(argv);
+    if (which !== 'libreoffice') throw new Error('--reference takes libreoffice or pptweb');
+    argv.splice(ref, 2);
+  }
+  const a = parseArgs(argv);
   // Stopped from outside: exit, so the 'exit' handlers stop the hub `--before hub` started.
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => process.exit(130));
   const out = resolve(a.out);
