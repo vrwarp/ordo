@@ -8,6 +8,7 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import { OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { ALL_M9_FIELDS, type M9Field } from './emit-ctx.ts';
@@ -30,6 +31,8 @@ export type ConverterSwitches = {
   tableVert?: boolean;
   /** 0.16.0 HD-3: pictures drawn from stored sheets (`PPTX_SHEETS`). Optional; absent = off. */
   sheets?: boolean;
+  /** 0.16.0 N1: a placeholder's own `p:style` before inherited `p:spPr` (`OWN_STYLE_FIRST_ON`). Optional; absent = off. */
+  ownStyleFirst?: boolean;
 };
 
 /**
@@ -38,6 +41,8 @@ export type ConverterSwitches = {
  */
 export const VERSION_BIT_TABLE_VERT = 32;
 export const VERSION_BIT_SHEETS = 64;
+/** 0.16.0 N1 (pptweb findings): fill, outline and effects level by level (`OWN_STYLE_FIRST_ON`). Provisional too. */
+export const VERSION_BIT_OWN_STYLE_FIRST = 128;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -55,7 +60,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.pictureShadow ? 8 : 0) +
     (f.charts ? 16 : 0) +
     (f.tableVert ? VERSION_BIT_TABLE_VERT : 0) +
-    (f.sheets ? VERSION_BIT_SHEETS : 0)
+    (f.sheets ? VERSION_BIT_SHEETS : 0) +
+    (f.ownStyleFirst ? VERSION_BIT_OWN_STYLE_FIRST : 0)
   );
 }
 
@@ -85,6 +91,7 @@ export const CONVERTER_VERSION = converterVersion({
   charts: CHART_ON,
   tableVert: TABLE_VERT_ON,
   sheets: PPTX_SHEETS,
+  ownStyleFirst: OWN_STYLE_FIRST_ON,
 });
 
 /**

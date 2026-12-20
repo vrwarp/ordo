@@ -89,6 +89,7 @@ import { readTable } from './tables.ts';
 import { readShadow, readTextBody, textChars } from './text.ts';
 import { read3d } from './three3d.ts';
 import { missingEntry } from '@ordo/domain/missing.ts';
+import { OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
 import { child, num, path, pathCommands, type XNode } from './xml.ts';
 
 /** Group nesting followed (design/27 §12). */
@@ -615,6 +616,31 @@ function styleFillOf(ctx: SlideCtx, c: Chain): Fill | undefined {
   return styleFill(ctx.theme, child(styleOf(c), 'a:fillRef'), ctx.color, blipReaderOf(ctx, ctx.themePart));
 }
 
+/** 0.16.0 N1: whether the chain is read level by level, each level's `p:spPr` before its own `p:style`. */
+function ownStyleFirst(ctx: SlideCtx): boolean {
+  return ctx.ownStyleFirst ?? OWN_STYLE_FIRST_ON;
+}
+
+/**
+ * The fill a shape draws (undefined: none sets one). 0.16.0 N1 (`ownStyleFirst`): level by level, nearest first, each
+ * level's `p:spPr` fill and then its own style's `a:fillRef` (an `idx` 0 reference sets nothing and the walk goes
+ * on), so a slide placeholder's own style beats a master's `a:noFill`, as PowerPoint draws it; a style only on the
+ * layout beats the master's `p:spPr` and loses to the layout's own. Off (0.15.0): every `p:spPr` along the chain, then
+ * the nearest style.
+ */
+function shapeFillOf(ctx: SlideCtx, c: Chain): Fill | undefined {
+  if (!ownStyleFirst(ctx)) return spPrFillOf(ctx, c) ?? styleFillOf(ctx, c);
+  const themeBlips = blipReaderOf(ctx, ctx.themePart);
+  for (const [n, part] of chainParts(ctx, c)) {
+    const f = readFill(spPrOf(n), ctx.color, blipReaderOf(ctx, part));
+    if (f) return f;
+    const ref = child(child(n, 'p:style'), 'a:fillRef');
+    const s = ref ? styleFill(ctx.theme, ref, ctx.color, themeBlips) : undefined;
+    if (s) return s;
+  }
+  return undefined;
+}
+
 function readShape(
   ctx: SlideCtx,
   el: XNode,
@@ -631,7 +657,9 @@ function readShape(
   // fill wins, as LibreOffice draws it: a Designer layout's full-slide "decorative" rect with useBgFill="1"
   // and a tx1 solidFill is the dark panel its light text sits on.
   const ownFill = spPrFillOf(ctx, chain);
-  let fill = ownFill ?? styleFillOf(ctx, chain) ?? { kind: 'none' };
+  let fill = (ownStyleFirst(ctx) ? shapeFillOf(ctx, chain) : (ownFill ?? styleFillOf(ctx, chain))) ?? {
+    kind: 'none',
+  };
   if (on(el.attrs.useBgFill) && (!ownFill || ownFill.kind === 'none')) {
     st.background ??= readBackground(ctx).fill;
     fill = st.background;
@@ -928,26 +956,43 @@ function drawCostOf(g: DrawnGeom, spec: DrawSpec): number {
 /** The share of the renderer's drawing budgets the converter fills (rounding of stored coordinates aside). */
 const COST_MARGIN = 0.98;
 
+/** The theme line a `p:style`'s `a:lnRef` names, with its colour context (`phClr` the reference's colour). */
+function themeLineOf(
+  ctx: SlideCtx,
+  style: XNode | undefined,
+): { ln: XNode; color: SlideCtx['color'] } | undefined {
+  const lnRef = child(style, 'a:lnRef');
+  const idx = num(lnRef?.attrs.idx) ?? 0;
+  const ln = idx > 0 && idx <= 3 ? ctx.theme.lines[idx - 1] : undefined;
+  return ln ? { ln, color: withPhClr(ctx.color, colorIn(lnRef, ctx.color)) } : undefined;
+}
+
 /**
  * An outline along the chain: each property from the nearest `a:ln` that sets it, else the theme line the
- * style's `a:lnRef` names. Undefined when none is drawn.
+ * style's `a:lnRef` names. Undefined when none is drawn. 0.16.0 N1 (`ownStyleFirst`): level by level, each level's
+ * `a:ln` and then its own style's theme line, nearest first (`shapeFillOf`); off (0.15.0): every `a:ln` along the
+ * chain, then the nearest style's.
  */
 function readLine(ctx: SlideCtx, c: Chain): Line | undefined {
-  const lns = nodes(c)
-    .map((n) => child(spPrOf(n), 'a:ln'))
-    .filter((n): n is XNode => n !== undefined);
-  const lnRef = child(styleOf(c), 'a:lnRef');
-  const idx = num(lnRef?.attrs.idx) ?? 0;
-  const themeLn = idx > 0 && idx <= 3 ? ctx.theme.lines[idx - 1] : undefined;
-  const refCtx = withPhClr(ctx.color, colorIn(lnRef, ctx.color));
+  const lns: { ln: XNode; color: SlideCtx['color'] }[] = [];
+  const perLevel = ownStyleFirst(ctx);
+  for (const n of nodes(c)) {
+    const ln = child(spPrOf(n), 'a:ln');
+    if (ln) lns.push({ ln, color: ctx.color });
+    const styled = perLevel ? themeLineOf(ctx, child(n, 'p:style')) : undefined;
+    if (styled) lns.push(styled);
+  }
+  if (!perLevel) {
+    const styled = themeLineOf(ctx, styleOf(c));
+    if (styled) lns.push(styled);
+  }
   let fill: Fill | undefined;
-  for (const ln of lns) {
-    fill = readFill(ln, ctx.color);
+  for (const { ln, color } of lns) {
+    fill = readFill(ln, color);
     if (fill) break;
   }
-  fill ??= themeLn ? readFill(themeLn, refCtx) : undefined;
   if (!fill || fill.kind === 'none') return undefined;
-  const all = themeLn ? [...lns, themeLn] : lns;
+  const all = lns.map((e) => e.ln);
   const attr = (name: string) => all.map((n) => n.attrs[name]).find((v) => v !== undefined);
   const childAttr = (name: string, a: string) =>
     all.map((n) => child(n, name)?.attrs[a]).find((v) => v !== undefined);
@@ -1187,14 +1232,23 @@ function effectList(lst: XNode | undefined, color: SlideCtx['color']): Effects {
  * `a:effectRef` (the theme's effect style, its `phClr` the reference's colour).
  */
 function effectsOf(ctx: SlideCtx, c: Chain): Effects {
+  const perLevel = ownStyleFirst(ctx);
   for (const n of nodes(c)) {
     const lst = child(spPrOf(n), 'a:effectLst');
     if (lst) return effectList(lst, ctx.color);
+    // 0.16.0 N1: each level's own style right after its `p:spPr` (an `idx` 0 reference sets nothing).
+    const styled = perLevel ? styleEffectsOf(ctx, child(n, 'p:style')) : undefined;
+    if (styled) return styled;
   }
-  const ref = child(styleOf(c), 'a:effectRef');
+  return (perLevel ? undefined : styleEffectsOf(ctx, styleOf(c))) ?? {};
+}
+
+/** The effects a `p:style`'s `a:effectRef` names (the theme's effect style); undefined when it names none. */
+function styleEffectsOf(ctx: SlideCtx, style: XNode | undefined): Effects | undefined {
+  const ref = child(style, 'a:effectRef');
   const idx = num(ref?.attrs.idx) ?? 0;
   const entry = idx > 0 && idx <= 3 ? ctx.theme.effects[idx - 1] : undefined;
-  if (!entry) return {};
+  if (!entry) return undefined;
   const refCtx = withPhClr(ctx.color, colorIn(ref, ctx.color));
   return effectList(path(entry, 'a:effectLst'), refCtx);
 }

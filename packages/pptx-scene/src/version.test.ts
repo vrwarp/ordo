@@ -8,6 +8,7 @@ import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
+import { OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +20,7 @@ import {
   M9_HELD_BACK,
   M9_WRITES,
   PPTX_SHEETS,
+  VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_SHEETS,
   VERSION_BIT_TABLE_VERT,
 } from './version.ts';
@@ -75,6 +77,9 @@ describe('converterVersion', () => {
         pictureFx: PICTURE_FX_ON,
         pictureShadow: PICTURE_SHADOW_ON,
         charts: CHART_ON,
+        tableVert: TABLE_VERT_ON,
+        sheets: PPTX_SHEETS,
+        ownStyleFirst: OWN_STYLE_FIRST_ON,
       }),
     );
   });
@@ -168,7 +173,34 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         charts: CHART_ON,
         tableVert: TABLE_VERT_ON,
         sheets: PPTX_SHEETS,
+        ownStyleFirst: OWN_STYLE_FIRST_ON,
       }),
     );
+  });
+});
+
+describe('0.16.0 pptweb converter bits (N1 ownStyleFirst)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, ownStyleFirst: false })).toBe(converterVersion(off));
+  });
+  it("the N1 bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, ownStyleFirst: true }) - converterVersion(off)).toBe(
+      VERSION_BIT_OWN_STYLE_FIRST,
+    );
+    expect([1, 2, 4, 8, 16, VERSION_BIT_TABLE_VERT, VERSION_BIT_SHEETS]).not.toContain(
+      VERSION_BIT_OWN_STYLE_FIRST,
+    );
+  });
+  it('the switch is on (a bug fix)', () => {
+    expect(OWN_STYLE_FIRST_ON).toBe(true);
   });
 });

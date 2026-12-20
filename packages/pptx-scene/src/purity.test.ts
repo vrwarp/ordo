@@ -44,6 +44,8 @@ const PURE_DOMAIN = [
   // 0.16.0 ET6 deepen 1: the progress look's switch, which chartCost.ts reads as its default (`chartShapeCost`):
   // one constant, no imports.
   'progressLook.ts',
+  // 0.16.0 pptweb findings: the converter's fix switches (read by version.ts and the converter): constants, no imports.
+  'pptxWeb016.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',

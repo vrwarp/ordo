@@ -3,6 +3,7 @@
  * colour context. Shared by all work items; change it only by adding fields.
  */
 import { CHART_SLIDE_COST } from '@ordo/domain/chartCost.ts';
+import { OWN_STYLE_FIRST_ON } from '@ordo/domain/pptxWeb016.ts';
 import { isWordArtPreset } from '@ordo/domain/wordart.ts';
 import { type ColorCtx, colorContext } from './color.ts';
 import { type DeckInfo, type SlideParts, type SlideRef, slideParts } from './deck.ts';
@@ -102,6 +103,11 @@ export interface SlideCtx {
   chartBudget?: { left: number };
   /** 0.16.0 HD-2: tables with `vert`/`vert270` cells are the table object (`ParseOptions.tableVert`). */
   tableVert?: boolean;
+  /**
+   * 0.16.0 N1: fill, outline and effects read level by level, each level's `p:spPr` before its own `p:style`
+   * (`ParseOptions.ownStyleFirst`; `slideContext` sets it, undefined reads as `OWN_STYLE_FIRST_ON`).
+   */
+  ownStyleFirst?: boolean;
 }
 
 /**
@@ -147,6 +153,7 @@ export function slideContext(
     | 'picSoftEdge'
     | 'tableVert'
     | 'charts'
+    | 'ownStyleFirst'
   > = {},
 ): SlideCtx {
   const parts = slideParts(pkg, ref.part);
@@ -189,5 +196,6 @@ export function slideContext(
     ...(extra.picSoftEdge ? { picSoftEdge: true } : {}),
     ...(extra.charts ? { charts: true, chartBudget: { left: CHART_SLIDE_COST } } : {}),
     ...(extra.tableVert ? { tableVert: true } : {}),
+    ownStyleFirst: extra.ownStyleFirst ?? OWN_STYLE_FIRST_ON,
   };
 }
