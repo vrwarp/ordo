@@ -16,7 +16,8 @@
  *   slide's radius to the box's.
  * Gradient stops are laid on white, as the slide background is (`emit.ts` `emitBackground`).
  *
- * Exact for a box that is not turned, mirrored or sheared; a radial one also needs the box at the slide's aspect
+ * Exact for a box that is not turned, mirrored or sheared; a radial one also needs the box at the slide's aspect (within
+ * `ASPECT_TOLERANCE`)
  * with its centre within the drawer's bounds. Otherwise the fill is still drawn as the background under the box's
  * unturned bounds, and `exact` is false (the caller logs it). A tiled picture background is drawn as the shape's own
  * tile from its corner when the box is not the slide: inexact.
@@ -24,6 +25,9 @@
 import { decompose } from './frame.ts';
 import { pictureFillPlacement } from './geom.ts';
 import type { Affine, Fill, GradientStop, Insets, Rgba } from './ir.ts';
+
+/** How far a box's aspect may be from the slide's for a radial window to count as exact (a share of it). */
+export const ASPECT_TOLERANCE = 1e-3;
 
 /** The fill of a `useBgFill` shape at `xf` on a `cx` x `cy` slide, from the slide's gradient or picture background. */
 export function bgWindow(
@@ -68,7 +72,9 @@ export function bgWindow(
     const rs = radius(px, py, W, H);
     const rw = radius(u * box.w, v * box.h, box.w, box.h);
     const k = rw > 0 ? rs / rw : 1;
-    const sameAspect = Math.abs(box.w / box.h - W / H) <= 1e-6 * (W / H);
+    // Within 0.1 %: the radius then differs by at most that (under 2 px across 1920), so a Designer rectangle a few
+    // thousand EMU short of the slide (church#18) is not called approximate.
+    const sameAspect = Math.abs(box.w / box.h - W / H) <= ASPECT_TOLERANCE * (W / H);
     const inBounds = u >= -1 && u <= 1 && v >= -1 && v <= 1;
     return {
       fill: {
