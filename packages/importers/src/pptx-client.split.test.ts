@@ -27,6 +27,10 @@ describe('client parse hand-over of a deck over 2,000 slides (HD-4)', () => {
     expect(e).toBeInstanceOf(SplitHandOver);
     expect((e as SplitHandOver).listed).toBe(2001);
   }, 120_000);
+  it('split false (a caller with no split-part import, the demo hub): 2,001 listed slides parse their first 2,000', async () => {
+    const parse = await parsePptxScene(await zipped(empty(2001)), { split: false });
+    expect(parse.scene.listed).toHaveLength(2000);
+  }, 120_000);
   it('a short deck parses in the browser as before', async () => {
     const parse = await parsePptxScene(await zipped(empty(3)));
     expect(parse.scene.listed).toHaveLength(3);

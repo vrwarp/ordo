@@ -145,6 +145,12 @@ export type PptxClientOptions = {
    * the parse of before, no `embeddedFaces`.
    */
   embeddedFonts?: { decode: FaceDecode; budgetMs?: number };
+  /**
+   * 0.16.0 HD-4: false for a caller with no split-part import (the service-worker demo hub, `demoParse`): the listing
+   * keeps 0.15.0's bound and a deck over 2,000 slides parses its first 2,000, never `SplitHandOver`. Absent:
+   * `PPTX_SPLIT_ON` (with it, such a deck is handed to the hub).
+   */
+  split?: boolean;
   /** Stops the parse between its steps (the operator's deadline also terminates the worker). */
   signal?: AbortSignal;
 };
@@ -500,10 +506,11 @@ export async function parsePptxScene(
   };
   // 0.16.0 HD-4: with the split, the listing reads past 2,000 so a longer deck is seen and handed to the hub, which
   // imports it in parts from the file; the browser never holds more than one part.
+  const split = PPTX_SPLIT_ON && options.split !== false;
   const first = convertDeck(parts, {
     ...base,
     range: { from: 0, to: 0 },
-    ...(PPTX_SPLIT_ON ? { listMax: MAX_LISTED } : {}),
+    ...(split ? { listMax: MAX_LISTED } : {}),
   });
   const listed = first.listed;
   if (!listed.length) throw new Error('The deck has no slides');
