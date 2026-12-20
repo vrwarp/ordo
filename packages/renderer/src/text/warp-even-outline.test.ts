@@ -6,6 +6,7 @@ import { traceCtx, traceDigest } from '../trace.test-util.ts';
 import { type GlyphPainter, paintPlan, paintRich } from './paint.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
 import { testMeasurer } from './test-util.ts';
+import { LEGACY_FONT_ENV } from './fonts.ts';
 import type { FontEnv } from './types.ts';
 import { makeWarpPainter } from './warp.ts';
 import { outlineEnv } from './warp-outline.test-util.ts';
@@ -146,6 +147,52 @@ describe('judge-40 D: an even outline on bent text (EVEN_BENT_OUTLINE_ON)', () =
     expect(pictured(slant, without, on())).toBe(false);
     // An envelope is pictured either way, as before.
     expect(pictured(obj('Rejoice', 'textInflate', OUTLINED), outlineEnv(), off())).toBe(true);
+  });
+
+  // Judge-40 check gochk-4: an envelope run without glyph outlines strokes its outline in slices, which overlap at their
+  // seams; a translucent outline shows each overlap. The glow's cast of the outline ('glowOutline', judge-40 B) lies under
+  // it: in the glow's colour its body turned the seams into stripes of the two colours. Its body takes the outline's
+  // colour (at the glow's alpha, which is what casts the blur: the shadow's colour is the glow's), so a seam shows as on
+  // a plain background. Drawn from glyph outlines (no slices) or on a path or affine preset, it keeps the glow's paint.
+  it("textInflate without glyph outlines: the glow's cast of the outline takes the outline's colour at the glow's alpha", () => {
+    const style = {
+      outline: { color: { r: 220, g: 20, b: 20, a: 0.85 }, width: 4 },
+      glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } },
+    };
+    /** The strokeStyle each strokeText of the glow pass (the context's shadow blur set) is drawn with. */
+    const castStyles = (o: TextObject, env: FontEnv) => {
+      const t = draw(o, env, on()).trace;
+      const out: unknown[] = [];
+      let st = { stroke: undefined as unknown, blur: 0 as unknown };
+      const stack: (typeof st)[] = [];
+      for (const e of t) {
+        if (e[0] === 'call' && e[1] === 'save') stack.push({ ...st });
+        if (e[0] === 'call' && e[1] === 'restore') st = stack.pop() ?? st;
+        if (e[0] === 'set' && e[1] === 'strokeStyle') st.stroke = e[2];
+        if (e[0] === 'set' && e[1] === 'shadowBlur') st.blur = e[2];
+        if (e[0] === 'call' && (e[1] === 'strokeText' || e[1] === 'stroke') && Number(st.blur) > 0)
+          out.push(st.stroke);
+      }
+      return out;
+    };
+    const legacy = castStyles(obj('Grace', 'textInflate', style), LEGACY_FONT_ENV);
+    expect(legacy.length).toBeGreaterThan(0);
+    for (const s of legacy) expect(s).toBe('rgba(220,20,20,0.8)');
+    const none = castStyles(obj('Grace', 'textInflate', style), {
+      ...outlineEnv(),
+      outlineFor: () => undefined,
+    });
+    for (const s of none) expect(s).toBe('rgba(220,20,20,0.8)');
+    // From glyph outlines (no slices), and on a path or affine preset: the glow's paint.
+    for (const [preset, env] of [
+      ['textInflate', outlineEnv()],
+      ['textArchUp', LEGACY_FONT_ENV],
+      ['textSlantUp', LEGACY_FONT_ENV],
+    ] as const) {
+      const got = castStyles(obj('Grace', preset, style), env);
+      expect(got.length, preset).toBeGreaterThan(0);
+      for (const s of got) expect(s, preset).toBe('rgba(255,210,0,0.8)');
+    }
   });
 
   it('a path preset, a text without an outline, and a draw without glyph outlines draw as before', () => {

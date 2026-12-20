@@ -472,7 +472,13 @@ const RECORDED = {
   // `evenContours`) for its next pass and draw, and pictures an affine text whose outline it strokes from them (as a bent
   // one: made ahead, copied 1:1); text/pictures.ts keys a picture by the glyph painters' generation too, so one
   // registered painter's picture never serves another. The strokes are the same calls in the same order. Recorded on d/fx.
-  digest: '3d6babdbd20cacc19a01c34e7e2e6bcce422e30f01de3193191b67654f1b1b03',
+  // Judge-40 check gochk-4 (pixels change, PRERENDER_VERSION unchanged: key, not version): where the warp painter strokes
+  // an envelope run's outline in overlapping slices (no glyph outlines: a system face, a cluster, before the read), the
+  // glow's cast of the outline ('glowOutline', judge-40 B) takes the outline's colour at the glow's alpha (text/paint.ts
+  // plans it as `outline.glow`; text/warp-core.ts sets it), so a translucent outline's seams no longer show as stripes
+  // of the glow's colour; the blur is the same (its colour is `shadowColor`, the glow's). Only a text with a glow and an
+  // outline draws otherwise, and it carries `glowOutline: 1` while GLOW_AROUND_OUTLINE_ON is on. Recorded on d/fx.
+  digest: '29543f37732a9dbe4722b6bfc3f92baedd0031fb9c4a0b5dcd4c4c1025193462',
 };
 
 /** The source without comments and layout. */

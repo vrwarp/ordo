@@ -802,6 +802,10 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
       const sx0 = x0 + (w * s) / n;
       const sx1 = x0 + (w * (s + 1)) / n;
       ctx.save();
+      // Judge-40 check gochk-4: the glow's cast of an outline stroked in slices (whose overlaps a translucent outline
+      // shows) takes the outline's colour at the glow's alpha: the blur is the glow's colour (`shadowColor`), and the
+      // body under the outline no longer shows its seams in a second colour.
+      if (pass === 'glowOutline' && g.outline?.glow) ctx.strokeStyle = g.outline.glow;
       applyAffine(ctx, m);
       if (n > 1) {
         ctx.beginPath();

@@ -100,7 +100,11 @@ export type PlannedGlyphs = {
   cast: string;
   shadow: Shadow | null;
   shadowColor: string;
-  outline: { width: number; color: string } | null;
+  /**
+   * `glow` (judge-40 check gochk-4, with a glow): the outline's colour at the glow's alpha, the body the warp painter
+   * gives the glow's cast of the outline ('glowOutline') where the outline is stroked in overlapping slices.
+   */
+  outline: { width: number; color: string; glow?: string } | null;
 };
 
 /** A highlight, underline or strike rectangle (logical px), on one layout line. */
@@ -765,7 +769,13 @@ function buildPlan(o: TextObject, l: RichLayout): PaintPlan {
         shadowColor: shadow ? css(shadow.color) : '',
         outline:
           st.outline && st.outline.width > 0
-            ? { width: st.outline.width, color: css(st.outline.color) }
+            ? {
+                width: st.outline.width,
+                color: css(st.outline.color),
+                ...(plan.glow && style.glow
+                  ? { glow: css({ ...st.outline.color, a: style.glow.color.a }) }
+                  : {}),
+              }
             : null,
       });
     });
@@ -788,7 +798,13 @@ function buildPlan(o: TextObject, l: RichLayout): PaintPlan {
         shadowColor: st.shadow ? css(st.shadow.color) : '',
         outline:
           st.outline && st.outline.width > 0
-            ? { width: st.outline.width, color: css(st.outline.color) }
+            ? {
+                width: st.outline.width,
+                color: css(st.outline.color),
+                ...(plan.glow && style.glow
+                  ? { glow: css({ ...st.outline.color, a: style.glow.color.a }) }
+                  : {}),
+              }
             : null,
       });
     }
