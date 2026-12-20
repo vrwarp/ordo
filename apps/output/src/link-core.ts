@@ -1053,6 +1053,11 @@ export class LinkCore {
       }
     }
     this.assetInflight.clear();
+    // d/svc deepen 2 (stand-in 3b): a job the old asset worker had not finished whose key the renderer holds showed
+    // only part of its slide: a cold jump's stand-in (`JUMP_STANDIN_ON`: its words, the full copy still to come) or a
+    // track G stand-in. Its full copy went with the worker; below, the new worker makes its parts again and it is
+    // drawn again (`remake`, as a slide held with parts left late), instead of the stand-in staying until the next GO.
+    const cutShort = assetChanged && !firstStart ? [...this.inflight] : [];
     // Content travelling through the old channels is lost: forget what was in flight and arm again.
     this.inflight.clear();
     this.inflightRole.clear();
@@ -1098,7 +1103,7 @@ export class LinkCore {
         void this.verifyCache(true);
         // A slide held with parts left late, or made and not drawn in yet: the new worker makes them again first
         // (`remake`), with or without a refresh pending; drawn again now, its parts would be its stand-ins.
-        for (const k of new Set([...this.lateParts, ...this.unitRefresh])) {
+        for (const k of new Set([...this.lateParts, ...this.unitRefresh, ...cutShort])) {
           this.unitRefresh.delete(k);
           if (!this.has(k)) continue;
           this.remake.add(k);
