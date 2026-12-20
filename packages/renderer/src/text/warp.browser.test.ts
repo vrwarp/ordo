@@ -6,7 +6,15 @@ import { TEXT_WARPS, type TextWarpPreset } from '@ordo/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { findChromium } from '../../../../tools/find-chromium.ts';
 import { WARP_EXCEPTIONS } from '../../../../tools/geom-gen/src/golden/warp-exceptions.ts';
-import { WARP_BOXES, WARP_SIZE, WARP_TEXT } from '../../../../tools/geom-gen/src/golden/warps.ts';
+import {
+  SPACING_PRESETS,
+  spcPx,
+  WARP_BOXES,
+  WARP_SIZE,
+  WARP_SPACINGS,
+  WARP_TEXT,
+} from '../../../../tools/geom-gen/src/golden/warps.ts';
+import type { WarpSpacingBaseline } from '../../../../tools/geom-gen/src/golden/warps-run.ts';
 import { hullOf, type WarpBaseline } from '../../../../tools/geom-gen/src/golden/warps-score.ts';
 import { warpAreaArcs, warpArcs } from '../geom/textwarp.ts';
 import type { ProbeCase, ProbeResult } from './warp.page.test-util.ts';
@@ -62,6 +70,29 @@ const MEASURED: Readonly<Record<string, { px: number; why: string }>> = {
   textWave2: { px: 22, why: BOTTOM_REACH },
 };
 
+/**
+ * 0.16.0 BT1, LibreOffice's ink of `SPACING_PRESETS` with every run spaced (`a:rPr spc` +1200 and -600, warp-spacing-
+ * baseline.json, `golden:warps --spc`). LibreOffice 24.2 draws fontwork (prstTxWarp) text WITHOUT its character
+ * spacing: its pages at +1200 and -600 are byte-identical and every ink box is warp-baseline.json's (the same deck
+ * without the warp honours the spacing). So the baseline is a reference for the line's EXTENT only (envelope presets
+ * stretch the spaced line across the bend as LibreOffice stretches the unspaced one), not for the gaps; the gaps are
+ * judged in warp.fx016.browser.test.ts.
+ */
+const spacingBaseline = JSON.parse(
+  readFileSync(join(root, 'tools/geom-gen/src/golden/warp-spacing-baseline.json'), 'utf8'),
+) as WarpSpacingBaseline;
+/**
+ * Presets whose spaced ink (painter with `WARP_SPACING_ON` injected) differs from LibreOffice's spaced ink by more than
+ * `LO_TOL` at some box and spacing, with the largest measured difference (px). A row that no longer differs, or grows,
+ * fails, so the table only shrinks. It starts at what was measured (deepen round 1); it is not MEASURED above.
+ */
+const SPACING_MEASURED: Readonly<Record<string, { px: number; why: string }>> = {
+  // Unspaced these two are MEASURED rows at 11 and 14 px (BOTTOM_REACH); spaced, other letters sit where the bottom
+  // path turns away (LibreOffice's reference is its unspaced line, see above).
+  textInflate: { px: 14, why: `${BOTTOM_REACH} Spaced: +3 px over the unspaced row.` },
+  textWave1: { px: 18, why: `${BOTTOM_REACH} Spaced: +4 px over the unspaced row.` },
+};
+
 type Esbuild = { build(o: Record<string, unknown>): Promise<{ outputFiles: { text: string }[] }> };
 async function loadEsbuild(): Promise<Esbuild> {
   const name = 'esbuild';
@@ -101,6 +132,22 @@ const strokeCase: ProbeCase = {
   runs: true,
 };
 
+/** BT1: every spacing preset at every box at each LibreOffice spacing, in px. */
+const spacingCases: (ProbeCase & { spc: number; box: string })[] = WARP_SPACINGS.flatMap((spc) =>
+  WARP_BOXES.flatMap((b) =>
+    SPACING_PRESETS.map((preset) => ({
+      preset,
+      w: b.w,
+      h: b.h,
+      text: WARP_TEXT,
+      sizePx: SIZE_PX,
+      spacing: spcPx(spc),
+      spc,
+      box: b.key,
+    })),
+  ),
+);
+let spaced: Map<string, ProbeResult>;
 let results: Map<string, ProbeResult>;
 /** C3 X2: the same cases drawn with the outline path on (`makeWarpPainter({ outline: true })`, injected). */
 let outlined: Map<string, ProbeResult>;
@@ -168,6 +215,23 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
           );
         const out = await run(false);
         const outOn = await run(true);
+        // BT1: the spaced cases with WARP_SPACING_ON injected (objects of their own, so no picture of another draw).
+        const outSpaced = await page.evaluate(
+          ([font, cases]) =>
+            (
+              window as unknown as {
+                __warpProbe: (
+                  f: string,
+                  c: ProbeCase[],
+                  o: boolean,
+                  l: undefined,
+                  s: boolean,
+                ) => Promise<ProbeResult[]>;
+              }
+            ).__warpProbe(font, cases, false, undefined, true),
+          [readFileSync(FONT).toString('base64'), spacingCases] as const,
+        );
+        spaced = new Map(spacingCases.map((c, i) => [`${c.spc} ${c.box} ${c.preset}`, outSpaced[i]!]));
         expect(errors).toEqual([]);
         results = new Map();
         outlined = new Map();
@@ -232,6 +296,25 @@ describe.skipIf(!executablePath || !existsSync(FONT))(
       }
       expect(Object.keys(over).sort()).toEqual(Object.keys(MEASURED).sort());
       for (const [n, px] of Object.entries(over)) expect(px, n).toBeLessThanOrEqual(MEASURED[n]!.px);
+    });
+
+    it('BT1: spaced text (WARP_SPACING_ON) spans LibreOffice’s extent within tolerance + 6 px, but the measured ones', () => {
+      const over: Record<string, number> = {};
+      const all: Record<string, number> = {};
+      for (const n of SPACING_PRESETS) {
+        let worst = 0;
+        for (const spc of WARP_SPACINGS)
+          for (const b of WARP_BOXES) {
+            const ink = spaced.get(`${spc} ${b.key} ${n}`)!.ink;
+            expect(ink, `${n} ${b.key} spc ${spc}`).not.toBeNull();
+            worst = Math.max(worst, delta(ink!, spacingBaseline.ink[spc]![b.key]![n]!));
+          }
+        all[n] = worst;
+        if (worst > LO_TOL) over[n] = worst;
+      }
+      console.log(`BT1 spaced ink vs LibreOffice, worst px per preset: ${JSON.stringify(all)}`);
+      expect(Object.keys(over).sort()).toEqual(Object.keys(SPACING_MEASURED).sort());
+      for (const [n, px] of Object.entries(over)) expect(px, n).toBeLessThanOrEqual(SPACING_MEASURED[n]!.px);
     });
 
     it('puts a path warp’s baseline on its path: the letters stand a letter’s height outside Arch Up, Circle and Button', () => {
