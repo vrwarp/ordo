@@ -79,7 +79,8 @@ function scaledStyle(st: Obj['style'], k: number): Obj['style'] {
   if (s.letterSpacing !== undefined) s.letterSpacing = half(s.letterSpacing);
   if (s.insets) s.insets = { l: len(s.insets.l), t: len(s.insets.t), r: len(s.insets.r), b: len(s.insets.b) };
   if (s.outline) s.outline = { ...s.outline, width: len(s.outline.width) };
-  if (s.shadow) s.shadow = { ...s.shadow, dx: half(s.shadow.dx), dy: half(s.shadow.dy), blur: len(s.shadow.blur) };
+  if (s.shadow)
+    s.shadow = { ...s.shadow, dx: half(s.shadow.dx), dy: half(s.shadow.dy), blur: len(s.shadow.blur) };
   if (s.glow) s.glow = { ...s.glow, radius: len(s.glow.radius) };
   if (s.fill) s.fill = { ...s.fill, radius: len(s.fill.radius) };
   return s as Obj['style'];
