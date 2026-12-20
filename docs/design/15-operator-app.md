@@ -811,7 +811,8 @@ All off in 0.16.0 (each flip is decided at release close); off, the operator is 
 - `PPTX_SPLIT_ON` / `FINISH_LATER_ON` (hub): the import card says design/29 W7 ("This file has 4,100 slides. ordo
   imported it as 3 presentations: ...") when a deck over 2,000 slides is split, and W8 ("Slides 4 to 12 show only their
   text for now; ordo finishes them when the hub is not busy (never during a service).") when its conversion time ran
-  out. A hub with the switches off sends neither field, so the card is unchanged.
+  out. W8 is critical, so it is the card's first line, as a banner (design/29 §1.10). A hub with the switches off sends
+  neither field, so the card is unchanged.
 
 ### 0.16.0 switches (ed1: editor options and editor speed)
 

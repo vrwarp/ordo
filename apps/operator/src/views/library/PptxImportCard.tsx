@@ -165,6 +165,13 @@ function NativeSummary(props: {
   const missing = missingLine(gaps.slides, gaps.kinds);
   return (
     <div className="col" style={{ gap: 6 }}>
+      {/* W8 is critical (design/29 §3): the slides show only their text until the finish job runs, so it is the first
+          line (§1.10: critical lines at the top). */}
+      {r.finishLater ? (
+        <div className="banner small" role="status" data-finish-later data-critical>
+          {finishLaterLine(r.finishLater)}
+        </div>
+      ) : null}
       <div className="row wrap" style={{ gap: 6 }}>
         <span>{plural(r.slides, 'slide')}:</span>
         <ul
@@ -184,11 +191,6 @@ function NativeSummary(props: {
       {r.split ? (
         <span className="small" data-split>
           {splitLine(r.split)}
-        </span>
-      ) : null}
-      {r.finishLater ? (
-        <span className="small" data-finish-later>
-          <span className="tag amber">warning</span> {finishLaterLine(r.finishLater)}
         </span>
       ) : null}
       {r.whole ? (
