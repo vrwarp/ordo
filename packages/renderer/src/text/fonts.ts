@@ -390,6 +390,9 @@ export class FontResolver implements FontEnv {
   readonly #outlines = new Map<string, OutlineEntry>();
   #outlineAsks = 0;
   #outlineBytes = 0;
+  /** Judge-40 check gochk-1: outline reads settled (`outlineReads`), and who is told (`onOutlinesRead`). */
+  #outlineReads = 0;
+  readonly #outlineListeners = new Set<() => void>();
 
   constructor(host?: FontHost, options: FontResolverOptions = {}) {
     this.#host = host;
@@ -545,6 +548,9 @@ export class FontResolver implements FontEnv {
         get generation() {
           return self.generation;
         },
+        get outlineReads() {
+          return self.outlineReads;
+        },
         metricMatch: (family: string, fallbacks: readonly string[]) => {
           const own = self.#active(family, scope);
           return own ? !own.substitute : self.metricMatch(family, fallbacks);
@@ -597,6 +603,22 @@ export class FontResolver implements FontEnv {
    */
   get outlineAsks(): number {
     return this.#outlineAsks;
+  }
+
+  /**
+   * Judge-40 check gochk-1: how many faces' outline reads have settled (read or known unreadable). A draw made before
+   * one settled may draw otherwise than one after it (the warp painter strokes an affine run's outline from the glyph
+   * outlines only once they are read, and affine text is not pictured, so no picture key tells them apart); a cache of
+   * drawn text keys on this (the editor's text raster, `textRasterKey`). Not `generation`: layouts stay valid.
+   */
+  get outlineReads(): number {
+    return this.#outlineReads;
+  }
+
+  /** Called after each face's outline read settles (`outlineReads` advanced). Returns the unsubscribe. */
+  onOutlinesRead(fn: () => void): () => void {
+    this.#outlineListeners.add(fn);
+    return () => this.#outlineListeners.delete(fn);
   }
 
   /** Resolves once every outline read in flight has settled (read or known unreadable); never rejects. */
@@ -698,6 +720,13 @@ export class FontResolver implements FontEnv {
         this.#outlines.delete(k);
         this.#outlineBytes -= x.bytes;
       }
+      this.#outlineReads++;
+      for (const fn of [...this.#outlineListeners])
+        try {
+          fn();
+        } catch {
+          /* a listener's failure is its own */
+        }
     })();
     return e.promise;
   }

@@ -131,8 +131,10 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
     // one it never computes, so it never reuses that row (it keys the legacy rect, the clamped angle itself).
     expect(sigMarks(charted(), {})).toEqual({ drawn: ['chartDraw'] });
     expect(sigMarks(wide(), {})).toEqual({ drawn: ['adjDraw'] });
-    expect(sigMarks(warped(), {})).toEqual({});
-    expect(sigMarks(warped(), { warpOutline: true })).toEqual({ drawn: ['warpDraw'] });
+    // The warped fixture has the lyric style's outline: judge-40 D's mark (EVEN_BENT_OUTLINE_ON, default on) is off here.
+    expect(sigMarks(warped(), { evenOutline: false })).toEqual({});
+    expect(sigMarks(warped(), { warpOutline: true, evenOutline: false })).toEqual({ drawn: ['warpDraw'] });
+    expect(sigMarks(warped(), {})).toEqual({ drawn: ['warpStroke'] });
     expect(sigMarks(plain(), {})).toEqual({});
     // Off, the slide is keyed as 0.14.0 keys it (the off term of the switch says so).
     expect(sigMarks(charted(), { charts: false })).toEqual({});
@@ -146,6 +148,8 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
       prerender: { why: ['chosen'], live: [], file: { ref: 'f'.repeat(64) } },
     } as never;
     expect(sigMarks(file, {})).toEqual({ drawn: ['file'] });
-    expect(sigMarks(file, { charts: false, adjWide: false })).toEqual({});
+    expect(sigMarks(file, { charts: false, adjWide: false, glowOutline: false, evenOutline: false })).toEqual(
+      {},
+    );
   });
 });

@@ -172,6 +172,10 @@ export type PrerenderKeysTaskInput = {
   /** 0.16.0 BT1/BT2: true keys bent text's letter spacing / Boxed look (`WARP_SPACING_ON`, `WARP_BOX_ON` on). */
   warpSpacing?: true;
   warpBox?: true;
+  /** Judge-40 B: false keys a glow cast from the fill alone (`GLOW_AROUND_OUTLINE_ON` off). Absent: the build's. */
+  glowOutline?: false;
+  /** Judge-40 D: false keys bent text's outline as 0.16.0 stroked it (`EVEN_BENT_OUTLINE_ON` off). Absent: the build's. */
+  evenOutline?: false;
   /** 0.18 ET6: false keys a chart without its own shadow (`PROGRESS_LOOK_ON` off). Absent: the build's. */
   progressLook?: false;
   /** 0.16.0 HD-2: true keys turned table cells (`TABLE_VERT_ON` on). Absent: the build's. */
@@ -222,6 +226,8 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.warpOutline === true ? { warpOutline: true } : {}),
         ...(input.warpSpacing === true ? { warpSpacing: true } : {}),
         ...(input.warpBox === true ? { warpBox: true } : {}),
+        ...(input.glowOutline === false ? { glowOutline: false } : {}),
+        ...(input.evenOutline === false ? { evenOutline: false } : {}),
         ...(input.progressLook === false ? { progressLook: false } : {}),
         ...(input.tableVert === true ? { tableVert: true } : {}),
       };

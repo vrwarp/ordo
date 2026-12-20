@@ -14,6 +14,7 @@ import { gradientStyle } from '../geom/paint.ts';
 import { resolveRunStyle } from './itemize.ts';
 import { insetsOf } from './lines.ts';
 import { notePainter } from './painterLoaders.ts';
+import { glowAroundOutline } from './glowOutline.ts';
 import { aheadOf, drawPictured } from './pictures.ts';
 import { segText } from './segments.ts';
 import type { FontEnv, RichLayout, RunStyle } from './types.ts';
@@ -33,7 +34,9 @@ import type { FontEnv, RichLayout, RunStyle } from './types.ts';
  *    one per visible line, through the painter in pass 'lineMask') and run highlights;
  * 2. shadows of every line: the run's shadow, else the box's (a run's `shadow: null` turns it off),
  *    underlines and strikes included;
- * 3. glow (`style.glow`): the glyphs blurred with `shadowBlur` = radius and zero offset;
+ * 3. glow (`style.glow`): the glyphs blurred with `shadowBlur` = radius and zero offset; an outlined run also stroked
+ *    there at the outline's line width (pass 'glowOutline'), so the glow surrounds the outlined letter (judge-40 B,
+ *    `GLOW_AROUND_OUTLINE_ON`; off, the glow is cast from the fill alone and the outline covers it);
  * 4. outline: `strokeText` at 2 × width with round joins, under the fill (ordo's `width = w/2` semantics);
  * 5. fill: solid, or the box's gradient (`style.paint`, M6) for runs without their own colour: one gradient
  *    over the box in logical px (geom/paint.ts; a radial one as a circle to the farthest corner);
@@ -97,7 +100,11 @@ export type PlannedGlyphs = {
   cast: string;
   shadow: Shadow | null;
   shadowColor: string;
-  outline: { width: number; color: string } | null;
+  /**
+   * `glow` (judge-40 check gochk-4, with a glow): the outline's colour at the glow's alpha, the body the warp painter
+   * gives the glow's cast of the outline ('glowOutline') where the outline is stroked in overlapping slices.
+   */
+  outline: { width: number; color: string; glow?: string } | null;
 };
 
 /** A highlight, underline or strike rectangle (logical px), on one layout line. */
@@ -144,8 +151,17 @@ export type PaintPlan = {
 
 const plans = new WeakMap<RichLayout, { o: TextObject; plan: PaintPlan }>();
 
-/** The pass a glyph run is drawn in (the header's 2 to 5 and 7). */
-export type GlyphPass = 'shadow' | 'glow' | 'outline' | 'fill' | 'bullet';
+/**
+ * The pass a glyph run is drawn in (the header's 2 to 5 and 7). 'glowOutline' (judge-40 B, `GLOW_AROUND_OUTLINE_ON`):
+ * an outlined run stroked at its outline's line width in the glow pass, in the glow's paint, casting the glow from the
+ * outlined letter; stroked as 'outline' is.
+ */
+export type GlyphPass = 'shadow' | 'glow' | 'glowOutline' | 'outline' | 'fill' | 'bullet';
+
+/** Whether a pass strokes its glyphs ('outline', 'glowOutline'); every other fills them. */
+export function strokedPass(pass: GlyphPass): boolean {
+  return pass === 'outline' || pass === 'glowOutline';
+}
 /**
  * The pass a rectangle is drawn in: a line mask's strap or a highlight (1), a shadowed underline or strike
  * (2), a line (6).
@@ -164,7 +180,7 @@ export interface GlyphPainter {
    * font environment the layout was made in (C3 X2b: the warp painter's glyph outlines come from it).
    */
   plan?(o: TextObject, l: RichLayout, env?: FontEnv): PaintPlan;
-  /** A glyph run's text: stroked in the 'outline' pass, filled in every other. */
+  /** A glyph run's text: stroked in the 'outline' and 'glowOutline' passes (`strokedPass`), filled in every other. */
   glyphs(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass): void;
   /** A line mask's strap, a highlight, an underline or a strike, filled. */
   rect(ctx: Ctx2D, r: PlannedRect, pass: RectPass): void;
@@ -193,12 +209,13 @@ export interface GlyphPainter {
 }
 
 export { aheadOf, picturesAhead } from './pictures.ts';
+export { glowAroundOutline, setGlowAroundOutline } from './glowOutline.ts';
 
 /** Today's painter: each run at its reference position, `fillText`, `strokeText` and `fillRect`. */
 export const PLAIN_PAINTER: GlyphPainter = {
   kind: 'plain',
   glyphs(ctx, g, pass) {
-    if (pass === 'outline') ctx.strokeText(g.text, g.x, g.y);
+    if (strokedPass(pass)) ctx.strokeText(g.text, g.x, g.y);
     else ctx.fillText(g.text, g.x, g.y);
   },
   rect(ctx, r) {
@@ -238,7 +255,7 @@ export const DEVICE_PIXEL_PAINTER: GlyphPainter = {
     const m = axisAligned(ctx);
     const x = m ? (Math.floor((m.a * g.x + m.e) * 4 + 1e-6) / 4 - m.e) / m.a : g.x;
     const y = m ? (Math.floor(m.d * g.y + m.f + 1e-6) - m.f) / m.d : g.y;
-    if (pass === 'outline') ctx.strokeText(g.text, x, y);
+    if (strokedPass(pass)) ctx.strokeText(g.text, x, y);
     else ctx.fillText(g.text, x, y);
   },
   rect(ctx, r, pass) {
@@ -451,7 +468,17 @@ export function paintRich(
     hooks?.pictures !== false &&
     target === DIRECT_TARGET &&
     painter.pictured?.(plan) &&
-    drawPictured(ctx, o, plan, env, scale, paint, painter.variant?.(plan) ?? '')
+    // Judge-40 B: the glow switch injected off (tests, the fx-combos harness) joins the key, so a picture drawn one
+    // way never serves a draw the other way in one realm.
+    drawPictured(
+      ctx,
+      o,
+      plan,
+      env,
+      scale,
+      paint,
+      (painter.variant?.(plan) ?? '') + (glowAroundOutline() ? '' : '|g0'),
+    )
   )
     return;
   if (aheadOf(ctx)) return;
@@ -503,9 +530,20 @@ function paintEffects(
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
     state.fill(plan.glow.fill);
+    // Judge-40 B: an outlined run casts its outlined letter, so the outline does not cover the glow.
+    const around = glowAroundOutline() && cast.some((g) => g.outline);
+    if (around) {
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      ctx.strokeStyle = plan.glow.fill;
+    }
     for (const g of cast) {
       state.text(g);
       painter.glyphs(ctx, g, 'glow');
+      if (around && g.outline) {
+        ctx.lineWidth = g.outline.width * 2;
+        painter.glyphs(ctx, g, 'glowOutline');
+      }
     }
     ctx.restore();
     state.reset();
@@ -731,7 +769,13 @@ function buildPlan(o: TextObject, l: RichLayout): PaintPlan {
         shadowColor: shadow ? css(shadow.color) : '',
         outline:
           st.outline && st.outline.width > 0
-            ? { width: st.outline.width, color: css(st.outline.color) }
+            ? {
+                width: st.outline.width,
+                color: css(st.outline.color),
+                ...(plan.glow && style.glow
+                  ? { glow: css({ ...st.outline.color, a: style.glow.color.a }) }
+                  : {}),
+              }
             : null,
       });
     });
@@ -754,7 +798,13 @@ function buildPlan(o: TextObject, l: RichLayout): PaintPlan {
         shadowColor: st.shadow ? css(st.shadow.color) : '',
         outline:
           st.outline && st.outline.width > 0
-            ? { width: st.outline.width, color: css(st.outline.color) }
+            ? {
+                width: st.outline.width,
+                color: css(st.outline.color),
+                ...(plan.glow && style.glow
+                  ? { glow: css({ ...st.outline.color, a: style.glow.color.a }) }
+                  : {}),
+              }
             : null,
       });
     }

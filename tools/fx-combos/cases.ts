@@ -106,7 +106,8 @@ export function settingsOf(f: Levels, o: TextObject): string[] {
     out.push(
       `shadow: ${f.shadow === 'hard' ? 'hard, 8 px down and right' : 'soft, blurred 20 px, 6 px down'}`,
     );
-  if (f.vertical === 'vertical') out.push('writing: vertical (CJK upright)');
+  if (f.vertical === 'vertical')
+    out.push('writing: vertical (CJK upright), stored but not drawable in this build');
   return out;
 }
 
@@ -148,7 +149,9 @@ export function expectationOf(f: Levels): string[] {
   if (f.shadow === 'hard') out.push('a sharp shadow offset down and right by 8 px');
   if (f.shadow === 'soft') out.push('a soft blurred shadow below the text');
   if (f.vertical === 'vertical')
-    out.push('a vertical line reads top to bottom; CJK characters stand upright');
+    out.push(
+      'vertical writing is not drawable in this build (no upright painter; run.json notDrawable): the text is drawn horizontally, judge it as horizontal text',
+    );
   if (f.font === 'cjk') out.push('CJK characters are drawn in a CJK face (no boxes or blanks)');
   if (f.lines === '3')
     out.push(

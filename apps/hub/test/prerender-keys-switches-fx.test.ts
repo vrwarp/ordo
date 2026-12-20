@@ -46,7 +46,7 @@ const boxed = () => art('bx', true, fill);
 const flatBoxed = () => art('fb', false, fill);
 const bare = () => art('ba', true, {});
 
-type Sw = { warpSpacing?: boolean; warpBox?: boolean };
+type Sw = { warpSpacing?: boolean; warpBox?: boolean; glowOutline?: boolean };
 const keyOf = (s: Slide, o: Sw = {}) => {
   const stored = hub?.lib.presentations
     .list()
@@ -104,16 +104,115 @@ describe('PrerenderKeys: letter-spaced and boxed bent text in the sig', () => {
   });
 
   it('sig marks: only while on, only for the slides drawn differently', () => {
-    expect(sigMarks(spaced(), { charts: false, adjWide: false })).toEqual({});
-    expect(sigMarks(spaced(), { charts: false, adjWide: false, warpSpacing: true })).toEqual({
+    // Judge-40 D's mark (the fixtures are outlined bent text, the lyric style's outline) is off here: its own test below.
+    expect(sigMarks(spaced(), { charts: false, adjWide: false, evenOutline: false })).toEqual({});
+    expect(
+      sigMarks(spaced(), { charts: false, adjWide: false, evenOutline: false, warpSpacing: true }),
+    ).toEqual({
       drawn: ['warpSpacing'],
     });
-    expect(sigMarks(boxed(), { charts: false, adjWide: false, warpBox: true })).toEqual({
+    expect(sigMarks(boxed(), { charts: false, adjWide: false, evenOutline: false, warpBox: true })).toEqual({
       drawn: ['warpBox'],
     });
     expect(
-      sigMarks(flatSpaced(), { charts: false, adjWide: false, warpSpacing: true, warpBox: true }),
+      sigMarks(flatSpaced(), {
+        charts: false,
+        adjWide: false,
+        evenOutline: false,
+        warpSpacing: true,
+        warpBox: true,
+      }),
     ).toEqual({});
-    expect(sigMarks(bare(), { charts: false, adjWide: false, warpSpacing: true, warpBox: true })).toEqual({});
+    expect(
+      sigMarks(bare(), {
+        charts: false,
+        adjWide: false,
+        evenOutline: false,
+        warpSpacing: true,
+        warpBox: true,
+      }),
+    ).toEqual({});
+  });
+});
+
+describe('judge-40 B: GLOW_AROUND_OUTLINE_ON (default on) in the sig and the keys task', () => {
+  const glowStyle = {
+    glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } },
+    outline: { width: 8, color: { r: 200, g: 30, b: 30, a: 1 } },
+  };
+  const glowing = () => art('gl', false, glowStyle);
+  const glowOnly = () => art('go', false, { glow: glowStyle.glow, outline: undefined });
+  type G = { glowOutline?: boolean };
+  const gKeyOf = (s: Slide, o: G) => keyOf(s, o);
+
+  it('sig marks: a glowing outlined text while on (the default), none while off', () => {
+    expect(sigMarks(glowing(), { charts: false, adjWide: false })).toEqual({ drawn: ['glowOutline'] });
+    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowOutline: false })).toEqual({});
+    expect(sigMarks(glowOnly(), { charts: false, adjWide: false })).toEqual({});
+  });
+
+  it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
+    const run = (s: Slide, o: { glowOutline?: false }) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
+    expect(run(glowing(), { glowOutline: false })).toMatchObject({
+      key: gKeyOf(glowing(), { glowOutline: false }),
+    });
+    expect(run(glowing(), {})).toMatchObject({ key: gKeyOf(glowing(), { glowOutline: true }) });
+    expect(gKeyOf(glowing(), { glowOutline: false })).not.toBe(gKeyOf(glowing(), { glowOutline: true }));
+    expect(gKeyOf(glowOnly(), { glowOutline: false })).toBe(gKeyOf(glowOnly(), { glowOutline: true }));
+  });
+
+  it('a save after the switch is turned off does not reuse the rows computed while on', async () => {
+    hub = await startHub();
+    const p = hub.lib.savePresentation(
+      { ...presentationOf([glowing(), glowOnly()]), rev: 1 },
+      { create: true },
+    );
+    const on = await keys(make({}), p);
+    expect(on).toEqual({
+      gl: gKeyOf(glowing(), { glowOutline: true }),
+      go: gKeyOf(glowOnly(), {}),
+    });
+    hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
+    expect(await keys(make({ glowOutline: false }), p)).toEqual({
+      ...on,
+      gl: gKeyOf(glowing(), { glowOutline: false }),
+    });
+  });
+});
+
+describe('judge-40 D: EVEN_BENT_OUTLINE_ON (default on) in the sig and the keys task', () => {
+  const outline = { outline: { width: 2, color: { r: 200, g: 30, b: 30, a: 1 } } };
+  const bentOutlined = () => art('bo', true, outline);
+  const flatOutlined = () => art('fo', false, outline);
+  const bentBare = () => art('bb', true, { outline: undefined });
+  type E = { evenOutline?: boolean };
+  const eKeyOf = (s: Slide, o: E) => keyOf(s, o as Sw);
+
+  it('sig marks: a bent outlined text while on (the default), none while off', () => {
+    expect(sigMarks(bentOutlined(), { charts: false, adjWide: false } as never)).toEqual({
+      drawn: ['warpStroke'],
+    });
+    expect(sigMarks(bentOutlined(), { charts: false, adjWide: false, evenOutline: false } as never)).toEqual(
+      {},
+    );
+    expect(sigMarks(flatOutlined(), { charts: false, adjWide: false } as never)).toEqual({});
+    expect(sigMarks(bentBare(), { charts: false, adjWide: false } as never)).toEqual({});
+  });
+
+  it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
+    const run = (s: Slide, o: E) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o } as never)
+        .keys[0];
+    expect(run(bentOutlined(), { evenOutline: false })).toMatchObject({
+      key: eKeyOf(bentOutlined(), { evenOutline: false }),
+    });
+    expect(run(bentOutlined(), {})).toMatchObject({ key: eKeyOf(bentOutlined(), { evenOutline: true }) });
+    expect(eKeyOf(bentOutlined(), { evenOutline: false })).not.toBe(
+      eKeyOf(bentOutlined(), { evenOutline: true }),
+    );
+    expect(eKeyOf(flatOutlined(), { evenOutline: false })).toBe(
+      eKeyOf(flatOutlined(), { evenOutline: true }),
+    );
   });
 });

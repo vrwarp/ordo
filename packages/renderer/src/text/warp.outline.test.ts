@@ -11,8 +11,8 @@ import { makeWarpPainter, WARP_PAINTER } from './warp.ts';
 import { fakeOutlineFace, outlineEnv } from './warp-outline.test-util.ts';
 
 /*
- * C3 X2 (B3a-c1) in node with a recording context: with `WARP_OUTLINE_ON` false (as shipped until the gate) the warp
- * painter's calls equal 0.14.0's even where glyph outlines are at hand (digests recorded at 2dfdd8f before any X2
+ * C3 X2 (B3a-c1) in node with a recording context: with `WARP_OUTLINE_ON` false (as shipped until the gate) and
+ * `EVEN_BENT_OUTLINE_ON` false (judge-40 D) the warp painter's calls equal 0.14.0's even where glyph outlines are at hand (digests recorded at 2dfdd8f before any X2
  * change, with the outline environment below: 0.14.0 ignores it).
  */
 const BOX = { x: 200, y: 100, w: 1200, h: 450, rotation: 0 };
@@ -53,7 +53,8 @@ function draw(o: TextObject, env: FontEnv, painter = WARP_PAINTER) {
 describe('the warp outline switch off (C3 X2)', () => {
   for (const [name, o, digest] of OFF_CASES)
     it(`${name}: the call log equals 0.14.0's with outlines at hand`, () => {
-      const ctx = draw(o, outlineEnv());
+      // Judge-40 D: with EVEN_BENT_OUTLINE_ON off too (on, the outline of an envelope is stroked from the outlines).
+      const ctx = draw(o, outlineEnv(), makeWarpPainter({ evenOutline: false }));
       expect(`${traceDigest(ctx.trace)}:${ctx.trace.length}`).toBe(digest);
     });
 });
@@ -136,6 +137,10 @@ describe('the warp outline path on (C3 X2b, injected)', () => {
     const after = ON.variant!(plan);
     expect(before).not.toBe(after);
     expect(after).toBe('|o1');
-    expect(WARP_PAINTER.variant?.(WARP_PAINTER.plan!(o, l, env)) ?? '').toBe('');
+    const off = makeWarpPainter({ evenOutline: false });
+    expect(off.variant?.(off.plan!(o, l, env)) ?? '').toBe('');
+    // Judge-40 D (EVEN_BENT_OUTLINE_ON, the default): an outlined envelope text's outline is stroked from the outlines
+    // with the outline switch off too, so its pictures are keyed by them as well.
+    expect(WARP_PAINTER.variant?.(WARP_PAINTER.plan!(o, l, env)) ?? '').toBe('|o1');
   });
 });

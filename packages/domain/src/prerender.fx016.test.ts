@@ -72,3 +72,99 @@ describe('the picture key and WARP_BOX_ON (BT2)', () => {
     expect(key(blank, { warpBox: true })).toBe(key(blank, { warpBox: false }));
   });
 });
+
+describe('the picture key and GLOW_AROUND_OUTLINE_ON (judge-40 B)', () => {
+  const glow = { glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } } };
+  const outline = { outline: { width: 8, color: { r: 200, g: 30, b: 30, a: 1 } } };
+  type G = { glowOutline?: boolean };
+  const gKey = (s: Slide, sw: G) => {
+    const inputs: PictureInputs = { mediaFile: () => undefined, fonts: [], wordart: true, ...sw };
+    return prerenderKey(pictureSource(s, [], inputs));
+  };
+  const gPart = (s: Slide, sw: G) => drawnPart(s, [], { wordart: true, ...sw }).objects[0];
+  const both = slide(text({}, { ...glow, ...outline }));
+  const bentBoth = slide(text(warp, { ...glow, ...outline }));
+  const runOutline = slide(text({ runs: [{ start: 0, end: 3, outline: outline.outline }] }, glow));
+  const glowOnly = slide(text({}, { ...glow, outline: undefined }));
+  const outlineOnly = slide(text({}, outline));
+
+  it('a glowing outlined text (flat or bent, style or run outline) keys anew with the switch on', () => {
+    for (const s of [both, bentBoth, runOutline]) {
+      expect(gKey(s, { glowOutline: true })).not.toBe(gKey(s, { glowOutline: false }));
+      expect(gPart(s, { glowOutline: true })).toMatchObject({ glowOutline: 1 });
+      expect(gPart(s, { glowOutline: false })).not.toHaveProperty('glowOutline');
+    }
+  });
+
+  it('a text with only a glow or only an outline keeps its key', () => {
+    for (const s of [glowOnly, outlineOnly]) {
+      expect(gKey(s, { glowOutline: true })).toBe(gKey(s, { glowOutline: false }));
+    }
+  });
+
+  // Judge-40 check gochk-3: a table's cells are painted with its base style (glow and outline kept), so its glow is
+  // cast around the outline too: the table keys anew as a text does.
+  const table = (base: Record<string, unknown>, runStyles?: Record<string, unknown>[]): Slide =>
+    ({
+      id: 's',
+      objects: [
+        {
+          id: 'tb',
+          type: 'shape',
+          shape: 'rect',
+          box: { x: 0, y: 0, w: 400, h: 200, rotation: 0 },
+          table: {
+            cols: [200, 200],
+            rows: [100, 100],
+            cells: [{ text: 'A', runs: [[0, 1, 0]] }, { text: 'B' }, { text: 'C' }, { text: 'D' }],
+            base: { ...DEFAULT_LYRIC_STYLE, outline: undefined, ...base },
+            ...(runStyles ? { runStyles } : {}),
+          },
+        },
+      ],
+    }) as unknown as Slide;
+
+  it('a table whose base glows, with an outline in its base or a run style, keys anew with the switch on', () => {
+    for (const s of [table({ ...glow, ...outline }), table(glow, [outline])]) {
+      expect(gKey(s, { glowOutline: true })).not.toBe(gKey(s, { glowOutline: false }));
+      expect(gPart(s, { glowOutline: true })).toMatchObject({ glowOutline: 1 });
+      expect(gPart(s, { glowOutline: false })).not.toHaveProperty('glowOutline');
+    }
+  });
+
+  it('a table with only a glow or only an outline keeps its key', () => {
+    for (const s of [table(glow), table(outline), table({}, [{ ...outline, ...glow }])])
+      expect(gKey(s, { glowOutline: true })).toBe(gKey(s, { glowOutline: false }));
+  });
+});
+
+describe('the picture key and EVEN_BENT_OUTLINE_ON (judge-40 D)', () => {
+  const outline = { outline: { width: 2, color: { r: 200, g: 30, b: 30, a: 1 } } };
+  type E = { evenOutline?: boolean };
+  const eKey = (s: Slide, sw: E, wordart = true) => {
+    const inputs: PictureInputs = { mediaFile: () => undefined, fonts: [], wordart, ...sw };
+    return prerenderKey(pictureSource(s, [], inputs));
+  };
+  const ePart = (s: Slide, sw: E, wordart = true) => drawnPart(s, [], { wordart, ...sw }).objects[0];
+  const slant = { warp: { preset: 'textSlantUp' as const } };
+  const bent = slide(text(slant, outline));
+  const runBent = slide(
+    text({ ...slant, runs: [{ start: 0, end: 3, outline: outline.outline }] }, { outline: undefined }),
+  );
+  const flat = slide(text({}, outline));
+  const bare = slide(text(slant, { outline: undefined }));
+
+  it('a bent outlined text (style or run outline) keys anew with the switch on', () => {
+    for (const s of [bent, runBent]) {
+      expect(eKey(s, { evenOutline: true })).not.toBe(eKey(s, { evenOutline: false }));
+      expect(ePart(s, { evenOutline: true })).toMatchObject({ warpStroke: 1 });
+      expect(ePart(s, { evenOutline: false })).not.toHaveProperty('warpStroke');
+    }
+  });
+
+  it('a flat outlined text, a bent text without an outline, and any text with WordArt off keep their key', () => {
+    for (const s of [flat, bare])
+      expect(eKey(s, { evenOutline: true })).toBe(eKey(s, { evenOutline: false }));
+    expect(ePart(bent, { evenOutline: true }, false)).not.toHaveProperty('warpStroke');
+  });
+});

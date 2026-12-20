@@ -45,7 +45,7 @@ import {
 } from 'react';
 import { Layer, Line, Rect, Shape, Stage, Transformer } from 'react-konva';
 import { useCoarsePointer } from '../../components/pointer.ts';
-import { onFontsChanged } from '../../services/fonts.ts';
+import { onFontsChanged, onOutlinesRead } from '../../services/fonts.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
@@ -360,10 +360,13 @@ function useImageTick(): number {
     fonts?.addEventListener?.('loadingdone', fn);
     // Canvas text resolves through the page's font resolver: redraw once its faces change.
     const offFonts = onFontsChanged(fn);
+    // Judge-40 check gochk-1: a font's glyph outlines read: a text raster drawn before them is drawn again.
+    const offOutlines = onOutlinesRead(fn);
     return () => {
       imageListeners.delete(fn);
       fonts?.removeEventListener?.('loadingdone', fn);
       offFonts();
+      offOutlines();
     };
   }, []);
   return n;

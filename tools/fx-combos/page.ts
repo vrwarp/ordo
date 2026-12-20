@@ -9,6 +9,7 @@ import {
   installFontEnv,
   LEGACY_FONT_ENV,
 } from '../../packages/renderer/src/text/fonts.ts';
+import { setGlowAroundOutline } from '../../packages/renderer/src/text/glowOutline.ts';
 import { makeWarpPainter, registerWarpPainter } from '../../packages/renderer/src/text/warp.ts';
 import type { Host } from './cases.ts';
 import { scaleAware } from './metrics.ts';
@@ -29,7 +30,8 @@ import { scaleAware } from './metrics.ts';
  * host's: the bake's resolver is in the 'bake' profile (`createBakeEnv`), whose font strings end in a blank face, so a
  * glyph none of the faces has is drawn blank (and reported) instead of by a system font; every case's text is covered
  * by its faces, so that difference draws nothing here.
- * The switches are injected by registering a warp painter made with them (`makeWarpPainter(opts)`), never edited.
+ * The switches are injected by registering a warp painter made with them (`makeWarpPainter(opts)`) and, for the glow
+ * around an outline (judge-40 B), through paint's setter (`setGlowAroundOutline`), never edited.
  * Cross-host diff: each host's picture box-filtered to the thumbnail's size, compared per pixel (the flag), and the
  * scale-aware columns beside it (metrics.ts).
  */
@@ -175,6 +177,8 @@ async function run(
   const live = new FontResolver({ set: document.fonts, data });
   await live.sync(files);
   const off = registerWarpPainter(true, makeWarpPainter(switches as never));
+  // Judge-40 B: the glow switch is the paint pass's, injected for the run (restored after).
+  const offGlow = setGlowAroundOutline(switches.glowOutline === true);
   const outs = new Map<string, PageOut>(
     cases.map((c) => [c.id, { id: c.id, images: {}, diffs: [], errors: [] }]),
   );
@@ -187,9 +191,10 @@ async function run(
   };
   try {
     installFontEnv(live);
-    if (switches.outline) {
+    if (switches.outline || switches.evenOutline) {
       // WARP_OUTLINE_ON: a bent text's plan starts reading its faces' outlines and draws slices until they are in (as
       // the product's first draw does); draw every case once and wait for the reads, so each host draws outlines.
+      // EVEN_BENT_OUTLINE_ON (judge-40 D): an outlined bent text's plan reads them too, for its even outline.
       for (const c of cases) drawOutput(c.object, TW);
       await live.outlinesRead();
     }
@@ -253,6 +258,7 @@ async function run(
     installFontEnv(LEGACY_FONT_ENV);
     live.dispose();
     off();
+    offGlow();
   }
   for (const c of cases) {
     const r = reduced.get(c.id) ?? {};

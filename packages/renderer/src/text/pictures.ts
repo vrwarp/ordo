@@ -4,6 +4,7 @@ import { digest } from '../digest.ts';
 import { noteHeavyDraw } from '../effects.ts';
 import { spriteCache } from '../spritecache.ts';
 import type { PaintPlan } from './paint.ts';
+import { glyphPaintersGeneration } from './painterLoaders.ts';
 import type { FontEnv } from './types.ts';
 
 /*
@@ -536,7 +537,10 @@ function pictureOf(
   const ox = Math.floor(t.e);
   const oy = Math.floor(t.f);
   if (!Number.isFinite(ox) || !Number.isFinite(oy)) return early;
-  const base = `${drawnKey(o, plan, env)}${variant}|${scale}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e - ox} ${t.f - oy}`;
+  // The glyph painters' generation (judge-40 check gochk-2): a picture one registered painter made never serves another
+  // (a test or the fx-combos harness registers one a switch setting; an outlined slant text is pictured too, and the
+  // outline painter, C3 X2b, takes its line box from the glyphs' boxes). One painter a realm in a build: one value.
+  const base = `${drawnKey(o, plan, env)}${variant}|p${glyphPaintersGeneration()}|${scale}|${t.a} ${t.b} ${t.c} ${t.d} ${t.e - ox} ${t.f - oy}`;
   // The bounds (relative to the whole-pixel origin) are the costly part of a key: memoised by what fixes them.
   let b = boundsMemo.get(base);
   const keyOf = (r: Bounds) => `${base}|${r.x0} ${r.y0} ${r.x1 - r.x0} ${r.y1 - r.y0}`;

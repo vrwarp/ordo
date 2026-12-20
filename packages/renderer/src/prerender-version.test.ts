@@ -444,7 +444,41 @@ const RECORDED = {
   // grapheme was refused and drawn in slices on a real context but from its outline on the picture's bounding context,
   // so the picture cut it (fx-combos p12). Only drawOutline reads it, which only WARP_OUTLINE_ON draws (off: no change);
   // on, a spaced bent text is now drawn from its outlines, as an unspaced one is. Recorded on d/fx.
-  digest: '50a4db74321f794f8d093efdffce4b8a1b2cf05e375d45061a8f3190af194da6',
+  // 0.16.0 judge-40 B (pixels change, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0 switches): text/paint.ts
+  // casts the glow of an outlined run from its outlined letter (pass 'glowOutline': the run stroked at its outline's
+  // width in the glow pass, through the glyph painter; text/warp-core.ts strokes it as 'outline', unsliced), and
+  // sprite.ts `richTextReach` / scene.ts `effectMargin` grow the glow's reach by the outline's width; text/glowOutline.ts
+  // holds the switch; with it injected off (tests, the fx-combos harness), paint.ts adds '|g0' to a bent text's
+  // in-memory picture variant. Behind GLOW_AROUND_OUTLINE_ON (a fix, default on; off: the calls and reach of before, pinned by
+  // paint.hooks.test.ts and paint.test.ts). Only a text with a glow and an outline draws otherwise, and its drawn part
+  // carries `glowOutline: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub `sigMarks`), so no picture drawn
+  // before the fix is reused for it. Recorded on d/fx.
+  // 0.16.0 judge-40 D (pixels change, PRERENDER_VERSION unchanged: key, not version): text/warp-core.ts strokes the
+  // outline passes ('outline', 'glowOutline') of an affine or envelope run from each grapheme's glyph outline, mapped as
+  // its fill is (through the slice-free warp mapping, or a run's one affine: `evenWhole`, each grapheme where the run's
+  // fillText puts it), in the box's own space, so the line width is the set one all round and no slice clip cuts it
+  // (`drawOutline` split into `glyphContours` and `putContours`, the same calls for WARP_OUTLINE_ON's glyphs); the
+  // painter reads the glyph outlines of an outlined affine or envelope text as it plans it and keys its pictures by them
+  // (`variant`). text/warp.ts passes the switch. Behind EVEN_BENT_OUTLINE_ON (a fix, default on; off, or before the
+  // outlines are read, the calls of before: warp.outline.test.ts pins 0.14.0's with it off, warp-even-outline.test.ts
+  // compares on and off). The fill and every other pass keep their calls; a path preset (each letter turned, its
+  // stroke not scaled) and right-to-left or joining runs are stroked as before. Only a bent text with an outline draws
+  // otherwise, and its drawn part carries `warpStroke: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub
+  // `sigMarks`). Recorded on d/fx.
+  // Judge-40 check gochk-1 (no pixel change): text/fonts.ts counts the glyph outline reads that settle (`outlineReads`,
+  // `onOutlinesRead`; types.ts `FontEnv.outlineReads`) so the editor's text raster is drawn again once a slant text's
+  // outlines are read. Nothing draws differently; generation is unchanged. Recorded on d/fx.
+  // Judge-40 check gochk-2 (no pixel change): text/warp-core.ts keeps an affine run's mapped glyph outlines (`evenRuns`,
+  // `evenContours`) for its next pass and draw, and pictures an affine text whose outline it strokes from them (as a bent
+  // one: made ahead, copied 1:1); text/pictures.ts keys a picture by the glyph painters' generation too, so one
+  // registered painter's picture never serves another. The strokes are the same calls in the same order. Recorded on d/fx.
+  // Judge-40 check gochk-4 (pixels change, PRERENDER_VERSION unchanged: key, not version): where the warp painter strokes
+  // an envelope run's outline in overlapping slices (no glyph outlines: a system face, a cluster, before the read), the
+  // glow's cast of the outline ('glowOutline', judge-40 B) takes the outline's colour at the glow's alpha (text/paint.ts
+  // plans it as `outline.glow`; text/warp-core.ts sets it), so a translucent outline's seams no longer show as stripes
+  // of the glow's colour; the blur is the same (its colour is `shadowColor`, the glow's). Only a text with a glow and an
+  // outline draws otherwise, and it carries `glowOutline: 1` while GLOW_AROUND_OUTLINE_ON is on. Recorded on d/fx.
+  digest: '29543f37732a9dbe4722b6bfc3f92baedd0031fb9c4a0b5dcd4c4c1025193462',
 };
 
 /** The source without comments and layout. */
