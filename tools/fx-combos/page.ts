@@ -74,8 +74,9 @@ function drawOutput(o: TextObject, w: number): OffscreenCanvas {
   return c;
 }
 
-function drawEditor(o: TextObject, screen: number): OffscreenCanvas {
-  const f = textRasterFrame(o, screen);
+function drawEditor(o: TextObject, screen: number, grow: boolean): OffscreenCanvas {
+  // The raster's grown margins are behind the box switch (`WARP_BOX_ON`), injected as the run's.
+  const f = textRasterFrame(o, screen, grow);
   const raster = new OffscreenCanvas(f.width, f.height);
   paintTextRaster(raster.getContext('2d')!, o, f);
   const d = f.density;
@@ -180,8 +181,10 @@ async function run(
       const want = c.hosts.filter((h) => hosts.includes(h));
       try {
         if (want.includes('output')) await keep(c.id, 'output', drawOutput(c.object, W));
-        if (want.includes('editor')) await keep(c.id, 'editor', drawEditor(c.object, 1));
-        if (want.includes('editor-2x')) await keep(c.id, 'editor-2x', drawEditor(c.object, 2));
+        if (want.includes('editor'))
+          await keep(c.id, 'editor', drawEditor(c.object, 1, switches.box === true));
+        if (want.includes('editor-2x'))
+          await keep(c.id, 'editor-2x', drawEditor(c.object, 2, switches.box === true));
         if (want.includes('thumbnail')) await keep(c.id, 'thumbnail', drawOutput(c.object, TW));
       } catch (e) {
         outs.get(c.id)!.errors.push(String(e));

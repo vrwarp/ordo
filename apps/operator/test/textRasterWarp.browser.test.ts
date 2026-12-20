@@ -11,8 +11,9 @@ import type { RasterCase, RasterResult } from './textRasterWarp.page.test-util.t
  * `textCanvas`) holds everything the renderer draws for a bent text, the Boxed look's box included (`WARP_BOX_ON`
  * injected through `makeWarpPainter({ box })`), at screen densities 1 and 2. Before, the raster reached only
  * `TEXT_MARGIN` (80 px) past the object box, so a box grown to the warped ink was cut there (the fx-combos harness's
- * editor-host flags on Boxed x bend). Flat text keeps the 80 px margins. Headless Chromium (tools/find-chromium.ts),
- * Liberation Sans: skipped when either is missing, a failure under CI.
+ * editor-host flags on Boxed x bend). The grown margins are behind `WARP_BOX_ON` (injected with the painter's switch):
+ * with it off every raster keeps 0.15.0's 80 px margins and cuts what 0.15.0 cut. Flat text keeps the 80 px margins.
+ * Headless Chromium (tools/find-chromium.ts), Liberation Sans: skipped when either is missing, a failure under CI.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -42,6 +43,10 @@ for (const screen of [1, 2]) {
     cases[`${preset} plain @${screen}`] = { ...base, preset, screen, sw: { box: true } };
     cases[`${preset} plain off @${screen}`] = { ...base, preset, screen, sw: { box: false } };
   }
+  // The independent check's probe: 200 px Arch Up in a 120 px high box reaches far past 80 px above it.
+  const tall = { w: 1600, h: 120, sizePx: 200, preset: 'textArchUp' } as const;
+  cases[`tall arch plain @${screen}`] = { ...tall, screen, sw: { box: true } };
+  cases[`tall arch plain off @${screen}`] = { ...tall, screen, sw: { box: false } };
   cases[`flat boxed @${screen}`] = { ...base, boxed: 16, screen, sw: { box: true } };
   cases[`flat boxed off @${screen}`] = { ...base, boxed: 16, screen, sw: { box: false } };
 }
@@ -91,13 +96,27 @@ describe.skipIf(!executablePath || !existsSync(FONT))('editor text raster: bent 
     }
   }, 180_000);
 
-  it('holds every pixel the renderer draws, bent or flat, Boxed or not, at densities 1 and 2', () => {
-    const lost = Object.fromEntries(Object.entries(results).map(([k, r]) => [k, r.lost]));
+  it('holds every pixel the renderer draws with the box switch on, bent or flat, Boxed or not, at densities 1 and 2', () => {
     for (const [k, r] of Object.entries(results)) {
       console.log(`raster ${k}: ink ${r.ink} lost ${r.lost} margins ${JSON.stringify(r.margins)}`);
       expect(r.ink, k).toBeGreaterThan(1000);
     }
-    expect(lost).toEqual(Object.fromEntries(Object.keys(results).map((k) => [k, 0])));
+    const on = Object.keys(results).filter((k) => cases[k]!.sw.box);
+    expect(on.length).toBe(16);
+    expect(Object.fromEntries(on.map((k) => [k, results[k]!.lost]))).toEqual(
+      Object.fromEntries(on.map((k) => [k, 0])),
+    );
+  });
+
+  it("keeps 0.15.0's 80 px margins for every text with the box switch off, bent or not", () => {
+    const off = Object.keys(results).filter((k) => !cases[k]!.sw.box);
+    expect(off.length).toBe(16);
+    expect(Object.fromEntries(off.map((k) => [k, results[k]!.margins]))).toEqual(
+      Object.fromEntries(off.map((k) => [k, { l: 80, t: 80, r: 80, b: 80 }])),
+    );
+    // So with it off a bent text reaching past 80 px is cut there, as in 0.15.0 (with it on, nothing: above).
+    for (const screen of [1, 2])
+      expect(results[`tall arch plain off @${screen}`]!.lost, `tall arch @${screen}`).toBeGreaterThan(1000);
   });
 
   it('keeps the 80 px margins for flat text', () => {

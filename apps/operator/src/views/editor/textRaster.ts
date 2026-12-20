@@ -1,4 +1,5 @@
 import type { TextObject } from '@ordo/domain';
+import { WARP_BOX_ON } from '@ordo/domain/fx016.ts';
 import {
   currentFontEnv,
   drawTextObject,
@@ -107,9 +108,12 @@ export function textMargins(o: TextObject, reach: Reach | undefined): TextMargin
 /** A bent text's margins, by object, for the font and painter generations they were bounded in. */
 const marginsOf = new WeakMap<TextObject, { gen: string; m: TextMargins }>();
 
-/** `textMargins` of `o`: bounded only for a bent rich text (`o.warp`), memoised per object. */
-function rasterMargins(o: TextObject): TextMargins {
-  if (o.warp === undefined || !isRichText(o)) return TEXT_MARGINS;
+/**
+ * `textMargins` of `o`: bounded only for a bent rich text (`o.warp`) while `grow` (0.16.0 BT2, `WARP_BOX_ON`), memoised
+ * per object. With it off every raster keeps `TEXT_MARGINS`, as in 0.15.0.
+ */
+function rasterMargins(o: TextObject, grow: boolean): TextMargins {
+  if (!grow || o.warp === undefined || !isRichText(o)) return TEXT_MARGINS;
   const gen = `${currentFontEnv().generation}:${glyphPaintersGeneration()}`;
   const hit = marginsOf.get(o);
   if (hit && hit.gen === gen) return hit.m;
@@ -127,10 +131,11 @@ function rasterMargins(o: TextObject): TextMargins {
 
 /**
  * The raster frame of `o` (the object as the raster paints it: unturned) drawn at `screen` density: its margins
- * (`textMargins`), the density (`textDensity` with them) and the canvas size.
+ * (`textMargins` while `grow`, default `WARP_BOX_ON`; tests and the fx-combos harness inject it both ways), the density
+ * (`textDensity` with them) and the canvas size.
  */
-export function textRasterFrame(o: TextObject, screen: number): TextRasterFrame {
-  const m = rasterMargins(o);
+export function textRasterFrame(o: TextObject, screen: number, grow: boolean = WARP_BOX_ON): TextRasterFrame {
+  const m = rasterMargins(o, grow);
   const density = textDensity(o, screen, m);
   return {
     density,

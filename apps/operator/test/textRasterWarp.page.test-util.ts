@@ -71,7 +71,8 @@ function draw(c: RasterCase): RasterResult {
     // Slide px (x, y) at ((x - box.x + PAD) d, (y - box.y + PAD) d).
     rc.translate((PAD - o.box.x) * d, (PAD - o.box.y) * d);
     drawTextObject(rc, o, d);
-    const f = textRasterFrame(o, d);
+    // The editor's raster grows past 80 px only under the box switch (`WARP_BOX_ON`), injected as the case's.
+    const f = textRasterFrame(o, d, c.sw.box ?? false);
     const raster = new OffscreenCanvas(f.width, f.height);
     paintTextRaster(raster.getContext('2d')!, o, f);
     const got = new OffscreenCanvas(W, H);
