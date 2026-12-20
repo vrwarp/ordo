@@ -835,10 +835,10 @@ export function preparePicture(
   }
 }
 
-/** FX1: whether every pixel of the canvas behind `ctx` is fully opaque (one read of its pixels). */
-function allOpaque(ctx: OffscreenCanvasRenderingContext2D, w: number, h: number): boolean {
+/** FX1: whether every pixel of rows `y` to `y + h` of the canvas behind `ctx` is fully opaque (one read of them). */
+function allOpaque(ctx: OffscreenCanvasRenderingContext2D, y: number, w: number, h: number): boolean {
   try {
-    const d = ctx.getImageData(0, 0, w, h).data;
+    const d = ctx.getImageData(0, y, w, h).data;
     for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) return false;
     return true;
   } catch {
@@ -922,8 +922,17 @@ export function* preparePictureSteps(
   }
   // FX1 (`SHADOW_SKIP_OPAQUE_ON`): the finished pixels read once, here, for whether every one is opaque (a shadow is not
   // part of a target, so every unmasked, unturned target is read while the switch is on); a shadow is then not drawn
-  // under the bitmap (`effects.ts` `EffectSource.opaque`). Never read per draw.
-  const opaque = shadowSkipOn() && !t.shape?.mask && !t.rotation && allOpaque(ctx, t.w, t.h);
+  // under the bitmap (`effects.ts` `EffectSource.opaque`). Never read per draw. A target drawn in bands is read a band
+  // a step (deepen 2: one read of a 3840 target took about 40 ms, p95 56, on 2 CPUs, past the slice cap), up to the
+  // first band with a pixel short of opaque.
+  let opaque = shadowSkipOn() && !t.shape?.mask && !t.rotation;
+  if (opaque && rows >= t.h) opaque = allOpaque(ctx, 0, t.w, t.h);
+  else if (opaque) {
+    for (let y = 0; y < t.h && opaque; y += rows) {
+      yield settle(ctx);
+      opaque = allOpaque(ctx, y, t.w, Math.min(rows, t.h - y));
+    }
+  }
   const bmp = canvas.transferToImageBitmap();
   if (opaque) markOpaque(bmp);
   // The canvas let go of now (deepen round 2, d2-MEM): a transferred canvas keeps its backing until the worker's heap

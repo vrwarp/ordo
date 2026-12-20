@@ -1,5 +1,6 @@
 import type { ImageObject } from '@ordo/domain';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { isOpaque, useShadowSkip } from './effects.ts';
 import { RecPath } from './geom/path2d.test-util.ts';
 import {
   INNER_SHADOW_STEP,
@@ -366,6 +367,95 @@ describe('picture steps (M9 render-seams)', () => {
       const opts = made.map((m) => m.ctx.trace.find((e) => e[0] === 'call' && e[1] === 'getContext')?.[2]);
       expect(opts.length).toBeGreaterThan(0);
       for (const o of opts) expect(JSON.parse(o as string)).toMatchObject({ willReadFrequently: true });
+    }
+  });
+});
+
+describe('FX1 opaque scan (0.16.0 deepen 2)', () => {
+  /** A canvas whose context answers `getImageData` (every pixel opaque but `hole`) and records each scan read. */
+  const reads: { y: number; px: number; step: number }[] = [];
+  let step = 0;
+  let hole: { x: number; y: number } | undefined;
+  class ScanCanvas extends FakeCanvas {
+    override getContext(kind: string, opts?: unknown) {
+      const ctx = super.getContext(kind, opts);
+      return new Proxy(ctx, {
+        get(t, k) {
+          if (k !== 'getImageData') return (t as unknown as Record<string | symbol, unknown>)[k];
+          return (x: number, y: number, w: number, h: number) => {
+            // `settle`'s 1 px reads (a flush) are not the scan.
+            if (w * h > 1) reads.push({ y, px: w * h, step });
+            const data = new Uint8ClampedArray(w * h * 4).fill(255);
+            if (hole && hole.y >= y && hole.y < y + h && hole.x >= x && hole.x < x + w)
+              data[((hole.y - y) * w + (hole.x - x)) * 4 + 3] = 254;
+            return { data, width: w, height: h };
+          };
+        },
+      });
+    }
+  }
+  const scan = (scale: number, at?: { x: number; y: number }) => {
+    reads.length = 0;
+    step = 0;
+    hole = at;
+    const t = pictureTarget(picture({ box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 } }), scale)!;
+    const g = preparePictureSteps(photo, t);
+    for (;;) {
+      const r = g.next();
+      if (r.done) return { t, bmp: r.value, steps: step + 1 };
+      step++;
+    }
+  };
+
+  it('reads a banded target a band a step, at most a step’s pixels a read, and stops at the first clear pixel', () => {
+    vi.stubGlobal('OffscreenCanvas', ScanCanvas);
+    const off = useShadowSkip(true);
+    try {
+      for (const scale of [1, 2]) {
+        const { t, bmp, steps } = scan(scale);
+        const rows = Math.floor(PREPARE_STEP_PIXELS / t.w);
+        const bands = Math.ceil(t.h / rows);
+        // Every row read once, in order, a band a read, each read in a step of its own after the picture's bands.
+        expect(reads.map((r) => r.y)).toEqual(Array.from({ length: bands }, (_, i) => i * rows));
+        expect(reads.reduce((n, r) => n + r.px, 0)).toBe(t.w * t.h);
+        expect(Math.max(...reads.map((r) => r.px))).toBeLessThanOrEqual(PREPARE_STEP_PIXELS);
+        expect(new Set(reads.map((r) => r.step)).size).toBe(bands);
+        expect(Math.min(...reads.map((r) => r.step))).toBe(bands);
+        expect(steps).toBe(2 * bands);
+        expect(isOpaque(bmp)).toBe(true);
+      }
+      // A pixel short of opaque in the second band: not opaque, and the bands after it are not read.
+      const rows = Math.floor(PREPARE_STEP_PIXELS / 3840);
+      const { bmp } = scan(2, { x: 3000, y: rows + 5 });
+      expect(isOpaque(bmp)).toBe(false);
+      expect(reads.map((r) => r.y)).toEqual([0, rows]);
+    } finally {
+      off();
+      vi.stubGlobal('OffscreenCanvas', FakeCanvas);
+    }
+  });
+
+  it('reads a one-band target once, and nothing with the switch off', () => {
+    vi.stubGlobal('OffscreenCanvas', ScanCanvas);
+    const off = useShadowSkip(true);
+    try {
+      reads.length = 0;
+      step = 0;
+      hole = undefined;
+      const t = pictureTarget(picture({}), 1)!;
+      expect(t.w * t.h).toBeLessThanOrEqual(PREPARE_STEP_PIXELS);
+      expect(isOpaque(preparePicture(photo, t))).toBe(true);
+      expect(reads).toEqual([{ y: 0, px: t.w * t.h, step: 0 }]);
+    } finally {
+      off();
+    }
+    const off2 = useShadowSkip(false);
+    try {
+      expect(scan(2).steps).toBe(16);
+      expect(reads).toEqual([]);
+    } finally {
+      off2();
+      vi.stubGlobal('OffscreenCanvas', FakeCanvas);
     }
   });
 });

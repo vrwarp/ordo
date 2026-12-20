@@ -418,7 +418,12 @@ const RECORDED = {
   // released build wrote one (the converter never sets a chart's shadow, 0.15.0's editor never did), such a shape's
   // drawn part already carries `chartShadow: 1`, and with the look off every cost is 0.15.0's. Recorded on the branch;
   // the integrator records the merged digest.
-  digest: '09b0b26968c3b2a0cd87f9e42c6b95aeb2eaaa5e8f4c5dd26df09f3d9e6b6a3a',
+  // 0.16.0 FX1 deepen 2 (same pixels, PRERENDER_VERSION unchanged): picture.ts preparePictureSteps reads a banded
+  // target's pixels for the opaque mark a band a step (each read at most PREPARE_STEP_PIXELS, a yield before each), up
+  // to the first band with a pixel short of opaque, instead of one read of the whole target in the last step. Only while
+  // SHADOW_SKIP_OPAQUE_ON (off): the mark is the one-read answer, and no pixel of the bitmap is touched
+  // (picture.steps.test.ts). Recorded on d/fx.
+  digest: '5b950e33ff4aa439e7f9abe71159b326b3fe8d3f1c13871059d75387054415b9',
 };
 
 /** The source without comments and layout. */
