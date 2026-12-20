@@ -12,6 +12,7 @@ import {
   BG_FILL_WINDOW_ON,
   OWN_STYLE_FIRST_ON,
   PLACEHOLDER_NO_DEFAULT_TEXT_ON,
+  SYMBOL_RUNS_ON,
 } from '@ordo/domain/pptxWeb016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
@@ -28,6 +29,7 @@ import {
   VERSION_BIT_OWN_STYLE_FIRST,
   VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
   VERSION_BIT_SHEETS,
+  VERSION_BIT_SYMBOL_RUNS,
   VERSION_BIT_TABLE_VERT,
 } from './version.ts';
 
@@ -257,5 +259,45 @@ describe('0.16.0 pptweb converter bit N2 (bgFillWindow)', () => {
   });
   it('is on (a bug fix)', () => {
     expect(BG_FILL_WINDOW_ON).toBe(true);
+  });
+});
+
+describe('0.16.0 pptweb converter bit N5 (symbolRuns)', () => {
+  const off = {
+    wordart: true,
+    songTools: true,
+    pictureFx: true,
+    pictureShadow: true,
+    charts: true,
+    tableVert: false,
+    sheets: false,
+    ownStyleFirst: true,
+    placeholderNoDefaultText: true,
+    bgFillWindow: true,
+  };
+  it('off (or absent) keeps the version of before', () => {
+    expect(converterVersion({ ...off, symbolRuns: false })).toBe(converterVersion(off));
+  });
+  it("its bit comes only from its switch and is no other switch's", () => {
+    expect(converterVersion({ ...off, symbolRuns: true }) - converterVersion(off)).toBe(
+      VERSION_BIT_SYMBOL_RUNS,
+    );
+    const bits = [
+      1,
+      2,
+      4,
+      8,
+      16,
+      VERSION_BIT_TABLE_VERT,
+      VERSION_BIT_SHEETS,
+      VERSION_BIT_OWN_STYLE_FIRST,
+      VERSION_BIT_PLACEHOLDER_NO_DEFAULT_TEXT,
+      VERSION_BIT_BG_FILL_WINDOW,
+    ];
+    expect(bits.reduce((a, b) => a | b, 0) & VERSION_BIT_SYMBOL_RUNS).toBe(0);
+  });
+  it('is on (a bug fix), and CONVERTER_VERSION carries it', () => {
+    expect(SYMBOL_RUNS_ON).toBe(true);
+    expect(CONVERTER_VERSION & VERSION_BIT_SYMBOL_RUNS).toBe(VERSION_BIT_SYMBOL_RUNS);
   });
 });
