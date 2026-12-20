@@ -1,7 +1,7 @@
 /**
  * 0.16.0 tracks BT (bent text) and FX (effects): the switches of the round, one per behaviour. Each is a compile-time
  * constant like `WARP_OUTLINE_ON`; readers take it as an injected default and are tested both ways; a test never edits
- * it. All off gives 0.15.0 exactly. The judge-40 fixes (`GLOW_AROUND_OUTLINE_ON`, below) are bug fixes and default on;
+ * it. All off gives 0.15.0 exactly. The judge-40 fixes (`GLOW_AROUND_OUTLINE_ON`, `EVEN_BENT_OUTLINE_ON`, below) are bug fixes and default on;
  * each can be turned off at build time if a venue sees a problem, and off draws 0.16.0's pixels before the fix.
  */
 
@@ -43,3 +43,15 @@ export const SOFT_EDGE_FAST_ON = false;
  * 0.16.0's glow, cast from the fill alone.
  */
 export const GLOW_AROUND_OUTLINE_ON = true;
+
+/**
+ * Judge-40 theme D (a bug fix, default on): the outline of bent text is of the set width all round and follows each
+ * letter. Affine presets (the slants) and the sliced envelope painter stroked the text under the warp's non-uniform
+ * transform, which scaled the line width with the stretch (a 2 px outline several times thicker sideways). On, the
+ * warp painter (`@ordo/renderer` `text/warp-core.ts`) strokes the outline passes of an affine or envelope run from each
+ * grapheme's glyph outline, mapped as its fill is, in the box's own space (one path a grapheme, no slice clip, so it is
+ * not cut); the fill keeps its calls. The glyph outlines are read for an outlined bent text as it is planned; until they
+ * are in (and for a face without TrueType outlines, a cluster, right-to-left or joining text) the outline is stroked as
+ * before. The picture key adds `warpStroke: 1` to a warped text with an outline while on. Off: 0.16.0's outline.
+ */
+export const EVEN_BENT_OUTLINE_ON = true;

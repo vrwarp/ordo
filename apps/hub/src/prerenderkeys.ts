@@ -32,7 +32,12 @@ import { ADJ_WIDE_ON } from '@ordo/domain/adjWide.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
-import { GLOW_AROUND_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from '@ordo/domain/fx016.ts';
+import {
+  EVEN_BENT_OUTLINE_ON,
+  GLOW_AROUND_OUTLINE_ON,
+  WARP_BOX_ON,
+  WARP_SPACING_ON,
+} from '@ordo/domain/fx016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import type { Logger } from 'pino';
@@ -105,6 +110,11 @@ export type KeysOptions = {
    */
   glowOutline?: boolean;
   /**
+   * Judge-40 D: whether bent text's outline is stroked at an even width (default `EVEN_BENT_OUTLINE_ON`, on): in the
+   * sig while off; a slide with an outlined bent text carries the `warpStroke` mark. Injected by tests only.
+   */
+  evenOutline?: boolean;
+  /**
    * 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`); in the sig while off, passed to the
    * pool's key task; a chart with a shadow carries the `chartShadow` mark in its sig. Injected by tests only.
    */
@@ -125,6 +135,7 @@ type DrawSwitches = {
   warpSpacing?: boolean;
   warpBox?: boolean;
   glowOutline?: boolean;
+  evenOutline?: boolean;
   progressLook?: boolean;
   tableVert?: boolean;
 };
@@ -145,6 +156,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const warpSpacing = wordart && (sw.warpSpacing ?? WARP_SPACING_ON);
   const warpBox = wordart && (sw.warpBox ?? WARP_BOX_ON);
   const glowOutline = sw.glowOutline ?? GLOW_AROUND_OUTLINE_ON;
+  const evenOutline = wordart && (sw.evenOutline ?? EVEN_BENT_OUTLINE_ON);
   const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = sw.tableVert ?? TABLE_VERT_ON;
   if (!charts && !adjWide && !warpOutline && !warpSpacing && !warpBox && !glowOutline && !tableVert)
@@ -160,6 +172,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     warpSpacing,
     warpBox,
     glowOutline,
+    evenOutline,
     progressLook,
     tableVert,
   });
@@ -173,6 +186,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
       'warpBox',
       'warpDraw',
       'warpSpacing',
+      'warpStroke',
     ] as const)
       if (o[k] !== undefined) marks.add(k);
   return marks.size ? { drawn: [...marks].sort() } : {};
@@ -359,6 +373,7 @@ export class PrerenderKeys {
       warpSpacing: off.warpSpacing === true,
       warpBox: off.warpBox === true,
       glowOutline: off.glowOutline ?? true,
+      evenOutline: off.evenOutline ?? true,
       progressLook: off.progressLook ?? true,
       tableVert: off.tableVert === true,
     });
@@ -398,6 +413,7 @@ export class PrerenderKeys {
     warpSpacing?: true;
     warpBox?: true;
     glowOutline?: false;
+    evenOutline?: false;
     progressLook?: false;
     tableVert?: true;
   } {
@@ -410,6 +426,7 @@ export class PrerenderKeys {
       ...((this.opts.warpSpacing ?? WARP_SPACING_ON) ? { warpSpacing: true as const } : {}),
       ...((this.opts.warpBox ?? WARP_BOX_ON) ? { warpBox: true as const } : {}),
       ...((this.opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON) ? {} : { glowOutline: false as const }),
+      ...((this.opts.evenOutline ?? EVEN_BENT_OUTLINE_ON) ? {} : { evenOutline: false as const }),
       ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
       ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
     };

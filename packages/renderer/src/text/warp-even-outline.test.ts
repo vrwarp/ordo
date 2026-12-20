@@ -3,7 +3,7 @@ import { EVEN_BENT_OUTLINE_ON } from '@ordo/domain/fx016.ts';
 import { describe, expect, it } from 'vitest';
 import { clearWarpMemo } from '../geom/textwarp.ts';
 import { traceCtx, traceDigest } from '../trace.test-util.ts';
-import { paintPlan, paintRich } from './paint.ts';
+import { type GlyphPainter, paintPlan, paintRich } from './paint.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
 import { testMeasurer } from './test-util.ts';
 import type { FontEnv } from './types.ts';
@@ -55,13 +55,15 @@ function draw(o: TextObject, env: FontEnv, painter: ReturnType<typeof makeWarpPa
 }
 const calls = (trace: readonly Entry[], name: string) =>
   trace.filter((e) => e[0] === 'call' && e[1] === name);
-/** The fill pass's part of the log: from the first fillText or fill after the last stroke/strokeText on. */
-function fillPart(trace: readonly Entry[]): string {
-  let last = -1;
-  trace.forEach((e, i) => {
-    if (e[0] === 'call' && (e[1] === 'stroke' || e[1] === 'strokeText')) last = i;
-  });
-  return JSON.stringify(trace.slice(last + 1));
+/** The log of the passes but the outline ones: the painter asked for every other pass only. */
+function withoutOutline(o: TextObject, env: FontEnv, painter: GlyphPainter): string {
+  const only: GlyphPainter = {
+    ...painter,
+    glyphs: (ctx, g, pass) => {
+      if (pass !== 'outline' && pass !== 'glowOutline') painter.glyphs(ctx, g, pass);
+    },
+  };
+  return traceDigest(draw(o, env, only as ReturnType<typeof makeWarpPainter>).trace);
 }
 
 describe('judge-40 D: an even outline on bent text (EVEN_BENT_OUTLINE_ON)', () => {
@@ -85,9 +87,12 @@ describe('judge-40 D: an even outline on bent text (EVEN_BENT_OUTLINE_ON)', () =
       expect(calls(was.trace, 'stroke')).toHaveLength(0);
     });
 
-    it(`${preset}: the fill pass draws the calls it drew before`, () => {
-      const o = obj('Grace Ag', preset, OUTLINED);
-      expect(fillPart(draw(o, outlineEnv(), on()).trace)).toBe(fillPart(draw(o, outlineEnv(), off()).trace));
+    it(`${preset}: every pass but the outline (the fill, its shadow and glow) draws the calls it drew before`, () => {
+      const o = obj('Grace Ag', preset, {
+        ...OUTLINED,
+        shadow: { color: { r: 0, g: 0, b: 0, a: 0.5 }, blur: 6, dx: 4, dy: 4 },
+      });
+      expect(withoutOutline(o, outlineEnv(), on())).toBe(withoutOutline(o, outlineEnv(), off()));
     });
   }
 
@@ -118,6 +123,7 @@ describe('judge-40 D: an even outline on bent text (EVEN_BENT_OUTLINE_ON)', () =
       const o = obj('Rejoice', preset, OUTLINED);
       const l = layoutRich(testMeasurer(), o, env);
       asked.length = 0;
+      settled = false;
       const p = on();
       const plan = p.plan!(o, l, env);
       expect(asked.length, preset).toBeGreaterThan(0);

@@ -95,6 +95,12 @@ type WarpPlan = {
   /** 0.16.0 BT1 (`WARP_SPACING_ON`, the painter's): each run's ink measured at its own letter spacing. */
   spacing?: boolean;
   /**
+   * Judge-40 D (`EVEN_BENT_OUTLINE_ON`, the painter's): the outline passes ('outline', 'glowOutline') of an affine or
+   * envelope run stroke each grapheme's glyph outline mapped as its fill is, in the box's own space (`drawOutline`), so
+   * the outline is of the set width all round; the fill keeps its calls.
+   */
+  even?: boolean;
+  /**
    * 0.16.0 BT3 (B3a-c2 experiments; the glue passes none): the line box of a run drawn from outlines, 'exact' (the
    * outlines' box, C3 X2), 'raster' (the rows Skia fills, `rasterLineBox`) or 'half' (the exact box grown by half a
    * device px each way, the pixel-centre convention) or 'inner' (the rows wholly inside the exact box).
@@ -730,11 +736,17 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
     drawWords(ctx, g, pass, map, full);
     return true;
   }
+  // Judge-40 D: an outline pass strokes the glyph outlines in the box's space (an even width), where they are at hand.
+  const evenStroke = !!wp.even && stroked(pass) && !map.path && !!wp.env?.outlineFor;
   if (whole) {
     const m = map.path
       ? pathAffine(map, g.x + full / 2, full, g.y)
       : stripAffine(map, g.x, g.x + Math.max(full, 1e-3));
     if (!m) return true;
+    if (evenStroke && g.dir !== 'rtl' && !JOINING.test(g.text)) {
+      evenWhole(ctx, g, m, pass, wp);
+      return true;
+    }
     ctx.save();
     applyAffine(ctx, m);
     put(ctx, g.text, g.x, g.y, pass);
@@ -750,8 +762,9 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
   const { top, bottom } = bandOf(map);
   const pad = (bottom - top) * 0.5 + 2;
   // C3 X2b: the run's share of the object's mapped outline points (`WARP_OUTLINE.pointsPerObject`).
+  // Judge-40 D: with only the even outline on, the outline passes alone (the fill keeps its slices).
   const outlines =
-    wp.outline && wp.env?.outlineFor && pass !== 'bullet'
+    (wp.outline && wp.env?.outlineFor && pass !== 'bullet') || evenStroke
       ? { left: Math.floor(WARP_OUTLINE.pointsPerObject / Math.max(1, wp.runs)) }
       : undefined;
   for (const c of cutsOf(ctx, g, map, full, scale, wp.spacing)) {
@@ -808,6 +821,43 @@ function drawRun(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, wp: WarpPlan): b
 }
 
 /**
+ * Judge-40 D (`EVEN_BENT_OUTLINE_ON`): an outline pass of a run drawn under one affine `m` (an affine preset, or a run
+ * past the bounds), each grapheme's glyph outline mapped through `m` and stroked in the box's own space at the run's
+ * line width (`drawOutline`), so the width is the set one all round (`strokeText` under `m` scales it with the slant
+ * and the stretch). Each grapheme at its place in the run as `fillText` draws it (the width of the run's text through
+ * it less its own, kerning and letter spacing included), so the outline lies where the fill is. When one grapheme has no outline
+ * to draw (none at hand yet, a cluster, the points' budget spent: `glyphContours`) the run is stroked under `m` as before.
+ */
+function evenWhole(ctx: Ctx2D, g: PlannedGlyphs, m: Affine, pass: GlyphPass, wp: WarpPlan): void {
+  const at = (x: number, y: number): Pt => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
+  const scale = deviceScale(ctx) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]), 1e-6);
+  const budget = { left: Math.floor(WARP_OUTLINE.pointsPerObject / Math.max(1, wp.runs)) };
+  // Every grapheme's outline first: one that cannot be drawn so draws the whole run as before (all or none, so a run
+  // whose outlines are not read yet draws 0.16.0's calls).
+  const all: number[][][] = [];
+  let left = budget.left;
+  let before = '';
+  for (const part of graphemes(g.text)) {
+    before += part;
+    if (!part.trim()) continue;
+    // Where the run's fillText puts it: the run's text through it, less its own advance (the kerning with the
+    // grapheme before it included, which a measure of the text before it alone leaves out).
+    const x0 = g.x + ctx.measureText(before).width - ctx.measureText(part).width;
+    const cs = glyphContours(ctx, part, x0, g, wp, scale, left, at);
+    if (!cs) {
+      ctx.save();
+      applyAffine(ctx, m);
+      put(ctx, g.text, g.x, g.y, pass);
+      ctx.restore();
+      return;
+    }
+    for (const pts of cs) if (pts.length >= 4) left -= pts.length / 2;
+    all.push(cs);
+  }
+  for (const cs of all) putContours(ctx, cs, pass, budget);
+}
+
+/**
  * C3 X2b: one grapheme drawn from its glyph's outline, every point mapped through the warp (`mappedContours`), filled
  * (nonzero) or, in the 'outline' and 'glowOutline' passes, stroked in the box's own space at the run's line width. True when drawn; false
  * (the caller draws its slices) when it is not a single code point, the environment has no outline for it, the glyph's
@@ -825,10 +875,31 @@ function drawOutline(
   wp: WarpPlan,
   budget: { left: number },
 ): boolean {
-  const cps = Array.from(c.text);
-  if (cps.length !== 1) return false;
+  const cs = glyphContours(ctx, c.text, c.x0, g, wp, scale, budget.left, (x, y) => map.at(x, y));
+  if (!cs) return false;
+  putContours(ctx, cs, pass, budget);
+  return true;
+}
+
+/**
+ * The glyph outline of grapheme `text` of run `g` at `x0`, its points mapped by `at` (`mappedContours`), within `left`
+ * points; undefined when it is not a single code point, the environment has no outline for it, or the glyph's advance
+ * differs from the canvas's (`drawOutline`).
+ */
+function glyphContours(
+  ctx: Ctx2D,
+  text: string,
+  x0: number,
+  g: PlannedGlyphs,
+  wp: WarpPlan,
+  scale: number,
+  left: number,
+  at: (x: number, y: number) => Pt,
+): number[][] | undefined {
+  const cps = Array.from(text);
+  if (cps.length !== 1) return undefined;
   const hit = wp.env?.outlineFor?.(g.font, cps[0]!.codePointAt(0)!);
-  if (!hit) return false;
+  if (!hit) return undefined;
   const k = fontPx(g.font) / hit.face.upm;
   const adv = hit.face.advance(hit.gid);
   // The canvas adds its letter spacing after the grapheme (text/measure.ts): the glyph's own advance is the rest.
@@ -836,12 +907,16 @@ function drawOutline(
   // Chromium's `letterSpacing` reads '' after a `save()` while it still measures with it (judge-pilot fix 1, p12: every
   // spaced grapheme was refused and drawn in slices on a real context, but drawn from its outline on the picture's
   // bounding one, which reads it back, so the picture cut the slices' stretched outline).
-  const w = ctx.measureText(c.text).width - spacingOf(ctx, g);
-  if (adv === undefined || !(w > 0) || !(Math.abs(adv * k - w) <= WARP_OUTLINE.advanceTol * w)) return false;
+  const w = ctx.measureText(text).width - spacingOf(ctx, g);
+  if (adv === undefined || !(w > 0) || !(Math.abs(adv * k - w) <= WARP_OUTLINE.advanceTol * w))
+    return undefined;
   const glyph = hit.face.outline(hit.gid);
-  if (!glyph) return false;
-  const cs = mappedContours(glyph, k, c.x0, g.y, (x, y) => map.at(x, y), scale, budget.left);
-  if (!cs) return false;
+  if (!glyph) return undefined;
+  return mappedContours(glyph, k, x0, g.y, at, scale, left);
+}
+
+/** Mapped contours as one path, stroked in the outline passes and filled in every other; their points off `budget`. */
+function putContours(ctx: Ctx2D, cs: number[][], pass: GlyphPass, budget: { left: number }): void {
   ctx.beginPath();
   for (const pts of cs) {
     if (pts.length < 4) continue;
@@ -852,7 +927,6 @@ function drawOutline(
   }
   if (stroked(pass)) ctx.stroke();
   else ctx.fill();
-  return true;
 }
 
 /** The letter spacing (px) the context measures `g` with (`setLetterSpacing`, the run's), 0 where it has none. */
@@ -1102,7 +1176,10 @@ export type WarpHost = {
  * waited for). Off: exactly 0.14.0's sliced painter. `opts.spacing` (0.16.0 BT1, the glue passes `WARP_SPACING_ON`):
  * each run's ink is measured at its own letter spacing and its cuts are keyed by spacing; off, 0.15.0's calls.
  * `opts.box` (0.16.0 BT2, the glue passes `WARP_BOX_ON`): the Boxed look's box bounds the warped ink (`warpedBox`, the
- * painter's `box` hook); off, the flat ink's box of 0.15.0.
+ * painter's `box` hook); off, the flat ink's box of 0.15.0. `opts.evenOutline` (judge-40 D, the glue passes
+ * `EVEN_BENT_OUTLINE_ON`): the outline passes of an affine or envelope run stroke the glyph outlines in the box's space
+ * at an even width (`drawOutline`, `evenWhole`), read for an outlined bent text as it is planned; off, 0.16.0's
+ * `strokeText` under the warp's transform.
  */
 export function makeWarpPainter(
   host: WarpHost,
@@ -1110,6 +1187,7 @@ export function makeWarpPainter(
     outline?: boolean;
     spacing?: boolean;
     box?: boolean;
+    evenOutline?: boolean;
     lineBox?: 'exact' | 'raster' | 'half' | 'inner';
   } = {},
 ): GlyphPainter {
@@ -1117,6 +1195,10 @@ export function makeWarpPainter(
   const outline = opts.outline ?? false;
   const spacing = opts.spacing ?? false;
   const boxed = opts.box ?? false;
+  const even = opts.evenOutline ?? false;
+  /** Judge-40 D: whether `wp`'s object strokes its outline from glyph outlines with only the even outline on. */
+  const evenOf = (wp: WarpPlan | null | undefined, plan: PaintPlan): boolean =>
+    even && !!wp && wp.arcs.mode !== 'path' && [...plan.glyphs, ...plan.bullets].some((g) => g.outline);
   const maps: PlanMaps = { plans: new WeakMap(), owners: new WeakMap() };
   const fontsOf = (plan: PaintPlan) =>
     [...new Set([...plan.glyphs, ...plan.bullets].map((g) => g.font))].sort();
@@ -1126,8 +1208,10 @@ export function makeWarpPainter(
       const plan = paintPlan(o, l);
       try {
         const wp = warpPlanOf(o, plan, maps, outline, env, spacing, opts.lineBox);
-        // C3 X2b: the fonts' outlines are read in the background; a draw before they are in draws slices.
-        if (wp && outline && env?.outlines && wp.arcs.mode !== 'affine')
+        if (wp && even) wp.even = true;
+        // C3 X2b: the fonts' outlines are read in the background; a draw before they are in draws slices. Judge-40 D:
+        // an outlined affine or envelope text's too (its outline is stroked from them; before, as in 0.16.0).
+        if (wp && env?.outlines && ((outline && wp.arcs.mode !== 'affine') || evenOf(wp, plan)))
           for (const f of fontsOf(plan))
             if (!env.outlinesSettled?.(f)) void env.outlines(f).catch(() => undefined);
       } catch {
@@ -1185,14 +1269,15 @@ export function makeWarpPainter(
       const wp = maps.plans.get(plan);
       return !!wp && wp.arcs.mode !== 'affine';
     },
-    ...(outline
+    ...(outline || even
       ? {
           variant(plan: PaintPlan): string {
             // Which of the object's fonts had their outlines settled: a picture made before one settled (drawn in
-            // slices for it) is never copied for a draw after (drawn from outlines).
+            // slices for it) is never copied for a draw after (drawn from outlines). Judge-40 D: an object that
+            // strokes its outline from them with only the even outline on, too ('' for any other: its key is kept).
             const wp = maps.plans.get(plan);
             const env = wp?.env;
-            if (!wp || !env?.outlinesSettled) return '';
+            if (!wp || !env?.outlinesSettled || !(outline || evenOf(wp, plan))) return '';
             return `|o${fontsOf(plan)
               .map((f) => (env.outlinesSettled!(f) ? '1' : '0'))
               .join('')}`;

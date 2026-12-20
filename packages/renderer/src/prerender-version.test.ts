@@ -453,7 +453,19 @@ const RECORDED = {
   // paint.hooks.test.ts and paint.test.ts). Only a text with a glow and an outline draws otherwise, and its drawn part
   // carries `glowOutline: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub `sigMarks`), so no picture drawn
   // before the fix is reused for it. Recorded on d/fx.
-  digest: '8501646f9515fa406a5ac195ecb0e998668030a5746f6e3c4ef0eb2586724c45',
+  // 0.16.0 judge-40 D (pixels change, PRERENDER_VERSION unchanged: key, not version): text/warp-core.ts strokes the
+  // outline passes ('outline', 'glowOutline') of an affine or envelope run from each grapheme's glyph outline, mapped as
+  // its fill is (through the slice-free warp mapping, or a run's one affine: `evenWhole`, each grapheme where the run's
+  // fillText puts it), in the box's own space, so the line width is the set one all round and no slice clip cuts it
+  // (`drawOutline` split into `glyphContours` and `putContours`, the same calls for WARP_OUTLINE_ON's glyphs); the
+  // painter reads the glyph outlines of an outlined affine or envelope text as it plans it and keys its pictures by them
+  // (`variant`). text/warp.ts passes the switch. Behind EVEN_BENT_OUTLINE_ON (a fix, default on; off, or before the
+  // outlines are read, the calls of before: warp.outline.test.ts pins 0.14.0's with it off, warp-even-outline.test.ts
+  // compares on and off). The fill and every other pass keep their calls; a path preset (each letter turned, its
+  // stroke not scaled) and right-to-left or joining runs are stroked as before. Only a bent text with an outline draws
+  // otherwise, and its drawn part carries `warpStroke: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub
+  // `sigMarks`). Recorded on d/fx.
+  digest: '1a1cc98d42399d9b7cf04f2222d2f333c35f410e110ad4f21600ac1a2d0cc307',
 };
 
 /** The source without comments and layout. */

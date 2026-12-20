@@ -47,9 +47,9 @@ export type OutlineFxResult = {
    * glow at the edge of what it surrounds, whatever the letters' counters an outline closes).
    */
   readonly glowRing: number;
-  /** Red (outline) pixels whose nearest fill pixel is further than the outline's width + `REACH_SLACK` px. */
+  /** Red (outline) pixels further than the outline's width + `REACH_SLACK` px from every pixel the fill touches. */
   readonly thick: number;
-  /** The 99th percentile of a red pixel's distance to the nearest fill pixel (px, capped at `DIST_CAP`). */
+  /** The 99th percentile of a red pixel's distance to the nearest pixel the fill touches (px, capped at `DIST_CAP`). */
   readonly reachP99: number;
   /**
    * Pixels within the outline's width - 1 px of the fill that the outline leaves uncovered (alpha < 64): an outline
@@ -195,6 +195,10 @@ function draw(c: OutlineFxCase): OutlineFxResult {
     // The outline: red pixels of the drawing without the glow, measured from the fill alone.
     const fillMask = new Uint8Array(n);
     for (let i = 0; i < n; i++) if (fill.px[i * 4 + 3]! > 128) fillMask[i] = 1;
+    // Any pixel the fill touches: a letter's sharp tip (an apex, a serif) may hold no pixel over half covered, and an
+    // outline's distance is measured from the letter's edge.
+    const touched = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (fill.px[i * 4 + 3]! > 0) touched[i] = 1;
     const red = new Uint8Array(n);
     let redPx = 0;
     for (let i = 0; i < n; i++) {
@@ -206,7 +210,7 @@ function draw(c: OutlineFxCase): OutlineFxResult {
         redPx++;
       }
     }
-    const nearest = (x: number, y: number, cap: number): number => {
+    const nearest = (x: number, y: number, cap: number, mask = fillMask): number => {
       let best = Number.POSITIVE_INFINITY;
       const R = Math.ceil(cap);
       for (let dy = -R; dy <= R; dy++) {
@@ -214,7 +218,7 @@ function draw(c: OutlineFxCase): OutlineFxResult {
         if (yy < 0 || yy >= H) continue;
         for (let dx = -R; dx <= R; dx++) {
           const xx = x + dx;
-          if (xx < 0 || xx >= W || !fillMask[yy * W + xx]) continue;
+          if (xx < 0 || xx >= W || !mask[yy * W + xx]) continue;
           const d = Math.hypot(dx, dy);
           if (d < best) best = d;
         }
@@ -227,7 +231,7 @@ function draw(c: OutlineFxCase): OutlineFxResult {
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         if (!red[y * W + x]) continue;
-        const d = Math.min(nearest(x, y, DIST_CAP), DIST_CAP);
+        const d = Math.min(nearest(x, y, DIST_CAP, touched), DIST_CAP);
         dists.push(d);
         if (d > reach) thick++;
       }

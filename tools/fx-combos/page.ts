@@ -191,9 +191,10 @@ async function run(
   };
   try {
     installFontEnv(live);
-    if (switches.outline) {
+    if (switches.outline || switches.evenOutline) {
       // WARP_OUTLINE_ON: a bent text's plan starts reading its faces' outlines and draws slices until they are in (as
       // the product's first draw does); draw every case once and wait for the reads, so each host draws outlines.
+      // EVEN_BENT_OUTLINE_ON (judge-40 D): an outlined bent text's plan reads them too, for its even outline.
       for (const c of cases) drawOutput(c.object, TW);
       await live.outlinesRead();
     }

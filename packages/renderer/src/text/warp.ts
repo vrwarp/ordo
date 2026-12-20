@@ -1,4 +1,4 @@
-import { WARP_BOX_ON, WARP_SPACING_ON } from '@ordo/domain/fx016.ts';
+import { EVEN_BENT_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from '@ordo/domain/fx016.ts';
 import { WARP_OUTLINE_ON } from '@ordo/domain/warpOutline.ts';
 import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { clampWarp } from '../clamp/warp.ts';
@@ -39,13 +39,15 @@ useOutlineReader(() => import('./sfnt/glyf.ts'));
  * `WARP_OUTLINE_ON`; tests inject both ways): glyphs drawn from their mapped outlines where the font environment has
  * them. Off: exactly 0.14.0's sliced painter. `spacing` (0.16.0 BT1, default `WARP_SPACING_ON`): letter spacing on
  * bent text, each run measured at its own spacing. `box` (0.16.0 BT2, default `WARP_BOX_ON`): the Boxed look's box
- * bounds the warped text.
+ * bounds the warped text. `evenOutline` (judge-40 D, default `EVEN_BENT_OUTLINE_ON`): the outline of an affine or
+ * envelope text stroked from its glyph outlines at an even width.
  */
 export function makeWarpPainter(
   opts: {
     outline?: boolean;
     spacing?: boolean;
     box?: boolean;
+    evenOutline?: boolean;
     lineBox?: 'exact' | 'raster' | 'half' | 'inner';
   } = {},
 ): GlyphPainter {
@@ -55,6 +57,7 @@ export function makeWarpPainter(
       outline: opts.outline ?? WARP_OUTLINE_ON,
       spacing: opts.spacing ?? WARP_SPACING_ON,
       box: opts.box ?? WARP_BOX_ON,
+      evenOutline: opts.evenOutline ?? EVEN_BENT_OUTLINE_ON,
       ...(opts.lineBox ? { lineBox: opts.lineBox } : {}),
     },
   );

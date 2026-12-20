@@ -104,17 +104,34 @@ describe('PrerenderKeys: letter-spaced and boxed bent text in the sig', () => {
   });
 
   it('sig marks: only while on, only for the slides drawn differently', () => {
-    expect(sigMarks(spaced(), { charts: false, adjWide: false })).toEqual({});
-    expect(sigMarks(spaced(), { charts: false, adjWide: false, warpSpacing: true })).toEqual({
+    // Judge-40 D's mark (the fixtures are outlined bent text, the lyric style's outline) is off here: its own test below.
+    expect(sigMarks(spaced(), { charts: false, adjWide: false, evenOutline: false })).toEqual({});
+    expect(
+      sigMarks(spaced(), { charts: false, adjWide: false, evenOutline: false, warpSpacing: true }),
+    ).toEqual({
       drawn: ['warpSpacing'],
     });
-    expect(sigMarks(boxed(), { charts: false, adjWide: false, warpBox: true })).toEqual({
+    expect(sigMarks(boxed(), { charts: false, adjWide: false, evenOutline: false, warpBox: true })).toEqual({
       drawn: ['warpBox'],
     });
     expect(
-      sigMarks(flatSpaced(), { charts: false, adjWide: false, warpSpacing: true, warpBox: true }),
+      sigMarks(flatSpaced(), {
+        charts: false,
+        adjWide: false,
+        evenOutline: false,
+        warpSpacing: true,
+        warpBox: true,
+      }),
     ).toEqual({});
-    expect(sigMarks(bare(), { charts: false, adjWide: false, warpSpacing: true, warpBox: true })).toEqual({});
+    expect(
+      sigMarks(bare(), {
+        charts: false,
+        adjWide: false,
+        evenOutline: false,
+        warpSpacing: true,
+        warpBox: true,
+      }),
+    ).toEqual({});
   });
 });
 

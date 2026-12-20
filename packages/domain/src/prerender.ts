@@ -19,7 +19,7 @@ import {
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
-import { GLOW_AROUND_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
+import { EVEN_BENT_OUTLINE_ON, GLOW_AROUND_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
 import { TABLE_VERT_ON } from './tableVert.ts';
 import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
@@ -913,6 +913,13 @@ function glowOutlinedText(o: Record<string, unknown>): boolean {
   return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
 }
 
+/** Judge-40 D: whether a text has an outline (its style's or a run's). */
+function outlinedText(o: Record<string, unknown>): boolean {
+  const style = isObj(o.style) ? o.style : {};
+  if (isObj(style.outline)) return true;
+  return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
+}
+
 /** What the picture draws: the slide's picture under its objects (`slideContent`), and the objects not live. */
 export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] };
 
@@ -935,7 +942,9 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * text carries `warpBox: 1` while `opts.warpBox` (default `WARP_BOX_ON`) is on.
  * Judge-40 B (key, not version; a fix that defaults on): a text with a glow and an outline (its style's or a run's),
  * flat or bent, carries `glowOutline: 1` while `opts.glowOutline` (default `GLOW_AROUND_OUTLINE_ON`) is on: its glow is
- * cast from the outlined letter, so a picture drawn before the fix (or with the switch off) never matches.
+ * cast from the outlined letter, so a picture drawn before the fix (or with the switch off) never matches. Judge-40 D
+ * (the same): with WordArt on, a warped text with an outline carries `warpStroke: 1` while `opts.evenOutline` (default
+ * `EVEN_BENT_OUTLINE_ON`) is on: its outline is stroked at an even width.
  */
 export function drawnPart(
   full: Slide,
@@ -950,6 +959,8 @@ export function drawnPart(
     warpBox?: boolean;
     /** Judge-40 B: whether a glow is cast from the outlined letter (default `GLOW_AROUND_OUTLINE_ON`). */
     glowOutline?: boolean;
+    /** Judge-40 D: whether bent text's outline is stroked at an even width (default `EVEN_BENT_OUTLINE_ON`). */
+    evenOutline?: boolean;
     /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`). */
     progressLook?: boolean;
     /** 0.16.0 HD-2: whether a `vert` / `vert270` table cell is drawn turned (default `TABLE_VERT_ON`). */
@@ -968,6 +979,7 @@ export function drawnPart(
   const warpSpacing = !flatWarps && (opts.warpSpacing ?? WARP_SPACING_ON);
   const warpBox = !flatWarps && (opts.warpBox ?? WARP_BOX_ON);
   const glowOutline = opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON;
+  const evenOutline = !flatWarps && (opts.evenOutline ?? EVEN_BENT_OUTLINE_ON);
   const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = opts.tableVert ?? TABLE_VERT_ON;
   const objects: Record<string, unknown>[] = [];
@@ -985,6 +997,7 @@ export function drawnPart(
     if (warpSpacing && o.type === 'text' && o.warp !== undefined && spacedText(o)) out.warpSpacing = 1;
     if (warpBox && o.type === 'text' && o.warp !== undefined && boxedText(o)) out.warpBox = 1;
     if (glowOutline && o.type === 'text' && glowOutlinedText(o)) out.glowOutline = 1;
+    if (evenOutline && o.type === 'text' && o.warp !== undefined && outlinedText(o)) out.warpStroke = 1;
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
@@ -1055,6 +1068,8 @@ export type PictureInputs = {
   warpBox?: boolean;
   /** Judge-40 B: a glow cast from the outlined letter (default `GLOW_AROUND_OUTLINE_ON`; `drawnPart`). Tests only. */
   glowOutline?: boolean;
+  /** Judge-40 D: bent text's outline at an even width (default `EVEN_BENT_OUTLINE_ON`; `drawnPart`). Tests only. */
+  evenOutline?: boolean;
   /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`; `drawnPart`). Tests only. */
   progressLook?: boolean;
   /** 0.16.0 HD-2: whether turned table cells are drawn turned (default `TABLE_VERT_ON`; `drawnPart`). Tests only. */
@@ -1129,6 +1144,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.warpSpacing === undefined ? {} : { warpSpacing: inputs.warpSpacing }),
     ...(inputs.warpBox === undefined ? {} : { warpBox: inputs.warpBox }),
     ...(inputs.glowOutline === undefined ? {} : { glowOutline: inputs.glowOutline }),
+    ...(inputs.evenOutline === undefined ? {} : { evenOutline: inputs.evenOutline }),
     ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
     ...(inputs.tableVert === undefined ? {} : { tableVert: inputs.tableVert }),
   });
