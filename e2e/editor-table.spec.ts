@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
-import { expect, type Page, test } from '@playwright/test';
+import { devices, expect, type Page, test } from '@playwright/test';
 import { m9Table } from '../packages/domain/src/m9.test-util.ts';
+import { verticalTable } from '../packages/domain/src/vertical-table.test-util.ts';
 import {
   canvasPoint,
   editorHub,
@@ -699,6 +700,160 @@ test('touch: a long press then a drag on a row handle moves the row; a swipe doe
     // A tap opens the handle's menu.
     await page.touchscreen.tap((await centre(2)).x, (await centre(2)).y);
     await expect(page.getByRole('menuitem', { name: 'Insert below' })).toBeVisible();
+  } finally {
+    await context.close();
+    hub.kill();
+  }
+});
+
+/**
+ * Deepen 2: the chromium-project stand-in for e2e/ipad/table-targets.spec.ts (whose projects, WebKit iPad and
+ * chromium-tablet, are not run here; no WebKit or iPad run is claimed). The same steps and assertions in Chromium's
+ * touch emulation (the chromium-tablet project's Galaxy Tab S4 device: touch, coarse pointer, mobile viewport) at
+ * that project's 800 x 1280 and at the iPad Pro 11's two viewport sizes: a table tapped, then its 'Leader' cell; the
+ * Table section shows the cell's text, Insert ▾, Delete ▾, Add a row at the end and Split cell…, the canvas the
+ * Column A / Row 1 handles and Add row; every visible control of the editor is a 44 px target (e2e/touchaudit.ts,
+ * the iPad audit's named exceptions).
+ */
+const TABLET_SIZES = [
+  { name: 'chromium-tablet portrait 800 x 1280', width: 800, height: 1280 },
+  { name: 'iPad Pro 11 landscape size 1194 x 834', width: 1194, height: 834 },
+  { name: 'iPad Pro 11 portrait size 834 x 1194', width: 834, height: 1194 },
+];
+for (const size of TABLET_SIZES)
+  test(`touch (${size.name}): a table's cell tools are 44 px touch targets`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const hub = await editorHub(PORT);
+    const { defaultBrowserType: _b, ...tablet } = devices['Galaxy Tab S4'];
+    const context = await browser.newContext({
+      ...tablet,
+      viewport: { width: size.width, height: size.height },
+      screen: { width: size.width, height: size.height },
+    });
+    const page = await context.newPage();
+    try {
+      const p = await tableDeck('Order of service');
+      await openEditor(page, PORT, p.id);
+      await frames(page);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      const tools = page.locator(TABLE_TOOLS);
+      await tableKitReady(page);
+      const leader = await canvasPoint(page, 1290, 195);
+      await page.touchscreen.tap(leader.x, leader.y);
+      await expect.poll(async () => (await state(page)).objectId).toBe('table');
+      await page.waitForTimeout(SECOND_PRESS_MS);
+      await page.touchscreen.tap(leader.x, leader.y);
+      await expect(tools.getByLabel('Cell text')).toBeVisible();
+      expect((await state(page)).cell).toBe(2);
+      // The 0.16.0 surfaces (TABLE_MENUS_ON, TABLE_PANEL_ON, TABLE_HANDLES_ON are on in this build).
+      await expect(page.locator('[data-table-counts]')).toHaveCount(1);
+      await expect(tools.getByRole('button', { name: /^Insert/ })).toBeVisible();
+      await expect(tools.getByRole('button', { name: /^Delete/ })).toBeVisible();
+      await expect(tools.getByRole('button', { name: 'Add a row at the end' })).toBeVisible();
+      await expect(tools.getByRole('button', { name: 'Split cell…' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Column A', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Row 1', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add row', exact: true })).toBeVisible();
+      await tools.scrollIntoViewIfNeeded();
+      const misses = await auditTargets(
+        page,
+        `table cell selected (${size.name})`,
+        '.editor',
+        TABLET_EXCEPTIONS.map(([sel]) => sel),
+      );
+      test.info().annotations.push({ type: 'under 44 px', description: JSON.stringify(misses) });
+      expect(misses, 'controls under 44 px (not a named exception)').toEqual([]);
+    } finally {
+      await context.close();
+      hub.kill();
+    }
+  });
+
+/**
+ * Deepen 2: the chromium-project stand-in for the iPad spec's East Asian vertical cell (Chromium touch emulation,
+ * the chromium-tablet project's size): a tap selects the table, a tap on it selected selects the narrow eaVert cell
+ * ('1년차', centred over four rows of a 70 px column), typing in the panel's Cell text edits it; saved, the cell keeps
+ * its vert.
+ */
+test('touch (chromium-tablet portrait 800 x 1280): a tap and typing edit the narrow eaVert cell', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = await editorHub(PORT);
+  const { defaultBrowserType: _b, ...tablet } = devices['Galaxy Tab S4'];
+  const context = await browser.newContext({
+    ...tablet,
+    viewport: { width: 800, height: 1280 },
+    screen: { width: 800, height: 1280 },
+  });
+  const page = await context.newPage();
+  try {
+    const box = { x: 200, y: 150, w: 520, h: 320, rotation: 0 };
+    const a = await hubApi(PORT);
+    const p = await apiJson<{ id: string }>(a, 'presentations', {
+      post: {
+        title: 'Two years',
+        kind: 'slides',
+        sections: [
+          {
+            id: 'sec',
+            label: 'Years',
+            short: 'Y',
+            slides: [
+              {
+                id: 'years',
+                objects: [
+                  {
+                    id: 'table',
+                    type: 'shape',
+                    box,
+                    shape: 'rect',
+                    opacity: 1,
+                    radius: 0,
+                    table: verticalTable(),
+                    origin: { src: 'pptx', role: 'table' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await openEditor(page, PORT, p.id);
+    await frames(page);
+    await tableKitReady(page);
+    const narrow = await canvasPoint(page, box.x + 35, box.y + 80);
+    await page.touchscreen.tap(narrow.x, narrow.y);
+    await expect.poll(async () => (await state(page)).objectId).toBe('table');
+    await page.waitForTimeout(SECOND_PRESS_MS);
+    await page.touchscreen.tap(narrow.x, narrow.y);
+    const field = page.locator(TABLE_TOOLS).getByLabel('Cell text');
+    await expect(field).toBeVisible();
+    expect((await state(page)).cell).toBe(0);
+    await expect(field).toHaveValue('1년차');
+    await field.tap();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' 첫해');
+    await expect(field).toHaveValue('1년차 첫해');
+    await page.getByRole('button', { name: 'Save', exact: true }).tap();
+    type Stored = {
+      sections: {
+        slides: {
+          objects: { table?: { cells: { text?: string; style?: number }[]; styles?: { vert?: string }[] } }[];
+        }[];
+      }[];
+    };
+    await expect
+      .poll(
+        async () => {
+          const t = ((await stored(a, p.id)) as unknown as Stored).sections[0]!.slides[0]!.objects[0]!.table!;
+          const c = t.cells[0]!;
+          return [c.text, c.style === undefined ? undefined : t.styles?.[c.style]?.vert];
+        },
+        { timeout: 20_000, message: 'saved: the typed text, the cell still eaVert' },
+      )
+      .toEqual(['1년차 첫해', 'eaVert']);
   } finally {
     await context.close();
     hub.kill();
