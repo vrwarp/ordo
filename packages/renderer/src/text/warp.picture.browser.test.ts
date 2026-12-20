@@ -105,6 +105,24 @@ for (const preset of ['textWave1', 'textInflate', 'textArchUp'] as TextWarpPrese
         outlineWidth: 8,
       },
     });
+// Judge-pilot fix 1, p12: letter spacing (+12 px). Chromium's `letterSpacing` reads '' after a `save()` while it still
+// measures with it, so a draw that read it back took the spaced glyphs for ligatures and drew them in slices, which the
+// picture's bounds (whose context reads it back) did not hold.
+for (const preset of ['textWave1', 'textInflate'] as TextWarpPreset[])
+  for (const scale of [1, 2])
+    outlineCases.push({
+      name: `${preset} outlines, 8 px outline, +12 spacing @${scale}`,
+      c: {
+        preset,
+        text: 'WordArt Agy',
+        sizePx: 64,
+        box: { x: 60, y: 50, w: 560, h: 220 },
+        scale,
+        canvas: { w: 700 * scale, h: 340 * scale },
+        outlineWidth: 8,
+        spacing: 12,
+      },
+    });
 let outlineResults: Map<string, PictureResult>;
 
 describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its picture', () => {

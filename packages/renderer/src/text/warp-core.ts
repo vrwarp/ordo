@@ -823,7 +823,11 @@ function drawOutline(
   const k = fontPx(g.font) / hit.face.upm;
   const adv = hit.face.advance(hit.gid);
   // The canvas adds its letter spacing after the grapheme (text/measure.ts): the glyph's own advance is the rest.
-  const w = ctx.measureText(c.text).width - spacingOf(ctx);
+  // The run's own spacing, which the context was given (paint.ts `TextState.text`, `setSpacing`), not read back:
+  // Chromium's `letterSpacing` reads '' after a `save()` while it still measures with it (judge-pilot fix 1, p12: every
+  // spaced grapheme was refused and drawn in slices on a real context, but drawn from its outline on the picture's
+  // bounding one, which reads it back, so the picture cut the slices' stretched outline).
+  const w = ctx.measureText(c.text).width - spacingOf(ctx, g);
   if (adv === undefined || !(w > 0) || !(Math.abs(adv * k - w) <= WARP_OUTLINE.advanceTol * w)) return false;
   const glyph = hit.face.outline(hit.gid);
   if (!glyph) return false;
@@ -842,11 +846,9 @@ function drawOutline(
   return true;
 }
 
-/** The letter spacing (px) the context measures and draws with (`setLetterSpacing`), 0 where it has none. */
-function spacingOf(ctx: Ctx2D): number {
-  const s = (ctx as Ctx2D & { letterSpacing?: unknown }).letterSpacing;
-  const v = typeof s === 'string' ? Number.parseFloat(s) : 0;
-  return Number.isFinite(v) ? v : 0;
+/** The letter spacing (px) the context measures `g` with (`setLetterSpacing`, the run's), 0 where it has none. */
+function spacingOf(ctx: Ctx2D, g: PlannedGlyphs): number {
+  return 'letterSpacing' in ctx && Number.isFinite(g.spacing) ? g.spacing : 0;
 }
 
 /** Points sampled along each edge of a grapheme's ink box when bounding the warped ink (`warpedBox`), besides its ends. */

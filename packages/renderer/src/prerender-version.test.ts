@@ -438,7 +438,13 @@ const RECORDED = {
   // the same points in the same order). Only under WARP_BOX_ON and WARP_OUTLINE_ON together (either off: the region and
   // box are as before; with WARP_BOX_ON off no painter has the box hook). warp.fx016.browser.test.ts "judge-pilot fix
   // 2". Recorded on d/fx.
-  digest: 'ce48d18a390c79bf574e0c47910e1b028e4289a037928ffa9274b4ec76d9988d',
+  // 0.16.0 judge-pilot fix 1, second cause (same pixels off, PRERENDER_VERSION unchanged): text/warp-core.ts
+  // drawOutline takes the run's own letter spacing (`g.spacing`, which the context was given) off the measured advance
+  // instead of reading the context's `letterSpacing` back (Chromium reads '' after a `save()`). Before, a spaced
+  // grapheme was refused and drawn in slices on a real context but from its outline on the picture's bounding context,
+  // so the picture cut it (fx-combos p12). Only drawOutline reads it, which only WARP_OUTLINE_ON draws (off: no change);
+  // on, a spaced bent text is now drawn from its outlines, as an unspaced one is. Recorded on d/fx.
+  digest: '50a4db74321f794f8d093efdffce4b8a1b2cf05e375d45061a8f3190af194da6',
 };
 
 /** The source without comments and layout. */

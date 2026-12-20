@@ -30,6 +30,8 @@ export type PictureCase = {
   readonly effects?: boolean;
   /** The outline's width (with `effects`, default 3; without, an outline alone when given). */
   readonly outlineWidth?: number;
+  /** Letter spacing (px) of the whole text. */
+  readonly spacing?: number;
 };
 
 export type PictureResult = {
@@ -68,6 +70,7 @@ function textObject(c: PictureCase): TextObject {
       padding: 0,
       insets: { l: 0, t: 0, r: 0, b: 0 },
       wrap: false,
+      ...(c.spacing ? { letterSpacing: c.spacing } : {}),
       ...(c.effects
         ? {
             outline: { width: c.outlineWidth ?? 3, color: { r: 20, g: 20, b: 90, a: 1 } },
