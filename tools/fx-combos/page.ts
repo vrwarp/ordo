@@ -1,8 +1,8 @@
 import type { Slide, TextObject } from '@ordo/domain';
-import { TEXT_MARGIN, textDensity } from '../../apps/operator/src/views/editor/textRaster.ts';
+import { paintTextRaster, textRasterFrame } from '../../apps/operator/src/views/editor/textRaster.ts';
 import { BAKE_FRAME, bakeSlide, createBakeEnv } from '../../packages/renderer/src/bake.ts';
 import type { FramePictures } from '../../packages/renderer/src/frame.ts';
-import { drawSlide2D, drawTextObject } from '../../packages/renderer/src/text2d.ts';
+import { drawSlide2D } from '../../packages/renderer/src/text2d.ts';
 import { type FontFile, installFontEnv, LEGACY_FONT_ENV } from '../../packages/renderer/src/text/fonts.ts';
 import { makeWarpPainter, registerWarpPainter } from '../../packages/renderer/src/text/warp.ts';
 import type { Host } from './cases.ts';
@@ -11,8 +11,8 @@ import type { Host } from './cases.ts';
  * Browser side of the combination harness (spec-fx H1; runner run.ts). Each case's text object is drawn on a 1920x1080
  * slide by the code each host runs, never a reimplementation:
  * - output: `drawSlide2D` at scale 1 (the pictured bent-text path through `paintRich`'s `drawPictured`);
- * - editor: `drawTextObject` into the node cache's canvas at the editor's density (`textDensity`, `TEXT_MARGIN`, as
- *   SlideCanvas.tsx `textCanvas` does; screen density 1), placed on a slide-sized canvas at that density;
+ * - editor: the editor's own text raster (textRaster.ts `textRasterFrame` and `paintTextRaster`, which SlideCanvas.tsx
+ *   `textCanvas` calls; screen density 1), placed on a slide-sized canvas at that density;
  * - thumbnail: `drawSlide2D` at 320/1920 (the thumb worker's call);
  * - prepared: `bakeSlide` at `BAKE_FRAME` (3840x2160, scale 2) in the bake's own font environment.
  * The switches are injected by registering a warp painter made with them (`makeWarpPainter(opts)`), never edited.
@@ -62,18 +62,12 @@ function drawOutput(o: TextObject, w: number): OffscreenCanvas {
 }
 
 function drawEditor(o: TextObject): OffscreenCanvas {
-  const density = textDensity(o, 1);
-  const raster = new OffscreenCanvas(
-    Math.max(1, Math.ceil((o.box.w + 2 * TEXT_MARGIN) * density)),
-    Math.max(1, Math.ceil((o.box.h + 2 * TEXT_MARGIN) * density)),
-  );
-  const rc = raster.getContext('2d')!;
-  rc.save();
-  rc.translate((TEXT_MARGIN - o.box.x) * density, (TEXT_MARGIN - o.box.y) * density);
-  drawTextObject(rc, o, density);
-  rc.restore();
-  const c = new OffscreenCanvas(Math.round(W * density), Math.round(H * density));
-  c.getContext('2d')!.drawImage(raster, (o.box.x - TEXT_MARGIN) * density, (o.box.y - TEXT_MARGIN) * density);
+  const f = textRasterFrame(o, 1);
+  const raster = new OffscreenCanvas(f.width, f.height);
+  paintTextRaster(raster.getContext('2d')!, o, f);
+  const d = f.density;
+  const c = new OffscreenCanvas(Math.round(W * d), Math.round(H * d));
+  c.getContext('2d')!.drawImage(raster, (o.box.x - f.margins.l) * d, (o.box.y - f.margins.t) * d);
   return c;
 }
 
