@@ -1,10 +1,10 @@
 /**
- * 0.16.0 N1 (pptweb findings): a placeholder's fill, outline and effects when its own element, its layout's or its
- * master's carries a `p:style`. Each level resolves its own `p:spPr` over its own style, and a nearer level wins over
- * a farther one: own `spPr`, own style, layout `spPr`, layout style, master `spPr`, master style. So a slide title
- * with only a `p:style` draws its style's box over a master title whose `spPr` says `a:noFill` and `a:ln/a:noFill`,
- * as PowerPoint and LibreOffice draw edge-cases#95. Off (`ParseOptions.ownStyleFirst: false`): 0.15.0's order, every
- * inherited `spPr` before the nearest style.
+ * 0.16.0 N1 (pptweb findings): a placeholder's fill, outline and effects when its own element carries a `p:style`:
+ * own `spPr`, then own style, then the inherited (layout, master) `spPr`. So a slide title with only a `p:style` draws
+ * its style's box over a master title whose `spPr` says `a:noFill` and `a:ln/a:noFill`, as PowerPoint and LibreOffice
+ * draw edge-cases#95. A style only on the layout keeps 0.15.0's order (every `spPr` first, then the nearest style):
+ * the corpus has no such deck to show PowerPoint's rule, and LibreOffice 24 draws the master's noFill there too.
+ * Off (`ParseOptions.ownStyleFirst: false`): 0.15.0's order for every shape.
  */
 import { describe, expect, it } from 'vitest';
 import { type ParseOptions, parseDeck } from './index.ts';
@@ -118,18 +118,31 @@ describe("N1: a placeholder's own p:style against inherited spPr", () => {
     expect(ph.line).toEqual({ ...ref.line, width: 25_400 });
   });
 
-  it("only the layout has the style: it beats the master's spPr but loses to the layout's own spPr (on)", () => {
+  it("only the layout has the style: 0.15.0's order both ways, the master's noFill first", () => {
     const layoutStyled = sp({ id: 2, ph: 'type="title"', style: STYLE, txBody: body(para('')) });
     const plain = sp({ id: 2, ph: 'type="title"', txBody: TEXT });
-    const [ph, ref] = shapes(deck({ slide: plain, layout: layoutStyled }));
-    expect(ph.fill).toEqual(ref.fill);
-    expect(ph.line).toEqual(ref.line);
-    expect(ph.shadow).toEqual(ref.shadow);
-    // Off: 0.15.0, the master's noFill first.
-    const [off] = shapes(deck({ slide: plain, layout: layoutStyled }), { ownStyleFirst: false });
-    expect(off.fill).toEqual({ kind: 'none' });
-    expect(off.line).toBeUndefined();
-    expect(off.shadow).toBeUndefined();
+    for (const ownStyleFirst of [true, false]) {
+      const [ph] = shapes(deck({ slide: plain, layout: layoutStyled }), { ownStyleFirst });
+      expect(ph.fill).toEqual({ kind: 'none' });
+      expect(ph.line).toBeUndefined();
+      expect(ph.shadow).toBeUndefined();
+    }
+    // With nothing inherited in the way, the layout's style still draws (as 0.15.0 drew it).
+    const masterPlain = sp({
+      id: 2,
+      ph: 'type="title"',
+      x: 457_200,
+      y: 274_638,
+      cx: 8_229_600,
+      cy: 1_143_000,
+    });
+    for (const ownStyleFirst of [true, false]) {
+      const [ph, ref] = shapes(deck({ slide: plain, layout: layoutStyled, master: masterPlain }), {
+        ownStyleFirst,
+      });
+      expect(ph.fill).toEqual(ref.fill);
+      expect(ph.line).toEqual(ref.line);
+    }
     // The layout's own spPr fill beats the layout's style, both ways.
     const layoutFilled = sp({
       id: 2,
