@@ -43,7 +43,9 @@ export function textDensity(o: TextObject, screen: number, m: TextMargins = TEXT
 /**
  * The cache key of a text object's raster: its box size, the image and font tick, the density, the font
  * generation (a font that loads later gives the rich engine a new generation and so a new raster) and the glyph
- * painters' (B3 WordArt: the warp painter loaded after a first, flat raster gives a new one).
+ * painters' (B3 WordArt: the warp painter loaded after a first, flat raster gives a new one), and the font environment's
+ * settled outline reads (judge-40 check gochk-1: a slant text's outline drawn before its glyph outlines were read is
+ * drawn again, even, once they are; affine text has no picture whose key would say so).
  */
 export function textRasterKey(
   o: TextObject,
@@ -52,7 +54,8 @@ export function textRasterKey(
   m: TextMargins = TEXT_MARGINS,
 ): string {
   const at = `${m.l},${m.t},${m.r},${m.b}`;
-  return `${o.box.w}x${o.box.h}:${tick}:${density}:${currentFontEnv().generation}:${glyphPaintersGeneration()}:${at}`;
+  const env = currentFontEnv();
+  return `${o.box.w}x${o.box.h}:${tick}:${density}:${env.generation}:${glyphPaintersGeneration()}:${at}:${env.outlineReads ?? 0}`;
 }
 
 /** Logical px the cached text canvas extends past the box on each side. */

@@ -141,6 +141,11 @@ export interface FontEnv {
    * forget; never throws). The warp painter asks once it plans a warped object; nothing waits for it on a live draw.
    */
   outlines?(font: string): Promise<void>;
+  /**
+   * Judge-40 check gochk-1: a count that advances whenever a face's outline read settles (`outlines`), so a cache of
+   * drawn text made before it (an affine run's outline is stroked from the outlines only once read) is made again.
+   */
+  readonly outlineReads?: number;
   /** Whether every face `font` names has its outlines read or known to be unreadable (lookups no longer change). */
   outlinesSettled?(font: string): boolean;
   /**

@@ -1,4 +1,5 @@
 import { DEFAULT_LYRIC_STYLE, type TextObject } from '@ordo/domain';
+import { currentFontEnv, installFontEnv, LEGACY_FONT_ENV } from '@ordo/renderer';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_TEXT_CANVAS,
@@ -51,6 +52,28 @@ describe('text raster margins', () => {
     const m = { l: MAX_TEXT_MARGIN, t: 80, r: MAX_TEXT_MARGIN, b: 80 };
     expect((3840 + 2 * MAX_TEXT_MARGIN) * textDensity(o, 4, m)).toBeLessThanOrEqual(MAX_TEXT_CANVAS);
     expect(textDensity(o, 4, m)).toBeLessThan(textDensity(o, 4));
+  });
+
+  // Judge-40 check gochk-1: a slant text's outline is stroked as 0.16.0 did until its font's glyph outlines are read
+  // (affine text is not pictured); the raster made meanwhile is made again once they are.
+  it('keys the raster by the font environment’s settled outline reads', () => {
+    const o = text();
+    let reads = 3;
+    const env = {
+      ...LEGACY_FONT_ENV,
+      get outlineReads() {
+        return reads;
+      },
+    };
+    const was = currentFontEnv();
+    installFontEnv(env);
+    try {
+      const k = textRasterKey(o, 0, 1);
+      reads++;
+      expect(textRasterKey(o, 0, 1)).not.toBe(k);
+    } finally {
+      installFontEnv(was);
+    }
   });
 
   it('keys the raster by its margins', () => {
