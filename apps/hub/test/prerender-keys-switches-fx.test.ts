@@ -46,7 +46,7 @@ const boxed = () => art('bx', true, fill);
 const flatBoxed = () => art('fb', false, fill);
 const bare = () => art('ba', true, {});
 
-type Sw = { warpSpacing?: boolean; warpBox?: boolean; glowOutline?: boolean };
+type Sw = { warpSpacing?: boolean; warpBox?: boolean; glowOutline?: boolean; chartLook?: boolean };
 const keyOf = (s: Slide, o: Sw = {}) => {
   const stored = hub?.lib.presentations
     .list()
@@ -214,5 +214,61 @@ describe('judge-40 D: EVEN_BENT_OUTLINE_ON (default on) in the sig and the keys 
     expect(eKeyOf(flatOutlined(), { evenOutline: false })).toBe(
       eKeyOf(flatOutlined(), { evenOutline: true }),
     );
+  });
+});
+
+describe('N7: CHART_LOOK_ON (default on) in the sig and the keys task', () => {
+  const chartData = {
+    unit: 2,
+    categories: ['A', 'B'],
+    groups: [{ kind: 'bar', dir: 'bar', series: [{ name: 'S', values: [3, 5], fill: 0 }] }],
+    fills: [{ color: { r: 200, g: 0, b: 0, a: 1 } }],
+    lines: [],
+    texts: [{ fontFamily: 'Inter', fontSizePx: 36, color: { r: 255, g: 255, b: 255, a: 1 } }],
+  };
+  const chartShape = (groups: unknown) => ({
+    id: 'ch',
+    type: 'shape',
+    shape: 'rect',
+    box: box(300, 200, 1200, 700),
+    opacity: 1,
+    radius: 0,
+    chart: { ...chartData, groups },
+  });
+  const barChart = () => withObject('bc', chartShape(chartData.groups));
+  const pieChart = () => withObject('pc', chartShape([{ kind: 'pie', series: [{ values: [3, 5] }] }]));
+  type L = { chartLook?: boolean };
+  const lKeyOf = (s: Slide, o: L) => keyOf(s, o);
+
+  it('sig marks: a chart with axes carries chartLook while on (the default), not while off', () => {
+    expect(sigMarks(barChart(), { adjWide: false })).toEqual({ drawn: ['chartDraw', 'chartLook'] });
+    expect(sigMarks(barChart(), { adjWide: false, chartLook: false })).toEqual({ drawn: ['chartDraw'] });
+    expect(sigMarks(pieChart(), { adjWide: false })).toEqual({ drawn: ['chartDraw'] });
+  });
+
+  it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
+    const run = (s: Slide, o: { chartLook?: false }) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
+    expect(run(barChart(), { chartLook: false })).toMatchObject({
+      key: lKeyOf(barChart(), { chartLook: false }),
+    });
+    expect(run(barChart(), {})).toMatchObject({ key: lKeyOf(barChart(), { chartLook: true }) });
+    expect(lKeyOf(barChart(), { chartLook: false })).not.toBe(lKeyOf(barChart(), { chartLook: true }));
+    expect(lKeyOf(pieChart(), { chartLook: false })).toBe(lKeyOf(pieChart(), { chartLook: true }));
+  });
+
+  it('a save after the switch is turned off does not reuse the rows computed while on', async () => {
+    hub = await startHub();
+    const p = hub.lib.savePresentation(
+      { ...presentationOf([barChart(), pieChart()]), rev: 1 },
+      { create: true },
+    );
+    const on = await keys(make({}), p);
+    expect(on).toEqual({ bc: lKeyOf(barChart(), { chartLook: true }), pc: lKeyOf(pieChart(), {}) });
+    hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
+    expect(await keys(make({ chartLook: false }), p)).toEqual({
+      ...on,
+      bc: lKeyOf(barChart(), { chartLook: false }),
+    });
   });
 });

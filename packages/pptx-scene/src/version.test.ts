@@ -5,6 +5,7 @@
  * off. The switches are injected, never edited.
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -168,6 +169,7 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         charts: CHART_ON,
         tableVert: TABLE_VERT_ON,
         sheets: PPTX_SHEETS,
+        chartLineStyle: CHART_LINE_STYLE_ON,
       }),
     );
   });
