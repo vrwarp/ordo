@@ -162,6 +162,14 @@ describe('N2: useBgFill over a gradient or picture background (switch on, the de
     const s = parseDeck(buildDeck(deck(RADIAL_BG, bgShape(2, 0, 0, W, H))));
     expect((s.slides[0]!.notes ?? []).some((n) => n.includes('is not drawn'))).toBe(false);
   });
+
+  it('a shape a hair narrower than the slide is exact (church#18 writes x 1, cx short by 3,479 EMU)', () => {
+    // Its aspect differs from the slide's by 0.03 %: half a pixel of 1920, not an approximation worth a note.
+    const s = parseDeck(buildDeck(deck(RADIAL_BG, bgShape(2, 1, 0, W - 3_479, H))));
+    const [shape] = s.slides[0]!.elements.filter((e) => e.from === 'slide') as ShapeElement[];
+    expect(gradient(shape!.fill).path).toBe('circle');
+    expect(s.slides[0]!.notes.some((n) => n.includes('approximately'))).toBe(false);
+  });
 });
 
 describe('N2 switched off (bgFillWindow: false)', () => {
