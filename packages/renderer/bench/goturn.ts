@@ -10,7 +10,10 @@ import type { GoReport } from './goturn.page.ts';
  * every picture effect (C3 X1, B5), the effect cache cold, over a B2 composite's picture target. `--check` fails when
  * a case's p95 passes design/27 §13's 50 ms task at either size.
  *
- *   pnpm --filter @ordo/renderer bench:goturn [--iterations 30] [--only <name part>] [--check]
+ *   pnpm --filter @ordo/renderer bench:goturn [--iterations 30] [--only <name part>] [--charts inturn] [--check]
+ *
+ * The stepped GO lays each chart out in a turn of its own after the picture-effect turns (`CHARTS_AHEAD_ON`, as the
+ * asset worker does); `--charts inturn` runs it off (charts laid out in the draw turn, 0.15.0).
  *
  * Run it inside the bench lock: its numbers are milliseconds and depend on the machine and its load.
  */
@@ -27,6 +30,7 @@ const arg = (name: string) => {
 const iterations = Math.max(5, Number(arg('--iterations') ?? 30));
 const only = arg('--only');
 const check = process.argv.includes('--check');
+const chartsAhead = arg('--charts') !== 'inturn';
 
 async function loadEsbuild(): Promise<typeof import('esbuild')> {
   try {
@@ -62,15 +66,16 @@ async function main(): Promise<number> {
     await page.setContent('<!doctype html><html><body></body></html>');
     await page.addScriptTag({ content: script });
     const r: GoReport = await page.evaluate(
-      ([n, o]) =>
-        (window as unknown as { __goturn(n: number, o?: string): Promise<GoReport> }).__goturn(
+      ([n, o, c]) =>
+        (window as unknown as { __goturn(n: number, o?: string, c?: boolean): Promise<GoReport> }).__goturn(
           n as number,
           (o as string) || undefined,
+          c as boolean,
         ),
-      [iterations, only ?? ''] as const,
+      [iterations, only ?? '', chartsAhead] as const,
     );
     console.log(
-      `bench:goturn: ${await browser.version()}, ${iterations} GOs a row, CPU canvas, effects cold`,
+      `bench:goturn: ${await browser.version()}, ${iterations} GOs a row, CPU canvas, effects cold, charts ${chartsAhead ? 'ahead' : 'in the draw turn'}`,
     );
     if (!r.chartsLoaded) {
       console.log('  the chart drawer did not load: no chart was drawn');

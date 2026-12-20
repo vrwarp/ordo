@@ -1,6 +1,7 @@
 import type { ChartData, ImageObject, ShapeObject, Slide, SlideObject } from '@ordo/domain';
 import { CHART_DRAW_COST, CHART_SLIDE_COST, chartDrawCost } from '@ordo/domain/chartCost.ts';
 import { registerChartLoader } from '../src/chart/loader.ts';
+import { chartWarmers, setChartsAhead } from '../src/chart/warm.ts';
 import { pictureEffectWarmers } from '../src/effect-warm.ts';
 import { clearEffectCache, effectWork } from '../src/effects.ts';
 import { type PictureTarget, preparePicture } from '../src/picture.ts';
@@ -183,8 +184,12 @@ const fxPx = () => {
   return w.full + w.reduced;
 };
 
-export async function goTurn(iterations: number, only?: string): Promise<GoReport> {
+export async function goTurn(iterations: number, only?: string, chartsAhead = true): Promise<GoReport> {
   registerChartLoader(true);
+  // d/svc 5 (`CHARTS_AHEAD_ON`): the stepped GO lays each chart out in a turn of its own after the picture-effect
+  // turns, as the asset worker does; `--charts inturn` runs it off (0.15.0: laid out in the draw turn).
+  setChartsAhead(chartsAhead);
+  const scratch = new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true });
   const all = GO_CASES.flatMap(([, s]) => s.objects);
   await loadShapeDrawers(all);
   const src = photo();
@@ -262,10 +267,14 @@ export async function goTurn(iterations: number, only?: string): Promise<GoRepor
       let turns = 0;
       for (let i = 0; i < iterations + 3; i++) {
         cool();
-        const warmers = pictureEffectWarmers(slide, undefined, scale, lookup, { w: width, h: height });
+        s = structuredClone(slide);
+        const warmers = [
+          ...pictureEffectWarmers(slide, undefined, scale, lookup, { w: width, h: height }),
+          // The very objects the draw paints (the memo is keyed by the clamped chart data's identity).
+          ...chartWarmers(s, scale, () => scratch),
+        ];
         turns = warmers.length;
         await tick();
-        s = structuredClone(slide);
         const g = await runGo({ turns: warmers, draw, post, now });
         if (i < 3) continue;
         stepped.push(g.longest);
