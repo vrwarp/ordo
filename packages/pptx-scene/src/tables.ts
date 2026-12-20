@@ -386,15 +386,21 @@ export function readTable(
     measure.loLayout(measured[i]!, textWidth(c, loCols), loLines, { gaps: true }),
   );
   // LibreOffice's row: the text and its extra 1/100 mm (`Cell::getMinimumHeight`), then the margins.
+  // 0.16.0 HD-2 (`tableVert`): a turned cell's text runs along its row, so its height across the column is no demand on
+  // the row: the row keeps the deck's height (PowerPoint writes the row it grew for the turned text into `a:tr h`).
+  const turned = cells.map((c) => c.vert === 'vert' || c.vert === 'vert270' || c.vert === 'mongolianVert');
   const loTall = lo.map(
     (l, i) =>
-      (l.height + 1 + mm100Emu(cells[i]!.text.insets.t) + mm100Emu(cells[i]!.text.insets.b)) * EMU_PER_MM100,
+      ((turned[i] ? 0 : l.height + 1) +
+        mm100Emu(cells[i]!.text.insets.t) +
+        mm100Emu(cells[i]!.text.insets.b)) *
+      EMU_PER_MM100,
   );
   for (const c of cells) measure.spaceByFont(c.text);
   const spaced = measuredBodies(cells.map((c) => c.text));
   const drawn = cells.map((c, i) => measure.layout(spaced[i]!, textWidth(c)));
   const withInsets = (b: Block, i: number) =>
-    b.height / ctx.frame.s + cells[i]!.text.insets.t + cells[i]!.text.insets.b;
+    (turned[i] ? 0 : b.height / ctx.frame.s) + cells[i]!.text.insets.t + cells[i]!.text.insets.b;
   const tall = drawn.map(withInsets);
   // As the harness's LibreOffice policy draws the cells: at LibreOffice's sizes (`loSizePt`).
   const loDrawn = cells.map((c, i) => measure.layout(spaced[i]!, textWidth(c, loCols), loSizePt));
@@ -430,7 +436,8 @@ export function readTable(
     const ours = loDrawn[i]!;
     const theirs = lo[i]!.drawn;
     const n = Math.min(ours.baselines.length, theirs.baselines.length);
-    if (!n) return 0;
+    // HD-2: a turned cell's lines are laid along its row by the drawer, not at these baselines.
+    if (!n || turned[i]) return 0;
     const at = (h: number) => (c.text.anchor === 'top' ? 0 : c.text.anchor === 'bottom' ? h : h / 2);
     // LibreOffice's block from the inner top (1/100 mm): anchored, at least 0.
     let rowsH = 0;

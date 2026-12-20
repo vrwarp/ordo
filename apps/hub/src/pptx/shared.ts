@@ -230,6 +230,16 @@ export type PptxNativeResult = {
    * (a hub that cannot draw them still says so). Absent from older hubs' results and for a deck with none.
    */
   rasters?: RasterCounts;
+  /**
+   * 0.16.0 HD-4 (W7, `PPTX_SPLIT_ON`): the first import of a deck over 2,000 slides: the slides it lists and the title of
+   * every part it imports as ("Title (part k of n)"). Absent otherwise and from older hubs.
+   */
+  split?: { listed: number; titles: string[] };
+  /**
+   * 0.16.0 HD-5 (W8, `FINISH_LATER_ON`): the deck slide numbers (1-based, first and last) the import ran out of
+   * conversion time for: they keep their text and the finish-later job converts them after the service. Absent otherwise.
+   */
+  finishLater?: { from: number; to: number };
 };
 
 /**
@@ -439,6 +449,13 @@ export type SceneTaskInput = {
    */
   scan?: boolean;
   /**
+   * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): with `scan`, the window of listed slides this run of a split deck imports
+   * (`scanWindow`): when the deck lists more than 2,000 slides, the scan reads only these and takes what the parts
+   * before it left of the import's picture and clip counts (`partShare`, `SceneTaskOutput.partMedia`). Ignored for a
+   * deck of 2,000 or fewer and with the switch off.
+   */
+  scanWindow?: { from: number; to: number };
+  /**
    * Whether each spilled clip is a video or a sound, sniffed from its bytes: [part, kind] pairs
    * (`ParseOptions.mediaKind`; pptxgenjs writes sounds under `a:videoFile`).
    */
@@ -492,6 +509,12 @@ export type SceneTaskOutput = {
   heapMb: number;
   /** With `SceneTaskInput.scan`. */
   scan?: SceneScan;
+  /**
+   * 0.16.0 HD-4, with `SceneTaskInput.scanWindow` on a deck over 2,000 slides: the picture and clip parts each part
+   * before this run's takes (in part order, each within what was left of the import's counts). The job reads their
+   * sizes for this part's share of the spill bytes (`partShare`). Absent for part 1 and an unsplit deck.
+   */
+  partMedia?: string[][];
   /** Per converted slide, what `convertDeck` does not read (`transition.ts`). */
   extras?: SceneSlideExtra[];
   /**

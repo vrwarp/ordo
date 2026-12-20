@@ -404,7 +404,11 @@ const RECORDED = {
   // look's box by device scale (at most four), so a draw at another scale first never sets a later draw's box. Only
   // under WARP_BOX_ON (off: no painter has the box hook); a picture is drawn at one scale, so its pixels are those of a
   // fresh draw at that scale either way.
-  digest: 'a10a4b51e88a72e4e82c0928ccd58a396e6467db609e3ee1b2b051c4122527cb',
+  // 0.16.0 deepen (HD-2; same pixels off, PRERENDER_VERSION unchanged): table/layout.ts grows a growing row
+  // (rowRule not 'fixed') to a turned cell's text laid in one line, instead of letting it overflow. Only under
+  // TABLE_VERT_ON (off: no cell turns). Imported tables are fixed (their rows are the deck's), and no stored table
+  // has a turned cell from before the switch (the converter kept such tables residual), so no stored picture moves.
+  digest: 'c4b728c374aa8ec05ec73726710c46430989456764796e49dc97b0b13e5eb93c',
 };
 
 /** The source without comments and layout. */

@@ -1,4 +1,5 @@
 import { newId, type Media, type Playlist, type PlaylistItem, type Presentation } from '@ordo/domain';
+import { serviceItemCount } from './playlistItems.ts';
 
 /** Local calendar date in YYYY-MM-DD format. */
 export function todayIso(now: Date = new Date()): string {
@@ -88,7 +89,8 @@ export function computePlaylistReadiness(
   unsavedItems: Record<string, unknown>,
 ): ReadinessIssue[] {
   const issues: ReadinessIssue[] = [];
-  if (playlist.items.length === 0) {
+  // SO-1: a playlist of headers only has nothing to show.
+  if (serviceItemCount(playlist.items) === 0) {
     issues.push({ level: 'warn', text: 'Playlist is empty' });
     return issues;
   }

@@ -107,6 +107,21 @@ const card = (props: Partial<Parameters<typeof PptxImportCardView>[0]>) =>
   );
 
 describe('the import card', () => {
+  it('W8 (critical, design/29 §1.10): slides left for finish later are the first line, as a critical banner (review imp-d1-w8-placement)', () => {
+    const html = card({ result: result({ finishLater: { from: 4, to: 12 } }) });
+    const line = 'Slides 4 to 12 show only their text for now';
+    expect(text(html)).toContain(line);
+    // Above the slides-by-kind row, not after it.
+    expect(text(html).indexOf(line)).toBeLessThan(text(html).indexOf('17 slides:'));
+    const el = html.match(/<div[^>]*data-finish-later[^>]*>/)?.[0] ?? '';
+    expect(el).toContain('banner');
+    expect(el).toContain('role="status"');
+    expect(el).toContain('data-critical');
+    // Not an ordinary line with an amber "warning" tag.
+    expect(html).not.toMatch(/class="tag amber">warning</);
+    expect(text(card({ result: result() }))).not.toContain('show only their text for now');
+  });
+
   it('shows the slides per class and opens the presentation', () => {
     const html = card({ result: result() });
     const t = text(html);

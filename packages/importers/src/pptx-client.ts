@@ -38,7 +38,8 @@ import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
 import type { M9Field } from '@ordo/pptx-scene/emit-ctx.ts';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
 import { extensionOf } from '@ordo/pptx-scene/picture.ts';
-import { CONVERTER_VERSION, M9_WRITES, PPTX_SHEETS } from '@ordo/pptx-scene/version.ts';
+import { MAX_LISTED, MAX_SLIDES } from '@ordo/pptx-scene/deck.ts';
+import { CONVERTER_VERSION, M9_WRITES, PPTX_SHEETS, PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import {
   type Converted,
   ImportCore,
@@ -427,6 +428,19 @@ function deckFirst(deck: FaceSource | undefined, then: FaceSource | undefined): 
 }
 
 /**
+ * 0.16.0 HD-4 (`PPTX_SPLIT_ON`): a deck listing more than 2,000 slides is not parsed in the browser: the caller uploads
+ * it without a scene and the hub imports it in parts of 2,000 (design/29 B13).
+ */
+export class SplitHandOver extends Error {
+  readonly listed: number;
+  constructor(listed: number) {
+    super(`The deck lists ${listed} slides: the hub imports it in parts`);
+    this.listed = listed;
+    this.name = 'SplitHandOver';
+  }
+}
+
+/**
  * Parse a deck into the scene the hub builds version 1 from (see the module comment). Throws when the deck
  * cannot be read within the bounds: the caller uploads it without a scene and the hub parses it.
  */
@@ -484,9 +498,16 @@ export async function parsePptxScene(
     rasters: 'detect' as const,
     newId,
   };
-  const first = convertDeck(parts, { ...base, range: { from: 0, to: 0 } });
+  // 0.16.0 HD-4: with the split, the listing reads past 2,000 so a longer deck is seen and handed to the hub, which
+  // imports it in parts from the file; the browser never holds more than one part.
+  const first = convertDeck(parts, {
+    ...base,
+    range: { from: 0, to: 0 },
+    ...(PPTX_SPLIT_ON ? { listMax: MAX_LISTED } : {}),
+  });
   const listed = first.listed;
   if (!listed.length) throw new Error('The deck has no slides');
+  if (listed.length > MAX_SLIDES) throw new SplitHandOver(listed.length);
   const scan = scanDeck(openPackage(parts), listed);
   checkAborted(signal);
   onProgress?.(0.25);

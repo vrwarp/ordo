@@ -51,6 +51,13 @@ presses the button; one that reached the page behind it also loses its default w
 a control (Space, Enter, the arrows, Page Up/Down, Home, End) or is mapped. The Stream Deck and MIDI drivers
 are not blocked.
 
+0.16.0 (`HOTKEYS_ON`, off in 0.16.0): a ProPresenter slide or section hot key kept by the import (`Slide.hotKey`,
+`Section.hotKey`) acts during a service through the driver's fallback hook: a combo the key map has wins; a key inside an
+input or a dialog never reaches it; a combo the editor uses is not a usable hot key (`usableHotKey`). Playlist headers
+(0.16.0 `PLAYLIST_HEADERS_ON`) are not items for any surface: "skip next item" passes over them and "go to item n"
+counts only items that are not headers, so a key, a Stream Deck button or a MIDI note bound to item 3 shows the same item
+with or without headers in the playlist.
+
 ## Stream Deck driver (WebHID)
 
 - Uses `@elgato-stream-deck/webhid` for device protocol (XL, Mini, Plus, MK.2, original).

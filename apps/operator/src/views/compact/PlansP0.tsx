@@ -2,12 +2,13 @@ import type { Playlist } from '@ordo/domain';
 import { useMemo } from 'react';
 import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
-import { itemNumbers, itemSubtitle, itemTitle } from '../../lib/playlistItems.ts';
+import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
 import { useLibrary } from '../../state/library.ts';
 
 /** "Sun 22 Nov · 6 items" (just the count for a plan without a date). */
 function planMeta(p: Playlist): string {
-  const items = t('plans.items', { n: p.items.length });
+  // SO-1: headers are dividers, not items.
+  const items = t('plans.items', { n: serviceItemCount(p.items) });
   return p.serviceDate ? t('plans.rowMeta', { date: formatDate(p.serviceDate), items }) : items;
 }
 

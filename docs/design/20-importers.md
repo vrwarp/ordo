@@ -112,6 +112,9 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     without it (`Cue.backgroundOverride`, `withoutBackdrops`) on screens that show backgrounds and in the
     live slide grid. Before PR #23 the shape carried no mark and a replaced background or an override did
     not show on such songs.
+- 0.16.0 (`PRO7_KEEP_ON`, off in 0.16.0): slide labels (`Slide.label`), cue hot keys (`Slide.hotKey`, a group's
+  `Section.hotKey`; a key ordo cannot use is counted "hot keys (unsupported key)", a clash kept and logged once), group
+  colours (`Section.color`) and a playlist's headers (header items) are kept. Off, they are not carried, as below.
 - Not carried (logged per document): slide labels, cue hot keys, group colours, builds,
   per-slide transitions, macros, timers, linked text (imported as last saved), title case /
   one-word-per-line transforms, text-box borders without a backing fill.
@@ -298,6 +301,23 @@ The light `pptx-native` job (`apps/hub/src/pptx/nativeJob.ts`):
 
 Hybrid slides (a chart, SmartArt without a drawing, OLE, 3D, …) and picture slides then wait for the heavy
 `pptx-lo` follow-up, which adds LibreOffice art or page pictures as version 2.
+
+### Long decks and slow imports (0.16.0, design/29 X3/X4)
+
+- Split (`PPTX_SPLIT_ON`, off in 0.16.0; design/29 B13, X4): a deck listing more than 2,000 slides (up to 10,000;
+  past that "only the first 10,000 slides are read") imports as presentations of 2,000 slides titled "Title (part k of
+  n)". The first job imports part 1 and queues the others once; each part is an ordinary import of its window (every
+  per-scene limit stays 2,000), scans only its own slides' pictures and clips, and takes what the parts before it leave
+  of the import's picture, clip and extraction budgets (each earlier part counted at what it takes), so the parts
+  together never take more than one import would and a part whose pictures are concentrated keeps them all (as 0.15.0's
+  first 2,000 slides did). A re-import of a part rebuilds only that part's window and queues nothing. A browser parse hands such a
+  deck to the hub (the browser never holds more than one part), and the hub does not use a browser scene at the
+  2,000 bound. The import card shows W7.
+- Finish later (`FINISH_LATER_ON`, off in 0.16.0; design/29 B14, X3): when an import's conversion time runs out, version
+  1 is saved with the late slides keeping their text (the rescue marker `pptx.missing: ['slide']`), the import card shows
+  W8 with their range, and a `pptx-finish` job re-imports exactly those slides in place (same slide ids) once no
+  service is live and the pacing grace after End service has passed, in the single-process hub and the library process
+  alike; 2 hours at most; it stops if the presentation is gone or re-imported from another deck.
 
 ### Two renderers: LibreOffice and pptx-preview
 

@@ -38,6 +38,7 @@ describe('finish later in the library process (HD-5)', () => {
       port: 0,
       toolProbe: TEST_TOOLS,
       systemFaces: noSystemFaces,
+      paceGraceMs: 200,
     };
     lp = await createLibraryProcess(cfg, { secret: 's' });
     const s = song('Deck');
@@ -67,5 +68,17 @@ describe('finish later in the library process (HD-5)', () => {
       n: number;
     };
     expect(reimports.n).toBe(0);
+
+    // End service: after the grace the held job runs and re-imports the rescued slide (HD-5 deepen).
+    lp.setLocks({ t: 'locks', mode: 'idle', presentations: [], media: [], fonts: [] });
+    await sleep(300);
+    lp.jobs.undefer();
+    const t1 = Date.now();
+    while (Date.now() - t1 < 5000 && lp.jobs.get(job.id)?.state !== 'done') await sleep(20);
+    expect(lp.jobs.get(job.id)?.state).toBe('done');
+    const queued = lp.db.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE kind = 'pptx-reimport'`).get() as {
+      n: number;
+    };
+    expect(queued.n).toBe(1);
   });
 });
