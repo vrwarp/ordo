@@ -170,6 +170,12 @@ async function run(
   };
   try {
     installFontEnv(live);
+    if (switches.outline) {
+      // WARP_OUTLINE_ON: a bent text's plan starts reading its faces' outlines and draws slices until they are in (as
+      // the product's first draw does); draw every case once and wait for the reads, so each host draws outlines.
+      for (const c of cases) drawOutput(c.object, TW);
+      await live.outlinesRead();
+    }
     for (const c of cases) {
       const want = c.hosts.filter((h) => hosts.includes(h));
       try {
