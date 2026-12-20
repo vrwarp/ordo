@@ -6,6 +6,7 @@
  * Corner radius and Stroke width are such controls; off, the panel is 0.15.0's (test/ObjectPanel.test.ts).
  * Red first.
  */
+import { readFileSync } from 'node:fs';
 import { Presentation, Slide as SlideSchema, type SlideObject } from '@ordo/domain';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -123,6 +124,34 @@ describe('the slider writer (EO-1)', () => {
     expect(obj().opacity).toBeCloseTo(0.7);
     expect(steps()).toBe(1);
     w.dispose();
+  });
+
+  it('a value pushed for one object is never written to another (the selection changed within the frame)', () => {
+    const f = manualFrames();
+    let current = 'r';
+    const written: string[] = [];
+    const w = createSliderWriter(
+      () => current,
+      () => written.push(current),
+      { schedule: f.schedule, undoKey: 'look:r' },
+    );
+    w.begin();
+    w.push(5);
+    current = 't';
+    f.step();
+    w.end();
+    expect(written).toEqual([]);
+    w.dispose();
+  });
+
+  it('the Text look sliders are on the shared writer, with no frame writer of their own', () => {
+    const src = readFileSync(new URL('../src/views/editor/TextLook.tsx', import.meta.url), 'utf8');
+    expect(src).toContain('useSliderWriter(objectId, slideId, undoKey,');
+    expect(src).not.toMatch(/createFrameWriter|useFrameWriter/);
+    // Every Text look slider names the object it writes.
+    const sliders = src.match(/<Slider\b[^>]*?>/gs) ?? [];
+    expect(sliders.length).toBeGreaterThan(5);
+    for (const tag of sliders) expect(tag).toContain('objectId={o.id}');
   });
 
   it('keys within 800 ms are one step; two controls are two steps', () => {

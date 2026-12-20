@@ -9,12 +9,14 @@ import {
   type Obj,
   opOrigin,
   type PresentationRec,
+  type SlideRec,
   slidesOf,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi, login } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { apiJson } from './pptxlive.ts';
+import { DEFAULT_LYRIC_STYLE, DEFAULT_THEME } from '../packages/domain/src/defaults.ts';
 
 /**
  * ed1 (0.16.0) editor options on a laptop, with the track's switches turned on for this window only (`?edopts=all`,
@@ -24,7 +26,13 @@ import { apiJson } from './pptxlive.ts';
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
  * - EO-7: every Style tile label whole, no colour pill clipped;
  * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back;
- * - EO-8: "WordArt" in the palette inserts a text box with effects and opens the text bar's Effects menu.
+ * - EO-8: "WordArt" in the palette inserts a text box with effects and opens the text bar's Effects menu; with the
+ *   Object panel open it opens the box's Look group instead, and no Effects menu pops open when the panel closes;
+ * - EO-8/EO-2: the bar's Effects ▾ → "More effects…" opens the panel at its Look group;
+ * - EO-4: a themed lyric box's Look override: "Reset to theme" in the Look header puts the theme's shadow back and
+ *   drops the override, one Undo brings both back;
+ * - EO-1: on a tablet-size Chromium viewport with touch (a coarse pointer; WebKit is not run here), the panel's
+ *   slider fields are 44 px touch targets (the range input's box, the thumb's touch area).
  */
 const PORT = portOf('editor-options');
 let hub: HubProcess;
@@ -101,9 +109,27 @@ async function select(page: Page, o: { id: string; box: Obj['box'] }): Promise<v
 }
 
 async function openPanel(page: Page): Promise<void> {
-  if ((await page.locator('.editor.drawer-open').count()) === 0)
+  await frames(page);
+  // On a coarse pointer the Object panel is docked (already shown); on a laptop it is the drawer.
+  const docked = await page
+    .locator('[data-options-panel]')
+    .isVisible()
+    .catch(() => false);
+  if (!docked && (await page.locator('.editor.drawer-open').count()) === 0)
     await page.getByRole('button', { name: 'More object options' }).click();
   await frames(page);
+}
+
+/** Open a song in the editor's slide canvas (a song may open in its Lyric Script) with the ed1 switches on. */
+async function openSongWithOptions(page: Page, id: string): Promise<void> {
+  await login(page, opOrigin(PORT));
+  await page.goto(`${opOrigin(PORT)}/?edopts=all#/edit/${encodeURIComponent(id)}`);
+  await expect.poll(async () => (await editorState(page).catch(() => undefined))?.id).toBe(id);
+  const canvasBtn = page.getByRole('button', { name: /Slide Canvas/ }).first();
+  await expect(async () => {
+    if (await canvasBtn.isVisible().catch(() => false)) await canvasBtn.click();
+    await expect(page.locator('.canvasbox canvas').first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 test('the options panel, slider fields and the multi-selection panel (ed1, switches on for the window)', async ({
@@ -226,4 +252,252 @@ test('the options panel, slider fields and the multi-selection panel (ed1, switc
   expect(added.style?.outline).toBeTruthy();
   expect(added.style?.shadow).toBeTruthy();
   await expect(page.locator('[data-text-effects]')).toBeVisible();
+});
+
+test('More effects… opens Look; a palette WordArt with the panel open shows its Look group, no menu later (EO-8)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const p = await deck();
+  await openWithOptions(page, p.id);
+
+  // The bar's Effects ▾ → More effects…: the panel opens at the box's Look group.
+  await select(page, { id: 'text', box: TEXT });
+  await expect(page.locator('.editor.drawer-open')).toHaveCount(0);
+  await page.locator('[data-bar-action="effects"]').click();
+  const menu = page.locator('[data-text-effects]');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('button', { name: 'More effects…' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('.editor.drawer-open')).toHaveCount(1);
+  const look = page.locator('[data-options-panel] [data-fold-group="look"]');
+  await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
+  await expect(look.locator('[data-field="style.look"]')).toBeVisible();
+
+  // With the panel open, "WordArt" in the palette: the new box's Look group opens (no hidden menu request).
+  const before = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length;
+  await page.keyboard.press('Control+k');
+  const pal = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(pal).toBeVisible();
+  await pal.locator('input').fill('WordArt');
+  await page.keyboard.press('Enter');
+  await expect(pal).toHaveCount(0);
+  await expect
+    .poll(async () => slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.length)
+    .toBe(before + 1);
+  const added = slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.at(-1)!;
+  await expect.poll(async () => (await editorState(page)).objectId).toBe(added.id);
+  await expect(page.locator('.editor.drawer-open')).toHaveCount(1);
+  await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
+  await expect(look.locator('[data-field="style.look"]')).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  // The panel closed: the floating bar shows, its Effects menu stays closed.
+  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await expect(page.locator('[data-bar-action="effects"]')).toBeVisible();
+  await frames(page);
+  await page.waitForTimeout(300);
+  await expect(menu).toHaveCount(0);
+});
+
+test('Reset to theme in the Look header of a themed lyric box: one step, undone by one Undo (EO-4)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const a = await hubApi(PORT);
+  const own = { dx: 9, dy: 9, blur: 1, color: { r: 255, g: 0, b: 0, a: 1 } };
+  const LYRIC = { x: 120, y: 700, w: 1680, h: 300, rotation: 0 };
+  const song = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Reset hymn',
+      kind: 'song',
+      themeId: DEFAULT_THEME.id,
+      sections: [
+        {
+          id: 'v1',
+          label: 'Verse 1',
+          short: 'V1',
+          slides: [
+            {
+              id: 'l1',
+              lyricObjectId: 'lyric',
+              overrides: ['style.shadow'],
+              objects: [
+                {
+                  id: 'lyric',
+                  type: 'text',
+                  box: LYRIC,
+                  text: 'First line of the verse',
+                  style: { ...DEFAULT_LYRIC_STYLE, shadow: own },
+                  opacity: 1,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await openSongWithOptions(page, song.id);
+  await select(page, { id: 'lyric', box: LYRIC });
+  await openPanel(page);
+  const slide = async () =>
+    slidesOf((await editorState(page)).draft as PresentationRec)[0]! as SlideRec & { overrides?: string[] };
+  const lyric = async () => (await slide()).objects[0] as Obj & { style: { shadow?: unknown } };
+  const reset = page.locator('[data-options-panel] [data-theme-reset="look"]');
+  await expect(reset).toBeVisible();
+  // Only the group holding the override offers it.
+  await expect(page.locator('[data-options-panel] [data-theme-reset="arrange"]')).toHaveCount(0);
+  await reset.click();
+  await expect.poll(async () => (await slide()).overrides ?? []).not.toContain('style.shadow');
+  expect((await lyric()).style.shadow).toEqual(DEFAULT_THEME.text.shadow);
+  await expect(reset).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await expect.poll(async () => (await slide()).overrides ?? []).toContain('style.shadow');
+  expect((await lyric()).style.shadow).toEqual(own);
+});
+
+test.describe('on a tablet-size Chromium viewport with touch', () => {
+  test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+  test('the slider fields are 44 px touch targets (EO-1)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const p = await deck();
+    await openWithOptions(page, p.id);
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await select(page, { id: 'pic', box: PIC });
+    await openPanel(page);
+    const ranges = page.locator('[data-options-panel] .slider-num input[type="range"]');
+    await expect(ranges.first()).toBeVisible();
+    const small = await ranges.evaluateAll((els) =>
+      els
+        .filter((e) => e.getClientRects().length > 0)
+        .map((e) => ({ name: e.getAttribute('aria-label'), h: Math.round(e.getBoundingClientRect().height) }))
+        .filter((x) => x.h < 44),
+    );
+    expect(await ranges.count()).toBeGreaterThan(1);
+    expect(small).toEqual([]);
+  });
+});
+
+/**
+ * EP-1 (`EDIT_LAYER_ON`): the edit layer changes no pixel. Three overlapping shapes, the middle one half
+ * transparent; its Opacity is stepped down and up again by keys (a burst that ends where it began), and the stage's
+ * layers are composited in the page while the middle and top shapes are off the objects layer (the burst), then
+ * again once it has settled (one layer): the two pictures are the same, pixel for pixel.
+ */
+test('the edit layer changes no pixel: a burst composited equals the settled stage (EP-1)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const a = await hubApi(PORT);
+  const R = (x: number, y: number) => ({ x, y, w: 600, h: 400, rotation: 0 });
+  const p = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Layers',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            {
+              id: 's1',
+              objects: [
+                {
+                  id: 'low',
+                  type: 'shape',
+                  shape: 'rect',
+                  box: R(300, 200),
+                  fill: { r: 30, g: 60, b: 220, a: 1 },
+                },
+                {
+                  id: 'mid',
+                  type: 'shape',
+                  shape: 'ellipse',
+                  box: R(600, 350),
+                  fill: { r: 230, g: 40, b: 40, a: 1 },
+                  opacity: 0.6,
+                  stroke: { width: 6, color: { r: 255, g: 255, b: 255, a: 1 } },
+                },
+                {
+                  id: 'top',
+                  type: 'shape',
+                  shape: 'rect',
+                  box: R(900, 500),
+                  fill: { r: 40, g: 200, b: 90, a: 0.5 },
+                  radius: 40,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await openWithOptions(page, p.id);
+  await select(page, { id: 'mid', box: R(600, 350) });
+  await openPanel(page);
+  const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
+  await expect(opacity).toBeVisible();
+  /**
+   * The stage's layer canvases composited in DOM order (what the browser stacks), kept in the page as `name`, once
+   * the middle shape's opacity reads `opacity` and two frames have drawn it; how many layer canvases there were.
+   */
+  const composite = (name: string) =>
+    page.evaluate(
+      async ({ name, want }) => {
+        type W = {
+          __ordo: {
+            editor(): {
+              draft: { sections: { slides: { objects: { id: string; opacity?: number }[] }[] }[] };
+            };
+          };
+          __shots?: Record<string, Uint8ClampedArray>;
+        };
+        const w = window as unknown as W;
+        const midOpacity = () =>
+          w.__ordo.editor().draft.sections[0]!.slides[0]!.objects.find((o) => o.id === 'mid')?.opacity;
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        for (let i = 0; i < 60 && midOpacity() !== want; i++) await frame();
+        await frame();
+        await frame();
+        const all = [...document.querySelectorAll<HTMLCanvasElement>('.canvasbox .konvajs-content canvas')];
+        const out = document.createElement('canvas');
+        out.width = all[0]!.width;
+        out.height = all[0]!.height;
+        const c = out.getContext('2d')!;
+        for (const cv of all) c.drawImage(cv, 0, 0);
+        w.__shots = { ...w.__shots, [name]: c.getImageData(0, 0, out.width, out.height).data };
+        return { layers: all.length, opacity: midOpacity() };
+      },
+      { name, want: 0.6 },
+    );
+  /** Pixels (RGBA bytes) where two composites differ. */
+  const differ = (x: string, y: string) =>
+    page.evaluate(
+      ({ x, y }) => {
+        const s = (window as unknown as { __shots: Record<string, Uint8ClampedArray> }).__shots;
+        const a = s[x]!;
+        const b = s[y]!;
+        if (a.length !== b.length) return -1;
+        let n = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+        return n;
+      },
+      { x, y },
+    );
+  const before = await composite('before');
+  // The burst: down and up again, each change within 250 ms of the last, ending where it began.
+  await opacity.focus();
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowRight');
+  }
+  const burst = await composite('burst');
+  // The read during the burst saw the edit layers (the edit layer and the one above it): not a settled read.
+  expect(burst.opacity).toBe(0.6);
+  expect(burst.layers).toBe(before.layers + 2);
+  await expect.poll(async () => (await composite('settled')).layers, { timeout: 5_000 }).toBe(before.layers);
+  expect(await differ('burst', 'settled')).toBe(0);
+  expect(await differ('before', 'settled')).toBe(0);
 });

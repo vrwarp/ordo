@@ -45,6 +45,10 @@ export const EDITOR_SHORTCUT_COMBOS: readonly string[] = [
   'Ctrl+I',
   'Ctrl+U',
   'Ctrl+S',
+  // Find & replace, paste as plain text (the text field and the canvas), the speaker notes dock.
+  'Ctrl+F',
+  'Ctrl+Shift+V',
+  'Alt+N',
   'Delete',
   'Backspace',
   'Tab',

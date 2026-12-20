@@ -108,8 +108,7 @@ import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts'
 import type { EditorOptions } from './editorOptions.ts';
 // ed1 EP-3: with EDITOR_CSS_LAZY_ON the editor tools' CSS loads with this chunk (else an empty module).
 import 'virtual:editor-tools-css-lazy';
-import { requestEffectsMenu } from './effectsMenuState.ts';
-import { openPanelSection } from './panelFolds.ts';
+import { afterTextEffectsInsert } from './effectsMenuState.ts';
 import { newWordArt } from './ops/insert.ts';
 import { DEFAULT_LOOK } from './textLooks.ts';
 import { PaintTabsContext } from '../../components/ColorPicker.tsx';
@@ -915,9 +914,11 @@ export function EditorView({
       : ({ kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } } as const);
     const t = newWordArt(theme, DEFAULT_LOOK, { cx: 960, cy: 540 }, bg, deckColorCounts(p));
     insertObjects([t]);
-    requestEffectsMenu(t.id);
-    // With the Object panel open the floating bar is hidden: its Look group is where the effects are then.
-    openPanelSection(t.id, 'look');
+    // The bar's Effects menu when the floating bar shows; else the Object panel's Look group (one place each time).
+    afterTextEffectsInsert(t.id, !coarse && !(drawerOpen && tab === 'object'), () => {
+      setTab('object');
+      setDrawerOpen(true);
+    });
   };
   insertRef.current = { act: insertAction, why: insertWhyNow, textEffects: insertTextEffects };
   const bgId = slide?.backgroundMediaId ?? p.backgroundMediaId;

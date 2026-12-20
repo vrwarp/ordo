@@ -1,3 +1,4 @@
+import { useFieldTag } from '../../components/fieldTag.ts';
 import { fileUrl } from '@ordo/client';
 import type { ImageCrop, ImageObject, Media, SlideObject } from '@ordo/domain';
 import type Konva from 'konva';
@@ -135,13 +136,15 @@ export function CropControlView(props: {
       : undefined;
   const corner = roundCorner(o);
   const proportions = size?.width && size.height ? coverCrop(o, size) : undefined;
+  // ed1 EO-2: inside the options panel each control names what it writes (or that it is a command).
+  const tag = useFieldTag();
   return (
     <div className="col" style={{ gap: 10 }} data-crop-control>
       <fieldset className="col" style={FIELDSET}>
         <legend className="small" style={LEGEND}>
           Crop
         </legend>
-        <div className="grid2">
+        <div className="grid2" data-field={tag('crop')}>
           {SIDES.map(({ side, label }) => (
             <NumberField
               key={side}
@@ -160,7 +163,7 @@ export function CropControlView(props: {
         <span className="muted small">
           How much is cut from each side, as seen on the slide. A negative share leaves that side empty.
         </span>
-        <div className="row wrap">
+        <div className="row wrap" data-action={tag('crop-reset-or-on-slide')}>
           <button
             type="button"
             className="small"
@@ -186,7 +189,7 @@ export function CropControlView(props: {
           </span>
         )}
         {size && isDistorted(o, size) && (
-          <div className="banner small col" style={{ gap: 6 }}>
+          <div className="banner small col" style={{ gap: 6 }} data-action={tag('keep-proportions')}>
             <span>The picture is stretched out of its proportions to fill its box.</span>
             <button type="button" className="small" disabled={off} onClick={() => props.onCrop(proportions)}>
               Keep proportions
@@ -194,10 +197,11 @@ export function CropControlView(props: {
           </div>
         )}
       </fieldset>
-      <fieldset className="col" style={FIELDSET}>
+      <fieldset className="col" style={FIELDSET} data-field={tag('mask')}>
         <legend className="small" style={LEGEND}>
           Mask
         </legend>
+        {/* The mask's one home: Crop to shape (track S) or the 0.15.0 radios, and a rounded mask's corner. */}
         {props.cropToShape ?? (
           <div className="row wrap" role="radiogroup" aria-label="Mask">
             {MASKS.map((m) => (
@@ -218,6 +222,7 @@ export function CropControlView(props: {
         {corner !== undefined && (
           <NumberField
             label="Corner size"
+            field={tag('mask.adj')}
             value={pct(corner / 100_000)}
             min={0}
             max={(ROUND_ADJ_MAX / 100_000) * 100}
@@ -233,6 +238,7 @@ export function CropControlView(props: {
         <div className="row wrap" role="group" aria-label="Flip">
           <button
             type="button"
+            data-field={tag('flipH')}
             className={o.flipH ? 'small on' : 'small'}
             aria-pressed={!!o.flipH}
             disabled={off}
@@ -242,6 +248,7 @@ export function CropControlView(props: {
           </button>
           <button
             type="button"
+            data-field={tag('flipV')}
             className={o.flipV ? 'small on' : 'small'}
             aria-pressed={!!o.flipV}
             disabled={off}

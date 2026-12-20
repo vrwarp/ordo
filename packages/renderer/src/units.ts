@@ -875,8 +875,11 @@ export async function makeUnit(u: GeomUnit, run: UnitRun): Promise<number | unde
   const picture = failed ? undefined : plan.picture();
   if (!picture) return unmadeOf(u);
   run.check();
-  // Its bitmap taken from the canvas (no copy).
-  if (!putUnit(u, picture.transferToImageBitmap())) return unmadeOf(u);
+  // Its bitmap taken from the canvas (no copy). ed1 EP-4: the canvas is not drawn on again, kept or refused: let
+  // go of at once (a refused bitmap is closed by `putUnit`).
+  const kept = putUnit(u, picture.transferToImageBitmap());
+  releaseCanvas(picture);
+  if (!kept) return unmadeOf(u);
   unmade.delete(u.key);
   work.made++;
   return longest;

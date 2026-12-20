@@ -537,7 +537,7 @@ export function EffectsSection(props: ObjectSectionContext & { drawn?: DrawSwitc
       e === 'softEdge' ? !!o.softEdge && o.softEdge > 0 : !!(o as Record<string, unknown>)[e];
     const row = (e: EffectName, tiles: ReactNode, opts: ReactNode) =>
       has(e) && (
-        <div key={e} className="fx-row col" data-fx-row={e}>
+        <div key={e} className="fx-row col" data-fx-row={e} data-field={e}>
           {tiles}
           {on(e) && opts}
         </div>
@@ -591,6 +591,7 @@ function ImportedEffects(props: {
           key={e}
           className="row fx-imported"
           data-fx-imported={e}
+          data-field={e}
           style={{ gap: 8, alignItems: 'center' }}
         >
           <span className="grow small">{EFFECT_LABEL[e]} (imported)</span>

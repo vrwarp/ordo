@@ -783,15 +783,20 @@ with every one off the editor is 0.15.0's. The operator ones are in `views/edito
   member (`src: 'ordo'` for an object with no origin; an imported origin keeps its shapeId, ph and role), the members
   gathered into one block at the topmost member's place. No schema change. The panel reads "Group of N" (with "(from
   PowerPoint)" when every member is imported), "N objects selected" for a temporary multi-selection, and "Inside a
-  group of N" for a member selected alone.
+  group of N" for a member selected alone. With the multi-selection panel (`MULTI_PANEL_ON`, ed1 EO-5) the same
+  command is the panel's Group action (`groupSelectionAction.tsx`, through `registerSelectionAction`): Group for two
+  units or more, Ungroup for exactly one whole group, as the floating bar offers for that selection (`groupCommandFor`);
+  nothing without `GROUP_CMD_ON` or while read-only; one undo step.
 - **Inside a group** (`GROUP_INSIDE_ON`): a click on a member of the selected group (no drag, no modifier) selects that
   member alone; a double-click on a text member types into it (the first click narrows, the double-click edits);
   Escape goes up a level (member to group, group to nothing); a member selected alone shows its group's box dashed.
 - **Group resize** (`GROUP_SCALE_ON`): a whole group resizes from its corners only, keeping its aspect, and its
   content scales with it (`ops/groupScale.ts`: font sizes to 1 px and never below 12 px, insets, outline and stroke
   widths, shadows, glows, soft edges, radii, table cell text and lines, chart texts and lines; imported groups too,
-  owner 2026-12-19). A temporary multi-selection keeps the free resize of boxes only. The panel's W/H fields on a
-  group still scale boxes only (named follow-up).
+  owner 2026-12-19). A temporary multi-selection keeps the free resize of boxes only. The panel's W/H fields on a whole
+  group do the same: the side typed leads, the other keeps the group's aspect, and the content scales (`GroupPanel.tsx`
+  `selectionBoxWrite`, `setSelectionBox` with `scaleContent`), with a note under the fields; on a temporary
+  multi-selection they resize the boxes only, as before.
 
 ### 0.16.0 switches (imp: service order and heavy decks)
 

@@ -3,7 +3,7 @@ import { WORDART_ON } from '@ordo/domain/wordart.ts';
 import { fileUrl } from '@ordo/client';
 import { drawTextObject } from '@ordo/renderer';
 import { glyphPainterRegistered, loadGlyphPainters } from '@ordo/renderer/text/painterLoaders.ts';
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { ColorPill, PaintPill } from '../../components/ColorPicker.tsx';
 import { rgbaCssString } from '../../components/colorMath.ts';
@@ -27,8 +27,8 @@ import { ShadowAngleControls } from './ShadowAngle.tsx';
 import { openPanelSection } from './panelFolds.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
-import { gestureKey } from './history.ts';
-import { createFrameWriter, lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
+import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
+import { useSliderWriter } from './sliderWriter.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
 import { type InsertBackground, newWordArt, withWarp } from './ops/insert.ts';
 import { insertBackground } from './shapeInsert.ts';
@@ -441,19 +441,17 @@ export function AllBends({
   );
 }
 
-// ---- sliders through the frame writer --------------------------------------------------------------------------
+// ---- sliders through the shared slider writer ------------------------------------------------------------------
 
-function useFrameWriter<T>(write: (v: T) => void) {
-  const latest = useRef(write);
-  latest.current = write;
-  const w = useMemo(() => createFrameWriter<T>((v) => latest.current(v)), []);
-  useEffect(() => () => w.dispose(), [w]);
-  return w;
-}
-
-let gestures = 0;
-
+/**
+ * A Text look slider (ed1 EO-1: on the panel's shared writer, `useSliderWriter`): one write per frame through the
+ * live lock, a pointer drag one undo step (`gestureKey` of the control's key), keys merging as keys; a value pushed
+ * for one object is never written to another (the selection changed within the frame), and the lock engaging drops
+ * the pending value, the readout going back to what is stored.
+ */
 function Slider({
+  objectId,
+  slideId,
   label,
   value,
   min,
@@ -464,6 +462,8 @@ function Slider({
   undoKey,
   onValue,
 }: {
+  objectId: string;
+  slideId: string;
   label: string;
   value: number;
   min: number;
@@ -475,16 +475,10 @@ function Slider({
   undoKey: string;
   onValue(v: number, key: string): void;
 }) {
-  const w = useFrameWriter<{ v: number; key: string }>((x) => onValue(x.v, x.key));
+  const w = useSliderWriter(objectId, slideId, undoKey, (v, k) => onValue(v, k ?? undoKey));
   const [shown, setShown] = useState(value);
-  const gesture = useRef<number | undefined>(undefined);
   useEffect(() => setShown(value), [value]);
-  // The lock engaging mid-drag drops the pending write (the frame writer); the readout goes back to what is stored.
   useEffect(() => onLockEngage(() => setShown(value)), [value]);
-  const end = () => {
-    w.flush();
-    gesture.current = undefined;
-  };
   return (
     <label className="look-slider">
       <span>{label}</span>
@@ -496,22 +490,16 @@ function Slider({
         value={Math.max(min, Math.min(max, shown))}
         disabled={disabled}
         aria-label={label}
-        onPointerDown={() => {
-          gesture.current = ++gestures;
-        }}
-        onKeyDown={() => {
-          gesture.current = undefined;
-        }}
+        onPointerDown={() => w.begin()}
         onChange={(e) => {
           const v = Number(e.target.value);
           setShown(v);
-          const g = gesture.current;
-          w.push({ v, key: g === undefined ? undoKey : gestureKey(undoKey, g) });
+          w.push(v);
         }}
-        onPointerUp={end}
-        onPointerCancel={end}
+        onPointerUp={() => w.end()}
+        onPointerCancel={() => w.end()}
         onKeyUp={() => w.flush()}
-        onBlur={end}
+        onBlur={() => w.end()}
       />
       <output>
         {Math.round(shown * 10) / 10}
@@ -786,6 +774,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               <span className="small muted">{bendName(preset)}</span>
               {warpAdjSpecs(preset).map((spec) => (
                 <Slider
+                  objectId={o.id}
+                  slideId={slideId}
                   key={`${preset}:${spec.name}`}
                   label={warpAdjLabel(preset, spec.name)}
                   value={displayValue(spec, adjOf(o.warp!, spec.name))}
@@ -852,6 +842,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
           <div className="look-option-group">
             <span className="small bold">Outline</span>
             <Slider
+              objectId={o.id}
+              slideId={slideId}
               label="Width"
               value={s.outline?.width ?? 0}
               min={0}
@@ -916,6 +908,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             {!options.shadowAngle && (
               <>
                 <Slider
+                  objectId={o.id}
+                  slideId={slideId}
                   label="Softness"
                   value={sh?.blur ?? 0}
                   min={0}
@@ -926,6 +920,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                   onValue={(v, k) => style((st) => shadowWith(st, { blur: v }), ['shadow'], k)}
                 />
                 <Slider
+                  objectId={o.id}
+                  slideId={slideId}
                   label="Distance"
                   value={Math.round(dist * 10) / 10}
                   min={0}
@@ -969,6 +965,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             />
             {s.fill && (
               <Slider
+                objectId={o.id}
+                slideId={slideId}
                 label="Corners"
                 value={s.fill?.radius ?? 0}
                 min={0}
@@ -985,6 +983,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
           <div className="look-option-group">
             <span className="small bold">Glow</span>
             <Slider
+              objectId={o.id}
+              slideId={slideId}
               label="Size"
               value={s.glow?.radius ?? 0}
               min={0}
@@ -1014,6 +1014,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
           <div className="look-option-group">
             <span className="small bold">Outline</span>
             <Slider
+              objectId={o.id}
+              slideId={slideId}
               label="Width"
               value={s.outline?.width ?? 0}
               min={0}
@@ -1078,6 +1080,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             {!options.shadowAngle && (
               <>
                 <Slider
+                  objectId={o.id}
+                  slideId={slideId}
                   label="Softness"
                   value={sh?.blur ?? 0}
                   min={0}
@@ -1088,6 +1092,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                   onValue={(v, k) => style((st) => shadowWith(st, { blur: v }), ['shadow'], k)}
                 />
                 <Slider
+                  objectId={o.id}
+                  slideId={slideId}
                   label="Distance"
                   value={Math.round(dist * 10) / 10}
                   min={0}
@@ -1131,6 +1137,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             />
             {s.fill && (
               <Slider
+                objectId={o.id}
+                slideId={slideId}
                 label="Corners"
                 value={s.fill?.radius ?? 0}
                 min={0}
@@ -1147,6 +1155,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
           <div className="look-option-group">
             <span className="small bold">Glow</span>
             <Slider
+              objectId={o.id}
+              slideId={slideId}
               label="Size"
               value={s.glow?.radius ?? 0}
               min={0}

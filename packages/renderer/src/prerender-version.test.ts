@@ -408,7 +408,10 @@ const RECORDED = {
   // (rowRule not 'fixed') to a turned cell's text laid in one line, instead of letting it overflow. Only under
   // TABLE_VERT_ON (off: no cell turns). Imported tables are fixed (their rows are the deck's), and no stored table
   // has a turned cell from before the switch (the converter kept such tables residual), so no stored picture moves.
-  digest: 'c4b728c374aa8ec05ec73726710c46430989456764796e49dc97b0b13e5eb93c',
+  // 0.16.0 deepen 1 of ed1, EP-4 (same pixels, PRERENDER_VERSION unchanged): units.ts makeUnit lets go of the
+  // unit's canvas once its bitmap is taken, whether the cache keeps the unit or refuses it (behind
+  // RELEASE_CANVASES_ON; off, no width is written). The canvas is never read again after the transfer.
+  digest: 'RECOMPUTE',
 };
 
 /** The source without comments and layout. */

@@ -1,3 +1,4 @@
+import { useFieldTag } from '../../components/fieldTag.ts';
 import type { Rgba, SlideObject, TextObject, TextStyle } from '@ordo/domain';
 import { useEffect, useRef } from 'react';
 import { AlignIcon, VAlignIcon } from '../../components/AlignIcons.tsx';
@@ -72,6 +73,9 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
       </span>
     ) : null;
 
+  // ed1 EO-2: inside the options panel each control names what it writes (box style, or the selection's runs).
+  const tag = useFieldTag();
+  const at = (box: string, run: string) => tag(hasSelection ? run : box);
   const shownFont = hasSelection ? (st.font ?? s.fontFamily) : s.fontFamily;
   const shownSize = hasSelection
     ? st.sizePx !== undefined
@@ -107,6 +111,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
               type="button"
               className="small ghost"
               style={{ minHeight: 24, padding: '1px 7px', fontSize: 11 }}
+              data-action={tag('clear-formatting')}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => applyRun(CLEAR_FORMATTING)}
               title="Reset highlighted text to box style"
@@ -121,7 +126,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
 
       {/* Row 1: Font Family + Size Stepper */}
       <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: 1, minWidth: 0 }} data-field={at('style.fontFamily', 'runs.font')}>
           <FontPicker
             value={shownFont}
             label="Font"
@@ -132,7 +137,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
             }}
           />
         </div>
-        <div className="stepper-box">
+        <div className="stepper-box" data-field={at('style.fontSizePx', 'runs.sizePx')}>
           <button
             type="button"
             aria-label={hasSelection ? 'Size − (smaller text)' : 'Decrease font size'}
@@ -188,6 +193,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
       <div className="row wrap" style={{ gap: 4 }}>
         <Toggle
           label="Bold"
+          field={at('style.bold', 'runs.bold')}
           pressed={boldState}
           onPress={() => {
             if (hasSelection) applyRun(togglePatch('bold', o, st));
@@ -198,6 +204,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
         </Toggle>
         <Toggle
           label="Italic"
+          field={at('style.fontStyle', 'runs.italic')}
           pressed={italicState}
           onPress={() => {
             if (hasSelection) applyRun(togglePatch('italic', o, st));
@@ -208,6 +215,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
         </Toggle>
         <Toggle
           label="Underline"
+          field={at('style.underline', 'runs.underline')}
           pressed={hasSelection ? st.underline : !!s.underline}
           onPress={() => {
             if (hasSelection) applyRun(togglePatch('underline', o, st));
@@ -218,6 +226,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
         </Toggle>
         <Toggle
           label="Uppercase"
+          field={at('style.transform', 'runs.caps')}
           pressed={capsState}
           onPress={() => {
             if (hasSelection) applyRun(valuePatch.caps(o, st.caps === 'all' ? 'none' : 'all'));
@@ -230,6 +239,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
           <>
             <Toggle
               label="Strikethrough"
+              field={tag('runs.strike')}
               pressed={st.strike}
               onPress={() => applyRun(togglePatch('strike', o, st))}
             >
@@ -237,6 +247,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
             </Toggle>
             <Toggle
               label="Superscript"
+              field={tag('runs.superscript')}
               pressed={st.superscript}
               onPress={() => applyRun(togglePatch('superscript', o, st))}
             >
@@ -244,6 +255,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
             </Toggle>
             <Toggle
               label="Subscript"
+              field={tag('runs.subscript')}
               pressed={st.subscript}
               onPress={() => applyRun(togglePatch('subscript', o, st))}
             >
@@ -254,7 +266,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
       </div>
 
       {/* Row 3: Color Pill (+ Highlight Pill when characters are selected) */}
-      <div className="prop-line">
+      <div className="prop-line" data-field={at('style.color', 'runs.color')}>
         <span className="prop-line-label">
           {hasSelection ? 'Run color' : 'Text color'}
           {mark('color')}
@@ -272,7 +284,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
       </div>
 
       {hasSelection && (
-        <div className="prop-line">
+        <div className="prop-line" data-field={tag('runs.highlight')}>
           <span className="prop-line-label">Highlight</span>
           <div className="row" style={{ gap: 6, alignItems: 'center' }}>
             {typeof st.highlight === 'object' ? (
@@ -314,7 +326,12 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
 
       {/* Row 4: Box Horizontal & Vertical Alignment */}
       <div className="grid2" style={{ gap: 8 }}>
-        <div className="segmented-bar" role="group" aria-label="Horizontal alignment">
+        <div
+          className="segmented-bar"
+          role="group"
+          aria-label="Horizontal alignment"
+          data-field={tag('style.align')}
+        >
           {(['left', 'center', 'right'] as const).map((a) => (
             <button
               key={a}
@@ -327,7 +344,12 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
             </button>
           ))}
         </div>
-        <div className="segmented-bar" role="group" aria-label="Vertical alignment">
+        <div
+          className="segmented-bar"
+          role="group"
+          aria-label="Vertical alignment"
+          data-field={tag('style.valign')}
+        >
           {(['top', 'middle', 'bottom'] as const).map((v) => (
             <button
               key={v}

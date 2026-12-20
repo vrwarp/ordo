@@ -41,10 +41,13 @@ export function Toggle(props: {
   disabled?: boolean;
   onPress: () => void;
   children: ReactNode;
+  /** ed1 EO-2: the stored path the toggle writes (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   return (
     <button
       type="button"
+      data-field={props.field}
       className={`small${props.pressed === true ? ' on' : ''}`}
       aria-label={props.label}
       aria-pressed={props.pressed}
@@ -63,11 +66,14 @@ export function BarButton(props: {
   disabled?: boolean;
   onPress: () => void;
   children: ReactNode;
+  /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   return (
     <button
       type="button"
       className="small"
+      data-field={props.field}
       aria-label={props.label}
       disabled={props.disabled}
       onMouseDown={keepFocus}
@@ -88,6 +94,8 @@ export function Radios<T extends string>(props: {
   options: readonly { value: T; label: string }[];
   disabled?: boolean;
   onChange: (v: T) => void;
+  /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const at = props.options.findIndex((o) => o.value === props.value);
@@ -107,7 +115,13 @@ export function Radios<T extends string>(props: {
     props.onChange(props.options[j]!.value);
   };
   return (
-    <div className="row wrap" role="radiogroup" aria-label={props.label} style={{ gap: 4 }}>
+    <div
+      className="row wrap"
+      role="radiogroup"
+      aria-label={props.label}
+      data-field={props.field}
+      style={{ gap: 4 }}
+    >
       {props.options.map((o, i) => (
         <button
           key={o.value}
@@ -152,6 +166,8 @@ export function MixedNumber(props: {
   disabled?: boolean;
   width?: number;
   commit?: 'change' | 'blur';
+  /** ed1 EO-2: the stored path written (`data-field`); absent, no attribute. */
+  field?: string;
 }) {
   const shown = props.value === undefined ? '' : fmt(props.value);
   const [text, setText] = useState(shown);
@@ -172,7 +188,7 @@ export function MixedNumber(props: {
     if (v !== undefined && v !== props.value) props.onChange(v);
   };
   return (
-    <label className="field">
+    <label className="field" data-field={props.field}>
       <span>{props.label}</span>
       <span className="row" style={{ gap: 4 }}>
         <input

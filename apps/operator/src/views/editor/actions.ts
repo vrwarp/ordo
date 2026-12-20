@@ -232,9 +232,18 @@ function onFormat(
   );
 }
 
-/** The format bar: format the selection `[start, end)` of a text object or a table's cell. */
-export function formatSelection(target: TextTargetArg, start: number, end: number, patch: RunPatch): void {
-  onFormat(target, (o) => formatRange(o, start, end, patch), runOverrides(patch));
+/**
+ * The format bar: format the selection `[start, end)` of a text object or a table's cell. `key` coalesces repeated
+ * writes into one undo step (a slider's drag over the selection, ed1 EO-7); absent, each write is its own step.
+ */
+export function formatSelection(
+  target: TextTargetArg,
+  start: number,
+  end: number,
+  patch: RunPatch,
+  key?: string,
+): void {
+  onFormat(target, (o) => formatRange(o, start, end, patch), runOverrides(patch), key);
 }
 
 /** The format bar's Size ±: scale the selection's sizes (repeated clicks coalesce). */
@@ -1112,17 +1121,23 @@ export function dragSelection(dx: number, dy: number): void {
 }
 
 /** The Transformer over the selection: its box went from `from` to `to`. */
-export function transformSelection(from: Box, to: Box, opts: { scaleContent?: boolean } = {}): void {
+export function transformSelection(
+  from: Box,
+  to: Box,
+  opts: { scaleContent?: boolean; contentScale?: number } = {},
+): void {
   onSelection((p, slideId, ids) => transformGroup(p, slideId, ids, from, to, opts));
 }
 
 /**
  * The Object panel's box editor on a multi-object selection: the group box (`groupBox`) set to `to`, every
- * member scaled and moved with it (a `to.rotation` turns them about its centre).
+ * member scaled and moved with it (a `to.rotation` turns them about its centre). `scaleContent` (0.18 ES4, a whole
+ * group's W/H under GROUP_SCALE_ON): the members' content scales too, as the canvas's corner resize does;
+ * `contentScale` gives its factor when the caller rounded one side (the panel's W/H, `selectionBoxWrite`).
  */
-export function setSelectionBox(to: Box): void {
+export function setSelectionBox(to: Box, opts: { scaleContent?: boolean; contentScale?: number } = {}): void {
   const from = groupBox(currentObjects());
-  if (from) transformSelection(from, to);
+  if (from) transformSelection(from, to, opts);
 }
 
 /** Delete the selection. */
