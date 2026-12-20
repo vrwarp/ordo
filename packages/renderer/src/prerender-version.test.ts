@@ -427,7 +427,12 @@ const RECORDED = {
   // look mask through alphaBounds, which finds the first and last inked rows from either end and reads each row between
   // them only from its ends inward, instead of every pixel. The same bounds as the whole loop (warp-alpha.test.ts
   // compares them on 400 random masks); only under WARP_BOX_ON (off: no painter has the box hook). Recorded on d/fx.
-  digest: 'fc546a96383a9cc7172246955ccac2eaeb41c51bb469aa53e12e85c5e6aca860',
+  // 0.16.0 judge-pilot fix 1 (same pixels off, PRERENDER_VERSION unchanged): text/pictures.ts paintedBounds bounds a
+  // stroked path (`stroke`, grown as a stroked text is). Only a bent text drawn from its glyph outlines strokes a path
+  // (warp-core.ts drawOutline's outline pass), which only WARP_OUTLINE_ON draws (off: no text paint calls `stroke`, so
+  // every bound, picture rect, picture key and reach is 0.15.0's). On, a picture now holds the bent outline that it cut
+  // before (pictures.bounds.test.ts, warp.picture.browser.test.ts). Recorded on d/fx.
+  digest: '64f1b17c6f24361cad6d0fcb160d0daffa209d4107b4511a30c1bbc9f144db32',
 };
 
 /** The source without comments and layout. */

@@ -85,6 +85,27 @@ const variantCase: PictureCase = {
   effects: true,
 };
 let variantResult: VariantResult;
+/**
+ * Judge-pilot fix 1 (0.16.0, fx-combos p12 / bt3-inflate-outline): glyphs drawn from their outlines (`WARP_OUTLINE_ON`
+ * injected) with a thick outline alone (8 px, a stroked path; no shadow or glow, whose blur would cover it), an envelope, a wave
+ * and a path, at 1920 and 3840.
+ */
+const outlineCases: { name: string; c: PictureCase }[] = [];
+for (const preset of ['textWave1', 'textInflate', 'textArchUp'] as TextWarpPreset[])
+  for (const scale of [1, 2])
+    outlineCases.push({
+      name: `${preset} outlines, 8 px outline @${scale}`,
+      c: {
+        preset,
+        text: 'WordArt Agy',
+        sizePx: 64,
+        box: { x: 60, y: 50, w: 560, h: 220 },
+        scale,
+        canvas: { w: 700 * scale, h: 340 * scale },
+        outlineWidth: 8,
+      },
+    });
+let outlineResults: Map<string, PictureResult>;
 
 describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its picture', () => {
   beforeAll(async () => {
@@ -122,8 +143,18 @@ describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its
           ).__warpVariant(font, c),
         [readFileSync(FONT).toString('base64'), variantCase] as const,
       );
+      const outlined = await page.evaluate(
+        ([font, cs]) =>
+          (
+            window as unknown as {
+              __warpOutlinePictures: (f: string, c: PictureCase[]) => Promise<PictureResult[]>;
+            }
+          ).__warpOutlinePictures(font, cs),
+        [readFileSync(FONT).toString('base64'), outlineCases.map((x) => x.c)] as const,
+      );
       expect(errors).toEqual([]);
       results = new Map(cases.map((x, i) => [x.name, out[i]!]));
+      outlineResults = new Map(outlineCases.map((x, i) => [x.name, outlined[i]!]));
     } finally {
       await browser.close();
     }
@@ -170,5 +201,19 @@ describe.skipIf(!executablePath || !existsSync(FONT))('WordArt drawn through its
     // Once the outlines settle, the object has a picture of its own, and what is drawn is the outline draw.
     expect(r.madeOutlined).toBe(1);
     expect(r.lastVsOutlined / r.inked).toBeLessThanOrEqual(SEAM_SHARE);
+  });
+
+  it('judge-pilot fix 1: drawn from glyph outlines, a thick bent outline is never cut by the picture or the reach', () => {
+    for (const { name } of outlineCases) {
+      const r = outlineResults.get(name)!;
+      console.log(`outline picture ${name}: ${JSON.stringify(r)}`);
+      expect(r.made, name).toBe(1);
+      expect(r.inked, name).toBeGreaterThan(0);
+      expect(r.cut, name).toBe(0);
+      expect(r.finite, name).toBe(true);
+      expect(r.outsideReach, name).toBe(0);
+      expect(r.second, name).toBe(0);
+      expect(r.moved / r.inked, name).toBeLessThanOrEqual(SEAM_SHARE);
+    }
   });
 });
