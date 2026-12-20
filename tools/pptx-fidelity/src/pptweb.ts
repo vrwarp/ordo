@@ -646,6 +646,12 @@ export type PptwebSummary = {
   byFeature: MeanRow[];
   /** Per manifest deck feature, tier `exclude` left out. */
   byDeckFeature: MeanRow[];
+  /**
+   * Tier `exclude` left out, split by whether this machine has every face the slide's text uses (`hostFonts`): `host
+   * faces`, or `host substitutes` (a face, cloud, embedded or inherited, that fontconfig gives another family's face for:
+   * the native page and LibreOffice draw that, not the deck's face, and the native page never loads embedded faces).
+   */
+  byHostFonts: MeanRow[];
   /** The `worst` lowest native slides (robust metric `blur`), tier `exclude` left out. */
   worstNative: {
     deck: string;
@@ -660,6 +666,10 @@ export type PptwebSummary = {
     class?: string;
   }[];
 };
+
+/** Whether this machine draws every face of a slide's text as itself or a metric-compatible face (`byHostFonts`). */
+export const hostFonts = (s: Pick<PptwebSlide, 'fonts'>) =>
+  s.fonts.some((f) => f.host === 'substitute') ? 'host substitutes' : 'host faces';
 
 /** The summary of a pptweb run (or of several merged). */
 export function summarize(decks: readonly PptwebDeck[], worst = 40): PptwebSummary {
@@ -687,6 +697,7 @@ export function summarize(decks: readonly PptwebDeck[], worst = 40): PptwebSumma
     byCategory: groupRows(kept, (s) => [catOf.get(s)!], engines),
     byFeature: groupRows(kept, (s) => s.features, engines),
     byDeckFeature: groupRows(kept, (s) => deckOf.get(s)!.features, engines),
+    byHostFonts: groupRows(kept, (s) => [hostFonts(s)], engines),
     worstNative: all
       .filter((x) => x.s.tier !== 'exclude' && x.s.scores.native)
       .sort((a, b) => a.s.scores.native!.blur - b.s.scores.native!.blur)

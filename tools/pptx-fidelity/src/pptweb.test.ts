@@ -14,6 +14,7 @@ import {
   type FontUse,
   fontUses,
   goldenFolder,
+  hostFonts,
   isCloudFont,
   jpegInfo,
   pairGoldens,
@@ -352,6 +353,19 @@ describe('scores and summaries', () => {
     ms: {},
   });
 
+  it('splits slides by whether this machine has their faces', () => {
+    const f = (host: 'installed' | 'metric' | 'substitute') => ({
+      name: 'X',
+      from: 'theme' as const,
+      embedded: false,
+      cloud: true,
+      host,
+    });
+    expect(hostFonts({ fonts: [f('installed'), f('metric')] })).toBe('host faces');
+    expect(hostFonts({ fonts: [f('installed'), f('substitute')] })).toBe('host substitutes');
+    expect(hostFonts({ fonts: [] })).toBe('host faces');
+  });
+
   it('averages paired slides, leaves excluded ones out and lists the worst native slides', () => {
     const sum = summarize(
       [
@@ -375,6 +389,7 @@ describe('scores and summaries', () => {
     ]);
     expect(sum.byFeature.find((r) => r.key === 'table')!.slides).toBe(2);
     expect(sum.byDeckFeature).toHaveLength(1);
+    expect(sum.byHostFonts.map((r) => [r.key, r.slides])).toEqual([['host faces', 2]]);
     expect(sum.worstNative.map((w) => [w.deck, w.n])).toEqual([
       ['general#2', 1],
       ['general#2', 2],

@@ -159,7 +159,8 @@ PowerPoint for the web repaired on open (`repaired_view`) or text in a face that
 (PowerPoint for the web draws a plain sans there); `down-weight` for a checklist feature or a Helvetica-like Mac name;
 else `use`. Decks without slides (`zero_slides`) have no golden and no slides. `<dir>/summary.json` (`summarize`) gives
 the means over every slide but `exclude` (`overall`), over `use`, per tier, per category, per feature, per manifest deck
-feature (each over the slides every renderer of the run scored) and the 40 lowest native slides (`--worst`) by `blur`.
+feature, by whether this machine has every face the text uses (`byHostFonts`; each over the slides every renderer
+of the run scored) and the 40 lowest native slides (`--worst`) by `blur`.
 Decks are named `<category>#<manifest id>` in output, never by file name. The harness's page does not load a deck's
 embedded fonts (PowerPoint for the web does): a slide whose fonts are embedded scores that difference too.
 
