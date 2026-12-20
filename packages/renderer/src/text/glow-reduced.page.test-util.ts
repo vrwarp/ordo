@@ -52,7 +52,7 @@ export type GlowReducedResult = {
   readonly max: number;
   /** The on draw's alpha summed over the off draw's. */
   readonly alphaRatio: number;
-  /** How far the alpha-weighted centre of the glow (the pixels outside the off draw's ink) moved (device px). */
+  /** The move (device px, quarter px steps up to 1) along x or y that best matches the on draw to the off draw. */
   readonly shift: number;
   /** Calls on the target, switch on: drawImage (the enlargement), and strokes made with a shadow (a full-res blur). */
   readonly onDrawImages: number;
@@ -80,7 +80,10 @@ function textObject(c: GlowReducedCase): TextObject {
       padding: 0,
       insets: { l: 10, t: 10, r: 10, b: 10 },
       wrap: false,
-      outline: c.outline > 0 ? { width: c.outline, color: { r: 220, g: 20, b: 20, a: c.outlineAlpha ?? 1 } } : undefined,
+      outline:
+        c.outline > 0
+          ? { width: c.outline, color: { r: 220, g: 20, b: 20, a: c.outlineAlpha ?? 1 } }
+          : undefined,
       shadow: undefined,
       ...(c.glow > 0 ? { glow: { radius: c.glow, color: { r: 255, g: 210, b: 0, a: 0.8 } } } : {}),
     },
@@ -104,7 +107,9 @@ type Drawn = { px: Uint8ClampedArray; drawImages: number; shadowStrokes: number 
 
 function drawOnce(c: GlowReducedCase, on: boolean): Drawn {
   const restore = setReduced?.(on);
-  const off = c.preset ? registerWarpPainter(true, makeWarpPainter({ evenOutline: true } as never)) : undefined;
+  const off = c.preset
+    ? registerWarpPainter(true, makeWarpPainter({ evenOutline: true } as never))
+    : undefined;
   try {
     const W = Math.ceil((c.w + 2 * MARGIN) * c.scale);
     const H = Math.ceil((c.h + 2 * MARGIN) * c.scale);
@@ -172,27 +177,45 @@ function compare(c: GlowReducedCase): GlowReducedResult {
       worst = [...diffs].sort((x, y) => x - y);
     }
   }
-  // The glow's centre: alpha-weighted, outside the off draw's solid ink (alpha >= 250 there).
+  // The shift: the vertical and the horizontal move (quarter px steps up to 1 px, bilinear) that best matches the on
+  // draw's alpha to the off draw's; 0 when none matches better than none.
   const W = Math.ceil((c.w + 2 * MARGIN) * c.scale);
-  const centre = (px: Uint8ClampedArray, mask: Uint8ClampedArray) => {
-    let s = 0;
-    let x = 0;
-    let y = 0;
-    for (let i = 0; i < n; i++) {
-      if (mask[i * 4 + 3]! >= 250) continue;
-      const w = px[i * 4 + 3]!;
-      s += w;
-      x += w * (i % W);
-      y += w * Math.floor(i / W);
-    }
-    return s ? [x / s, y / s] : [0, 0];
+  const H = n / W;
+  const alphaAt = (px: Uint8ClampedArray, x: number, y: number) =>
+    x < 0 || y < 0 || x >= W || y >= H ? 0 : px[(y * W + x) * 4 + 3]!;
+  const err = (dx: number, dy: number) => {
+    let e = 0;
+    const ix = Math.floor(dx);
+    const iy = Math.floor(dy);
+    const fx = dx - ix;
+    const fy = dy - iy;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const v =
+          dx !== 0
+            ? (1 - fx) * alphaAt(b.px, x + ix, y) + fx * alphaAt(b.px, x + ix + 1, y)
+            : (1 - fy) * alphaAt(b.px, x, y + iy) + fy * alphaAt(b.px, x, y + iy + 1);
+        e += Math.abs(v - a.px[(y * W + x) * 4 + 3]!);
+      }
+    return e;
   };
+  let shift = 0;
+  for (const axis of ['x', 'y'] as const) {
+    let best = err(0, 0);
+    let at = 0;
+    for (const s of [-1, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1]) {
+      const e = axis === 'x' ? err(s, 0) : err(0, s);
+      if (e < best) {
+        best = e;
+        at = s;
+      }
+    }
+    shift = Math.max(shift, Math.abs(at));
+  }
   for (let i = 0; i < n; i++) {
     sa += a.px[i * 4 + 3]!;
     sb += b.px[i * 4 + 3]!;
   }
-  const [ax, ay] = centre(a.px, a.px);
-  const [bx, by] = centre(b.px, a.px);
   const at = (q: number) => worst[Math.min(worst.length - 1, Math.floor(q * worst.length))] ?? 0;
   const r2 = (v: number) => Math.round(v * 100) / 100;
   return {
@@ -203,7 +226,7 @@ function compare(c: GlowReducedCase): GlowReducedResult {
     p999: r2(at(0.999)),
     max: r2(worst[worst.length - 1] ?? 0),
     alphaRatio: Math.round((sb / Math.max(1, sa)) * 10000) / 10000,
-    shift: r2(Math.hypot(bx! - ax!, by! - ay!)),
+    shift,
     onDrawImages: b.drawImages,
     onShadowStrokes: b.shadowStrokes,
     offShadowStrokes: a.shadowStrokes,
@@ -228,4 +251,29 @@ async function run(fontBase64: string, cases: GlowReducedCase[]): Promise<GlowRe
   return cases.map(compare);
 }
 
-(window as unknown as { __glowReduced: typeof run }).__glowReduced = run;
+/** Debugging: the case's two drawings (off, on) as RGBA bytes in base64, with their size. */
+async function pictures(
+  fontBase64: string,
+  c: GlowReducedCase,
+): Promise<{ w: number; h: number; off: string; on: string }> {
+  await run(fontBase64, []);
+  const b64 = (px: Uint8ClampedArray) => {
+    let s = '';
+    for (let i = 0; i < px.length; i += 0x8000) s += String.fromCharCode(...px.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  drawOnce(c, false);
+  const off = drawOnce(c, false).px;
+  drawOnce(c, true);
+  const on = drawOnce(c, true).px;
+  return {
+    w: Math.ceil((c.w + 2 * MARGIN) * c.scale),
+    h: Math.ceil((c.h + 2 * MARGIN) * c.scale),
+    off: b64(off),
+    on: b64(on),
+  };
+}
+
+const w = window as unknown as { __glowReduced: typeof run; __glowReducedPictures: typeof pictures };
+w.__glowReduced = run;
+w.__glowReducedPictures = pictures;

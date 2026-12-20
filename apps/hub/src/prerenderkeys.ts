@@ -36,6 +36,7 @@ import {
   CHART_LOOK_ON,
   EVEN_BENT_OUTLINE_ON,
   GLOW_AROUND_OUTLINE_ON,
+  GLOW_REDUCED_BLUR_ON,
   WARP_BOX_ON,
   WARP_SPACING_ON,
 } from '@ordo/domain/fx016.ts';
@@ -116,6 +117,12 @@ export type KeysOptions = {
    */
   evenOutline?: boolean;
   /**
+   * Judge-40 check gochk-2: whether a glow cast around an outline is blurred at a reduced resolution (default
+   * `GLOW_REDUCED_BLUR_ON`, on): in the sig while off; a slide with a glowing outlined text carries the `glowBlur` mark.
+   * Injected by tests only.
+   */
+  glowBlur?: boolean;
+  /**
    * 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`); in the sig while off, passed to the
    * pool's key task; a chart with a shadow carries the `chartShadow` mark in its sig. Injected by tests only.
    */
@@ -142,6 +149,7 @@ type DrawSwitches = {
   warpBox?: boolean;
   glowOutline?: boolean;
   evenOutline?: boolean;
+  glowBlur?: boolean;
   progressLook?: boolean;
   tableVert?: boolean;
   chartLook?: boolean;
@@ -164,6 +172,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const warpBox = wordart && (sw.warpBox ?? WARP_BOX_ON);
   const glowOutline = sw.glowOutline ?? GLOW_AROUND_OUTLINE_ON;
   const evenOutline = wordart && (sw.evenOutline ?? EVEN_BENT_OUTLINE_ON);
+  const glowBlur = glowOutline && (sw.glowBlur ?? GLOW_REDUCED_BLUR_ON);
   const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = sw.tableVert ?? TABLE_VERT_ON;
   const chartLook = charts && (sw.chartLook ?? CHART_LOOK_ON);
@@ -181,6 +190,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     warpBox,
     glowOutline,
     evenOutline,
+    glowBlur,
     progressLook,
     tableVert,
     chartLook,
@@ -191,6 +201,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
       'chartDraw',
       'chartLook',
       'chartShadow',
+      'glowBlur',
       'glowOutline',
       'tableVert',
       'warpBox',
@@ -384,6 +395,7 @@ export class PrerenderKeys {
       warpBox: off.warpBox === true,
       glowOutline: off.glowOutline ?? true,
       evenOutline: off.evenOutline ?? true,
+      glowBlur: off.glowBlur ?? true,
       progressLook: off.progressLook ?? true,
       tableVert: off.tableVert === true,
       chartLook: off.chartLook ?? true,
@@ -425,6 +437,7 @@ export class PrerenderKeys {
     warpBox?: true;
     glowOutline?: false;
     evenOutline?: false;
+    glowBlur?: false;
     progressLook?: false;
     tableVert?: true;
     chartLook?: false;
@@ -439,6 +452,7 @@ export class PrerenderKeys {
       ...((this.opts.warpBox ?? WARP_BOX_ON) ? { warpBox: true as const } : {}),
       ...((this.opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON) ? {} : { glowOutline: false as const }),
       ...((this.opts.evenOutline ?? EVEN_BENT_OUTLINE_ON) ? {} : { evenOutline: false as const }),
+      ...((this.opts.glowBlur ?? GLOW_REDUCED_BLUR_ON) ? {} : { glowBlur: false as const }),
       ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
       ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
       ...((this.opts.chartLook ?? CHART_LOOK_ON) ? {} : { chartLook: false as const }),

@@ -240,16 +240,28 @@ const TEXT_STATE = [
   'textBaseline',
 ];
 
+/** `p` cut to `clip`. */
+function cut(p: Bounds, clip: Bounds): Bounds {
+  return {
+    x0: Math.max(p.x0, clip.x0),
+    y0: Math.max(p.y0, clip.y0),
+    x1: Math.min(p.x1, clip.x1),
+    y1: Math.min(p.y1, clip.y1),
+  };
+}
+
 /**
  * Where `paint` would draw on a canvas of `canvas`'s size (none: anywhere) under the device transform `t`, in device
  * px (whole px, cut to the canvas, grown by `AA_PX`): null when it draws nothing there, undefined when a call is not known (the
- * caller then draws directly). `measure` measures text (its font and text state are set, then restored).
+ * caller then draws directly). `measure` measures text (its font and text state are set, then restored). `parts`, when
+ * given, collects each call's device rect (its shape's, cut to the clip: no shadow, not cut to the canvas, unpadded).
  */
 export function paintedBounds(
   measure: Ctx2D,
   t: { a: number; b: number; c: number; d: number; e: number; f: number },
   canvas: { width: number; height: number } | undefined,
   paint: (c: Ctx2D) => void,
+  parts?: Bounds[],
 ): Bounds | null | undefined {
   let m = [t.a, t.b, t.c, t.d, t.e, t.f];
   // The context: the state as plain fields (read and assigned by the drawers directly) and the calls it bounds.
@@ -282,23 +294,17 @@ export function paintedBounds(
   const add = (b: Bounds, pad = 0) => {
     if (!(b.x1 >= b.x0) || !(b.y1 >= b.y0)) return;
     const r = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-    const parts = [r];
+    parts?.push(clip ? cut(r, clip) : r);
+    const reach = [r];
     const blur = Number(state.shadowBlur) || 0;
     const ox = Number(state.shadowOffsetX) || 0;
     const oy = Number(state.shadowOffsetY) || 0;
     if (blur > 0 || ox || oy) {
       const k = 1.5 * blur + 1;
-      parts.push({ x0: r.x0 + ox - k, y0: r.y0 + oy - k, x1: r.x1 + ox + k, y1: r.y1 + oy + k });
+      reach.push({ x0: r.x0 + ox - k, y0: r.y0 + oy - k, x1: r.x1 + ox + k, y1: r.y1 + oy + k });
     }
-    for (const p of parts) {
-      const q = clip
-        ? {
-            x0: Math.max(p.x0, clip.x0),
-            y0: Math.max(p.y0, clip.y0),
-            x1: Math.min(p.x1, clip.x1),
-            y1: Math.min(p.y1, clip.y1),
-          }
-        : p;
+    for (const p of reach) {
+      const q = clip ? cut(p, clip) : p;
       if (!(q.x1 > q.x0) || !(q.y1 > q.y0)) continue;
       out.x0 = Math.min(out.x0, q.x0);
       out.y0 = Math.min(out.y0, q.y0);
@@ -335,7 +341,9 @@ export function paintedBounds(
     if (!tm) {
       for (const k of TEXT_STATE) {
         const v = state[k as keyof typeof state];
-        if (k in r && r[k] !== v) r[k] = v;
+        // A field the paint never set (word spacing, kerning) is left as it is: assigning undefined is ignored by the
+        // context, but costs a failed parse each time.
+        if (v !== undefined && k in r && r[k] !== v) r[k] = v;
       }
       tm = measure.measureText(s);
       if (metrics.size < 4096) metrics.set(at, tm);

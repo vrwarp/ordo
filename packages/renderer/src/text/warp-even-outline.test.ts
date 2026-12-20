@@ -157,8 +157,12 @@ describe('judge-40 D: an even outline on bent text (EVEN_BENT_OUTLINE_ON)', () =
     const device = traceCtx(3840, 2160);
     paintRich(device, o, l, 2, env, { painter, pictures: false });
     expect(looked).toBe(4);
-    const reduced = traceCtx(1920, 1080);
-    (reduced as unknown as Record<symbol, number>)[Symbol.for('ordo.glowReducedBy')] = 2;
+    // The recorder answers no symbol: wrapped, it answers the reduction's.
+    const mark = Symbol.for('ordo.glowReducedBy');
+    const reduced = new Proxy(traceCtx(1920, 1080), {
+      get: (t, k) => (k === mark ? 2 : Reflect.get(t, k)),
+      set: (t, k, v) => Reflect.set(t, k, v),
+    });
     paintRich(reduced, o, l, 1, env, { painter, pictures: false });
     expect(looked).toBe(4);
     const full = calls(device.trace, 'lineTo').length;

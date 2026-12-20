@@ -176,6 +176,8 @@ export type PrerenderKeysTaskInput = {
   glowOutline?: false;
   /** Judge-40 D: false keys bent text's outline as 0.16.0 stroked it (`EVEN_BENT_OUTLINE_ON` off). Absent: the build's. */
   evenOutline?: false;
+  /** Judge-40 check gochk-2: false keys a glow blurred at full resolution (`GLOW_REDUCED_BLUR_ON` off). Absent: the build's. */
+  glowBlur?: false;
   /** 0.18 ET6: false keys a chart without its own shadow (`PROGRESS_LOOK_ON` off). Absent: the build's. */
   progressLook?: false;
   /** 0.16.0 HD-2: true keys turned table cells (`TABLE_VERT_ON` on). Absent: the build's. */
@@ -230,6 +232,7 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.warpBox === true ? { warpBox: true } : {}),
         ...(input.glowOutline === false ? { glowOutline: false } : {}),
         ...(input.evenOutline === false ? { evenOutline: false } : {}),
+        ...(input.glowBlur === false ? { glowBlur: false } : {}),
         ...(input.progressLook === false ? { progressLook: false } : {}),
         ...(input.tableVert === true ? { tableVert: true } : {}),
         ...(input.chartLook === false ? { chartLook: false } : {}),

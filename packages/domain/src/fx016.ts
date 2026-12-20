@@ -57,6 +57,19 @@ export const GLOW_AROUND_OUTLINE_ON = true;
 export const EVEN_BENT_OUTLINE_ON = true;
 
 /**
+ * Judge-40 check gochk-2 (owner: "fix"; default on): the glow's blur is drawn at a reduced resolution. The glow pass
+ * (`@ordo/renderer` `text/paint.ts` `paintEffects`, `text/glowBlur.ts`) casts the same calls as before (the fill and,
+ * with `GLOW_AROUND_OUTLINE_ON`, the outline's stroke; plain, device-pixel and warp painters), but their shadows are
+ * drawn into a scratch canvas at 1/4 or 1/2 of the device resolution (the largest whose reduced deviation stays 2.5 px
+ * or more; a smaller glow keeps the full resolution), blurred there by the same deviation and enlarged with smoothing
+ * onto the device rect they cover; the glyphs are drawn over them without a shadow. The same glow at a fraction of the
+ * blur's work (a glowing outlined slant in a 1680 x 600 box at density 2 drew in about 75 ms). The picture key
+ * (`prerender.ts` `drawnPart`) adds `glowBlur: 1` to a text with a glow, and a table whose base has one, while on. Off:
+ * the glow blurred at full resolution, pixel for pixel as before.
+ */
+export const GLOW_REDUCED_BLUR_ON = true;
+
+/**
  * N7 (pptweb findings, a fix that defaults on): the chart drawer lays a chart out as PowerPoint does (`@ordo/renderer`
  * `chart/layout.ts`, `chart/format.ts` `autoScale`): horizontal bars run bottom-up (the first category and the first
  * series lowest, OOXML's `orientation minMax`; a side legend lists the series top-down as the bars stack), a reversed

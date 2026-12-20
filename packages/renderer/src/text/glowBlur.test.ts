@@ -3,7 +3,14 @@ import { GLOW_REDUCED_BLUR_ON } from '@ordo/domain/fx016.ts';
 import { describe, expect, it } from 'vitest';
 import { traceCtx, traceDigest } from '../trace.test-util.ts';
 import { LEGACY_FONT_ENV } from './fonts.ts';
-import { castReducedGlow, coverOf, GLOW_REDUCED, glowReducedBlur, glowReduction, setGlowReducedBlur } from './glowBlur.ts';
+import {
+  castReducedGlow,
+  coverOf,
+  GLOW_REDUCED,
+  glowReducedBlur,
+  glowReduction,
+  setGlowReducedBlur,
+} from './glowBlur.ts';
 import * as paint from './paint.ts';
 import type { Bounds } from './pictures.ts';
 import { clampTextObject, layoutRich } from './rich.ts';
@@ -55,12 +62,13 @@ describe('the reduced glow blur (GLOW_REDUCED_BLUR_ON)', () => {
         rs.push({ x0, y0, x1: x0 + 1 + rnd(30), y1: y0 + 1 + rnd(30) });
       }
       const want = new Uint8Array(100 * 100);
-      for (const r of rs) for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x < r.x1; x++) want[y * 100 + x] = 1;
+      for (const r of rs)
+        for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x < r.x1; x++) want[y * 100 + x] = 1;
       const got = new Uint8Array(100 * 100);
       for (const r of coverOf(rs)) {
         expect(r.x1).toBeGreaterThan(r.x0);
         expect(r.y1).toBeGreaterThan(r.y0);
-        for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x < r.x1; x++) got[y * 100 + x]++;
+        for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x < r.x1; x++) got[y * 100 + x] = got[y * 100 + x]! + 1;
       }
       expect(Math.max(...got)).toBeLessThanOrEqual(1);
       expect([...got]).toEqual([...want]);

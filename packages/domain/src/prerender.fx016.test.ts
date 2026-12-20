@@ -220,7 +220,9 @@ describe('the picture key and GLOW_REDUCED_BLUR_ON (judge-40 check gochk-2)', ()
   it('a glow cast from fills alone (no outline, or the glow-around-outline switch off) and an outline alone keep their keys', () => {
     for (const s of [glowOnly, outlineOnly, tableOf(glow)])
       expect(rKey(s, { glowBlur: true })).toBe(rKey(s, { glowBlur: false }));
-    expect(rKey(both, { glowOutline: false, glowBlur: true })).toBe(rKey(both, { glowOutline: false, glowBlur: false }));
+    expect(rKey(both, { glowOutline: false, glowBlur: true })).toBe(
+      rKey(both, { glowOutline: false, glowBlur: false }),
+    );
     expect(rPart(both, { glowOutline: false, glowBlur: true })).not.toHaveProperty('glowBlur');
   });
 });

@@ -493,7 +493,20 @@ const RECORDED = {
   // major unit), a line sample as a line series' legend key. Off: the marks of before (look-off.fixture.json). Only a
   // chart with a group other than a pie draws otherwise, and its drawn part carries `chartLook: 1` while the switch is
   // on (`@ordo/domain` `drawnPart`, hub `sigMarks`), so no picture drawn before the fix is reused for it. Recorded on d/fx.
-  digest: 'd3f825a3619293f1dcea6e266bba43bd51dc826914bc1939eb33cb5139bf0ffe',
+  // Judge-40 check gochk-2, the glow's blur (pixels change, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0
+  // switches): text/glowBlur.ts draws a glow cast that strokes (judge-40 B's 'glowOutline'), blurred by 20 device px or
+  // more, as its calls' shadows alone on a scratch canvas at 1/2 (1/4 from 64 px) of the device resolution, blurred by
+  // shadowBlur / k, enlarged with smoothing over the rects the shadows reach; text/paint.ts `reducedGlow` then draws the
+  // calls over them without a shadow (the device-pixel painter placed by the device's transform). text/warp-core.ts
+  // counts a reduced scratch at the device's scale (`deviceScale`) and strokes a glyph outline through every k-th point
+  // there (`putContours`); text/pictures.ts `paintedBounds` collects each call's rect (`parts`) and no longer assigns an
+  // unset text field (assigning undefined was ignored by the context: same pixels). Behind GLOW_REDUCED_BLUR_ON (default
+  // on; off, the calls and pixels of before: glowBlur.test.ts, glow-reduced.browser.test.ts, fx-combos `off`); a glow of
+  // fills alone, a smaller glow, node and recording contexts are drawn as before. Only a text (or table) with a glow and
+  // an outline draws otherwise, and its drawn part carries `glowBlur: 1` while the switch is on (`@ordo/domain`
+  // `drawnPart`, hub `sigMarks`); with the switch injected off, paint.ts adds '|r0' to a bent text's in-memory picture
+  // variant. Recorded on d/fx.
+  digest: '9458db59238cf082227b16280a2c75146bb62de0ac061d93bc5d625c16eb8cf2',
 };
 
 /** The source without comments and layout. */
