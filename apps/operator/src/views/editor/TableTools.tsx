@@ -754,7 +754,7 @@ function TableSectionBody({ o, readOnly, revised }: ObjectSectionContext & { rev
       )}
 
       {/* Rows & Columns */}
-      {(!revised || !revised.menus) && (
+      {!revised?.menus && (
         <div className="row wrap" role="group" aria-label="Rows and columns" style={{ gap: 6 }}>
           {ROW_COL_OPS.map(([op, label]) => (
             <button
