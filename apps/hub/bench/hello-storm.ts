@@ -111,7 +111,8 @@ async function once(bytes: Uint8Array): Promise<Run> {
   try {
     // `HELLO_PACING_ON` off is the hub without its pacer (ws.ts: `this.pacer` absent sends each state at once).
     if (!PACING) (hub.sockets as unknown as { pacer?: unknown }).pacer = undefined;
-    else if (PER_TURN) (hub.sockets as unknown as { pacer: { perTurn: number } }).pacer.perTurn = Number(PER_TURN);
+    else if (PER_TURN)
+      (hub.sockets as unknown as { pacer: { perTurn: number } }).pacer.perTurn = Number(PER_TURN);
     const url = await hub.listen(0);
     const source = (hub.live as unknown as { source: LiveSource }).source;
     source.bundle = async (id) => (id === 'pl' ? { bytes, takenAt: 1 } : undefined);
