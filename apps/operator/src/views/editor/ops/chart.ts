@@ -111,7 +111,10 @@ export function gridOf(d: ChartData): ChartGrid {
     CHART_LIMITS.points,
     Math.max(d.categories?.length ?? 0, ...series.map((s) => s.values.length), 1),
   );
-  const categories = Array.from({ length: n }, (_, i) => String(d.categories?.[i] ?? ''));
+  // Deepen 1: the progress look's one category is its goal text, written by `withProgressLook` (the label reads
+  // "value of category"); the grid shows it empty, so it is never typed over nor carried into another kind.
+  const look = hasProgressLook(d);
+  const categories = Array.from({ length: n }, (_, i) => (look ? '' : String(d.categories?.[i] ?? '')));
   return {
     categories,
     series: series.map((s, i) => ({
@@ -195,7 +198,7 @@ export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
   }
   const ink = d.texts[0]?.color ?? { r: 255, g: 255, b: 255, a: 1 };
   const fill = d.fills[1]?.color ?? d.fills[0]?.color ?? ink;
-  return withKind(out, 'bar', { fill, ink });
+  return withKind(hasProgressLook(d) ? withoutLookLabels(out) : out, 'bar', { fill, ink });
 }
 
 /** The line style of series `i` of a line chart: its fill's colour, 8 px (index into `d.lines`, added by withKind). */
@@ -254,8 +257,10 @@ function textStyles(family: string, ink: Rgba): ChartData['texts'] {
 }
 
 /** `d` as a chart of `kind`, keeping its grid (series, categories, values), title and colours. */
-export function withKind(d: ChartData, kind: ChartKind, colours: ChartColours): ChartData {
-  const grid = gridOf(d);
+export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours): ChartData {
+  // Deepen 1: leaving the progress look, its "value of goal" label is not carried to the new kind's labels.
+  const d = kind !== 'progress' && hasProgressLook(from) ? withoutLookLabels(from) : from;
+  const grid = gridOf(from);
   const old = d.groups[0]!;
   const labels = old.labels ?? old.series.find((s) => s.labels)?.labels;
   const ink = d.texts[0]?.color ?? colours.ink;
@@ -579,6 +584,22 @@ export function withProgressLook(d: ChartData, prefix = progressPrefixOf(d)): Ch
     categories: [`${p}${groupedAmount(goal)}`],
     groups: [{ ...g, series }, ...d.groups.slice(1)],
   };
+}
+
+/**
+ * `d` with the progress look's label parts taken off its series (the category, the " of " separator), so a chart
+ * that stops being progress labels its values only, as a 0.15.0 progress chart's Raised series did.
+ */
+function withoutLookLabels(d: ChartData): ChartData {
+  const g = d.groups[0];
+  if (!g) return d;
+  const series = g.series.map((s) => {
+    if (!s.labels || s.labels.sep !== PROGRESS_LABEL_SEP) return s;
+    const { sep: _sep, ...rest } = s.labels;
+    const show = rest.show.filter((w) => w !== 'category');
+    return { ...s, labels: { ...rest, show: show.length ? show : (['value'] as typeof show) } };
+  });
+  return { ...d, groups: [{ ...g, series }, ...d.groups.slice(1)] };
 }
 
 /** Tab- or comma-separated text (a spreadsheet's copy) as rows of cells; quotes as spreadsheets write them. */

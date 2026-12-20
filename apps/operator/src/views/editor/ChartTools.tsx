@@ -487,6 +487,8 @@ export function ChartDataGrid({
     blur: (r, c) => now.current.blur(r, c),
     edit: (r, c, value) => now.current.edit(r, c, value),
   }).current;
+  // Deepen 1: a progress chart in the look writes its one row label itself (the goal text of "$X of $Y"): not typed.
+  const lookRow = hasProgressLook(d);
   const input = (r: number, c: number, value: string, label: string, numeric: boolean): ReactNode => (
     <GridInput
       r={r}
@@ -495,7 +497,7 @@ export function ChartDataGrid({
       label={label}
       numeric={numeric}
       maxLength={Math.max(CHART_GRID.label, value.length)}
-      disabled={readOnly}
+      disabled={readOnly || (lookRow && c === 0 && r > 0)}
       h={handlers}
     />
   );

@@ -165,6 +165,26 @@ describe('the data grid', () => {
     expect(m).toMatch(/<div[^>]*role="dialog"[^>]*data-nonmodal=""/);
   });
 
+  it('a progress chart in the look: its row label (the goal text) is not typed, its numbers are', () => {
+    const look = {
+      ...newChart('progress', colours, 'Inter', { goal: 100_000, raised: 40_000, prefix: '$' }),
+      id: 'look',
+    };
+    const m = html(
+      createElement(ChartDataGrid, { slideId: 's1', o: look, readOnly: false, onClose: () => {} }),
+    );
+    const cell = (rc: string) => m.match(new RegExp(`<input[^>]*data-cell="${rc}"[^>]*>`))![0];
+    expect(cell('1:0')).toContain('disabled');
+    expect(cell('1:0')).toContain('value=""');
+    expect(cell('1:1')).not.toContain('disabled');
+    expect(cell('0:1')).not.toContain('disabled');
+    // A column chart's row labels stay typed.
+    const plain = html(
+      createElement(ChartDataGrid, { slideId: 's1', o: chart, readOnly: false, onClose: () => {} }),
+    );
+    expect(plain.match(/<input[^>]*data-cell="1:0"[^>]*>/)![0]).not.toContain('disabled');
+  });
+
   it('is read-only under the lock (every input and button but Done disabled)', () => {
     const m = html(
       createElement(ChartDataGrid, { slideId: 's1', o: chart, readOnly: true, onClose: () => {} }),
