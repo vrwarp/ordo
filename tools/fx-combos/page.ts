@@ -11,6 +11,7 @@ import {
 } from '../../packages/renderer/src/text/fonts.ts';
 import { makeWarpPainter, registerWarpPainter } from '../../packages/renderer/src/text/warp.ts';
 import type { Host } from './cases.ts';
+import { scaleAware } from './metrics.ts';
 
 /**
  * Browser side of the combination harness (spec-fx H1; runner run.ts). Each case's text object is drawn on a 1920x1080
@@ -29,7 +30,8 @@ import type { Host } from './cases.ts';
  * glyph none of the faces has is drawn blank (and reported) instead of by a system font; every case's text is covered
  * by its faces, so that difference draws nothing here.
  * The switches are injected by registering a warp painter made with them (`makeWarpPainter(opts)`), never edited.
- * Cross-host diff: each host's picture box-filtered to the thumbnail's size, compared per pixel.
+ * Cross-host diff: each host's picture box-filtered to the thumbnail's size, compared per pixel (the flag), and the
+ * scale-aware columns beside it (metrics.ts).
  */
 
 export type PageCase = { id: string; object: TextObject; hosts: Host[] };
@@ -37,7 +39,21 @@ export type PageFont = { family: string; b64: string };
 export type PageOut = {
   id: string;
   images: Partial<Record<Host, string>>;
-  diffs: { hosts: [Host, Host]; differingPx: number; total: number; maxLevel: number; png?: string }[];
+  /**
+   * Every pair of hosts: the flag metric (`differingPx` of `total` at 320 x 180, `maxLevel`) and, beside it, the
+   * scale-aware columns (metrics.ts `scaleAware`: at 160 x 90, and the ink box's largest edge move at 320 x 180).
+   */
+  diffs: {
+    hosts: [Host, Host];
+    differingPx: number;
+    total: number;
+    maxLevel: number;
+    coarseDifferingPx: number;
+    coarseTotal: number;
+    coarseMaxLevel: number;
+    inkBoxDeltaPx: number | null;
+    png?: string;
+  }[];
   errors: string[];
 };
 
@@ -250,6 +266,7 @@ async function run(
           differingPx: d.differing,
           total: TW * TH,
           maxLevel: d.max,
+          ...scaleAware(r[have[i]!]!, r[have[j]!]!, TW, TH, thresholds.level),
           ...(flagged ? { png: await pngOf(d.img, false) } : {}),
         });
       }
