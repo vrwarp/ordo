@@ -102,6 +102,36 @@ describe('releaseFitHolds never gives the mark', () => {
     expect(releaseFitHold(unmarked, held).style.fitHold).toBeUndefined();
   });
 
+  it('a new box with a mark no unedited box in the state before carries leaves without it', () => {
+    const prev = pres([other, held]);
+    const inserted = { ...held, id: 'u', text: 'Something else' };
+    expect(objOf(releaseFitHolds(prev, pres([other, held, inserted])), 0, 2).style.fitHold).toBeUndefined();
+  });
+});
+
+describe('a copy of an unedited box keeps the mark (PowerPoint keeps the stored scale on a duplicate)', () => {
+  it('a duplicated slide (new slide and box ids, nothing edited) keeps it', () => {
+    const prev = pres([other, held]);
+    const copy = { id: 's1-copy', objects: [{ ...other, id: 'r2' }, { ...held, id: 't2' }] } as unknown as Slide;
+    const next = releaseFitHolds(prev, pres([other, held], [copy]));
+    expect(objOf(next, 1, 1).style.fitHold).toBe(true);
+    expect(objOf(next, 0, 1).style.fitHold).toBe(true);
+  });
+
+  it('a box pasted on the same slide keeps it; one moved as it is pasted too', () => {
+    const prev = pres([other, held]);
+    const pasted = { ...held, id: 't2', box: { ...held.box, x: 400 } };
+    expect(objOf(releaseFitHolds(prev, pres([other, held, pasted])), 0, 2).style.fitHold).toBe(true);
+  });
+
+  it('a copy edited in the same change (its lines can move) leaves without it', () => {
+    const prev = pres([other, held]);
+    const copy = { id: 's1-copy', objects: [editText({ ...held, id: 't2' }, 'changed')] } as unknown as Slide;
+    expect(objOf(releaseFitHolds(prev, pres([other, held], [copy])), 1, 0).style.fitHold).toBeUndefined();
+  });
+});
+
+describe('releaseFitHolds matching', () => {
   it('matches objects by id within their slide, slides by id across sections', () => {
     const prev = pres([held], [{ id: 's2', objects: [] } as unknown as Slide]);
     // the slides swapped places: the box is still the same one on the same slide
