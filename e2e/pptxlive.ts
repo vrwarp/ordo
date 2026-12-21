@@ -175,12 +175,21 @@ export async function settledOn(p: Page, cue: number): Promise<void> {
  * missing: callers name files under test-results/, which only Playwright's own output (when it is there) makes.
  */
 export async function capture(p: Page, file: string): Promise<Pixels> {
+  return decodePng(await captureFile(p, file));
+}
+
+/**
+ * `capture` without decoding the picture: the PNG as written to `file`. For a caller that only scores the file
+ * (`ssim`, which ffmpeg reads from disk): decoding a 3840x2160 capture in node took 0.3-0.55 s a time here, and an
+ * `expect.poll` paid it on every attempt for pixels it never read.
+ */
+export async function captureFile(p: Page, file: string): Promise<Buffer> {
   await p.bringToFront();
   await p.waitForTimeout(300);
   const png = await p.screenshot({ style: '.fs-prompt { display: none !important; }' });
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, png);
-  return decodePng(png);
+  return png;
 }
 
 /**
