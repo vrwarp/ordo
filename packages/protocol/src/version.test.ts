@@ -138,9 +138,14 @@ import { APP_VERSION } from './index.ts';
 // only under ITEM_MEDIA_ON). A playlist with no header and no new field computes as 0.15.0 does. The digest is
 // d/svc's and d/imp's changes together (d/fx, d/ed1 and d/ed2 change no shared source); the release's one bump to
 // 0.16.0, the last commit of its pull request, covers both.
+// d/imp's pptweb N4 (`STORED_FIT_HOLD_ON`), recorded by the 0.16.0 integrator at the UNCHANGED version 0.15.0 (the
+// track left the record to the merge): schemas.ts adds the optional TextStyle.fitHold (an older build strips it on a
+// re-save and fits the box as before), and live-state's slide.editText drops it from the edited box (`withoutFitHold`;
+// a box without the mark is unchanged). d/fx changes no shared source. The release's one bump to 0.16.0, the last
+// commit of its pull request, covers it.
 const RECORDED = {
   version: '0.15.0',
-  digest: 'bfc24319d540f4881dd79e5ee0bec7fe63a9c169f612133a3b7279026934d7e4',
+  digest: '679d934aa8116067ebc4b40a39da1c3dbda26e42e6081a3dfeb74f6925ac6313',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
