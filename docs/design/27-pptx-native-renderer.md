@@ -1677,8 +1677,9 @@ then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb
   (`REFIT_HELD_ON`, `@ordo/domain` `canRefit`; off, the button is offered only for a stored scale and such a box can
   only be re-fitted by an edit). The panel says such a box is drawn at full size as PowerPoint draws the file, and its
   overflow note names 'Re-fit text', only while the mark holds with the editor's faces (operator
-  `components/fitHeld.ts` `heldAtStoredFit`: its own face or a metric clone while `FIT_HOLD_SUBSTITUTES_ON` is off); on a stand-in the engine
-  fits the box, so the panel says it is shrunk as far as the text needs and the note is the shrunk box's. The button
+  `components/fitHeld.ts` `heldAtStoredFit`: its own face or a metric clone while `FIT_HOLD_SUBSTITUTES_ON` is
+  off); on a stand-in the engine fits the box, so the panel says it is shrunk as far as the text needs and the note is
+  the shrunk box's. The button
   stays offered there: dropping the mark makes the box fit on every screen, one with the real face included.
 - **Substituted faces (owner answer "Keep stored scale"; ships off in 0.16.0, owner answer "Turn it off").**
   0.16.0 ships `FIT_HOLD_SUBSTITUTES_ON` off: a marked box drawn with a substituted face (no metric match, §10) is
@@ -1701,8 +1702,8 @@ then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb
   substituted face. That rule predates N4 and is about a scale ordo keeps across edits, not about drawing an unedited
   file as PowerPoint does, so the answer does not reach it. `FIT_HOLD_SUBSTITUTES_ON` (`@ordo/domain` `pptxWeb016.ts`,
   off in 0.16.0; injected in the renderer through `text/fitSwitches.ts` as `fitHoldSubstitutes`, tests of the rule
-  inject it on) holds the rule. Off keeps the re-fit of before: a marked box drawn with a substituted face is fitted from full size with the mark and the scale
-  left out, with the pixels and keys of before. It has no effect while `STORED_FIT_HOLD_ON` is off.
+  inject it on) holds the rule. Off keeps the re-fit of before: a marked box drawn with a substituted face is fitted
+  from full size with the mark and the scale left out, with the pixels and keys of before. It has no effect while `STORED_FIT_HOLD_ON` is off.
 - **The search's floor.** When ordo's own fit runs (an edited box, an old stored box, or a marked box with a
   substituted face while `FIT_HOLD_SUBSTITUTES_ON` is off), its spacing scale k never takes a proportionally spaced
   line below the smaller of single spacing and the paragraph's own spacing (`officeLine`). An 80 % paragraph stays at

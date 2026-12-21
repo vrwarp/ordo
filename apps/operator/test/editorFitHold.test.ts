@@ -72,8 +72,9 @@ describe('the editor and an imported box nobody has edited (N4)', () => {
 });
 
 describe('\'Re-fit text\' on an imported box that stores no scale (owner answer "Keep stored scale")', () => {
-  // Such a box is drawn at full size whatever face draws it, overflowing or not: 'Re-fit text' is the edit that fits
-  // it again (design/27 §11: it clears the stored scale and with it the mark).
+  // Such a box is drawn at full size where its mark holds (its own face or a metric clone; any face while
+  // FIT_HOLD_SUBSTITUTES_ON is on), overflowing or not: 'Re-fit text' is the edit that fits it again (design/27 §11:
+  // it clears the stored scale and with it the mark). It is offered whatever the faces: canRefit reads the style only.
   const { fitScale: _, ...bare } = held.style;
   const unscaled: TextObject = { ...held, style: bare };
 
