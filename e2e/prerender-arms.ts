@@ -23,6 +23,7 @@ import {
   bitmapCounts,
   giveupMarks,
   goMarks,
+  goRecords,
   jobCosts,
   type Snap,
   snap,
@@ -549,6 +550,25 @@ export function pictureArms(o: ArmsOptions): void {
       );
     }
 
+    /**
+     * Polls the link trace until the picture job sent for the last GO of `cue` has ended uncancelled, for at most
+     * `withinMs`; then returns (the arm's own vacuity guard, read from its snap, judges it).
+     */
+    async function pictureJobEnded(p: Page, cue: number, withinMs: number): Promise<void> {
+      const until = Date.now() + withinMs;
+      for (;;) {
+        const trace = await linkTrace(p);
+        const g = goRecords(trace).findLast((x) => x.cue === cue);
+        if (g) {
+          // spansOf reads only the trace.
+          if (spansOf({ trace } as Snap, g, 'picture').some((r) => r.kind === 'jobend' && !r.cancelled))
+            return;
+        }
+        if (Date.now() >= until) return;
+        await p.waitForTimeout(20);
+      }
+    }
+
     /** The first presentation of a GO and its hold verdict (with the give-up timer's own lateness). */
     /**
      * GateFix3: the ring's go and flip records and the link's records from 1.5 s before the GO `g` to 0.5 s after it
@@ -791,6 +811,11 @@ export function pictureArms(o: ArmsOptions): void {
           await hook(p, 'fallbackDelay', 800);
           await goTo(9);
           await p.waitForTimeout(300); // the stand-in is shown at about +150
+          // The jump waits for cue 9's picture job to end (decoded, now held 800 ms by the 'deliver' hook), so a late
+          // result is really on its way. A fixed 300 ms lost that race on a stalled runner (a 346 ms beat gap, run
+          // 50874129702), voiding the arm. The hooks are cleared only after it: 'deliver' is read when the picture is
+          // handed on, so clearing them first would let it through undelayed.
+          await pictureJobEnded(p, 9, 3000);
           await hook(p, 'pictureDelay', 0, 'deliver');
           await hook(p, 'fallbackDelay', 0);
           await goTo(3);
