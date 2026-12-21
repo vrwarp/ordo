@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { fixtures, json, operatorApi, outputs, PORT, uploadMedia } from '../helpers.ts';
-import type { Pixels } from '../png.ts';
-import { cacheReady, capture, liveEvent, roleWindow } from '../pptxlive.ts';
+import { fixtures, json, operatorApi, outputs, PORT, uploadMedia } from './helpers.ts';
+import type { Pixels } from './png.ts';
+import { cacheReady, capture, liveEvent, roleWindow } from './pptxlive.ts';
 
 /**
- * 0.16.0 SO-2 (`ITEM_MEDIA_ON`), outputs row. Runs only on a build made with `ORDO_E2E_SWITCHES=ITEM_MEDIA_ON` (the
- * TEST-ONLY override, tools/e2e-switches.mjs); playwright.config.ts gives this folder to the chromium project only
- * when that variable is set, and the first check fails loudly on a build without the switch.
+ * 0.16.0 SO-2 (`ITEM_MEDIA_ON`), outputs row. The switch ships on in 0.16.0 (owner 2026-12-21T08:40Z), so this runs on
+ * the plain build (before the close it ran on a TEST-ONLY build with the switch on); the first check fails loudly on a
+ * build without it.
  *
  * The Lobby output's lower-third look hides the media layer but lets an item show its own (`itemMedia`). A media item
  * that asks for it (`showMedia`) shows its picture full-frame there; the same picture in an item that does not ask
@@ -39,7 +39,7 @@ test('a lower-third output shows the media of an item that asks for it, and only
   const lobbyLook = looks.find((l) => l.id === 'look-lower-third');
   expect(
     lobbyLook?.layers.media,
-    'this spec needs a build made with ORDO_E2E_SWITCHES=ITEM_MEDIA_ON (tools/e2e-switches.mjs)',
+    'this spec needs a build with ITEM_MEDIA_ON on (the 0.16.0 default)',
   ).toEqual({ visible: false, itemMedia: true });
 
   const pic = await uploadMedia(api, fixtures().png, 'image/png');

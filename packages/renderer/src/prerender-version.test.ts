@@ -546,7 +546,11 @@ const RECORDED = {
   // PRERENDER_VERSION unchanged): canvas-release.ts's constant is now true, so the renderer writes width 0 to the scratch
   // canvases the EP-4 notes above name once it lets go of them. A speed-up (memory freed at once), no drawing change: no
   // released canvas is read again (canvas-release.test.ts; its off cases inject the switch off). Recorded on d/integrate.
-  digest: '4d8870ce1b5db6624f4f54c5eff67c2d8700a4b744093fd5c5877fe5cc1621f8',
+  // 0.16.0 close, ITEM_MEDIA_ON on (same slide pixels, PRERENDER_VERSION unchanged): defaults.ts gives LOOK_STREAM its
+  // own `media: { visible: false }` instead of the lower-third look's spread, which under the switch carried
+  // `itemMedia: true` to the key look (plan.itemMedia.test.ts "the stream look never"). Looks are not part of a picture
+  // (a picture is drawn with no look), so no slide pixel moves. Recorded on d/integrate.
+  digest: '2d64225f59a56f449ccdcaa45bd63ee9114a281b695aff50fb613350ece877fb',
 };
 
 /** The source without comments and layout. */

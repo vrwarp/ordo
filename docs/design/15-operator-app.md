@@ -804,7 +804,11 @@ with every one off the editor is 0.15.0's. The operator ones are in `views/edito
 
 ### 0.16.0 switches (imp: service order and heavy decks)
 
-All off in 0.16.0 (each flip is decided at release close); off, the operator is 0.15.0's.
+Each flip was decided at release close (owner 2026-12-21, the tracks' recommendations): `PLAYLIST_HEADERS_ON`,
+`ITEM_MEDIA_ON`, `PRO7_KEEP_ON`, `LOOK_PROPS_ON` and `PPTX_SPLIT_ON` ship on in 0.16.0 (with `STAGE_RTL_ON`, design/16);
+`HOTKEYS_ON` and `FINISH_LATER_ON` stay off. Off, the operator is 0.15.0's (each reader tested with its switch
+injected off). The look rows (`e2e/item-media.spec.ts`, `e2e/look-props.spec.ts`) run on the plain build; the TEST-ONLY
+build override that turned these two on for them before the close (`ORDO_E2E_SWITCHES`) is gone.
 
 - `PLAYLIST_HEADERS_ON` (domain `serviceOrder.ts`): "Add header" in the playlist editor. A stored header always shows as a
   divider row (no number, no Skip entry) in the playlist editor, the live playlist pane, the slide grid and the compact

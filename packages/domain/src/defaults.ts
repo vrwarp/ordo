@@ -121,6 +121,9 @@ export const LOOK_STREAM: Look = {
   kind: 'stream',
   layers: {
     ...LOOK_LOWER_THIRD.layers,
+    // 0.16.0 SO-2: the key look never shows an item's media full-frame (it keys over the stream), so it does not take
+    // the lower-third look's `itemMedia` (close-016: with ITEM_MEDIA_ON on, the spread carried it over).
+    media: { visible: false },
     props: { logo: false, countdown: false, clock: false, messages: false, elapsed: false, style: {} },
   },
   clearColor: KEY_GREEN,

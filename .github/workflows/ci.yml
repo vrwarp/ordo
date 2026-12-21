@@ -195,41 +195,6 @@ jobs:
             test-results
           retention-days: 14
 
-  # 0.16.0 SO-2/SO-5: the rows that need a service-order switch on (e2e/switches/). TEST-ONLY build: the apps are built
-  # with ORDO_E2E_SWITCHES (tools/e2e-switches.mjs); this job's build is never shipped or uploaded. Without the
-  # variable no plugin exists and a build is byte-identical to the shipped one (deepen2-imp notes).
-  e2e-switches:
-    name: End-to-end, service-order switches on (test-only build)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      ORDO_E2E_SWITCHES: ITEM_MEDIA_ON,LOOK_PROPS_ON
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: System tools for the media pipeline and bundled fonts
-        run: |
-          sudo sed -i -E 's|https?://[^/]+\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils fonts-liberation2 fonts-noto-core fonts-inter
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Switch rows (retries 0)
-        run: pnpm e2e --project=chromium --retries=0 --forbid-only
-      - uses: actions/upload-artifact@v6
-        if: failure()
-        with:
-          name: playwright-report-switches
-          path: |
-            playwright-report
-            test-results
-          retention-days: 7
-
   # Phones and an Android tablet (design/28 §8, design/23 "CI"): WebKit iPhone 13 and Chromium Pixel 5 on
   # e2e/phone/, Chromium Galaxy Tab S4 on the iPad specs (the Android Chrome model: e2e/touchdevice.ts).
   e2e-phones:

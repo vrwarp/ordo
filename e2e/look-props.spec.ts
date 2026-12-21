@@ -1,14 +1,14 @@
 import { expect, type Locator, test } from '@playwright/test';
-import { openEditor } from '../editorhelpers.ts';
-import { PORT } from '../helpers.ts';
-import { hubApi } from '../linkhelpers.ts';
-import { decodePng } from '../png.ts';
-import { apiJson } from '../pptxlive.ts';
+import { openEditor } from './editorhelpers.ts';
+import { PORT } from './helpers.ts';
+import { hubApi } from './linkhelpers.ts';
+import { decodePng } from './png.ts';
+import { apiJson } from './pptxlive.ts';
 
 /**
- * 0.16.0 SO-5 (`LOOK_PROPS_ON`): the editor's look previews draw the look's props layer. Runs only on a build made
- * with `ORDO_E2E_SWITCHES=LOOK_PROPS_ON` (the TEST-ONLY override, tools/e2e-switches.mjs; playwright.config.ts gives
- * this folder to the chromium project only when that variable is set).
+ * 0.16.0 SO-5 (`LOOK_PROPS_ON`): the editor's look previews draw the look's props layer. The switch ships on in
+ * 0.16.0 (owner 2026-12-21T08:40Z), so this runs on the plain build (before the close it ran on a TEST-ONLY build with
+ * the switch on).
  *
  * An empty slide draws nothing on the Lobby look (lyrics only, no background), so whatever its preview lights is the
  * props layer: the look's countdown at the preview's sample instant. Turning the look's countdown off takes it away.

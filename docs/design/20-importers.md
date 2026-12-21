@@ -112,7 +112,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     without it (`Cue.backgroundOverride`, `withoutBackdrops`) on screens that show backgrounds and in the
     live slide grid. Before PR #23 the shape carried no mark and a replaced background or an override did
     not show on such songs.
-- 0.16.0 (`PRO7_KEEP_ON`, off in 0.16.0): slide labels (`Slide.label`), cue hot keys (`Slide.hotKey`, a group's
+- 0.16.0 (`PRO7_KEEP_ON`, on in 0.16.0 by the owner's answer of 2026-12-21): slide labels (`Slide.label`), cue hot keys (`Slide.hotKey`, a group's
   `Section.hotKey`; a key ordo cannot use is counted "hot keys (unsupported key)", a clash kept and logged once), group
   colours (`Section.color`) and a playlist's headers (header items) are kept. Off, they are not carried, as below.
 - Not carried (logged per document): slide labels, cue hot keys, group colours, builds,

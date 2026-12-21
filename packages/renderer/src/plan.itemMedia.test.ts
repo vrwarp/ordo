@@ -42,6 +42,8 @@ const allow = (l: Look): Look => ({
   ...l,
   layers: { ...l.layers, media: { ...l.layers.media, itemMedia: true } },
 });
+/** A hidden-media look that does not let an item show its own (the built-in lower third with ITEM_MEDIA_ON off). */
+const deny = (l: Look): Look => ({ ...l, layers: { ...l.layers, media: { visible: false } } });
 const LOOKS = [
   LOOK_MAIN,
   LOOK_LOWER_THIRD,
@@ -68,7 +70,7 @@ describe('per-item show media (SO-2)', () => {
   it('on: a hidden-media look that allows it shows an item asking; not one without; main unchanged', () => {
     expect(mediaShown(allow(LOOK_LOWER_THIRD), { showMedia: true } as Cue, true)).toBe(true);
     expect(mediaShown(allow(LOOK_LOWER_THIRD), {} as Cue, true)).toBe(false);
-    expect(mediaShown(LOOK_LOWER_THIRD, { showMedia: true } as Cue, true)).toBe(false);
+    expect(mediaShown(deny(LOOK_LOWER_THIRD), { showMedia: true } as Cue, true)).toBe(false);
     expect(mediaShown(LOOK_MAIN, {} as Cue, true)).toBe(true);
     expect(mediaShown(allow(LOOK_LOWER_THIRD), undefined, true)).toBe(false);
   });
