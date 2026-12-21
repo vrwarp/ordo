@@ -1672,7 +1672,10 @@ then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb
   an unedited box keeps the mark, as PowerPoint keeps the stored scale on a duplicate: a box new to its slide (a
   duplicated slide's, a pasted one) keeps it when a marked box of the state before lays out as it does. Otherwise the
   mark is never given: a new box no marked box matches, or one that takes another box's style, has none. Undo brings
-  the mark back with the text. 'Re-fit text' clears the stored scale and with it the mark.
+  the mark back with the text. 'Re-fit text' clears the stored scale and with it the mark. A marked box that stores
+  no scale (drawn at full size, overflowing or not, on any face) is offered 'Re-fit text' too, which drops the mark,
+  and the panel says it is drawn at full size as PowerPoint draws the file (`REFIT_HELD_ON`, `@ordo/domain`
+  `canRefit`; off, the button is offered only for a stored scale and such a box can only be re-fitted by an edit).
 - **Substituted faces (owner answer "Keep stored scale").** A marked box is drawn at its stored scale, else full size,
   whatever face draws it: its own, a metric clone, or a substitute with other widths (no metric match, §10).
   `storedFitHolds` returns true for it; only an edit, which drops the mark, fits it again. This is PowerPoint's rule

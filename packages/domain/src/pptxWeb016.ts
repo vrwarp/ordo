@@ -74,6 +74,15 @@ export const STORED_FIT_HOLD_ON = true;
 export const FIT_HOLD_SUBSTITUTES_ON = true;
 
 /**
+ * Owner answer "Keep stored scale", review: 'Re-fit text' is the edit that fits an imported box again, so it is offered
+ * for a `fitHold` box that stores no scale too (drawn at full size whatever face draws it, overflowing or not) and
+ * drops the mark with the scale (operator `ops/text.ts` `canRefit`, `refitText`; design/27 §11). Editor only: nothing
+ * changes until the button is pressed, and then the box is an edited one. Off: the button is offered only for a stored
+ * scale, as before.
+ */
+export const REFIT_HELD_ON = true;
+
+/**
  * N8: text taller than its box less the insets (a box narrower than its insets, as a `spAutoFit` box stored with
  * `cy="0"` and one-inch insets: edge-cases#96/1) overflows from the box's own anchor, as PowerPoint draws it: the
  * anchor is placed with the inner height as it is, negative included (`@ordo/renderer` `text/lines.ts`), so a

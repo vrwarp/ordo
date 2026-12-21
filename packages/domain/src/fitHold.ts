@@ -1,5 +1,5 @@
 import { canonicalJson } from './palette.ts';
-import { STORED_FIT_HOLD_ON } from './pptxWeb016.ts';
+import { REFIT_HELD_ON, STORED_FIT_HOLD_ON } from './pptxWeb016.ts';
 import type { Presentation, Slide, SlideObject, TextObject, TextStyle } from './schemas.ts';
 
 /*
@@ -149,4 +149,12 @@ export function releaseFitHolds(
     sections[si] = { ...sec, slides };
   });
   return sections ? { ...next, sections } : next;
+}
+
+/**
+ * Whether the editor's 'Re-fit text' changes `style` (operator `ops/text.ts` `refitText`): a stored scale, or, with
+ * `REFIT_HELD_ON`, a shrink-to-fit box's import mark (an unedited imported box storing no scale, drawn at full size).
+ */
+export function canRefit(style: TextStyle, refitHeld = REFIT_HELD_ON): boolean {
+  return style.fitScale !== undefined || (refitHeld && style.autofit === 'shrink' && style.fitHold === true);
 }

@@ -1,4 +1,4 @@
-import type { TextStyle } from '@ordo/domain';
+import { canRefit, type TextStyle } from '@ordo/domain';
 import { type ReactNode, useContext } from 'react';
 import { AlignIcon, VAlignIcon } from './AlignIcons.tsx';
 import { ColorField } from './ColorField.tsx';
@@ -566,7 +566,7 @@ export function TextStyleEditor(props: {
                   <button
                     type="button"
                     className="small"
-                    disabled={!props.onRefit || !s.fitScale}
+                    disabled={!props.onRefit || !canRefit(s)}
                     onClick={props.onRefit}
                   >
                     Re-fit text
@@ -574,7 +574,9 @@ export function TextStyleEditor(props: {
                   <span className="muted small">
                     {s.fitScale
                       ? `Shrunk to ${Math.round(s.fitScale.font * 100)} %, kept while the text fits. Re-fit sizes it again from full size.`
-                      : 'Shrunk as far as the text needs.'}
+                      : canRefit(s)
+                        ? 'Drawn at full size, as PowerPoint draws the file. Re-fit sizes it to the box.'
+                        : 'Shrunk as far as the text needs.'}
                   </span>
                 </div>
               )}
