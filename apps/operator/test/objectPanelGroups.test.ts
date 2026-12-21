@@ -1,8 +1,9 @@
 /**
  * ed1 EO-2a (`OPTIONS_PANEL_ON`): the Object panel as a heading, notes, the quick row (Rotation | Opacity) and four
  * foldable groups Content / Look / Arrange / Advanced, each header with a one-line summary of the non-default
- * values inside it; a group with nothing applicable is not rendered; Content opens by default, the others open
- * themselves when their summary is non-empty on first selection, and the user's open/close wins after that (per
+ * values inside it; a group with nothing applicable is not rendered; Content opens by default, Arrange and Advanced
+ * open themselves when their summary is non-empty on first selection, Look only when its summary is non-empty and
+ * the object came from an imported file (EO-2b, owner 2026-12-21), and the user's open/close wins after that (per
  * object, for the session). With the switch off the panel is 0.15.0's (test/ObjectPanel.test.ts digests).
  * Red first.
  */
@@ -52,6 +53,17 @@ const OBJECTS: SlideObject[] = [
     opacity: 1,
     radius: 0,
     shadow: { dx: 3, dy: 3, blur: 6, color: black },
+  } as SlideObject,
+  {
+    id: 'shadowedImported',
+    type: 'image',
+    box: B(),
+    mediaId: 'm1',
+    fit: 'cover',
+    opacity: 1,
+    radius: 0,
+    shadow: { dx: 3, dy: 3, blur: 6, color: black },
+    origin: { src: 'pptx', shapeId: 7 },
   } as SlideObject,
   {
     id: 'clip',
@@ -170,22 +182,32 @@ describe('the options panel frame (EO-2a)', () => {
     expect(h).toMatch(/data-fold-group="look"[\s\S]*?Shadow/);
   });
 
-  it('Content opens by default; another group opens itself once when its summary is non-empty; the user’s choice wins', () => {
+  it('Content opens by default; Arrange/Advanced open themselves once when their summary is non-empty, Look only for an import; the user’s choice wins', () => {
     expect(foldOpen('a', 'content', [])).toBe(true);
     expect(foldOpen('a', 'look', [])).toBe(false);
-    expect(foldOpen('b', 'look', ['Shadow'])).toBe(true);
-    setFoldOpen('b', 'look', false);
-    expect(foldOpen('b', 'look', ['Shadow'])).toBe(false);
+    expect(foldOpen('a', 'advanced', [])).toBe(false);
+    expect(foldOpen('b', 'advanced', ['Wrap off'])).toBe(true);
+    setFoldOpen('b', 'advanced', false);
+    expect(foldOpen('b', 'advanced', ['Wrap off'])).toBe(false);
+    // Look: effects made here keep it folded; an imported object's effects open it.
+    expect(foldOpen('d', 'look', ['Shadow'])).toBe(false);
+    expect(foldOpen('e', 'look', ['Shadow'], true)).toBe(true);
+    setFoldOpen('e', 'look', false);
+    expect(foldOpen('e', 'look', ['Shadow'], true)).toBe(false);
     // The first-selection value is remembered: a summary emptied later keeps the group as it opened.
-    expect(foldOpen('c', 'look', ['Shadow'])).toBe(true);
-    expect(foldOpen('c', 'look', [])).toBe(true);
+    expect(foldOpen('c', 'look', ['Shadow'], true)).toBe(true);
+    expect(foldOpen('c', 'look', [], true)).toBe(true);
     expect(usePanelFolds.getState().folds.c?.look).toBe(true);
   });
 
   it('the open state shows in the markup: aria-expanded on the header', () => {
-    const h = panel(obj('shadowed'));
+    const h = panel(obj('shadowedImported'));
     expect(h).toMatch(/data-fold-group="look"[^>]*>\s*<button[^>]*aria-expanded="true"/);
     expect(h).toMatch(/data-fold-group="arrange"[^>]*>\s*<button[^>]*aria-expanded="false"/);
+    // The same shadow made here: Look stays folded, its header still names it.
+    const mine = panel(obj('shadowed'));
+    expect(mine).toMatch(/data-fold-group="look"[^>]*>\s*<button[^>]*aria-expanded="false"/);
+    expect(mine).toMatch(/data-fold-group="look"[\s\S]*?Shadow/);
   });
 });
 

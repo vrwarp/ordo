@@ -75,6 +75,8 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
 
   // ed1 EO-2: inside the options panel each control names what it writes (box style, or the selection's runs).
   const tag = useFieldTag();
+  // ed1 EO-2b cut 5: inside the options panel the colour pill is a swatch (hex and alpha in its popover).
+  const inPanel = tag('') !== undefined;
   const at = (box: string, run: string) => tag(hasSelection ? run : box);
   const shownFont = hasSelection ? (st.font ?? s.fontFamily) : s.fontFamily;
   const shownSize = hasSelection
@@ -276,6 +278,7 @@ export function UnifiedTypography({ o, range, readOnly, marks, onChangeStyle }: 
           alpha={!hasSelection}
           disabled={off}
           ariaLabel="Text color"
+          swatchOnly={inPanel}
           onChange={(c) => {
             if (hasSelection) applyRun(valuePatch.color(o, c), false);
             else setBox('color', c);

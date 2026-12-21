@@ -356,6 +356,9 @@
   .look-dir,
   .all-bends-back,
   .all-bends-open,
+  .look-style-open,
+  .look-bend-open,
+  .bend-none,
   .contrast-hint button,
   .look-options summary,
   .look-slider input {

@@ -1,3 +1,4 @@
+import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { FieldTagContext } from '../../components/fieldTag.ts';
@@ -31,17 +32,20 @@ export function FoldGroup(props: {
   id: string;
   group: SectionGroup;
   summary: readonly string[];
+  /** The object came from an imported file (`importedObject`): Look opens itself for its effects (EO-2b). */
+  imported?: boolean;
   /** Shown in the header row beside the title (EO-4's Reset to theme). */
   action?: ReactNode;
   children: ReactNode;
 }) {
   const { id, group, summary } = props;
-  const open = useFoldState(id, group, summary);
+  const imported = props.imported ?? false;
+  const open = useFoldState(id, group, summary, imported);
   // The first-shown state is remembered for the session (a summary emptied later keeps the group as it opened).
   useEffect(() => {
     if (usePanelFolds.getState().folds[id]?.[group] === undefined)
-      setFoldOpen(id, group, foldDefault(group, summary));
-  }, [id, group, summary]);
+      setFoldOpen(id, group, foldDefault(group, summary, imported));
+  }, [id, group, summary, imported]);
   return (
     <section className="fold-group" data-fold-group={group}>
       <button
@@ -74,6 +78,7 @@ export function GroupedPanel(props: {
   const summaries = Object.fromEntries(
     GROUP_ORDER.map((g) => [g, groupSummary(groups[g], ctx.o)] as const),
   ) as Record<SectionGroup, string[]>;
+  const imported = importedObject(ctx.o);
   return (
     <FieldTagContext.Provider value={true}>
       <div className="col options-panel" style={{ gap: 8 }} data-options-panel>
@@ -88,7 +93,14 @@ export function GroupedPanel(props: {
           </div>
         )}
         {GROUP_ORDER.filter((g) => groups[g].length > 0).map((g) => (
-          <FoldGroup key={g} id={ctx.o.id} group={g} summary={summaries[g]} action={props.actionFor?.(g)}>
+          <FoldGroup
+            key={g}
+            id={ctx.o.id}
+            group={g}
+            summary={summaries[g]}
+            imported={imported}
+            action={props.actionFor?.(g)}
+          >
             {groups[g].map((s) => (
               <Section key={s.id} s={s} ctx={ctx} />
             ))}
