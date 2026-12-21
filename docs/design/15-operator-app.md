@@ -724,7 +724,10 @@ switch on is served by a build with it off.
 `WARP_OUTLINE_ON` stays off in 0.15.0 by owner decision (2026-12-18): turning it on moves two measured text bounds by
 1 px (`textInflate` 12 vs 11, `textStop` 31 vs 30). It is a named follow-up (B3a-c2: recover them by a real line-box or
 rasterisation fix, or the owner revisits the 1 px re-baseline then); do not turn it on without that. Off, warped text
-keys and draws as in 0.14.0.
+keys and draws as in 0.14.0. 0.16.0 tried B3a-c2 (owner 2026-12-19: on only if all six presets meet their bounds
+unchanged) and keeps it off: the product's rule still gives Inflate 12 (bound 11) and Stop 31 (bound 30); an
+experimental "inner" line-box rule met all six bounds but moved 47 of 105 ink boxes the wrong way, by up to 4 px, and
+was rejected. Judging it against PowerPoint's own pictures is a 0.17.0 follow-up (ADR 0019).
 
 ### 0.16.0 switches
 
@@ -864,8 +867,8 @@ draw only up to rounding at the edges of see-through, shadowed or turned snapsho
 the settled stage is exact. The chart grid's batched writes (EP-2) are their own switch, `GRID_BATCH_ON`, off.
 `EDITOR_CSS_LAZY_ON` (the editor tools' CSS with the editor chunk, build env `ORDO_EDITOR_CSS_LAZY`) was removed in
 0.16.0 (no measured gain: 11 kB less entry CSS, the same bytes fetched before the editor opens since its chunk is
-prefetched at idle); `RELEASE_CANVASES_ON`
-ships on (same pixels, drawing digest re-recorded at version 1). Each flipped in a commit of its own; `?edopts=-name` is a window's off path.
+prefetched at idle); `RELEASE_CANVASES_ON` ships on (same pixels, drawing digest re-recorded at version 1). Each
+flipped in a commit of its own; `?edopts=-name` is a window's off path.
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 

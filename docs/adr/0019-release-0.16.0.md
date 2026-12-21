@@ -1,0 +1,229 @@
+# ADR 0019: 0.16.0, the planned roadmap in one release
+
+## Context
+
+Status: accepted (owner decisions of 2026-12-17 to 2026-12-21, recorded below). Date: 2026-12-21. Builds on ADR 0018
+(Addendum H and "As built: 0.15.0").
+
+- After 0.15.0 the owner asked for the whole planned roadmap (0.16 steady service, 0.17 bent text and effects, 0.18
+  editor, 0.19 robustness, 0.20 service order, 0.22 heavy decks without the 4K items) to be built in parallel and
+  shipped as ONE release, 0.16.0, in one pull request with the APP_VERSION bump as its last commit (owner 2026-12-19
+  evening). Hardware-only items (venue soak and rehearsals, real phones and iPads, PowerPoint reference pictures,
+  Safari/WebKit, the audio interface) were skipped by the owner, as were phones (0.21, waits for the owner's go) and the
+  4K items of 0.22 (wait until the screens are 4K).
+- During the release a comparison with PowerPoint for the web (owner 2026-12-20) added the PowerPoint fidelity fixes N1
+  to N8, and two judge-pilot bugs and the judge-40 themes B and D on bent text were fixed on the owner's word.
+- The rule of 0.15.0 holds: every behaviour has its own compile-time switch, read as an injected default and tested both
+  ways (a test never edits one); with every new switch off the app is 0.15.0. Stored data stays compatible (every new
+  field optional; 0.15.0 strips or skips what it does not know).
+
+## Decision
+
+Ship 0.16.0 with the switches at the values in "Switches" below. Two switches were deleted rather than shipped off
+(owner 2026-12-21 "delete both"). The edit layer was rebuilt in a track of its own during the close and ships on,
+because the rebuild met the owner's rule (below).
+
+## For church volunteers: what is new in 0.16.0
+
+**Running a service**
+
+- When a screen has to show a slide it has not got ready, it now waits for the whole slide, as before (owner choice);
+  the screens hold up better under load: the "getting ready" picture and the held copy are drawn on the computer's
+  processor (the held copy survives a graphics crash), and frames keep coming even when the browser is slow to ask for
+  them.
+- If a screen's graphics card crashes, the screen rebuilds on a fresh canvas instead of going black.
+- The top bar tells you when a screen is dropping frames.
+- The iPad's "Live now" chip says "last seen" when it cannot reach the hub, and stops asking so often while the hub is
+  away.
+- Many screens joining at once hold up the hub less.
+- Settings, Diagnostics has "Measure this computer": it opens a page that measures the venue computer and gives you a
+  file to send to whoever looks after ordo.
+
+**Playlists and songs**
+
+- Playlists can have headers ("Welcome", "Worship", "Sermon") that divide the order without being items.
+- A playlist item can show its own media behind a lower third.
+- ProPresenter imports keep slide labels, hot keys and group colours (the hot keys do not act yet).
+- The stage display shows right-to-left lines (Hebrew, Arabic) right to left.
+- Look previews show the clock, countdown, message and logo the look would show.
+
+**PowerPoint**
+
+- Imported slides look more like PowerPoint: text that PowerPoint shrank to fit is shown at PowerPoint's own size until
+  someone edits it; placeholder text, backgrounds behind shapes, symbol fonts, SVG-only pictures and charts (bar order,
+  axis, line widths) are drawn as PowerPoint draws them.
+- Table cells with sideways text are drawn sideways.
+- Very long decks (2,001 to 10,000 slides) import as several presentations ("part 1 of 3") instead of losing the slides
+  past 2,000.
+- The old pptx-preview import is retired: every PowerPoint import uses ordo's own converter.
+
+**Bent text (WordArt) and effects**
+
+- Letter spacing and the Boxed look now work on bent text; thick outlines on bent text are even and no longer cut off;
+  a glow goes around the outline instead of hiding under it; glows draw faster.
+- A picture's shadow is no longer drawn under the picture itself (faster, same look).
+
+**The editor**
+
+- Drag a box on empty space to select several objects; Ctrl/Cmd+A selects everything.
+- Group (Ctrl/Cmd+G) and Ungroup (Ctrl/Cmd+Shift+G); click again to pick one object inside a group, Escape to go back
+  out; resizing a group from a corner scales its text too.
+- Tables: row and column handles you can drag (also with a finger), Insert and Delete menus, Tab in the last cell adds a
+  row, Merge and Distribute only when they apply.
+- Chart data sits in a panel above the speaker notes. "Progress" in Insert is now the progress chart, with a "$40,000 of
+  $100,000" label, an outlined track and a shadow over photos.
+- The options panel is reorganised (Content, Look, Arrange, Advanced; each setting in one place; "Reset to theme" per
+  group); sliders have number fields; the shadow direction is a dial; a multi-selection gets its own panel; one Effects
+  menu on the text bar (WordArt moved there from Insert).
+- Dragging sliders and typing in the chart grid are smoother: while you change one object, the editor no longer redraws
+  all the others.
+
+## Technical: switches
+
+Each row is a compile-time constant (where named) read as an injected default and tested both ways. "On" rows that
+change pixels carry a picture-key bit (domain `drawnPart`, hub `sigMarks`), so a picture drawn with a switch on is
+never served by a build with it off, 0.15.0 included.
+
+| area                       | switches (value)                                                                                                                                                                                                                                                                                | why                                                                                                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| steady service (design/15) | `STANDIN_CPU_CANVAS_ON`, `FLIP_TIMER_ON`, `CHARTS_AHEAD_ON`, `FRAMES_OVER_NOTICE_ON` on; `JUMP_STANDIN_ON` **off**                                                                                                                                                                              | measured against 0.15.0, no regression; `JUMP_STANDIN_ON` off by owner choice (2026-12-20 "wait"), code kept                                                    |
+| robustness (design/15)     | `VENUE_POLL_BACKOFF_ON`, `LIVE_STALE_MARK_ON`, `CUES_IN_WORKER_ON`, `HELLO_PACING_ON`, `GPU_LOSS_FRESH_CANVAS_ON`, `HOLD_CPU_CANVAS_ON`, `BENCH_PAGE_ON` on                                                                                                                                     | chaos e2e and benches; `BENCH_PAGE_ON` on by owner (2026-12-21T08:24Z)                                                                                          |
+| editor 0.18 (design/15)    | `MARQUEE_ON`, `SELECT_ALL_ON`, `GROUP_CMD_ON`, `GROUP_INSIDE_ON`, `GROUP_SCALE_ON`, `TABLE_MENUS_ON`, `TABLE_HANDLES_ON`, `TABLE_TAB_ROW_ON`, `TABLE_PANEL_ON`, `CHART_DOCK_ON`, `PROGRESS_CHART_ONLY_ON`, `PROGRESS_LOOK_ON` on                                                                | owner roadmap answers 2026-12-19                                                                                                                                |
+| editor options (design/15) | `SLIDER_FIELDS_ON`, `OPTIONS_PANEL_ON`, `SHADOW_ANGLE_ON`, `THEME_RESET_ON`, `MULTI_PANEL_ON`, `KIND_RULES_ON`, `EDITOR_FIXES_ON`, `TEXT_EFFECTS_MENU_ON`, `PAINT_TABS_ON` on                                                                                                                   | owner 2026-12-21 (the six Look cuts, then the panel; the rest as the track recommended)                                                                         |
+| editor speed (design/15)   | `EDIT_LAYER_ON` on, `RELEASE_CANVASES_ON` on; `GRID_BATCH_ON` **off**                                                                                                                                                                                                                           | edit layer: the rebuild met the owner's rule (below); `GRID_BATCH_ON`: at one keystroke a frame there is nothing to batch, and it raised grid frames over 16 ms |
+| bent text and effects      | `WARP_SPACING_ON`, `WARP_BOX_ON`, `SHADOW_SKIP_OPAQUE_ON`, `GLOW_AROUND_OUTLINE_ON`, `EVEN_BENT_OUTLINE_ON`, `GLOW_REDUCED_BLUR_ON` on; `WARP_OUTLINE_ON` (0.15.0) stays **off**                                                                                                                | owner "fix" (2026-12-20) and the 19 close flips (2026-12-21T08:40Z); outline warp: Known limits                                                                 |
+| PowerPoint fidelity        | `OWN_STYLE_FIRST_ON`, `PLACEHOLDER_NO_DEFAULT_TEXT_ON`, `BG_FILL_WINDOW_ON`, `SYMBOL_RUNS_ON`, `SVG_BLIP_ON`, `STORED_FIT_HOLD_ON`, `REFIT_HELD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, `CHART_LOOK_ON`, `CHART_LINE_STYLE_ON`, `CHART_AXIS_READ_ON` on; `FIT_HOLD_SUBSTITUTES_ON` **off** | owner 2026-12-20T21:44Z (N1-N8, "Match PowerPoint fully"); substitutes off by owner 2026-12-21T06:16Z                                                           |
+| service order and decks    | `PLAYLIST_HEADERS_ON`, `ITEM_MEDIA_ON`, `PRO7_KEEP_ON`, `STAGE_RTL_ON`, `LOOK_PROPS_ON`, `TABLE_VERT_ON`, `PPTX_SPLIT_ON`, `PPTX_PREVIEW_RETIRED` on; `HOTKEYS_ON`, `FINISH_LATER_ON`, `SCRIPTURE_PROVIDERS_ON`, `PPTX_SHEETS` **off**                                                          | close flips 2026-12-21T08:40Z; the four off: no keyboard or venue check (hot keys), review open (finish later), no provider ships, no qualifying slide (sheets) |
+
+- **Removed (not shipped off), owner 2026-12-21T15:16Z "delete both":** `SOFT_EDGE_FAST_ON` (FX3, no measured gain; the
+  bottleneck is the editor's React and compositing; +8 MB cache) and `EDITOR_CSS_LAZY_ON` with its build env
+  `ORDO_EDITOR_CSS_LAZY` (EP-3, no measured gain: the editor chunk is prefetched at idle, so the same bytes load before
+  the editor opens). The TEST-ONLY build override `ORDO_E2E_SWITCHES` is gone too; its two specs run on the plain build.
+- **0.15.0 switches** are kept at their values until after the first live service (owner 2026-12-19).
+
+### EDIT_LAYER_ON: on, and the evidence
+
+- Owner rule (2026-12-21T08:40Z and 15:10Z): turn it on only if the slider's worst frame and its frames over 16 ms are
+  no worse than off within noise, and nothing else regresses; else keep it off and report.
+- The first edit layer moved the edited object and everything above it to other React layers, so entering and leaving
+  a burst remounted those objects (40-107 ms at a burst's start, 16-38 ms at its settle on the 40-object test slide):
+  it was kept off. The rebuild (`views/editor/editLayerDraw.ts`) never changes the React tree: the objects stay in one
+  layer and only Konva's draw is split into runs, the objects below and above the edited ones copied from two snapshots
+  drawn while idle; the hit graph is drawn whole as with the switch off.
+- Measurement (every JS entry timed per frame interval, off `?edopts=-editLayer` and on interleaved on one build, fresh
+  context per run, 20 pairs; on minus off with 95 % ranges): slider worst frame -19.7 ms [-28.0, -0.5], slider frames
+  over 16 ms -0.51 points [-2.11, +1.30]; grid typing frames over 16 ms -2.61 points [-5.13, -0.21]; entering a burst,
+  settling, selection change and a first edit no worse.
+- An independent re-run that also timed `requestIdleCallback` (where the snapshots are drawn), 8 runs per side: slider
+  frames over 16 ms +1.47 points [-0.56, +3.63], slider single worst frame +16.2 ms [-2.0, +22.4] (one 51 ms React
+  commit mid-burst, not the split), median worst frame per run -1.2 ms [-8.4, +13.8]; grid typing worst frame -13.8 ms
+  [-19.2, -3.3]; selection change p95 +0.2 ms [+0.1, +0.5] (the idle snapshot, now counted). Every slider range holds
+  0, so the rule is met; the single worst frame is a fragile number and its direction did not repeat.
+- No remount: an e2e test (editor-options) checks over one object, two objects far apart in z order, a group, Undo and
+  Redo inside a burst, and z-order changes between bursts that no Konva node id changes and every settled stage equals
+  the whole draw exactly; it fails (255 levels) when the canvas's redraw on a changed object is disabled.
+- Off path: `ALL_OPTIONS_OFF` or `?edopts=-editLayer` installs no split and the React tree is 0.15.0's; the editor's
+  characterisation digests are unchanged.
+
+## Technical: versions, keys and digests
+
+- **Converter version.** `CONVERTER_VERSION` = 3 plus one bit per converter switch. 0.15.0 was 34 (WordArt 1, song
+  tools 2, picture effects 4, picture shadow 8, charts 16). 0.16.0 adds `TABLE_VERT_ON` 32, `OWN_STYLE_FIRST_ON` 128,
+  `PLACEHOLDER_NO_DEFAULT_TEXT_ON` 256, `BG_FILL_WINDOW_ON` 512, `SYMBOL_RUNS_ON` 1024, `SVG_BLIP_ON` 2048,
+  `CHART_LINE_STYLE_ON` 4096, `CHART_AXIS_READ_ON` 8192 and `STORED_FIT_HOLD_ON` 16384 (64 is `PPTX_SHEETS`, off): 32706.
+  A slide stored by an earlier converter keeps its drawing until a Re-import or Reset slide rebuilds it (K-Q2 rule).
+- **PRERENDER_VERSION stays 1.** The renderer's drawing-source digest (`packages/renderer/src/prerender-version.test.ts`)
+  was re-recorded at version 1 with a note each time 0.16.0 changed a digested source: where the slide pixels are the
+  same (`RELEASE_CANVASES_ON`, the FX3 removal, `SHADOW_SKIP_OPAQUE_ON`, which is byte-identical, the look-stream media
+  fix, comment-only merges), and where a drawing changes only for objects that carry a new drawn-part bit:
+  `warpSpacing`, `warpBox`, `warpStroke`, `glowOutline`, `glowBlur`, `tableVert`, `chartLook`, `chartShadow`, `fitHold`,
+  `fitHoldFace`, `fitFloor`, `insetAnchor`. A stored picture without the bit is never served for such an object, so no
+  stored picture goes stale in place. Final digest `54622bad61f9...`. The protocol's shared-source digest did not move.
+- **Hub keys.** The key rows and the pool's key task treat the drawn-part switches shipped on (`WARP_SPACING_ON`,
+  `WARP_BOX_ON`, `TABLE_VERT_ON`) in the default-on form, so the sig carries no `off` term at the shipped values and a
+  hub built with one off keys its pictures without it.
+- **Stored data.** Every new field is optional (design/11 "0.16.0 service order fields"; group membership reuses
+  `origin.group` with `src: 'ordo'`; no schema version, no migration). After a rollback 0.15.0 strips the fields or
+  skips the items; saving a playlist with headers from 0.15.0's operator gets a clean 400.
+
+## Technical: new settings and test hooks
+
+- **Hub environment.** `ORDO_BENCH_PAGE=on|off` overrides `BENCH_PAGE_ON` for one hub (design/12).
+  `ORDO_PPTX_PREVIEW_RETIRED=on|off` overrides `PPTX_PREVIEW_RETIRED` for one hub (`off`: a request may still import
+  with pptx-preview, as 0.15.0; design/12, design/27).
+- **Per-window off paths (any build).** Output `?jump=whole`, `?standin=gpu`, `?flip=raf`, `?charts=inturn` (and 0.15.0's
+  `?arm=wait`); operator `?edopts=` (a comma list of editor-option names, `all`, or `-name` for the off path of a switch
+  shipped on, e.g. `?edopts=-editLayer`). No real window passes them.
+- **Test-only.** Output `?jump=standin` turns the cold-jump stand-in on for one window, refused outside test mode (the
+  asset-lanes browser test and the chaos-output spec use it); `?standinHoldMs` (test mode); `HubConfig.pptxPreviewRetired`
+  (tests only); `ORDO_STALL_LIBRARY_MS` shortens the library stall watchdog for the chaos e2e hub.
+
+## Technical: bundle
+
+`node tools/bundle-report.mjs --check` at the release head, against the 0.15.0 baseline (within every +8 % budget):
+
+| bundle                      | 0.15.0 baseline | 0.16.0                     | change |
+| --------------------------- | --------------- | -------------------------- | ------ |
+| operator initial            | 576.2 kB        | 583.1 kB                   | +1.2 % |
+| operator regular total      | 2,597.7 kB      | 2,714.8 kB (gzip 905.3 kB) | +4.5 % |
+| output initial              | 193.5 kB        | 195.8 kB                   | +1.2 % |
+| stage initial               | 405.5 kB        | 407.3 kB                   | +0.5 % |
+| operator compact first load | (cap 600,000 B) | 326,726 B gzip             | -      |
+
+The baseline is re-recorded once (`--write`, owner-approved) at the close, before the APP_VERSION commit.
+
+## Known limits
+
+Measured on 2 pinned CPUs (`taskset -c 0,1`) with SwiftShader unless noted; none is a loosened test, bound, floor or
+timeout.
+
+- **`WARP_OUTLINE_ON` stays off.** The owner's rule (2026-12-19) was to turn it on only if all six presets meet their
+  bounds unchanged. The product's rule still misses two: Inflate 12 against 11 and Stop 31 against 30. An experimental
+  "inner" line-box rule met all six bounds but moved 47 of 105 ink boxes the wrong way, by up to 4 px, and was found by
+  trial rather than derived, so it was rejected. Warped text keys and draws as in 0.15.0. Follow-up for 0.17.0 (owner
+  2026-12-21T15:18Z): judge on against off with PowerPoint for the web's pictures; re-set the Inflate and Stop bounds
+  from PowerPoint if on is closer, else derive a line-box rule from PowerPoint's behaviour.
+- **`EDIT_LAYER_ON` ships on** (evidence above), with these limits: during a burst the split frame is not pixel-exact
+  with see-through, shadowed or turned objects in a snapshot (up to 10 levels on 68 px, 1-2 levels on 99 % of the
+  differing bytes, only on those objects' edges; the settled stage is exact; the e2e allows 16 levels during a burst, a
+  stale snapshot shows as 255). Not measured: screens at 2x pixel density (the two snapshot copies move 4x the bytes),
+  slides other than the 40-object test slide, and memory: two extra full-size canvases per editor, about 23 MB each at
+  3200x1800.
+- **`FIT_HOLD_SUBSTITUTES_ON` off** (owner "Turn it off"): with it on, 71 slides moved by more than 0.01 and 42 of them
+  showed new overflow or collisions on substituted faces (kept native score 0.8835 to 0.8816). A box whose face the
+  machine lacks is re-fitted as in 0.15.0; turning it on needs the real faces.
+- **`JUMP_STANDIN_ON` off** by owner choice (2026-12-20 "wait"): a GO to a cold cue waits for the full slide, as 0.15.0.
+- **`PPTX_SPLIT_ON`:** importing part 1 of a split deck peaks about 33 MB higher on the heap (part 1's time equals
+  0.15.0's; a 4,100-slide deck imports in parts in 13.4 s). Follow-up.
+- **`WARP_BOX_ON`:** the first draw of a bent Boxed text costs 3-30 ms more (Inflate and Wave Boxed at 2x about 30-40 ms),
+  and the editor's raster of it is larger.
+- **The PowerPoint-web score.** The kept native score against PowerPoint for the web went from 0.8769 to 0.8835 (blur
+  metric). Owner target (2026-12-21): 0.90, then each 0.01 step a milestone.
+- **Still over their bounds on this box (as in 0.15.0, no regression):** a GO of two charts over four effect pictures
+  at 3840 (longest task p95 about 50.5 ms against the 50 ms step); the hello storm's 5 ms loop gate (6.1 ms median p99
+  after pacing and the state-frame splice); arm N 1080 against the 680 MB ceiling, which 0.15.0's code fails the same
+  way here (SwiftShader holds every Canvas 2D in its GPU process).
+- **Intermittent on 2 pinned CPUs:** e2e pptx-native "draws like the harness" @w3840 (one 4K screenshot can take longer
+  than the 15 s poll while SwiftShader takes about 1.6 CPUs; 0.15.0 fails it the same way here; CI with 4 vCPUs
+  passes). The harness no longer decodes captures in node, which saves 0.3-0.55 s an attempt. Open owner question:
+  whether it must pass reliably on 2 pinned CPUs (that needs a change to the idle redraw floor O54, fewer windows in
+  the test, or more CPUs). The operator unit test textOps.fuzz "10,000 random sequences" times out at 5 s on this box
+  (5.2-6.5 s), also at 0.15.0's code; to be confirmed in CI.
+- **Left from the fix stages (minor, not fixed):** the editor's More menu still offers Ungroup on a group of one (an
+  imported table is one), and a selected table's floating bar is pinned 6 px from the pane top, so a bar that wraps to
+  two rows can cover a full-slide table's first row (the Take-out-of-group label that caused the wrap is fixed). The
+  chart dock's edge drag costs 22-31 ms a frame. The progress chart's shadow cost needs a look before 4K screens.
+  live-4 (a Re-import paused in place during a service) is designed, not built.
+- **Not run.** iPad and iPhone (WebKit) specs: WebKit is not installed on the release box; iPad behaviour was checked in
+  chromium-tablet emulation only. Hardware items (venue soak and rehearsals, real phones and iPads, PowerPoint
+  reference pictures, Safari, the audio interface) were skipped by owner choice. The bench page's live runs need a
+  display and were not exercised by the e2e.
+
+## Named follow-ups
+
+- 0.17.0: `WARP_OUTLINE_ON` judged against PowerPoint for the web (above).
+- PowerPoint-web score target 0.90, then each 0.01.
+- `PPTX_SPLIT_ON` part 1 heap; live-4 (pause in place, own switch); the hello storm's per-socket 3 MB sends (send the cue
+  list by reference); `FIT_HOLD_SUBSTITUTES_ON` with the real faces; `HOTKEYS_ON` after a keyboard and venue check;
+  `FINISH_LATER_ON` after its review; deleting pptx-preview's code (needs the owner's sign-off).
+- The edit layer at 2x pixel density and on more slides; its memory.
