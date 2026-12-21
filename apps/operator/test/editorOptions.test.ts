@@ -19,6 +19,7 @@ describe('editor options switches (ed1)', () => {
       TEXT_EFFECTS_MENU_ON: O.TEXT_EFFECTS_MENU_ON,
       PAINT_TABS_ON: O.PAINT_TABS_ON,
       EDIT_LAYER_ON: O.EDIT_LAYER_ON,
+      GRID_BATCH_ON: O.GRID_BATCH_ON,
       EDITOR_CSS_LAZY_ON: O.EDITOR_CSS_LAZY_ON,
     }).toEqual({
       // 0.16.0 (owner 2026-12-21T08:40Z: the track-recommended flips on).
@@ -34,6 +35,8 @@ describe('editor options switches (ed1)', () => {
       PAINT_TABS_ON: true,
       // Off: the close-016 slider trace (owner rule: on only if the slider is no worse than off).
       EDIT_LAYER_ON: false,
+      // Off (close-016 ed2-rebuild): one keystroke a frame has nothing to batch; grid frames over 16 ms were more.
+      GRID_BATCH_ON: false,
       EDITOR_CSS_LAZY_ON: false,
     });
   });
