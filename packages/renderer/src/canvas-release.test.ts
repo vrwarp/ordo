@@ -95,8 +95,8 @@ describe('releaseCanvas (EP-4)', () => {
     expect(c.widths).toEqual([0]);
     releaseCanvas(undefined);
   });
-  it('ships off in the draft', () => {
-    expect(RELEASE_CANVASES_ON).toBe(false);
+  it('ships on in 0.16.0 (owner 2026-12-21T08:40Z, the track’s recommendation); the off cases inject it', () => {
+    expect(RELEASE_CANVASES_ON).toBe(true);
   });
 });
 

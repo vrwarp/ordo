@@ -844,12 +844,12 @@ it. `EDITOR_CSS_LAZY_ON` is a build switch (vite.config.ts; `ORDO_EDITOR_CSS_LAZ
 | `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`   | EO-9   | on      | paint pills as 0.15.0                                               |
 | `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1/2 | **off** | every edit redraws the whole objects layer                          |
 | `EDITOR_CSS_LAZY_ON`   | operator `views/editor/editorCssSwitch.ts` | EP-3   | **off** | editor-tools CSS in the entry CSS (right after styles.css)          |
-| `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`               | EP-4   | **off** | scratch canvases dropped without `width = 0`                        |
+| `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`               | EP-4   | on      | scratch canvases dropped without `width = 0`                        |
 
 0.16.0 ships EO-1 to EO-9 on (owner 2026-12-21: `OPTIONS_PANEL_ON` and `THEME_RESET_ON` after the six Look cuts, the
 others as the track recommended); `EDIT_LAYER_ON` stays off (the close-016 slider trace: a slider's first change and
-settle are slower with it on, and grid typing gains nothing measured per frame), as do `EDITOR_CSS_LAZY_ON` and, until
-its own flip, `RELEASE_CANVASES_ON`. Each flipped in a commit of its own; `?edopts=-name` is a window's off path.
+settle are slower with it on, and grid typing gains nothing measured per frame), as does `EDITOR_CSS_LAZY_ON`; `RELEASE_CANVASES_ON`
+ships on (same pixels, drawing digest re-recorded at version 1). Each flipped in a commit of its own; `?edopts=-name` is a window's off path.
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 

@@ -381,7 +381,7 @@ const RECORDED = {
   // canvas-release.ts `releaseCanvas` sets a scratch canvas's width to 0 once the renderer lets go of it (a frame's
   // scratch evicted, dropped, over budget or done after its bitmap is taken; a unit's scratch after its last band; a
   // composite unit's effect layer after its last band is copied; a thumbnail's own canvas after its bitmap), behind
-  // RELEASE_CANVASES_ON (off in the draft). A speed-up, same version: no released canvas is read again
+  // RELEASE_CANVASES_ON (on in 0.16.0; see the close note below). A speed-up, same version: no released canvas is read again
   // (canvas-release.test.ts).
   // Integration 0.16.0 (c/integrate; same pixels, PRERENDER_VERSION unchanged): the merged d/svc, d/fx, d/imp, d/ed2
   // and d/ed1 sources, every change described by the notes above, plus one each note leaves unsaid: index.ts re-exports
@@ -541,7 +541,11 @@ const RECORDED = {
   // Owner answer "Turn it off": FIT_HOLD_SUBSTITUTES_ON ships off in 0.16.0 (a constant of `@ordo/domain`, outside
   // these sources; only comments changed here), so the digest is unchanged, and with the default every text draws and
   // keys as at 0bd4be3b: no `fitHoldFace` mark, a marked box on a substituted face fitted again from full size.
-  digest: 'af41485415bbf205ca1487fc2fb4256d9b2487a1b078b44e7e6fc65bf11d50c0',
+  // 0.16.0 close, RELEASE_CANVASES_ON on (owner 2026-12-21T08:40Z, the track's recommendation; same pixels,
+  // PRERENDER_VERSION unchanged): canvas-release.ts's constant is now true, so the renderer writes width 0 to the scratch
+  // canvases the EP-4 notes above name once it lets go of them. A speed-up (memory freed at once), no drawing change: no
+  // released canvas is read again (canvas-release.test.ts; its off cases inject the switch off). Recorded on d/integrate.
+  digest: '4d8870ce1b5db6624f4f54c5eff67c2d8700a4b744093fd5c5877fe5cc1621f8',
 };
 
 /** The source without comments and layout. */

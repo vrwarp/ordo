@@ -4,7 +4,7 @@
  * called on a canvas whose picture is still in use (a unit or frame picture, a caller's `opts.canvas`, a frame
  * stopped to be resumed). Off (`RELEASE_CANVASES_ON` false): nothing is written, as 0.15.0. No pixel changes.
  */
-export const RELEASE_CANVASES_ON = false;
+export const RELEASE_CANVASES_ON = true;
 
 let on = RELEASE_CANVASES_ON;
 
