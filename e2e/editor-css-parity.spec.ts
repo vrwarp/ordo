@@ -102,7 +102,9 @@ async function deck(): Promise<{ id: string }> {
 
 async function open(page: Page, id: string): Promise<void> {
   await login(page, opOrigin(PORT));
-  await page.goto(`${opOrigin(PORT)}/?edopts=all#/edit/${encodeURIComponent(id)}`);
+  // The shipped build's editor: no `?edopts` (`all` would also turn on EDIT_LAYER_ON, which ships off; the edit
+  // layer only splits the objects canvas and adds no element editorTools.css styles).
+  await page.goto(`${opOrigin(PORT)}/#/edit/${encodeURIComponent(id)}`);
   await editorReady(page, id);
 }
 
