@@ -1,5 +1,6 @@
 import type { ShapeObject, Slide } from '@ordo/domain';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { RELEASE_CANVASES_ON, setCanvasRelease } from './canvas-release.ts';
 import { clampSlide } from './clamp.ts';
 import { drawableContent } from './content.ts';
 import { charged, GEOM_COST } from './geom/cost.ts';
@@ -25,6 +26,10 @@ import {
  */
 
 beforeAll(() => vi.stubGlobal('Path2D', RecPath));
+// These tests find a scratch or unit canvas by its size after the run, so they run with EP-4's release off (injected;
+// 0.16.0 ships RELEASE_CANVASES_ON on). The release of these same canvases is canvas-release.test.ts's.
+beforeAll(() => setCanvasRelease(false));
+afterAll(() => setCanvasRelease(RELEASE_CANVASES_ON));
 afterEach(() => {
   clearUnits();
   vi.unstubAllGlobals();
