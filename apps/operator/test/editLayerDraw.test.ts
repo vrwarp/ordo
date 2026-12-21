@@ -1,0 +1,178 @@
+/**
+ * close-016 ed2-rebuild (`EDIT_LAYER_ON`): the edit layer without remounts. The objects stay children of the one
+ * objects layer (the React tree is the same as with the switch off); while a burst is on, the layer's drawing of its
+ * children is cut into runs: the children below the burst and the objects above it are drawn once into snapshots
+ * (scene and hit), and each frame copies them around the burst's children, which are drawn live with the handles.
+ * A fake Konva layer: children record their draws in order. Red first (no editLayerDraw.ts before).
+ */
+import { describe, expect, it } from 'vitest';
+import { type SplitCanvas, SplitDraw, splitRuns } from '../src/views/editor/editLayerDraw.ts';
+
+interface FakeCanvas extends SplitCanvas {
+  name: string;
+}
+const canvas = (name: string, w = 100, h = 50, pr = 2): FakeCanvas => ({
+  name,
+  width: w,
+  height: h,
+  pixelRatio: pr,
+  _canvas: { width: w * pr, height: h * pr },
+});
+
+function setup(childNames: string[]) {
+  const log: string[] = [];
+  const scene = canvas('scene');
+  const hit = canvas('hit', 100, 50, 1);
+  const child = (name: string) => ({ name });
+  const children = childNames.map(child);
+  const byName = new Map(children.map((c) => [c.name, c]));
+  const layer = {
+    children: children as unknown[],
+    getCanvas: () => scene,
+    hitCanvas: hit as FakeCanvas | undefined,
+    attrs: {} as Record<string, unknown>,
+    _drawChildren(method: string, c: FakeCanvas, top?: unknown) {
+      for (const ch of this.children as { name: string }[])
+        log.push(`${method === 'drawScene' ? 's' : 'h'}:${ch.name}@${c.name}${top ? '+top' : ''}`);
+    },
+  };
+  const orig = layer._drawChildren;
+  let made = 0;
+  let live = true;
+  const split = new SplitDraw(layer, {
+    makeCanvas: (kind, like) => canvas(`${kind}${made++}`, like.width, like.height, like.pixelRatio),
+    blit: (target, snap) => log.push(`blit:${(snap as FakeCanvas).name}@${(target as FakeCanvas).name}`),
+    live: () => live,
+  });
+  const nodeOf = (id: string) => byName.get(id);
+  const draw = (method: 'drawScene' | 'drawHit' = 'drawScene', c?: FakeCanvas, top?: unknown) => {
+    log.length = 0;
+    layer._drawChildren(method, c ?? (method === 'drawScene' ? scene : hit), top);
+    return [...log];
+  };
+  return {
+    layer,
+    orig,
+    split,
+    nodeOf,
+    draw,
+    setLive: (v: boolean) => {
+      live = v;
+    },
+    made: () => made,
+  };
+}
+
+// bg (the backdrop Rect), objects a..e, then the handles (tr, guide).
+const KIDS = ['bg', 'a', 'b', 'c', 'd', 'e', 'tr', 'guide'];
+const OBJ = new Set(['a', 'b', 'c', 'd', 'e']);
+
+describe('splitRuns: the layer children cut around a burst', () => {
+  const kids = KIDS.map((name) => ({ name }));
+  const set = (...n: string[]) => new Set(kids.filter((k) => n.includes(k.name)));
+  it('below (with the backdrop), the burst run, the objects above, then the handles', () => {
+    expect(splitRuns(kids, set('c'), set(...OBJ))).toEqual({ lo: 3, hi: 3, top: 5 });
+    // A selection a..c: everything between is in the run (z order kept).
+    expect(splitRuns(kids, set('a', 'c'), set(...OBJ))).toEqual({ lo: 1, hi: 3, top: 5 });
+    // The top object: nothing above.
+    expect(splitRuns(kids, set('e'), set(...OBJ))).toEqual({ lo: 5, hi: 5, top: 5 });
+  });
+  it('no burst node among the children: no split', () => {
+    expect(splitRuns(kids, new Set(), set(...OBJ))).toBeUndefined();
+    expect(splitRuns(kids, new Set([{ name: 'gone' }]), set(...OBJ))).toBeUndefined();
+  });
+});
+
+describe('SplitDraw: the objects layer drawn in runs while a burst is on', () => {
+  it('no burst: the layer draws its children as before (the off path, 0.15.0)', () => {
+    const t = setup(KIDS);
+    expect(t.draw()).toEqual(KIDS.map((k) => `s:${k}@scene`));
+    expect(t.draw('drawHit')).toEqual(KIDS.map((k) => `h:${k}@hit`));
+  });
+  it('a burst on c: below and above drawn once into snapshots; each frame blits them around c and the handles', () => {
+    const t = setup(KIDS);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    expect(t.draw()).toEqual([
+      's:bg@scene0',
+      's:a@scene0',
+      's:b@scene0',
+      's:d@scene1',
+      's:e@scene1',
+      'blit:scene0@scene',
+      's:c@scene',
+      'blit:scene1@scene',
+      's:tr@scene',
+      's:guide@scene',
+    ]);
+    // The next frame: no snapshot drawn again, no canvas made.
+    const made = t.made();
+    expect(t.draw()).toEqual(['blit:scene0@scene', 's:c@scene', 'blit:scene1@scene', 's:tr@scene', 's:guide@scene']);
+    expect(t.made()).toBe(made);
+    // The children are the layer's again after each draw.
+    expect((t.layer.children as { name: string }[]).map((c) => c.name)).toEqual(KIDS);
+    expect(t.layer.attrs.editSplit).toBe(true);
+  });
+  it('the hit graph the same way, into hit snapshots of the hit canvas size and ratio', () => {
+    const t = setup(KIDS);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    const first = t.draw('drawHit');
+    expect(first.filter((l) => l.startsWith('blit') || l.includes('@hit'))).toEqual([
+      'blit:hit0@hit',
+      'h:c@hit',
+      'blit:hit1@hit',
+      'h:tr@hit',
+      'h:guide@hit',
+    ]);
+    expect(t.draw('drawHit')).toEqual(['blit:hit0@hit', 'h:c@hit', 'blit:hit1@hit', 'h:tr@hit', 'h:guide@hit']);
+  });
+  it('the burst ends: drawn as before again; the snapshot canvases are kept for the next burst', () => {
+    const t = setup(KIDS);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    t.draw();
+    t.split.setBurst(undefined, OBJ, t.nodeOf);
+    expect(t.draw()).toEqual(KIDS.map((k) => `s:${k}@scene`));
+    expect(t.layer.attrs.editSplit).toBe(false);
+    const made = t.made();
+    t.split.setBurst(new Set(['b']), OBJ, t.nodeOf);
+    expect(t.draw()[0]).toBe('s:bg@scene0');
+    expect(t.made()).toBe(made);
+  });
+  it('a non-edit object drawn anew (invalidate), another burst run or a resized canvas: the snapshots again', () => {
+    const t = setup(KIDS);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    t.draw();
+    t.split.invalidate();
+    expect(t.draw()).toContain('s:d@scene1');
+    t.split.setBurst(new Set(['b']), OBJ, t.nodeOf);
+    expect(t.draw()).toContain('s:c@scene1');
+    const sc = t.layer.getCanvas();
+    sc.width = 200;
+    sc._canvas.width = 400;
+    const resized = t.draw();
+    expect(resized).toContain('s:c@scene2');
+    expect(resized).toContain('blit:scene2@scene');
+  });
+  it('a child added or removed (a mount among the objects): the snapshots again', () => {
+    const t = setup(KIDS);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    t.draw();
+    const kids = t.layer.children as { name: string }[];
+    t.layer.children = [...kids.slice(0, 5), { name: 'x' }, ...kids.slice(5)];
+    expect(t.draw()).toContain('s:x@scene1');
+  });
+  it('a node cache, an export to another canvas or a Konva drag/transform: drawn as before', () => {
+    const t = setup(KIDS);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    expect(t.draw('drawScene', undefined, {})).toEqual(KIDS.map((k) => `s:${k}@scene+top`));
+    expect(t.draw('drawScene', canvas('export'))).toEqual(KIDS.map((k) => `s:${k}@export`));
+    t.setLive(false);
+    expect(t.draw()).toEqual(KIDS.map((k) => `s:${k}@scene`));
+  });
+  it('dispose: the layer draws as before and its method is its own again', () => {
+    const t = setup(KIDS);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    t.split.dispose();
+    expect(t.layer._drawChildren).toBe(t.orig);
+    expect(t.draw()).toEqual(KIDS.map((k) => `s:${k}@scene`));
+  });
+});

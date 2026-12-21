@@ -537,16 +537,8 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
   });
 });
 
-/**
- * EP-1 (`EDIT_LAYER_ON`): the edit layer changes no pixel. Three overlapping shapes, the middle one half
- * transparent; its Opacity is stepped down and up again by keys (a burst that ends where it began), and the stage's
- * layers are composited in the page while the middle and top shapes are off the objects layer (the burst), then
- * again once it has settled (one layer): the two pictures are the same, pixel for pixel.
- */
-test('the edit layer changes no pixel: a burst composited equals the settled stage (EP-1)', async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
+/** EP-1's slide: three overlapping 600 x 400 shapes, the middle one half transparent (low, mid, top). */
+async function layersDeck(): Promise<{ id: string; R: (x: number, y: number) => Obj['box'] }> {
   const a = await hubApi(PORT);
   const R = (x: number, y: number) => ({ x, y, w: 600, h: 400, rotation: 0 });
   const p = await apiJson<{ id: string }>(a, 'presentations', {
@@ -593,6 +585,21 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
       ],
     },
   });
+  return { id: p.id, R };
+}
+
+/**
+ * EP-1 (`EDIT_LAYER_ON`): the edit layer changes no pixel. Three overlapping shapes, the middle one half
+ * transparent; its Opacity is stepped down and up again by keys (a burst that ends where it began), and the stage's
+ * layers are composited in the page while the middle and top shapes are off the objects layer (the burst), then
+ * again once it has settled (one layer): the two pictures are the same, pixel for pixel.
+ */
+test('the edit layer changes no pixel: a burst composited equals the settled stage (EP-1)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { id, R } = await layersDeck();
+  const p = { id };
   await openWithOptions(page, p.id, 'editLayer');
   await select(page, { id: 'mid', box: R(600, 350) });
   await openPanel(page);
@@ -686,4 +693,52 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
     .toBe(before.layers);
   expect(await differ('burst', 'settled')).toBe(0);
   expect(await differ('before', 'settled')).toBe(0);
+});
+
+/**
+ * EP-1 rebuild (close-016 ed2-rebuild): entering and leaving the edit layer remounts no object. The 0.16.0 trace found
+ * that a burst's start and its settle each moved the edited object and every object above it to another layer, which
+ * React does by unmounting and mounting them again (a new Konva node and a new cache for each: 40-107 ms at the start,
+ * 16-38 ms at the settle on a 40-object slide). Here the three shapes' Konva nodes (their `_id`s, which a mount
+ * renews) are read before a burst on the middle one, during it and once it has settled, twice over: the same nodes
+ * throughout.
+ */
+test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { id, R } = await layersDeck();
+  await openWithOptions(page, id, 'editLayer');
+  await select(page, { id: 'mid', box: R(600, 350) });
+  await openPanel(page);
+  const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
+  await expect(opacity).toBeVisible();
+  /** The three 600 x 400 shapes' Konva node ids, in z order, and whether all three are drawn from their caches. */
+  const ids = () =>
+    page.evaluate(() => {
+      const k = (
+        window as unknown as {
+          Konva: {
+            stages: {
+              find(s: string): { _id: number; width(): number; height(): number; isCached(): boolean }[];
+            }[];
+          };
+        }
+      ).Konva;
+      const s = k.stages[0]!.find('Shape').filter((n) => n.width() === 600 && n.height() === 400);
+      return { ids: s.map((n) => n._id).sort((x, y) => x - y), cached: s.length === 3 && s.every((n) => n.isCached()) };
+    });
+  await expect.poll(async () => (await ids()).cached, { timeout: 10_000 }).toBe(true);
+  const before = (await ids()).ids;
+  expect(before).toHaveLength(3);
+  await opacity.focus();
+  for (let round = 0; round < 2; round++) {
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowRight');
+    }
+    await frames(page);
+    expect((await ids()).ids).toEqual(before);
+    // Settled: every node cached again (the burst's node after CACHE_SETTLE_MS), still the same nodes.
+    await expect.poll(async () => (await ids()).cached, { timeout: 5_000 }).toBe(true);
+    expect((await ids()).ids).toEqual(before);
+  }
 });
