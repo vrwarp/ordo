@@ -121,12 +121,13 @@ function seed<T extends object>(
   store.setState(p);
 }
 
+// The panel with KIND_RULES_ON off (injected since 0.16.0 ships it on): the "Off:" cases below are 0.15.0's rules.
 const ON = toolsOf({
   insert: true,
   wordart: true,
   shapes: true,
   effects: true,
-  options: { panel: true, sliders: true },
+  options: { panel: true, sliders: true, kindRules: false },
 });
 const objs = () => useEditor.getState().draft!.sections[0]!.slides[0]!.objects;
 const obj = (id: string) => objs().find((o) => o.id === id)!;

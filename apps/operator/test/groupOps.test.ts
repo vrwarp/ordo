@@ -791,11 +791,29 @@ describe('the Object panel on a selection', () => {
     expect(inputs(rest)[0]).toContain('disabled');
   });
 
-  it('the build’s options panel (OPTIONS_PANEL_ON): the locked note, the box editable, the rest read-only', () => {
+  it('the build’s panel (OPTIONS_PANEL_ON, KIND_RULES_ON on in 0.16.0): the locked note, a summary, the box; nothing disabled', () => {
     const a = art();
     for (const g of GROUP_ORDER) setFoldOpen(a.id, g, true);
     Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
     const html = renderToStaticMarkup(createElement(ObjectPanel, { o: a, readOnly: false }));
+    expect(html).toContain('data-locked-panel');
+    expect(text(html)).toContain('From PowerPoint (not editable)');
+    expect(html).toContain('data-locked-summary');
+    expect(html).not.toMatch(/disabled=""/);
+    expect([...html.matchAll(/<input/g)].length).toBe(4);
+  });
+
+  it('the options panel with KIND_RULES_ON off (injected): the locked note, the box editable, the rest read-only', () => {
+    const a = art();
+    for (const g of GROUP_ORDER) setFoldOpen(a.id, g, true);
+    Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
+    const html = renderToStaticMarkup(
+      createElement(
+        EditorToolsContext.Provider,
+        { value: toolsOf({ options: { panel: true, kindRules: false } }) },
+        createElement(ObjectPanel, { o: a, readOnly: false }),
+      ),
+    );
     expect(html).toContain('data-options-panel');
     expect(text(html)).toContain('From PowerPoint (not editable)');
     const box = html.slice(html.indexOf('data-ed-section="box"'));

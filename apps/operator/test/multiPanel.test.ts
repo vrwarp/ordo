@@ -50,7 +50,8 @@ const ON = toolsOf({
   effects: true,
   options: { multiPanel: true, sliders: true },
 });
-const OFF = toolsOf({ insert: true, shapes: true, effects: true });
+// MULTI_PANEL_ON off, injected (0.16.0 ships it on).
+const OFF = toolsOf({ insert: true, shapes: true, effects: true, options: { multiPanel: false } });
 const obj = (id: string) =>
   useEditor.getState().draft!.sections[0]!.slides[0]!.objects.find((o) => o.id === id)!;
 const panel = (tools = ON) =>

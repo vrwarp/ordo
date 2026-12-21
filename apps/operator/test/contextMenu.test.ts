@@ -272,6 +272,8 @@ describe('Editor context menu builders', () => {
       effects: true,
       charts: true,
       progressChartOnly: false,
+      // ed1 TEXT_EFFECTS_MENU_ON off (injected; 0.16.0 ships it on and WordArt leaves Insert, pinned below).
+      options: { textEffectsMenu: false },
     });
     const entries = buildCanvasContextMenu(
       makeCanvasArgs({
@@ -299,6 +301,12 @@ describe('Editor context menu builders', () => {
     for (const item of sub.items) if (item.kind === undefined || item.kind === 'item') item.onSelect();
     expect(acted).toEqual(insertEntries(tools).map((k) => k.id));
     expect(added).toEqual([]);
+    // The build's (TEXT_EFFECTS_MENU_ON on in 0.16.0): the same registry without WordArt (it is in the text bar's
+    // Effects menu).
+    const built = toolsOf({ ...tools, options: undefined });
+    expect(insertEntries(built).map((k) => k.paletteTitle.replace(/^Insert: /, ''))).toEqual(
+      labels(sub.items).filter((l) => l !== 'WordArt…'),
+    );
   });
 
   it("with the Insert surface off, the empty-canvas Insert submenu is 0.14.0's", () => {

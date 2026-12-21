@@ -21,16 +21,18 @@ describe('editor options switches (ed1)', () => {
       EDIT_LAYER_ON: O.EDIT_LAYER_ON,
       EDITOR_CSS_LAZY_ON: O.EDITOR_CSS_LAZY_ON,
     }).toEqual({
-      SLIDER_FIELDS_ON: false,
+      // 0.16.0 (owner 2026-12-21T08:40Z: the track-recommended flips on).
+      SLIDER_FIELDS_ON: true,
       // 0.16.0 (owner 2026-12-21): the options panel, after the six Look cuts, and Reset to theme with it.
       OPTIONS_PANEL_ON: true,
-      SHADOW_ANGLE_ON: false,
+      SHADOW_ANGLE_ON: true,
       THEME_RESET_ON: true,
-      MULTI_PANEL_ON: false,
-      KIND_RULES_ON: false,
-      EDITOR_FIXES_ON: false,
-      TEXT_EFFECTS_MENU_ON: false,
-      PAINT_TABS_ON: false,
+      MULTI_PANEL_ON: true,
+      KIND_RULES_ON: true,
+      EDITOR_FIXES_ON: true,
+      TEXT_EFFECTS_MENU_ON: true,
+      PAINT_TABS_ON: true,
+      // Off: the close-016 slider trace (owner rule: on only if the slider is no worse than off).
       EDIT_LAYER_ON: false,
       EDITOR_CSS_LAZY_ON: false,
     });
@@ -40,10 +42,9 @@ describe('editor options switches (ed1)', () => {
     const t = toolsOf({ options: { panel: true } });
     expect(t.options?.panel).toBe(true);
     expect(t.options?.sliders).toBe(O.SLIDER_FIELDS_ON);
-    // The build's: the options panel and Reset to theme on (0.16.0), the others still off here.
+    // The build's (0.16.0): every switch on but the edit layer and the CSS build switch.
     expect(toolsOf().options).toEqual(O.optionsOf());
-    expect(toolsOf().options?.panel).toBe(true);
-    expect(toolsOf().options?.themeReset).toBe(true);
+    expect(toolsOf().options).toEqual({ ...O.ALL_OPTIONS_ON, editLayer: false, cssLazy: false });
     // Every switch off, injected: each reader's `options?.x` is false, as 0.15.0 (ObjectPanel/objectBars digests).
     expect(toolsOf({ options: O.ALL_OPTIONS_OFF }).options).toEqual(O.ALL_OPTIONS_OFF);
     expect(Object.values(O.optionsOf(O.ALL_OPTIONS_OFF)).some(Boolean)).toBe(false);

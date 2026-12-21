@@ -825,7 +825,7 @@ All off in 0.16.0 (each flip is decided at release close); off, the operator is 
 
 Each item of the editor-options and editor-speed track has its own compile-time switch, read as an injected default
 (`toolsOf(...).options`, `useEditorOptions()`) and tested both ways; a test never edits one. With every switch below
-off the editor behaves as 0.15.0 (`toolsOf()` is 0.15.0's value exactly; the characterisation digests of
+off the editor behaves as 0.15.0 (`toolsOf({ options: ALL_OPTIONS_OFF })` is 0.15.0's value exactly; the characterisation digests of
 `test/ObjectPanel.test.ts` and `test/objectBars.test.ts` stay green). An end-to-end spec turns them on for its own
 window with `?edopts=all` (or a comma list of names) on the operator page (`windowOptions`); `-name` in the list turns
 that switch off for the window (the off path of a switch shipped on, e.g. `?edopts=-editLayer`); no real window passes
@@ -833,21 +833,23 @@ it. `EDITOR_CSS_LAZY_ON` is a build switch (vite.config.ts; `ORDO_EDITOR_CSS_LAZ
 
 | switch                 | where                                      | item   | value   | off (0.15.0)                                                        |
 | ---------------------- | ------------------------------------------ | ------ | ------- | ------------------------------------------------------------------- |
-| `SLIDER_FIELDS_ON`     | operator `views/editor/editorOptions.ts`   | EO-1   | **off** | number fields for rotation, opacity, corner radius, stroke width    |
-| `OPTIONS_PANEL_ON`     | operator `views/editor/editorOptions.ts`   | EO-2   | **off** | the 0.15.0 section list                                             |
-| `SHADOW_ANGLE_ON`      | operator `views/editor/editorOptions.ts`   | EO-3   | **off** | four direction chips                                                |
-| `THEME_RESET_ON`       | operator `views/editor/editorOptions.ts`   | EO-4   | **off** | slide-level Reset to theme only                                     |
-| `MULTI_PANEL_ON`       | operator `views/editor/editorOptions.ts`   | EO-5   | **off** | the selection box view only                                         |
-| `KIND_RULES_ON`        | operator `views/editor/editorOptions.ts`   | EO-6   | **off** | rotation on tables, glow/soft edge on lines, disabled locked fields |
-| `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts`   | EO-7   | **off** | clipped alpha field, cut tile label, no per-selection spacing/lang  |
-| `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts`   | EO-8   | **off** | separate Bend and contrast menus; WordArt in Insert                 |
-| `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`   | EO-9   | **off** | paint pills as 0.15.0                                               |
+| `SLIDER_FIELDS_ON`     | operator `views/editor/editorOptions.ts`   | EO-1   | on      | number fields for rotation, opacity, corner radius, stroke width    |
+| `OPTIONS_PANEL_ON`     | operator `views/editor/editorOptions.ts`   | EO-2   | on      | the 0.15.0 section list                                             |
+| `SHADOW_ANGLE_ON`      | operator `views/editor/editorOptions.ts`   | EO-3   | on      | four direction chips                                                |
+| `THEME_RESET_ON`       | operator `views/editor/editorOptions.ts`   | EO-4   | on      | slide-level Reset to theme only                                     |
+| `MULTI_PANEL_ON`       | operator `views/editor/editorOptions.ts`   | EO-5   | on      | the selection box view only                                         |
+| `KIND_RULES_ON`        | operator `views/editor/editorOptions.ts`   | EO-6   | on      | rotation on tables, glow/soft edge on lines, disabled locked fields |
+| `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts`   | EO-7   | on      | clipped alpha field, cut tile label, no per-selection spacing/lang  |
+| `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts`   | EO-8   | on      | separate Bend and contrast menus; WordArt in Insert                 |
+| `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`   | EO-9   | on      | paint pills as 0.15.0                                               |
 | `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1/2 | **off** | every edit redraws the whole objects layer                          |
 | `EDITOR_CSS_LAZY_ON`   | operator `views/editor/editorCssSwitch.ts` | EP-3   | **off** | editor-tools CSS in the entry CSS (right after styles.css)          |
 | `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`               | EP-4   | **off** | scratch canvases dropped without `width = 0`                        |
 
-The values are the breadth draft's (every switch off); each flips only after its acceptance check, in a commit of its
-own.
+0.16.0 ships EO-1 to EO-9 on (owner 2026-12-21: `OPTIONS_PANEL_ON` and `THEME_RESET_ON` after the six Look cuts, the
+others as the track recommended); `EDIT_LAYER_ON` stays off (the close-016 slider trace: a slider's first change and
+settle are slower with it on, and grid typing gains nothing measured per frame), as do `EDITOR_CSS_LAZY_ON` and, until
+its own flip, `RELEASE_CANVASES_ON`. Each flipped in a commit of its own; `?edopts=-name` is a window's off path.
 
 ### Shapes, lines and the progress bar (0.15.0, track S)
 

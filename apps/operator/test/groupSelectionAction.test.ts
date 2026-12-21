@@ -86,6 +86,10 @@ describe('Group in the multi-selection panel (ed1 EO-5 x ed2 ES2)', () => {
     expect(panel(toolsOf({ groupCmd: false, options: { multiPanel: true } }))).not.toContain(
       'data-sel-action',
     );
-    expect(panel(toolsOf({ groupCmd: true }))).not.toContain('data-sel-action');
+    expect(panel(toolsOf({ groupCmd: true, options: { multiPanel: false } }))).not.toContain(
+      'data-sel-action',
+    );
+    // The build's (0.16.0: MULTI_PANEL_ON on) with GROUP_CMD_ON: the action shows.
+    expect(panel(toolsOf({ groupCmd: true }))).toContain('data-sel-action');
   });
 });

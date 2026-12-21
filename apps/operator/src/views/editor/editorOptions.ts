@@ -6,7 +6,8 @@ import { createContext, useContext } from 'react';
  * both ways; a test never edits one. With every one off (`ALL_OPTIONS_OFF` injected) the editor is 0.15.0 (pinned
  * by the characterisation digests in `test/ObjectPanel.test.ts`, `test/objectBars.test.ts`,
  * `test/insertSurfaceOff.test.ts`). 0.16.0 ships `OPTIONS_PANEL_ON` and `THEME_RESET_ON` on (owner 2026-12-21,
- * after the six Look cuts); the others are still off here.
+ * after the six Look cuts) and EO-1, EO-3 and EO-5..EO-9 on (owner 2026-12-21T08:40Z, the track's recommendation);
+ * `EDIT_LAYER_ON` (EP-1/2) and `EDITOR_CSS_LAZY_ON` (EP-3) stay off. `?edopts=-name` is a window's off path.
  *
  * | switch                 | item    | off (0.15.0)                                                              |
  * |------------------------|---------|---------------------------------------------------------------------------|
@@ -24,15 +25,15 @@ import { createContext, useContext } from 'react';
  *
  * `RELEASE_CANVASES_ON` (EP-4) lives in the renderer (`packages/renderer/src/canvas-release.ts`).
  */
-export const SLIDER_FIELDS_ON = false;
+export const SLIDER_FIELDS_ON = true;
 export const OPTIONS_PANEL_ON = true;
-export const SHADOW_ANGLE_ON = false;
+export const SHADOW_ANGLE_ON = true;
 export const THEME_RESET_ON = true;
-export const MULTI_PANEL_ON = false;
-export const KIND_RULES_ON = false;
-export const EDITOR_FIXES_ON = false;
-export const TEXT_EFFECTS_MENU_ON = false;
-export const PAINT_TABS_ON = false;
+export const MULTI_PANEL_ON = true;
+export const KIND_RULES_ON = true;
+export const EDITOR_FIXES_ON = true;
+export const TEXT_EFFECTS_MENU_ON = true;
+export const PAINT_TABS_ON = true;
 // close-016: kept off. With every JS entry timed (microtasks and scheduler tasks too, not only rAF callbacks), a
 // slider burst's first change and its settle each remount the objects above the edited one to move them between
 // layers (40-107 ms and 16-38 ms on the measurement slide, against 15-48 and at most 16 off), and grid typing at one
