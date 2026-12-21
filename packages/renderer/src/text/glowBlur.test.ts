@@ -7,8 +7,11 @@ import {
   castReducedGlow,
   coverOf,
   GLOW_REDUCED,
+  glowLayoutBase,
+  glowLayoutKey,
   glowReducedBlur,
   glowReduction,
+  placeGlowLayout,
   setGlowReducedBlur,
 } from './glowBlur.ts';
 import * as paint from './paint.ts';
@@ -68,7 +71,8 @@ describe('the reduced glow blur (GLOW_REDUCED_BLUR_ON)', () => {
       for (const r of coverOf(rs)) {
         expect(r.x1).toBeGreaterThan(r.x0);
         expect(r.y1).toBeGreaterThan(r.y0);
-        for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x < r.x1; x++) got[y * 100 + x] = got[y * 100 + x]! + 1;
+        for (let y = r.y0; y < r.y1; y++)
+          for (let x = r.x0; x < r.x1; x++) got[y * 100 + x] = got[y * 100 + x]! + 1;
       }
       expect(Math.max(...got)).toBeLessThanOrEqual(1);
       expect([...got]).toEqual([...want]);
@@ -80,6 +84,91 @@ describe('the reduced glow blur (GLOW_REDUCED_BLUR_ON)', () => {
         { x0: 8, y0: 0, x1: 20, y1: 10 },
       ]),
     ).toEqual([{ x0: 0, y0: 0, x1: 20, y1: 10 }]);
+  });
+
+  it("keys a cast's layout by the transform without its translation (a pan or a move reuses it)", () => {
+    const t = (a: number, d: number, e: number, f: number) => ({ a, b: 0, c: 0, d, e, f });
+    const k0 = glowLayoutKey(t(2, 2, 0, 0), 20, 2);
+    for (const [e, f] of [
+      [1, 0],
+      [0.37, 12.5],
+      [-1234.25, 77.75],
+    ])
+      expect(glowLayoutKey(t(2, 2, e, f), 20, 2), `${e} ${f}`).toBe(k0);
+    expect(glowLayoutKey(t(2.5, 2, 0, 0), 20, 2)).not.toBe(k0);
+    expect(glowLayoutKey({ a: 2, b: 0.1, c: 0, d: 2, e: 0, f: 0 }, 20, 2)).not.toBe(k0);
+    expect(glowLayoutKey(t(2, 2, 0, 0), 24, 2)).not.toBe(k0);
+    expect(glowLayoutKey(t(2, 2, 0, 0), 64, 4)).not.toBe(k0);
+  });
+
+  it('a layout found once, placed under any translation, covers every shadow on the canvas, inside it', () => {
+    let seed = 11;
+    const rnd = (n: number) => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return (seed % (n * 1000)) / 1000;
+    };
+    const W = 400;
+    const H = 300;
+    for (let round = 0; round < 200; round++) {
+      const blur = 20 + rnd(60);
+      const k = blur >= 64 ? 4 : 2;
+      const reach = Math.ceil(1.5 * blur) + 1;
+      // The calls' rects at no translation (as the bounds pass finds them), some partly negative.
+      const parts: Bounds[] = [];
+      for (let i = 0; i < 1 + Math.floor(rnd(8)); i++) {
+        const x0 = rnd(300) - 100;
+        const y0 = rnd(200) - 60;
+        parts.push({ x0, y0, x1: x0 + 1 + rnd(120), y1: y0 + 1 + rnd(60) });
+      }
+      const base = glowLayoutBase(parts, blur, k);
+      expect(base).not.toBeNull();
+      const e = rnd(500) - 150;
+      const f = rnd(400) - 120;
+      const l = placeGlowLayout(base!, e, f, { width: W, height: H });
+      // What the shadows reach on the canvas, translated: each rect grown by the reach, cut to the canvas.
+      const want = new Uint8Array(W * H);
+      for (const p of parts) {
+        const x0 = Math.max(0, Math.floor(p.x0 + e - reach));
+        const y0 = Math.max(0, Math.floor(p.y0 + f - reach));
+        const x1 = Math.min(W, Math.ceil(p.x1 + e + reach));
+        const y1 = Math.min(H, Math.ceil(p.y1 + f + reach));
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) want[y * W + x] = 1;
+      }
+      if (!want.some(Boolean)) {
+        expect(l).toBeNull();
+        continue;
+      }
+      expect(l).not.toBeNull();
+      const got = new Uint8Array(W * H);
+      for (const r of l!.cover) {
+        expect(r.x0).toBeGreaterThanOrEqual(0);
+        expect(r.y0).toBeGreaterThanOrEqual(0);
+        expect(r.x1).toBeLessThanOrEqual(W);
+        expect(r.y1).toBeLessThanOrEqual(H);
+        // Each rect on the reduced grid of the scratch, inside the scratch (a reduced px of margin round).
+        expect((r.x0 - l!.ox) % k).toBe(0);
+        expect((r.y0 - l!.oy) % k).toBe(0);
+        expect(r.x0 - l!.ox).toBeGreaterThanOrEqual(k);
+        expect((r.x1 - l!.ox) / k).toBeLessThanOrEqual(l!.w - 1);
+        expect((r.y1 - l!.oy) / k).toBeLessThanOrEqual(l!.h - 1);
+        for (let y = r.y0; y < r.y1; y++)
+          for (let x = r.x0; x < r.x1; x++) got[y * W + x] = got[y * W + x]! + 1;
+      }
+      expect(Math.max(...got)).toBeLessThanOrEqual(1);
+      for (let i = 0; i < W * H; i++)
+        if (want[i] && !got[i]) throw new Error(`round ${round}: px ${i} not covered`);
+      // Under a whole-px translation off the canvas edges, the placement is the same one moved.
+      if (l!.cover.every((r) => r.x0 > 0 && r.y0 > 0 && r.x1 < W && r.y1 < H)) {
+        const m = placeGlowLayout(base!, e + 3, f - 2, { width: W + 10, height: H + 10 })!;
+        expect(m.ox - l!.ox).toBe(3);
+        expect(m.oy - l!.oy).toBe(-2);
+        expect([m.w, m.h]).toEqual([l!.w, l!.h]);
+        expect(m.cover).toEqual(
+          l!.cover.map((r) => ({ x0: r.x0 + 3, y0: r.y0 - 2, x1: r.x1 + 3, y1: r.y1 - 2 })),
+        );
+      }
+    }
+    expect(glowLayoutBase([], 20, 2)).toBeNull();
   });
 
   it('draws nothing reduced on a context that is not a real canvas (node, a recorder): the caller draws as before', () => {
