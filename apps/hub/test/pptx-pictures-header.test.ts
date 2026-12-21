@@ -3,7 +3,7 @@
  * (`SVG_BLIP_ON`) it reads a picture's header to tell an SVG from a raster, and hands that header on, so a raster
  * part costs no more opens of its file than `pictureFor` alone does.
  */
-import * as fsp from 'node:fs/promises';
+import type * as fsp from 'node:fs/promises';
 import { rmSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pictureFor, storePictures } from '../src/pptx/pictures.ts';

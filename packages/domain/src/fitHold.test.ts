@@ -112,7 +112,13 @@ describe('releaseFitHolds never gives the mark', () => {
 describe('a copy of an unedited box keeps the mark (PowerPoint keeps the stored scale on a duplicate)', () => {
   it('a duplicated slide (new slide and box ids, nothing edited) keeps it', () => {
     const prev = pres([other, held]);
-    const copy = { id: 's1-copy', objects: [{ ...other, id: 'r2' }, { ...held, id: 't2' }] } as unknown as Slide;
+    const copy = {
+      id: 's1-copy',
+      objects: [
+        { ...other, id: 'r2' },
+        { ...held, id: 't2' },
+      ],
+    } as unknown as Slide;
     const next = releaseFitHolds(prev, pres([other, held], [copy]));
     expect(objOf(next, 1, 1).style.fitHold).toBe(true);
     expect(objOf(next, 0, 1).style.fitHold).toBe(true);

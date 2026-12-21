@@ -129,7 +129,10 @@ describe('N6 switched off (svgBlip: false)', () => {
   // A blip whose own `r:embed` names the `.svg` part (no svgBlip extension; some generators write that) was baked
   // before N6 like any raster. Off, the emitter must bake it again: the switch it reads is the injected one.
   const directSvg = (id: number) =>
-    svgPic(id, ' r:embed="rId4"', 'rId4', '<a:grayscl/>').replace(/<a:ext uri="\{96DAC541[^]*?<\/a:ext>/, '');
+    svgPic(id, ' r:embed="rId4"', 'rId4', '<a:grayscl/>').replace(
+      /<a:ext uri="\{96DAC541[\s\S]*?<\/a:ext>/,
+      '',
+    );
   const baked = (r: { media: readonly { bake?: unknown }[] }) => r.media.some((m) => m.bake);
 
   it('bakes a picture whose r:embed names an SVG, as 0.15.0 (parse and emit told the switch is off)', () => {
