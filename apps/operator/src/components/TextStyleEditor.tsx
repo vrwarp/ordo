@@ -2,6 +2,7 @@ import { canRefit, type TextStyle } from '@ordo/domain';
 import { type ReactNode, useContext } from 'react';
 import { AlignIcon, VAlignIcon } from './AlignIcons.tsx';
 import { ColorField } from './ColorField.tsx';
+import { heldAtStoredFit } from './fitHeld.ts';
 import { Check, Field, NumberField, Select } from './fields.tsx';
 import { FontPicker } from './FontPicker.tsx';
 import { fontFamilies } from '../services/fonts.ts';
@@ -574,7 +575,7 @@ export function TextStyleEditor(props: {
                   <span className="muted small">
                     {s.fitScale
                       ? `Shrunk to ${Math.round(s.fitScale.font * 100)} %, kept while the text fits. Re-fit sizes it again from full size.`
-                      : canRefit(s)
+                      : canRefit(s) && heldAtStoredFit(s)
                         ? 'Drawn at full size, as PowerPoint draws the file. Re-fit sizes it to the box.'
                         : 'Shrunk as far as the text needs.'}
                   </span>

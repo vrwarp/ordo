@@ -1045,7 +1045,7 @@ export function drawnPart(
     tableVert?: boolean;
     /** 0.16.0 N4: whether a `fitHold` box is drawn at its stored scale (default `STORED_FIT_HOLD_ON`). */
     fitHold?: boolean;
-    /** Owner answer "Keep stored scale": a `fitHold` box keeps its scale on a substituted face (`FIT_HOLD_SUBSTITUTES_ON`). */
+    /** Owner answer "Keep stored scale": a `fitHold` box keeps its scale on a substituted face (`FIT_HOLD_SUBSTITUTES_ON`, off). */
     fitHoldSubstitutes?: boolean;
     /** 0.16.0 N8: whether text overflows from the anchor of a box narrower than its insets (`INSET_ANCHOR_ON`). */
     insetAnchor?: boolean;
@@ -1109,7 +1109,8 @@ export function drawnPart(
       const held = fitHold && heldFit(o);
       if (held) out.fitHold = 1;
       // Owner answer "Keep stored scale": a held box keeps its stored scale on a substituted face too. Whether its face
-      // is substituted is the drawer's to know (`metricMatch`), so every held box keys anew; off, the keys of before.
+      // is substituted is the drawer's to know (`metricMatch`), so every held box keys anew; off (0.16.0's default,
+      // owner answer "Turn it off"), the keys of before.
       if (held && fitHoldFace) out.fitHoldFace = 1;
       if (insetAnchor && insetOverflow(o)) out.insetAnchor = 1;
       if (fitFloor && !held && shrinkText(o)) out.fitFloor = 1;
@@ -1188,7 +1189,7 @@ export type PictureInputs = {
   tableVert?: boolean;
   /** 0.16.0 N4: a `fitHold` box at its stored scale (default `STORED_FIT_HOLD_ON`; `drawnPart`). Tests only. */
   fitHold?: boolean;
-  /** Owner answer "Keep stored scale": a `fitHold` box's scale on any face (`FIT_HOLD_SUBSTITUTES_ON`). Tests only. */
+  /** Owner answer "Keep stored scale": a `fitHold` box's scale on any face (`FIT_HOLD_SUBSTITUTES_ON`, off). Tests only. */
   fitHoldSubstitutes?: boolean;
   /** 0.16.0 N8: overflow from the anchor of a box narrower than its insets (`INSET_ANCHOR_ON`). Tests only. */
   insetAnchor?: boolean;

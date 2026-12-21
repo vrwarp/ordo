@@ -13,6 +13,7 @@ import {
   type Measurer,
   measurerFor,
 } from '@ordo/renderer';
+import { heldAtStoredFit } from '../../components/fitHeld.ts';
 
 /*
  * The overflow test of the editor (M4 item C; design/27 §11 item 4): whether a text box's text does not fit
@@ -103,12 +104,13 @@ export function overflowingText(objects: readonly SlideObject[], probe?: FitProb
 /**
  * The Object panel's note for a text box whose text does not fit (design/27 §11 item 4), or undefined
  * when it fits. A shrink-to-fit box that still overflows has shrunk as far as the engine shrinks, but an
- * unedited imported box (`fitHold`) is drawn at the size PowerPoint stored: with `REFIT_HELD_ON` the note
- * offers 'Re-fit text' for it (`canRefit`).
+ * unedited imported box drawn at the size PowerPoint stored (`heldAtStoredFit`) was not shrunk by ordo: with
+ * `REFIT_HELD_ON` the note offers 'Re-fit text' for it (`canRefit`). A marked box the engine fitted again (its face
+ * a stand-in while `FIT_HOLD_SUBSTITUTES_ON` is off) has the shrunk box's note.
  */
 export function fitMessage(o: TextObject, probe?: FitProbe, refitHeld = REFIT_HELD_ON): string | undefined {
   if (!textOverflows(o, probe)) return undefined;
-  if (refitHeld && o.style.autofit === 'shrink' && o.style.fitHold === true)
+  if (refitHeld && heldAtStoredFit(o.style, probe?.env ?? currentFontEnv()))
     return 'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.';
   return o.style.autofit === 'shrink'
     ? 'Text does not fit, even shrunk: enlarge the box or shorten the text.'

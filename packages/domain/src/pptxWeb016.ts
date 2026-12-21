@@ -62,16 +62,25 @@ export const SVG_BLIP_ON = true;
 export const STORED_FIT_HOLD_ON = true;
 
 /**
- * N4 follow-up (check F5, owner answer "Keep stored scale"): a `fitHold` box is drawn at its stored scale whatever face
- * draws it, its own, a metric clone or a substitute (`@ordo/renderer` `text/rich.ts` `storedFitHolds`); only an edit
- * (which drops the mark) fits it again. Before, a marked box whose family had no metric match (`FontEnv.metricMatch`
- * false) was fitted again from full size as LibreOffice fits it, the mark and the scale left out. An unmarked box with a
- * stored scale (imported before N4, or edited) keeps that re-fit: it is §6 step 10's own rule, not this decision. The
- * drawer alone knows which faces it has, so the picture key adds `fitHoldFace: 1` to every marked text while this and
- * `STORED_FIT_HOLD_ON` are on (`prerender.ts` `drawnPart`, hub `sigMarks`). Off: the re-fit on a substituted face as
- * before, keys and pixels unchanged. No effect while `STORED_FIT_HOLD_ON` is off.
+ * N4 follow-up (check F5, owner answer "Keep stored scale"; ships off in 0.16.0, see below). On, a `fitHold` box is
+ * drawn at its stored scale whatever face draws it, its own, a metric clone or a substitute (`@ordo/renderer`
+ * `text/rich.ts` `storedFitHolds`); only an edit (which drops the mark) fits it again. Before, a marked box whose
+ * family had no metric match (`FontEnv.metricMatch` false) was fitted again from full size as LibreOffice fits it, the
+ * mark and the scale left out. An unmarked box with a stored scale (imported before N4, or edited) keeps that re-fit:
+ * it is §6 step 10's own rule, not this decision. The drawer alone knows which faces it has, so the picture key adds
+ * `fitHoldFace: 1` to every marked text while this and `STORED_FIT_HOLD_ON` are on (`prerender.ts` `drawnPart`, hub
+ * `sigMarks`). Off: the re-fit on a substituted face as before, keys and pixels unchanged. No effect while
+ * `STORED_FIT_HOLD_ON` is off.
+ *
+ * Ships OFF in 0.16.0 (owner answer "Turn it off"): re-scored against PowerPoint for the web (pptweb, native engine),
+ * it moved 71 slides by more than 0.01 (48 down, 23 up), and 42 of them showed new overflow or collisions, the stand-in
+ * faces being wider than the faces PowerPoint fitted with; the kept mean (blur) went from 0.8835 to 0.8816. Off, a
+ * marked box drawn with a stand-in is fitted again from full size as at 0bd4be3b, and its key, pixels and hub sig are
+ * those of 0bd4be3b (the hub sig carries the switch only while on, as `TABLE_VERT_ON`). The code, the switch and its
+ * tests stay for a later release: turning it on needs the boxes' real faces (fonts uploaded), so the stored scale is
+ * drawn with the widths it was computed with.
  */
-export const FIT_HOLD_SUBSTITUTES_ON = true;
+export const FIT_HOLD_SUBSTITUTES_ON = false;
 
 /**
  * Owner answer "Keep stored scale", review: 'Re-fit text' is the edit that fits an imported box again, so it is offered

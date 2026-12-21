@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LYRIC_STYLE } from './defaults.ts';
+import { FIT_HOLD_SUBSTITUTES_ON } from './pptxWeb016.ts';
 import { drawnPart, type PictureInputs, pictureSource, prerenderKey } from './prerender.ts';
 import type { Slide, TextObject, TextStyle } from './schemas.ts';
 
@@ -46,20 +47,29 @@ describe('the picture key and the 0.16.0 fit switches (N4, N8, fit floor)', () =
   it('a held box keys anew with N4 on, and carries no floor mark (its stored scale is drawn)', () => {
     const s = slide(held);
     expect(key(s, { ...OFF, fitHold: true })).not.toBe(key(s, OFF));
-    expect(marks(s, {})).toEqual(['fitHold', 'fitHoldFace']);
+    expect(marks(s, { fitHoldSubstitutes: true })).toEqual(['fitHold', 'fitHoldFace']);
     expect(marks(s, OFF)).toEqual([]);
+  });
+
+  it('owner answer "Turn it off": FIT_HOLD_SUBSTITUTES_ON ships off, so a held box keys as at 0bd4be3b', () => {
+    expect(FIT_HOLD_SUBSTITUTES_ON).toBe(false);
+    const s = slide(held);
+    expect(marks(s, {})).toEqual(['fitHold']);
+    expect(drawnPart(s, []).objects[0]).toEqual(drawnPart(s, [], { fitHoldSubstitutes: false }).objects[0]);
+    expect(key(s, {})).toBe(key(s, { fitHoldSubstitutes: false }));
+    expect(key(s, {})).not.toBe(key(s, { fitHoldSubstitutes: true }));
   });
 
   it('owner answer "Keep stored scale": a held box keys anew while its stored scale holds on any face', () => {
     const s = slide(held);
     // The drawer alone knows whether the box's face is substituted, so every held box is keyed anew.
-    expect(key(s, {})).not.toBe(key(s, { fitHoldSubstitutes: false }));
+    expect(key(s, { fitHoldSubstitutes: true })).not.toBe(key(s, { fitHoldSubstitutes: false }));
     expect(marks(s, { fitHoldSubstitutes: false })).toEqual(['fitHold']);
     // N4 off ignores the mark, so this switch draws nothing otherwise and keys nothing.
     expect(marks(s, { fitHold: false })).toEqual([]);
     expect(key(s, { fitHold: false })).toBe(key(s, { fitHold: false, fitHoldSubstitutes: false }));
     // Switch off: the drawn part and the key are the ones of before it.
-    const { fitHoldFace: _f, ...rest } = drawnPart(s, []).objects[0]!;
+    const { fitHoldFace: _f, ...rest } = drawnPart(s, [], { fitHoldSubstitutes: true }).objects[0]!;
     expect(rest).toEqual(drawnPart(s, [], { fitHoldSubstitutes: false }).objects[0]);
     expect(drawnPart(s, [], { fitHoldSubstitutes: false }).objects[0]).toEqual({
       ...drawnPart(s, [], { fitHold: false }).objects[0],
@@ -69,7 +79,7 @@ describe('the picture key and the 0.16.0 fit switches (N4, N8, fit floor)', () =
     const old = slide(
       text({ autofit: 'shrink', lineModel: 'office', fitScale: { font: 0.8, spacing: 0.9 } }),
     );
-    expect(key(old, {})).toBe(key(old, { fitHoldSubstitutes: false }));
+    expect(key(old, { fitHoldSubstitutes: true })).toBe(key(old, { fitHoldSubstitutes: false }));
   });
 
   it('a box fitted by ordo with proportional spacing keys anew with the floor on', () => {
@@ -113,7 +123,7 @@ describe('the picture key and the 0.16.0 fit switches (N4, N8, fit floor)', () =
         fitFloor: _c,
         fitHoldFace: _d,
         ...rest
-      } = drawnPart(s, []).objects[0]!;
+      } = drawnPart(s, [], { fitHoldSubstitutes: true }).objects[0]!;
       expect(rest).toEqual(drawnPart(s, [], OFF).objects[0]);
     }
   });

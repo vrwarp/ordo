@@ -14,7 +14,8 @@ import {
   type TextStyle,
   type Theme,
 } from '@ordo/domain';
-import { LEGACY_FONT_ENV } from '@ordo/renderer';
+import { currentFontEnv, FontResolver, installFontEnv, LEGACY_FONT_ENV } from '@ordo/renderer';
+import { setFitSwitches } from '@ordo/renderer/text/fitSwitches.ts';
 import { recordingCtx, testMeasurer } from '@ordo/renderer/text/test-util.ts';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -189,6 +190,36 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
     expect(fitMessage(held, probe, false)).toBe(
       'Text does not fit, even shrunk: enlarge the box or shorten the text.',
     );
+  });
+
+  it('owner answer "Turn it off": a held box drawn with a stand-in is fitted by ordo, and its note says so', () => {
+    // FIT_HOLD_SUBSTITUTES_ON off: on a screen without the box's own face the mark does not hold, so the box is
+    // shrunk as far as the engine shrinks; with its own face it is drawn at the size PowerPoint stored.
+    const held = () =>
+      text({
+        text: long.repeat(6),
+        runs: [],
+        box: { ...box, h: 20 },
+        style: style({ autofit: 'shrink', fitHold: true, fontFamily: 'Aptos' }),
+      });
+    const standIn = new FontResolver();
+    expect(fitMessage(held(), { ...probe, env: standIn })).toBe(
+      'Text does not fit, even shrunk: enlarge the box or shorten the text.',
+    );
+    const own = new FontResolver();
+    own.loaded({ family: 'Aptos', internal: 'o000aaaa' });
+    expect(fitMessage(held(), { ...probe, env: own })).toBe(
+      'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+    );
+    // Injected on ("Keep stored scale"): the stand-in keeps the stored size too.
+    const restore = setFitSwitches({ fitHoldSubstitutes: true });
+    try {
+      expect(fitMessage(held(), { ...probe, env: standIn })).toBe(
+        'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+      );
+    } finally {
+      restore();
+    }
   });
 
   it('only text objects are tested', () => {
@@ -805,6 +836,34 @@ describe('TextStyleEditor: the text box options', () => {
     expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
     expect(plain(h)).toContain('Drawn at full size, as PowerPoint draws the file.');
     expect(plain(h)).not.toContain('Shrunk as far as the text needs.');
+  });
+
+  it('owner answer "Turn it off": a held box drawn with a stand-in is shrunk as far as needed, Re-fit still offered', () => {
+    const held = { ...base, autofit: 'shrink' as const, fitHold: true, fontFamily: 'Aptos' };
+    const before = currentFontEnv();
+    const restore = () => installFontEnv(before);
+    try {
+      // The editor's fonts lack Aptos: with FIT_HOLD_SUBSTITUTES_ON off the box is fitted from full size.
+      installFontEnv(new FontResolver());
+      const h = html(
+        createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }),
+      );
+      expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
+      expect(plain(h)).toContain('Shrunk as far as the text needs.');
+      expect(plain(h)).not.toContain('Drawn at full size');
+      // Injected on ("Keep stored scale"): drawn at full size on the stand-in too.
+      const back = setFitSwitches({ fitHoldSubstitutes: true });
+      try {
+        const on = html(
+          createElement(TextStyleEditor, { value: { ...held }, onChange: noop, box: true, onRefit: noop }),
+        );
+        expect(plain(on)).toContain('Drawn at full size, as PowerPoint draws the file.');
+      } finally {
+        back();
+      }
+    } finally {
+      restore();
+    }
   });
 });
 
