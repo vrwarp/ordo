@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { findChromium } from '../../../tools/find-chromium.ts';
-import type { Fx1Result, Fx3Report } from './picture-fx016.page.test-util.ts';
+import type { Fx1Result } from './picture-fx016.page.test-util.ts';
 
 /*
  * 0.16.0 FX1 (`SHADOW_SKIP_OPAQUE_ON`, injected): a picture's shadow is not drawn under its own opaque pixels. A
@@ -67,19 +67,5 @@ describe.skipIf(!executablePath)('FX1: a picture’s shadow skipped under its op
       expect(by[n]!.skipsOn, n).toBe(0);
       expect(by[n]!.same, n).toBe(true);
     }
-  }, 120_000);
-});
-
-/*
- * 0.16.0 FX3 (`SOFT_EDGE_FAST_ON`, injected): a soft edge's size changed in the editor (a slider drag) draws and cuts the
- * picture once for the drag, not once per size; the frames are the same with the switch on and off.
- */
-describe.skipIf(!executablePath)('FX3: a soft edge resized draws its picture once', () => {
-  it('draws the same frames and cuts the picture once for three sizes', async () => {
-    const r = await page<Fx3Report>('__fx3');
-    console.log(`FX3 ${JSON.stringify(r)}`);
-    for (const x of r.results) expect(x.same, `size ${x.size}: ${x.differing} bytes differ`).toBe(true);
-    expect(r.drawsOff).toBe(3);
-    expect(r.drawsOn).toBe(1);
   }, 120_000);
 });

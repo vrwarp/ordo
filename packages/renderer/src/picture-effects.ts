@@ -12,7 +12,6 @@ import {
   type EffectSource,
   isOpaque,
   shadowSkipOn,
-  softEdgeFastOn,
 } from './effects.ts';
 import { geomPending } from './geom/stored.ts';
 import {
@@ -228,12 +227,6 @@ export function drawPictureEffected(
         );
       };
   const key = effectKey(img, w, h, fit, crop, shape, prepared, softEdge);
-  // FX3 (`SOFT_EDGE_FAST_ON`): what `draw` draws from the source (the cut picture, its inner shadow) without the soft
-  // edge or the shadow, so a soft edge of another size reuses it (`effects.ts` `body`).
-  const bodyKey =
-    !prepared && softEdge > 0 && softEdgeFastOn()
-      ? effectKey(img, w, h, fit, crop, { ...shape, shadow: undefined }, undefined, 0)
-      : undefined;
   const source = (extra: Partial<EffectSource>): EffectSource => ({
     transform: t,
     scale: device,
@@ -247,7 +240,6 @@ export function drawPictureEffected(
     isolated: !prepared,
     ...(softEdge > 0 ? { softEdge } : {}),
     ...(key !== undefined ? { key } : {}),
-    ...(bodyKey !== undefined ? { bodyKey: `${bodyKey}|cut` } : {}),
     ...extra,
   });
   if (reflection) {

@@ -4,7 +4,9 @@
  * it. All off gives 0.15.0 exactly. The judge-40 fixes (`GLOW_AROUND_OUTLINE_ON`, `EVEN_BENT_OUTLINE_ON`, below) are bug fixes and default on;
  * each can be turned off at build time if a venue sees a problem, and off draws 0.16.0's pixels before the fix.
  * 0.16.0 ships `WARP_SPACING_ON`, `WARP_BOX_ON` and `SHADOW_SKIP_OPAQUE_ON` on (owner 2026-12-21T08:40Z, the tracks'
- * recommendation); `SOFT_EDGE_FAST_ON` stays off.
+ * recommendation). FX3 (`SOFT_EDGE_FAST_ON`: a soft-edged picture kept its cut body so a soft edge of another size
+ * remade only the mask) was removed in 0.16.0 (no measured gain: the editor's update time is React and compositing,
+ * and it held an extra sprite of the picture in the effect cache).
  */
 
 /**
@@ -27,14 +29,6 @@ export const WARP_BOX_ON = true;
  * set by `picture-effects.ts` only while this is on). Pixels identical by construction, so no key bit.
  */
 export const SHADOW_SKIP_OPAQUE_ON = true;
-
-/**
- * FX3: a picture drawn from its source with a soft edge keeps its cut body (the picture laid out and cut to its shape,
- * its inner shadow included) under its own key and copies it 1:1 into the empty sprite, so a soft edge of another size
- * (a slider drag in the editor) remakes only the soft mask, not the picture (`@ordo/renderer` `effects.ts` `body`,
- * `EffectSource.bodyKey` set by `picture-effects.ts` only while this is on). Pixels identical.
- */
-export const SOFT_EDGE_FAST_ON = false;
 
 /**
  * Judge-40 theme B (a bug fix, default on): the glow of an outlined text surrounds the outlined letter, as PowerPoint

@@ -1,5 +1,5 @@
 import { type Glow, type Shadow, rgbaCss } from '@ordo/domain';
-import { SHADOW_SKIP_OPAQUE_ON, SOFT_EDGE_FAST_ON } from '@ordo/domain/fx016.ts';
+import { SHADOW_SKIP_OPAQUE_ON } from '@ordo/domain/fx016.ts';
 
 import type { Ctx2D } from './ctx.ts';
 import type { Bounds } from './geom/bounds.ts';
@@ -103,34 +103,6 @@ export interface EffectSource {
    * `picture-effects.ts` only while the switch is on.
    */
   readonly opaque?: Bounds;
-  /**
-   * 0.16.0 FX3 (`SOFT_EDGE_FAST_ON`): the cache key of what `draw` draws (an isolated picture cut to its mask) without
-   * its soft edge or layers, so a soft edge of another size reuses the cut body (`body`) and only its mask is made
-   * again. Set by `picture-effects.ts` only while the switch is on.
-   */
-  readonly bodyKey?: string;
-}
-
-let softFast = SOFT_EDGE_FAST_ON;
-let bodyDraws = 0;
-
-/** FX3: whether a soft-edged isolated draw reuses its cut body across soft edge sizes (default `SOFT_EDGE_FAST_ON`). */
-export function softEdgeFastOn(): boolean {
-  return softFast;
-}
-
-/** FX3: inject the switch (tests and benches); returns the undo. */
-export function useSoftEdgeFast(on: boolean): () => void {
-  const prev = softFast;
-  softFast = on;
-  return () => {
-    softFast = prev;
-  };
-}
-
-/** FX3: how many times a soft-edged isolated shape (a picture) was drawn and cut so far (tests). */
-export function softBodyDraws(): number {
-  return bodyDraws;
 }
 
 /** FX1: device px the opaque rect is inset by before the layers are clipped out of it (its anti-aliased edge). */
@@ -630,41 +602,12 @@ function body(
   maskKey?: string,
   pad = 0,
 ): boolean {
-  // FX3: a soft-edged isolated draw (a picture) keeps its cut body under `bodyKey`, the transform and the rect, and copies
-  // it 1:1 into an empty sprite: the same pixels as drawing it there, without drawing and cutting the picture again
-  // when only its soft edge's size changed.
-  const kept =
-    soft && src.isolated && src.bodyKey !== undefined
-      ? `${src.bodyKey}|${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f}|${r.X} ${r.Y} ${r.W} ${r.H}|body`
-      : undefined;
-  const drawBody = (into: OffscreenCanvasRenderingContext2D): boolean => {
-    if (kept !== undefined) {
-      let hit = cached(kept);
-      if (!hit) {
-        const a = sprite(r.W, r.H);
-        if (!a) return false;
-        a.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
-        src.draw(a);
-        bodyDraws++;
-        hit = { canvas: a.canvas, x: 0, y: 0, w: r.W, h: r.H, bytes: r.W * r.H * 4 };
-        remember(kept, hit);
-      }
-      into.save();
-      into.setTransform(1, 0, 0, 1, 0, 0);
-      into.drawImage(hit.canvas, 0, 0);
-      into.restore();
-      return true;
-    }
-    into.save();
-    into.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
-    src.draw(into);
-    into.restore();
-    if (soft && src.isolated) bodyDraws++;
-    return true;
-  };
   if ((!soft && !src.isolated) || !layered) {
     // Alone in the sprite: drawn and, soft-edged, cut in place (a copy of a 4K sprite costs about 17 ms cold).
-    if (!drawBody(c)) return false;
+    c.save();
+    c.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
+    src.draw(c);
+    c.restore();
     if (soft) {
       c.save();
       c.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
@@ -676,8 +619,9 @@ function body(
   // The soft edge multiplies what the sprite holds (and an isolated draw cuts it): drawn alone first, as the
   // sprite has layers in it.
   const alone = sprite(r.W, r.H);
-  if (!alone || !drawBody(alone)) return false;
+  if (!alone) return false;
   alone.setTransform(m.a, m.b, m.c, m.d, m.e - r.X, m.f - r.Y);
+  src.draw(alone);
   if (soft) softened(alone, src, m, s, r, maskKey, pad);
   c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);
