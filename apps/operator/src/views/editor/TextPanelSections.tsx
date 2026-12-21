@@ -1,4 +1,4 @@
-import type { SlideObject, TextStyle } from '@ordo/domain';
+import { canRefit, type SlideObject, type TextStyle } from '@ordo/domain';
 import { Check, Select } from '../../components/fields.tsx';
 import {
   FallbackFontField,
@@ -117,7 +117,7 @@ export function TextSpacingSection(ctx: ObjectSectionContext) {
           <button
             type="button"
             className="small"
-            disabled={ctx.readOnly || !s.fitScale}
+            disabled={ctx.readOnly || !canRefit(s)}
             onClick={() => refit(o.id)}
           >
             Re-fit text

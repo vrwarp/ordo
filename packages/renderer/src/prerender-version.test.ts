@@ -531,7 +531,14 @@ const RECORDED = {
   // only a text with a glow and an outline, which carries `glowBlur: 1` (no released build wrote it). Recorded on d/fx.
   // Merge of d/imp (N4, N8, fit floor) and d/fx (N7, chart look check, glow blur check) into d/integrate: no source
   // other than the two tracks' own; the drawing sources hold both sets of changes above. Recorded on d/integrate.
-  digest: '2ceeaebab43dd1293d2cf42d221272a332d14b515265ad371856d2b673c8ecd0',
+  // 0.16.0 N4 follow-up, owner answer "Keep stored scale" (pixels change, PRERENDER_VERSION unchanged: key, not version):
+  // text/rich.ts `storedFitHolds` holds the stored scale of a `fitHold` box whatever face draws it, a substituted one
+  // included, so such a box is drawn at PowerPoint's stored scale (else full size) instead of being fitted again from
+  // full size; an unmarked box keeps the metric rule. text/fitSwitches.ts injects FIT_HOLD_SUBSTITUTES_ON (`@ordo/domain`
+  // pptxWeb016.ts, on; off: the re-fit of before, pinned by text/fit-hold.test.ts). Only a text carrying `fitHold: 1`
+  // draws otherwise, and its drawn part carries `fitHoldFace: 1` while the switch is on (`@ordo/domain` `drawnPart`, hub
+  // `sigMarks`), so no picture drawn before is reused for it. Recorded on d/imp.
+  digest: 'af41485415bbf205ca1487fc2fb4256d9b2487a1b078b44e7e6fc65bf11d50c0',
 };
 
 /** The source without comments and layout. */

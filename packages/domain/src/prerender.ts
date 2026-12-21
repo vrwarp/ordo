@@ -19,7 +19,12 @@ import {
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
-import { FIT_LINE_FLOOR_ON, INSET_ANCHOR_ON, STORED_FIT_HOLD_ON } from './pptxWeb016.ts';
+import {
+  FIT_HOLD_SUBSTITUTES_ON,
+  FIT_LINE_FLOOR_ON,
+  INSET_ANCHOR_ON,
+  STORED_FIT_HOLD_ON,
+} from './pptxWeb016.ts';
 import {
   CHART_LOOK_ON,
   EVEN_BENT_OUTLINE_ON,
@@ -1040,6 +1045,8 @@ export function drawnPart(
     tableVert?: boolean;
     /** 0.16.0 N4: whether a `fitHold` box is drawn at its stored scale (default `STORED_FIT_HOLD_ON`). */
     fitHold?: boolean;
+    /** Owner answer "Keep stored scale": a `fitHold` box keeps its scale on a substituted face (`FIT_HOLD_SUBSTITUTES_ON`). */
+    fitHoldSubstitutes?: boolean;
     /** 0.16.0 N8: whether text overflows from the anchor of a box narrower than its insets (`INSET_ANCHOR_ON`). */
     insetAnchor?: boolean;
     /** 0.16.0 N4 note: whether ordo's fit keeps lines at or above single spacing (`FIT_LINE_FLOOR_ON`). */
@@ -1065,6 +1072,7 @@ export function drawnPart(
   const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = opts.tableVert ?? TABLE_VERT_ON;
   const fitHold = opts.fitHold ?? STORED_FIT_HOLD_ON;
+  const fitHoldFace = fitHold && (opts.fitHoldSubstitutes ?? FIT_HOLD_SUBSTITUTES_ON);
   const insetAnchor = opts.insetAnchor ?? INSET_ANCHOR_ON;
   const fitFloor = opts.fitFloor ?? FIT_LINE_FLOOR_ON;
   const chartLook = charts && (opts.chartLook ?? CHART_LOOK_ON);
@@ -1100,6 +1108,9 @@ export function drawnPart(
     if (o.type === 'text') {
       const held = fitHold && heldFit(o);
       if (held) out.fitHold = 1;
+      // Owner answer "Keep stored scale": a held box keeps its stored scale on a substituted face too. Whether its face
+      // is substituted is the drawer's to know (`metricMatch`), so every held box keys anew; off, the keys of before.
+      if (held && fitHoldFace) out.fitHoldFace = 1;
       if (insetAnchor && insetOverflow(o)) out.insetAnchor = 1;
       if (fitFloor && !held && shrinkText(o)) out.fitFloor = 1;
     }
@@ -1177,6 +1188,8 @@ export type PictureInputs = {
   tableVert?: boolean;
   /** 0.16.0 N4: a `fitHold` box at its stored scale (default `STORED_FIT_HOLD_ON`; `drawnPart`). Tests only. */
   fitHold?: boolean;
+  /** Owner answer "Keep stored scale": a `fitHold` box's scale on any face (`FIT_HOLD_SUBSTITUTES_ON`). Tests only. */
+  fitHoldSubstitutes?: boolean;
   /** 0.16.0 N8: overflow from the anchor of a box narrower than its insets (`INSET_ANCHOR_ON`). Tests only. */
   insetAnchor?: boolean;
   /** 0.16.0 N4 note: the fit's single-spacing floor (default `FIT_LINE_FLOOR_ON`; `drawnPart`). Tests only. */
@@ -1258,6 +1271,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
     ...(inputs.tableVert === undefined ? {} : { tableVert: inputs.tableVert }),
     ...(inputs.fitHold === undefined ? {} : { fitHold: inputs.fitHold }),
+    ...(inputs.fitHoldSubstitutes === undefined ? {} : { fitHoldSubstitutes: inputs.fitHoldSubstitutes }),
     ...(inputs.insetAnchor === undefined ? {} : { insetAnchor: inputs.insetAnchor }),
     ...(inputs.fitFloor === undefined ? {} : { fitFloor: inputs.fitFloor }),
     ...(inputs.chartLook === undefined ? {} : { chartLook: inputs.chartLook }),

@@ -181,6 +181,14 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
       'Text does not fit, even shrunk: enlarge the box or shorten the text.',
     );
     expect(fitMessage({ ...over, box: { ...box, h: 2000 } }, probe)).toBeUndefined();
+    // An unedited imported box is drawn at PowerPoint's scale, not shrunk by ordo: 'Re-fit text' fits it (REFIT_HELD_ON).
+    const held = { ...shrunk, style: style({ autofit: 'shrink', fitHold: true }) };
+    expect(fitMessage(held, probe)).toBe(
+      'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+    );
+    expect(fitMessage(held, probe, false)).toBe(
+      'Text does not fit, even shrunk: enlarge the box or shorten the text.',
+    );
   });
 
   it('only text objects are tested', () => {
@@ -789,6 +797,14 @@ describe('TextStyleEditor: the text box options', () => {
       }),
     );
     expect(/<button[^>]*>Re-fit text<\/button>/.exec(free)![0]).toContain('disabled');
+  });
+
+  it('\'Re-fit text\' for an imported box drawn at full size (owner answer "Keep stored scale")', () => {
+    const held = { ...base, autofit: 'shrink' as const, fitHold: true };
+    const h = html(createElement(TextStyleEditor, { value: held, onChange: noop, box: true, onRefit: noop }));
+    expect(/<button[^>]*>Re-fit text<\/button>/.exec(h)![0]).not.toContain('disabled');
+    expect(plain(h)).toContain('Drawn at full size, as PowerPoint draws the file.');
+    expect(plain(h)).not.toContain('Shrunk as far as the text needs.');
   });
 });
 

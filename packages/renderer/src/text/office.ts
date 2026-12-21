@@ -30,8 +30,9 @@ import type { ParaStyle } from './types.ts';
  * text fits at it, so an edit never makes
  * text jump in size (§11). The stored scale is PowerPoint's, computed with the box family's own widths: it
  * reaches `autofit` only while the box is drawn with that face or a metric-compatible one (rich.ts
- * `storedFitHolds`); a box drawn with another face (Aptos with Inter) comes without it and is fitted from
- * full size, as LibreOffice fits every box. When it does not fit, LibreOffice's search (`searchFit`,
+ * `storedFitHolds`); an unmarked box drawn with another face (Aptos with Inter) comes without it and is fitted
+ * from full size, as LibreOffice fits every box. A `fitHold` box keeps it on any face (owner answer "Keep stored
+ * scale", `FIT_HOLD_SUBSTITUTES_ON`; off, a marked box with another face comes without it and its mark). When it does not fit, LibreOffice's search (`searchFit`,
  * SdrTextObj::autoFitTextForCompatibility) runs from full size: ten bisection steps on the font %,
  * quantised to tenths of the 18 pt object size, moved by whether the text fits at full spacing, trying
  * 100, 90 and 80 % spacing at each step and keeping the tightest fit, with 0.5 mm of slack. Run sizes are

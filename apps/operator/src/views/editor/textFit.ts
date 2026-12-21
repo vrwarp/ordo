@@ -1,4 +1,5 @@
 import type { SlideObject, TextObject } from '@ordo/domain';
+import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
 import {
   type Ctx2D,
   clampBox,
@@ -101,10 +102,14 @@ export function overflowingText(objects: readonly SlideObject[], probe?: FitProb
 
 /**
  * The Object panel's note for a text box whose text does not fit (design/27 §11 item 4), or undefined
- * when it fits. A shrink-to-fit box that still overflows has shrunk as far as the engine shrinks.
+ * when it fits. A shrink-to-fit box that still overflows has shrunk as far as the engine shrinks, but an
+ * unedited imported box (`fitHold`) is drawn at the size PowerPoint stored: with `REFIT_HELD_ON` the note
+ * offers 'Re-fit text' for it (`canRefit`).
  */
-export function fitMessage(o: TextObject, probe?: FitProbe): string | undefined {
+export function fitMessage(o: TextObject, probe?: FitProbe, refitHeld = REFIT_HELD_ON): string | undefined {
   if (!textOverflows(o, probe)) return undefined;
+  if (refitHeld && o.style.autofit === 'shrink' && o.style.fitHold === true)
+    return 'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.';
   return o.style.autofit === 'shrink'
     ? 'Text does not fit, even shrunk: enlarge the box or shorten the text.'
     : 'Text does not fit: turn on Shrink text to fit or enlarge the box.';

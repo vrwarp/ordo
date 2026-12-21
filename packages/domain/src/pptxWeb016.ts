@@ -62,6 +62,28 @@ export const SVG_BLIP_ON = true;
 export const STORED_FIT_HOLD_ON = true;
 
 /**
+ * N4 follow-up (check F5, owner answer "Keep stored scale"): a `fitHold` box is drawn at its stored scale whatever face
+ * draws it, its own, a metric clone or a substitute (`@ordo/renderer` `text/rich.ts` `storedFitHolds`); only an edit
+ * (which drops the mark) fits it again. Before, a marked box whose family had no metric match (`FontEnv.metricMatch`
+ * false) was fitted again from full size as LibreOffice fits it, the mark and the scale left out. An unmarked box with a
+ * stored scale (imported before N4, or edited) keeps that re-fit: it is §6 step 10's own rule, not this decision. The
+ * drawer alone knows which faces it has, so the picture key adds `fitHoldFace: 1` to every marked text while this and
+ * `STORED_FIT_HOLD_ON` are on (`prerender.ts` `drawnPart`, hub `sigMarks`). Off: the re-fit on a substituted face as
+ * before, keys and pixels unchanged. No effect while `STORED_FIT_HOLD_ON` is off.
+ */
+export const FIT_HOLD_SUBSTITUTES_ON = true;
+
+/**
+ * Owner answer "Keep stored scale", review: 'Re-fit text' is the edit that fits an imported box again, so it is offered
+ * for a `fitHold` box that stores no scale too (drawn at full size whatever face draws it, overflowing or not) and
+ * drops the mark with the scale (`fitHold.ts` `canRefit`, operator `ops/text.ts` `refitText`; design/27 §11); the
+ * overflow note of such a box names it (operator `textFit.ts` `fitMessage`). Editor only: nothing
+ * changes until the button is pressed, and then the box is an edited one. Off: the button is offered only for a stored
+ * scale, as before.
+ */
+export const REFIT_HELD_ON = true;
+
+/**
  * N8: text taller than its box less the insets (a box narrower than its insets, as a `spAutoFit` box stored with
  * `cy="0"` and one-inch insets: edge-cases#96/1) overflows from the box's own anchor, as PowerPoint draws it: the
  * anchor is placed with the inner height as it is, negative included (`@ordo/renderer` `text/lines.ts`), so a

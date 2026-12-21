@@ -27,30 +27,50 @@ const floored = slide(
   'f',
   text({ autofit: 'shrink', lineModel: 'office' }, { paras: [{ lineSpacing: 0.8 }] }),
 );
-const OFF = { fitHold: false, insetAnchor: false, fitFloor: false } as const;
+const OFF = { fitHold: false, insetAnchor: false, fitFloor: false, fitHoldSubstitutes: false } as const;
 
 describe('the key row and the 0.16.0 fit switches (N4, N8, fit floor)', () => {
   it('a slide with such a text carries its mark only while the switch is on', () => {
     expect(sigMarks(held, {}).drawn).toContain('fitHold');
+    expect(sigMarks(held, {}).drawn).toContain('fitHoldFace');
+    expect(sigMarks(held, { fitHoldSubstitutes: false }).drawn).not.toContain('fitHoldFace');
+    expect(sigMarks(held, { fitHoldSubstitutes: false }).drawn).toContain('fitHold');
     expect(sigMarks(tight, {}).drawn).toContain('insetAnchor');
     expect(sigMarks(floored, {}).drawn).toContain('fitFloor');
     for (const s of [held, tight, floored]) {
       const drawn = sigMarks(s, OFF).drawn ?? [];
-      for (const m of ['fitHold', 'insetAnchor', 'fitFloor']) expect(drawn).not.toContain(m);
+      for (const m of ['fitHold', 'fitHoldFace', 'insetAnchor', 'fitFloor']) expect(drawn).not.toContain(m);
     }
     expect(sigMarks(slide('p', text({})), {}).drawn ?? []).toEqual([]);
   });
 
   it("the pool's key task keys with the switches it is given", () => {
     for (const s of [held, tight, floored]) {
-      const run = (o: { fitHold?: false; insetAnchor?: false; fitFloor?: false }) =>
+      const run = (o: {
+        fitHold?: false;
+        insetAnchor?: false;
+        fitFloor?: false;
+        fitHoldSubstitutes?: false;
+      }) =>
         prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
-      const key = (sw: { fitHold: boolean; insetAnchor: boolean; fitFloor: boolean }) =>
-        prerenderKey(pictureSource(s, [], { mediaFile: () => undefined, fonts: [], ...sw }));
-      const on = { fitHold: true, insetAnchor: true, fitFloor: true };
+      const key = (sw: {
+        fitHold: boolean;
+        insetAnchor: boolean;
+        fitFloor: boolean;
+        fitHoldSubstitutes: boolean;
+      }) => prerenderKey(pictureSource(s, [], { mediaFile: () => undefined, fonts: [], ...sw }));
+      const on = { fitHold: true, insetAnchor: true, fitFloor: true, fitHoldSubstitutes: true };
       expect(run({})).toMatchObject({ key: key(on) });
       expect(run(OFF)).toMatchObject({ key: key(OFF) });
       expect(key(on)).not.toBe(key(OFF));
     }
+    // owner answer "Keep stored scale": only this switch off keys a held slide as before it.
+    const run = (o: { fitHoldSubstitutes?: false }) =>
+      prerenderKeysTask({ slides: [{ slideId: held.id, standIn: held, media: {} }], fonts: [], ...o })
+        .keys[0];
+    const key = (fitHoldSubstitutes: boolean) =>
+      prerenderKey(pictureSource(held, [], { mediaFile: () => undefined, fonts: [], fitHoldSubstitutes }));
+    expect(run({ fitHoldSubstitutes: false })).toMatchObject({ key: key(false) });
+    expect(key(true)).not.toBe(key(false));
   });
 });

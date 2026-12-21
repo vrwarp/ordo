@@ -6,8 +6,10 @@ import {
   type TextPara,
   type TextRun,
   type TextStyle,
+  canRefit,
 } from '@ordo/domain';
 import { CLAMP } from '@ordo/renderer';
+import { REFIT_HELD_ON } from '@ordo/domain/pptxWeb016.ts';
 
 /*
  * Text ops (M4 item A; design/27 §11 items 1-4, "Themes"; §14 item 9). Pure functions over one TextObject:
@@ -342,13 +344,21 @@ export function selectionParas(o: TextObject, start: number, end: number): Selec
 /**
  * 'Re-fit text' (design/27 §11 items 1 and 4): `style.fitScale` removed, so a shrink-to-fit box is fitted
  * again from full size by the engine. The only op that clears it (a theme replacing the box style drops it
- * too: `themedRuns`).
+ * too: `themedRuns`). With `REFIT_HELD_ON` it also drops the import mark (`fitHold`), so an unedited imported
+ * box that stores no scale (drawn at full size, overflowing or not) is fitted again too; off, such a box is
+ * left as it is.
  */
-export function refitText(o: TextObject): TextObject {
-  if (o.style.fitScale === undefined) return o;
+export function refitText(o: TextObject, refitHeld = REFIT_HELD_ON): TextObject {
+  if (!canRefit(o.style, refitHeld)) return o;
+  if (refitHeld) {
+    const { fitScale: _, fitHold: _h, ...style } = o.style;
+    return { ...o, style: style as TextStyle };
+  }
   const { fitScale: _, ...style } = o.style;
   return { ...o, style: style as TextStyle };
 }
+
+export { canRefit };
 
 /**
  * The runs and paragraph styles of a lyric object after `applyTheme` replaced its box style (design/27 §11
