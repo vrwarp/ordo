@@ -22,9 +22,10 @@ describe('editor options switches (ed1)', () => {
       EDITOR_CSS_LAZY_ON: O.EDITOR_CSS_LAZY_ON,
     }).toEqual({
       SLIDER_FIELDS_ON: false,
-      OPTIONS_PANEL_ON: false,
+      // 0.16.0 (owner 2026-12-21): the options panel, after the six Look cuts, and Reset to theme with it.
+      OPTIONS_PANEL_ON: true,
       SHADOW_ANGLE_ON: false,
-      THEME_RESET_ON: false,
+      THEME_RESET_ON: true,
       MULTI_PANEL_ON: false,
       KIND_RULES_ON: false,
       EDITOR_FIXES_ON: false,
@@ -39,8 +40,14 @@ describe('editor options switches (ed1)', () => {
     const t = toolsOf({ options: { panel: true } });
     expect(t.options?.panel).toBe(true);
     expect(t.options?.sliders).toBe(O.SLIDER_FIELDS_ON);
-    // With every switch off (the draft's build) no options value: toolsOf() is 0.15.0's exactly.
-    expect(toolsOf().options).toBeUndefined();
+    // The build's: the options panel and Reset to theme on (0.16.0), the others still off here.
+    expect(toolsOf().options).toEqual(O.optionsOf());
+    expect(toolsOf().options?.panel).toBe(true);
+    expect(toolsOf().options?.themeReset).toBe(true);
+    // Every switch off, injected: each reader's `options?.x` is false, as 0.15.0 (ObjectPanel/objectBars digests).
+    expect(toolsOf({ options: O.ALL_OPTIONS_OFF }).options).toEqual(O.ALL_OPTIONS_OFF);
+    expect(Object.values(O.optionsOf(O.ALL_OPTIONS_OFF)).some(Boolean)).toBe(false);
+    expect(Object.keys(O.ALL_OPTIONS_OFF).sort()).toEqual(Object.keys(O.ALL_OPTIONS_ON).sort());
     expect(toolsOf({ options: {} }).options).toEqual(O.optionsOf());
     expect(Object.keys(O.optionsOf()).sort()).toEqual(Object.keys(O.ALL_OPTIONS_ON).sort());
   });

@@ -20,10 +20,13 @@ import { DEFAULT_LYRIC_STYLE, DEFAULT_THEME } from '../packages/domain/src/defau
 
 /**
  * ed1 (0.16.0) editor options on a laptop, with the track's switches turned on for this window only (`?edopts=all`,
- * editorOptions.ts `windowOptions`; the shipped build has them off): its port is e2e/ports.ts row 'editor-options'.
+ * editorOptions.ts `windowOptions`; the build ships OPTIONS_PANEL_ON and THEME_RESET_ON on, the others off): its port is e2e/ports.ts row 'editor-options'.
  * - EO-1: the text box's Rotation slider dragged is one undo step;
  * - EO-2: the text box's Line spacing shows without opening anything; an imported picture with a shadow opens its Look
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
+ * - EO-2b Look cuts: the text box's Look folded; Style ▾, Bend ▾ (All bends with None), the Fill swatch's popover
+ *   (hex, alpha), Glow Size under the Glow row once a glow is on, and the shadow Angle field all reached by keyboard,
+ *   Style ▾ and Bend ▾ by touch (44 px);
  * - EO-7: every Style tile label whole, no colour pill clipped;
  * - EO-5: three shapes Shift-clicked, Distribute horizontally: equal gaps within 1 px, one Undo puts them back;
  * - EO-8: "WordArt" in the palette inserts a text box with effects and opens the text bar's Effects menu; with the
@@ -75,6 +78,8 @@ async function deck(): Promise<{ id: string }> {
                   box: PIC,
                   fill: { r: 200, g: 200, b: 200, a: 1 },
                   shadow: { dx: 3.175, dy: -7.4, blur: 6, color: { r: 0, g: 0, b: 0, a: 0.6 } },
+                  // From an imported file (its stored origin): Look opens itself for its shadow (EO-2b).
+                  origin: { src: 'pptx', shapeId: 4 },
                 },
                 { id: 'a', type: 'shape', shape: 'rect', box: S(100), fill: { r: 200, g: 40, b: 40, a: 1 } },
                 { id: 'b', type: 'shape', shape: 'rect', box: S(420), fill: { r: 40, g: 200, b: 40, a: 1 } },
@@ -99,6 +104,13 @@ const objOf = async (page: Page, id: string) =>
   slidesOf((await editorState(page)).draft as PresentationRec)[0]!.objects.find((o) => o.id === id) as Obj & {
     shadow?: unknown;
     glow?: { radius: number };
+    warp?: { preset: string };
+    style?: {
+      color?: { r: number; g: number; b: number; a: number };
+      outline?: unknown;
+      glow?: { radius: number };
+      shadow?: { dx: number; dy: number };
+    };
   };
 
 async function select(page: Page, o: { id: string; box: Obj['box'] }): Promise<void> {
@@ -147,10 +159,15 @@ test('the options panel, slider fields and the multi-selection panel (ed1, switc
   await expect(panel).toBeVisible();
   await expect(panel.locator('[data-fold-group="content"] [data-field="style.lineHeight"]')).toBeVisible();
 
-  // ---- EO-7: the Style tiles' labels are whole (two lines allowed) and a colour pill's alpha field is not cut.
+  // ---- EO-2b: the text box's Look is folded (nothing in it came from an imported file).
   const lookHead = panel.locator('[data-fold-group="look"] .fold-head');
-  if ((await lookHead.getAttribute('aria-expanded')) !== 'true') await lookHead.click();
-  const labels = panel.locator('.look-label');
+  await expect(lookHead).toHaveAttribute('aria-expanded', 'false');
+  // ---- EO-7: the Style tiles' labels are whole (two lines allowed) and a colour pill's alpha field is not cut.
+  // (EO-2b: the tiles open from Look's "Style ▾" button.)
+  await lookHead.click();
+  await panel.locator('[data-look-style-open]').click();
+  const labels = page.locator('[data-look-style-pop] .look-label');
+  await expect(labels).toHaveCount(8);
   await expect(labels.first()).toBeVisible();
   const cut = await labels.evaluateAll((els) =>
     els.filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent),
@@ -162,6 +179,8 @@ test('the options panel, slider fields and the multi-selection panel (ed1, switc
       (els) => els.filter((e) => e.getClientRects().length > 0 && e.scrollWidth > e.clientWidth + 0.5).length,
     );
   expect(pills).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-look-style-pop]')).toHaveCount(0);
   await lookHead.click();
 
   // ---- EO-1: the Rotation slider dragged (pointer) is one undo step.
@@ -356,6 +375,93 @@ test('Reset to theme in the Look header of a themed lyric box: one step, undone 
   expect((await lyric()).style.shadow).toEqual(own);
 });
 
+test('the Look cuts keep every removed control reachable by keyboard: Style ▾, Bend ▾, colour popover, Glow Size, Angle (EO-2b)', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const p = await deck();
+  await openWithOptions(page, p.id);
+  await select(page, { id: 'text', box: TEXT });
+  await openPanel(page);
+  const panel = page.locator('[data-options-panel]');
+  const look = panel.locator('[data-fold-group="look"]');
+  // Look folded (nothing imported); its header opens by keyboard.
+  await look.locator('.fold-head').focus();
+  await page.keyboard.press('Enter');
+  await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
+
+  // Style ▾ → the eight tiles; arrow keys and Enter pick "Outline" (the second); the popover closes.
+  await look.locator('[data-look-style-open]').focus();
+  await page.keyboard.press('Enter');
+  const pop = page.locator('[data-look-style-pop]');
+  await expect(pop.locator('[data-look]')).toHaveCount(8);
+  await pop.locator('[data-look="both"]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(pop.locator('[data-look="outline"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => !!(await objOf(page, 'text')).style?.outline).toBe(true);
+  await expect(pop).toHaveCount(0);
+
+  // Bend: None ▾ → All bends; Arch up by keyboard; Back shows "Bend: Arch up ▾"; None from All bends again.
+  const bendBtn = look.locator('[data-look-bend-open]');
+  await expect(bendBtn).toHaveText('Bend: None ▾');
+  await bendBtn.focus();
+  await page.keyboard.press('Enter');
+  const all = look.locator('[data-look-view="all-bends"]');
+  await all.locator('[data-bend="textArchUp"]').focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await objOf(page, 'text')).warp?.preset).toBe('textArchUp');
+  await all.locator('.all-bends-back').focus();
+  await page.keyboard.press('Enter');
+  await expect(bendBtn).toHaveText('Bend: Arch up ▾');
+  await bendBtn.focus();
+  await page.keyboard.press('Enter');
+  await all.locator('[data-bend="none"]').focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => 'warp' in (await objOf(page, 'text'))).toBe(false);
+  await all.locator('.all-bends-back').click();
+
+  // The Fill swatch: hex and alpha are in its popover; a typed hex is written.
+  await expect(look.locator('[aria-label="Hex color"]')).toHaveCount(0);
+  await look.locator('[aria-label="Text fill"]').focus();
+  await page.keyboard.press('Enter');
+  const picker = page.getByRole('dialog', { name: /Paint picker|Color picker/ });
+  const hex = picker.getByLabel('Hex color value');
+  await expect(hex).toBeVisible();
+  await expect(picker.getByLabel('Opacity percentage')).toBeVisible();
+  await hex.fill('#ff0000');
+  await hex.press('Enter');
+  await expect
+    .poll(async () => (await objOf(page, 'text')).style?.color)
+    .toMatchObject({ r: 255, g: 0, b: 0 });
+  await page.keyboard.press('Escape');
+
+  // Glow: no Size until a glow is on; Small by keyboard, then Size under the Glow row, arrow keys grow it.
+  const glowRow = look.locator('[data-look-row="glow"]');
+  await expect(look.getByRole('slider', { name: 'Size' })).toHaveCount(0);
+  await glowRow.locator('[data-tile="small"]').focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await objOf(page, 'text')).style?.glow?.radius ?? 0).toBeGreaterThan(0);
+  const size = glowRow.getByRole('slider', { name: 'Size' });
+  await expect(size).toBeVisible();
+  const r0 = (await objOf(page, 'text')).style!.glow!.radius;
+  await size.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await objOf(page, 'text')).style?.glow?.radius).toBe(r0 + 1);
+
+  // Shadow: no direction chips in the panel; the Angle field writes any angle (135° here).
+  await expect(look.locator('[aria-label="Shadow direction"]')).toHaveCount(0);
+  const angle = look.locator('[data-shadow-angle] input[type="number"][aria-label="Angle"]');
+  await angle.fill('135');
+  await angle.press('Enter');
+  await expect
+    .poll(async () => {
+      const sh = (await objOf(page, 'text')).style?.shadow;
+      return sh ? Math.round((Math.atan2(sh.dy, sh.dx) * 180) / Math.PI) : undefined;
+    })
+    .toBe(135);
+});
+
 test.describe('on a tablet-size Chromium viewport with touch', () => {
   test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
   test('the slider fields are 44 px touch targets (EO-1)', async ({ page }) => {
@@ -375,6 +481,29 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
     );
     expect(await ranges.count()).toBeGreaterThan(1);
     expect(small).toEqual([]);
+  });
+
+  test('the Look cuts by touch: Style ▾ and Bend ▾ open their tiles with a tap (EO-2b)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const p = await deck();
+    await openWithOptions(page, p.id);
+    await select(page, { id: 'text', box: TEXT });
+    await openPanel(page);
+    const look = page.locator('[data-options-panel] [data-fold-group="look"]');
+    await look.locator('.fold-head').tap();
+    await expect(look.locator('.fold-head')).toHaveAttribute('aria-expanded', 'true');
+    for (const b of ['[data-look-style-open]', '[data-look-bend-open]']) {
+      const h = Math.round((await look.locator(b).boundingBox())!.height);
+      expect(h, b).toBeGreaterThanOrEqual(44);
+    }
+    await look.locator('[data-look-style-open]').tap();
+    await page.locator('[data-look-style-pop] [data-look="shadow"]').tap();
+    await expect.poll(async () => !!(await objOf(page, 'text')).style?.shadow).toBe(true);
+    await look.locator('[data-look-bend-open]').tap();
+    await look.locator('[data-look-view="all-bends"] [data-bend="textArchUp"]').tap();
+    await expect.poll(async () => (await objOf(page, 'text')).warp?.preset).toBe('textArchUp');
+    await look.locator('[data-look-view="all-bends"] [data-bend="none"]').tap();
+    await expect.poll(async () => 'warp' in (await objOf(page, 'text'))).toBe(false);
   });
 });
 

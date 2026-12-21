@@ -18,6 +18,7 @@ import { setLiveLocked } from '../src/views/editor/lockedWrite.ts';
 import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { getSlide, updateObject } from '../src/views/editor/ops.ts';
 import { createSliderWriter } from '../src/views/editor/sliderWriter.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
 const box = { x: 100, y: 100, w: 800, h: 400, rotation: 270 };
 const OBJECTS = [
@@ -224,7 +225,8 @@ describe('the panel with SLIDER_FIELDS_ON (EO-1)', () => {
             wordart: false,
             shapes: false,
             effects: false,
-            options: { sliders },
+            // ed1: EO-1 alone on the 0.15.0 panel (the build ships OPTIONS_PANEL_ON on).
+            options: { ...ALL_OPTIONS_OFF, sliders },
           }),
         },
         createElement(ObjectPanel, { o, readOnly: false }),

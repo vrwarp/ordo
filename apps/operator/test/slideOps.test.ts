@@ -64,6 +64,10 @@ import {
   slidesUsingBackground,
   useAsBackground,
 } from '../src/views/editor/ops/index.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
+import { GROUP_ORDER } from '../src/views/editor/objectSections.ts';
+import { setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
 
 // ---- fixtures ------------------------------------------------------------------------------------------
 
@@ -1059,6 +1063,10 @@ describe('the actions: one undo step each, saved with the presentation', () => {
 
 const noop = () => undefined;
 const html = (el: ReactElement) => renderToStaticMarkup(el);
+/** ed1: the 0.15.0 Object panel, every 0.16.0 option off (the build ships OPTIONS_PANEL_ON on). */
+const panel015 = (el: ReactElement) =>
+  createElement(EditorToolsContext.Provider, { value: toolsOf({ options: ALL_OPTIONS_OFF }) }, el);
+
 /** Markup as text: tags removed, entities decoded, spaces collapsed. */
 const textOf = (h: string) =>
   h
@@ -1403,13 +1411,30 @@ describe('the Object panel and slide list actions', () => {
   it('the Object panel offers the actions for a placeholder box and a full-slide picture', async () => {
     const { ObjectPanel } = await import('../src/views/editor/ObjectPanel.tsx');
     open('s1', 'title');
-    const t = html(createElement(ObjectPanel, { o: obj(ui, 's1', 'title'), readOnly: false }));
+    const t = html(panel015(createElement(ObjectPanel, { o: obj(ui, 's1', 'title'), readOnly: false })));
     expect(textOf(t)).toContain('Apply to similar boxes… 1 box on 1 other slide');
     expect(t).not.toContain('Use as background');
     open('s1', 'full');
-    const i = html(createElement(ObjectPanel, { o: obj(ui, 's1', 'full'), readOnly: false }));
+    const i = html(panel015(createElement(ObjectPanel, { o: obj(ui, 's1', 'full'), readOnly: false })));
     expect(i).toContain('Use as background');
     expect(i).not.toContain('Apply to similar boxes');
+  });
+
+  it('the build’s options panel (OPTIONS_PANEL_ON) keeps both actions, in its folded groups', async () => {
+    const { ObjectPanel } = await import('../src/views/editor/ObjectPanel.tsx');
+    const openAll = (id: string) => {
+      for (const g of GROUP_ORDER) setFoldOpen(id, g, true);
+      Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
+    };
+    open('s1', 'title');
+    openAll('title');
+    const t = html(createElement(ObjectPanel, { o: obj(ui, 's1', 'title'), readOnly: false }));
+    expect(t).toContain('data-options-panel');
+    expect(textOf(t)).toContain('Apply to similar boxes… 1 box on 1 other slide');
+    open('s1', 'full');
+    openAll('full');
+    const i = html(createElement(ObjectPanel, { o: obj(ui, 's1', 'full'), readOnly: false }));
+    expect(i).toContain('Use as background');
   });
 
   it("the editor toolbar has 'Find…'", async () => {

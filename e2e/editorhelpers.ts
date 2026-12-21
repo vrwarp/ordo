@@ -335,6 +335,27 @@ export async function frames(page: Page): Promise<void> {
   );
 }
 
+/**
+ * 0.16.0 `OPTIONS_PANEL_ON` (on in the build): open a group of the Object panel (Look, Arrange, Advanced fold; Content
+ * is open by default) when it is shown closed, by a click on its header as a person would.
+ */
+export async function openPanelGroup(
+  page: Page,
+  group: 'content' | 'look' | 'arrange' | 'advanced',
+): Promise<void> {
+  const head = page.locator(`[data-options-panel] [data-fold-group="${group}"] > .fold-head`).first();
+  await head.waitFor({ state: 'visible' });
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+  await page.waitForFunction(
+    (g) =>
+      document
+        .querySelector(`[data-options-panel] [data-fold-group="${g}"] > .fold-head`)
+        ?.getAttribute('aria-expanded') === 'true',
+    group,
+  );
+  await frames(page);
+}
+
 /** The screen point of a logical slide point (1920x1080) on the editor's canvas. */
 export async function canvasPoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const stage = page.locator('.canvasbox .konvajs-content').first();

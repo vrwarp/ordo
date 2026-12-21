@@ -73,6 +73,8 @@ import {
   touchedHeads,
 } from '../src/views/editor/ParagraphStrip.tsx';
 import { fitMessage, overflowingText, textOverflows } from '../src/views/editor/textFit.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 
 // ---- fixtures ------------------------------------------------------------------------------------------
 
@@ -101,6 +103,10 @@ const paras = (para: SelectionParas['para'] = {}, mixed: SelectionParas['mixed']
 });
 const noop = () => undefined;
 const html = (el: ReactElement) => renderToStaticMarkup(el);
+/** ed1: the 0.15.0 Object panel, every 0.16.0 option off (the build ships OPTIONS_PANEL_ON on). */
+const panel015 = (el: ReactElement) =>
+  createElement(EditorToolsContext.Provider, { value: toolsOf({ options: ALL_OPTIONS_OFF }) }, el);
+
 /** Markup as text: tags removed, entities decoded, spaces collapsed. */
 const plain = (h: string) =>
   h
@@ -897,7 +903,7 @@ describe('the Object panel of a text box', () => {
     const { setTextRange } = await import('../src/views/editor/editorStore.ts');
     const ed = useEditor.getState();
     expect(ed.objectId).toBe('t1');
-    const h = html(createElement(ObjectPanel, { o, readOnly: false }));
+    const h = html(panel015(createElement(ObjectPanel, { o, readOnly: false })));
     const bar = h.indexOf('aria-label="Typography"');
     const field = h.indexOf('id="ordo-text-editor"');
     const strip = h.indexOf('aria-label="Paragraph"');
@@ -919,7 +925,7 @@ describe('the Object panel of a text box', () => {
       objectIds: ['t1'],
       textRange: { start: 0, end: 5 },
     });
-    const selMarkup = html(createElement(ObjectPanel, { o, readOnly: false }));
+    const selMarkup = html(panel015(createElement(ObjectPanel, { o, readOnly: false })));
     expect(plain(selMarkup)).toContain('Selection');
     expect(selMarkup).toContain('Clear formatting');
     expect(selMarkup).toContain('aria-label="Add highlight"');
@@ -942,5 +948,19 @@ describe('the Object panel of a text box', () => {
       objectIds: [],
       textRange: { start: 0, end: 0 },
     });
+  });
+
+  it('the build’s options panel (OPTIONS_PANEL_ON): typography bar, text field and paragraph strip in Content', async () => {
+    const { ObjectPanel } = await import('../src/views/editor/ObjectPanel.tsx');
+    const h = html(createElement(ObjectPanel, { o, readOnly: false }));
+    expect(h).toContain('data-options-panel');
+    const content = h.slice(h.indexOf('data-fold-group="content"'), h.indexOf('data-fold-group="look"'));
+    const bar = content.indexOf('aria-label="Typography"');
+    const field = content.indexOf('id="ordo-text-editor"');
+    const strip = content.indexOf('aria-label="Paragraph"');
+    expect(bar).toBeGreaterThan(0);
+    expect(field).toBeGreaterThan(bar);
+    expect(strip).toBeGreaterThan(field);
+    expect(plain(content)).toContain('Whole Box');
   });
 });

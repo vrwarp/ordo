@@ -3,8 +3,10 @@ import { createContext, useContext } from 'react';
 /**
  * The 0.16.0 editor-options and editor-speed switches (track ed1: EO editor options, EP editor perf), one per
  * item, each a compile-time constant read as an injected default (`optionsOf`, `toolsOf(...).options`) and tested
- * both ways; a test never edits one. With every one off the editor is 0.15.0 (pinned by the characterisation
- * digests in `test/ObjectPanel.test.ts`, `test/objectBars.test.ts`, `test/insertSurfaceOff.test.ts`).
+ * both ways; a test never edits one. With every one off (`ALL_OPTIONS_OFF` injected) the editor is 0.15.0 (pinned
+ * by the characterisation digests in `test/ObjectPanel.test.ts`, `test/objectBars.test.ts`,
+ * `test/insertSurfaceOff.test.ts`). 0.16.0 ships `OPTIONS_PANEL_ON` and `THEME_RESET_ON` on (owner 2026-12-21,
+ * after the six Look cuts); the others are still off here.
  *
  * | switch                 | item    | off (0.15.0)                                                              |
  * |------------------------|---------|---------------------------------------------------------------------------|
@@ -23,9 +25,9 @@ import { createContext, useContext } from 'react';
  * `RELEASE_CANVASES_ON` (EP-4) lives in the renderer (`packages/renderer/src/canvas-release.ts`).
  */
 export const SLIDER_FIELDS_ON = false;
-export const OPTIONS_PANEL_ON = false;
+export const OPTIONS_PANEL_ON = true;
 export const SHADOW_ANGLE_ON = false;
-export const THEME_RESET_ON = false;
+export const THEME_RESET_ON = true;
 export const MULTI_PANEL_ON = false;
 export const KIND_RULES_ON = false;
 export const EDITOR_FIXES_ON = false;
@@ -93,6 +95,21 @@ export function optionsOf(injected?: Partial<EditorOptions>): EditorOptions {
     cssLazy: injected?.cssLazy ?? EDITOR_CSS_LAZY_ON,
   };
 }
+
+/** Every switch off: what a test of the 0.15.0 editor injects (the build's defaults are no longer all off). */
+export const ALL_OPTIONS_OFF: EditorOptions = {
+  sliders: false,
+  panel: false,
+  shadowAngle: false,
+  themeReset: false,
+  multiPanel: false,
+  kindRules: false,
+  fixes: false,
+  textEffectsMenu: false,
+  paintTabs: false,
+  editLayer: false,
+  cssLazy: false,
+};
 
 /** Every switch on: what the track's tests inject. */
 export const ALL_OPTIONS_ON: EditorOptions = {

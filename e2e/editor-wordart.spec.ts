@@ -8,6 +8,7 @@ import {
   type Obj,
   editorReady,
   openEditor,
+  openPanelGroup,
   opOrigin,
   type PresentationRec,
   saveAndReload,
@@ -27,8 +28,9 @@ import { apiJson, liveEvent } from './pptxlive.ts';
  * - Bend ▾ on the bar while the box is in inline edit: Arch up ends the edit, and the canvas draws the words bent
  *   (after a blur: ink in the box's top quarter and none in its middle, where the flat words were).
  * - The Angle slider (Arch up's adjust) moved by keys is one undo step; save and reload keep the warp exactly.
- * - None makes it flat again (the field removed); the live lock disables Bend and the Text look.
- * The same walk with track ed1's switches on for the window (`?edopts=all`; the shipped build has them off): WordArt
+ * - None makes it flat again (the field removed); the live lock disables Bend and the Text look. (0.16.0 ships
+ *   OPTIONS_PANEL_ON on: the panel's Text look is in its Look group, Bend one "Bend: … ▾" button opening All bends.)
+ * The same walk with track ed1's switches on for the window (`?edopts=all`; the build ships the others off): WordArt
  * is "WordArt" in the palette (no island button), the bar's one Effects ▾ holds the looks and the common bends, the
  * Angle slider sits in the options panel's Look group, and the live lock disables Effects ▾ and the Text look.
  */
@@ -170,6 +172,8 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   await page.mouse.click(mid.x, mid.y);
   await expect.poll(async () => (await editorState(page)).objectId).toBe(w.id);
   await page.getByRole('button', { name: 'More object options' }).click();
+  // 0.16.0 OPTIONS_PANEL_ON: the Text look is in the Look group, folded for a box made here.
+  await openPanelGroup(page, 'look');
   const angle = page.getByRole('slider', { name: 'Angle' });
   await angle.scrollIntoViewIfNeeded();
   await angle.focus();
@@ -194,7 +198,11 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   await expect.poll(async () => (await editorState(page)).objectId).toBe(w.id);
   const drawerOpen = (await page.locator('.editor.drawer-open').count()) > 0;
   if (!drawerOpen) await page.getByRole('button', { name: 'More object options' }).click();
-  await page.locator('[data-look-row="bend"] [data-tile="none"]').click();
+  await openPanelGroup(page, 'look');
+  // 0.16.0 OPTIONS_PANEL_ON: the Bend row is one "Bend: Arch up ▾" button opening All bends, None first.
+  await expect(page.locator('[data-look-bend-open]')).toHaveText('Bend: Arch up ▾');
+  await page.locator('[data-look-bend-open]').click();
+  await page.locator('[data-look-view="all-bends"] [data-bend="none"]').click();
   await expect.poll(async () => 'warp' in (await objects(page))[1]!).toBe(false);
 
   // The live lock: Bend and the Text look are disabled.
@@ -204,8 +212,9 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   await liveEvent(a, { k: 'goLive', playlistId: pl.id });
   await expect(page.locator('[data-locked-banner]').first()).toBeVisible({ timeout: 15_000 });
   const before = (await editorState(page)).draft;
-  await expect(page.locator('[data-look-row="bend"] [data-tile="textArchUp"]')).toBeDisabled();
-  await expect(page.locator('[data-look-row="style"] [data-look="gold"]')).toBeDisabled();
+  // The Bend and Style buttons (the only ways to the bends and the looks in the panel) are disabled.
+  await expect(page.locator('[data-look-row="bend"] [data-look-bend-open]')).toBeDisabled();
+  await expect(page.locator('[data-look-row="style"] [data-look-style-open]')).toBeDisabled();
   await expect(isl.getByRole('button', { name: 'WordArt', exact: true })).toBeDisabled();
   expect((await editorState(page)).draft).toEqual(before);
 });
@@ -271,8 +280,9 @@ test('the same with the ed1 switches on: palette WordArt, Effects ▾ bends in i
   await page.getByRole('button', { name: 'Redo', exact: true }).first().click();
   await expect.poll(async () => (await objects(page))[1]!.warp).toEqual(adjusted);
 
-  // None in the Look group's bend row: flat again, the field gone.
-  await look.locator('[data-look-row="bend"] [data-tile="none"]').click();
+  // None from the Look group's Bend button (All bends, None first): flat again, the field gone.
+  await look.locator('[data-look-bend-open]').click();
+  await look.locator('[data-look-view="all-bends"] [data-bend="none"]').click();
   await expect.poll(async () => 'warp' in (await objects(page))[1]!).toBe(false);
 
   // The live lock: Effects ▾ and the Text look are disabled.
@@ -283,8 +293,8 @@ test('the same with the ed1 switches on: palette WordArt, Effects ▾ bends in i
   await liveEvent(a, { k: 'goLive', playlistId: pl.id });
   await expect(page.locator('[data-locked-banner]').first()).toBeVisible({ timeout: 15_000 });
   const before = (await editorState(page)).draft;
-  await expect(look.locator('[data-look-row="bend"] [data-tile="textArchUp"]')).toBeDisabled();
-  await expect(look.locator('[data-look-row="style"] [data-look="gold"]')).toBeDisabled();
+  await expect(look.locator('[data-look-row="bend"] [data-look-bend-open]')).toBeDisabled();
+  await expect(look.locator('[data-look-row="style"] [data-look-style-open]')).toBeDisabled();
   await page.getByRole('button', { name: 'Close inspector' }).click();
   await expect(page.locator('[data-bar-action="effects"]')).toBeDisabled();
   expect((await editorState(page)).draft).toEqual(before);

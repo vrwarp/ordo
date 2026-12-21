@@ -20,6 +20,7 @@ import {
   OBJECT_BARS,
   registerObjectBar,
 } from '../src/views/editor/objectBars.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const red = { r: 200, g: 40, b: 40, a: 1 };
@@ -60,7 +61,14 @@ function seed(p: Partial<ReturnType<typeof useEditor.getState>>) {
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 // The 0.14.0 bars (characterisation pins): every editor-tools switch injected off (editorTools.ts); track S's
 // shape bar with its switch on is tested in shapeUi.test.ts.
-const TOOLS_OFF = toolsOf({ insert: false, wordart: false, shapes: false, effects: false });
+// ed1: every 0.16.0 option off, injected (the build ships OPTIONS_PANEL_ON on), so the digests pin 0.15.0.
+const TOOLS_OFF = toolsOf({
+  insert: false,
+  wordart: false,
+  shapes: false,
+  effects: false,
+  options: ALL_OPTIONS_OFF,
+});
 const bar = () =>
   html(
     createElement(

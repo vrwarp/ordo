@@ -8,6 +8,7 @@ import {
   editorState,
   frames,
   openEditor,
+  openPanelGroup,
   type PresentationRec,
   slidesOf,
 } from './editorhelpers.ts';
@@ -406,11 +407,13 @@ test('§4.10 timings: picture soft edge and inner shadow updates, flat slider an
   await page.keyboard.press('Escape');
   await frames(page);
 
-  // The panel's Options.
+  // The panel's effect rows (0.16.0 OPTIONS_PANEL_ON: in the Look group, each row's sliders under it once it is on;
+  // Soft edges turned on at Small first so its size slider shows).
   if ((await page.locator('.editor.drawer-open').count()) === 0)
     await page.getByRole('button', { name: 'More object options' }).click();
+  await openPanelGroup(page, 'look');
   const section = page.locator('[data-ed-section="picture-effects"]');
-  await section.locator('summary', { hasText: 'Options' }).click();
+  await section.getByRole('group', { name: 'Soft edges' }).locator('[data-tile="small"]').click();
   await frames(page);
 
   // Soft edge: 25 distinct sizes (1 % .. 25 %), each one update; twice (the second pass partly from the cache).
@@ -434,7 +437,7 @@ test('§4.10 timings: picture soft edge and inner shadow updates, flat slider an
   expect((await photoObj()).softEdge).toBeGreaterThan(0);
 
   // Inner shadow: Soft, Strong, None in turn, 8 cycles (with the soft edge set).
-  const inner = '[data-ed-section="picture-effects"] [data-fx-options="innerShadow"] [data-tile="%"]';
+  const inner = '[data-ed-section="picture-effects"] [data-fx-row="innerShadow"] [data-tile="%"]';
   const cycle = ['soft', 'strong', 'none'].map((t) => inner.replace('%', t));
   const innerMs = await tileUpdates(page, Array.from({ length: 8 }, () => cycle).flat());
   out.innerShadowUpdateMs = summary(innerMs);

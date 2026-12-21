@@ -32,9 +32,11 @@ import { AllBends, TextLookSection, WordArtGallery } from '../src/views/editor/T
 import { TextStyleEditor } from '../src/components/TextStyleEditor.tsx';
 import { applyLook, INSERT_LOOK_ORDER, TEXT_LOOKS } from '../src/views/editor/textLooks.ts';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
-const ON = toolsOf({ insert: true, wordart: true });
-const OFF = toolsOf({ insert: true, wordart: false });
+// ed1: the 0.15.0 panel these pins were written for (the build ships OPTIONS_PANEL_ON on).
+const ON = toolsOf({ insert: true, wordart: true, options: ALL_OPTIONS_OFF });
+const OFF = toolsOf({ insert: true, wordart: false, options: ALL_OPTIONS_OFF });
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const box = { x: 100, y: 100, w: 800, h: 200, rotation: 0 };
 const dark = { kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } } as const;
