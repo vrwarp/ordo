@@ -11,8 +11,10 @@
  * `below` and `above` are drawn once into two snapshot canvases of the layer canvas's size and pixel ratio (made while
  * idle, kept for the next burst); each frame of the burst the layer's scene (cleared by Konva as always) gets `below`
  * copied in, the burst run drawn live, `above` copied in, then the handles drawn live. The same children in the same
- * order: the same picture. The hit graph is drawn whole, as with the switch off (see `draw`). Leaving a burst is an
- * ordinary draw.
+ * order: the same picture, but for rounding: translucent, shadowed or turned objects drawn into a snapshot and copied
+ * in differ from drawing them straight onto the layer by up to 10 levels on their edges (close-016 ed2-check,
+ * SwiftShader; 0 on the EP-1 e2e slide), during the burst only. The hit graph is drawn whole, as with the switch off (see
+ * `draw`). Leaving a burst is an ordinary draw.
  *
  * Drawn as before (0.15.0): a node's own cache draw (`top`), a draw onto another canvas (an export), a Konva drag or
  * transform (`live` false: a dragged node is not redrawn from a snapshot), and no burst.
