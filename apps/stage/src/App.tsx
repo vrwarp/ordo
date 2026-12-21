@@ -75,7 +75,8 @@ function useFitText(ref: React.RefObject<HTMLDivElement | null>, baseSize: numbe
 /**
  * Stage text drawn paragraph by paragraph (design/27 §6 "Bands, stage and readable text"): each paragraph
  * is its own block with `dir="auto"` and `unicode-bidi: plaintext` (styles.css `.para`), so it takes its
- * direction from its own first strong character whatever the look's style says. A '\n' between the blocks
+ * direction from its own first strong character whatever the look's style says; a paragraph the slide marks right to
+ * left (0.16.0 SO-4) is `dir="rtl"` with `unicode-bidi: isolate` (`.para[dir="rtl"]`). A '\n' between the blocks
  * keeps the text content as the text (collapsed between blocks, so it draws no extra line).
  */
 export function Paragraphs(props: {
