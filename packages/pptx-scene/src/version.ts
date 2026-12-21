@@ -44,8 +44,11 @@ export type ConverterSwitches = {
  */
 export const VERSION_BIT_TABLE_VERT = 32;
 export const VERSION_BIT_SHEETS = 64;
-/** N7 (d), `CHART_LINE_STYLE_ON`. Provisional like the two above. */
-export const VERSION_BIT_CHART_LINE_STYLE = 128;
+/**
+ * N7 (d), `CHART_LINE_STYLE_ON`. Past the importer track's bits (d/imp: 128 own style first, 256, 512, 1024 and 2048),
+ * so the two tracks merge without sharing a bit: two switches on one bit would give two converters one version.
+ */
+export const VERSION_BIT_CHART_LINE_STYLE = 4096;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
