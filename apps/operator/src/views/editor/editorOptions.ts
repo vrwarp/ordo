@@ -7,7 +7,8 @@ import { createContext, useContext } from 'react';
  * by the characterisation digests in `test/ObjectPanel.test.ts`, `test/objectBars.test.ts`,
  * `test/insertSurfaceOff.test.ts`). 0.16.0 ships `OPTIONS_PANEL_ON` and `THEME_RESET_ON` on (owner 2026-12-21,
  * after the six Look cuts) and EO-1, EO-3 and EO-5..EO-9 on (owner 2026-12-21T08:40Z, the track's recommendation);
- * `EDIT_LAYER_ON` (EP-1), `GRID_BATCH_ON` (EP-2) and `EDITOR_CSS_LAZY_ON` (EP-3) stay off. `?edopts=-name` is a window's off path.
+ * `EDIT_LAYER_ON` (EP-1) ships on (close-016 ed2-rebuild); `GRID_BATCH_ON` (EP-2) and `EDITOR_CSS_LAZY_ON` (EP-3)
+ * stay off. `?edopts=-name` is a window's off path.
  *
  * | switch                 | item    | off (0.15.0)                                                              |
  * |------------------------|---------|---------------------------------------------------------------------------|
@@ -35,12 +36,11 @@ export const KIND_RULES_ON = true;
 export const EDITOR_FIXES_ON = true;
 export const TEXT_EFFECTS_MENU_ON = true;
 export const PAINT_TABS_ON = true;
-// close-016: kept off. With every JS entry timed (microtasks and scheduler tasks too, not only rAF callbacks), a
-// slider burst's first change and its settle each remount the objects above the edited one to move them between
-// layers (40-107 ms and 16-38 ms on the measurement slide, against 15-48 and at most 16 off), and grid typing at one
-// keystroke a frame costs the same per frame either way (its earlier gain was the React commit moving out of the
-// rAF callback into a microtask).
-export const EDIT_LAYER_ON = false;
+// close-016 ed2-rebuild (owner 2026-12-21T15:10Z "start now as it's own track alongside"; rule: on only if the slider
+// worst frame and frames over 16 ms are no worse than off within noise, and nothing else regresses): on. Rebuilt so no
+// object changes layer (no remount entering or leaving a burst; editLayerDraw.ts); measured with every JS entry timed,
+// off and on interleaved, 20 runs per arm: slider, grid typing, enter/leave, selection change and first edit no worse.
+export const EDIT_LAYER_ON = true;
 // close-016 ed2-rebuild: EP-2 (the chart grid's store writes batched to one a frame) was read from EDIT_LAYER_ON; it is
 // its own switch now, off: at one keystroke a frame there is nothing to batch, and moving the write (and React's
 // commit) into the frame's rAF put it in the same frame as the draw (grid frames over 16 ms 3.7 % off, 6.9 % on).

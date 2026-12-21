@@ -102,7 +102,9 @@ async function deck(): Promise<{ id: string }> {
 
 async function open(page: Page, id: string): Promise<void> {
   await login(page, opOrigin(PORT));
-  await page.goto(`${opOrigin(PORT)}/?edopts=all#/edit/${encodeURIComponent(id)}`);
+  // The shipped editor (every ed1 switch on but the chart grid's batched writes since close-016 ed2-rebuild, which
+  // draw nothing of their own): no `?edopts`.
+  await page.goto(`${opOrigin(PORT)}/#/edit/${encodeURIComponent(id)}`);
   await editorReady(page, id);
 }
 

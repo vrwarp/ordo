@@ -19,10 +19,10 @@ import { apiJson } from './pptxlive.ts';
 import { DEFAULT_LYRIC_STYLE, DEFAULT_THEME } from '../packages/domain/src/defaults.ts';
 
 /**
- * ed1 (0.16.0) editor options on a laptop, on the shipped build: 0.16.0 ships every ed1 switch on except
- * EDIT_LAYER_ON (owner 2026-12-21: off after the slider trace), so no `?edopts` is given and this walks the editor as
- * it ships. EP-1 (last) turns the edit layer on for its window only (`?edopts=editLayer`, editorOptions.ts
- * `windowOptions`). Its port is e2e/ports.ts row 'editor-options'.
+ * ed1 (0.16.0) editor options on a laptop, on the shipped build: 0.16.0 ships every ed1 switch on (EDIT_LAYER_ON since
+ * its close-016 rebuild) but GRID_BATCH_ON, so no `?edopts` is given and this walks the editor as it ships. EP-1 (last)
+ * walks the shipped edit layer, and its explicit off path for one window (`?edopts=-editLayer`, editorOptions.ts
+ * `windowOptions`): 0.15.0's drawing. Its port is e2e/ports.ts row 'editor-options'.
  * - EO-1: the text box's Rotation slider dragged is one undo step;
  * - EO-2: the text box's Line spacing shows without opening anything; an imported picture with a shadow opens its Look
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
@@ -97,7 +97,7 @@ async function deck(): Promise<{ id: string }> {
 
 /**
  * Sign in and open the editor on `id` as the build ships it (no `?edopts`), or with `edopts` for this window only
- * (EP-1: `editLayer`, a switch the build ships off).
+ * (EP-1's off path: `-editLayer`, 0.15.0's drawing).
  */
 async function openWithOptions(page: Page, id: string, edopts?: string): Promise<void> {
   await login(page, opOrigin(PORT));
@@ -603,7 +603,7 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
   test.setTimeout(120_000);
   const { id, R } = await layersDeck();
   const p = { id };
-  await openWithOptions(page, p.id, 'editLayer');
+  await openWithOptions(page, p.id);
   await select(page, { id: 'mid', box: R(600, 350) });
   await openPanel(page);
   const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
@@ -746,7 +746,7 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
 test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', async ({ page }) => {
   test.setTimeout(120_000);
   const { id, R } = await layersDeck();
-  await openWithOptions(page, id, 'editLayer');
+  await openWithOptions(page, id);
   await select(page, { id: 'mid', box: R(600, 350) });
   await openPanel(page);
   const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
@@ -802,4 +802,54 @@ test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', as
     expect(after.ids).toEqual(before);
     expect(after.split).toBe(false);
   }
+});
+
+/**
+ * EP-1's explicit off path (`?edopts=-editLayer`, the window's 0.15.0 drawing): no split draw is installed on the objects
+ * layer, a burst draws the whole layer every frame (never split, no snapshot), and no object changes node either.
+ */
+test('the edit layer off for a window: a burst draws the whole objects layer, as 0.15.0 (EP-1 off path)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { id, R } = await layersDeck();
+  await openWithOptions(page, id, '-editLayer');
+  await select(page, { id: 'mid', box: R(600, 350) });
+  await openPanel(page);
+  const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
+  await expect(opacity).toBeVisible();
+  const read = () =>
+    page.evaluate(() => {
+      const stage = (
+        window as unknown as {
+          Konva: {
+            stages: {
+              find(s: string): { _id: number; width(): number; height(): number }[];
+              getLayers(): { attrs: { editSplit?: boolean; editSnapshots?: number } }[];
+            }[];
+          };
+        }
+      ).Konva.stages[0]!;
+      const layers = stage.getLayers();
+      return {
+        ids: stage
+          .find('Shape')
+          .filter((n) => n.width() === 600 && n.height() === 400)
+          .map((n) => n._id)
+          .sort((x, y) => x - y),
+        installed: layers.some((l) => 'editSplit' in l.attrs || 'editSnapshots' in l.attrs),
+        canvases: document.querySelectorAll('.canvasbox .konvajs-content canvas').length,
+      };
+    });
+  await frames(page);
+  const before = await read();
+  expect(before.ids).toHaveLength(3);
+  expect(before.installed).toBe(false);
+  await opacity.focus();
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowRight');
+  }
+  await frames(page);
+  expect(await read()).toEqual(before);
 });
