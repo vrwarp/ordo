@@ -19,8 +19,15 @@ import {
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
 import { CHART_ON } from './charts.ts';
-import { EVEN_BENT_OUTLINE_ON, GLOW_AROUND_OUTLINE_ON, WARP_BOX_ON, WARP_SPACING_ON } from './fx016.ts';
 import { FIT_LINE_FLOOR_ON, INSET_ANCHOR_ON, STORED_FIT_HOLD_ON } from './pptxWeb016.ts';
+import {
+  CHART_LOOK_ON,
+  EVEN_BENT_OUTLINE_ON,
+  GLOW_AROUND_OUTLINE_ON,
+  GLOW_REDUCED_BLUR_ON,
+  WARP_BOX_ON,
+  WARP_SPACING_ON,
+} from './fx016.ts';
 import { TABLE_VERT_ON } from './tableVert.ts';
 import { PROGRESS_LOOK_ON } from './progressLook.ts';
 import { WARP_OUTLINE_ON } from './warpOutline.ts';
@@ -973,6 +980,12 @@ function outlinedText(o: Record<string, unknown>): boolean {
   return (Array.isArray(o.runs) ? o.runs : []).some((r) => isObj(r) && isObj(r.outline));
 }
 
+/** N7: whether a chart has a group the PowerPoint look lays out otherwise (any but a pie or doughnut). */
+function lookedChart(chart: unknown): boolean {
+  const groups = isObj(chart) && Array.isArray(chart.groups) ? chart.groups : [];
+  return groups.some((g) => isObj(g) && g.kind !== 'pie' && g.kind !== 'doughnut');
+}
+
 /** What the picture draws: the slide's picture under its objects (`slideContent`), and the objects not live. */
 export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] };
 
@@ -998,7 +1011,11 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * base), carry `glowOutline: 1` while `opts.glowOutline` (default `GLOW_AROUND_OUTLINE_ON`) is on: its glow is
  * cast from the outlined letter, so a picture drawn before the fix (or with the switch off) never matches. Judge-40 D
  * (the same): with WordArt on, a warped text with an outline carries `warpStroke: 1` while `opts.evenOutline` (default
- * `EVEN_BENT_OUTLINE_ON`) is on: its outline is stroked at an even width.
+ * `EVEN_BENT_OUTLINE_ON`) is on: its outline is stroked at an even width. Judge-40 check gochk-2 (the same): such a
+ * glowing outlined text or table carries `glowBlur: 1` too while `opts.glowBlur` (default `GLOW_REDUCED_BLUR_ON`) is on:
+ * its glow is blurred at a reduced resolution and enlarged.
+ * N7 (the same): with charts on, a chart shape with a group other than a pie or doughnut carries `chartLook: 1` while
+ * `opts.chartLook` (default `CHART_LOOK_ON`) is on: its bars, axis and legend keys are laid out as PowerPoint does.
  */
 export function drawnPart(
   full: Slide,
@@ -1015,6 +1032,8 @@ export function drawnPart(
     glowOutline?: boolean;
     /** Judge-40 D: whether bent text's outline is stroked at an even width (default `EVEN_BENT_OUTLINE_ON`). */
     evenOutline?: boolean;
+    /** Judge-40 check gochk-2: whether a glow cast around an outline is blurred reduced (default `GLOW_REDUCED_BLUR_ON`). */
+    glowBlur?: boolean;
     /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`). */
     progressLook?: boolean;
     /** 0.16.0 HD-2: whether a `vert` / `vert270` table cell is drawn turned (default `TABLE_VERT_ON`). */
@@ -1025,6 +1044,8 @@ export function drawnPart(
     insetAnchor?: boolean;
     /** 0.16.0 N4 note: whether ordo's fit keeps lines at or above single spacing (`FIT_LINE_FLOOR_ON`). */
     fitFloor?: boolean;
+    /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`). */
+    chartLook?: boolean;
   } = {},
 ): DrawnPart {
   const c = slideContent(full);
@@ -1040,11 +1061,13 @@ export function drawnPart(
   const warpBox = !flatWarps && (opts.warpBox ?? WARP_BOX_ON);
   const glowOutline = opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON;
   const evenOutline = !flatWarps && (opts.evenOutline ?? EVEN_BENT_OUTLINE_ON);
+  const glowBlur = glowOutline && (opts.glowBlur ?? GLOW_REDUCED_BLUR_ON);
   const progressLook = charts && (opts.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = opts.tableVert ?? TABLE_VERT_ON;
   const fitHold = opts.fitHold ?? STORED_FIT_HOLD_ON;
   const insetAnchor = opts.insetAnchor ?? INSET_ANCHOR_ON;
   const fitFloor = opts.fitFloor ?? FIT_LINE_FLOOR_ON;
+  const chartLook = charts && (opts.chartLook ?? CHART_LOOK_ON);
   const objects: Record<string, unknown>[] = [];
   for (const o of c.objects) {
     if (!isObj(o) || liveIds.has(idOf(o))) continue;
@@ -1062,8 +1085,12 @@ export function drawnPart(
     if (glowOutline && o.type === 'text' && glowOutlinedText(o)) out.glowOutline = 1;
     if (glowOutline && o.type === 'shape' && glowOutlinedTable((o as { table?: unknown }).table))
       out.glowOutline = 1;
+    // Judge-40 check gochk-2: the glow cast around an outline blurred at a reduced resolution (only such a cast is).
+    if (glowBlur && out.glowOutline === 1) out.glowBlur = 1;
     if (evenOutline && o.type === 'text' && o.warp !== undefined && outlinedText(o)) out.warpStroke = 1;
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
+    // N7: a chart laid out as PowerPoint does; off, the layout of before, so the keys differ.
+    if (chartLook && o.type === 'shape' && lookedChart(o.chart)) out.chartLook = 1;
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
       out.chartShadow = 1;
@@ -1142,6 +1169,8 @@ export type PictureInputs = {
   glowOutline?: boolean;
   /** Judge-40 D: bent text's outline at an even width (default `EVEN_BENT_OUTLINE_ON`; `drawnPart`). Tests only. */
   evenOutline?: boolean;
+  /** Judge-40 check gochk-2: the glow blurred reduced (default `GLOW_REDUCED_BLUR_ON`; `drawnPart`). Tests only. */
+  glowBlur?: boolean;
   /** 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`; `drawnPart`). Tests only. */
   progressLook?: boolean;
   /** 0.16.0 HD-2: whether turned table cells are drawn turned (default `TABLE_VERT_ON`; `drawnPart`). Tests only. */
@@ -1152,6 +1181,8 @@ export type PictureInputs = {
   insetAnchor?: boolean;
   /** 0.16.0 N4 note: the fit's single-spacing floor (default `FIT_LINE_FLOOR_ON`; `drawnPart`). Tests only. */
   fitFloor?: boolean;
+  /** N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`; `drawnPart`). Tests only. */
+  chartLook?: boolean;
 };
 
 /** A picture's source (design/29 §1.2), canonical JSON of which (with the version) is hashed into its key. */
@@ -1223,11 +1254,13 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     ...(inputs.warpBox === undefined ? {} : { warpBox: inputs.warpBox }),
     ...(inputs.glowOutline === undefined ? {} : { glowOutline: inputs.glowOutline }),
     ...(inputs.evenOutline === undefined ? {} : { evenOutline: inputs.evenOutline }),
+    ...(inputs.glowBlur === undefined ? {} : { glowBlur: inputs.glowBlur }),
     ...(inputs.progressLook === undefined ? {} : { progressLook: inputs.progressLook }),
     ...(inputs.tableVert === undefined ? {} : { tableVert: inputs.tableVert }),
     ...(inputs.fitHold === undefined ? {} : { fitHold: inputs.fitHold }),
     ...(inputs.insetAnchor === undefined ? {} : { insetAnchor: inputs.insetAnchor }),
     ...(inputs.fitFloor === undefined ? {} : { fitFloor: inputs.fitFloor }),
+    ...(inputs.chartLook === undefined ? {} : { chartLook: inputs.chartLook }),
   });
   const media: Record<string, string | null> = {};
   const addMedia = (id: unknown) => {

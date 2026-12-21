@@ -495,7 +495,43 @@ const RECORDED = {
   // calls of before, pinned by text/fit-hold.test.ts). Only texts carrying `fitHold: 1`, `insetAnchor: 1` or `fitFloor: 1`
   // in their drawn part while the switch is on draw otherwise (`@ordo/domain` `drawnPart`, hub `sigMarks`). Recorded on
   // d/imp.
-  digest: 'e560270fdd01f0c885f9207ed359387d529720a1297f4a8aafdb7286591cfcb0',
+  // 0.16.0 N7 (pixels change for charts with axes, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0
+  // switches): chart/layout.ts lays a chart out as PowerPoint does while the host's `look` is on (chart/index.ts passes
+  // CHART_LOOK_ON, a fix that defaults on; chart/draw.ts hands it to the layout): horizontal bars bottom-up and a
+  // reversed category axis honoured, the automatic value axis by chart/format.ts `autoScale` (5 % headroom, PowerPoint's
+  // major unit), a line sample as a line series' legend key. Off: the marks of before (look-off.fixture.json). Only a
+  // chart with a group other than a pie draws otherwise, and its drawn part carries `chartLook: 1` while the switch is
+  // on (`@ordo/domain` `drawnPart`, hub `sigMarks`), so no picture drawn before the fix is reused for it. Recorded on d/fx.
+  // Judge-40 check gochk-2, the glow's blur (pixels change, PRERENDER_VERSION unchanged: key, not version, as the 0.16.0
+  // switches): text/glowBlur.ts draws a glow cast that strokes (judge-40 B's 'glowOutline'), blurred by 20 device px or
+  // more, as its calls' shadows alone on a scratch canvas at 1/2 (1/4 from 64 px) of the device resolution, blurred by
+  // shadowBlur / k, enlarged with smoothing over the rects the shadows reach; text/paint.ts `reducedGlow` then draws the
+  // calls over them without a shadow (the device-pixel painter placed by the device's transform). text/warp-core.ts
+  // counts a reduced scratch at the device's scale (`deviceScale`) and strokes a glyph outline through every k-th point
+  // there (`putContours`); text/pictures.ts `paintedBounds` collects each call's rect (`parts`) and no longer assigns an
+  // unset text field (assigning undefined was ignored by the context: same pixels). Behind GLOW_REDUCED_BLUR_ON (default
+  // on; off, the calls and pixels of before: glowBlur.test.ts, glow-reduced.browser.test.ts, fx-combos `off`); a glow of
+  // fills alone, a smaller glow, node and recording contexts are drawn as before. Only a text (or table) with a glow and
+  // an outline draws otherwise, and its drawn part carries `glowBlur: 1` while the switch is on (`@ordo/domain`
+  // `drawnPart`, hub `sigMarks`); with the switch injected off, paint.ts adds '|r0' to a bent text's in-memory picture
+  // variant. Recorded on d/fx.
+  // 0.16.0 N7 check (pixels change for some charts, PRERENDER_VERSION unchanged: key, not version): chart/format.ts
+  // `autoScale` takes the axis's own major unit (`ChartAxis.major`) and covers a range without headroom (`unpadded`);
+  // chart/layout.ts gives it a percent-stacked group's 0..100 that way beside other groups, and puts the value labels on
+  // the far side of a reversed category axis (above horizontal bars, right of columns; near when the value axis crosses
+  // at the maximum category). All under the host's `look` (CHART_LOOK_ON; off: look-off.fixture.json, unchanged). Such
+  // charts' drawn parts already carry `chartLook: 1`, which no released build wrote. Recorded on d/fx.
+  // Judge-40 check gochk-2, check (pixels change slightly on the reduced path, PRERENDER_VERSION unchanged: key, not
+  // version): text/glowBlur.ts finds a cast's layout once for the transform without its translation (`glowLayoutKey`,
+  // `glowLayoutBase`: each call's rect grown by the blur's reach and a px each side, from a bounds pass at no
+  // translation) and places it under each draw's translation (`placeGlowLayout`: moved whole inside the canvas, else
+  // cut to it), so a pan or a moved box runs no bounds pass again. The scratch's reduced grid now starts from the
+  // translation-free rects moved by whole px, and covers a px more each side: the same reduced cast, sampled at another
+  // phase (glow-reduced.browser.test.ts holds the look). Only under GLOW_REDUCED_BLUR_ON (off: no layout is found), and
+  // only a text with a glow and an outline, which carries `glowBlur: 1` (no released build wrote it). Recorded on d/fx.
+  // Merge of d/imp (N4, N8, fit floor) and d/fx (N7, chart look check, glow blur check) into d/integrate: no source
+  // other than the two tracks' own; the drawing sources hold both sets of changes above. Recorded on d/integrate.
+  digest: '2ceeaebab43dd1293d2cf42d221272a332d14b515265ad371856d2b673c8ecd0',
 };
 
 /** The source without comments and layout. */

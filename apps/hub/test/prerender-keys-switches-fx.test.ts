@@ -46,7 +46,13 @@ const boxed = () => art('bx', true, fill);
 const flatBoxed = () => art('fb', false, fill);
 const bare = () => art('ba', true, {});
 
-type Sw = { warpSpacing?: boolean; warpBox?: boolean; glowOutline?: boolean };
+type Sw = {
+  warpSpacing?: boolean;
+  warpBox?: boolean;
+  glowOutline?: boolean;
+  glowBlur?: boolean;
+  chartLook?: boolean;
+};
 const keyOf = (s: Slide, o: Sw = {}) => {
   const stored = hub?.lib.presentations
     .list()
@@ -146,7 +152,9 @@ describe('judge-40 B: GLOW_AROUND_OUTLINE_ON (default on) in the sig and the key
   const gKeyOf = (s: Slide, o: G) => keyOf(s, o);
 
   it('sig marks: a glowing outlined text while on (the default), none while off', () => {
-    expect(sigMarks(glowing(), { charts: false, adjWide: false })).toEqual({ drawn: ['glowOutline'] });
+    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowBlur: false })).toEqual({
+      drawn: ['glowOutline'],
+    });
     expect(sigMarks(glowing(), { charts: false, adjWide: false, glowOutline: false })).toEqual({});
     expect(sigMarks(glowOnly(), { charts: false, adjWide: false })).toEqual({});
   });
@@ -177,6 +185,51 @@ describe('judge-40 B: GLOW_AROUND_OUTLINE_ON (default on) in the sig and the key
     expect(await keys(make({ glowOutline: false }), p)).toEqual({
       ...on,
       gl: gKeyOf(glowing(), { glowOutline: false }),
+    });
+  });
+});
+
+describe('judge-40 check gochk-2: GLOW_REDUCED_BLUR_ON (default on) in the sig and the keys task', () => {
+  const glowStyle = {
+    glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } },
+    outline: { width: 8, color: { r: 200, g: 30, b: 30, a: 1 } },
+  };
+  const glowing = () => art('rg', false, glowStyle);
+  const glowOnly = () => art('ro', false, { glow: glowStyle.glow, outline: undefined });
+
+  it('sig marks: a glowing outlined text carries glowBlur while on (the default), not while off', () => {
+    expect(sigMarks(glowing(), { charts: false, adjWide: false })).toEqual({
+      drawn: ['glowBlur', 'glowOutline'],
+    });
+    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowBlur: false })).toEqual({
+      drawn: ['glowOutline'],
+    });
+    expect(sigMarks(glowing(), { charts: false, adjWide: false, glowOutline: false })).toEqual({});
+    expect(sigMarks(glowOnly(), { charts: false, adjWide: false })).toEqual({});
+  });
+
+  it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
+    const run = (s: Slide, o: { glowBlur?: false }) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o } as never)
+        .keys[0];
+    expect(run(glowing(), { glowBlur: false })).toMatchObject({ key: keyOf(glowing(), { glowBlur: false }) });
+    expect(run(glowing(), {})).toMatchObject({ key: keyOf(glowing(), { glowBlur: true }) });
+    expect(keyOf(glowing(), { glowBlur: false })).not.toBe(keyOf(glowing(), { glowBlur: true }));
+    expect(keyOf(glowOnly(), { glowBlur: false })).toBe(keyOf(glowOnly(), { glowBlur: true }));
+  });
+
+  it('a save after the switch is turned off does not reuse the rows computed while on', async () => {
+    hub = await startHub();
+    const p = hub.lib.savePresentation(
+      { ...presentationOf([glowing(), glowOnly()]), rev: 1 },
+      { create: true },
+    );
+    const on = await keys(make({}), p);
+    expect(on).toEqual({ rg: keyOf(glowing(), { glowBlur: true }), ro: keyOf(glowOnly(), {}) });
+    hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
+    expect(await keys(make({ glowBlur: false }), p)).toEqual({
+      ...on,
+      rg: keyOf(glowing(), { glowBlur: false }),
     });
   });
 });
@@ -214,5 +267,61 @@ describe('judge-40 D: EVEN_BENT_OUTLINE_ON (default on) in the sig and the keys 
     expect(eKeyOf(flatOutlined(), { evenOutline: false })).toBe(
       eKeyOf(flatOutlined(), { evenOutline: true }),
     );
+  });
+});
+
+describe('N7: CHART_LOOK_ON (default on) in the sig and the keys task', () => {
+  const chartData = {
+    unit: 2,
+    categories: ['A', 'B'],
+    groups: [{ kind: 'bar', dir: 'bar', series: [{ name: 'S', values: [3, 5], fill: 0 }] }],
+    fills: [{ color: { r: 200, g: 0, b: 0, a: 1 } }],
+    lines: [],
+    texts: [{ fontFamily: 'Inter', fontSizePx: 36, color: { r: 255, g: 255, b: 255, a: 1 } }],
+  };
+  const chartShape = (groups: unknown) => ({
+    id: 'ch',
+    type: 'shape',
+    shape: 'rect',
+    box: box(300, 200, 1200, 700),
+    opacity: 1,
+    radius: 0,
+    chart: { ...chartData, groups },
+  });
+  const barChart = () => withObject('bc', chartShape(chartData.groups));
+  const pieChart = () => withObject('pc', chartShape([{ kind: 'pie', series: [{ values: [3, 5] }] }]));
+  type L = { chartLook?: boolean };
+  const lKeyOf = (s: Slide, o: L) => keyOf(s, o);
+
+  it('sig marks: a chart with axes carries chartLook while on (the default), not while off', () => {
+    expect(sigMarks(barChart(), { adjWide: false })).toEqual({ drawn: ['chartDraw', 'chartLook'] });
+    expect(sigMarks(barChart(), { adjWide: false, chartLook: false })).toEqual({ drawn: ['chartDraw'] });
+    expect(sigMarks(pieChart(), { adjWide: false })).toEqual({ drawn: ['chartDraw'] });
+  });
+
+  it('the keys task computes the key of the switch it is given; off is a key of its own', () => {
+    const run = (s: Slide, o: { chartLook?: false }) =>
+      prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
+    expect(run(barChart(), { chartLook: false })).toMatchObject({
+      key: lKeyOf(barChart(), { chartLook: false }),
+    });
+    expect(run(barChart(), {})).toMatchObject({ key: lKeyOf(barChart(), { chartLook: true }) });
+    expect(lKeyOf(barChart(), { chartLook: false })).not.toBe(lKeyOf(barChart(), { chartLook: true }));
+    expect(lKeyOf(pieChart(), { chartLook: false })).toBe(lKeyOf(pieChart(), { chartLook: true }));
+  });
+
+  it('a save after the switch is turned off does not reuse the rows computed while on', async () => {
+    hub = await startHub();
+    const p = hub.lib.savePresentation(
+      { ...presentationOf([barChart(), pieChart()]), rev: 1 },
+      { create: true },
+    );
+    const on = await keys(make({}), p);
+    expect(on).toEqual({ bc: lKeyOf(barChart(), { chartLook: true }), pc: lKeyOf(pieChart(), {}) });
+    hub.lib.prerenderIndex.addKeys(p.id, p.rev, await make({}).keysFor(p));
+    expect(await keys(make({ chartLook: false }), p)).toEqual({
+      ...on,
+      bc: lKeyOf(barChart(), { chartLook: false }),
+    });
   });
 });

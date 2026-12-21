@@ -168,3 +168,61 @@ describe('the picture key and EVEN_BENT_OUTLINE_ON (judge-40 D)', () => {
     expect(ePart(bent, { evenOutline: true }, false)).not.toHaveProperty('warpStroke');
   });
 });
+
+describe('the picture key and GLOW_REDUCED_BLUR_ON (judge-40 check gochk-2)', () => {
+  const glow = { glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } } };
+  const outline = { outline: { width: 8, color: { r: 200, g: 30, b: 30, a: 1 } } };
+  type R = { glowOutline?: boolean; glowBlur?: boolean };
+  const rKey = (s: Slide, sw: R) => {
+    const inputs: PictureInputs = { mediaFile: () => undefined, fonts: [], wordart: true, ...sw };
+    return prerenderKey(pictureSource(s, [], inputs));
+  };
+  const rPart = (s: Slide, sw: R) => drawnPart(s, [], { wordart: true, ...sw }).objects[0];
+  const both = slide(text({}, { ...glow, ...outline }));
+  const bentBoth = slide(text(warp, { ...glow, ...outline }));
+  const runOutline = slide(text({ runs: [{ start: 0, end: 3, outline: outline.outline }] }, glow));
+  const glowOnly = slide(text({}, { ...glow, outline: undefined }));
+  const outlineOnly = slide(text({}, outline));
+  const tableOf = (base: Record<string, unknown>): Slide =>
+    ({
+      id: 's',
+      objects: [
+        {
+          id: 'tb',
+          type: 'shape',
+          shape: 'rect',
+          box: { x: 0, y: 0, w: 400, h: 200, rotation: 0 },
+          table: {
+            cols: [200, 200],
+            rows: [100, 100],
+            cells: [{ text: 'A' }, { text: 'B' }, { text: 'C' }, { text: 'D' }],
+            base: { ...DEFAULT_LYRIC_STYLE, outline: undefined, ...base },
+          },
+        },
+      ],
+    }) as unknown as Slide;
+
+  it('a glowing outlined text or table (its glow cast around the outline) keys anew with the switch on', () => {
+    for (const s of [both, bentBoth, runOutline, tableOf({ ...glow, ...outline })]) {
+      expect(rKey(s, { glowBlur: true })).not.toBe(rKey(s, { glowBlur: false }));
+      expect(rPart(s, { glowBlur: true })).toMatchObject({ glowOutline: 1, glowBlur: 1 });
+      expect(rPart(s, { glowBlur: false })).not.toHaveProperty('glowBlur');
+    }
+  });
+
+  it('switch off: the drawn part is the one before (only GLOW_AROUND_OUTLINE_ON marks it)', () => {
+    for (const s of [both, bentBoth, runOutline, tableOf({ ...glow, ...outline })]) {
+      const { glowBlur: _mark, ...before } = rPart(s, { glowBlur: true })!;
+      expect(rPart(s, { glowBlur: false })).toEqual(before);
+    }
+  });
+
+  it('a glow cast from fills alone (no outline, or the glow-around-outline switch off) and an outline alone keep their keys', () => {
+    for (const s of [glowOnly, outlineOnly, tableOf(glow)])
+      expect(rKey(s, { glowBlur: true })).toBe(rKey(s, { glowBlur: false }));
+    expect(rKey(both, { glowOutline: false, glowBlur: true })).toBe(
+      rKey(both, { glowOutline: false, glowBlur: false }),
+    );
+    expect(rPart(both, { glowOutline: false, glowBlur: true })).not.toHaveProperty('glowBlur');
+  });
+});

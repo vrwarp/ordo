@@ -34,8 +34,10 @@ import { FIT_LINE_FLOOR_ON, INSET_ANCHOR_ON, STORED_FIT_HOLD_ON } from '@ordo/do
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { drawnPart, slideUses } from '@ordo/domain/prerender.ts';
 import {
+  CHART_LOOK_ON,
   EVEN_BENT_OUTLINE_ON,
   GLOW_AROUND_OUTLINE_ON,
+  GLOW_REDUCED_BLUR_ON,
   WARP_BOX_ON,
   WARP_SPACING_ON,
 } from '@ordo/domain/fx016.ts';
@@ -116,6 +118,12 @@ export type KeysOptions = {
    */
   evenOutline?: boolean;
   /**
+   * Judge-40 check gochk-2: whether a glow cast around an outline is blurred at a reduced resolution (default
+   * `GLOW_REDUCED_BLUR_ON`, on): in the sig while off; a slide with a glowing outlined text carries the `glowBlur` mark.
+   * Injected by tests only.
+   */
+  glowBlur?: boolean;
+  /**
    * 0.18 ET6: whether a chart's own shadow is drawn (default `PROGRESS_LOOK_ON`); in the sig while off, passed to the
    * pool's key task; a chart with a shadow carries the `chartShadow` mark in its sig. Injected by tests only.
    */
@@ -133,6 +141,11 @@ export type KeysOptions = {
   fitHold?: boolean;
   insetAnchor?: boolean;
   fitFloor?: boolean;
+  /**
+   * N7: whether charts are laid out as PowerPoint does (default `CHART_LOOK_ON`, on): in the sig while off; a chart
+   * with axes carries the `chartLook` mark. Injected by tests only.
+   */
+  chartLook?: boolean;
 };
 
 /** The drawn-part switches as `sigMarks` reads them. */
@@ -145,11 +158,13 @@ type DrawSwitches = {
   warpBox?: boolean;
   glowOutline?: boolean;
   evenOutline?: boolean;
+  glowBlur?: boolean;
   progressLook?: boolean;
   tableVert?: boolean;
   fitHold?: boolean;
   insetAnchor?: boolean;
   fitFloor?: boolean;
+  chartLook?: boolean;
 };
 
 /**
@@ -169,11 +184,13 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const warpBox = wordart && (sw.warpBox ?? WARP_BOX_ON);
   const glowOutline = sw.glowOutline ?? GLOW_AROUND_OUTLINE_ON;
   const evenOutline = wordart && (sw.evenOutline ?? EVEN_BENT_OUTLINE_ON);
+  const glowBlur = glowOutline && (sw.glowBlur ?? GLOW_REDUCED_BLUR_ON);
   const progressLook = charts && (sw.progressLook ?? PROGRESS_LOOK_ON);
   const tableVert = sw.tableVert ?? TABLE_VERT_ON;
   const fitHold = sw.fitHold ?? STORED_FIT_HOLD_ON;
   const insetAnchor = sw.insetAnchor ?? INSET_ANCHOR_ON;
   const fitFloor = sw.fitFloor ?? FIT_LINE_FLOOR_ON;
+  const chartLook = charts && (sw.chartLook ?? CHART_LOOK_ON);
   if (
     !charts &&
     !adjWide &&
@@ -199,19 +216,23 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
     warpBox,
     glowOutline,
     evenOutline,
+    glowBlur,
     progressLook,
     tableVert,
     fitHold,
     insetAnchor,
     fitFloor,
+    chartLook,
   });
   for (const o of part.objects)
     for (const k of [
       'adjDraw',
       'chartDraw',
+      'chartLook',
       'chartShadow',
       'fitFloor',
       'fitHold',
+      'glowBlur',
       'glowOutline',
       'insetAnchor',
       'tableVert',
@@ -406,11 +427,13 @@ export class PrerenderKeys {
       warpBox: off.warpBox === true,
       glowOutline: off.glowOutline ?? true,
       evenOutline: off.evenOutline ?? true,
+      glowBlur: off.glowBlur ?? true,
       progressLook: off.progressLook ?? true,
       tableVert: off.tableVert === true,
       fitHold: off.fitHold ?? true,
       insetAnchor: off.insetAnchor ?? true,
       fitFloor: off.fitFloor ?? true,
+      chartLook: off.chartLook ?? true,
     });
     const sig = createHash('sha256')
       .update(
@@ -449,11 +472,13 @@ export class PrerenderKeys {
     warpBox?: true;
     glowOutline?: false;
     evenOutline?: false;
+    glowBlur?: false;
     progressLook?: false;
     tableVert?: true;
     fitHold?: false;
     insetAnchor?: false;
     fitFloor?: false;
+    chartLook?: false;
   } {
     return {
       ...((this.opts.wordart ?? WORDART_ON) ? {} : { wordart: false as const }),
@@ -465,11 +490,13 @@ export class PrerenderKeys {
       ...((this.opts.warpBox ?? WARP_BOX_ON) ? { warpBox: true as const } : {}),
       ...((this.opts.glowOutline ?? GLOW_AROUND_OUTLINE_ON) ? {} : { glowOutline: false as const }),
       ...((this.opts.evenOutline ?? EVEN_BENT_OUTLINE_ON) ? {} : { evenOutline: false as const }),
+      ...((this.opts.glowBlur ?? GLOW_REDUCED_BLUR_ON) ? {} : { glowBlur: false as const }),
       ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
       ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
       ...((this.opts.fitHold ?? STORED_FIT_HOLD_ON) ? {} : { fitHold: false as const }),
       ...((this.opts.insetAnchor ?? INSET_ANCHOR_ON) ? {} : { insetAnchor: false as const }),
       ...((this.opts.fitFloor ?? FIT_LINE_FLOOR_ON) ? {} : { fitFloor: false as const }),
+      ...((this.opts.chartLook ?? CHART_LOOK_ON) ? {} : { chartLook: false as const }),
     };
   }
 

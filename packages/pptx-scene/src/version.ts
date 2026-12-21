@@ -5,6 +5,7 @@
  * stores it can only agree or tell that they do not.
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -50,6 +51,13 @@ export type ConverterSwitches = {
   svgBlip?: boolean;
   /** 0.16.0 N4: shrink-to-fit boxes marked `fitHold` (`STORED_FIT_HOLD_ON`). Optional; absent = off. */
   fitHold?: boolean;
+  /**
+   * 0.16.0 N7 (d): a line series without its own width stored at its chart style's (`CHART_LINE_STYLE_ON`). Optional;
+   * absent = off.
+   */
+  chartLineStyle?: boolean;
+  /** N7 check: a value axis's own major unit and crossing read (`CHART_AXIS_READ_ON`). Optional; absent = off. */
+  chartAxisRead?: boolean;
 };
 
 /**
@@ -74,6 +82,13 @@ export const VERSION_BIT_SVG_BLIP = 2048;
  * converters one version.
  */
 export const VERSION_BIT_FIT_HOLD = 16384;
+/**
+ * N7 (d), `CHART_LINE_STYLE_ON`. Past the importer track's bits (d/imp: 128 own style first, 256, 512, 1024 and 2048),
+ * so the two tracks merge without sharing a bit: two switches on one bit would give two converters one version.
+ */
+export const VERSION_BIT_CHART_LINE_STYLE = 4096;
+/** N7 check, `CHART_AXIS_READ_ON`: the next free bit past every track's. */
+export const VERSION_BIT_CHART_AXIS_READ = 8192;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -97,7 +112,9 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.bgFillWindow ? VERSION_BIT_BG_FILL_WINDOW : 0) +
     (f.symbolRuns ? VERSION_BIT_SYMBOL_RUNS : 0) +
     (f.svgBlip ? VERSION_BIT_SVG_BLIP : 0) +
-    (f.fitHold ? VERSION_BIT_FIT_HOLD : 0)
+    (f.fitHold ? VERSION_BIT_FIT_HOLD : 0) +
+    (f.chartLineStyle ? VERSION_BIT_CHART_LINE_STYLE : 0) +
+    (f.chartAxisRead ? VERSION_BIT_CHART_AXIS_READ : 0)
   );
 }
 
@@ -133,6 +150,8 @@ export const CONVERTER_VERSION = converterVersion({
   symbolRuns: SYMBOL_RUNS_ON,
   svgBlip: SVG_BLIP_ON,
   fitHold: STORED_FIT_HOLD_ON,
+  chartLineStyle: CHART_LINE_STYLE_ON,
+  chartAxisRead: CHART_AXIS_READ_ON,
 });
 
 /**

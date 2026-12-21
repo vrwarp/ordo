@@ -9,6 +9,7 @@ import {
   installFontEnv,
   LEGACY_FONT_ENV,
 } from '../../packages/renderer/src/text/fonts.ts';
+import { setGlowReducedBlur } from '../../packages/renderer/src/text/glowBlur.ts';
 import { setGlowAroundOutline } from '../../packages/renderer/src/text/glowOutline.ts';
 import { makeWarpPainter, registerWarpPainter } from '../../packages/renderer/src/text/warp.ts';
 import type { Host } from './cases.ts';
@@ -179,6 +180,8 @@ async function run(
   const off = registerWarpPainter(true, makeWarpPainter(switches as never));
   // Judge-40 B: the glow switch is the paint pass's, injected for the run (restored after).
   const offGlow = setGlowAroundOutline(switches.glowOutline === true);
+  // Judge-40 check gochk-2: the reduced glow blur likewise.
+  const offBlur = setGlowReducedBlur(switches.glowBlur === true);
   const outs = new Map<string, PageOut>(
     cases.map((c) => [c.id, { id: c.id, images: {}, diffs: [], errors: [] }]),
   );
@@ -259,6 +262,7 @@ async function run(
     live.dispose();
     off();
     offGlow();
+    offBlur();
   }
   for (const c of cases) {
     const r = reduced.get(c.id) ?? {};

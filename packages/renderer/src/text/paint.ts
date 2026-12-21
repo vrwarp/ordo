@@ -14,6 +14,7 @@ import { gradientStyle } from '../geom/paint.ts';
 import { resolveRunStyle } from './itemize.ts';
 import { insetsOf } from './lines.ts';
 import { notePainter } from './painterLoaders.ts';
+import { castReducedGlow, glowReducedBlur } from './glowBlur.ts';
 import { glowAroundOutline } from './glowOutline.ts';
 import { aheadOf, drawPictured } from './pictures.ts';
 import { segText } from './segments.ts';
@@ -36,7 +37,9 @@ import type { FontEnv, RichLayout, RunStyle } from './types.ts';
  *    underlines and strikes included;
  * 3. glow (`style.glow`): the glyphs blurred with `shadowBlur` = radius and zero offset; an outlined run also stroked
  *    there at the outline's line width (pass 'glowOutline'), so the glow surrounds the outlined letter (judge-40 B,
- *    `GLOW_AROUND_OUTLINE_ON`; off, the glow is cast from the fill alone and the outline covers it);
+ *    `GLOW_AROUND_OUTLINE_ON`; off, the glow is cast from the fill alone and the outline covers it); a cast that strokes,
+ *    blurred by 20 device px or more, is blurred at 1/2 or 1/4 of the device resolution and enlarged (judge-40 check
+ *    gochk-2, `GLOW_REDUCED_BLUR_ON`, `reducedGlow`, text/glowBlur.ts);
  * 4. outline: `strokeText` at 2 × width with round joins, under the fill (ordo's `width = w/2` semantics);
  * 5. fill: solid, or the box's gradient (`style.paint`, M6) for runs without their own colour: one gradient
  *    over the box in logical px (geom/paint.ts; a radial one as a circle to the farthest corner);
@@ -210,6 +213,7 @@ export interface GlyphPainter {
 
 export { aheadOf, picturesAhead } from './pictures.ts';
 export { glowAroundOutline, setGlowAroundOutline } from './glowOutline.ts';
+export { glowReducedBlur, setGlowReducedBlur } from './glowBlur.ts';
 
 /** Today's painter: each run at its reference position, `fillText`, `strokeText` and `fillRect`. */
 export const PLAIN_PAINTER: GlyphPainter = {
@@ -234,6 +238,14 @@ function axisAligned(ctx: Ctx2D): DOMMatrix | null {
     : null;
 }
 
+/** A run drawn where the device-pixel painter puts it under the device transform `m` (as given: null, unplaced). */
+function placedGlyphs(ctx: Ctx2D, g: PlannedGlyphs, pass: GlyphPass, m: DOMMatrix | null): void {
+  const x = m ? (Math.floor((m.a * g.x + m.e) * 4 + 1e-6) / 4 - m.e) / m.a : g.x;
+  const y = m ? (Math.floor(m.d * g.y + m.f + 1e-6) - m.f) / m.d : g.y;
+  if (strokedPass(pass)) ctx.strokeText(g.text, x, y);
+  else ctx.fillText(g.text, x, y);
+}
+
 /**
  * The plain painter on device pixels (table-cell text, `PaintHooks.devicePixels`), under an axis-aligned
  * transform; under any other it paints as the plain painter does. Where LibreOffice's page puts table text
@@ -252,11 +264,7 @@ function axisAligned(ctx: Ctx2D): DOMMatrix | null {
 export const DEVICE_PIXEL_PAINTER: GlyphPainter = {
   kind: 'plain',
   glyphs(ctx, g, pass) {
-    const m = axisAligned(ctx);
-    const x = m ? (Math.floor((m.a * g.x + m.e) * 4 + 1e-6) / 4 - m.e) / m.a : g.x;
-    const y = m ? (Math.floor(m.d * g.y + m.f + 1e-6) - m.f) / m.d : g.y;
-    if (strokedPass(pass)) ctx.strokeText(g.text, x, y);
-    else ctx.fillText(g.text, x, y);
+    placedGlyphs(ctx, g, pass, axisAligned(ctx));
   },
   rect(ctx, r, pass) {
     const m = (pass === 'decoration' || pass === 'shadow') && axisAligned(ctx);
@@ -469,7 +477,7 @@ export function paintRich(
     target === DIRECT_TARGET &&
     painter.pictured?.(plan) &&
     // Judge-40 B: the glow switch injected off (tests, the fx-combos harness) joins the key, so a picture drawn one
-    // way never serves a draw the other way in one realm.
+    // way never serves a draw the other way in one realm; the reduced glow's (gochk-2) as well.
     drawPictured(
       ctx,
       o,
@@ -477,7 +485,7 @@ export function paintRich(
       env,
       scale,
       paint,
-      (painter.variant?.(plan) ?? '') + (glowAroundOutline() ? '' : '|g0'),
+      (painter.variant?.(plan) ?? '') + (glowAroundOutline() ? '' : '|g0') + (glowReducedBlur() ? '' : '|r0'),
     )
   )
     return;
@@ -523,6 +531,8 @@ function paintEffects(
     state.reset();
   }
   // 3. Glow: the glyphs in the glow colour, blurred around themselves.
+  if (plan.glow && cast.length && glowReducedBlur() && reducedGlow(ctx, state, plan, cast, scale, painter))
+    return;
   if (plan.glow && cast.length) {
     ctx.save();
     ctx.shadowColor = plan.glow.color;
@@ -548,6 +558,56 @@ function paintEffects(
     ctx.restore();
     state.reset();
   }
+}
+
+/**
+ * Pass 3 with the glow's blur drawn at a reduced resolution (judge-40 check gochk-2, `GLOW_REDUCED_BLUR_ON`,
+ * glowBlur.ts `castReducedGlow`): the shadows of the same calls the full-resolution pass makes, reduced and enlarged,
+ * then the calls themselves over them without a shadow. The device-pixel painter places each run on the reduced canvas
+ * where it puts it on the device. False when the shadows could not be drawn so (the caller draws the pass as before).
+ */
+function reducedGlow(
+  ctx: Ctx2D,
+  state: TextState,
+  plan: PaintPlan,
+  cast: readonly PlannedGlyphs[],
+  scale: number,
+  painter: GlyphPainter,
+): boolean {
+  const glow = plan.glow!;
+  // Only a cast that strokes (judge-40 B): a cast of fills blurs at about the enlargement's cost (glowBlur.ts).
+  const around = glowAroundOutline() && cast.some((g) => g.outline);
+  if (!around) return false;
+  const device = painter === DEVICE_PIXEL_PAINTER ? axisAligned(ctx) : null;
+  const castOn = (c: Ctx2D, st: TextState, p: GlyphPainter) => {
+    st.fill(glow.fill);
+    c.lineJoin = 'round';
+    c.miterLimit = 2;
+    c.strokeStyle = glow.fill;
+    for (const g of cast) {
+      st.text(g);
+      p.glyphs(c, g, 'glow');
+      if (g.outline) {
+        c.lineWidth = g.outline.width * 2;
+        p.glyphs(c, g, 'glowOutline');
+      }
+    }
+  };
+  // On the reduced canvas, the device-pixel painter places a run by the device's transform, not the reduced one.
+  const placed: GlyphPainter = device
+    ? { ...DEVICE_PIXEL_PAINTER, glyphs: (c, g, pass) => placedGlyphs(c, g, pass, device) }
+    : painter;
+  if (
+    !castReducedGlow(ctx, glow.radius * scale, glow.color, plan, (c, scratch) =>
+      castOn(c, new TextState(c), scratch ? placed : painter),
+    )
+  )
+    return false;
+  ctx.save();
+  castOn(ctx, state, painter);
+  ctx.restore();
+  state.reset();
+  return true;
 }
 
 /** Passes 4 to 7: outline, fill, underline and strike, bullets. */

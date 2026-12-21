@@ -46,6 +46,9 @@ const PURE_DOMAIN = [
   'progressLook.ts',
   // 0.16.0 pptweb findings: the converter's fix switches (read by version.ts and the converter): constants, no imports.
   'pptxWeb016.ts',
+  // 0.16.0 N7 (d): the 0.16.0 fix switches (`CHART_LINE_STYLE_ON`, read by version.ts and the converter): constants
+  // only, no imports.
+  'fx016.ts',
 ];
 const PURE_GEOM = [
   'compile.ts',

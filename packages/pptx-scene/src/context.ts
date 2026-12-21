@@ -135,6 +135,10 @@ export interface SlideCtx {
    * it, undefined reads as `SVG_BLIP_ON`).
    */
   svgBlip?: boolean;
+  /** N7 (d): a line series without its own width takes its chart style's (`ParseOptions.chartLineStyle`). */
+  chartLineStyle?: boolean;
+  /** N7 check: a value axis's own major unit and crossing are read (`ParseOptions.chartAxisRead`). */
+  chartAxisRead?: boolean;
 }
 
 /**
@@ -179,6 +183,8 @@ export function slideContext(
     | 'picShadow'
     | 'picSoftEdge'
     | 'tableVert'
+    | 'chartLineStyle'
+    | 'chartAxisRead'
     | 'charts'
     | 'ownStyleFirst'
     | 'placeholderNoDefaultText'
@@ -232,5 +238,7 @@ export function slideContext(
     bgFillWindow: extra.bgFillWindow ?? BG_FILL_WINDOW_ON,
     symbolRuns: extra.symbolRuns ?? SYMBOL_RUNS_ON,
     svgBlip: extra.svgBlip ?? SVG_BLIP_ON,
+    ...(extra.chartLineStyle ? { chartLineStyle: true } : {}),
+    ...(extra.chartAxisRead ? { chartAxisRead: true } : {}),
   };
 }

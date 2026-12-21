@@ -129,7 +129,9 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
   it("a slide with a chart or a wide angle carries it in its sig while drawn; others keep 0.14.0's sig terms", () => {
     // 0.14.0's sig is the digest of { slide, media, faces, moving?, off? }: a term it never writes makes a 0.15.0 sig
     // one it never computes, so it never reuses that row (it keys the legacy rect, the clamped angle itself).
-    expect(sigMarks(charted(), {})).toEqual({ drawn: ['chartDraw'] });
+    // N7's chartLook (CHART_LOOK_ON, default on) marks this column chart too (prerender-keys-switches-fx.test.ts).
+    expect(sigMarks(charted(), { chartLook: false })).toEqual({ drawn: ['chartDraw'] });
+    expect(sigMarks(charted(), {})).toEqual({ drawn: ['chartDraw', 'chartLook'] });
     expect(sigMarks(wide(), {})).toEqual({ drawn: ['adjDraw'] });
     // The warped fixture has the lyric style's outline: judge-40 D's mark (EVEN_BENT_OUTLINE_ON, default on) is off here.
     expect(sigMarks(warped(), { evenOutline: false })).toEqual({});

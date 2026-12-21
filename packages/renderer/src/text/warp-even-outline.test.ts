@@ -132,6 +132,48 @@ describe('judge-40 D: an even outline on bent text (EVEN_BENT_OUTLINE_ON)', () =
     expect(looked).toBe(8);
   });
 
+  // Judge-40 check gochk-2 (GLOW_REDUCED_BLUR_ON): the glow's cast drawn on a reduced scratch canvas (text/glowBlur.ts,
+  // which marks the context with its reduction, `Symbol.for('ordo.glowReducedBy')`) cuts and maps as the device pass
+  // does (its device scale counts the reduction back: the mapped outlines are found, not mapped again) and strokes a
+  // glyph outline through every k-th point. An unmarked context draws every point, as before.
+  it("textSlantUp on a glow's reduced scratch: the device pass's mapping, every other point at 1/2", () => {
+    let looked = 0;
+    const base = outlineEnv();
+    const env: FontEnv = {
+      ...base,
+      outlineFor: (f, cp) => {
+        looked++;
+        return base.outlineFor!(f, cp);
+      },
+    };
+    const o = obj('HHHH', 'textSlantUp', {
+      ...OUTLINED,
+      glow: { radius: 10, color: { r: 255, g: 210, b: 0, a: 0.8 } },
+    });
+    clearWarpMemo();
+    const painter = on();
+    const l = layoutRich(testMeasurer(), o, env);
+    painter.plan?.(o, l, env);
+    const device = traceCtx(3840, 2160);
+    paintRich(device, o, l, 2, env, { painter, pictures: false });
+    expect(looked).toBe(4);
+    // The recorder answers no symbol: wrapped, it answers the reduction's.
+    const mark = Symbol.for('ordo.glowReducedBy');
+    const reduced = new Proxy(traceCtx(1920, 1080), {
+      get: (t, k) => (k === mark ? 2 : Reflect.get(t, k)),
+      set: (t, k, v) => Reflect.set(t, k, v),
+    });
+    paintRich(reduced, o, l, 1, env, { painter, pictures: false });
+    expect(looked).toBe(4);
+    const full = calls(device.trace, 'lineTo').length;
+    const half = calls(reduced.trace, 'lineTo').length;
+    expect(full).toBeGreaterThan(100);
+    expect(half).toBeLessThan(0.6 * full);
+    expect(half).toBeGreaterThan(0.4 * full);
+    // The same strokes (one path a grapheme, both passes).
+    expect(calls(reduced.trace, 'stroke')).toHaveLength(calls(device.trace, 'stroke').length);
+  });
+
   // Judge-40 check gochk-2: an outline stroked from glyph outlines costs as a bent text does (a glow cast around it, a
   // blurred stroke a grapheme: 26 to 77 ms at 4K), so such a slant text is pictured, as a bent one is (made ahead on the
   // outputs, copied by their draws), and its picture keyed by the outlines read (`variant`). Off, without an outline,

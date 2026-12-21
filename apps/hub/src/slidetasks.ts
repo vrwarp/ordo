@@ -176,6 +176,8 @@ export type PrerenderKeysTaskInput = {
   glowOutline?: false;
   /** Judge-40 D: false keys bent text's outline as 0.16.0 stroked it (`EVEN_BENT_OUTLINE_ON` off). Absent: the build's. */
   evenOutline?: false;
+  /** Judge-40 check gochk-2: false keys a glow blurred at full resolution (`GLOW_REDUCED_BLUR_ON` off). Absent: the build's. */
+  glowBlur?: false;
   /** 0.18 ET6: false keys a chart without its own shadow (`PROGRESS_LOOK_ON` off). Absent: the build's. */
   progressLook?: false;
   /** 0.16.0 HD-2: true keys turned table cells (`TABLE_VERT_ON` on). Absent: the build's. */
@@ -187,6 +189,8 @@ export type PrerenderKeysTaskInput = {
   fitHold?: false;
   insetAnchor?: false;
   fitFloor?: false;
+  /** N7: false keys a chart laid out as before PowerPoint's look (`CHART_LOOK_ON` off). Absent: the build's. */
+  chartLook?: false;
 };
 
 export type PrerenderKeysTaskOutput = {
@@ -235,11 +239,13 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.warpBox === true ? { warpBox: true } : {}),
         ...(input.glowOutline === false ? { glowOutline: false } : {}),
         ...(input.evenOutline === false ? { evenOutline: false } : {}),
+        ...(input.glowBlur === false ? { glowBlur: false } : {}),
         ...(input.progressLook === false ? { progressLook: false } : {}),
         ...(input.tableVert === true ? { tableVert: true } : {}),
         ...(input.fitHold === false ? { fitHold: false } : {}),
         ...(input.insetAnchor === false ? { insetAnchor: false } : {}),
         ...(input.fitFloor === false ? { fitFloor: false } : {}),
+        ...(input.chartLook === false ? { chartLook: false } : {}),
       };
       const src = pictureSource(full, live, inputs);
       out.push({ slideId: s.slideId, key: prerenderKey(src), standbyId: standbyId(src) });

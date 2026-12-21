@@ -5,6 +5,7 @@
  * off. The switches are injected, never edited.
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
+import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -97,6 +98,8 @@ describe('converterVersion', () => {
         symbolRuns: SYMBOL_RUNS_ON,
         svgBlip: SVG_BLIP_ON,
         fitHold: STORED_FIT_HOLD_ON,
+        chartLineStyle: CHART_LINE_STYLE_ON,
+        chartAxisRead: CHART_AXIS_READ_ON,
       }),
     );
   });
@@ -196,6 +199,8 @@ describe('0.16.0 converter bits (HD-2 tableVert, HD-3 sheets)', () => {
         symbolRuns: SYMBOL_RUNS_ON,
         svgBlip: SVG_BLIP_ON,
         fitHold: STORED_FIT_HOLD_ON,
+        chartLineStyle: CHART_LINE_STYLE_ON,
+        chartAxisRead: CHART_AXIS_READ_ON,
       }),
     );
   });

@@ -1,5 +1,5 @@
 import type { ChartData } from '@ordo/domain';
-import { formatValue, niceScale } from './format.ts';
+import { autoScale, formatValue, niceScale } from './format.ts';
 
 /*
  * A chart's layout (track K, `ShapeObject.chart`): the marks a chart draws, in logical px from its box's corner, laid
@@ -113,11 +113,36 @@ function labelText(
 }
 
 /**
+ * How the layout draws (`ChartHost.look`). `look` (N7, `CHART_LOOK_ON`, injected by the glue: the core imports no
+ * switch): the layout as PowerPoint draws it (horizontal bars bottom-up, a reversed category axis honoured and its
+ * value axis on the far side, the automatic value axis by `autoScale` with the axis's own major unit and a percent
+ * group's range kept beside other groups, a line sample as a line series' legend key). Absent or false: 0.16.0's marks.
+ */
+export type LayoutOptions = { look?: boolean };
+
+/** N7: a line series' legend sample is this many key sizes long. */
+const SAMPLE_KEYS = 1.5;
+/**
+ * N7: the label spacing PowerPoint keeps between value-axis steps, in label heights (`autoScale`'s room): about 1.87
+ * up the side of a column chart, 4.9 across under a bar chart, measured on the chart's box (PowerPoint for the web's
+ * pictures of edge-cases#52-#56 and #89).
+ */
+const STEP_LABELS_UP = 1.87;
+const STEP_LABELS_ACROSS = 4.9;
+
+/**
  * The marks of `d` in a `w` x `h` box, bottom first; undefined when it is not drawn (`chartDrawable`). Every number is
  * finite, every mark inside the box but labels that the data puts past it.
  */
-export function layoutChart(d: ChartData, w0: number, h0: number, measure: Measure): Mark[] | undefined {
+export function layoutChart(
+  d: ChartData,
+  w0: number,
+  h0: number,
+  measure: Measure,
+  opts: LayoutOptions = {},
+): Mark[] | undefined {
   if (!chartDrawable(d)) return undefined;
+  const look = opts.look === true;
   const W = Math.max(0, Math.min(100_000, fin(w0)));
   const H = Math.max(0, Math.min(100_000, fin(h0)));
   const out: Mark[] = [];
@@ -150,7 +175,7 @@ export function layoutChart(d: ChartData, w0: number, h0: number, measure: Measu
   const groups = d.groups;
   const pieOnly = groups.every(isPie);
   const cats = d.categories ?? [];
-  const entries: { text: string; fill?: number; line?: number }[] = [];
+  const entries: Entry[] = [];
   if (d.legend) {
     if (pieOnly) {
       const g = groups[0]!;
@@ -162,20 +187,28 @@ export function layoutChart(d: ChartData, w0: number, h0: number, measure: Measu
       for (const g of groups)
         for (const [si, s] of g.series.entries())
           if (s.legend !== false && entries.length < 64)
-            entries.push({
-              text: clip(s.name ?? `Series ${si + 1}`),
-              ...(g.kind === 'line'
-                ? { line: s.line ?? 0 }
-                : { fill: s.fill ?? (d.fills.length ? si % d.fills.length : undefined) }),
-            });
+            entries.push(
+              look && g.kind === 'line'
+                ? sampleEntry(d, s, si)
+                : {
+                    text: clip(s.name ?? `Series ${si + 1}`),
+                    ...(g.kind === 'line'
+                      ? { line: s.line ?? 0 }
+                      : { fill: s.fill ?? (d.fills.length ? si % d.fills.length : undefined) }),
+                  },
+            );
   }
   if (entries.length && d.legend) {
     const st = styleIx(d, d.legend.text);
     const size = sizeOf(d, st);
     const key = size * 0.8;
     const gap = size * 0.6;
-    const widths = entries.map((e) => key + size * 0.3 + m(e.text, st));
+    const keyW = (e: Entry) => (e.sample ? key * SAMPLE_KEYS : key);
+    const widths = entries.map((e) => keyW(e) + size * 0.3 + m(e.text, st));
     const side = d.legend.pos === 'r' || d.legend.pos === 'l' || d.legend.pos === 'tr';
+    // N7: a side legend lists bottom-up horizontal bars' series top-down, as they stack (PowerPoint, edge-cases#52).
+    if (look && side && !pieOnly && barsRunUp(d)) entries.reverse();
+    if (look && side && !pieOnly && barsRunUp(d)) widths.reverse();
     if (side) {
       const colW = Math.min((right - left) / 2, Math.max(...widths));
       const lineH = size * 1.4;
@@ -183,11 +216,12 @@ export function layoutChart(d: ChartData, w0: number, h0: number, measure: Measu
       const x = d.legend.pos === 'l' ? left : right - colW;
       let y = (top + bottom) / 2 - total / 2;
       for (const e of entries) {
-        out.push({ k: 'rect', role: 'key', x, y: y + (lineH - key) / 2, w: key, h: key, ...pick(e) });
+        if (e.sample) pushSample(out, e, x, y + lineH / 2, keyW(e));
+        else out.push({ k: 'rect', role: 'key', x, y: y + (lineH - key) / 2, w: key, h: key, ...pick(e) });
         out.push({
           k: 'text',
           text: e.text,
-          x: x + key + size * 0.3,
+          x: x + keyW(e) + size * 0.3,
           y: y + lineH / 2,
           style: st,
           align: 'left',
@@ -204,11 +238,12 @@ export function layoutChart(d: ChartData, w0: number, h0: number, measure: Measu
       let x = Math.max(left, (left + right) / 2 - total / 2);
       const y = d.legend.pos === 't' ? top : bottom - size * 1.2;
       for (const [i, e] of entries.entries()) {
-        out.push({ k: 'rect', role: 'key', x, y: y + size * 0.6 - key / 2, w: key, h: key, ...pick(e) });
+        if (e.sample) pushSample(out, e, x, y + size * 0.6, keyW(e));
+        else out.push({ k: 'rect', role: 'key', x, y: y + size * 0.6 - key / 2, w: key, h: key, ...pick(e) });
         out.push({
           k: 'text',
           text: e.text,
-          x: x + key + size * 0.3,
+          x: x + keyW(e) + size * 0.3,
           y: y + size * 0.6,
           style: st,
           align: 'left',
@@ -227,8 +262,72 @@ export function layoutChart(d: ChartData, w0: number, h0: number, measure: Measu
   if (d.plot?.box && (d.plot.box.fill !== undefined || d.plot.box.line !== undefined))
     out.push({ k: 'rect', role: 'plot', ...plot, ...d.plot.box });
   if (pieOnly) layoutPie(d, groups[0]!, plot, out);
-  else layoutAxes(d, plot, m, out);
+  else layoutAxes(d, plot, m, out, look ? { w: W, h: H } : undefined);
   return out;
+}
+
+/** A legend entry: a key (a filled square, or with `sample` a line sample with its marker) and its text. */
+type Entry = {
+  text: string;
+  fill?: number;
+  line?: number;
+  sample?: boolean;
+  marker?: { size: number; fill?: number; line?: number };
+};
+
+/** N7: a line series' legend entry: a line sample in its line, with its marker when it has one. */
+function sampleEntry(d: ChartData, s: Series, si: number): Entry {
+  const line = s.line ?? (d.lines.length ? si % d.lines.length : undefined);
+  const mk = s.marker && s.marker.symbol !== 'none' ? s.marker : undefined;
+  return {
+    text: clip(s.name ?? `Series ${si + 1}`),
+    sample: true,
+    ...(line !== undefined ? { line } : {}),
+    ...(mk
+      ? {
+          marker: {
+            size: Math.min(40, Math.max(2, mk.size) * d.unit),
+            ...pick({ fill: mk.fill ?? s.fill, line: mk.line ?? line }),
+          },
+        }
+      : {}),
+  };
+}
+
+/** N7: a line sample `w` long from (x, y), its marker at its middle. */
+function pushSample(out: Mark[], e: Entry, x: number, y: number, w: number): void {
+  if (e.line !== undefined)
+    out.push({
+      k: 'path',
+      role: 'key',
+      closed: false,
+      line: e.line,
+      pts: [
+        [x, y],
+        [x + w, y],
+      ],
+    });
+  const mk = e.marker;
+  if (mk) {
+    const cx = x + w / 2;
+    out.push({
+      k: 'rect',
+      role: 'key',
+      x: cx - mk.size / 2,
+      y: y - mk.size / 2,
+      w: mk.size,
+      h: mk.size,
+      ...pick(mk),
+    });
+  }
+}
+
+/** The category axis (the first not on the secondary set). */
+const catAxisOf = (d: ChartData) => d.axes?.find((a) => a.kind !== 'val' && !a.set);
+
+/** N7: whether the chart's bars are horizontal and run bottom-up (the category axis `minMax`, PowerPoint's default). */
+function barsRunUp(d: ChartData): boolean {
+  return d.groups.some((g) => g.kind === 'bar' && g.dir === 'bar') && catAxisOf(d)?.reverse !== true;
 }
 
 function pick(e: { fill?: number; line?: number }): { fill?: number; line?: number } {
@@ -292,18 +391,24 @@ function layoutAxes(
   plot0: { x: number; y: number; w: number; h: number },
   m: Measure,
   out: Mark[],
+  /** N7 (`LayoutOptions.look`): the chart's box, when laid out as PowerPoint does; absent: 0.16.0's layout. */
+  look?: { w: number; h: number },
 ): void {
   const groups = d.groups.filter((g) => !isPie(g));
   const horizontal = groups.some((g) => g.kind === 'bar' && g.dir === 'bar');
   const cats = d.categories ?? [];
   const n = Math.max(1, cats.length, ...groups.flatMap((g) => g.series.map((s) => s.values.length)));
   const valAxis: Axis | undefined = d.axes?.find((a) => a.kind === 'val' && !a.set);
-  const catAxis: Axis | undefined = d.axes?.find((a) => a.kind !== 'val' && !a.set);
+  const catAxis: Axis | undefined = catAxisOf(d);
 
   // The value range: stacked groups sum per category (positives up, negatives down); percent groups are 0..100.
   let lo = 0;
   let hi = 0;
   const percent = groups.some((g) => g.grouping === 'percent');
+  // N7: beside other groups, the percent groups' range is kept apart (covered by the axis without headroom).
+  const mixed = look !== undefined && percent && groups.some((g) => g.grouping !== 'percent');
+  let pLo = 0;
+  let pHi = 0;
   for (const g of groups) {
     if (g.grouping === 'stacked' || g.grouping === 'percent') {
       for (let i = 0; i < n; i++) {
@@ -322,6 +427,11 @@ function layoutAxes(
             neg = (neg / tot) * 100;
           }
         }
+        if (mixed && g.grouping === 'percent') {
+          pHi = Math.max(pHi, pos);
+          pLo = Math.min(pLo, neg);
+          continue;
+        }
         hi = Math.max(hi, pos);
         lo = Math.min(lo, neg);
       }
@@ -333,7 +443,20 @@ function layoutAxes(
           lo = Math.min(lo, x);
         }
   }
-  const scale = niceScale(lo, hi, valAxis?.min, valAxis?.max);
+  const scale = look
+    ? autoScale(lo, hi, {
+        fixedMin: valAxis?.min,
+        fixedMax: valAxis?.max,
+        // The room the axis has: its box side over PowerPoint's spacing of its labels (N7).
+        maxSteps: horizontal
+          ? look.w / (sizeOf(d, styleIx(d, valAxis?.text)) * STEP_LABELS_ACROSS)
+          : look.h / (sizeOf(d, styleIx(d, valAxis?.text)) * STEP_LABELS_UP),
+        percent: groups.every((g) => g.grouping === 'percent'),
+        // A percent group's shares beside other groups: 0..100 (-100) covered as it is.
+        unpadded: mixed ? [pLo < 0 ? -100 : 0, pHi > 0 ? 100 : 0] : undefined,
+        major: valAxis?.major,
+      })
+    : niceScale(lo, hi, valAxis?.min, valAxis?.max);
   const valFmt = d.fmts?.[valAxis?.fmt ?? groups[0]?.series[0]?.fmt ?? -1] ?? (percent ? '0"%"' : undefined);
   const ticks: number[] = [];
   for (let t = scale.min, i = 0; t <= scale.max + scale.step * 1e-9 && i <= 13; t += scale.step, i++)
@@ -349,10 +472,13 @@ function layoutAxes(
   const valLabels = showVal ? ticks.map((t) => formatValue(t, valFmt)) : [];
   const catLabels = showCat ? Array.from({ length: n }, (_, i) => clip(cats[i] ?? '')) : [];
   const plot = { ...plot0 };
+  // N7: the value axis crosses at the first category (autoZero), so a reversed category axis takes it to the far side:
+  // above horizontal bars, right of columns (PowerPoint); crossing at the maximum category keeps it near.
+  const valFar = look !== undefined && catAxis?.reverse === true && valAxis?.crosses !== 'max';
   if (!horizontal) {
     if (showVal) {
       const w = Math.min(plot.w / 3, Math.max(0, ...valLabels.map((t) => m(t, vStyle))) + vSize * 0.5);
-      plot.x += w;
+      if (!valFar) plot.x += w;
       plot.w -= w;
     }
     if (showCat && catLabels.some(Boolean)) plot.h -= cSize * 1.4;
@@ -362,7 +488,10 @@ function layoutAxes(
       plot.x += w;
       plot.w -= w;
     }
-    if (showVal) plot.h -= vSize * 1.4;
+    if (showVal) {
+      if (valFar) plot.y += vSize * 1.4;
+      plot.h -= vSize * 1.4;
+    }
   }
   plot.w = Math.max(0, plot.w);
   plot.h = Math.max(0, plot.h);
@@ -373,8 +502,13 @@ function layoutAxes(
     return horizontal ? plot.x + f * plot.w : plot.y + plot.h - f * plot.h;
   };
   const band = (horizontal ? plot.h : plot.w) / n;
+  // N7: PowerPoint runs horizontal bars bottom-up (`minMax`) and a reversed category axis (`maxMin`) the other way.
+  const flip = look !== undefined && (horizontal ? catAxis?.reverse !== true : catAxis?.reverse === true);
   /** The start of category i's band along the category axis. */
-  const cpos = (i: number) => (horizontal ? plot.y + i * band : plot.x + i * band);
+  const cpos = (i0: number) => {
+    const i = flip ? n - 1 - i0 : i0;
+    return horizontal ? plot.y + i * band : plot.x + i * band;
+  };
 
   // Gridlines and value labels.
   if (valAxis?.grid !== undefined)
@@ -401,24 +535,44 @@ function layoutAxes(
       const p = vpos(t);
       out.push(
         horizontal
-          ? {
-              k: 'text',
-              text: valLabels[i]!,
-              x: p,
-              y: plot.y + plot.h + vSize * 0.2,
-              style: vStyle,
-              align: 'center',
-              base: 'top',
-            }
-          : {
-              k: 'text',
-              text: valLabels[i]!,
-              x: plot.x - vSize * 0.3,
-              y: p,
-              style: vStyle,
-              align: 'right',
-              base: 'middle',
-            },
+          ? valFar
+            ? {
+                k: 'text',
+                text: valLabels[i]!,
+                x: p,
+                y: plot.y - vSize * 0.2,
+                style: vStyle,
+                align: 'center',
+                base: 'bottom',
+              }
+            : {
+                k: 'text',
+                text: valLabels[i]!,
+                x: p,
+                y: plot.y + plot.h + vSize * 0.2,
+                style: vStyle,
+                align: 'center',
+                base: 'top',
+              }
+          : valFar
+            ? {
+                k: 'text',
+                text: valLabels[i]!,
+                x: plot.x + plot.w + vSize * 0.3,
+                y: p,
+                style: vStyle,
+                align: 'left',
+                base: 'middle',
+              }
+            : {
+                k: 'text',
+                text: valLabels[i]!,
+                x: plot.x - vSize * 0.3,
+                y: p,
+                style: vStyle,
+                align: 'right',
+                base: 'middle',
+              },
       );
     }
   if (catAxis?.line !== undefined && !catAxis.hidden) {
@@ -511,7 +665,12 @@ function layoutAxes(
             a = zero;
             b = vpos(v);
           }
-          const c0 = cpos(i) + (gap * barW) / 2 + (stacked ? 0 : si * step);
+          // N7: flipped, the first series is the one at the band's far end (lowest of a bottom-up bar group). One slot a
+          // band (stacked, or overlap 100 as the progress bar) is centred either way: placed as before, to the bit.
+          const c0 =
+            flip && !stacked && step !== 0
+              ? cpos(i) + band - (gap * barW) / 2 - si * step - barW
+              : cpos(i) + (gap * barW) / 2 + (stacked ? 0 : si * step);
           const fill = pointFill(d, g, s, si, i);
           const own = s.points?.find((p) => p[0] === i)?.[1].line ?? s.line;
           const r = horizontal

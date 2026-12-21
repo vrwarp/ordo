@@ -453,10 +453,15 @@ function lineMap(ctx: Ctx2D, wp: WarpPlan, line: number): LineMap | undefined {
   };
 }
 
-/** The device px per logical px of the context's transform (along x). */
+/**
+ * The device px per logical px of the context's transform (along x). A glow's reduced scratch canvas (judge-40 check
+ * gochk-2, `GLOW_REDUCED_BLUR_ON`, text/glowBlur.ts `REDUCED_BY`, read by its global symbol: this chunk imports nothing
+ * outside its core set) counts at the device's scale, so the cast cuts and maps as the device pass does.
+ */
 function deviceScale(ctx: Ctx2D): number {
   const m = ctx.getTransform?.();
-  const s = m ? Math.hypot(m.a, m.b) : 1;
+  const k = (ctx as unknown as Record<symbol, unknown>)[Symbol.for('ordo.glowReducedBy')];
+  const s = (m ? Math.hypot(m.a, m.b) : 1) * (typeof k === 'number' && k > 0 ? k : 1);
   return Number.isFinite(s) && s > 0 ? s : 1;
 }
 
@@ -951,12 +956,17 @@ function glyphContours(
 
 /** Mapped contours as one path, stroked in the outline passes and filled in every other; their points off `budget`. */
 function putContours(ctx: Ctx2D, cs: number[][], pass: GlyphPass, budget: { left: number }): void {
+  // A glow's reduced scratch (judge-40 check gochk-2, text/glowBlur.ts `REDUCED_BY`): every k-th point of a contour
+  // of at least 3k points, which its blur hides.
+  const red = (ctx as unknown as Record<symbol, unknown>)[Symbol.for('ordo.glowReducedBy')];
+  const k = typeof red === 'number' && red > 1 ? Math.floor(red) : 1;
   ctx.beginPath();
   for (const pts of cs) {
     if (pts.length < 4) continue;
     budget.left -= pts.length / 2;
     ctx.moveTo(pts[0]!, pts[1]!);
-    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
+    const step = pts.length >= 6 * k ? 2 * k : 2;
+    for (let i = step; i < pts.length; i += step) ctx.lineTo(pts[i]!, pts[i + 1]!);
     ctx.closePath();
   }
   if (stroked(pass)) ctx.stroke();
