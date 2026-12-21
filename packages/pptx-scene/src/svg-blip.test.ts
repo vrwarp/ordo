@@ -65,6 +65,46 @@ describe('N6: SVG-only pictures (switch on, the default)', () => {
   });
 });
 
+describe('N6: an SVG-only blip as a shape fill or a background (check F3)', () => {
+  // The fallback is in the shared blip reader, so these draw too: each becomes the same image object a `p:pic` does
+  // (a fill clipped to its shape, a background over white), naming the SVG media item. Hosts draw it as they draw a
+  // picture's: by the media item, whatever placed it.
+  const blip = `<a:blip><a:extLst><a:ext uri="${SVG_EXT}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId4"/></a:ext></a:extLst></a:blip>`;
+  const images = (spec: DeckSpec) => {
+    const out = emitSlides(parseDeck(buildDeck(spec)));
+    const svgIds = out.media.filter((m) => m.part === 'ppt/media/image2.svg').map((m) => m.id);
+    const objs = out.slides[0]!.slide.objects.filter((o) => o.type === 'image');
+    return { svgIds, objs, bg: out.slides[0]!.slide.backgroundMediaId };
+  };
+
+  it('a shape filled with it draws the SVG', () => {
+    const sp =
+      `<p:sp><p:nvSpPr><p:cNvPr id="5" name="Shape 5"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(IN, IN, 4 * IN, 2 * IN)}` +
+      `<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></a:blipFill></p:spPr></p:sp>`;
+    const { svgIds, objs } = images(deck(sp));
+    expect(svgIds).toHaveLength(1);
+    expect(objs.map((o) => (o as { mediaId: string }).mediaId)).toEqual(svgIds);
+  });
+
+  it('a slide background of it draws the SVG', () => {
+    const bg = `<p:bg><p:bgPr><a:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>`;
+    const spec = deck('');
+    spec.slides[0]!.bg = bg;
+    const { svgIds, objs, bg: bgId } = images(spec);
+    expect(svgIds).toHaveLength(1);
+    expect(bgId).toBeUndefined();
+    expect(objs.map((o) => (o as { mediaId: string }).mediaId)).toEqual(svgIds);
+  });
+
+  it('off, neither draws (0.15.0)', () => {
+    const bg = `<p:bg><p:bgPr><a:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>`;
+    const spec = deck('');
+    spec.slides[0]!.bg = bg;
+    const out = emitSlides(parseDeck(buildDeck(spec), { svgBlip: false }), { svgBlip: false });
+    expect(out.slides[0]!.slide.objects.some((o) => o.type === 'image')).toBe(false);
+  });
+});
+
 describe('N6 switched off (svgBlip: false)', () => {
   it('leaves the picture out, as 0.15.0', () => {
     expect(pictures(deck(svgPic(5, '', 'rId4')), { svgBlip: false }).pics).toHaveLength(0);
@@ -90,7 +130,7 @@ describe('N6 switched off (svgBlip: false)', () => {
   // before N6 like any raster. Off, the emitter must bake it again: the switch it reads is the injected one.
   const directSvg = (id: number) =>
     svgPic(id, ' r:embed="rId4"', 'rId4', '<a:grayscl/>').replace(/<a:ext uri="\{96DAC541[^]*?<\/a:ext>/, '');
-  const baked = (r: { media: Map<string, { bake?: unknown }> }) => [...r.media.values()].some((m) => m.bake);
+  const baked = (r: { media: readonly { bake?: unknown }[] }) => r.media.some((m) => m.bake);
 
   it('bakes a picture whose r:embed names an SVG, as 0.15.0 (parse and emit told the switch is off)', () => {
     const spec = deck(directSvg(7));
