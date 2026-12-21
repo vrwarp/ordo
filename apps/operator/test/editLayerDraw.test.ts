@@ -215,3 +215,21 @@ describe('SplitDraw: a burst whose snapshots keep going stale', () => {
     expect(t.draw()).toContain('blit:scene0@scene');
   });
 });
+
+describe('SplitDraw.prepare: the snapshot canvases made before a burst', () => {
+  it('makes and warms the scene and hit snapshots like the layer canvases; the first burst frame then makes none', () => {
+    const t = setup(KIDS);
+    const log: string[] = [];
+    t.split.prepare();
+    expect(t.made()).toBe(4);
+    // Warmed: each copied once onto its layer canvas while empty (no pixel changes), nothing drawn.
+    log.push(...t.draw().filter((l) => l.startsWith('blit')));
+    expect(log).toEqual([]);
+    t.split.prepare();
+    expect(t.made()).toBe(4);
+    t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
+    t.draw();
+    t.draw('drawHit');
+    expect(t.made()).toBe(4);
+  });
+});

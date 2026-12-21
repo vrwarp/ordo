@@ -202,15 +202,10 @@ export class SplitDraw {
     runs: SplitRuns,
     rest: unknown[],
   ): Snapshot | undefined {
-    const kind = method === 'drawScene' ? 'scene' : 'hit';
-    let s = this.snaps[method];
+    const s = this.canvases(method, target);
     const w = target._canvas.width;
     const h = target._canvas.height;
     const pr = target.pixelRatio;
-    if (!s || s.below._canvas.width !== w || s.below._canvas.height !== h || s.below.pixelRatio !== pr) {
-      s = { below: this.deps.makeCanvas(kind, target), above: this.deps.makeCanvas(kind, target) };
-      this.snaps[method] = s;
-    }
     const f = s.from;
     const same =
       f &&
@@ -243,6 +238,42 @@ export class SplitDraw {
     }
     s.from = { gen: this.gen, lo: runs.lo, hi: runs.hi, top: runs.top, kids: [...all], w, h, pr };
     return s;
+  }
+
+  /** The snapshot canvases for `method`, made (again) when there are none of `target`'s size and ratio. */
+  private canvases(method: DrawMethod, target: SplitCanvas): Snapshot {
+    const kind = method === 'drawScene' ? 'scene' : 'hit';
+    let s = this.snaps[method];
+    const c = target._canvas;
+    if (
+      !s ||
+      s.below._canvas.width !== c.width ||
+      s.below._canvas.height !== c.height ||
+      s.below.pixelRatio !== target.pixelRatio
+    ) {
+      s = { below: this.deps.makeCanvas(kind, target), above: this.deps.makeCanvas(kind, target) };
+      this.snaps[method] = s;
+    }
+    return s;
+  }
+
+  /**
+   * Make the snapshot canvases before a burst needs them, and copy each (empty: no pixel changes) onto its layer
+   * canvas once: the first burst frame paid for making a hit canvas and its first copy (4-15 ms and 8-22 ms
+   * measured). Idempotent; a canvas of another size is made again.
+   */
+  prepare() {
+    for (const method of ['drawScene', 'drawHit'] as const) {
+      const target = (method === 'drawScene' ? this.layer.getCanvas() : this.layer.hitCanvas) as
+        | SplitCanvas
+        | undefined;
+      if (!target?._canvas?.width || !target._canvas.height) continue;
+      const had = this.snaps[method];
+      const s = this.canvases(method, target);
+      if (s === had) continue;
+      this.deps.blit(target, s.below);
+      this.deps.blit(target, s.above);
+    }
   }
 
   private clear(c: SplitCanvas) {

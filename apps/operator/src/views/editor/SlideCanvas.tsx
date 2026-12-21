@@ -641,6 +641,16 @@ export function nodeCacheRect(
   return { x: x0, y: y0, width, height };
 }
 
+/** Run `f` when the page is idle (within 1 s), or 200 ms on where there is no requestIdleCallback; returns a cancel. */
+function whenIdle(f: () => void): () => void {
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(f, { timeout: 1000 });
+    return () => cancelIdleCallback(id);
+  }
+  const t = setTimeout(f, 200);
+  return () => clearTimeout(t);
+}
+
 /** How long a node rests after its last change before it is cached again (a burst of changes draws it live). */
 export const CACHE_SETTLE_MS = 250;
 
@@ -1213,7 +1223,10 @@ export function SlideCanvas(props: {
       splitDeps(() => tr.current),
     );
     split.current = s;
+    // The snapshot canvases made while the editor is idle, not in a burst's first frame.
+    const idle = whenIdle(() => s.prepare());
     return () => {
+      idle();
       s.dispose();
       if (split.current === s) split.current = null;
       layer.batchDraw();
@@ -1228,7 +1241,12 @@ export function SlideCanvas(props: {
     const ended = splitIds.current.size > 0 && ids.size === 0;
     splitIds.current = ids;
     s.setBurst(ids, new Set(drawn.objects.map((o) => o.id)), (id) => nodes.current.get(id));
-    if (ended) objectsLayer.current?.batchDraw();
+    if (!ended) return;
+    objectsLayer.current?.batchDraw();
+    // Made again for the next burst if the canvas changed size meanwhile (not cancelled by the next commit).
+    whenIdle(() => {
+      if (split.current === s) s.prepare();
+    });
   });
   // An object outside the burst run drawn anew (ObjectNode `onDrawn`): the snapshots are stale.
   const onDrawn = useCallback((id: string) => {
