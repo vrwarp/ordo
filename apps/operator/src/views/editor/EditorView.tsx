@@ -183,20 +183,28 @@ function visibleInsertAt(): { cx: number; cy: number } {
  * Track I (§2.5, P4): after an insert on a coarse pointer the docked Object panel shows the new object; scroll it
  * to the kind's first section and put the focus on its first tile or button (never a field: no keyboard pops up).
  */
-function focusSectionSoon(section: string): void {
+function focusSectionSoon(section: string, triesLeft = FOCUS_TRIES): void {
   if (typeof requestAnimationFrame !== 'function') return;
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(`[data-ed-section="${section}"]`);
-      if (!el) return;
-      (el.firstElementChild ?? el).scrollIntoView({ block: 'start' });
       const f =
-        el.querySelector<HTMLElement>('.preset-tile:not([disabled])') ??
-        el.querySelector<HTMLElement>('button:not([disabled])');
-      f?.focus({ preventScroll: true });
+        el?.querySelector<HTMLElement>('.preset-tile:not([disabled])') ??
+        el?.querySelector<HTMLElement>('button:not([disabled])');
+      // ed1: a section drawn by a part that loads on first use (editorParts.tsx), or in a group just opened, has
+      // nothing to focus for a few frames: try again (a bounded number of times).
+      if (!el || !f) {
+        if (triesLeft > 0) focusSectionSoon(section, triesLeft - 1);
+        else el?.firstElementChild?.scrollIntoView({ block: 'start' });
+        return;
+      }
+      (el.firstElementChild ?? el).scrollIntoView({ block: 'start' });
+      f.focus({ preventScroll: true });
     }),
   );
 }
+/** How many times (two frames each) the post-insert focus looks for its section's first control: about 2 s. */
+const FOCUS_TRIES = 60;
 const setKeepLoop = (next: boolean) => setEditorUi({ keepLoop: next });
 const setSongMode = (next: 'reflow' | 'canvas' | null) => setEditorUi({ songMode: next });
 const setDeckMode = (next: 'canvas' | 'notes') => setEditorUi({ deckMode: next });

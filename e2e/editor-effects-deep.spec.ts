@@ -413,14 +413,14 @@ test('§4.10 timings: picture soft edge and inner shadow updates, flat slider an
     await page.getByRole('button', { name: 'More object options' }).click();
   await openPanelGroup(page, 'look');
   const section = page.locator('[data-ed-section="picture-effects"]');
+  // The photo's left edge band, before and after (the soft edge fades it into the black slide): drawn, not skipped.
+  const edge = () => lum(page, 2, 300, 10, 400);
+  const sharp = await edge();
   await section.getByRole('group', { name: 'Soft edges' }).locator('[data-tile="small"]').click();
   await frames(page);
 
   // Soft edge: 25 distinct sizes (1 % .. 25 %), each one update; twice (the second pass partly from the cache).
   const sizes = Array.from({ length: 25 }, (_, i) => (i + 1) / 100);
-  // The photo's left edge band, before and after (the soft edge fades it into the black slide): drawn, not skipped.
-  const edge = () => lum(page, 2, 300, 10, 400);
-  const sharp = await edge();
   const soft1 = await sliderUpdates(page, 'Soft edge size', sizes);
   await frames(page);
   const faded = await edge();

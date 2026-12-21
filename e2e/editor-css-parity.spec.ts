@@ -211,7 +211,8 @@ async function walk(page: Page, label: string): Promise<{ diffs: Diff[]; walked:
   await openPanelAllGroups(page);
   all.push(...(await lateSheetDiffs(page, `${label} text panel`)));
   // Deepen 2: the Text look's All bends view (its tiles draw as they come: wait for the first).
-  const allBends = page.locator('[data-options-panel] .all-bends-open');
+  // (0.16.0 Look cuts: the Bend row is one "Bend: … ▾" button opening All bends.)
+  const allBends = page.locator('[data-options-panel] [data-look-bend-open]');
   if (await allBends.isVisible().catch(() => false)) {
     await allBends.click();
     await expect(allBends).toHaveCount(0);
