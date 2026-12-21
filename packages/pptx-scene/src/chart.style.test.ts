@@ -113,8 +113,15 @@ describe('N7 (d): a line series at its chart style width (CHART_LINE_STYLE_ON)',
     expect(widthPt(read({ style: '<c:style val="x"/>', on: true }))).toBeCloseTo(2.25, 9);
   });
 
-  it("the theme's subtle line is the base", () => {
-    expect(widthPt(read({ style: officeStyle(18), subtle: 6350, on: true }))).toBeCloseTo(2.5, 9);
+  it("on a fixed 0.75 pt base, whatever the theme's subtle line (Office 2013 and later themes: 0.5 pt)", () => {
+    // No PowerPoint picture shows the width scaling with the theme's line (every corpus chart deck's theme has a
+    // 0.75 pt subtle line), so a modern theme keeps the default style's 2.25 pt of before.
+    for (const subtle of [6350, 9525, 12700, 38100]) {
+      expect(widthPt(read({ style: officeStyle(2), subtle, on: true })), `${subtle}`).toBeCloseTo(2.25, 9);
+      expect(widthPt(read({ subtle, on: true })), `${subtle}`).toBeCloseTo(2.25, 9);
+      expect(widthPt(read({ style: officeStyle(18), subtle, on: true })), `${subtle}`).toBeCloseTo(3.75, 9);
+      expect(widthPt(read({ style: officeStyle(26), subtle, on: true })), `${subtle}`).toBeCloseTo(5.25, 9);
+    }
   });
 
   it("a series' own width wins", () => {
@@ -150,8 +157,16 @@ describe('N7 (d): the converter version bit', () => {
     expect(converterVersion({ ...base, chartLineStyle: true }) - converterVersion(base)).toBe(
       VERSION_BIT_CHART_LINE_STYLE,
     );
-    expect(VERSION_BIT_CHART_LINE_STYLE).toBe(128);
     expect(VERSION_BIT_CHART_LINE_STYLE).not.toBe(VERSION_BIT_TABLE_VERT);
     expect(VERSION_BIT_CHART_LINE_STYLE).not.toBe(VERSION_BIT_SHEETS);
+  });
+
+  it('takes a bit no other 0.16.0 track takes (the importer track holds 128 to 2048), so a merge cannot share it', () => {
+    // The importer track's (d/imp) bits: own style first 128, placeholder text 256, background fill window 512,
+    // symbol runs 1024, svg pictures 2048. Two switches on one bit would give two converters one version, and a
+    // Re-import would never be offered between them (clientScene's version compare).
+    for (const taken of [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048])
+      expect(VERSION_BIT_CHART_LINE_STYLE, `bit ${taken}`).not.toBe(taken);
+    expect(VERSION_BIT_CHART_LINE_STYLE).toBe(4096);
   });
 });
