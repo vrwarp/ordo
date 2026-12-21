@@ -3734,8 +3734,8 @@ The `PptxRenderer` enum values stay forever, so stored presentations validate. A
 Status in 0.16.0 (HD-6): retired by switch only. The switch `PPTX_PREVIEW_RETIRED` (hub `routes.ts`, on in 0.16.0 by
 the owner's answer of 2026-12-21, the track's recommendation after the deepen-2 gate: native at or above pptx-preview on
 every worship feature row, 99.9 % native class) maps a 'pptx-preview' request to native, keeping the enum; nothing is
-deleted (removing pptx-preview's code and dependency needs a separate owner sign-off). Off, a request imports with
-pptx-preview as in 0.15.0.
+deleted (removing pptx-preview's code and dependency needs a separate owner sign-off). Off (the build constant, or
+`ORDO_PPTX_PREVIEW_RETIRED=off` for one hub, design/12), a request imports with pptx-preview as in 0.15.0.
 
 **Kept:**
 - the LibreOffice tools: the hub's bounded `sofficeToPdf` (`pptx/fallback.ts`, with the executable `tools.ts` found; M9: optional), `pdfToPngs` (gains page ranges and 288 dpi), `fitPage`, `addReadyImage`, used for fallbacks, art, references and metafiles; the unbounded `pptxToPdf` moved to the fidelity harness in M9 (`tools/pptx-fidelity/src/libreoffice.ts`), its only user;

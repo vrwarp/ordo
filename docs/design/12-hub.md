@@ -845,6 +845,10 @@ after an image with new fonts or on a fresh data folder (the technician can set 
 design/14 "Measuring on venue machines") whatever `BENCH_PAGE_ON` says, `off` never serves it; unset or any other
 value follows the build constant (on in 0.16.0, owner 2026-12-21). Read once at start.
 
+`ORDO_PPTX_PREVIEW_RETIRED` (0.16.0 HD-6): `on` or `off` overrides `PPTX_PREVIEW_RETIRED` (on in 0.16.0) for one hub;
+`off` imports a `renderer=pptx-preview` request with pptx-preview as 0.15.0 did, else such a request imports natively.
+Unset or any other value follows the build constant. Read once at start.
+
 <!-- prerender-store:floor -->
 `ORDO_MIN_FREE_GB` (r2b sub-wave 2, design/29 §1.3 A25, W44): the free-space floor of the data volume, a whole
 number of GB from 0 to 10,000; unset, it is 5 % of the volume, never less than 5 GiB and never more than 25 GiB

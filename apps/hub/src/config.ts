@@ -124,8 +124,9 @@ export type HubConfig = {
    */
   benchPage?: boolean;
   /**
-   * Tests only: whether a 'pptx-preview' import request imports natively (HD-6, default the build's
-   * `PPTX_PREVIEW_RETIRED`, routes.ts; on in 0.16.0), injected so the pptx-preview import path stays tested.
+   * Whether a 'pptx-preview' import request imports natively (HD-6, default the build's `PPTX_PREVIEW_RETIRED`,
+   * routes.ts; on in 0.16.0): ORDO_PPTX_PREVIEW_RETIRED=on|off overrides it for one hub (the pptx-preview e2e and
+   * tests turn it off). Read once at start.
    */
   pptxPreviewRetired?: boolean;
   /**
@@ -178,6 +179,14 @@ export function libreofficeConfig(v: string | undefined): LibreOfficeConfig {
 }
 
 /** `ORDO_LIVE_BYREF` read: `on` (default and anything unset), `off`; any other value is on with a warning. */
+/**
+ * ORDO_PPTX_PREVIEW_RETIRED (0.16.0 HD-6): `on` or `off` overrides `PPTX_PREVIEW_RETIRED` for this hub (off: a
+ * 'pptx-preview' request imports with pptx-preview, as 0.15.0); anything else (or unset) does not.
+ */
+export function pptxPreviewRetiredConfig(v: string | undefined): { pptxPreviewRetired?: boolean } {
+  return v === 'on' ? { pptxPreviewRetired: true } : v === 'off' ? { pptxPreviewRetired: false } : {};
+}
+
 /** ORDO_BENCH_PAGE (d/svc 11): `on` or `off` overrides `BENCH_PAGE_ON` for this hub; anything else (or unset) does not. */
 export function benchPageConfig(v: string | undefined): { benchPage?: boolean } {
   return v === 'on' ? { benchPage: true } : v === 'off' ? { benchPage: false } : {};
@@ -379,6 +388,7 @@ export function loadConfig(
     fontsDir: env.ORDO_FONTS_DIR ? resolve(env.ORDO_FONTS_DIR) : undefined,
     fontsWaitMs: fontsWait(env.ORDO_FONTS_WAIT_MS),
     ...benchPageConfig(env.ORDO_BENCH_PAGE),
+    ...pptxPreviewRetiredConfig(env.ORDO_PPTX_PREVIEW_RETIRED),
     ...overrides,
   };
 }

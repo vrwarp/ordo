@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { Presentation, PptxRenderer } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
+import { loadConfig, pptxPreviewRetiredConfig } from '../src/config.ts';
 import { documentImportForm, PPTX_PREVIEW_RETIRED } from '../src/routes.ts';
 
 describe('pptx-preview retirement (HD-6)', () => {
@@ -15,6 +16,14 @@ describe('pptx-preview retirement (HD-6)', () => {
     expect(documentImportForm({ renderer: 'pptx-preview' }).renderer).toBe('native');
     expect(documentImportForm({ renderer: 'pptx-preview' }, false).renderer).toBe('pptx-preview');
     expect(documentImportForm({ renderer: 'libreoffice' }, false).renderer).toBe('libreoffice');
+  });
+  it('ORDO_PPTX_PREVIEW_RETIRED=on|off overrides the build constant for one hub; anything else leaves it', () => {
+    expect(pptxPreviewRetiredConfig('on')).toEqual({ pptxPreviewRetired: true });
+    expect(pptxPreviewRetiredConfig('off')).toEqual({ pptxPreviewRetired: false });
+    expect(pptxPreviewRetiredConfig(undefined)).toEqual({});
+    expect(pptxPreviewRetiredConfig('yes')).toEqual({});
+    expect(loadConfig({ ORDO_PPTX_PREVIEW_RETIRED: 'off' }).pptxPreviewRetired).toBe(false);
+    expect(loadConfig({}).pptxPreviewRetired).toBeUndefined();
   });
   it('retired: accepted, imported natively; other renderers unchanged', () => {
     expect(documentImportForm({ renderer: 'pptx-preview' }, true).renderer).toBe('native');
