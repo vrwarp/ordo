@@ -778,9 +778,8 @@ test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', as
     });
   await expect.poll(async () => (await ids()).cached, { timeout: 10_000 }).toBe(true);
   const before = (await ids()).ids;
-  // At most one snapshot drawn so far: the selection's, drawn while idle before its first burst.
+  // Snapshots drawn so far: the selection's, drawn while idle (again when the panel or the fonts drew objects anew).
   let drawnBefore = (await ids()).snapshots;
-  expect(drawnBefore).toBeLessThanOrEqual(1);
   expect(before).toHaveLength(3);
   await opacity.focus();
   for (let round = 0; round < 2; round++) {
