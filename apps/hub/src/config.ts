@@ -124,6 +124,11 @@ export type HubConfig = {
    */
   benchPage?: boolean;
   /**
+   * Tests only: whether a 'pptx-preview' import request imports natively (HD-6, default the build's
+   * `PPTX_PREVIEW_RETIRED`, routes.ts; on in 0.16.0), injected so the pptx-preview import path stays tested.
+   */
+  pptxPreviewRetired?: boolean;
+  /**
    * Tests only: decides each server tool's state instead of looking for it on the PATH and running its version
    * command (`tools.ts` `HubTools`). `libreoffice.mode: 'off'` still wins.
    */

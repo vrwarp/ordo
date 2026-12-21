@@ -1,8 +1,8 @@
 /**
- * 0.16.0 HD-6: retiring pptx-preview (design/27 M8 exit) is gated on the fidelity measurement; until then
- * PPTX_PREVIEW_RETIRED is off and a 'pptx-preview' request imports with pptx-preview, as 0.15.0. Retired (injected), the
- * request is still accepted (old clients) and imports natively. Stored presentations naming 'pptx-preview' validate
- * whatever the switch (`PptxRenderer` keeps the value forever).
+ * 0.16.0 HD-6: retiring pptx-preview (design/27 M8 exit) was gated on the fidelity measurement (met in deepen 2);
+ * PPTX_PREVIEW_RETIRED ships on in 0.16.0 (owner 2026-12-21T08:40Z, switch only). Retired, a 'pptx-preview' request is
+ * still accepted (old clients) and imports natively; off (injected), it imports with pptx-preview, as 0.15.0. Stored
+ * presentations naming 'pptx-preview' validate whatever the switch (`PptxRenderer` keeps the value forever).
  */
 import { readFileSync } from 'node:fs';
 import { Presentation, PptxRenderer } from '@ordo/domain';
@@ -10,10 +10,11 @@ import { describe, expect, it } from 'vitest';
 import { documentImportForm, PPTX_PREVIEW_RETIRED } from '../src/routes.ts';
 
 describe('pptx-preview retirement (HD-6)', () => {
-  it('as the switch is: off keeps pptx-preview', () => {
-    expect(documentImportForm({ renderer: 'pptx-preview' }).renderer).toBe(
-      PPTX_PREVIEW_RETIRED ? 'native' : 'pptx-preview',
-    );
+  it('as the switch is (on in 0.16.0): retired; off (injected) keeps pptx-preview', () => {
+    expect(PPTX_PREVIEW_RETIRED).toBe(true);
+    expect(documentImportForm({ renderer: 'pptx-preview' }).renderer).toBe('native');
+    expect(documentImportForm({ renderer: 'pptx-preview' }, false).renderer).toBe('pptx-preview');
+    expect(documentImportForm({ renderer: 'libreoffice' }, false).renderer).toBe('libreoffice');
   });
   it('retired: accepted, imported natively; other renderers unchanged', () => {
     expect(documentImportForm({ renderer: 'pptx-preview' }, true).renderer).toBe('native');
@@ -36,7 +37,7 @@ describe('pptx-preview retirement (HD-6)', () => {
     const r = Presentation.safeParse(p);
     expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
   });
-  it('the pptx-preview dependency is still present while not retired (nothing deleted in the draft)', () => {
+  it('the pptx-preview dependency is still present (switch only: deleting it needs the owner’s sign-off)', () => {
     const pkg = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     expect(pkg('../package.json')).toMatch(/pptx-preview/);
   });

@@ -200,9 +200,10 @@ export const M9_WRITES: ReadonlySet<M9Field> = new Set(
 /**
  * 0.16.0 HD-4 (design/29 B13, X4): a deck of 2,001-10,000 listed slides imports as ceil(n/2000) presentations
  * "Title (part k of N)", each an ordinary import of one 2,000-slide part. Off: 0.15.0 (the first 2,000 slides).
- * Changes no slide the converter writes, so no version bit.
+ * Changes no slide the converter writes, so no version bit. On in 0.16.0 (owner 2026-12-21T08:40Z, the track's
+ * recommendation; part 1 peaks about 33 MB more heap, a named follow-up).
  */
-export const PPTX_SPLIT_ON = false;
+export const PPTX_SPLIT_ON = true;
 
 /**
  * B3 embedded fonts (EOT/MTX/ODTTF faces stored in a deck, decoded at import on the CPU pool and used for that deck

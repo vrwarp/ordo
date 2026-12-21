@@ -3731,10 +3731,11 @@ on a hub with it (0.947), nothing on one without (0.490, the table listed missin
 
 The `PptxRenderer` enum values stay forever, so stored presentations validate. A 'pptx-preview' request maps to native.
 
-Status in 0.16.0 (HD-6): not retired. The switch `PPTX_PREVIEW_RETIRED` (hub, off) maps a 'pptx-preview' request to
-native when on, keeping the enum; nothing is deleted. The M8 exit measurement (native against corrected pptx-preview on
-the worship feature rows, and the native-class share) has not been run in 0.16.0 (hours of fidelity runs on two CPUs),
-so the switch stays off and pptx-preview stays.
+Status in 0.16.0 (HD-6): retired by switch only. The switch `PPTX_PREVIEW_RETIRED` (hub `routes.ts`, on in 0.16.0 by
+the owner's answer of 2026-12-21, the track's recommendation after the deepen-2 gate: native at or above pptx-preview on
+every worship feature row, 99.9 % native class) maps a 'pptx-preview' request to native, keeping the enum; nothing is
+deleted (removing pptx-preview's code and dependency needs a separate owner sign-off). Off, a request imports with
+pptx-preview as in 0.15.0.
 
 **Kept:**
 - the LibreOffice tools: the hub's bounded `sofficeToPdf` (`pptx/fallback.ts`, with the executable `tools.ts` found; M9: optional), `pdfToPngs` (gains page ranges and 288 dpi), `fitPage`, `addReadyImage`, used for fallbacks, art, references and metafiles; the unbounded `pptxToPdf` moved to the fidelity harness in M9 (`tools/pptx-fidelity/src/libreoffice.ts`), its only user;

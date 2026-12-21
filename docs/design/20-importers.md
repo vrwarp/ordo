@@ -304,7 +304,8 @@ Hybrid slides (a chart, SmartArt without a drawing, OLE, 3D, …) and picture sl
 
 ### Long decks and slow imports (0.16.0, design/29 X3/X4)
 
-- Split (`PPTX_SPLIT_ON`, off in 0.16.0; design/29 B13, X4): a deck listing more than 2,000 slides (up to 10,000;
+- Split (`PPTX_SPLIT_ON`, on in 0.16.0 by the owner's answer of 2026-12-21; design/29 B13, X4; part 1 peaks about
+  33 MB more heap than 0.15.0's import, a named follow-up): a deck listing more than 2,000 slides (up to 10,000;
   past that "only the first 10,000 slides are read") imports as presentations of 2,000 slides titled "Title (part k of
   n)". The first job imports part 1 and queues the others once; each part is an ordinary import of its window (every
   per-scene limit stays 2,000), scans only its own slides' pictures and clips, and takes what the parts before it leave

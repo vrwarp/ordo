@@ -141,13 +141,38 @@ describe('POST /import/document', () => {
     });
   });
 
-  it('imports pictures when LibreOffice or pptx-preview is asked for', async () => {
+  it('imports pictures when LibreOffice is asked for; pptx-preview (retired in 0.16.0) imports natively', async () => {
     const lo = await queued(await post(deck, 'b.pptx', { renderer: 'libreoffice', extendBackgrounds: '1' }));
     expect(lo.job.kind).toBe('document');
     expect(lo.payload).toEqual({ hash: (lo.payload as DocPayload).hash, name: 'b.pptx', ext: 'pptx' });
+    // HD-6, PPTX_PREVIEW_RETIRED on (owner 2026-12-21T08:40Z): an old client's request is accepted, imported natively.
     const ppv = await queued(await post(deck, 'c.pptx', { renderer: 'pptx-preview' }));
-    expect(ppv.job.kind).toBe('document');
-    expect((ppv.payload as DocPayload).renderer).toBe('pptx-preview');
+    expect(ppv.job.kind).toBe('pptx-native');
+    expect((ppv.payload as PptxNativePayload).name).toBe('c.pptx');
+  });
+
+  it('a hub with pptx-preview not retired (injected off, 0.15.0) imports pictures with it', async () => {
+    const h = await startHub({ pptxPreviewRetired: false });
+    try {
+      const kinds = new Map<string, { kind: string; payload: unknown }>();
+      for (const kind of ['pptx-native', 'document'])
+        h.jobs.register<unknown>(kind, async (ctx) => {
+          kinds.set(ctx.id, { kind, payload: ctx.payload });
+          return { presentationId: 'stand-in' };
+        });
+      const c = await login(h.url, EDIT_PIN);
+      const fd = new FormData();
+      fd.append('renderer', 'pptx-preview');
+      fd.append('file', new Blob([deck]), 'c.pptx');
+      const res = await c.fetch('/import/document', { method: 'POST', body: fd });
+      expect(res.status).toBe(202);
+      const job = (await res.json()) as Job;
+      await h.jobs.idle();
+      expect(job.kind).toBe('document');
+      expect((kinds.get(job.id)?.payload as DocPayload).renderer).toBe('pptx-preview');
+    } finally {
+      await h.cleanup();
+    }
   });
 
   it('imports a PDF as pictures whatever the PowerPoint choice', async () => {

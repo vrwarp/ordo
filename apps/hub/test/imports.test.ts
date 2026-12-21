@@ -56,6 +56,8 @@ beforeAll(async () => {
   const dir = tempDir();
   hub = await startHub({
     dataDir: dir,
+    // pptx-preview not retired (injected; 0.16.0 retires it, PPTX_PREVIEW_RETIRED): its import path is tested here.
+    pptxPreviewRetired: false,
     // No browser here: a pptx-preview import must fall back to LibreOffice.
     chromium: { path: join(dir, 'no-such-chromium'), sandbox: false },
     importers: {
@@ -449,7 +451,12 @@ describe.skipIf(!chromiumExe)('pptx-preview import (headless Chromium)', () => {
   let h2: TestHub;
   let c2: Client;
   beforeAll(async () => {
-    h2 = await startHub({ dataDir: tempDir(), chromium: { path: chromiumExe!, sandbox: false } });
+    h2 = await startHub({
+      dataDir: tempDir(),
+      chromium: { path: chromiumExe!, sandbox: false },
+      // pptx-preview not retired (injected; 0.16.0 retires it): its drawing is tested here.
+      pptxPreviewRetired: false,
+    });
     c2 = await login(h2.url, EDIT_PIN);
   });
   afterAll(() => h2.cleanup());
