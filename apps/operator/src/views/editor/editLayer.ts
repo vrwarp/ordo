@@ -1,10 +1,12 @@
 import type { SlideObject } from '@ordo/domain';
 
 /*
- * ed1 EP-1/EP-2 (`EDIT_LAYER_ON`): the objects in an edit burst (a slider dragged, a handle dragged, the chart grid
- * typed into) are drawn on a small edit layer above the objects layer, so a frame of the burst redraws that layer
- * only; the objects layer is drawn once without them and left alone until the burst settles (`CACHE_SETTLE_MS`
- * after the last change), when they go back. The settled stage is the same picture (same objects, same order).
+ * ed1 EP-1 (`EDIT_LAYER_ON`): which objects are in an edit burst (a slider dragged, a handle dragged, the chart grid
+ * typed into) and which run of the z order is drawn live around them. Since close-016 ed2-rebuild no object moves to
+ * another layer: SlideCanvas reads only `splitEditLayer(...).edit` (the burst run) and the objects layer draws the
+ * objects under and over that run from snapshots (editLayerDraw.ts) until the burst settles (`CACHE_SETTLE_MS` after
+ * the last change). `base`/`above` and the `moving`/`was` arguments are the first edit layer's (0.16.0 ed1), kept for
+ * its tests; the product passes neither.
  */
 
 /** Must equal SlideCanvas.tsx `CACHE_SETTLE_MS` (test/editLayer.test.ts reads that one). */

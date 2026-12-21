@@ -853,3 +853,201 @@ test('the edit layer off for a window: a burst draws the whole objects layer, as
   await frames(page);
   expect(await read()).toEqual(before);
 });
+
+/**
+ * EP-1 rebuild (close-016 ed2-check): no remount and no stale snapshot beyond a single selected object. Six
+ * overlapping translucent shapes with shadows (the fourth turned; the second and fourth a group); bursts of nudges on:
+ * one object, two objects far apart in z order (Shift-click), the group, one object with Undo and Redo inside the
+ * burst, one in burst while an Undo moves an object outside its run, and one brought to the front, then sent to the
+ * back, between bursts. Throughout, the six Konva nodes stay the
+ * same (no unmount or mount), every burst is drawn split and within a few levels of the whole draw of that moment
+ * (no stale snapshot), and once each settles the objects layer equals its whole draw, pixel for pixel.
+ */
+test('the edit layer across multi-select, a group, undo and z order: no remount, no stale picture (EP-1 rebuild)', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const a = await hubApi(PORT);
+  const W = [500, 510, 520, 530, 540, 550];
+  const box = (i: number) => ({
+    x: 200 + i * 180,
+    y: 150 + i * 90,
+    w: W[i]!,
+    h: 380,
+    rotation: i === 3 ? 12 : 0,
+  });
+  const p = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Layers 6',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            {
+              id: 's1',
+              objects: W.map((_, i) => ({
+                id: `o${i}`,
+                type: 'shape',
+                shape: i % 2 ? 'ellipse' : 'rect',
+                box: box(i),
+                fill: { r: (i * 70) % 255, g: (i * 110 + 40) % 255, b: (i * 50 + 100) % 255, a: 0.7 },
+                opacity: 0.8,
+                stroke: { width: 6, color: { r: 255, g: 255, b: 255, a: 1 } },
+                shadow: { dx: 8, dy: 8, blur: 14, color: { r: 0, g: 0, b: 0, a: 0.5 } },
+                ...(i === 1 || i === 3 ? { origin: { src: 'ordo', group: 1 } } : {}),
+              })),
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openWithOptions(page, p.id);
+  /** Node ids by width, the z order (widths), whether split, and the objects layer vs its whole draw now (bytes). */
+  const probe = () =>
+    page.evaluate((W) => {
+      type N = { _id: number; width(): number };
+      type L = {
+        attrs: { editSplit?: boolean };
+        children: N[];
+        getCanvas(): { _canvas: HTMLCanvasElement; getPixelRatio(): number };
+        toCanvas(c: object): HTMLCanvasElement;
+      };
+      const stage = (
+        window as unknown as { Konva: { stages: { getLayers(): L[]; width(): number; height(): number }[] } }
+      ).Konva.stages[0]!;
+      const l = stage.getLayers().find((x) => 'editSplit' in x.attrs)!;
+      const ids: Record<string, number> = {};
+      const order: number[] = [];
+      for (const n of l.children)
+        if (W.includes(n.width())) {
+          ids[String(n.width())] = n._id;
+          order.push(n.width());
+        }
+      // Read through a copy: the layer canvas itself is never read back.
+      const cv = l.getCanvas()._canvas;
+      const copy = document.createElement('canvas');
+      copy.width = cv.width;
+      copy.height = cv.height;
+      copy.getContext('2d')!.drawImage(cv, 0, 0);
+      const s = copy.getContext('2d')!.getImageData(0, 0, cv.width, cv.height).data;
+      const whole = l
+        .toCanvas({
+          x: 0,
+          y: 0,
+          width: stage.width(),
+          height: stage.height(),
+          pixelRatio: l.getCanvas().getPixelRatio(),
+        })
+        .getContext('2d')!
+        .getImageData(0, 0, cv.width, cv.height).data;
+      let diff = 0;
+      let most = 0;
+      for (let i = 0; i < s.length; i++)
+        if (s[i] !== whole[i]) {
+          diff++;
+          most = Math.max(most, Math.abs(s[i]! - whole[i]!));
+        }
+      return { ids, order: order.join(), split: !!l.attrs.editSplit, diff, most };
+    }, W);
+  const pick = async (i: number, shift = false) => {
+    const b = box(i);
+    const at = await canvasPoint(page, b.x + 30, b.y + b.h / 2);
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.click(at.x, at.y);
+    if (shift) await page.keyboard.up('Shift');
+  };
+  const sel = async () => (await editorState(page)).objectIds.join();
+  const nudge = async (n: number, key = 'ArrowRight') => {
+    for (let i = 0; i < n; i++) await page.keyboard.press(key);
+    await frames(page);
+  };
+  const arrange = async (i: number, item: string) => {
+    const b = box(i);
+    const at = await canvasPoint(page, b.x + 30, b.y + b.h / 2);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Arrange' }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  await expect.poll(async () => Object.keys((await probe()).ids).length, { timeout: 10_000 }).toBe(6);
+  const base = await probe();
+  expect(base.diff).toBe(0);
+  const during = async (label: string) => {
+    const d = await probe();
+    expect(d.ids, label).toEqual(base.ids);
+    expect(d.split, label).toBe(true);
+    // During the burst the objects under and over the run come from the snapshots: a stale one (an object where it
+    // no longer is, or a reorder missed) differs from the whole draw by whole colours. The translucent, shadowed and
+    // turned objects drawn into a snapshot and copied in differ from drawing them straight onto the layer by at most
+    // 10 levels on their edges (measured, SwiftShader; 0 on the EP-1 slide above).
+    expect(d.most, label).toBeLessThanOrEqual(16);
+  };
+  const settled = async (label: string) => {
+    await expect.poll(async () => (await probe()).split, { timeout: 5_000 }).toBe(false);
+    await frames(page);
+    const d = await probe();
+    expect(d.ids, label).toEqual(base.ids);
+    expect(d.diff, label).toBe(0);
+    return d;
+  };
+  // One object.
+  await pick(2);
+  await expect.poll(sel).toBe('o2');
+  await nudge(6);
+  await during('one');
+  await settled('one');
+  // Two objects far apart in z order.
+  await pick(0);
+  await expect.poll(sel).toBe('o0');
+  await pick(5, true);
+  await expect.poll(sel).toBe('o0,o5');
+  await nudge(6, 'ArrowDown');
+  await during('two');
+  await settled('two');
+  // The group: a click on a member selects both.
+  await pick(1);
+  await expect.poll(sel).toBe('o1,o3');
+  await nudge(6, 'ArrowLeft');
+  await during('group');
+  await settled('group');
+  // Undo and Redo inside a burst.
+  await pick(2);
+  await expect.poll(sel).toBe('o2');
+  await nudge(4);
+  await page.keyboard.press('Control+z');
+  await nudge(3, 'ArrowUp');
+  await during('undo');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+y');
+  await settled('undo');
+  // Undo reaching outside the burst run inside a burst: the fifth object nudged once (its own undo step), then a
+  // burst on the third, then two Undos at once: the third moves back (still in burst) and the fifth, outside its run,
+  // moves back too while the run is drawn split (its snapshot must be drawn again).
+  await pick(4);
+  await expect.poll(sel).toBe('o4');
+  await nudge(30, 'ArrowDown');
+  await page.waitForTimeout(800);
+  await pick(2);
+  await expect.poll(sel).toBe('o2');
+  await nudge(4);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await frames(page);
+  await during('undo outside');
+  await settled('undo outside');
+  // z order between bursts: to the front, a burst, to the back, a burst.
+  await arrange(2, 'Bring to front');
+  await expect.poll(async () => (await probe()).order).toBe('500,510,530,540,550,520');
+  await nudge(4, 'ArrowDown');
+  await during('front');
+  await settled('front');
+  await arrange(2, 'Send to back');
+  await expect.poll(async () => (await probe()).order).toBe('520,500,510,530,540,550');
+  await nudge(4, 'ArrowDown');
+  await during('back');
+  await settled('back');
+});
