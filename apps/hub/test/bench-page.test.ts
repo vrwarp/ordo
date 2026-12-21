@@ -20,8 +20,18 @@ afterAll(async () => {
 });
 
 describe('the bench page (BENCH_PAGE_ON)', () => {
-  it('is off in this build until its e2e acceptance', () => {
-    expect(BENCH_PAGE_ON).toBe(false);
+  it('is on in 0.16.0 (owner 2026-12-21T08:24Z, after its e2e acceptance); off is a hub of its own (below)', () => {
+    expect(BENCH_PAGE_ON).toBe(true);
+  });
+
+  it('the build’s hub (no override) serves the page to an operate session', async () => {
+    const hub = await startHub();
+    hubs.push(hub);
+    const op = await login(hub.url, OPERATE_PIN);
+    const res = await page(hub, '/bench/venue', op.cookie);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain(BENCH_PAGE_MARK);
+    expect(hub.routes.some((r) => r.url.startsWith('/bench'))).toBe(true);
   });
 
   it('on: 401 without a session, 403 for an edit session, the page with the operator CSP for operate', async () => {

@@ -744,7 +744,7 @@ compares on and off without a second build.
 | `LIVE_STALE_MARK_ON`       | operator `lib/venueLive.ts` (`views/Nav.tsx` chip)                  | RB    | on      | no stale mark on the iPad's Live now chip                            |
 | `CUES_IN_WORKER_ON`        | hub `golive-worker.ts`                                              | RB    | on      | the cue list serialised and hashed on the live loop                  |
 | `HELLO_PACING_ON`          | hub `hello-pacing.ts` (`ws.ts`)                                     | RB    | on      | every hello's state sent in its own turn                             |
-| `BENCH_PAGE_ON`            | hub `benchPage.ts` (`ORDO_BENCH_PAGE=on` per hub)                   | RB    | **off** | no bench route, no bench assets served, no Diagnostics link          |
+| `BENCH_PAGE_ON`            | hub `benchPage.ts` (`ORDO_BENCH_PAGE=on` per hub)                   | RB    | on      | no bench route, no bench assets served, no Diagnostics link          |
 | `GPU_LOSS_FRESH_CANVAS_ON` | renderer `engine.ts` (render worker)                                | RB    | on      | a lost device rebuilt on the same canvas (black after a GPU crash)   |
 | `HOLD_CPU_CANVAS_ON`       | output `hold-canvas.ts` (main thread)                               | RB    | on      | the hold copy on a GPU-backed canvas (blank after a GPU crash)       |
 

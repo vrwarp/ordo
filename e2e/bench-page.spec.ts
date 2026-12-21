@@ -6,8 +6,8 @@ import { hubApi, login } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 
 /**
- * d/svc deepen 2 (BENCH_PAGE_ON, off in this build; ORDO_BENCH_PAGE=on for this hub): the hub serves the venue bench
- * page, so a venue machine is measured in its own Chrome without a checkout (design/14 "Measuring on venue machines").
+ * d/svc deepen 2 (BENCH_PAGE_ON, on in 0.16.0; ORDO_BENCH_PAGE=on for this hub, as before): the hub serves the venue
+ * bench page, so a venue machine is measured in its own Chrome without a checkout (design/14 "Measuring on venue machines").
  * The operator's Diagnostics offers "Measure this computer" (only when the hub serves the page); the page, opened in a
  * tab of its own, runs its three parts (the machine and its graphics; slides drawn at 1080p and 4K in a worker with the
  * hub's faces; the compositor in a worker) and offers one JSON download. Headless and quick here: the frame-interval

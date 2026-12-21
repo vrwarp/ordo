@@ -17,8 +17,9 @@ import { notFound } from './errors.ts';
  * ways. Deepen 2: the page also runs the slide raster part (`slides.page.ts`, in a worker of its own, with the hub's
  * sans-serif regular and bold faces, `/bench/font/regular|bold`) and the GPU-venue part (`gpu-venue.page.ts`, in a
  * worker, its live runs on canvases the page shows); the operator's Diagnostics page links to it when it is served.
+ * On in 0.16.0 (owner 2026-12-21T08:24Z, after its e2e acceptance); ORDO_BENCH_PAGE=off takes it off one hub.
  */
-export const BENCH_PAGE_ON = false;
+export const BENCH_PAGE_ON = true;
 
 /** The page's mark (tests and the e2e find it). */
 export const BENCH_PAGE_MARK = 'data-ordo-bench="venue"';

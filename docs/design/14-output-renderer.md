@@ -1155,7 +1155,8 @@ The container this is built in has no GPU: WebGPU runs on SwiftShader, which che
 compositor golden, the e2e specs) but measures the CPU. Real figures come from the venue's machines, measured
 with their own Chrome:
 
-0.16.0 (d/svc 11, `BENCH_PAGE_ON`, off in the build; `ORDO_BENCH_PAGE=on` turns it on for one hub): with the page on,
+0.16.0 (d/svc 11, `BENCH_PAGE_ON`, on in the build by the owner's answer of 2026-12-21; `ORDO_BENCH_PAGE=off` turns it
+off for one hub): with the page on,
 the hub serves the browser parts of these steps itself at `/bench/venue` (operate sessions only), and the operator's
 Diagnostics offers "Measure this computer" (only when the hub serves it). The venue's own Chrome opens it from the hub
 and runs, one after another: the machine, display, WebGPU upload and five-layer figures (`venue.page.ts`); the slide
