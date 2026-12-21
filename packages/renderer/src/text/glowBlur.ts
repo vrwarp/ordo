@@ -17,8 +17,10 @@ import { type Bounds, paintedBounds } from './pictures.ts';
  * - **k** (`glowReduction`): 4 or 2 where the reduced blur is still `GLOW_REDUCED.minBlur4` / `minBlur` px; a smaller
  *   glow keeps the full resolution (k 1). shadowBlur / k matched the full-resolution glow best of the reduced blurs tried
  *   (Skia's blur steps by whole box widths, so no finer value helps).
- * - **Where**: each call of the cast bounded on the device (`paintedBounds` parts), grown by its blur's reach (the
- *   bounds pass's 1.5 shadowBlur and a px), cut to the canvas, on the reduced grid, memoised per plan and transform.
+ * - **Where**: each call of the cast bounded on the device (`paintedBounds` parts, under the transform without its
+ *   translation), grown by its blur's reach (the bounds pass's 1.5 shadowBlur and a px) and a px each side, memoised
+ *   per plan and transform without its translation (`glowLayoutKey`); placed under the draw's translation, cut to the
+ *   canvas, on the reduced grid (`placeGlowLayout`), so a pan or a moved box runs no bounds pass again.
  *   The scratch covers their bounds and a reduced px of margin; the enlargement draws only their union (disjoint
  *   rects, each clipped to itself and sampled a reduced px past its edges, so no seam), at the same device place.
  * - **The device pass's geometry**: the scratch context carries its reduction (`REDUCED_BY`): the warp painter cuts
@@ -131,51 +133,38 @@ export function coverOf(rs: readonly Bounds[]): Bounds[] {
 /** Where a glow cast lands: the scratch's device origin and reduced size, and the device rects its shadows cover. */
 type Layout = { ox: number; oy: number; w: number; h: number; cover: Bounds[] };
 
-/** A plan's glow layout by the transform, canvas and blur it was found under (null: nothing lands; undefined: unknown). */
-const layouts = new WeakMap<object, { key: string; l: Layout | null | undefined }>();
+/**
+ * A cast's layout found once for every translation (`glowLayoutBase`): each call's rect grown by its blur's reach and a
+ * px each side (whole px, at no translation, not cut to any canvas), at reduction `k`, and their layout uncut.
+ */
+export type GlowLayoutBase = { k: number; grown: Bounds[]; whole: Layout };
+
+/** A plan's glow layout: the base by the transform without its translation, and its last placement. */
+const layouts = new WeakMap<
+  object,
+  { key: string; base: GlowLayoutBase | null | undefined; at?: string; l?: Layout | null }
+>();
 
 /**
- * Where the shadows of `cast` land on a canvas of `canvas`'s size under the device transform `t` at reduction `k`
- * (shadowBlur `blur`): each call's rect grown by its blur's reach, cut to the canvas, on the reduced grid.
+ * The memo key of a cast's layout (`castReducedGlow`): the device transform without its translation, the blur and the
+ * reduction. A draw under a moved transform (a pan, a moved box) finds the layout again (`placeGlowLayout`).
  */
-function layoutOf(
-  ctx: Ctx2D,
-  t: DOMMatrix,
-  canvas: { width: number; height: number },
+export function glowLayoutKey(
+  t: { a: number; b: number; c: number; d: number; e: number; f: number },
   blur: number,
   k: number,
-  cast: (c: Ctx2D, scratch: boolean) => void,
-): Layout | null | undefined {
-  const parts: Bounds[] = [];
-  const b = paintedBounds(
-    ctx,
-    t,
-    canvas,
-    (c) => {
-      c.shadowBlur = blur;
-      cast(c, false);
-    },
-    parts,
-  );
-  if (!b) return b;
-  const reach = Math.ceil(1.5 * blur) + 1;
-  const grown: Bounds[] = [];
-  for (const p of parts) {
-    const r = {
-      x0: Math.max(0, Math.floor(p.x0 - reach)),
-      y0: Math.max(0, Math.floor(p.y0 - reach)),
-      x1: Math.min(canvas.width, Math.ceil(p.x1 + reach)),
-      y1: Math.min(canvas.height, Math.ceil(p.y1 + reach)),
-    };
-    if (r.x1 > r.x0 && r.y1 > r.y0) grown.push(r);
-  }
-  if (!grown.length) return null;
-  const X0 = Math.min(...grown.map((r) => r.x0));
-  const Y0 = Math.min(...grown.map((r) => r.y0));
+): string {
+  return `${t.a},${t.b},${t.c},${t.d}|${blur}|${k}`;
+}
+
+/** The layout of whole-px device rects `rs` on the reduced grid from their corner: the scratch and the cover. */
+function layoutOfRects(rs0: readonly Bounds[], k: number): Layout {
+  const X0 = Math.min(...rs0.map((r) => r.x0));
+  const Y0 = Math.min(...rs0.map((r) => r.y0));
   // On the reduced grid (whole reduced px from the origin): every rect samples the scratch alike.
   const snap = (v: number, o: number, up: boolean) =>
     o + (up ? Math.ceil((v - o) / k) : Math.floor((v - o) / k)) * k;
-  const rs = grown.map((r) => ({
+  const rs = rs0.map((r) => ({
     x0: snap(r.x0, X0, false),
     y0: snap(r.y0, Y0, false),
     x1: snap(r.x1, X0, true),
@@ -185,6 +174,92 @@ function layoutOf(
   const Y1 = Math.max(...rs.map((r) => r.y1));
   // A reduced px of margin all round, which each rect's enlargement samples past its edges.
   return { ox: X0 - k, oy: Y0 - k, w: (X1 - X0) / k + 2, h: (Y1 - Y0) / k + 2, cover: coverOf(rs) };
+}
+
+/**
+ * A cast's layout at no translation from its calls' rects (`paintedBounds` parts under the transform without its
+ * translation): each grown by the blur's reach (the bounds pass's 1.5 shadowBlur and a px) and a px each side, so that
+ * moved by the whole part of any translation it still holds the rect moved by the whole translation. Null: no call.
+ */
+export function glowLayoutBase(parts: readonly Bounds[], blur: number, k: number): GlowLayoutBase | null {
+  const reach = Math.ceil(1.5 * blur) + 1;
+  const grown: Bounds[] = [];
+  for (const p of parts) {
+    const r = {
+      x0: Math.floor(p.x0 - reach) - 1,
+      y0: Math.floor(p.y0 - reach) - 1,
+      x1: Math.ceil(p.x1 + reach) + 1,
+      y1: Math.ceil(p.y1 + reach) + 1,
+    };
+    if (r.x1 > r.x0 && r.y1 > r.y0 && [r.x0, r.y0, r.x1, r.y1].every(Number.isFinite)) grown.push(r);
+  }
+  return grown.length ? { k, grown, whole: layoutOfRects(grown, k) } : null;
+}
+
+/**
+ * A base layout placed under the translation (e, f) on a canvas of `canvas`'s size: moved by its whole px, the
+ * layout found once when it lies inside the canvas, else its rects moved, cut to the canvas and laid out again (each
+ * cover rect cut to the canvas). Null when no shadow reaches the canvas.
+ */
+export function placeGlowLayout(
+  base: GlowLayoutBase,
+  e: number,
+  f: number,
+  canvas: { width: number; height: number },
+): Layout | null {
+  const dx = Math.floor(e);
+  const dy = Math.floor(f);
+  const W = canvas.width;
+  const H = canvas.height;
+  const w = base.whole;
+  if (w.cover.every((r) => r.x0 + dx >= 0 && r.y0 + dy >= 0 && r.x1 + dx <= W && r.y1 + dy <= H))
+    return {
+      ox: w.ox + dx,
+      oy: w.oy + dy,
+      w: w.w,
+      h: w.h,
+      cover: w.cover.map((r) => ({ x0: r.x0 + dx, y0: r.y0 + dy, x1: r.x1 + dx, y1: r.y1 + dy })),
+    };
+  const cut: Bounds[] = [];
+  for (const r of base.grown) {
+    const c = {
+      x0: Math.max(0, r.x0 + dx),
+      y0: Math.max(0, r.y0 + dy),
+      x1: Math.min(W, r.x1 + dx),
+      y1: Math.min(H, r.y1 + dy),
+    };
+    if (c.x1 > c.x0 && c.y1 > c.y0) cut.push(c);
+  }
+  if (!cut.length) return null;
+  const l = layoutOfRects(cut, base.k);
+  l.cover = l.cover.map((r) => ({ x0: r.x0, y0: r.y0, x1: Math.min(W, r.x1), y1: Math.min(H, r.y1) }));
+  return l;
+}
+
+/**
+ * The base layout of `cast` under the device transform `t` without its translation (shadowBlur `blur`, reduction `k`):
+ * its calls' rects from a bounds pass, not cut to any canvas. Undefined when a call is not known.
+ */
+function baseOf(
+  ctx: Ctx2D,
+  t: DOMMatrix,
+  blur: number,
+  k: number,
+  cast: (c: Ctx2D, scratch: boolean) => void,
+): GlowLayoutBase | null | undefined {
+  const parts: Bounds[] = [];
+  const b = paintedBounds(
+    ctx,
+    { a: t.a, b: t.b, c: t.c, d: t.d, e: 0, f: 0 },
+    undefined,
+    (c) => {
+      c.shadowBlur = blur;
+      cast(c, false);
+    },
+    parts,
+  );
+  if (!b) return b;
+  return glowLayoutBase(parts, blur, k);
 }
 
 /**
@@ -211,14 +286,21 @@ export function castReducedGlow(
   const t = ctx.getTransform();
   if (![t.a, t.b, t.c, t.d, t.e, t.f].every(Number.isFinite)) return false;
   const canvas = ctx.canvas as { width: number; height: number };
-  const key = `${t.a},${t.b},${t.c},${t.d},${t.e},${t.f}|${canvas.width}x${canvas.height}|${blur}|${k}`;
+  // The layout by the transform without its translation (found once for a pan or a move), placed under this one.
+  const key = glowLayoutKey(t, blur, k);
   let hit = layouts.get(memo);
   if (hit?.key !== key) {
-    hit = { key, l: layoutOf(ctx, t, canvas, blur, k, cast) };
+    hit = { key, base: baseOf(ctx, t, blur, k, cast) };
     layouts.set(memo, hit);
   }
+  if (hit.base === undefined) return false;
+  if (hit.base === null) return true;
+  const at = `${t.e},${t.f}|${canvas.width}x${canvas.height}`;
+  if (hit.at !== at || hit.l === undefined) {
+    hit.at = at;
+    hit.l = placeGlowLayout(hit.base, t.e, t.f, canvas);
+  }
   const l = hit.l;
-  if (l === undefined) return false;
   if (l === null) return true;
   const attrs = (
     ctx as { getContextAttributes?: () => { willReadFrequently?: boolean } }

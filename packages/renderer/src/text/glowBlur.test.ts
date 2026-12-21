@@ -157,16 +157,16 @@ describe('the reduced glow blur (GLOW_REDUCED_BLUR_ON)', () => {
       expect(Math.max(...got)).toBeLessThanOrEqual(1);
       for (let i = 0; i < W * H; i++)
         if (want[i] && !got[i]) throw new Error(`round ${round}: px ${i} not covered`);
-      // Under a whole-px translation off the canvas edges, the placement is the same one moved.
-      if (l!.cover.every((r) => r.x0 > 0 && r.y0 > 0 && r.x1 < W && r.y1 < H)) {
-        const m = placeGlowLayout(base!, e + 3, f - 2, { width: W + 10, height: H + 10 })!;
-        expect(m.ox - l!.ox).toBe(3);
-        expect(m.oy - l!.oy).toBe(-2);
-        expect([m.w, m.h]).toEqual([l!.w, l!.h]);
-        expect(m.cover).toEqual(
-          l!.cover.map((r) => ({ x0: r.x0 + 3, y0: r.y0 - 2, x1: r.x1 + 3, y1: r.y1 - 2 })),
-        );
-      }
+      // Away from the canvas edges, a whole-px translation moves the placement whole (the layout found once).
+      const big = { width: 6000, height: 6000 };
+      const a = placeGlowLayout(base!, e + 2000, f + 2000, big)!;
+      const m = placeGlowLayout(base!, e + 2003, f + 1998, big)!;
+      expect(m.ox - a.ox).toBe(3);
+      expect(m.oy - a.oy).toBe(-2);
+      expect([m.w, m.h]).toEqual([a.w, a.h]);
+      expect(m.cover).toEqual(
+        a.cover.map((r) => ({ x0: r.x0 + 3, y0: r.y0 - 2, x1: r.x1 + 3, y1: r.y1 - 2 })),
+      );
     }
     expect(glowLayoutBase([], 20, 2)).toBeNull();
   });

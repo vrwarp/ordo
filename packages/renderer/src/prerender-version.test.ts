@@ -512,7 +512,15 @@ const RECORDED = {
   // the far side of a reversed category axis (above horizontal bars, right of columns; near when the value axis crosses
   // at the maximum category). All under the host's `look` (CHART_LOOK_ON; off: look-off.fixture.json, unchanged). Such
   // charts' drawn parts already carry `chartLook: 1`, which no released build wrote. Recorded on d/fx.
-  digest: '91c1904d0a95e86527e8c2699794fd0e46f73862ae308f86d8b3c8d650ca5bf8',
+  // Judge-40 check gochk-2, check (pixels change slightly on the reduced path, PRERENDER_VERSION unchanged: key, not
+  // version): text/glowBlur.ts finds a cast's layout once for the transform without its translation (`glowLayoutKey`,
+  // `glowLayoutBase`: each call's rect grown by the blur's reach and a px each side, from a bounds pass at no
+  // translation) and places it under each draw's translation (`placeGlowLayout`: moved whole inside the canvas, else
+  // cut to it), so a pan or a moved box runs no bounds pass again. The scratch's reduced grid now starts from the
+  // translation-free rects moved by whole px, and covers a px more each side: the same reduced cast, sampled at another
+  // phase (glow-reduced.browser.test.ts holds the look). Only under GLOW_REDUCED_BLUR_ON (off: no layout is found), and
+  // only a text with a glow and an outline, which carries `glowBlur: 1` (no released build wrote it). Recorded on d/fx.
+  digest: '84320d9c8f31e05f334675207bb2b6e5ac824f2c1659966d010bec7819ff8436',
 };
 
 /** The source without comments and layout. */
