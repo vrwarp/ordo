@@ -82,6 +82,18 @@ describe('the Group command', () => {
     expect(menuLabels(true)).toContain('Select the group (2)');
     expect(menuLabels(false)).toContain('Select entire group (2)');
   });
+  it('a group of one (an imported table): no Take out of group on the bar; off, 0.15.0 Ungroup', async () => {
+    // The table cell's bar wrapped to a second row over the table's first row with the extra button
+    // (pptx-tables "the plan edits cell by cell": its double-click landed on the bar).
+    const table = rect('t', B(0, 300, 100, 100), {
+      origin: { src: 'pptx', shapeId: 11, role: 'table', group: 9 },
+    });
+    await openForRender([...objs(), table], ['t'], 't');
+    expect(buttons(bar(ON))).not.toContain('Take out of group');
+    expect(buttons(bar(ON))).not.toContain('Ungroup');
+    expect(buttons(bar(ON))).not.toContain('Group');
+    expect(buttons(bar(OFF))).toContain('Ungroup');
+  });
   it('read-only: no Group', async () => {
     await openForRender(objs(), ['a', 'b'], 'b');
     expect(buttons(bar(ON, true))).not.toContain('Group');
