@@ -347,6 +347,11 @@ export interface EmitOptions {
    */
   fitHold?: boolean;
   /**
+   * 0.16.0 N6: an SVG picture is drawn as it is, never baked (default `SVG_BLIP_ON`, as `ParseOptions.svgBlip`, which
+   * `convertDeck` passes here too). False: 0.15.0.
+   */
+  svgBlip?: boolean;
+  /**
    * M9: whether LibreOffice can draw what ordo does not (default true: the art of a hybrid slide and the
    * metafile pictures are planned for the follow-up, `EmittedSlide.art` and `.metafiles`). With false (a hub
    * without LibreOffice, design/27 §15 M9) neither is planned on any slide, a picture-class one's included:
@@ -566,6 +571,7 @@ export function emitDeck(scene: DeckScene, opts: EmitOptions = {}): EmitResult {
       rich: opts.richText ?? true,
       lo: opts.loCompat === true,
       ...((opts.fitHold ?? STORED_FIT_HOLD_ON) && opts.loCompat !== true ? { fitHold: true } : {}),
+      ...((opts.svgBlip ?? SVG_BLIP_ON) ? { svgBlip: true } : {}),
       libreoffice: opts.libreoffice !== false,
       m9: opts.m9Writes ?? ALL_M9_FIELDS,
       media,
@@ -1730,9 +1736,9 @@ export function cutToClamp(box: Box, crop: Insets | undefined): { box: Box; crop
  * it as the deck draws it) or when the emitter keeps no bakes.
  */
 function pictureBake(ctx: EmitCtx, xf: Affine, p: PictureFill): PictureBake | undefined {
-  // 0.16.0 N6 (`SVG_BLIP_ON`): an SVG is never decoded where bakes are made (the hub): drawn as it is.
+  // 0.16.0 N6 (`EmitOptions.svgBlip`): an SVG is never decoded where bakes are made (the hub): drawn as it is.
   const ext = extensionOf(p.part);
-  if (!ctx.bake || METAFILE_EXTENSIONS.has(ext) || (SVG_BLIP_ON && ext === 'svg')) return undefined;
+  if (!ctx.bake || METAFILE_EXTENSIONS.has(ext) || (ctx.svgBlip === true && ext === 'svg')) return undefined;
   const d = decompose(xf);
   return bakeOf(p, { w: d.w, h: d.h });
 }
