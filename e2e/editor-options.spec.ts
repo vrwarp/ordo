@@ -19,10 +19,10 @@ import { apiJson } from './pptxlive.ts';
 import { DEFAULT_LYRIC_STYLE, DEFAULT_THEME } from '../packages/domain/src/defaults.ts';
 
 /**
- * ed1 (0.16.0) editor options on a laptop, on the shipped build: 0.16.0 ships every ed1 switch on except
- * EDIT_LAYER_ON (owner 2026-12-21: off after the slider trace), so no `?edopts` is given and this walks the editor as
- * it ships. EP-1 (last) turns the edit layer on for its window only (`?edopts=editLayer`, editorOptions.ts
- * `windowOptions`). Its port is e2e/ports.ts row 'editor-options'.
+ * ed1 (0.16.0) editor options on a laptop, on the shipped build: 0.16.0 ships every ed1 switch on (EDIT_LAYER_ON since
+ * its close-016 rebuild) but GRID_BATCH_ON, so no `?edopts` is given and this walks the editor as it ships. EP-1 (last)
+ * walks the shipped edit layer, and its explicit off path for one window (`?edopts=-editLayer`, editorOptions.ts
+ * `windowOptions`): 0.15.0's drawing. Its port is e2e/ports.ts row 'editor-options'.
  * - EO-1: the text box's Rotation slider dragged is one undo step;
  * - EO-2: the text box's Line spacing shows without opening anything; an imported picture with a shadow opens its Look
  *   group by itself and the header says "Shadow"; a shape's Glow turned on shows its sliders under the row;
@@ -97,7 +97,7 @@ async function deck(): Promise<{ id: string }> {
 
 /**
  * Sign in and open the editor on `id` as the build ships it (no `?edopts`), or with `edopts` for this window only
- * (EP-1: `editLayer`, a switch the build ships off).
+ * (EP-1's off path: `-editLayer`, 0.15.0's drawing).
  */
 async function openWithOptions(page: Page, id: string, edopts?: string): Promise<void> {
   await login(page, opOrigin(PORT));
@@ -537,16 +537,8 @@ test.describe('on a tablet-size Chromium viewport with touch', () => {
   });
 });
 
-/**
- * EP-1 (`EDIT_LAYER_ON`): the edit layer changes no pixel. Three overlapping shapes, the middle one half
- * transparent; its Opacity is stepped down and up again by keys (a burst that ends where it began), and the stage's
- * layers are composited in the page while the middle and top shapes are off the objects layer (the burst), then
- * again once it has settled (one layer): the two pictures are the same, pixel for pixel.
- */
-test('the edit layer changes no pixel: a burst composited equals the settled stage (EP-1)', async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
+/** EP-1's slide: three overlapping 600 x 400 shapes, the middle one half transparent (low, mid, top). */
+async function layersDeck(): Promise<{ id: string; R: (x: number, y: number) => Obj['box'] }> {
   const a = await hubApi(PORT);
   const R = (x: number, y: number) => ({ x, y, w: 600, h: 400, rotation: 0 });
   const p = await apiJson<{ id: string }>(a, 'presentations', {
@@ -593,7 +585,25 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
       ],
     },
   });
-  await openWithOptions(page, p.id, 'editLayer');
+  return { id: p.id, R };
+}
+
+/**
+ * EP-1 (`EDIT_LAYER_ON`): the edit layer changes no pixel. Three overlapping shapes, the middle one half
+ * transparent; its Opacity is stepped down and up again by keys (a burst that ends where it began), and the stage's
+ * layers are composited in the page while the objects layer is drawn split around the middle shape (the low shape
+ * and the top one from snapshots, close-016 ed2-rebuild), and again with that layer drawn whole at the same moment:
+ * the two pictures are the same, pixel for pixel. Settled, the stage is the picture before the burst.
+ * (Before the rebuild this compared the burst with the settled stage: the remount onto the edit layer had cached the
+ * middle shape again, which a burst draws live with the switch off.)
+ */
+test('the edit layer changes no pixel: a burst composited equals the settled stage (EP-1)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { id, R } = await layersDeck();
+  const p = { id };
+  await openWithOptions(page, p.id);
   await select(page, { id: 'mid', box: R(600, 350) });
   await openPanel(page);
   const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
@@ -645,7 +655,38 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
         const c = out.getContext('2d')!;
         for (const cv of all) c.drawImage(cv, 0, 0);
         w.__shots = { ...w.__shots, [name]: c.getImageData(0, 0, out.width, out.height).data };
-        return { layers: all.length, opacity: midOpacity(), cached: allCached() };
+        // The same moment with the objects layer drawn whole (Konva's `toCanvas`, a draw onto another canvas, which
+        // the split leaves alone: editLayerDraw.ts) in place of its canvas: `${name}-whole`. Whether the objects
+        // layer's last draw was split around a burst (`editSplit`).
+        type L = {
+          attrs: { editSplit?: boolean };
+          getCanvas(): { _canvas: HTMLCanvasElement; getPixelRatio(): number };
+          toCanvas(c: object): HTMLCanvasElement;
+        };
+        const stage = (
+          window as unknown as {
+            Konva: { stages: { getLayers(): L[]; width(): number; height(): number }[] };
+          }
+        ).Konva.stages[0]!;
+        const layers = stage.getLayers();
+        c.clearRect(0, 0, out.width, out.height);
+        for (const cv of all) {
+          const l = layers.find((x) => x.getCanvas()._canvas === cv);
+          const whole =
+            l && 'editSplit' in l.attrs
+              ? l.toCanvas({
+                  x: 0,
+                  y: 0,
+                  width: stage.width(),
+                  height: stage.height(),
+                  pixelRatio: l.getCanvas().getPixelRatio(),
+                })
+              : cv;
+          c.drawImage(whole, 0, 0);
+        }
+        w.__shots = { ...w.__shots, [`${name}-whole`]: c.getImageData(0, 0, out.width, out.height).data };
+        const split = layers.some((l) => l.attrs.editSplit === true);
+        return { layers: all.length, opacity: midOpacity(), cached: allCached(), split };
       },
       { name, want: 0.6, cached },
     );
@@ -672,18 +713,341 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
     await page.keyboard.press('ArrowRight');
   }
   const burst = await composite('burst', false);
-  // The read during the burst saw the edit layers (the edit layer and the one above it): not a settled read.
+  // The read during the burst saw the objects layer drawn split around the middle shape (snapshots below and above
+  // it, close-016 ed2-rebuild): not a settled read. The edit layer adds no layer canvas (no object changes layer).
   expect(burst.opacity).toBe(0.6);
-  expect(burst.layers).toBe(before.layers + 2);
+  expect(burst.split).toBe(true);
+  expect(burst.layers).toBe(before.layers);
+  expect(before.split).toBe(false);
   await expect
     .poll(
       async () => {
         const c = await composite('settled');
-        return c.cached && c.layers;
+        return c.cached && !c.split && c.layers;
       },
       { timeout: 5_000 },
     )
     .toBe(before.layers);
-  expect(await differ('burst', 'settled')).toBe(0);
+  // The split draw is the whole draw of the same moment, pixel for pixel (the middle shape is drawn live in its burst,
+  // as with the switch off: 0.15.0 d2-UX); the whole draw read the same way equals the layer once settled.
+  expect(await differ('burst', 'burst-whole')).toBe(0);
+  expect(await differ('settled', 'settled-whole')).toBe(0);
   expect(await differ('before', 'settled')).toBe(0);
+});
+
+/**
+ * EP-1 rebuild (close-016 ed2-rebuild): entering and leaving the edit layer remounts no object. The 0.16.0 trace found
+ * that a burst's start and its settle each moved the edited object and every object above it to another layer, which
+ * React does by unmounting and mounting them again (a new Konva node and a new cache for each: 40-107 ms at the start,
+ * 16-38 ms at the settle on a 40-object slide). Here the three shapes' Konva nodes (their `_id`s, which a mount
+ * renews) are read before a burst on the middle one, during it and once it has settled, twice over: the same nodes
+ * throughout.
+ */
+test('entering and leaving the edit layer remounts no object (EP-1 rebuild)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { id, R } = await layersDeck();
+  await openWithOptions(page, id);
+  await select(page, { id: 'mid', box: R(600, 350) });
+  await openPanel(page);
+  const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
+  await expect(opacity).toBeVisible();
+  /** The three 600 x 400 shapes' Konva node ids, in z order, and whether all three are drawn from their caches. */
+  const ids = () =>
+    page.evaluate(() => {
+      const k = (
+        window as unknown as {
+          Konva: {
+            stages: {
+              find(s: string): { _id: number; width(): number; height(): number; isCached(): boolean }[];
+            }[];
+          };
+        }
+      ).Konva;
+      const s = k.stages[0]!.find('Shape').filter((n) => n.width() === 600 && n.height() === 400);
+      const layers = (
+        k.stages[0] as unknown as {
+          getLayers(): { attrs: { editSplit?: boolean; editSnapshots?: number } }[];
+        }
+      ).getLayers();
+      return {
+        ids: s.map((n) => n._id).sort((x, y) => x - y),
+        cached: s.length === 3 && s.every((n) => n.isCached()),
+        split: layers.some((l) => l.attrs.editSplit === true),
+        snapshots: layers.reduce((a, l) => a + (l.attrs.editSnapshots ?? 0), 0),
+      };
+    });
+  await expect.poll(async () => (await ids()).cached, { timeout: 10_000 }).toBe(true);
+  const before = (await ids()).ids;
+  // Snapshots drawn so far: the selection's, drawn while idle (again when the panel or the fonts drew objects anew).
+  let drawnBefore = (await ids()).snapshots;
+  expect(before).toHaveLength(3);
+  await opacity.focus();
+  for (let round = 0; round < 2; round++) {
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowRight');
+    }
+    await frames(page);
+    const during = await ids();
+    expect(during.ids).toEqual(before);
+    // Drawn split around the burst, from snapshots drawn at most once for it (not once a frame of its 8 changes):
+    // none when the idle ones were still fresh.
+    expect(during.split).toBe(true);
+    expect(during.snapshots).toBeGreaterThanOrEqual(1);
+    expect(during.snapshots - drawnBefore).toBeLessThanOrEqual(1);
+    drawnBefore = during.snapshots;
+    // Settled: every node cached again (the burst's node after CACHE_SETTLE_MS), still the same nodes.
+    await expect.poll(async () => (await ids()).cached, { timeout: 5_000 }).toBe(true);
+    const after = await ids();
+    expect(after.ids).toEqual(before);
+    expect(after.split).toBe(false);
+  }
+});
+
+/**
+ * EP-1's explicit off path (`?edopts=-editLayer`, the window's 0.15.0 drawing): no split draw is installed on the objects
+ * layer, a burst draws the whole layer every frame (never split, no snapshot), and no object changes node either.
+ */
+test('the edit layer off for a window: a burst draws the whole objects layer, as 0.15.0 (EP-1 off path)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { id, R } = await layersDeck();
+  await openWithOptions(page, id, '-editLayer');
+  await select(page, { id: 'mid', box: R(600, 350) });
+  await openPanel(page);
+  const opacity = page.locator('[data-quick-row] input[type="range"][aria-label="Opacity"]');
+  await expect(opacity).toBeVisible();
+  const read = () =>
+    page.evaluate(() => {
+      const stage = (
+        window as unknown as {
+          Konva: {
+            stages: {
+              find(s: string): { _id: number; width(): number; height(): number }[];
+              getLayers(): { attrs: { editSplit?: boolean; editSnapshots?: number } }[];
+            }[];
+          };
+        }
+      ).Konva.stages[0]!;
+      const layers = stage.getLayers();
+      return {
+        ids: stage
+          .find('Shape')
+          .filter((n) => n.width() === 600 && n.height() === 400)
+          .map((n) => n._id)
+          .sort((x, y) => x - y),
+        installed: layers.some((l) => 'editSplit' in l.attrs || 'editSnapshots' in l.attrs),
+        canvases: document.querySelectorAll('.canvasbox .konvajs-content canvas').length,
+      };
+    });
+  await frames(page);
+  const before = await read();
+  expect(before.ids).toHaveLength(3);
+  expect(before.installed).toBe(false);
+  await opacity.focus();
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowRight');
+  }
+  await frames(page);
+  expect(await read()).toEqual(before);
+});
+
+/**
+ * EP-1 rebuild (close-016 ed2-check): no remount and no stale snapshot beyond a single selected object. Six
+ * overlapping translucent shapes with shadows (the fourth turned; the second and fourth a group); bursts of nudges on:
+ * one object, two objects far apart in z order (Shift-click), the group, one object with Undo and Redo inside the
+ * burst, one in burst while an Undo moves an object outside its run, and one brought to the front, then sent to the
+ * back, between bursts. Throughout, the six Konva nodes stay the
+ * same (no unmount or mount), every burst is drawn split and within a few levels of the whole draw of that moment
+ * (no stale snapshot), and once each settles the objects layer equals its whole draw, pixel for pixel.
+ */
+test('the edit layer across multi-select, a group, undo and z order: no remount, no stale picture (EP-1 rebuild)', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const a = await hubApi(PORT);
+  const W = [500, 510, 520, 530, 540, 550];
+  const box = (i: number) => ({
+    x: 200 + i * 180,
+    y: 150 + i * 90,
+    w: W[i]!,
+    h: 380,
+    rotation: i === 3 ? 12 : 0,
+  });
+  const p = await apiJson<{ id: string }>(a, 'presentations', {
+    post: {
+      title: 'Layers 6',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            {
+              id: 's1',
+              objects: W.map((_, i) => ({
+                id: `o${i}`,
+                type: 'shape',
+                shape: i % 2 ? 'ellipse' : 'rect',
+                box: box(i),
+                fill: { r: (i * 70) % 255, g: (i * 110 + 40) % 255, b: (i * 50 + 100) % 255, a: 0.7 },
+                opacity: 0.8,
+                stroke: { width: 6, color: { r: 255, g: 255, b: 255, a: 1 } },
+                shadow: { dx: 8, dy: 8, blur: 14, color: { r: 0, g: 0, b: 0, a: 0.5 } },
+                ...(i === 1 || i === 3 ? { origin: { src: 'ordo', group: 1 } } : {}),
+              })),
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openWithOptions(page, p.id);
+  /** Node ids by width, the z order (widths), whether split, and the objects layer vs its whole draw now (bytes). */
+  const probe = () =>
+    page.evaluate((W) => {
+      type N = { _id: number; width(): number };
+      type L = {
+        attrs: { editSplit?: boolean };
+        children: N[];
+        getCanvas(): { _canvas: HTMLCanvasElement; getPixelRatio(): number };
+        toCanvas(c: object): HTMLCanvasElement;
+      };
+      const stage = (
+        window as unknown as { Konva: { stages: { getLayers(): L[]; width(): number; height(): number }[] } }
+      ).Konva.stages[0]!;
+      const l = stage.getLayers().find((x) => 'editSplit' in x.attrs)!;
+      const ids: Record<string, number> = {};
+      const order: number[] = [];
+      for (const n of l.children)
+        if (W.includes(n.width())) {
+          ids[String(n.width())] = n._id;
+          order.push(n.width());
+        }
+      // Read through a copy: the layer canvas itself is never read back.
+      const cv = l.getCanvas()._canvas;
+      const copy = document.createElement('canvas');
+      copy.width = cv.width;
+      copy.height = cv.height;
+      copy.getContext('2d')!.drawImage(cv, 0, 0);
+      const s = copy.getContext('2d')!.getImageData(0, 0, cv.width, cv.height).data;
+      const whole = l
+        .toCanvas({
+          x: 0,
+          y: 0,
+          width: stage.width(),
+          height: stage.height(),
+          pixelRatio: l.getCanvas().getPixelRatio(),
+        })
+        .getContext('2d')!
+        .getImageData(0, 0, cv.width, cv.height).data;
+      let diff = 0;
+      let most = 0;
+      for (let i = 0; i < s.length; i++)
+        if (s[i] !== whole[i]) {
+          diff++;
+          most = Math.max(most, Math.abs(s[i]! - whole[i]!));
+        }
+      return { ids, order: order.join(), split: !!l.attrs.editSplit, diff, most };
+    }, W);
+  const pick = async (i: number, shift = false) => {
+    const b = box(i);
+    const at = await canvasPoint(page, b.x + 30, b.y + b.h / 2);
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.click(at.x, at.y);
+    if (shift) await page.keyboard.up('Shift');
+  };
+  const sel = async () => (await editorState(page)).objectIds.join();
+  const nudge = async (n: number, key = 'ArrowRight') => {
+    for (let i = 0; i < n; i++) await page.keyboard.press(key);
+    await frames(page);
+  };
+  const arrange = async (i: number, item: string) => {
+    const b = box(i);
+    const at = await canvasPoint(page, b.x + 30, b.y + b.h / 2);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Arrange' }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  await expect.poll(async () => Object.keys((await probe()).ids).length, { timeout: 10_000 }).toBe(6);
+  const base = await probe();
+  expect(base.diff).toBe(0);
+  const during = async (label: string) => {
+    const d = await probe();
+    expect(d.ids, label).toEqual(base.ids);
+    expect(d.split, label).toBe(true);
+    // During the burst the objects under and over the run come from the snapshots: a stale one (an object where it
+    // no longer is, or a reorder missed) differs from the whole draw by whole colours. The translucent, shadowed and
+    // turned objects drawn into a snapshot and copied in differ from drawing them straight onto the layer by at most
+    // 10 levels on their edges (measured, SwiftShader; 0 on the EP-1 slide above).
+    expect(d.most, label).toBeLessThanOrEqual(16);
+  };
+  const settled = async (label: string) => {
+    await expect.poll(async () => (await probe()).split, { timeout: 5_000 }).toBe(false);
+    await frames(page);
+    const d = await probe();
+    expect(d.ids, label).toEqual(base.ids);
+    expect(d.diff, label).toBe(0);
+    return d;
+  };
+  // One object.
+  await pick(2);
+  await expect.poll(sel).toBe('o2');
+  await nudge(6);
+  await during('one');
+  await settled('one');
+  // Two objects far apart in z order.
+  await pick(0);
+  await expect.poll(sel).toBe('o0');
+  await pick(5, true);
+  await expect.poll(sel).toBe('o0,o5');
+  await nudge(6, 'ArrowDown');
+  await during('two');
+  await settled('two');
+  // The group: a click on a member selects both.
+  await pick(1);
+  await expect.poll(sel).toBe('o1,o3');
+  await nudge(6, 'ArrowLeft');
+  await during('group');
+  await settled('group');
+  // Undo and Redo inside a burst.
+  await pick(2);
+  await expect.poll(sel).toBe('o2');
+  await nudge(4);
+  await page.keyboard.press('Control+z');
+  await nudge(3, 'ArrowUp');
+  await during('undo');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+y');
+  await settled('undo');
+  // Undo reaching outside the burst run inside a burst: the fifth object nudged once (its own undo step), then a
+  // burst on the third, then two Undos at once: the third moves back (still in burst) and the fifth, outside its run,
+  // moves back too while the run is drawn split (its snapshot must be drawn again).
+  await pick(4);
+  await expect.poll(sel).toBe('o4');
+  await nudge(30, 'ArrowDown');
+  await page.waitForTimeout(800);
+  await pick(2);
+  await expect.poll(sel).toBe('o2');
+  await nudge(4);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await frames(page);
+  await during('undo outside');
+  await settled('undo outside');
+  // z order between bursts: to the front, a burst, to the back, a burst.
+  await arrange(2, 'Bring to front');
+  await expect.poll(async () => (await probe()).order).toBe('500,510,530,540,550,520');
+  await nudge(4, 'ArrowDown');
+  await during('front');
+  await settled('front');
+  await arrange(2, 'Send to back');
+  await expect.poll(async () => (await probe()).order).toBe('520,500,510,530,540,550');
+  await nudge(4, 'ArrowDown');
+  await during('back');
+  await settled('back');
 });

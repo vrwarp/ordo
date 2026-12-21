@@ -2,8 +2,8 @@ import type { ChartGrid } from './ops/chart.ts';
 import { createFrameWriter } from './lockedWrite.ts';
 
 /**
- * ed1 EP-2 (`EDIT_LAYER_ON`): the chart grid's store writes while typing, batched to one per frame. A keystroke builds
- * on the grid not yet written (`base`), so two cells typed in one frame both land; the last write's undo key is the
+ * ed1 EP-2 (`GRID_BATCH_ON`; read from `EDIT_LAYER_ON` before close-016 ed2-rebuild): the chart grid's store writes
+ * while typing, batched to one per frame. A keystroke builds on the grid not yet written (`base`), so two cells typed in one frame both land; the last write's undo key is the
  * one the frame writes under. The cell's own input shows the typed text at once (the grid's `text` state).
  */
 export function createGridBatch(

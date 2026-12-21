@@ -315,6 +315,7 @@ export const ED1_OFF = [
   'textEffectsMenu',
   'paintTabs',
   'editLayer',
+  'gridBatch',
 ]
   .map((n) => `-${n}`)
   .join(',');

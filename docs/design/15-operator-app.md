@@ -850,15 +850,21 @@ it.
 | `EDITOR_FIXES_ON`      | operator `views/editor/editorOptions.ts`   | EO-7   | on      | clipped alpha field, cut tile label, no per-selection spacing/lang  |
 | `TEXT_EFFECTS_MENU_ON` | operator `views/editor/editorOptions.ts`   | EO-8   | on      | separate Bend and contrast menus; WordArt in Insert                 |
 | `PAINT_TABS_ON`        | operator `views/editor/editorOptions.ts`   | EO-9   | on      | paint pills as 0.15.0                                               |
-| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1/2 | **off** | every edit redraws the whole objects layer                          |
+| `EDIT_LAYER_ON`        | operator `views/editor/editorOptions.ts`   | EP-1   | on      | every edit redraws the whole objects layer                          |
+| `GRID_BATCH_ON`        | operator `views/editor/editorOptions.ts`   | EP-2   | **off** | the chart grid writes the store once a keystroke                    |
 | `EDITOR_CSS_LAZY_ON`   | (removed in 0.16.0: no measured gain)      | EP-3   | removed | editor-tools CSS in the entry CSS (right after styles.css)          |
 | `RELEASE_CANVASES_ON`  | renderer `canvas-release.ts`               | EP-4   | on      | scratch canvases dropped without `width = 0`                        |
 
 0.16.0 ships EO-1 to EO-9 on (owner 2026-12-21: `OPTIONS_PANEL_ON` and `THEME_RESET_ON` after the six Look cuts, the
-others as the track recommended); `EDIT_LAYER_ON` stays off (the close-016 slider trace: a slider's first change and
-settle are slower with it on, and grid typing gains nothing measured per frame). `EDITOR_CSS_LAZY_ON` (the editor tools'
-CSS with the editor chunk, build env `ORDO_EDITOR_CSS_LAZY`) was removed in 0.16.0 (no measured gain: 11 kB less entry CSS,
-the same bytes fetched before the editor opens since its chunk is prefetched at idle); `RELEASE_CANVASES_ON`
+others as the track recommended); `EDIT_LAYER_ON` ships on after its close-016 rebuild (owner 2026-12-21: on only if
+the slider's worst frame and frames over 16 ms are no worse than off and nothing else regresses, measured with every JS
+entry timed): no object changes layer any more, the objects layer draws a burst's other objects from two snapshots
+(`views/editor/editLayerDraw.ts`), drawn while idle for the selection. During a burst the split frame equals the whole
+draw only up to rounding at the edges of see-through, shadowed or turned snapshot objects (at most 10 levels measured);
+the settled stage is exact. The chart grid's batched writes (EP-2) are their own switch, `GRID_BATCH_ON`, off.
+`EDITOR_CSS_LAZY_ON` (the editor tools' CSS with the editor chunk, build env `ORDO_EDITOR_CSS_LAZY`) was removed in
+0.16.0 (no measured gain: 11 kB less entry CSS, the same bytes fetched before the editor opens since its chunk is
+prefetched at idle); `RELEASE_CANVASES_ON`
 ships on (same pixels, drawing digest re-recorded at version 1). Each flipped in a commit of its own; `?edopts=-name` is a window's off path.
 
 ### Shapes, lines and the progress bar (0.15.0, track S)

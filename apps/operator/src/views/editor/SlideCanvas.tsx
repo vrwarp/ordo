@@ -51,7 +51,8 @@ import { CanvasGuides, type SlideRect } from './CanvasGuides.tsx';
 import { canvasContent } from './canvasContent.ts';
 import { inNodeFrame } from './effects.ts';
 import { EFFECTS_EDIT_ON, useEditorOptions, useEditorTools } from './editorTools.ts';
-import { BurstTracker, type EditLayerOf, splitEditLayer } from './editLayer.ts';
+import { BurstTracker, splitEditLayer } from './editLayer.ts';
+import { type SplitLayer, SplitDraw, splitDeps } from './editLayerDraw.ts';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -640,6 +641,16 @@ export function nodeCacheRect(
   return { x: x0, y: y0, width, height };
 }
 
+/** Run `f` when the page is idle (within 1 s), or 200 ms on where there is no requestIdleCallback; returns a cancel. */
+function whenIdle(f: () => void): () => void {
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(f, { timeout: 1000 });
+    return () => cancelIdleCallback(id);
+  }
+  const t = setTimeout(f, 200);
+  return () => clearTimeout(t);
+}
+
 /** How long a node rests after its last change before it is cached again (a burst of changes draws it live). */
 export const CACHE_SETTLE_MS = 250;
 
@@ -687,6 +698,11 @@ function ObjectNode(props: {
   /** 0.18 ES1: the slide's backdrop while a press on it starts a box select: not dragged itself. */
   marqueeFrom?: boolean;
   registerNode: (id: string, n: Konva.Shape | null) => void;
+  /**
+   * close-016 ed2-rebuild (`EDIT_LAYER_ON` only): told after a commit that changed what the node draws (its object,
+   * what it draws instead, its cache or its density), so a snapshot of it is not used (editLayerDraw.ts).
+   */
+  onDrawn?: (id: string) => void;
 }) {
   const { o, tick, on } = props;
   const b = o.box;
@@ -731,6 +747,23 @@ function ObjectNode(props: {
     });
     if (props.whole) noteWholeDraw(o.id, performance.now() - from);
   }, [fo, fd, props.cacheDensity, props.media, props.height, tick, settled]);
+  const { onDrawn } = props;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every input sceneFunc and the cache above read
+  useLayoutEffect(() => {
+    onDrawn?.(o.id);
+  }, [
+    o,
+    props.drawAs,
+    props.density,
+    props.cacheDensity,
+    props.badge,
+    props.isEditingInline,
+    props.media,
+    props.height,
+    tick,
+    settled,
+    onDrawn,
+  ]);
   return (
     <Shape
       ref={(n) => {
@@ -1159,41 +1192,108 @@ export function SlideCanvas(props: {
   // as on the outputs (worked out again when a geometry file arrives: `tick`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick changes when a geometry file is read
   const budget = useMemo(() => slideBudget(drawn.objects), [drawn.objects, tick]);
-  // ed1 EP-1/EP-2 (EDIT_LAYER_ON): objects in an edit burst are drawn on a small layer above the objects layer, which
-  // is left alone until the burst settles (editLayer.ts). Off: every object on the objects layer (0.15.0).
+  // ed1 EP-1/EP-2 (EDIT_LAYER_ON), rebuilt in close-016 ed2-rebuild: while objects are in an edit burst, the objects
+  // layer draws the objects under and over the burst from two snapshots and the burst's objects (and the handles)
+  // live (editLayerDraw.ts). The React tree is the one of the switch off: no object moves between layers, so none
+  // is remounted entering or leaving a burst. Off: no snapshots (0.15.0).
   const editLayerOn = useEditorOptions().editLayer;
   const bursts = useRef<BurstTracker | null>(null);
-  const [, setSettledLayer] = useState(0);
   let hot: ReadonlySet<string> = new Set();
   if (editLayerOn) {
     bursts.current ??= new BurstTracker();
     hot = bursts.current.update(drawn.objects, performance.now());
   }
-  // Review editor-2: a node dragged or transformed keeps its layer (a move between layers remounts it and ends the
-  // drag), at a burst's start and at its settle alike.
-  const lastLayer = useRef<EditLayerOf>(new Map());
-  const dragging = new Set<string>();
-  if (editLayerOn && (hot.size || lastLayer.current.size)) {
-    const transforming = tr.current?.isTransforming() === true;
-    for (const [id, n] of nodes.current)
-      if (n.isDragging() || (transforming && objectIds.includes(id))) dragging.add(id);
-  }
-  const layers = editLayerOn
-    ? splitEditLayer(drawn.objects, hot, objectIds, dragging, lastLayer.current)
-    : { base: drawn.objects, edit: [] as SlideObject[], above: [] as SlideObject[] };
-  lastLayer.current = new Map([
-    ...layers.edit.map((o) => [o.id, 'edit'] as const),
-    ...layers.above.map((o) => [o.id, 'above'] as const),
-  ]);
-  // The objects off the objects layer: the transformer re-attaches when they move between layers (a settle remounts
-  // them).
-  const editKey = `${layers.edit.map((o) => o.id).join('\u0001')}|${layers.above.map((o) => o.id).join('\u0001')}`;
+  // The burst run: the objects in burst (with the selection), and those between them in z order.
+  const editIds = editLayerOn ? splitEditLayer(drawn.objects, hot, objectIds).edit.map((o) => o.id) : [];
+  const objectsLayer = useRef<Konva.Layer | null>(null);
+  const split = useRef<SplitDraw | null>(null);
+  const splitIds = useRef<ReadonlySet<string>>(new Set());
+  // The burst settled (no change for CACHE_SETTLE_MS): the layer drawn whole again, without a React render of the
+  // canvas (its scheduler task was the settle's extra cost: 2-10 ms measured; the edited node re-caches itself,
+  // ObjectNode). The tracker reads the burst as over at the next render.
+  // While no burst is on: the snapshots the selection's first burst will use, drawn when the editor is idle (so that
+  // burst's first frame copies them instead of drawing every other object), with the ids whose drawing does not make
+  // them stale (the selection's run). Asked again after a selection change, a burst, or another object drawn anew.
+  const latest = useRef({ ids: objectIds, objects: drawn.objects });
+  latest.current = { ids: objectIds, objects: drawn.objects };
+  const prebuiltIds = useRef<ReadonlySet<string>>(new Set());
+  const prebuildAsked = useRef(false);
+  const askPrebuild = useCallback(() => {
+    if (prebuildAsked.current) return;
+    prebuildAsked.current = true;
+    whenIdle(() => {
+      prebuildAsked.current = false;
+      const s = split.current;
+      if (!s || splitIds.current.size > 0) return;
+      const { ids, objects } = latest.current;
+      const run = new Set(splitEditLayer(objects, new Set(ids), ids).edit.map((o) => o.id));
+      prebuiltIds.current = run;
+      s.prebuild(run, new Set(objects.map((o) => o.id)), (id) => nodes.current.get(id));
+    });
+  }, []);
+  const endBurst = useCallback(() => {
+    const s = split.current;
+    if (!s || splitIds.current.size === 0) return;
+    splitIds.current = new Set();
+    s.setBurst(undefined, new Set(), () => undefined);
+    objectsLayer.current?.batchDraw();
+    // Made again for the next burst if the canvas changed size meanwhile.
+    whenIdle(() => {
+      if (split.current === s) s.prepare();
+    });
+    askPrebuild();
+  }, [askPrebuild]);
   const settleAt = bursts.current?.settleAt();
   useEffect(() => {
     if (settleAt === undefined) return;
-    const t = setTimeout(() => setSettledLayer((k) => k + 1), Math.max(0, settleAt - performance.now()) + 1);
+    const t = setTimeout(endBurst, Math.max(0, settleAt - performance.now()) + 1);
     return () => clearTimeout(t);
-  }, [settleAt]);
+  }, [settleAt, endBurst]);
+  useLayoutEffect(() => {
+    const layer = objectsLayer.current;
+    if (!editLayerOn || !measured || !layer) return;
+    const s = new SplitDraw(
+      layer as unknown as SplitLayer,
+      splitDeps(() => tr.current),
+    );
+    split.current = s;
+    // The snapshot canvases made while the editor is idle, not in a burst's first frame.
+    const idle = whenIdle(() => s.prepare());
+    askPrebuild();
+    return () => {
+      idle();
+      s.dispose();
+      if (split.current === s) split.current = null;
+      layer.batchDraw();
+    };
+  }, [editLayerOn, measured, askPrebuild]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new selection asks for its snapshots
+  useEffect(() => {
+    if (split.current) askPrebuild();
+  }, [objectIds, askPrebuild]);
+  // After each commit (the nodes are mounted): the burst run, every object, their nodes; none (a burst over before
+  // its settle timer, a selection change): as at the settle.
+  useLayoutEffect(() => {
+    const s = split.current;
+    if (!s) return;
+    if (editIds.length === 0) {
+      endBurst();
+      return;
+    }
+    splitIds.current = new Set(editIds);
+    s.setBurst(splitIds.current, new Set(drawn.objects.map((o) => o.id)), (id) => nodes.current.get(id));
+  });
+  // An object outside the burst run (or, between bursts, outside the selection's run) drawn anew (ObjectNode
+  // `onDrawn`): the snapshots are stale; between bursts they are drawn again when idle.
+  const onDrawn = useCallback(
+    (id: string) => {
+      const inBurst = splitIds.current.size > 0;
+      if ((inBurst ? splitIds.current : prebuiltIds.current).has(id)) return;
+      split.current?.invalidate();
+      if (!inBurst) askPrebuild();
+    },
+    [askPrebuild],
+  );
   const renderNode = (o: SlideObject) => {
     const isInline = inlineEditingId === o.id;
     const isPrimarySelected = selectedId === o.id && selectedCount === 1;
@@ -1227,6 +1327,7 @@ export function SlideCanvas(props: {
           if (n) nodes.current.set(id, n);
           else nodes.current.delete(id);
         }}
+        onDrawn={editLayerOn ? onDrawn : undefined}
       />
     );
   };
@@ -1239,7 +1340,7 @@ export function SlideCanvas(props: {
       : objectIds.map((id) => nodes.current.get(id)).filter((n): n is Konva.Shape => !!n);
     t.nodes(ns);
     t.getLayer()?.batchDraw();
-  }, [objectIds, slide, props.readOnly, measured, editKey]);
+  }, [objectIds, slide, props.readOnly, measured]);
   const [liveBox, setLiveBox] = useState<Box | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset any in-flight live preview box when selection changes
   useEffect(() => {
@@ -1688,8 +1789,8 @@ export function SlideCanvas(props: {
     groupInside && !liveBox && !props.readOnly
       ? groupOutline({ objects: drawn.objects }, objectIds, drawnBox)
       : undefined;
-  // The guides, crop and adjust handles, the Transformer, the group outline and the marquee: in the objects layer
-  // (0.15.0), or with EDIT_LAYER_ON a layer of their own over the edit layers, so handles stay above every object.
+  // The guides, crop and adjust handles, the Transformer, the group outline and the marquee: in the objects layer, over
+  // the objects (with EDIT_LAYER_ON drawn live after the snapshots, editLayerDraw.ts).
   const handles = (
     <>
       {guides.x.map((x) => (
@@ -1795,27 +1896,11 @@ export function SlideCanvas(props: {
           <Layer scaleX={scale} scaleY={scale} listening={false}>
             <Shape name="bg" sceneFunc={drawBackground} />
           </Layer>
-          <Layer scaleX={scale} scaleY={scale}>
+          <Layer scaleX={scale} scaleY={scale} ref={objectsLayer}>
             <Rect name="bg" x={0} y={0} width={LOGICAL_WIDTH} height={LOGICAL_HEIGHT} fill="rgba(0,0,0,0)" />
-            {(measured ? layers.base : []).map(renderNode)}
-            {!editLayerOn && handles}
+            {(measured ? drawn.objects : []).map(renderNode)}
+            {handles}
           </Layer>
-          {measured && layers.edit.length > 0 && (
-            <Layer scaleX={scale} scaleY={scale} name="edit-layer">
-              {layers.edit.map(renderNode)}
-            </Layer>
-          )}
-          {/* Review editor-3: the objects above a burst over its layer, then the handles over everything. */}
-          {measured && layers.above.length > 0 && (
-            <Layer scaleX={scale} scaleY={scale} name="edit-above">
-              {layers.above.map(renderNode)}
-            </Layer>
-          )}
-          {editLayerOn && (
-            <Layer scaleX={scale} scaleY={scale} name="edit-handles">
-              {handles}
-            </Layer>
-          )}
           <TextEditingOverlay
             objects={drawn.objects}
             scale={scale}

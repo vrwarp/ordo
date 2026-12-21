@@ -438,8 +438,9 @@ export function ChartDataGrid({
   const setGrid = (g: ChartGrid, key?: string) => write((x) => withGrid(x, g), key);
   const cellKey = (r: number, c: number) => `${r}:${c}`;
   const shown = (r: number, c: number, v: string) => text[cellKey(r, c)] ?? v;
-  // ed1 EP-2 (EDIT_LAYER_ON): typing writes the store once a frame (gridBatch.ts); off, once a keystroke (0.15.0).
-  const batched = useEditorOptions().editLayer;
+  // ed1 EP-2 (GRID_BATCH_ON, read from EDIT_LAYER_ON before close-016 ed2-rebuild): typing writes the store once a
+  // frame (gridBatch.ts); off, once a keystroke (0.15.0).
+  const batched = useEditorOptions().gridBatch;
   const setGridNow = useRef(setGrid);
   setGridNow.current = setGrid;
   const batch = useMemo(() => createGridBatch((g, key) => setGridNow.current(g, key)), []);
