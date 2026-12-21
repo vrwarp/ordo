@@ -8,10 +8,11 @@
  *
  *   [below: the backdrop and the objects under the burst] [the burst run] [above: the objects over it] [the handles]
  *
- * `below` and `above` are drawn once into snapshot canvases of the layer canvas's size and pixel ratio (one pair for
- * the scene, one for the hit graph, kept for the next burst); each frame of the burst the layer (cleared by Konva as
- * always) gets `below` copied in, the burst run drawn live, `above` copied in, then the handles drawn live. The same
- * children in the same order: the same picture and the same hit graph. Leaving a burst is an ordinary draw.
+ * `below` and `above` are drawn once into two snapshot canvases of the layer canvas's size and pixel ratio (made while
+ * idle, kept for the next burst); each frame of the burst the layer's scene (cleared by Konva as always) gets `below`
+ * copied in, the burst run drawn live, `above` copied in, then the handles drawn live. The same children in the same
+ * order: the same picture. The hit graph is drawn whole, as with the switch off (see `draw`). Leaving a burst is an
+ * ordinary draw.
  *
  * Drawn as before (0.15.0): a node's own cache draw (`top`), a draw onto another canvas (an export), a Konva drag or
  * transform (`live` false: a dragged node is not redrawn from a snapshot), and no burst.
@@ -162,12 +163,16 @@ export class SplitDraw {
   }
 
   private draw(layer: SplitLayer, method: DrawMethod, canvas: unknown, top: unknown, rest: unknown[]) {
-    const own = method === 'drawScene' ? layer.getCanvas() : layer.hitCanvas;
+    // The hit graph is drawn whole, as with the switch off: a hit canvas is a CPU canvas whose drawing Chrome records
+    // and rasterizes only when it is read (a pointer event), so a frame's hit draw costs only its recording; copying
+    // a hit snapshot onto it rasterized the snapshot in the burst's frame instead (8-22 ms measured).
+    if (method !== 'drawScene') return this.orig.call(layer, method, canvas, top, ...rest);
+    const own = layer.getCanvas();
     const runs =
       this.burst && !this.gaveUp && top === undefined && canvas === own && this.deps.live()
         ? splitRuns(layer.children, this.nodes(this.burst), this.nodes(this.objects))
         : undefined;
-    if (method === 'drawScene' && canvas === own && top === undefined) layer.attrs.editSplit = !!runs;
+    if (canvas === own && top === undefined) layer.attrs.editSplit = !!runs;
     if (!runs) return this.orig.call(layer, method, canvas, top, ...rest);
     const target = canvas as SplitCanvas;
     const all = layer.children;
@@ -258,22 +263,18 @@ export class SplitDraw {
   }
 
   /**
-   * Make the snapshot canvases before a burst needs them, and copy each (empty: no pixel changes) onto its layer
-   * canvas once: the first burst frame paid for making a hit canvas and its first copy (4-15 ms and 8-22 ms
-   * measured). Idempotent; a canvas of another size is made again.
+   * Make the snapshot canvases before a burst needs them, and copy each (empty: no pixel changes) onto the layer
+   * canvas once, so a burst's first frame does not pay for making them. Idempotent; a canvas of another size is made
+   * again.
    */
   prepare() {
-    for (const method of ['drawScene', 'drawHit'] as const) {
-      const target = (method === 'drawScene' ? this.layer.getCanvas() : this.layer.hitCanvas) as
-        | SplitCanvas
-        | undefined;
-      if (!target?._canvas?.width || !target._canvas.height) continue;
-      const had = this.snaps[method];
-      const s = this.canvases(method, target);
-      if (s === had) continue;
-      this.deps.blit(target, s.below);
-      this.deps.blit(target, s.above);
-    }
+    const target = this.layer.getCanvas() as SplitCanvas | undefined;
+    if (!target?._canvas?.width || !target._canvas.height) return;
+    const had = this.snaps.drawScene;
+    const s = this.canvases('drawScene', target);
+    if (s === had) return;
+    this.deps.blit(target, s.below);
+    this.deps.blit(target, s.above);
   }
 
   private clear(c: SplitCanvas) {

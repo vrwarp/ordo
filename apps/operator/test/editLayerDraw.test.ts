@@ -118,24 +118,15 @@ describe('SplitDraw: the objects layer drawn in runs while a burst is on', () =>
     expect((t.layer.children as { name: string }[]).map((c) => c.name)).toEqual(KIDS);
     expect(t.layer.attrs.editSplit).toBe(true);
   });
-  it('the hit graph the same way, into hit snapshots of the hit canvas size and ratio', () => {
+  it('the hit graph is drawn whole during a burst, as with the switch off: no hit snapshot', () => {
+    // A hit canvas is a CPU canvas whose drawing Chrome records and rasterizes only when it is read (a pointer event);
+    // copying a hit snapshot onto it rasterized the snapshot's drawing in the burst's frame (8-22 ms measured).
     const t = setup(KIDS);
     t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
-    const first = t.draw('drawHit');
-    expect(first.filter((l) => l.startsWith('blit') || l.endsWith('@hit'))).toEqual([
-      'blit:hit0@hit',
-      'h:c@hit',
-      'blit:hit1@hit',
-      'h:tr@hit',
-      'h:guide@hit',
-    ]);
-    expect(t.draw('drawHit')).toEqual([
-      'blit:hit0@hit',
-      'h:c@hit',
-      'blit:hit1@hit',
-      'h:tr@hit',
-      'h:guide@hit',
-    ]);
+    t.draw();
+    const made = t.made();
+    expect(t.draw('drawHit')).toEqual(KIDS.map((k) => `h:${k}@hit`));
+    expect(t.made()).toBe(made);
   });
   it('the burst ends: drawn as before again; the snapshot canvases are kept for the next burst', () => {
     const t = setup(KIDS);
@@ -217,19 +208,19 @@ describe('SplitDraw: a burst whose snapshots keep going stale', () => {
 });
 
 describe('SplitDraw.prepare: the snapshot canvases made before a burst', () => {
-  it('makes and warms the scene and hit snapshots like the layer canvases; the first burst frame then makes none', () => {
+  it('makes and warms the scene snapshots like the layer canvas; the first burst frame then makes none', () => {
     const t = setup(KIDS);
     const log: string[] = [];
     t.split.prepare();
-    expect(t.made()).toBe(4);
+    expect(t.made()).toBe(2);
     // Warmed: each copied once onto its layer canvas while empty (no pixel changes), nothing drawn.
     log.push(...t.draw().filter((l) => l.startsWith('blit')));
     expect(log).toEqual([]);
     t.split.prepare();
-    expect(t.made()).toBe(4);
+    expect(t.made()).toBe(2);
     t.split.setBurst(new Set(['c']), OBJ, t.nodeOf);
     t.draw();
     t.draw('drawHit');
-    expect(t.made()).toBe(4);
+    expect(t.made()).toBe(2);
   });
 });
