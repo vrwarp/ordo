@@ -1198,7 +1198,6 @@ export function SlideCanvas(props: {
   // is remounted entering or leaving a burst. Off: no snapshots (0.15.0).
   const editLayerOn = useEditorOptions().editLayer;
   const bursts = useRef<BurstTracker | null>(null);
-  const [, setSettledLayer] = useState(0);
   let hot: ReadonlySet<string> = new Set();
   if (editLayerOn) {
     bursts.current ??= new BurstTracker();
@@ -1206,15 +1205,29 @@ export function SlideCanvas(props: {
   }
   // The burst run: the objects in burst (with the selection), and those between them in z order.
   const editIds = editLayerOn ? splitEditLayer(drawn.objects, hot, objectIds).edit.map((o) => o.id) : [];
-  const settleAt = bursts.current?.settleAt();
-  useEffect(() => {
-    if (settleAt === undefined) return;
-    const t = setTimeout(() => setSettledLayer((k) => k + 1), Math.max(0, settleAt - performance.now()) + 1);
-    return () => clearTimeout(t);
-  }, [settleAt]);
   const objectsLayer = useRef<Konva.Layer | null>(null);
   const split = useRef<SplitDraw | null>(null);
   const splitIds = useRef<ReadonlySet<string>>(new Set());
+  // The burst settled (no change for CACHE_SETTLE_MS): the layer drawn whole again, without a React render of the
+  // canvas (its scheduler task was the settle's extra cost: 2-10 ms measured; the edited node re-caches itself,
+  // ObjectNode). The tracker reads the burst as over at the next render.
+  const endBurst = useCallback(() => {
+    const s = split.current;
+    if (!s || splitIds.current.size === 0) return;
+    splitIds.current = new Set();
+    s.setBurst(undefined, new Set(), () => undefined);
+    objectsLayer.current?.batchDraw();
+    // Made again for the next burst if the canvas changed size meanwhile.
+    whenIdle(() => {
+      if (split.current === s) s.prepare();
+    });
+  }, []);
+  const settleAt = bursts.current?.settleAt();
+  useEffect(() => {
+    if (settleAt === undefined) return;
+    const t = setTimeout(endBurst, Math.max(0, settleAt - performance.now()) + 1);
+    return () => clearTimeout(t);
+  }, [settleAt, endBurst]);
   useLayoutEffect(() => {
     const layer = objectsLayer.current;
     if (!editLayerOn || !measured || !layer) return;
@@ -1232,21 +1245,17 @@ export function SlideCanvas(props: {
       layer.batchDraw();
     };
   }, [editLayerOn, measured]);
-  // After each commit (the nodes are mounted): the burst run, every object, their nodes. A burst ended: one ordinary
-  // draw of the layer.
+  // After each commit (the nodes are mounted): the burst run, every object, their nodes; none (a burst over before
+  // its settle timer, a selection change): as at the settle.
   useLayoutEffect(() => {
     const s = split.current;
     if (!s) return;
-    const ids = new Set(editIds);
-    const ended = splitIds.current.size > 0 && ids.size === 0;
-    splitIds.current = ids;
-    s.setBurst(ids, new Set(drawn.objects.map((o) => o.id)), (id) => nodes.current.get(id));
-    if (!ended) return;
-    objectsLayer.current?.batchDraw();
-    // Made again for the next burst if the canvas changed size meanwhile (not cancelled by the next commit).
-    whenIdle(() => {
-      if (split.current === s) s.prepare();
-    });
+    if (editIds.length === 0) {
+      endBurst();
+      return;
+    }
+    splitIds.current = new Set(editIds);
+    s.setBurst(splitIds.current, new Set(drawn.objects.map((o) => o.id)), (id) => nodes.current.get(id));
   });
   // An object outside the burst run drawn anew (ObjectNode `onDrawn`): the snapshots are stale.
   const onDrawn = useCallback((id: string) => {
