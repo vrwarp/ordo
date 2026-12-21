@@ -29,6 +29,10 @@ export function ShadowAngleControls(props: {
   write: (s: Shadow, key: string | undefined) => void;
   swatches?: ComponentProps<typeof ColorPill>['swatches'];
   softnessMax?: number;
+  /** ed1 EO-2b: the four diagonal chips (default); the text options panel leaves them out (the Angle field stays). */
+  chips?: boolean;
+  /** ed1 EO-2b: the colour pill as a swatch only (hex and alpha in its popover), in the text options panel. */
+  swatchOnly?: boolean;
 }) {
   const s = props.shadow ?? props.base();
   const p = shadowPolar(s);
@@ -78,29 +82,31 @@ export function ShadowAngleControls(props: {
           props.write(withShadowPolar(c, { distance: d, angle: v }), k);
         }}
       />
-      <div className="fx-dirs" role="group" aria-label="Shadow direction">
-        {ANGLE_CHIPS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            className={`fx-dir${props.shadow && p.distance > 0 && angle === c.angle ? ' on' : ''}`}
-            data-dir={c.id}
-            aria-label={c.label}
-            title={c.label}
-            aria-pressed={!!props.shadow && p.distance > 0 && angle === c.angle}
-            disabled={props.disabled}
-            onClick={() => {
-              const base = cur();
-              props.write(
-                withShadowPolar(base, { distance: shadowPolar(base).distance || 6, angle: c.angle }),
-                undefined,
-              );
-            }}
-          >
-            {c.arrow}
-          </button>
-        ))}
-      </div>
+      {props.chips !== false && (
+        <div className="fx-dirs" role="group" aria-label="Shadow direction">
+          {ANGLE_CHIPS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`fx-dir${props.shadow && p.distance > 0 && angle === c.angle ? ' on' : ''}`}
+              data-dir={c.id}
+              aria-label={c.label}
+              title={c.label}
+              aria-pressed={!!props.shadow && p.distance > 0 && angle === c.angle}
+              disabled={props.disabled}
+              onClick={() => {
+                const base = cur();
+                props.write(
+                  withShadowPolar(base, { distance: shadowPolar(base).distance || 6, angle: c.angle }),
+                  undefined,
+                );
+              }}
+            >
+              {c.arrow}
+            </button>
+          ))}
+        </div>
+      )}
       <SliderField
         id={props.id}
         slideId={props.slideId}
@@ -121,6 +127,7 @@ export function ShadowAngleControls(props: {
           swatches={props.swatches}
           disabled={props.disabled}
           ariaLabel="Shadow colour"
+          swatchOnly={props.swatchOnly}
           onChange={(color) => props.write({ ...cur(), color }, props.undoKey('colour'))}
         />
       </span>

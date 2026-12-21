@@ -43,6 +43,7 @@ import {
   shapeInsert,
 } from '../src/views/editor/ShapeTools.tsx';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
 // Track S's surfaces alone: W's and E's switches injected off (their entries are pinned in their own files).
 // The 0.15.0 Insert paths (0.18 ET7's PROGRESS_CHART_ONLY_ON off; its on path: insertProgress018.test.ts).
@@ -53,6 +54,8 @@ const S_ON = toolsOf({
   effects: false,
   charts: false,
   progressChartOnly: false,
+  // ed1: the 0.15.0 panel (the build ships OPTIONS_PANEL_ON on).
+  options: ALL_OPTIONS_OFF,
 });
 const S_OFF = toolsOf({
   insert: true,
@@ -61,6 +64,7 @@ const S_OFF = toolsOf({
   effects: false,
   charts: false,
   progressChartOnly: false,
+  options: ALL_OPTIONS_OFF,
 });
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const blue = { r: 40, g: 90, b: 200, a: 1 };

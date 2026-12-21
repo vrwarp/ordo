@@ -8,6 +8,7 @@ import {
   frames,
   type Obj,
   openEditor,
+  openPanelGroup,
   openSlide,
   type PresentationRec,
   slidesOf,
@@ -93,7 +94,16 @@ async function select(page: Page, o: Obj, fx = 0.5, fy = 0.5): Promise<void> {
 async function openDrawer(page: Page): Promise<void> {
   if ((await page.locator('.editor.drawer-open').count()) === 0)
     await page.getByRole('button', { name: 'More object options' }).click();
+  // 0.16.0 OPTIONS_PANEL_ON: the Text look is in the Look group, folded for a box made here.
+  await openPanelGroup(page, 'look');
   await expect(page.locator('[data-text-look]')).toBeVisible();
+}
+
+/** 0.16.0 OPTIONS_PANEL_ON: a bend picked in the panel: its "Bend: … ▾" button, then the tile in All bends. */
+async function pickBend(page: Page, preset: string): Promise<void> {
+  const all = page.locator('[data-look-view="all-bends"]');
+  if ((await all.count()) === 0) await page.locator('[data-look-bend-open]').click();
+  await all.locator(`[data-bend="${preset}"]`).click();
 }
 
 test('names and order, the palette galleries, one undo step per drag, and the lock mid-drag of the Angle slider', async ({
@@ -160,10 +170,9 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   await expect.poll(async () => (await objects(page)).length).toBe(3);
   expect((await objects(page))[2]).toMatchObject({ type: 'shape' });
 
-  // ---- A slider drag with a 1 s rest in the middle is one undo step (Outline width under Options).
+  // ---- A slider drag with a 1 s rest in the middle is one undo step (Outline width, under Outline in Look).
   await select(page, w, 0.1, 0.15);
   await openDrawer(page);
-  await page.locator('.look-options > summary').click();
   const width = page.getByRole('slider', { name: 'Width' });
   await width.scrollIntoViewIfNeeded();
   const before = (await objects(page))[1]!.style.outline?.width;
@@ -180,7 +189,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   await page.getByRole('button', { name: 'Redo', exact: true }).first().click();
 
   // ---- The lock in the middle of the Angle slider's drag.
-  await page.locator('[data-look-row="bend"] [data-tile="textArchUp"]').click();
+  await pickBend(page, 'textArchUp');
   await expect.poll(async () => (await objects(page))[1]!.warp?.preset).toBe('textArchUp');
   const angle = page.getByRole('slider', { name: 'Angle' });
   await angle.scrollIntoViewIfNeeded();
@@ -373,7 +382,10 @@ async function hoverFrames(page: Page, passes: number): Promise<number[]> {
     };
     tick();
   });
-  const tiles = page.locator('[data-look-row="style"] [data-look]');
+  // 0.16.0 OPTIONS_PANEL_ON: the Style tiles open from the Look group's "Style ▾" button.
+  await page.locator('[data-look-style-open]').click();
+  const tiles = page.locator('[data-look-style-pop] [data-look]');
+  await expect(tiles).toHaveCount(8);
   const n = await tiles.count();
   for (let k = 0; k < passes; k++)
     for (let i = 0; i < n; i++) {
@@ -381,6 +393,7 @@ async function hoverFrames(page: Page, passes: number): Promise<number[]> {
       await page.waitForTimeout(160);
     }
   await page.mouse.move(5, 5);
+  await page.keyboard.press('Escape');
   return page.evaluate(() => {
     const w = window as unknown as { __iwBusy: number[]; __iwOn: boolean };
     w.__iwOn = false;
@@ -473,17 +486,16 @@ test('§4.10 timings: galleries, bend tiles, slider and hover frames on a 12 MP 
   await openDrawer(page);
   const all: number[] = [];
   for (let i = 0; i < 10; i++) {
-    all.push(await bendTilesTime(page, '.all-bends-open', '.all-bends'));
+    all.push(await bendTilesTime(page, '[data-look-bend-open]', '.all-bends'));
     await page.locator('.all-bends-back').click();
     await frames(page);
   }
   out.allBendsInViewMs = summary(all);
 
   // Slider frames on the 12 MP slide: a flat effect (Outline width) and the bend (Angle, Arch up).
-  await page.locator('.look-options > summary').click();
   const flat = await sliderFrames(page, 'Width', 120);
   out.photoSlideOutlineSlider = { busyMs: summary(flat.busy), frameGapMs: summary(flat.gaps) };
-  await page.locator('[data-look-row="bend"] [data-tile="textArchUp"]').click();
+  await pickBend(page, 'textArchUp');
   await expect.poll(async () => (await objects(page))[2]!.warp?.preset).toBe('textArchUp');
   const bent = await sliderFrames(page, 'Angle', 120);
   out.photoSlideAngleSlider = { busyMs: summary(bent.busy), frameGapMs: summary(bent.gaps) };
@@ -496,8 +508,6 @@ test('§4.10 timings: galleries, bend tiles, slider and hover frames on a 12 MP 
   const t = slidesOf((await editorState(page)).draft as PresentationRec)[120]!.objects[1]!;
   await select(page, t, 0.1, 0.1);
   await openDrawer(page);
-  const opts = page.locator('.look-options');
-  if (!(await opts.evaluate((d) => (d as HTMLDetailsElement).open))) await opts.locator('> summary').click();
   const deckFlat = await sliderFrames(page, 'Width', 120);
   out.deckOutlineSlider = { busyMs: summary(deckFlat.busy), frameGapMs: summary(deckFlat.gaps) };
   const deckHov = await hoverFrames(page, 3);

@@ -15,7 +15,7 @@ import {
   type TextObject,
 } from '@ordo/domain';
 import fc from 'fast-check';
-import { createElement } from 'react';
+import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as actions from '../src/views/editor/actions.ts';
@@ -56,6 +56,10 @@ import {
   transformMember,
   ungroup,
 } from '../src/views/editor/ops/group.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
+import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
+import { GROUP_ORDER } from '../src/views/editor/objectSections.ts';
+import { setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
 
 // ---- a slide like an imported one ------------------------------------------------------------------------
 
@@ -649,6 +653,9 @@ describe('the selection actions (one undo step each)', () => {
 // ---- the Object panel ------------------------------------------------------------------------------
 
 const noop = () => undefined;
+/** ed1: the 0.15.0 Object panel, every 0.16.0 option off (the build ships OPTIONS_PANEL_ON on). */
+const panel015 = (el: ReactElement) =>
+  createElement(EditorToolsContext.Provider, { value: toolsOf({ options: ALL_OPTIONS_OFF }) }, el);
 /** Markup as text: tags removed, entities decoded, spaces collapsed. */
 const text = (html: string) =>
   html
@@ -771,7 +778,7 @@ describe('the Object panel on a selection', () => {
 
   it("a locked object: 'From PowerPoint (not editable)', its box editable, every other field read-only", () => {
     expect(renderToStaticMarkup(createElement(LockedNote, { o: photo() }))).toBe('');
-    const html = renderToStaticMarkup(createElement(ObjectPanel, { o: art(), readOnly: false }));
+    const html = renderToStaticMarkup(panel015(createElement(ObjectPanel, { o: art(), readOnly: false })));
     expect(text(html)).toContain('From PowerPoint (not editable)');
     expect(text(html)).toContain('it keeps its shape');
     // The box: X, Y, W, H + 6 alignment buttons editable, no Rotation; Opacity and the picture section disabled.
@@ -784,10 +791,27 @@ describe('the Object panel on a selection', () => {
     expect(inputs(rest)[0]).toContain('disabled');
   });
 
+  it('the build’s options panel (OPTIONS_PANEL_ON): the locked note, the box editable, the rest read-only', () => {
+    const a = art();
+    for (const g of GROUP_ORDER) setFoldOpen(a.id, g, true);
+    Object.assign(usePanelFolds.getInitialState(), usePanelFolds.getState());
+    const html = renderToStaticMarkup(createElement(ObjectPanel, { o: a, readOnly: false }));
+    expect(html).toContain('data-options-panel');
+    expect(text(html)).toContain('From PowerPoint (not editable)');
+    const box = html.slice(html.indexOf('data-ed-section="box"'));
+    const boxInputs = inputs(box.slice(0, box.indexOf('</fieldset>') + 1 || undefined));
+    expect(boxInputs.length).toBeGreaterThanOrEqual(4);
+    for (const i of boxInputs.slice(0, 4)) expect(i).not.toContain('disabled');
+    const opacity = html.slice(html.indexOf('data-ed-section="opacity"'));
+    expect(opacity.match(/<fieldset[^>]*disabled=""|<input[^>]*disabled=""/)).not.toBeNull();
+  });
+
   it('an object that is not locked: no badge, its text, style and box all editable', () => {
     // (Rendered to markup, the panel sees the store as it starts: no selection, so no group note. The
     // note and the group box are rendered above through their views, and in e2e/editor-group.spec.ts.)
-    const html = renderToStaticMarkup(createElement(ObjectPanel, { o: pairText(), readOnly: false }));
+    const html = renderToStaticMarkup(
+      panel015(createElement(ObjectPanel, { o: pairText(), readOnly: false })),
+    );
     expect(text(html)).not.toContain('From PowerPoint (not editable)');
     expect(html).not.toContain('data-group-note');
     expect(html.match(/<textarea[^>]*>/)![0]).not.toContain('disabled');
@@ -801,7 +825,9 @@ describe('the Object panel on a selection', () => {
     expect(fields).not.toMatch(/<fieldset[^>]*disabled/);
     expect(inputs(fields).filter((i) => i.includes('disabled'))).toEqual([]);
     // The live lock still makes everything read-only, the box included.
-    const live = renderToStaticMarkup(createElement(ObjectPanel, { o: pairText(), readOnly: true }));
+    const live = renderToStaticMarkup(
+      panel015(createElement(ObjectPanel, { o: pairText(), readOnly: true })),
+    );
     expect(live.match(/<textarea[^>]*>/)![0]).toContain('disabled');
     expect(live).toMatch(/<fieldset disabled=""/);
   });

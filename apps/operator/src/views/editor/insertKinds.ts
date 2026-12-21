@@ -224,11 +224,20 @@ export function insertBlocked(at: {
 
 /**
  * The Object panel section the focus goes to after inserting `o` on a coarse pointer (§2.5): the kind's first
- * section. W and S point text and shapes at their new sections (Text look, Shape) when they land.
+ * section. W and S point text and shapes at their new sections (Text look, Shape) when they land. With the options
+ * panel (`panel`, ed1 OPTIONS_PANEL_ON) those are its own sections: the Text look's `textLook` (in Look) and a plain
+ * shape's `shapeContent`.
  */
-export function insertFocusSection(o: SlideObject): string {
-  if (o.type === 'text') return 'textStyle';
+export function insertFocusSection(o: SlideObject, panel = false): string {
+  if (o.type === 'text') return panel ? 'textLook' : 'textStyle';
   if (o.type === 'image') return 'picture';
   if (o.type === 'shape' && o.chart) return 'chart';
-  return o.type === 'shape' && o.table ? 'table' : 'shape';
+  if (o.type === 'shape' && o.table) return 'table';
+  return panel ? 'shapeContent' : 'shape';
+}
+
+/** ed1: the options panel group holding `insertFocusSection(o, true)`, opened before the focus moves; none off. */
+export function insertFocusGroup(o: SlideObject, panel: boolean): 'content' | 'look' | undefined {
+  if (!panel) return undefined;
+  return o.type === 'text' ? 'look' : 'content';
 }

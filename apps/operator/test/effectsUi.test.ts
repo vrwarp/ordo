@@ -32,9 +32,11 @@ import type { ObjectSectionContext } from '../src/views/editor/objectSections.ts
 import { getSlide, updateObject } from '../src/views/editor/ops.ts';
 import { preloadEditorParts } from '../src/views/editor/editorParts.tsx';
 import { setFoldOpen, usePanelFolds } from '../src/views/editor/panelFolds.ts';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
-const ON = toolsOf({ insert: true, effects: true });
-const OFF = toolsOf({ insert: true, effects: false });
+// ed1: the 0.15.0 panel these pins were written for (the build ships OPTIONS_PANEL_ON on); EO-2c below injects it.
+const ON = toolsOf({ insert: true, effects: true, options: ALL_OPTIONS_OFF });
+const OFF = toolsOf({ insert: true, effects: false, options: ALL_OPTIONS_OFF });
 const box = { x: 100, y: 100, w: 800, h: 400, rotation: 0 };
 const rect = (id: string, over: object = {}): SlideObject =>
   ({
@@ -146,7 +148,7 @@ describe('switch off: the 0.14.0 editor for this track', () => {
   });
   it('with track I off too, no section anchors and no section either', () => {
     open([pic('p')]);
-    const h = panel(toolsOf({ insert: false, effects: false }), objOf('p'));
+    const h = panel(toolsOf({ insert: false, effects: false, options: ALL_OPTIONS_OFF }), objOf('p'));
     expect(h).not.toContain('data-ed-section');
     expect(h).not.toContain('Effects');
   });
@@ -271,7 +273,7 @@ describe('shown only when drawn: the edit and draw switches together', () => {
     [false, true, true],
     [false, false, false],
   ])('effects=%s pictureShadow=%s pictureFx=%s', (effects, pictureShadow, pictureFx) => {
-    const tools = toolsOf({ insert: true, effects });
+    const tools = toolsOf({ insert: true, effects, options: ALL_OPTIONS_OFF });
     const p = render(tools, pic('p'), { pictureShadow, pictureFx });
     const has = (l: string) => p.includes(`aria-label="${l}"`);
     expect(has('Shadow'), 'shadow').toBe(effects && pictureShadow);

@@ -26,7 +26,7 @@ import { useEditorOptions, useEditorTools } from './editorTools.ts';
 import { ShadowAngleControls } from './ShadowAngle.tsx';
 import { openPanelSection } from './panelFolds.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
-import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
+import { GRID_KEYS, gridMove, InsertPopover } from './InsertPopover.tsx';
 import { lockedWrite, onLockEngage, setPreviewOverride } from './lockedWrite.ts';
 import { useSliderWriter } from './sliderWriter.ts';
 import type { ObjectSectionContext } from './objectSections.ts';
@@ -369,12 +369,15 @@ export function BendTile({
 export function AllBends({
   o,
   disabled,
+  none = false,
   onPick,
   onBack,
   onPreview,
 }: {
   o: TextObject;
   disabled: boolean;
+  /** ed1 EO-2b: a "None" tile first (the options panel, whose Bend row is only the button opening this view). */
+  none?: boolean;
   onPick(p: string | undefined): void;
   onBack(): void;
   onPreview?(p: string | undefined): void;
@@ -435,6 +438,21 @@ export function AllBends({
       <button type="button" className="small ghost all-bends-back" onClick={onBack}>
         ← Back
       </button>
+      {none && (
+        <button
+          type="button"
+          className={`small bend-none${o.warp?.preset ? '' : ' on'}`}
+          data-bend="none"
+          aria-pressed={!o.warp?.preset}
+          disabled={disabled}
+          onClick={() => {
+            stop();
+            onPick(undefined);
+          }}
+        >
+          None (straight text)
+        </button>
+      )}
       {group('Follow path', FOLLOW_PATH)}
       {group('Warp', WARP_GROUP)}
     </div>
@@ -568,6 +586,59 @@ function useBackgroundSamples(m: MediaUnder | undefined, o: TextObject): Rgba[] 
   return samples;
 }
 
+/**
+ * ed1 EO-2b cut 4 (`OPTIONS_PANEL_ON`): the Look group's Style row as one "Style ▾" button opening the same eight
+ * tiles in a popover (keyboard: the tiles' grid keys; Escape closes and returns to the button). A pick closes it
+ * and gives the focus back to the button.
+ */
+function StyleGalleryButton(props: {
+  current: TextStyle;
+  disabled: boolean;
+  onPick(id: TextLookId): void;
+  onPreview(id: TextLookId | undefined): void;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    props.onPreview(undefined);
+    setOpen(false);
+  };
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        className="small look-style-open"
+        data-look-style-open=""
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        disabled={props.disabled}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        Style ▾
+      </button>
+      <InsertPopover anchor={anchor} open={open && !props.disabled} onClose={close} label="Style" width={380}>
+        <div className="look-style-pop" data-look-style-pop>
+          <TextLookTiles
+            label="Style"
+            size="row"
+            current={props.current}
+            fontFamily={props.current.fontFamily}
+            disabled={props.disabled}
+            onPick={(id) => {
+              props.onPick(id);
+              close();
+              // The tiles go with the popover: the focus goes back to the button, not to the page.
+              anchor.current?.focus();
+            }}
+            onPreview={props.onPreview}
+          />
+        </div>
+      </InsertPopover>
+    </>
+  );
+}
+
 // ---- the Text look section ----------------------------------------------------------------------------------
 
 const DIRS = [
@@ -647,21 +718,62 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
     };
   };
 
+  // Shown only while a glow is on, so it never turns the glow off (None does): at 0 the slider would vanish under
+  // the pointer or the keyboard focus.
+  const glowSize = (
+    <Slider
+      objectId={o.id}
+      slideId={slideId}
+      label="Size"
+      value={s.glow?.radius ?? 0}
+      min={1}
+      max={80}
+      unit=" px"
+      disabled={readOnly}
+      undoKey={key('glowSize')}
+      onValue={(v, k) =>
+        style(
+          (st) => {
+            if (v <= 0) {
+              const { glow: _, ...rest } = st;
+              return rest as TextStyle;
+            }
+            return { ...st, glow: st.glow ? { ...st.glow, radius: v } : glowFor(st, v) };
+          },
+          ['glow'],
+          k,
+        )
+      }
+    />
+  );
+
   return (
     <div className="text-look col" data-text-look>
       <span className="small bold look-heading">Text look</span>
 
       <div className="look-row" data-look-row="style">
-        <span className="preset-label">Style</span>
-        <TextLookTiles
-          label="Style"
-          size="row"
-          current={s}
-          fontFamily={s.fontFamily}
-          disabled={readOnly}
-          onPick={(id) => style((st) => applyLook(st, id), LOOK_FIELDS)}
-          onPreview={(id) => preview(id ? { ...o, style: applyLook(s, id) } : undefined)}
-        />
+        {/* ed1 EO-2b cut 4: in the options panel one "Style ▾" button opens the same eight tiles. */}
+        {options.panel ? (
+          <StyleGalleryButton
+            current={s}
+            disabled={readOnly}
+            onPick={(id) => style((st) => applyLook(st, id), LOOK_FIELDS)}
+            onPreview={(id) => preview(id ? { ...o, style: applyLook(s, id) } : undefined)}
+          />
+        ) : (
+          <>
+            <span className="preset-label">Style</span>
+            <TextLookTiles
+              label="Style"
+              size="row"
+              current={s}
+              fontFamily={s.fontFamily}
+              disabled={readOnly}
+              onPick={(id) => style((st) => applyLook(st, id), LOOK_FIELDS)}
+              onPreview={(id) => preview(id ? { ...o, style: applyLook(s, id) } : undefined)}
+            />
+          </>
+        )}
       </div>
 
       <div className="look-row" data-look-row="fill">
@@ -672,6 +784,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
           swatches={swatches}
           disabled={readOnly}
           ariaLabel="Text fill"
+          swatchOnly={options.panel}
           onChange={(next) => {
             if (next.kind === 'solid')
               style(
@@ -727,6 +840,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             swatches={swatches}
             disabled={readOnly}
             ariaLabel="Glow colour"
+            swatchOnly={options.panel}
             onChange={(color) =>
               style(
                 (st) => (st.glow ? { ...st, glow: { ...st.glow, color } } : st),
@@ -736,6 +850,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             }
           />
         )}
+        {/* ed1 EO-2b cut 1: in the options panel Glow's Size shows under its row, only while a glow is on. */}
+        {options.panel && s.glow && glowSize}
       </div>
 
       {drawn && (
@@ -744,10 +860,22 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
             <AllBends
               o={o}
               disabled={bendOff}
+              none={options.panel}
               onPick={(p) => bend(p)}
               onBack={() => requestAllBends(undefined)}
               onPreview={(p) => preview(p ? withWarp(o, p) : undefined)}
             />
+          ) : options.panel ? (
+            // ed1 EO-2b cut 3: one button naming the bend, opening All bends (which offers None).
+            <button
+              type="button"
+              className="small look-bend-open"
+              data-look-bend-open=""
+              disabled={bendOff}
+              onClick={() => requestAllBends(o.id)}
+            >
+              {`Bend: ${preset ? bendName(preset) : 'None'} ▾`}
+            </button>
           ) : (
             <>
               <PresetTiles<string>
@@ -875,6 +1003,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                 swatches={swatches}
                 disabled={readOnly}
                 ariaLabel="Outline colour"
+                swatchOnly
                 onChange={(color) =>
                   style(
                     (st) => (st.outline ? { ...st, outline: { ...st.outline, color } } : st),
@@ -903,6 +1032,8 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                 }
                 write={(v, k) => style((st) => ({ ...st, shadow: v }), ['shadow'], k)}
                 swatches={swatches}
+                chips={false}
+                swatchOnly
               />
             )}
             {!options.shadowAngle && (
@@ -955,6 +1086,7 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
               swatches={swatches}
               disabled={readOnly}
               ariaLabel="Box colour"
+              swatchOnly
               onChange={(color) =>
                 style(
                   (st) => ({ ...st, fill: { color, radius: st.fill?.radius ?? 12 } }),
@@ -979,33 +1111,6 @@ export function TextLookSection(props: ObjectSectionContext & { drawn?: boolean 
                 }
               />
             )}
-          </div>
-          <div className="look-option-group">
-            <span className="small bold">Glow</span>
-            <Slider
-              objectId={o.id}
-              slideId={slideId}
-              label="Size"
-              value={s.glow?.radius ?? 0}
-              min={0}
-              max={80}
-              unit=" px"
-              disabled={readOnly}
-              undoKey={key('glowSize')}
-              onValue={(v, k) =>
-                style(
-                  (st) => {
-                    if (v <= 0) {
-                      const { glow: _, ...rest } = st;
-                      return rest as TextStyle;
-                    }
-                    return { ...st, glow: st.glow ? { ...st.glow, radius: v } : glowFor(st, v) };
-                  },
-                  ['glow'],
-                  k,
-                )
-              }
-            />
           </div>
         </div>
       ) : (

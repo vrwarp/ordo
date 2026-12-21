@@ -119,6 +119,7 @@ import {
   type InsertKindId,
   insertBlocked,
   insertEntries,
+  insertFocusGroup,
   insertFocusSection,
   paletteEntries,
   paletteKeywords,
@@ -136,6 +137,7 @@ import { insertBackground, insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 import './groupSelectionAction.tsx';
+import { openPanelSection } from './panelFolds.ts';
 
 /** Nudge steps (px in slide units) offered by the touch toolbar; the keyboard uses 1 and Shift 10. */
 const STEPS = [1, 10, 50] as const;
@@ -181,20 +183,28 @@ function visibleInsertAt(): { cx: number; cy: number } {
  * Track I (§2.5, P4): after an insert on a coarse pointer the docked Object panel shows the new object; scroll it
  * to the kind's first section and put the focus on its first tile or button (never a field: no keyboard pops up).
  */
-function focusSectionSoon(section: string): void {
+function focusSectionSoon(section: string, triesLeft = FOCUS_TRIES): void {
   if (typeof requestAnimationFrame !== 'function') return;
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(`[data-ed-section="${section}"]`);
-      if (!el) return;
-      (el.firstElementChild ?? el).scrollIntoView({ block: 'start' });
       const f =
-        el.querySelector<HTMLElement>('.preset-tile:not([disabled])') ??
-        el.querySelector<HTMLElement>('button:not([disabled])');
-      f?.focus({ preventScroll: true });
+        el?.querySelector<HTMLElement>('.preset-tile:not([disabled])') ??
+        el?.querySelector<HTMLElement>('button:not([disabled])');
+      // ed1: a section drawn by a part that loads on first use (editorParts.tsx), or in a group just opened, has
+      // nothing to focus for a few frames: try again (a bounded number of times).
+      if (!el || !f) {
+        if (triesLeft > 0) focusSectionSoon(section, triesLeft - 1);
+        else el?.firstElementChild?.scrollIntoView({ block: 'start' });
+        return;
+      }
+      (el.firstElementChild ?? el).scrollIntoView({ block: 'start' });
+      f.focus({ preventScroll: true });
     }),
   );
 }
+/** How many times (two frames each) the post-insert focus looks for its section's first control: about 2 s. */
+const FOCUS_TRIES = 60;
 const setKeepLoop = (next: boolean) => setEditorUi({ keepLoop: next });
 const setSongMode = (next: 'reflow' | 'canvas' | null) => setEditorUi({ songMode: next });
 const setDeckMode = (next: 'canvas' | 'notes') => setEditorUi({ deckMode: next });
@@ -889,8 +899,13 @@ export function EditorView({
     const last = placed[placed.length - 1]!;
     // Track K: a new chart opens its data grid at once (§3.6).
     if (tools.charts && last.type === 'shape' && last.chart) openChartGrid(last.id);
-    if (coarse) focusSectionSoon(insertFocusSection(last));
-    else if (last.type === 'text' && (placed.length === 1 || opts?.edit))
+    if (coarse) {
+      // ed1: with the options panel the section sits in a group, opened first (a folded group renders nothing).
+      const panel = !!tools.options?.panel;
+      const group = insertFocusGroup(last, panel);
+      if (group) openPanelSection(last.id, group);
+      focusSectionSoon(insertFocusSection(last, panel));
+    } else if (last.type === 'text' && (placed.length === 1 || opts?.edit))
       startInlineEditing(last.id, { start: 0, end: last.text.length });
   };
   const insertAction = (kind: InsertKindId) => {

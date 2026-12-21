@@ -17,6 +17,7 @@ import {
   saveAndReload,
   selectRange,
   slidesOf,
+  openPanelGroup,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -128,6 +129,8 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     }).toPass({ timeout: 15_000 });
     await page.getByRole('button', { name: 'More object options' }).click();
     await frames(page);
+    // 0.16.0 OPTIONS_PANEL_ON: the group's box (W, H, Align to slide) is in the Arrange group.
+    await openPanelGroup(page, 'arrange');
     const note = page.locator('[data-group-note]');
     // 0.18 ES2 (GROUP_CMD_ON): a whole group reads 'Group of N'.
     await expect(note).toContainText('Group of 2 (from PowerPoint)');
@@ -265,6 +268,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     expect(inShape(now).y).toBeCloseTo(placed.y, 6);
     expect(now.shape.box.y).toBe(before.shape.box.y);
     await page.getByRole('button', { name: 'More object options' }).click();
+    await openPanelGroup(page, 'arrange');
     await page
       .getByRole('group', { name: 'Align to slide' })
       .getByRole('button', { name: 'Align bottom' })

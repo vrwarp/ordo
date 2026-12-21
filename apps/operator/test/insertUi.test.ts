@@ -22,11 +22,27 @@ import { ObjectPanel } from '../src/views/editor/ObjectPanel.tsx';
 import { barActionsFor, registerBarAction } from '../src/views/editor/objectBars.ts';
 import { PresetTiles } from '../src/views/editor/PresetTiles.tsx';
 import { TableSizeGrid } from '../src/views/editor/TableInsertPicker.tsx';
+import { ALL_OPTIONS_OFF } from '../src/views/editor/editorOptions.ts';
 
 // Track I's surfaces alone: the other tracks' switches injected off (their entries are tested in their own
 // files: wordartUi.test.ts for W, shapeUi.test.ts for S).
-const ON = toolsOf({ insert: true, wordart: false, shapes: false, effects: false, charts: false });
-const OFF = toolsOf({ insert: false, wordart: false, shapes: false, effects: false, charts: false });
+// ed1: the 0.15.0 panel (the build ships OPTIONS_PANEL_ON on).
+const ON = toolsOf({
+  insert: true,
+  wordart: false,
+  shapes: false,
+  effects: false,
+  charts: false,
+  options: ALL_OPTIONS_OFF,
+});
+const OFF = toolsOf({
+  insert: false,
+  wordart: false,
+  shapes: false,
+  effects: false,
+  charts: false,
+  options: ALL_OPTIONS_OFF,
+});
 const white = { r: 255, g: 255, b: 255, a: 1 };
 const box = { x: 100, y: 100, w: 800, h: 400, rotation: 0 };
 const OBJECTS: SlideObject[] = [
