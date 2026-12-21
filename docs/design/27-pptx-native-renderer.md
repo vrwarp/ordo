@@ -1667,8 +1667,10 @@ then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb
   through `@ordo/domain` `releaseFitHolds`, which compares each marked box with the state before the edit. The live
   text fix clears it too (`live-state` `slide.editText`, and the controller when it saves the fix). The engine then
   fits the box as an edited box is fitted (the stored scale while the text fits at it, else the search). A move, a
-  turn, a recolour, a run colour or highlight, an anchor or alignment change, or the opacity keeps the mark. The mark
-  is never given to a box: a pasted or duplicated box, or one that takes another box's style, has none. Undo brings
+  turn, a recolour, a run colour or highlight, an anchor or alignment change, or the opacity keeps the mark. A copy of
+  an unedited box keeps the mark, as PowerPoint keeps the stored scale on a duplicate: a box new to its slide (a
+  duplicated slide's, a pasted one) keeps it when a marked box of the state before lays out as it does. Otherwise the
+  mark is never given: a new box no marked box matches, or one that takes another box's style, has none. Undo brings
   the mark back with the text. 'Re-fit text' clears the stored scale and with it the mark.
 - **Substituted faces.** A marked box drawn with a face other than the one PowerPoint fitted (no metric match, §10)
   is fitted from full size as before: `storedFitHolds` leaves out both the scale and the mark. PowerPoint for the web
