@@ -31,6 +31,11 @@ export const KIND_RULES_ON = false;
 export const EDITOR_FIXES_ON = false;
 export const TEXT_EFFECTS_MENU_ON = false;
 export const PAINT_TABS_ON = false;
+// close-016: kept off. With every JS entry timed (microtasks and scheduler tasks too, not only rAF callbacks), a
+// slider burst's first change and its settle each remount the objects above the edited one to move them between
+// layers (40-107 ms and 16-38 ms on the measurement slide, against 15-48 and at most 16 off), and grid typing at one
+// keystroke a frame costs the same per frame either way (its earlier gain was the React commit moving out of the
+// rAF callback into a microtask).
 export const EDIT_LAYER_ON = false;
 export { EDITOR_CSS_LAZY_ON } from './editorCssSwitch.ts';
 import { EDITOR_CSS_LAZY_ON } from './editorCssSwitch.ts';
