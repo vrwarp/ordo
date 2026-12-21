@@ -158,6 +158,7 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
         adjWide: false,
         warpSpacing: false,
         warpBox: false,
+        tableVert: false,
         glowOutline: false,
         evenOutline: false,
         fitHold: false,

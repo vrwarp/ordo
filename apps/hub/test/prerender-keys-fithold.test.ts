@@ -96,7 +96,7 @@ describe('the key row and the 0.16.0 fit switches (N4, N8, fit floor)', () => {
     expect(FIT_HOLD_SUBSTITUTES_ON).toBe(false);
     // No fitHoldFace mark by default: the marks are the ones of before the switch.
     expect(sigMarks(held, {}).drawn).toEqual(['fitHold']);
-    // The sig has no term for the switch while it is off (as TABLE_VERT_ON, default off: in the sig while on).
+    // The sig has no term for the switch while it is off (as WARP_OUTLINE_ON, default off: in the sig while on).
     hub = await startHub();
     const s = {
       ...bigSlide('hs', 4, 'hs'),

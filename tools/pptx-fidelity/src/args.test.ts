@@ -99,7 +99,7 @@ describe('slidesFor', () => {
     expect(slidesFor([parseSlideSpec('hymn:2')], 'other')!.size).toBe(0);
   });
 
-  it('reads --table-vert (0.16.0 HD-2): the run converts and draws with TABLE_VERT_ON on, off by default', () => {
+  it('reads --table-vert (0.16.0 HD-2): the run converts and draws with TABLE_VERT_ON on (the build’s value since the 0.16.0 close), not asked by default', () => {
     expect(parseArgs(['d']).tableVert).toBe(false);
     expect(parseArgs(['--table-vert', 'd'])).toMatchObject({ tableVert: true, decks: ['d'] });
   });

@@ -1725,7 +1725,7 @@ then cost about 20 % of the font. The owner chose PowerPoint's behaviour (pptweb
   0.16.0, owner answer "Turn it off") adds `fitHoldFace: 1` to every marked text while it and `STORED_FIT_HOLD_ON` are
   on: whether the face is substituted is known only to the drawer, so every marked text keys anew once, including
   those whose pixels do not change. Unlike the three switches above (on by default, in the hub sig while off), it is
-  in the hub sig while on, as `TABLE_VERT_ON`, and the pool's key task takes it as `true`: off, every picture key,
+  in the hub sig while on, as `WARP_OUTLINE_ON`, and the pool's key task takes it as `true`: off, every picture key,
   pixel and hub sig is the one of 0bd4be3b. `PRERENDER_VERSION` is unchanged.
 
 ### Round trip and migration
@@ -3659,7 +3659,11 @@ on a hub with it (0.947), nothing on one without (0.490, the table listed missin
 - **Tables with `vert`, `vert270`, `wordArtVert`, `wordArtVertRtl` or `mongolianVert` cells stay LibreOffice's art**
   (owner question Q1c-5, default yes): `vert`/`vert270` are LibreOffice's vertical writing (upright CJK, turned Latin);
   the other three LibreOffice draws horizontally too (probe A), so they could follow eaVert later, but no measured
-  deck has one (rule 4).
+  deck has one (rule 4). 0.16.0 HD-2 (`TABLE_VERT_ON`, domain `tableVert.ts`, on in 0.16.0 by the owner's answer of
+  2026-12-21): `vert`, `vert270` and `mongolianVert` cells are kept as the table object and drawn turned a quarter;
+  the converter version carries bit 32, so a slide stored as LibreOffice's art becomes the table object on Re-import,
+  and its picture key carries `tableVert: 1` (in the hub sig while off, the pool's key task takes `tableVert: false`).
+  Off, the rule above holds as in 0.15.0.
 - **Not copied:** LibreOffice garbles a pure-Hangul paragraph that wraps inside an eaVert cell (the diagnosis' probe A
   slide 2); ordo draws it plainly; no measured cell is one. PowerPoint draws eaVert as upright stacked characters; a
   later vertical text engine would depart from LibreOffice 24.2 there (an owner decision then); the stored `vert`

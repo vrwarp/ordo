@@ -1,7 +1,8 @@
 /**
- * 0.16.0 HD-2 (review tests-1): TABLE_VERT_ON joins the key row's sig and the pool's key task as WARP_BOX_ON does
- * (default off, so it joins while on): a slide with a turned table cell carries `tableVert` in its sig marks, and the
- * pool's key task computes the key `drawnPart` gives with the switch it is given. Injected, never edited.
+ * 0.16.0 HD-2 (review tests-1): TABLE_VERT_ON in the key row's sig and the pool's key task. It ships on in 0.16.0
+ * (owner 2026-12-21T08:40Z), so it follows WARP_BOX_ON's default-on pattern: a slide with a turned table cell carries
+ * `tableVert` in its sig marks while on (the default), and the pool's key task computes the key `drawnPart` gives
+ * with the switch it is given, off included. Injected, never edited.
  */
 import type { Slide, TableData } from '@ordo/domain';
 import { DEFAULT_LYRIC_STYLE } from '@ordo/domain';
@@ -36,18 +37,20 @@ const slide = (id: string, t: TableData): Slide =>
 describe('the key row and TABLE_VERT_ON (HD-2)', () => {
   it('a slide with a turned table cell carries the tableVert mark only while the switch is on', () => {
     const s = slide('v', table('vert'));
+    expect(sigMarks(s, {}).drawn).toContain('tableVert');
     expect(sigMarks(s, { tableVert: true }).drawn).toContain('tableVert');
     expect(sigMarks(s, { tableVert: false }).drawn ?? []).not.toContain('tableVert');
     expect(sigMarks(slide('e', table('eaVert')), { tableVert: true }).drawn ?? []).not.toContain('tableVert');
   });
   it("the pool's key task keys with the switch it is given", () => {
     const s = slide('v', table('vert'));
-    const run = (o: { tableVert?: true }) =>
+    const run = (o: { tableVert?: false }) =>
       prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o }).keys[0];
     const key = (tableVert: boolean) =>
       prerenderKey(pictureSource(s, [], { mediaFile: () => undefined, fonts: [], tableVert }));
-    expect(run({ tableVert: true })).toMatchObject({ key: key(true) });
-    expect(run({})).toMatchObject({ key: key(false) });
+    // The build's (on in 0.16.0), then off (injected): 0.15.0's horizontal drawing has a key of its own.
+    expect(run({})).toMatchObject({ key: key(true) });
+    expect(run({ tableVert: false })).toMatchObject({ key: key(false) });
     expect(key(true)).not.toBe(key(false));
   });
 });

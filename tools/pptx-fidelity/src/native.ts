@@ -420,7 +420,7 @@ export async function convertDeck(
     const parsing = {
       m9Writes: M9_WRITES,
       sheets: sheetsOn,
-      ...(opts.tableVert ? { tableVert: true } : {}),
+      ...(opts.tableVert === undefined ? {} : { tableVert: opts.tableVert }),
       pictureSize: (part: string) => spilledPictureSize(fileOf(part)),
       // Table rows grow to their text measured with the faces the page draws it with.
       fontFace: hostFace,
@@ -817,7 +817,7 @@ async function convertInWorker(
         noLibreOffice: limits.noLibreOffice === true,
         ...(limits.whole ? { whole: limits.whole } : {}),
         ...(limits.rasters ? { rasters: limits.rasters } : {}),
-        ...(limits.tableVert ? { tableVert: true } : {}),
+        ...(limits.tableVert === undefined ? {} : { tableVert: limits.tableVert }),
         ...(limits.sheets ? { sheets: true } : {}),
       },
     });

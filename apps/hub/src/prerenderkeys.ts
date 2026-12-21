@@ -136,14 +136,15 @@ export type KeysOptions = {
   progressLook?: boolean;
   /**
    * 0.16.0 HD-2 (review tests-1): whether `vert` / `vert270` table cells are drawn turned (default `TABLE_VERT_ON`,
-   * off): in the sig while on, as the Boxed look; a slide with such a cell carries the `tableVert` mark. Tests only.
+   * on in 0.16.0): in the sig while off, as the Boxed look; a slide with such a cell carries the `tableVert` mark.
+   * Tests only.
    */
   tableVert?: boolean;
   /**
    * 0.16.0 N4, N8 and the fit floor (defaults `STORED_FIT_HOLD_ON`, `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON`, on): in the
    * sig while off, as glowOutline; a slide with a text they draw otherwise carries the `fitHold`, `insetAnchor` or
    * `fitFloor` mark. Injected by tests only. `fitHoldSubstitutes` (owner answer "Keep stored scale", default
-   * `FIT_HOLD_SUBSTITUTES_ON`, off in 0.16.0 by owner answer "Turn it off"): in the sig while on, as tableVert, so a
+   * `FIT_HOLD_SUBSTITUTES_ON`, off in 0.16.0 by owner answer "Turn it off"): in the sig while on, as warpOutline, so a
    * build with it off keeps 0bd4be3b's sigs; a slide with a `fitHold` text carries the `fitHoldFace` mark while it and
    * `fitHold` are on.
    */
@@ -443,7 +444,7 @@ export class PrerenderKeys {
       evenOutline: off.evenOutline ?? true,
       glowBlur: off.glowBlur ?? true,
       progressLook: off.progressLook ?? true,
-      tableVert: off.tableVert === true,
+      tableVert: off.tableVert ?? true,
       fitHold: off.fitHold ?? true,
       fitHoldSubstitutes: off.fitHoldSubstitutes === true,
       insetAnchor: off.insetAnchor ?? true,
@@ -489,7 +490,7 @@ export class PrerenderKeys {
     evenOutline?: false;
     glowBlur?: false;
     progressLook?: false;
-    tableVert?: true;
+    tableVert?: false;
     fitHold?: false;
     fitHoldSubstitutes?: true;
     insetAnchor?: false;
@@ -508,7 +509,7 @@ export class PrerenderKeys {
       ...((this.opts.evenOutline ?? EVEN_BENT_OUTLINE_ON) ? {} : { evenOutline: false as const }),
       ...((this.opts.glowBlur ?? GLOW_REDUCED_BLUR_ON) ? {} : { glowBlur: false as const }),
       ...((this.opts.progressLook ?? PROGRESS_LOOK_ON) ? {} : { progressLook: false as const }),
-      ...((this.opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true as const } : {}),
+      ...((this.opts.tableVert ?? TABLE_VERT_ON) ? {} : { tableVert: false as const }),
       ...((this.opts.fitHold ?? STORED_FIT_HOLD_ON) ? {} : { fitHold: false as const }),
       ...((this.opts.fitHoldSubstitutes ?? FIT_HOLD_SUBSTITUTES_ON)
         ? { fitHoldSubstitutes: true as const }

@@ -183,8 +183,8 @@ export type PrerenderKeysTaskInput = {
   glowBlur?: false;
   /** 0.18 ET6: false keys a chart without its own shadow (`PROGRESS_LOOK_ON` off). Absent: the build's. */
   progressLook?: false;
-  /** 0.16.0 HD-2: true keys turned table cells (`TABLE_VERT_ON` on). Absent: the build's. */
-  tableVert?: true;
+  /** 0.16.0 HD-2: false keys turned table cells drawn flat (`TABLE_VERT_ON` off; on in 0.16.0). Absent: the build's. */
+  tableVert?: false;
   /**
    * 0.16.0 N4, N8 and the fit floor: false keys a text as 0.16.0 drew it before them (`STORED_FIT_HOLD_ON`,
    * `INSET_ANCHOR_ON`, `FIT_LINE_FLOOR_ON` off). Absent: the build's.
@@ -249,7 +249,7 @@ export function prerenderKeysTask(input: PrerenderKeysTaskInput): PrerenderKeysT
         ...(input.evenOutline === false ? { evenOutline: false } : {}),
         ...(input.glowBlur === false ? { glowBlur: false } : {}),
         ...(input.progressLook === false ? { progressLook: false } : {}),
-        ...(input.tableVert === true ? { tableVert: true } : {}),
+        ...(input.tableVert === false ? { tableVert: false } : {}),
         ...(input.fitHold === false ? { fitHold: false } : {}),
         ...(input.fitHoldSubstitutes === true ? { fitHoldSubstitutes: true } : {}),
         ...(input.insetAnchor === false ? { insetAnchor: false } : {}),
