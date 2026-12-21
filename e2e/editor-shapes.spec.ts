@@ -30,10 +30,14 @@ import { apiJson } from './pptxlive.ts';
  * - Line/Arrow → Arrow inserts a legacy line with an arrow head.
  * - A callout (Speech bubble) inserts the bubble and its words, the words selected for typing (inline edit);
  *   typing replaces "Your words" (one undo step for the pair: shapeUi.test.ts).
- * - Progress → Insert adds a track, a fill at 40 % and the label, one undo step.
+ * - Progress is one item, the chart's (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening: "one Progress item = the
+ *   chart ... shape progress bar removed from Insert"): Insert has no shape Progress entry; Chart → Progress asks
+ *   Goal and Raised and inserts one progress chart, Raised at 40 % of Goal, its label "$40,000 of $100,000", one undo
+ *   step. The shape bar's Insert path (track, fill, label) is the switch's off path: insertProgress018.test.ts,
+ *   insertNames.test.ts and shapeUi.test.ts.
  * - Measurements (report only, §4.10; test-results/editor-shapes/timing.json): gallery open to first tiles
- *   (Shape, All shapes, Progress, Change shape), Adjust slider, handle drag and Change shape hover frame time on a
- *   slide with a 12 MP photo and on a 240-slide deck.
+ *   (Shape, All shapes, Progress = Chart → Progress form, Change shape), Adjust slider, handle drag and Change shape
+ *   hover frame time on a slide with a 12 MP photo and on a 240-slide deck.
  */
 
 const PORT = portOf('editor-shapes');
@@ -51,6 +55,11 @@ type Shape = Obj & {
   geom?: { preset?: string; adj?: [string, number][] };
   ends?: { head?: unknown; tail?: unknown };
   text?: string;
+  chart?: {
+    categories?: string[];
+    fmts?: string[];
+    groups: { series: { name?: string; values: number[]; labels?: { show: string[]; sep?: string } }[] }[];
+  };
 };
 
 async function deck(title: string): Promise<{ id: string }> {
@@ -194,14 +203,30 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   await page.keyboard.press('Control+y');
   await expect.poll(async () => (await objects(page))[4]!.text).toBe('Hello');
 
-  // Progress: Goal and Raised, Insert: track, fill (40 %) and the label.
-  g = await openGallery(page, 'Progress', 'progress');
-  await g.getByRole('button', { name: 'Insert progress bar' }).click();
-  await expect.poll(async () => (await objects(page)).length).toBe(8);
-  const [track, bar, label] = (await objects(page)).slice(5);
-  expect(bar!.box.w / track!.box.w).toBeCloseTo(0.4, 2);
-  expect(label!.text).toMatch(/^\$40,000 of \$100,000$/);
-  // One undo step takes all three away.
+  // Progress, one item: the chart's (PROGRESS_CHART_ONLY_ON). No shape entry in Insert; Chart → Progress asks Goal
+  // and Raised (the shape bar's defaults), Insert: one progress chart, Raised 40 % of Goal, "$40,000 of $100,000".
+  await expect(island(page).getByRole('button', { name: 'Progress', exact: true })).toHaveCount(0);
+  g = await openGallery(page, 'Chart', 'chart');
+  await g.getByRole('gridcell', { name: 'Progress', exact: true }).click();
+  const form = page.locator('[data-gallery="progress-chart"]');
+  await expect(form.getByLabel('Goal')).toHaveValue('100000');
+  await expect(form.getByLabel('Raised')).toHaveValue('40000');
+  await expect(form.getByLabel('Before numbers')).toHaveValue('$');
+  await form.getByRole('button', { name: 'Insert progress' }).click();
+  await expect.poll(async () => (await objects(page)).length).toBe(6);
+  const progress = (await objects(page))[5]!;
+  expect(progress.type).toBe('shape');
+  const [goalS, raisedS] = progress.chart!.groups[0]!.series;
+  expect([goalS!.name, raisedS!.name]).toEqual(['Goal', 'Raised']);
+  expect(raisedS!.values[0]! / goalS!.values[0]!).toBeCloseTo(0.4, 2);
+  // The label: the Raised value in the label format, " of ", the goal (the one category's text).
+  expect(progress.chart!.fmts?.[0]).toBe('\\$#,##0');
+  expect(progress.chart!.categories).toEqual(['$100,000']);
+  expect(raisedS!.labels).toMatchObject({ show: ['value', 'category'], sep: ' of ' });
+  expect(
+    `$${raisedS!.values[0]!.toLocaleString('en-US')}${raisedS!.labels!.sep}${progress.chart!.categories![0]}`,
+  ).toBe('$40,000 of $100,000');
+  // One undo step takes it away.
   await page
     .locator('.canvasbox')
     .first()
@@ -360,7 +385,10 @@ test('§4.10 timings: shape galleries, Adjust slider, handle drag and Change sha
   await openEditor(page, PORT, big.id);
   const out: Record<string, unknown> = { deckSlides: 240, photo: '4000x3000 JPEG covering slide 1' };
 
-  // Gallery open to first tiles (20 each): Shape (island), All shapes (187), Progress.
+  // Gallery open to first tiles (20 each): Shape (island), All shapes (187), Progress. Progress is the chart's
+  // (PROGRESS_CHART_ONLY_ON, no shape entry): its open is Chart (island) to the Progress tile, plus the tile to the
+  // Goal / Raised / Before numbers form, both timed each round and summed.
+  await expect(page.locator('[data-insert-kind="progress"]')).toHaveCount(0);
   const shapes: number[] = [];
   const all: number[] = [];
   const prog: number[] = [];
@@ -369,9 +397,14 @@ test('§4.10 timings: shape galleries, Adjust slider, handle drag and Change sha
     all.push(await openTime(page, '.ins-pop .shp-all', '.ins-pop [data-shape-tile]', 187));
     await page.keyboard.press('Escape');
     await frames(page);
-    prog.push(
-      await openTime(page, '[data-insert-kind="progress"]', '.ins-pop [data-gallery="progress"] input', 2),
+    const chart = await openTime(page, '[data-insert-kind="chart"]', '.ins-pop [data-chart="progress"]', 1);
+    const form = await openTime(
+      page,
+      '.ins-pop [data-chart="progress"]',
+      '.ins-pop [data-gallery="progress-chart"] input',
+      3,
     );
+    prog.push(chart + form);
     await page.keyboard.press('Escape');
     await frames(page);
   }

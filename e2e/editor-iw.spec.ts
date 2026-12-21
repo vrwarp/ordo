@@ -28,6 +28,8 @@ import { apiJson, liveEvent } from './pptxlive.ts';
 /**
  * Deepen round 1 of tracks I and W (design-editor-tools §2, §3.1, §4.5, §4.10) on a laptop: port row 'editor-iw'.
  * - One name per entry, in one order: the island's entries and the Ctrl/Cmd+K Insert group say the same words.
+ *   Progress is one item, the chart's (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening): no shape Progress entry,
+ *   and the palette's "progress" finds Insert: Chart only (the shape entry's off path: insertProgress018.test.ts).
  * - The palette's gallery entries: "Insert: WordArt…" opens the Insert panel at the WordArt gallery, anchored to the
  *   island, and one tap inserts; "Insert: Shape…" the same for shapes.
  * - A slider drag is one undo step even with a rest longer than the 800 ms merge window.
@@ -113,7 +115,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
 }) => {
   test.setTimeout(300_000);
   const p = await deck('IW', [{ id: 's1', objects: [title('title', 'Welcome')] }]);
-  // Wide enough for all nine entries on the island (none folded into More…; K's Chart is the ninth, last).
+  // Wide enough for all eight entries on the island (none folded into More…; K's Chart is the eighth, last).
   await page.setViewportSize({ width: 1920, height: 1000 });
   await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   const isl = island(page);
@@ -122,17 +124,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   const islandWords = (await isl.locator('[data-insert-kind]').allInnerTexts()).map((t) =>
     t.replace(/^\+ /, '').trim(),
   );
-  expect(islandWords).toEqual([
-    'Text',
-    'Image',
-    'Video',
-    'Shape',
-    'Line/Arrow',
-    'Table',
-    'WordArt',
-    'Progress',
-    'Chart',
-  ]);
+  expect(islandWords).toEqual(['Text', 'Image', 'Video', 'Shape', 'Line/Arrow', 'Table', 'WordArt', 'Chart']);
   await page.keyboard.press('Control+k');
   const pal = page.getByRole('dialog', { name: 'Command palette' });
   await pal.locator('input').fill('Insert:');
@@ -146,6 +138,21 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
     .filter((t): t is string => !!t)
     .map((t) => t.replace(/^Insert: /, '').replace(/…$/, ''));
   expect(titles).toEqual(islandWords);
+  // One Progress item: the palette's "progress" finds the chart entry, and only it, in the Insert group.
+  await pal.locator('input').fill('progress');
+  await expect
+    .poll(async () =>
+      (await pal.locator('.cmd-item').allInnerTexts())
+        .map((t) =>
+          t
+            .split('\n')
+            .map((x) => x.trim())
+            .find((x) => x.startsWith('Insert: ')),
+        )
+        .filter((t): t is string => !!t)
+        .map((t) => t.replace(/…$/, '')),
+    )
+    .toEqual(['Insert: Chart']);
   await page.keyboard.press('Escape');
 
   // ---- Insert: WordArt… opens the Insert panel at the look gallery, by the island; one tap inserts and closes it.
