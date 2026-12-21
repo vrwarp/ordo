@@ -156,6 +156,8 @@ interface Read {
   approx: Set<string>;
   /** A line series' width (pt) when it gives none: its chart style's (N7 d, `chartLineWidthPt`), else 2.25. */
   lineWidthPt: number;
+  /** N7 check (`CHART_AXIS_READ_ON`): a value axis's own major unit and crossing are read. */
+  axisRead: boolean;
 }
 
 /**
@@ -363,6 +365,14 @@ function readAxis(r: Read, ax: XNode, kind: Axis['kind']): Axis {
     if (fi !== undefined) a.fmt = fi;
   }
   if (val(child(ax, 'c:tickLblPos')) === 'none') a.labels = 'none';
+  if (r.axisRead && kind === 'val') {
+    // N7 check: PowerPoint's steps (its own unit) and where it crosses the category axis (min or max; autoZero is the
+    // default and not written).
+    const major = num(val(child(ax, 'c:majorUnit')));
+    if (major !== undefined && Number.isFinite(major) && major > 0 && major <= 1e300) a.major = major;
+    const crosses = val(child(ax, 'c:crosses'));
+    if (crosses === 'min' || crosses === 'max') a.crosses = crosses;
+  }
   const txPr = child(ax, 'c:txPr');
   if (txPr) a.text = textStyle(r, txPr);
   return a;
@@ -425,6 +435,7 @@ export function readChart(
     base: base0,
     approx: new Set(),
     lineWidthPt: ctx.chartLineStyle ? chartLineWidthPt(space) : 2.25,
+    axisRead: ctx.chartAxisRead === true,
   };
   // The chart space's text is the base of every other style ([0]).
   const baseIx = textStyle(r, child(space, 'c:txPr'));

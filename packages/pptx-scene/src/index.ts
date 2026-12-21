@@ -42,7 +42,7 @@ import { MAX_DPI, MIN_DPI, type PictureHeader } from './picture.ts';
 import { readSlideTiming } from './timing.ts';
 import { walkSlide } from './walk.ts';
 import { CHART_ON } from '@ordo/domain/charts.ts';
-import { CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
+import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { TABLE_VERT_ON } from '@ordo/domain/tableVert.ts';
 
 export type { BlipReader, ColorCtx } from './color.ts';
@@ -194,6 +194,11 @@ export interface ParseOptions {
    * False: 2.25 pt, as before. Tests inject it.
    */
   chartLineStyle?: boolean;
+  /**
+   * N7 check: whether a value axis's own major unit and crossing are read (default `CHART_AXIS_READ_ON`). False:
+   * neither, as before. Tests inject it.
+   */
+  chartAxisRead?: boolean;
   /**
    * 0.16.0 HD-4: list up to this many slides (`MAX_LISTED` with `PPTX_SPLIT_ON`, the hub's split import); a caller then
    * reads them in windows of `MAX_SLIDES` (`range`). Absent: 0.15.0's `MAX_SLIDES`.
@@ -413,6 +418,7 @@ function openScene(src: PartSource, opts: ParseOptions): SceneReader {
           : {}),
         ...((opts.tableVert ?? TABLE_VERT_ON) ? { tableVert: true } : {}),
         ...((opts.chartLineStyle ?? CHART_LINE_STYLE_ON) ? { chartLineStyle: true } : {}),
+        ...((opts.chartAxisRead ?? CHART_AXIS_READ_ON) ? { chartAxisRead: true } : {}),
       });
       // Clip timing is read before the shape tree, which attaches it to each poster (`media.ts`).
       ctx.timing = readSlideTiming(ctx.slide);

@@ -104,6 +104,8 @@ export interface SlideCtx {
   tableVert?: boolean;
   /** N7 (d): a line series without its own width takes its chart style's (`ParseOptions.chartLineStyle`). */
   chartLineStyle?: boolean;
+  /** N7 check: a value axis's own major unit and crossing are read (`ParseOptions.chartAxisRead`). */
+  chartAxisRead?: boolean;
 }
 
 /**
@@ -149,6 +151,7 @@ export function slideContext(
     | 'picSoftEdge'
     | 'tableVert'
     | 'chartLineStyle'
+    | 'chartAxisRead'
     | 'charts'
   > = {},
 ): SlideCtx {
@@ -193,5 +196,6 @@ export function slideContext(
     ...(extra.charts ? { charts: true, chartBudget: { left: CHART_SLIDE_COST } } : {}),
     ...(extra.tableVert ? { tableVert: true } : {}),
     ...(extra.chartLineStyle ? { chartLineStyle: true } : {}),
+    ...(extra.chartAxisRead ? { chartAxisRead: true } : {}),
   };
 }

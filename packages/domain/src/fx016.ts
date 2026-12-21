@@ -93,3 +93,12 @@ export const CHART_LOOK_ON = true;
  * (`VERSION_BIT_CHART_LINE_STYLE`, `version.ts`). Off: 2.25 pt for every style, as before.
  */
 export const CHART_LINE_STYLE_ON = true;
+
+/**
+ * N7 check (a fix that defaults on): the converter reads a value axis's own major unit (`c:majorUnit`) and where it
+ * crosses the category axis (`c:crosses` min or max) into `ChartAxis.major` / `crosses` (`@ordo/pptx-scene` `chart.ts`
+ * `readAxis`), which the drawer lays out by under `CHART_LOOK_ON` (the axis's steps, as PowerPoint; a reversed category
+ * axis's value axis on the far side unless it crosses at the maximum). Changes what an import stores, so the converter
+ * version gains its bit (`VERSION_BIT_CHART_AXIS_READ`, `version.ts`). Off: neither is read, as before.
+ */
+export const CHART_AXIS_READ_ON = true;

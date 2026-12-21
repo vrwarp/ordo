@@ -5,7 +5,7 @@
  * stores it can only agree or tell that they do not.
  */
 import { CHART_ON } from '@ordo/domain/charts.ts';
-import { CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
+import { CHART_AXIS_READ_ON, CHART_LINE_STYLE_ON } from '@ordo/domain/fx016.ts';
 import { PICTURE_FX_ON } from '@ordo/domain/pictureFx.ts';
 import { PICTURE_SHADOW_ON } from '@ordo/domain/pictureShadow.ts';
 import { SONG_TOOLS_ON } from '@ordo/domain/songtools.ts';
@@ -36,6 +36,8 @@ export type ConverterSwitches = {
    * absent = off.
    */
   chartLineStyle?: boolean;
+  /** N7 check: a value axis's own major unit and crossing read (`CHART_AXIS_READ_ON`). Optional; absent = off. */
+  chartAxisRead?: boolean;
 };
 
 /**
@@ -49,6 +51,8 @@ export const VERSION_BIT_SHEETS = 64;
  * so the two tracks merge without sharing a bit: two switches on one bit would give two converters one version.
  */
 export const VERSION_BIT_CHART_LINE_STYLE = 4096;
+/** N7 check, `CHART_AXIS_READ_ON`: the next free bit past every track's. */
+export const VERSION_BIT_CHART_AXIS_READ = 8192;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
@@ -67,7 +71,8 @@ export function converterVersion(f: ConverterSwitches): number {
     (f.charts ? 16 : 0) +
     (f.tableVert ? VERSION_BIT_TABLE_VERT : 0) +
     (f.sheets ? VERSION_BIT_SHEETS : 0) +
-    (f.chartLineStyle ? VERSION_BIT_CHART_LINE_STYLE : 0)
+    (f.chartLineStyle ? VERSION_BIT_CHART_LINE_STYLE : 0) +
+    (f.chartAxisRead ? VERSION_BIT_CHART_AXIS_READ : 0)
   );
 }
 
@@ -98,6 +103,7 @@ export const CONVERTER_VERSION = converterVersion({
   tableVert: TABLE_VERT_ON,
   sheets: PPTX_SHEETS,
   chartLineStyle: CHART_LINE_STYLE_ON,
+  chartAxisRead: CHART_AXIS_READ_ON,
 });
 
 /**
