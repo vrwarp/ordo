@@ -550,7 +550,10 @@ const RECORDED = {
   // own `media: { visible: false }` instead of the lower-third look's spread, which under the switch carried
   // `itemMedia: true` to the key look (plan.itemMedia.test.ts "the stream look never"). Looks are not part of a picture
   // (a picture is drawn with no look), so no slide pixel moves. Recorded on d/integrate.
-  digest: '2d64225f59a56f449ccdcaa45bd63ee9114a281b695aff50fb613350ece877fb',
+  // 0.16.0 FX3 removed (same pixels, PRERENDER_VERSION unchanged; owner 2026-12-21: no measured gain): SOFT_EDGE_FAST_ON
+  // leaves fx016.ts, and effects.ts body and picture-effects.ts go back to their code before FX3 (no bodyKey, no kept
+  // cut body); that is the off path the build shipped, so no slide pixel moves. Recorded on d/svc.
+  digest: '54622bad61f90017ef085e5c40b25564be48b6be73ee23c8447e829d4eaa588b',
 };
 
 /** The source without comments and layout. */

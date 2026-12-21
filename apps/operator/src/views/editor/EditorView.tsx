@@ -106,8 +106,6 @@ import { TableInsertPicker } from './TableInsertPicker.tsx';
 import { commandRegistry } from '../../commands/commandRegistry.ts';
 import { EditorToolsContext, type EditorTools, toolsOf } from './editorTools.ts';
 import type { EditorOptions } from './editorOptions.ts';
-// ed1 EP-3: with EDITOR_CSS_LAZY_ON the editor tools' CSS loads with this chunk (else an empty module).
-import 'virtual:editor-tools-css-lazy';
 import { afterTextEffectsInsert } from './effectsMenuState.ts';
 import { newWordArt } from './ops/insert.ts';
 import { DEFAULT_LOOK } from './textLooks.ts';

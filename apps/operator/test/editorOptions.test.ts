@@ -19,7 +19,6 @@ describe('editor options switches (ed1)', () => {
       TEXT_EFFECTS_MENU_ON: O.TEXT_EFFECTS_MENU_ON,
       PAINT_TABS_ON: O.PAINT_TABS_ON,
       EDIT_LAYER_ON: O.EDIT_LAYER_ON,
-      EDITOR_CSS_LAZY_ON: O.EDITOR_CSS_LAZY_ON,
     }).toEqual({
       // 0.16.0 (owner 2026-12-21T08:40Z: the track-recommended flips on).
       SLIDER_FIELDS_ON: true,
@@ -34,7 +33,6 @@ describe('editor options switches (ed1)', () => {
       PAINT_TABS_ON: true,
       // Off: the close-016 slider trace (owner rule: on only if the slider is no worse than off).
       EDIT_LAYER_ON: false,
-      EDITOR_CSS_LAZY_ON: false,
     });
   });
 
@@ -42,9 +40,9 @@ describe('editor options switches (ed1)', () => {
     const t = toolsOf({ options: { panel: true } });
     expect(t.options?.panel).toBe(true);
     expect(t.options?.sliders).toBe(O.SLIDER_FIELDS_ON);
-    // The build's (0.16.0): every switch on but the edit layer and the CSS build switch.
+    // The build's (0.16.0): every switch on but the edit layer.
     expect(toolsOf().options).toEqual(O.optionsOf());
-    expect(toolsOf().options).toEqual({ ...O.ALL_OPTIONS_ON, editLayer: false, cssLazy: false });
+    expect(toolsOf().options).toEqual({ ...O.ALL_OPTIONS_ON, editLayer: false });
     // Every switch off, injected: each reader's `options?.x` is false, as 0.15.0 (ObjectPanel/objectBars digests).
     expect(toolsOf({ options: O.ALL_OPTIONS_OFF }).options).toEqual(O.ALL_OPTIONS_OFF);
     expect(Object.values(O.optionsOf(O.ALL_OPTIONS_OFF)).some(Boolean)).toBe(false);
@@ -53,18 +51,17 @@ describe('editor options switches (ed1)', () => {
     expect(Object.keys(O.optionsOf()).sort()).toEqual(Object.keys(O.ALL_OPTIONS_ON).sort());
   });
 
-  it('a window turns switches on only with ?edopts (never cssLazy, a build switch)', () => {
+  it('a window turns switches on only with ?edopts', () => {
     expect(O.windowOptions('')).toEqual({});
     expect(O.windowOptions('?x=1')).toEqual({});
     expect(O.windowOptions('?edopts=panel,sliders,nope')).toEqual({ panel: true, sliders: true });
     const all = O.windowOptions('?edopts=all');
-    expect(all.cssLazy).toBeUndefined();
-    expect(Object.keys(all)).toHaveLength(Object.keys(O.ALL_OPTIONS_ON).length - 1);
+    expect(Object.keys(all)).toHaveLength(Object.keys(O.ALL_OPTIONS_ON).length);
   });
 
-  it('close-016: `-name` turns a switch off for the window (a shipped-on switch’s off path), never cssLazy', () => {
+  it('close-016: `-name` turns a switch off for the window (a shipped-on switch’s off path)', () => {
     expect(O.windowOptions('?edopts=-editLayer')).toEqual({ editLayer: false });
-    expect(O.windowOptions('?edopts=panel,-editLayer,-nope,-cssLazy')).toEqual({
+    expect(O.windowOptions('?edopts=panel,-editLayer,-nope')).toEqual({
       panel: true,
       editLayer: false,
     });
