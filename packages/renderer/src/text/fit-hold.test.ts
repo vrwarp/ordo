@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LYRIC_STYLE, releaseFitHold, type TextObject, type TextStyle } from '@ordo/domain';
-import { setFitSwitches } from './fitSwitches.ts';
+import { FIT_HOLD_SUBSTITUTES_ON } from '@ordo/domain/pptxWeb016.ts';
+import { fitSwitches, setFitSwitches } from './fitSwitches.ts';
 import { FontResolver, LEGACY_FONT_ENV } from './fonts.ts';
 import { officeLine } from './office.ts';
 import { caretPosition, selectionRects } from './cursor.ts';
@@ -139,7 +140,8 @@ describe('owner answer "Keep stored scale": a marked box keeps its stored scale 
     return e;
   };
 
-  it('a marked box with a substituted face is drawn at the stored scale, overflowing (on, the default)', () => {
+  it('a marked box with a substituted face is drawn at the stored scale, overflowing (on, injected)', () => {
+    flip({ fitHoldSubstitutes: true });
     const e = env();
     for (const family of ['Aptos', 'Corbel']) {
       const held = obj(LONG, shrink({ fontFamily: family, fitHold: true }));
@@ -192,6 +194,7 @@ describe('owner answer "Keep stored scale": a marked box keeps its stored scale 
       expect(rects.map((r) => r.y)).toEqual(l.lines.map((line) => line.top));
       return l;
     };
+    flip({ fitHoldSubstitutes: true });
     const on = check(obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })));
     expect(on.fontScale).toBe(0.8);
     flip({ fitHoldSubstitutes: false });
@@ -202,10 +205,37 @@ describe('owner answer "Keep stored scale": a marked box keeps its stored scale 
   it('a metric-matched face is drawn at the stored scale either way', () => {
     const e = env();
     e.loaded({ family: 'Aptos', internal: 'o000aaaa' });
+    flip({ fitHoldSubstitutes: true });
     const on = layoutRich(m(), obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })), e);
     flip({ fitHoldSubstitutes: false });
     expect(layoutRich(m(), obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })), e)).toEqual(on);
     expect(on.fontScale).toBe(0.8);
+  });
+});
+
+describe('owner answer "Turn it off": FIT_HOLD_SUBSTITUTES_ON ships off in 0.16.0', () => {
+  it('by default a marked box with a substituted face is fitted again from full size, as at 0bd4be3b', () => {
+    expect(FIT_HOLD_SUBSTITUTES_ON).toBe(false);
+    expect(fitSwitches().fitHoldSubstitutes).toBe(false);
+    // Aptos not loaded (ordo's default face draws it); Corbel drawn with a stand-in registered under its name.
+    const e = new FontResolver();
+    e.loaded({ family: 'Corbel', internal: 'o000cccc', substitute: true });
+    for (const family of ['Aptos', 'Corbel']) {
+      const held = obj(LONG, shrink({ fontFamily: family, fitHold: true }));
+      expect(storedFitHolds(held, e)).toBe(false);
+      const l = layoutRich(m(), held, e);
+      expect(l.fontScale).toBeLessThan(0.8);
+      expect(l.overflow).toBe(false);
+      // The layout of an unmarked box: the mark and the stored scale count for nothing on a stand-in.
+      expect(l).toEqual(layoutRich(m(), obj(LONG, shrink({ fontFamily: family })), e));
+      const bare = obj(LONG, { autofit: 'shrink', fontFamily: family, fitHold: true });
+      expect(storedFitHolds(bare, e)).toBe(false);
+      expect(layoutRich(m(), bare, e).overflow).toBe(false);
+    }
+    // The box's own face keeps N4's hold: the stored scale, overflowing.
+    e.loaded({ family: 'Aptos', internal: 'o000aaaa' });
+    const own = layoutRich(m(), obj(LONG, shrink({ fontFamily: 'Aptos', fitHold: true })), e);
+    expect([own.fontScale, own.spacingScale, own.overflow]).toEqual([0.8, 0.9, true]);
   });
 });
 
