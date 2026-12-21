@@ -418,7 +418,10 @@ test('a contrast choice on a themed lyric survives a theme change, from the floa
   // 0.16.0 OPTIONS_PANEL_ON: the looks open from the Look group's "Style ▾" button.
   await openPanelGroup(page, 'look');
   await page.locator('[data-look-row="style"] [data-look-style-open]').click();
-  await page.locator('[data-look-style-pop]').getByRole('gridcell', { name: /Soft shadow/ }).click();
+  await page
+    .locator('[data-look-style-pop]')
+    .getByRole('gridcell', { name: /Soft shadow/ })
+    .click();
   await expect.poll(async () => !!lyricOf(await draft(), 1).lyric.style?.shadow).toBe(true);
   // The floating bar's contrast choice marks the outline and the shadow as the lyric's own; a look from the drawer marks
   // every field a look sets (textLooks.ts `LOOK_FIELDS`: a look is the whole appearance).
