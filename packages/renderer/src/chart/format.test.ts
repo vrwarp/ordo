@@ -84,7 +84,11 @@ describe('N7: the automatic value axis as PowerPoint draws it (autoScale)', () =
     expect(autoScale(0, 3, { maxSteps: 2, major: 0.5 })).toEqual({ min: 0, max: 3.5, step: 0.5 });
     expect(autoScale(0, 5, { maxSteps: 5, major: 1 })).toEqual({ min: 0, max: 6, step: 1 });
     expect(autoScale(-3.2, 12, { maxSteps: 2, major: 5 })).toEqual({ min: -5, max: 15, step: 5 });
-    expect(autoScale(0, 5, { fixedMin: 0, fixedMax: 8, maxSteps: 2, major: 4 })).toEqual({ min: 0, max: 8, step: 4 });
+    expect(autoScale(0, 5, { fixedMin: 0, fixedMax: 8, maxSteps: 2, major: 4 })).toEqual({
+      min: 0,
+      max: 8,
+      step: 4,
+    });
     // A unit that is not a positive finite number is the automatic one; one too fine for 12 steps is doubled.
     for (const major of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
       expect(autoScale(0, 5, { maxSteps: 9, major }), `${major}`).toEqual({ min: 0, max: 6, step: 1 });
@@ -95,7 +99,11 @@ describe('N7: the automatic value axis as PowerPoint draws it (autoScale)', () =
   it('a percent group beside other groups: its 0 to 100 % without headroom, the others with theirs', () => {
     expect(autoScale(0, 60, { maxSteps: 6, unpadded: [0, 100] })).toEqual({ min: 0, max: 100, step: 20 });
     expect(autoScale(0, 110, { maxSteps: 6, unpadded: [0, 100] })).toEqual({ min: 0, max: 120, step: 20 });
-    expect(autoScale(-20, 50, { maxSteps: 9, unpadded: [-100, 100] })).toEqual({ min: -100, max: 100, step: 50 });
+    expect(autoScale(-20, 50, { maxSteps: 9, unpadded: [-100, 100] })).toEqual({
+      min: -100,
+      max: 100,
+      step: 50,
+    });
   });
 
   it('never throws, never more than 12 steps, always a positive finite step', () => {

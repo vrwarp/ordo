@@ -76,7 +76,9 @@ export const GLOW_REDUCED_BLUR_ON = true;
  * category axis (`ChartAxis.reverse`, `maxMin`) runs the other way, columns included; the automatic value axis adds 5 %
  * of the span past the data and rounds out to the smallest 1-2-5 major unit the axis has room for (its length over
  * about 1.9 label heights up the side, 4.9 across), so data up to 5 shows 0-6 as PowerPoint does, not 0-5; percent
- * stacking stays 0-100 %; a line series' legend key is a line sample with its marker, not a hollow square. The picture
+ * stacking stays 0-100 % (beside other groups too, without headroom on its part); the axis's own major unit
+ * (`ChartAxis.major`) is taken as it is; a reversed category axis puts the value axis on the far side (above horizontal
+ * bars, right of columns) unless it crosses at the maximum category; a line series' legend key is a line sample with its marker, not a hollow square. The picture
  * key (`prerender.ts` `drawnPart`) adds `chartLook: 1` to a chart shape with a group other than a pie or doughnut while
  * on. Off: the marks of 0.16.0 before the fix (`look-off.fixture.json` pins them).
  */

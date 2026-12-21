@@ -114,8 +114,9 @@ function labelText(
 
 /**
  * How the layout draws (`ChartHost.look`). `look` (N7, `CHART_LOOK_ON`, injected by the glue: the core imports no
- * switch): the layout as PowerPoint draws it (horizontal bars bottom-up, a reversed category axis honoured, the
- * automatic value axis by `autoScale`, a line sample as a line series' legend key). Absent or false: 0.16.0's marks.
+ * switch): the layout as PowerPoint draws it (horizontal bars bottom-up, a reversed category axis honoured and its
+ * value axis on the far side, the automatic value axis by `autoScale` with the axis's own major unit and a percent
+ * group's range kept beside other groups, a line sample as a line series' legend key). Absent or false: 0.16.0's marks.
  */
 export type LayoutOptions = { look?: boolean };
 
@@ -404,6 +405,10 @@ function layoutAxes(
   let lo = 0;
   let hi = 0;
   const percent = groups.some((g) => g.grouping === 'percent');
+  // N7: beside other groups, the percent groups' range is kept apart (covered by the axis without headroom).
+  const mixed = look !== undefined && percent && groups.some((g) => g.grouping !== 'percent');
+  let pLo = 0;
+  let pHi = 0;
   for (const g of groups) {
     if (g.grouping === 'stacked' || g.grouping === 'percent') {
       for (let i = 0; i < n; i++) {
@@ -421,6 +426,11 @@ function layoutAxes(
             pos = (pos / tot) * 100;
             neg = (neg / tot) * 100;
           }
+        }
+        if (mixed && g.grouping === 'percent') {
+          pHi = Math.max(pHi, pos);
+          pLo = Math.min(pLo, neg);
+          continue;
         }
         hi = Math.max(hi, pos);
         lo = Math.min(lo, neg);
@@ -442,6 +452,9 @@ function layoutAxes(
           ? look.w / (sizeOf(d, styleIx(d, valAxis?.text)) * STEP_LABELS_ACROSS)
           : look.h / (sizeOf(d, styleIx(d, valAxis?.text)) * STEP_LABELS_UP),
         percent: groups.every((g) => g.grouping === 'percent'),
+        // A percent group's shares beside other groups: 0..100 (-100) covered as it is.
+        unpadded: mixed ? [pLo < 0 ? -100 : 0, pHi > 0 ? 100 : 0] : undefined,
+        major: valAxis?.major,
       })
     : niceScale(lo, hi, valAxis?.min, valAxis?.max);
   const valFmt = d.fmts?.[valAxis?.fmt ?? groups[0]?.series[0]?.fmt ?? -1] ?? (percent ? '0"%"' : undefined);
@@ -459,10 +472,13 @@ function layoutAxes(
   const valLabels = showVal ? ticks.map((t) => formatValue(t, valFmt)) : [];
   const catLabels = showCat ? Array.from({ length: n }, (_, i) => clip(cats[i] ?? '')) : [];
   const plot = { ...plot0 };
+  // N7: the value axis crosses at the first category (autoZero), so a reversed category axis takes it to the far side:
+  // above horizontal bars, right of columns (PowerPoint); crossing at the maximum category keeps it near.
+  const valFar = look !== undefined && catAxis?.reverse === true && valAxis?.crosses !== 'max';
   if (!horizontal) {
     if (showVal) {
       const w = Math.min(plot.w / 3, Math.max(0, ...valLabels.map((t) => m(t, vStyle))) + vSize * 0.5);
-      plot.x += w;
+      if (!valFar) plot.x += w;
       plot.w -= w;
     }
     if (showCat && catLabels.some(Boolean)) plot.h -= cSize * 1.4;
@@ -472,7 +488,10 @@ function layoutAxes(
       plot.x += w;
       plot.w -= w;
     }
-    if (showVal) plot.h -= vSize * 1.4;
+    if (showVal) {
+      if (valFar) plot.y += vSize * 1.4;
+      plot.h -= vSize * 1.4;
+    }
   }
   plot.w = Math.max(0, plot.w);
   plot.h = Math.max(0, plot.h);
@@ -516,24 +535,44 @@ function layoutAxes(
       const p = vpos(t);
       out.push(
         horizontal
-          ? {
-              k: 'text',
-              text: valLabels[i]!,
-              x: p,
-              y: plot.y + plot.h + vSize * 0.2,
-              style: vStyle,
-              align: 'center',
-              base: 'top',
-            }
-          : {
-              k: 'text',
-              text: valLabels[i]!,
-              x: plot.x - vSize * 0.3,
-              y: p,
-              style: vStyle,
-              align: 'right',
-              base: 'middle',
-            },
+          ? valFar
+            ? {
+                k: 'text',
+                text: valLabels[i]!,
+                x: p,
+                y: plot.y - vSize * 0.2,
+                style: vStyle,
+                align: 'center',
+                base: 'bottom',
+              }
+            : {
+                k: 'text',
+                text: valLabels[i]!,
+                x: p,
+                y: plot.y + plot.h + vSize * 0.2,
+                style: vStyle,
+                align: 'center',
+                base: 'top',
+              }
+          : valFar
+            ? {
+                k: 'text',
+                text: valLabels[i]!,
+                x: plot.x + plot.w + vSize * 0.3,
+                y: p,
+                style: vStyle,
+                align: 'left',
+                base: 'middle',
+              }
+            : {
+                k: 'text',
+                text: valLabels[i]!,
+                x: plot.x - vSize * 0.3,
+                y: p,
+                style: vStyle,
+                align: 'right',
+                base: 'middle',
+              },
       );
     }
   if (catAxis?.line !== undefined && !catAxis.hidden) {

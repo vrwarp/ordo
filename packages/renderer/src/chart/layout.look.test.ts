@@ -178,7 +178,10 @@ describe('N7 (c): a line series has a line sample as its legend key', () => {
 
 /** The value-axis labels (numbers, with a % or not), wherever they sit. */
 const numbers = (m: Mark[]) => texts(m).filter((t) => /^-?[\d.,]+%?$/.test(t.text));
-const withAxes = (name: keyof typeof LOOK_CASES, axes: NonNullable<Parameters<typeof layoutChart>[0]['axes']>) => {
+const withAxes = (
+  name: keyof typeof LOOK_CASES,
+  axes: NonNullable<Parameters<typeof layoutChart>[0]['axes']>,
+) => {
   const [d, w, h] = LOOK_CASES[name]!;
   return layoutChart({ ...d, axes }, w, h, lookMeasure, { look: true })!;
 };
@@ -249,7 +252,13 @@ describe('N7 (b): a percent-stacked group beside a line group', () => {
     const mixed = {
       ...d,
       groups: [
-        { kind: 'bar' as const, dir: 'col' as const, grouping: 'percent' as const, overlap: 100, series: d.groups[0]!.series },
+        {
+          kind: 'bar' as const,
+          dir: 'col' as const,
+          grouping: 'percent' as const,
+          overlap: 100,
+          series: d.groups[0]!.series,
+        },
         { kind: 'line' as const, series: [{ name: 'Share', values: [45, 60, 30, 50], line: 0 }] },
       ],
     };

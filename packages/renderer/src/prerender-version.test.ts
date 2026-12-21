@@ -506,7 +506,13 @@ const RECORDED = {
   // an outline draws otherwise, and its drawn part carries `glowBlur: 1` while the switch is on (`@ordo/domain`
   // `drawnPart`, hub `sigMarks`); with the switch injected off, paint.ts adds '|r0' to a bent text's in-memory picture
   // variant. Recorded on d/fx.
-  digest: '9458db59238cf082227b16280a2c75146bb62de0ac061d93bc5d625c16eb8cf2',
+  // 0.16.0 N7 check (pixels change for some charts, PRERENDER_VERSION unchanged: key, not version): chart/format.ts
+  // `autoScale` takes the axis's own major unit (`ChartAxis.major`) and covers a range without headroom (`unpadded`);
+  // chart/layout.ts gives it a percent-stacked group's 0..100 that way beside other groups, and puts the value labels on
+  // the far side of a reversed category axis (above horizontal bars, right of columns; near when the value axis crosses
+  // at the maximum category). All under the host's `look` (CHART_LOOK_ON; off: look-off.fixture.json, unchanged). Such
+  // charts' drawn parts already carry `chartLook: 1`, which no released build wrote. Recorded on d/fx.
+  digest: '91c1904d0a95e86527e8c2699794fd0e46f73862ae308f86d8b3c8d650ca5bf8',
 };
 
 /** The source without comments and layout. */

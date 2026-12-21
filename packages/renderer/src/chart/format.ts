@@ -152,15 +152,25 @@ const HEADROOM = 0.05;
  * `niceScale`); 5 % of the span is added past the data at each automatic end away from zero, which is then rounded out
  * to the smallest 1, 2 or 5 times a power of ten that gives at most `maxSteps` steps (the room the axis has: the
  * layout's estimate of PowerPoint's label spacing), so data up to 5 on a tall axis shows 0-6 by 1. A percent-stacked
- * axis (`percent`) runs 0 to 100 (-100 with negative shares) without headroom. A fixed `fixedMin` / `fixedMax` (the
- * axis's own) is kept, the unit chosen to fit it. Never more than 12 steps; an empty or reversed range is widened.
+ * axis (`percent`) runs 0 to 100 (-100 with negative shares) without headroom; beside other groups, its range is
+ * `unpadded` (covered, no headroom added to it). A fixed `fixedMin` / `fixedMax` (the axis's own) is kept, the unit
+ * chosen to fit it; the axis's own unit (`major`, c:majorUnit) is taken as it is, the ends rounded out to it. Never more than 12 steps; an empty or reversed range is widened.
  * Calibrated on PowerPoint for the web's pictures of edge-cases#52-#56 and #89: 0-6 by 1, 0-6 by 2, 0-10 by 2, 0-10
  * by 5, 0-15 by 5, 0-20 by 10, 0-100 % by 20 % and by 50 %.
  */
 export function autoScale(
   lo: number,
   hi: number,
-  o: { fixedMin?: number | undefined; fixedMax?: number | undefined; maxSteps: number; percent?: boolean },
+  o: {
+    fixedMin?: number | undefined;
+    fixedMax?: number | undefined;
+    maxSteps: number;
+    percent?: boolean;
+    /** The axis's own major unit (`ChartAxis.major`, c:majorUnit): taken when a positive finite number. */
+    major?: number | undefined;
+    /** A range the axis covers without headroom (a percent-stacked group's 0..100 beside other groups). */
+    unpadded?: readonly [number, number] | undefined;
+  },
 ): { min: number; max: number; step: number } {
   const fin = (v: number, d: number) => (Number.isFinite(v) ? Math.max(-1e300, Math.min(1e300, v)) : d);
   let a = fin(lo, 0);
@@ -181,6 +191,11 @@ export function autoScale(
       if (a < 0) a = Math.max(-1e300, a - pad);
     }
   }
+  const u = o.unpadded;
+  if (u && Number.isFinite(u[0]) && Number.isFinite(u[1])) {
+    a = Math.min(a, u[0]);
+    b = Math.max(b, u[1]);
+  }
   if (fMin !== undefined) a = fMin;
   if (fMax !== undefined) b = fMax;
   if (!(b > a)) {
@@ -194,12 +209,15 @@ export function autoScale(
   const stepsOf = (s: number) =>
     (fMax ?? Math.ceil(b / s - 1e-9) * s) / s - (fMin ?? Math.floor(a / s + 1e-9) * s) / s;
   let step = 1;
-  for (let i = 0; i < 12; i++) {
-    const m = round12([1, 2, 5][i % 3]! * 10 ** (e0 + Math.floor(i / 3)));
-    if (!Number.isFinite(m) || m <= 0) break;
-    step = m;
-    if (stepsOf(m) <= room + 1e-9) break;
-  }
+  const own = o.major !== undefined && Number.isFinite(o.major) && o.major > 0 ? o.major : undefined;
+  if (own !== undefined) step = own;
+  else
+    for (let i = 0; i < 12; i++) {
+      const m = round12([1, 2, 5][i % 3]! * 10 ** (e0 + Math.floor(i / 3)));
+      if (!Number.isFinite(m) || m <= 0) break;
+      step = m;
+      if (stepsOf(m) <= room + 1e-9) break;
+    }
   let min = fMin ?? round12(Math.floor(a / step + 1e-9) * step);
   let max = fMax ?? round12(Math.ceil(b / step - 1e-9) * step);
   if (!Number.isFinite(min)) min = a;
