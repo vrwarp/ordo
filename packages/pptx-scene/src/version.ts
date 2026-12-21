@@ -68,8 +68,12 @@ export const VERSION_BIT_BG_FILL_WINDOW = 512;
 export const VERSION_BIT_SYMBOL_RUNS = 1024;
 /** 0.16.0 N6 (pptweb findings): a blip without a raster draws its svgBlip part (`SVG_BLIP_ON`). Provisional. */
 export const VERSION_BIT_SVG_BLIP = 2048;
-/** 0.16.0 N4 (pptweb findings): shrink-to-fit boxes marked `fitHold` (`STORED_FIT_HOLD_ON`). Provisional. */
-export const VERSION_BIT_FIT_HOLD = 4096;
+/**
+ * 0.16.0 N4 (pptweb findings): shrink-to-fit boxes marked `fitHold` (`STORED_FIT_HOLD_ON`). Provisional. Past the chart
+ * track's bits (d/fx: 4096 `CHART_LINE_STYLE_ON`, 8192 `CHART_AXIS_READ_ON`): two switches on one bit would give two
+ * converters one version.
+ */
+export const VERSION_BIT_FIT_HOLD = 16384;
 
 /**
  * The converter version for a set of switches: 3 (Q24.b) plus a distinct bit per switch (WordArt 1, song tools 2,
