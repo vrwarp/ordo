@@ -113,7 +113,11 @@ test('a typo fixed inside a bold coloured date of a shrink-to-fit box keeps its 
     const box = text(slides[0]!, SHRINK_TEXT);
     expect(box, 'the announcement is one text box').toBeDefined();
     // N4 (`STORED_FIT_HOLD_ON`): the unedited imported box carries the import mark.
-    expect(box.style).toMatchObject({ autofit: 'shrink', fitScale: { font: 0.85, spacing: 0.9 }, fitHold: true });
+    expect(box.style).toMatchObject({
+      autofit: 'shrink',
+      fitScale: { font: 0.85, spacing: 0.9 },
+      fitHold: true,
+    });
     const at = SHRINK.before.length;
     const bold = box.runs?.find((r) => r.start <= at && r.end >= at + SHRINK.date.length);
     expect(bold, 'the date is one bold red run').toMatchObject({ fontWeight: 700 });
