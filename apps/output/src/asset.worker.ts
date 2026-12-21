@@ -2874,7 +2874,7 @@ function applyDrawing(d: DrawingSwitches): void {
     ...(d.frame === 'off' ? { frame: 'off' as const } : {}),
     ...(d.arm === 'wait' ? { arm: 'wait' as const } : {}),
     ...(d.standin === 'gpu' ? { standin: 'gpu' as const } : {}),
-    ...(d.jump === 'whole' ? { jump: 'whole' as const } : {}),
+    ...(d.jump === 'whole' || d.jump === 'standin' ? { jump: d.jump } : {}),
     ...(d.charts === 'inturn' ? { charts: 'inturn' as const } : {}),
     ...(typeof d.unitTurnMs === 'number' && d.unitTurnMs > 0
       ? { unitTurnMs: Math.min(d.unitTurnMs, 5000) }

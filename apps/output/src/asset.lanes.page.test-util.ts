@@ -676,7 +676,7 @@ async function fontGateWait(key: string): Promise<string[]> {
  * d/svc deepen1 (`JUMP_STANDIN_ON`): a jump to a cold slide, as the asset worker gets it (the live job of a slide
  * whose underlay frame is not made: 240 squares and a text box). What its render port gets for that key, in order:
  * whether each copy is a refresh, its fade, its role and when it arrived (ms after the job was sent). `jump` is the
- * window's `?jump=` (undefined: the switch's default).
+ * window's `?jump=` (undefined: the switch's default, off in 0.16.0; 'standin': the test-mode on path).
  */
 export type JumpArrival = { refresh: boolean; fadeMs: number; role: string; atMs: number };
 
@@ -712,7 +712,7 @@ function coldSlide(key: string): AssetJob {
 
 async function jumpScenario(
   workerUrl: string,
-  jump?: 'whole',
+  jump?: 'whole' | 'standin',
 ): Promise<{ arrivals: JumpArrival[]; errors: string[] }> {
   const worker = new Worker(workerUrl);
   const errors: string[] = [];

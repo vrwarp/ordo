@@ -276,7 +276,7 @@ describe.skipIf(!executablePath)('asset worker raster lanes in headless Chromium
     }
   }, 120_000);
 
-  it('d/svc deepen1 (JUMP_STANDIN_ON): a jump to a cold slide posts its stand-in first, then the full copy as a fading refresh; ?jump=whole posts one whole copy', async () => {
+  it('d/svc deepen1 (JUMP_STANDIN_ON): a jump to a cold slide posts its stand-in first, then the full copy as a fading refresh (?jump=standin, test mode); the build (off in 0.16.0) and ?jump=whole post one whole copy', async () => {
     const esbuild = await loadEsbuild();
     const [worker, page] = await Promise.all([
       bundle(esbuild, 'asset.worker.ts'),
@@ -297,12 +297,14 @@ describe.skipIf(!executablePath)('asset worker raster lanes in headless Chromium
       });
       await p.goto('https://lanes.test/');
       await p.addScriptTag({ content: page });
-      for (const jump of [undefined, 'whole'] as const)
+      for (const jump of ['standin', undefined, 'whole'] as const)
         runs.push(
           await p.evaluate(
             ([u, j]) =>
               (
-                window as unknown as { __lanes: { jump(u: string, j?: 'whole'): Promise<never> } }
+                window as unknown as {
+                  __lanes: { jump(u: string, j?: 'whole' | 'standin'): Promise<never> };
+                }
               ).__lanes.jump(u, j ?? undefined),
             ['https://lanes.test/asset.js', jump ?? null] as const,
           ),
@@ -311,9 +313,12 @@ describe.skipIf(!executablePath)('asset worker raster lanes in headless Chromium
     } finally {
       await browser.close();
     }
-    const [on, whole] = runs;
-    console.log(`jump stand-in: on ${JSON.stringify(on)}; ?jump=whole ${JSON.stringify(whole)}`);
+    const [on, build, whole] = runs;
+    console.log(
+      `jump stand-in: ?jump=standin ${JSON.stringify(on)}; build ${JSON.stringify(build)}; ?jump=whole ${JSON.stringify(whole)}`,
+    );
     expect(on!.errors).toEqual([]);
+    expect(build!.errors).toEqual([]);
     expect(whole!.errors).toEqual([]);
     // On: the stand-in (live, not a refresh) reaches the render port first, then the full copy, which fades in.
     expect(on!.arrivals.length).toBeGreaterThanOrEqual(2);
@@ -322,7 +327,8 @@ describe.skipIf(!executablePath)('asset worker raster lanes in headless Chromium
     expect(full, 'the full copy follows as a refresh').toBeDefined();
     expect(full!.fadeMs).toBeGreaterThan(0);
     expect(full!.atMs).toBeGreaterThan(on!.arrivals[0]!.atMs);
-    // ?jump=whole: one whole copy, no refresh (0.15.0).
+    // The build (JUMP_STANDIN_ON off in 0.16.0, owner "wait") and ?jump=whole: one whole copy, no refresh (0.15.0).
+    expect(build!.arrivals.map((a) => a.refresh)).toEqual([false]);
     expect(whole!.arrivals.map((a) => a.refresh)).toEqual([false]);
   }, 180_000);
 });

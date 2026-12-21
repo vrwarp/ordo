@@ -10,13 +10,41 @@ import { outputSwitches } from './switches.ts';
 /*
  * d/svc item 4b (0.16.0 SS, `JUMP_STANDIN_ON`): a GO to a cue that is neither armed nor warmed (a jump: the live
  * job of a cold slide) sends a text-and-colours stand-in first, then its full copy as a refresh that fades in over
- * it (design/14 "Late units"). Off, or `?jump=whole`: the live job draws once, whole (0.15.0).
+ * it (design/14 "Late units"). Off, or `?jump=whole`: the live job draws once, whole (0.15.0). 0.16.0 ships it off
+ * (owner "wait"); `?jump=standin` in test mode is the on path its tests and specs use.
  */
 const base = { kind: 'slide' as const, refresh: false, composite: false, fallback: false };
 
 describe('jump stand-in (JUMP_STANDIN_ON)', () => {
-  it('is on in this build', () => {
-    expect(JUMP_STANDIN_ON).toBe(true);
+  it('is off in 0.16.0 (owner 2026-12-20T05:52Z "wait": the full slide, as 0.15.0); the code stays', () => {
+    expect(JUMP_STANDIN_ON).toBe(false);
+  });
+
+  it('close-016: a test window turns it on with ?jump=standin (test mode only), so its specs keep running', () => {
+    // The default (off): no stand-in; the test-only on path: a stand-in, as the switch on did.
+    expect(jumpStandIn({ ...base, role: 'live', cold: true }, {})).toBe(false);
+    expect(jumpStandIn({ ...base, role: 'live', cold: true }, { jump: 'standin' })).toBe(true);
+    expect(jumpStandIn({ ...base, role: 'live', cold: true }, { jump: 'standin' }, false)).toBe(true);
+    // The other rules hold on that path too: only a cold live slide's first draw.
+    expect(jumpStandIn({ ...base, role: 'live', cold: false }, { jump: 'standin' })).toBe(false);
+    expect(jumpStandIn({ ...base, role: 'armed', cold: true }, { jump: 'standin' })).toBe(false);
+    expect(jumpStandIn({ ...base, role: 'live', cold: true, refresh: true }, { jump: 'standin' })).toBe(
+      false,
+    );
+    const q = (s: string) => new URLSearchParams(s);
+    expect(outputSwitches(q('jump=standin'), true)).toMatchObject({
+      drawing: { jump: 'standin' },
+      refused: [],
+    });
+    // Outside test mode a venue window never takes it.
+    const venue = outputSwitches(q('jump=standin&late=next'), false);
+    expect(venue.drawing).toEqual({ late: 'next' });
+    expect(venue.refused).toEqual(['jump']);
+    // ?standinHoldMs (test mode) still reaches the worker beside it (chaos-output's held stand-in).
+    expect(outputSwitches(q('jump=standin&standinHoldMs=4000'), true).drawing).toEqual({
+      jump: 'standin',
+      standinHoldMs: 4000,
+    });
   });
 
   it('a cold live slide job sends a stand-in first; with the switch off, ?jump=whole, warm or not live, it does not', () => {

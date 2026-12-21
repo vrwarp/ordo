@@ -107,7 +107,11 @@ export function outputSwitches(
   else if (standin !== null) refusedValues.push(`standin=${standin.slice(0, 32)}`);
   const jump = q.get('jump');
   if (jump === 'whole') drawing.jump = 'whole';
-  else if (jump !== null) refusedValues.push(`jump=${jump.slice(0, 32)}`);
+  // close-016: JUMP_STANDIN_ON ships off (owner "wait"); a test window turns the stand-in on (the stand-in specs).
+  else if (jump === 'standin') {
+    if (testMode) drawing.jump = 'standin';
+    else refused.push('jump');
+  } else if (jump !== null) refusedValues.push(`jump=${jump.slice(0, 32)}`);
   const flip = q.get('flip');
   if (flip === 'raf') drawing.flip = 'raf';
   else if (flip !== null) refusedValues.push(`flip=${flip.slice(0, 32)}`);

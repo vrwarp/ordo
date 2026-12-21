@@ -294,10 +294,11 @@ export type DrawingSwitches = {
    */
   standin?: 'gpu';
   /**
-   * 'whole' (`?jump=whole`, d/svc item 4b): a GO to a cold cue draws once, whole, as 0.15.0. Absent: a stand-in first
-   * when `JUMP_STANDIN_ON` is on (apps/output jump-standin.ts).
+   * 'whole' (`?jump=whole`, d/svc item 4b): a GO to a cold cue draws once, whole, as 0.15.0. 'standin' (`?jump=standin`,
+   * test mode only, close-016): a stand-in first whatever the build (the on path of a switch shipped off). Absent: a
+   * stand-in first when `JUMP_STANDIN_ON` is on (apps/output jump-standin.ts; off in 0.16.0).
    */
-  jump?: 'whole';
+  jump?: 'whole' | 'standin';
   /**
    * 'raf' (`?flip=raf`, d/svc item 4c): the render worker draws frames only on rAF, as 0.15.0. Absent: a due flip whose
    * rAF is withheld is drawn from a timer when `FLIP_TIMER_ON` is on (apps/output flip-timer.ts).

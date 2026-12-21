@@ -1124,8 +1124,9 @@ test('a cold jump stand-in held while the asset worker is killed: never blank, t
     await goLiveWith(a, [{ id: 'i1', kind: 'presentation', presentationId: deck.id }]);
 
     const o = await launchChaosOutput(page, context, port);
-    // Nothing made ahead, and the jump's full copy held 4 s after its stand-in (test mode only).
-    await o.goto(`${o.url()}&warm=off&picture=off&standinHoldMs=4000`);
+    // Nothing made ahead, and the jump's full copy held 4 s after its stand-in (test mode only). JUMP_STANDIN_ON ships
+    // off in 0.16.0 (owner "wait"), so this window turns the stand-in on with the test-mode `?jump=standin`.
+    await o.goto(`${o.url()}&warm=off&picture=off&jump=standin&standinHoldMs=4000`);
     await waitCacheReady(o);
     await go(page);
     await expectCue([o], 0);

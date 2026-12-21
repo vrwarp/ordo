@@ -736,7 +736,7 @@ compares on and off without a second build.
 | switch                     | where                                                               | track | value   | off (0.15.0)                                                         |
 | -------------------------- | ------------------------------------------------------------------- | ----- | ------- | -------------------------------------------------------------------- |
 | `STANDIN_CPU_CANVAS_ON`    | output `standin-canvas.ts` (asset worker)                           | SS    | on      | the stand-in on a GPU-backed canvas (also `?standin=gpu`)            |
-| `JUMP_STANDIN_ON`          | output `jump-standin.ts` (asset worker)                             | SS    | on      | a GO to a cold cue draws once, whole (also `?jump=whole`)            |
+| `JUMP_STANDIN_ON`          | output `jump-standin.ts` (asset worker)                             | SS    | **off** | a GO to a cold cue draws once, whole (also `?jump=whole`)            |
 | `FLIP_TIMER_ON`            | output `flip-timer.ts` (render worker frame loop)                   | SS    | on      | frames only on rAF (also `?flip=raf`)                                |
 | `CHARTS_AHEAD_ON`          | renderer `chart/warm.ts` (asset worker warm steps)                  | SS    | on      | charts laid out and painted in the draw turn (also `?charts=inturn`) |
 | `FRAMES_OVER_NOTICE_ON`    | domain `framesOverNotice.ts` (output health + operator `health.ts`) | SS    | on      | no framesOver fields, no W46 line in the top bar                     |
@@ -747,6 +747,10 @@ compares on and off without a second build.
 | `BENCH_PAGE_ON`            | hub `benchPage.ts` (`ORDO_BENCH_PAGE=on` per hub)                   | RB    | **off** | no bench route, no bench assets served, no Diagnostics link          |
 | `GPU_LOSS_FRESH_CANVAS_ON` | renderer `engine.ts` (render worker)                                | RB    | on      | a lost device rebuilt on the same canvas (black after a GPU crash)   |
 | `HOLD_CPU_CANVAS_ON`       | output `hold-canvas.ts` (main thread)                               | RB    | on      | the hold copy on a GPU-backed canvas (blank after a GPU crash)       |
+
+`JUMP_STANDIN_ON` ships off in 0.16.0 (owner 2026-12-20, "wait": a GO to a cold cue waits for the full slide, as
+0.15.0); its code stays, and a test-mode window turns it on with `?jump=standin` (refused outside test mode), which the
+asset-lanes browser test and the chaos-output stand-in spec use.
 
 ### 0.16.0 editor switches (roadmap 0.18: tables, charts, selection, grouping)
 

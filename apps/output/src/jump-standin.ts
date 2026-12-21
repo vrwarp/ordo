@@ -11,9 +11,10 @@ import { REFRESH_FADE_MS } from './late.ts';
  * content, then its full copy as a refresh that fades in over it (`REFRESH_FADE_MS`, the late-units fade, design/14
  * "Late units"). The render stacks take both as they are (the full copy replaces the stand-in before the flip, or fades
  * in after it). A compile-time constant read as an injected default and tested both ways; a test never edits it. Per
- * window, `?jump=whole` keeps 0.15.0's whole draw (switches.ts).
+ * window, `?jump=whole` keeps 0.15.0's whole draw (switches.ts). Off in 0.16.0 (owner 2026-12-20T05:52Z "wait": wait
+ * for the full slide, as 0.15.0; the code stays); a test-mode window's `?jump=standin` turns it on for its tests.
  */
-export const JUMP_STANDIN_ON = true;
+export const JUMP_STANDIN_ON = false;
 
 /** What decides a jump's stand-in: the job's kind and role and what kind of draw it is. */
 export type JumpJob = {
@@ -35,7 +36,7 @@ export function jumpStandIn(
   on: boolean = JUMP_STANDIN_ON,
 ): boolean {
   return (
-    on &&
+    (on || drawing.jump === 'standin') &&
     drawing.jump !== 'whole' &&
     job.kind === 'slide' &&
     job.role === 'live' &&
