@@ -181,6 +181,14 @@ describe('the overflow test: laid out as the drawers lay it out', () => {
       'Text does not fit, even shrunk: enlarge the box or shorten the text.',
     );
     expect(fitMessage({ ...over, box: { ...box, h: 2000 } }, probe)).toBeUndefined();
+    // An unedited imported box is drawn at PowerPoint's scale, not shrunk by ordo: 'Re-fit text' fits it (REFIT_HELD_ON).
+    const held = { ...shrunk, style: style({ autofit: 'shrink', fitHold: true }) };
+    expect(fitMessage(held, probe)).toBe(
+      'Text does not fit at the size PowerPoint stored: Re-fit text, enlarge the box or shorten the text.',
+    );
+    expect(fitMessage(held, probe, false)).toBe(
+      'Text does not fit, even shrunk: enlarge the box or shorten the text.',
+    );
   });
 
   it('only text objects are tested', () => {
